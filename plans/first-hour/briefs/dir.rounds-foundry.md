@@ -1,21 +1,27 @@
 # Round sheets · the Foundry
 
-> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. Round 2 is fodder and then one Corsair, round 3 ends with one Reaver, Lancers debut in round 7, and the heaviest ship of a round arrives last, when ten are left.
+Use [the current first fight](../../../build_map.md#swarm-fight) to choose work. This sheet covers the ordinary Foundry. [Big swarm](../BLOOD_FOUNDATION.md#which-fight) replaces many ships with light fighters. The staged level deals its own rooms. Compare those routes separately.
 
-**What the player gets.** Every Foundry round is a situation you could name to a friend: a setup you read in two
-seconds, one twist, and one clever way through. The game stamps the clever way in the breath, Kiln has three lines per
-round, and the music knows where the round turns.
+## The first five decisions
 
-**Files it touches.** `src/data/swarmCourse.js`, `src/data/swarmCourseCast.js`, `src/data/swarmTwists.js`,
-`src/systems/swarmCourseTwists.js`, `src/systems/survivalAnnounce.js`, `src/audio/scoreDirector.js`,
-`src/systems/survivalArena.js` (crane), `src/systems/swarmFloor.js` and `src/systems/cloak.js` (pad lamps),
-`src/systems/weapons.js` (paint), `src/render/vfx/weaponImpactVfx.js`. Rooms: `dir.rounds-lagrange.md`, `dir.rounds-cryo.md`.
+1. **Ten Wasps** • Shoot a hole through the gate, pick up the nearest load with Plow, or take a Wasp on the Rope. Is there a way to wait for the gap and hit the pack without firing a gun?
+2. **Second Helpings** • Read the second flare and turn. Staying on the first door should cost shield. Turning late should still let you fight back.
+3. **Hot Potato** • Send a Dart into the line behind it. Later, break the Reaver’s call before its Wasps arrive. Kill it after they arrive and watch its own pack scatter.
+4. **Mind the Gap** • Let the Bruiser charge past. Aim at the stern, swing a load through the side or try the press. A glance should feel different from a hit across the bow.
+5. **Iron Maw** • Follow the moving jaw. A bank that leaves the boss, hits another surface and comes back is fair. Repeated contact with a single plate on one pass is one hit.
 
-**Check in play.** Rounds 1, 16, 21, 23, 26 and 28: read the first two seconds without help, hear the turn line at the
-turn, and see the flourish stamp in the breath when you beat the round the clever way.
+### Compare the same pilot
 
-Designed by DIRECT-ROUND-SHEETS, 20 December 2026. Recipe: fight recipe 4 (named round), recipe 10 (Kiln line),
-world recipe 10 (music). Owner rulings and build_map.md win over anything here.
+Run the [stock Hornet](../../../test/helpers/swarmOpeningFlight.mjs) on seed 73311 with the normal worker schedule, Brood and first available cards. Use the same commit for both passes. The pilot holds fire down the opening lane, then turns after the requested number of seconds in round 2. Read damage and the first tracked tick alongside the time to clear.
+
+```sh
+node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=fixed --turn-after=0 --waves=3 --seconds=50
+node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=fixed --turn-after=23 --waves=3 --seconds=50
+```
+
+At `5dcf93641f` both runs cleared round 1 in 154 active ticks. Turning immediately cleared round 2 in 800 ticks with no damage. Delaying the turn left 67 shield and cost 198 damage over 1,909 ticks. Both runs cleared round 3 with the original 260 hull. Repeat on a new revision before treating the numbers as current.
+
+For the next play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
 
 ---
 
@@ -158,15 +164,12 @@ Plow, Telekinesis, the breath. Never a key name, never "wave", "Line", "Well", n
 
 ## Part B · The Foundry's thirty rounds
 
-Room law: **banks**. Walls, the press, the furnace, the crusher (rounds 10, 20, 30), the bridge crane's billet (one drop
-every 20 s), the freight lane at z 800 and the shutters kill what you throw into them; a room kill pays 2.5×. Gates:
-the eight Foundry bearings. Lead instrument: struck metal.
+[Planned groups](../../../src/data/swarmCourseCast.js) and [the wave planner](../../../src/systems/survivalWavePlanner.js) give the starting figures below. They describe ordinary pressure before any wager or build adjustments. Where a weight is listed it describes a draw for reinforcement, so a single run can vary. Closers are included in the quota. Bosses break the remaining pack when they fall. The timed rounds carry surviving ships into the next fight. Brood adds targets and paid kills outside the full-ship count.
 
-Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss round's opening packages sum to `swarmPressureAt(round, 0)` (19 from round 16 on; `test/swarm-course-cast.test.mjs:159` pins it), and the stream fills the rest; room casts keep the same rule. "Built" means the cast in
-`src/data/swarmCourseCast.js` stands; stream rounds give the stream weights and the resulting share.
+The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flourishes and turns are live. The lines and cues below are design options where the row is still silent. Give a flourish only when the round facts prove its wording. Leave the working rounds in place while comparing later proposals.
 
 ### 1 · Ten Wasps
-- **Cast (10):** Wasp 10 (3 hold, 7 follow). Built.
+- **10 ships** • Three Wasps wait at the bay. Seven follow the opening beat.
 - **Idea:** a ship is something you throw.
 - **First two seconds:** three Wasps idle in the gatehouse door ahead; a glowing slag rock 120 WU off the nose; the crane trolley clanks overhead.
 - **Law:** a thrown Wasp dies on the wall.
@@ -175,7 +178,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 2 · Second Helpings
-- **Cast (16):** Wasp 15 in packs of five, Corsair 1 (last, with ten left). Built.
+- **16 ships** • Five Wasps come from each side. The Corsair is due at ten left. The other five Wasps travel as a pack.
 - **Idea:** one dead Wasp catches the next.
 - Five Wasps open at the gatehouse. When the second flare lights on the opposite partition, turn to meet that pack or swing a survivor across its path. If the pilot has left the court, the local doors take over. The flare follows the actual arrival.
 - **Law:** shots stop on what you are swinging.
@@ -184,7 +187,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 3 · Hot Potato
-- **Cast (20):** Dart 14, Wasp 6 (one Dart alone first). Built.
+- **20 ships** • One Dart opens. Two files of three Wasps and three more Darts follow. A Reaver arrives at ten left. The last nine positions can draw Darts and Wasps at weights 7 and 3. Its horn can bring a pack.
 - **Idea:** an enemy bomb is your ammunition.
 - The first Dart has the floor alone. The file behind it is a target for Shove. Watch for three more Wasps approaching the other side of the hearth.
 - **Law:** a Dart thrown into the wall still blows.
@@ -193,7 +196,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn lead.
 
 ### 4 · Mind the Gap
-- **Cast (24):** Wasp 22, Tug 1, Bruiser 1 (plated bow, gun damage ×0.08; last, by the front door, with ten left). Built, with the press approaches.
+- **24 ships** • Nine Wasps and one Tug take the press approaches. Thirteen more Wasps can join. The Bruiser comes at ten left. Shoot its stern or make the mass do the work.
 - **Idea:** plate shrugs guns; mass does not.
 - **First two seconds:** nine Wasps fan in on both diagonals, a Tug behind them with a loose rock; the start press gapes to your left.
 - **Law:** the press gap: throw the Bruiser into the press.
@@ -202,7 +205,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 5 · Iron Maw (boss)
-- **Cast (18):** Iron Maw 1; chaff Dart 10, Wasp 7. Built.
+- **18 ships** • Iron Maw, five Darts and four Wasps. Reinforcements favor Darts over Wasps by 6 to 4. Hit the jaw when it opens, then check that the rest of the pack breaks.
 - **Idea:** feed the boss its own Darts after the broadside.
 - **Law:** the furnace behind the Maw's jaw; a Dart thrown into the jaw after the broadside.
 - **First two seconds:** the lights drop a third; the Maw's stencil plate; the furnace glowing behind its jaw.
@@ -211,7 +214,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse, bass · turn lead.
 
 ### 6 · The Charge
-- **Cast (26):** Open with 3 Bruisers, 6 Wasps and 1 Choir Zealot. Stream 6 Wasps to 2 Bruisers and 2 Zealots. A Bruiser closes.
+- **26 ships** • Six Wasps, three Bruisers and one Choir Zealot. Fifteen reinforcements draw from that mix at weights 6, 2 and 2. A Bruiser closes.
 - **Idea:** Stick a dead Bruiser to the crate. Its full weight counts when you release, enough to break the next Bruiser.
 - **First two seconds:** three Wasps at the front door; shutters sliding slow across the middle; no charge lines yet.
 - **Law:** a Bruiser that misses you meets the wall at full speed.
@@ -220,7 +223,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 7 · Long Shots
-- **Cast (28):** stream Lancer 6 : Wasp 4 (about 17 / 11). The run's first Lancer is met here, alone, before the others. Built.
+- **28 ships** • Seven Wasps and four Lancers, with a fifth Lancer due at ten left. Reinforcements favor Lancers over Wasps by 6 to 4. Leave cover near the sniper’s first sightline.
 - **Idea:** rocks are cover; close the distance behind them.
 - **First two seconds:** Wasps front and back; cover rocks sit on the loose plate. Four seconds in, the first Lancer's aim beam paints a line across the floor.
 - **Law:** bolts stop on rock and plate.
@@ -229,7 +232,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 8 · Breadcrumbs
-- **Cast (30):** stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). The Jackal teaches mines here.
+- **Timed** • Survive for 60 seconds. Jackals lay mines among Wasps and Darts. Let the survivors cross into round 9. Count them once and keep their original rewards.
 - **Idea:** their mines are yours.
 - **First two seconds:** one Jackal alone lays a blinking mine trail across the lane-close shutters.
 - **Law:** Each wreck on a held or thrown haul can set off a mine it touches. The haul keeps its ships and speed.
@@ -238,7 +241,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 9 · Tug of War
-- **Cast (32):** stream Tether Raider 6 : Bruiser 2 : Wasp 3 (about 17 / 6 / 9). Built.
+- **32 ships** • Four Wasps, five Tether Raiders and three Bruisers. Another Bruiser closes. The stream favors Raiders. A carry from round 8 adds to the 32 new ships.
 - **Idea:** hooked? pull harder, then throw them.
 - **First two seconds:** one Tether Raider alone, its red rope-shot tell aimed at you from 400 WU.
 - **Law:** the absorbent screen keeps hooked bodies close.
@@ -247,7 +250,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 10 · Corsair Wing (boss)
-- **Cast (22):** Corsair aces 5; chaff Wasp 10, Choir 7. Built.
+- **22 ships** • Five Corsair aces, three Wasps and three Choir Zealots. Wasps and Choir reinforce at weights 6 and 4. Follow the five aces individually through the break.
 - **Idea:** pin one Corsair mid-pass and the wing breaks.
 - **Law:** the crusher: a pinned ace thrown into its jaws.
 - **First two seconds:** five red blades in a V along the far wall; the lights drop a third; the crusher's jaws grind awake.
@@ -256,7 +259,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse, bass · turn lead.
 
 ### 11 · The Umbrella
-- **Cast (30):** stream Lancer 5 : Wasp 4 : Warden 3 (about 13 / 10 / 7). Built.
+- **30 ships** • A Warden shields six Wasps and seven Lancers. Another Warden closes. Lancer, Wasp and Warden weights are 5, 4 and 3.
 - **Idea:** kill the Warden and the battery goes bare.
 - **First two seconds:** an amber dome over a Lancer line at the front door; six Wasps strung out on the west diagonal.
 - **Law:** bait the umbrella under the crane; a billet flattens it.
@@ -274,7 +277,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 13 · Lights Out
-- **Cast (33):** stream Ghost 7 : Wasp 3 (about 23 / 10). Built.
+- **33 ships** • Nine Wasps and seven Ghosts. Ghost and Wasp weights are 7 and 3.
 - **Idea:** follow the lane lights; Ghosts strike from the dark.
 - **First two seconds:** the room falls to a quarter light over two seconds; the lane lights stay amber; one shimmer ripples at the far door.
 - **Law:** lane lights.
@@ -283,7 +286,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · mute harmony.
 
 ### 14 · Pinned Down
-- **Cast (34):** stream Anchor 6 : Wasp 3 : Corsair 2 (about 18 / 10 / 6). Built.
+- **Timed** • Survive for 60 seconds. Anchors pin loads while Wasps and Corsairs cross the shutters. Survivors join the Foreman fight.
 - **Idea:** Anchors pin your toys; keep throwing.
 - **First two seconds:** one Anchor Controller alone; a violet ring opens over the loose rocks nearest you.
 - **Law:** shutters cross the throwing lanes.
@@ -292,7 +295,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 15 · Mirrorjaw Foreman (boss)
-- **Cast (24):** Foreman 1; chaff Wasp 12, Choir 6, Dart 5. Built.
+- **24 ships** • Mirrorjaw Foreman, four Wasps, three Choir and three Darts. The three fighter weights are 5, 3 and 3.
 - **Idea:** guns come back at you; hit it with a rock.
 - **Law:** banks: a rock off the wall ignores the mirror.
 - **First two seconds:** the lights drop; a chrome jaw reflects your own engine trail; three Darts circle the north-west door.
@@ -304,7 +307,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 16 · Rush Hour
 - **New relation:** freight (12) × Wasps: traffic is their cover and your weapon.
-- **Cast (34):** stream Wasp 4 : Choir 3 : Reaver 3 : Corsair 3 : Dart 2 (about 14 / 6 / 6 / 5 / 3). Built.
+- **34 ships** • Five Wasps, four Choir, four Reavers, three Corsairs and three Darts. The weights are 4, 3, 3, 3 and 2.
 - **Law:** freight in both lanes at twice the cadence.
 - **First two seconds:** amber lights blink in both lanes; a horn from the west portal; five Wasps tucked behind the parked string.
 - **Flourish:** `f => (f.module.strings || 0) > 0 && f.freightStruck === 0` · "Clean through traffic." (the Rush Hour module counts `strings` departed, so a round with no traffic never stamps)
@@ -313,7 +316,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 17 · No Small Change
 - **New relation:** the size of a throw × point defence.
-- **Cast (35):** stream PD Screen 5 : Bruiser 4 : Anchor 3 : Wasp 2 (about 13 / 10 / 7 / 5). Built.
+- **35 ships** • Five PD Screens, three Bruisers, three Anchors and eight Wasps. The weights are 5, 4, 3 and 2.
 - **Law:** banks: a thrown heavy meets the wall at full speed.
 - **First two seconds:** Bruisers and Anchors already in the room at north-west and north-east; a PD tracer stream test-fires at a pebble.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'pd_screen_escort' && (k.by === 'bruiser_brawler' || k.by === 'field_anchor_controller'))` · "Paid in large bills."
@@ -322,7 +325,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 18 · Highway Robbery
 - **New relation:** Reavers × your Scrap: money on the glass becomes a target.
-- **Cast (36):** stream Reaver 7 : Wasp 4 (about 23 / 13). Built.
+- **Timed** • Survive for 60 seconds. Ten Reavers and nine Wasps start the chase. Reaver and Wasp weights are 7 and 4. Track stolen Scrap separately from surviving ships.
 - **Law:** alternating shutters cross the chase.
 - **First two seconds:** four Reavers at the front door, call flares lit; your Scrap glowing on the glass.
 - **Flourish:** `f => (f.module.thefts || 0) >= 1 && (f.module.scrapEscaped || 0) === 0` · "Robbed the robbers." (the highway robbery module sets `thefts` on each lift and `scrapEscaped` when a thief leaves the room carrying)
@@ -331,7 +334,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 19 · The Law
 - **New relation:** the room's own rules × the enemy: Lawmen obey lane lights.
-- **Cast (37):** stream Lawman 5 : Cutter 5 : Wasp 2 (about 15 / 15 / 7). Built.
+- **37 ships** • Seven Lawmen, six Cutters and six Wasps. The weights are 5, 5 and 2.
 - **Law:** lane lights and freight.
 - **First two seconds:** three Cutters at the north-west door, an EMP ring blooming; one Lawman brakes hard at an amber lane light.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'patrol_lawman' && k.by === 'freight')` · "Booked the law under freight."
@@ -340,27 +343,32 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 20 · The Yardmaster (boss)
 - **New relation:** the room's freight becomes the boss's weapon.
-- **Cast (26):** Yardmaster 1; chaff Wasp 11, Corsair 7, Choir 7. Built.
+- **26 ships** • The Yardmaster, four Wasps, three Corsairs and three Choir. The fighter weights are 5, 3 and 3.
 - **Law:** freight lanes the boss reverses, and shutters.
 - **First two seconds:** the lights drop; the crane hook swings on its rail; both lanes' lights flick red.
 - **Flourish:** `f => f.killOrder.some(k => k.boss && k.by === 'freight')` · "Delivered the Yardmaster."
 - **Kiln:** Open "Watch the lanes. They'll turn mid-fight." · Turn (`twist`: first lane reversal) "He's rerouted you. Reroute him." · Clear "Yard's closed. Lights off behind you."
 - **Music:** open pulse, bass · turn lead.
 
-### 21 · Overtime (new; replaces The Wall)
+### 21 · The Wall
+- **36 ships** • Seven Wasps, four Bruisers, four Lawmen and four Anchors. Reinforcements favor Bruisers, then Anchors and Lawmen. Try the exposed flank before taking the wall head on.
+
+#### Trial only • Overtime
+
+Try the existing exposed side and a sling first. Keep the crane race as a separate experiment only if pilots need another reason to race.
+
 - **New relation:** speed buys a weapon. The round's clock is the crane lowering a billet, and killing fast wins it.
-- **Cast (36):** opening Wasp 6 (front, tick 0), Wasp 6 (rear, tick 12), Reaver 6 (nw, tick 24), Corsair 1 (ne, tick 36, `role: 'pressure'`) = 19 (the round's opening pressure); stream Corsair 5 : Bruiser 6 : Choir 6 for the last 17 (about 5 / 6 / 6). One Reaver package of the six is `count: 1, role: 'elite'`; the other five follow as one package.
+- **Proposed group (36):** opening Wasp 6 (front, tick 0), Wasp 6 (rear, tick 12), Reaver 6 (nw, tick 24), Corsair 1 (ne, tick 36, `role: 'pressure'`) = 19 (the round's opening pressure); stream Corsair 5 : Bruiser 6 : Choir 6 for the last 17 (about 5 / 6 / 6). One Reaver package of the six is `count: 1, role: 'elite'`; the other five follow as one package.
 - **The rule:** at round start the crane runs one billet to the drop (2.5 s) and **holds it 40 s** with the floor stencil lit the whole hold. A chip on the glass counts it down: `OVERTIME` with 40 s. When owed kills reach **24**, the clamp trips at once and the billet falls free: an ordinary billet (`FOUNDRY_BILLET`: one strike flattens any non-boss hull). If the 40 s run out first, the trolley carries the billet back to the hoist house and melts it: no billet this round. No other crane load runs this round.
 - **Law:** the bridge crane's billet: one strike flattens any hull but a boss.
 - **First two seconds:** a billet hangs from the crane 60 WU above mid-rail, its stencil ring lit on the deck; the `OVERTIME 40` chip; six Wasps at the front door.
 - **Flourish:** `f => f.killOrder.filter(k => k.by === 'billet').length >= 2` · "Paid the late shift in steel."
 - **Kiln:** Open "Clear the floor before the billet drops." · Turn (`twist`: clamp trips or the billet is reclaimed) "Late shift's in. Clock's off." · Clear "Overtime paid. Don't expect it twice."
 - **Music:** open pulse, bass · turn lead.
-- **Deletes:** the course row 'The Wall' and its `reef_surge` reference (the card stays in `swarmEvents.js` for other callers). `fh2-backhalf-twenty-one` retires (see Changes).
 
 ### 22 · Chain Gang
 - **New relation:** their tethers × mass: swing one body and its partner comes too.
-- **Cast (37):** stream Wasp 4 : Choir 4 : Tether Raider 4 : Reaver 3 (about 10 / 10 / 10 / 7). Built.
+- **37 ships** • Six Wasps, five Choir, four Tether Raiders and four Reavers. The weights are 4, 4, 4 and 3.
 - **Law:** loose plate cover and the walls.
 - **First two seconds:** pairs joined by red tethers drift through the front door; a heavy Tether Raider anchors a light Wasp.
 - **Flourish:** `f => (f.module.pairsTogether || 0) >= 1` · "Bagged a pair in one swing." (the chain gang module sets `pairsTogether` when both ends of one tether die within 0.5 s)
@@ -369,7 +377,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 23 · The Choir
 - **New relation:** one hidden body's life is the whole pack's armour.
-- **Cast (38):** stream Choir 8 : Wasp 2 (about 31 / 7); the ring of 18 Zealots opens on every door. Built.
+- **38 ships** • One singer and eighteen more Zealots. Choir and Wasp weights are 8 and 2. Check who died first before awarding the trick.
 - **Law:** the absorbent screen keeps the pack bunched.
 - **First two seconds:** Zealots step out of every door at once in a ring; a teal guard link threads from one of them to six packmates.
 - **Flourish:** `f => f.killOrder.find(k => k.loot === 'choir_zealot')?.singer === true` · "Shot the conductor."
@@ -378,7 +386,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 24 · Everything Must Go
 - **New relation:** the shop × a siege: half price while the room doubles.
-- **Cast (39):** stream Wasp 4 : Choir 3 : Reaver 3 : Corsair 3 : Dart 2 (about 11 / 8 / 8 / 8 / 4). Built.
+- **Timed** • Survive for 90 seconds. Shop under fire from Wasps, Choir, Reavers, Corsairs and Darts. Surviving ships follow into the Anvil fight.
 - **Law:** the furnace takes what you throw.
 - **First two seconds:** every pad lamp flips to a red half-price stencil; a till bell; the crowd already through three doors.
 - **Flourish:** `f => f.padsBought >= 3` · "Bought low under fire."
@@ -387,49 +395,58 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 
 ### 25 · The Anvil (boss)
 - **New relation:** the thing that will not move is your anchor.
-- **Cast (28):** Anvil 1; chaff Wasp 11, Dart 9, Choir 7. Built.
+- **28 ships** • The Anvil has a PD Screen, a Bruiser, three Wasps, two Choir and two Darts. Wasps, Darts and Choir continue at weights 5, 4 and 3.
 - **Law:** the crusher's jaws.
 - **First two seconds:** the Anvil sits dead centre, unmoved by the crusher's first bite; Wasps at three gates.
 - **Flourish:** `f => f.killOrder.some(k => k.boss && k.by === 'crusher')` · "Fed the Anvil to the crusher."
 - **Kiln:** Open "It won't move. Feed it everything else." · Turn (`bossHalf`) "Dented. Barely. Keep hammering." · Clear "Anvil's scrap. Scrap's mine."
 - **Music:** open pulse, bass · turn lead.
 
-### 26 · Return to Sender (planned replacement for The Umbrella, Again)
+### 26 · The Umbrella, Again
+- **38 ships** • Two Wardens split the lane. Eight Lancers and nine Wasps arrive with them. Lancer, Warden and Wasp weights are 5, 4 and 3.
 
-The live course still fields Lancers and Wardens here. Stage the proposed Pickets only when the paint rule and spent-missile handling work together.
+#### Trial only • Return to Sender
+
+Use the working Picket in Delivery to judge a returned missile. Eight racks need a readable way to intercept or reuse their ordnance even after a miss.
+
+
 - **New relation:** their ordnance is your only damage.
 - **The rule:** for this round the pilot's guns fire paint: player gun projectiles deal 0 damage and 0 impulse, and each hit leaves a pink (#ff3fd4) spray-smiley splat for 1.2 s. Paint cannot shoot a missile down either. The Rope, Telekinesis, the powers, thrown bodies and the room kill as normal. This proposal needs a spent missile that the pilot can rope and throw as a bomb.
-- **Cast (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries its own seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
+- **Proposed group (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries its own seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
 - **Law:** banks: a redirected missile blows on whatever it meets.
 - **First two seconds:** eight Pickets along the north wall, two missile pods glowing on each; your first trigger pull splashes pink smileys on the deck.
 - **Flourish:** `f => f.killOrder.filter(k => k.loot === 'picket' && k.by === 'missile').length === 8` · "Returned the picket's mail." (`by: 'missile'` when the impactor is an enemy seeker body)
 - **Kiln:** Open "Guns fire paint tonight. Use their mail." · Turn (`twist`: the first `swarm:returnToSender`) "Return to sender." · Clear "All post delivered. None signed for."
 - **Music:** open pulse · turn lead.
-- **Deletes:** the course row 'The Umbrella, Again'. `fh2-backhalf-twenty-six` retires (see Changes).
 
 ### 27 · Tailgate
 - **New relation:** a heavy rides the traffic; cover that moves with the lane.
-- **Cast (39):** stream Bruiser 5 : Wasp 4 : Corsair 3 (about 16 / 13 / 10); one staged Bruiser rides the freight. Built.
+- **39 ships** • Twelve Wasps, six Corsairs and a Bruiser on the freight string. The stream favors Bruisers, then Wasps and Corsairs.
 - **Law:** the freight lane.
 - **First two seconds:** a plated Bruiser crouched on the third container of the west string; Wasps fanning from two gates.
 - **Flourish:** `f => (f.module.riderKilledSeated || 0) >= 1` · "Knocked him off his ride." (the tailgate module sets `riderKilledSeated` when the seated heavy dies before stepping off)
 - **Kiln:** Open "He rides freight. Hit him from the lane." (replaces the nine-word line) · Turn (`twist`: the string departs) "Fare dodger, third carriage." · Clear "Ticket inspected. Passenger discarded."
 - **Music:** open pulse · turn bass.
 
-### 28 · Last Orders (new; replaces Black Friday)
+### 28 · Black Friday
+- **40 ships** • Four Wasps and one of each of fifteen other ship types. The stream gives each type equal weight before build pressure. Test using the falling objects to screen a throw.
+
+#### Trial only • Last Orders
+
+Try the existing falling cargo before building a timed lighting puzzle. Keep the player’s purchased pads intact in the live round.
+
 - **New relation:** the shop's lamps × Ghosts × the dark: light is cover, and it is running out.
 - **The rule:** the room falls to a quarter light over 2 s (`swarm:arenaLights` 0.25, as Lights Out). Every Foundry pad lamp is a pool of cover the size of its light range (wall gun 190 WU, the Crate 160, the Forge 250, Tap 150, repair rack 160): a cloaked body inside a lit pool loses its cloak for 2 s, renewed every tick it stays. A bell rings and one pad goes dark every 6 s from 10 s in, in this order: Tap west (10 s), Tap east (16 s), wall gun north-east (22 s), wall gun south (28 s), repair rack (34 s), the Crate (40 s). The Forge pad stays lit to the end. A dark pad cannot be bought. All pads relight at round clear.
-- **Cast (40):** Ghost 16, Wasp 14, Lancer 6, Reaver 4. Opening: Ghost 1 (`role: 'elite'`, front, tick 0), Wasp 6 (rear, tick 0), Ghost 5 (nw, tick 12), Wasp 4 (ne, tick 24), Lancer 3 (diagonal_a, tick 36) = 19 (the round's opening pressure). Stream Ghost 10 : Wasp 4 : Lancer 3 : Reaver 4 (about 10 / 4 / 3 / 4).
+- **Proposed group (40):** Ghost 16, Wasp 14, Lancer 6, Reaver 4. Opening: Ghost 1 (`role: 'elite'`, front, tick 0), Wasp 6 (rear, tick 0), Ghost 5 (nw, tick 12), Wasp 4 (ne, tick 24), Lancer 3 (diagonal_a, tick 36) = 19 (the round's opening pressure). Stream Ghost 10 : Wasp 4 : Lancer 3 : Reaver 4 (about 10 / 4 / 3 / 4).
 - **Law:** the dark and the pad lamps.
 - **First two seconds:** the hall at quarter light; seven amber pad lamps the only colour; a bell rings twice; shimmer ripples at two doors.
 - **Flourish:** `f => (f.module.ghosts || 0) > 0 && f.module.ghostsInLight === f.module.ghosts` · "Served every one under the lamp." (the module counts Ghost kills and those whose victim stood inside a lit pool)
 - **Kiln:** Open "Last orders. Stay where the lamps are." · Turn (`twist`: the Crate's lamp goes dark) "One lamp left. Drink up." · Clear "Closing time. Out you go."
 - **Music:** open pulse · turn bass · mute harmony.
-- **Deletes:** the course row 'Black Friday', the `black_friday` module (`swarmCourseTwists.js:789-821`), its `SWARM_TWIST_BY_ID` row, and its test cases. `fh2-backhalf-twenty-eight` retires.
 
 ### 29 · Quiet
 - **New relation:** time × every gate at once: nerve.
-- **Cast (40):** stream Wasp 5 : Choir 3 : Reaver 3 : Corsair 2 (about 15 / 9 / 9 / 7). Built.
+- **40 ships** • Nine Wasps, four Choir, four Reavers and two Corsairs. The weights are 5, 3, 3 and 2.
 - **Law:** all eight gates at once.
 - **First two seconds:** silence; the `QUIET 40` chip; eight gate lamps lit; only the Escapement ticks.
 - **Flourish:** `f => f.killOrder.filter(k => k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10` · "Dropped ten in ten seconds."
@@ -438,7 +455,7 @@ The live course still fields Lancers and Wardens here. Stage the proposed Picket
 
 ### 30 · The Forge Regent (boss)
 - **New relation:** every machine in the room at once.
-- **Cast (30):** Regent 1; chaff Wasp 12, Dart 9, Choir 8. Built.
+- **30 ships** • The Forge Regent, four Wasps, three Darts and three Choir. The fighter weights are 4, 3 and 3.
 - **Law:** furnace and crusher together.
 - **First two seconds:** the lights drop; furnace and crusher both lit; the Regent's crown glows over the furnace mouth.
 - **Flourish:** `f => f.killOrder.some(k => k.boss && k.burn)` · "Crowned the Regent in slag."
@@ -447,15 +464,9 @@ The live course still fields Lancers and Wardens here. Stage the proposed Picket
 
 ---
 
-## Part C · Changes to existing rows (the lead applies these)
+## Part C · Who owns the result
 
-- **PLAY-TRICK-RECEIPT:** add `dependsOn: ['SIM-ROUND-LEDGER']`. It evaluates `course.flourish.test(facts)` on `swarm:roundFacts` (A4) and pays a tenth of the round's base pay. Its proving cases are rounds 16 (Rush Hour) and 23 (The Choir) exactly as written above; the other flourishes land in CONTENT-ROUNDS-FOUNDRY-1-15 and -16-30 and the room sheet jobs, which depend on it.
-- **SIM-SEEKERS-ANSWERED** starts in round 12. A Shove can turn both live missiles, and one direct starter pulse can intercept a missile before it hits. A returned missile that kills a hostile emits `swarm:returnToSender { victimId, missileId, ownerId }`. The ledger marks that kill `by: 'missile'`. Reserve the eight-rack line and its spoken turn for the planned round 26.
-- **CONTENT-ROOM-CASTS:** add `dependsOn: ['STRUCT-ROOM-COURSE-TABLES']` (both edit `src/data/swarmCourse.js`); files unchanged. Its room casts for rounds 1 to 5 of Lagrange and Cryo go in one per-room override table in `src/data/swarmCourseCast.js`, `SWARM_ROOM_CASTS = { lagrange_crucible: { [round]: cast }, cryo_drift: { … } }`, that `swarmCastFor(wave, arenaId)` (`:530`) reads before the Foundry rows (CONTENT-ROUNDS-ROOM-CASTS-LATE adds four more rounds to it), built exactly as the `groups` in `dir.rounds-lagrange.md` and `dir.rounds-cryo.md`; the round words, flourishes and music for those rounds are CONTENT-ROUNDS-LAGRANGE-1-15 and CONTENT-ROUNDS-CRYO-1-15, so it writes none. Lagrange and Cryo round 2 are rope rounds like the Foundry's (the lock lesson stays at round 7). Rename Cryo's `signatureTrick` `ore_shotgun` to `shatter_shot` (word: "Shatter shot"). Its secrets and the past-30 recombination stay as written.
-- **CONTENT-KILN-LINE-BANK:** round-keyed lines (`twist`, `kiln.turn`, `kiln.clear`) stay on the round rows; the bank holds event-keyed lines only. Do not move them.
-- **fh2-backhalf-twenty-one, fh2-backhalf-twenty-six, fh2-backhalf-twenty-eight:** retire. Their rounds are replaced by Overtime, Return to Sender and Last Orders.
-- **fh2-backhalf-nineteen:** cut its space clause; it is Foundry only. The room laws are PLAY-ROUND-BAND-PATROL (Lagrange) and PLAY-ROUND-FROST-LAW (Cryo).
-- **fh2-orbit-freight, fh2-orbit-sling, fh2-orbit-eclipse, fh2-cold-rush:** mechanics only; the round words, flourish and music come from the room sheet jobs. Each adds its room to its module's twist arenas in `src/data/swarmTwists.js`. Version 1 is thirty rounds in three rooms, so these rows and fh2-backhalf-sixteen to -twenty-nine belong in the 30s, not 50s.
-- **FX-MUSIC-ARRANGEMENT:** no change; FX-ROUND-MUSIC consumes its layers.
-
-One disagreement, building on the call anyway: the packet seeds Overtime with "a crate"; the Foundry's crane already carries the billet, a hammer the pilot knows, so Overtime lowers a billet.
+- **What the pilot did** • [Round facts](../../../src/systems/swarmRoundLedger.js) count damage, contact partners, returned ordnance and kills. [The twist system](../../../src/systems/swarmCourseTwists.js) publishes the facts at clear. A kill attributed to the room can be a ram, a blast or a throw. Zero gun kills alone cannot prove the pilot never fired.
+- **What pays** • [Survival rewards](../../../src/systems/survivalRewards.js) already grants one tenth of the round’s base pay for a proven flourish. [Exercise both signs of the rule](../../../test/swarm-round-ledger.test.mjs) before adding a line to the [course](../../../src/data/swarmCourse.js). Check that clear, the break and results say the same thing.
+- **What can be returned** • A [Picket arrives with the freight](../../../test/picket-fight.test.mjs) in round 12. Keep three riders. Test shooting down a seeker, shoving the pair back and missing. Only an actual returned missile kill earns that description.
+- **Which room speaks** • Resolve [room overrides](../../../src/data/swarmRoomCourses.js) before checking the turn, the clear or a signature trick. Leave cast, twist and music experiments in their respective files. The [board](../fh2-jobs.json) holds dependencies and the owner’s pending decisions.
