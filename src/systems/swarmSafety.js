@@ -421,7 +421,10 @@ function openingCrossing(hall, pilot, course, margin) {
   // There is no blast door at the south wall. A straight run down the
   // open main floor needs a side pack to cut across, ahead of the train.
   if (!hall.walls && course.z > Math.abs(course.x) * 2 && pilot.z < hall.at.z + FOUNDRY_FREIGHT_LANE_Z) {
-    const z = hall.at.z + (FOUNDRY_FREIGHT_LANE_Z + FOUNDRY_HALL_HALF_Z) / 2;
+    // A boosting pilot has already passed the middle of the south floor
+    // by the time a pack can cross from a side door. Aim two pack widths
+    // short of the end wall, leaving room to turn and begin the dive.
+    const z = hall.at.z + FOUNDRY_HALL_HALF_Z - 2 * FOUNDRY_DOOR_KNOT_WU;
     const x = pilot.x + course.x * (z - pilot.z) / course.z;
     if (Math.abs(x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU) return { x, z };
   }
@@ -438,6 +441,13 @@ function openingCrossing(hall, pilot, course, margin) {
     if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + reach || foundryGapShut(hall, side, gap)) continue;
     const crossingZ = hall.at.z + gap.c;
     if (Math.abs(crossingZ - pilot.z) < FOUNDRY_PARTITION_X / 2) return null;
+    if (!hall.walls && gap.c < 0 && z > gap.c + gap.h) {
+      // The course clips the near shoulder. Intercept on the main floor
+      // before the bend. Flying to the middle of the passage first lets
+      // the pilot go by on the inside while the Wasps turn around.
+      const inset = gap.h + FOUNDRY_DOOR_KNOT_WU;
+      return { x: wall - side * inset, z: crossingZ + inset };
+    }
     return { x: wall - side * FOUNDRY_DOOR_KNOT_WU, z: crossingZ };
   }
   return null;
@@ -572,10 +582,12 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     // Across the doorway first, then deeper into the room. A pack stands in one tight knot; a hull
     // that finds no room in it takes the wider fan. A capital and a named door keep the fan alone.
     const tight = capital || options.foundryDoorId ? 0 : DOOR_SEAT_SAMPLES;
-    // For the longest crossing, seat the knot at the inner end of the same
-    // doorway. Both ends use the same fan, swept clearance and offscreen floor.
+    // A long chase or a crossing into the middle of the floor uses the
+    // inside end of this door. Both ends have the same clearance tests.
+    const acrossFloor = crossing && door === doors[0]
+      && Math.abs(crossing.x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU;
     const advance = boosting && state.run?.wave === 1 && !options.openingBay && tight
-      && Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU;
+      && (acrossFloor || Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU);
     for (let sample = 0; sample < tight + DOOR_SEAT_SAMPLES; sample++) {
       const knot = sample < tight;
       const k = knot ? sample : sample - tight;

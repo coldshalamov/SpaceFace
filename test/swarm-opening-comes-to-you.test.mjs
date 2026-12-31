@@ -65,11 +65,16 @@ test('departing pilots draw the second pack across the floor through a real side
   const south = seat();
   assert.ok(Math.abs(south.x) > 900 && south.z > 200, JSON.stringify(south));
   assert.ok(south.openingCrossing.z > hall.freightLane.at.z);
+  assert.ok(Math.abs(south.x) < 1000, 'the pack uses the inside of the door on a long crossing');
+  assert.ok(south.openingCrossing.z > 1400 && south.openingCrossing.z < 1700,
+    'meet a southbound boost before the end wall');
   player.rot = -Math.PI / 4;
   player.pos = { x: 50, z: -50 };
   player.vel = { x: 170, z: -170 };
   const diagonal = seat();
   assert.ok(diagonal.x > 900 && diagonal.z < -700 && diagonal.openingCrossing.z < diagonal.z);
+  assert.ok(diagonal.openingCrossing.x < diagonal.x && diagonal.openingCrossing.z > -1370,
+    'meet the pilot on this side of the bend');
   player.rot = -Math.PI / 2;
   player.pos = { x: 0, z: -145 };
   player.vel = { x: 0, z: -365 };
