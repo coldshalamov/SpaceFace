@@ -5,6 +5,7 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { ensureCombatant } from '../src/combat/runtime.js';
 import { createLineage, lineageMetrics, PROC_COSTS, tryConsumeProc } from '../src/combat/attackLineage.js';
 import { SHIPS } from '../src/data/ships.js';
+import { CRUCIBLE_RUPTURE } from '../src/data/redBarrel.js';
 import {
   ARC_COIL, INDUCTION_CRUCIBLE, FOUNDRY_HAZARD_SPOTS,
 } from '../src/data/hazardTotems.js';
@@ -14,7 +15,7 @@ import {
   walkHazardFire,
 } from '../src/systems/hazardTotems.js';
 
-function fixture(t, { attached = true } = {}) {
+function fixture(t, { attached = true, wave } = {}) {
   const sim = createSimulation({ seed: 4701, systems: [] });
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -22,7 +23,7 @@ function fixture(t, { attached = true } = {}) {
     radius: 14, mass: 18, hull: 10000, hullMax: 10000 });
   state.playerId = player.id;
   state.run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active',
-    seed: 4701, retireToken: 1 };
+    seed: 4701, retireToken: 1, wave };
   const hall = ensureFoundryHall(state);
   const kernel = getCombatKernel(sim.registry.ctx);
   const director = createHazardTotemDirector(sim.registry.ctx);
@@ -96,6 +97,31 @@ test('D7: totems are always on: one crucible 160 WU east of the second coil and 
   const ids = h.hazards().map((body) => body.id);
   h.bus.emit('survivalArena:installed', {});
   assert.deepEqual(h.hazards().map((body) => body.id), ids, 'another round keeps the existing bodies');
+});
+
+test('the first pot waits for a real touch and a cut never banks it again', t => {
+  for (const action of ['catch', 'crack', 'shove', 'advance']) {
+    const h = fixture(t, { wave: 1 });
+    const pot = h.crucible;
+    const victim = h.hostile(pot.pos.x + 30, pot.pos.z);
+    h.state.combat.attachments.byId.crate = { id: 'crate', state: 'active', ownerId: h.player.id, targetId: 8000 };
+    h.toTick(480);
+    assert.equal(h.scheduled(victim.id).length, 0, 'untouched pot next to the gate, despite an unrelated Rope');
+    if (action === 'catch') {
+      h.latch(); h.step(6); h.latch(false); h.step(1);
+      assert.ok(h.wakes().some(e => e.points.length));
+      h.step(119);
+    } else if (action === 'shove') {
+      pot.pos.x += pot.radius;
+    } else if (action === 'crack') {
+      pot.hull -= CRUCIBLE_RUPTURE.primeDamage;
+    } else {
+      h.state.run.wave = 2;
+    }
+    const before = h.scheduled(victim.id).length;
+    h.step(120);
+    assert.ok(h.scheduled(victim.id).length > before, action + ' leaves a hot floor hazard');
+  }
 });
 
 test('D7: dormant fire first paints at tick 120, then every 120, including 90 WU but excluding 91', (t) => {
