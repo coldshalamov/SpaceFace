@@ -292,7 +292,7 @@ function roomwardOf(boss, slabs) {
 }
 
 // Search in the completed group's frame. Spread the whole pattern outward
-// and rotate only the loose scatter, leaving the keel on its original axis.
+// and rotate the loose scatter first. Keep the keel square to the hull when it fits.
 // Test after balancing so no later recoil or translation invalidates a seat.
 function seatSwarmBreak(state, boss, specs, keelCount) {
   const hall = activeFoundryHall(state);
@@ -313,22 +313,31 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
   const seated = [];
   const jaw = keelCount && specs[keelCount];
   const pilot = jaw && state.entities.get(state.playerId);
-  // Thirteen tries round the hull; in the hall, thirteen more a hull's width off the wall.
+  // Try the death site first, then a hull's width off the wall.
   const room = hall && roomwardOf(boss, slabs);
   const aside = room && { pos: combatEventPosition(room, boss.pos.y), vel: boss.vel, angVel: boss.angVel,
     physicsBody: boss.physicsBody, radius: boss.radius };
-  for (let attempt = 0; attempt < (aside ? 26 : 13); attempt++) {
-    const source = attempt < 13 ? boss : aside;
+  const locations = aside ? 2 : 1;
+  const aligned = 13 * locations;
+  // A pilot or a bank can block the same half at every distance. Only
+  // after trying the original keel at both sites, fan the split around
+  // the centre, keeping port and starboard on their own sides.
+  for (let attempt = 0; attempt < (keelCount ? 2 * aligned : aligned); attempt++) {
+    const source = attempt % aligned < 13 ? boss : aside;
     const step = attempt % 13;
     const angle = step * 2.399963229728653;
     const scale = 1 + step / 4;
+    const turning = attempt >= aligned;
+    // Start across the blocked line, alternating sides in twelve-degree steps.
+    const keel = turning ? (step % 2 ? -1 : 1) * (7 - Math.floor(step / 2)) * Math.PI / 15 : 0;
     seated.length = 0;
     for (let i = 0; i < specs.length; i++) {
       const p = specs[i], start = initial[i];
       // Give the jaw first choice on the pilot's side. The outer tries still
       // let it turn with the plates when that side is blocked.
-      const hold = i < keelCount || (p === jaw && step < 5);
-      const c = hold ? 1 : Math.cos(angle), s = hold ? 0 : Math.sin(angle);
+      const loose = p === jaw && step < 5 && !turning ? 0 : angle;
+      const c = i < keelCount ? Math.cos(keel) : Math.cos(loose);
+      const s = i < keelCount ? Math.sin(keel) : Math.sin(loose);
       p.pos.x = source.pos.x + scale * (c * start.x - s * start.z);
       p.pos.z = source.pos.z + scale * (s * start.x + c * start.z);
       p.vel.x = (boss.vel?.x || 0) + c * start.vx - s * start.vz;
@@ -407,13 +416,18 @@ function fractureSwarmBoss(ctx, record, boss) {
     admission.cancel();
     return empty;
   }
-  // SIM-MAW-THIRDS: the seated halves drift apart at 70 (12 planned + 58 here), so the seat
-  // search above still tests the slow path near a wall.
-  for (let i = 0; i < halves.length; i++) {
-    const half = specs[i];
-    const dx = half.vel.x - (boss.vel?.x || 0), dz = half.vel.z - (boss.vel?.z || 0);
-    const len = Math.hypot(dx, dz);
-    if (len > 0) { half.vel.x += dx / len * 58; half.vel.z += dz / len * 58; }
+  // The two equal halves separate at 140 WU/s. Their initial outward
+  // motion is 12 each. Add the remaining 58 as an opposing pair along
+  // their line of centres. A common recoil from the jaw or a spinning
+  // deck must not turn that kick into extra drift or torque.
+  if (halves.length) {
+    const [port, starboard] = halves;
+    const dx = starboard.pos.x - port.pos.x, dz = starboard.pos.z - port.pos.z;
+    const kick = 58 / Math.hypot(dx, dz);
+    port.vel.x -= dx * kick;
+    port.vel.z -= dz * kick;
+    starboard.vel.x += dx * kick;
+    starboard.vel.z += dz * kick;
   }
   const pieces = admission.commit(ctx.helpers, specs, group => {
     inheritFractureCredit(ctx.state, boss, group);

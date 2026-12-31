@@ -142,8 +142,9 @@ async function run(throughClear) {
       step();
     }
     const jaw = state.entityList.find(e => e.alive && e.data?.fractureVisual?.partId === 'maw_jaw');
+    const halves = state.entityList.filter(e => e.alive && e.data?.mawHalf).map(at);
     console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards,
-      jaw: jaw && { mass: jaw.mass, at: at(jaw) }, follow }));
+      halves, jaw: jaw ? { mass: jaw.mass, at: at(jaw) } : null, follow }));
     assert.ok(shots > 0, 'the pilot took up the gun after the return');
     assert.deepEqual(facts.map(f => f.module?.mawFed), [true]);
     assert.deepEqual(awards, [[5, 25]]);

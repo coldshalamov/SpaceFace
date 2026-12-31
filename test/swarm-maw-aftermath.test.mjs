@@ -161,6 +161,22 @@ test('the fallen champion seats its chunks clear of the death site\'s furniture'
   }
 });
 
+test('the keel opens across a gap when the original split would hit the banks', t => {
+  const h = fightFixture(t);
+  const banks = [-138, 138].map(z => h.sim.spawn({ type: 'station', pos: { x: 0, z },
+    vel: { x: 0, z: 0 }, radius: 46, mass: 1e6, hull: 1000, collides: true }));
+  h.start();
+  h.killBoss();
+  const { mawDeath, swarmAmmoChunks } = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(mawDeath.halves.length, 2);
+  assert.equal(h.state.entities.get(swarmAmmoChunks[0]).mass, 40);
+  for (const id of [...mawDeath.halves, ...swarmAmmoChunks]) {
+    const piece = h.state.entities.get(id);
+    for (const bank of banks) assert.ok(Math.hypot(piece.pos.x, piece.pos.z - bank.pos.z)
+      >= piece.radius + bank.radius + 4, 'the entire group clears both banks');
+  }
+});
+
 test('a packed death site spends slots rather than spawning inside a solid', (t) => {
   const h = fightFixture(t);
   h.sim.spawn({ type: 'station', pos: { x: h.boss.pos.x, z: h.boss.pos.z },
@@ -250,30 +266,19 @@ test('the Maw splits under a live line on its rotated port side with no extra ma
   assert.ok(group.every(p => p.data.lastThrowerId === player.id));
   const sum = fn => group.reduce((n, p) => n + fn(p), 0);
   assert.ok(Math.abs(sum(p => p.mass) - boss.mass) < 1e-6);
-  // e4c434c1d2 (SIM-MAW-THIRDS): the halves fly apart at 140 — 12 planned plus a deliberate
-  // +58 along each half's own drift direction. That authored impulse is the one lawful
-  // addition to the boss's momentum and angular momentum; everything else still balances.
-  const driftOf = p => {
-    const dx = p.vel.x - boss.vel.x, dz = p.vel.z - boss.vel.z;
-    const len = Math.hypot(dx, dz);
-    return len > 0 ? { x: dx / len * 58, z: dz / len * 58 } : { x: 0, z: 0 };
-  };
-  const halfEdges = halves.map(id => state.entities.get(id));
-  const driftMomentum = k => halfEdges.reduce((n, p) => n + p.mass * driftOf(p)[k], 0);
+  const [a, b] = halves.map(id => state.entities.get(id));
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+  const opening = ((b.vel.x - a.vel.x) * dx + (b.vel.z - a.vel.z) * dz) / Math.hypot(dx, dz);
+  assert.ok(Math.abs(opening - 140) < 1e-6, 'the spinning deck opens at the same rate');
   for (const k of ['x', 'z']) {
     assert.ok(Math.abs(sum(p => p.mass * (p.pos[k] - boss.pos[k]))) < 1e-6);
-    assert.ok(Math.abs(sum(p => p.mass * (p.vel[k] - boss.vel[k])) - driftMomentum(k)) < 1e-6,
-      `momentum ${k} balances apart from the authored half-drift`);
+    assert.ok(Math.abs(sum(p => p.mass * (p.vel[k] - boss.vel[k]))) < 1e-6,
+      `the halves, jaw and loose plates conserve ${k} momentum`);
   }
   const angular = sum(p => p.physicsBody.inertiaY * p.angVel
     + p.mass * (p.pos.x * p.vel.z - p.pos.z * p.vel.x));
   const inertia = boss.physicsBody?.inertiaY ?? 0.5 * boss.mass * boss.radius ** 2;
-  const driftAngular = halfEdges.reduce((n, p) => {
-    const d = driftOf(p);
-    return n + p.mass * (p.pos.x * d.z - p.pos.z * d.x);
-  }, 0);
-  assert.ok(Math.abs(angular - inertia * boss.angVel - driftAngular) < 1e-5,
-    'angular momentum balances apart from the authored half-drift');
+  assert.ok(Math.abs(angular - inertia * boss.angVel) < 1e-5, 'the kick adds no torque');
   assert.ok(!livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap - group.length + 1));
 });
 
