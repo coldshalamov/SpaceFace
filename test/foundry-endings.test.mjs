@@ -211,6 +211,28 @@ for (const round of [1, 2, 3, 4]) {
   });
 }
 
+test('one straggler at the far end of the hall does not hold back the ships still owed', async (t) => {
+  const h = await boot(t, 3);
+  const { state } = h;
+  h.put(h.player, -440, 300);
+  let straggler = null, came = 0, wait = 0, longest = 0;
+  h.step(60 * 60, () => {
+    for (const ship of h.ships()) {
+      straggler ??= ship;
+      if (ship === straggler) h.put(ship, 900, -900);
+      else h.sink(ship);
+    }
+    // Every pack is sunk as it lands, so between two of them he has only the straggler.
+    wait = state.run.spawnedThreat > came ? 0 : wait + 1;
+    came = state.run.spawnedThreat;
+    if (came < state.run.threatBudget) longest = Math.max(longest, wait);
+    return state.run.resolvedThreat >= state.run.threatBudget - 1;
+  });
+  assert.equal(straggler.alive, true);
+  assert.equal(state.run.resolvedThreat, state.run.threatBudget - 1);
+  assert.ok(longest <= 60 * 3, `${(longest / 60).toFixed(1)} s with only the straggler`);
+});
+
 test('ringing the gate lamp brings all ten Wasps at once, and only while stage 1 is being fought', async (t) => {
   const h = await boot(t, 1);
   const { bus, state } = h;

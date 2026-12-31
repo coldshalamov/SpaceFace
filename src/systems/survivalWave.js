@@ -85,7 +85,8 @@ import {
 import { foundryLevelOf, foundryStageAt } from '../data/foundryStages.js';
 import { ringFoundryGate } from '../data/foundryStageCast.js';
 import {
-  clearLetGo, foundryEndingOf, foundryFlownThrough, foundryWallDown, hurryNextPack, letGo, sendFoundryTrain,
+  clearLetGo, foundryEndingOf, foundryFlownThrough, foundryWallDown, hurryNextPack, letGo, nobodyToFight, sendFoundryTrain,
+  ticksWithNobody,
 } from './foundryEndings.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
@@ -1321,10 +1322,13 @@ export const survivalWave = {
     });
   },
 
-  /** A staged round's own schedule is all it deals, so an empty room does not wait for the clock. */
+  /** A staged round's own schedule is all it deals, so an empty room does not wait for the clock or for a straggler. */
   _hurryStage() {
-    if (!this._pending.length || this._openingBeat || this._actionableCohortCount() > 0) return;
+    if (!this._pending.length || this._openingBeat) { this._nobodyTicks = 0; return; }
+    this._nobodyTicks = ticksWithNobody(this.state, this._census(), this._nobodyTicks);
+    if (!nobodyToFight(this._nobodyTicks)) return;
     hurryNextPack(this._pending, this._cursor);
+    this._nobodyTicks = 0;
   },
 
   /** The gate lamp of stage 1: everybody still owed comes now. */
@@ -2930,6 +2934,7 @@ export const survivalWave = {
     this._massGapAnchor = null;
     this._swarm = null;
     this._stage = null;
+    this._nobodyTicks = 0;
     this._trainSent = false;
     this._rewardReferenceKills = 0;
     this._durationTicks = 0;

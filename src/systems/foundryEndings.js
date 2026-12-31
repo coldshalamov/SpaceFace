@@ -17,6 +17,9 @@ const WALL_HALF_WU = 24;
 const NEXT_PACK_TICKS = 45;
 /** Past the edge of the glass at its widest. */
 export const OUT_OF_SIGHT_WU = 480;
+/** So few ships, all out of sight for so long, are an empty room to the pilot. */
+const STRAGGLERS = 2;
+const NOBODY_SEEN_TICKS = 90;
 
 /** The ending that asks for more than dead ships, or null. Null in a hall with no inner walls to ask about. */
 export function foundryEndingOf(state, stage) {
@@ -60,6 +63,23 @@ export function hurryNextPack(pending, tick) {
   }
   return ships;
 }
+
+/**
+ * How many ticks the pilot has had nobody to look at: only a straggler or two left, and those out of his sight.
+ * `census` is the wave owner's count of his round, `before` what this gave a tick ago.
+ */
+export function ticksWithNobody(state, census, before) {
+  if (census.actionable === 0) return NOBODY_SEEN_TICKS;
+  const pilot = state.entities.get(state.playerId);
+  if (census.actionable > STRAGGLERS || !pilot) return 0;
+  for (let i = 0; i < census.count; i++) {
+    const { entity } = census.rows[i];
+    if (entity && entity.alive !== false && Math.hypot(entity.pos.x - pilot.pos.x, entity.pos.z - pilot.pos.z) <= OUT_OF_SIGHT_WU) return 0;
+  }
+  return before + 1;
+}
+
+export const nobodyToFight = (ticks) => ticks >= NOBODY_SEEN_TICKS;
 
 let asked = null;
 const isAsked = (body) => body === asked;
