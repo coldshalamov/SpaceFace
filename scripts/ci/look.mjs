@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const cache = join(root, '.devshots', 'game-evidence');
 const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
-  'node scripts/ci/look.mjs overview       (live starts, worker results and UI pictures together)',
+  'node scripts/ci/look.mjs overview       (live starts, worker results, UI and world pictures)',
   'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
   'node scripts/ci/look.mjs test/haul.test.mjs     (pass counts, failures or unknown)',
   'node scripts/ci/look.mjs check-gameplay-core    (one named check and its output)',
@@ -79,7 +79,7 @@ function overview(options, services) {
   if (options.run) throw Error('Overview uses several workflows. Pin a single topic with --run instead.');
   const sources = [];
   const comparisons = new Map();
-  for (const key of ['doors', 'pilots', 'screens']) {
+  for (const key of ['doors', 'pilots', 'screens', 'scenes']) {
     try {
       const slot = lookup(key);
       const data = describe(slot, resolveSample(slot, options, { cache, ...services }));
@@ -98,7 +98,15 @@ function overview(options, services) {
         info.total = data.entries.length;
         info.passed = data.entries.filter(e => e.status === 'pass').length;
         info.incomplete = data.entries.filter(e => e.status !== 'pass').map(e => e.id);
-        if (key === 'screens') {
+        if (key === 'scenes') {
+          // A killed scene job can still contain diagnostic frames. Only
+          // point a new builder at the ones the renderer finished loading.
+          const ready = new Set(data.entries.flatMap(e => (e.frames || [])
+            .filter(f => f.settled && f.fallbacks === 0).map(f => e.id + '/' + f.shot + '.png')));
+          info.examples = data.pictures.filter(file => ready.has(file));
+          info.pictures = info.examples.length;
+          info.diagnostic = data.pictures.length - info.pictures;
+        } else if (key === 'screens') {
           info.pictures = data.pictures.length;
           info.examples = data.pictures.filter(file => /\/1280x720\/(title|swarm-roped-hit|pilot-cards-deal|flight|station-hub)\.png$/.test(file));
         } else info.rows = data.entries.reduce((n, e) => n + (e.results?.length || 0), 0);
@@ -111,6 +119,8 @@ function overview(options, services) {
   for (const s of sources) {
     if (s.unavailable) { lines.push(s.key + ' · unavailable · ' + s.unavailable); continue; }
     lines.push([s.key, s.branch, s.sha?.slice(0, 12) || 'unknown checkout', s.capturedAt, s.local.relation,
+      s.local.ahead || s.local.behind ? '(+' + s.local.ahead + ' / -' + s.local.behind + ')' : '',
+      s.local.changed && s.local.changed + ' paths changed',
       s.local.modified && s.local.modified + ' tracked edits here', s.cached && 'cached'].filter(Boolean).join(' · '));
     lines.push('  ' + s.url);
     if (s.pending) lines.push('  Newer run ' + s.pending + ' is pending.');
@@ -119,6 +129,7 @@ function overview(options, services) {
       d.missingShots?.length && 'missing ' + d.missingShots.join(', ')].filter(Boolean).join(' · '));
     if (s.total) lines.push('  ' + s.passed + '/' + s.total + ' groups passed · '
       + (s.rows != null ? s.rows + ' observations' : s.pictures + ' pictures')
+      + (s.diagnostic ? ' · ' + s.diagnostic + ' diagnostic only' : '')
       + (s.incomplete.length ? ' · check ' + s.incomplete.join(', ') : ''));
     if (s.dir) lines.push('  ' + s.dir);
     if (s.examples?.length) lines.push(...s.examples.map(file => '    ' + file));

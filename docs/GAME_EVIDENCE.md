@@ -1,7 +1,7 @@
 <!-- LIFETIME: STABLE -->
 # Look at the game before starting a copy
 
-Run `node scripts/ci/look.mjs overview` for the latest live starts, worker results and sample pictures. The three jobs can finish on different commits. Each line names its source. For a specific question, skip the other downloads.
+Run `node scripts/ci/look.mjs overview` for live starts, worker results, UI examples and the latest fully loaded world pictures. The jobs can finish on different commits. Each line names its source. For a specific question, skip the other downloads.
 
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
 Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.
@@ -32,6 +32,7 @@ Reading never dispatches a job. No player saves are involved.
 |---|---|---|
 | Did the menu, picker, draft and first flight reach keyboard control? | `doors`, `swarm`, `adventure`, `continue` | [Boot](../.github/workflows/boot.yml) flies real Chromium on software graphics. Each attempt keeps the checkpoints it reached, a movement proof and missing pictures. Older successes may have only logs. |
 | What happens between a new pilot's first pull and a paid dock? | `first-flight` | A fresh Adventure worker follows flight guidance, takes 47-A home and checks the wallet. |
+| Can the Hitch kill with the first raid throw? | `raid-throw` | The Adventure pilot catches a live raider on seeds 4242 and 8008. Compare line length at peak speed, the intended target, first contact and kill credit in `--json`. Each run ends at the credited kill or the attempt limit. The full dock and Swing Drive check lives in `test/wave-a6-opening-slice.test.mjs`. |
 | Where do the Wasps come from and can shots get through? | `gate`, `shutter` | Rapier hall fixture. Compare an idle Hornet, a tap and a crate catch beside the fire pot in R1, then the front lift and rear arrivals in R2. Times are ticks from the first active step and positions are offsets from the start. `shutter` checks shot contacts and the drawn door stroke on each step. |
 | Can I throw a Dart through a fuel wall? | `fuel-wall` | Staged R3 Hornet with hull replenished at a fixed mark. Follow the catch, release, flight path and break credit. |
 | Does a fast departure leave the fight or its ammunition behind? | `approach` | The ten Kestrel openings from the arrival tests. The Rapier fixture holds hull constant. `first` and `dive` are seconds, `bare` counts ticks without a loose body in reach while four enemies are in view. Missed headings include the flight path and reinforcement positions. |
@@ -65,7 +66,7 @@ It cannot verify today's edit.
 1. Search first. Reuse a job that already reaches the moment. For a recurring gap, turn the smallest useful observation into a persistent Actions check or capture.
 2. Register it in the [question catalog](../scripts/ci/evidence/catalog.mjs). Give it a stable short name and describe the decision it supports. That one entry feeds both the index and [the collector](../scripts/ci/evidence/collect.mjs). Existing producers can be indexed directly.
    - For a screen, add a real `node scripts/ui-bench.mjs --list` ID to its group. For a scene, add an explicit `world-stills.mjs show` ID.
-   - For a play, add a helper under `test/helpers` and a row in `pilots`. Record setup, seed, actions and outcome as one JSON object per line. Log the outcomes before asserting the promised behavior. Keep deliberate misses and losing controls. A recording alone cannot tell the next builder whether a trick worked. Keep inputs fixed, saves temporary and player data out of artifacts.
+   - For a play, add a helper under `test/helpers` and a row in `pilots`. Record setup, seed, actions and outcome as one JSON object per line. Log the outcomes before asserting the promised behavior. An optional short `summary` string gives the command a readable line beside the full JSON. Keep deliberate misses and losing controls. A recording alone cannot tell the next builder whether a trick worked. Keep inputs fixed, saves temporary and player data out of artifacts.
    - For a genuinely different job, keep the checked-out SHA, run, status, output and limitations, then register the reader and a small fixture test. Extend this table for a new family of questions.
 3. Run `npm test -- test/game-evidence.test.mjs` with your changed sources. On publication, open the resulting file via `look.mjs` and verify the promised observation. Use a local game only for a remaining question that requires one, under [the shared lock](../AGENTS.md).
 

@@ -304,12 +304,20 @@ test('overview keeps different builds apart, shows the last real shot and surviv
     { id: 'aim', status: 'pass', file: 'aim/rows.json', rows: 2 }, { id: 'maw', status: 'fail' },
   ] });
   file(cache, '102/aim/rows.json', '[{},{}]');
+  save('scenes', 103, 'b'.repeat(40), { status: 'fail', entries: [
+    { id: 'world', status: 'fail', frames: [{ shot: 'maw-jaw', settled: true, fallbacks: 0 },
+      { shot: 'boss-iron-maw-t800', settled: true, fallbacks: 2 }] },
+  ] });
+  for (const shot of ['maw-jaw', 'boss-iron-maw-t800', 'foundry-r12-t300']) file(cache, '103/world/' + shot + '.png', 'picture');
   const lines = await look(['overview', '--offline'], services);
   assert.match(lines, /swarm · fail · R2 · waiting for W movement · draft · swarm-draft.png/);
   assert.doesNotMatch(lines, /missing.png/);
   assert.match(lines, /1\/2 groups passed · 2 observations · check maw/);
   assert.match(lines, /screens · unavailable/);
-  const [doors, pilots, screens] = JSON.parse(await look(['overview', '--offline', '--json'], services));
+  const [doors, pilots, screens, worlds] = JSON.parse(await look(['overview', '--offline', '--json'], services));
+  assert.deepEqual(worlds.examples, ['world/maw-jaw.png']);
+  assert.equal(worlds.diagnostic, 2);
+  assert.doesNotMatch(lines, /boss-iron-maw-t800|foundry-r12-t300/);
   assert.equal(doors.sha, sha);
   assert.equal(pilots.sha, 'a'.repeat(40));
   assert.match(screens.unavailable, /No local copy/);

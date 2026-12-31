@@ -159,6 +159,28 @@ function summary(e) {
   return line.join(' · ');
 }
 function flight(row) {
+  if (typeof row.summary === 'string' && row.summary.trim()) return row.summary.replace(/\s+/g, ' ').slice(0, 280);
+  const together = parts => parts.filter(Boolean).join(' · ');
+  if (row.who && row.seconds != null && 'dive' in row) {
+    const time = t => Number.isFinite(t) ? t.toFixed(2) + ' s' : 'none';
+    return together([row.who, 'first ' + time(row.first), 'dive ' + time(row.dive),
+      'pack ' + row.most, 'without a load ' + row.bare + ' ticks', row.missed?.length && 'missing ' + row.missed.join(', ')]);
+  }
+  if (row.name && row.throwId && Array.isArray(row.throws)) {
+    const speed = row.throws[0]?.exitSpeed;
+    return together([row.name, row.control ? 'named flight' : 'comparison', 'cut ' + row.cut, 'boost ' + row.boostAt,
+      speed && Math.round(speed) + ' WU/s', row.gates && 'load / pilot ' + row.gates.load + ' / ' + row.gates.pilot,
+      row.missed || (row.gates && 'through')]);
+  }
+  if (row.launchTick && row.bossSpeed != null && Array.isArray(row.hits)) {
+    return together([row.play, 'stand-off ' + row.standOff + ' WU', 'Maw ' + Math.round(row.bossSpeed) + ' WU/s',
+      row.hits.length + ' contacts', 'pilot ' + Math.round(row.pilotAtLaunch) + ' → ' + Math.round(row.pilotPeak) + ' WU/s',
+      row.stunned && 'stunned']);
+  }
+  if (row.kind && row.dartId && Array.isArray(row.wall)) {
+    return together([row.kind, row.catch?.held === row.dartId ? 'caught' : 'missed', row.cut?.t && 'cut at ' + row.cut.t + ' s',
+      row.wall.map(([wall, state, id, paid]) => wall + ' ' + state + ' by ' + id + (paid ? ' · pilot credit' : '')).join(', ') || 'wall stayed shut']);
+  }
   if (row.wave && row.ticks && row.phase && row.waveDamage != null) {
     return ['R' + row.wave, row.alive === false ? 'pilot down' : row.phase, row.ticks + ' ticks',
       row.waveShots + ' shots', row.waveDamage + ' damage taken', 'minimum hull ' + row.minHull,
