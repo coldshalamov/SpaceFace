@@ -2,7 +2,7 @@
 // read used where flow and impacts would put the marks: engine streaks running tail-ward off panel
 // seams, scorch behind the nozzles, bright dock rash on the flanks and nose edge.
 //
-// FORGE rule 6 bans broadband grime. Every mark here is a placed, seeded shape; no value-noise or
+// Every mark here is a placed, seeded shape. No value-noise or
 // fbm layer exists in the sheet. Civil hulls never receive a payload, so their program takes the
 // strength-0 branch and stays bit-identical to the clean paint.
 //
@@ -16,13 +16,23 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBA
 import { hash32, mulberry32 } from '../core/rng.js';
 
 // The chase ship spans about 300 pixels. A two-texel cut now survives that mip.
-// All six sheets together occupy 6 MiB before mips (previously 16 for four).
+// One MiB before mips per mounted class, allocated on first use.
 export const WEAR_SHEET = 512;
 export function playerWearClass(forgeShip) {
   switch (forgeShip) {
     case 'saucer': return null;
     case 'wasp': return 'shiv';
-    case 'mule': return 'mule';
+    case 'pelican':
+    case 'ranger': return 'outrigger';
+    case 'mule':
+    case 'ironback':
+    case 'drifter':
+    case 'atlas':
+    case 'hornet':
+    case 'bastion':
+    case 'warden':
+    case 'colossus':
+    case 'leviathan': return forgeShip;
     default: return 'hitch';
   }
 }
@@ -53,6 +63,69 @@ const stock = {
     runs: [[.17,.58,.187,5,0], [.17,.58,.813,5,0], [.55,.77,.246,6,.02], [.55,.77,.754,6,-.02],
       [.790,.922,.082,4,.018], [.808,.958,.218,4,.014], [.764,.977,.36,6,.008], [.862,.997,.5,5,0],
       [.813,.978,.64,4,-.01], [.774,.951,.782,6,-.013], [.806,.916,.918,4,-.015]],
+  },
+  // Coordinates measured across the Forge bodies, port to starboard.
+  // Each pair of widely spaced drives leaves a clean gap between the bells.
+  // On the Drifter the crane moves over the port runner, the freezer lid
+  // takes repeated short bites on the opposite side.
+  drifter: {
+    bells: [.203, .505, .807], radius: .083,
+    runs: [[.11,.59,.2,5,0], [.31,.56,.255,3,-.04], [.26,.47,.926,4,0],
+      [.38,.45,.68,4,.22], [.485,.516,.67,3,.25], [.65,.85,.46,2,-.055]],
+  },
+  // The mill jaws wipe two paths back into the throat. The clamp feet
+  // catch the staggered lower edges of the armoured carapace.
+  ironback: {
+    bells: [.316,.684],
+    seams: [.079,.162,.254,.356,.46,.584,.732,.876],
+    runs: [[.72,.964,.206,6,.04], [.72,.964,.794,6,-.04],
+      [.795,.884,.361,4,.045], [.795,.884,.639,4,-.045],
+      [.21,.51,.15,3,-.092], [.21,.51,.85,3,.092]],
+  },
+  // Ranger and Pelican carry their engines at the ends of the wings.
+  outrigger: {
+    bells: [.11,.5,.89], radius: .073,
+    runs: [[.057,.351,.105,4,0], [.057,.351,.895,4,0],
+      [.27,.49,.153,3,.207], [.27,.49,.847,3,-.207], [.69,.914,.503,2,0]],
+  },
+  // The Hornet's jets sit together, well inboard of the gun slides.
+  hornet: {
+    bells: [.443,.557], radius: .052,
+    runs: [[.084,.38,.032,3,0], [.084,.38,.968,3,0],
+      [.327,.65,.098,3,.324], [.327,.65,.902,3,-.324],
+      [.09,.176,.21,2,.151], [.09,.176,.79,2,-.151]],
+  },
+  // Freight locks slide across the deck and bruise short lengths of
+  // the outboard sills. Twin stacks of engines share two heat plumes.
+  atlas: {
+    bells: [.381,.619], radius: .086,
+    seams: [.098,.197,.304,.395,.512,.601,.744,.838],
+    runs: [[.18,.304,.078,6,0], [.413,.54,.077,5,0], [.601,.734,.075,5,0],
+      [.24,.644,.909,5,0], [.286,.323,.13,3,.206], [.489,.527,.873,4,-.195]],
+  },
+  bastion: {
+    // Aft deck, citadel shoulders, three armour breaks and the bow stripe.
+    seams: [.096,.167,.245,.406,.584,.641,.816,.906],
+    bells: [.343,.5,.657], radius: .069,
+    runs: [[.063,.28,.268,3,0], [.063,.28,.732,3,0],
+      [.284,.723,.108,4,.21], [.284,.723,.892,4,-.21], [.78,.93,.51,3,0]],
+  },
+  warden: {
+    bells: [.124,.336,.5,.664,.876], radius: .058,
+    runs: [[.112,.474,.13,4,.083], [.112,.474,.87,4,-.083],
+      [.42,.78,.285,3,.098], [.42,.78,.715,3,-.098], [.59,.823,.502,2,0]],
+  },
+  // Keep the Colossus flight deck dark between its two long guide rails.
+  colossus: {
+    bells: [.283,.42,.58,.717], radius: .065,
+    runs: [[.11,.924,.365,4,0], [.11,.924,.635,4,0], [.15,.56,.388,2,0],
+      [.185,.782,.612,2,0], [.29,.391,.106,5,0], [.29,.391,.894,5,0]],
+  },
+  leviathan: {
+    bells: [.038,.234,.337,.444,.556,.663,.766,.962], radius: .036,
+    runs: [[.113,.347,.039,3,0], [.113,.347,.961,3,0],
+      [.24,.545,.189,3,.14], [.24,.545,.811,3,-.14],
+      [.51,.88,.417,3,.045], [.51,.88,.583,3,-.045]],
   },
   'raider-light': { bells: [.5], runs: [[.104,.286,.33,3,.033], [.15,.29,.718,4,-.04]] },
   'raider-medium': { bells: [.30,.70], runs: [[.16,.57,.316,5,.04], [.29,.34,.30,5,.17], [.26,.52,.69,3,0]] },
@@ -94,7 +167,7 @@ export function wearPlanFor(classId) {
   const rng = mulberry32(hash32(`sf-wear:${classId}`));
   const range = (lo, hi) => lo + (hi - lo) * rng();
   const { seams = Array.from({ length: WEAR_SEAMS }, (_, i) =>
-    0.10 + (i + 0.5) * (0.82 / WEAR_SEAMS) + range(-0.025, 0.025)), bells, runs } = stock[classId];
+    0.10 + (i + 0.5) * (0.82 / WEAR_SEAMS) + range(-0.025, 0.025)), bells, runs, radius } = stock[classId];
   // Streaks start on a seam and run tail-ward (-u), tapering and fading.
   const streaks = [];
   for (let i = 0; i < WEAR_STREAKS; i++) {
@@ -104,7 +177,7 @@ export function wearPlanFor(classId) {
   }
   const scorch = bells.map((v) => {
     const u = classId === 'mule' && v !== .5 ? .103 : .052;
-    return { u, v, ru: WEAR_SCORCH_U_MAX - .004 - u, rv: bells.length === 1 ? .174 : .095 };
+    return { u, v, ru: WEAR_SCORCH_U_MAX - .004 - u, rv: radius ?? (bells.length === 1 ? .174 : .095) };
   });
   // Dock rash: short bright bites on both flanks and the nose edge, in equal thirds.
   const rash = [];

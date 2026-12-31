@@ -24,6 +24,21 @@ test('the three combustion layouts stain their own bells and the Saucer stays cl
   assert.ok(N * N * WEAR_CLASSES.length < 4 * 1024 * 1024);
 });
 
+test('working hulls keep their own bell spacing and leave the gaps cold', () => {
+  for (const [ship, count, clear] of [
+    ['drifter', 3, .35], ['ironback', 2, .5], ['hornet', 2, .5],
+    ['atlas', 2, .5], ['bastion', 3, .42], ['warden', 5, .25],
+    ['leviathan', 8, .5], ['colossus', 4, .5], ['pelican', 3, .3], ['ranger', 3, .7],
+  ]) {
+    const id = playerWearClass(ship);
+    const plan = wearPlanFor(id);
+    assert.equal(plan.scorch.length, count, ship);
+    const bytes = wearSheetPixels(id);
+    assert.equal(at(bytes, .052, clear, 1), 0, ship);
+    for (const c of plan.scorch) assert.ok(c.v >= c.rv && c.v + c.rv <= 1, ship);
+  }
+});
+
 test('pooled industrial steel keeps the right hull mask when the player changes ships', () => {
   const steel = new THREE.MeshStandardMaterial();
   steel.userData.spacefaceMaterialRole = 'mechanical';
