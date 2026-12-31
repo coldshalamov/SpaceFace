@@ -172,6 +172,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // juice HUD with a real stamped champion body in the entity bag.
   { id: 'swarm-champion', screen: 'crucibleHud', overlay: 'swarm-champion', backdrop: 'foundry' },
   { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'foundry' },
+  { id: 'swarm-tally', screen: 'crucibleHud', overlay: 'swarm-tally', backdrop: 'foundry' },
   { id: 'flight-alerts', screen: 'flight', overlay: 'alerts', backdrop: 'world' },
   // DSK-B8: the Adventure-flight collisions on one frame — the BLACKBOX RUNS instrument, the WANTED
   // banner over the Field Build chip, and the kill feed under the custody deck.

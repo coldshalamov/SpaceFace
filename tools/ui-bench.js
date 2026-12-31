@@ -1520,6 +1520,7 @@ let current = null;
 let currentShot = null;
 let currentScreen = null;
 let releaseFlightPopup = null;
+let benchRunHud = null;
 let manifestFixture = null;
 /** The save system the load screen reads: null (no saves) unless the shot files some. */
 let benchSaves = null;
@@ -1646,6 +1647,9 @@ async function goto(rawId) {
   setRuntimeReconnecting(document, 'graphics', false);
   releaseFlightPopup?.();
   releaseFlightPopup = null;
+  benchRunHud?.destroy();
+  benchRunHud = null;
+  window.__benchRunPlate = null;
   window.__BENCH_READY = false;
   releaseCurrentBenchScreen();
   if (manifestFixture) {
@@ -1914,7 +1918,7 @@ async function openOverlay(kind) {
   // each through the module the game mounts.
   if (isOverlayKind(kind)) {
     window.__BENCH_OVERLAY = await mountOverlay(kind, {
-      ctx, state, bus, benchHud: window.__benchHud,
+      ctx, state, bus, benchHud: window.__benchHud, runHud: benchRunHud,
       release(fn) { releaseFlightPopup = fn; },
       el(node) { window.__BENCH_OVERLAY_EL = node; },
     });
@@ -3145,11 +3149,12 @@ async function mountCrucibleHud(options = {}) {
     }
   }
   survivalHud.update(1 / 60, state);
-  // FX-20: the one Swarm run plate (boss, score, round, chain) is uiRoot's, framed every presented
-  // frame from survivalHud.swarmRunView. The bench never runs uiRoot.frame, so it frames the plate
-  // through the same entry beside each HUD frame; overlays call it again after their events land.
-  const { ui } = await import('../src/ui/uiRoot.js');
-  const frameRunPlate = () => { try { ui._frameSwarmRunDisplay(state, survivalHud); } catch { /* still */ } };
+  // Mount the Swarm door's one plate. Overlay events and the base shot update
+  // the same owner, just as uiDoors and uiRoot.frame do in a live flight.
+  const { createSwarmRunHud } = await import('../src/ui/swarmHudLayer.js');
+  benchRunHud = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
+  const frameRunPlate = () => benchRunHud.update(state);
+  frameRunPlate();
   window.__benchRunPlate = frameRunPlate;
   const hudRoot = document.getElementById('hud');
   if (hudRoot) hudRoot.dataset.threat = 'near';
@@ -3711,7 +3716,8 @@ function flightHudAudit() {
   // The contract inventory (CX-138): one owner per element the table admits, read from the same
   // DOM the player sees. Swarm adds its top-centre lane and purse; both modes keep the fight
   // cluster, its power row and the minimap dock.
-  const swarm = hud.querySelector('.sf-swhud:not([hidden])');
+  const swarm = current === 'crucibleHud';
+  if (swarm && !hud.querySelector('.sf-swhud:not([hidden])')) findings.push('Swarm run plate is missing or hidden');
   const touch = document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
   const required = [
     touch ? ['Rope', '.mf-tether', document] : ['line ratchet', '.orr-ratchet'],

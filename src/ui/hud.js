@@ -5692,6 +5692,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     voicePresent.speaker = !!(stage && stage.visible('speaker').length);
     const dialogOpen = !!((stage && stage.visible('dialog').length) || body?.classList.contains('ui-modal-open'));
     const { seat, yields } = resolveVoiceSeat(voicePresent, { dialogOpen });
+    // Receipts arrive between samples. If a higher priority voice is already
+    // up, hold even the first card's paint and TTL from the moment it mounts.
+    if (seat && seat !== 'feed') yields.add('feed');
     if (seat !== lastVoiceSeat) {
       lastVoiceSeat = seat;
       if (body) {

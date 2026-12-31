@@ -61,11 +61,9 @@ async function juice(B, scale = 0.4) {
 
 /** The run plate over the flight HUD, through the layer the game mounts. */
 async function runPlate(B, run) {
-  const [{ createSwarmRunHud }, { survivalHud }] = await Promise.all([
-    import('../src/ui/swarmHudLayer.js'), import('../src/ui/survivalHud.js')]);
+  const hud = B.runHud;
   Object.assign(B.state, { mode: 'flight' });
   Object.assign(B.state.run, run);
-  const hud = createSwarmRunHud({ bus: B.bus, readView: (st) => survivalHud.swarmRunView(st) });
   hud.update(B.state);
   return hud;
 }
@@ -416,8 +414,32 @@ KINDS.set('swarm-champion', async (B) => {
     : 'champion plate did not show';
 });
 
+// The real Swarm kill sink needs the receipt owner. Without it the standalone
+// HUD draws the four-row fallback, which never sees the game's voice priority.
+async function receipts(B) {
+  const { createToasts } = await import('../src/ui/toasts.js');
+  const lane = document.createElement('div');
+  lane.id = 'toasts';
+  (await stage(B)).slotEl('feed').appendChild(lane);
+  const owner = createToasts(B.ctx);
+  B.release(() => { owner.destroy(); lane.remove(); });
+  return { lane, owner };
+}
+
+KINDS.set('swarm-tally', async (B) => {
+  const { lane, owner } = await receipts(B);
+  quietVoice(B);
+  // The still has no wall-clock frame loop to release the previous voice.
+  B.benchHud.forceRefresh();
+  for (let i = 0; i < 3; i++) B.bus.emit('toast', { text: 'Scrap +40', kind: 'credits', ttl: 30, channel: 'combat' });
+  advance(B, 0.3);
+  owner.tick();
+  B.el(lane);
+  return lane.querySelector('.sf-toast__count')?.textContent || 'missing scrap count';
+});
+
 KINDS.set('feed', async (B) => {
-  // The stunt column and the kill feed over one fight: both mount with createHud and light on their events.
+  const { lane, owner } = await receipts(B);
   const p = B.state.playerId;
   B.bus.emit('stunt:trickDetected', { trickId: 'razor_bolas', name: 'Razor Bolas', modifiers: ['collateral'], rarity: 'rare', actorId: p });
   B.bus.emit('entity:killed', { id: 9101, type: 'ship', victimClass: 'Corsair Raider', killerId: p, cause: 'thrown' });
@@ -427,10 +449,10 @@ KINDS.set('feed', async (B) => {
   B.bus.emit('tether:latched', { sourceId: p, targetId: 9104 });
   B.bus.emit('entity:killed', { id: 9104, type: 'ship', victimClass: 'Hornet', killerId: p, cause: 'crush' });
   advance(B, 0.3);
-  const call = document.querySelector('#hud .sf-stuntcall');
-  const feed = document.querySelector('#hud .sf-killfeed');
-  if (call) B.el(call); else if (feed) B.el(feed);
-  return `${call && !call.hidden ? 'stunt column up' : 'stunt column hidden'} · ${feed?.children.length || 0} feed rows`;
+  owner.tick();
+  B.el(lane);
+  const fallback = document.querySelectorAll('#hud .sf-killfeed__row').length;
+  return `${lane.querySelectorAll('.sf-toast').length} receipts under danger · ${fallback} fallback rows`;
 });
 
 // ── Flight (either door) ──────────────────────────────────────────────────────────────────────

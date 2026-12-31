@@ -196,6 +196,8 @@ test('a live prompt-deck decision card makes the contacts roster yield the right
       fixture.hud.frame(1 / 30);
     }
     const openYields = (fixture.document.body.getAttribute('data-sf-voice-yields') || '').split(/\s+/);
+    assert.ok(openYields.includes('feed'),
+      'the first receipt arriving before the next HUD sample already yields to the decision');
     assert.ok(openYields.includes('roster'),
       'the one-voice seat publishes the roster yield while the card holds the right column');
     assert.equal(fixture.document.body.getAttribute('data-sf-voice-seat'), 'deck');
@@ -215,6 +217,7 @@ test('a live prompt-deck decision card makes the contacts roster yield the right
       fixture.hud.frame(1 / 30);
     }
     const closedYields = fixture.document.body.getAttribute('data-sf-voice-yields') || '';
+    assert.equal(/\bfeed\b/.test(closedYields), false, 'the open receipt lane returns after the decision');
     assert.equal(/\broster\b/.test(closedYields), false,
       'closing the decision card returns the right column to the contacts roster');
     assert.ok(fixture.document.querySelector('.sf-overview'), 'the roster is still the mounted live list');
