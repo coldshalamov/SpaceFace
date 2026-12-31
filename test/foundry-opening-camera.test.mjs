@@ -85,18 +85,30 @@ for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1
     }
     assert.ok(at(center.x + FOUNDRY_SPILL_CRATE.x, center.z).x > 0, 'the crate is on the right, where the pack comes from');
 
-    // A catch during the descent keeps its full length. The whole orbit cannot fit, but the
-    // pilot and the hot load can. The dial sits above the contact plane, on the metal crown.
+    // Before any input, keep both real choices in the flight frame. A catch should
+    // then keep the dial visible above the contact plane, on the metal crown.
     const { radius, mass, look } = INDUCTION_CRUCIBLE;
     const pos = { x: center.x + FOUNDRY_OPENING_CRUCIBLE.x, z: center.z + FOUNDRY_OPENING_CRUCIBLE.z };
     const pot = { id: 31, type: 'prop', alive: true, radius, mass, pos, prevPos: { ...pos }, vel: { x: 0, z: 0 },
       data: { hazardTotem: 'fire' }, flags: {} };
     state.entities.set(pot.id, pot);
     state.entityList.push(pot);
-    state.player.tether = { active: true, targetId: pot.id, restLength: Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) };
     for (let i = 1; i <= 60; i++) {
       state.simTime += 1/30;
       camera.follow({ gameDt: 1/30, steerDt: 1/30, wallDt: 1/30, wallNowMs: 7000 + i * 1000/30 }, 1);
+    }
+    camera.obj.updateMatrixWorld(true);
+    const crown = at(pos.x, pos.z, look.crownY);
+    assert.ok(Math.max(Math.abs(crown.x), Math.abs(crown.y)) < .92,
+      `the uncovered crown is an aimable target before F (${crown.x.toFixed(2)}, ${crown.y.toFixed(2)})`);
+    const crate = at(center.x + FOUNDRY_SPILL_CRATE.x, center.z + FOUNDRY_SPILL_CRATE.z);
+    assert.ok(Math.max(Math.abs(crate.x), Math.abs(crate.y)) < .85);
+    assert.ok(Math.hypot((crate.x - crown.x) * innerWidth, (crate.y - crown.y) * innerHeight) / 2 > 58,
+      'the pointer can address the crate and the crown separately');
+    state.player.tether = { active: true, targetId: pot.id, restLength: Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) };
+    for (let i = 1; i <= 60; i++) {
+      state.simTime += 1/30;
+      camera.follow({ gameDt: 1/30, steerDt: 1/30, wallDt: 1/30, wallNowMs: 9000 + i * 1000/30 }, 1);
       camera.obj.updateMatrixWorld(true);
       const p = at(player.pos.x, player.pos.z);
       assert.ok(Math.max(Math.abs(p.x), Math.abs(p.y)) < .70, 'pilot stays inside the central frame while opening');

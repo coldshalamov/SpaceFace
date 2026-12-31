@@ -23,6 +23,7 @@ import {
 } from '../presentation/flightOverheadMath.js';
 import { resolveCameraFramingOptions, velocityLeadFraction } from '../data/cameraFraming.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 
 // The shared chase-framing derivation below was lifted verbatim out of camera.js
@@ -648,6 +649,7 @@ export function swarmBossBodies(state, out) {
 }
 
 const capBosses = [];
+const openingProps = [];
 function swarmCap(state, cap, baseZoom, ordinary) {
   if (!isSwarmControls(state)) return cap;
   const limit = swarmBossBodies(state, capBosses).length ? SWARM_ZOOM.open : ordinary;
@@ -665,13 +667,26 @@ export function swarmRopeCap(state, cap, baseZoom) {
 
 /**
  * The distance a Swarm frame never comes inside while a living hostile ship or drone is within
- * `rangeWU` of the pilot; 0 when nothing asks. Only the door's own resting request has a floor:
- * a pilot who turned the wheel keeps the distance they chose.
+ * `rangeWU` of the pilot or the first burning load is at hand. Only the door's resting request has a floor.
+ * A pilot who turned the wheel keeps the distance they chose.
  */
-export function swarmNearFloor(state, player, requestedZoom, rangeWU) {
+export function swarmNearFloor(state, player, requestedZoom, rangeWU, aspect = state?.camera?.aspect || 16 / 9) {
   // Wheel notches multiply, so a few out and the same few back can miss the rest distance by a hair.
   const resting = Math.abs(requestedZoom - SWARM_ZOOM.rest) < 1e-6;
   if (!isSwarmControls(state) || !resting || !player?.pos) return 0;
+  // The first pack can still be behind steel as the arrival shot settles.
+  // Keep the pilot, crate and hot pot in the same fight frame until the
+  // pilot leaves or spends the pot. A narrow glass needs more side room.
+  if (state.run?.wave === 1) {
+    for (const prop of queryTypes(state, 'prop', openingProps)) {
+      if (prop.data?.hazardTotem !== 'fire' || !prop.pos) continue;
+      const dx = prop.pos.x - player.pos.x, dz = prop.pos.z - player.pos.z;
+      const reach = SWARM_ZOOM.near + Math.max(0, rangeWU - SWARM_ZOOM.nearRangeWU);
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const court = SWARM_ZOOM.near * Math.max(1, 1.6 / aspect);
+      return resolveChaseBaseZoom(Math.min(court, SWARM_ZOOM.rope), state.settings?.video?.chaseClose);
+    }
+  }
   const rangeSq = rangeWU * rangeWU;
   // Light enemies are rows, not entities: the crowd's nearest body holds the same floor.
   const crowd = state.render?.lightCrowd;
@@ -1365,7 +1380,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     contextMinZoom = Math.max(0, minZoom);
     // The camera's hostile-nearby floor, without its 260/300 memory: this view holds no state.
     contextMinZoom = Math.max(contextMinZoom,
-      swarmNearFloor(state, player, requestedZoom, SWARM_ZOOM.nearRangeWU));
+      swarmNearFloor(state, player, requestedZoom, SWARM_ZOOM.nearRangeWU, aspect));
     contextZoomCap = Math.max(finiteOr(_laneView.maxZoom, 0), contextMinZoom);
   }
 

@@ -113,8 +113,9 @@ export const ARC_COIL = Object.freeze({
   }),
 });
 
-// In the first three rounds the west wing can be sealed. The court has a clear side berth.
-export const FOUNDRY_OPENING_CRUCIBLE = Object.freeze({ x: -230, z: 422 });
+// Above the light crate, off the gate's firing lane. From rest the pilot can
+// choose either with the pointer. Their own blast reaches them as a shove.
+export const FOUNDRY_OPENING_CRUCIBLE = Object.freeze({ x: -132, z: 307 });
 
 /**
  * The Induction Crucible — a refractory pot inside a caged copper induction coil, crowned with a
@@ -173,7 +174,7 @@ export const GRAVITY_CORE = Object.freeze({
     crowd: Object.freeze({ pull: 240, pow: 1.3, damp: 4 }) }),
   damageType: 'energy', audio: ARC_COIL.audio,
   hint: Object.freeze({ id: 'swarm:teach:hazard_gravity_core', mechanic: 'hazardTow',
-    kicker: 'Hazard', title: 'Gravity Core', line: 'Rope the Gravity Core. Tow the swarm into a knot.', nearWu: 400 }),
+    kicker: 'Hazard', title: 'Gravity Core', line: 'Tow it past wrecks. Throw the whole ball.', nearWu: 400 }),
 });
 
 /** Only seated wrecks feed the field. The haul uses the same ships' living mass for its impacts. */
@@ -256,7 +257,7 @@ export const SHIELD_BELL = Object.freeze({
     sheetCoreColor: 0xeaffff,
   }),
   hint: Object.freeze({ id: 'swarm:teach:hazard_shield_bell', mechanic: 'hazardTow',
-    kicker: 'Hazard', title: 'Shield Bell', line: 'Rope the Shield Bell. Tow it over a fight: hostile shots stop at its bubble.',
+    kicker: 'Hazard', title: 'Shield Bell', line: 'Reel it close until the blue guards meet. Fire through them.',
     nearWu: 400 }),
 });
 
@@ -298,6 +299,10 @@ export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
   Object.freeze({ id: 'arc_wing_west', kind: 'arc', x: -1525, z: -60 }),
   Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
   Object.freeze({ id: 'fire_wing_west', kind: 'fire', x: -1365, z: -60 }),
+  // Flank the starting pocket. The rear attack brings a short protective
+  // tow into play. The next pack gives the pilot a use for the wreckage.
+  Object.freeze({ id: 'bell_apron', kind: 'shield_bell', x: 52, z: 176, fromRound: 2 }),
+  Object.freeze({ id: 'gravity_apron', kind: 'gravity', x: 80, z: 329, fromRound: 3 }),
 ]);
 
 export const HAZARD_SPOTS_BY_ARENA = Object.freeze({

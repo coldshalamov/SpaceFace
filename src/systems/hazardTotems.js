@@ -49,6 +49,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { activeFoundryHall, pilotReach } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { swarmPlacementIsClear } from './swarmSafety.js';
 import { ADVENTURE_ARENA_WORLD_SITES } from '../data/adventureArenaSites.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {
@@ -117,9 +118,12 @@ function onHallMachine(hall, x, z, r) {
  * door mouth or partition covers it — the nearest clear point on a fixed ring walk (8 bearings,
  * 60 WU steps, bearing order fixed). Never a roll.
  */
-export function planHazardSpots(hall, spots = HAZARD_SPOTS_BY_ARENA[hall?.arenaId || (hall?.isSpaceLevel ? hall.id : 'helios_core')] || [], joined = null) {
+export function planHazardSpots(hall, spots = HAZARD_SPOTS_BY_ARENA[hall?.arenaId || (hall?.isSpaceLevel ? hall.id : 'helios_core')] || [], joined = null, field = null) {
   const out = [];
   if (!hall || !hall.at) return out;
+  // The pilot can park on tomorrow's berth, or leave a tow crossing it.
+  // Check the same swept clearance as other arrivals, including this batch.
+  const placement = field && { skipHallPieces: true, reserved: [] };
   for (const spot of spots) {
     const kind = hazardTotemKind(spot.kind);
     if (!kind) continue;
@@ -128,9 +132,11 @@ export function planHazardSpots(hall, spots = HAZARD_SPOTS_BY_ARENA[hall?.arenaI
     const bz = hall.at.z + spot.z;
     // A spot behind a shut wall waits: every round asks again. One in reach never steps through a wall either.
     if (joined && !joined({ x: bx, z: bz })) continue;
-    const clear = (x, z) => hall.isSpaceLevel
+    const floor = (x, z) => hall.isSpaceLevel
       ? hall.fieldSpot(x, z, r)
       : foundryHallFieldSpot(hall, x, z, r) && !onHallMachine(hall, x, z, r) && (!joined || joined({ x, z }));
+    const clear = (x, z) => floor(x, z)
+      && (!placement || swarmPlacementIsClear(field, { x, z }, r, placement));
     let pos = clear(bx, bz) ? { x: bx, z: bz } : null;
     for (let step = 1; !pos && step <= 6; step++) {
       for (let k = 0; k < 8 && !pos; k++) {
@@ -140,7 +146,10 @@ export function planHazardSpots(hall, spots = HAZARD_SPOTS_BY_ARENA[hall?.arenaI
         if (clear(x, z)) pos = { x, z };
       }
     }
-    if (pos) out.push({ id: spot.id, kind: kind.id, pos });
+    if (pos) {
+      out.push({ id: spot.id, kind: kind.id, pos });
+      placement?.reserved.push({ pos, radius: r });
+    }
   }
   return out;
 }
@@ -414,22 +423,22 @@ export function createHazardTotemDirector(ctx) {
     const plannedWave = Number.isInteger(plannedWaveRaw) ? plannedWaveRaw
       : (Number.isInteger(state.run?.wave) ? state.run.wave : null);
     const admitAll = state.run?.practice === true || plannedWave == null;
-    const admitted = (spot) => admitAll || !(spot.fromRound > plannedWave);
+    const admitted = (spot) => !have.has(spot.id) && (admitAll || !(spot.fromRound > plannedWave));
     let authored = (nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
       : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []))
       .filter(admitted);
     // The west wing can be sealed, and even in the open hall it is more than
     // three casts away. Both openings use the berth beside the starting court.
     // Keep its spot id: a player who tows it keeps it through the break.
-    if (!admitAll && plannedWave >= 1 && plannedWave <= 3 && nextHall === activeFoundryHall(state)) {
+    const foundry = nextHall === activeFoundryHall(state);
+    if (!admitAll && plannedWave >= 1 && plannedWave <= 3 && foundry) {
       authored = authored.map(spot => spot.id === 'fire_wing_west' ? { ...spot, ...FOUNDRY_OPENING_CRUCIBLE } : spot);
     }
     const adopted = authored.filter((spot) => spot.propRole);
     const placed = nextHall.siteId
       ? authored.map((spot) => ({ ...spot, pos: { x: nextHall.center.x + spot.x, z: nextHall.center.z + spot.z } }))
-      : planHazardSpots(nextHall, authored.filter((row) => !row.propRole), pilotReach(state));
+      : planHazardSpots(nextHall, authored.filter((row) => !row.propRole), pilotReach(state), foundry ? state : null);
     for (const spot of [...placed, ...adopted]) {
-      if (have.has(spot.id)) continue;
       const spec = spot.propRole ? null : hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
       const entity = spot.propRole
         ? state.entityList.find((body) => body?.alive !== false && body?.data?.propRole === spot.propRole)

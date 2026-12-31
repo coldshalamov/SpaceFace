@@ -12,12 +12,16 @@ for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use 
   const pot = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west');
   assert.ok(pot, 'west pot in the court');
   const initialGap = Math.hypot(pot.pos.x - pilot.pos.x, pot.pos.z - pilot.pos.z);
-  assert.ok(initialGap > CRUCIBLE_RUPTURE.radius, 'a blind shot cannot detonate a pot under the pilot');
+  assert.ok(initialGap > CRUCIBLE_RUPTURE.safeTow && initialGap < CRUCIBLE_RUPTURE.radius,
+    'the pilot starts in the shove ring, outside the band where their own blast hurts');
   const aim = () => aimAt(pot.pos);
   const bursts = [], cracks = [], hits = [];
-  let shots = 0, intercepted = 0;
+  let shots = 0, intercepted = 0, hurt = 0;
   bus.on(PL66_DETONATED_EVENT, e => { if (e.barrelId === pot.id) bursts.push(e); });
-  bus.on('combat:damage', e => { if (e.targetId === pot.id && e.attackerId === pilot.id) hits.push(state.tick); });
+  bus.on('combat:damage', e => {
+    if (e.targetId === pot.id && e.attackerId === pilot.id) hits.push(state.tick);
+    if (e.targetId === pilot.id) hurt += (e.shieldDamage || 0) + (e.hullDamage || 0);
+  });
   bus.on('audio:cue', e => { if (e.id === 'sfx_crucible_crack') cracks.push(state.tick); });
   bus.on('combat:fire', e => { if (e.ownerId === pilot.id) shots++; });
   bus.on('projectile:hit', e => {
@@ -43,4 +47,9 @@ for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use 
   assert.equal(bursts[0].cause, 'shot');
   assert.ok(cracks[0] < hits.at(-1));
   assert.equal(bursts[0].blastRadius, CRUCIBLE_RUPTURE.radius);
+  step(); // the queued blast reaches physics
+  const dx = pilot.pos.x - bursts[0].pos.x, dz = pilot.pos.z - bursts[0].pos.z;
+  const outward = (pilot.vel.x * dx + pilot.vel.z * dz) / Math.hypot(dx, dz);
+  assert.ok(outward > 25, 'even at rest a shot can sling the pilot free');
+  assert.equal(hurt, 0, 'the shove leaves the hull and shield intact');
 });

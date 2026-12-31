@@ -1222,7 +1222,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // c.zoom is the request currentBaseZoom came from. The floor turns on at nearRangeWU and
         // off only when nothing is within nearLeaveWU, so a ship on the line never pumps it.
         _framingView.nearZoomFloor = swarmNearFloor(state, p, c.zoom,
-          _framing.nearZoomOn ? SWARM_ZOOM.nearLeaveWU : SWARM_ZOOM.nearRangeWU);
+          _framing.nearZoomOn ? SWARM_ZOOM.nearLeaveWU : SWARM_ZOOM.nearRangeWU, cam.aspect);
         _framingView.passageX = _framingView.passageZ = 0;
         if (!_framingView.racing && !_deathCam && !_framingView.motionReduced
             && currentBaseZoom === DEFAULT_ZOOM && !_industrialZoomRevision && !_framingView.nearZoomFloor) {

@@ -66,12 +66,20 @@ function isFlingableBody(state, target) {
   // The mines owner keeps the original fuse, target selection and damage.
   if (target.type === 'mine') return target.data?.masslineTetherable === true
     && target.data.armed === true && !target.data.triggered && target.hull > 0;
+  // A loose prop on the Rope can be a weapon. Fixed sockets and steel
+  // still held by a crane are pivots, even while the machinery moves.
+  if (target.type === 'prop') return target.data?.masslineTetherable === true
+    && !target.data.craneHeld && target.physicsBody?.dynamic === true && belowAnchorMass(target);
   return target.type === 'payload' || isThrowableRock(target);
 }
 
 /** A rock or wreck light enough to throw: physical mass only, no per-content flag. */
 export function isThrowableRock(entity) {
   if (!entity || (entity.type !== 'asteroid' && entity.type !== 'wreck')) return false;
+  return belowAnchorMass(entity);
+}
+
+function belowAnchorMass(entity) {
   const mass = Number(entity.mass);
   return Number.isFinite(mass) && mass > 0 && mass < MASSIVE_ANCHOR_MIN_MASS;
 }

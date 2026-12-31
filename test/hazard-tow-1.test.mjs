@@ -109,13 +109,43 @@ test('totems are always on: the authored hazards stand on clear Foundry floor an
   assert.deepEqual(planHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
 });
 
+test('each break brings one new tool without seating it on the pilot or an existing tow', t => {
+  const h = fixture(t, { wave: 1 });
+  const hall = activeFoundryHall(h.state);
+  const seats = planHazardSpots(hall);
+  const at = name => seats.find(s => s.id === name).pos;
+  const placed = name => h.coils().filter(c => c.data.hazardTotemSpot === name);
+  const plan = wave => {
+    h.state.run.wave = wave;
+    h.bus.emit('run:wavePlanned', { wave, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave }), tick: h.state.tick });
+  };
+  const clear = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > a.radius + b.radius;
+  assert.equal(placed('bell_apron').length, 0);
+  Object.assign(h.player.pos, at('bell_apron'));
+  plan(2);
+  const [bell] = placed('bell_apron');
+  assert.ok(bell && clear(bell, h.player));
+  assert.ok(foundryHallFieldSpot(hall, bell.pos.x, bell.pos.z, bell.radius));
+  assert.equal(placed('gravity_apron').length, 0);
+
+  Object.assign(bell.pos, at('gravity_apron'));
+  plan(3);
+  plan(3);
+  assert.deepEqual(placed('bell_apron').map(c => c.id), [bell.id]);
+  assert.equal(bell.pos.x, at('gravity_apron').x);
+  assert.equal(bell.pos.z, at('gravity_apron').z);
+  const cores = placed('gravity_apron');
+  assert.equal(cores.length, 1);
+  assert.ok(clear(cores[0], bell) && clear(cores[0], h.player));
+});
+
 test('the start coil arrives in round 6, once, in the planning breath; Practice places it at once', (t) => {
   const h = fixture(t, { wave: 1 });
   const hall = activeFoundryHall(h.state);
   const startCoils = () => h.coils().filter((c) => c.data.hazardTotemSpot === 'arc_start');
   assert.equal(startCoils().length, 0, 'no start coil in round 1');
-  assert.ok(h.coils().every((c) => Math.hypot(c.pos.x - hall.start.x, c.pos.z - hall.start.z) > 1000),
-    'no coil within 1000 WU of the start in round 1');
+  const close = h.coils().filter(c => Math.hypot(c.pos.x - hall.start.x, c.pos.z - hall.start.z) <= 1000);
+  assert.deepEqual(close.map(c => c.data.hazardTotem), ['fire'], 'only the Crucible starts near the pilot');
   h.state.run.wave = 6;
   h.bus.emit('run:wavePlanned', { wave: 6, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 6 }), tick: h.state.tick });
   assert.equal(startCoils().length, 1, 'exactly one start coil from round 6');
@@ -297,20 +327,22 @@ test('a hit lands through the damage route with a shove, credited to the pilot o
 test('the first-time teaching card speaks once, when the pilot first comes within 400 WU', (t) => {
   const h = fixture(t);
   const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
+  h.player.pos.z = coil.pos.z;
   h.player.pos.x = coil.pos.x + 900;
+  const cardsForCoil = () => h.events.filter(e => e.name === 'swarm:teach' && e.payload.id === ARC_COIL.hint.id);
   h.step(30);
-  assert.equal(h.events.filter((e) => e.name === 'swarm:teach').length, 0);
+  assert.equal(cardsForCoil().length, 0);
   h.player.pos.x = coil.pos.x + 380;
   h.state.settings = { gameplay: { tutorialHints: false } };
   h.step(30);
-  assert.equal(h.events.filter((e) => e.name === 'swarm:teach').length, 0, 'hints off: silent, and not spent');
+  assert.equal(cardsForCoil().length, 0, 'hints off: silent, and not spent');
   h.state.settings = { gameplay: { tutorialHints: true } };
   h.step(30);
   h.player.pos.x = coil.pos.x + 900;
   h.step(30);
   h.player.pos.x = coil.pos.x + 100;
   h.step(30);
-  const cards = h.events.filter((e) => e.name === 'swarm:teach');
+  const cards = cardsForCoil();
   assert.equal(cards.length, 1);
   assert.equal(cards[0].payload.line, ARC_COIL.hint.line);
 });
