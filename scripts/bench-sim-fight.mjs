@@ -683,11 +683,20 @@ function topUpCrowd(h, target) {
   return { requested: target, effective: target, admitted, aiShips };
 }
 
-// The browser worker writes every committed step into the render table; so does the bench.
+// The browser worker writes every committed step into the render table; so does the bench, asking
+// each row the same questions. Without the looks and actor rows, savings in them do not show here.
+async function gameWriterOptions({ host, state }) {
+  const { needsRoomPose } = await import('../src/core/entityQuery.js');
+  const { archetypeIndexOf } = await import('../src/data/archetypeKeys.js');
+  const { createRepresentativeCombatActorWriter } = await import('../src/runtime/representativeCombatActors.js');
+  const actors = createRepresentativeCombatActorWriter();
+  host.bus.on('entity:spawned', (payload) => actors.recordBirth(state, payload?.entity ?? state.entities.get(payload?.id)));
+  return { actors, vitals: host.tableVitals, include: needsRoomPose, archetypeOf: (_, entity) => archetypeIndexOf(entity) };
+}
+
 async function tablePublisher(h) {
   const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
-  const { needsRoomPose } = await import('../src/core/entityQuery.js');
-  const writer = createRenderTableWriter(createRenderTable({ shared: false }), { vitals: h.host.tableVitals, include: needsRoomPose });
+  const writer = createRenderTableWriter(createRenderTable({ shared: false }), await gameWriterOptions(h));
   const publish = () => writer.writeTick(h.state, h.state.tick, h.state.simTime, now(), h.host.journal);
   publish.writes = () => writer.getStats().writes;
   return publish;
@@ -697,11 +706,10 @@ async function tablePublisher(h) {
 // grows with the number of steps and masks retention by the simulation.
 async function soakSampler(h) {
   const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
-  const { needsRoomPose } = await import('../src/core/entityQuery.js');
   const { createHitchRing, noteHitchRing } = await import('../src/render/pipelineAutoFlushPolicy.js');
   const { state, host } = h;
   const table = createRenderTable({ shared: false });
-  const writer = createRenderTableWriter(table, { vitals: host.tableVitals, include: needsRoomPose });
+  const writer = createRenderTableWriter(table, await gameWriterOptions(h));
   const ring = createHitchRing();
   const samples = [];
   let startHeap, longestMs = 0;
