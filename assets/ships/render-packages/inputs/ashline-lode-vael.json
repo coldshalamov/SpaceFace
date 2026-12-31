@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ashline-lode-vael/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ashline-lode-vael",
     "releaseAssetId": "wholeship_ashline_lode_vael",
-    "releaseBytes": 815692,
-    "releaseSha256": "858d3267158daab01c20185c0de0f692b3743ae5b5e19e9c9fdbf7d9fd687670",
+    "releaseBytes": 906540,
+    "releaseSha256": "ebeb31ff43a62a0f9543907b845d33b000a102f3269d1ff4cd9d734575ea95c5",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_LODE_VAEL",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_ashline_lode_vael",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 68,
+    "meshoptBufferViews": 73,
     "release": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb",
-    "releaseBytes": 815692,
-    "releaseSha256": "858d3267158daab01c20185c0de0f692b3743ae5b5e19e9c9fdbf7d9fd687670",
+    "releaseBytes": 906540,
+    "releaseSha256": "ebeb31ff43a62a0f9543907b845d33b000a102f3269d1ff4cd9d734575ea95c5",
     "source": "assets/ships/parts/wholeships/ashline_lode_vael.glb",
-    "sourceBytes": 2378928,
-    "sourceSha256": "ba3ff2d4af964646a8a71686ef38067a612c6f7587a9640f4972338338362ed5",
+    "sourceBytes": 2784600,
+    "sourceSha256": "fb2c78db63df921907230fba93b83fbadffd36c6446aca96637e13330b106f8f",
     "textures": 7
   },
   "runtime": {
@@ -651,8 +651,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 815692,
-    "sha256": "858d3267158daab01c20185c0de0f692b3743ae5b5e19e9c9fdbf7d9fd687670",
+    "bytes": 906540,
+    "sha256": "ebeb31ff43a62a0f9543907b845d33b000a102f3269d1ff4cd9d734575ea95c5",
     "uri": "assets/ships/release/parts/wholeships/ashline_lode_vael.glb"
   }
 }

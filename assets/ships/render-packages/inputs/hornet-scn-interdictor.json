@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hornet-scn-interdictor/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hornet-scn-interdictor",
     "releaseAssetId": "wholeship_hornet_scn_interdictor",
-    "releaseBytes": 713116,
-    "releaseSha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "releaseBytes": 756896,
+    "releaseSha256": "76e81fa96ba2071c48784eff0bcfd5e8dd8b448c583c7c600e5cc7e0904a7cff",
     "runtimeAssetId": "SF_HORNET_SCN_INTERDICTOR",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 112,
     "release": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb",
-    "releaseBytes": 713116,
-    "releaseSha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "releaseBytes": 756896,
+    "releaseSha256": "76e81fa96ba2071c48784eff0bcfd5e8dd8b448c583c7c600e5cc7e0904a7cff",
     "source": "assets/ships/parts/wholeships/hornet_scn_interdictor.glb",
-    "sourceBytes": 1832456,
-    "sourceSha256": "153b904e7b818c23f799a533fe3cdc66ae670c1798cec91faafb8504b46656b9",
+    "sourceBytes": 2037168,
+    "sourceSha256": "3714347bf625c8cd33ca29303762ca14f68a3698a8560540cfca12457e7ec167",
     "textures": 6
   },
   "runtime": {
@@ -918,8 +918,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 713116,
-    "sha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "bytes": 756896,
+    "sha256": "76e81fa96ba2071c48784eff0bcfd5e8dd8b448c583c7c600e5cc7e0904a7cff",
     "uri": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
   }
 }

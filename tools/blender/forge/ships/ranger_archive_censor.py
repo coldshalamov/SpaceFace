@@ -11,7 +11,7 @@ SHIP_ID = 'ranger_archive_censor'
 COLORS = {
     'paint': '#1e1830',            # indigo scriptorium (faction #3A2A5A lifted by the key)
     'paint2': '#2c2344',
-    'stripe': '#4a3a70',
+    'stripe': '#9b94b2',
     'hazard': '#5a4a88',           # Archive marks are catalogued violet, not warning yellow
     'dark': '#0e0c14',
     'glow_amber.beacon': '#8a7ac8',# beacons turn to reading-lamp violet

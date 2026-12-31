@@ -157,6 +157,11 @@ def build():
     F.light(s, 'NavStarboard', (0.9, -2.97, 0.3), 'glow_green', size=0.15)
     F.light(s, 'Beacon', (-4.6, 0.0, 0.92), 'glow_amber', size=0.16)
     F.light(s, 'RailLamp', (-4.3, RAIL_Y + 0.19, 0.3), 'glow_warm', size=0.14, mirror=True)
+    if SHIP_ID == 'ashline_rig_quiet':
+        from ashline_outfits import false_gunwale
+        from variant import pin_collision
+        false_gunwale(s)
+        pin_collision(s, SHIP_ID)
     s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id'])
     return s
 

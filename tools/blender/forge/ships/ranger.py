@@ -336,6 +336,23 @@ def build():
     F.light(s, 'Beacon', (-6.1, 0.0, 0.7), 'glow_amber.beacon', size=0.14)
     s.socket('SOCKET_Weapon_Front', (5.4, 0.0, -0.05))
     s.socket('SOCKET_Mining_Front', (5.3, 0.0, -0.2))
+    if SHIP_ID == 'ranger_archive_censor':
+        from variant import pin_collision
+        # The Archive masks the receiver from oblique sightlines. A pair of
+        # ceramic shutters frames a black slit, like a line struck from a file.
+        # Bolt each cheek to the dish itself so a sensor hit takes it all.
+        start = len(s.objects)
+        F.plate(s, 'Blind', [(-2.13, 1.1), (-.37, 1.1), (.08, 1.47),
+                             (.08, 2.34), (-.22, 2.61), (-1.84, 2.61), (-2.13, 2.4)],
+                1.58, .55, material='dark', mirror=True, chamfer=.08, bevel=.018)
+        F.box(s, 'ShutterRear', (-1.83, 1.86, 2.16), (.43, 1.35, .2),
+              material='stripe', mirror=True, bevel=.03)
+        F.box(s, 'ShutterFore', (-.39, 1.86, 2.16), (.54, 1.35, .2),
+              material='stripe', mirror=True, bevel=.03)
+        F.box(s, 'ColdGlass', (-1.14, 2.61, 1.91), (.8, .04, .09),
+              material='glow_cyan', mirror=True, bevel=0)
+        s.hook_part('HOOK_SENSOR_DISH', *s.objects[start:])
+        pin_collision(s, SHIP_ID)
     s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id'])
     return s
 

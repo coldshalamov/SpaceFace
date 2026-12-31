@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ashline-dart-choir/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ashline-dart-choir",
     "releaseAssetId": "wholeship_ashline_dart_choir",
-    "releaseBytes": 851052,
-    "releaseSha256": "c0b92774bbfdfcd2ff28b35fbea71f4b942cffd603ffe884ea58aba9414d88fc",
+    "releaseBytes": 897772,
+    "releaseSha256": "4efc80deb8d28f372106dc21006ca37e1243263a8282075d65a1d9ae423b80ea",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_DART_CHOIR",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 7,
     "meshoptBufferViews": 79,
     "release": "assets/ships/release/parts/wholeships/ashline_dart_choir.glb",
-    "releaseBytes": 851052,
-    "releaseSha256": "c0b92774bbfdfcd2ff28b35fbea71f4b942cffd603ffe884ea58aba9414d88fc",
+    "releaseBytes": 897772,
+    "releaseSha256": "4efc80deb8d28f372106dc21006ca37e1243263a8282075d65a1d9ae423b80ea",
     "source": "assets/ships/parts/wholeships/ashline_dart_choir.glb",
-    "sourceBytes": 2648392,
-    "sourceSha256": "0328906b1820d305515bdd6a96a179c66c08d719f38af8e13617e13fba7f8dc2",
+    "sourceBytes": 2880316,
+    "sourceSha256": "6b5e8c44c8963c2779c7be91802b18d06023250f9f32d836db2341f7a9de1df3",
     "textures": 7
   },
   "runtime": {
@@ -687,8 +687,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 851052,
-    "sha256": "c0b92774bbfdfcd2ff28b35fbea71f4b942cffd603ffe884ea58aba9414d88fc",
+    "bytes": 897772,
+    "sha256": "4efc80deb8d28f372106dc21006ca37e1243263a8282075d65a1d9ae423b80ea",
     "uri": "assets/ships/release/parts/wholeships/ashline_dart_choir.glb"
   }
 }

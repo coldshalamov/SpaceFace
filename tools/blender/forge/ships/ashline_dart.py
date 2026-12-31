@@ -132,6 +132,12 @@ def build():
     F.light(s, 'NavPort', (1.4, 3.36, 0.03), 'glow_red')
     F.light(s, 'NavStarboard', (1.4, -3.36, 0.03), 'glow_green')
     F.light(s, 'Beacon', (-3.0, 0.0, 0.86), 'glow_amber', size=0.12)
+    if SHIP_ID == 'ashline_dart_choir':
+        from ashline_outfits import broken_choir
+        from variant import pin_collision
+        s.socket_chassis = tuple(s.objects)
+        broken_choir(s)
+        pin_collision(s, SHIP_ID)
     s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id'])
     return s
 

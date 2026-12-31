@@ -10438,8 +10438,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/hornet_scn_interdictor.glb",
-      "tris": 23485,
-      "bytes": 1832456,
+      "tris": 25181,
+      "bytes": 2037168,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10656,8 +10656,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ashline_dart_choir.glb",
-      "tris": 38762,
-      "bytes": 2648392,
+      "tris": 40704,
+      "bytes": 2880316,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10689,17 +10689,17 @@
         "min": [
           -7.770679950714111,
           -1.100000023841858,
-          -3.4468319416046143
+          -3.759999990463257
         ],
         "max": [
-          8.54833984375,
+          8.552568435668945,
           1.3244999647140503,
-          3.4468319416046143
+          3.759999990463257
         ],
         "dimensionsM": [
-          16.31901979446411,
+          16.323248386383057,
           2.424499988555908,
-          6.8936638832092285
+          7.519999980926514
         ]
       },
       "note": "Ascendant Choir Dart livery variant (tools/blender/forge/ships/ashline_dart_choir.py)."
@@ -10710,8 +10710,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ashline_lode_vael.glb",
-      "tris": 32862,
-      "bytes": 2378928,
+      "tris": 36299,
+      "bytes": 2784600,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10740,17 +10740,17 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -10.920680046081543,
+          -10.920051574707031,
           -0.9504451751708984,
           -5.510000228881836
         ],
         "max": [
-          11.199649810791016,
+          11.210606575012207,
           3.075605869293213,
           5.510000228881836
         ],
         "dimensionsM": [
-          22.12032985687256,
+          22.13065814971924,
           4.026051044464111,
           11.020000457763672
         ]
@@ -10763,8 +10763,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ashline_rig_quiet.glb",
-      "tris": 38012,
-      "bytes": 2792436,
+      "tris": 38964,
+      "bytes": 3048004,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -11134,8 +11134,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ranger_archive_censor.glb",
-      "tris": 48728,
-      "bytes": 3542024,
+      "tris": 51178,
+      "bytes": 3784376,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Archive indigo scriptorium kit (censor frigate). Variant of ranger.",

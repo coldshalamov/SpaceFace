@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ashline-rig-quiet/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ashline-rig-quiet",
     "releaseAssetId": "wholeship_ashline_rig_quiet",
-    "releaseBytes": 909276,
-    "releaseSha256": "799218717b47b4e6daccafd492e89e99e864ac0e771cdf22b2927c5d031c15c1",
+    "releaseBytes": 958200,
+    "releaseSha256": "9fbd0bf0b4de168accc9cdcc3f268b5c75afc9a98f7c30c1f6234efebd66d71d",
     "runtimeAssetId": "SF_WHOLESHIP_ASHLINE_RIG_QUIET",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_ashline_rig_quiet",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 77,
+    "meshoptBufferViews": 79,
     "release": "assets/ships/release/parts/wholeships/ashline_rig_quiet.glb",
-    "releaseBytes": 909276,
-    "releaseSha256": "799218717b47b4e6daccafd492e89e99e864ac0e771cdf22b2927c5d031c15c1",
+    "releaseBytes": 958200,
+    "releaseSha256": "9fbd0bf0b4de168accc9cdcc3f268b5c75afc9a98f7c30c1f6234efebd66d71d",
     "source": "assets/ships/parts/wholeships/ashline_rig_quiet.glb",
-    "sourceBytes": 2792436,
-    "sourceSha256": "43c70ab64446da90a78456ec2535d43b137b4ce8f72dc3c8f0d29071efd0e97e",
+    "sourceBytes": 3048004,
+    "sourceSha256": "b35825b0a5379ec6a889bee6239db55325bc760d1520b2c3e2333a0cd4152643",
     "textures": 7
   },
   "runtime": {
@@ -687,8 +687,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 909276,
-    "sha256": "799218717b47b4e6daccafd492e89e99e864ac0e771cdf22b2927c5d031c15c1",
+    "bytes": 958200,
+    "sha256": "9fbd0bf0b4de168accc9cdcc3f268b5c75afc9a98f7c30c1f6234efebd66d71d",
     "uri": "assets/ships/release/parts/wholeships/ashline_rig_quiet.glb"
   }
 }

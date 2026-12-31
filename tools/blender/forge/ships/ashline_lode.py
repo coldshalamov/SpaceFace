@@ -159,6 +159,11 @@ def build():
     F.light(s, 'Beacon', (-6.5, 0.0, 2.12), 'glow_amber', size=0.18)
     F.light(s, 'ShoulderLamp', (-8.36, 3.0, 1.2), 'glow_amber', size=0.2, mirror=True)
     F.light(s, 'RamLamp', (4.3, 2.05, 0.52), 'glow_amber', size=0.2, mirror=True)
+    if SHIP_ID == 'ashline_lode_vael':
+        from ashline_outfits import warden
+        from variant import pin_collision
+        warden(s)
+        pin_collision(s, SHIP_ID)
     s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id'])
     return s
 

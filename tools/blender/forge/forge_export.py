@@ -73,10 +73,10 @@ def _duplicate(objs):
     return out
 
 
-def ship_bounds(ship):
+def ship_bounds(ship, *, objects=None):
     lo = Vector((1e9, 1e9, 1e9))
     hi = Vector((-1e9, -1e9, -1e9))
-    for o in ship.objects:
+    for o in ship.objects if objects is None else objects:
         for v in o.data.vertices:
             w = o.matrix_world @ v.co
             lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
@@ -86,7 +86,9 @@ def ship_bounds(ship):
 
 def default_sockets(ship):
     """Sockets from bounds, overridden by any the ship file declared. Blender coords, +Y = port."""
-    lo, hi = ship_bounds(ship)
+    # An operator fairing can extend beyond the original chassis. Derive
+    # sockets from its finished parent meshes, including the bevel pass.
+    lo, hi = ship_bounds(ship, objects=getattr(ship, 'socket_chassis', None))
     cz = (lo.z + hi.z) * 0.5
     nose, tail = hi.x, lo.x
     width = hi.y
