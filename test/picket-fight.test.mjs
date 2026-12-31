@@ -1,82 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as L from '../src/core/battle/battleLayout.js';
-import { preloadBattleCore } from '../src/core/battle/battleCore.js';
-import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { SWARM_SHOVE_CARD_ID } from '../src/data/swarmRanks.js';
-import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
-import { aiPorts } from '../src/systems/aiPorts.js';
 import { applyFlightKeyEvent } from '../src/systems/input.js';
-import { countermeasures } from '../src/systems/countermeasures.js';
-import { fields } from '../src/systems/fields.js';
-import { spawnBudget } from '../src/systems/spawnBudget.js';
-import { survivalRewards, swarmKillClass } from '../src/systems/survivalRewards.js';
-import { createRoundLedger } from '../src/systems/swarmRoundLedger.js';
-import { createSwarmCardTricks } from '../src/systems/swarmCardTricks.js';
-import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
-import { fight } from './helpers/swarmGunFight.mjs';
-
-await preloadBattleCore();
-
-async function room(t, { x = 120, z = 0, light = false, ranked = false } = {}) {
-  let tricks;
-  const cards = {
-    name: 'tricks',
-    init(ctx) { tricks = createSwarmCardTricks(ctx); tricks.init(); },
-    update() { tricks.update(); },
-    destroy() { tricks.destroy(); },
-  };
-  const h = await fight(t, { seed: 42, cards: 0, light, nodes: ranked ? [SWARM_SHOVE_CARD_ID] : [],
-    systems: [spawnBudget, createTacticalAISystem(), aiPorts, cards, fields, countermeasures, survivalRewards] });
-  const { sim, fire } = h;
-  const { state, bus } = sim;
-  state.run.wave = 12;
-  state.run.arenaId = 'helios_core';
-  fire(1, -500, 0); // An actual attack ends the opening protection.
-  const receipt = materializeWaveBatch(sim, { seed: 42, wave: 12, swarm: true, ownerId: 'survival-wave:12',
-    arenaId: state.run.arenaId, enemyId: 'picket', gateGroup: 'front', level: 4, count: 1,
-    role: 'elite', positions: [{ x, z }] });
-  assert.equal(receipt.admitted, 1);
-  const rack = state.entities.get(receipt.spawnedIds[0]);
-  rack.rot = Math.atan2(-z, -x);
-  const launches = [], cues = [], damage = [], turns = [], stops = [], kills = [], awards = [], returns = [];
-  const ledger = createRoundLedger({ wave: 12, arenaId: state.run.arenaId, budget: 1, turnOn: 'half' });
-  bus.on('ai:telegraph', e => { if (e.entityId === rack.id) cues.push({ tick: state.tick, kind: e.kind }); });
-  bus.on('combat:damage', e => damage.push({ tick: state.tick, source: e.attackerId, victim: e.targetId,
-    hull: e.hullDamage, shield: e.shieldDamage }));
-  bus.on('combat:fire', e => {
-    if (e.ownerId !== rack.id) return;
-    const p = state.entityIndex.projectiles.at(-1);
-    const dx = p.pos.x - rack.pos.x, dz = p.pos.z - rack.pos.z;
-    launches.push({ tick: state.tick, id: p.id, life: p.occupantGeneration, speed: Math.hypot(p.vel.x, p.vel.z),
-      lane: Math.cos(rack.rot) * dz - Math.sin(rack.rot) * dx, distance: Math.hypot(p.pos.x, p.pos.z),
-      kind: p.data.kind, damage: p.data.damage, splash: p.data.splashDmg, max: p.data.projSpeed, turn: p.data.turnRate });
-  });
-  bus.on('seeker:turned', e => turns.push({ ...e, tick: state.tick }));
-  bus.on('seeker:intercepted', e => stops.push(e));
-  bus.on('entity:killed', e => {
-    if (rack.id !== e.id) return;
-    kills.push(e.killerId);
-    ledger.onKilled(e, rack, swarmKillClass(e, rack, state), state);
-  });
-  bus.on('run:awarded', e => { if (e.reason === 'kill') awards.push(e); });
-  bus.on('swarm:returnToSender', e => { returns.push(e); ledger.onReturnToSender(e); });
-  const incoming = () => {
-    for (let i = 0; i < 420 && !launches.length; i++) sim.step();
-    assert.equal(launches.length, 1);
-    return state.entities.get(launches[0].id);
-  };
-  return { ...h, rack, launches, cues, damage, incoming, turns, stops, awards, kills, returns, facts: ledger.facts };
-}
-
-function press(sim, code, x, z) {
-  const host = sim.registry.get('input');
-  host.ingestLaneDomEvent({ type: 'cursorProjection', x, z, active: true });
-  host.ingestLaneDomEvent(flightKeyDownDescriptor(sim.state, { code }, () => ({ x, z, active: true })));
-  applyFlightKeyEvent(host, { code, pressed: false });
-  sim.step();
-}
+import { room, press, answerPicket, observePicket } from './helpers/swarmPicket.mjs';
 
 for (const light of [false, true]) {
   test('the distant rack closes, warns, fires from each cell and earns a fresh lock, Big Swarm ' + light, async t => {
@@ -107,10 +34,9 @@ for (const light of [false, true]) {
   });
 
   test('one Shove turns both live missiles in sequence, Big Swarm ' + light, async t => {
-    const { sim, ship, rack, incoming, launches, damage, turns, hits, returns } = await room(t, { light, ranked: light });
-    const p = incoming();
-    sim.runTicks(18);
-    press(sim, 'Digit2', p.pos.x, p.pos.z);
+    const h = await room(t, { light, ranked: light });
+    const { sim, ship, rack, launches, damage, turns, hits, returns } = h;
+    const { p } = answerPicket(h, 'shove');
     sim.runTicks(10);
     assert.equal(p.ownerId, ship.id);
     assert.equal(p.data.targetId, rack.id);
@@ -129,12 +55,9 @@ for (const light of [false, true]) {
 
 for (const choice of ['miss', 'shoot', 'shoot and roll']) {
   test('starter pulse and an independent second answer, ' + choice, async t => {
-    const { sim, ship, rack, fire, incoming, launches, damage, stops, hits } = await room(t);
-    const p = incoming();
-    sim.runTicks(9);
-    fire(1, p.pos.x, p.pos.z + (choice === 'miss' ? 24 : 0));
-    sim.runTicks(14);
-    if (choice === 'shoot and roll') press(sim, 'Space', rack.pos.x, rack.pos.z);
+    const h = await room(t);
+    const { sim, ship, launches, damage, stops, hits } = h;
+    answerPicket(h, choice);
     sim.runTicks(65);
     assert.equal(launches.length, 2);
     assert.deepEqual(stops.map(e => [e.missileId, e.missileGeneration]),
@@ -276,3 +199,16 @@ for (const path of ['live rack', 'lost rack', 'ordinary missile', 'shot ward']) 
     assert.deepEqual(awards.map(e => [e.xp, e.roomPay]), [turned ? [8, 2.5] : [3, 1]]);
   });
 }
+
+test('the Picket readout separates a live return from a staged low-hull kill', async () => {
+  const live = await observePicket('shove');
+  const weak = await observePicket('shove wounded');
+  assert.equal(live.setup.rackHullSetBeforeShove, undefined);
+  assert.equal(weak.setup.rackHullSetBeforeShove, 5);
+  assert.deepEqual(live.cueTicks, weak.cueTicks);
+  assert.deepEqual(live.inputs, weak.inputs);
+  assert.deepEqual(live.projectileDamageAtRack, [30, 30]);
+  assert.equal(live.turnTicks.length, 2);
+  assert.equal(live.pilotImpacts.length + live.awards.length, 0);
+  assert.deepEqual(weak.awards, [{ xp: 15, roomPay: 2.5, cause: 'Returned missile' }]);
+});
