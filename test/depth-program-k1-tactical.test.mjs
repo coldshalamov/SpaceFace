@@ -12,6 +12,7 @@ import { factionPresence } from '../src/systems/factionPresence.js';
 import { aiPorts, clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
 const K1_FACTIONS = [
   'faction_understory',
@@ -281,6 +282,31 @@ test('non-lethal K1 actors clear a stale fire bit as soon as the live target dri
   assert.equal(actor.data.intent.fire, false);
   assert.equal(actor.data.intent.fireGroup, null);
   assert.equal(actor.data.intent.fireBlockReason, 'target_disabled_nonlethal');
+});
+
+test('a drive going down wakes only the non-lethal crews holding that target, including a wingmate', t => {
+  const h = presenceHarness('sector_ashfall_reach');
+  const tender = h.spawned.find(entity => entity.factionId === 'faction_pitborn');
+  const profile = tender.data.ai.factionPresenceDoctrine;
+  assert.equal(profile.destroyTarget, false);
+  const wing = h.helpers.spawnEntity({ data: { ai: { factionPresenceDoctrine: profile } } });
+  const lethal = h.helpers.spawnEntity({ data: { ai: { factionPresenceDoctrine: { ...profile, destroyTarget: true } } } });
+  const other = h.helpers.spawnEntity({ data: { ai: { factionPresenceDoctrine: profile } } });
+  const tactical = createTacticalAISystem();
+  tactical.init(h);
+  t.after(() => tactical.destroy());
+  tactical.nextDecisionTick(tender.id, h.state.tick);
+  const brain = tactical.brain;
+  // Stage the last published orders between decision ticks. The K1 flight check flies the full pass.
+  const order = (crew, targetId) => ({ entityId: crew.id, combatDoctrine: { targetId, fireWindow: true } });
+  brain.lastResult = { decisions: [order(tender, 77), order(wing, 77), order(lethal, 77), order(other, 78)] };
+  const hit = { targetId: 77, attackerId: tender.id, subsystemId: 'subsystem_drive' };
+  h.bus.emit('combat:subsystemDisabled', { ...hit, subsystemId: 'subsystem_sensor' });
+  h.bus.emit('combat:subsystemDisabled', { ...hit, targetId: 79 });
+  assert.equal(brain.requestedThinkIds.size, 0);
+  h.bus.emit('combat:subsystemDisabled', hit);
+  h.bus.emit('combat:subsystemDisabled', hit);
+  assert.deepEqual([...brain.requestedThinkIds], [tender.id, wing.id]);
 });
 
 test('direct retaliation activation supplies every final engagement-authority field', () => {

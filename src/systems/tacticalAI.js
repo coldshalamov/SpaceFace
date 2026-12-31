@@ -878,12 +878,20 @@ export function createTacticalAISystem({
         listenLifecycle(ctx.bus, 'entity:spawned', invalidateLifecycleEntity);
         listenLifecycle(ctx.bus, 'entity:destroyed', invalidateDestroyedLifecycleEntity);
         listenLifecycle(ctx.bus, 'combat:tumbled', handleShoveTumble);
-        // A hit is the one receipt that can make a hull's cached plan wrong before its cohort
-        // slot comes up — being shot is exactly when a pilot expects the victim to react — so
-        // the victim's full think runs on the next tick instead of up to two ticks later.
+        // A hit wakes the victim before its next scheduled decision.
         listenLifecycle(ctx.bus, 'projectile:hit', (payload) => {
           const targetId = payload && typeof payload === 'object' ? payload.targetId : null;
           if (targetId != null && brain && typeof brain.requestThink === 'function') brain.requestThink(targetId);
+        });
+        // A crew sent to disable a ship has finished its pass whoever knocked the drive out.
+        // Re-read the live target next tick, before a distant crew can replay its attack order.
+        listenLifecycle(ctx.bus, 'combat:subsystemDisabled', (hit) => {
+          if (hit?.subsystemId !== 'subsystem_drive' || hit.targetId == null || !brain?.lastResult) return;
+          for (const order of brain.lastResult.decisions) {
+            if (order.combatDoctrine?.targetId !== hit.targetId) continue;
+            const crew = ctx.state.entities.get(order.entityId);
+            if (crew?.data?.ai?.factionPresenceDoctrine?.destroyTarget === false) brain.requestThink(order.entityId);
+          }
         });
         listenLifecycle(ctx.bus, 'weapons:vent', handleVentPress);
         // A cloaked player's shot or a collision on its hull reveals it (src/ai/playerAwareness.js).
