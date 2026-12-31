@@ -8,7 +8,8 @@ import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
-  FOUNDRY_GATEHOUSE, foundryDoorsFrom, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
+  FOUNDRY_GATEHOUSE, foundryDoorsFrom, foundryGapShut, foundryGatehouseBay, foundryHallAhead, foundryHallContains,
+  foundryHallOnFreightStrip, foundryHallOnPartition, foundryHallRoute, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall, pilotInHall, pilotReach } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
@@ -82,6 +83,41 @@ function solidForSeat(e, skipHall) {
   const part = skipHall && e.data?.foundryHallPiece;
   return (!part || part === 'obstacle') && (SOLIDS.has(e.type)
     || (e.physicsBody?.schemaVersion === 1 && e.physicsBody.material !== 'massline_sensor'));
+}
+
+// One census per Big swarm arc. A Wasp can fit between two rocks yet be
+// unable to get out toward the pilot. Sweep its first two hull widths too.
+export function foundryLightSeats(state, hall) {
+  const pilot = pilotInHall(state, hall), solids = [], route = {};
+  for (const e of seatOccupants(state, { skipHallPieces: true })) {
+    if (solidForSeat(e, true) && e.id !== state.playerId) {
+      solids.push(e.pos.x, e.pos.z, clearanceFootprint(e));
+    }
+  }
+  return (angle, reach, radius) => {
+    // Same reach and RNG stream, nearest bearing first. An entirely blocked
+    // ring waits for the next arc, just as the full ships wait at a door.
+    for (let lane = 0; lane < 64; lane++) {
+      const bearing = angle + (lane % 2 ? 1 : -1) * Math.ceil(lane / 2) * Math.PI / 32;
+      const dx = Math.cos(bearing), dz = Math.sin(bearing);
+      const x = pilot.x + dx * reach, z = pilot.z + dz * reach;
+      const gate = FOUNDRY_GATEHOUSE;
+      if (hall.gateDoor && Math.abs(x - hall.at.x - gate.x) < gate.hx + radius
+        && Math.abs(z - hall.at.z - gate.z) < gate.hz + radius) continue;
+      if (!foundryHallContains(hall, x, z, radius) || foundryHallOnPartition(hall, x, z, radius)
+        || foundryHallRoute(hall, x, z, pilot.x, pilot.z, route)) continue;
+      let blocked = false;
+      for (let i = 0; i < solids.length; i += 3) {
+        const gap = solids[i + 2] + radius;
+        if (overlap(solids[i] - x, solids[i + 1] - z, dx, dz, 4 * radius, gap * gap)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return { x, z };
+    }
+    return null;
+  };
 }
 
 function placementIsClear(pos, radius, options, occupants) {

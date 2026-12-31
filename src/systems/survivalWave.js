@@ -21,6 +21,7 @@ import { LIGHT_ARC, LIGHT_KIND_IDS, waveLightCount } from '../data/lightKinds.js
 import { lightBeatAt, lightEncounterFor } from '../data/lightEncounters.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRosterFor } from '../data/swarmMode.js';
+import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { plannedSwarmCourse, swarmCourseFor } from '../data/swarmCourse.js';
 import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
@@ -28,6 +29,7 @@ import {
   findSwarmArrival,
   foundryBoostCrossing,
   foundryBoostObstructed,
+  foundryLightSeats,
   noteSwarmPilotAction,
   swarmPilotIsActing,
 } from './swarmSafety.js';
@@ -2758,7 +2760,9 @@ export const survivalWave = {
     const total = light.roster.reduce((sum, e) => sum + (Number(e.weight) || 1), 0);
     const size = Math.min(shape.size, light.total - light.sent, now ? now.live - this.helpers.pack.count() : Infinity);
     if (size <= 0) return;
-    let refused = 0;
+    const hall = !recipe && activeFoundryHall(this.state);
+    const seat = hall && foundryLightSeats(this.state, hall);
+    let refused = 0, blocked = 0;
     for (let i = 0; i < size; i++) {
       let roll = rng() * total, pick = light.roster[0];
       for (const entry of light.roster) {
@@ -2768,10 +2772,12 @@ export const survivalWave = {
       const angle = bearing + (rng() - 0.5) * shape.spreadRad;
       const reach = (recipe ? recipe.reach : this._spawnDistance) + rng() * shape.depthWu;
       const at = recipe ? this._lightSpot(player.pos, angle, reach)
+        : seat ? seat(angle, reach, swarmCharacterFor(pick.enemyId).radius)
         : { x: player.pos.x + Math.cos(angle) * reach, z: player.pos.z + Math.sin(angle) * reach };
+      if (!at) { blocked++; continue; }
       if (this.helpers.pack.spawn({ enemyId: pick.enemyId, swarm: true, x: at.x, z: at.z, cohort: light.cohort }) === false) refused++;
     }
-    light.sent += size - refused;
+    light.sent += size - refused - blocked;
     light.total -= refused;
     light.refused += refused;
     light.arc += 1;

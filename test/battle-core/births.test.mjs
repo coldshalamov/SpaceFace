@@ -6,6 +6,9 @@ import { createBus } from '../../src/core/eventBus.js';
 import { createRunState } from '../../src/core/runState.js';
 import { battle } from '../../src/systems/battle.js';
 import { survivalWave } from '../../src/systems/survivalWave.js';
+import { ensureFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { foundryLightSeats } from '../../src/systems/swarmSafety.js';
+import { FOUNDRY_ARENA_ID } from '../../src/data/swarmArenaLayout.js';
 import { preloadBattleCore, BATTLE_CAPS } from '../../src/core/battle/battleCore.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 import { DT } from './broodNew.mjs';
@@ -30,6 +33,69 @@ function fill(table, free) {
   while (table.world.h[L.H_BLIVE] < BATTLE_CAPS.bodies - free) rows.push(table.spawn(1, L.ENEMY, 2000 + rows.length, 2000));
   return rows;
 }
+
+function foundry() {
+  const r = rig(), { state } = r;
+  Object.assign(state.run, { arenaId: FOUNDRY_ARENA_ID, wave: 2, seed: 73311 });
+  state.settings.gameplay.lightSwarm = true;
+  const hall = ensureFoundryHall(state), pilot = state.entities.get(1);
+  function rock(x, z, radius) {
+    const e = { id: state.entityList.length + 1, type: 'asteroid', alive: true, pos: { x, z }, radius };
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+    return e;
+  }
+  return { ...r, hall, pilot, rock };
+}
+
+test('Foundry light births keep their range but can fly out of the four-rock pocket', () => {
+  const { state, pilot, rock, hall } = foundry();
+  Object.assign(pilot.pos, { x: -57, z: 301 });
+  const rocks = [rock(-308, 346, 34), rock(-308, 422, 34), rock(-384, 346, 13), rock(-384, 422, 13)];
+  const seat = foundryLightSeats(state, hall);
+  // Seed 73311, round two. Row 6:1 was born inside the second rock.
+  // A spawn at the centre fits but the 8 WU gap ahead cannot pass a 24 WU Wasp.
+  for (const [x, z] of [[-315, 399], [-346, 384], [205, 301]]) {
+    const dx = x - pilot.pos.x, dz = z - pilot.pos.z, reach = Math.hypot(dx, dz);
+    const at = seat(Math.atan2(dz, dx), reach, 12);
+    assert.ok(at);
+    if (x > 0) assert.deepEqual(at, { x, z }, 'leave an open bearing alone');
+    else assert.ok(Math.hypot(at.x - x, at.z - z) > 1);
+    assert.ok(Math.abs(Math.hypot(at.x - pilot.pos.x, at.z - pilot.pos.z) - reach) < 1e-6);
+    for (let i = 0; i <= 48; i++) {
+      const px = at.x + (pilot.pos.x - at.x) * i / reach, pz = at.z + (pilot.pos.z - at.z) * i / reach;
+      for (const r of rocks) assert.ok(Math.hypot(px - r.pos.x, pz - r.pos.z) >= 12 + r.radius);
+    }
+  }
+});
+
+test('a blocked Big swarm arc is still owed and can enter the real table after cover moves', () => {
+  const { state, bus, pack, rock, birth } = foundry();
+  const cover = rock(0, 0, 500);
+  survivalWave.init({ state, bus, helpers: { pack } });
+  try {
+    bus.emit('run:wavePlanned', { wave: 2, plan: { ok: true, completionRules: {},
+      schedule: [{ atTick: 0, enemyId: 'wasp_swarmer', count: 16, gateGroup: 0, role: 'mass' }],
+      swarm: { killTarget: 16, concurrent: 10, spawnDistance: 250, roster: [{ enemyId: 'wasp_swarmer', role: 'mass', weight: 1 }] } } });
+    const light = survivalWave._light, total = light.total;
+    survivalWave._cursor = 0;
+    survivalWave._dispatchLight(state.run);
+    assert.equal(light.sent, 0);
+    assert.equal(light.refused, 0);
+    assert.equal(pack.count(), 0);
+    assert.equal(survivalWave._lightOwed(), true);
+    cover.pos.x = 1200;
+    for (let i = 0; i < Math.ceil(total / light.shape.size); i++) {
+      survivalWave._cursor = light.nextAt;
+      survivalWave._dispatchLight(state.run);
+      birth();
+    }
+    assert.equal(light.total, total);
+    assert.equal(light.sent, total);
+    assert.equal(light.cohort.born, total);
+    assert.equal(pack.living(), total);
+  } finally { survivalWave.destroy(); }
+});
 
 test('a full table keeps the rest waiting, in the order and at the places they were asked for', () => {
   const r = rig(), rows = fill(r.table(), 2);
