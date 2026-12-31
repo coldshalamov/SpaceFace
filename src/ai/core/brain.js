@@ -1935,6 +1935,17 @@ export class AICoreBrain {
     const hasFlight = f != null && f >= 0 && fs[f * 5 + 4] > 1;
     let goalX = 0; let goalZ = 0;
     const doctrine = arch.useDoctrine ? rec.fire.combatDoctrine : null;
+    // Once the Bruiser commits it must fly the charge it showed. A new
+    // intercept or the surface brake lets it dodge the pilot's sidestep.
+    // Keep real thrust and steering limits. Steel and other ships stop it.
+    if (pairs && rec.phase === PACK_PHASE.STRIKE && doctrine?.phase === 'commit'
+      && doctrine.aimCommit && e.data.lootTableId === 'bruiser_brawler') {
+      const heading = doctrine.aimCommit.bearing;
+      rec.brakeForSurface = false;
+      rec.dirX = Math.cos(heading); rec.dirZ = Math.sin(heading);
+      writeCoreMotor(rec, tick, e, rot, evx, evz, rec.dirX * strikeSpeed, rec.dirZ * strikeSpeed, heading, true, cruise);
+      return;
+    }
     const crossing = raider && doctrine?.aimCommit;
     const wingPass = corsairWingPass(e, tick);
     // The screen moves with the same ward its interception policy protects.

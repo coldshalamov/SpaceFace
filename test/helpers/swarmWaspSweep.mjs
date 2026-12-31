@@ -1,6 +1,6 @@
-// Stock Hornet in round four. Call once before each step, from the first
+// Stock Hornet. Call once before each step, from the first
 // active tick. The caller can still press a power or let go on that tick.
-export function waspSweep({ state, pilot, aimAt, send, hold, up, tap }) {
+export function waspSweep({ state, pilot, aimAt, send, hold, up, tap }, rock = { x: -60, z: 85 }) {
   const start = state.tick, origin = { ...pilot.pos };
   const held = new Set();
   let firing = false;
@@ -9,7 +9,7 @@ export function waspSweep({ state, pilot, aimAt, send, hold, up, tap }) {
     if (down) { hold(name); held.add(name); }
     else { up(name); held.delete(name); }
   }
-  return function sweep({ target, chase, letGo = false, fire } = {}) {
+  return function sweep({ target, chase, center, letGo = false, fire } = {}) {
     const t = state.tick - start;
     if (target === undefined || fire === undefined) {
       let nearest, distance = Infinity, bruiser = false;
@@ -23,14 +23,14 @@ export function waspSweep({ state, pilot, aimAt, send, hold, up, tap }) {
       fire ??= !bruiser;
     }
     const aim = aimAt(target?.pos ?? { x: pilot.pos.x - 300, z: pilot.pos.z });
-    if (!t) tap('KeyF', { x: origin.x - 60, z: origin.z + 85 });
+    if (!t) tap('KeyF', { x: origin.x + rock.x, z: origin.z + rock.z });
     if (t === 360) hold('KeyA');
     if (letGo) tap('KeyF', aim);
     // Circle near the press and lift off the throttle when inertia alone
     // would carry the pilot out of the ring of loose Wasp wrecks.
     if (t >= 360 && t % 6 === 0) {
-      const x = pilot.pos.x - (chase ? chase.pos.x + 100 : origin.x);
-      const z = pilot.pos.z - (chase ? chase.pos.z + 40 : origin.z);
+      const x = pilot.pos.x - (center?.x ?? (chase ? chase.pos.x + 100 : origin.x));
+      const z = pilot.pos.z - (center?.z ?? (chase ? chase.pos.z + 40 : origin.z));
       const { x: vx, z: vz } = pilot.vel;
       const x1 = x + 0.4 * vx, z1 = z + 0.4 * vz;
       const radius = Math.hypot(x1, z1);
