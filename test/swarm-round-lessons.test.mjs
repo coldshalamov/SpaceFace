@@ -287,7 +287,7 @@ test('round 2: nothing until three Wasps sit in one box, then the box beside the
     assert.equal(h.lane.lesson().visible, true);
     h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
     frames();
-    assert.equal(words(h.pin()), 'LMB Drag to throw. Backspace Cancel.', 'time almost stops: the second line');
+    assert.equal(words(h.pin()), 'LMB Click to throw. Backspace Cancel.', 'time almost stops: the second line');
     h.state.player.telekinesis.vectorFrom = { x: 5, z: 0 };
     frames();
     assert.equal(words(h.pin()), 'LMB Release to throw. Backspace Cancel.');
@@ -337,7 +337,7 @@ test('a pilot who opens the box himself before the line is due is told how to th
     assert.ok(quiet(h));
     h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
     frames();
-    assert.equal(said(h), 'LMB Drag to throw. Backspace Cancel.');
+    assert.equal(said(h), 'LMB Click to throw. Backspace Cancel.');
     h.bus.emit('telekinesis:cast', { thrown: 3 });
     h.state.player.telekinesis = null;
     frames(300);
@@ -1197,7 +1197,7 @@ test('a round does not open on "rope a wreck"; never read, it waits for the next
       assert.equal(said(h), line);
       h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
       frames();
-      assert.equal(said(h), 'LMB Drag to throw. Backspace Cancel.', 'time almost stops in a cast: the words are for that');
+      assert.equal(said(h), 'LMB Click to throw. Backspace Cancel.', 'time almost stops in a cast: the words are for that');
       h.state.player.telekinesis = null;
       frames(4);
       assert.equal(said(h), line);

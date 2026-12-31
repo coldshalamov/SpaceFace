@@ -52,9 +52,10 @@ import {
   telekinesisBoxQuery,
   telekinesisCatches,
   telekinesisDeltaV, telekinesisBoxBudget,
-  telekinesisDirection,
+  telekinesisDirection, telekinesisPointDirection,
   telekinesisEligible,
 } from '../data/telekinesis.js';
+import { haulTouched } from '../combat/haulState.js';
 import { hasRelic } from '../data/relics.js';
 import { clamp01 } from '../core/math.js';
 
@@ -381,25 +382,39 @@ export function createTelekinesisVfx({
 
   // The caught set is the sim's: the same spatial query (so dormant field rocks count), then the
   // rulebook's own eligibility and contains tests, once per body across all boxes.
+  // Count the whole catch even when there are more bodies than arrows. Extra positions
+  // refresh at the catch query rate. The first 32 follow the presented poses every frame.
+  const overflow = new Set();
+  let overflowX = 0, overflowZ = 0;
   function gatherCaught(state) {
+    overflow.clear();
+    overflowX = overflowZ = 0;
     const weightless = hasRelic(state, 'relic_counterweight');
     const boxBudget = telekinesisBoxBudget(state);
     bodies.n = 0;
     const reserved = masking ? resetMaskBodies(state) : 0;
-    for (let b = 0; b < boxes.length && (masking || bodies.n < MAX_BODIES); b++) {
+    for (let b = 0; b < boxes.length; b++) {
       telekinesisBoxQuery(boxes[b], queryCenter);
       queryPhysicalBodies(state, queryCenter.center, queryCenter.radius, null, queryOut,
         { readOnly: true, lightRows: PROMOTIONS_PER_TICK });
-      for (let k = 0; k < queryOut.length && (masking || bodies.n < MAX_BODIES); k++) {
+      for (let k = 0; k < queryOut.length; k++) {
         const body = queryOut[k];
         if (!body || !body.pos || !telekinesisEligible(body, frame.playerId) || !telekinesisCatches(boxes, body)) continue;
         const life = body.occupantGeneration ?? body;
         if (selectionLives.has(body.id) && selectionLives.get(body.id) !== life) continue;
         if (masking) addMaskBody(body, reserved);
-        if (bodies.n >= MAX_BODIES) continue;
+        if (body._haul) continue;
         let seen = false;
         for (let j = 0; j < bodies.n; j++) if (bodies.ids[j] === body.id) { seen = true; break; }
         if (seen) continue;
+        if (bodies.n >= MAX_BODIES) {
+          if (!plateIds.has(body.id) && !overflow.has(body.id)) {
+            overflow.add(body.id);
+            overflowX += body.pos.x;
+            overflowZ += body.pos.z;
+          }
+          continue;
+        }
         const i = bodies.n++;
         bodies.ids[i] = body.id;
         bodies.mass[i] = body.mass;
@@ -414,12 +429,22 @@ export function createTelekinesisVfx({
       queryOut.length = 0;
     }
   }
+  function pointDirection(state, entities) {
+    let x = overflowX, z = overflowZ, n = overflow.size;
+    for (let i = 0; i < bodies.n; i++) {
+      if (!grasp.free(i)) continue;
+      x += bodies.x[i]; z += bodies.z[i]; n++;
+    }
+    const core = haulTouched(state, body => telekinesisCatches(boxes, body));
+    if (core) { x += core.pos.x; z += core.pos.z; n++; }
+    return n ? telekinesisPointDirection(cursor, entities?.get(state.playerId)?.pos, x, z, n) : null;
+  }
   function refreshPoses(entities) {
     if (!entities) return;
     for (let i = 0; i < bodies.n; i++) {
       const live = entities.get(bodies.ids[i]) || stateRef?.render?.rowBody?.(bodies.ids[i]);
       if (!live?.pos || (live.occupantGeneration ?? live) !== bodies.life[i]
-          || !telekinesisEligible(live, frame.playerId) || !telekinesisCatches(boxes, live)) {
+          || live._haul || !telekinesisEligible(live, frame.playerId) || !telekinesisCatches(boxes, live)) {
         bodies.ids[i] = null;
         continue;
       }
@@ -991,24 +1016,29 @@ export function createTelekinesisVfx({
           } else refreshPoses(entities);
         }
         const vf = left.held ? left : (tk.vectorFrom || null);
-        const dir = vf && cursor.ok ? telekinesisDirection(vf, cursor, null) : null;
+        const drag = vf && cursor.ok ? telekinesisDirection(vf, cursor) : null;
+        const preview = boxes.length && cursor.ok && !right.held && !state.input?.aimFromStick
+          && (screen.has || state.input?.aimIntentActive || left.held);
+        const dir = drag || (preview ? pointDirection(state, entities) : null);
         pulling = !!dir;
-        if (dir) {
-          // the vector, press point to cursor, then every body's straight path
+        if (drag) {
+          // The hand-drawn arrow only appears once a drag actually sets the direction.
           const tipX = cursor.x; const tipZ = cursor.z;
           marks.seg(vf.x, vf.z, tipX - dir.x * ARROW_LEN_WU * 0.5, tipZ - dir.z * ARROW_LEN_WU * 0.5,
             STICK_HALF_WU, stickColor[0], stickColor[1], stickColor[2], 0.9);
           marks.arrow(tipX, tipZ, dir.x, dir.z, ARROW_LEN_WU * 1.3, ARROW_HALF_WU * 1.2, stickColor[0], stickColor[1], stickColor[2], 0.95);
+        }
+        if (dir) {
           for (let i = 0; i < bodies.n; i++) {
             if (bodies.ids[i] == null || plateIds.has(bodies.ids[i])) continue;
             const muted = mutedBody(i);
-            const len = Math.min(PATH_MAX_WU, bodies.dv[i] * PATH_SECONDS);
+            const len = Math.min(drag ? PATH_MAX_WU : bodies.r[i] * 1.25 + 55, bodies.dv[i] * PATH_SECONDS);
             const rgb = muted ? mutedColor : CREAM;
-            const a = muted ? 0.4 : 0.85;
+            const a = (muted ? 0.4 : 0.85) * (drag ? 1 : 0.72);
             const sx = bodies.x[i] + dir.x * (bodies.r[i] * 1.25 + 2.5);
             const sz = bodies.z[i] + dir.z * (bodies.r[i] * 1.25 + 2.5);
             const ex = bodies.x[i] + dir.x * len; const ez = bodies.z[i] + dir.z * len;
-            if (len < ARROW_LEN_WU * 1.5) continue;
+            if (len < bodies.r[i] * 1.25 + 2.5 + ARROW_LEN_WU) continue;
             marks.seg(sx, sz, ex - dir.x * ARROW_LEN_WU * 0.4, ez - dir.z * ARROW_LEN_WU * 0.4, PATH_HALF_WU, rgb[0], rgb[1], rgb[2], a * 0.8, bodies.y[i] + MARK_Y);
             marks.arrow(ex, ez, dir.x, dir.z, ARROW_LEN_WU, ARROW_HALF_WU, rgb[0], rgb[1], rgb[2], Math.min(1, a + 0.1), bodies.y[i] + MARK_Y);
           }

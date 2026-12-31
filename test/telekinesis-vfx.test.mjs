@@ -192,6 +192,28 @@ test('one cream throughout: a tiny box and a huge box spray the identical cream 
   assert.ok(big.maxCore > 0.5 && big.maxCore <= 0.9 + 1e-6, `big core peaks within 0.9 (${big.maxCore})`);
 });
 
+test('a pointer over a destination shows the shove from the catch before any left press', t => {
+  const r = rig({ aim: { x: 250, z: 50 } });
+  t.after(() => r.vfx.dispose());
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  r.entities.set(PLAYER_ID, ent(PLAYER_ID, -100, -100));
+  r.entities.set(2, ent(2, 50, 50));
+  r.state.input.aimIntentActive = true;
+  r.tick();
+  const marks = r.mesh(MARKS);
+  assert.equal(r.quads(marks), 10, 'eight corners, shaft and tip');
+  const positions = marks.geometry.attributes.position;
+  for (let i = 32; i < 40; i++) {
+    assert.ok(positions.getX(i) > 50);
+    assert.ok(Math.abs(positions.getZ(i) - 50) < 10, 'east from the hull, clear of the pilot bearing');
+  }
+  r.state.input.aimFromStick = true;
+  r.tick();
+  assert.equal(r.quads(marks), 8, 'the stick still supplies its own vector');
+});
+
 test('the left drag draws the vector and one path per caught body; a heavy that barely moves reads muted', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;

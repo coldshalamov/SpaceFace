@@ -1,7 +1,7 @@
 // Telekinesis on the right mouse button (owner's main feature, 2026-12-07).
 //
-// RMB eases the world into deep slow time. RMB drags lay up to four lit boxes; an LMB drag sets a
-// direction; releasing LMB throws everything the boxes catch along it, with one budget per cast
+// RMB eases the world into deep slow time. RMB drags lay up to four lit boxes; a left click aims from the catch
+// and a drag sets a direction; releasing LMB throws everything the boxes catch along it, with one budget per cast
 // spread over the total box area (src/data/telekinesis.js is the rulebook; render and HUD call the
 // SAME pure functions, so what lights up is what gets thrown). Kill plates caught by a box
 // instead gather into an orbit hold (up to six and a held-mass cap, one ring speed from the
@@ -40,7 +40,7 @@ import {
   telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisBoxBudget, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisFlameBurnTicks, telekinesisReleasesFrozen,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
-  telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
+  telekinesisEligible, telekinesisDirection, telekinesisPointDirection, telekinesisImpulse, telekinesisRechargeS,
   salvoMember, compareSalvoMembers, salvoImpulse,
   telekinesisPlateBody, telekinesisOrbitAngularSpeed, telekinesisOrbitDesiredVelocity,
   telekinesisOrbitRingAngularSpeed, telekinesisOrbitRadiusFor,
@@ -490,10 +490,9 @@ export const telekinesis = {
   // spent only when at least one body actually moved.
   _fire(state, tk, edge) {
     const player = state.entities.get(state.playerId);
-    const fallback = player && player.pos ? { x: edge.x - player.pos.x, z: edge.z - player.pos.z } : null;
-    const dir = telekinesisDirection(tk.vectorFrom, edge, fallback);
+    const drag = telekinesisDirection(tk.vectorFrom, edge);
     tk.vectorFrom = null;
-    if (!dir) return; // nothing aimable: stay in aim
+    let sumX = 0, sumZ = 0;
     const boxes = tk.boxes;
     const level = tk.level;
     const seen = new Set();
@@ -520,12 +519,18 @@ export const telekinesis = {
         if (body.data?.lightRow && !this._boxLives.has(body.id)) {
           this._boxLives.set(body.id, { body, generation: body.occupantGeneration, tick: -1 });
         }
-        salvo.push(salvoMember(player, body, dir));
+        salvo.push(body);
+        sumX += body.pos.x;
+        sumZ += body.pos.z;
       }
     }
     _bodies.length = 0;
     // A box over any part of a haul throws the whole lump, one tick on, at its true weight.
     const haulCore = haulTouched(state, body => telekinesisCatches(boxes, body));
+    const dir = drag || telekinesisPointDirection(edge, player?.pos,
+      sumX + (haulCore?.pos.x ?? 0), sumZ + (haulCore?.pos.z ?? 0), salvo.length + (haulCore ? 1 : 0));
+    if (!dir) return; // stay in aim
+    for (let i = 0; i < salvo.length; i++) salvo[i] = salvoMember(player, salvo[i], dir);
     if (haulCore) {
       this._haulThrow = {
         coreId: haulCore.id,

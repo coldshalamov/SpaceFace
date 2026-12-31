@@ -41,7 +41,7 @@ test('a denied tap leaves the power countdown readable for 800 ms, or until read
 test('A1: keyboard, pad and touch describe their actual cast controls', () => {
   assert.equal(TELEKINESIS_STAGE_PROMPTS.enemies, 'Right-drag around enemies');
   assert.equal(TELEKINESIS_STAGE_PROMPTS.drawing, 'Release to grab');
-  assert.equal(TELEKINESIS_STAGE_PROMPTS.holding, 'Left-drag to aim');
+  assert.equal(TELEKINESIS_STAGE_PROMPTS.holding, 'Click where to throw');
   assert.equal(TELEKINESIS_STAGE_PROMPTS.aiming, 'Release to throw');
   assert.equal(telekinesisStagePrompt('drawing', 'kbm'), 'Release to grab');
   assert.match(telekinesisStagePrompt('drawing', 'gamepad'), /box targets/i);

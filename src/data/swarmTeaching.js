@@ -109,7 +109,7 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     leadS: 12, ropeFree: true,
     lines: { kbm: 'Drag {key} — box them.', gamepad: 'Tap {key} — box them.', touch: 'Tap {key} — box them.' },
     stage: 'tkHeld',
-    then: { kbm: '{fire} Drag to throw. {cancel} Cancel.',
+    then: { kbm: '{fire} Click to throw. {cancel} Cancel.',
       gamepad: '{fire} Hold, aim, release to throw. {cancel} Cancel.',
       touch: '{fire} Drag and lift to throw. {cancel} Cancel.' },
     aiming: Object.freeze({ kbm: '{fire} Release to throw. {cancel} Cancel.',

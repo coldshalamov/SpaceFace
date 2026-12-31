@@ -90,6 +90,29 @@ test('RIGHT-drag lays boxes (capped) and each release stays in aim; Backspace ca
   assert.ok(h.events.some(([n]) => n === 'bulletTime:end'));
 });
 
+test('clicking a destination aims from the catch, even off the pilot’s axis', () => {
+  const h = boot();
+  h.step(R(true, 91, 91), R(false, 107, 109));
+  h.step(L(true, 300, 100), L(false, 300, 100));
+  assert.deepEqual(h.tk().lastCast.ids, [2]);
+  assert.deepEqual(h.tk().lastCast.dir, { x: 1, z: 0 });
+  const push = consumePhysicsCommand(h.ids[1]).impulses[0];
+  assert.ok(push.x > 0);
+  assert.equal(push.z, 0);
+});
+
+test('overlapping boxes count each hull once, and a deliberate drag still sets the vector', () => {
+  for (const drag of [false, true]) {
+    const h = boot();
+    h.step(R(true, 91, 91), R(false, 107, 109));
+    h.step(R(true, 85, 68), R(false, 165, 132));
+    h.step(L(true, drag ? 15 : 116, 300), L(false, 115, 300));
+    const cast = h.tk().lastCast;
+    assert.deepEqual([...cast.ids].sort(), [2, 3]);
+    assert.deepEqual(cast.dir, drag ? { x: 1, z: 0 } : { x: 0, z: 1 });
+  }
+});
+
 test('Wide Mind carries a broad first box, without changing the edge, recharge or small-box ceiling', t => {
   function cast(record, width, single = false) {
     const center = single ? 600 : 100;

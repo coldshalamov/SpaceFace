@@ -232,7 +232,7 @@ export function gamepadControlRows(map) {
 const UNAVAILABLE_IN_COMBAT = 'Unavailable in combat';
 // The telekinesis row on the Flight sheet (a locked pilot's row adds where it opens). The diagram's
 // right-mouse station and the echo find the row by this start.
-const TK_ROW = 'Telekinesis: right mouse, time almost stops: RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go';
+const TK_ROW = 'Telekinesis · Right-drag to box a group in slow motion. Click to throw it toward the pointer, or left-drag a direction.';
 const UI_ACTION_BY_ROW = Object.freeze(new Map([
   ['Chart', 'starmap'],
   ['Local system map', 'localmap'],

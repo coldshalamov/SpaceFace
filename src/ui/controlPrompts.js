@@ -218,7 +218,7 @@ export function telekinesisControls(state, device = getPromptDevice()) {
 /** Shared by the first cast lesson and the flight bar's tip and activation caption. */
 export function telekinesisPrompt(state, device = getPromptDevice()) {
   if (device === 'touch') return 'Tap Telekinesis to box targets. Drag Fire and lift to throw them.';
-  if (device !== 'gamepad') return 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.';
+  if (device !== 'gamepad') return 'Right-drag to box a group in slow motion. Click where you want to throw it, or left-drag a direction.';
   const { box, fire } = telekinesisControls(state, device);
   if (!box) return 'Time almost stops. Box targets, then aim and throw.';
   return `Time almost stops. Press ${box} to box targets, then ${fire ? fire + ' to throw along your aim' : 'aim and throw'}.`;
@@ -230,7 +230,7 @@ export function telekinesisPrompt(state, device = getPromptDevice()) {
 export const TELEKINESIS_STAGE_PROMPTS = Object.freeze({
   enemies: 'Right-drag around enemies',
   drawing: 'Release to grab',
-  holding: 'Left-drag to aim',
+  holding: 'Click where to throw',
   aiming: 'Release to throw',
 });
 

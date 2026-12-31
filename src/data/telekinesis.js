@@ -1,7 +1,7 @@
 // Telekinesis on the right mouse button: the one rulebook.
 //
 // The player presses RMB and the world eases into slow time. RMB drags lay up to four lit boxes
-// in the world; LMB drags a direction; releasing LMB throws everything inside the boxes along it.
+// in the world; a left click aims from the catch, a left drag sets a direction.
 // One fixed budget per cast is spread over the total box area: a tiny box hits like a bullet, a
 // big box is a gentle shove. Heavier bodies move less, by the same mass law Pull and Shove use
 // (fieldKernel.couplingScale), so rocks fly like ammunition and a capital ship barely shrugs.
@@ -278,7 +278,7 @@ export function telekinesisDeltaV(level, boxes, body, weightless = false, boxBud
 
 /**
  * Unit throw direction from an LMB drag (world points). A drag shorter than the tap edge falls
- * back to `fallback` (the sim passes ship-to-cursor), or null when nothing usable is given.
+ * back to `fallback`, or null when nothing usable is given.
  */
 export function telekinesisDirection(from, to, fallback = null) {
   const dx = finite(to?.x) - finite(from?.x);
@@ -288,6 +288,19 @@ export function telekinesisDirection(from, to, fallback = null) {
   if (!fallback) return null;
   const fl = Math.hypot(finite(fallback.x), finite(fallback.z));
   return fl > 0 ? { x: finite(fallback.x) / fl, z: finite(fallback.z) / fl } : null;
+}
+
+// Clicks point from the centre of the catch. The group gets one parallel shove so a broad
+// selection keeps its width. An orbit-only cast, or a click dead centre, pushes away from the pilot.
+export function telekinesisPointDirection(to, pilot, sumX, sumZ, count) {
+  if (!Number.isFinite(to?.x) || !Number.isFinite(to.z)) return null;
+  if (count > 0) {
+    const x = to.x - sumX / count, z = to.z - sumZ / count;
+    const length = Math.hypot(x, z);
+    if (length > 1e-6) return { x: x / length, z: z / length };
+  }
+  if (!pilot) return null;
+  return telekinesisDirection(pilot, to, { x: to.x - pilot.x, z: to.z - pilot.z });
 }
 
 /** The impulse to hand physicalEffects.deliverPhysicalImpulse (deltaV x mass, along `direction`). */

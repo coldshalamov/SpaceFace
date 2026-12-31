@@ -380,7 +380,7 @@ export const GAMEPAD_REBIND_LABELS = {
   pin: 'Pin: drops an anchor for the Line',
   pull: 'Pull: gravity well at your aim',
   rig: 'Plow: tap to turn the clearing wedge on or off',
-  telekinesis: 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim and throw',
+  telekinesis: 'Telekinesis · Right-drag a box, then click where to throw',
   deployBeacon: 'Nav beacon: deploy',
   jettisonLot: 'Cargo: jettison lot',
   gyreSnare: 'Gather: hold to gather, release to throw',
