@@ -19,7 +19,9 @@ test('rushed native lamp tow refuses Seat and Continue preserves the loose origi
   key('KeyF',true);step(1);key('KeyF',false);step(6);
   assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,id);
   key('BracketLeft',true);key('Digit0',true);step(180);key('BracketLeft',false);key('Digit0',false);
-  key('KeyS',true);step(50);key('KeyS',false);key('Digit0',true);step(1200);key('Digit0',false);
+  // Burn by distance, not by time: how far fifty ticks carry the Pelican is the flight model's to change.
+  key('KeyS',true);for(let n=0;n<240&&localPoint(p.pos).x<-150;n++)step(1);key('KeyS',false);
+  key('Digit0',true);step(1200);key('Digit0',false);
   assert.equal(lamp.id,id);assert.equal(lamp.occupantGeneration,life);
   const moved=Math.hypot(lamp.pos.x-start.x,lamp.pos.z-start.z);assert.ok(moved>100);
   assert.equal(lamp.data.ninthMouthLight,true,'original lamp stays lit while moving');
