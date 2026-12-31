@@ -7,21 +7,21 @@
 // a temp dir that is removed when the command exits. The hook is passed through NODE_OPTIONS, so child
 // processes (node --test workers, check:sim children, behaviour-lock jobs) inherit it. It composes with
 // scripts/test-kit/register.mjs (the vendored-three resolve hook): both may be registered.
-// Limitations: only module loads (.mjs/.js as ESM, .cjs, .json imports) are redirected. A file read with
-// fs.readFileSync (fixtures, goldens, source-text tests) still reads the working tree. Other agents' staged
-// brand-new files (not at HEAD) stay on disk. Only .js/.mjs/.cjs/.json files are served.
+// Besides modules, pin the two physics binaries read by Node. Other direct reads (fixtures,
+// goldens, source-text tests) and staged brand-new files still see the working tree.
+// To test a native rebuild, list the changed .wasm, layout and physicsModules.js together.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { inheritedOwnerHoldsLock } from '../lib/gameLockOwnership.mjs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { focusedTestArgs, physicsFiles } from './focused.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 let argv = process.argv.slice(2);
 if (argv[0] === '--focused') {
-  const { focusedTestArgs } = await import('./focused.mjs');
   try {
     const verbose = argv.includes('--verbose');
     argv = await focusedTestArgs(argv.slice(1).filter(arg => arg !== '--verbose'));
@@ -76,11 +76,12 @@ const root = String(git(['rev-parse', '--show-toplevel'])).trim();
 const requested = opts.find(o => o.startsWith('--base='))?.slice(7) || 'HEAD';
 const base = String(git(['rev-parse', '--verify', '--end-of-options', requested + '^{commit}'])).trim();
 const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--',
-  ':(icase)*.js', ':(icase)*.mjs', ':(icase)*.cjs', ':(icase)*.json']);
+  ':(icase)*.js', ':(icase)*.mjs', ':(icase)*.cjs', ':(icase)*.json', ...physicsFiles]);
 const paths = new Set(String(changed).split('\0'));
 // Each replay starts new processes. An initially clean import can acquire a new dependency
 // between two launches. Serve the same packed sources to every child in a replay batch.
 if (opts.includes('--snapshot-src') || cmd.some(s => s === 'check:sim' || /(?:^|[\\/])behaviour-lock\.mjs$/.test(s))) {
+  for (const file of physicsFiles) paths.add(file);
   for (const p of String(git(['ls-tree', '-r', '-z', '--name-only', base, '--', 'src/'])).split('\0')) {
     if (/\.(?:[mc]?js|json)$/i.test(p)) paths.add(p);
   }
@@ -88,7 +89,7 @@ if (opts.includes('--snapshot-src') || cmd.some(s => s === 'check:sim' || /(?:^|
 const wanted = [...paths].filter(p => p && !isOwn(p));
 
 // One git cat-file --batch for all base blobs.
-const served = [];
+const served = [], pinned = [];
 const tmp = mkdtempSync(join(tmpdir(), 'owntree-'));
 const cleanup = () => { try { rmSync(tmp, { recursive: true, force: true }); } catch {} };
 process.on('exit', cleanup);
@@ -107,19 +108,27 @@ if (wanted.length) {
     if (header.endsWith(' missing')) continue;
     const size = Number(header.split(' ')[2]);
     if (!Number.isSafeInteger(size) || size < 0 || pos + size >= out.length) throw new Error('Invalid Git object for ' + p);
-    served.push([p, pos, size]);
+    if (physicsFiles.includes(p)) {
+      // Keep binary bytes out of the JS loader. Each test process can read the
+      // same temp file, without touching the checkout or rewriting a digest.
+      const file = join(tmp, basename(p));
+      writeFileSync(file, out.subarray(pos, pos + size));
+      pinned.push([join(root, p), file]);
+    } else served.push([p, pos, size]);
     pos += size + 1;
   }
 }
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
-console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.length > 5 ? own.length + ' paths' : own.join(', ') || '(none)'}`);
+const count = served.length + pinned.length;
+console.log(`own-tree: serving ${count} files at ${requested} (${base.slice(0, 11)}), own: ${own.length > 5 ? own.length + ' paths' : own.join(', ') || '(none)'}`);
 
-const importFlag = served.length ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';
+const importFlag = count ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';
 const env = {
   ...process.env,
   SPACEFACE_HEAVY_SLOT: '1',
   OWNTREE_DIR: tmp.split('\\').join('/'),
   OWNTREE_ROOT: root.split('\\').join('/'),
+  OWNTREE_PHYSICS: pinned.length ? JSON.stringify(pinned) : '',
   NODE_OPTIONS: withHeapCap(((process.env.NODE_OPTIONS || '') + ' ' + importFlag).trim()),
 };
 // Node is the common case. Pass its arguments literally, including spaces and test regexes.

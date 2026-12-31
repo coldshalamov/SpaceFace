@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
+export const physicsFiles = ['src/core/battle/battle.wasm', 'vendor/rapier3d-compat/rapier.wasm'];
 
 /** Keep named tests independent of the code index, including when a deleted owner breaks it. */
 export async function focusedTestArgs(args, cwd = root) {
@@ -13,7 +14,7 @@ export async function focusedTestArgs(args, cwd = root) {
   for (const arg of args) {
     const name = posix.normalize(arg.replaceAll('\\', '/'));
     const file = name.includes('/') ? name : (await import('../lib/locate.mjs')).sourceFor(name);
-    if (!/^(?:src|scripts|test|tools\/art)\/[^,]+$/.test(file)) {
+    if (!/^(?:src|scripts|test|tools\/art)\/[^,]+$/.test(file) && !physicsFiles.includes(file)) {
       throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
     }
     if (files.has(file)) continue;
