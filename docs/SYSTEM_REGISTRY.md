@@ -55,7 +55,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
-| flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 14 |
+| flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 15 |
 | cruise | [systems/cruise.js](../src/systems/cruise.js) | worker | 31 | table | 6 | 6 |
 | weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 31 | 13 |
 | countermeasures | [systems/countermeasures.js](../src/systems/countermeasures.js) | worker | 39 | table | 5 | 3 |

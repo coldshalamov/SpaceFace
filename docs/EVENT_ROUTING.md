@@ -5,7 +5,7 @@
 > helpers and table entries can be absent. A missing endpoint alone does not establish that an event is unused.
 > [Page to worker](../src/core/mainToSimEventSurface.js) describes page bus forwarding. Direct `laneBusEmit` calls bypass it.
 >
-> 2406 events · 10960 routing sites.
+> 2406 events · 10961 routing sites.
 
 ## By event (alphabetical)
 
@@ -135,7 +135,7 @@
 | `beam:denied` | `systems/mining.js` ×6 | `render/authoredMotion.js`, `systems/telemetry.js` | unlisted |
 | `beam:repaired` | `systems/combat.js`, `systems/mining.js` | `features/salvageOutfits/index.js` | unlisted |
 | `beam:transferred` | `systems/mining.js` | — | unlisted |
-| `blade:struck` | `systems/battle.js`, `systems/collisionConsequences.js` | `audio/feelVerbCues.js`, `render/authoredMotion.js`, `render/timeBeats.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
+| `blade:struck` | `systems/battle.js`, `systems/collisionConsequences.js` | `audio/feelVerbCues.js`, `render/authoredMotion.js`, `render/timeBeats.js`, `render/vfx.js`, `systems/flightV3.js`, `systems/gamepad.js`, `systems/mobile/bridge.js` | unlisted |
 | `bombs:armed` | `systems/bombs.js` | `audio/bombAudio.js`, `ui/hud.js` | unlisted |
 | `bombs:commanded` | `systems/bombs.js` | — | unlisted |
 | `bombs:cycle` | `systems/bombs.js` ×3 | `audio/bombAudio.js`, `ui/hud.js` | unlisted |
