@@ -610,6 +610,15 @@ test('PL-232 choices: ride the lane and obey; hold ground and it parts around yo
   assertNoListeners(h3.bus);
 });
 
+test('PL-232 the string goes every shift; Dunmore says it once', () => {
+  const h = harnessFor(pl232TheValidInstruction, { simTime: 0 });
+  pl232TheValidInstruction.init(h);
+  advanceWith(h.state, pl232TheValidInstruction, VALID_INSTRUCTION_TUNING.shiftLengthS * 3);
+  assert.equal(eventsOf(h.bus, PL_232_INSTRUCTION_EVENT).length, 3);
+  assert.deepEqual(popups(h.bus).map((p) => p.text), [DUNMORE_COPY]);
+  pl232TheValidInstruction.destroy();
+});
+
 // ---------- PL-233 The fresh mark ----------
 
 test('PL-233 positive: one working night, KNOCKED all down the street, and Fitch admires it too', () => {

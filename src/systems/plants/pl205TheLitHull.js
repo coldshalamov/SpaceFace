@@ -1,5 +1,5 @@
-// PL-205 The lit hull. Out on empty ground lies one old hull with its lamps on and nobody aboard. Fly round it and it
-// comes round with you, always with the same side to you.
+// PL-205 The lit hull. Out on empty ground lies one old hull with its lamps on and nobody aboard, turning slowly. Come near
+// and it stops, and comes round with you as you go, always with the same side to you.
 //
 // Lie beside it for a bit, quite still, and it puts a small lamp out for you; it is there from then on, and turns its nose
 // to you when you come. Tow it off a little way and let go, and it goes home by itself. Take it further than that and it
@@ -35,6 +35,8 @@ export const pl205TheLitHull = roadMeeting({
     if (from > 25) return m.goTo('hull', m.at, 46, { accel: 14 }); // home, with nobody at the stick
     m.carried = false;
 
+    // It turns by itself, slowly, until it has seen you.
+    if (m.gap('hull', pilot.pos) > 620) return m.turnTo('hull', it.rot + 1, 0.22);
     m.turnTo('hull', m.bearing('hull', pilot.pos) + Math.PI / 2, 0.5);
     const still = m.gap('hull', pilot.pos) < BESIDE && Math.hypot(pilot.vel.x, pilot.vel.z) < 14 && m.now > m.darkUntil;
     m.keptS = still ? m.keptS + dt : 0;
@@ -46,9 +48,10 @@ export const pl205TheLitHull = roadMeeting({
 
   struck(m, role, how) {
     if (how === 'killed') return m.end('dark', { at: m.at, note: 'broken' });
-    if (how !== 'shot') return;
+    if (how !== 'shot' || m.now - (m.burstAt ?? -9) < 0.8) return; // one burst is one shot
+    m.burstAt = m.now;
     m.shots += 1;
-    if (m.shots > 1 && m.now > m.darkUntil - 11) return m.end('dark', { at: m.body('hull').pos, stay: ['hull'] });
+    if (m.shots > 1) return m.end('dark', { at: m.body('hull').pos, stay: ['hull'] });
     m.darkUntil = m.now + 12; // out, all of them; and one by one, on again
   },
 

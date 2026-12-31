@@ -285,6 +285,28 @@ test('PL-105: a bump below the shove gate moves nobody', () => {
   pl105Standoff.destroy();
 });
 
+test('PL-105 the Rope: a ship you take out of the standoff is not put back, and that is apart, too', () => {
+  const station = stationFixture('station_customs', { x: 0, z: 0 }, 'S');
+  const h = harness({ sectorId: 'sector_tethys_junction', pos: { x: 80, z: 0 }, stations: [station] });
+  pl105Standoff.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl105Standoff, 1.5);
+  const taken = h.state.entities.get(pl105Standoff._pair.customsId);
+  h.state.combat = { attachments: { byId: { r: { id: 'r', ownerId: h.state.playerId, targetId: taken.id } } } };
+  const from = { ...taken.pos };
+  taken.pos.x += 40;
+  advance(h.state, pl105Standoff, 3);
+  assert.equal(taken.pos.x, from.x + 40, 'nobody took it back');
+  assert.equal(eventsOf(h.bus, PL_105_PARTED_EVENT).length, 0);
+  taken.pos.x += 160;
+  advance(h.state, pl105Standoff, STANDOFF_TUNING.honkGoS + 4);
+  assert.equal(eventsOf(h.bus, PL_105_PARTED_EVENT).length, 1);
+  assert.equal(h.state.entities.get(taken.id), taken, 'and it does not vanish off the Rope');
+  h.state.combat.attachments.byId = {};
+  advance(h.state, pl105Standoff, 2);
+  assert.equal(h.state.entities.has(taken.id), false);
+  pl105Standoff.destroy();
+});
+
 // ---------- PL-106 The parts sled ----------
 
 function pl106Harness() {

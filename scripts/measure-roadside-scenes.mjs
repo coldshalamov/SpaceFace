@@ -97,6 +97,7 @@ async function stage(plant, sectorId, seed) {
 
 /** Where a pilot would come by: arrival, each dock and gate, and any spot the scene's own file names. */
 function stops(h, plant) {
+  if (plant.place) return [{ x: plant.place.x + 420, z: plant.place.z }]; // a find has one place
   const at = [{ ...h.pilot.pos }];
   for (const e of h.state.entityList) if (e.type === 'station') at.push({ x: e.pos.x + 160, z: e.pos.z + 90 });
   const site = plant.site?.anchor || plant.anchor;
@@ -231,7 +232,7 @@ async function play(plant, found, verb, seconds = WATCH_S) {
   }
   const from = h.cast.map((b) => ({ x: b.pos.x, z: b.pos.z }));
   if (body && h.live(body)) VERBS[verb]?.(h, body);
-  const steps = [];
+  const steps = [], turned = [];
   const last = h.cast.map((b) => ({ x: b.pos.x, z: b.pos.z }));
   let steered = 0;
   h.run(seconds, () => {
@@ -239,6 +240,8 @@ async function play(plant, found, verb, seconds = WATCH_S) {
       if (!last[i]) last[i] = { x: b.pos.x, z: b.pos.z };
       const step = hypot(b.pos, last[i]);
       if (h.live(b)) steps[i] = (steps[i] || 0) + step;
+      turned[i] = (turned[i] || 0) + Math.abs(Math.atan2(Math.sin(b.rot - (last[i].rot ?? b.rot)), Math.cos(b.rot - (last[i].rot ?? b.rot))));
+      last[i].rot = b.rot;
       if (h.live(b) && step > 25 && inPilotsHands(h.state, b, h.state.simTime)) steered += 1;
       last[i].x = b.pos.x; last[i].z = b.pos.z;
     });
@@ -252,7 +255,7 @@ async function play(plant, found, verb, seconds = WATCH_S) {
   const out = {
     touched: h.cast.indexOf(body), type: body?.type, bodies: h.cast.length,
     ships: h.cast.filter((b) => b.type === 'ship').length,
-    moved: steps.some((d) => d > 20), steered,
+    moved: steps.some((d) => d > 20) || turned.some((r) => r > 0.5), steered, // coming round to look at him is moving
     end: h.cast.map((b) => (h.live(b) ? { x: Math.round(b.pos.x), z: Math.round(b.pos.z) } : null)), from,
     lines: [...lines.keys()], nags: [...lines.values()].filter((l) => l.at.length > 1).length,
     pay: [...new Set(h.paid)], keeps: remembered(h.state),
@@ -471,7 +474,7 @@ async function main() {
   for (const plant of Object.values(flightPlants)) {
     const file = files[plant.name] || '';
     if (only && !only.some((o) => plant.name === o || file.includes(o))) continue;
-    const sectors = plant.sectors || EARLY;
+    const sectors = plant.place ? [plant.place.sector] : plant.sectors || EARLY;
     if (!only && !every && !sectors.some((s) => EARLY.includes(s))) continue;
     let row;
     try { row = await measure(plant, file, sectors, watch); } catch (err) { row = { name: plant.name, file, staged: false, error: String(err.message) }; }

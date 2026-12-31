@@ -87,6 +87,8 @@ export function createPl232TheValidInstruction() {
       this._obeyedShift = null;
       this._partedShift = null;
       this._cutShift = null;
+      this._told = false;         // she says each of her two lines once, not once a shift
+      this._toldValid = false;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetVisit());
     },
@@ -94,6 +96,7 @@ export function createPl232TheValidInstruction() {
     destroy: encounter.destroySession,
 
     _resetSession() {
+      this._told = this._toldValid = false;
       this._despawnString();
       this._resetVisit();
     },
@@ -172,7 +175,7 @@ export function createPl232TheValidInstruction() {
       }
       if (this._activeShift == null && phase >= t.instructionPhaseS) {
         this._spawnString(station.pos, shiftIndex);
-        this.bus?.emit('comms:popup', {
+        if (!this._told) this.bus?.emit('comms:popup', {
           id: `plants:pl232:instruction:${shiftIndex}`,
           sender: 'Points Dunmore',
           category: 'traffic',
@@ -180,7 +183,8 @@ export function createPl232TheValidInstruction() {
           ttl: 7,
           persist: false,
         });
-        this.bus?.emit('audio:cue', { id: 'warning' });
+        if (!this._told) this.bus?.emit('audio:cue', { id: 'warning' });
+        this._told = true;
         this.bus?.emit(PL_232_INSTRUCTION_EVENT, {
           shift: shiftIndex, lane: this._lane?.which, t: now,
         });
@@ -224,7 +228,7 @@ export function createPl232TheValidInstruction() {
       });
       if (groundedNearby && this._partedShift !== this._activeShift) {
         this._partedShift = this._activeShift;
-        this.bus?.emit('comms:popup', {
+        if (!this._toldValid) this.bus?.emit('comms:popup', {
           id: `plants:pl232:valid:${this._activeShift}`,
           sender: 'Points Dunmore',
           category: 'traffic',
@@ -233,6 +237,7 @@ export function createPl232TheValidInstruction() {
           persist: false,
         });
         this.bus?.emit('audio:cue', { id: 'confirm' });
+        this._toldValid = true;
         this.bus?.emit(PL_232_PARTED_EVENT, { shift: this._activeShift, t: now });
       }
 

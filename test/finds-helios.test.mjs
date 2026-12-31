@@ -55,6 +55,12 @@ test('the lit hull goes home by itself, unless you took it too far, or shot it t
   assert.equal(twin.mark('pl205'), null, 'once is forgiven');
   twin.shoot(it); twin.run(2);
   assert.equal(twin.mark('pl205')?.ending, 'dark');
+
+  await twin.close();
+  const third = await roadFlight(t, pl205TheLitHull);
+  const old = third.visit(pl205TheLitHull, 'pl205', 'hull');
+  third.run(1.6, (i) => { if (i % 12 === 0) third.shoot(old); });
+  assert.equal(third.mark('pl205')?.ending, 'dark', 'and keeping the trigger down is not being forgiven');
 });
 
 test('somebody flies the course, and flies it round a post you moved', async (t) => {

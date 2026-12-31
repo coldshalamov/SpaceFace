@@ -21,6 +21,7 @@
 import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
+import { inPilotsHands } from '../plantSupport.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 
@@ -34,6 +35,7 @@ export const STANDOFF_TUNING = Object.freeze({
   barkRadiusMult: BUBBLE_MULTIPLIERS.noFire,       // 1.5x — the closed-ranks bark range
   noseGapWu: 26,                        // nose to nose
   shoveImpulseMin: 300,                 // a shove, not a bump
+  apartWu: 90,                          // or towed this far from the other: that is apart, too
   throughDot: 0.35,                     // normal·towardPartner above this = pushed THROUGH
   honkGoS: 4,                           // honked thanks, then both halves move on
   rankCloseS: 1680,                     // a week of yard shifts (7 x 240 s day)
@@ -172,7 +174,7 @@ export function createPl105Standoff() {
       this._accum = 0;
 
       // A parted pair honks and goes.
-      if (this._pair && this._pair.partedAt != null && now - this._pair.partedAt >= STANDOFF_TUNING.honkGoS) {
+      if (this._pair && this._pair.partedAt != null && now - this._pair.partedAt >= STANDOFF_TUNING.honkGoS && !this._oneInHand(now)) {
         this._removeOwned();
         this._pair = null;
       }
@@ -211,9 +213,17 @@ export function createPl105Standoff() {
       const b = get(pair.pitbornId);
       if (!a || !b || a.alive === false || b.alive === false) { this._pair = null; return; }
       const t = STANDOFF_TUNING;
+      if (this._oneInHand(now)) { // nobody takes it back out of the pilot's hands
+        if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > t.apartWu) this._part(inPilotsHands(this.state, a, now) ? 'customs' : 'pitborn', now);
+        return;
+      }
       const half = t.noseGapWu / 2;
       if (a.pos) { a.pos.x = pair.merge.x + pair.merge.n.x * half; a.pos.z = pair.merge.z + pair.merge.n.z * half; }
       if (b.pos) { b.pos.x = pair.merge.x - pair.merge.n.x * half; b.pos.z = pair.merge.z - pair.merge.n.z * half; }
+    },
+
+    _oneInHand(now) {
+      return [this._pair.customsId, this._pair.pitbornId].some((id) => inPilotsHands(this.state, this.state.entities?.get?.(id), now));
     },
 
     /** A shove is a real player-involved impact receipt over the impulse gate, judged by
@@ -253,8 +263,12 @@ export function createPl105Standoff() {
         this._pair = null;
         return;
       }
-      // Shoved apart: both halves honk thanks.
-      pair.partedAt = now;
+      this._part(side, now);
+    },
+
+    /** Apart, by a shove or on the Rope: both halves honk thanks. */
+    _part(side, now) {
+      this._pair.partedAt = now;
       this._popup(`plants:pl105:thanks_a:${Math.round(now)}`, 'Customs queue', 'Two short honks — thanks.');
       this._popup(`plants:pl105:thanks_b:${Math.round(now)}`, 'Pitborn queue', 'Two short honks — thanks.');
       this._cue('confirm', 0.5);
