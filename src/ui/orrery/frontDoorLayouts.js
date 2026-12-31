@@ -129,6 +129,10 @@ ${WIDE} {
   ${L} .sf-save-ledger > div > * { grid-column:1 !important; margin:0 !important; max-width:none !important; }
   ${L} .sf-save-ledger > div > .sf-save-portrait { grid-column:2 !important; grid-row:1 / span 6 !important; display:flex !important; }
   ${L} .sf-save-ledger > div > .sf-save-actions { grid-column:1 / -1 !important; margin-top:clamp(4px, .9vh, 12px) !important; }
+  /* A long hull history can scroll behind the keys. Leave room for the
+     selected bay to lift without cutting across Load or the name field. */
+  ${L} > .sf-save-ledger { scroll-padding-block-end:80px; }
+  ${L} .sf-save-actions { position:sticky; bottom:0; z-index:2; background:#080a0d; box-shadow:0 -5px 0 #080a0d; }
   ${L} .sf-slot-context { font-size:15px !important; color:rgb(243 234 214 / .8) !important; }
   ${L} .sf-save-ledger .sf-slot-card-title { ${STENCIL} font-size:clamp(28px, min(3.2vw, 5vh), 58px) !important; line-height:.92 !important; color:#f6f1e4 !important; padding:0 !important; }
   ${L} .sf-slot-detail { font-size:16px !important; color:#f7b83d !important; }
@@ -165,7 +169,8 @@ ${WIDE} {
   ${L} .sf-slot .sf-slot-frame::before, ${L} .sf-slot .sf-slot-frame::after { display:none !important; }
   ${L} .orr-film__list { position:relative !important; inset:auto !important; height:auto !important; max-height:none !important; overflow:visible !important; display:flex !important; align-items:flex-start !important; padding:0 2% !important; }
   ${L} .orr-film__list > .k-row.sf-slot { position:relative !important; left:0 !important; top:0 !important; width:auto !important; flex:1 1 0 !important; min-width:0 !important; margin:0 clamp(5px, .5vw, 12px) !important; cursor:pointer !important; background:none !important; }
-  ${L} .orr-film__list > .k-row.sf-slot .sf-slot-frame { margin:0 0 clamp(8px, 1.2vh, 16px) !important; }
+  ${L} .sf-slot .sf-slot-frame { max-width:25vh; }
+  ${L} .orr-film__list > .k-row.sf-slot .sf-slot-frame { margin:0 auto clamp(8px, 1.2vh, 16px) !important; }
   ${L} .orr-film__list:has(> :nth-child(9)) .sf-slot-sub { display:none !important; }
   ${L} .sf-slot .sf-slot-frame { width:100% !important; height:auto !important; aspect-ratio:16 / 9 !important; display:block !important; background:url("assets/ui/generated/places/save-bay-open.webp") center / 100% 100% no-repeat !important; border:0 !important; border-radius:0 !important; box-shadow:0 12px 26px rgb(0 0 0 / .55) !important; filter:saturate(.45) brightness(.62) !important; }
   ${L} .sf-slot.empty .sf-slot-frame { background-image:url("assets/ui/generated/places/save-bay-shut.webp") !important; filter:brightness(.66) !important; }
@@ -182,6 +187,14 @@ ${WIDE} {
 
   @media (max-height:800px) { ${L} .orr-film__list .sf-slot-badge { display:none !important; } ${L} .orr-film__list > .k-row.sf-slot { margin:0 clamp(9px, .9vw, 16px) !important; }
     ${L} .sf-ledger-facts .sf-ledger-fact:not(.sf-ledger-fact--figure) dd { font-size:14px !important; } ${L} .sf-slot-detail { font-size:15px !important; } ${L} .sf-save-actions .k-word { height:42px !important; } ${L} > .sf-save-ledger { padding-block:11px !important; } }
+  @media (max-height:700px) {
+    ${L} { padding-block:14px 10px !important; row-gap:6px !important; }
+    ${L} > .k-title > h1 { font-size:56px !important; }
+    ${L} > .sf-save-ledger { padding-block:8px !important; }
+    ${L} > .sf-save-ledger > div { row-gap:3px !important; }
+    ${L} .sf-slot-context { font-size:14px !important; letter-spacing:0 !important; }
+    ${L} .sf-slot .sf-slot-frame { max-width:21vh; }
+  }
 
   ${Z} .dp-frame__head { padding:0 !important; margin:0 !important; border:0 !important; background:none !important; }
   ${Z} .dp-title__name { ${STENCIL} font-size:min(8vw,13vh) !important; line-height:.9 !important; color:#f6f1e4 !important; }

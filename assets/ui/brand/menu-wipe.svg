@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <!-- The moving edge of the print. The long cuts stay horizontal as the
+       panel stretches. The spray mark is a separate, square layer. -->
+  <defs>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+      <path fill="#080c10" d="M0 0h14v14H0z"/>
+      <circle cx="3.5" cy="3.5" r="3.2" fill="#26343f"/>
+      <circle cx="10.5" cy="10.5" r="3.2" fill="#26343f"/>
+    </pattern>
+    <pattern id="teeth" width="36" height="28" patternUnits="userSpaceOnUse" patternTransform="skewX(-16)">
+      <path fill="#110f0a" d="M0 2h36v12H0z"/>
+    </pattern>
+    <linearGradient id="ink">
+      <stop stop-color="#1e2c36"/>
+      <stop offset=".58" stop-color="#10171f"/>
+      <stop offset="1" stop-color="#080b0f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ink)" d="M310 0h1290v900H52z"/>
+  <path fill="url(#dots)" d="M319 0h227L288 900H61zM1250 0h50l-258 900h-50zM1450 0h150v900h-408z"/>
+  <path fill="#091015" d="M450 0h110l-70 239 390 2-393 5-92 323 171 3-174 2-93 326H191z"/>
+  <path fill="#354753" d="M565 0h6L403 575zM1230 0h6l-112 374zM305 900l80-270-74 270z"/>
+  <path fill="#ff624a" d="M264 0h22L28 900H6zM144 402l151-5-155 10zM195 215 48 222l146-2zM68 679l-64 5 62-1z"/>
+  <path fill="#110f0a" d="M281 0h82L105 900H23z"/>
+  <path fill="#f7b83d" d="M288 0h55l-31 107 132 2-133 3-25 87-155 9 153-3-65 224 272 4-274 3-10 36-149 8 147-2-76 268 132 3-135 4-42 147H30l55-193-82-2 84-4 46-162-59-2 61-3 72-251-173-2 175-5 51-173-110-3 112-4z"/>
+  <path fill="url(#teeth)" d="M293 0h21L56 900H35z"/>
+  <path fill="#f7b83d" d="M373 0h8l-44 146zM280 289l-24 91 9-51zM101 900l69-227-59 227zM866 608l405 4-268 2zM918 623l183 3-65 2z"/>
+  <path fill="#f5efdf" d="M257 0h4l-46 151zM367 0h2l-79 277zM114 551l-6 38-57 2 54-6zM8 884l55-183-46 180zM71 298l328-9-123 6zM34 496l252-6-108 4zM90 737l360-3-232 5zM879 197l698-4-312 6z"/>
+</svg>

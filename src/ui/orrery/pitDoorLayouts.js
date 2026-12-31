@@ -194,14 +194,13 @@ ${WIDE} {
 /* ── motion: unlayered and never !important ── */
 ${WIDE} {
   html:not(.sf-reduce-motion) ${F} .sf-play-ship__hero img { animation:sf-bay-hover 5.6s ease-in-out infinite; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-ship__hero img { animation:sf-bay-drop 780ms cubic-bezier(.2, 1.25, .36, 1) 160ms backwards; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play__title { animation:sf-bay-stamp 340ms cubic-bezier(.2, 1.5, .4, 1) 240ms backwards; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} :is(.sf-play__kicker, .sf-play__pitch) { animation:sf-bay-in 300ms ease-out 340ms backwards; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick { animation:sf-bay-in 320ms cubic-bezier(.2, .9, .3, 1) backwards; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(1) { animation-delay:380ms; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(2) { animation-delay:440ms; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(3) { animation-delay:500ms; }
-  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play__go { animation:sf-bay-in 340ms cubic-bezier(.2, 1.2, .3, 1) 580ms backwards; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-ship__hero img { animation:sf-bay-drop 540ms cubic-bezier(.2, 1.25, .36, 1) 90ms backwards; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play__title { animation:sf-bay-stamp 300ms cubic-bezier(.2, 1.4, .4, 1) 70ms backwards; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} :is(.sf-play__kicker, .sf-play__pitch) { animation:sf-bay-in 220ms ease-out 110ms backwards; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick { animation:sf-bay-in 230ms cubic-bezier(.2, .9, .3, 1) 140ms backwards; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(2) { animation-delay:175ms; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(3) { animation-delay:210ms; }
+  html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play__go { animation:sf-bay-in 245ms cubic-bezier(.2, 1.2, .3, 1) 165ms backwards; }
 }
 @keyframes sf-bay-hover { 0%, 100% { translate:0 0; } 50% { translate:0 -7px; } }
 @keyframes sf-bay-drop { 0% { translate:0 -150px; opacity:0; } 30% { opacity:1; } 100% { translate:0 0; } }

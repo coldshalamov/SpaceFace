@@ -23,14 +23,17 @@ const BONE = '236 230 216';
 const KEY = ':is(button, summary, a, [role="button"], .k-word)';
 const LIT = ':is(.orr-lampkey, .sf-play__go, .sf-runover__again, .orr-armory-purchase, .manifest-primary, .sx-cc-svc__primary, .k-word--primary)';
 /* Leaves that may travel on arrival: text rows and keys, never a measured stage. */
-const ROWS = ':is(.k-rows > .k-row, .orr-statistics__group > *, .sf-statistics__group > *, .cx-index > *, .sfs__stats > .sfs__stat, .pause-verbs > li, .k-words > li)';
+const ROWS = ':is(.k-rows > .k-row, .orr-statistics__group > *, .sf-statistics__group > *, .cx-index > *, .sfs__stats > .sfs__stat, .sf-pause-words > li, .k-words:not(.of-settings-switch) > li)';
+const ROW_ENTRY = `html:not(.sf-reduce-motion) #screens .sf-screen--arriving ${ROWS}`;
 
 const lampFace = (paint) => `linear-gradient(90deg, transparent var(--sf-hatch), ${paint} var(--sf-hatch)),`
   + ` repeating-linear-gradient(120deg, ${INK} 0 4px, ${paint} 4px 9px)`;
 const keyFace = (alpha) => `linear-gradient(90deg, ${PAINT} var(--sf-bar), rgb(${BONE} / ${alpha}) var(--sf-bar))`;
 
-const rowDelays = Array.from({ length: 12 }, (_, i) =>
-  `.sf-screen--arriving ${ROWS}:nth-child(${i + 2}) { animation-delay:${120 + (i + 1) * 26}ms; }`).join('\n');
+// Cap the cascade at six beats even in the longest lists. Custom properties
+// keep the delay independent of the specificity of the animation shorthand.
+const rowDelays = Array.from({ length: 5 }, (_, i) =>
+  `&:nth-child(n + ${i + 2}) { --row-lag:${(i + 1) * 22}ms; }`).join('\n');
 
 export const HOUSE_FINISH_CSS = `
 @property --sf-hatch { syntax:"<length>"; inherits:true; initial-value:8px; }
@@ -149,11 +152,54 @@ export const HOUSE_FINISH_CSS = `
 html:not(.sf-reduce-motion) #screens > .k-screen.sf-screen--arriving:not(.of-title) {
   & > .k-title > h1 { animation:sf-house-spray 380ms var(--dp-ease-out, ease-out) backwards; }
   & > .k-title > :not(h1) { animation:sf-house-fade 320ms ease-out 140ms backwards; }
-  & > :not(.k-title, .k-foot, .k-world, .k-stage, canvas) { animation:sf-house-fade 300ms ease-out 90ms backwards; }
-  & > .k-foot { animation:sf-house-foot 320ms var(--dp-ease-out, ease-out) 180ms backwards; }
+  & > :not(.k-title, .k-foot, .k-world, .k-stage, .sf-place, canvas) { animation:sf-house-fade 240ms ease-out 50ms backwards; }
+  & > .k-foot { animation:sf-house-foot 240ms var(--dp-ease-out, ease-out) 110ms backwards; }
 }
-html:not(.sf-reduce-motion) #screens .sf-screen--arriving ${ROWS} { animation:sf-house-row 300ms var(--dp-ease-out, ease-out) 120ms backwards; }
-${rowDelays}
+${ROW_ENTRY} {
+  --row-lag:0ms; animation:sf-house-row 230ms var(--dp-ease-out, ease-out) calc(55ms + var(--row-lag)) backwards;
+  ${rowDelays}
+}
+
+/* The stencil slides on the key, the target stays put. Return arrows pull in
+   the direction of travel. A press compresses the ink, including on touch. */
+html:not(.sf-reduce-motion) #screens {
+  & :is(.sf-play__go-word, .sf-runover__again-word, .orr-lampkey__word, .sf-play__quiet-word),
+  & .k-foot .sf-back::before, & .sf-settings-next::after {
+    transition:translate 185ms cubic-bezier(.18,1.4,.35,1), scale 160ms ease-out; }
+  & button:not(:disabled, [aria-disabled="true"]):is(:hover,:focus-visible)
+    > :is(.sf-play__go-word, .sf-runover__again-word, .orr-lampkey__word),
+  & .sf-settings-next:is(:hover,:focus-visible)::after { translate:4px 0; }
+  & .k-foot .sf-back:is(:hover,:focus-visible)::before { translate:-4px 0; }
+  & .sf-play__quiet:is(:hover,:focus-visible) .sf-play__quiet-word { translate:0 -2px; }
+  & button:not(:disabled, [aria-disabled="true"]):active
+    > :is(.sf-play__go-word, .sf-runover__again-word, .orr-lampkey__word, .sf-play__quiet-word) {
+    translate:0 1px; scale:.96 .9; transition-duration:55ms; }
+
+  & :is(.sf-play__quiet, .sf-runover__quiet) { position:relative; }
+  & :is(.sf-play__quiet, .sf-runover__quiet)::after {
+    content:""; position:absolute; inset:auto 0 6% 0; height:3px; pointer-events:none;
+    background:var(--menu-yellow); transform-origin:left; transform:skewX(-20deg) scaleX(0);
+    transition:transform 155ms cubic-bezier(.16,.8,.3,1); }
+  & :is(.sf-play__quiet, .sf-runover__quiet):not(:disabled, [aria-disabled="true"]):is(:hover,:focus-visible)::after {
+    transform:skewX(-20deg) scaleX(1); }
+  /* The ship advances within the frame as the save bay rises. */
+  & .sf-slot .sf-slot-thumb { transition:scale 240ms ease-out, opacity 160ms linear, filter 160ms ease-out; }
+  & .sf-slot:is(:hover,:focus-within) .sf-slot-thumb { scale:1.09; }
+  & .sf-slot:active .sf-slot-thumb { scale:.98; transition-duration:60ms; }
+  & .orr-turntable__row .k-word-sub { transition:translate 170ms ease-out, color 120ms linear; }
+  & .orr-turntable__row li:is(:hover,:focus-within,.is-front) .k-word-sub { translate:0 2px; }
+  & .orr-turntable__row .k-word[aria-pressed="true"] { animation:sf-pick-seat 220ms ease-out; }
+  & .sf-ng-options[open] > :not(summary) { animation:sf-house-row 190ms ease-out; }
+  & .of-settings-switch .k-word[aria-checked="true"] { animation:sf-pick-seat 175ms ease-out; }
+  & .orr-settings .k-range::-webkit-slider-thumb { transition:scale 140ms cubic-bezier(.2,1.35,.4,1); }
+  & .orr-settings .k-range:is(:hover,:focus-visible)::-webkit-slider-thumb { scale:1.16 1.22; }
+  & .orr-settings .k-range:active::-webkit-slider-thumb { scale:1.35 .96; }
+}
+@keyframes sf-pick-seat {
+  from { scale:.96 .86; }
+  64% { scale:1.01 1.045; }
+  to { scale:1; }
+}
 
 /* cards that lean toward the pointer (src/ui/uiFeel.js writes the two angles) */
 .pc__hand { perspective:1100px; }
@@ -162,6 +208,8 @@ ${rowDelays}
 
 /* a press throws a few flecks of paint off the key */
 .sf-fleck { position:fixed; left:0; top:0; z-index:1200; width:5px; height:5px; background:${PAINT}; pointer-events:none; }
-.sf-fleck:nth-child(3n) { width:8px; height:2px; }
+.sf-fleck:nth-child(3n) { width:12px; height:3px; background:#f5efdf; }
+.sf-fleck:nth-child(4n) { width:9px; height:4px; background:#ff624a; }
+html:is(.sf-reduce-flash, .sf-reduce-motion) .sf-fleck { display:none; }
 @media (forced-colors:active) { .sf-fleck { display:none; } }
 `;

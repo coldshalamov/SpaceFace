@@ -127,7 +127,16 @@ ${L} > li .dp-lit__item:not([aria-disabled="true"]) {
 ${L} > li:has(.dp-lit__item--danger) { --rest:#ff9a80; }
 ${L} .dp-lit__item:focus-visible { outline:none !important; }
 ${L} button[aria-disabled="true"]:focus-visible { outline:2px solid currentColor !important; outline-offset:-3px !important; }
-html:not(.sf-reduce-motion) ${L} > li::before { transition:transform 140ms ease-out; }
+html:not(.sf-reduce-motion) ${L} > li::before { transition:transform 165ms cubic-bezier(.18,1.4,.32,1); }
+html:not(.sf-reduce-motion) ${L} .dp-lit__item::before {
+  transition:scale 165ms cubic-bezier(.2,1.6,.32,1), translate 165ms ease-out; }
+html:not(.sf-reduce-motion) ${L} .dp-lit__item:not([aria-disabled="true"]):is(:focus,:hover)::before {
+  translate:3px 0; scale:1.13; }
+html:not(.sf-reduce-motion) ${L} > li:has(button:active:not([aria-disabled="true"]))::before {
+  transform:scale(.975,.9); transition-duration:55ms; }
+html:not(.sf-reduce-motion) ${P}.sf-screen--arriving .sf-pause-brief {
+  animation:sf-brief-in 265ms cubic-bezier(.16,.9,.26,1) 65ms backwards; }
+@keyframes sf-brief-in { from { opacity:0; translate:18px 0; } }
 
 /* A live flight brief set like the stencilled manifest on a ship's hull. */
 ${B} {

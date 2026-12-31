@@ -194,6 +194,33 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 /* The title's hangar is already on the glass at the cold start: it never fades up from black. Its words
    have their own arrival (mainMenu _hold / _arrive). */
 .screen.of-title, .screen.of-title.sf-screen--entering { transition: none; opacity: 1; transform: none; }
+
+/* Crossing a menu seam. The new page already owns focus and hit testing.
+   Keep the print in its own clipped box, outside any scaled or scrolling room.
+   Only the ink moves. The tag trails it slightly, like a second pass of paint. */
+#screens > .sf-menu-wipe {
+  position: absolute; inset: 0; z-index: 1000; pointer-events: none;
+  overflow: clip; contain: strict; --turn-time: 305ms;
+}
+#screens > .sf-menu-wipe[data-back] { scale: -1 1; --turn-time: 235ms; }
+@media (forced-colors: none) {
+  html:not(.sf-reduce-motion, .sf-reduce-flash) .sf-menu-wipe::before,
+  html:not(.sf-reduce-motion, .sf-reduce-flash) .sf-menu-wipe::after {
+    content: ""; position: absolute; inset: 0;
+    animation: sf-print-pass var(--turn-time) cubic-bezier(.33,.06,.2,1) both;
+  }
+  .sf-menu-wipe::before { background: url("../assets/ui/brand/menu-wipe.svg") center / 100% 100% no-repeat; }
+  .sf-menu-wipe::after {
+    width: 42vmin; height: 42vmin; margin: auto auto auto calc(42% - 21vmin);
+    background: #f7b83d; rotate: -9deg;
+    mask: url("../assets/ui/brand/punk-mark.webp") center / contain no-repeat;
+    --pass-distance: 94vw;
+  }
+}
+@keyframes sf-print-pass {
+  from { translate: 0 0; }
+  to { translate: var(--pass-distance, 100%) 0; }
+}
 /* The bezel engages independently of the controls. One pass per stack edge. */
 @keyframes sf-bezel-seat {
   0% { transform: scaleX(.04); opacity: .3; }

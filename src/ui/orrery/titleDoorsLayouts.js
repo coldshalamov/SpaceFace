@@ -16,7 +16,7 @@
 // sprayed amber swipe. LOAD / SETTINGS / HELP are plain stencil words. Field Hardware tokens only: lamp
 // amber, bone ink, flat printed fields, lit edges; no glass, no rounded cards, no key chips.
 // Type: SpaceFace Stencil for the hero words (door names, the row); Instrument Sans for every other word.
-// Motion: 160 ms ease-out, none under reduced motion.
+// Motion belongs to the art and stencil. The two door hit areas never move.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
@@ -93,6 +93,7 @@ const DOOR_LI = `${LIST} > li.of-title-door`;
 const DOOR = `${DOOR_LI} > button.of-door`;
 const ROW_LI = `${LIST} > li:not(.of-title-door)`;
 const ROW_BTN = `${ROW_LI} > button`;
+const MOVING = 'html:not(.sf-reduce-motion, .sf-reduce-flash) body #screens .of-title.orr-title--doors[data-title-lit="motion"]';
 const LAB = `${T} .of-title-actions > ul.of-title-aside`;
 /* the desk title: the doors side by side in one row (the phone sheet and the mobile kit stack them, and their
    own layouts seat them) */
@@ -268,6 +269,37 @@ ${DOOR}[data-awake] > .of-door__art::after {
 ${DOOR}[data-awake] > .of-door__name { color:#15120d; text-shadow:none; }
 ${DOOR}[data-awake] > .of-door__name::before { opacity:1; transform:none; }
 ${DOOR}[data-awake] > .of-door__kicker { color:${INK}; }
+/* The print opens on the two pictures in sequence. Never clip the button,
+   its focus ring or the description, even on the very first frame. */
+@media (forced-colors:none) {
+  ${MOVING}[data-attract="1"] .dp-logotype {
+    transform-origin:left center; animation:sf-title-strike 360ms cubic-bezier(.18,.86,.24,1) backwards; }
+  ${MOVING}[data-attract="1"] .of-door__shutter {
+    position:absolute; inset:0 -25%; pointer-events:none;
+    background:linear-gradient(90deg,#ff624a 0 3px, #110f0a 3px 7px, #f7b83d 7px 22px, #0d141a 22px);
+    animation:sf-bay-open 390ms cubic-bezier(.16,.74,.24,1) 35ms both; }
+  ${MOVING}[data-attract="1"] [data-door="adventure"] .of-door__shutter { animation-delay:95ms; }
+  ${MOVING} .of-door__name { transform-origin:left center; transition:translate 200ms ${EASE}, scale 150ms ${EASE}; }
+  ${MOVING} .of-door[data-awake] .of-door__name { translate:5px 0; }
+  ${MOVING} .of-door[data-awake] .of-door__name::before {
+    animation:sf-door-brush 260ms cubic-bezier(.16,.78,.28,1); }
+  ${MOVING} .of-door:not([data-loading], [aria-disabled="true"]):active .of-door__name {
+    scale:.965 .91; transition-duration:55ms; }
+}
+@keyframes sf-title-strike {
+  0% { transform:translateX(-14px) scale(.82,1.15); }
+  60% { transform:scale(1.015,.97); }
+  100% { transform:none; }
+}
+@keyframes sf-bay-open {
+  from { transform:translateX(0) skewX(-13deg); }
+  to { transform:translateX(100%) skewX(-13deg); }
+}
+@keyframes sf-door-brush {
+  0% { transform:scale(.84,.74) rotate(-3deg); }
+  54% { transform:scale(1.04,1.08) rotate(.6deg); }
+  100% { transform:none; }
+}
 ${DOOR}:focus-visible,
 html.sf-gamepad-focus ${DOOR}:focus { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
 ${DOOR}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
@@ -294,13 +326,21 @@ ${ROW_BTN} {
   box-shadow:none !important; text-shadow:var(--dp-fin-ink-drop) !important; transform:none !important; opacity:1 !important; cursor:pointer;
   font-synthesis:none;
   transition:color .16s ${EASE}, box-shadow .16s ${EASE} !important; }
-${ROW_BTN}::before, ${ROW_BTN}::after { display:none !important; content:none !important; }
+${ROW_BTN}::before { display:none !important; content:none !important; }
+${ROW_BTN}::after {
+  content:"" !important; display:block !important; position:absolute !important; pointer-events:none;
+  inset:auto 0 2px 0 !important; width:auto !important; height:5px !important; margin:0 !important;
+  background:linear-gradient(currentColor,currentColor) left center / calc(100% - 24px) 3px no-repeat,
+    repeating-linear-gradient(115deg,currentColor 0 3px,transparent 3px 6px) right center / 20px 100% no-repeat !important;
+  transform-origin:left center; transform:scaleX(0) !important; box-shadow:none !important; }
+${MOVING} .of-title-actions li:not(.of-title-door) > button::after { transition:transform 185ms ${EASE} !important; }
+${ROW_BTN}:is(:hover,:focus,[data-awake]):not([aria-disabled="true"],[data-loading="1"])::after { transform:scaleX(1) !important; }
 ${ROW_BTN} .dp-lit__note { display:none !important; }
-${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:var(--dp-lamp-hot, #ffd98c) !important; box-shadow:inset 0 -2px 0 ${GOLD} !important; }
+${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:var(--dp-lamp-hot, #ffd98c) !important; }
 ${ROW_BTN}:focus-visible,
 html.sf-gamepad-focus ${ROW_BTN}:focus { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
 ${ROW_BTN}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
-${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus, [data-awake]) { color:#ff8a70 !important; box-shadow:inset 0 -2px 0 #ff8a70 !important; }
+${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus, [data-awake]) { color:#ff8a70 !important; }
 ${ROW_BTN}.dp-lit__item--danger:focus-visible,
 html.sf-gamepad-focus ${ROW_BTN}.dp-lit__item--danger:focus { outline:2px solid #ff8a70 !important; outline-offset:4px !important; }
 ${ROW_BTN}[aria-disabled="true"], ${ROW_BTN}[data-loading="1"] { color:rgb(${BONE} / .45) !important; cursor:progress; }

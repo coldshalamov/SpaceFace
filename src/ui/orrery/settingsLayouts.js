@@ -343,7 +343,7 @@ ${S} #sf-settings-pane > .k-words > .k-t-fine { font-family:var(--dp-face-read, 
 /* the rows start 18px in, so the thumb (7–9px) runs in its own gutter, not through each label's first letter (844x390) */
 ${S} #sf-settings-pane > .orr-extent::before { left:7px; }
 /* a category arrives row by row */
-${S} #sf-settings-pane .orr-set-rise { animation:orr-rise 460ms var(--dp-ease-out, ease-out) both; animation-delay:var(--orr-delay, 0ms); }
+${S} #sf-settings-pane .orr-set-rise { animation:sf-house-row 215ms var(--dp-ease-out, ease-out) var(--orr-delay, 0ms) backwards; }
 html.sf-reduce-motion ${S} #sf-settings-pane .orr-set-rise { animation:none !important; }
 html.sf-reduce-motion ${S} :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
 
@@ -1119,7 +1119,7 @@ export function dressSettingsPane(pane, { arrive = false } = {}) {
       for (const row of rows) {
         if (!row.classList || i > 22) continue;
         row.classList.add('orr-set-rise');
-        row.style.setProperty('--orr-delay', `${60 + i * 26}ms`);
+        row.style.setProperty('--orr-delay', `${Math.min(i, 6) * 18}ms`);
         i += 1;
       }
     }

@@ -682,6 +682,7 @@ export const mainMenuScreen = {
       const air = el('span', 'of-door__air');
       if (art === 'swarm') air.appendChild(el('i'));
       pic.appendChild(air);
+      pic.appendChild(el('span', 'of-door__shutter'));
       const kicker = el('span', 'of-door__kicker', door.kicker);
       kicker.setAttribute('aria-hidden', 'true');
       const name = el('span', 'of-door__name', door.name);

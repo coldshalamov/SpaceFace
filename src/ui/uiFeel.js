@@ -13,10 +13,40 @@ const LEAN_DEG = 5;
 const FLECKS = 9;
 
 const still = (doc) => doc.documentElement.classList.contains('sf-reduce-motion');
+const skipInk = (doc) => still(doc) || doc.documentElement.classList.contains('sf-reduce-flash')
+  || doc.defaultView?.matchMedia?.('(forced-colors: active)').matches;
 const usable = (el) => !!el && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
 
 const ARRIVAL_MS = 900;
 const arrivals = new WeakMap();
+
+// Only cross between menu pages. The first frame, flight, the map, draft picks
+// and the return to the ship should all be immediately clear.
+const MENU_PAGES = new Set([
+  'mainMenu', 'newGame', 'crucible', 'swarmPlay', 'crucibleResults', 'gameOver',
+  'pause', 'settings', 'saveLoad', 'help', 'codex', 'credits', 'achievements', 'statistics',
+]);
+
+/** A disposable print over the cut. No snapshot of the old screen, input gate
+ * or animation callback on the navigation path. A second input cuts straight
+ * through it, so rapid trips through the stack never pile up effects. */
+export function turnMenuPage(root, from, to, back = false) {
+  if (!root || from === to) return;
+  const previous = root.querySelector?.('.sf-menu-wipe');
+  if (previous) { previous.remove(); return; }
+  if (!MENU_PAGES.has(from) || !MENU_PAGES.has(to)) return;
+  const doc = root.ownerDocument;
+  if (!doc?.defaultView || skipInk(doc)) return;
+
+  const ink = doc.createElement('div');
+  ink.className = 'sf-menu-wipe';
+  ink.setAttribute('aria-hidden', 'true');
+  if (back || to === 'mainMenu' || to === 'pause') ink.setAttribute('data-back', '');
+  const clear = () => ink.remove();
+  ink.addEventListener('animationend', clear);
+  ink.addEventListener('animationcancel', clear);
+  root.appendChild(ink);
+}
 
 /**
  * Mark a screen as just opened, for as long as its arrival plays (houseFinish.js). Arrival motion keys
@@ -39,7 +69,6 @@ export function leanFor(x, y, width, height) {
 }
 
 function throwFlecks(doc, x, y) {
-  if (still(doc) || typeof doc.body.animate !== 'function') return;
   const host = doc.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   doc.body.appendChild(host);
@@ -99,20 +128,28 @@ export function installUiFeel({ bus, doc = globalThis.document, now = () => perf
     if (next !== card) { card = next; card.setAttribute('data-sf-lean', 'on'); }
   }
 
-  function onDown(ev) {
-    if (ev.button) return;
+  function onPress(ev) {
+    // Pointer presses already fired on down. Keyboard and pad generate a
+    // zero-detail click instead, with no useful pointer coordinates.
+    if (ev.button || (ev.type === 'click' && ev.detail !== 0)) return;
     const key = inScreens(ev.target)?.closest(LIT);
-    if (usable(key)) throwFlecks(doc, ev.clientX, ev.clientY);
+    if (!usable(key) || skipInk(doc) || typeof doc.body.animate !== 'function') return;
+    if (ev.type === 'click') {
+      const box = key.getBoundingClientRect();
+      if (box.width && box.height) throwFlecks(doc, box.left + box.width * .5, box.top + 6);
+    } else throwFlecks(doc, ev.clientX, ev.clientY);
   }
 
   const passive = { capture: true, passive: true };
   doc.addEventListener('pointerover', onOver, passive);
   doc.addEventListener('pointermove', onMove, passive);
-  doc.addEventListener('pointerdown', onDown, passive);
+  doc.addEventListener('pointerdown', onPress, passive);
+  doc.addEventListener('click', onPress, passive);
   return () => {
     settle();
     doc.removeEventListener('pointerover', onOver, passive);
     doc.removeEventListener('pointermove', onMove, passive);
-    doc.removeEventListener('pointerdown', onDown, passive);
+    doc.removeEventListener('pointerdown', onPress, passive);
+    doc.removeEventListener('click', onPress, passive);
   };
 }

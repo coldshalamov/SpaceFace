@@ -16,7 +16,7 @@ import { createTimeEffects } from '../core/timeEffects.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { createScreenMemory } from './screenMemory.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
-import { markArrival } from './uiFeel.js';
+import { markArrival, turnMenuPage } from './uiFeel.js';
 
 // Known inventory retained as an auditable product contract and for audio-policy probes. Runtime
 // pause ownership is deliberately based on stack occupancy, so a newly registered future screen
@@ -430,7 +430,7 @@ export function createScreenManager(ctx) {
     }
   }
 
-  function syncVisibility() {
+  function syncVisibility(back = false) {
     const topId = stack[stack.length - 1] || null;
     for (const [id, rec] of registry) {
       if (!rec.el) continue;
@@ -486,7 +486,9 @@ export function createScreenManager(ctx) {
     const topRec = topId ? registry.get(topId) : null;
     const topEl = topRec && topRec.el ? topRec.el : null;
     document.body.classList.toggle('k-screen-top', !!topEl && topEl.classList.contains('k-screen'));
-    document.body.dataset.kScreen = topEl ? (topEl.dataset.screen || '') : '';
+    const nextScreen = topEl ? (topEl.dataset.screen || '') : '';
+    turnMenuPage(screensRoot, document.body.dataset.kScreen, nextScreen, back);
+    document.body.dataset.kScreen = nextScreen;
     // <html> carries the same word for the rules that style the page root by top screen (a
     // :has(> body[...]) rule there was re-checked on every DOM insertion in the document).
     if (document.documentElement && document.documentElement.dataset) document.documentElement.dataset.kScreen = document.body.dataset.kScreen;
@@ -851,7 +853,7 @@ export function createScreenManager(ctx) {
         focusStack.splice(closingIndex, 1);
       }
     }
-    syncVisibility();
+    syncVisibility(true);
     // Hook navigation already revealed and focused the current top.
     if (!removedInPlace) return;
     // Focus after visibility + onShow so the newly exposed top screen is the fallback root.
@@ -1084,6 +1086,7 @@ export function createScreenManager(ctx) {
     }
     menuHandoffFence = null;
     stageOwnerId = null;
+    screensRoot?.querySelector?.('.sf-menu-wipe')?.remove();
     state.ui.stageRequest = null;
     timeEffects.clear('ui:pausing-screen');
     for (const rec of registry.values()) {
