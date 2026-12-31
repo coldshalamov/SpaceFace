@@ -30,6 +30,7 @@
 // loading veil — so the body is built before the first frame of the round.
 
 import { burnOf } from '../data/lightKinds.js';
+import { CRUCIBLE_RUPTURE, firePotDamage } from '../data/redBarrel.js';
 import { finite } from '../core/math.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -457,6 +458,10 @@ export function createHazardTotemDirector(ctx) {
         nextAt: now + (kind.dormant.periodS || 0), hotUntil: -Infinity, shield: null,
         fire: kind.effect === 'burning' ? {
           points: new Array(kind.charged.pointLimit), head: 0, count: 0, lastSampleTick: -1,
+          // The pot beside the first crate starts banked. The first three
+          // Wasps line up inside its reach while the pilot reads the controls.
+          bankedAt: foundry && !admitAll && plannedWave === 1 && spot.id === 'fire_wing_west'
+            ? { x: entity.pos.x, z: entity.pos.z } : null,
           castUntil: 0, nextDormantTick: (state.tick | 0) + kind.dormant.periodTicks,
           targetTicks: new WeakMap(),
         } : null };
@@ -680,6 +685,14 @@ export function createHazardTotemDirector(ctx) {
     const latched = heldByPilot(rec.entity.id);
     if (latched || (tick < fire.castUntil && !isFlungRelease(state, rec.entity))) fire.castUntil = 0;
     const hot = latched || tick < fire.castUntil;
+    // Heat stays on once the pilot ropes the pot, cracks it or knocks it
+    // clear of its seat. An unrelated tap or catching the crate does nothing.
+    // Later rounds start with the ordinary pulsing hazard.
+    if (fire.bankedAt && (hot || state.run?.wave > 1
+        || firePotDamage(rec.entity) >= CRUCIBLE_RUPTURE.primeDamage
+        || Math.hypot(rec.entity.pos.x - fire.bankedAt.x, rec.entity.pos.z - fire.bankedAt.z) >= kind.radius)) {
+      fire.bankedAt = null;
+    }
     const mode = hot ? 'charged' : 'dormant';
     if (latched !== rec.latched || mode !== rec.mode) {
       rec.latched = latched;
@@ -709,6 +722,7 @@ export function createHazardTotemDirector(ctx) {
     if (!hot && tick >= fire.nextDormantTick) {
       // Empty pulses still advance by the full period. No idle fast-recheck and no catch-up burst.
       fire.nextDormantTick = tick + kind.dormant.periodTicks;
+      if (fire.bankedAt) return;
       burnRows(rec.entity.pos, kind.dormant.reachWu, [rec.entity.pos], kind.dormant.reachWu, false);
       paintFire(rec, hazardTargetCandidates(state, rec.entity.pos, kind.dormant.reachWu,
         scratch, flammableFireBody), tick, false);
