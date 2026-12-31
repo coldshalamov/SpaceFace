@@ -22,7 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
-import { follow } from '../plantMotion.js';
+import { followUnlessHeld, leftToPilot } from '../plantLane.js';
 
 export const PL_204_SEATED_EVENT = 'plants:pl204:seated';
 export const PL_204_OFFER_EVENT = 'plants:pl204:offered';
@@ -223,13 +223,14 @@ export function createPl204TheHook() {
       const sway = Math.sin(now * w) * amp;
       const hookEnt = this._hookId != null && s.entities?.get ? s.entities.get(this._hookId) : null;
       if (hookEnt?.pos && this._hookId != null) {
-        follow(hookEnt, hook.x + sway, hook.z);
+        followUnlessHeld(s, hookEnt, now, hook.x + sway, hook.z);
       }
       const cold = this._bumpedUntil != null && now < this._bumpedUntil;
       for (const id of this._pilotIds) {
         const pilot = id != null && s.entities?.get ? s.entities.get(id) : null;
         if (!pilot) continue;
         if (this._pilotDeparting.has(id)) {
+          if (leftToPilot(s, pilot, now)) continue;
           // Leaving: fly outward along a fixed bearing until gone.
           const rec = this._pilotDeparting.get(id);
           const stepLen = t.departSpeedWu * Math.max(0, Number(dt) || 0);
@@ -245,8 +246,7 @@ export function createPl204TheHook() {
         if (cold) continue; // perch empty: nobody came back yet
         if (pilot.pos && pilot.data?.hookSeatSide != null) {
           const side = pilot.data.hookSeatSide;
-          pilot.pos.x = hook.x + side * 12 + sway * 0.6;
-          pilot.pos.z = hook.z + side * 4;
+          followUnlessHeld(s, pilot, now, hook.x + side * 12 + sway * 0.6, hook.z + side * 4);
         }
       }
 

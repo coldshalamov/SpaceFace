@@ -22,6 +22,13 @@ import { createPl246WallTime, WALL_TIME_TUNING, plumePhaseAt } from '../src/syst
 import { createFarePool, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
 import { pipsCountsPlant, PIPS_TUNING } from '../src/systems/plants/pipsCounts.js';
 import { jobFiveMinutesLate, J13_LATE_TUNING } from '../src/systems/plants/jobFiveMinutesLate.js';
+import { createGoodWord, GOOD_WORD_TUNING } from '../src/systems/plants/goodWord.js';
+import { createWalkingLunch, WALKING_LUNCH_TUNING } from '../src/systems/plants/walkingLunch.js';
+import { createKidMechanic, KID_MECHANIC_TUNING } from '../src/systems/plants/kidMechanic.js';
+import { createPl204TheHook, THE_HOOK_TUNING } from '../src/systems/plants/pl204TheHook.js';
+import { createPl232TheValidInstruction, VALID_INSTRUCTION_TUNING } from '../src/systems/plants/pl232TheValidInstruction.js';
+import { pl237HonkAtHeat, HONK_AT_HEAT_TUNING } from '../src/systems/plants/pl237HonkAtHeat.js';
+import { pl238SeeHim, SEE_HIM_TUNING } from '../src/systems/plants/pl238SeeHim.js';
 
 const TICK = 1 / 60;
 const HELIOS = 'sector_helios_prime';
@@ -161,6 +168,46 @@ for (const end of ENDINGS) {
       letGo();
       h.run(3);
       assert.equal(h.state.entities.get(ship.id) === ship && ship.alive, end.stays === true, `${how}: let go, the scene ends`);
+      h.close();
+    }
+  });
+}
+
+// These ride a path drawn against the clock, and used to jump back onto it from anywhere past 60 WU.
+const at = (tuning, simTime = 100) => ({ sectorId: tuning.sectorId, stationId: tuning.stationId, simTime });
+const PATHS = [
+  { name: 'the hauler on the good word line', make: createGoodWord, mark: 'plantsPl290Hauler', where: at(GOOD_WORD_TUNING) },
+  { name: 'the lunch vendor', make: createWalkingLunch, mark: 'plantsPl278Vendor', where: at(WALKING_LUNCH_TUNING) },
+  { name: 'the kid at the fence', make: createKidMechanic, mark: 'plantsPl276Kid', where: at(KID_MECHANIC_TUNING) },
+  { name: 'a pilot on the hook', make: createPl204TheHook, mark: 'plantsPl204Pilot', where: at(THE_HOOK_TUNING) },
+  { name: 'a hull in the valid string', make: createPl232TheValidInstruction, mark: 'plantsPl232Mover', where: at(VALID_INSTRUCTION_TUNING) },
+  { name: 'the claim hauler', make: pl237HonkAtHeat, mark: 'pl237Hauler', where: at(HONK_AT_HEAT_TUNING) },
+  { name: 'Coldburn Rey', make: pl238SeeHim, mark: 'pl238Rey', where: at(SEE_HIM_TUNING) },
+];
+
+for (const scene of PATHS) {
+  test(`${scene.name} is not snatched back onto its path from the pilot's hands`, () => {
+    for (const [how, take] of Object.entries(HANDS)) {
+      const h = stage(scene.make, scene.where);
+      h.run(1.2);
+      const ship = h.find(scene.mark);
+      assert.ok(ship, 'the scene is running');
+      ship._physicsPartition = 0;
+      const letGo = take(h, ship);
+      ship.pos.x += 200;
+      Object.assign(ship.vel, DRIFT);
+      const held = { x: ship.pos.x, z: ship.pos.z };
+      h.run(3);
+      assert.ok(Math.hypot(ship.pos.x - held.x, ship.pos.z - held.z) < 30, `${how}: it goes where the pilot takes it`);
+      letGo();
+      let jump = 0;
+      for (let i = 0; i < 60; i += 1) {
+        const before = { x: ship.pos.x, z: ship.pos.z };
+        h.run(1 / 6);
+        jump = Math.max(jump, Math.hypot(ship.pos.x - before.x, ship.pos.z - before.z));
+      }
+      assert.ok(jump < 40, `${how}: let go, it flies back and does not blink (${jump.toFixed(0)} WU in one turn)`);
+      assert.ok(Math.hypot(ship.pos.x - held.x, ship.pos.z - held.z) > 60, `${how}: and it does go back`);
       h.close();
     }
   });

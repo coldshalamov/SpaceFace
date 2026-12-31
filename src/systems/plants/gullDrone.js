@@ -24,7 +24,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { follow } from '../plantMotion.js';
+import { followUnlessHeld } from '../plantLane.js';
 
 export const PL_283_GIFT_EVENT = 'plants:pl283:gift';
 export const PL_283_KEPT_EVENT = 'plants:pl283:kept';
@@ -209,7 +209,7 @@ export function createGullDrone() {
         if (!gull) continue;
         if (!gull.data.plantsPl283Origin) gull.data.plantsPl283Origin = { x: station.pos.x, z: station.pos.z };
         const pos = gullPosAt(i, origin, now, radius, t);
-        follow(gull, pos.x, pos.z);
+        followUnlessHeld(s, gull, now, pos.x, pos.z);
       }
 
       // The drop routine: pass close and one shiny thing lands at your quarter.

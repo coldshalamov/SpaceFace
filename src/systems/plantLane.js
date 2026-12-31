@@ -5,7 +5,7 @@ import { distXZDefaulted } from '../core/math.js';
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { beginEncounter, destroyAfterCleanup, inPilotsHands, kept, listenIfPresent, playerAttached, unsubscribe, unsubscribeSafely } from './plantSupport.js';
-import { coast, cruise } from './plantMotion.js';
+import { coast, cruise, follow, steerTo } from './plantMotion.js';
 export { inPilotsHands, playerAttached };
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
@@ -46,6 +46,25 @@ export function leftToPilot(state, body, now, turnS) {
   if (!inPilotsHands(state, body, now)) return false;
   coast(body, turnS);
   return true;
+}
+
+const HOME_WU_S = 90;
+const taken = new WeakSet(); // bodies the pilot pulled off their path
+
+/** `follow`, for a body the pilot may have. Let go far from its path, it flies back; it does not jump. */
+export function followUnlessHeld(state, body, now, x, z, turnS) {
+  if (leftToPilot(state, body, now, turnS)) {
+    taken.add(body);
+    return;
+  }
+  if (taken.has(body)) {
+    if (Math.hypot(x - body.pos.x, z - body.pos.z) > 30) {
+      steerTo(body, x, z, HOME_WU_S, turnS);
+      return;
+    }
+    taken.delete(body);
+  }
+  follow(body, x, z, turnS);
 }
 
 /** Keep a scene's ship on its course, except while it is in the pilot's hands. */

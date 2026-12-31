@@ -27,7 +27,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { follow } from '../plantMotion.js';
+import { followUnlessHeld } from '../plantLane.js';
 
 export const PL_290_FAVOR_EVENT = 'plants:pl290:favor';
 export const PL_290_BERTH_EVENT = 'plants:pl290:berth';
@@ -299,7 +299,7 @@ export function createGoodWord() {
       const dLine = Math.hypot(player.pos.x - this._layout.line.x, player.pos.z - this._layout.line.z);
       if (!wordActive && hauler?.pos) {
         // The hauler walks its crossing on the sim clock, then loops.
-        follow(hauler, this._layout.line.x + 60 - ((now * 8) % 120), this._layout.line.z - ((now * 8) % 120));
+        followUnlessHeld(s, hauler, now, this._layout.line.x + 60 - ((now * 8) % 120), this._layout.line.z - ((now * 8) % 120));
         const dHauler = Math.hypot(hauler.pos.x - this._layout.line.x, hauler.pos.z - this._layout.line.z);
         if (dLine <= t.holdRangeWu && speed <= t.holdSpeedWu && dHauler <= 80) {
           this._holdS += Math.max(0, Number(dt) || 0);

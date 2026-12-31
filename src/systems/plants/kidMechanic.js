@@ -25,7 +25,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { follow } from '../plantMotion.js';
+import { followUnlessHeld, inPilotsHands } from '../plantLane.js';
 
 export const PL_276_POINT_EVENT = 'plants:pl276:point';
 export const PL_276_THANKS_EVENT = 'plants:pl276:thanks';
@@ -269,9 +269,10 @@ export function createKidMechanic() {
 
       // The kid watches from the fence during the work band; shift's end, they go in.
       if (!workAt(now, t)) {
+        this._fitS = 0;
+        if (this._kidId != null && inPilotsHands(s, this._get(this._kidId), now)) return; // in once you let go
         if (this._kidId != null) this.helpers?.removeEntity?.(this._kidId);
         this._kidId = null;
-        this._fitS = 0;
         return;
       }
       this._ensureKid(station);
@@ -282,7 +283,7 @@ export function createKidMechanic() {
       const fence = fencePointFor(station);
 
       // The kid drifts along the fence line, watching.
-      follow(kid, fence.x + 16 + Math.sin(now / 12) * 10, fence.z + 8 + Math.cos(now / 12) * 6);
+      followUnlessHeld(s, kid, now, fence.x + 16 + Math.sin(now / 12) * 10, fence.z + 8 + Math.cos(now / 12) * 6);
 
       const d = Math.hypot(player.pos.x - kid.pos.x, player.pos.z - kid.pos.z);
       const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);

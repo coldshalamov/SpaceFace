@@ -27,7 +27,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { follow } from '../plantMotion.js';
+import { followUnlessHeld } from '../plantLane.js';
 
 export const PL_278_OFFER_EVENT = 'plants:pl278:offer';
 export const PL_278_TAKEN_EVENT = 'plants:pl278:taken';
@@ -291,7 +291,7 @@ export function createWalkingLunch() {
       const vendor = this._vendorId != null ? this._get(this._vendorId) : null;
       const point = cartPointFor(station, t);
       if (vendor?.pos) {
-        follow(vendor, point.x + Math.sin(now / 9) * 12, point.z + Math.cos(now / 9) * 8);
+        followUnlessHeld(s, vendor, now, point.x + Math.sin(now / 9) * 12, point.z + Math.cos(now / 9) * 8);
       }
 
       // At the shift bell: flag down a hull still working.
