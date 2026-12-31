@@ -11,6 +11,7 @@ export const pilots = [
   { id: 'gate', question: 'R1 idle versus a key tap, R2 front lift and rear door. Which ships arrive, wait, break or close?', helper: 'swarmGateApproach' },
   { id: 'shutter', question: 'R2–3 Kestrel flight. Does a shot hit a Dart, cover, steel or an exposed follower as the shutter opens?', helper: 'swarmGateVolley' },
   { id: 'approach', question: 'R1 how soon is a pack on screen, in a dive and near Rope ammunition on ten Kestrel routes?', helper: 'swarmApproach' },
+  { id: 'fuel-wall', question: 'R3 staged fuel wall. Can the Hornet catch the first Dart and break the wall with it?', helper: 'swarmFuelWall' },
   { id: 'hold', question: 'How far does holding primary down the original lane with no tracking or steering get?', helper: opening,
     args: ['--production', '--pilot=fixed', '--waves=3', '--seconds=50'] },
   { id: 'aim', question: 'Stationary Hornet holds a fixed line through R1 and starts tracking immediately in R2', helper: opening,
@@ -55,8 +56,8 @@ export const screens = [
 ];
 
 export const scenes = [
-  { id: 'world', question: 'Helios traffic, the Iron Maw and the crowded Foundry',
-    shots: ['adv-helios-traffic', 'boss-iron-maw-t800', 'foundry-r12-t300'] },
+  { id: 'world', question: 'Helios traffic, the Iron Maw, its broken jaw and the crowded Foundry',
+    shots: ['adv-helios-traffic', 'boss-iron-maw-t800', 'foundry-r12-t300', 'maw-jaw'] },
   { id: 'press', question: 'Foundry shop passage at rest, last warning and impact',
     shots: ['shop-open', 'shop-warning', 'shop-strike'] },
 ];
