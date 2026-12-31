@@ -11,13 +11,13 @@ import { pl26SleepingTug, PL26_TUNING } from '../src/systems/plants/pl26Sleeping
 import { createPl106PartsSled } from '../src/systems/plants/pl106PartsSled.js';
 import { createPl107EmptySlot } from '../src/systems/plants/pl107EmptySlot.js';
 import { createPl128TheSurge } from '../src/systems/plants/pl128TheSurge.js';
-import { createPl146FirstCaller } from '../src/systems/plants/pl146FirstCaller.js';
+import { createPl146FirstCaller, FIRST_CALLER_TUNING } from '../src/systems/plants/pl146FirstCaller.js';
 import { createPl148TheCount } from '../src/systems/plants/pl148TheCount.js';
 import { pl173HesperLight, HESPER_LIGHT_TUNING } from '../src/systems/plants/pl173HesperLight.js';
 import { createPl175First, FIRST_RACE_TUNING, circuitFor } from '../src/systems/plants/pl175First.js';
-import { createPl200TwoTaps, TWO_TAPS_TUNING } from '../src/systems/plants/pl200TwoTaps.js';
+import { createPl200TwoTaps, TWO_TAPS_TUNING, offShiftAt } from '../src/systems/plants/pl200TwoTaps.js';
 import { createPl203TheTour, THE_TOUR_TUNING } from '../src/systems/plants/pl203TheTour.js';
-import { createPl233TheFreshMark, FRESH_MARK_TUNING } from '../src/systems/plants/pl233TheFreshMark.js';
+import { createPl233TheFreshMark, FRESH_MARK_TUNING, inNightBand } from '../src/systems/plants/pl233TheFreshMark.js';
 import { createPl246WallTime, WALL_TIME_TUNING, plumePhaseAt } from '../src/systems/plants/pl246WallTime.js';
 import { createFarePool, FARE_POOL_TUNING } from '../src/systems/plants/farePool.js';
 import { pipsCountsPlant, PIPS_TUNING } from '../src/systems/plants/pipsCounts.js';
@@ -120,6 +120,47 @@ for (const scene of SCENES) {
       h.run(5);
       assert.ok(Math.hypot(ship.vel.x - DRIFT.x, ship.vel.z - DRIFT.z) > 0.5, `${how}: let go, the scene has it again`);
       assert.ok(Math.hypot(ship.vel.x, ship.vel.z) < 700, `${how}: and it does not blink home`);
+      h.close();
+    }
+  });
+}
+
+// A scene whose time is up takes its ship away. Off the pilot's Line it may not: the ship waits, and
+// leaves (or takes up its work) once he lets go.
+const skipTo = (h, over) => { while (!over(h.state.simTime)) h.state.simTime += 1; };
+const sceneNamed = (name) => SCENES.find((scene) => scene.name.startsWith(name));
+const ENDINGS = [
+  { name: 'PL-106 the parts sled', stays: true,
+    ready: (h) => { h.run(1.2); h.plant._shadow = { until: h.state.simTime + 2 }; }, over: () => {} },
+  { name: 'PL-128 a hull in the surge', over: (h) => { h.plant._surge.until = h.state.simTime; } },
+  { name: 'PL-128 a harbour tug', scene: 'PL-128', mark: (h) => h.state.entities.get(h.plant._box.tugIds[0]),
+    ready: (h) => { h.run(0.2); h.plant._startBox(h.plant._station(h.state), h.state.simTime); },
+    over: (h) => { h.plant._box.until = h.state.simTime; } },
+  { name: 'PL-146 the hauler', over: (h) => { h.state.simTime += FIRST_CALLER_TUNING.visitCircuitS + 1; } },
+  { name: 'PL-200 Moreau', over: (h) => skipTo(h, (at) => !offShiftAt(at)) },
+  { name: 'PL-233 the knocker', over: (h) => skipTo(h, (at) => !inNightBand(at)) },
+  { name: 'the fare pool tug', over: (h, ship) => { Object.assign(h.pilot.pos, { x: ship.pos.x + 12, z: ship.pos.z }); } },
+];
+
+for (const end of ENDINGS) {
+  test(`${end.name} does not vanish off the pilot's Line when its scene is over`, () => {
+    const scene = sceneNamed(end.scene || end.name);
+    for (const [how, take] of Object.entries(HANDS)) {
+      const h = stage(scene.make, scene.where);
+      const ready = end.ready || scene.ready;
+      if (ready) ready(h); else h.run(1.2);
+      const mark = end.mark || scene.mark;
+      const ship = typeof mark === 'function' ? mark(h) : h.find(mark);
+      const letGo = take(h, ship);
+      h.run(0.5);
+      end.over(h, ship);
+      if (ship.data.thrownByPlayerUntil) ship.data.thrownByPlayerUntil = h.state.simTime + 60;
+      h.run(3);
+      assert.equal(h.state.entities.get(ship.id), ship, `${how}: it is still there`);
+      assert.equal(ship.alive, true, `${how}: alive`);
+      letGo();
+      h.run(3);
+      assert.equal(h.state.entities.get(ship.id) === ship && ship.alive, end.stays === true, `${how}: let go, the scene ends`);
       h.close();
     }
   });

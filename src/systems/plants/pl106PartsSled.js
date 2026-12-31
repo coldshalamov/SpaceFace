@@ -19,7 +19,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { plantStationById } from '../plantEntityViews.js';
-import { leftToPilot } from '../plantLane.js';
+import { inPilotsHands, leftToPilot } from '../plantLane.js';
 import { SLOW_TURN_S, keepBeside, steerTo } from '../plantMotion.js';
 
 export const PL_106_FED_EVENT = 'plants:pl106:fed';
@@ -186,8 +186,13 @@ export function createPl106PartsSled() {
             Math.hypot(player.vel?.x || 0, player.vel?.z || 0) + t.shadowCatchUpWuPerS);
         }
         if (now >= this._shadow.until) {
-          if (this._sledId != null && this.helpers.removeEntity) this.helpers.removeEntity(this._sledId);
-          this._sledId = null;
+          if (inPilotsHands(s, sled, now)) {
+            // On your Line at Market Night: its watch is over, and it flies home when you let go.
+            if (sled.data) sled.data.swarmFloorPad = { label: 'PARTS SLED' };
+          } else {
+            if (this.helpers.removeEntity) this.helpers.removeEntity(this._sledId);
+            this._sledId = null;
+          }
           const until = this._shadow.until;
           this._shadow = null;
           if (this.bus && typeof this.bus.emit === 'function') {
@@ -226,7 +231,8 @@ export function createPl106PartsSled() {
       if (now >= this._nextPartAt) {
         this._nextPartAt = now + t.partIntervalS;
         if (this._parts.length >= t.maxLooseParts) {
-          const oldest = this._parts.shift();
+          const spare = this._parts.findIndex((id) => !inPilotsHands(s, this._get(id), now));
+          const oldest = spare < 0 ? null : this._parts.splice(spare, 1)[0];
           if (oldest != null && this.helpers.removeEntity) this.helpers.removeEntity(oldest);
         }
         const sled = this._get(this._sledId);

@@ -10,6 +10,23 @@ export function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+export function playerAttached(state, body) {
+  const links = state.combat?.attachments?.byId;
+  for (const id in links) {
+    const link = links[id];
+    if (link && String(link.targetId) === String(body.id) && String(link.ownerId) === String(state.playerId)) return true;
+  }
+  return false;
+}
+
+/**
+ * The pilot's Line has this body, or his throw still carries it. Until then a scene neither steers
+ * it nor takes it away: a scene whose time is up waits for him to let go.
+ */
+export function inPilotsHands(state, body, now) {
+  return !!body && (playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now);
+}
+
 // One encounter's capped memory ledger. A clock that ran backwards makes a row
 // fresh again. At the cap, rows the caller calls stale (and rewound ones) go
 // first, then the oldest; without isStale only the oldest go.
@@ -41,6 +58,7 @@ export const traffic = Object.freeze({
   _player: playerEntity,
   _entity: findEntity,
   _remove: removeOwned,
+  _retire: retireOwned,
   _despawnOwned: despawnOwned,
   _sweepExpired: sweepExpired,
   _dist: distance,
@@ -154,6 +172,13 @@ export function removeOwned(id) {
   if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
 }
 
+/** This one's part is over. It goes now, or as soon as the pilot lets go of it. */
+export function retireOwned(id, now) {
+  const row = this._owned.get(id);
+  if (row && inPilotsHands(this.state, this.state.entities?.get?.(id), now)) row.expiresAt = now;
+  else this._remove(id);
+}
+
 export function voiceTraffic(id, text, ttl = 5) {
   if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
     this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
@@ -215,7 +240,8 @@ export function claimedRock(plant) {
 
 export function sweepExpired(now) {
   for (const [id, row] of this._owned) {
-    if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
+    if (Number.isFinite(row.expiresAt) && now >= row.expiresAt
+      && !inPilotsHands(this.state, this.state.entities?.get?.(id), now)) this._remove(id);
   }
 }
 

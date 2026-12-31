@@ -182,7 +182,7 @@ export const measuringHullPlant = {
   _loseThem(enc, now, reason) {
     const hull = this._entity(enc.hullId);
     if (hull) releaseTrafficReaction(this, hull);
-    this._remove(enc.hullId);
+    this._retire(enc.hullId, now);
     this._memory.delete('enc');
     this.bus.emit(MEASURING_HULL_EVENT, { kind: 'lost_them', reason, t: now });
   },
@@ -202,7 +202,7 @@ export const measuringHullPlant = {
     const bolt = this._memory.get('bolt');
     if (bolt && now >= bolt.until) {
       releaseTrafficReaction(this, this._entity(bolt.hullId));
-      this._remove(bolt.hullId);
+      this._retire(bolt.hullId, now);
       this._memory.delete('bolt');
     }
     encounter.sweepExpired.call(this, now);

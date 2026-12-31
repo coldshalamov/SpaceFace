@@ -20,7 +20,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { leftToPilot } from '../plantLane.js';
+import { inPilotsHands, leftToPilot } from '../plantLane.js';
 import { beside, cruise, steerTo } from '../plantMotion.js';
 
 export const PL_200_VENT_EVENT = 'plants:pl200:vent';
@@ -267,15 +267,20 @@ export function createPl200TwoTaps() {
       this._ensureJoints(station.pos);
 
       const offShift = offShiftAt(now, t);
+      let held = false;
       if (this._lastOffShift === true && !offShift) {
         // Shift is on: she goes inside. The armed joint and its pending vent keep their
         // hour — the hiss lands before the hour is out, whatever the shift clock does.
-        if (this._moreauId != null) this.helpers?.removeEntity?.(this._moreauId);
-        this._moreauId = null;
+        // While you have her on the Line she stays, and goes in when you let go.
+        held = this._moreauId != null && inPilotsHands(s, s.entities?.get?.(this._moreauId), now);
+        if (!held) {
+          if (this._moreauId != null) this.helpers?.removeEntity?.(this._moreauId);
+          this._moreauId = null;
+        }
         this._tap2At = null;
         this._stopUntil = null;
       }
-      this._lastOffShift = offShift;
+      this._lastOffShift = offShift || held;
 
       if (!offShift) {
         if (this._ventDueAt != null && now >= this._ventDueAt) this._vent(this._hissingIndex, 'hour');

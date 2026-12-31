@@ -17,7 +17,7 @@ import * as encounter from '../plantSupport.js';
 import { isNightAt, YARD_DAY } from '../plantNight.js';
 export { isNightAt };
 import { PL_151_DARK_SOLD_FLAG } from './pl151NoPapers.js';
-import { leftToPilot } from '../plantLane.js';
+import { inPilotsHands, leftToPilot } from '../plantLane.js';
 import { steerTo } from '../plantMotion.js';
 
 export const PL_146_CALL_EVENT = 'plants:pl146:call';
@@ -240,7 +240,10 @@ export function createPl146FirstCaller() {
     _spawnVisitor(now) {
       const spawn = this.helpers?.spawnEntity;
       if (typeof spawn !== 'function') return;
-      if (this._visitor?.id != null) this.helpers?.removeEntity?.(this._visitor.id);
+      if (this._visitor?.id != null) {
+        if (inPilotsHands(this.state, this.state.entities?.get?.(this._visitor.id), now)) return; // you still have the last one
+        this.helpers?.removeEntity?.(this._visitor.id);
+      }
       const t = FIRST_CALLER_TUNING;
       const ent = spawn({
         type: 'beacon',
@@ -274,7 +277,7 @@ export function createPl146FirstCaller() {
         const ent = s.entities?.get ? s.entities.get(this._visitor.id) : null;
         if (!ent || !ent.alive) {
           this._visitor = null;
-        } else if (now >= (ent.data?.visitUntil ?? 0)) {
+        } else if (now >= (ent.data?.visitUntil ?? 0) && !inPilotsHands(s, ent, now)) {
           this.helpers?.removeEntity?.(this._visitor.id);
           this._visitor = null;
         } else if (this._claim && ent.pos) {

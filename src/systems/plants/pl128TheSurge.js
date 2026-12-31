@@ -27,7 +27,7 @@ import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { plantStationById } from '../plantEntityViews.js';
-import { holdCourse, leftToPilot } from '../plantLane.js';
+import { holdCourse, inPilotsHands, leftToPilot } from '../plantLane.js';
 import { keepBeside } from '../plantMotion.js';
 
 export const PL_128_SURGE_EVENT = 'plants:pl128:surge';
@@ -258,7 +258,7 @@ export function createPl128TheSurge() {
           holdCourse(s, m, vx, vz, now);
         }
       } else if (this._surge) {
-        this._resetSurge();
+        this._resetSurge(s, now);
       }
 
       // The tow: tugs hold formation and push the player to the berth they did not pick.
@@ -283,11 +283,11 @@ export function createPl128TheSurge() {
           if (d <= t.berthArriveRadiusWu) {
             this._popup(`plants:pl128:berth:${Math.round(now)}`, 'TUG PAIR',
               'Berth made fast. It was never yours to pick.');
-            this._resetBox();
+            this._resetBox(s, now);
           }
         }
       } else if (this._box) {
-        this._resetBox();
+        this._resetBox(s, now);
       }
 
       this._accum += step;
@@ -303,16 +303,25 @@ export function createPl128TheSurge() {
       }
     },
 
-    _resetSurge() {
-      const rm = this.helpers && this.helpers.removeEntity;
-      if (rm && this._surge) for (const id of this._surge.moverIds) rm(id);
-      this._surge = null;
+    // Send the hulls off. One the pilot has stays until he lets go, and the scene waits for it.
+    _sendOff(s, ids, now) {
+      return ids.filter((id) => {
+        if (inPilotsHands(s, this._get(id), now)) return true;
+        this.helpers?.removeEntity?.(id);
+        return false;
+      });
     },
 
-    _resetBox() {
-      const rm = this.helpers && this.helpers.removeEntity;
-      if (rm && this._box) for (const id of this._box.tugIds) rm(id);
-      this._box = null;
+    _resetSurge(s, now) {
+      this._surge.moverIds = this._sendOff(s, this._surge.moverIds, now);
+      if (this._surge.moverIds.length) this._surge.until = now;
+      else this._surge = null;
+    },
+
+    _resetBox(s, now) {
+      this._box.tugIds = this._sendOff(s, this._box.tugIds, now);
+      if (this._box.tugIds.length) this._box.until = now;
+      else this._box = null;
     },
   };
 }

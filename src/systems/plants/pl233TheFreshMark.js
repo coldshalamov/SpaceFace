@@ -225,7 +225,9 @@ export function createPl233TheFreshMark() {
       const knocker = this._knockerId != null && s.entities?.get ? s.entities.get(this._knockerId) : null;
       if (knocker?.pos && !this._nightDone) {
         const street = markStreetFor(station.pos, t);
-        if (!night) {
+        if (leftToPilot(s, knocker, now)) {
+          this._knockAt = null; // a knock you pulled him from is never struck, and dawn waits for you
+        } else if (!night) {
           // Dawn: the work is done and the worker is gone.
           this._nightDone = true;
           this.helpers?.removeEntity?.(this._knockerId);
@@ -243,7 +245,7 @@ export function createPl233TheFreshMark() {
               this.bus?.emit(PL_233_DONE_EVENT, { marks: this._markedCount, t: now });
             }
           }
-        } else if (!leftToPilot(s, knocker, now)) {
+        } else {
           const target = beside(station.pos, street[Math.min(this._targetIndex, street.length - 1)], t.besideWu);
           if (Math.hypot(target.x - knocker.pos.x, target.z - knocker.pos.z) <= 1) {
             cruise(knocker, 0, 0);

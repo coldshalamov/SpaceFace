@@ -4,8 +4,9 @@
 import { distXZDefaulted } from '../core/math.js';
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { beginEncounter, destroyAfterCleanup, kept, listenIfPresent, unsubscribe, unsubscribeSafely } from './plantSupport.js';
+import { beginEncounter, destroyAfterCleanup, inPilotsHands, kept, listenIfPresent, playerAttached, unsubscribe, unsubscribeSafely } from './plantSupport.js';
 import { coast, cruise } from './plantMotion.js';
+export { inPilotsHands, playerAttached };
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
   const anchor = Object.freeze(sectorLocalToGlobalForSector({ x, z }, sectorId));
@@ -33,25 +34,11 @@ export function movingActor(state, ref) {
   return body?.data && body.alive !== false && body.pos && body.vel ? body : null;
 }
 
-export function playerAttached(state, body) {
-  const links = state.combat?.attachments?.byId;
-  for (const id in links) {
-    const link = links[id];
-    if (link && String(link.targetId) === String(body.id) && String(link.ownerId) === String(state.playerId)) return true;
-  }
-  return false;
-}
-
 export function playerThrew(state, body, now) {
   const data = body?.data;
   if (!data) return false;
   return Number(data.thrownByPlayerUntil) > now
     || (data.lastThrowerId != null && String(data.lastThrowerId) === String(state.playerId));
-}
-
-/** The pilot's Line has this body, or his throw still carries it. A scene lets it coast until then. */
-export function inPilotsHands(state, body, now) {
-  return playerAttached(state, body) || Number(body.data?.thrownByPlayerUntil) > now;
 }
 
 /** True while the pilot has this body: it coasts for the turn, and the scene must not steer it. */

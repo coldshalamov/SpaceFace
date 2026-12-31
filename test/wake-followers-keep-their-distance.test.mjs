@@ -76,6 +76,47 @@ for (const follower of FOLLOWERS) {
   });
 }
 
+for (const follower of FOLLOWERS) {
+  test(`${follower.name} is not taken off your Line when his part is over`, () => {
+    const scene = meet(follower);
+    fly(scene, 5);
+    scene.state.combat = { attachments: { byId: { line: { ownerId: 'p1', targetId: 'stranger' } } } };
+    if (scene.plant === shadowPilotPlant) scene.bus.emit('dock:range', { inRange: true, stationId: 'st' });
+    else scene.plant._loseThem(scene.plant._memory.get('enc'), scene.state.simTime, 'broke_off');
+    fly(scene, 5);
+    assert.ok(scene.state.entities.has('stranger'), 'on the Line he stays');
+    scene.state.combat.attachments.byId = {};
+    fly(scene, 2);
+    assert.equal(scene.state.entities.has('stranger'), false, 'let go, he leaves');
+    scene.plant.destroy();
+  });
+}
+
+test('a stranger whose time runs out stays while your Line has him', () => {
+  const scene = meet(FOLLOWERS[1]);
+  scene.state.combat = { attachments: { byId: { line: { ownerId: 'p1', targetId: 'stranger' } } } };
+  scene.state.simTime += MEASURING_HULL_TUNING.strangerTtlS;
+  fly(scene, 3);
+  assert.ok(scene.state.entities.has('stranger'));
+  scene.state.combat.attachments.byId = {};
+  fly(scene, 2);
+  assert.equal(scene.state.entities.has('stranger'), false);
+  scene.plant.destroy();
+});
+
+test('the rookie you leave behind brakes instead of flying on for good', () => {
+  const scene = meet(FOLLOWERS[0]);
+  fly(scene, 5);
+  scene.pilot.vel.x = 100;
+  fly(scene, 0.5);
+  assert.ok(scene.ship.data.intent.moveZ > 0, 'he is under way');
+  scene.pilot.pos.x += 5000;
+  fly(scene, 1);
+  assert.equal(scene.ship.data.intent.brake, true);
+  assert.equal(scene.ship.data.intent.moveZ, 0);
+  scene.plant.destroy();
+});
+
 test('when a ship opens fire on you the rookie hides on your far side, and a rock is no threat', () => {
   const scene = meet(FOLLOWERS[0]);
   fly(scene, 15);

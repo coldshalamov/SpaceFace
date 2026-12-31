@@ -22,7 +22,7 @@
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { rideInWake, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { requestTrafficReaction, rideInWake, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const SHADOW_PILOT_EVENT = 'plants:shadowPilot';
 export const SHADOW_PILOT_ECHO_EVENT = 'plants:shadowPilotEcho';
@@ -92,6 +92,9 @@ export const shadowPilotPlant = {
     if (this._dist(rookie.pos, player.pos) <= SHADOW_PILOT_TUNING.followRangeWu) {
       const threat = this._now() < enc.shelterUntil ? this._entity(enc.threatId) : null;
       rideInWake(this, rookie, player, SHADOW_PILOT_TUNING.wakeOffsetWu, 2, threat?.pos ? threat : null);
+    } else {
+      // Left behind, he stops. His last helm order would otherwise fly him on for good.
+      requestTrafficReaction(this, rookie, { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, brake: true }, 2);
     }
   },
 
@@ -185,7 +188,7 @@ export const shadowPilotPlant = {
     const style = shadowPilotStyle(enc.impacts);
     const rookie = this._entity(enc.rookieId);
     if (rookie) releaseTrafficReaction(this, rookie);
-    this._remove(enc.rookieId);
+    this._retire(enc.rookieId, now);
     this._memory.delete('enc');
     this._capMemory();
     this._memory.set('style', { style, impacts: enc.impacts, closedAt: now, townsLeft: SHADOW_PILOT_TUNING.towns });

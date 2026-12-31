@@ -286,11 +286,11 @@ export function createFarePool() {
 
       // The pool tug flies out to the pilot.
       const tug = this._tugId != null ? this._get(this._tugId) : null;
-      if (tug?.pos) {
+      if (tug?.pos && !leftToPilot(s, tug, now)) {
         // Alongside is hull to hull with a little water between, whatever the pilot flies.
         const alongside = (Number(player.radius) || 0) + (Number(tug.radius) || 0) + 12;
         if (Math.hypot(player.pos.x - tug.pos.x, player.pos.z - tug.pos.z) > alongside) {
-          if (!leftToPilot(s, tug, now)) steerTo(tug, player.pos.x, player.pos.z, t.tugSpeedWu);
+          steerTo(tug, player.pos.x, player.pos.z, t.tugSpeedWu);
         } else {
           // R23: the tug arrives and calls the tow in — no invisible shove on the hull.
           this._rescueDone = true;
