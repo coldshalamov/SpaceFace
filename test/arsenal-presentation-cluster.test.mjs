@@ -70,11 +70,11 @@ test('visor sockets show a short action name with the authored mark and the full
     assert.equal(pull.getAttribute('data-slot'), '1');
     assert.match(pull.className, /\bis-cooldown\b/, 'the socket carries the live state');
     // c7aef99cfe tip contract: "Name — short action (key)", with the live state reason on its own line.
-    assert.match(pull.getAttribute('data-why'), /^Pull — Drags everything near the cursor together \(1\)/);
+    assert.match(pull.getAttribute('data-why'), /^Pull — Drags everything near the cursor together \(1 · Num 1 · Mouse 4\)/);
     assert.match(pull.getAttribute('data-why'), /Recharging — 1s/, 'the cooldown reason rides the same tip');
-    assert.match(socketOf(view.root, 'Shove').getAttribute('data-why'), /^Shove — Blasts everything ahead of you away \(2\)/);
+    assert.match(socketOf(view.root, 'Shove').getAttribute('data-why'), /^Shove — Blasts everything ahead of you away \(2 · Num 2 · Mouse 5\)/);
     // 2e6c4a3626/R17: armed ordnance answers slot 4's own Detonate tile, not a "+N blasts" on Shove.
-    assert.match(socketOf(view.root, 'Bomb').getAttribute('data-why'), /^Detonate — Sticks a charge\. Press again to detonate \(4\)/,
+    assert.match(socketOf(view.root, 'Bomb').getAttribute('data-why'), /^Detonate — Sticks a charge\. Press again to detonate \(4 · Num 4\)/,
       'the fixture\'s armed charge reads as the press-again Detonate tile');
     assert.equal(wordsOf(socketOf(view.root, 'Shove')), 'Shove', 'no narrow word either');
     assert.match(socketOf(view.root, 'Rope').getAttribute('data-why'), /^Let go — Release the line\. The load keeps flying\. \(F\)\nPress F again to let go/);
@@ -86,7 +86,7 @@ test('visor sockets show a short action name with the authored mark and the full
     assert.equal(socketOf(view.root, 'Gather'), undefined, 'the Gather has no flight-bar socket');
     assert.equal(socketOf(view.root, 'Cloak'), undefined, 'the Cloak has no flight-bar socket');
     // the Plow keeps its own mark and tip through a planet band — the scoop no longer repaints the key
-    assert.match(socketOf(view.root, 'Plow').getAttribute('data-why'), /^Plow — Gathers rocks at your bow\. Press again to launch \(5\)/);
+    assert.match(socketOf(view.root, 'Plow').getAttribute('data-why'), /^Plow — Gathers rocks at your bow\. Press again to launch \(5 · Num 5\)/);
     assert.equal(wordsOf(socketOf(view.root, 'Plow')), 'Plow');
     state.planet = { active: true, player: { regionRank: PLANET_REGION_RANK.skim } };
     view.mounted.update(state, view.player, true);

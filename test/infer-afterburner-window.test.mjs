@@ -37,8 +37,13 @@ test('a fresh press while it winds back is an ordinary boost, and lights it when
   assert.deepEqual(said, []);
 });
 
-test('the Shiv has one locked burn and no other, and its gauge says so, not a message', () => {
-  const { said, step } = rig({}, { lockThrust: true });
-  for (let i = 0; i < 3; i += 1) assert.equal(step(), false);
+test('the Shiv frees the heading when its burn ends and held Shift keeps ordinary boost', () => {
+  const { said, step, ship } = rig({ _burnDir: 1.2 }, { lockThrust: true });
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(step(), true);
+    assert.equal(ship.boost._burnActive, false);
+    assert.equal(ship.boost._burnDir, null);
+  }
+  assert.ok(ship.boost.energy < 80 && ship.boost._burnCdT > 11.9);
   assert.deepEqual(said, []);
 });

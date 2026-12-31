@@ -1,6 +1,6 @@
 // INF-053 / sel.targeting S2: a destroyed target has one voice (the world float over the wreck), and
 // the lock itself is owned by the sim (combat/targetSelect.js). A lost track is silent and the lock
-// moves on to the next hostile; a corpse or despawned lock never prints; a legal lock is left alone.
+// can pass to the hostile at the pointer; a corpse or despawned lock never prints; a legal lock is left alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as uiRoot from '../src/ui/uiRoot.js';
@@ -24,13 +24,20 @@ test('the lock has no DESTROYED toast voice of its own any more, and no UI picke
   assert.equal('cycleTarget' in uiRoot, false);
 });
 
-test('a hostile that leaves scanner range is dropped and the lock advances to the next hostile', () => {
+test('losing a live track at scanner range frees the guns without acquiring a different hostile', () => {
   const player = { id: 'p', team: 0, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, targetId: 'far', targetKind: 'hostile' };
   const far = shipLike('far', { x: 6000, z: 0 }); // beyond scanner range
   const near = shipLike('near', { x: 800, z: 0 });
   const state = stateWith(player, [player, far, near]);
   tickSelection(state);
-  assert.equal(state.player.targetId, 'near');
+  assert.equal(state.player.targetId, null);
+  assert.equal(state.player.targetKind, null);
+  tickSelection(state);
+  assert.equal(state.player.targetId, null, 'an idle mouse stays free after losing the lock');
+  const pointed = stateWith({ ...player, targetId: far.id, targetKind: 'hostile' }, [player, far, near]);
+  pointed.input.aimWorld = { ...near.pos };
+  tickSelection(pointed);
+  assert.equal(pointed.player.targetId, near.id, 'a hostile already under the pointer can take the track');
 });
 
 test('a dead or despawned hostile lock hands off to the hostile near the pointer', () => {

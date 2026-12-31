@@ -88,7 +88,10 @@ test('a saved Comma cycleBomb owns Comma outright: strafeLeft resolves empty and
 
 test('the explicit-owner rule covers every action, and follows in-place rebinds on the same bindings object', () => {
   const state = stateWith({ pull: ['Digit2'] });
-  assert.deepEqual(binding(state, 'shove'), [], 'Digit2 explicitly owned by pull leaves shove unseated');
+  assert.deepEqual(binding(state, 'shove'), ['Numpad2', 'Mouse5'], 'only the stolen number key moves');
+  assert.equal(actionForCode(state, 'Digit2'), 'pull');
+  assert.equal(actionForCode(state, 'Numpad2'), 'shove');
+  assert.equal(resolveActionLabel(state, 'shove'), 'Num 2');
   // The Settings screen mutates this same object in place on the main lane; the cached
   // owner map must not serve the pre-rebind world.
   const bindings = {};
