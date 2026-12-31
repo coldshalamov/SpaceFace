@@ -258,7 +258,10 @@ export const battle = {
     this._birth(table, signature);
     this.packs.steer(table, this._outside);
     this._whip(table, state);
-    table.run();
+    // Take a cast receipt at the force step. The next contact can kill a
+    // target and reuse its slot for a piece before the event list is read.
+    const cast = broodPowerPass.get(state);
+    table.run(cast ? () => this._castReport(table, cast, dt) : null);
     this._drain(table);
     this._fieldReport(table, state, dt);
     this._tellHurt(state);
@@ -294,7 +297,22 @@ export const battle = {
     table.whip(ax, az, sx, sz, half, load.vel.x * 0.55, load.vel.z * 0.55, speed >= BROOD_WHIP_KILL_SPEED);
   },
 
-  /** What the pilot's wells and repulsors did to the Brood this step, as bt_zones told it while pushing. */
+  /** Count every ship moved on the casting tick, with the life that took the push. */
+  _castReport(table, cast, dt) {
+    const { f, mark, body } = table.world;
+    for (let n = 0; n < f[L.F_TOLDN]; n++) {
+      const at = L.F_TOLD + n * L.TOLD_W;
+      const field = this._reported[f[at]], i = f[at + 1];
+      if (!field || !cast.pending.has(field.id) || mark.CLASS[i] !== L.ENEMY) continue;
+      const brood = mark.KIND[i] >= this._kinds.broodFirst;
+      const gen = brood ? mark.SERIAL[i] : mark.GEN[i];
+      const id = brood ? `brood:${gen}` : `light:${i}:${gen}`;
+      const scale = brood && !body.TUMBLE[i] ? dt * (1 - BROOD_DRAG_PER_S * dt) : dt;
+      cast.add(field.id, id, gen, table.x(i), table.z(i), f[at + 2] * scale, f[at + 3] * scale);
+    }
+  },
+
+  /** Ongoing Brood contact effects, sampled and bounded separately from the cast receipt. */
   _fieldReport(table, state, dt) {
     const cast = broodPowerPass.get(state);
     const { f, mark } = table.world;
@@ -304,10 +322,9 @@ export const battle = {
     for (let n = 0; n < told; n++) {
       const at = L.F_TOLD + n * L.TOLD_W;
       const field = this._reported[f[at]], i = f[at + 1];
-      if (!field || table.dead(i)) continue;
-      const pos = { x: table.x(i), z: table.z(i) };
-      const dx = f[at + 2] * dt * keep, dz = f[at + 3] * dt * keep;
-      cast?.add(field.id, mark.SERIAL[i], pos.x, pos.z, dx, dz);
+      if (!field || table.dead(i) || mark.KIND[i] < this._kinds.broodFirst) continue;
+      const scale = table.world.body.TUMBLE[i] > 0 ? dt : dt * keep;
+      const dx = f[at + 2] * scale, dz = f[at + 3] * scale;
       if ((i + state.tick) % 6 === 0) due.push({ i, zone: f[at], fieldId: field.id, kind: field.kind,
         targetId: `light:${i}:${mark.GEN[i]}`, generation: mark.GEN[i], dx, dz });
     }
@@ -744,6 +761,9 @@ export const battle = {
    */
   _writeZones(table, state) {
     const { z, h, caps } = table.world;
+    const cast = broodPowerPass.get(state);
+    // Admit ordinary light ships to the report only on a manual cast.
+    table.F[L.F_REPORTKIND] = cast ? 0 : this._kinds.broodFirst;
     const o = table.origin;
     let n = 0;
     const reported = this._reported = [];
@@ -782,7 +802,7 @@ export const battle = {
       const row = zoneOf(field, state.simTime || 0);
       // The pilot is told what his own wells and repulsors did to the Brood (_fieldReport).
       const report = field.ownerId === state.playerId
-        && (field.kind === FIELD_KINDS.WELL || field.kind === FIELD_KINDS.REPULSOR) ? field : null;
+        && (field.kind === FIELD_KINDS.WELL || field.kind === FIELD_KINDS.REPULSOR || cast?.pending.has(field.id)) ? field : null;
       if (row) put({ ...row, x: field.center.x, z: field.center.z, r: field.radius, dir: field.dir,
         halfAngleRad: field.halfAngleRad, credit, report });
     };
@@ -1198,16 +1218,21 @@ function roomOf(state) {
 }
 
 const ZONE_BODY = Object.freeze({ mass: 16, type: 'drone', team: 1, fieldResponseMult: 1, id: null, dynamic: true });
+const ZONE_SHIP = Object.freeze({ ...ZONE_BODY, type: 'ship' });
 const STILL = Object.freeze({ x: 0, z: 0 });
 
 /** The zone row that stands for a field: exact for wells, repulsors, curls and cones (test/battle-core/fields.test.mjs).
  *  A ring-shaped well has no row of its own and is sampled near its core and rim. */
 export function zoneOf(field, simTime) {
-  if (!field?.center || !(field.radius > 0) || !fieldAffectsBody(field, ZONE_BODY)) return null;
+  if (!field?.center || !(field.radius > 0)) return null;
+  const shipsOnly = field.kind === FIELD_KINDS.CONE && field.dir && field.filters?.types?.length === 1
+    && field.filters.types[0] === 'ship';
+  if (!fieldAffectsBody(field, shipsOnly ? ZONE_SHIP : ZONE_BODY)) return null;
   const row = { pull: 0, swirl: 0, fall: 0, pow: field.falloff, damp: field.damping || 0, soft: 0, cone: false };
   if (field.kind === FIELD_KINDS.CONE && field.dir) {
     const half = field.halfAngleRad;
-    return { ...row, pull: -field.strength, damp: 0, cone: true, soft: Math.cos(half) - Math.cos(half + (field.edgeSoftRad || 0)) };
+    return { ...row, pull: -field.strength, damp: 0, cone: true, shape: shipsOnly ? L.SHAPE_SHIP_CONE : 0,
+      soft: Math.cos(half) - Math.cos(half + (field.edgeSoftRad || 0)) };
   }
   if (field.kind === FIELD_KINDS.SHEET) return { ...row, pull: field.strength, damp: 0, shape: L.SHAPE_SHEET, half: field.halfWidth };
   if (field.kind === FIELD_KINDS.LANE) return { ...row, pull: field.strength, damp: 0, shape: L.SHAPE_LANE, half: field.halfWidth };

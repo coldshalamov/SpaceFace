@@ -8,6 +8,28 @@ import { isTumbling } from './tumbleStatus.js';
 // How much of the pilot's own closing speed a Shove's front carries, and the most it can.
 const SHOVE_RUN_UP = Object.freeze({ share: 0.5, max: 400 });
 
+// The fading field and the travelling punch are distinct. The punch reaches
+// a body's centre once, with one step of slack at the rim, in either solver.
+export function shovePunchAt(phases, elapsed, dt, r, radius) {
+  if (!(phases?.punchPressure > 0 && phases.punchS > 0 && Number.isFinite(phases.punchS))
+    || !(elapsed >= 0 && elapsed <= phases.punchS && r > 1e-4 && r < radius)) return 0;
+  const share = r / radius;
+  if (elapsed + dt < share * phases.punchS) return 0;
+  const gate = Math.pow(share, Number.isFinite(phases.pressurePower) ? phases.pressurePower : 1);
+  return phases.punchPressure * phases.punchS * gate;
+}
+
+// One ledger per live field. A light row keeps the same slot and generation
+// when the Rope or telekinesis takes it out of the crowd as a full body.
+export function shoveHitsFor(hits, fieldId) {
+  let seen = hits.get(fieldId);
+  if (!seen) {
+    seen = { full: new Map(), light: new Map() };
+    hits.set(fieldId, seen);
+  }
+  return seen;
+}
+
 /** The jolt a Shove's front gives one body: the punch plus the caster's run-up along (ux, uz). */
 export function shoveFrontDv(owner, entity, mass, ux, uz, punchDv, coupling, anchored) {
   // The front leaves a moving ship already moving. Boost into a pack and the shove hits harder.

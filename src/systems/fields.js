@@ -1,4 +1,4 @@
-import { finite, positive } from '../core/math.js';
+import { clampNumber, finite, positive } from '../core/math.js';
 import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
@@ -47,7 +47,7 @@ import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverContinuousI
 import { syncStepSpatialQuery } from '../core/spatialQuery.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { PHYSICS_BODY_RESPONSE_LIMITS, queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
@@ -80,7 +80,8 @@ import {
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
 import { lockedBody } from '../combat/aimPoint.js';
-import { shoveFrontDv } from '../combat/hullTopple.js';
+import { shoveFrontDv, shoveHitsFor, shovePunchAt } from '../combat/hullTopple.js';
+import { shoveLightFront } from '../core/battle/shoveFront.js';
 import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
@@ -1289,13 +1290,13 @@ export const fields = {
     // Collateral movement still reaches the field effects when the marked hull resists.
     const blockedLock = immune && immune === selected && !contacts.some(c => c.targetId === selected.id);
     const report = { power, contacts, target: immune, pos: field.center, readyAt, selected, blockedLock, collector: cast.collector };
-    if (power !== 'rig' && state.battle?.enemies && state.run?.phase === 'active') {
+    if (state.battle?.enemies && state.run?.phase === 'active') {
       let pass = broodPowerPass.get(state);
       if (!pass) {
         const pending = new Map();
         pass = {
-          add(id, serial, x, z, dx, dz) {
-            pending.get(id)?.contacts.push({ targetId: 'brood:' + serial, targetGeneration: serial,
+          add(id, targetId, targetGeneration, x, z, dx, dz) {
+            pending.get(id)?.contacts.push({ targetId, targetGeneration,
               x, z, dx, dz, effect: 'impulse' });
           },
           finish: () => {
@@ -2361,6 +2362,13 @@ export const fields = {
     const result = accelerator.runForcePass(
       this, state, rt, fieldsList, metaSummary, dt, now, pass,
     );
+    if (metaSummary.hasTumbleField && state.battle?.enemies && this.helpers?.pack?.visit) {
+      for (const field of fieldsList) {
+        if (field.kind !== FIELD_KINDS.REPULSOR || field.ownerId !== state.playerId) continue;
+        shoveLightFront(this.helpers.pack, field, rt.deployed[field.id], state.entities.get(field.ownerId),
+          this._pressureHits, now, dt);
+      }
+    }
     if (phOn) { ph.record('fields.forces', nowNs() - phT); phT = nowNs(); }
     this._detectWellGrind(state);
     this._flushEndedWells(state);
@@ -2516,40 +2524,45 @@ export const fields = {
       const dx = entity.pos.x - field.center.x;
       const dz = entity.pos.z - field.center.z;
       const r = Math.hypot(dx, dz);
-      if (!(r > 1e-4) || r >= field.radius) continue;
-      // The front's arrival at this radius. One tick of slack so a 60 Hz step can catch it.
-      if (elapsed + dt < (r / field.radius) * p.punchS) continue;
-      const hits = this._pressureHits || (this._pressureHits = new Map());
-      let seen = hits.get(field.id);
-      if (!seen) { seen = new Map(); hits.set(field.id, seen); }
+      const punch = shovePunchAt(p, elapsed, dt, r, field.radius);
+      if (!(punch > 0)) continue;
+      const book = shoveHitsFor(this._pressureHits ??= new Map(), field.id);
       // A chip may retire on contact while this front is still travelling.
       // Its replacement in the same slot has not received that impulse.
-      const generation = entity.occupantGeneration ?? 0;
-      if (seen.get(entity.id) === generation) continue;
-      // Δv the front delivers: pressure x punch duration, growing toward the rim (r/R)^power.
-      const gate = Math.pow(Math.min(1, r / field.radius), Number.isFinite(p.pressurePower) ? p.pressurePower : 1);
+      const row = entity.data?.lightRow;
+      const seen = row ? book.light : book.full;
+      const key = row ? row.slot : entity.id;
+      const generation = row?.gen ?? entity.occupantGeneration ?? 0;
+      if (seen.get(key) === generation) continue;
       const mass = positive(entity.physicsBody && entity.physicsBody.mass, positive(entity.mass, 1));
       const ux = dx / r, uz = dz / r;
       const owner = state.entities?.get?.(field.ownerId) ?? null;
-      const dv = shoveFrontDv(owner, entity, mass, ux, uz, p.punchPressure * p.punchS * gate, couplingScale(profile), profile.anchored);
+      const dv = shoveFrontDv(owner, entity, mass, ux, uz, punch, couplingScale(profile), profile.anchored);
       if (!(dv > 0) || !(mass > 0)) continue;
+      // The front specifies a change of speed. As for the continuous field,
+      // convert it using the solver's mass. Unmoored has already lightened
+      // this body for other impacts and must not triple the launch itself.
+      const effectiveMass = mass * clampNumber(positive(profile.physicsMassScale, 1),
+        PHYSICS_BODY_RESPONSE_LIMITS.minScale, PHYSICS_BODY_RESPONSE_LIMITS.maxScale);
       const delivered = deliverPhysicalImpulseDetailed(
-        state, entity, { x: ux * dv * mass, y: 0, z: uz * dv * mass },
+        state, entity, { x: ux * dv * effectiveMass, y: 0, z: uz * dv * effectiveMass },
         fieldEvidenceFor(this._evidenceRows, field, state.tick),
         { scaleEnvironment: false, continuous: false, dt },
       );
-      if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
-      seen.set(entity.id, generation);
+      if (!delivered.accepted) continue;
+      const deltaV = Math.hypot(delivered.impulse.x, delivered.impulse.z) / effectiveMass;
+      if (!(deltaV > 0)) continue;
+      seen.set(key, generation);
       if (contacts && contacts.length < (entity.id === state.player?.targetId ? 52 : 48)) {
         contacts.push({ fieldId: field.id, kind: field.kind, targetId: entity.id,
-          generation: entity.occupantGeneration, dx: ux * delivered.deltaV, dz: uz * delivered.deltaV });
+          generation: entity.occupantGeneration, dx: ux * deltaV, dz: uz * deltaV });
       }
       publishHitstunImpulse(this.bus, {
         source: 'weapon', victimId: entity.id, attackerId: field.ownerId,
         attackerMass: owner ? resolvePhysicsBodySpec(owner).mass : 16,
         victimMass: mass,
-        deltaV: delivered.deltaV,
-        dirX: ux * delivered.deltaV, dirZ: uz * delivered.deltaV,
+        deltaV,
+        dirX: ux * deltaV, dirZ: uz * deltaV,
         hitSide: signedHitSide(entity, { x: ux, z: uz }, { pos: field.center }, entity.id),
         provenance: {
           actorId: field.ownerId,

@@ -139,9 +139,9 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
       return true;
     },
     /** Out of control: no steering, no attacks, and it hurts what it runs into. */
-    tumble(slot, seconds) {
+    tumble(slot, seconds, turnsPerSecond = (body.SEED[slot] - 0.5) * 4) {
       body.TUMBLE[slot] = Math.max(body.TUMBLE[slot], seconds);
-      body.SPIN[slot] = (body.SEED[slot] - 0.5) * 4;
+      body.SPIN[slot] = turnsPerSecond;
     },
     /** A slow, 0..1, that bt_move wears off. */
     mire(slot, share) { if (share > 0) body.MIRE[slot] = Math.max(body.MIRE[slot], Math.min(1, share)); },
@@ -149,8 +149,11 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     claimed: (slot) => body.CREDIT[slot] > 0,
     push: (slot, dvx, dvz, fling = 0, credited = false) => world.call.push(slot, dvx, dvz, fling, credited ? CREDIT_S : 0),
     /** One step's passes, in the contract's order. The caller has written f, o, z and any spawns. */
-    run() {
-      for (const name of passes) world.call[name]();
+    run(afterZones = null) {
+      for (const name of passes) {
+        world.call[name]();
+        if (afterZones && name === 'zones') afterZones();
+      }
     },
     begin() { world.call.begin(); },
     F: f,

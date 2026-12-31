@@ -10,6 +10,7 @@ import { WEAPON_BY_ID } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
   measureThrusterAuthority,
+  normalizePhysicsBodyResponse,
   pendingYawImpulse,
   queuePhysicsImpulse,
   queuePhysicsTorqueImpulse,
@@ -616,8 +617,13 @@ export const tumbleStates = {
       : finite(victim.rot, 0);
     const kin = resolveTumbleKinematicsConfig(victim, state);
     const body = ensurePhysicsBodySpec(victim);
+    // The spin and outbound floor are target speeds. Convert both to
+    // impulses with the mass and inertia the solver will use this tick.
+    const response = state.combat?.entities?.[victim.id]?.physicsResponse;
+    const scales = response && (response.massScale !== 1 || response.inertiaScale !== 1)
+      ? normalizePhysicsBodyResponse(response) : null;
     const inertia = Math.max(0.1, Number.isFinite(body?.inertiaY)
-      ? body.inertiaY : 1);
+      ? body.inertiaY : 1) * (scales?.inertiaScale ?? 1);
     // The gun port applies its point impulse directly to the body. Shunts
     // enqueue their own torque. Neither should receive a second kick here.
     const ownsYaw = input.provenance?.tag === 'inertial_shunt'
@@ -710,7 +716,7 @@ export const tumbleStates = {
     // push direction, and the hit's own delta-V then lands on a hull that starts from rest along it.
     // A hull already moving with the push, or across it, is untouched (B4/B5 clauses unchanged).
     if (isShoveClassHitstunSource(input.source)) {
-      this._cancelInboundVelocity(victim, input);
+      this._cancelInboundVelocity(victim, input, scales?.massScale ?? 1);
     }
     // Hull-burst overhaul slice A: whoever knocked this hull loose keeps the credit for as long as
     // it is flying loose — the tumble plus its recovery beat — so a rock or a second hull met after
@@ -827,7 +833,7 @@ export const tumbleStates = {
     return null;
   },
 
-  _cancelInboundVelocity(victim, input) {
+  _cancelInboundVelocity(victim, input, massScale) {
     const dx = finite(input.dirX);
     const dz = finite(input.dirZ);
     const len = Math.hypot(dx, dz);
@@ -837,7 +843,7 @@ export const tumbleStates = {
     // entity.vel is the previous step's mirror: the hit's own impulse has not been folded into it.
     const along = finite(victim.vel && victim.vel.x) * nx + finite(victim.vel && victim.vel.z) * nz;
     if (!(along < -1e-6)) return;
-    const mass = massOf(victim);
+    const mass = massOf(victim) * massScale;
     const impulse = { x: nx * -along * mass, y: 0, z: nz * -along * mass };
     const state = this.state;
     const tick = state.tick | 0;
