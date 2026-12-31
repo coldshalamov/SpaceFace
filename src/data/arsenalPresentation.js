@@ -32,7 +32,7 @@ import {
 } from '../systems/powerVerbs.js';
 import { cloakTimeS, fittedCloakModule } from '../systems/cloak.js';
 import { resolveActionCodes, formatBindingCode } from '../data/inputBindingLabels.js';
-import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
+import { collectAttackModifiers, fixedVolley } from '../combat/adventureAttackReaders.js';
 import { compileAttackSpec, describeAttackMetrics } from '../combat/attackSpec.js';
 import { arsenalGlyphSource } from '../ui/orrery/arsenalGlyphs.js';
 import { counted } from '../core/numberFormat.js';
@@ -177,7 +177,12 @@ export function describeCompiledChanges(state, def) {
   if (!compiled || !compiled.spec) return [];
   const m = describeAttackMetrics(compiled.spec);
   const out = [];
-  if (m.rootCount > 1) out.push(`Fires ${m.rootCount} shots at once${m.spreadDeg ? ` in a ${Math.round(m.spreadDeg)} degree fan` : ''}.`);
+  if (m.rootCount > 1) {
+    // A parallel row keeps the gun's base spread on the spec but never uses it for the lane angles.
+    const layout = compiled.spec.emitter.laneWu > 0 ? 'side by side'
+      : m.spreadDeg ? `in a ${Math.round(m.spreadDeg)}° fan` : 'at once';
+    out.push(`Fires ${m.rootCount} shots ${layout}.`);
+  }
   if (m.pierce > 0) out.push(`Passes through ${m.pierce} extra ${plural(m.pierce, 'body', 'bodies')}.`);
   if (m.splitCount > 0) out.push(`Splits into ${m.splitCount} weaker shots on the first hit.`);
   if (m.bounces > 0) out.push(`Bounces off up to ${m.bounces} ${plural(m.bounces, 'surface')}.`);
@@ -199,15 +204,21 @@ function weaponEntries(state, bindings) {
   for (const id of fittedIds(state)) {
     const def = WEAPON_BY_ID.get(id);
     if (!def) continue;
+    // This is the gun's own pattern. A refit changes only the lines below it.
+    const fan = fixedVolley(def);
+    const sentence = arsenalSentence(def);
+    const pattern = fan && Number.isFinite(fan.spreadDeg)
+      ? ` The ${fan.count} shots spread across ${fan.spreadDeg}° and can hit the same hull.` : '';
     out.push({
       id: `weapon:${id}`, kind: 'weapon', defId: id, name: def.name, verb: 'Fire', role: 'Weapon',
       glyph: id, glyphSource: arsenalGlyphSource(id),
-      label: def.name, sentence: arsenalSentence(def), limits: [], combos: [],
+      label: def.name, sentence: sentence + pattern, limits: [], combos: [],
       changes: describeCompiledChanges(state, def),
       binding: fire, target: 'your aim', range: def.range ? { shape: 'line', radiusWu: 0, reachWu: finite(def.range) } : null,
       cost: def.energyCost ? { kind: 'energy', perShot: finite(def.energyCost) } : null,
       cooldownS: def.rof ? 1 / finite(def.rof, 1) : 0,
       sources: { weapon: `data/weapons.${id}`, sentence: 'data/arsenalIdentity', changes: 'combat/attackSpec.compileAttackSpec',
+        ...(pattern && { volley: `data/weapons.${id}.volley` }),
         binding: 'systems/input.resolveActionCodes' },
     });
   }

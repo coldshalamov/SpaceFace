@@ -113,7 +113,7 @@ import {
   MOMENTUM_SINK_STATUS_ID,
   MOMENTUM_SINK_WEAPON_ID,
 } from '../data/combatDefs.js';
-import { causalKindsFromSpec, collectAttackModifiers } from '../combat/adventureAttackReaders.js';
+import { causalKindsFromSpec, collectAttackModifiers, fixedVolley } from '../combat/adventureAttackReaders.js';
 import { compactLineageRecord, createLineage } from '../combat/attackLineage.js';
 import { emitProjectileRoots, tryBounce } from '../combat/attackPropagation.js';
 import { scalePacketChannels, spawnSplitBolt } from '../combat/attackSplits.js';
@@ -219,10 +219,9 @@ function siblingPath(lineage) {
  * that promise on its def, and the emit loop spends the same lineage proc budget either way.
  */
 function armoryVolleySpecView(compiled, def) {
-  const spec = compiled.spec, volley = def?.volley;
+  const spec = compiled.spec, volley = fixedVolley(def);
   if (!spec || !volley) return spec;
-  const count = Number.isInteger(volley.count) ? volley.count : 0;
-  if (count <= 1) return spec;
+  const { count } = volley;
   const spread = Number.isFinite(volley.spreadDeg) ? volley.spreadDeg : spec.emitter?.spreadDeg;
   const current = compiled.armoryView?.emitter;
   if (current?.rootCount === count && Object.is(current.spreadDeg, spread)) return compiled.armoryView;
@@ -2172,12 +2171,6 @@ export const weapons = {
     if (!this._attackSpecCache) this._attackSpecCache = new Map();
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
     const stacks = collectAttackModifiers(state, entity, def || w);
-    // A fixed-count fan never gains a bolt from Shot. Drop the whole trait
-    // before compilation so it grants neither parallel lanes nor extra procs.
-    if (def?.volley?.count > 1 && stacks.length) {
-      const shot = stacks.findIndex(([id]) => id === 'mod_twin_mount');
-      if (shot >= 0) stacks.splice(shot, 1);
-    }
     // The player's forge and the live Rope can both grant pierce.
     const forgeDefId = w && w.defId || (def && def.id);
     const isPlayerGun = !!(entity && entity.id === (state && state.playerId));

@@ -11,6 +11,9 @@ import { createSimulation } from '../src/core/sim.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { cloak } from '../src/systems/cloak.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { compileFittedAttackSpec } from '../src/combat/adventureAttackReaders.js';
+import { creditAdventureSalvo } from '../src/combat/adventureSalvo.js';
+import { adventurePierceEnds, adventureSalvoEnds } from '../src/combat/adventureSalvoView.js';
 import {
   ARSENAL_VERB_ORDER, armedOrdnanceCounts, combinationExample, createArsenalPresentation, describeCompiledChanges,
   readArsenalBindings, readCloakState, resolveArsenalPresentation, resolveBombAction, resolveFittedWeapons,
@@ -374,6 +377,46 @@ test('fitted weapons describe the COMPILED result, and a chain module states its
   // an unfitted modifier changes nothing
   assert.deepEqual(resolveFittedWeapons(fit(makeState(), 'wpn_pulse_laser_s'))[0].changes, []);
   assert.equal(resolveFittedWeapons(fit(makeState(), 'mod_cloak_mk1')).length, 0, 'modules are not weapons');
+});
+
+test('the Arsenal shows both native fans unchanged and quotes Twin Mount only on the Pulse', () => {
+  const guns = ['wpn_plasma_cone_s', 'wpn_micro_barrage_m', 'wpn_pulse_laser_s'];
+  const state = fit(makeState(), ...guns);
+  const reader = createArsenalPresentation();
+  const bare = reader.read(state).weapons;
+  assert.match(bare[0].sentence, /5 shots spread across 44°/);
+  assert.match(bare[1].sentence, /6 shots spread across 60°/);
+  for (const [rig, count] of [['mod_twin_mount_mk1', 2], ['mod_twin_mount', 3]]) {
+    const [plasma, missiles, pulse] = reader.read(fit(state, ...guns, rig)).weapons;
+    assert.deepEqual([plasma, missiles], bare.slice(0, 2));
+    assert.deepEqual(pulse.changes, [`Fires ${count} shots side by side.`]);
+  }
+  const armed = reader.read(fit(state, ...guns, 'mod_twin_mount', 'mod_piercing_core')).weapons;
+  for (const fan of armed.slice(0, 2)) assert.deepEqual(fan.changes, ['Passes through 1 extra body.']);
+});
+
+test('a fixed fan keeps Pierce and leaves a live Shot loan for a compatible refit', () => {
+  const state = makeState();
+  const ship = state.entities.get(state.playerId);
+  ship.data.fittings = ['mod_twin_mount_mk1'];
+  const mount = (defId) => {
+    ship.data.weapons = [{ defId }];
+    return compileFittedAttackSpec(state, ship, defId).spec;
+  };
+  creditAdventureSalvo(state, ship, 1, 3);
+  for (const id of ['wpn_plasma_cone_s', 'wpn_micro_barrage_m']) {
+    const spec = mount(id);
+    assert.equal(spec.emitter.laneWu, undefined);
+    assert.equal(spec.propagation.pierce, 1);
+    assert.equal(adventureSalvoEnds(state), null);
+    assert.deepEqual(adventurePierceEnds(state), [140]);
+  }
+  assert.equal(mount('wpn_pulse_laser_s').emitter.rootCount, 3);
+  assert.deepEqual(adventureSalvoEnds(state), [140]);
+  state.simTime = 140;
+  const expired = mount('wpn_pulse_laser_s');
+  assert.equal(expired.emitter.rootCount, 2);
+  assert.equal(expired.propagation.pierce, 0);
 });
 
 test('the static part is cached on the fitting / mode / binding signature; readiness is live', () => {

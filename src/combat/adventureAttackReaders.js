@@ -38,8 +38,7 @@ function traitsFromDef(def, bag) {
  * Trait stacks from a long-lived fit. Never reads state.run.
  */
 export function attackModifiersFromFit(entity, weapon) {
-  const bag = fittedTraits(entity, weapon);
-  return bag.length ? normalizeModifierStacks(bag).stacks : bag;
+  return weaponStacks(fittedTraits(entity, weapon), weapon);
 }
 
 function fittedTraits(entity, weapon) {
@@ -97,6 +96,24 @@ export function adventureRigQuote(pilot, fittings, slot, def) {
 const SHOT_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_SHOT_ID];
 const PIERCE_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_PIERCE_ID];
 
+/** A gun that defines its own volley keeps that count and spread on every fit. */
+export function fixedVolley(weapon) {
+  const volley = weapon?.volley;
+  return Number.isInteger(volley?.count) && volley.count > 1 ? volley : null;
+}
+
+function weaponStacks(bag, weapon) {
+  if (!bag.length) return bag;
+  const stacks = normalizeModifierStacks(bag).stacks;
+  // A fixed fan gains no bolt from Shot, whether fitted, trained, drafted or lent.
+  // Remove the whole trait before compilation, including its lanes and extra budget.
+  if (fixedVolley(weapon)) {
+    const shot = stacks.findIndex(([id]) => id === SHOT_TRAIT);
+    if (shot >= 0) stacks.splice(shot, 1);
+  }
+  return stacks;
+}
+
 /** Ranks of one primitive the pilot keeps: hull rigs and trained ranks, without any 90 second reward. */
 export function adventureFixedRank(state, entity, id) {
   const rig = attackModifiersFromFit(entity).find(([trait]) => trait === SWARM_RANK_TRAITS[id]);
@@ -126,13 +143,12 @@ export function collectAttackModifiers(state, entity, weapon) {
     for (const stack of ranked) bag.push(stack);
     // Asked in a run too: the read is zero there and drops what the pilot flew in with.
     const salvo = adventureSalvoRank(state, entity);
-    // An authored fan has its own count: Shot would add no bolt and only fold the fan into a row.
-    if (salvo && !(weapon?.volley?.count > 1)) bag.push([SHOT_TRAIT, salvo]);
+    if (salvo) bag.push([SHOT_TRAIT, salvo]);
     // Pierce is lent to guns. A read without one is a thrown hull or a picture kept past the loan.
     const pierce = weapon ? adventureSalvoRank(state, entity, SWARM_RANK_PIERCE_ID) : 0;
     if (pierce) bag.push([PIERCE_TRAIT, pierce]);
   }
-  return bag.length ? normalizeModifierStacks(bag).stacks : bag;
+  return weaponStacks(bag, weapon);
 }
 
 export function compileFittedAttackSpec(state, entity, weaponId) {
