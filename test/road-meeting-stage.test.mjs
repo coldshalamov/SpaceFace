@@ -28,11 +28,12 @@ test('one meeting at a time, out of sight at first, with nothing in between', as
   const h = await roadFlight(t, ROADSIDE);
   h.stand(openWater(h.state), { x: 25, z: 0 });
   const seen = [];
-  let last = null, quiet = 0;
+  let last = null, quiet = 0, pushed = 0;
   h.run(330, (i) => {
     if (i % 10) return;
     const now = out(h);
     assert.ok(now.length <= 1, `two at once: ${now}`);
+    pushed = Math.max(pushed, Math.hypot(h.pilot().vel.x, h.pilot().vel.z));
     if (now[0] && now[0] !== last) {
       const nearest = Math.min(...h.parts(now[0]).map((b) => Math.hypot(b.pos.x - h.pilot().pos.x, b.pos.z - h.pilot().pos.z)));
       assert.ok(nearest > 800, `${now[0]} set out ${nearest.toFixed(0)} wu away`);
@@ -44,6 +45,8 @@ test('one meeting at a time, out of sight at first, with nothing in between', as
   assert.ok(seen.length >= 2, `met ${seen}`);
   assert.equal(new Set(seen).size, seen.length, 'and not the same one again');
   assert.deepEqual(h.paid, [], 'doing nothing costs and earns nothing');
+  assert.equal(h.mark('pl131'), null, 'he never took the sign for stolen, though it caught on the yard on the way');
+  assert.ok(pushed < 60, `nobody pushed him along on the way out (${pushed.toFixed(0)} wu/s)`);
 });
 
 test('nothing on the road while docked, in a swarm, in the first lesson or in a fight; the same seed plays the same', async (t) => {

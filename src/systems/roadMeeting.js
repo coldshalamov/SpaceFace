@@ -324,7 +324,8 @@ function stepAway(m) {
     if (body.type !== 'ship') continue;
     const heading = away[role] ?? away.all ?? Math.atan2(body.pos.z - pilot.pos.z, body.pos.x - pilot.pos.x);
     away[role] = heading;
-    m.fly(role, Math.cos(heading) * speed, Math.sin(heading) * speed);
+    // Round the pilot, not through him: a ship on its way out must not take him along on its nose.
+    m.goTo(role, { x: body.pos.x + Math.cos(heading) * 2000, z: body.pos.z + Math.sin(heading) * 2000 }, speed, { room: 90 });
   }
   return [...m.cast.keys()].every((role) => stay.includes(role));
 }
@@ -341,6 +342,7 @@ function stepAway(m) {
 export function roadMeeting({ name, plId, enter, turn, reach = ROAD.reachWu, struck = null, hears = {}, after = {}, lingers = null }) {
   return {
     name, modes: ['flight'],
+    road: true, // met on the way between places, not at one: the measuring tool waits for it
     init(ctx) {
       beginEncounter(this, ctx, { nullableBus: true });
       this._on = null;     // the meeting under way
