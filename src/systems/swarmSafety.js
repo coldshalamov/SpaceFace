@@ -5,7 +5,7 @@ import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsA
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { foundryBoxBlocks } from '../data/foundryRooms.js';
-import { packArchetypeFor } from '../data/aiBehaviours.js';
+import { HUNT_SPEED_MULT, packArchetypeFor } from '../data/aiBehaviours.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
@@ -590,7 +590,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       && Math.abs(crossing.x - hall.at.x) < FOUNDRY_PARTITION_X - FOUNDRY_DOOR_KNOT_WU;
     const advance = boosting && state.run?.wave === 1 && !options.openingBay && tight
       && (acrossFloor || Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU);
-    // A pack crossing the whole floor is already flying as it leaves
+    // A pack crossing the whole floor is already in pursuit as it leaves
     // the side door. Check that exact course against traffic and earlier
     // arrivals. Short turns and alternate doors keep their usual approach.
     let seat = canSeat, entry;
@@ -598,7 +598,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       const dx = crossing.x - mouthX, dz = crossing.z - mouthZ;
       const distance = Math.hypot(dx, dz);
       if (distance > FOUNDRY_PARTITION_X) {
-        const scale = options.crossingSpeed / distance;
+        const scale = options.crossingSpeed * HUNT_SPEED_MULT / distance;
         entry = { x: dx * scale, z: dz * scale };
         seat = makeSeatTest(state, r, { ...clearOptions, velocity: entry }, predicate);
       }

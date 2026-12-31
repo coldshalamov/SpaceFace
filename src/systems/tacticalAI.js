@@ -425,6 +425,10 @@ export function createTacticalAISystem({
     if (hall && crossing && live.run?.wave === 1 && live.simTime < crossing.until) {
       const player = live.entities.get(live.playerId);
       if (player?.flags?.boosting && player.pos.x === toX && player.pos.z === toZ
+        // Start the turn back toward the pilot one second before the
+        // waypoint. Flying through the bend at full speed overshoots
+        // the north passage while the pilot is still rounding it.
+        && Math.hypot(crossing.x - fromX, crossing.z - fromZ) > (actor.maxSpeed || 0)
         && Math.hypot(toX - fromX, toZ - fromZ) > 225
         && (crossing.x - toX) * player.vel.x + (crossing.z - toZ) * player.vel.z > 0) {
         out.x = crossing.x;

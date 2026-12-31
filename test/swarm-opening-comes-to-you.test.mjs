@@ -65,7 +65,8 @@ test('departing pilots draw the second pack across the floor through a real side
   const south = seat();
   const running = () => findFoundryDoorArrival(state, hall, hall.gateDoor.pos, 12, { crossingSpeed: 120 });
   const first = running(), v = first.entryVelocity;
-  assert.ok(v.x < 0 && v.z > 0 && Math.abs(Math.hypot(v.x, v.z) - 120) < 1e-6);
+  assert.ok(v.x < 0 && v.z > 0 && Math.abs(Math.hypot(v.x, v.z) - 210) < 1e-6,
+    'a long crossing starts at sustained hunt speed, short of a distant sprint');
   // A stationary seat here looks clear. Its first half-second of flight is blocked.
   const rock = { id: 2, type: 'asteroid', radius: 12, pos: { x: first.x + v.x / 2, z: first.z + v.z / 2 } };
   state.entities.set(rock.id, rock);

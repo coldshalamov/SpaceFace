@@ -48,7 +48,7 @@ import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedF
 import { capitalBossOrder } from '../capitalBossOrders.js';
 import { pdGlassPosition, pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
 import { corsairWingPass } from '../corsairWing.js';
-import { packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
+import { HUNT_SPEED_MULT, packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
@@ -133,7 +133,6 @@ const RETURN_LOOK_WU = 90;
 // S11 last-few hunt: outside its own ring the hull stops orbiting and flies at the player.
 // The request flags boost, so the physics ceiling is the hull's real boosted top speed; this
 // multiplier is only the desired-velocity line the controller tracks.
-const HUNT_SPEED_MULT = 1.75;
 const HUNT_APPROACH_PAD_WU = 80;
 // A light Swarm hull well outside the picture opens its throttle, and is back at hunt speed before it is seen.
 const SPRINT_FROM_WU = 320;

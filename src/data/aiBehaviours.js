@@ -189,6 +189,10 @@ export const PACK_FIRE_PHASE_BY_DOCTRINE = Object.freeze({
 //   waitFirst/wait — where the front rank stands (rounds one and two: inside a crate's first swing)
 //   dive           — how near a run may start      fire  — how near a gun may fire
 //   leash          — past this for three seconds, the ship flies back in
+// Sustained pursuit speed. A pack already running through a distant
+// blast door uses this pace before the controller takes over.
+export const HUNT_SPEED_MULT = 1.75;
+
 const pair = (side, vert) => Object.freeze({ side, vert });
 export const SWARM_FIGHT_PAIRS = Object.freeze({
   waitFirst: pair(95, 70), wait: pair(120, 70), dive: pair(160, 95), fire: pair(150, 80), leash: pair(180, 110),
