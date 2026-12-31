@@ -127,12 +127,13 @@ test('disabling touch releases sticks and buttons instead of latching fire on re
   const touch = createTouch({ state: {}, bus: { emit() {} } });
   touch.axes.leftX = 1;
   touch.axes.leftY = -1;
+  touch.axes.heading = Math.PI / 4;
   touch._btnHeld = { fire: true, boost: true };
   touch._btnPulse = { fire: true };
   touch.actions.fire = { held: true, pressed: true, released: false, value: 1 };
   touch.setEnabled(false);
   assert.equal(touch.active, false);
-  assert.deepEqual(touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0 });
+  assert.deepEqual(touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0, heading: null });
   assert.deepEqual(touch._btnHeld, {});
   assert.equal(touch.actions.fire.held, false);
   assert.equal(touch.actions.fire.pressed, false);

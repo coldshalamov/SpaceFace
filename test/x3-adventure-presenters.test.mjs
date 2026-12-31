@@ -226,7 +226,7 @@ test('Adventure flight: the Cluster keeps the beam and one weight word — the L
   }
 });
 
-test('Adventure flight: the release verdict is one plain word, not a telemetry sentence', () => {
+for (const broke of [false, true]) test(broke ? 'Adventure flight reports a snapped line' : 'Adventure flight keeps a deliberate throw clear', () => {
   const t = installDom();
   const state = adventure({
     player: { tether: { active: false } },
@@ -236,7 +236,7 @@ test('Adventure flight: the release verdict is one plain word, not a telemetry s
     }]]),
     massline2: {},
     masslineReleaseVerdict: {
-      classification: 'clean', technique: 'swing', releasedAtApex: false,
+      broke, classification: broke ? 'messy' : 'clean', technique: 'swing', releasedAtApex: false,
       ride: { keptFraction: 0.84 }, targetId: null, untilSimTime: 20,
     },
   });
@@ -248,9 +248,9 @@ test('Adventure flight: the release verdict is one plain word, not a telemetry s
     hud.paintSubmittedLineMark(state);
     const preview = findAll(t.doc.getElementById('sf-ml2'), (n) => n.classList && n.classList.contains('ml2-preview'))[0];
     assert.ok(preview);
-    assert.equal(preview.textContent, 'CLEAN', 'the grade is the whole Adventure read');
-    assert.doesNotMatch(preview.textContent, /KEPT|84|·/);
-    // Outside Adventure the authored grade + measured cause still reads in full.
+    assert.equal(preview.style.display, broke ? 'block' : 'none');
+    assert.equal(preview.textContent, broke ? 'BROKE' : '');
+    // The detailed result is still available outside the flight display.
     assert.equal(releaseVerdictCopy({ classification: 'clean', ride: { keptFraction: 0.84 } }), 'CLEAN · KEPT 84%');
   } finally {
     hud.destroy();
@@ -258,7 +258,7 @@ test('Adventure flight: the release verdict is one plain word, not a telemetry s
   }
 });
 
-test('Adventure flight: the acquisition bracket says a plain verdict, not mass telemetry', () => {
+test('Adventure flight marks the catch without a caption and keeps the weight cue accessible', () => {
   const t = installDom();
   const player = {
     id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
@@ -282,8 +282,13 @@ test('Adventure flight: the acquisition bracket says a plain verdict, not mass t
     hud.paintSubmittedLineMark(state);
     const bracket = findAll(t.doc.getElementById('sf-ml2'), (n) => n.classList && n.classList.contains('ml2-preview'))[0];
     assert.ok(bracket);
-    assert.match(bracket.textContent, /^\S+ · ANCHOR$/, 'R12: the bracket says who moves, with the live key, never TOO HEAVY');
-    assert.doesNotMatch(bracket.textContent, /MASS|BUDGE|2000/);
+    assert.equal(bracket.textContent, '');
+    assert.equal(bracket.style.display, 'none');
+    const mark = findAll(t.doc.getElementById('sf-ml2'), (n) => n.classList?.contains('ml2-preview-mark'))[0];
+    assert.equal(mark.style.display, 'block');
+    assert.equal(mark.style.transform, 'translate3d(420px, 260px, 0)');
+    assert.equal(mark.getAttribute('aria-hidden'), 'false');
+    assert.equal(mark.getAttribute('aria-label'), 'F · ANCHOR');
   } finally {
     hud.destroy();
     t.restore();

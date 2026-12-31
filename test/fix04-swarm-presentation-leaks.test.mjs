@@ -14,7 +14,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { masslineHud } from '../src/ui/masslineHud.js';
 
 import { createBus } from '../src/core/eventBus.js';
 import { isMainLanePresentationSystemId } from '../src/sim/schedule.js';
@@ -118,10 +118,21 @@ test('swarmJuiceHud listens for the calls it paints', () => {
   }
 });
 
-test('the massline release-verdict pill is gated out of a live Swarm round', () => {
-  const src = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('verdict && !isSwarmGlass(state)'),
-    'the QUICK verdict pill render is gated on isSwarmGlass at its call site');
+test('a deliberate release stays off the glass and Swarm also suppresses break notices', () => {
+  const player = { id: 1, pos: { x: 0, z: 0 } };
+  const state = { playerId: 1, player: {}, entities: new Map([[1, player]]), simTime: 2, tick: 120,
+    masslineReleaseVerdict: { untilSimTime: 3, quickThrow: true, classification: 'clean' } };
+  const hud = Object.create(masslineHud);
+  hud._renderVerdictPill = () => 'pill';
+  hud._hideAcquisitionPreview = () => 'quiet';
+  const paint = () => hud._updateAcquisitionPreview({}, state, player, null, null, null);
+  assert.equal(paint(), 'quiet');
+  state.masslineReleaseVerdict.broke = true;
+  assert.equal(paint(), 'pill', 'a broken line can still surprise an Adventure pilot');
+  state.run = { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET };
+  assert.equal(paint(), 'quiet');
+  state.masslineReleaseVerdict.broke = false;
+  assert.equal(paint(), 'quiet');
 });
 
 // ── 4. The boss started-receipt lesson ───────────────────────────────────────
