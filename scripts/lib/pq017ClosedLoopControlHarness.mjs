@@ -37,6 +37,8 @@ import {
 } from './pq017WorldSitePublicRoute.mjs';
 
 const HITCH_RADIUS = 14;
+// X brings the ship to a dead stop, where the solver leaves a ten-millionth either way. That is not reversing.
+const STANDSTILL_WU_S = 1e-5;
 const RELEASED_PAYLOAD = Object.freeze({
   entityId: 'released-payload',
   type: 'world_site_payload',
@@ -683,7 +685,7 @@ export async function runPq017CapturedPrecisionBrakeLevelHoldHarness() {
       const speed = Math.hypot(player.vel.x, player.vel.z);
       const signedVelocity = player.vel.x * startUnit.x + player.vel.z * startUnit.z;
       monotonicSpeedReduction = monotonicSpeedReduction && speed <= previousSpeed + 1e-9;
-      signedVelocityPreserved = signedVelocityPreserved && signedVelocity > 0;
+      signedVelocityPreserved = signedVelocityPreserved && signedVelocity > -STANDSTILL_WU_S;
       sweeps.push(auditPq017RouteSweep(
         previous,
         player.pos,
@@ -766,7 +768,7 @@ export async function runPq017CapturedPrecisionBrakeLevelHoldHarness() {
           )),
         signedVelocityPreserved: trajectory
           .slice(0, stopTicks + 1)
-          .every((sample) => sample.signedVelocity > 0),
+          .every((sample) => sample.signedVelocity > -STANDSTILL_WU_S),
         corridorSafe: localPlan.precisionBrakeCorridor?.safe === true
           && fullStopSweeps.every((sweep) => sweep.safe),
       },
@@ -776,9 +778,9 @@ export async function runPq017CapturedPrecisionBrakeLevelHoldHarness() {
           index === 0 || sample.speed <= samples[index - 1].speed + 1e-9
         )),
         signedVelocityPreserved: continuedTrajectory.every(
-          (sample) => sample.signedVelocity > 0,
+          (sample) => sample.signedVelocity > -STANDSTILL_WU_S,
         ),
-        reverseObserved: continuedTrajectory.some((sample) => sample.signedVelocity <= 0),
+        reverseObserved: continuedTrajectory.some((sample) => sample.signedVelocity <= -STANDSTILL_WU_S),
         corridorSafe: continuedSweeps.every((sweep) => sweep.safe),
       },
       trajectory,
@@ -953,9 +955,9 @@ export async function runPq017CapturedPrecisionBrakeEnvelopeHarness() {
           index === 0 || sample.speed <= samples[index - 1].speed + 1e-9
         )),
         signedVelocityPreserved: trajectory.every(
-          (sample) => sample.signedVelocity > 0,
+          (sample) => sample.signedVelocity > -STANDSTILL_WU_S,
         ),
-        reverseObserved: trajectory.some((sample) => sample.signedVelocity <= 0),
+        reverseObserved: trajectory.some((sample) => sample.signedVelocity <= -STANDSTILL_WU_S),
         corridorSafeThroughBudget: trajectory
           .slice(0, maximumSafeHoldTicks + 1)
           .every((sample) => sample.sweepSafe && sample.envelopeSafe),
@@ -1236,7 +1238,7 @@ function runExpectedLaunchGateLeg({
           && currentSpeed <= previousSpeed + 1e-9;
         batch.signedVelocityPreserved = batch.signedVelocityPreserved
           && (batch.startUnit == null
-            || player.vel.x * batch.startUnit.x + player.vel.z * batch.startUnit.z > 0);
+            || player.vel.x * batch.startUnit.x + player.vel.z * batch.startUnit.z > -STANDSTILL_WU_S);
       }
       const sweep = auditPq017RouteSweep(
         previous,

@@ -245,13 +245,10 @@ test('PQ-017 captured X level hold admits nine ticks only inside its finite full
   assert(run.localPlan.precisionBrakeStop.maximumDisplacement > 3.32
     && run.localPlan.precisionBrakeStop.maximumDisplacement < 3.34,
   'the production full-stop predictor must retain the captured 3.329-WU finite budget');
-  // Re-recorded 2026-10-02 (was 3.35..3.36): the nimble-regime retune (archived 1901ad5e8)
-  // strengthened the real brake — feel brakeHorizon 0.70 and the 1.15 translation
-  // responsiveness shrink pilotBrakeHorizonS from the modeled 0.72 s to ~0.44 s — so the
-  // authority path now stops ~33% shorter. The contract that matters is containment: the
+  // X stops the Hitch from this speed within a few steps. The contract that matters is containment: the
   // real path must remain inside the conservative starter-profile predictor budget.
-  assert(run.fullStop.maximumDisplacement > 2.24
-    && run.fullStop.maximumDisplacement < 2.25
+  assert(run.fullStop.maximumDisplacement > 0.09
+    && run.fullStop.maximumDisplacement < 0.11
     && run.fullStop.maximumDisplacement
       <= run.localPlan.precisionBrakeStop.maximumDisplacement,
   'the real Rapier authority path must remain inside the conservative predictor budget');
@@ -315,14 +312,13 @@ test('PQ-017 captured twenty-tick X hold uses the finite collision and launch en
   assert.equal(run.exactBatch.sweptSegment.safe, true);
   assert(run.exactBatch.sweptSegment.closestConstraint.clearance > 21.18);
   assert(run.exactBatch.end.speed <= pq017Route.PQ017_RELEASED_LAUNCH_READY_SPEED);
-  // Re-recorded for 81f2427dce, which made reverse a bounded thrust command and gave the full stop
-  // its own key: the twenty-tick endpoint moved by under a milliworld-unit.
-  assert(Math.abs(run.exactBatch.end.speed - 0.26634403532462864) < 1e-12);
-  assert(Math.abs(run.exactBatch.end.crossTrack - 3.1871952653664466) < 1e-12);
+  // Recorded with the Hitch's own stopping card (src/data/hullFeel.js).
+  assert(Math.abs(run.exactBatch.end.speed - 0.17815005685679855) < 1e-12);
+  assert(Math.abs(run.exactBatch.end.crossTrack - 3.1737114585960677) < 1e-12);
   assert(Math.abs(Math.hypot(
     run.exactBatch.end.position.x - run.start.position.x,
     run.exactBatch.end.position.z - run.start.position.z,
-  ) - 0.09620482452834356) < 1e-12);
+  ) - 0.05916208565689997) < 1e-12);
   assert(run.exactBatch.end.distance <= run.holdProof.envelopeLimit);
   assert.equal(run.holdProof.safe, true);
   assert.equal(run.holdProof.maximumSafeHoldTicks, 393);
@@ -334,18 +330,11 @@ test('PQ-017 captured twenty-tick X hold uses the finite collision and launch en
   assert.equal(run.realHold.monotonicSpeedReduction, true);
   assert.equal(run.realHold.signedVelocityPreserved, true);
   assert.equal(run.realHold.reverseObserved, false);
-  // The real hold reaches the soft launch envelope just short of the predictor's bound. The
-  // predictor is advisory — the applied-batch gate is the fail-closed check — but the real boundary
-  // must stay close to it, and the escape must be the soft envelope, never a corridor collision.
-  assert(run.realHold.firstUnsafe == null
-    || (run.realHold.firstUnsafe.sweepSafe === true
-      && run.realHold.firstUnsafe.envelopeSafe === false),
-  'the first real hold boundary must be the soft launch envelope, never a corridor collision');
-  assert.equal(run.realHold.maximumSafeHoldTicks, 392,
-    'the real Rapier boundary sits one tick inside the predictor since 81f2427dce');
-  assert(run.realHold.maximumSafeHoldTicks >= run.holdProof.maximumSafeHoldTicks - 15,
-    'the pure predictor bound may not lead the real Rapier boundary by more than '
-      + 'the measured predictor-fidelity margin');
+  // The ship drifts less under X than the predictor allows, so it is still inside the soft launch envelope
+  // when the predictor's bound runs out, and to the end of the hold.
+  assert.equal(run.realHold.firstUnsafe, null, 'the real hold leaves neither the corridor nor the launch envelope');
+  assert(run.realHold.maximumSafeHoldTicks >= run.holdProof.maximumSafeHoldTicks,
+    'the pure predictor bound may not lead the real Rapier boundary');
 
   const beyondGeometry = pq017Route.evaluatePq017ReleasedLaunchAppliedBatch({
     ...run.exactBatch.proofInput,
