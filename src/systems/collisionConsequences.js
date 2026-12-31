@@ -725,8 +725,9 @@ export const collisionConsequences = {
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
     if (target && target.id === state.playerId && other && plateTakesIt(state, other)) return;
     const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
-    // What the blade hits is the pilot's, whoever's shot was the last thing to nudge his ship.
-    if (bladed && causalProvenance?.actorId !== state.playerId) {
+    // What he kicks into or the blade hits is the pilot's, whoever's shot was the last thing to nudge his ship.
+    if (causalProvenance?.actorId !== state.playerId && (bladed || (other?.id === state.playerId
+      && payload.causalActorId === other.id && (other.flags?.boosting || pilotLaunching(state, other))))) {
       causalProvenance = explicitContactProvenance({ causalActorId: state.playerId }, tick);
     }
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp

@@ -305,6 +305,15 @@ test('a tap of Shift into a Wasp that is flying and shooting kills it with the b
   assert.ok(speed(h.pilot) > 150, 'and he is still moving');
 });
 
+test('a ship broken on the side of a kicking hull is the pilot\'s, though its shot hit him just before', async t => {
+  const h = await boot(t, [['wasp_swarmer', 0, 90, { hull: 1 }]]);
+  h.down('KeyD'); h.down('ShiftLeft'); h.run(5); h.up('ShiftLeft');
+  h.run(60, () => { if (!h.hits.length) recordImpulseProvenance(h.pilot, { actorId: h.spawned[0].id,
+    weaponId: 'wpn_pulse_laser_s', tag: 'craft', appliedTick: h.state.tick, magnitude: 40 }); });
+  assert.equal(h.struck.length, 0, 'the blade had no part in it');
+  assert.deepEqual(h.kills.map(k => k.killerId), [h.pilot.id]);
+});
+
 for (const [keys, at] of [[['KeyD'], [0, 70]], [['KeyS'], [-70, 0]]]) {
   test(`${keys[0]} and Shift throw the Mule at a ship without swinging the blade on its nose`, async t => {
     const h = await boot(t, [['wasp_swarmer', ...at]]);
