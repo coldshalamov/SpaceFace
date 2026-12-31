@@ -1,5 +1,5 @@
 // Shared setting writer for settings-independent flight controls and the circuit board.
-import { activeSteerLock, normalizeSteeringView, resolveSteeringView } from '../systems/racingSteer.js';
+import { activeSteerLock, normalizeSteeringView, requestedSteeringView, resolveSteeringView } from '../systems/racingSteer.js';
 export function setSteeringView(state, bus, value) {
   if (!state) return null;
   const next = normalizeSteeringView(value);
@@ -22,7 +22,11 @@ export function toggleSteeringView(state, bus) {
     bus?.emit?.('toast', { text: 'This mission section owns the chase view. Your preferred view returns afterward.', kind: 'info', ttl: 3 });
     return false;
   }
-  setSteeringView(state, bus, resolveSteeringView(state) === 'racing' ? 'overhead' : 'racing');
+  const next = requestedSteeringView(state) === 'racing' ? 'overhead' : 'racing';
+  setSteeringView(state, bus, next);
+  if (next === 'overhead' && resolveSteeringView(state) === 'racing') {
+    bus?.emit?.('toast', { text: 'Fly clear to return overhead', kind: 'info', ttl: 2 });
+  }
   return true;
 }
 

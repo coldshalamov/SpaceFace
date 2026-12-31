@@ -14,6 +14,8 @@ import { planeCrossFraction, circuitProgress, circuitLaps, circuitPacePoint } fr
 import { RACING_RECORD_STORAGE_KEY } from '../save/store/racingStorage.js';
 import { hash32 } from '../core/rng.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
+import { holdPassageHeight } from '../world/flightPassageRun.js';
+import { isPlayerSaucer } from '../data/saucer.js';
 
 export const STEERING_VIEWS = Object.freeze(['overhead', 'racing', 'auto']);
 
@@ -84,12 +86,26 @@ export function activeAuthoredRace(state) {
   return null;
 }
 
-/**
- * Which picture to draw. Photo mode and the death cam keep the overhead frame — they are
- * pictures of a moment, not a steering mode. A steer-lock contract beats the setting.
- */
-export function resolveSteeringView(state, opts = {}) {
-  if ((opts && (opts.photo || opts.death)) || state?.render?.photoMode?.active) return 'overhead';
+// Overhead was asked for, but there is steel between this ship and the shared plane.
+// Derived from the pose and the mounted wreck on every read, so the sim worker and the
+// page agree and there is no pending request to store, save or forget.
+function heldBelowDeck(state) {
+  if (state?.run?.kind !== 'adventure' || state.ui?.docked) return false;
+  const ship = state.entities?.get?.(state.playerId);
+  return !!ship?.pos && ship.alive !== false && !ship.flags?.docked
+    && holdPassageHeight(state, ship)
+    && !isPlayerSaucer(ship) && !activeRaceMission(state) && !isRacingCorridorSession(state);
+}
+
+// All gameplay, input and presentation read the same view. Only the controls
+// that toggle a request need to know the pending choice under a roof.
+export function resolveSteeringView(state, opts = null) {
+  if (opts?.photo || opts?.death || state?.render?.photoMode?.active) return 'overhead';
+  const view = requestedSteeringView(state);
+  return view === 'overhead' && heldBelowDeck(state) ? 'racing' : view;
+}
+
+export function requestedSteeringView(state) {
   if (activeSteerLock(state)) return 'racing';
   // The zoom stop is a flight-local choice. Only the view key and Settings change the profile.
   if (state?.camera?.zoomView) return state.camera.zoomView;

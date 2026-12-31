@@ -1,4 +1,6 @@
-import { PASSAGE_APPROACH, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest, passageFreight } from '../data/flightPassages.js';
+import { PASSAGE_APPROACH, PASSAGE_BY_SECTOR, PASSAGE_ENTRY, PASSAGE_EXIT, PASSAGE_REFILL, passageBest, passageFreight } from '../data/flightPassages.js';
+import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
+import { VAULT_BY_SECTOR } from '../data/wreckVaults.js';
 import { bodyMassT } from '../data/lineProgression.js';
 import { isRacingCorridorSession } from './racingCorridor.js';
 import { getDressingRow, markDressingRowYawDirty } from './dressingTable.js';
@@ -85,18 +87,23 @@ function moveConveyor(state, arm) {
 // Keep a pilot who lets go of pitch or changes view from being levelled
 // into the structure, whether coasting under a beam or skimming the top.
 // A deliberate pitch input always wins.
+//
+// The camera and guns on the page ask this too, and the worker's attempt does
+// not exist there. Read only the charted site and the mirrored dressing refs.
+// Never consult the steering view here: the view itself depends on the answer.
 export function holdPassageHeight(state, ship) {
   if (!(Math.abs(ship.pos.y) > 25)) return false;
-  const a = currentAttempt(state);
-  if (!a) return false;
-  const { cos, sin, spans } = a.site;
-  const dx = ship.pos.x - a.first.pos.x, dz = ship.pos.z - a.first.pos.z;
+  const site = PASSAGE_BY_SECTOR[state.world?.currentSectorId];
+  if (!site) return false;
+  const vault = VAULT_BY_SECTOR[site.sectorId];
+  const { cos, sin, spans } = site;
+  const origin = sectorGlobalOrigin(site.sectorId);
+  const dx = ship.pos.x - origin.x - site.center[0], dz = ship.pos.z - origin.z - site.center[1];
   const x = dx * cos + dz * sin, z = dz * cos - dx * sin;
-  if (a.vault && Math.abs(x - a.vault.offset) < 229 && Math.abs(z) < 233) {
-    return true;
-  }
-  if (ship.pos.y > 0) return Math.abs(x) < 130 && Math.abs(z) < 192;
-  return Math.abs(x) < 130 && z > spans[0][2] - 80 && z < spans[spans.length - 1][2] + 80;
+  const covered = (vault && Math.abs(x - vault.offset) < 229 && Math.abs(z) < 233)
+    || (Math.abs(x) < 130 && (ship.pos.y > 0 ? Math.abs(z) < 192
+      : z > spans[0][2] - 80 && z < spans[spans.length - 1][2] + 80));
+  return covered && !!state.world.activeSector?.dressing?.some(d => d.passageId === site.id);
 }
 
 // Only the current synchronous crossing can supply credit, to one owner.

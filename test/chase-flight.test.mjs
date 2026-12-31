@@ -363,8 +363,9 @@ test('chase bounds, level release and overhead return work across simulation rat
     for (let i = 0; i < 4 * hz; i++) step(1);
     assert.ok(ship.pos.y > 140 && ship.pos.y < 144 && ship.pitch < 0.01);
     for (let i = 0; i < hz; i++) step(0);
-    assert.ok(ship.pos.y < 95 && ship.bank === 0 && ship.pitch === 0);
-    for (let i = 0; i < 2 * hz; i++) {
+    assert.ok(ship.pos.y > 138 && ship.pos.y < 144, 'letting go keeps the chosen altitude');
+    assert.ok(Math.abs(ship.vel.y) < 0.1 && ship.bank === 0 && ship.pitch === 0);
+    for (let i = 0; i < 3 * hz; i++) {
       levelChaseFlight(ship, 1 / hz);
       ship.pos.y += ship.vel.y / hz;
     }
@@ -376,6 +377,45 @@ test('chase bounds, level release and overhead return work across simulation rat
     assert.ok(ship.pos.y >= -17 && ship.pos.y < -16);
   }
   assert.ok(Math.max(...heights) - Math.min(...heights) < 2);
+});
+
+test('Adventure keeps the altitude a pilot levels at while Swarm still returns to its deck', () => {
+  for (const kind of ['adventure', 'survival']) for (const y of [-50, 60, 2]) {
+    const { ship, state } = rig();
+    state.run = { ...state.run, kind };
+    ship.pos.y = y;
+    ship.vel.x = 100;
+    ship.vel.y = y === 2 ? 0 : 20;
+    for (let i = 0; i < 420; i++) {
+      stepChaseFlight(ship, state, { turn: 0, throttle: 0 }, 0, dt, 1);
+      ship.pos.y += ship.vel.y * dt;
+    }
+    assert.ok(Math.abs(ship.vel.y) < 0.1);
+    assert.equal(ship.vel.x, 100);
+    if (kind === 'adventure' && y !== 2) assert.ok(Math.abs(ship.pos.y - y) < 4, kind + ' ' + y);
+    else assert.ok(Math.abs(ship.pos.y) < 0.5, kind + ' ' + y);
+  }
+});
+
+test('opening a screen keeps the altitude, but autopilot, a berth and overhead return to the plane', () => {
+  const cases = {
+    screen: state => state.ui.screenStack.push('pause'),
+    autopilot: state => { state.nav = { ...state.nav, autopilot: { active: true } }; },
+    docked: state => { state.ui.docked = true; },
+    overhead: state => Object.assign(state.settings.gameplay, { steeringView: 'overhead', steeringViewChosen: true }),
+  };
+  for (const [name, apply] of Object.entries(cases)) {
+    const { ship, state } = rig();
+    ship.pos.y = 60;
+    stepChaseFlight(ship, state, { turn: 0 }, 0, dt, 1);
+    apply(state);
+    for (let i = 0; i < 180; i++) {
+      levelChaseFlight(ship, dt, state);
+      ship.pos.y += ship.vel.y * dt;
+    }
+    if (name === 'screen') assert.equal(ship.pos.y, 60);
+    else assert.ok(Math.abs(ship.pos.y) < 0.03, name + ' ' + ship.pos.y);
+  }
 });
 
 test('a sustained dive crosses the old limit and eases into an inward cushion on both edges', () => {

@@ -7,7 +7,7 @@ import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { holdPassageHeight } from '../../world/flightPassageRun.js';
 
 // A contract can put the camera at the stern without changing its planar helm.
-// Resolve the requested view, never the yaw or blend of the camera following it.
+// Resolve the view being flown, never the yaw or blend of the camera following it.
 export function isChaseFlight(state) {
   if (resolveSteeringView(state) !== 'racing' || activeSteerLock(state) || isRacingCorridorSession(state)) return false;
   const race = activeRaceMission(state);
@@ -15,8 +15,8 @@ export function isChaseFlight(state) {
   return !isPlayerSaucer(state.entities?.get?.(state.playerId));
 }
 
-// An overhead switch can leave the pilot flying under a passage for the
-// whole run. Keep real hull hits in 3D until the ship is back on the deck.
+// The return to overhead takes a moment once the ship clears a wreck.
+// Keep real hull hits in 3D until the ship is back on the deck.
 export function usesSpatialGunAim(state) {
   if (isChaseFlight(state)) return true;
   return state.run?.kind === 'adventure' && Math.abs(state.entities?.get?.(state.playerId)?.pos?.y) > 0.025
@@ -45,6 +45,25 @@ export function chaseBounds(state, entity) {
   return floorY === OPEN_SKY.floorY && ceilingY === OPEN_SKY.ceilingY ? OPEN_SKY : { floorY, ceilingY };
 }
 
+// In Adventure a level nose keeps the altitude the pilot chose. Within a few
+// units of the shared plane it settles onto it, so an ordinary flight does not
+// drift just above every other hull. Swarm still returns to its fighting deck.
+const DECK_SETTLE = 3;
+
+function neutralClimb(state, entity) {
+  const y = finite(entity.pos.y);
+  if ((state.run?.kind === 'adventure' && Math.abs(y) > DECK_SETTLE) || holdPassageHeight(state, entity)) return 0;
+  return clampNumber(-y * 1.3, -54, 54);
+}
+
+// A menu or a manoeuvre can take the stick for a moment without ending the
+// chase. Automatic flight, docking and a dead hull all belong on the plane.
+function keepsAltitude(state, entity) {
+  return state.run?.kind === 'adventure' && Math.abs(finite(entity.pos.y)) > DECK_SETTLE
+    && entity.alive !== false && !entity.flags?.docked && !state.ui?.docked
+    && !state.nav?.autopilot?.active && !state.input?.autopark && isChaseFlight(state);
+}
+
 // Only the physics owner integrates position. Positive Y climbs, positive bank
 // lowers the right wing. This servo yields to contact impulses between ticks.
 export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority) {
@@ -70,9 +89,8 @@ export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority
   const heading = finite(entity.rot);
   const forward = finite(entity.vel.x) * Math.cos(heading) + finite(entity.vel.z) * Math.sin(heading);
   const climb = Math.sin(entity.pitch) * clampNumber(forward + 36, 36, 116);
-  const recenter = holdPassageHeight(state, entity) ? 0 : clampNumber(-y * 1.3, -54, 54);
   const push = Math.max(0, cushion * 0.08 - room) * 3;
-  const desired = pitch ? climb - Math.sign(pitch) * push : recenter;
+  const desired = pitch ? climb - Math.sign(pitch) * push : neutralClimb(state, entity);
   entity.vel.y = clampNumber(damp(finite(entity.vel.y), desired, 13, dt),
     Math.min(0, floorY - y) * 7, Math.max(0, ceilingY - y) * 7);
   entity._chaseFlight = true;
@@ -96,7 +114,7 @@ export function levelChaseFlight(entity, dt, state) {
   entity._chaseThrottle = 0;
   entity.pitch = damp(finite(entity.pitch), 0, 12, dt);
   const y = finite(entity.pos.y);
-  if (state && holdPassageHeight(state, entity)) {
+  if (state && (holdPassageHeight(state, entity) || keepsAltitude(state, entity))) {
     entity.vel.y = damp(finite(entity.vel.y), 0, 20, dt);
     return;
   }

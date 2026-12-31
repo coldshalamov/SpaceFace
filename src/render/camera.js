@@ -28,7 +28,7 @@ import {
 } from '../data/cameraFraming.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
-import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
+import { activeSteerLock, requestedSteeringView, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight, swingRide } from './racingCameraBlend.js';
 import { frameCrest, lowPassageEye, passageApproach, seatWreckEye } from './flightPassageView.js';
 import {
@@ -768,7 +768,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (!Number.isFinite(delta) || !delta) return;
       const flight = state.mode === 'flight' && !state.ui?.docked && !state.render?.photoMode?.active
         && !_deathCam && !_fieldBuildActive && readPlayerEntity(state)?.alive !== false;
-      const stern = flight && resolveSteeringView(state) === 'racing';
+      const stern = flight && requestedSteeringView(state) === 'racing';
       const previous = c.zoom;
       // Push against the stop, as a share of the distance. One wheel notch or key step is
       // more than VIEW_PUSH, so it crosses at once; finger and trackpad jitter of a few
@@ -792,7 +792,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _viewPush = 0;
         const view = stern ? 'overhead' : 'racing';
         c.zoomView = null;
-        if (resolveSteeringView(state) !== view) c.zoomView = view;
+        if (requestedSteeringView(state) !== view) c.zoomView = view;
       }
     },
     snapToPlayer() {
