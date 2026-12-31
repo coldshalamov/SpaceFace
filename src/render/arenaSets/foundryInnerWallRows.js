@@ -3,8 +3,8 @@
 // is its top:
 //   solid    the hall's own wall kit: one flat, closed cap
 //   asleep   a gate: two rails with a dark trough between them, and locking bars across the trough
-//   live     the same gate with its bars drawn back and light in the trough, at its seams, under its foot,
-//            round its ends and out over the deck
+//   live     the same gate with its bars drawn back and light from deep inside it: hot along the bottom of the
+//            trough and dark toward its steel, at its seams, round its ends, on the rims beside it, and out over the deck
 // A gate that opens but that no pilot can break keeps its bars across while it is lit.
 //
 // Every row carries a tag that says when it shows. foundryInnerWalls.js reads the tags and the simulation's word.
@@ -23,6 +23,22 @@ const DOOR = 'west_freight';
 const FIRE = 0xff7a2e;
 const LAMP = 0xc8dcff;
 const GLOW = { fuel_wall: FIRE, west_middle: FIRE };
+/**
+ * The colour of light that is `heat` strong. It is nowhere one flat colour: the core runs to white, and what is left
+ * at the edge is deep red from a fire and cold blue from a lamp.
+ */
+export function fireLight(heat, out, i) {
+  out[i] = 1.5 * heat;
+  out[i + 1] = 0.6 * heat ** 1.45;
+  out[i + 2] = 0.13 * heat ** 2.3;
+}
+export function lampLight(heat, out, i) {
+  out[i] = 0.8 * heat ** 1.25;
+  out[i + 1] = heat ** 1.12;
+  out[i + 2] = 1.25 * heat;
+}
+/** Uneven, and always the same: 0 to 1 for the `i`th thing of its kind. */
+const uneven = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const AMBER = 0xb0702a;
 const RECESS = 0x15181a;
 const STRAP = 0xa9742c;
@@ -32,33 +48,70 @@ const SCRATCH = 0xa8a294;
 const PITCH = 45;
 /** Where the freight door's straps cross it, along the wall from its middle, in the order they are numbered. */
 export const FOUNDRY_DOOR_STRAPS = Object.freeze([-62, 0, 62]);
-/** How far a live gate's light reaches over the deck. */
+/** How far a live gate's light reaches over the deck, and how it dies away: [share of the reach, strength]. */
 const SPILL_WU = 54;
+const SPILL = [[0, 1], [0.2, 0.5], [0.52, 0.14], [1, 0]];
+/** Over the rails, which stand 3 high, so they are lit with the deck. */
+const SPILL_Y = FLOOR + 3.3;
 
 function buildRows() {
-  const steel = [], lights = [], fans = [];
+  const steel = [], lights = [];
   // One tag a row: the wall it belongs to (null: it stands as long as the level does) and what shows it.
-  const steelTags = [], lightTags = [], fanTags = [];
+  const steelTags = [], lightTags = [];
+  // The soft light: sheets of vertices, each with a tag of its own. `lit` is their colour while they show.
+  const glow = { position: [], lit: [], uv: [], index: [], tags: [] };
   /** S10 tips the door's own rows: { name: [first steel row, end) }. */
   const parts = {};
 
   function gate(id, x, z, half, top) {
     const door = id === DOOR;
-    const glow = GLOW[id] ?? LAMP;
+    const hue = GLOW[id] ?? LAMP, colour = hue === FIRE ? fireLight : lampLight;
     const put = (rows, tags, show, a, y, c, along, height, across, hex, yaw, topSteel, sideSteel, strap) => {
       rows.push([x + c, y, z + a, across, height, along, hex, yaw, topSteel, sideSteel]);
       tags.push({ wall: id, show, strap });
     };
     const bar = (show, a, y, c, along, height, across, hex, topSteel = 0, sideSteel = 0, yaw = 0, strap = -1) =>
       put(steel, steelTags, show, a, y, c, along, height, across, hex, yaw, topSteel, sideSteel, strap);
-    const light = (show, a, y, c, along, height, across, strap = -1, hot = false) => {
-      put(lights, lightTags, show, a, y, c, along, height, across, glow, 0, 0, 0, strap);
-      if (hot) lightTags[lightTags.length - 1].gain = HOT;
+    const light = (show, a, y, c, along, height, across, gain = 0.55 + 0.45 * uneven(lights.length), strap = -1) => {
+      put(lights, lightTags, show, a, y, c, along, height, across, hue, 0, 0, 0, strap);
+      lightTags[lightTags.length - 1].gain = gain;
     };
-    const spill = (show, a, side, width, spread, strength, strap = -1) => {
-      fans.push({ x: x + side * (D + 1), z: z + a, side, width, spread, hex: glow, strength });
-      fanTags.push({ wall: id, show, strap });
+    /**
+     * A sheet of light `rows` by `cols`. `at(r, c)` is one corner: [across, height, along, lift, heat], where `lift` is
+     * how much brighter it makes the steel under it and `heat` the light it adds of its own.
+     */
+    const sheet = (show, rows, cols, at, { strap = -1, molten = false } = {}) => {
+      const first = glow.position.length / 3, corners = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const [across, y, along, lift, heat] = at(r, c);
+        corners.push([across, y, along]);
+        glow.position.push(x + across, y, z + along);
+        colour(heat, glow.lit, glow.lit.length);
+        glow.lit.push(1 + lift);
+        // Behind the fire walls the hearth's own molten texture moves in the light (foundrySet.js, useLampTint),
+        // drawn out along the trough.
+        glow.uv.push(molten && hue === FIRE ? 8 + across / 34 : 0, molten && hue === FIRE ? (z + along) / 130 : 0);
+      }
+      // It faces up, or out from the wall's face it hangs on.
+      const [o, p, q] = [corners[0], corners[1], corners[cols]].map(corner => new THREE.Vector3(...corner));
+      const normal = p.sub(o).cross(q.sub(o));
+      const turned = Math.abs(normal.y) > 1e-6 ? normal.y < 0 : normal.x * o.x < 0;
+      for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) {
+        const v = first + r * cols + c, a = v - cols - 1;
+        glow.index.push(...(turned ? [a, v - 1, a + 1, a + 1, v - 1, v] : [a, a + 1, v - 1, a + 1, v, v - 1]));
+      }
+      glow.tags.push({ wall: id, show, strap, first, end: glow.position.length / 3 });
     };
+    /** Light on the deck out of one hole at `a`, as wide as `wide` at its foot, soft on both sides. */
+    const pool = (show, a, side, wide, strength, strap = -1) => sheet(show, SPILL.length, 5, (r, c) => {
+      const [reach, left] = SPILL[r], across = (c - 2) / 2, power = strength * left * [0, 0.55, 1, 0.55, 0][c];
+      return [side * (D + 1 + reach * SPILL_WU), SPILL_Y, a + across * (wide + reach * 22), 2.8 * power, 0.22 * power];
+    }, { strap });
+    /** What lies on the top steel beside a slot that is open right through the door. */
+    const rim = (show, a, strap = -1) => sheet(show, 3, 3, (r, c) => {
+      const power = r === 1 ? [0.45, 1, 0.45][c] : 0;
+      return [(c - 1) * D, top + 4.8, a + (r - 1) * 13, 3 * power, 0.3 * power];
+    }, { strap });
     const leaf = (from, to) => {
       const mid = (from + to) / 2, length = to - from;
       // The core fills the solid. Everything on it is a plate, a rail or a light.
@@ -71,19 +124,37 @@ function buildRows() {
         for (let i = 0; i < count; i++) {
           bar('stands', from + (i + 0.5) * pitch, (FLOOR + 6 + top - 4) / 2, side * (D - 0.8), pitch - 5, top - 10 - FLOOR, 1.6,
             LEVEL_COLORS.wallDark, STEEL.rolled, STEEL.shutter);
-          spill('lit', from + (i + 0.5) * pitch, side, pitch - 8, 4, 0.48);
         }
       }
       for (const end of [from + 7.5, to - 7.5]) bar('stands', end, top - 3, 0, 8, 7, 2 * D - 1, LEVEL_COLORS.rib, STEEL.flange, STEEL.rail);
-      for (let i = 0; i < count; i++) {
-        light('lit', from + (i + 0.5) * pitch, top - 9.6, 0, pitch - 9, 2, 13);
-        if (i === 0) continue;
+      const salt = Math.round(x + z + mid);
+      // Deep in the trough: hot along its bottom, dead before it reaches the steel, stronger here and weaker there.
+      const bays = Array.from({ length: count + 2 }, (_, i) => (i === 0 ? [from + 4, 0] : i > count ? [to - 4, 0]
+        : [from + (i - 0.5) * pitch, (hue === FIRE ? 0.3 : 0.45) * (0.5 + uneven(salt + i))]));
+      sheet('lit', bays.length, 4, (r, c) => {
+        const [along, power] = bays[r], sway = 3 * uneven(salt + r + 40) - 1.5;
+        const heat = power * [0, 1, 0.45, 0][c];
+        return [[-12, sway - 2, sway + 4, 12][c], top - 10.3, along, 2 * heat, heat];
+      }, { molten: true });
+      // The trough's two rims catch it.
+      for (const side of [-1, 1]) sheet('lit', bays.length, 2, (r, c) =>
+        [side * (c ? 22 : 15), top + 0.15, bays[r][0], c ? 0 : 1.4 * Math.min(1, 2 * bays[r][1]), c ? 0 : 0.2 * Math.min(1, 2 * bays[r][1])]);
+      // On the deck: one sheet along the whole leaf, brighter in front of some seams than of others.
+      for (const side of [-1, 1]) sheet('lit', count + 3, SPILL.length, (r, c) => {
+        const [reach, left] = SPILL[c], end = r === 0 || r === count + 2;
+        const power = end ? 0 : left * (0.5 + 0.5 * uneven(salt + r + side * 9));
+        return [side * (D + 1 + reach * SPILL_WU), SPILL_Y, end ? (r ? to + 14 : from - 14) : from + (r - 1) * pitch, 2.8 * power, 0.18 * power];
+      });
+      for (let i = 1; i < count; i++) {
         const seam = from + i * pitch;
-        light('lit', seam, (FLOOR + 6 + top - 6) / 2, 0, 2.6, top - 12 - FLOOR, 2 * D - 1.4);
+        light('lit', seam, (FLOOR + 6 + top - 6) / 2, 0, 1.8, top - 12 - FLOOR, 2 * D - 1.4);
+        // The plates on both sides of a seam catch its light.
+        for (const side of [-1, 1]) sheet('lit', 2, 3, (r, c) =>
+          [side * (D + 0.3), r ? top - 5 : FLOOR + 9, seam + (c - 1) * 9, c === 1 ? 2 * (r ? 1 : 0.5) : 0, c === 1 ? 0.12 * (r ? 1 : 0.5) : 0]);
         bar('locked', seam, top - 3.4, 0, 8, 5, 2 * D - 12, LEVEL_COLORS.rib, STEEL.strap, STEEL.rail);
         bar('locked', seam, top - 0.4, 0, 14, 2.6, 14, LEVEL_COLORS.buttress, STEEL.hub, STEEL.rail);
       }
-      light('lit', mid, FLOOR + 2.6, 0, length - 2, 3, 2 * D + 4);
+      light('lit', mid, FLOOR + 2, 0, length - 2, 1.4, 2 * D + 3.4, 0.6);
     };
 
     if (door) {
@@ -94,8 +165,9 @@ function buildRows() {
         parts[name] = [start, steel.length];
       }
       bar('stands', 0, (FLOOR - 6 + top - 4) / 2, 0, 5, top + 2 - FLOOR, 2 * D - 3.6, RECESS);
-      light('lit', 0, (FLOOR + top + 0.6) / 2, 0, 3, top + 0.6 - FLOOR, 2 * D - 1, -1, true);
-      for (const side of [-1, 1]) spill('lit', 0, side, 7, 17, 1.2);
+      light('lit', 0, (FLOOR + top + 0.6) / 2, 0, 2.4, top + 0.6 - FLOOR, 2 * D - 1, HOT);
+      rim('lit', 0);
+      for (const side of [-1, 1]) pool('lit', 0, side, 16, 1);
       FOUNDRY_DOOR_STRAPS.forEach((a, k) => {
         // Whole: a broad band over the top and down both faces, bolted at the edges.
         let start = steel.length;
@@ -116,12 +188,13 @@ function buildRows() {
         }
         bar('snapped', a, top + 0.1, 0, 11, 0.8, 2 * D - 1.6, RECESS, 0, 0, 0, k);
         parts[`stub_${k}`] = [start, steel.length];
-        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 6, top - 6.7 - FLOOR, 2 * D + 0.4, k, true);
-        for (const side of [-1, 1]) spill('snappedLit', a, side, 14, 14, 1.2, k);
+        light('snappedLit', a, (FLOOR + 8 + top + 1.3) / 2, 0, 4, top - 6.7 - FLOOR, 2 * D + 0.4, HOT, k);
+        rim('snappedLit', a, k);
+        for (const side of [-1, 1]) pool('snappedLit', a, side, 18, 1.1, k);
       });
     } else leaf(-half, half);
     // Light leaks round both ends of a live gate, where it meets the hall.
-    for (const end of [-1, 1]) light('lit', end * (half - 1.1), (FLOOR + top + 0.5) / 2, 0, 1.8, top + 0.5 - FLOOR, 2 * D - 0.6);
+    for (const end of [-1, 1]) light('lit', end * (half - 1.1), (FLOOR + top + 0.5) / 2, 0, 1.4, top + 0.5 - FLOOR, 2 * D - 0.6);
   }
 
   const gates = new Map();
@@ -134,7 +207,7 @@ function buildRows() {
       const alongX = piece.halfX > piece.halfZ;
       steel.push([x, piece.top + 0.7, z, alongX ? 21 : 8, 1.4, alongX ? 8 : 21, LEVEL_COLORS.wallDark, 0, 0, 0]);
       lights.push([x, piece.top + 1.6, z, alongX ? 16 : 3.4, 1.4, alongX ? 3.4 : 16, AMBER, 0, 0, 0]);
-      lightTags.push({ wall: piece.wallId, show: 'stands', strap: -1 });
+      lightTags.push({ wall: piece.wallId, show: 'stands', strap: -1, gain: 2.6 });
     }
     while (steelTags.length < steel.length) steelTags.push({ wall: piece.wallId, show: 'stands', strap: -1 });
     parts[piece.id] = [start, steel.length];
@@ -173,7 +246,7 @@ function buildRows() {
   for (let i = 0; i < 9; i++) if (i !== 4) stroke(-1330 - i * 5.5, 0 - (i % 3), face - 3.6, 1.7, 13, 0.8);
   while (steelTags.length < steel.length) steelTags.push({ wall: null, show: 'stands', strap: -1 });
   parts.tallies = [start, steel.length];
-  return { steel, steelTags, lights, lightTags, fans, fanTags, parts };
+  return { steel, steelTags, lights, lightTags, glow, parts };
 }
 
 let built = null;
@@ -192,50 +265,54 @@ export const foundryGapMark = {
 };
 
 /**
- * How bright the light in a live gate is. The hall blooms from 1.0, so a long strip stays a hair under it. Only the
- * freight door's crack and the slots its straps leave go over (HOT).
+ * How bright a light strip is. The steel beside it is lit by the sheets over it, and they lift the strip as well. The
+ * hall blooms from 1.0: only the freight door's crack and the slots its straps leave go far over (HOT).
  */
 const LIGHT_GAIN = 1.15;
-const HOT = 1.5;
+const HOT = 1.9;
 
-/** The light strips' own box: no underside, a bright top and dimmer sides. */
-export function buildInnerLightBox(simpleBox) {
-  const geometry = simpleBox.clone();
-  const { normal } = geometry.attributes;
-  const colors = new Float32Array(normal.count * 3);
-  for (let i = 0; i < normal.count; i++) colors.fill(LIGHT_GAIN * (normal.getY(i) > 0.5 ? 1 : 0.75), i * 3, i * 3 + 3);
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+/**
+ * The light strips' own box, seen from above and from both faces of its wall. It is shaded as light from deep inside:
+ * hot in the middle of the wall and dying toward the two faces, and on a face bright at the top of a slit and dim at its foot.
+ */
+export function buildInnerLightBox() {
+  const positions = [], colors = [], index = [];
+  const strip = (corners, faceUp) => corners.forEach(([x, y, level], i) => {
+    for (const z of [-0.5, 0.5]) {
+      positions.push(x, y, z);
+      colors.push(LIGHT_GAIN * level, LIGHT_GAIN * level, LIGHT_GAIN * level);
+    }
+    if (!i) return;
+    const v = positions.length / 3 - 4;
+    index.push(...(faceUp ? [v, v + 1, v + 2, v + 1, v + 3, v + 2] : [v, v + 2, v + 1, v + 1, v + 2, v + 3]));
+  });
+  strip([[-0.5, 0.5, 0.05], [-0.27, 0.5, 0.06], [0.02, 0.5, 0.42], [0.29, 0.5, 0.05], [0.5, 0.5, 0.05]], true);
+  strip([[0.5, 0.5, 0.42], [0.5, -0.5, 0.05]], true);
+  strip([[-0.5, 0.5, 0.42], [-0.5, -0.5, 0.05]], false);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
   geometry.name = 'sf-foundry-inner-light';
   return geometry;
 }
 
-// Across a fan: at the wall, a third of the way out, and where it dies. [reach, share of its spread, strength]
-// The fans of one gate only just meet at their far edge, so they never cross into brighter wedges.
-export const INNER_FAN = [[0, 0, 0.6], [0.34, 0.34, 0.2], [1, 1, 0]];
-export const INNER_FAN_VERTS = INNER_FAN.length * 2;
-/** Light on the deck in front of a live gate: one geometry, a fan for every seam and strap, dark until lit. */
+/**
+ * The soft light of every live gate, in its trough, on the steel beside it and on the deck: one geometry, clear until
+ * foundryInnerWalls.js writes the part that shows. Its material (foundrySet.js) draws colour + deck x alpha, so a
+ * vertex of 0, 0, 0, 1 leaves the picture as it was.
+ */
 export function buildInnerSpillGeometry() {
-  const { fans } = foundryInnerWallRows();
-  const positions = new Float32Array(fans.length * INNER_FAN_VERTS * 3);
-  const colors = new Float32Array(fans.length * INNER_FAN_VERTS * 4);
-  const index = [];
-  const color = new THREE.Color();
-  fans.forEach((fan, i) => {
-    color.setHex(fan.hex);
-    INNER_FAN.forEach(([reach, wider], k) => [-1, 1].forEach((end, e) => {
-      const v = i * INNER_FAN_VERTS + k * 2 + e;
-      positions.set([fan.x + fan.side * reach * SPILL_WU, FLOOR + 1.3, fan.z + end * (fan.width / 2 + wider * fan.spread)], v * 3);
-      colors.set([color.r, color.g, color.b, 0], v * 4);
-    }));
-    for (let k = 0; k < INNER_FAN.length - 1; k++) {
-      const a = i * INNER_FAN_VERTS + k * 2;
-      index.push(...(fan.side > 0 ? [a, a + 1, a + 2, a + 1, a + 3, a + 2] : [a, a + 2, a + 1, a + 1, a + 2, a + 3]));
-    }
-  });
+  const { glow } = foundryInnerWallRows();
+  const colors = new Float32Array(glow.lit.length);
+  for (let i = 3; i < colors.length; i += 4) colors[i] = 1;
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(glow.position, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4).setUsage(THREE.DynamicDrawUsage));
-  geometry.setIndex(index);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(glow.uv, 2));
+  geometry.setIndex(glow.index);
   geometry.computeBoundingSphere();
   geometry.name = 'sf-foundry-inner-spill';
   return geometry;

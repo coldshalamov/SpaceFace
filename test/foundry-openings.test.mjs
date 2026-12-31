@@ -9,6 +9,7 @@ import { createFoundrySet, foundryProceduralMeshes } from '../src/render/arenaSe
 import { FOUNDRY_DOOR_FALL_S, FOUNDRY_DOOR_HOLD_S, FOUNDRY_OPENING_S } from '../src/render/arenaSets/foundryOpenings.js';
 import { foundryOpeningPieces } from '../src/render/arenaSets/foundryOpeningRows.js';
 import { eventPass } from './fixtures/foundryEventPass.mjs';
+import { glowAt, glowTriangles } from './fixtures/foundryGlow.mjs';
 
 const LEVEL = { through: 14 };
 const STEEL = 'Foundry opening steel', LIGHT = 'Foundry opening light';
@@ -52,19 +53,7 @@ const shown = (set, piece) => boxes(set, piece)[0].min.y > -1000;
 const bounds = (set, pieces) => pieces.flatMap(p => boxes(set, p)).reduce((all, b) => all.union(b), new THREE.Box3());
 const steel = set => [...mesh(set, STEEL).instanceMatrix.array];
 /** The light on the deck at (x, z), read out of the triangles that lie over it. */
-function lightAt(set, x, z) {
-  if (!mesh(set, LIGHT).visible) return 0;
-  const { attributes: { position, color }, index } = mesh(set, LIGHT).geometry;
-  let sum = 0;
-  for (let i = 0; i < index.count; i += 3) {
-    const [[ax, az, a], [bx, bz, b], [cx, cz, c]] = [0, 1, 2].map(k => index.getX(i + k)).map(v => [position.getX(v), position.getZ(v), color.getW(v)]);
-    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
-    if (Math.abs(area) < 1e-6 || a + b + c === 0) continue;
-    const v = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area, w = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
-    if (v >= 0 && w >= 0 && v + w < 1) sum += a * (1 - v - w) + b * v + c * w;
-  }
-  return sum;
-}
+const lightAt = (set, x, z) => glowAt(glowTriangles(mesh(set, LIGHT)), x, z);
 
 test('a run without the level mounts neither, and one kept into such a run draws neither', (t) => {
   const plain = mount(t, 0, {});

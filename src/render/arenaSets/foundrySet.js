@@ -716,7 +716,7 @@ export function foundryProceduralMeshes() {
     ['Foundry press racks', buildPressRackGeometry(), 1],
     // Only a run with the staged level mounts these three. Every state of every wall is counted at once.
     ['Foundry inner walls', simple, foundryInnerWallRows().steel.length],
-    ['Foundry inner wall lights', simple, foundryInnerWallRows().lights.length],
+    ['Foundry inner wall lights', buildInnerLightBox(), foundryInnerWallRows().lights.length],
     ['Foundry inner wall spill', buildInnerSpillGeometry(), 1],
     // And these two: what the level's two breaks throw about, and their light.
     ['Foundry opening steel', buildTumblingBox(), foundryOpeningPieces().rows.length],
@@ -1551,11 +1551,17 @@ function* createFoundrySetSteps(scene, {
   function mountInnerWalls() {
     const rows = foundryInnerWallRows();
     innerSteel = own(steelBlocks(root, 'Foundry inner walls', simpleBox, machinery.material, rows.steel, true, false));
-    const lights = own(blocks(root, 'Foundry inner wall lights', own(buildInnerLightBox(simpleBox)), fixtures.lamp, rows.lights, false, false));
+    const lights = own(blocks(root, 'Foundry inner wall lights', own(buildInnerLightBox()), fixtures.lamp, rows.lights, false, false));
     const glow = innerGlow = own(fixtures.lamp.clone());
     glow.transparent = true;
     glow.depthWrite = false;
-    glow.blending = THREE.AdditiveBlending;
+    // Colour + deck x alpha. Light on steel shows the steel: its paint, its rails and the shadows on it come up
+    // together, where an added colour alone would lie over them as fog. The scene's target holds more than 1.
+    glow.blending = THREE.CustomBlending;
+    glow.blendSrc = THREE.OneFactor;
+    glow.blendDst = THREE.SrcAlphaFactor;
+    glow.blendSrcAlpha = THREE.ZeroFactor;
+    glow.blendDstAlpha = THREE.OneFactor;
     useLampTint(glow, lampTint, sinter);
     const spill = freezeStaticMatrix(new THREE.Mesh(own(buildInnerSpillGeometry()), glow));
     spill.name = 'Foundry inner wall spill';
@@ -1564,6 +1570,8 @@ function* createFoundrySetSteps(scene, {
     openingSteel.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const light = freezeStaticMatrix(new THREE.Mesh(own(buildFoundryOpeningLight()), glow));
     light.name = 'Foundry opening light';
+    // It multiplies what is already drawn, so it goes over the deck's paint and under every shadow, mark and effect.
+    spill.renderOrder = light.renderOrder = -0.5;
     root.add(light);
     // Its pieces fly and its beam follows the train, so neither keeps a tight bound.
     openingSteel.frustumCulled = light.frustumCulled = false;

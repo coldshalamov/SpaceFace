@@ -1,0 +1,111 @@
+// The light of the staged Foundry's inner walls, held to what a player sees: it dies away on every side, a ship's
+// shadow lies whole on the freight line, and a door that is about to fall leaks more light and not less.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
+import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_DOOR_HOLD_S } from '../src/render/arenaSets/foundryOpenings.js';
+import { createFloorMarksSystem } from '../src/render/floorMarks.js';
+import { render } from '../src/render/renderer.js';
+import { glowAt, glowTotal, glowTriangles } from './fixtures/foundryGlow.mjs';
+
+const LEVEL = { through: 14 };
+const SPILL = 'Foundry inner wall spill', OPENING = 'Foundry opening light';
+const wall = id => FOUNDRY_WALLS.find(each => each.id === id);
+const DOOR = wall('west_freight');
+const TRAIN = { alive: true, type: 'container', pos: { x: -1204, z: 800 }, data: { trainLead: true, trainFacing: 1 } };
+
+function mount(t, round) {
+  const set = createFoundrySet(new THREE.Scene(), { stagedWalls: true });
+  t.after(() => set.dispose());
+  set.anchorHall({ x: 0, z: 0 });
+  set.setInnerWalls(foundryWallStates(LEVEL, round));
+  return set;
+}
+function draw(set, simTime, options = {}) {
+  set.openings.begin();
+  set.openings.observe(TRAIN);
+  set.frame(0.016, null, { simTime, ...options });
+}
+const mesh = (set, name) => set.root.children.find(child => child.name === name);
+
+test('the light a live wall throws on the deck has no edge: it dies away to nothing on every side', (t) => {
+  for (const [id, round] of [['fuel_wall', 3], ['west_freight', 4]]) {
+    const set = mount(t, round), { x: middle, z, half } = wall(id);
+    if (id === 'west_freight') for (const [i, hitZ] of [738, 800].entries()) set.snapDoorStrap({ t: i + 1, left: 2 - i, hitX: -1120, hitZ });
+    draw(set, 5);
+    const lit = glowTriangles(mesh(set, SPILL)).filter(corners => corners.every(([x]) => Math.abs(x - middle) < 140));
+    let peak = 0;
+    // Lines along the wall and lines away from it, sampled every unit, past the end of the light both ways.
+    const lines = [];
+    for (let away = 4; away <= 120; away += 4) for (const side of [-1, 1]) {
+      lines.push(Array.from({ length: 2 * half + 80 }, (_, i) => glowAt(lit, middle + side * (24 + away) + 0.13, z - half - 40 + i + 0.29)));
+    }
+    for (let along = z - half - 30; along < z + half + 30; along += 9.7) for (const side of [-1, 1]) {
+      lines.push(Array.from({ length: 110 }, (_, i) => glowAt(lit, middle + side * (26 + i) + 0.13, along)));
+    }
+    for (const line of lines) peak = Math.max(peak, ...line);
+    assert.ok(peak > 0.2, `${id} is lit: ${peak}`);
+    for (const line of lines) for (let i = 1; i < line.length; i++) {
+      assert.ok(Math.abs(line[i] - line[i - 1]) < peak * 0.12, `${id}: a hard edge, ${line[i - 1].toFixed(3)} to ${line[i].toFixed(3)} (peak ${peak.toFixed(2)})`);
+    }
+  }
+});
+
+test('a ship\'s shadow lies over the rails and sleepers of the freight line, not cut by them, and under the lamp\'s light', (t) => {
+  const set = mount(t, 4);
+  const marks = createFloorMarksSystem(new THREE.Scene(), { footprintBaker: null });
+  t.after(() => marks.dispose());
+  const state = { run: { arenaId: FOUNDRY_ARENA_ID }, render: {} };
+  render._syncFloorMarks.call({ _floorMarks: marks, _foundrySet: set, state }, 0);
+  const plane = marks.shadowMesh.material.uniforms.uShadowY.value;
+  const steel = mesh(set, 'Foundry machinery and trusses'), at = new THREE.Matrix4();
+  let line = 0;
+  for (let i = 0; i < steel.count; i++) {
+    steel.getMatrixAt(i, at);
+    const [w, h, , , , , , , , , , , , y, z] = [0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 14].map(k => at.elements[k]);
+    const top = y + Math.abs(h) / 2;
+    // What lies on the deck between the tapes: two long rails and the sleepers under them.
+    if (Math.abs(z - 800) > 14 || top > FOUNDRY_FLOOR_TOP_Y + 4 || top < FOUNDRY_FLOOR_TOP_Y || !(Math.abs(w) > 1000 || Math.abs(w) === 8)) continue;
+    line++;
+    assert.ok(plane > top, `the shadow plane at ${plane} is under steel that ends at ${top}`);
+  }
+  assert.ok(line > 20, `${line} rails and sleepers found`);
+  const { position } = mesh(set, OPENING).geometry.attributes;
+  let sheet = Infinity;
+  for (let v = 0; v < position.count; v++) sheet = Math.min(sheet, position.getY(v));
+  assert.ok(plane < sheet, `and over the light at ${sheet}`);
+});
+
+test('when the last strap goes the door leaks more light than before, rising until it falls', (t) => {
+  for (const flashReduce of [false, true]) {
+    const set = mount(t, 4);
+    draw(set, 1);
+    set.changeInnerWall({ t: 2, wallId: 'fuel_wall', to: 'open', how: 'dart', hitX: -616, hitZ: 790 });
+    set.snapDoorStrap({ t: 5, left: 2, hitX: -1120, hitZ: 740 });
+    set.snapDoorStrap({ t: 6, left: 1, hitX: -1120, hitZ: 800 });
+    const near = () => [SPILL, OPENING].flatMap(name => glowTriangles(mesh(set, name)))
+      .filter(corners => corners.every(([x, , z]) => x > DOOR.x - 30 && x < DOOR.x + 140 && Math.abs(z - DOOR.z) < DOOR.half + 60));
+    draw(set, 9);
+    const before = glowTotal(near());
+    set.changeInnerWall({ t: 10, wallId: 'west_freight', to: 'open', how: 'billet', hitX: -1126, hitZ: 812 });
+    let last = before;
+    for (const age of [0, 0.04, 0.08, 0.12, FOUNDRY_DOOR_HOLD_S]) {
+      draw(set, 10 + age, { flashReduce });
+      const lit = near(), now = glowTotal(lit);
+      assert.ok(now >= last, `${age} s into the hold: ${last.toFixed(0)} to ${now.toFixed(0)}`);
+      last = now;
+      // It comes through the crack between the leaves and round both their outer edges, up at the top of the door.
+      for (const z of [0, -DOOR.half, DOOR.half]) {
+        assert.ok(glowAt(lit, DOOR.x + 6.3, DOOR.z + z + 0.2, 40, 60) > 0.5, `dark at ${z}, ${age} s into the hold`);
+      }
+    }
+    assert.ok(last > before * (flashReduce ? 1.1 : 1.6), `it swells: ${before.toFixed(0)} to ${last.toFixed(0)}`);
+    // A run resumed with the door down has none of it.
+    draw(set, 40);
+    assert.ok(glowAt(near(), DOOR.x + 6.3, DOOR.z + 0.2, 40, 60) === 0);
+  }
+});

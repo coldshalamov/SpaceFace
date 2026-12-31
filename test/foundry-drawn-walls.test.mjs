@@ -12,6 +12,7 @@ import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { render } from '../src/render/renderer.js';
 import { rendererFoundrySet } from '../src/render/rendererFoundrySet.js';
+import { glowLevel } from './fixtures/foundryGlow.mjs';
 
 const LEVEL = { through: 14 };
 const INNER = ['Foundry inner walls', 'Foundry inner wall lights', 'Foundry inner wall spill'];
@@ -44,7 +45,7 @@ function boxes(set, name) {
 function spill(set) {
   const { color, position } = mesh(set, INNER[2]).geometry.attributes;
   const lit = [];
-  for (let i = 0; i < color.count; i++) if (color.getW(i) > 0) lit.push({ x: position.getX(i), z: position.getZ(i) });
+  for (let i = 0; i < color.count; i++) if (glowLevel(mesh(set, INNER[2]), i) !== 0) lit.push({ x: position.getX(i), z: position.getZ(i) });
   return lit;
 }
 

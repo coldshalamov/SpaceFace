@@ -3,7 +3,7 @@
 import { foundryInnerWalls } from '../../data/foundryHall.js';
 import { FOUNDRY_WALLS } from '../../data/foundryStages.js';
 import { createStaticWorldCells } from '../staticWorldCells.js';
-import { FOUNDRY_DOOR_STRAPS, INNER_FAN, INNER_FAN_VERTS, foundryInnerWallRows } from './foundryInnerWallRows.js';
+import { FOUNDRY_DOOR_STRAPS, foundryInnerWallRows } from './foundryInnerWallRows.js';
 
 const DOOR_Z = FOUNDRY_WALLS.find(wall => wall.id === 'west_freight').z;
 const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wall.id));
@@ -13,9 +13,9 @@ const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wal
  * (foundryOpenings.js) is told on the same frame what has gone, and draws it going.
  */
 export function createFoundryInnerWalls(root, { steel, lights, spill, openings = null }) {
-  const { steelTags, lightTags, fans, fanTags } = foundryInnerWallRows();
-  const glow = lights.instanceColor.array;
-  lightTags.forEach(({ gain }, i) => { if (gain) for (let k = i * 3; k < i * 3 + 3; k++) glow[k] *= gain; });
+  const { steelTags, lightTags, glow: { tags: glowTags, lit } } = foundryInnerWallRows();
+  const lamps = lights.instanceColor.array;
+  lightTags.forEach(({ gain }, i) => { if (gain) for (let k = i * 3; k < i * 3 + 3; k++) lamps[k] *= gain; });
   const cells = createStaticWorldCells(root, [steel, lights]);
   const steelHidden = new Uint8Array(steelTags.length);
   const lightHidden = new Uint8Array(lightTags.length);
@@ -51,9 +51,10 @@ export function createFoundryInnerWalls(root, { steel, lights, spill, openings =
     for (let i = 0; i < lightTags.length; i++) lightHidden[i] = shows(lightTags[i]) ? 0 : 1;
     cells.setHiddenRows(steel, steelHidden);
     cells.setHiddenRows(lights, lightHidden);
-    for (let i = 0; i < fans.length; i++) {
-      const strength = shows(fanTags[i]) ? fans[i].strength : 0;
-      for (let k = 0; k < INNER_FAN_VERTS; k++) spillColor.array[(i * INNER_FAN_VERTS + k) * 4 + 3] = strength * INNER_FAN[k >> 1][2];
+    for (const tag of glowTags) {
+      const on = shows(tag);
+      // Clear is black over the whole deck, not nothing: colour + deck x 1.
+      for (let i = tag.first * 4; i < tag.end * 4; i++) spillColor.array[i] = on ? lit[i] : i % 4 === 3 ? 1 : 0;
     }
     spillColor.needsUpdate = true;
     // With every light out it stays mounted and clear, so a gate that wakes in a fight uploads no new buffer.
