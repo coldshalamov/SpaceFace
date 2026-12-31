@@ -75,7 +75,7 @@ It cannot verify today's edit.
 
 [Game evidence](../.github/workflows/game-evidence.yml) runs the pilots, screen groups and world views in parallel on relevant integration pushes.
 Published master refreshes world views too. Boot keeps pictures from its existing launches. These archives last seven days.
-A passed movement check can still report a missing picture. Failed boots list refused game files by status and path when available. Blank frames are discarded. `scenes` lists settled images and any incomplete group.
+A passed movement check can still report a missing picture. Failed boots list refused game files by status and path when available. Blank frames and covered flight pictures are discarded. Swarm gets a second chance at the flight picture after movement. A missing image leaves the key result intact. `scenes` lists settled images and any incomplete group.
 For a particular group on a published branch after the workflow reaches master, first check for a recent or running sample. Then, if needed, choose `pilots`, `screens` or `scenes`.
 
 ```sh

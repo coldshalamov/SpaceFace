@@ -20,7 +20,8 @@ function filesUnder(dir, prefix = '', depth = 0) {
 function covering(scene) {
   if (!scene) return 'the page did not say what was showing';
   return [scene.contextLost && 'graphics context lost', scene.veil && 'loading veil up',
-    scene.screen ? scene.screen + ' on top' : !scene.veil && 'no screen on top',
+    scene.hold && 'Loading on top',
+    scene.screen ? scene.screen + ' on top' : !scene.veil && !scene.hold && 'no menu on top',
     scene.wave && 'R' + scene.wave, scene.phase, scene.hull != null && 'hull ' + Math.round(scene.hull),
     scene.after && 'read after the picture'].filter(Boolean).join(' · ');
 }
@@ -53,9 +54,9 @@ export function describe(slot, sample, attempt = 1) {
       // successful movement proof. Exclude that picture, keep the key result.
       for (const shot of door.shots || []) {
         if (shot.stage !== 'flight' || !data.pictures.includes(shot.file)) continue;
-        const issue = flightPictureIssue(join(dir, shot.file));
+        const issue = flightPictureIssue(join(dir, shot.file), shot.scene);
         if (issue) {
-          (door.discarded ??= []).push({ stage: shot.stage, issue });
+          (door.discarded ??= []).push({ stage: shot.stage, issue, scene: shot.scene });
           data.pictures = data.pictures.filter(file => file !== shot.file);
         }
       }

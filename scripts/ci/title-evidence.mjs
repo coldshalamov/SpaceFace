@@ -40,11 +40,14 @@ export function readScene() {
   const s = window.SF?.state;
   const pilot = s?.entities?.get(s.playerId);
   const veil = document.getElementById('boot-overlay');
+  const hold = document.getElementById('sf-world-hold');
+  const style = hold && getComputedStyle(hold);
   let contextLost;
   try { contextLost = document.getElementById('gl-canvas')?.getContext('webgl2')?.isContextLost(); } catch { /* the canvas has another owner */ }
   return {
     screen: document.body?.dataset?.kScreen || null,
     veil: !!veil && !veil.classList.contains('hidden') && getComputedStyle(veil).display !== 'none',
+    hold: !!style && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0,
     contextLost,
     mode: s?.mode, tick: s?.tick, simTime: s?.simTime, wave: s?.run?.wave, phase: s?.run?.phase,
     hull: pilot?.hull, x: pilot?.pos?.x, z: pilot?.pos?.z,
@@ -86,7 +89,6 @@ export function titleEvidence(out, modes, env = process.env) {
         const explained = failure || stage === 'flight';
         let scene = explained ? await look() : undefined;
         await page.screenshot({ path, timeout: failure ? 60_000 : 10_000 });
-        const issue = stage === 'flight' && flightPictureIssue(path);
         // A page too busy to answer is often mounting the very screen in the picture. Ask again
         // now that it has drawn, and say that the answer is from after the picture. A blank picture
         // is asked about twice: a screen can open between the first answer and the picture.
@@ -94,7 +96,9 @@ export function titleEvidence(out, modes, env = process.env) {
         if (scene === null) {
           scene = await look();
           if (scene) scene.after = true;
-        } else if (issue) later = await look();
+        }
+        const issue = stage === 'flight' && flightPictureIssue(path, scene);
+        if (issue && scene && !scene.after) later = await look();
         if (issue) {
           (door.discarded ??= []).push({ stage, issue, duringMovement, scene, later });
           unlinkSync(path);

@@ -130,6 +130,44 @@ test('a Swarm launch starts one picture during W and retries a compositor clear 
   }
 });
 
+test('a held world retries after movement and keeps the key proof even if the cover stays up', async t => {
+  for (const stays of [false, true]) {
+    const { page, read, visits: [visit] } = fixture(t, ['swarm']);
+    let pictures = 0;
+    page.screenshot = async ({ path }) => { pictures++; writeFileSync(path, visible); };
+    page.evaluate = async () => ({ hold: !pictures || stays, veil: false, tick: 2172 });
+    visit.beginFlight(page);
+    visit.finish({ ok: true }, proof);
+    await visit.shot(page, 'flight');
+    const [door] = read().doors;
+    assert.equal(pictures, 2);
+    assert.equal(door.discarded[0].issue, 'world picture held');
+    assert.equal(door.shots.length, stays ? 0 : 1);
+    assert.deepEqual(door.missingShots || [], stays ? ['flight'] : []);
+    assert.deepEqual(door.proof, proof);
+    assert.equal(door.status, 'pass');
+  }
+});
+
+test('an old flight capture can contain the Loading meter even if the page answered after it cleared', t => {
+  const { out } = fixture(t, ['swarm']);
+  const path = join(out, 'frame.png');
+  const width = 1280, height = 720;
+  const data = Buffer.alloc(width * height * 4, 255);
+  for (let i = 0; i < data.length; i += 4) data.set([8, 14, 20], i);
+  const draw = (step) => {
+    for (let y = 377; y < 385; y++) for (let x = 568; x < 712; x++) {
+      data.set((x - 568) % step < 2 ? [89, 71, 33] : [8, 14, 20], (y * width + x) * 4);
+    }
+    writeFileSync(path, PNG.sync.write({ width, height, data }));
+    return flightPictureIssue(path, { after: true, hold: false });
+  };
+  assert.equal(draw(12), 'world picture held');
+  assert.equal(draw(10), null, 'a different row of gold dashes stays visible');
+  assert.equal(flightPictureIssue(path, { veil: true }), 'loading veil');
+  assert.equal(flightPictureIssue(path, { contextLost: true }), 'graphics context lost');
+});
+
 test('a blank picture says which screen was up, even when the page was too busy to answer first', async t => {
   const { page, read, visits: [visit] } = fixture(t, ['swarm']);
   const over = { screen: 'crucibleResults', veil: false, phase: 'ended', hull: 0 };
@@ -164,7 +202,8 @@ test('the page names the top screen, the loading veil, the run and the pilot beh
   const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   const pilot = { hull: 0, pos: { x: 1, z: 2 } };
   put('window', { SF: { state: { mode: 'flight', playerId: 1, run: { wave: 1, phase: 'ended' }, entities: new Map([[1, pilot]]) } } });
-  put('getComputedStyle', () => ({ display: 'block' }));
+  let opacity = '0';
+  put('getComputedStyle', () => ({ display: 'block', opacity }));
   let hidden = true;
   put('document', {
     body: { dataset: { kScreen: 'crucibleResults' } },
@@ -175,6 +214,9 @@ test('the page names the top screen, the loading veil, the run and the pilot beh
   const scene = readScene();
   assert.equal(scene.screen, 'crucibleResults');
   assert.equal(scene.veil, false);
+  assert.equal(scene.hold, false, 'the plate starts invisible during the CSS delay');
+  opacity = '0.9';
+  assert.equal(readScene().hold, true);
   assert.equal(scene.contextLost, true);
   assert.equal(scene.phase, 'ended');
   assert.equal(scene.hull, 0);
