@@ -3,7 +3,7 @@
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
 import { lightGrabOf } from '../core/battle/lightGrab.js';
-import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag, KillCause, KillSurface } from '../combat/killCausality.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { removeCargo } from './cargo.js';
 import { STATION_PART_DEFS } from '../data/stationLife.js';
@@ -42,6 +42,8 @@ import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swa
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
+import { resolveArenaFloorLaw } from './foundryHallRuntime.js';
 import { BREAK_ROLL_TUNING } from './flightV3.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
@@ -135,7 +137,8 @@ function isChargeCellKill(payload, victim, state) {
     && state.playerId != null && payload.killerId === state.playerId
     && payload.targetHostileToPlayer === true
     && receipt?.version === 1 && receipt.playerCaused === true
-    && (receipt.cause === 'terrain_collision' || receipt.cause === 'ship_collision'
+    // A crate has no terrain/craft surface. The fatal contact itself names a held or thrown kill.
+    && (haulKillTag(payload) || receipt.cause === 'terrain_collision' || receipt.cause === 'ship_collision'
       || payload.cause === 'massline_whip')
     && Number.isFinite(payload.pos?.x) && Number.isFinite(payload.pos?.z);
 }
@@ -826,9 +829,16 @@ export const combat = {
       if (!cell || !entity.pos || state.simTime < cell.collectAfter
         || state.simTime >= entity.data.despawnAt) continue;
       const dx = player.pos.x - entity.pos.x, dz = player.pos.z - entity.pos.z;
-      const dy = (player.pos.y ?? 0) - (entity.pos.y ?? 0);
-      const radius = player.radius + entity.radius;
-      if (!(dx * dx + dy * dy + dz * dz <= radius * radius) || chargeCellAttached(state, entity.id)) continue;
+      const flatSq = dx * dx + dz * dz, radius = player.radius + entity.radius;
+      if (!(flatSq <= radius * radius)) continue;
+      const y = player.pos.y ?? 0, dy = y - (entity.pos.y ?? 0);
+      if (!(flatSq + dy * dy <= radius * radius)) {
+        // A landed cell sits below a small ship's hull. Scoop its footprint from the hover lane.
+        const law = isFloorLawBody(entity) && resolveArenaFloorLaw(state);
+        if (!law || y !== law.hoverY || !(entity.pos.y >= law.floorTopY
+          && entity.pos.y <= law.floorTopY + entity.radius)) continue;
+      }
+      if (chargeCellAttached(state, entity.id)) continue;
       const chargeRestored = Math.min(cell.charge, player.capMax - player.cap);
       if (!(chargeRestored > 0)) break;
       // Retire before publishing feedback, so reentrant update/event delivery cannot pay twice.

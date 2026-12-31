@@ -1,0 +1,188 @@
+// Opt-in stock Hornet simulation. Ordered gameplay systems, no saves, invulnerability or damage injection.
+// node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --pilot=rope --waves=5
+// Use --pilot=gun for the same W+D and mouse flight without the line. Counts are cumulative.
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
+import { physics } from '../../src/core/physics.js';
+import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, canonicalSystemId } from '../../src/sim/schedule.js';
+import { actions } from '../../src/systems/actions.js';
+import { aftermathWrecks } from '../../src/systems/aftermathWrecks.js';
+import { aiPorts } from '../../src/systems/aiPorts.js';
+import { bombs } from '../../src/systems/bombs.js';
+import { capitalBossEncounters } from '../../src/systems/capitalBossRuntime.js';
+import { cargo } from '../../src/systems/cargo.js';
+import { collisionConsequences } from '../../src/systems/collisionConsequences.js';
+import { combat } from '../../src/systems/combat.js';
+import { fields } from '../../src/systems/fields.js';
+import { flightV3 } from '../../src/systems/flightV3.js';
+import { haul } from '../../src/systems/haul.js';
+import { impulseCharges } from '../../src/systems/impulseCharges.js';
+import { input } from '../../src/systems/input.js';
+import { masslineImpactDamage } from '../../src/systems/masslineImpactDamage.js';
+import { masslineImpacts } from '../../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../../src/systems/masslineThrow.js';
+import { massSeed } from '../../src/systems/massSeed.js';
+import { mines } from '../../src/systems/mines.js';
+import { mining } from '../../src/systems/mining.js';
+import { runSession } from '../../src/systems/runSession.js';
+import { makeShipEntitySpec } from '../../src/systems/ships.js';
+import { spawnBudget } from '../../src/systems/spawnBudget.js';
+import { survivalArena } from '../../src/systems/survivalArena.js';
+import { resetCrucibleMetaForTests } from '../../src/systems/survivalRecords.js';
+import { survivalRewards } from '../../src/systems/survivalRewards.js';
+import { survivalRun } from '../../src/systems/survivalRun.js';
+import { survivalWave } from '../../src/systems/survivalWave.js';
+import { swarmArena } from '../../src/systems/swarmArena.js';
+import { swarmBossTricks } from '../../src/systems/swarmBossTricks.js';
+import { swarmChain } from '../../src/systems/swarmChain.js';
+import { swarmDrops } from '../../src/systems/swarmDrops.js';
+import { swarmJuice } from '../../src/systems/swarmJuice.js';
+import { swarmSupply } from '../../src/systems/swarmSupply.js';
+import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../../src/systems/tacticalAI.js';
+import { telekinesis } from '../../src/systems/telekinesis.js';
+import { tetherGameplay } from '../../src/systems/tetherGameplay.js';
+import { tumbleStates } from '../../src/systems/tumbleStates.js';
+import { weapons } from '../../src/systems/weapons.js';
+import { clearCrucibleSetup, swarmPlaySetup } from '../../src/ui/crucibleLaunch.js';
+
+// A directed contact test can supply its own bodies in the same ship and flight stack.
+export async function openingFlight({ seed = 73311, course = true } = {}) {
+  resetCrucibleMetaForTests();
+  const setup = swarmPlaySetup({ seed, hullId: 'ship_hornet', gunDefId: 'wpn_autocannon_s', arenaId: 'helios_core' });
+  const systems = [input, runSession, survivalRun, survivalRewards, tumbleStates, actions, flightV3, physics,
+    collisionConsequences, combat, weapons, telekinesis, fields, tetherGameplay, masslineThrow, swarmChain,
+    swarmJuice, swarmSupply, swarmDrops, massSeed, bombs, cargo, impulseCharges, haul, aftermathWrecks,
+    masslineImpacts, masslineImpactDamage, mining];
+  if (course) systems.push(survivalArena, swarmArena, spawnBudget, survivalWave, capitalBossEncounters,
+    swarmBossTricks, mines, aiPorts, createTacticalAISystem({ seed, config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } }));
+  const byId = new Map(systems.map(s => [canonicalSystemId(s.name), s]));
+  const ordered = ids => ids.map(id => byId.get(id)).filter(Boolean);
+  const sim = createSimulation({ seed, systems: ordered(PRODUCTION_INIT_ORDER), updateOrder: ordered(PRODUCTION_UPDATE_ORDER) });
+  const { state, bus, registry } = sim;
+  const host = registry.get('input'), solver = registry.get('physics'), machine = registry.get('survivalRun');
+  const close = () => {
+    solver._disableSg02DynamicAuthority();
+    sim.dispose();
+    clearCrucibleSetup();
+    resetCrucibleMetaForTests();
+  };
+  Object.assign(state.settings.gameplay, { controlScheme: 'pilot', powerFire: 'press', physicsBackend: 'rapier-dynamic', lightSwarm: false });
+  const pilot = sim.spawn(makeShipEntitySpec(setup.hullId, { isPlayer: true, team: 0, player: state.player,
+    pos: { x: 0, z: 0 }, rot: 0, fittings: setup.loadout.map(e => e.defId) }));
+  state.playerId = pilot.id;
+  state.mode = 'flight';
+  const fight = () => {
+    // Only the round clock advances through breaks. Take the first card at every earned hand.
+    for (let i = 0; i < 400 && state.run.phase !== 'active'; i++) {
+      const run = state.run;
+      if (run.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
+      if (run.phase === 'draft') {
+        if (run.pilot.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+        else {
+          bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+          bus.emit('run:draftResolved', {});
+        }
+      }
+      machine.update(SIM_DT);
+    }
+    assert.equal(state.run.phase, 'active', 'could not enter the next fight');
+  };
+  try {
+    bus.emit('run:beginRequested', { ...setup, kind: 'survival', ruleset: 'swarm' });
+    bus.emit('run:loadoutReady', {});
+    bus.emit('run:openingPrepareRequested', {});
+    fight();
+    if (!course) pilot.rot = 0; // The directed contact lane runs along +X.
+    registry.get('combat').ensureKernel();
+    assert.ok(await solver.prepareBackend(state, { reset: true }));
+  } catch (error) {
+    close();
+    throw error;
+  }
+  const send = event => host.ingestLaneDomEvent(event);
+  const hold = (code, { x, z } = { x: 185, z: 0 }) => {
+    const point = { x, z, active: true };
+    send({ type: 'cursorProjection', ...point, tetherPointer: point });
+    send(flightKeyDownDescriptor(state, { code }, () => point));
+  };
+  const up = code => send(flightKeyUpDescriptor({ code }));
+  const tap = (code, pos) => { hold(code, pos); up(code); };
+  const step = () => {
+    sim.step();
+    // Acknowledge consumed edges just as the worker does or the input queue fills by wave four.
+    host.commitFlightActions(state.tick);
+    const receipts = host.peekFlightActionReceipts();
+    if (receipts?.length) host.acknowledgeFlightActions(receipts.at(-1).sequence);
+  };
+  return { sim, state, bus, pilot, fight, hold, up, tap, send, step, close };
+}
+
+async function runOpening(seed, style, waves) {
+  const { state, bus, pilot, fight, hold, up, tap, send, step, close } = await openingFlight({ seed });
+  const total = { kills: 0, roomKills: 0, grabs: 0, cuts: 0, heldTicks: 0, cells: 0, scooped: 0, repairs: 0, healed: 0, drops: [] };
+  bus.on('run:awarded', e => { if (e.reason === 'kill') { total.kills++; if (e.roomPay > 1) total.roomKills++; } });
+  bus.on('tether:attached', () => total.grabs++);
+  bus.on('massline:throw', () => total.cuts++);
+  bus.on('entity:spawned', e => { if (e.entity?.data?.chargeCell) total.cells++; });
+  bus.on('pickup:collected', e => { if (e.kind === 'charge_cell') total.scooped++; });
+  bus.on('swarm:supplyDropped', () => total.repairs++);
+  bus.on('swarm:supplyCollected', () => total.healed++);
+  bus.on('swarm:dropCollected', e => total.drops.push(e.dropId));
+  const distance = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
+  let lastTap = -120, lastHold = 0;
+  try {
+    for (let wave = 1; wave <= waves; wave++) {
+      if (wave > 1) fight();
+      assert.equal(state.run.wave, wave);
+      const start = state.tick;
+      let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
+      hold('KeyW'); hold('KeyD');
+      while (state.run.phase === 'active' && pilot.alive && state.tick - start < 60 * 150) {
+        const live = state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
+          .sort((a, b) => distance(a) - distance(b));
+        const target = live[0], held = state.player.tether?.active;
+        if (held) total.heldTicks++;
+        if (style === 'rope' && state.tick - lastTap >= 18 && (!held || state.tick - lastHold >= 75)) {
+          const next = held ? (target || pilot) : live.find(e => e.data.lootTableId === 'wasp_swarmer'
+            && distance(e) > 45 && distance(e) < 395);
+          if (next) {
+            tap('KeyF', next.pos);
+            lastTap = state.tick;
+            if (!held) lastHold = state.tick;
+          }
+        }
+        const { x, z } = target?.pos || { x: pilot.pos.x + 245, z: pilot.pos.z };
+        send({ type: 'cursorProjection', x, z, active: true });
+        if (state.tick === start) send({ type: 'mousedown', button: 0, cursorWorld: { x, z, active: true } });
+        step();
+        peakSpeed = Math.max(peakSpeed, Math.hypot(pilot.vel.x, pilot.vel.z));
+        minHull = Math.min(minHull, pilot.hull);
+        minShield = Math.min(minShield, pilot.shield);
+        minCap = Math.min(minCap, pilot.cap);
+      }
+      const run = state.run;
+      console.log(JSON.stringify({ seed, style, wave, tick: state.tick, ticks: state.tick - start,
+        phase: run.phase, alive: pilot.alive, peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
+        minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
+        scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
+      if (!pilot.alive || run.phase === 'ended') break;
+      assert.notEqual(run.phase, 'active', 'fight still active after 150 seconds');
+      up('KeyW'); up('KeyD');
+      send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
+    }
+  } finally {
+    close();
+  }
+}
+
+if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({ options: { pilot: { type: 'string', default: 'rope' },
+    waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
+  assert.ok(['rope', 'gun'].includes(values.pilot), 'expected --pilot=rope or --pilot=gun');
+  assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
+  assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
+  await runOpening(+values.seed, values.pilot, +values.waves);
+}
