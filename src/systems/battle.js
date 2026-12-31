@@ -23,7 +23,9 @@ import { borrowProxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifes
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
-import { UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
+import { readKickStamp, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
+import { PILOT_KICK_MIN_IMPULSE } from './collisionConsequences.js';
+import { pilotHas } from '../data/pilotRecord.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
 import { modelTruthBoltRadius } from '../data/modelTruth.js';
 import { TUG } from '../ai/kinds/tug.js';
@@ -591,6 +593,7 @@ export const battle = {
     const { out, h, caps } = table.world;
     const o = table.origin, list = this._outside;
     list.length = 0;
+    const meteorShower = pilotHas(state, 'evolution_meteor_shower');
     const carriers = this._haulRows ??= [];
     carriers.length = 0;
     let shapesBySlot = exportedShapes.get(out);
@@ -652,9 +655,14 @@ export const battle = {
       // It is not shoved by them either (move.blood reads a ship's 0 here): it must hold still to wind up an attack.
       const ram = cruising || (!owned && enemyShip(e, player.team)) ? 0 : 1;
       const base = list.length;
+      // A Plow launch with Meteor Shower breaks the next hull, too. Only lift
+      // the hull limit. Blood still tests height, contact, speed and shields.
+      const kick = meteorShower && owned && e !== player ? readKickStamp(e, state)?.record : null;
+      const meteor = kick?.tag === 'plow_launch' && kick.magnitude >= PILOT_KICK_MIN_IMPULSE;
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
       put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
-        cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team), cruising ? 0 : LIGHT_LAW.ploughHull);
+        cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
+        cruising ? 0 : meteor ? Number.MAX_SAFE_INTEGER : LIGHT_LAW.ploughHull);
       if (e._haul === 'core' && base < list.length) {
         const carrier = haulCarriedBy(state, e.id, e.occupantGeneration ?? null);
         if (carrier?.shape?.manifest && carrier.shape.manifest === e.physicsBody.collisionProxyManifest) {
