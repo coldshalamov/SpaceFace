@@ -200,8 +200,8 @@ async function gunner(t) {
   return { ...h, source, shots, box };
 }
 
-test('cut restores the untouched enemy trigger after exactly half a second, even with no friends left', async t => {
-  const { sim, state, pilot, source, key, shots, foe } = await gunner(t);
+test('cut restores the untouched enemy trigger after half a second even across a kill award', async t => {
+  const { sim, state, bus, pilot, source, key, shots, foe } = await gunner(t);
   source.data.intent = { fire: true, aimAngle: Math.PI };
   const target = foe('reaver_pirate', 208);
   key('KeyF', 102, 0);
@@ -210,6 +210,10 @@ test('cut restores the untouched enemy trigger after exactly half a second, even
   sim.step();
   assert.equal(state.player.tether.active, false);
   const cut = state.tick;
+  const before = state.run;
+  bus.emit('run:awardRequested', { xp: 3, credits: 10, reason: 'kill', wave: state.run.wave });
+  assert.notEqual(state.run, before);
+  assert.equal(state.run.retireToken, before.retireToken);
   sim.runTicks(22);
   assert.deepEqual(shots.map(s => [s.tick, s.owner]), [1, 9, 17, 25].map(tick => [tick, pilot.id]));
   assert.ok(shots.every(s => s.vx > 0));

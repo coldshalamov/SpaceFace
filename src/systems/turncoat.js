@@ -41,11 +41,11 @@ export function turncoatGunInRange(e, w, def, target) {
 export function bindTurncoats(weapons, on) {
   const { state, registry } = weapons.ctx;
   const ships = new Map();
-  let pilot, run, token, wave;
+  let pilot, token, wave;
 
   function reset() {
     ships.clear();
-    pilot = run = null;
+    pilot = null;
   }
 
   function ready() {
@@ -54,12 +54,13 @@ export function bindTurncoats(weapons, on) {
         || !pilotHas(state, 'evolution_turncoat')) return false;
     const owner = state.entities.get(state.playerId);
     if (!owner?.alive) return false;
-    if (pilot !== owner || run !== next || token !== next.retireToken || wave !== next.wave) {
+    // A kill award replaces the run object, including while a final volley
+    // is still in flight. Its token changes only on a genuine new run.
+    if (pilot !== owner || token !== next.retireToken || wave !== next.wave) {
       ships.clear();
       pilot = owner;
-      run = next;
-      token = run.retireToken;
-      wave = run.wave;
+      token = next.retireToken;
+      wave = next.wave;
     }
     return true;
   }
@@ -95,7 +96,7 @@ export function bindTurncoats(weapons, on) {
 
   function update() {
     if (!ready()) {
-      if (run) reset();
+      if (pilot) reset();
       return null;
     }
     for (const held of ships.values()) held.gripped = false;
