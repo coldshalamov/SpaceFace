@@ -82,8 +82,9 @@ The turn is the one moment a round changes. The round ledger (SIM-ROUND-LEDGER, 
 | `lastFive` | `swarmRoundBudget(wave) - kills <= 5` |
 | `bossHalf` | the first `swarm:bossHp` this round whose hull fraction is `<= 0.5` |
 
-On `swarm:roundTurn`, `survivalAnnounce` says `kiln.turn` (voice `objective`, 5 s) and the score director applies
-`music.turn` and `music.cut`. Nothing else listens.
+The [score](../../../src/audio/bandScore.js) follows `swarm:roundTurn`. Keep that beat clear of extra radio chatter.
+The earlier `kiln.turn` lines below are alternate writing. The [live plan](../../../src/data/swarmCourse.js)
+gives Kiln one remark on entry and a signed tally on the way out.
 
 ### A4. Round facts and the flourish
 
@@ -143,6 +144,10 @@ Default when a row omits a key: `open: ['pulse']`, `turn: []`, `cut: null`, `mut
 `['pulse', 'bass']`; the boss's four-note figure on the lead is FX-MUSIC-ARRANGEMENT's.
 
 ### A6. Words
+
+In an ordinary round, leave the name on the run display. Put the move on the break decision and repeat it briefly on the incoming title for pilots who flew straight through the hand. Three rounds out, the break also shows the local champion's tell. With arcade effects off, the radio carries the move. A first lesson, a named champion and the staged Foundry have their own openings. See [round voice](../../../test/round-voice.test.mjs).
+
+Two checks belong with round writing. A [final Bruiser](../../../test/swarm-bruiser-charge.test.mjs) still charges, fires and exposes its flank. A [living ship carried through a timed clear](../../../test/swarm-survivor-credit.test.mjs) can count for the next round only if it also pays the pilot there, once. Recheck these before changing health or quota.
 
 Kiln: a fight promoter who has seen everything; dry, never cheering, never explaining; eight words or fewer. Flourish
 lines: six words or fewer, past tense, what you did. Glossary: round, Scrap, the Rope, rope it, Pull, Shove, Pin, Bomb,

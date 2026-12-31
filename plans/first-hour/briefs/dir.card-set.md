@@ -14,6 +14,27 @@ Follow the [Swarm fight](../../../build_map.md#swarm-fight). The [rank table](..
 - For the legendary gun rewards, count volleys that actually leave a barrel. Drumfire adds one ring of twelve on the fifth. Hot Streak turns bolts white at chain ten. A hot bolt passes through hostile hulls until its normal end or solid cover, once per target. The next shot after the chain drops goes back to normal. Keep the two existing save IDs.
 - Test a turn with the real F input. Long Reel III reels light ships to a safe catch, Lasso sweeps enemies into the load, and Fuse burns a ship crossing the line. Compare a moving light Wasp, a full one, a cooldown crossing and a clean miss.
 
+## Pairs in the current game
+
+Use [SWARM_PAIRS](../../../src/data/swarmRanks.js) for partners and [swarmCardTricks](../../../src/systems/swarmCardTricks.js) for the name that appears on screen. The action emits `swarm:pair` with the pair ID and world position. Announce the result once it happens. A second receipt for the same hit cannot start another effect. Keep the shared gap and the longer gap before repeating the same word.
+
+| Pick | What to prove in the next fight |
+|---|---|
+| Shot and Bounce | Ricochet sends two live shots away from one rock. Place a Wasp on each exit. A second Shot rank adds a hull bank. Do not let a bank immediately hit its source again or keep splitting. |
+| Bounce and Pierce | Pinball spends a pierce, reverses and can cross that ship again. A wall can still end the return. |
+| Shot and Pierce | Lance Wall rewards aiming two different lanes of the same volley through one live ship with a third hit and a tumble. Two different volleys or a recycled target slot do not qualify. |
+| Pierce and Flame | Burn Through wakes behind the entry ship. A second ship in the cone catches fire, the pierced ship does not hit itself, and debris and small creatures keep their own damage rules. |
+| Shot and full Rapid Fire | Hailstorm sweeps extra lanes while the player keeps an aimed shot. Start the sweep only at full wind-up. A kill by the moving volley earns the name. |
+| Shot and Shield | Return Fire sends a single bolt at the actual attacker on the next tick, no more often than once every quarter second. Preserve its life and bearing. An empty shield and a departed shooter give no answer. |
+| Flame and Knockback | Firestorm starts where the burning ship lands. The contact still counts when the ship dies in it. |
+| Plating and Shield | Battering Ram spends the charged shield at contact. If two ships are hit together, the pair buys one blast. |
+| Long Reel and Flame | Fuse lights the crossing ship. Check a graze, a cooldown crossing and a second pass. |
+| Strong Mind and Long Reel | Flail keeps the Rope on the box throw. Bring it around for a second hit. |
+| Strong Mind and Knockback | Strike sends the next ship flying on impact. Check the second victim and a near miss. |
+| Pull and Shove | Spit Back turns a caught enemy shot into ammunition. The returning shot has to hit another hull for credit. |
+
+Try these with full ships and the optional Big Swarm before widening the hand. Hold Heavy Lift, Haymaker and Hogtie until a failed move shows what a new pick would solve. The proposed Dinner Bell, Nail Gun and Booby Trap repeat jobs the four live powers can already do together. Keep the existing floor, charge and cooldown controls.
+
 ## Earlier proposals, 20–21 December
 
 The rest of this sheet preserves names and previous alternatives for older job links. The live decisions above supersede the corresponding recipes below.
@@ -148,6 +169,8 @@ The four power cards are new ranked cards, family `power`. Ranks 1 and 2 fold Qu
 
 ## Part C · The pairs (16)
 
+The [current table](#pairs-in-the-current-game) replaces these candidate recipes and their event names. The row numbers below serve old links.
+
 A pair is named on the card face when the partner is held, above the card's own line: `<NAME> — with <partner>: <face line>`.
 A built pair keeps its detector; a new pair emits `pair:fired { id, tick }` at the moment in the last column (CONTENT-DUO-CARDS turns it into the word).
 The word fires on each kill the pair makes, at most once per 3 s (CONTENT-DUO-CARDS). `needs` is `[card, minimum rank]`.
@@ -244,6 +267,8 @@ power+body Minefield. No ranked card: Bare Hull.
 ---
 
 ## Part F · Builder jobs
+
+The dependency chain below is historical. Check the [board](../fh2-jobs.json) before taking a job. Split by the live file owner and prove a real contact before adding more ranks or names.
 
 32 rows from `.devshots/fleet/lead-1220/specs/DIRECT-CARD-SET.spec.mjs`, in groups `cardset-cards` (13),
 `cardset-pairs` (6), `cardset-legend` (7) and `cardset-art` (6). Every row names this brief. Nearly every design row

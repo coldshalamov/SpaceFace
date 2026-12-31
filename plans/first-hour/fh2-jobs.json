@@ -15954,7 +15954,7 @@
     {
       "id": "CONTENT-PAIR-VOLLEY",
       "board": "design",
-      "title": "Pairs Ricochet Wall, Hailstorm and Return Fire",
+      "title": "Bank around cover, sweep the spread and shoot back at a real attacker",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -15973,17 +15973,24 @@
       "files": [
         "src/data/swarmRanks.js",
         "src/systems/weapons.js",
-        "test/pair-volley.test.mjs"
+        "test/pair-volley.test.mjs",
+        "src/systems/runSession.js",
+        "src/ui/pilotCards.js",
+        "test/swarm-ranked-cards.test.mjs",
+        "test/helpers/swarmGunFight.mjs",
+        "test/deal-reply.test.mjs"
       ],
       "tests": [
-        "test/swarm-combos.test.mjs",
         "test/deal-reply.test.mjs",
         "test/swarm-hand.test.mjs",
-        "test/r2-rw-02.test.mjs"
+        "test/r2-rw-02.test.mjs",
+        "test/pair-volley.test.mjs",
+        "test/swarm-ranked-cards.test.mjs",
+        "test/legend-rework.test.mjs"
       ],
       "player": "Bolts that bounce off ships, a wound-up spread that sweeps the room, and a shield that shoots back.",
-      "design": "Fight recipe 2. Brief Part C rows 2, 4 and 16. Each new pair: a SWARM_COMBOS entry in src/data/swarmRanks.js ({ id, name in stencil capitals as 'FIRESTORM' is, needs, event: 'pair:fired' }) and its face line in SWARM_RANK_PAIRS, both exactly as Part C writes them. A non-ranked card in needs is [its node id, 1] (swarmComboNeedsMet reads it as rank 1 when held). The pair is held when swarmComboNeedsMet(state.run, swarmComboById(id)) is true. A new pair announces itself by emitting 'pair:fired' { id, tick: state.tick } at the moment Part C's last column names; the runSession listener CONTENT-PAIR-PIERCE builds turns it into the word.\n1. Ricochet Wall (needs +1 Shot 2 + Bounce 1, SWARM_COMBOS row built): in `_spawnProjectile`, beside `if (def && def.hullRicochet === true) data.hullRicochet = true;`, also set data.hullRicochet = true when e.id === state.playerId and the pair is held, so the built hull-ricochet block bounces player bolts off ships.\n2. Hailstorm (new, id 'hailstorm', needs +1 Shot 1 + Rapid Fire 3): in `_fire`, when the player holds the pair and the wind-up clock is at its cap (ship.data.gunnerSpinHeldS >= 2), add 12 * Math.sin(2 * Math.PI * state.simTime / 0.5) degrees (in radians) to dir before the volley spawns. On 'entity:killed' with killerId === state.playerId while wound up, emit pair:fired { id: 'hailstorm' }. SWARM_RANK_PAIRS must not hold the Spin-Up + +1 Shot row: delete it if present.\n3. Return Fire (new, id 'return_fire', needs +1 Shot 1 + Shield 1): subscribe to 'combat:damage'; when the target is the player, the shield absorbed part of the packet (shield before > shield after), the attacker is a live hostile and the pair is held, queue { attackerId }; at most one per 15 ticks. In update(), for each queued entry call a new method `_answerFire(state, attackerId, mounts)` that spawns one bolt from each mount in mounts aimed straight at the attacker; Return Fire passes only the player's current gun. Mark those bolts data.returnFire = true and emit pair:fired { id: 'return_fire' } when one of them kills. An extra player bolt is this._spawnProjectile(e, w, def, dirRadians, tgt, false, state, { spec, payloadScale, attackRuntime: record, muzzle, liveRuntime: { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() } }), the same call the Drum block in _fire makes (search `if (drumOwned && volley.emitted.length)`); call reserveProjectileCapacity(state, <count>, e) once before the extra spawns. Direction convention: x = cos(dir), z = sin(dir), so dir = Math.atan2(vz, vx). Player guns carry no heat (owner ruling R5): nothing is charged. 'combat:damage' hands listeners one reused record (src/combat/damage.js, the comment 'Per-hit combat:damage record' ~line 1040): copy the fields you need inside the handler, push them on a small pending list kept on state, and apply any follow-up damage or shot from your own update on the next tick. Never route damage from inside the handler.\n4. +test/pair-volley.test.mjs: a shield hit with the pair held spawns one player bolt aimed at the attacker on the next tick; a second within 15 ticks spawns none.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/weapons.js,test/pair-volley.test.mjs -- node --test test/pair-volley.test.mjs test/swarm-combos.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/weapons.js,test/pair-volley.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Use SWARM_PAIRS, swarmPairLive and swarm:pair. Keep Ricochet with Shot I and Bounce, and show two live exit paths after the stone. At Shot II a hull bank uses one bounce without recursively splitting or striking the same hull on exit. Hailstorm belongs to Rapid Fire III and Shot. At full spin keep one bolt on the pointer and arc the extra lanes up to twelve degrees each way over half a second. Return Fire belongs to Shot and Shield. On actual shield absorption remember the source and its life. Fire one real bolt from the fitted gun on the next tick. Limit to one every 15 ticks. No retarget on a reused slot. Preserve cover, friendly checks, manual firing, shot budgets and attribution. Treat a pick as a playable reply only when its rank completes the effect. Use partnersAfterPick for the deal and card. Keep the choice on the hand truthful.",
+      "check": "Use the door gun. Include both exits on a real bank, an untouched flank, a moving aimed target at maximum wind-up, two attackers on different bearings, a departed shooter, empty shield and spam. Test both kinds of Wasps. Verify every partner promise from the actual hand and ensure seeded replies still lead to a playable pair.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16860,7 +16867,7 @@
     {
       "id": "CONTENT-ROUND-VOICE",
       "board": "design",
-      "title": "Kiln opens a round with one line, and nobody reads you the plan",
+      "title": "Keep the tactic in sight and give Kiln one short opening",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16890,7 +16897,13 @@
         "test/crucible-announce.test.mjs",
         "test/pq-140-wave-physical-problems.test.mjs",
         "test/swarm-one-round-authority.test.mjs",
-        "test/swarm-words-1.test.mjs"
+        "test/swarm-words-1.test.mjs",
+        "src/data/swarmCourse.js",
+        "src/systems/swarmJuice.js",
+        "src/ui/pilotCards.js",
+        "src/ui/swarmHudLayer.js",
+        "tools/ui-bench-overlays.js",
+        "test/swarm-crowd-words.test.mjs"
       ],
       "tests": [
         "test/swarm-first-run-1.test.mjs",
@@ -16903,11 +16916,15 @@
         "test/pq-140-wave-physical-problems.test.mjs",
         "test/swarm-one-round-authority.test.mjs",
         "test/swarm-words-1.test.mjs",
-        "test/swarm-maw-climax.test.mjs"
+        "test/swarm-maw-climax.test.mjs",
+        "test/round-voice.test.mjs",
+        "test/swarm-crowd-words.test.mjs",
+        "test/swarm-first-hand.test.mjs",
+        "test/swarm-zone-plate.test.mjs"
       ],
       "player": "A round starts with its name, then one dry line from Kiln, then the fight. No more list of what is coming, where from and why.",
-      "design": "Today a Swarm round opens with up to four spoken lines: what arrives and from where, the twist, a question, and which boss waits. They hold the voice for the first twenty seconds, so nothing else can be said. The twist is already printed once, in plain type, in the break before the round (paintChampionPreviewLine in src/ui/pilotCards.js: \"Round 7 · Long Shots · Hide behind rocks.\"). That stays and is the only place it is said.\n1. src/systems/survivalAnnounce.js. In a Swarm run that is not a Circuit (this._plan.swarm exists and .circuit is falsy) _speakOpening says nothing: not waveOpeningLine, not the twist, not questionClauseFor, not _speakChampionApproach. Return at its top for that case. Its bookkeeping in _onWavePlanned stays (_resetWave, _openedWave, _armFirstCourtRock, the intro window). Circuits and the other survival rules keep all four lines. The function waveOpeningLine stays as it is: other callers and tests use it.\n2. New: Kiln's one line comes when the fight starts. In _onWaveStarted, before the line that returns when _openedWave === wave, call this._kilnOpens(wave). It speaks only when the run is a Swarm run that is not a Circuit, the wave is not 1, the wave is not a multiple of 5 (a boss speaks on his own plate), kilnSilentFor(this.state, wave) is false, and this._kilnOpenedWave !== wave (set it then; clear it in _reset). The line is kilnOpenLine(swarmCourseFor(wave, this.state.run.arenaId)?.name). No line for that name: she says nothing. Say it with this._say(\"bark\", \"kiln:open:\" + wave, line, 4). The round's title is off the glass by then (FX-ROUND-TITLE-CARD cuts it before the fight), so nothing has to wait.\n3. src/data/swarmJuice.js: delete KILN_START_LINES and KILN_START_POOL, and the \"start\" branch of kilnMomentLine. Put in their place export const KILN_OPEN_LINES, a frozen object from the round's name to one line, and export function kilnOpenLine(name) that returns the line or null. It is keyed by name, not number, because rounds change order after the first win. Rounds 21, 26 and 28 get new names in another job, so both names are here. Exactly, with typographic apostrophes as the file uses:\n   Second Helpings: \"They've sent the same again.\"\n   Hot Potato: \"Pointy little dart. Lovely.\"\n   Mind the Gap: \"Both sides. How romantic.\"\n   The Charge: \"Big lad. Never learned to turn.\"\n   Long Shots: \"They'd rather do this by post.\"\n   Breadcrumbs: \"Untidy people. Things everywhere.\"\n   Tug of War: \"They've brought their own rope.\"\n   The Umbrella: \"That one thinks he's indoors.\"\n   Delivery: \"Nobody signed for any of this.\"\n   Lights Out: \"Electrician's on strike. Shame.\"\n   Pinned Down: \"Somebody nailed the furniture down.\"\n   Rush Hour: \"Both lanes. Half past five, somewhere.\"\n   No Small Change: \"Big money in tonight.\"\n   Highway Robbery: \"Pickpockets. On a school night.\"\n   The Law: \"The law is in. They never tip.\"\n   The Wall: \"Somebody's parked a wall.\"\n   Overtime: \"Nobody gets paid for this bit.\"\n   Chain Gang: \"They came as a set.\"\n   The Choir: \"They sing. Nobody asked them to.\"\n   Everything Must Go: \"Closing down sale. Third this year.\"\n   The Umbrella, Again: \"He brought a friend. How sweet.\"\n   Return to Sender: \"They've paid the postage. Generous.\"\n   Tailgate: \"He's riding the freight. No ticket.\"\n   Black Friday: \"Everybody wants the same shelf.\"\n   Last Orders: \"Last bus went an hour ago.\"\n   Quiet: \"Hear that? Nor do I.\"\n4. The clear. src/ui/swarmJuiceHud.js, _onClear: kiln is null when kilnSilentFor says so; in round 1 it stays kilnMomentLine(\"clear\") (\"Pick a card, darling.\"); otherwise it is swarmCourseFor(p.wave, this.state.run?.arenaId)?.kiln?.clear, and when the round has none, kilnMomentLine(\"clear\") as today. It is printed in the tally's Kiln row and never spoken. KILN_CLEAR_LINES stays until every round has its own.\n5. Nothing reads kiln.turn on a round row. Do not add a line in the middle of a round.\n6. Tests. test/round-voice.test.mjs is new. In the others rewrite only what pins the old opening of a Swarm round: test/swarm-first-run-1.test.mjs (the \"start\" lines), test/swarm-course.test.mjs (a course round opens with its name; a named boss round), test/swarm-first-throw-contact.test.mjs (the :twist and :why ids), test/fb-wave-intro-window.test.mjs (the wave 2 opening line: assert the window itself, planned to started), test/pq-174-01-hud-countdown.test.mjs (\"Break the pack\"), test/swarm-champion-preview.test.mjs (the spoken preview; the printed one stays), test/crucible-announce.test.mjs, test/pq-140-wave-physical-problems.test.mjs and test/swarm-one-round-authority.test.mjs (each has one case about the spoken question of a Swarm round; the open ladder's stays) and test/swarm-words-1.test.mjs (the door word in the Foundry's opening: ask waveOpeningLine directly). Several of these files have other cases that are red today: leave those.\nMust not change: the warnings, lessons, the brood, surge, stall and affix lines, the round that closed empty, the named boss down line, Circuits.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/survivalAnnounce.js,src/data/swarmJuice.js,src/ui/swarmJuiceHud.js,test/round-voice.test.mjs,test/swarm-first-run-1.test.mjs,test/swarm-course.test.mjs,test/swarm-first-throw-contact.test.mjs,test/fb-wave-intro-window.test.mjs,test/pq-174-01-hud-countdown.test.mjs,test/swarm-champion-preview.test.mjs,test/crucible-announce.test.mjs,test/pq-140-wave-physical-problems.test.mjs,test/swarm-one-round-authority.test.mjs,test/swarm-words-1.test.mjs -- node --test test/round-voice.test.mjs test/swarm-first-run-1.test.mjs test/swarm-course.test.mjs test/swarm-first-throw-contact.test.mjs test/fb-wave-intro-window.test.mjs test/pq-174-01-hud-countdown.test.mjs test/swarm-champion-preview.test.mjs test/crucible-announce.test.mjs test/pq-140-wave-physical-problems.test.mjs test/swarm-one-round-authority.test.mjs test/swarm-words-1.test.mjs test/swarm-maw-climax.test.mjs\nThe new test runs the real announce system on a bus with a Swarm run: rounds 2, 3 and 7 each say exactly one line at run:waveStarted, on the bark channel, and nothing at run:wavePlanned, and the real arbiter (src/ui/voiceArbiter.js) gives that line the floor; every round of the Foundry from 2 to 30 that is no boss round has a line for its name; rounds 1 and 5 say none; a round renamed in the course says the line of its name; a Circuit still says its opener; every line has eight words or fewer and \"darling\" is in the list at most once.\nThen npm run -s check:sim:quick. Voice lines are recorded events, so the Swarm replays move on purpose: name them. The lead re-records.\nLook: node scripts/ui-bench.mjs --shot=swarm-clear and --shot=pilot-cards: Kiln's clear line in the tally, and the twist once, in the break.",
+      "design": "Follow the live plan in its arena. The permanent plate has the next name. At a break put the next tactic on the decision and, three rounds ahead, the local champion and tell in its detail. The first hand launches straight into round two. Show the tactic on ordinary round titles so it survives that route. Keep phone gauges, power buttons and turns of the controls clear. Plan and start remain separate. Use one Kiln remark keyed by course name, at most eight words, on the bark channel for four seconds at start. The first lesson and champions own their cards. With effects off use the radio for the tactic alone. A silent Kiln stays quiet. A clear gets its authored signoff where present and the ordinary rotation elsewhere. Keep the turn silent on the radio. Preserve warnings, tutorials, Circuit, staged floors, generated rounds and Gauntlet. Never announce a count or a roster the selected room did not receive.",
+      "check": "npm test -- test/round-voice.test.mjs test/swarm-first-run-1.test.mjs test/swarm-course.test.mjs test/swarm-champion-preview.test.mjs test/swarm-crowd-words.test.mjs test/swarm-first-hand.test.mjs. Check swarm-slam-2, swarm-slam-5, swarm-slam-11 and swarm-floor at desktop and phone sizes, both hands. Use planSurvivalRound and the real voice arbiter. A second start, expired run and rejected plan must stay quiet. Check deterministic replay separately.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16916,7 +16933,7 @@
       "leadNotes": [
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
-      "outcome": "Madame Kiln opens each Swarm round, says one dry line at the moment the round turns, and signs it off when it clears, instead of going quiet after the first line.",
+      "outcome": "At the break the next move and upcoming champion are readable. Only a short remark enters the radio when an ordinary fight starts.",
       "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
     },
     {"id":"FX-ROUND-MUSIC","title":"Two rounds change the band when they turn","domain":"FX","fullRowAt":"c0196beddb"},

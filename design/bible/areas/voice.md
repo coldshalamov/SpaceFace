@@ -2,13 +2,13 @@
 
 ### VOX-01 Who speaks in the Pit?
 
-**Decision.** Kiln and the freight. Nobody else. Kiln opens a round with one line and says one line about a deed, in the breath after. The freight says at most one thing each six seconds. Never two at once, never over a warning. One owner decides who speaks.
+**Decision.** The freight stays silent. The ordinary round title gives one tactic. At contact Kiln can make one short remark, then leave room for the fight. A warning takes priority. The first lesson and the boss have their own introductions. When the player turns arcade effects off, the radio carries the tactic in place of the remark.
 
 **Why.** A game that never stops talking is muted by run three.
 
 **Check.** Play five runs with words on. You did not turn them off.
 
-**Now.** Partly — one voice centre landed (bff8e7e4f0). Rows STRUCT-ONE-VOICE and CONTENT-ROUND-VOICE open.
+**Now.** The [voice arbiter](../../../src/ui/voiceArbiter.js) settles priority. Check [the title and the radio](../../../test/round-voice.test.mjs) together. On a cleared floor the pilot can read the next champion's tell three rounds ahead, while a quiet Kiln keeps her promise. The five-run listening check is still a player decision.
 
 **Picture.** No
 
@@ -20,7 +20,7 @@
 
 **Check.** Read her lines in a flat voice. They still work.
 
-**Now.** Partly — text is live. Rows CONTENT-KILN-LINE-BANK and DIRECT-KILN-RECORDING open.
+**Now.** The [line bank](../../../src/data/kilnLines.js) and [round remarks](../../../src/data/swarmJuice.js) are text. Recording remains a separate decision.
 
 **Picture.** Yes: P15
 
