@@ -15,6 +15,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { AUTHORED_DOCK_RUMORS } from '../src/data/frontierRumors.js';
+import { COMMODITIES } from '../src/data/commodities.js';
+import { LAMPLIGHTER } from '../src/data/lamplighter.js';
 import { NAMED_LANE_CONTACTS } from '../src/data/laneContacts.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
@@ -145,6 +147,47 @@ test('CR-TEXTURE-1: every named sector has a reachable one-off', () => {
       stations.some((s) => AUTHORED_DOCK_RUMORS[s.id]),
       `${sector.id} has no authored bar lead at any of its stations`,
     );
+  }
+});
+
+test('a frontier find has what its rumour promises, and a pilot can reach it', () => {
+  const find = (id) => WORLD_ONE_OFFS.find((row) => row.id === id);
+  const seat = (row) => {
+    const station = world._oneOffAnchorPos(SECTOR_BY_ID.get(row.sectorId), row.anchor);
+    return { x: station.x + row.offsetLocal.x, z: station.z + row.offsetLocal.z };
+  };
+  const goods = new Set(COMMODITIES.map((row) => row.id));
+  for (const row of WORLD_ONE_OFFS) for (const pod of row.offerings ?? []) {
+    assert.ok(goods.has(pod.commodityId), `${row.id}: ${pod.commodityId}`);
+    for (const part of [{ dx: 0, dz: 0, radius: row.radius }, ...row.cluster.props]) {
+      assert.ok(Math.hypot(pod.dx - part.dx, pod.dz - part.dz) > part.radius + 3, `${row.id}: ${pod.name} is stuck inside ${part.placeId ?? row.placeId}`);
+    }
+  }
+  // The rumours say: take one; a stash; the regulars watch a ring; she still transmits.
+  for (const id of ['oneoff_watchers_tithe', 'oneoff_double_take', 'oneoff_the_tide', 'oneoff_the_answer', 'oneoff_the_pin']) {
+    assert.ok(find(id).offerings.length, id);
+  }
+
+  // Sedna: each pin lies straight on from the last and further off, and the ship lies past the sixth lamp.
+  const pin = find('oneoff_the_pin'), at = seat(pin), pins = pin.cluster.props.filter((p) => p.placeId === 'place_lane_pin');
+  const ship = pin.cluster.props.find((p) => p.placeId === 'place_dead_hulk'), way = Math.atan2(ship.dz, ship.dx);
+  let last = { dx: 0, dz: 0 }, gap = 0;
+  for (const p of pins.slice(0, 5)) {
+    const step = Math.hypot(p.dx - last.dx, p.dz - last.dz);
+    assert.ok(step > gap && Math.abs(Math.atan2(p.dz - last.dz, p.dx - last.dx) - way) < .03, [p.dx, p.dz]);
+    last = p; gap = step;
+  }
+  const post = LAMPLIGHTER.post, home = sectorGlobalOrigin(pin.sectorId), run = LAMPLIGHTER.slotCount * LAMPLIGHTER.slotSpacing;
+  const lamp = { x: post.x - home.x + Math.cos(LAMPLIGHTER.slotBearing) * run, z: post.z - home.z + Math.sin(LAMPLIGHTER.slotBearing) * run };
+  assert.ok(Math.hypot(at.x + ship.dx - lamp.x, at.z + ship.dz - lamp.z) < 150, 'the last lamp lights the ship');
+
+  // Orcus: a ring is a ring. One radius, even steps, and one empty place for the cargo.
+  const tide = find('oneoff_the_tide'), ring = [...tide.cluster.props, ...tide.offerings];
+  for (const p of ring) assert.ok(Math.abs(Math.hypot(p.dx, p.dz) - 120) < 1);
+  const turns = ring.map((p) => Math.atan2(p.dz, p.dx)).sort((a, b) => a - b);
+  for (const [i, a] of turns.entries()) {
+    const step = (turns[(i + 1) % turns.length] - a + Math.PI * 2) % (Math.PI * 2);
+    assert.ok(Math.abs(step - Math.PI * 2 / ring.length) < .02);
   }
 });
 

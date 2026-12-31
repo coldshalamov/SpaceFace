@@ -590,7 +590,8 @@ export const WORLD_ONE_OFFS = Object.freeze([
     why: 'Whatever the battle was about, the mast won. The ring is what it cost everyone else.',
   }),
   Object.freeze({
-    // Orcus Shadow — a ring nobody made: debris pinned in a slow tide around the anomaly.
+    // Orcus Shadow — a ring nobody made: debris pinned in a slow tide around the anomaly. Ten pieces
+    // lie nose to tail on one circle, small enough to see whole, and the eleventh place holds cargo.
     id: 'oneoff_the_tide',
     name: 'The Tide — debris pinned in a slow ring around the shadow',
     placeId: 'place_transponder_gate',
@@ -603,11 +604,21 @@ export const WORLD_ONE_OFFS = Object.freeze([
     radius: 16,
     cluster: Object.freeze({
       props: Object.freeze([
-        Object.freeze({ placeId: 'place_aftermath_frag_pipe_tangle', dx: 120, dz: 40, rot: 0.8, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_grating_sheet', dx: 200, dz: -60, rot: 2.5, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_deb_corvette_barbette_ring', dx: -160, dz: 80, rot: 4.4, radius: 12 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_corvette_barbette_ring', dx: 113, dz: 41, rot: 1.9, radius: 12 }),
+        Object.freeze({ placeId: 'place_aftermath_frag_pipe_tangle', dx: 73, dz: 96, rot: 2.5, radius: 8 }),
+        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_turret', dx: 9, dz: 120, rot: 3.1, radius: 14 }),
+        Object.freeze({ placeId: 'place_aftermath_frag_grating_sheet', dx: -57, dz: 106, rot: 3.6, radius: 8 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_corvette_armor_belt', dx: -105, dz: 58, rot: 4.2, radius: 16 }),
+        Object.freeze({ placeId: 'place_aftermath_frag_strut_shard', dx: -120, dz: -8, rot: 4.8, radius: 8 }),
+        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_engine', dx: -97, dz: -71, rot: 5.3, radius: 14 }),
+        Object.freeze({ placeId: 'place_aftermath_frag_plate_curl', dx: -43, dz: -112, rot: 5.9, radius: 8 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_corvette_armor_belt', dx: 25, dz: -117, rot: 0.2, radius: 16 }),
+        Object.freeze({ placeId: 'place_aftermath_frag_rib_cluster', dx: 84, dz: -85, rot: 0.8, radius: 10 }),
       ]),
     }),
+    offerings: Object.freeze([
+      Object.freeze({ commodityId: 'cmdty_exotic_xenium', amount: 1, dx: 117, dz: -26, name: 'What the Tide Brought In' }),
+    ]),
     why: 'Nobody put the ring there. The shadow did. The gate marks where to watch it turn.',
   }),
   Object.freeze({
@@ -702,6 +713,9 @@ export const WORLD_ONE_OFFS = Object.freeze([
         Object.freeze({ placeId: 'place_transponder_gate', dx: -36, dz: 44, rot: 3.3, radius: 14 }),
       ]),
     }),
+    offerings: Object.freeze([
+      Object.freeze({ commodityId: 'cmdty_dmc_black_box', amount: 1, dx: 60, dz: -34, name: 'Her Last Transmission' }),
+    ]),
     why: 'She repeats her last transmission on a channel the network retired. The buoy answers anyway.',
   }),
   Object.freeze({
@@ -746,6 +760,10 @@ export const WORLD_ONE_OFFS = Object.freeze([
         Object.freeze({ placeId: 'place_cold_locker', dx: 18, dz: 42, rot: 3.9, radius: 8 }),
       ]),
     }),
+    offerings: Object.freeze([
+      Object.freeze({ commodityId: 'cmdty_stolen_goods', amount: 2, dx: -14, dz: -28, name: "The Second Crew's Share" }),
+      Object.freeze({ commodityId: 'cmdty_fuel_cells', amount: 2, dx: 14, dz: 20, name: 'The Way Home' }),
+    ]),
     why: "First crew through hid the stash in the hulk's shadow. Second crew found it. The name is the whole story.",
   }),
   Object.freeze({
@@ -768,6 +786,12 @@ export const WORLD_ONE_OFFS = Object.freeze([
         Object.freeze({ placeId: 'place_whistle', dx: 14, dz: 44, rot: 0.6, radius: 6 }),
       ]),
     }),
+    offerings: Object.freeze([
+      Object.freeze({ commodityId: 'cmdty_scrap_metal', amount: 1, dx: 40, dz: 16, name: 'Tally Plate' }),
+      Object.freeze({ commodityId: 'cmdty_food', amount: 2, dx: -46, dz: 54, name: "Somebody's Dinner" }),
+      Object.freeze({ commodityId: 'cmdty_luxury_goods', amount: 1, dx: -6, dz: -34, name: 'The Good Bottle' }),
+      Object.freeze({ commodityId: 'cmdty_medical', amount: 1, dx: -82, dz: 24, name: 'A Full Kit, Unopened' }),
+    ]),
     why: 'Pilots leave pods and plates for the watcher. Take one if you like. Nobody does.',
   }),
   Object.freeze({
@@ -798,7 +822,9 @@ export const WORLD_ONE_OFFS = Object.freeze([
     why: 'Delivered, signed-for, never collected. The recipient died two contracts ago; the note stays pinned.',
   }),
   Object.freeze({
-    // Sedna Dark — a survey marker for a route the dark never let anyone finish.
+    // Sedna Dark — a survey marker for a route the dark never let anyone finish. Five more pins run on
+    // from it, each further from the last, along the lane LL-6 relights (lamplighter.js). The survey
+    // ship lies past the sixth lamp, with two pins still in the rack.
     id: 'oneoff_the_pin',
     name: 'The Pin — a lane marker pointing at a route that was never finished',
     placeId: 'place_lane_pin',
@@ -813,9 +839,22 @@ export const WORLD_ONE_OFFS = Object.freeze([
       props: Object.freeze([
         Object.freeze({ placeId: 'place_ash_pin', dx: 40, dz: -20, rot: 1.7, radius: 6 }),
         Object.freeze({ placeId: 'place_transponder_gate', dx: -34, dz: 30, rot: 0.9, radius: 14 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 93, dz: 76, rot: 3.1, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 225, dz: 183, rot: 3.1, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 403, dz: 328, rot: 3.1, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 636, dz: 518, rot: 3.1, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 931, dz: 757, rot: 3.1, radius: 8 }),
+        Object.freeze({ placeId: 'place_dead_hulk', dx: 1116, dz: 908, rot: 1.0, radius: 42 }),
+        Object.freeze({ placeId: 'place_parts_rack', dx: 1059, dz: 880, rot: 1.0, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 1040, dz: 890, rot: 0.4, radius: 8 }),
+        Object.freeze({ placeId: 'place_lane_pin', dx: 1046, dz: 905, rot: 0.6, radius: 8 }),
       ]),
     }),
-    why: 'Somebody surveyed a lane the dark never let anyone fly. The pin still points the way.',
+    offerings: Object.freeze([
+      Object.freeze({ commodityId: 'cmdty_dmc_black_box', amount: 1, dx: 1055, dz: 850, name: 'The Last Survey Reading' }),
+      Object.freeze({ commodityId: 'cmdty_crystal_lumin', amount: 3, dx: 1032, dz: 865, name: 'Lamp Glass, Never Lit' }),
+    ]),
+    why: 'Somebody surveyed a lane the dark never let anyone fly. The pins still point the way, and they get further apart.',
   }),
   Object.freeze({
     // Dione Lane — the charted straggler: a bulk container tagged by the customs crew AND the
