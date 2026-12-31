@@ -292,6 +292,8 @@ test('the scrap of a ship you broke is solid to the haul again once it has got c
     swing(h, () => h.state.haul.ships.length === 3);
     h.run(wait);
     const half = h.settled.find(p => p.victimId === h.corsair.id).pieceIds.map(h.body).find(piece => piece.alive && !piece._haul);
+    // A charge cell from the kills can deflect the returning half before it reaches the crate.
+    for (const body of h.state.entityList) if (body.data?.chargeCell) body.alive = false;
     // Knock it straight back at the crate.
     const x = h.core.pos.x - half.pos.x, z = h.core.pos.z - half.pos.z, d = Math.hypot(x, z);
     queuePhysicsImpulse(half, { x: (h.core.vel.x + 150 * x / d - half.vel.x) * half.mass, y: 0, z: (h.core.vel.z + 150 * z / d - half.vel.z) * half.mass });
