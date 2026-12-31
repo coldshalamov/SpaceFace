@@ -180,7 +180,14 @@ test('twenty Wasps, a Tug and a hull of 57 t do not spend a white-hot load, stop
   h.press();
   towWest(h, load);
   const big = h.ship('mine_layer_jackal', -100, WEST_Z, FOUNDRY_HOT_CRANE.spentBy);
-  for (let i = 0; i < 200 && load.alive; i++) pull(h, load);
+  let met = false;
+  h.bus.on('physics:impact', ({ aId, bId }) => { met ||= (aId === big.id && bId === load.id) || (aId === load.id && bId === big.id); });
+  for (let i = 0; i < 200 && load.alive; i++) {
+    // It waits in the load's way too: a tight Rope draws the load toward the pilot, out of a fixed lane.
+    if (load.pos.x - big.pos.x > load.radius + big.radius) h.put(big, -100, load.pos.z - h.hall.at.z);
+    pull(h, load);
+  }
+  assert.ok(met, 'the load reached it');
   assert.deepEqual([big.alive, load.alive], [false, false], 'a hull of exactly the limit dies and spends it');
 
   const [first, next] = heard['foundry:craneLoad'];
