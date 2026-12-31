@@ -163,7 +163,7 @@ export const battle = {
       // A paused Swarm round takes no blast: neither removal nor receipts (row 227). Adventure has no phase.
       paused: () => { const run = this.state?.run;
         return run?.kind === 'survival' && isSwarmRuleset(run.ruleset) && run.phase !== 'active'; },
-      blastKill: (slot, gen, pos) => this._blastKills.set(`${slot}:${gen}`, pos),
+      blastKill: (slot, gen, pos) => this._blastKills.set(`light:${slot}:${gen}`, pos),
       credited: (ownerId) => this._credited(ownerId),
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
@@ -965,7 +965,7 @@ export const battle = {
           if (a === L.C_CRASH && struck && Math.hypot(struck.vel?.x || 0, struck.vel?.z || 0) >= LIGHT_LAW.bowl) cause = 'collision';
           if (!SWARM_BROOD_KILL_CAUSES.includes(cause)) cause = 'direct';
           broodDead.push({ id: died.id.split(':')[0], cause, credited: b > 0, x: wx, z: wz, threat: died.threat,
-            key: `light:${slot}:${gen}`, vel: { x: dx, z: dz }, blast: this._blastKills?.get(`${slot}:${gen}`) || null });
+            key: `light:${slot}:${gen}`, vel: { x: dx, z: dz }, blast: this._blastKills?.get(`light:${slot}:${gen}`) || null });
         } else if (a !== L.C_CLEAR && died && died.role !== 'none') {
           let how = null;
           if (b > 0 && a === L.C_CRASH) {
@@ -983,6 +983,13 @@ export const battle = {
     });
     this._how.clear();
     if (dead.length && this._epoch === epoch && state.world === sourceWorld && state.run === run) {
+      // Only the Bomb that killed this life can plant a follow-up. Resolve
+      // before the public kill receipt pays out and replaces the run.
+      if (rewardWallet === 'run' && this._blastKills?.size) for (const row of dead) {
+        if (!row.credited || row.cause !== 'explosive') continue;
+        const gen = this._blastKills.get(row.key)?.daisyGen;
+        if (gen) this.helpers?.onPackBombKill?.(row, gen);
+      }
       this._tellKills(dead, sectorId, rewardWallet);
     }
     if (broodDead.length && this._epoch === epoch) this._tellBrood(broodDead);

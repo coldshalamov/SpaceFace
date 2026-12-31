@@ -1585,6 +1585,7 @@ export const bombs = {
       }
     };
     schedulePhysicalBlast(state, { center: pos, radius: def.radius, helpers: this.helpers, excludeId: originId,
+      daisyGen: ownerId === state.playerId ? 1 : 0,
       payload: { kind: 'bomb_blast', sourceId: ownerId, weaponId: def.id, baseImpulse: impulse, damage, damageType: def.damageType, heat: def.heat || 0, tangentRatio: def.tangentRatio || 0 },
       alsoEligible: faunaBlastEligible, statuses: def.statuses, onBody: applyBody });
     shoves.sort((a, b) => b.mag - a.mag || compareBombEntityIds(a, b));

@@ -26,6 +26,7 @@ import {
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { queueProjectileContinuation, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { deliverPhysicalImpulse, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { combatantRuntimeForEntity, ensureCombatant } from '../combat/runtime.js';
@@ -351,25 +352,38 @@ export function createSwarmCardTricks(ctx) {
 
   // Called only on a completed swing or a landed shot. Keep the closest few in lane
   // order for ties, without sorting or mutating the entire ship list.
-  function closest(center, except, radius, limit) {
+  function closest(center, except, radius, limit, rows) {
     const picks = [];
-    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
-      if (body.id === except || !hostile(body)) continue;
+    const consider = body => {
       const d2 = (body.pos.x - center.x) ** 2 + (body.pos.z - center.z) ** 2;
-      if (d2 > radius * radius) continue;
+      if (d2 > radius * radius) return;
       let i = picks.length;
       while (i && picks[i - 1].d2 > d2) i--;
-      if (i === limit) continue;
+      if (i === limit) return;
       picks.splice(i, 0, { body, d2 });
       if (picks.length > limit) picks.pop();
+    };
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body.id !== except && hostile(body)) consider(body);
     }
+    if (rows) for (const row of rows) consider(row);
     return picks;
+  }
+
+  function plant(run, pos, gen) {
+    if (!(gen > 0 && gen < CARD_TRICKS.bomb.generations)) return;
+    (run.telemetry.bombDaisy ??= []).push({ x: pos.x, z: pos.z, at: state.tick + CARD_TRICKS.bomb.fuse, gen: gen + 1 });
+  }
+
+  function onPackBombKill(pos, gen) {
+    const run = live();
+    if (run && rank(run, SWARM_RANK_BOMB_ID)) plant(run, pos, gen);
   }
 
   // Copy the pooled receipt now. A dead ship can leave the world before the
   // next tick, and a shove by itself is not a Bomb kill.
   function onDamage(hit) {
-    if (!(hit?.hullDamage > 0) || hit.attackerId !== state.playerId || !hit.targetHostileToPlayer) return;
+    if (!(hit?.hullDamage > 0) || hit.attackerId !== state.playerId) return;
     const origin = hit.origin;
     const gun = origin?.kind === 'weapon';
     const gen = origin?.kind === 'bomb' || origin?.chargeId === 'charge_standard' ? 1 : origin?.daisyGen;
@@ -378,20 +392,24 @@ export function createSwarmCardTricks(ctx) {
     if (!run || !rank(run, gun ? SWARM_RANK_PIN_ID : SWARM_RANK_BOMB_ID)) return;
     const body = state.entities.get(hit.targetId);
     if (body?.type !== 'ship' && body?.type !== 'drone') return;
-    const { x, z } = body.pos;
+    if (hit.targetGeneration != null && occupantGenerationOf(body) !== hit.targetGeneration) return;
+    // A promoted Swarm ship is still hostile while held. Its full body has
+    // no hunt order, and issuing one here would also change how it flies.
+    if (!hit.targetHostileToPlayer && !(body.team === 1 && lightGrabOf(state)?.isHeld(body.id))) return;
     if (gun) {
+      const { x, z } = body.pos;
       (run.telemetry.pinArcs ??= []).push({ x, z, skip: body.id, damage: hit.hullDamage * CARD_TRICKS.pin.share });
-    } else {
-      (run.telemetry.bombDaisy ??= []).push({ x, z, at: state.tick + CARD_TRICKS.bomb.fuse, gen: gen + 1 });
-    }
+    } else plant(run, body.pos, gen);
   }
 
   function afterHits({ pinArcs, bombDaisy }) {
     if (pinArcs?.length) {
       const { reach, targets } = CARD_TRICKS.pin;
       for (const hit of pinArcs) {
-        for (const { body } of closest(hit, hit.skip, reach, targets)) {
-          hurt(body, hit.damage, 'energy', body.pos, 'cardset_pin_arc', 'cardset_pin_arc');
+        const rows = lightGrabOf(state)?.hostiles(hit.x, hit.z, reach, targets, true);
+        for (const { body } of closest(hit, hit.skip, reach, targets, rows)) {
+          if (body.lightRow) helpers.pack.strikeTarget(body.id, { damage: hit.damage, ownerId: state.playerId });
+          else hurt(body, hit.damage, 'energy', body.pos, 'cardset_pin_arc', 'cardset_pin_arc');
         }
       }
       pinArcs.length = 0;
@@ -669,6 +687,7 @@ export function createSwarmCardTricks(ctx) {
       on('entity:killed', onKilled);
       on('swarm:broodKills', onPackKills);
       on('light:killed', (p) => { for (const b of p.batches) onPackKills(b); });
+      helpers.onPackBombKill = onPackBombKill;
       on('shieldDown', onShieldDown);
       on('physics:impact', onImpact);
       on('combat:damage', onDamage);
@@ -680,6 +699,7 @@ export function createSwarmCardTricks(ctx) {
       for (const event of ['run:started', 'run:waveCleared', 'run:ended', 'save:restoring', 'save:loaded', 'sector:exit']) on(event, clear);
     },
     destroy() {
+      if (helpers.onPackBombKill === onPackBombKill) delete helpers.onPackBombKill;
       for (const off of unsubs.splice(0)) if (typeof off === 'function') off();
       clear();
     },
