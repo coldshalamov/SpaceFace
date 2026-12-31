@@ -595,7 +595,7 @@ export function createFreightLaneDirector(ctx) {
     });
   }
 
-  function _releaseMember(state, member, rec, reason) {
+  function _releaseMember(state, member, rec, reason, actorId) {
     member.data.freightString = null;
     member.data.freightReleased = true;
     member.data.transitCritical = false;
@@ -607,7 +607,7 @@ export function createFreightLaneDirector(ctx) {
     const i = rec.members.indexOf(member);
     if (i >= 0) rec.members.splice(i, 1);
     emit('freight:released', {
-      stringId: rec.id, entityId: member.id, reason, t: simTimeOf(state),
+      stringId: rec.id, entityId: member.id, reason, actorId, t: simTimeOf(state),
       pos: { x: finite(member.pos && member.pos.x), z: finite(member.pos && member.pos.z) },
     });
   }
@@ -813,7 +813,7 @@ export function createFreightLaneDirector(ctx) {
     const atts = k && k.attachments && typeof k.attachments.listForEntity === 'function'
       ? k.attachments.listForEntity(member.id, true)
       : null;
-    let over = false;
+    let hauling = null;
     if (atts) {
       for (const a of atts) {
         if (!a || a.state !== 'active') continue;
@@ -821,13 +821,14 @@ export function createFreightLaneDirector(ctx) {
           ? k.attachments.breakPolicy(a.id)
           : null;
         const maxT = policy && Number.isFinite(policy.maxTension) ? policy.maxTension : Infinity;
-        if (finite(a.lastTension) > FREIGHT_HOLD_TENSION_RATIO * maxT && _hauling(state, a, member, rec.lane)) { over = true; break; }
+        if (finite(a.lastTension) > FREIGHT_HOLD_TENSION_RATIO * maxT && _hauling(state, a, member, rec.lane)) { hauling = a; break; }
       }
     }
-    if (over) {
+    if (hauling) {
       member.__freightHoldTicks = (member.__freightHoldTicks || 0) + 1;
       if (member.__freightHoldTicks >= FREIGHT_HOLD_TICKS) {
-        _releaseMember(state, member, rec, 'line_tension');
+        const actorId = hauling.controllerId ?? (hauling.ownerId === member.id ? hauling.targetId : hauling.ownerId);
+        _releaseMember(state, member, rec, 'line_tension', actorId);
         return true;
       }
     } else {

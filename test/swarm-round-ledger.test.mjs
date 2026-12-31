@@ -85,9 +85,9 @@ function boot(wave, pay = false) {
     rawBus.flush();
   }
 
-  function clear(atS) {
+  function clear(atS, overrides = {}) {
     setClock(atS);
-    bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: 1 });
+    bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: 1, ...overrides });
     rawBus.flush();
   }
 
@@ -625,6 +625,104 @@ test('Maw supper goes to the pilot who fed the live jaw, even if guns finish the
       const fed = ['throw', 'lethal', 'held'].includes(play);
       assert.deepEqual(tricks(h), fed ? [['Fed the Maw its supper.', 25]] : [], play);
       assert.equal(h.factsList[0].facts.kills, 1, 'a bite is not an extra kill');
+    } finally { h.destroy(); }
+  }
+});
+
+test('The Umbrella counts the first three casualties and needs a credited Warden', () => {
+  for (const move of ['third', 'fourth', 'unowned', 'light']) {
+    const h = boot(11, true);
+    try {
+      h.start(0);
+      lightBatch(h, move === 'fourth' ? 3 : 2);
+      if (move === 'light') lightBatch(h, 1, { kind: 'warden_escort' });
+      else sink(h, h.addShip('warden_escort'), { cause: 'player_gun', killerId: move === 'unowned' ? null : h.player.id });
+      h.clear(20);
+      assert.deepEqual(tricks(h), ['third', 'light'].includes(move) ? [['Closed the umbrella early.', 55]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Delivery pays once on exit, never on departure, a stalled box, another pilot or a reused seat', () => {
+  for (const play of ['exit', 'unreleased', 'stalled', 'other', 'replaced', 'newBox', 'dead', 'wrongString', 'riderLife', 'boxLife']) {
+    const h = boot(12, true);
+    try {
+      h.start(10);
+      const box = h.addShip(null, { freightString: 'west' });
+      const rider = h.addShip('reaver_pirate');
+      const manifest = { wave: 12, stringId: 'west', members: [{ id: box.id }] };
+      h.bus.emit('freight:departed', { ...manifest, wave: 11 });
+      h.setClock(13);
+      h.bus.emit('freight:departed', manifest);
+      h.bus.emit('freight:departed', manifest);
+      assert.deepEqual(h.turns.map(p => [p.turnOn, p.atS]), [['twist', 3]]);
+      h.bus.emit('swarm:freightRiders', { ...manifest, lane: { x0: -400, x1: 400, dir: 1 },
+        riders: [{ id: rider.id, memberId: box.id }] });
+      if (play !== 'unreleased') {
+        box.data.freightString = null;
+        box.data.freightReleased = true;
+        h.bus.emit('freight:released', { stringId: play === 'wrongString' ? 'old' : 'west',
+          entityId: box.id, actorId: play === 'other' ? 91 : h.player.id, reason: 'line_tension' });
+      }
+      if (play === 'dead') rider.alive = false;
+      if (play === 'riderLife') rider.occupantGeneration = 2;
+      if (play === 'boxLife') box.occupantGeneration = 2;
+      if (play === 'replaced') h.state.entities.set(rider.id, { ...rider, data: {} });
+      if (play === 'newBox') h.state.entities.set(box.id, { ...box });
+      box.pos.x = play === 'stalled' ? 0 : 560;
+      box.vel.x = play === 'stalled' ? 0 : 400;
+      for (let i = 0; i < 64; i++) swarmCourseTwists.update(1 / 60);
+      h.clear(20);
+      h.clear(21);
+      assert.equal(h.factsList[0].facts.module.ridersCarried ?? 0, Number(play === 'exit'), play);
+      assert.deepEqual(tricks(h), play === 'exit' ? [['Returned the parcel unopened.', 60]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Lights Out rewards the first Ghost within fifteen seconds, without relying on a random affix', () => {
+  for (const play of ['early', 'light', 'late', 'unowned', 'empty']) {
+    const h = boot(13, true);
+    try {
+      h.start(80);
+      h.setClock(play === 'late' ? 95.01 : 95);
+      if (play === 'light') lightBatch(h, 1, { kind: 'quiet_ghost' });
+      else if (play !== 'empty') h.kill(h.addShip('quiet_ghost'), h.state.simTime,
+        { killerId: play === 'unowned' ? null : h.player.id, cause: 'player_gun' });
+      if (play === 'unowned') sink(h, h.addShip('quiet_ghost'), { cause: 'player_gun' });
+      h.clear(101);
+      assert.deepEqual(tricks(h), ['early', 'light'].includes(play) ? [['Caught the first Ghost early.', 65]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Pinned Down needs an early physical kill and pays a tenth of the actual clock purse', () => {
+  for (const move of ['body', 'late', 'gun', 'other']) {
+    const h = boot(14, true);
+    try {
+      h.start(0, { schedule: [{ count: 2 }] });
+      const target = h.addShip(move === 'other' ? 'wasp_swarmer' : 'field_anchor_controller');
+      target.alive = false;
+      h.kill(target, move === 'late' ? 30.1 : 30,
+        { killerId: h.player.id, presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
+      h.clear(60, { completionKind: 'duration', admitted: 2 });
+      assert.deepEqual(tricks(h), move === 'body' ? [['Dropped an Anchor early.', 35]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('the Foreman needs the actual rock and the current boss for the closing stroke', () => {
+  for (const move of ['rock', 'wreck', 'gun', 'escort', 'stale']) {
+    const h = boot(15, true);
+    try {
+      h.start(0);
+      const stone = h.addShip(null);
+      stone.type = move === 'wreck' ? 'wreck' : 'asteroid';
+      const target = h.addShip('mirrorjaw_foreman',
+        move === 'escort' ? {} : { boss: { kind: 'swarm', wave: move === 'stale' ? 5 : 15 } });
+      sink(h, target, { impactorId: stone.id, presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
+      h.clear(38);
+      assert.deepEqual(tricks(h), move === 'rock' ? [['Rocked the Foreman to sleep.', 75]] : [], move);
     } finally { h.destroy(); }
   }
 });

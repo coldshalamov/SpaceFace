@@ -87,7 +87,8 @@ const RIDE_OVERDUE_S = 5;
  * it can only be hit from the lane.
  */
 function createDeliveryModule(host, { keepRiding = false } = {}) {
-  const riders = new Map(); // riderId → { memberId, released, stillTicks, offTick }
+  const riders = new Map(); // Wave-local seat records retain both occupants, even when IDs are reused.
+  let carried = 0;
   let lane = null; // { x0, z0, x1, z1, dir }
   const arena = !keepRiding && host.state.run?.arenaId === CRYO_ARENA_ID
     ? host.ctx.registry?.get?.('survivalArena') : null;
@@ -101,10 +102,11 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
     rec.released = true;
     const state = host.state;
     const rider = entityAt(state, riderId);
-    if (!rider) return;
+    if (rider !== rec.rider || occupantGenerationOf(rider) !== rec.riderLife) return;
     rider.data.swarmFreightRider = null;
     rider.data.transitCritical = false;
     if (reason === 'carried') {
+      if (rec.pilotCut) host.fact('ridersCarried', ++carried);
       // Cut loose and hauled out of the room — the wave counts the rider as routed:
       // it flees rather than holding the round open from outside the fight.
       rider.data.ai = rider.data.ai || {};
@@ -122,7 +124,9 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
 
   return {
     onFreightDeparted(payload) {
-      if (!arena || payload?.wave !== host.wave) return;
+      if (payload?.wave !== host.wave || keepRiding) return;
+      if (payload.members?.length) host.turn();
+      if (!arena) return;
       for (const seat of payload.members || []) {
         const member = entityAt(host.state, seat.id);
         if (member?.data?.freightString === payload.stringId) freight.set(member.id, member);
@@ -132,6 +136,17 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
       freight.clear();
     },
     onFreightReleased(payload) {
+      // The release earns nothing until this very rider sails out on this box.
+      if (!keepRiding && payload?.actorId != null && payload.actorId === host.state.playerId
+          && payload.reason === 'line_tension') {
+        for (const rec of riders.values()) {
+          if (!rec.released && rec.memberId === payload.entityId && rec.stringId === payload.stringId
+              && rec.member === entityAt(host.state, rec.memberId) && occupantGenerationOf(rec.member) === rec.memberLife
+              && rec.member.data.freightReleased) {
+            rec.pilotCut = true;
+          }
+        }
+      }
       const member = freight.get(payload?.entityId);
       if (!member) return;
       freight.delete(member.id);
@@ -171,7 +186,9 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         rider.data.transitCritical = true;
         // The ride is the tell — a seated rider holds fire until it steps off the box.
         setEntityDoctrine(rider, { activity: { kind: 'hail_hold', reason: 'swarm_delivery' } });
-        riders.set(rider.id, { memberId: member.id, released: false, stillTicks: 0, offTick });
+        riders.set(rider.id, { rider, member, memberId: member.id, stringId: payload.stringId,
+          riderLife: occupantGenerationOf(rider), memberLife: occupantGenerationOf(member),
+          pilotCut: false, released: false, stillTicks: 0, offTick });
       }
     },
     update() {
@@ -187,9 +204,9 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
       for (const [riderId, rec] of riders) {
         if (rec.released) continue;
         const rider = entityAt(host.state, riderId);
-        if (!rider) { rec.released = true; continue; }
+        if (rider !== rec.rider || occupantGenerationOf(rider) !== rec.riderLife) { rec.released = true; continue; }
         const member = entityAt(host.state, rec.memberId);
-        if (!member) { release(riderId, rec, 'member_lost'); continue; }
+        if (member !== rec.member || occupantGenerationOf(member) !== rec.memberLife) { release(riderId, rec, 'member_lost'); continue; }
         if (finite(host.state.tick) >= rec.offTick) { release(riderId, rec, 'overdue'); continue; }
         // The seat: the rider is wherever its box is, sharing its motion.
         rider.pos.x = finite(member.pos && member.pos.x);

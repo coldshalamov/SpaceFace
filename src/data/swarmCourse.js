@@ -167,7 +167,7 @@ export const SWARM_COURSE = Object.freeze([
       flourish: { line: 'Bowled a Bruiser with a Raider.', test: f => f.module?.bowledWithRaider === true },
     }),
   // The wing breaks into the crusher corridor named by the twist.
-  courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
+  courseRound(10, 'Corsair Wing', 'Feed a wounded ace to the press.', null,
     'Five as one. Ruin the formation.', roomSpec('boss', ['crusher']), {
       // The five ships own the break and reform calls. No aggregate health bar.
       kiln: { clear: 'Five aces. Zero pensions.' },
@@ -176,19 +176,48 @@ export const SWARM_COURSE = Object.freeze([
   // Strip the umbrella in the east lane, or bait it beneath the hall's crane.
   // In the big swarm the Wardens are the only ships the stream sends, so it sends more than one.
   courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,
-    roomSpec('loose_plate'), { crowd: { twist: 'Kill the Wardens. The rest go bare.' } }),
+    roomSpec('loose_plate'), {
+      crowd: { twist: 'Kill the Wardens. The rest go bare.' },
+      turnOn: 'half',
+      kiln: { turn: 'Nice umbrella. Shame about the weather.', clear: 'Bare and broke. Lovely.' },
+      flourish: { line: 'Closed the umbrella early.',
+        test: f => f.killOrder.slice(0, 3).some(k => k.loot === 'warden_escort' && (k.cls === 'gun' || k.cls === 'room')) },
+    }),
   // The delivery lane stays readable because the shutters sweep its edges on a slow clock.
   courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery', null,
-    roomSpec('shutter_slow', ['shutters'])),
+    roomSpec('shutter_slow', ['shutters']), {
+      turnOn: 'twist',
+      kiln: { turn: 'Special delivery. Signature required.', clear: 'Return to depot. No tip.' },
+      flourish: { line: 'Returned the parcel unopened.', test: f => f.module?.ridersCarried > 0 },
+    }),
   // Lights Out is authored darkness; no field or machine may compete with the lane lights.
   courseRound(13, 'Lights Out', 'Follow the lane lights. Fear the dark.', 'lights_out', null,
-    roomSpec('idle')),
+    roomSpec('idle'), {
+      turnOn: 'half',
+      kiln: { turn: 'Something in here owes me money.', clear: 'Lights on. Nobody screamed. Disappointing.' },
+      // A Ghost can arrive without a random affix. Count the first one to fall,
+      // including a light fighter. Empty rooms never earn the trick.
+      flourish: { line: 'Caught the first Ghost early.', test: f => {
+        const ghost = f.killOrder.find(k => k.loot === 'quiet_ghost');
+        return !!ghost && ghost.t <= 15 && (ghost.cls === 'gun' || ghost.cls === 'room');
+      } },
+    }),
   // Pinning toys is nastier when the slow shutters keep crossing the throwing lanes.
   courseRound(14, 'Pinned Down', "They pin your toys. Don't stop throwing.", null, null,
-    roomSpec('shutter_slow', ['shutters'])),
+    roomSpec('shutter_slow', ['shutters']), {
+      // The clock ends this fight. A kill quota cannot mark its midpoint.
+      kiln: { clear: 'Unpinned. Unbothered. Underpaid.' },
+      flourish: { line: 'Dropped an Anchor early.',
+        test: f => f.killOrder.some(k => k.loot === 'field_anchor_controller' && k.cls === 'room' && k.t <= 30) },
+    }),
   // The Foreman is fought with loose mass; the boss room stays free of extra machines.
   courseRound(15, 'Mirrorjaw Foreman', 'Hit it with a rock, never guns.', null, null,
-    roomSpec('boss')),
+    roomSpec('boss'), {
+      turnOn: 'bossHalf',
+      kiln: { turn: "It's wearing your shots. Stop tailoring.", clear: "The Foreman's clocked off. Permanently." },
+      flourish: { line: 'Rocked the Foreman to sleep.',
+        test: f => f.killOrder.some(k => k.boss && k.cls === 'room' && k.by === 'rock') },
+    }),
   // Traffic is already the machine; the cross-current only makes its timing legible.
   courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'rush_hour', null,
     roomSpec('shutter_lane_close'), {

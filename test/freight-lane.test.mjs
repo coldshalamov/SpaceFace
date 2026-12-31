@@ -328,6 +328,7 @@ test('a latched container cuts loose after 0.5 s above the hold threshold', () =
     const rel = h.events.released.find((r) => r.entityId === target.id);
     assert.ok(rel, 'freight:released receipt exists');
     assert.equal(rel.reason, 'line_tension');
+    assert.equal(rel.actorId, pilot.id);
     // The released body is still an ordinary, alive, tetherable heavy body.
     assert.equal(target.alive, true);
     assert.equal(target.mass, FREIGHT_CONTAINER_MASS_T);

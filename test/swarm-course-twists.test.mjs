@@ -251,7 +251,7 @@ test('Delivery: a container cut loose before the midpoint carries its rider out 
     const attId = 'att_cut_test';
     h.state.combat.attachments.byId[attId] = {
       id: attId, defId: 'attachment_massline', ownerId: h.state.playerId ?? 1,
-      targetId: member.id, controllerId: 1, state: 'active',
+      targetId: member.id, controllerId: h.state.playerId, state: 'active',
       createdTick: h.state.tick, lastTension: 1e9, lastImpulse: 0, lastYank: 0,
       lastReelTick: h.state.tick,
     };
@@ -272,6 +272,8 @@ test('Delivery: a container cut loose before the midpoint carries its rider out 
       h.tick();
     }
     assert.equal(rider.data.ai.activity.kind, 'flee', 'a carried-away rider is routed out of the fight');
+    assert.equal(swarmCourseTwists._ledger.facts.module.ridersCarried, 1,
+      'a real line tension cut and a rider reaching the exit count together');
     h.tick();
     assert.equal(survivalWave._census().rows.find((row) => row.id === rider.id)?.actionable ?? false, false,
       'and the round no longer waits for it');

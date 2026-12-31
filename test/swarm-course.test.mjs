@@ -51,7 +51,7 @@ const AUTHORED = [
   [7, 'Long Shots', 'Snipers at the edges. Rocks stop them.'],
   [8, 'Breadcrumbs', 'Swing your haul through their mines.'],
   [9, 'Tug of War', 'Throw a Raider at a Bruiser.'],
-  [10, 'Corsair Wing', 'Break the wing. Then mind the crusher.'],
+  [10, 'Corsair Wing', 'Feed a wounded ace to the press.'],
   [11, 'The Umbrella', 'Kill the Warden. The rest go bare.'],
   [12, 'Delivery', 'Cut the container loose before it stops.'],
   [13, 'Lights Out', 'Follow the lane lights. Fear the dark.'],
