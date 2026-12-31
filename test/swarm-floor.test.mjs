@@ -29,7 +29,8 @@ import {
   swarmFloorPlanFor,
 } from '../src/data/swarmFloor.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
-import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { noteSwarmPilotAction, swarmPlacementIsClear } from '../src/systems/swarmSafety.js';
+import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { makeFields } from './helpers/cryoFields.mjs';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER } from '../src/data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS } from '../src/data/foundryStages.js';
@@ -261,6 +262,22 @@ test('a wall-gun pad sells its gun through the run purse and the ships owner fit
   } finally { h.destroy(); }
 });
 
+test('the opening Crucible leaves the south gun room to rise in both Foundry layouts', () => {
+  const { dx, dz } = FOUNDRY_SOUTH_GUN.pedestal;
+  for (const foundryStages of [0, 4]) {
+    for (const [wave, seed] of [[2, 7], [3, 1229]]) {
+      const h = boot({ seed, wave, foundryStages });
+      try {
+        const { at } = activeFoundryHall(h.state);
+        const pos = { x: at.x + dx, z: at.z + dz };
+        assert.ok(h.state.entityList.some(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west'));
+        assert.ok(swarmPlacementIsClear(h.state, pos, SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius),
+          `blocked pedestal in round ${wave}, stages ${foundryStages}, seed ${seed}`);
+      } finally { h.destroy(); }
+    }
+  }
+});
+
 test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap turret', async () => {
   const seed = 73311;
   const owned = starterShip();
@@ -311,6 +328,8 @@ test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap tur
     assert.equal(pad.data.swarmFloorPad.price, FOUNDRY_SOUTH_GUN.price);
     assert.equal(nearestSwarmFloorPad(state), pad, 'the till is selectable from launch during the breath');
     const fittings = owned.fittings.slice();
+    const refused = [];
+    bus.on('swarm:floorPadRefused', row => refused.push(row.reason));
     bus.on('swarm:floorPadBought', (row) => sales.push(row));
     bus.on('run:spent', (row) => debits.push(row));
     bus.on('combat:fire', (row) => shots.push(row));
@@ -326,6 +345,7 @@ test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap tur
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
     assert.equal(debits.length, 0, 'a blocked pedestal refuses without touching the wallet');
+    assert.deepEqual(refused, ['pedestal_unavailable']);
     assert.equal(state.run.credits, FOUNDRY_SOUTH_GUN.price);
     helpers.removeEntity(blocker.id);
 
@@ -333,6 +353,7 @@ test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap tur
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
     assert.equal(state.run.credits, FOUNDRY_SOUTH_GUN.price, 'a refused world spawn refunds its exact same-tick debit');
+    assert.deepEqual(refused, ['pedestal_unavailable', 'installation_failed']);
     assert.equal(debits.length, 1);
     assert.equal(sales.length, 0);
     helpers.spawnEntity = realSpawn;
@@ -343,6 +364,9 @@ test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap tur
     assert.equal(turret.ownerId, player.id);
     assert.equal(turret.physicsBody.dynamic, false);
     assert.equal(turret.data.swarmFortify.ammo, 32);
+    const lift = activeFoundryHall(state).gateDoor.pos;
+    assert.ok(Math.abs(turret.data.swarmFortify.aimHeading
+      - Math.atan2(lift.z - turret.pos.z, lift.x - turret.pos.x)) < 0.01, 'the rising gun points at the lift');
     assert.ok(Math.abs(turret.data.swarmFortify.floorRiseAt - state.simTime) <= DT);
     assert.equal(turret.data.swarmFortify.operational, false);
     assert.ok(Math.hypot(turret.pos.x - player.pos.x, turret.pos.z - player.pos.z) > turret.radius + player.radius);
