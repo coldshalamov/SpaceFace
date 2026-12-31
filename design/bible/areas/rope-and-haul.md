@@ -54,7 +54,7 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 **Starting point.** Swarm winds a moving load of up to two pilot masses in or out to 90 WU at 69 WU/s. One touch of the reel takes over for the rest of that catch. Adventure leaves the length to the pilot.
 
-**Why.** A familiar radius helps the first swing. A rock caught at 35 used to circle the ship just out of reach of every enemy. With the Crucible the distance is the decision. It keeps its caught length. On a pilot blast or a held pot, 132 WU between centres is the start of the safe part of the shock wave. A bowed cable can still leave you inside the burn.
+**Why.** A familiar radius helps the first swing. A rock caught at 35 used to circle the ship just out of reach of every enemy. With the Crucible the distance is the decision. It keeps its caught length. On a pilot blast or a held pot, 132 WU between centres is the start of the safe part of the shock wave. A bowed cable can still leave you inside the burn. In [the starting room](../../../test/first-crucible-flight.test.mjs) Hitch can shoot until the crack, catch just outside the rim, hold forward and left and cut a second later. The dashed path should show the exit even when another body is touching the load and falling behind. A crossing or a return can still hit it.
 
 **Check.** Compare [the short and long catches](../../../test/rope-swing-length.test.mjs). The pot stays at 74 or 160 WU while the crate moves to swinging length. A long, loaded cut can throw the pilot as well as the load. A slack cut can be exactly the right time to let go. Look at the [cable](../../../test/massline-cable-surface-live.test.mjs) and [feel the difference on a pad](../../../test/gamepad-hero-rumble.test.mjs).
 
@@ -68,7 +68,7 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 **Why.** Recognising the ships that came for you makes the ball personal. The [Gravity Core](../../../test/gravity-haul.test.mjs) draws those same wrecks to it from 160 WU. On the line it stays a 90-tonne tow. The pull can grow by half. On release, the wide gathering field closes and the wrecks count toward the blow. A miss can roll on past the pack.
 
-**Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one. Try an empty and a loaded core at the same speed. Check a hit by an outer wreck as well as a hit down the middle. Small fragments, transient Big Swarm debris and protected cargo stay loose.
+**Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one. Try an empty and a loaded core at the same speed. Check a hit by an outer wreck as well as a hit down the middle. In Big Swarm, the towed Gravity Core can also take one actual wreck fragment per step on contact, after the pilot's catch and full hulls. Each piece needs 20 ticks and 4 t. It buys only its own mass, pays no second kill and waits 120 ticks after shedding. Tiny fragments and protected cargo stay loose.
 
 **Now.** SIM-HAUL-STICK owns pickup. SIM-HAUL-HITS supplied the contact it needs.
 
