@@ -7,6 +7,90 @@ import { samplePilotFrames } from '../src/ai/core/worldView.js';
 import { selectDoctrineTarget } from '../src/ai/combatDoctrine.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 
+test('a crowded first sighting sweeps fresh cloak fixes once and keeps their observer order', t => {
+  const sim = createSimulation({ seed: 521, systems: [aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  const ship = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 5,
+    collides: true, data: { ai: { sensorRange: 500 } } });
+  const observer = ship(0);
+  const targets = Array.from({ length: 96 }, (_, i) => ship(i + 1));
+  sim.step();
+  let visits = 0;
+  const tracks = new class extends Map {
+    *[Symbol.iterator]() {
+      for (const entry of super[Symbol.iterator]()) { visits++; yield entry; }
+    }
+  }();
+  state.massline2 ??= {};
+  state.massline2.cloakTracks = new Map([[observer.id, tracks]]);
+  const read = () => helpers.aiSensors.liveFramesFor([observer.id, targets[0].id], state.tick,
+    { ephemeral: true }).get(observer.id).contacts;
+  const ids = targets.map(e => e.id);
+  assert.deepEqual(read().map(c => c.id), ids);
+  assert.deepEqual([...tracks.keys()], ids);
+  // At capacity the first check stops after one row. The following full sweep
+  // proves the rest of this observer's additions are also fresh.
+  assert.equal(visits, 66, 'one at-capacity check followed by one complete sweep');
+  visits = 0;
+  read();
+  assert.equal(visits, 0, 'no sweep for existing fixes');
+
+  // A later observation must start with a fresh check.
+  tracks.get(ids[0]).seenAt -= 31;
+  targets[0].pos.x = 900;
+  const arrival = ship(99);
+  sim.step();
+  read();
+  assert.deepEqual([...tracks.keys()], [...ids.slice(1), arrival.id]);
+
+  // A nearby cloak is already satisfied in body order. Once it flies beyond
+  // the wing's footprint the last fix must still arrive in ledger order.
+  const target = targets[90];
+  const lastX = target.pos.x;
+  engageEntityCloak(target, 10, state.simTime);
+  visits = 0;
+  assert.equal(read().find(c => c.id === target.id)?.visible, false);
+  assert.equal(visits, 0, 'a cloaked ship in the group needs no second pass over all fixes');
+  target.pos.x = 6000;
+  sim.step();
+  const ghost = read().at(-1);
+  assert.equal(ghost.id, target.id);
+  assert.equal(ghost.visible, false);
+  assert.equal(ghost.pos.x, lastX);
+});
+
+test('a fade mid-observation invalidates the sweep before the next arrival', t => {
+  const sim = createSimulation({ seed: 309, systems: [aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  const ship = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 5,
+    collides: true, data: { ai: { sensorRange: 500 } } });
+  const observer = ship(0);
+  const wing = ship(1);
+  for (let i = 0; i < 65; i++) ship(i + 2);
+  const first = ship(700), fading = ship(100), last = ship(800);
+  const read = () => helpers.aiSensors.liveFramesFor([observer.id, wing.id], state.tick,
+    { ephemeral: true }).get(observer.id).contacts;
+  sim.step();
+  read();
+  const tracks = state.massline2.cloakTracks.get(observer.id);
+  assert.equal(tracks.size, 67);
+  const faded = [];
+  sim.bus.on('cloak:faded', e => { if (e.observerId === observer.id) faded.push(e.targetId); });
+  engageEntityCloak(fading, 10, state.simTime + 0.1);
+  first.pos.x = 70;
+  last.pos.x = 90;
+  state.simTime += 3;
+  sim.step();
+  read();
+  assert.deepEqual(faded, [fading.id]);
+  assert.ok(!tracks.has(fading.id), 'the last arrival retires the freshly lost track');
+  assert.deepEqual([...tracks.keys()].slice(-2), [first.id, last.id]);
+});
+
 test('carried pilot turns stay ahead of new arrivals and overflow keeps roster order', () => {
   const rows = Array.from({ length: 16 }, (_, i) => ({
     id: i, entity: { hull: 100, shield: 0 }, lastHull: 100, lastShield: 0,
@@ -122,6 +206,9 @@ test('a split wing crossing a cell edge keeps cloak detection and last fixes per
   right.pos.x = edge - 1;
   target.pos.x = edge + 41;
   assert.deepEqual(read(), [[[true, edge + 41]], [[false, edge + 40]], []]);
+  // Inside the shared query, just outside the right pilot's padded disc.
+  target.pos.x = edge + Math.SQRT2 * (100 + edge);
+  assert.deepEqual(read(), [[[false, edge + 41]], [[false, edge + 40]], []]);
   assert.ok(helpers.inspectAIPorts().sensorSplits > 0);
 });
 

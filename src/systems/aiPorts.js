@@ -1379,10 +1379,12 @@ function observerTracks(state, selfId, now) {
   return tracks;
 }
 
-function noteCloakTrackSeen(tracks, targetId, x, z, vx, vz, confidence, now) {
+function noteCloakTrackSeen(tracks, targetId, x, z, vx, vz, confidence, now, swept) {
   let track = tracks.get(targetId);
   if (!track) {
-    if (tracks.size >= CLOAK_TRACK_TARGET_CAP) pruneCloakTrackMap(tracks, now);
+    // A complete sweep leaves only current fixes. Subsequent sightings in
+    // this observation can only refresh or add more at the same sim time.
+    if (!swept && tracks.size >= CLOAK_TRACK_TARGET_CAP) swept = pruneCloakTrackMap(tracks, now);
     track = {
       x: 0, z: 0, vx: 0, vz: 0,
       conf: 1, seenAt: -Infinity,
@@ -1399,6 +1401,7 @@ function noteCloakTrackSeen(tracks, targetId, x, z, vx, vz, confidence, now) {
   track.hideStart = -1;
   track.lost = false;
   track.fadedEmitted = false;
+  return swept;
 }
 
 /**
@@ -1450,8 +1453,9 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
 function pruneCloakTrackMap(tracks, now) {
   for (const [key, track] of tracks) {
     if (track.lost || now - track.seenAt > CLOAK_TRACK_STALE_S) tracks.delete(key);
-    if (tracks.size <= CLOAK_TRACK_TARGET_CAP) return;
+    if (tracks.size <= CLOAK_TRACK_TARGET_CAP) return false;
   }
+  return true;
 }
 
 function pruneCloakTrackLedger(ledger, now) {
@@ -1541,7 +1545,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   let wing = dressingBatch && !dressingBatch.dirty ? row.request.wing : null;
   // A populated ledger is normal even with no cloaks. Only an established
   // ghost can make the padded annulus visible to an individual observer.
-  const checkFades = wing ? dressingBatch.activeCloaks.length !== 0 : hasTrackedCloak(state, self.id);
+  let checkFades = wing ? wing.outsideCloak : hasTrackedCloak(state, self.id);
   const reads = row?.request.reads ?? SensorReads.ALL;
   const shipsOnly = reads !== SensorReads.ALL;
   const candidates = wing ? row.request.out : observerCandidates(state, self, range,
@@ -1558,7 +1562,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const rows = cacheOwner._contactRows;
   const sightings = wing && (shipsOnly && !wing.shipsOnly ? wing.targets : wing.sightings);
   const neutralTeam = wing && unopposedTeam(self);
-  let seenTracks;
+  let seenTracks, swept = false;
   for (let i = 0; i < (wing ? sightings.length : candidates.length); i++) {
     const sighting = wing ? sightings[i] : null;
     const ci = sighting ? sighting.index : i;
@@ -1581,8 +1585,13 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
     // still emit an established ghost outside sensor range; preserve that path.
-    if ((sighting ? sighting.cloaked : hasActiveCloakRuntime(state, other)) && distanceSq <= fadeSq
-      && cloakHidesEntityFrom(state, self, other)) {
+    const cloaked = sighting ? sighting.cloaked : hasActiveCloakRuntime(state, other);
+    // A small sector also has a per-pilot footprint. A cloak inside the
+    // wing but outside this pilot's disc belongs at the end, in ledger order.
+    if (cloaked && distanceSq > fadeSq) checkFades = true;
+    if (cloaked && distanceSq <= fadeSq && cloakHidesEntityFrom(state, self, other)) {
+      // A fade can mark an existing fix lost and synchronously run listeners.
+      swept = false;
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
       if (dispatched && dressingBatch) {
         // A newly engaged cloak can appear without an entry in activeCloaks.
@@ -1618,7 +1627,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
         sample.vx = finite(vel?.x);
         sample.vz = finite(vel?.z);
       }
-      noteCloakTrackSeen(seenTracks, other.id, x, z, sample.vx, sample.vz, confidence, cloakNow);
+      swept = noteCloakTrackSeen(seenTracks, other.id, x, z, sample.vx, sample.vz, confidence, cloakNow, swept);
     }
     const hostile = sighting
       ? projectedHostility(state, self, other, neutralTeam, sighting.neutralTeam)
@@ -2130,9 +2139,14 @@ function gatherGroup(state, batch, wing, center, members) {
   // Preserve the original body order for an established fix even when a
   // cloaked hull has since left this group's live sensor discs. A cloak
   // inside any member's padded disc lies inside this group's bounds.
+  // If all live cloaks are in the body list the observers already process
+  // every possible fade. Avoid walking every observer's entire track map.
+  wing.outsideCloak = false;
   for (const ship of batch.activeCloaks) {
     const dx = ship.pos.x - center.x, dz = ship.pos.z - center.z;
-    reconcileCloakCandidate(bodies, ship, dx * dx + dz * dz <= center.radius * center.radius);
+    const inside = dx * dx + dz * dz <= center.radius * center.radius;
+    if (!inside) wing.outsideCloak = true;
+    reconcileCloakCandidate(bodies, ship, inside);
   }
   wing.center = center;
   for (const r of members) {
