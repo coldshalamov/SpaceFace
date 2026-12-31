@@ -4,6 +4,7 @@
 // the host (this._tetherCable etc.), subscriptions stay in the shell's init,
 // and _disposeLinePresentation runs once from destroy().
 import * as THREE from 'three';
+import { CRUCIBLE_RUPTURE, firePotClearance, firePotDamage, isFirePot } from '../../data/redBarrel.js';
 import { applyBolusCableProfile, bolusCableStyle } from '../bolusCable.js';
 import { registerDynamicBufferOwner } from '../dynamicBufferRanges.js';
 import { applyLineClassCableProfile, drawnWorldHeight, readLineVisualProfile, readRopeBuild } from '../lineVisualProfile.js';
@@ -341,6 +342,15 @@ export function createLinePresentationMethods({
         uniforms.uRopeCover.value[0] = masslineA11y.opacityScale;
         uniforms.uRopePull.value[0] = l;
         uniforms.uRopeNick.value[0] = nick;
+        // The committed endpoints and their flags come from the same tick.
+        // A delayed structural mirror can still name the previous load.
+        const heat = uniforms.uRopeHeat.value;
+        if (!remote && (committedLine ? tether.crucible : isFirePot(target))) {
+          const spare = committedLine ? firePotClearance(tether.source, tether.target) : firePotClearance(source, target);
+          const split = spare < 0 ? 0 : Math.max(.045, spare / (spare + CRUCIBLE_RUPTURE.safeTow));
+          const cracked = committedLine ? tether.cracked : firePotDamage(target) >= CRUCIBLE_RUPTURE.primeDamage;
+          heat.set(split, cracked ? 1 : 0);
+        } else heat.set(-1, 0);
 
         const profileInput = cable.profileInput;
         profileInput.load = l;
@@ -455,6 +465,7 @@ export function createLinePresentationMethods({
       // It leaves the hook slowly, whips over once, and is moving fastest as it goes in.
       const line = this._layRunningRope(cable, ends, cable.far, left, 0.16 * Math.sin(Math.PI * t));
       const uniforms = cable.mesh.material.uniforms, rope = cable.ropeFrame;
+      uniforms.uRopeHeat.value.set(-1, 0);
       uniforms.uRopePull.value[0] = uniforms.uRopeFlow.value.y = 0;
       uniforms.uRopeNick.value[0] = rope.returnAt = -1;
       rope.load = rope.fray = 0;

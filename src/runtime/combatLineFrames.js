@@ -7,6 +7,7 @@ import {
 } from './combatDrawPacket.js';
 import { finite } from '../core/math.js';
 import { isRowId, lightGrabOf } from '../core/battle/lightGrab.js';
+import { CRUCIBLE_RUPTURE, firePotDamage, isFirePot } from '../data/redBarrel.js';
 import { hullPull } from '../data/ropeSpring.js';
 
 const COMMITTED_LINE = 1;
@@ -16,6 +17,7 @@ const REELING = 2;
 const HAS_LOAD = 4;
 const BOLUS = 64;
 const FRESH = 128;
+const CRUCIBLE = 256, CRACKED = 512;
 const FRESH_TICKS = 12;
 const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
 
@@ -163,10 +165,12 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.BY] = finite(target.pos.y) + finite(targetMount?.y);
   attachments[A.BZ] = targetAnchor.z;
   const phase = Math.max(0, PHASES.indexOf(tether.phase));
+  const fire = !remote && isFirePot(target);
   attachments[A.FLAGS] = (remote ? REMOTE : 0) | (tether.reeling ? REELING : 0)
     | (Number.isFinite(tether.load) ? HAS_LOAD : 0)
     | (target.data?.bolus?.role === 'uvula' ? BOLUS : 0) | (phase << 3)
-    | (lineIsFresh(state, attachment) ? FRESH : 0);
+    | (lineIsFresh(state, attachment) ? FRESH : 0)
+    | (fire ? CRUCIBLE : 0) | (fire && firePotDamage(target) >= CRUCIBLE_RUPTURE.primeDamage ? CRACKED : 0);
   attachments[A.REST_LENGTH] = finite(tether.restLength);
   attachments[A.STRAIN] = finite(tether.strain);
   attachments[A.LOAD] = finite(tether.load);
@@ -268,6 +272,8 @@ export function createCommittedLineView() {
       line.remote = Boolean(flags & REMOTE);
       line.reeling = Boolean(flags & REELING);
       line.fresh = Boolean(flags & FRESH);
+      line.crucible = Boolean(flags & CRUCIBLE);
+      line.cracked = Boolean(flags & CRACKED);
       line.phase = PHASES[(flags >> 3) & 7];
       line.restLength = attachments[A.REST_LENGTH];
       line.slack = attachments[A.SLACK];

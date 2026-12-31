@@ -17,6 +17,12 @@ export function firePotDamage(entity) {
   return isFirePot(entity) ? Math.max(0, (entity.hullMax || 0) - entity.hull) : 0;
 }
 
+// A slack loop is no protection. Use the same centre-to-centre separation
+// as the blast, in world units, for the cord and the pilot's damage cap.
+export function firePotClearance(pilot, pot) {
+  return Math.hypot(pilot.pos.x - pot.pos.x, pilot.pos.z - pot.pos.z) - CRUCIBLE_RUPTURE.safeTow;
+}
+
 export function isRedBarrel(entity) {
   return entity?.data?.volatileBarrel === true || isFirePot(entity);
 }

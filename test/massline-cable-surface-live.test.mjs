@@ -288,6 +288,45 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   assert.ok(!wake.active && !wake.mesh.visible && chain.thrownId == null);
 });
 
+test('a hot tow shows the real burn boundary through a worker handoff, slack, a cut and a cold re-grab', t => {
+  const { state, fx, ship, rock } = flight(t, { accessibility: { motionReduce: true, flashReduce: true } });
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { tether: fillCommittedLine } });
+  const reader = createRenderTableReader(table);
+  const view = createCommittedLineView();
+  const read = (gap, committed, cracked = true) => {
+    Object.assign(rock, { type: 'prop', hull: cracked ? 9978 : 10000, hullMax: 10000 });
+    rock.data.hazardTotem = 'fire';
+    rock.pos.x = ship.pos.x + gap;
+    state.render.combatLine = committed ? view : null;
+    if (committed) {
+      writer.writeTick(state, ++state.tick, state.simTime += dt, state.tick * dt * 1000);
+      view.applyTable(reader.latest({}).slot, 1);
+      // The slower page mirror still has an asteroid. The delivered line wins.
+      rock.type = 'asteroid';
+      delete rock.data.hazardTotem;
+    }
+    fx._updateTetherCable(dt);
+    return fx._tetherCable.mesh.material.uniforms.uRopeHeat.value.toArray();
+  };
+  const cool = read(160, false, false);
+  assert.ok(Math.abs(cool[0] - 28 / 160) < 1e-6 && cool[1] === 0);
+  assert.deepEqual(read(160, true), [cool[0], 1]);
+  state.player.tether.restLength = 240;
+  assert.ok(read(132, true)[0] > 0, 'a little cold line remains at the safe edge');
+  assert.deepEqual(read(131, true), [0, 1], 'slack cannot shield a close pilot');
+  state.player.tether.active = false;
+  writer.writeTick(state, ++state.tick, state.simTime += dt, state.tick * dt * 1000);
+  view.applyTable(reader.latest({}).slot, 1);
+  fx._updateTetherCable(dt);
+  assert.equal(view.tether, null);
+  state.player.tether.active = true;
+  writer.writeTick(state, ++state.tick, state.simTime += dt, state.tick * dt * 1000);
+  view.applyTable(reader.latest({}).slot, 1);
+  fx._updateTetherCable(dt);
+  assert.deepEqual(fx._tetherCable.mesh.material.uniforms.uRopeHeat.value.toArray(), [-1, 0]);
+});
+
 test('the travelling highlight is driven by the live stored swing, and stops on a release', t => {
   const { state, fx, step } = flight(t);
   step();

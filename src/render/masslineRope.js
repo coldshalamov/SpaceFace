@@ -49,6 +49,7 @@ const FRAGMENT = /* glsl */`
   varying float vAlong;
   varying float vSide;
   // One of each per line.
+  uniform vec2 uRopeHeat;                 // -1 ordinary, 0 inside burn, otherwise cool share. y = cracked
   uniform vec2 uRopeFlow;                 // pilot only: phase and strength of the stored throw
   uniform vec3 uRopeColor[${ROPE_LINES}];      // the edge: the pilot's is blue, warming to amber with the rated load
   uniform vec3 uRopeCore[${ROPE_LINES}];   // the pale heart
@@ -102,6 +103,24 @@ const FRAGMENT = /* glsl */`
         * intensity * (1.0 - groove * 0.55) * taped
         + vec3(1.0) * nick * edge * 2.6;
       cover = mix(rim * 0.62, 1.0, edge);
+      // Hot copper runs up the tow as the gap closes. A double ferrule
+      // separates cold cable from hot. When the burn reaches the winch the
+      // entire line takes warning stripes, even with motion and bloom off.
+      if (line == 0 && uRopeHeat.x >= 0.0) {
+        float cut = uRopeHeat.x;
+        float d = (along - cut) * uRopeSpan[0];
+        float aa = clamp(fwidth(span), 0.35, 1.5);
+        float hot = cut == 0.0 ? 1.0 : smoothstep(-aa, aa, d);
+        float ridge = abs(fract(span / 8.5 + vSide * 0.22) - 0.5);
+        float hatch = 1.0 - smoothstep(0.10, 0.22, ridge);
+        float alarm = cut == 0.0 ? 1.0 : 0.0;
+        vec3 jacket = mix(vec3(1.0, 0.32, 0.035), vec3(1.0, 0.054, 0.012), alarm);
+        float stripe = mix(1.0, 0.13, hatch * max(alarm, uRopeHeat.y * 0.65));
+        vec3 copper = (jacket * edge + vec3(0.52, 0.26, 0.07) * core * (1.0 - groove))
+                    * stripe * intensity * (1.12 + uRopeHeat.y * 0.42);
+        float stop = cut > 0.0 ? 1.0 - smoothstep(0.52, 0.52 + aa, abs(abs(d) - 1.7)) : 0.0;
+        light = mix(light, copper, hot) + vec3(1.0, 0.93, 0.64) * stop * edge * intensity * 1.8;
+      }
       // The rim itself: near-black navy, never pure black.
       light += vec3(0.006, 0.019, 0.028) * rim * 0.62 * (1.0 - edge);
     } else if (along < 3.5) {
@@ -157,6 +176,7 @@ export function createMasslineRopeMaterial() {
       uRopeLight: each(() => 1),
       uRopeCover: each(() => 1),
       uRopePull: each(() => 0),
+      uRopeHeat: { value: new THREE.Vector2(-1, 0) },
       uRopeFlow: { value: new THREE.Vector2(0, 0) },
       uRopeSpan: each(() => 1),
       uRopeNick: each(() => -1),

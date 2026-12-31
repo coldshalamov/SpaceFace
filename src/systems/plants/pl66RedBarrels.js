@@ -6,7 +6,7 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { Masks } from '../../core/entity.js';
-import { CRUCIBLE_RUPTURE, firePotDamage, isFirePot, isRedBarrel, RED_BARREL } from '../../data/redBarrel.js';
+import { CRUCIBLE_RUPTURE, firePotClearance, firePotDamage, isFirePot, isRedBarrel, RED_BARREL } from '../../data/redBarrel.js';
 import { swarmPlacementIsClear } from '../swarmSafety.js';
 import { activeFoundryHall, foundryFloorSpot, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from '../swarmSpaceLevelRuntime.js';
@@ -166,7 +166,7 @@ export const pl66RedBarrels = {
     const tether = state.player?.tether;
     const guarded = pot && (ownerId === state.playerId || (tether?.active && tether.targetId === barrelId));
     const safe = guarded && pilot?.pos
-      && Math.hypot(pilot.pos.x - barrel.pos.x, pilot.pos.z - barrel.pos.z) >= blast.safeTow;
+      && firePotClearance(pilot, barrel) >= 0;
     barrel.alive = false;
     const list = Array.isArray(state.entityList) ? state.entityList : [];
     // Sisters in chain range cook off a beat later.
@@ -235,6 +235,7 @@ export const pl66RedBarrels = {
     if (pot && damage >= CRUCIBLE_RUPTURE.primeDamage && !this._primedBy.has(barrel)) {
       this._primedBy.set(barrel, p.attackerId ?? null);
       if (damage < CRUCIBLE_RUPTURE.burstDamage && p.attackerId === s.playerId) {
+        this.bus.emit('audio:cue', { id: 'sfx_crucible_crack', captionOwned: true, position: { x: barrel.pos.x, z: barrel.pos.z } });
         this.bus.emit('toast', { text: 'Crucible cracked. Hit hard to rupture.', kind: 'warn', ttl: 2 });
       }
     }
