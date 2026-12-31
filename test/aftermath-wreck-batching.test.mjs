@@ -122,6 +122,52 @@ async function shippedBody(t, file) {
   return assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId);
 }
 
+test('the Maw drops only its left jaw, at the right scale on cold and ready wrecks', async t => {
+  const { createVisualFactory, hulkExemplarSpecsForShips, wreckPackagedFile } = await import('../src/render/visualFactory.js');
+  const { createReadyPackagedBodyCache } = await import('../src/render/readyPackagedBodies.js');
+  const { releaseOwnerInstances } = await import('../src/render/partsLibrary.js');
+  const isJaw = e => e.data.fractureVisual?.partId === 'maw_jaw';
+  const maw = { id: 5, type: 'ship', data: { capitalBodyId: 'iron_maw' } };
+  const other = { id: 6, type: 'ship', data: { lootTableId: 'dreadnought_boss' } };
+  assert.ok(!hulkExemplarSpecsForShips([other]).some(isJaw));
+  const jaws = hulkExemplarSpecsForShips([maw, other, maw]).filter(isJaw);
+  assert.equal(jaws.length, 1);
+  const [jaw] = jaws;
+  assert.equal(wreckPackagedFile(jaw), 'wholeships/iron_maw.glb');
+  const record = await shippedBody(t, wreckPackagedFile(jaw));
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  t.after(() => cache.clear());
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  const cold = factory.build(jaw);
+  const scene = new THREE.Scene();
+  scene.add(cold);
+  assert.ok(!cold.userData.boundaryResolvingStandInFile, 'no intact boss in the pending frame');
+  assert.equal(await cold.userData.requestAuthoredUpgrade({}, scene, {
+    loadAuthoredPart: async () => record,
+    prepareAuthoredPipelines: async () => ({ ok: true }),
+    prepareAuthoredGpuResidency: async () => ({ ok: true }),
+  }), true);
+  const ready = factory.build({ ...jaw, id: 911 });
+  for (const root of [cold, ready]) {
+    t.after(() => releaseOwnerInstances(root));
+    assert.equal(root.userData.authoredAssetState, 'authored');
+    const hull = root.userData.hull, leaves = [];
+    hull.traverse(o => { if (o.isMesh) leaves.push(o.name); });
+    assert.equal(leaves.length, 5);
+    for (const name of leaves) assert.match(name, /^LOD0_MOTION_MANDIBLE_L_/);
+    hull.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(hull);
+    assert.ok(bounds.getCenter(new THREE.Vector3()).length() < 0.001);
+    const span = bounds.getSize(new THREE.Vector3());
+    assert.ok(Math.abs(Math.max(span.x, span.y, span.z) - 2 * jaw.radius) < 0.001);
+  }
+  const intact = record.renderPackage.createInstance();
+  t.after(() => intact.dispose());
+  let right = false;
+  intact.root.traverse(o => { if (/MANDIBLE_R/.test(o.name)) right = true; });
+  assert.ok(right, 'detaching the left jaw leaves the shared ship intact');
+});
+
 test('a spent fighter, interceptor or tug keeps its missing parts on the next tow', async t => {
   const { deadenPackagedHulkSteps } = await import('../src/render/visualFactory.js');
   const { createReadyPackagedBodyCache } = await import('../src/render/readyPackagedBodies.js');
