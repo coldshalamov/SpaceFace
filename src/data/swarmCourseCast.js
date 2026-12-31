@@ -304,8 +304,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
   castRound(12, [W('wasp_swarmer', 5), W('choir_zealot', 4), W('corsair_raider', 3), W('reaver_pirate', 3)], [
     P('wasp_swarmer', 5, { gate: 'front', atTick: 0 }),
     P('choir_zealot', 4, { gate: 'rear', atTick: 12 }),
-    P('corsair_raider', 3, { gate: 'nw', atTick: 24 }),
-    P('reaver_pirate', 2, { gate: 'se', atTick: 36 }),
+    // The rack replaces a free escort. The freight needs all three riders.
+    P('corsair_raider', 2, { gate: 'nw', atTick: 24 }),
+    P('reaver_pirate', 3, { gate: 'se', atTick: 36 }),
     P('picket', 1, { debut: true, role: 'elite' }),
   ]),
   // 13 — Ghosts. Ordinary Wasps open; one shimmer alone on the debut beat — the arena

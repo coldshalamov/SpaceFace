@@ -55,9 +55,10 @@ Each enemy debuts on the same round in every room, so the enemy lessons and the 
 | 4 | Tug, Bruiser (the last ship) |
 | 6 | Choir Zealot |
 | 7 | Lancer |
-| 8 | Mine-Layer Jackal; Picket (the seeker pair) |
+| 8 | Mine-Layer Jackal |
 | 9 | Tether-Control Raider |
 | 11 | Warden Escort |
+| 12 | Picket (the seeker pair) |
 | 13 | Quiet Ghost |
 | 14 | Anchor Controller |
 | 17 | Point-Defense Screen |
@@ -101,7 +102,7 @@ reset on `run:wavePlanned`, counted from the events below, and published as
 | `hullHits` | `combat:damage` with `targetId === state.playerId` and `applied > 0` | `src/combat/damage.js:859` |
 | `freightStruck` | `freight:contact` with `player: true`, plus `combat:damage` from the pilot whose target has `data.freightString != null` | `src/systems/freightLane.js:379` |
 | `padsBought` | `swarm:floorPadBought` | `src/systems/swarmFloor.js:714` |
-| `ordnanceKills` | `swarm:returnToSender` (SIM-SEEKERS-ANSWERED adds it), plus each hostile kill whose victim id is in the `hits` of a `charge:detonated` that fired in the same or previous tick and is enemy ordnance: `trigger === 'detonator_dart'` (`src/systems/impulseCharges.js:907`) or a charge whose placing owner is a hostile ship (the Jackal's mines, `src/ai/mineLayerVerb.js:272`) | impulse charges + seekers |
+| `ordnanceKills` | `swarm:returnToSender`, plus each hostile kill whose victim id is in the `hits` of a `charge:detonated` that fired in the same or previous tick and is enemy ordnance: `trigger === 'detonator_dart'` (`src/systems/impulseCharges.js:907`) or a charge whose placing owner is a hostile ship (the Jackal's mines, `src/ai/mineLayerVerb.js:272`) | impulse charges + seekers |
 | `crusherKills` | kills with `cause === 'crusher'` | `src/systems/combat.js:1059` |
 | `freightKills` | kills whose victim has `data.freightCrushedBy != null` or a `freight:contact` with `killed: true` | `freightLane.js:316,379` |
 | `timeS`, `turnAtS` | seconds from `run:waveStarted` to clear, and to the turn | sim clock |
@@ -228,7 +229,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 8 · Breadcrumbs
-- **Cast (30):** stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). Built. Seekers per SIM-SEEKERS-ANSWERED.
+- **Cast (30):** stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). The Jackal teaches mines here.
 - **Idea:** their mines are yours.
 - **First two seconds:** one Jackal alone lays a blinking mine trail across the lane-close shutters.
 - **Law:** Each wreck on a held or thrown haul can set off a mine it touches. The haul keeps its ships and speed.
@@ -264,7 +265,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 12 · Delivery
-- **Cast (32):** stream Wasp 5 : Choir 4 : Corsair 3 : Reaver 3 (about 11 / 8 / 6 / 7). Built.
+- **Cast (32)** opens with five Wasps, four Choir, two Corsairs, three Reavers on freight and a solo Picket due at tick 240. The stream keeps its Wasp 5 / Choir 4 / Corsair 3 / Reaver 3 weights. The missile rack replaces a free escort and never takes a rider’s seat.
 - **Idea:** freight carries riders; cut the container loose before it stops.
 - **First two seconds:** the freight horn; amber lane lights rolling along the lane; three Reavers seated on containers.
 - **Law:** freight.
@@ -393,10 +394,12 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 - **Kiln:** Open "It won't move. Feed it everything else." · Turn (`bossHalf`) "Dented. Barely. Keep hammering." · Clear "Anvil's scrap. Scrap's mine."
 - **Music:** open pulse, bass · turn lead.
 
-### 26 · Return to Sender (new; replaces The Umbrella, Again)
+### 26 · Return to Sender (planned replacement for The Umbrella, Again)
+
+The live course still fields Lancers and Wardens here. Stage the proposed Pickets only when the paint rule and spent-missile handling work together.
 - **New relation:** their ordnance is your only damage.
-- **The rule:** for this round the pilot's guns fire paint: player gun projectiles deal 0 damage and 0 impulse, and each hit leaves a pink (#ff3fd4) spray-smiley splat for 1.2 s. Paint cannot shoot a missile down either. The Rope, Telekinesis, the powers, thrown bodies and the room kill as normal. A seeker that runs out of fuel drifts dead and can be roped and thrown as a bomb (SIM-SEEKERS-ANSWERED's law).
-- **Cast (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries their seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
+- **The rule:** for this round the pilot's guns fire paint: player gun projectiles deal 0 damage and 0 impulse, and each hit leaves a pink (#ff3fd4) spray-smiley splat for 1.2 s. Paint cannot shoot a missile down either. The Rope, Telekinesis, the powers, thrown bodies and the room kill as normal. This proposal needs a spent missile that the pilot can rope and throw as a bomb.
+- **Cast (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries its own seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
 - **Law:** banks: a redirected missile blows on whatever it meets.
 - **First two seconds:** eight Pickets along the north wall, two missile pods glowing on each; your first trigger pull splashes pink smileys on the deck.
 - **Flourish:** `f => f.killOrder.filter(k => k.loot === 'picket' && k.by === 'missile').length === 8` · "Returned the picket's mail." (`by: 'missile'` when the impactor is an enemy seeker body)
@@ -447,7 +450,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 ## Part C · Changes to existing rows (the lead applies these)
 
 - **PLAY-TRICK-RECEIPT:** add `dependsOn: ['SIM-ROUND-LEDGER']`. It evaluates `course.flourish.test(facts)` on `swarm:roundFacts` (A4) and pays a tenth of the round's base pay. Its proving cases are rounds 16 (Rush Hour) and 23 (The Choir) exactly as written above; the other flourishes land in CONTENT-ROUNDS-FOUNDRY-1-15 and -16-30 and the room sheet jobs, which depend on it.
-- **SIM-SEEKERS-ANSWERED:** the seeker pair from round 8 is carried by the Picket (`picket`, CONTENT-PICKET-KIND; dir.enemy-bible.md), not the Lancer; round 26's eight launchers are Pickets. When a seeker the pilot redirected (roped, shoved, thrown, or drifted dead and struck) kills a hostile, emit `swarm:returnToSender { victimId, missileId }`; enemy seeker bodies carry `data.seeker = true` so the ledger's `by` reads `'missile'`. Kiln's event line "Return to sender." is skipped in round 26, where the turn line says it.
+- **SIM-SEEKERS-ANSWERED** starts in round 12. A Shove can turn both live missiles, and one direct starter pulse can intercept a missile before it hits. A returned missile that kills a hostile emits `swarm:returnToSender { victimId, missileId, ownerId }`. The ledger marks that kill `by: 'missile'`. Reserve the eight-rack line and its spoken turn for the planned round 26.
 - **CONTENT-ROOM-CASTS:** add `dependsOn: ['STRUCT-ROOM-COURSE-TABLES']` (both edit `src/data/swarmCourse.js`); files unchanged. Its room casts for rounds 1 to 5 of Lagrange and Cryo go in one per-room override table in `src/data/swarmCourseCast.js`, `SWARM_ROOM_CASTS = { lagrange_crucible: { [round]: cast }, cryo_drift: { … } }`, that `swarmCastFor(wave, arenaId)` (`:530`) reads before the Foundry rows (CONTENT-ROUNDS-ROOM-CASTS-LATE adds four more rounds to it), built exactly as the `groups` in `dir.rounds-lagrange.md` and `dir.rounds-cryo.md`; the round words, flourishes and music for those rounds are CONTENT-ROUNDS-LAGRANGE-1-15 and CONTENT-ROUNDS-CRYO-1-15, so it writes none. Lagrange and Cryo round 2 are rope rounds like the Foundry's (the lock lesson stays at round 7). Rename Cryo's `signatureTrick` `ore_shotgun` to `shatter_shot` (word: "Shatter shot"). Its secrets and the past-30 recombination stay as written.
 - **CONTENT-KILN-LINE-BANK:** round-keyed lines (`twist`, `kiln.turn`, `kiln.clear`) stay on the round rows; the bank holds event-keyed lines only. Do not move them.
 - **fh2-backhalf-twenty-one, fh2-backhalf-twenty-six, fh2-backhalf-twenty-eight:** retire. Their rounds are replaced by Overtime, Return to Sender and Last Orders.

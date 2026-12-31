@@ -143,7 +143,7 @@ casts, using only the four Cryo gates.
 - **Music:** open pulse · turn bass.
 
 ### 8 · Sliding Mines
-- **Cast (30):** the Foundry's round 8 cast: stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). Seekers per SIM-SEEKERS-ANSWERED.
+- **Cast (30):** the Foundry's round 8 cast: stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8).
 - **Idea:** mines dropped in a cold channel keep sliding, so the channel carries them like a belt.
 - **Law:** cold channels carry dropped mines.
 - **First two seconds:** one Jackal alone drops blinking mines that keep sliding south down the west channel.
@@ -191,7 +191,7 @@ casts, using only the four Cryo gates.
 - **Music:** open pulse · turn bass.
 
 ### 12 · Cold Parcel
-- **Cast (32):** the Foundry's round 12 cast: stream Wasp 5 : Choir 4 : Corsair 3 : Reaver 3 (about 11 / 8 / 6 / 7).
+- **Cast (32)** uses the Foundry’s round 12 opening. Five Wasps, four Choir and two Corsairs support all three freight riders. The Picket gets its own beat at tick 240. Reinforcement weights stay Wasp 5 / Choir 4 / Corsair 3 / Reaver 3.
 - Mechanics are landed: the delivery module's cold cargo.
 - **Idea:** a container cut loose in the cold comes out frozen, so hit a burning ship with it.
 - **Law:** cold cargo and burning ships.
@@ -369,10 +369,10 @@ Rounds 16 to 30 each add one new relation inside this room.
 - **Music:** open pulse, bass · turn lead.
 
 ### 26 · Frozen Post
-- **Cast (38):** the Foundry's round 26 cast: the picket: 8 Lancers staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries the seeker pair SIM-SEEKERS-ANSWERED gives the Lancer. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4). `twistId: 'return_to_sender'` (guns fire paint).
+- **Planned cast (38)** follows the Foundry’s proposed paint round. Eight Pickets, seven Wasps and four Darts open. The stream adds Wasps and Bruisers at 7 to 2. Keep the live Lancer and Warden fight until the special missile rule is ready.
 - **New relation:** ordnance × cold. A dead missile in a channel slides straight and true.
 - **Law:** cold channels carry dead missiles.
-- **First two seconds:** the Lancer picket stands along the north gate. Your first trigger pull splashes pink smileys on the ice.
+- **First two seconds:** the Picket line stands along the north gate. Your first trigger pull splashes pink smileys on the ice.
 - **Flourish:** `f => f.ordnanceKills >= 8` · "Slid eight letters home."
 - **Kiln:**
   - Open: "Guns fire paint. Slide their mail back."

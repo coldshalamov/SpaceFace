@@ -99,7 +99,7 @@ plus stream after). Room casts use only the four Lagrange gates.
 - **Music:** open pulse · turn bass.
 
 ### 8 · Minefield in Orbit
-- **Cast (30):** the Foundry's round 8 cast: stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). Seekers per SIM-SEEKERS-ANSWERED.
+- **Cast (30):** the Foundry's round 8 cast: stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8).
 - **Idea:** mines dropped in the pull drift inward and orbit; the minefield moves.
 - **Law:** the core's pull draws dropped mines inward.
 - **First two seconds:** one Jackal alone drops blinking mines that begin a slow spiral toward the core.
@@ -135,7 +135,7 @@ plus stream after). Room casts use only the four Lagrange gates.
 - **Music:** open pulse · turn bass.
 
 ### 12 · Return Delivery (built by fh2-orbit-sling)
-- **Cast (32):** the Foundry's round 12 cast: stream Wasp 5 : Choir 4 : Corsair 3 : Reaver 3 (about 11 / 8 / 6 / 7).
+- **Cast (32)** uses the Foundry’s round 12 opening. Five Wasps, four Choir and two Corsairs support all three freight riders. The Picket gets its own beat at tick 240. Reinforcement weights stay Wasp 5 / Choir 4 / Corsair 3 / Reaver 3.
 - **Idea:** cargo rides the core tangent; cut it loose early and it comes back round behind the escorts.
 - **Law:** freight on the core tangent.
 - **First two seconds:** a freight string sweeps in on the core tangent with three Reavers riding; the band lit beneath it.
@@ -263,10 +263,10 @@ Rounds 16 to 30 each add one new relation inside this room.
 - **Music:** open pulse, bass · turn lead.
 
 ### 26 · Dead Letters
-- **Cast (38):** the Foundry's round 26 cast: the picket: 8 Lancers staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries the seeker pair SIM-SEEKERS-ANSWERED gives the Lancer. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4). `twistId: 'return_to_sender'` (guns fire paint).
+- **Planned cast (38)** follows the Foundry’s proposed paint round. Eight Pickets, seven Wasps and four Darts open. The stream adds Wasps and Bruisers at 7 to 2. Keep the live Lancer and Warden fight until the special missile rule is ready.
 - **New relation:** their ordnance × orbit: spent seekers drift into the band and circle as live bombs.
 - **Law:** the band keeps dead missiles in orbit.
-- **First two seconds:** the Lancer picket along the north gate; your first trigger pull splashes pink smileys; the first spent seeker curls into orbit.
+- **First two seconds:** the Picket line along the north gate; your first trigger pull splashes pink smileys; the first spent seeker curls into orbit.
 - **Flourish:** `f => f.ordnanceKills >= 8` · "Posted eight dead letters."
 - **Kiln:** Open "Guns fire paint. Dead missiles orbit. Mail them." · Turn (`twist`: first return) "Return to sender. Via the core." · Clear "Post office closed. Orbit's tidy."
 - **Music:** open pulse · turn lead.

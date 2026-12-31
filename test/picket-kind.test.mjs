@@ -43,6 +43,8 @@ for (const big of [false, true]) {
     assert.equal(plan.schedule.reduce((sum, row) => sum + row.count, 0), 15);
     assert.deepEqual(plan.schedule.filter(e => e.enemyId === 'picket').map(e => [e.count, e.atTick, e.debut]), [[1, 240, true]]);
     assert.equal(plan.swarm.newcomer.enemyId, 'picket');
+    assert.deepEqual(plan.schedule.filter(e => e.rideFreight).map(e => [e.enemyId, e.count]),
+      [['reaver_pirate', 3]], 'Delivery keeps every freight rider');
     const racks = () => liveHostiles(h).filter(e => e.data.lootTableId === 'picket');
     tick(h, 238);
     assert.equal(racks().length, 0);
