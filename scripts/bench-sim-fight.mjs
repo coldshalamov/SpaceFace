@@ -15,6 +15,7 @@
 //                               with identical flags. All other files come from the working tree.
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
 //        [--full-replies]       full vitals, domains and per-tick input snapshots for diagnostics
+//        [--calm]               keep the trigger up. A held trigger is a fight, and far bodies rest less in one
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--emit-result]        source comparison child output, result JSON last line
@@ -69,6 +70,7 @@ if (argv.help === true) {
                                   and GC pauses mapped to the steps they landed in
   --full-replies                 Capture all inputs, vitals and domains. Default matches live play.
   --arena=<id> --mortal           Arena selection and player mortality
+  --calm                          Fly with the trigger up
   --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
   --rounds=3 --cooldown-ms=2000   Balanced revision pairs with randomized first arm
@@ -117,6 +119,7 @@ const HASH = argv.hash === true || SOURCE_ARM;
 // Production-shaped by default: scheduled vitals, detail about every sixth step, flight-step host.
 const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
+const CALM = argv.calm === true;
 const ROUNDS = Number(argv.rounds ?? 3);
 const COOLDOWN = Number(argv['cooldown-ms'] ?? 2000);
 const DIAGNOSTICS = ['budget', 'alloc-by-system', 'alloc-profile', 'walks', 'save-profile'].filter(flag => argv[flag] === true);
@@ -820,6 +823,8 @@ async function runArm(label) {
       initExtra: {
         combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: !ORDINARY_REPLIES,
         domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
+        // The page names its window at start. Rules that follow the window do nothing without one.
+        ...(swarmRound ? {} : { viewport: { w: 1920, h: 1080 } }),
         ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
       },
       // The commit callback must answer truthy: a falsy reply reads as a refused picture, and the
@@ -906,7 +911,7 @@ async function runArm(label) {
       if (Number.isFinite(p.hullMax) && p.hull < p.hullMax) p.hull = p.hullMax;
       if (Number.isFinite(p.shieldMax) && p.shield < p.shieldMax * 0.5) p.shield = p.shieldMax;
     };
-    if (!TAPE) await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
+    if (!TAPE) await send(0, key('keydown', 'KeyW'), ...(CALM ? [] : [{ kind: 'domEvent', d: { type: 'mousedown', button: 0 } }]));
     const powers = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     const payTally = PAY ? createPayTally(lane.host.bus) : null;
     const statusTally = STATUS_STATS ? createStatusTally(lane.host.bus, state) : null;
@@ -1336,6 +1341,7 @@ if (SOURCE_AB) {
     args.push('--hash', '--source-arm');
     if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
+    if (CALM) args.push('--calm');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
     args.push('--gc', ...DIAGNOSTICS.map(flag => '--' + flag));
