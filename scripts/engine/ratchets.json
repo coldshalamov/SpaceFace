@@ -1361,7 +1361,6 @@
       "kind": "count",
       "counts": {
         "page helpers.bodyQuery in src/render/vfx.js": 1,
-        "page helpers.boostNozzleClearance in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.engineColor in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.eventLight in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.isMasslineObstructed in src/ui/worldObjectInteraction.js": 1,
@@ -1381,7 +1380,6 @@
         "page helpers.spawnParticle in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.spawnSprite in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.sprites in src/render/vfx/shipManeuverVfx.js": 1,
-        "page helpers.trailSocketWorldPose in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.usesProductionThruster in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.voice in src/ui/marketNews.js": 1,
         "page registry.renderer in src/ui/agentFeedback.js": 1,
