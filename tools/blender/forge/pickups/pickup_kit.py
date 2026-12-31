@@ -1,7 +1,7 @@
 """Pickup shape kit: one bold silhouette per commodity category (GFX-16 slice 5).
 
-Today every loot pickup is the same octahedron in one of 14 tints. This kit gives each commodity
-CATEGORY its own readable solid (ore chunk, cut gem, crystal cluster, canister, pill, ammo crate...).
+Each commodity category has its own silhouette in flight. The same baked geometry
+serves free tumble, the intake pose and the instanced spill draw.
 
 Design rules (the pickup is tiny on screen: radius ~2.2 WU, a few dozen pixels at close zoom):
 - every shape fits a unit sphere, centred, flat-shaded, <= ~250 triangles, ONE material (the runtime
@@ -123,8 +123,9 @@ def s_salvage(bm):                                          # a torn plate with 
     prism(bm, [(x + rng.uniform(-0.04, 0.04), y + rng.uniform(-0.04, 0.04)) for x, y in outline], -0.09, 0.09)
     for v in bm.verts:
         v.co.z += 0.1 * math.sin(v.co.x * 3.0) + rng.uniform(-0.04, 0.04)
-    cyl(bm, (0.25, 0.12, 0.3), 0.08, 1.6, seg=6, rot=(0, math.pi / 2, 0.55))
-    cyl(bm, (-0.55, -0.3, 0.2), 0.12, 0.12, seg=6)
+    # A broken stiffener, still riveted to the plate at the low end.
+    cyl(bm, (0.24, 0.12, 0.19), 0.10, 1.6, seg=6, rot=(0, 1.38, 0.55))
+    cyl(bm, (-0.41, -0.27, 0.04), 0.16, 0.38, seg=6)
 
 
 def s_bioresource(bm):                                      # lobed living nodule on a stalk
@@ -180,29 +181,31 @@ def s_tech(bm):                                             # a chip: package, d
             cube(bm, (s * 0.74, k, -0.02), (0.22, 0.15, 0.08))
 
 
-def s_consumer(bm):                                         # a ribboned parcel
-    cube(bm, (0, 0, 0), (1.15, 1.15, 1.0))
-    cube(bm, (0, 0, 0), (1.22, 0.24, 1.07))
-    cube(bm, (0, 0, 0), (0.24, 1.22, 1.07))
-    cyl(bm, (0.2, 0, 0.66), 0.2, 0.3, seg=4, r2=0.02, rot=(0, 0.9, 0))
-    cyl(bm, (-0.2, 0, 0.66), 0.2, 0.3, seg=4, r2=0.02, rot=(0, -0.9, 0))
+def s_consumer(bm):                                        # strapped parcel with a buckled top seam
+    cube(bm, (0, 0, 0), (1.28, 1.09, 0.88))
+    for x in (-0.38, 0.38):
+        cube(bm, (x, 0, 0), (0.16, 1.18, 0.97))
+    cube(bm, (0, 0.08, 0.48), (1.34, 0.20, 0.12))
+    cube(bm, (-0.38, 0.08, 0.55), (0.27, 0.31, 0.13))
 
 
-def s_luxury(bm):                                           # a five-point star with a gem at the heart
+def s_luxury(bm):                                          # pawned star brooch, clipped tips and a cut stone
     pts = []
-    for i in range(10):
-        r = 1.0 if i % 2 == 0 else 0.48
-        a = math.pi / 2 + i * math.pi / 5
-        pts.append((r * math.cos(a), r * math.sin(a)))
-    prism(bm, pts, -0.17, 0.17)
-    cyl(bm, (0, 0, 0.36), 0.2, 0.3, seg=6, r2=0.0)
+    for i in range(5):
+        a = math.pi / 2 + i * math.tau / 5
+        for angle, r in ((a - 0.12, 1.0), (a + 0.12, 1.0), (a + math.pi / 5, 0.54)):
+            pts.append((r * math.cos(angle), r * math.sin(angle)))
+    prism(bm, pts, -0.14, 0.14)
+    cyl(bm, (0, 0, 0.22), 0.48, 0.2, seg=5, r2=0.41)
+    cyl(bm, (0, 0, 0.40), 0.37, 0.19, seg=5, r2=0.18)
 
 
-def s_food(bm):                                             # ration crate with carry handles
-    cube(bm, (0, 0, 0), (1.5, 1.0, 0.85))
-    cube(bm, (0, 0, 0.46), (1.58, 1.08, 0.12))
-    for sx in (-1, 1):
-        cube(bm, (sx * 0.8, 0, 0.1), (0.14, 0.46, 0.14))
+def s_food(bm):                                            # insulated ration chest with end handles
+    cube(bm, (0, 0, 0), (1.5, 0.92, 0.77))
+    cube(bm, (0, 0, 0.41), (1.56, 1.04, 0.12))
+    for side in (-1, 1):
+        cube(bm, (side * 0.82, 0, 0.26), (0.23, 0.56, 0.16))
+        cube(bm, (0, side * 0.36, 0.5), (1.46, 0.13, 0.11))
 
 
 def s_med(bm):                                              # a medical cross: a plus-shaped pack
@@ -212,20 +215,21 @@ def s_med(bm):                                              # a medical cross: a
     cube(bm, (0, 0, 0.3), (0.34, 0.34, 0.12))
 
 
-def s_contraband(bm):                                       # a wrapped brick, twisted ends
-    cube(bm, (0, 0, 0), (1.2, 0.8, 0.6))
-    for sx in (-1, 1):
-        cyl(bm, (sx * 0.84, 0, 0), 0.34, 0.5, seg=6, r2=0.06, rot=(0, sx * math.pi / 2, 0.5))
-    cube(bm, (0.25, 0, 0), (0.16, 0.86, 0.66))
-    cube(bm, (-0.25, 0, 0), (0.16, 0.86, 0.66))
+def s_contraband(bm):                                      # false-bottom brick, torn wrapping and an exposed ampoule
+    cube(bm, (-0.13, 0, 0), (1.24, 0.84, 0.55))
+    for x, angle in ((-0.46, 0.08), (0.14, -0.16)):
+        cube(bm, (x, 0, 0), (0.21, 0.91, 0.63), rot=(0, 0, angle))
+    cyl(bm, (0.59, -0.16, 0), 0.19, 0.46, seg=6, rot=(0, math.pi / 2, 0))
+    cyl(bm, (0.86, -0.16, 0), 0.11, 0.14, seg=6, rot=(0, math.pi / 2, 0))
+    prism(bm, [(0.35, 0.08), (0.72, 0.31), (0.43, 0.41)], 0.12, 0.27)
 
 
 def s_military(bm):                                         # ammo crate with shells poking out
     cube(bm, (0, -0.25, 0), (1.5, 0.8, 0.7))
     cube(bm, (0, -0.25, 0.4), (1.58, 0.88, 0.1))
     for k in (-0.5, 0.0, 0.5):
-        cyl(bm, (k, 0.46, 0.0), 0.15, 0.7, seg=8, rot=(math.pi / 2, 0, 0))
-        cyl(bm, (k, 0.92, 0.0), 0.15, 0.3, seg=8, r2=0.0, rot=(math.pi / 2, 0, 0))
+        cyl(bm, (k, 0.44, 0.0), 0.18, 0.68, seg=6, rot=(-math.pi / 2, 0, 0))
+        cyl(bm, (k, 0.9, 0.0), 0.165, 0.28, seg=6, r2=0.045, rot=(-math.pi / 2, 0, 0))
 
 
 BUILDERS = {n: globals()['s_' + n] for n, _ in SHAPES}
