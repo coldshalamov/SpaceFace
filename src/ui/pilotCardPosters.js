@@ -53,7 +53,7 @@ const INK = Object.freeze({
   tumbler: '#fa9810', gunner: '#fa9810', chain: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
   juggernaut: '#7cd440', ghost: '#80a4da', legendary: '#fd6f03', ph: '#fd7202', evolution: '#f94c2e',
   trader: '#fd7202', prospector: '#fd7202', builder: '#fd7202',
-  evolution_black_hole: '#fd7302', evolution_meteor_shower: '#7cd440',
+  evolution_black_hole: '#fd7302', evolution_meteor_shower: '#7cd440', evolution_turncoat: '#1dcee9',
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -302,6 +302,53 @@ function sheet(ink, seed) {
 // The subjects: what each pressed card shows. One thing, big, that needs no name under it.
 
 export const SUBJECTS = Object.freeze({
+  // Turncoat. The pilot's striped hawser cinches a fighter across its wings.
+  // Its muzzle flash points back up the formation at its two wingmen.
+  evolution_turncoat: (s) => {
+    s.field('nw');
+    s.speckle({ clear: [212, 265, 180] });
+    const black = { fill: s.navy };
+    for (const [x, y, r] of [[357, 62, 0.85], [395, 193, 0.82]]) {
+      const at = p => p.map(([a, b]) => [x + a * r, y + b * r]);
+      s.poly(at([[-42, 44], [-36, -24], [-24, -31], [-17, -16], [15, -48], [25, -31], [59, -31], [54, -19], [15, 14], [-5, 10]]), black);
+      s.line(at([[-28, 23], [8, -22]]), 8 * r, { outline: 0 });
+      s.line(at([[4, -40], [29, -71]]), 5 * r, { outline: 0 });
+    }
+    // Work in ship coordinates, nose up, then roll the entire silhouette.
+    const hull = p => s.turned(p, 32, 0, 0).map(([x, y]) => [201 + x, 294 + y]);
+    const plate = (p, style) => s.poly(hull(p), style);
+    const stripe = (p, width, colour = s.navy) => s.line(hull(p), width, { outline: 0, colour });
+    const loop = Array.from({ length: 33 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return [151 * Math.cos(a), 34 + 25 * Math.sin(a) - 12 * Math.cos(a)];
+    });
+    s.line(hull(loop), 12, { outline: 7 });
+    for (const sign of [-1, 1]) {
+      const side = p => p.map(([x, y]) => [sign * x, y]);
+      plate(side([[14, -69], [83, -18], [88, -29], [103, -28], [111, 6], [130, 13], [143, 79], [70, 54], [56, 86], [8, 59]]));
+      plate(side([[40, -20], [121, 45], [44, 26]]), black);
+      plate(side([[30, -7], [46, -27], [69, -9], [77, 92], [29, 85]]), { width: 7 });
+      stripe(side([[41, 1], [44, 24]]), 8);
+      stripe(side([[77, -7], [118, 24]]), 5);
+      stripe(side([[54, -9], [57, 18]]), 5);
+      stripe(side([[45, 77], [65, 78]]), 7);
+      plate(side([[43, 96], [68, 98], [63, 194]]), { width: 0, under: false, far: 0 });
+    }
+    plate([[0, -130], [24, -66], [35, 44], [20, 79], [-22, 79], [-38, 37], [-27, -48]]);
+    plate([[0, -70], [18, -29], [13, -4], [-13, -4], [-19, -23]], black);
+    stripe([[-9, -26], [-3, -43]], 5, s.ink);
+    stripe([[-14, -43], [-7, -82]], 4);
+    stripe([[6, -74], [14, -47]], 5);
+    s.rivets(hull([[-18, 11], [16, 11], [-13, 62], [9, 62]]), 5);
+    s.line(hull([[-58, 290], [0, 58], ...loop.slice(8, 17)]), 14, { outline: 7, bridges: [0.38, 0.45, 0.52] });
+    s.line(hull(loop.slice(0, 10)), 14, { outline: 7, bridges: [0.22, 0.41, 0.6] });
+    s.disc(...hull([[0, 58]])[0], 18, { width: 8, fill: s.ink });
+    s.line([[301, 130], [318, 102]], 8, { outline: 4, under: false });
+    s.line([[321, 170], [350, 173]], 7, { outline: 4, under: false });
+    s.star(264, 166, 63, { tips: 9, inner: 0.34, turn: -0.8, uneven: 0.21, colour: s.navy });
+    s.star(264, 166, 45, { tips: 9, inner: 0.3, turn: -0.8, uneven: 0.21 });
+    s.ticks(264, 166, { from: -2.93, to: -1.8, count: 4, r0: 59, r1: 81, width: 5 });
+  },
   rigger_lasso: (s) => {
     s.field('ne');
     s.speckle();

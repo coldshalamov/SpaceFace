@@ -265,6 +265,7 @@
     "set": "the same four inks as the sheets (the flood, its deeper shade, near-black navy, warm bone). Nothing is written to this folder: the page hangs an SVG data URL from pilotCardPosterUrl.",
     "used by": "src/ui/pilotCardPosters.js SUBJECTS",
     "prints": {
+      "evolution_turncoat": "A fighter cinched in a steel hawser opens fire on its own wingmen.",
       "rigger_lasso": "A grinning wrecking ball caught in a loop of steel hawser.",
       "conjurer_pin_rank": "A rivet through a target with three forks of electricity.",
       "conjurer_bomb_rank": "A live bomb throwing two smaller bombs clear of the blast.",
