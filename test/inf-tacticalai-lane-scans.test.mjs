@@ -18,6 +18,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { appendEntityIndex, ensureEntityIndex } from '../src/core/entityIndex.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import { emitIncomingMassCue, stepHostileBodyLaunches } from '../src/systems/tacticalAI.js';
@@ -73,12 +74,9 @@ function boot({ ready }) {
     entities: new Map(entities.map((e) => [e.id, e])), entityList: [...entities],
     combat: { beams: [], entities: {}, threatTables: new Map() } };
   if (ready) {
-    // The lanes as appendEntityIndex/syncEntityIndexEntity maintain them: every body-owned
-    // entity rides physicsBodies (statics included — the per-body dynamic check excludes
-    // them), ships ride shipLike, non-entities never enter any lane.
-    state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, version: 1,
-      physicsBodies: entities.filter((e) => e.physicsBody !== false),
-      shipLike: entities.filter((e) => e.type === 'ship') };
+    const index = ensureEntityIndex(state);
+    for (const entity of index.ready ? [] : entities) appendEntityIndex(index, entity);
+    index.ready = true;
   }
   const events = [];
   const bus = createBus();
@@ -119,7 +117,8 @@ test('the cue sees the first fast tick and breaks equal ETAs by string ID on bot
     const bodies = [rock(2, 180, 119), rock(10, 180, 119)];
     for (const body of bodies) {
       h.state.entities.set(body.id, body);
-      h.state.entityIndex?.physicsBodies.push(body);
+      h.state.entityList.push(body);
+      if (ready) appendEntityIndex(h.state.entityIndex, body);
     }
     emitIncomingMassCue(h.state, h.bus);
     assert.equal(h.events.length, 0);
@@ -137,6 +136,8 @@ test('a scripted presentation mover (physicsBody:false) is not a thrown body on 
   const scripted = { id: 'scripted', type: 'debris', alive: true, pos: { x: 160, z: 0 },
     vel: { x: 300, z: 0 }, radius: 6, mass: 10, collides: true, physicsBody: false, data: {} };
   lane.state.entities.set(scripted.id, scripted);
+  lane.state.entityList.push(scripted);
+  appendEntityIndex(lane.state.entityIndex, scripted);
   ticks(lane, 2, (h) => emitIncomingMassCue(h.state, h.bus));
   assert.ok(lane.events.every((e) => e.entityId !== 'scripted'),
     'the schema opt-out keeps scripted movers off the physics-owned lane — and off the warning');
@@ -154,7 +155,7 @@ test('the launcher walk arms through the shipLike lane exactly as through the ma
     h.state.entities.set(wreck.id, wreck);
     h.state.entityList.push(wreck);
     if (ready) {
-      h.state.entityIndex.physicsBodies.push(wreck);
+      appendEntityIndex(h.state.entityIndex, wreck);
       h.state.entityIndex.shipLike = h.state.entityIndex.shipLike.filter((e) => e.id !== 'player');
       h.state.entityIndex.shipLike.push(h.state.entities.get('player'));
     }

@@ -21,6 +21,7 @@ import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKe
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { isPayingRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
+import { queryTypes } from '../core/entityQuery.js';
 import {
   SWARM_DROP_KIND,
   SWARM_DROP_INTERVAL,
@@ -40,6 +41,7 @@ import {
 } from '../data/swarmDrops.js';
 
 const THROWN_WINDOW_S = 8;
+const HULLS = Object.freeze(['ship', 'drone']), hullScratch = [];
 const CONTACT_REPEAT_S = 1;
 const _kernelFlags = Object.freeze({ allowAnyTarget: true, ignoreFriendlyFire: true });
 
@@ -628,11 +630,8 @@ export const swarmDrops = {
       const range = SWARM_DROP_CANNON.range;
       let nearest = null;
       let nearestSq = range * range;
-      const list = state.entityList;
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || e.alive === false || e.id === id || e.id === player.id || !e.pos) continue;
-        if (e.type !== 'ship' && e.type !== 'drone') continue;
+      for (const e of queryTypes(state, HULLS, hullScratch)) {
+        if (e.id === id || e.id === player.id || !e.pos) continue;
         const dx = e.pos.x - turret.pos.x;
         const dz = e.pos.z - turret.pos.z;
         const d2 = dx * dx + dz * dz;

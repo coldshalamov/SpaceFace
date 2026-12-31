@@ -48,6 +48,7 @@
 
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { entityIndexMarked, entityIndexReady, setEntityIndexReadVerify } from './entityIndexRead.js';
+import { FIXED_VERIFY, fixedWallMarks, visitFixedWallMarks } from './fixedWalls.js';
 
 // ---------------------------------------------------------------------------------------------
 // Verify switch
@@ -632,7 +633,7 @@ function gatherListOrder(state, sources, pred, out) {
 // Returns (count << 1) | unsortedBit (1 on a seq drop; count <= KEY_SPAN by the guard below, so
 // the shift cannot overflow). -1 asks for one restamp; -2 means a lane member left the Map
 // (fall back to the walk). Sortedness rides the return, so a nested gather in pred cannot flip it.
-function collectSequences(entities, meta, sources, pred, final) {
+function collectSequences(entities, meta, sources, pred, final, dead) {
   let n = 0;
   let prevSeq = 0;
   let sorted = true;
@@ -640,7 +641,7 @@ function collectSequences(entities, meta, sources, pred, final) {
     const src = sources[s];
     if (!src) continue;
     for (const e of src) {
-      if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
+      if (!e || typeof e !== 'object' || (!dead && e.alive === false) || !pred(e)) continue;
       if (entities.get(e.id) !== e) return -2;
       const seq = sequenceOf(meta, e);
       if (seq <= 0) {
@@ -663,7 +664,7 @@ function collectSequences(entities, meta, sources, pred, final) {
   return (n << 1) | (sorted ? 0 : 1);
 }
 
-function gatherMapOrder(state, sources, pred, out) {
+function gatherMapOrder(state, sources, pred, out, dead = false) {
   const entities = state.entities;
   if (!(entities instanceof Map)) return false;
   let meta = peekMapMeta(entities);
@@ -676,10 +677,10 @@ function gatherMapOrder(state, sources, pred, out) {
   // never saw: restamping keeps the sequence state honest, and the walk answers this call.
   const indexed = state.entityIndex && state.entityIndex._indexedIds;
   if (indexed instanceof Set && entities.size !== indexed.size) return false;
-  let n = collectSequences(entities, meta, sources, pred, restamped);
+  let n = collectSequences(entities, meta, sources, pred, restamped, dead);
   if (n === -1) {
     meta = restampMapSequences(entities);
-    n = collectSequences(entities, meta, sources, pred, true);
+    n = collectSequences(entities, meta, sources, pred, true, dead);
   }
   if (n < 0) {
     candScratch.length = 0;
@@ -930,6 +931,64 @@ export function isFixedRoomWall(entity) {
   return entity.type === 'station' && d?.roomSolidId != null && d.roomDynamic === false
     && (d.foundryHallPiece || d.levelSolidBox) && (d.roomKind === 'plate' || d.roomKind === 'block')
     && !d.foundryBreach && !d.propRole && !d.masslineTetherable && !d.dockable;
+}
+
+// A room's steel, its shutters included, is born steel and leaves by dying. Nothing in it drives, fights or flies.
+const isRoomSteel = (e) => e.type === 'station' && e.data?.roomSolidId != null && e.data.roomDynamic === false;
+/** Everything but a room's steel: what can move, act or be an enemy. Dead bodies stay until core removes them. */
+export const LOOSE_TAG = registerEntityTag('loose', (e) => !isRoomSteel(e));
+
+const NEAR_KEEP_WU = 128, NEAR_SPRING_WU = 4; // a struck panel springs 3 WU without another mark
+
+/**
+ * Stations whose disc may touch a box, in lane order: every loose one, and the room's steel nearby. A few too many,
+ * never one too few, so the caller still measures. `keeps` is the caller's own WeakMap. Null without a fresh index.
+ */
+export function stationsNear(keeps, state, minX, minZ, maxX, maxZ) {
+  const version = queryVersion(state, 'stations');
+  if (version === -1) return null;
+  const index = state.entityIndex, marks = fixedWallMarks();
+  let kept = keeps.get(index);
+  let ready = kept?.version === version && minX >= kept.minX && maxX <= kept.maxX && minZ >= kept.minZ && maxZ <= kept.maxZ;
+  if (ready && kept.marks !== marks) {
+    // A marked wall that is already here costs nothing. One that came near makes the list again.
+    ready = visitFixedWallMarks(kept.marks, (e) => { ready &&= kept.rows.includes(e) || !mayTouch(kept, e); }) && ready;
+    kept.marks = marks;
+  }
+  if (!ready) {
+    kept = { version, marks, rows: [], minX: minX - NEAR_KEEP_WU, minZ: minZ - NEAR_KEEP_WU,
+      maxX: maxX + NEAR_KEEP_WU, maxZ: maxZ + NEAR_KEEP_WU };
+    for (const e of index.stations) if (!isRoomSteel(e) || mayTouch(kept, e)) kept.rows.push(e);
+    keeps.set(index, kept);
+  }
+  if (FIXED_VERIFY) {
+    const box = { minX, minZ, maxX, maxZ };
+    const missed = index.stations.find((e) => mayTouch(box, e, 0) && !kept.rows.includes(e));
+    if (missed) throw new Error(`[SF_FIXED_VERIFY] stations near, tick ${state.tick}: ${missed.id} is not among them`);
+  }
+  return kept.rows;
+}
+
+function mayTouch(box, e, spare = NEAR_SPRING_WU) {
+  const r = Math.max(e.radius || 0, e.physicsBody?.radius || 0, 8) + spare, pos = e.pos;
+  return !!pos && pos.x + r >= box.minX && pos.x - r <= box.maxX && pos.z + r >= box.minZ && pos.z - r <= box.maxZ;
+}
+
+/** Everything in Map order that `pred` accepts, dead bodies included, from the loose bodies and `stations`. */
+export function queryLooseAndStations(state, stations, pred, out) {
+  out.length = 0;
+  if (!stations || !gatherMapOrder(state, [queryTagMembers(state, LOOSE_TAG), stations], pred, out, true)) {
+    out.length = 0;
+    for (const e of state.entities.values()) if (e && pred(e)) out.push(e);
+  } else if (FIXED_VERIFY || verifyQueries) {
+    const all = [];
+    for (const e of state.entities.values()) if (e && pred(e)) all.push(e);
+    const at = all.findIndex((e, i) => out[i] !== e);
+    if (at >= 0 || all.length !== out.length) {
+      throw new Error(`[SF_FIXED_VERIFY] loose and stations, tick ${state.tick}: ${out.length} found, ${all.length} there, first difference ${all[at]?.id}`);
+    }
+  }
+  return out;
 }
 
 export function needsRoomPose(entity) {

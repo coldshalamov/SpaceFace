@@ -2,7 +2,7 @@
 import { isHostileForAI } from '../ai/hostility.js';
 import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
-import { entityIndexFresh, queryMapCandidates } from '../core/entityQuery.js';
+import { entityIndexFresh, queryLooseAndStations, queryMapCandidates, stationsNear } from '../core/entityQuery.js';
 import { distXZ } from '../core/math.js';
 
 const pt=p=>({x:p.x,z:p.z});
@@ -29,9 +29,9 @@ const THREAT_SCAN_RANGE_SQ = THREAT_SCAN_RANGE_WU * THREAT_SCAN_RANGE_WU;
 const threatShipScratch = [];
 
 // The first 32 neighbours in Map order include bodies awaiting removal. Live
-// spatial queries omit those bodies. Walk once, without rebuilding a parallel
-// roster on each shot spawn, and reject distant cover on its first axis.
+// spatial queries omit those bodies. The room's distant steel is never asked.
 const HISTORY_LENGTH = 121;
+const nearKeeps = new WeakMap(), neighbours = [];
 function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
   frame ??= { tick: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, bodies: [] };
   frame.tick = state.tick;
@@ -41,12 +41,15 @@ function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
   frame.vel.z = pvz;
   const nearSq = radius * radius, bodies = frame.bodies;
   let count = 0;
-  for (const e of state.entities.values()) {
-    if (!e || e.collides === false || !e.pos || e.id === playerId) continue;
-    const pos = e.pos, x = pos.x, dx = x - px;
-    if (dx * dx >= nearSq) continue;
-    const z = pos.z, dz = z - pz;
-    if (dx * dx + dz * dz >= nearSq || !e.vel) continue;
+  queryLooseAndStations(state, stationsNear(nearKeeps, state, px - radius, pz - radius, px + radius, pz + radius), (e) => {
+    if (e.collides === false || !e.pos || e.id === playerId) return false;
+    const dx = e.pos.x - px;
+    if (dx * dx >= nearSq) return false;
+    const dz = e.pos.z - pz;
+    return dx * dx + dz * dz < nearSq && !!e.vel;
+  }, neighbours);
+  for (const e of neighbours) {
+    const { x, z } = e.pos;
     const body = bodies[count] ??= { id: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 0 };
     body.id = e.id;
     body.pos.x = x;
@@ -56,6 +59,7 @@ function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
     body.radius = e.radius ?? 0;
     if (++count === 32) break;
   }
+  neighbours.length = 0;
   bodies.length = count;
   return frame;
 }

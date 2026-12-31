@@ -5,7 +5,7 @@ import {
   CELL_KEY_OFFSET, CELL_KEY_STRIDE, ASTEROID_FIELD_CELL,
   queryGridDisc, queryGridDiscSteps,
 } from './fieldGridDisc.js';
-import { entityListPosition } from '../core/entityQuery.js';
+import { entityListPosition, stationsNear } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
 // projectile that actually reaches the rock — including one that has left the frame.
@@ -311,12 +311,13 @@ export function collectMasslineObstructionRocks(state, bounds, out = []) {
   return rocks;
 }
 
+const lineKeeps = new WeakMap();
 function appendLiveMasslineHulls(state, rocks, minX, minZ, maxX, maxZ) {
   const index = state && state.entityIndex;
   const indexed = !!(entityIndexMarked(index) && index.ready === true
     && (Array.isArray(index.wrecks) || Array.isArray(index.stations)));
   const lists = indexed
-    ? [index.wrecks, index.stations]
+    ? [index.wrecks, stationsNear(lineKeeps, state, minX, minZ, maxX, maxZ) || index.stations]
     : [state && state.entityList];
   for (let b = 0; b < lists.length; b++) {
     const list = lists[b];

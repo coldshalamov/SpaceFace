@@ -60,9 +60,10 @@ import { shovePanicLive } from '../shovePanic.js';
 import { pilotPowerHolds } from '../../combat/haulState.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { driveCounterplay, isCounterplayActor, isCounterplayOwned } from '../counterplay/live.js';
-import { isDynamicPhysicsBodyEntity } from '../../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../../core/physicsAuthority.js';
 import { modelTruthPlanarRadius } from '../../data/modelTruth.js';
 import { entityIndexLane } from '../../core/entityIndexRead.js';
+import { LOOSE_TAG, queryTagMembers } from '../../core/entityQuery.js';
 
 import { enemyMindDirectiveInput } from '../enemyMind/adapter.js';
 import { EncounterDirector } from '../director.js';
@@ -156,7 +157,6 @@ const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
 const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 
 const PLANT_BRAKE = 3;
-const EMPTY = Object.freeze([]);
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
@@ -1455,9 +1455,9 @@ export class AICoreBrain {
   // pilots it can reach, in physics order so simultaneous threats keep priority.
   _projectBodies(state) {
     const scratch = this.neighborScratch;
-    const rows = entityIndexLane(state, 'physicsBodies') || EMPTY;
-    for (let row = 0; row < rows.length; row++) {
-      const b = rows[row], type = b?.type;
+    if (!entityIndexLane(state, 'physicsBodies')) return;
+    for (const b of queryTagMembers(state, LOOSE_TAG)) {
+      const type = b?.type;
       // Ordinary rounds are never dodgeable loads. Avoid reading their
       // packed velocity through the entity facade on every combat tick.
       if (!b || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
@@ -1466,7 +1466,7 @@ export class AICoreBrain {
       const vx = v.x, vz = v.z;
       if (vx * vx + vz * vz < BODY_SPEED_MIN * BODY_SPEED_MIN
           || b.alive === false || b.collides === false || !b.pos
-          || (type === 'ship' && !isTumbling(state, b))) continue;
+          || (type === 'ship' && !isTumbling(state, b)) || !shouldSyncPhysicsBodyEntity(b)) continue;
       const x = b.pos.x, z = b.pos.z;
       const dx = vx * DODGE_LOOKAHEAD, dz = vz * DODGE_LOOKAHEAD;
       const reach = this.maxDodgeRadius + finite(b.radius, 12) + DODGE_CLEARANCE;

@@ -72,7 +72,7 @@ import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { CombatDoctrineId, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { stepEgressExits } from '../ai/egressExit.js';
-import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { readRuntimeTumbleStatus } from '../combat/tumbleStatus.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
@@ -80,7 +80,7 @@ import { isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/liv
 import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses } from '../ai/adventureSenses.js';
-import { queryLane, queryTagged, queryTypes, queryVersion, tagVersionKey } from '../core/entityQuery.js';
+import { LOOSE_TAG, queryLane, queryTagged, queryTagMembers, queryVersion, tagVersionKey } from '../core/entityQuery.js';
 import { COUNTERPLAY_CAST, placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
 // Set when this module body runs. The doctrine arena must stay false.
@@ -91,11 +91,6 @@ const INCOMING_MASS_CUE_TICKS = 24;
 const massWarnings = new WeakMap();
 const _incomingMassScratch = [];
 const _launcherShipScratch = [];
-const INCOMING_MASS_TYPES = Object.freeze([
-  'ship', 'drone', 'station', 'asteroid', 'wreck', 'debris', 'payload', 'prop', 'planet',
-  'gate', 'container', 'fauna', 'mine', 'vectormine', 'charge', 'bomb', 'massSeed',
-  'masslineSnareAnchor', 'beacon', 'derelict', 'rock',
-]);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const INCOMING_MASS_MIN_SPEED_SQ = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
 
@@ -106,15 +101,10 @@ export function emitIncomingMassCue(state, bus) {
     massWarnings.delete(state);
     return;
   }
-  // Only physics bodies can be thrown. Keep the map fallback for an unready index:
-  // the fallback now queries the thrown-body domain in map order instead of walking
-  // every entity (projectiles, pickups and transient FX never warn either way).
-  const rows = entityIndexLane(state, 'physicsBodies')
-    || queryTypes(state, INCOMING_MASS_TYPES, _incomingMassScratch, 'map');
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
-  for (let i = 0; i < rows.length; i++) {
-    const body = rows[i];
+  // The nearest threat wins and ids break a tie, so the order of the bodies does not matter.
+  for (const body of queryTagMembers(state, LOOSE_TAG, _incomingMassScratch)) {
     // Exclude whole projectile volleys before sampling motion.
     const type = body?.type;
     if (!body || body === player || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
@@ -132,7 +122,7 @@ export function emitIncomingMassCue(state, bus) {
       if (!tumbling && runtime?.capabilities?.drive !== false) continue;
     }
     const candidate = rankIncomingBodyThreat(player, body, playerR, threat);
-    if (candidate !== threat && (tumbling || isDynamicPhysicsBodyEntity(body))
+    if (candidate !== threat && (tumbling || isDynamicPhysicsBodyEntity(body)) && shouldSyncPhysicsBodyEntity(body)
         && _sameOccupant(state, body)) threat = candidate;
   }
   if (!threat) {

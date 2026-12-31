@@ -34,6 +34,8 @@ import { CRUCIBLE_RUPTURE, firePotDamage } from '../data/redBarrel.js';
 import { finite } from '../core/math.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
+import { LOOSE_TAG, queryTagMembers, queryTypes } from '../core/entityQuery.js';
 import { selectChainTarget } from '../combat/attackChain.js';
 import { selectTargets } from '../combat/attackTargeting.js';
 import {
@@ -90,6 +92,11 @@ const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : (Number(state && state.tick) || 0) / 60;
 }
+
+const HULLS = Object.freeze(['ship', 'drone']);
+// Everything classifyBody lets the Shield Bell stop.
+const BELL_BODIES = Object.freeze([...HULLS, 'asteroid', 'wreck', 'payload']);
+const bodyScratch = [];
 
 function compareIds(a, b) {
   const as = String(a);
@@ -211,16 +218,15 @@ export function hazardTotemSpawnSpec(kindId, spotId, pos) {
  */
 export function hazardTargetCandidates(state, center, radius, out = [], acceptsBody = null, touchHull = false) {
   out.length = 0;
-  const list = state && state.entityList;
-  if (!Array.isArray(list)) return out;
+  if (!Array.isArray(state?.entityList)) return out;
   const playerId = state.playerId;
   const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(playerId) : null;
   const team = player ? player.team : 0;
   const r2 = radius * radius;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
-    if (!e || e.alive === false) continue;
-    if (acceptsBody ? !acceptsBody(e) : (e.type !== 'ship' && e.type !== 'drone')) continue;
+  // A room's steel is on nobody's side, so no filter is asked about it.
+  const bodies = acceptsBody ? queryTagMembers(state, LOOSE_TAG, bodyScratch) : entityIndexLane(state, 'shipLike') || queryTypes(state, HULLS, bodyScratch);
+  for (const e of bodies) {
+    if (!e || e.alive === false || (acceptsBody && !acceptsBody(e))) continue;
     if (e.id === playerId || e.isPlayer === true) continue;
     if (player && e.team === team) continue;
     if (!e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
@@ -1067,10 +1073,8 @@ export function createHazardTotemDirector(ctx) {
     }
     // 3. Hulls and loose debris: the pylon's hull stop, on the bubble's own footprint.
     if (!live) return;
-    const list = state.entityList;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || e.alive === false || !e.pos || !e.vel || e === entity) continue;
+    for (const e of queryTypes(state, BELL_BODIES, bodyScratch)) {
+      if (!e.pos || !e.vel || e === entity) continue;
       const cls = classifyBody(e);
       if (cls === 'exempt') continue;
       if (cls === 'debris' && !isDynamicPhysicsBodyEntity(e)) continue;
