@@ -89,10 +89,12 @@ test('a brush along somebody’s side is not a shot', async (t) => {
   assert.equal(h.mark('pl205'), null);
 });
 
-test('lamps that a scene lights are bright on the screen for as long as it asks', async (t) => {
+test('lamps that a scene lights are bright on the page, where they are drawn, for as long as it asks', async (t) => {
   const h = await roadFlight(t, pl205TheLitHull);
   const hull = h.visit(pl205TheLitHull, 'pl205', 'hull', 400);
-  const bright = () => computeNearMissLampFlash(hull, h.state.simTime) > 1;
+  h.onPage(hull).data.lampsFlashing = false; // it was born lit: from here on the light has to be sent
+  h.onPage(hull).data.lampFlashUntil = 0;
+  const bright = () => computeNearMissLampFlash(h.onPage(hull), h.state.simTime) > 1;
   let lit = 0;
   h.run(4, () => { lit += bright() / 60; });
   assert.ok(lit > 3.7, `lit all the while (${lit.toFixed(1)} s of 4)`);

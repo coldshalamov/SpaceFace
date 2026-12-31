@@ -6,7 +6,10 @@ import { scalarHitToDamagePacket } from '../../src/combat/damage.js';
 import { NEW_GAME } from '../../src/data/newGameDefaults.js';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
+import { createRenderVitalEvents } from '../../src/runtime/entityVitals.js';
+import { entityInfoBlock } from '../../src/runtime/laneSimulationService.js';
 import { bindPlants } from '../../src/runtime/plantRuntime.js';
+import { applyEntityVitals, applySpawnInfos, createReadModel } from '../../src/sim/runtime/simFacade.js';
 import { sectorGlobalOrigin } from '../../src/data/sectorCoordinates.js';
 import { spawnJettisonedCargoPod } from '../../src/systems/lootShards.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../src/systems/ships.js';
@@ -56,10 +59,26 @@ export async function roadFlight(t, scenes, { sector = HELIOS, seed = 4242, enve
 
   const pilot = () => state.entities.get(state.playerId);
   const send = (event) => system('input').ingestLaneDomEvent(event);
+  // The page's own copies of the bodies a test looks at there, fed as the worker feeds them.
+  const table = createRenderVitalEvents(), page = createReadModel(), watched = new Set();
+  const tick = () => {
+    runtime.step(1 / 60);
+    if (!watched.size) return;
+    for (const body of watched) if (state.entities.get(body.id) === body) table.visit(state, body);
+    applyEntityVitals(page, table.drain(state));
+  };
   const h = { runtime, close, state, bus, system, said, paid, pilot,
-    step(n = 1) { for (let i = 0; i < n; i += 1) runtime.step(1 / 60); },
-    run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i += 1) { if (each?.(i) === false) return i / 60; runtime.step(1 / 60); } return seconds; },
+    step(n = 1) { for (let i = 0; i < n; i += 1) tick(); },
+    run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i += 1) { if (each?.(i) === false) return i / 60; tick(); } return seconds; },
     until(test, seconds, each) { const s = h.run(seconds, (i) => (test() ? false : each?.(i))); assert.ok(test(), `not within ${seconds} s: ${test}`); return s; },
+    /** This body as the page has it: what is drawn is drawn from this, not from the simulation's own. */
+    onPage(body) {
+      if (!watched.has(body)) {
+        watched.add(body);
+        applySpawnInfos(page, [entityInfoBlock(state, body.id, { tableVitals: table })]);
+      }
+      return page.entities.get(body.id);
+    },
     /** Set a body down, in the world and in the solver. */
     put(body, pos, vel = { x: 0, z: 0 }) {
       const solved = system('physics')._sg02?.records.get(body.id)?.body;

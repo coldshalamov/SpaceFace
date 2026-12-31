@@ -100,6 +100,11 @@ function foldScanLabel(row, fields) {
     if (fields.dataShiftHint !== undefined) row.data.vaultHint = fields.dataShiftHint;
     if (fields.dataFunnelHint !== undefined) row.data.funnelHint = fields.dataFunnelHint;
   }
+  if (fields.dataLampsUntil !== undefined) {
+    if (!row.data || typeof row.data !== 'object') row.data = {};
+    row.data.lampsFlashing = fields.dataLampsUntil > 0;
+    row.data.lampFlashUntil = fields.dataLampsUntil;
+  }
   if (fields.dataScanLabel === undefined && fields.dataScanned === undefined && fields.dataBeaconExpireAt === undefined) return;
   if (!row.data || typeof row.data !== 'object') row.data = {};
   if (fields.dataScanLabel !== undefined) row.data.scanLabel = fields.dataScanLabel;
@@ -748,7 +753,7 @@ const VITAL_FOLD_ALL = VITAL_FOLD_CHARACTER | VITAL_FOLD_BOOST | VITAL_FOLD_MACH
   | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK | VITAL_FOLD_FRONTIER | VITAL_FOLD_SWITCHYARD;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
   'characterControls', 'dataShiftPickup', 'dataShiftLife', 'dataShiftDeck', 'dataShiftPace', 'dataShiftHint', 'dataFunnelHint',
-  'dataBellhopTuned',
+  'dataBellhopTuned', 'dataLampsUntil',
   'frontierLife', 'frontierRaised', 'frontierSnapped', 'frontierDx', 'frontierDz',
   'switchyardLife', 'switchyardDerailed',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',

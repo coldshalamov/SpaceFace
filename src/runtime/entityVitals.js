@@ -55,6 +55,32 @@ function countermeasureEffectId(effect) {
   return countermeasureEffectIds.get(effect);
 }
 
+// Any scene lights a ship by writing data.lampsFlashing and data.lampFlashUntil on its own body. This is where that
+// reaches the page, for all of them. The drawing (computeNearMissLampFlash) reads only the end time: two flashes at the
+// start of the last 2 s, held bright before that. So a shorter ask is given its 2 s here, a flag with no end time is
+// one ask and not a light left on, and an ask that would blink again within the second is let go. A scene that asks
+// every turn simply stays lit.
+const LAMP_FLASH_S = 2, LAMP_DARK_FROM_S = 1.78, LAMP_AGAIN_S = 1, LAMP_HELD_S = 2.6;
+const lampAsks = new WeakMap(); // the ship's data -> { asked, until, from }
+
+function lampsUntilValue(data, now) {
+  let row = lampAsks.get(data);
+  const asked = data.lampsFlashing === true ? data.lampFlashUntil ?? null : 0;
+  if (row && row.asked === asked) return row.until;
+  if (!row) lampAsks.set(data, row = { asked, until: 0, from: -Infinity });
+  row.asked = asked;
+  if (asked === 0 || !Number.isFinite(now)) return row.until = asked ?? 0;
+  if (asked !== null && asked <= now) return row.until = 0;
+  const lit = now <= row.until - LAMP_DARK_FROM_S && now >= row.from;
+  const until = Math.max(asked ?? 0, now + LAMP_FLASH_S);
+  if (!lit) {
+    const since = now - row.from;
+    if (since >= 0 && since < LAMP_AGAIN_S && until - now < LAMP_HELD_S) return row.until;
+    row.from = now;
+  }
+  return row.until = until;
+}
+
 // Hull history records are immutable event reductions; encode each replacement once.
 const livingHullWireRecords = new WeakMap();
 
@@ -137,11 +163,12 @@ const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SC
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
   ORCHARD = 1 << 15, JETTISON = 1 << 16, MODULE = 1 << 17, FRAME = 1 << 18, SWITCHYARD_CAR = 1 << 19,
-  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22, CHIME = 1 << 23;
+  MACHINERY = 1 << 20, CHARACTER = 1 << 21, SHIFT = 1 << 22, CHIME = 1 << 23, LAMPS = 1 << 24;
 const COLD_KEYS = new Map([
   ['authoredCharacter', CHARACTER],
   ['passageShift', SHIFT],
   ['bellhopCrystal', CHIME],
+  ['lampsFlashing', LAMPS],
   ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
   ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
   ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
@@ -233,6 +260,7 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
     if (has & SCAN_LABEL && typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
     if (has & SCANNED && data.scanned !== undefined) set('dataScanned', data.scanned === true);
+    if (has & LAMPS && type === 'ship') set('dataLampsUntil', lampsUntilValue(data, state?.simTime)); // only ships draw them
     if (has & CHIME && type === 'debris' && data.bellhopCrystal === true) set('dataBellhopTuned', data.bellhopTuned === true);
     // The same lamp changes function from pickup to receiver. A null
     // pickup explicitly clears the last pointer on the page.
