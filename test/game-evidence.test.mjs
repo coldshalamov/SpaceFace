@@ -189,11 +189,19 @@ test('world replay copies only indexed pictures from its renderer folder', t => 
   file(source, 'other.png', 'not a registered shot');
   const result = collect({ lane: 'scenes', out, sha, env, source, execute(args) {
     assert.equal(args[1], 'show');
+    assert.ok(args.includes('--evidence'));
+    const ids = new Set(['boss-iron-maw-t800', 'maw-jaw']);
+    const [boss, jaw] = selectWorldStills('show', ids, { evidence: true });
+    assert.equal(boss.oneDraw, true);
+    assert.equal(jaw.stage, 'maw-jaw');
+    assert.ok(!selectWorldStills('show', ids)[0].oneDraw);
+    assert.ok(!selectWorldStills('check', ids, { evidence: true })[0].oneDraw);
     const shots = args[2].slice('--only='.length).split(',');
     for (const shot of shots) file(source, shot + '.png', PNG.sync.write({
       width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]),
     }));
-    const stdout = shots.map(shot => shot + ': pop ab n=12 settled=true frames=30 draw: 1 fallbacks=0 ms={}').join('\n');
+    const stdout = shots[0] + ': pop a n=12 settled=false frames=20 draw: 1 fallbacks=2 ms={}\n'
+      + shots.map(shot => shot + ': pop ab n=12 settled=true frames=30 draw: 1 fallbacks=0 ms={}').join('\n');
     return { status: 0, stdout };
   } });
   assert.equal(result.status, 'pass');
@@ -214,12 +222,17 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
       if (id === 'world') {
         file(source, 'maw-jaw.png', PNG.sync.write({ width: 2, height: 1, data: Buffer.alloc(8, 100) }));
         file(source, 'boss-iron-maw-t800.png', 'broken');
+        file(source, 'foundry-r12-t300.png', PNG.sync.write({
+          width: 2, height: 1, data: Buffer.from([4, 7, 11, 255, 8, 98, 206, 255]),
+        }));
       }
-      return { status: null, error: { code: 'ETIMEDOUT' }, stdout: '' };
+      return { status: null, error: { code: 'ETIMEDOUT' },
+        stdout: 'foundry-r12-t300: pop abc n=10 settled=true frames=60 draw: 1 fallbacks=0 ms={}\n' };
     } });
-  assert.deepEqual(limits, [20, 4]);
+  assert.deepEqual(limits, [17, 7]);
   assert.ok(entries.every(e => e.status === 'fail' && e.problem === 'time limit'));
-  assert.equal(entries[0].pictures.length, 0);
+  assert.deepEqual(entries[0].pictures, ['world/foundry-r12-t300.png']);
+  assert.deepEqual(entries[0].frames, [{ shot: 'foundry-r12-t300', settled: true, fallbacks: 0 }]);
   assert.deepEqual(entries[0].discarded.map(d => d.issue).sort(), ['one color', 'unreadable']);
   assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });

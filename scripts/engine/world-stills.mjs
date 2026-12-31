@@ -50,6 +50,7 @@ const MANIFEST = join(ROOT, 'design', 'program', 'engine', 'replays', 'manifest.
 const WORK = join(ROOT, '.devshots', 'world-stills');
 const [, , command, ...rest] = process.argv;
 const argv = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return [m[1], m[2] ?? true]; }));
+const evidence = command === 'show' && argv.evidence === true && !argv.compare;
 
 // replay = behaviour-lock manifest id; ticks are lock checkpoint ticks (multiples of 100), so each still's simulation
 // state can be checked against design/program/engine/replays/<replay>.expected.json.
@@ -416,6 +417,8 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       }
       out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png,
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
+      // A later pose can time out even on the same page.
+      if (evidence) printStill(out.at(-1));
     }
   } finally { await page.close(); }
   return out;
@@ -761,7 +764,7 @@ async function flightCensus() {
   if (argv.sources) writeFileSync(argv.sources, sorted);
   console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
 }
-export function selectWorldStills(command, ids) {
+export function selectWorldStills(command, ids, { evidence = false } = {}) {
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   // This is an action check, never an extra replay baseline or a cost on show all.
   if (command === 'show' && ids?.has('motion-blood')) wanted.push({
@@ -779,7 +782,14 @@ export function selectWorldStills(command, ids) {
         look: { pilotAt: { hall: { x: -2375, z: -1160 } }, press } });
     }
   }
+  // Shared orientation pictures need the finished pose. Leave the thirty
+  // extra presentation draws on the ordinary recording and comparison paths.
+  if (command === 'show' && evidence) return wanted.map(s => s.stage ? s : { ...s, oneDraw: true });
   return wanted;
+}
+
+function printStill(r) {
+  console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} fallbacks=${r.fallbacks} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
 }
 
 async function main() {
@@ -787,7 +797,7 @@ async function main() {
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
   if (command === 'gpu') return runGpuBench();
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
-  const wanted = selectWorldStills(command, ids);
+  const wanted = selectWorldStills(command, ids, { evidence });
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   if (command === 'time') {
     // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display
@@ -835,7 +845,7 @@ async function main() {
     for (const r of results) {
       if (r.error) { process.exitCode = 1; console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
       writeFileSync(join(WORK, `${r.still.id}.png`), r.png);
-      console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} fallbacks=${r.fallbacks} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
+      if (!evidence) printStill(r);
     }
     return;
   }

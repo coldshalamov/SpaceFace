@@ -18,14 +18,14 @@ export function recipe(lane, item, dir) {
   if (item.views) return ['scripts/foundry-bench.mjs', '--view=' + item.views.join(','), '--png', '--minutes=' + item.minutes, '--out=' + dir];
   if (lane === 'screens') return ['scripts/ui-bench.mjs', '--shot=' + item.shots.join(','),
     '--viewports=' + viewports.join(','), '--out=' + dir];
-  if (lane === 'scenes') return ['scripts/engine/world-stills.mjs', 'show', '--only=' + item.shots.join(','), '--resolution=720'];
+  if (lane === 'scenes') return ['scripts/engine/world-stills.mjs', 'show', '--only=' + item.shots.join(','), '--resolution=720', '--evidence'];
   throw Error('Unknown game evidence group');
 }
 
 // Leave setup and upload time in the 32-minute job. Never give a later
 // renderer a second whole-job allowance. The hall needs its full window.
 const groupMinutes = 24;
-const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scenes' ? 20 : 5;
+const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scenes' ? 17 : 5;
 
 function run(args, lane, id, minutes) {
   console.log('Collecting ' + id);
@@ -93,8 +93,11 @@ function capturePictures(item, lane, dir, entry, source, log) {
   }
   if (!ui) {
     // A PNG can exist while a shader or asset is still warming. Keep that distinction visible.
-    entry.frames = [...log.matchAll(/^([a-z0-9-]+): pop .*?settled=(true|false) .*?fallbacks=(\d+)\b/gm)]
+    // Retry output can contain two readings for one file. The second
+    // picture replaces the first on disk, so use its readiness as well.
+    const frames = [...log.matchAll(/^([a-z0-9-]+): pop .*?settled=(true|false) .*?fallbacks=(\d+)\b/gm)]
       .filter(m => item.shots.includes(m[1])).map(m => ({ shot: m[1], settled: m[2] === 'true', fallbacks: +m[3] }));
+    entry.frames = [...new Map(frames.map(frame => [frame.shot, frame])).values()];
     return !entry.missing.length && item.shots.every(shot => entry.frames.some(f => f.shot === shot && f.settled));
   }
   return !entry.missing.length && entry.bench?.ok === true && entry.bench.gameBoots === 0;
