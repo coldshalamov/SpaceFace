@@ -42,11 +42,11 @@ function scanFile(file, source, out) {
     const base = dataPath(node.object);
     return base && { path: [...base.path, nameOf(node)], owner: base.owner };
   }
-  const read = (found, node) => { if (page && found?.path[0]) out.reads.push({ field: found.path[0], at: at(node) }); };
+  const read = (found, node) => { if (page && found?.path[0]) out.reads.push({ field: found.path[0], sub: found.path[1], at: at(node) }); };
   const write = (found, node) => {
     if (page || !found?.path[0]) return;
     if (RECEIVER.test(file)) { if (found.path.length === 1) out.received.add(found.path[0]); }
-    else if (!RECIPE.test(found.owner) && !isBirth()) out.writes.push({ field: found.path[0], at: at(node) });
+    else if (!RECIPE.test(found.owner) && !isBirth()) out.writes.push({ field: found.path[0], sub: found.path[1], at: at(node) });
   };
   function visit(node, scope, left, called = '') {
     const isFunction = /Function/.test(node.type);
@@ -118,6 +118,8 @@ export const COMES_ANOTHER_WAY = [
   [/^cloak$/, 'the CLOAKED flag of the render table, and state.massline2'],
   [/^driveState$/, 'inside data.ecology: ecologyVisualDriveState'],
   [/^ceresWorkfleetCutTick$/, 'cutWork on the public receipt'],
+  [/^ai\.(spawnContext|encounterRole)$/, 'read as the ship appears'],
+  [/^swarmFortify\.(aimHeading|ammo)$/, 'each shot of the turret carries them, simLaneMain.js'],
 ];
 export const NOTHING_TO_SEE = [
   [/^propulsionRuntime$/, 'the last of four sources; the render table fills an earlier one'],
@@ -127,15 +129,19 @@ export const NOTHING_TO_SEE = [
   [/^rigWorkshop$/, 'the page asks only whether it is there'],
   [/^lock(Progress|Target)$/, 'the same fields as combat.lockProgress and combat.lockTarget'],
 ];
-const LIVE = new Set(LIVE_DATA_PATHS.map(path => path.split('.')[0]));
+const LIVE = new Set(LIVE_DATA_PATHS);
+// Objects of which only some fields are sent: there each field that is read counts by itself.
+const IN_PARTS = new Set(LIVE_DATA_PATHS.filter(path => path.includes('.')).map(path => path.split('.')[0]));
 
 /** One line for each field that the page would go on reading at its old value. */
 export function unsent({ reads, writes, received }) {
   const lines = [];
   const readers = new Map();
-  for (const { field, at } of reads) if (!readers.has(field)) readers.set(field, at);
-  for (const { field, at } of writes) {
-    if (!readers.has(field) || LIVE.has(field) || received.has(field)) continue;
+  const called = ({ field, sub }) => (IN_PARTS.has(field) && !LIVE.has(field) ? `${field}.${sub ?? '*'}` : field);
+  for (const read of reads) if (!readers.has(called(read))) readers.set(called(read), read.at);
+  for (const write of writes) {
+    const field = called(write), at = write.at;
+    if (!readers.has(field) || field.endsWith('.*') || LIVE.has(field) || received.has(field)) continue;
     if ([...COMES_ANOTHER_WAY, ...NOTHING_TO_SEE].some(([name]) => name.test(field))) continue;
     if (!lines.some(line => line.startsWith(`data.${field} `))) lines.push(`data.${field} is written at ${at} and read at ${readers.get(field)}`);
   }

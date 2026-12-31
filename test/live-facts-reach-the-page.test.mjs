@@ -6,8 +6,10 @@ import { resolveDryFireReadiness } from '../src/audio/bedMixPolicy.js';
 import { collectBombBlinkTargets } from '../src/audio/bombAudio.js';
 import { maxPlayerWeaponHeatRatio } from '../src/audio/combatJuiceCues.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_ROW_STRIDE } from '../src/core/renderTable.js';
+import { livingHullWithKill, livingHullWithScar } from '../src/core/livingHull.js';
 import { armedOrdnanceCounts } from '../src/data/impulseChargeReadModel.js';
 import { resolveHullDustWakePlan } from '../src/render/hullDustWake.js';
+import { createLivingHullPresentation } from '../src/render/livingHullPresentation.js';
 import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
 import { computeStationDockLampFlash } from '../src/render/shipEffectPools.js';
 import { collectEntityVitals, createRenderVitalEvents } from '../src/runtime/entityVitals.js';
@@ -19,7 +21,8 @@ import { gunRangeWu, gunRecoveryFraction } from '../src/ui/fightGlass.js';
 import { resolveOrbitAssistRing } from '../src/ui/line/model.js';
 import { readRailModel } from '../src/ui/powerRail.js';
 import { playerArmorMismatchFor } from '../src/ui/targetCondition.js';
-import { passengerLinerLastLegLine, richSeamTargetReadout } from '../src/ui/targetPanel.js';
+import { passengerLinerLastLegLine, richSeamTargetReadout, wingLineFor } from '../src/ui/targetPanel.js';
+import { isMineLayerHaloEntity } from '../src/ui/threatHalo.js';
 
 const PLAYER = 1;
 
@@ -132,6 +135,38 @@ for (const path of ['table', 'plain']) {
     w.fly();
     assert.equal(w.on(2).data.combat.targetId ?? null, null);
     assert.equal('huntPlayer' in w.on(2).data.ai, false);
+  });
+
+  test(`${path}: an enemy given its way of fighting after it appeared is named for it`, () => {
+    const w = world(path, pilot(), { type: 'ship', data: { ai: { fsm: 'patrol' } } }).fly();
+    assert.equal(isMineLayerHaloEntity(w.on(2)), false);
+    Object.assign(w.sim[1].data.ai, { combatDoctrineId: 'mine_layer_wake', squadId: 'wasp-pack', archetype: 'hunter' });
+    w.fly();
+    assert.equal(isMineLayerHaloEntity(w.on(2)), true, 'the arrow at the edge says it lays mines');
+    assert.equal(wingLineFor(w.on(2), PLAYER), wingLineFor(w.sim[1], PLAYER));
+    assert.ok(wingLineFor(w.on(2), PLAYER));
+    assert.equal(w.on(2).data.ai.archetype, 'hunter');
+    assert.equal(w.sent(), 1);
+  });
+
+  test(`${path}: the marks of a fight stay on the player's hull`, () => {
+    const w = world(path, pilot({ livingHull: null })).fly();
+    const marks = body => {
+      const hull = createLivingHullPresentation();
+      hull.sync(body.data.livingHull, w.page.simTime, body);
+      const counts = [];
+      hull.root.traverse(node => { if (node.isInstancedMesh) counts.push(node.count); });
+      hull.dispose();
+      return counts;
+    };
+    const clean = marks(w.on(1));
+    const scar = { id: 'slam:1:bow', cause: 'slam', surface: 'debris', band: 'heavy', facing: 0, atT: 100 };
+    w.sim[0].data.livingHull = livingHullWithScar(livingHullWithKill(null, 100), scar, 100);
+    w.fly();
+    assert.notDeepEqual(marks(w.on(1)), clean, 'a kill and a slam are painted on');
+    assert.deepEqual(marks(w.on(1)), marks(w.sim[0]));
+    const after = w.sent();
+    assert.equal(w.fly(1).sent(), after, 'a hull at rest costs nothing');
   });
 
   test(`${path}: the player's missile lock closes on the page`, () => {

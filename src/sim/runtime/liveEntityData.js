@@ -14,7 +14,7 @@ export const LIVE_DATA_PATHS = Object.freeze([
   'combat.lockTarget', 'combat.targetId', 'combat.lockProgress', 'packCallUntil', 'jobId', 'jobKind', 'jobPhase', 'gimmick',
   'itinerary.kind', 'itinerary.role', 'itinerary.phase', 'itinerary.destinationStationId', 'itinerary.lastOutcome',
   'ai.name', 'ai.motive', 'ai.targetId', 'ai.retaliationTargetId', 'ai.securityTargetId', 'ai.forcePlayerTarget',
-  'ai.huntPlayer', 'ai.passive', 'ai.lawful', 'engaged',
+  'ai.huntPlayer', 'ai.passive', 'ai.lawful', 'ai.combatDoctrineId', 'ai.archetype', 'ai.squadId', 'engaged',
   'swarmChoirSinger', 'swarmCover', 'swarmDive', 'miningBeam.tierId', 'miningBeam.active', 'digging', 'disabled',
   'powered', 'ridingContainerId', 'routeDisrupted', 'runRole', 'boss', 'nemesis',
   // What it is called and what it is, when that changes: a dropped disguise, a named rival, a scan, a new owner.
@@ -51,7 +51,7 @@ const BY_FIELD = new Map();
 for (const path of SPLIT) BY_FIELD.set(path.first, [...BY_FIELD.get(path.first) ?? [], path]);
 
 const STEADY_S = 0.1, DEEPEST = 8;
-const GUNS = '.weapons', MOUNTS = '.mounts', STATS = '.derived', FITTINGS = '.fittings', FLIGHT = '.flight';
+const GUNS = '.weapons', MOUNTS = '.mounts', STATS = '.derived', FITTINGS = '.fittings', HULL_STORY = '.livingHull', FLIGHT = '.flight';
 
 /** The live fields this bag carries. `old` keeps the ones it used to carry, so that a deleted field is told once. */
 export function liveDataRows(keys, old = null) {
@@ -122,12 +122,13 @@ const mountsSent = new WeakMap();
 
 /**
  * The player's fit. A refit, an upgrade or a new load in the hold replaces these lists, so a new list is what is looked
- * for; what a gun's own clock and heat do in between goes in the mounts.
+ * for; what a gun's own clock and heat do in between goes in the mounts. The marks on his hull (scars, kills, patches) are
+ * replaced whole in the same way.
  */
 const fitSent = new WeakMap();
 
 export function writePlayerFit(data, set) {
-  for (const [key, list] of [[STATS, data.derived], [FITTINGS, data.fittings], [GUNS, data.weapons]]) {
+  for (const [key, list] of [[STATS, data.derived], [FITTINGS, data.fittings], [GUNS, data.weapons], [HULL_STORY, data.livingHull]]) {
     if (!list || typeof list !== 'object') continue;
     if (!fitSent.has(list)) {
       const copy = copyPlain(list);
