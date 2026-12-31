@@ -254,7 +254,7 @@ test('live NPC starter pulse retains its thermal lockout and announces each vent
   assert.equal(npcLocked(), false);
   assert.equal(h.npc.data._weaponVenting, false);
   assert.ok(h.npcFireTimes.at(-1) >= lockedUntil, 'the NPC fires again after the lock expires');
-  assert.deepEqual(h.vents, [{ phase: 'start', ownerId: h.npc.id, until: lockedUntil }],
+  assert.deepEqual(h.vents, [{ phase: 'start', ownerId: h.npc.id, weaponId: h.npc.data.weapons[0].defId, until: lockedUntil }],
     'one receipt for the one vent, naming the enemy and never the pilot');
 });
 

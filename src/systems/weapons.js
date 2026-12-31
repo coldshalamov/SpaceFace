@@ -1162,7 +1162,7 @@ export const weapons = {
     const until = now + WEAPON_VENT_S;
     lockAllMounts(e.data && e.data.weapons, until);
     e.data._weaponVenting = true;
-    this.bus?.emit('weapons:vent', { phase: 'start', ownerId: e.id, until });
+    this.bus?.emit('weapons:vent', { phase: 'start', ownerId: e.id, weaponId: weapon?.defId ?? null, until });
     return true;
   },
 

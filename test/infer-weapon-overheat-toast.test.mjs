@@ -4,6 +4,7 @@
 // glowing fins and the sagging railgun listen for). It never posts a toast.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { railgunSpoolSags } from '../src/audio/minimalActionAudio.js';
 
 import { weapons } from '../src/systems/weapons.js';
 
@@ -44,6 +45,9 @@ test('an NPC cooked bank vents once (lockout, one receipt in its own name); a co
   assert.equal(sys._serviceProjectileWeapon(npc, w, def, false, 50, 1 / 60, state, 0, null), 50);
   assert.equal(fired, 1, 'NPC fire holds during the vent');
   assert.deepEqual(events.filter((e) => e.name === 'toast' || e.name === 'weapons:vent'),
-    [{ name: 'weapons:vent', payload: { phase: 'start', ownerId: 2, until: w._lockUntil } }],
+    [{ name: 'weapons:vent', payload: { phase: 'start', ownerId: 2, weaponId: w.defId, until: w._lockUntil } }],
     'the vent is announced once, for the ship that vents, with no toast');
+  // The charging railgun's whine only sags for the gun it belongs to, so the vent has to name the gun.
+  const vent = events.find((e) => e.name === 'weapons:vent').payload;
+  assert.equal(railgunSpoolSags(vent, 2, w.defId), true);
 });
