@@ -18,7 +18,9 @@ import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { mining } from '../src/systems/mining.js';
 import { combat } from '../src/systems/combat.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { noteHaulHit, settleFacts, stampHaulWreck, thrownHaulBrokeWith } from '../src/combat/haulState.js';
+import { consumeBreakup } from '../src/systems/hullFracture.js';
+import { sweepUp } from './helpers/rockBreak.mjs';
+import { haulStrengthNow, noteHaulHit, readHaul, readHaulStamp, settleFacts, stampHaulWreck, thrownHaulBrokeWith } from '../src/combat/haulState.js';
 import { createRunState } from '../src/core/runState.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -143,6 +145,36 @@ test('a Bruiser that splits settles once with both pieces', async t => {
   assert.equal(mine[0].victimKind, 'bruiser_brawler');
   assert.equal(mine[0].sticks, true);
 });
+
+// A hit can leave the main wreck or split it at a seam. The main wreck can
+// also have shed scrap. Only the original ship's weight enters the haul.
+for (const split of [true, false]) {
+  test('F releases a Bruiser at its full living weight, ' + (split ? 'seam fragment' : 'main wreck'), async t => {
+    const pickups = [], releases = [];
+    await sweepUp(t, 'bruiser_brawler', { watch({ state, bus }, foe) {
+      if (!split) consumeBreakup(foe);
+      bus.on('haul:grew', ({ coreId, memberId }) => {
+        const wreck = state.entities.get(memberId);
+        const stamp = readHaulStamp(wreck);
+        const load = readHaul(state, state.entities.get(coreId));
+        pickups.push({ source: stamp?.victimId === foe.id, fragment: !!wreck.data.fracturePiece,
+          physical: wreck.mass, live: load.livingMass, held: haulStrengthNow(state, load) });
+      });
+      bus.on('haul:launched', ({ coreId }) => {
+        const load = readHaul(state, state.entities.get(coreId));
+        releases.push([load.held, load.count, load.livingMass, haulStrengthNow(state, load)]);
+      });
+      return () => {};
+    } });
+    assert.equal(pickups.length, 1);
+    const [piece] = pickups;
+    assert.equal(piece.source, true);
+    assert.equal(piece.fragment, split);
+    if (split) assert.ok(piece.physical > 0 && piece.physical < piece.live);
+    assert.deepEqual([piece.live, piece.held], [150, 105]);
+    assert.deepEqual(releases, [[false, 1, 150, 180]]);
+  });
+}
 
 test('a carried kill names the original wreck, only on the actual released blow', () => {
   const kind = 'bruiser_brawler';
