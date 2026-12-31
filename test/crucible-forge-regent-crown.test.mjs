@@ -112,6 +112,39 @@ test('kill releases the crown: plates fling outward then detach', () => {
   assert.equal(crownGroupOf(mesh), null);
 });
 
+test('nine crown poses drive four finishes and release only the instance buffers', () => {
+  const tracker = createForgeCrownTracker(), boss = bossEntity(), mesh = bossMesh();
+  tracker.updateForgeCrown(boss, mesh, 0.35, 0.35, {});
+  const layers = [];
+  crownGroupOf(mesh).traverse(node => { if (node.isInstancedMesh) layers.push(node); });
+  assert.equal(layers.length, 4);
+  let disposed = 0;
+  const poses = layers[0].instanceMatrix;
+  for (const layer of layers) {
+    assert.equal(layer.count, 9);
+    assert.equal(layer.instanceMatrix, poses);
+    layer.addEventListener('dispose', () => disposed++);
+  }
+  const plate = new THREE.Matrix4(), pin = new THREE.Vector3();
+  function radius(i) {
+    layers[0].getMatrixAt(i, plate);
+    return pin.setFromMatrixPosition(plate).length();
+  }
+  assert.notEqual(radius(0), radius(8), 'staggered ignition');
+  tracker.updateForgeCrown(boss, mesh, 2, 1.65, { motionReduce: true });
+  const seated = poses.version;
+  tracker.updateForgeCrown(boss, mesh, 2.1, .1, { motionReduce: true });
+  assert.equal(poses.version, seated);
+  for (let i = 0; i < 9; i++) assert.ok(Math.abs(radius(i) - radius(0)) < 1e-5);
+  const before = radius(0);
+  boss.alive = false;
+  tracker.updateForgeCrown(boss, mesh, 2.4, .3, {});
+  for (let i = 0; i < 9; i++) assert.ok(radius(i) > before);
+  tracker.updateForgeCrown(boss, mesh, 2.8, .4, {});
+  tracker.prune(new Set());
+  assert.equal(disposed, 4);
+});
+
 test('boundary eviction detaches the crown; a rebuilt mesh re-acquires it', () => {
   const tracker = createForgeCrownTracker();
   const entity = bossEntity();

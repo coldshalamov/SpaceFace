@@ -584,8 +584,10 @@ function buildPlateGeometries() {
 
   // --- Forward specular mirror armor facets (ONLY forward/+X side so rear stays dark iron) ---
   mirror.push(...plateMirrorFacet(
-    yBot + 0.008, yMid,
-    hwBot * 0.93, hwMid * 0.93,
+    // Leave a narrow expansion cut exposing the slag bed between the
+    // two polished facets. The cupped outer rim reads as a separate tooth.
+    yBot + 0.008, yMid - 0.015,
+    hwBot * 0.93, (hwMid - 0.005) * 0.93,
     0.007, 0.011,
     0.030, 0.038,
     skewBot * 0.88, skewMid * 0.88,
@@ -835,13 +837,30 @@ function buildCrownGroup(radiusWu) {
   const rootCompXWu = radiusWu * PLATE_ROOT_Y_PHYS * RAKE_SIN;
   const rootCompYWu = radiusWu * PLATE_ROOT_Y_PHYS * RAKE_COS;
   const initScaleY = 0.0001;
+  // All four finishes travel on the same nine trunnions. Share the pose
+  // buffer even during release, when each plate has its own tumble.
+  const layers = [];
+  function layer(geometry, material, name) {
+    const mesh = new THREE.InstancedMesh(geometry, material, layers.length ? 0 : PLATE_COUNT);
+    mesh.name = 'forge_regent_crown_' + name;
+    if (layers.length) {
+      mesh.instanceMatrix = layers[0].instanceMatrix;
+      mesh.count = PLATE_COUNT;
+    } else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Cover the raked plate and the full throw, even on a paused death frame.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(),
+      radiusWu * 1.3 + BOB_AMP_WU + RELEASE_FLING_WU * RELEASE_S * RELEASE_S);
+    spinner.add(mesh);
+    layers.push(mesh);
+  }
+  layer(shared.plate.mirrorGeo, shared.plateMat, 'plate');
+  layer(shared.plate.backingGeo, shared.darkMat, 'backing');
+  layer(shared.plate.trimGeo, shared.steelMat, 'trim');
+  layer(shared.plate.seamGeo, shared.emberMat, 'seam');
   const plates = [];
   for (let i = 0; i < PLATE_COUNT; i++) {
-    const pivot = new THREE.Group();
-    pivot.rotation.x = (i / PLATE_COUNT) * Math.PI * 2;
-    spinner.add(pivot);
-
-    const plate = makeStaticMesh(shared.plate.mirrorGeo, shared.plateMat, 'forge_regent_crown_plate');
+    const pivot = new THREE.Matrix4().makeRotationX((i / PLATE_COUNT) * Math.PI * 2);
+    const plate = new THREE.Object3D();
     const sx = radiusWu * PLATE_THICK_FRAC;
     const sy = radiusWu * PLATE_LEN_FRAC;
     const sz = radiusWu * PLATE_WIDTH_FRAC;
@@ -852,14 +871,6 @@ function buildCrownGroup(radiusWu) {
       0,
     );
     plate.rotation.z = -RAKE_RAD;
-    pivot.add(plate);
-
-    // Dark ribbed slag-backed rear face + seated mirror root yoke bracket.
-    plate.add(makeStaticMesh(shared.plate.backingGeo, shared.darkMat));
-    // Machined steel side cheeks, bezel retaining clips & hinge trunnion pin.
-    plate.add(makeStaticMesh(shared.plate.trimGeo, shared.steelMat));
-    // Recessed hot furnace seam lip housed inside the outer crest bezel.
-    plate.add(makeStaticMesh(shared.plate.seamGeo, shared.emberMat));
 
     plates.push({
       pivot, plate, sx, sy, sz,
@@ -882,7 +893,18 @@ function buildCrownGroup(radiusWu) {
   emberRing.add(makeStaticMesh(shared.race.brassGeo, shared.brassMat));
   group.add(emberRing);
 
-  return { group, spinner, emberRing, plates, emberMat: shared.emberMat, bowOffsetWu };
+  return { group, spinner, emberRing, plates, layers, emberMat: shared.emberMat, bowOffsetWu };
+}
+
+function uploadPlates(rec) {
+  const carrier = rec.layers[0];
+  for (let i = 0; i < rec.plates.length; i++) {
+    const { plate, pivot } = rec.plates[i];
+    plate.updateMatrix();
+    plate.matrix.premultiply(pivot);
+    carrier.setMatrixAt(i, plate.matrix);
+  }
+  carrier.instanceMatrix.needsUpdate = true;
 }
 
 function easeOutBack(t) {
@@ -924,6 +946,11 @@ function crownSpecFor(entity) {
 export function createForgeCrownTracker() {
   const records = new Map();
   const bindings = createMotionMeshBindings('boundMesh', rec => {
+    if (rec.boundMesh && rec.layers) {
+      // Dispose instance buffers only. A subsequent rebind can upload them
+      // again without rebuilding the shared plate castings or materials.
+      for (const layer of rec.layers) layer.dispose();
+    }
     rec.group?.removeFromParent();
     rec.boundParent = null;
   });
@@ -952,7 +979,7 @@ export function createForgeCrownTracker() {
       if (!rec.group) {
         const built = buildCrownGroup(Math.max(8, entity.radius || 32));
         rec.group = built.group; rec.spinner = built.spinner;
-        rec.emberRing = built.emberRing; rec.plates = built.plates;
+        rec.emberRing = built.emberRing; rec.plates = built.plates; rec.layers = built.layers;
         rec.emberMat = built.emberMat; rec.bowOffsetWu = built.bowOffsetWu;
       }
       parent.add(rec.group);
@@ -1025,8 +1052,13 @@ export function createForgeCrownTracker() {
       if (rt >= 1) {
         bindings.release(rec);
         rec.phase = 'done';
+        return;
       }
     }
+    // With motion reduced the seated plates only follow the common
+    // spinner. The nine local transforms stay fixed until release.
+    if (rec.phase !== 'spin' || !reduced || !rec.seated) uploadPlates(rec);
+    rec.seated = rec.phase === 'spin' && reduced;
   }
 
   function releaseEntityMesh(entityId) {
