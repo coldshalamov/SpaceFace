@@ -238,6 +238,50 @@ test('a subject that comes in while the hull still glides takes the picture from
   }
 });
 
+test('a boost while another shot has the picture still slides the ship no further than its limit', () => {
+  const PACK = { data: { ai: { huntPlayer: true }, combat: { targetId: 1, lockTarget: 1 } } };
+  // The same flight with and without the press, a moment before the shot changes or in the middle of it.
+  for (const [label, shot, change] of [
+    ['a held look', view => view.camera.requestLook({ kind: 'dock', subject: null }), () => {}],
+    ['a pack that leaves', view => [0, 1.25, 2.5, 3.75, 5].forEach((angle, i) => view.add(20 + i,
+      view.player.pos.x + 230 * Math.cos(angle), view.player.pos.z + 230 * Math.sin(angle), 0, 195, PACK)),
+    view => { for (let id = 20; id < 25; id++) view.state.entities.get(id).alive = false; }],
+  ]) {
+    const [boosted, plain] = [true, false].map(press => {
+      const view = flight();
+      shot(view);
+      view.run(0.5);
+      if (press) view.bus.emit('ship:dash', { shipId: 1, impulse: 100, swung: false });
+      const rows = view.run(0.15);
+      change(view);
+      return [...rows, ...view.run(1.2)];
+    });
+    const pushed = boosted.map((at, i) => Math.hypot(at.x - plain[i].x, at.y - plain[i].y));
+    assert.ok(Math.max(...pushed) >= 40 && Math.max(...pushed) <= 90, `${label}: pushed ${Math.max(...pushed).toFixed(1)} px`);
+    assert.ok(pushed.at(-1) < 2, `${label}: and home again`);
+  }
+});
+
+test('a Rope caught after an enemy held the ship on its line is framed at its own length', () => {
+  const zoomOn50 = held => {
+    const view = flight();
+    const attachments = (view.state.combat.attachments ??= {});
+    attachments.byId ??= {};
+    if (held) {
+      const foe = view.add(9, view.player.pos.x + 160, view.player.pos.z, 0, 195, HUNTER);
+      attachments.byId.line = { id: 'line', state: 'active', ownerId: 9, targetId: 1 };
+      view.run(1.5);
+      delete attachments.byId.line;
+      foe.alive = false;
+    }
+    view.add(LOAD, view.player.pos.x + 50, view.player.pos.z, 0, 195, { type: 'wreck', radius: 7, mass: 10 });
+    view.state.player.tether = { active: true, targetId: LOAD, restLength: 50 };
+    return view.run(1.5).at(-1).zoom;
+  };
+  const [after, alone] = [zoomOn50(true), zoomOn50(false)];
+  assert.ok(after < alone * 1.15, `${after.toFixed(0)} after the enemy's line, ${alone.toFixed(0)} without`);
+});
+
 test('the wheel still moves the picture at once', () => {
   const view = flight();
   const before = view.shots.at(-1);

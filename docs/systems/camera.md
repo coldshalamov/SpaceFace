@@ -190,8 +190,9 @@ hull hit, kill and tether snap, and hit-stop on ordinary kills. Impacts are felt
 
 ## 6. Where to change X
 
-- Opening zoom, speed zoom, boost zoom, zoom limits: `src/render/tabletopPolicy.js`
-  (`DEFAULT_ZOOM`, `SPEED_ZOOM_*`, `BOOST_CAMERA_*`, `CAMERA_ZOOM_*`).
+- Opening zoom, speed zoom, zoom limits: `src/render/tabletopPolicy.js`
+  (`DEFAULT_ZOOM`, `SPEED_ZOOM_*`, `CAMERA_ZOOM_*`). The push of a boost or a launch: `surge` in
+  `src/data/cameraFraming.js`.
 - Lead, threat bias, spring times, fight-extent zoom: `src/data/cameraFraming.js`
   (`CAMERA_FRAMING_CONFIG`), solver in `src/render/cameraFraming.js`.
 - A new scripted view (dock, boss, gate): a mode in `src/render/cameraDirector.js`, or `pushZoom`

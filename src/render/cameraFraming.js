@@ -654,8 +654,10 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     haulAboard: 0,
     haulRadius: 0,
     haulLookRemainS: 0,
-    // How far a fast swing has lately stretched the Rope, and the load's share of the pair's weight.
+    // How far a fast swing has lately stretched the Rope, past what length, and the load's share of the
+    // pair's weight.
     ropeStretch: 0,
+    ropeRest: 0,
     lineShare: 0,
     // Gyre Snare subject memory (fh2-feel-frame-09): the last live subject's player-relative
     // disc and payload id, held through the authored release window after the beam drops and
@@ -725,9 +727,12 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
   };
 }
 
-/** The one push forward: `x`, `z` in picture heights, from where it stood at the press to its peak and home. */
+/**
+ * The one push forward: `x`, `z` in picture heights, from where it stood at the press to its peak and home.
+ * `backX`, `backZ` are how far it has the look point stepped back in the picture shown.
+ */
 function createSurge() {
-  return { x: 0, z: 0, fromX: 0, fromZ: 0, peakX: 0, peakZ: 0, ageS: Infinity };
+  return { x: 0, z: 0, fromX: 0, fromZ: 0, peakX: 0, peakZ: 0, ageS: Infinity, backX: 0, backZ: 0 };
 }
 
 /** A second push takes over from where the first one stands: it never adds to it. */
@@ -1633,6 +1638,9 @@ export function stepCameraFraming(
     // A fast swing stretches the Rope, all the way round: take it at once and forget it slowly, over
     // more than a lap, so that the picture holds still.
     const restLength = rope?.active === true && rope.targetId === line.targetId ? finiteOr(rope.restLength, 0) : 0;
+    // An enemy's line has no length here and is all stretch: none of that is the pilot's own Rope's.
+    if (restLength > 0 && framingState.ropeRest === 0) framingState.ropeStretch = 0;
+    framingState.ropeRest = restLength;
     framingState.ropeStretch = Math.max(0, Math.hypot(line.x - px, line.z - pz) - restLength,
       framingState.ropeStretch * Math.exp(-step / cfg.lineFraming.stretchFadeS));
     ropeLength = restLength + framingState.ropeStretch;
@@ -1640,7 +1648,7 @@ export function stepCameraFraming(
       haulLapZoom = requiredHaulLapZoom(ropeLength + framingState.haulRadius,
         haulCfg.lookDownWu, fov, aspect, tiltDeg, haulCfg.safeNdc);
     }
-  } else framingState.ropeStretch = 0;
+  } else framingState.ropeStretch = framingState.ropeRest = 0;
   const haulLean = clamp01((haulLapZoom / ropeCap - haulCfg.leanFrom) / (haulCfg.leanFull - haulCfg.leanFrom));
   // A body let go of has the same minimum-hull ceiling (frame-02), in the throw tail and in the
   // fade that ends it: the smaller of the ship and the thrown body may not shrink below the
@@ -2265,8 +2273,10 @@ export function stepCameraFraming(
   // catch, that cut crosses a fifth of the glass: carry the step in the hand-off spring instead.
   if (groupGatePass !== framingState.packOwnsFocus) {
     framingState.packOwnsFocus = groupGatePass;
+    // A surge comes on top of it below, so its share of that picture stays out.
     resetCriticalSpring2D(framingState.focusSpring,
-      px + framingState.shownRelX - targetFocusX, pz + framingState.shownRelZ - targetFocusZ);
+      px + framingState.shownRelX - framingState.surge.backX - targetFocusX,
+      pz + framingState.shownRelZ - framingState.surge.backZ - targetFocusZ);
     // That step starts from the picture shown, so what was left of the glide is already in it.
     resetCriticalSpring2D(framingState.hullGlide, 0, 0);
   }
@@ -2432,14 +2442,15 @@ export function stepCameraFraming(
   let rawFinalZ = targetFocusZ + framingState.focusSpring.z;
   // The ship surges forward on the glass, so the look point steps back. A haul keeps its own fixed picture.
   const surge = stepSurge(framingState.surge, finiteOr(view.worldDt, step), motionReduced || snap, cfg.surge);
+  surge.backX = surge.backZ = 0;
   if ((surge.x || surge.z) && !line.haul) {
     const span = 2 * tanHalf * liveZoom;
     const backX = -surge.x * span;
     const backZ = -surge.z * span / Math.sin(tiltDeg * Math.PI / 180);
     const share = lap || throwShot && !framingState.throwLost
       ? surgeRoomForLoad(line, rawFinalX, rawFinalZ, backX, backZ, liveZoom, fov, aspect, tiltDeg, cfg.surge.loadNdc) : 1;
-    rawFinalX += backX * share;
-    rawFinalZ += backZ * share;
+    rawFinalX += surge.backX = backX * share;
+    rawFinalZ += surge.backZ = backZ * share;
   }
   const finalClamp = clampFocusToCentralView(
     rawFinalX,

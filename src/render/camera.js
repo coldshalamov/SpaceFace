@@ -209,7 +209,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 // holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
 
-
 // PQ-159.03 photo mode. Free camera + exposure live on the chase controller; a photo starts
 // with the first Look (chrome) applied. Capture lives on the pause surface.
 export const PHOTO_EXPOSURE_DEFAULT = 1;
@@ -1419,11 +1418,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _dynamicZoom = finiteOr(_directorFrame.zoom, _dynamicZoom);
         if (_deathCam && Math.abs(_pushZoom) > 0.0001) _dynamicZoom *= (1 + _pushZoom);
         // Keep the critically damped framing state continuous across director handoffs by storing
-        // only the residual offset from the active framing springs into the handoff decay spring.
+        // only the residual offset from the active framing springs and surge into the handoff decay spring.
         const desiredFollowX = _playerLocalScratch.x + _framing.leadSpring.x
-          + _framing.threatSpring.x + _framing.lineSpring.x;
+          + _framing.threatSpring.x + _framing.lineSpring.x + _framing.surge.backX;
         const desiredFollowZ = _playerLocalScratch.z + _framing.leadSpring.z
-          + _framing.threatSpring.z + _framing.lineSpring.z;
+          + _framing.threatSpring.z + _framing.lineSpring.z + _framing.surge.backZ;
         _framing.focusSpring.x = c.focus.x - desiredFollowX;
         _framing.focusSpring.z = c.focus.z - desiredFollowZ;
         _framing.focusSpring.vx = 0;

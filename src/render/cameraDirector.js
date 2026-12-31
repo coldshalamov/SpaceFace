@@ -29,8 +29,6 @@ export const CAMERA_DIRECTOR_MAX_ZOOM = 180;
 export const CAMERA_DIRECTOR_ENGINE_MAX_ZOOM = CAMERA_ZOOM_MAX;
 // Standard combat-pair margin: content stays inside NDC +/-0.80 → 10% context each side.
 export const CAMERA_DIRECTOR_SAFE_NDC = 0.8;
-// Focus shares the same 10% functional safe frame; extra cinematic tightening must never push an
-// otherwise valid flyby outside the authored 58-180 envelope.
 export const CAMERA_DIRECTOR_EASE_S = 0.35;
 export const INDUSTRIAL_SELECTION_HOLD_S = 0.8;
 const INDUSTRIAL_EASE_S = 1.0;
@@ -729,8 +727,6 @@ export function createCameraDirector() {
   const twoBodyA = { x: 0, z: 0, radius: 0 };
   const twoBodyB = { x: 0, z: 0, radius: 0 };
   const twoBodyView = { fov: DEFAULT_FOV, aspect: DEFAULT_ASPECT, tiltDeg: DEFAULT_TILT_DEG, safeNdc: TWO_BODY_SAFE_NDC };
-  // Geometry only: the chase camera has already resolved the hull's drawn pose.
-  // Hostility, target authority, and threat membership still read the real sim entity.
   let initialized = false;
   let transitionStartX = 0;
   let transitionStartZ = 0;
@@ -1083,7 +1079,7 @@ export function createCameraDirector() {
 
   function requiredCombatZoom(
     state, player, target, focusX, focusZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-    prediction = null, threatPlayer = player, activeOnly = false,
+    prediction, threatPlayer,
   ) {
     const pairRequired = requiredPairZoom(
       player, target, focusX, focusZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
@@ -1091,7 +1087,7 @@ export function createCameraDirector() {
     );
     const threatRequired = requiredThreatContextZoom(
       state, threatPlayer, target, focusX, focusZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin,
-      activeOnly ? 0.95 : CAMERA_DIRECTOR_SAFE_NDC, activeOnly,
+      0.95, true,
     );
     return Math.max(pairRequired, threatRequired);
   }
@@ -1736,7 +1732,7 @@ export function createCameraDirector() {
           )
           : requiredCombatZoom(
             state, pairA, pairB, candidateX, candidateZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-            pairPrediction, player, true,
+            pairPrediction, player,
           );
         // Do not move the focus ahead of the authored 0.35-second composition ease just to make an
         // intermediate frame look settled. Once acquired, the bounded search may keep a moving,
@@ -1757,7 +1753,7 @@ export function createCameraDirector() {
               )
               : requiredCombatZoom(
                 state, pairA, pairB, probeX, probeZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-                pairPrediction, player, true,
+                pairPrediction, player,
               );
             if (probeRequired <= pairZoomMax) hi = mid;
             else lo = mid;
@@ -1771,7 +1767,7 @@ export function createCameraDirector() {
             )
             : requiredCombatZoom(
               state, pairA, pairB, candidateX, candidateZ, tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin, pairSafeNdc,
-              pairPrediction, player, true,
+              pairPrediction, player,
             );
         }
 
