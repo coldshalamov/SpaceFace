@@ -56,6 +56,7 @@ import {
   shadowBoxForGeometry,
 } from '../src/render/floorMarks.js';
 import { createLightSwarm } from '../src/render/lightSwarm.js';
+import { ensureLightHullBytes } from '../src/render/lightHulls.js';
 import { LIGHT_SKIN } from '../src/data/lightSkins.js';
 import { BROOD_FAMILIES } from '../src/data/broodKinds.js';
 import { lightBody, drawRows } from './helpers/lightRows.mjs';
@@ -1651,6 +1652,41 @@ test('a hull returning above the deck casts from its current pose before a scene
   mesh.position.y = FOUNDRY_FLOOR_TOP_Y - 20;
   fm.update(0, ctx);
   assert.equal(fm.shadowMesh.count, 0);
+});
+
+test('packed flyers darken bright decking through their own wing shapes in the existing draw', async (t) => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 500);
+  camera.position.y = 150;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  const swarm = createLightSwarm(scene, { hullBytes: await ensureLightHullBytes() });
+  t.after(() => { fm.dispose(); swarm.dispose(); });
+  const ctx = { active: true, state: { render: { camera } }, entityFrame: { records: [] } };
+  const rows = ['wasp', 'ghost', 'mine', 'piece0', 'brood:mite', 'wasp'].map((name, slot) =>
+    lightBody({ slot, skin: LIGHT_SKIN[name], x: slot === 5 ? 5000 : -60 + slot * 25 }));
+  drawRows(swarm, rows);
+  fm.update(0, ctx);
+  fm.flushPendingFootprints(3);
+  fm.update(.1, ctx);
+  fm.update(.1, ctx);
+  assert.equal(fm.shadowMesh.count, 3, 'two ships and one mite, no loose pieces, mines or offscreen ships');
+  assert.equal(fm.stats.shadowDraws, 1);
+  const matrix = fm.shadowMesh.instanceMatrix;
+  const tiles = new Set();
+  for (let i = 0; i < 3; i++) {
+    tiles.add(matrix.array[16 * i + 3] + ',' + matrix.array[16 * i + 13]);
+    assert.ok(matrix.array[16 * i + 11] <= SHIP_CONTACT_STRENGTH + 1e-6);
+  }
+  assert.equal(tiles.size, 3, 'a Wasp, a Ghost and a mite each use their own outline');
+  const version = matrix.version;
+  fm.update(0, ctx);
+  assert.equal(matrix.version, version);
+  drawRows(swarm, [rows[4]], 2);
+  fm.update(0, ctx);
+  assert.equal(fm.shadowMesh.count, 1, 'only the mite remains');
 });
 
 test('brood shadows follow visible body poses, fade with a climbing host and retire with the batch', (t) => {

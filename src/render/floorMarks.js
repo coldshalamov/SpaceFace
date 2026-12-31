@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { collectShadowLeaves, shadowBoxForGeometry, SHADOW_FOOTPRINT_PAD } from './floorFootprints.js';
 export { collectShadowLeaves, shadowBoxForGeometry } from './floorFootprints.js';
 import { createRowPublisher } from './dynamicBufferRanges.js';
-import { broodCastersForScene } from './lightSwarm.js';
+import { swarmCastersForScene } from './lightSwarm.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
 import { bodyDamageTier } from './vfx/bodyHitRead.js';
@@ -3223,22 +3223,25 @@ export function createFloorMarksSystem(scene, options = {}) {
     lightSamples += 1;
   }
 
-  // The Brood are rows, not entities: each drawn body lays a contact only, right beneath it, closing off
-  // skylight with no second projected layer and no work-light lookup an insect. Warnings never cast.
+  // One soft contact per visible Swarm flyer. Mirror the submitted pose,
+  // without another light lookup, shadow pass or warning projection.
   const broodClip = new THREE.Matrix4();
   const broodFrustum = new THREE.Frustum();
   const broodPatch = new THREE.Sphere();
   const broodPose = new Float32Array(16);
-  function mirrorBrood(camera) {
-    const casters = broodCastersForScene(scene);
+  function mirrorSwarmContacts(camera) {
+    const casters = swarmCastersForScene(scene);
     if (!casters) return;
-    let bucket = null;
+    let broodBucket, haveFrustum = false;
     for (let n = 0; n < casters.batches.length; n++) {
       const { mesh, matrices: m, stretch } = casters.batches[n];
       if (!mesh.visible || mesh.parent !== scene || !mesh.count) continue;
-      if (!bucket) {
-        bucket = poolBucketFor(casters);
-        if (!bucket) return;
+      // A cold tile for one type must not hide the other flyers.
+      if (stretch && broodBucket === undefined) broodBucket = poolBucketFor(casters);
+      const bucket = stretch ? broodBucket : poolBucketFor(mesh, 'lightShip');
+      if (!bucket) continue;
+      if (!haveFrustum) {
+        haveFrustum = true;
         broodClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         broodFrustum.setFromProjectionMatrix(broodClip, camera.coordinateSystem, camera.reversedDepth);
       }
@@ -3246,6 +3249,18 @@ export function createFloorMarksSystem(scene, options = {}) {
       for (let at = 0; at < mesh.count * 16; at += 16) {
         const y = m[at + 13];
         if (!(y > floorY - 8)) continue;
+        if (!stretch) {
+          // The file hull already carries its scale and bank. Draw straight
+          // from its compacted matrix rows, without copying or stretching.
+          broodPatch.center.set(m[at + 12], floorY + shadowLift, m[at + 14]);
+          broodPatch.radius = span * Math.hypot(m[at], m[at + 1], m[at + 2]);
+          if (!broodFrustum.intersectsSphere(broodPatch)) continue;
+          _light.shear = 0;
+          _light.strength = SHIP_CONTACT_STRENGTH;
+          trackLight();
+          pushShadow(bucket, m, at, 0, 0);
+          continue;
+        }
         for (let k = 0; k < 3; k++) {
           broodPose[k] = m[at + k] * stretch[0];
           broodPose[4 + k] = m[at + 4 + k] * stretch[1];
@@ -3317,7 +3332,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
-    if (camera?.isCamera) mirrorBrood(camera);
+    if (camera?.isCamera) mirrorSwarmContacts(camera);
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
     publishShadow.flush();

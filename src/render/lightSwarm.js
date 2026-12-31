@@ -64,10 +64,11 @@ const WHITE = [1, 1, 1];
 const SWARM_DRAW_SCALE = LIGHT_SKIN_NAMES.map(() => 1);
 for (const [enemy, skin] of Object.entries(LIGHT_SKIN_BY_ENEMY)) SWARM_DRAW_SCALE[skin] = swarmCharacterFor(enemy)?.scale || 1;
 
-// What floorMarks lays contact shadows under: the Brood's drawn body batches, each with its stretch of the one
-// dart, so one footprint serves them all.
+// The Brood share a stretched footprint. Ships use the cut of their
+// own wings so the furnace shows through the gaps. No mine or debris marks.
+const flightSkins = new Set(Object.values(LIGHT_SKIN_BY_ENEMY));
 const castersByScene = new WeakMap();
-export const broodCastersForScene = (scene) => castersByScene.get(scene);
+export const swarmCastersForScene = (scene) => castersByScene.get(scene);
 
 // ---- geometry the hulls share ------------------------------------------------------------------------------
 
@@ -375,10 +376,9 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     batch.shield = shield.array;
     batch.look = broodLook(LIGHT_SKIN_NAMES[skin]);
     batch.stretch = hull ? null : broodShadowStretch(LIGHT_SKIN_NAMES[skin]);
-    // Only a file hull is held to its own outline. It casts no shadow. The Brood's shapes lay floorMarks' contact
-    // shadows from their instance list, which a body just off the picture still throws into it: they stay wide.
+    // Keep the tight file-hull cull. Contact ends when the body leaves the picture.
     batch.ball = hull ? hull.geometry.boundingSphere : null;
-    if (batch.stretch) casters.batches.push(batch);
+    if (batch.stretch || (hull && flightSkins.has(skin))) casters.batches.push(batch);
     prepare?.(batch.mesh);
     return (bodies[skin] = batch);
   }
