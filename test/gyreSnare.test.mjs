@@ -4834,22 +4834,19 @@ test('pub.ballAngVel carries the thrown body\'s signed spin — live lane, promo
 });
 
 // ── WALL-BANK: one wall law by class ───────────────────────────────────────────
-test('WALL-BANK pure law: pilot banks at 60% capped, damage stays above 150, Adventure bites only above 240', () => {
+test('WALL-BANK pure law: the pilot banks without hull damage in both modes and a thrown enemy crumples', () => {
   // The packet's case: 193 into a hall wall. Old law kept ~19; the bank returns 60%.
   const bankAt = (speed, capSpeed) => resolveCollisionLaw({ closingSpeed: speed, capSpeed }).bounceSpeed;
   assert.ok(Math.abs(bankAt(193) - 193 * 0.6) < 1e-9, '193 closing banks at 115.8 uncapped');
   assert.equal(bankAt(150), 0, 'at the threshold there is no bank yet');
   assert.equal(bankAt(193, 100), 100, 'the hall combat-speed cap holds the rebound');
-  const pilot = resolveCollisionLaw({ victimClass: 'pilot', closingSpeed: 193, hullMax: 200, stake: 'contender' });
-  assert.ok(Math.abs(pilot.damage - 200 * 0.30 * (43 / 90)) < 1e-9, 'pilot crumple above 150 is unchanged');
-  const adv240 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 240, hullMax: 200 });
-  assert.equal(adv240.damage, 0, 'Adventure damage starts only above 240');
-  assert.ok(Math.abs(adv240.bounceSpeed - 144) < 1e-9, 'but the Adventure bank starts at 150, like Swarm');
-  const adv150 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 150, hullMax: 200 });
-  assert.equal(adv150.bounceSpeed, 0, 'at the 150 floor there is no bank yet');
-  const adv330 = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 330, hullMax: 200 });
-  assert.ok(Math.abs(adv330.damage - 60) < 1e-9, 'a full 330 Adventure slam reads the baseline hull share');
-  assert.ok(Math.abs(adv330.bounceSpeed - 198) < 1e-9, 'and banks at 60% of closing');
+  for (const victimClass of ['pilot', 'pilot-adventure']) {
+    for (const [closingSpeed, bounceSpeed] of [[150, 0], [193, 115.8], [240, 144], [330, 198]]) {
+      const hit = resolveCollisionLaw({ victimClass, closingSpeed, hullMax: 200, stake: 'contender' });
+      assert.equal(hit.damage, 0, `${victimClass} keeps the hull at ${closingSpeed}`);
+      assert.ok(Math.abs(hit.bounceSpeed - bounceSpeed) < 1e-9);
+    }
+  }
   const hostile = resolveCollisionLaw({ victimClass: 'hostile', closingSpeed: 200, mass: 16, capSpeed: 90 });
   assert.equal(hostile.bounceSpeed, 90, 'a thrown hostile banks by the same rule, capped at its combat speed');
   assert.ok(hostile.damage > 0, 'the hostile crumple still bites');
@@ -4916,12 +4913,13 @@ test('WALL-BANK live: a thrown hull never leaves a wall faster than the bank all
   assert.ok(soft.out < 76, `a 120 throw must not be launched back (${soft.out})`);
 });
 
-test('WALL-BANK: the Adventure pilot banks off a rock above 150 and takes damage only above 240', async () => {
+test('WALL-BANK: a hard Adventure bank reports the impact once and never routes a crush', async () => {
   const t = await bootPhysics();
   const consequences = Object.create(collisionConsequences);
   const routed = [];
-  const crushed = [];
+  const crushed = [], banks = [];
   t.bus.on('combat:crushed', (p) => crushed.push(p));
+  t.bus.on('combat:wallBank', p => banks.push(p));
   consequences.init({
     state: t.state, bus: t.bus, helpers: t.helpers,
     registry: {
@@ -4946,20 +4944,28 @@ test('WALL-BANK: the Adventure pilot banks off a rock above 150 and takes damage
     const free = consumePhysicsCommand(t.player)?.impulses?.[0];
     assert.ok(free && free.x < 0, 'a cruise-speed rock hit still banks the pilot away');
     assert.equal(crushed.length, 0, 'a free bank sends no crush receipt');
-    // A committed 330 slam: hull-share damage (200 * 0.30 at full t) + a -x bank impulse.
-    t.state.tick += 1;
-    consequences._resolveTarget(t.player, wallRock, payloadAt(330), 28 * 330, t.state.tick, null, false);
-    assert.equal(routed.length, 1, 'the wall crumple routes one damage packet');
-    assert.ok(Math.abs(routed[0].packet.channels.kinetic - 60) < 1e-9, `packet reads 60 (got ${routed[0].packet.channels.kinetic})`);
+    assert.deepEqual(banks.map(p => p.speed), [200]);
+    // A second, harder bank after the cue has cooled. Two reports on the
+    // same wall seam still give just one outward impulse and one sound.
+    t.state.tick += 60;
+    for (let i = 0; i < 2; i++) {
+      consequences._resolveTarget(t.player, wallRock, payloadAt(330), 28 * 330, t.state.tick, null, false);
+    }
+    assert.deepEqual(routed, []);
+    assert.deepEqual(crushed, []);
     const command = consumePhysicsCommand(t.player);
     const impulse = command?.impulses?.[0];
     assert.ok(impulse && impulse.x < 0 && impulse.z === 0, 'the bank pushes the pilot away from the rock (-x)');
     const bankSpeed = Math.abs(impulse.x) / 28;
     assert.ok(bankSpeed > 0 && bankSpeed <= 330 * 0.6 + 1e-9, `bank speed ${bankSpeed} is 60% of closing at most`);
-    assert.equal(crushed.length, 1, 'the crush receipt fires for presentation (sparks/flash/ring)');
-    assert.equal(crushed[0].speed, 330);
-    assert.ok(crushed[0].pos && Math.abs(crushed[0].pos.x - 10) < 1e-9, 'the receipt carries the contact point');
-    assert.ok(Math.abs(crushed[0].bounceSpeed - bankSpeed) < 1e-6, 'the receipt names the bank speed it applied');
+    assert.equal(command.impulses.length, 1);
+    assert.deepEqual(banks.map(p => p.speed), [200, 330]);
+    const hit = banks.at(-1);
+    assert.equal(hit.entityId, t.player.id);
+    assert.equal(hit.surfaceId, wallRock.id);
+    assert.deepEqual(hit.pos, { x: 10, z: 0 });
+    assert.deepEqual(hit.normal, { x: -1, z: 0 });
+    assert.ok(Math.abs(hit.bounceSpeed - bankSpeed) < 1e-6, 'the receipt names the bank speed it applied');
   } finally {
     consequences.destroy();
     t.cleanup();
