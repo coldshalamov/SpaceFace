@@ -29,7 +29,7 @@ export const LOOK_RESERVED = Object.freeze({
 // Measured at the time of writing by the headless mounts in the test (real Foundry set; Helios
 // dynamic-light pool plus its two shared additive station meshes).
 export const LOOK_COST_BASE = Object.freeze({
-  foundry: Object.freeze({ drawCalls: 16, pooledLights: 0, postPasses: BASE_POST_PASS_COUNT, extraInstancedMeshes: 12 }),
+  foundry: Object.freeze({ drawCalls: 11, pooledLights: 0, postPasses: BASE_POST_PASS_COUNT, extraInstancedMeshes: 7 }),
   helios: Object.freeze({ drawCalls: 2, pooledLights: 2, postPasses: BASE_POST_PASS_COUNT, extraInstancedMeshes: 0 }),
 });
 

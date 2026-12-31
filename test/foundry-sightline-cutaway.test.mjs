@@ -134,7 +134,9 @@ test('a pitched camera clears only intervening Foundry steel for nearby action',
       eye.updateMatrixWorld(true);
       scene.updateMatrixWorld(true);
       ray.setFromCamera({ x: 0, y: 0 }, eye);
-      const blocked = () => steel.visible && ray.intersectObject(steel, false)
+      // Several of these are drawn inside the hall's one steel draw, so ask the part itself, not the camera's layer.
+      const hitsOf = part => { const hits = []; part.raycast(ray, hits); return hits; };
+      const blocked = () => steel.visible && hitsOf(steel)
         .some(hit => hit.distance < eye.position.distanceTo(body.position));
       publish({});
       assert.ok(blocked(), 'the actual foreground batch crosses the secondary ray');

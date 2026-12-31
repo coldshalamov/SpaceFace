@@ -48,6 +48,7 @@ import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatT
 import { fitFoundryGantry } from './foundryGantrySteel.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
 import { createFoundrySights, rowsReach } from './foundrySights.js';
+import { createFoundrySteelGroup } from './foundrySteelGroup.js';
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
@@ -736,6 +737,9 @@ export function foundryProceduralMeshes() {
     trianglesEach: (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
   }));
 }
+
+// How far past the rails' own bounds the trolley, the cab and the sliding house roof ever stand.
+const CRANE_REACH_SKIRT = 60;
 
 // A lock may lift foreground scenery, never the cover between the pilot and
 // that target. Keep its corridor narrow so a near miss doesn't open a wall.
@@ -1569,6 +1573,22 @@ function* createFoundrySetSteps(scene, {
   const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches, staticRows.movingRows(machinery));
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows, true);
   const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
+  // The hall's steel goes out in three draws: plain boxes, the crane over them, and what can turn over in the air.
+  const hallSteel = createFoundrySteelGroup(root, 'Foundry hall steel', simpleBox,
+    [machinery, gateRoof, leaves, ramMesh, frameMesh].reduce((sum, mesh) => sum + mesh.count, foundryInnerWallRows().steel.length),
+    { receiveShadow: true });
+  for (const mesh of [machinery, gateRoof, leaves, ramMesh, frameMesh]) hallSteel.add(mesh);
+  const craneReach = crane.boundingSphere.clone();
+  craneReach.center.add(crane.position);
+  craneReach.radius += CRANE_REACH_SKIRT;
+  const craneSteel = createFoundrySteelGroup(root, 'Foundry crane steel', simpleBox, CRANE_FIXED_ROWS.length + CRANE_TROLLEY_ROWS.length
+    + CRANE_STAGED_ROWS.length + FOUNDRY_CRANE_ROOF_ROWS.length + FOUNDRY_CRANE_CAB_ROWS.length,
+  { receiveShadow: false, reach: craneReach });
+  craneSteel.add(crane, false);
+  craneSteel.add(craneTrolley, false);
+  const steelGroups = [hallSteel, craneSteel];
+  for (const { mesh } of steelGroups) own(mesh);
+  const publishSteel = () => { for (const group of steelGroups) group.publish(); };
   // The staged level's walls (foundryInnerWalls.js). A run without the stamp mounts none of this. They take the
   // hall's own steel, lens and drop-zone programs, so nothing compiles if the hall is told of them late.
   let innerWalls = null, innerSteel = null, innerGlow = null;
@@ -1605,6 +1625,13 @@ function* createFoundrySetSteps(scene, {
     const { steel: shutterRows, lamps: shutterLampRows } = foundryShutterPieces();
     shutterSteel = own(steelBlocks(root, 'Foundry shutter', own(buildTumblingBox()), machinery.material, shutterRows, true, false));
     const shutterLamps = own(blocks(root, 'Foundry shutter lamps', own(buildShutterLens(fixtures.lens)), fixtures.lamp, shutterLampRows, false, false));
+    const looseSteel = createFoundrySteelGroup(root, 'Foundry loose steel', openingSteel.geometry,
+      openingSteel.count + shutterSteel.count, { receiveShadow: true });
+    own(looseSteel.mesh);
+    looseSteel.add(openingSteel);
+    looseSteel.add(shutterSteel);
+    steelGroups.push(looseSteel);
+    hallSteel.add(innerSteel);
     roomShutter = createFoundryShutter({ steel: shutterSteel, lamps: shutterLamps, door: doors.find(({ door }) => door.id === FOUNDRY_DEAD_DOOR.id) });
     innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill, openings, shutter: roomShutter });
     mountCraneStory();
@@ -1626,6 +1653,7 @@ function* createFoundrySetSteps(scene, {
     const lamp = own(blocks(root, 'Foundry crane cab lamp', fixtures.lens, fixtures.lamp, FOUNDRY_CRANE_CAB_LAMP_ROWS, false, false));
     const mark = own(blocks(root, 'Foundry near drop mark', paintMark, paintMesh.material, FOUNDRY_NEAR_DROP_ROWS));
     craneStorySteel = [rail, roof, cab];
+    for (const mesh of craneStorySteel) craneSteel.add(mesh, false);
     publishCraneRoofCutaway = createMovingRowSightlineCutaway(roof, FOUNDRY_CRANE_ROOF_ROWS.length, { edgeWu: 0 });
     publishCabCutaway = createMachinerySightlineCutaway(cab, FOUNDRY_CRANE_CAB_ROWS);
     const data = { burnsThrough: true };
@@ -1636,6 +1664,7 @@ function* createFoundrySetSteps(scene, {
     craneStory = createFoundryCraneStory({ plain: crane, staged: [rail, roof, cab, lamp, mark], roof, cab, lamp, cargo, melts: buildMelts(data) });
   }
   if (stagedWalls) mountInnerWalls();
+  publishSteel();
   // The hall's own marks that would lie about those walls are put away while the level's walls stand.
   let gapsMarked = true, deadDoorMarked = true;
   function syncGapMarks() {
@@ -2130,6 +2159,7 @@ function* createFoundrySetSteps(scene, {
       const cabChanged = publishCabCutaway?.(camera, focusWorld, load, lock) ?? false;
       craneStory?.showLamp();
       const craneRoofChanged = publishCraneRoofCutaway?.(camera, focusWorld, load, lock) ?? false;
+      publishSteel();
       publishSights(camera);
       return rowsChanged || wallsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
