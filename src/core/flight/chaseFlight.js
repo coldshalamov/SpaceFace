@@ -4,7 +4,7 @@ import { arenaFloorLawFor } from '../../data/arenaFloorLaw.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { activeRaceMission, activeSteerLock, resolveSteeringView } from '../../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
-import { holdPassageHeight } from '../../world/flightPassageRun.js';
+import { returnBlocked } from './surfaceReturn.js';
 
 // A contract can put the camera at the stern without changing its planar helm.
 // Resolve the view being flown, never the yaw or blend of the camera following it.
@@ -52,7 +52,7 @@ const DECK_SETTLE = 3;
 
 function neutralClimb(state, entity) {
   const y = finite(entity.pos.y);
-  if ((state.run?.kind === 'adventure' && Math.abs(y) > DECK_SETTLE) || holdPassageHeight(state, entity)) return 0;
+  if ((state.run?.kind === 'adventure' && Math.abs(y) > DECK_SETTLE) || returnBlocked(state, entity)) return 0;
   return clampNumber(-y * 1.3, -54, 54);
 }
 
@@ -114,7 +114,7 @@ export function levelChaseFlight(entity, dt, state) {
   entity._chaseThrottle = 0;
   entity.pitch = damp(finite(entity.pitch), 0, 12, dt);
   const y = finite(entity.pos.y);
-  if (state && (holdPassageHeight(state, entity) || keepsAltitude(state, entity))) {
+  if (state && (returnBlocked(state, entity) || keepsAltitude(state, entity))) {
     entity.vel.y = damp(finite(entity.vel.y), 0, 20, dt);
     return;
   }

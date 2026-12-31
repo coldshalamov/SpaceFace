@@ -112,7 +112,9 @@ test('the page reaches the same answer from mirrored data as the flight worker',
     const rows = vault ? [...spots, [vault.offset, 0, -49], [vault.offset, 0, 117]] : spots;
     const read = () => rows.map(row => { place(...row); return resolveSteeringView(state); });
     const worker = read();
-    assert.deepEqual(worker.slice(0, 3), ['racing', 'racing', 'overhead'], site.name);
+    // A shallow climb from ten units down still crosses the central beam.
+    // Beyond the exit the same hull is free to level out.
+    assert.deepEqual(worker.slice(0, 4), ['racing', 'racing', 'racing', 'overhead'], site.name);
     state.world.activeSector = structuredClone(state.world.activeSector);
     assert.deepEqual(read(), worker, site.name);
     state.world.activeSector.dressing = [];
@@ -149,4 +151,26 @@ test('Swarm, races, docking and a dead hull never inherit the passage view', () 
     assert.equal(resolveSteeringView(state), 'overhead', name);
     assert.equal(isChaseFlight(state), false, name);
   }
+});
+
+for (const y of [-52, 64, -18]) test('solid cover outside a passage delays return from Y ' + y, () => {
+  const { state, ship, place, fly } = rig();
+  place(0, PASSAGE_EXIT + 700, y);
+  ship._chaseFlight = true;
+  const roof = { id: 9021, type: 'asteroid', pos: { ...ship.pos, y: 0 },
+    alive: true, collides: true, radius: 12 };
+  state.entityList.push(roof);
+  state.entities.set(roof.id, roof);
+  assert.equal(resolveSteeringView(state), 'racing');
+  fly();
+  assert.equal(ship.pos.y, y);
+  roof.pos.x += 60;
+  state.tick++;
+  assert.equal(resolveSteeringView(state), 'overhead');
+  fly();
+  assert.ok(ship.vel.y * y < 0);
+  roof.pos.x -= 60;
+  roof.collides = false;
+  state.tick++;
+  assert.equal(resolveSteeringView(state), 'overhead', 'a ghost rock cannot hold the pilot');
 });

@@ -14,7 +14,7 @@ import { planeCrossFraction, circuitProgress, circuitLaps, circuitPacePoint } fr
 import { RACING_RECORD_STORAGE_KEY } from '../save/store/racingStorage.js';
 import { hash32 } from '../core/rng.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
-import { holdPassageHeight } from '../world/flightPassageRun.js';
+import { returnBlocked } from '../core/flight/surfaceReturn.js';
 import { isPlayerSaucer } from '../data/saucer.js';
 
 export const STEERING_VIEWS = Object.freeze(['overhead', 'racing', 'auto']);
@@ -93,7 +93,7 @@ function heldBelowDeck(state) {
   if (state?.run?.kind !== 'adventure' || state.ui?.docked) return false;
   const ship = state.entities?.get?.(state.playerId);
   return !!ship?.pos && ship.alive !== false && !ship.flags?.docked
-    && holdPassageHeight(state, ship)
+    && returnBlocked(state, ship)
     && !isPlayerSaucer(ship) && !activeRaceMission(state) && !isRacingCorridorSession(state);
 }
 
