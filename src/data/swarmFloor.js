@@ -157,8 +157,8 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       // one by the end of round 3. The first is a fixed turret on a pedestal by the start.
       Object.freeze({ id: 'foundry-gun-south', defId: SWARM_FORTIFY_DEVICES.kinetic_turret.effect.weaponId,
         dx: -78, dz: 305, wave: 2, price: 300,
-        // Beyond the opening Crucible, with room for the gun to rise and face the lift.
-        pedestal: Object.freeze({ dx: -190, dz: 305 }) }),
+        // South of the Crucible and the bank, clear of the lift approach.
+        pedestal: Object.freeze({ dx: -120, dz: 410 }) }),
       Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 130, dz: -100, wave: 3, price: 300 }),
     ]),
     crateSpots: Object.freeze([
