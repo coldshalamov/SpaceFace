@@ -2246,8 +2246,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
 
     }
-    // The berth's words belong to the tracker (or the free-standing offer).
-    if (target && !objective.station && showNames) {
+    // The tracker already names the guided objective or berth. Keep the bearing,
+    // diamond and spoken distance here, and name the pilot's own courses.
+    if (target && !objective.station && !objective.cueOwner?.onboarding && showNames) {
       // The objective's name fits whole or reads "OBJECTIVE"; the full line is in the mission card.
       const budgetPx = width - 2 * (cut + 14) - 22;
       let cleanTitle = sanitizeMapLabel(objective?.label || 'Objective', 26);

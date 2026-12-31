@@ -348,6 +348,27 @@ test('a hull hit from combat tightens the scope to the fight range; destroy leav
   }
 });
 
+test('the opening tracker names the rock once while the scope keeps its diamond and spoken fix', () => {
+  const restore = installDom();
+  const { state, bus, player } = flight();
+  const pos = { x: player.pos.x + 120, z: player.pos.z + 60 };
+  state.nav.waypoint = buildOnboardingObjectiveWaypoint({ key: 'rope', line: 'Catch the loose rock.' },
+    { label: 'Loose rock', pos });
+  const map = createFlightMinimap({ state, bus }, () => resolveFlightGuidance(state));
+  const canvas = map.el.querySelector('.sf-flight-chart');
+  try {
+    document.draws.words.length = 0;
+    document.draws.diamonds = 0;
+    map.draw(true);
+    assert.ok(document.draws.diamonds > 0);
+    assert.match(canvas.getAttribute('aria-label'), /Objective loose rock, /i);
+    assert.doesNotMatch(document.draws.words.join(' '), /loose rock/i);
+  } finally {
+    map.destroy();
+    restore();
+  }
+});
+
 test('scope keeps the berth diamond and announces the shared sample without a second port caption', () => {
   const restore = installDom();
   const { state, bus, helpers, player } = flight();
