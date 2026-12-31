@@ -1,4 +1,5 @@
 // Run the stock Hornet through the real input and worker schedule, without touching player saves.
+// Pass one or more of loaded, crate, miss, ship to shorten a local check.
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmBombCarry.mjs
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +8,8 @@ import { powerPreviewPlan } from '../../src/data/powerPreview.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
-async function carry(play) {
+export async function carryBomb(play) {
+  assert.ok(['loaded', 'crate', 'miss', 'ship'].includes(play));
   const loaded = play === 'loaded', ship = play === 'ship', miss = play === 'miss';
   const h = await openingFlight({ production: true, seed: 73311, wave: loaded ? 4 : 1 });
   const { state, pilot, bus, step, hold, up, aimAt, tap, send } = h;
@@ -35,7 +37,11 @@ async function carry(play) {
       aimAt(cursorWorld);
       send({ type: down ? 'mousedown' : 'mouseup', button, cursorWorld });
     };
-    while (age() < (loaded ? 880 : miss ? 90 : 300) && pilot.alive && state.run.phase === 'active') {
+    // R4 follows the wrecks. On the Bell floor the second and third reach
+    // the line after the old 880-tick stop, even though the plate stuck early.
+    // Let the catch and manual pop end the run. This cap catches a lost load.
+    const limit = loaded ? 30 * 60 : miss ? 90 : 300;
+    while (age() < limit && pilot.alive && state.run.phase === 'active') {
       const i = age();
       if (sweep) sweep();
       else if (ship) {
@@ -97,6 +103,13 @@ async function carry(play) {
     }
     assert.equal(stuck.length, 1);
     assert.ok(stuck[0][0] > thrown[0] + 12, 'the charge physically crossed the gap');
+    if (loaded) {
+      assert.equal(launches.length, 1, 'released a single loaded host');
+      const [tick, core, count] = launches[0];
+      assert.equal(core, load.id);
+      assert.ok(count >= 3, 'at least three wrecks were still riding at release');
+      assert.ok(tick > stuck[0][0], 'the plate stuck before the pilot cut');
+    }
     assert.equal(pops.length, 1);
     assert.equal(pops[0][2], 'manual');
     assert.equal(pops[0][1], stuck[0][1]);
@@ -109,7 +122,7 @@ async function carry(play) {
     } else assert.equal(stuck[0][1], load.id);
     if (loaded) {
       assert.deepEqual(preview, ['cable', load.id]);
-      assert.ok(launches.some(([, id, count]) => id === load.id && count >= 3));
+      assert.ok(pops[0][0] > launches[0][0] && pops[0][3] > 0, 'popped the moving haul after the cut');
     } else if (!ship) {
       assert.deepEqual(preview, ['route', load.id], 'a slack Rope leaves the lob ballistic');
       assert.ok(pops[0][3] > 400, 'still on the box-thrown crate');
@@ -118,5 +131,6 @@ async function carry(play) {
 }
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const play of ['loaded', 'crate', 'miss', 'ship']) await carry(play);
+  const plays = process.argv.slice(2);
+  for (const play of plays.length ? plays : ['loaded', 'crate', 'miss', 'ship']) await carryBomb(play);
 }
