@@ -57,6 +57,7 @@ import { adventurePilotEngaged } from '../adventureSenses.js';
 import { SIM_TIER } from '../../world/activityClassification.js';
 import { overrideDirectiveForWingOrder, authoritativeAssignmentTargetId, hasFleeOrder, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
+import { pilotPowerHolds } from '../../combat/haulState.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { driveCounterplay, isCounterplayActor, isCounterplayOwned } from '../counterplay/live.js';
 import { isDynamicPhysicsBodyEntity } from '../../core/physicsAuthority.js';
@@ -2490,7 +2491,9 @@ export class AICoreBrain {
       // A light crate or a wreck lying still is no wall to a pack ship: it closes no direction and asks
       // for no brake, or a few of them in a row hold the whole pack off a pilot behind them. Rocks stay
       // something to fly round: a pack that ploughs them heaps cover round the pilot it came to shoot.
-      const lying = ((brush && type === 'prop') || (type === 'wreck' && !useVelocity)) && lyingStill(body);
+      const looseWreck = type === 'wreck' && (!useVelocity || (arch.doctrineId === 'brawler_commit'
+        && arch.dodgeTier === 'heavy' && freeWreck(this.cast, body)));
+      const lying = ((brush && type === 'prop') || looseWreck) && lyingStill(body);
       // A checked passage already clears the hull and surface radius. Two
       // more safety margins would close the lane between adjacent stacks.
       const extra = brush ? -LOOSE_BRUSH_WU : loose || type === 'wreck' ? HOLD_CLEARANCE
@@ -2659,6 +2662,14 @@ function lyingStill(b) {
   if (!isDynamicPhysicsBodyEntity(b) || !((b.physicsBody?.mass ?? b.mass) <= LOOSE_SHOVE_MASS)) return false;
   const v = b.vel;
   return !v || v.x * v.x + v.z * v.z < LOOSE_LYING_SPEED * LOOSE_LYING_SPEED;
+}
+
+// A Bruiser can shoulder a little stationary wreck out of a doorway. The
+// solver still moves both bodies. A load under control is never loose cover.
+function freeWreck(cast, body) {
+  if (!cast.world || body.physicsBody === false || body._haul || body.data?.craneHeld) return false;
+  if (cast.gripId === body.id && (cast.gripGeneration == null || cast.gripGeneration === body.occupantGeneration)) return false;
+  return !pilotPowerHolds(cast.world, body);
 }
 
 function hazardRadius(b, box, pilot) {
