@@ -8,8 +8,11 @@ import { FOUNDRY_DOOR_STRAPS, INNER_FAN, INNER_FAN_VERTS, foundryInnerWallRows }
 const DOOR_Z = FOUNDRY_WALLS.find(wall => wall.id === 'west_freight').z;
 const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wall.id));
 
-/** Drive the three meshes from the simulation's word. `root` carries them all as identity children. */
-export function createFoundryInnerWalls(root, { steel, lights, spill }) {
+/**
+ * Drive the three meshes from the simulation's word. `root` carries them all as identity children. `openings`
+ * (foundryOpenings.js) is told on the same frame what has gone, and draws it going.
+ */
+export function createFoundryInnerWalls(root, { steel, lights, spill, openings = null }) {
   const { steelTags, lightTags, fans, fanTags } = foundryInnerWallRows();
   const glow = lights.instanceColor.array;
   lightTags.forEach(({ gain }, i) => { if (gain) for (let k = i * 3; k < i * 3 + 3; k++) glow[k] *= gain; });
@@ -78,10 +81,15 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
         }
         if (best < 0) return;
         snapped[best] = true;
+        openings?.snapStrap(best, change.t);
       }
     } else {
       walls[change.wallId] = change.to;
-      if (!staged(walls)) walls = null;
+      // The stage's own table takes a wall away without a blow: it lies there as if it always had.
+      if (change.to === 'open') openings?.openWall(change.wallId, change.how === 'stage' ? null : change.t, change.z);
+      if (staged(walls)) return;
+      walls = null;
+      openings?.set(null);
     }
   }
 
@@ -92,11 +100,14 @@ export function createFoundryInnerWalls(root, { steel, lights, spill }) {
       waiting.length = 0;
       snapped.fill(false);
       walls = states && staged(states) ? { ...states } : null;
+      openings?.set(walls);
       show();
     },
-    /** A `foundry:wall`. It is drawn when the picture reaches its tick. */
-    changeWall(p) { waiting.push({ t: p.t, wallId: p.wallId, to: p.to }); },
-    /** A `foundry:strap`. `hallZ` is the hall's own centre. */
+    /** A `foundry:wall`. It is drawn when the picture reaches its tick. `hallZ` is the hall's own centre. */
+    changeWall(p, hallZ = 0) {
+      waiting.push({ t: p.t, wallId: p.wallId, to: p.to, how: p.how, z: p.hitZ == null ? null : p.hitZ - hallZ });
+    },
+    /** A `foundry:strap`, the same way. */
     snapStrap(p, hallZ) {
       const at = p.hitZ == null ? 0 : p.hitZ - hallZ - DOOR_Z;
       waiting.push({ t: p.t, left: p.left, at });

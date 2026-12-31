@@ -178,6 +178,8 @@ export function createFoundryEventLight(renderer) {
   let sustainedGain = 1;
   // Machine work-lights: one pooled glow per machine, level 0..1 set by the set each frame from the machine's clock.
   let warnings = [];
+  // Pools the set places and raises itself, as wide as it asks for: a wall going up, a train's lamp in a doorway.
+  const driven = [];
   // One-shot hall-space pulses (a furnace spitting slag): they age out like any event splat.
   const pulses = [];
   // The pooled point is the hot throat. Project just the downstream gas
@@ -235,6 +237,17 @@ export function createFoundryEventLight(renderer) {
       pool.g = source.color.g;
       pool.b = source.color.b;
       frameSplats.push(pool);
+    }
+  }
+
+  /** Admit the levelled pools near the camera. */
+  function raise(glows, camAt) {
+    for (const glow of glows) {
+      if (!(glow.level > 0)) continue;
+      if (camAt && (Math.abs(glow.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + glow.radius
+        || Math.abs(glow.z - camAt.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + glow.radius)) continue;
+      glow.intensity = glow.base * glow.level;
+      frameSplats.push(glow);
     }
   }
 
@@ -313,13 +326,8 @@ export function createFoundryEventLight(renderer) {
         frameSplats.push(fixed);
       }
     }
-    for (const glow of warnings) {
-      if (glow.level <= 0) continue;
-      if (camAt && (Math.abs(glow.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + glow.radius
-        || Math.abs(glow.z - camAt.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + glow.radius)) continue;
-      glow.intensity = glow.base * glow.level;
-      frameSplats.push(glow);
-    }
+    raise(warnings, camAt);
+    raise(driven, camAt);
     if (frameSplats.length === 0) return present(0);
     if (frameSplats.length > FOUNDRY_EVENT_CAP) {
       // Rank the live sources, but spend a slot only after visibility checks.
@@ -400,6 +408,13 @@ export function createFoundryEventLight(renderer) {
     },
     /** Raise or drop one machine's work-light (0 = dark, 1 = full amber). */
     setMachineWarning(index, level) { if (warnings[index]) warnings[index].level = clampNumber(level, 0, 1); },
+    /** One pool the caller moves (`x`, `z`) and raises (`level`, 0 to dark it) on the record this returns. */
+    addDriven({ x, z, radius, colorHex, intensity }) {
+      const glow = { x, z, age: 0, ttl: Infinity, level: 0, radius, base: intensity, intensity: 0,
+        r: channel(colorHex, 16), g: channel(colorHex, 8), b: channel(colorHex, 0) };
+      driven.push(glow);
+      return glow;
+    },
     /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
     setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
     get activeCount() { return Math.min(frameSplats.length, FOUNDRY_EVENT_CAP); },
