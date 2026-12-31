@@ -55,11 +55,26 @@ test('the question list and local command search need neither GitHub nor a game'
   assert.ok((await findQuestions('camera-shake-scope')).some(r => r.id === 'feel' && r.matches?.includes('check-camera-shake-scope')));
   assert.ok((await findQuestions('47a')).some(r => r.group === 'campaign'));
   assert.ok((await findQuestions('market')).some(r => r.id === 'station'));
+  assert.ok((await findQuestions('swarm-round-ledger')).some(r => r.tests?.includes('test/swarm-round-ledger.test.mjs')));
+  assert.throws(() => parseOptions(['test/../secret.test.mjs']));
   assert.throws(() => parseOptions(['doors', '--attempt=6']));
   assert.throws(() => parseOptions(['doors', '--run=../123']));
   assert.throws(() => parseOptions(['doors', '--branch=topic']));
   assert.throws(() => parseOptions(['../escape']));
   assert.throws(() => parseOptions(['doors', '--offline', '--refresh']));
+});
+
+test('a file lookup filters the combined failure list and never infers a pass from silence', t => {
+  const dir = temporary(t);
+  const a = 'test/battle-core/zones.test.mjs', b = 'test/swarm-round-ledger.test.mjs';
+  file(dir, 'all.jsonl', JSON.stringify({ file: a, name: 'test A', message: 'unexpected contact' }) + '\n'
+    + JSON.stringify({ file: 'test/zones.test.mjs', name: 'another route' }) + '\n');
+  const show = name => formatReport({ ...describe(lookup(name), { dir }), local: { relation: 'unknown' } });
+  assert.equal(lookup(a).artifact, 'failures-all');
+  assert.match(show(a), /test A\s+unexpected contact/);
+  assert.doesNotMatch(show(a), /another route/);
+  assert.match(show(b), /cannot confirm/);
+  assert.match(show('failures'), /another route/);
 });
 
 test('game evidence runs bounded, named recipes and publishes only the intended files', () => {

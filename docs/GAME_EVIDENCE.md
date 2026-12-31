@@ -2,7 +2,8 @@
 # Look at the game before starting a copy
 
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
-Both work locally without starting a game. Search also maps names and test paths from the current check matrix to the job that runs them.
+Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.
+Pass a test path to read any failures from the combined suite report. An empty result cannot tell you whether that test ran.
 
 ```sh
 node scripts/ci/look.mjs swarm
@@ -10,6 +11,7 @@ node scripts/ci/look.mjs pilot-cards-deal
 node scripts/ci/look.mjs first-flight --json
 node scripts/ci/look.mjs --find=camera
 node scripts/ci/look.mjs feel
+node scripts/ci/look.mjs test/foundry-gate-cover.test.mjs
 ```
 
 With a topic the command uses authenticated GitHub CLI access to SpaceFace Actions.

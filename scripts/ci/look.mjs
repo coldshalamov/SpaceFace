@@ -11,7 +11,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const cache = join(root, '.devshots', 'game-evidence');
 const usage = [
   'node scripts/ci/look.mjs <question or shot> [--json] [--refresh | --offline]',
-  'node scripts/ci/look.mjs --find=rope     (also searches the local check matrix)',
+  'node scripts/ci/look.mjs --find=rope     (also searches checks and suite file names)',
+  'node scripts/ci/look.mjs test/haul.test.mjs     (look for reported failures)',
   'Optional  --branch=master | --branch=foundation/integration   --run=ID   --attempt=1..5 (boot)',
   'Evidence is tied to its checkout. See docs/GAME_EVIDENCE.md for coverage and how to add a question.',
 ].join('\n');
@@ -36,6 +37,16 @@ export async function findQuestions(query) {
       if (existing >= 0) results[existing] = row;
       else results.push(row);
     }
+  }
+  // A regular unit test may never have had its own named check. A file's
+  // shard can change on the next commit, so query the combined report by path.
+  const { allTests } = await import('./test-lanes.mjs');
+  const tests = allTests().filter(match);
+  if (tests.length) {
+    const row = { ...lookup('failures'), tests };
+    const existing = results.findIndex(s => s.id === row.id);
+    if (existing >= 0) results[existing] = row;
+    else results.push(row);
   }
   return results;
 }
@@ -73,6 +84,11 @@ export async function look(args, services = {}) {
       if (!options.find && item.total > 1) key += '…' + item.total;
       lines.push('  ' + key.padEnd(22) + item.question + (item.matches ? ' · ' + item.matches.join(', ') : ''));
       if (options.find && item.shots) lines.push('    ' + item.shots.join(', '));
+      if (item.tests) {
+        lines.push('    ' + item.tests.length + ' local test files. Pass a path to look.mjs for reported failures.');
+        lines.push(...item.tests.slice(0, 16).map(file => '    ' + file));
+        if (item.tests.length > 16) lines.push('    See all matches with --json.');
+      }
     }
     if (!items.length) lines.push('No match. Add a repeatable question as described in docs/GAME_EVIDENCE.md.');
     if (!options.find) lines.push('  motion-*              Find chase, strafe, minigun and topple views with --find=motion');

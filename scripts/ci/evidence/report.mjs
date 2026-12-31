@@ -70,7 +70,9 @@ export function describe(slot, sample, attempt = 1) {
   } else if (slot.kind === 'tests') {
     if (!files.includes('all.jsonl')) throw Error('No combined failure list.');
     const lines = readFileSync(join(dir, 'all.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean);
-    data.failures = lines.map(line => JSON.parse(line)).map(({ file, name }) => ({ file, name }));
+    data.testFile = slot.testFile;
+    data.failures = lines.map(line => JSON.parse(line)).filter(row => !slot.testFile || row.file === slot.testFile)
+      .map(({ file, name, message }) => ({ file, name, ...(slot.testFile && { message }) }));
   } else {
     data.pictures = pictures;
     if (slot.kind === 'drawing' && files.includes('verdict.md')) {
@@ -167,8 +169,9 @@ export function formatReport(data) {
     lines.push(...data.checks.map(c => '  ' + (c.ok ? 'ok ' : 'FAIL ') + c.id + (c.ok ? '' : ' · ' + c.reason)));
   }
   if (data.failures) {
-    lines.push('Reported failures only · ' + data.failures.length + ' · see all.jsonl and the run for unfinished shards');
-    lines.push(...data.failures.map(f => '  ' + f.file + ' · ' + f.name));
+    if (data.testFile && !data.failures.length) lines.push('No listed failure. This alone cannot confirm the file ran or passed.');
+    else lines.push('Reported failures only · ' + data.failures.length + ' · see all.jsonl and the run for unfinished shards');
+    lines.push(...data.failures.map(f => '  ' + f.file + ' · ' + f.name + (f.message ? '\n    ' + f.message : '')));
   }
   if (data.pictures.length) lines.push(...data.pictures.map(file => '  ' + file));
   else if (['boot', 'screens', 'scenes', 'drawing', 'legacy', 'motion'].includes(data.kind)) lines.push('No picture for this question.');
