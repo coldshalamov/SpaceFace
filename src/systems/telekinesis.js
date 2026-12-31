@@ -164,6 +164,12 @@ export const telekinesis = {
     }));
   },
 
+  // Finish the wait without disturbing a live box, an orbit or a throw in flight.
+  finishRecharge() {
+    const tk = this.state.player?.telekinesis;
+    if (tk) tk.readyAt = 0;
+  },
+
   destroy() {
     if (this._moments) this._moments.destroy();
     this._moments = null;

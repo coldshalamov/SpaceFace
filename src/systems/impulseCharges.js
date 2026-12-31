@@ -309,6 +309,12 @@ export const impulseCharges = {
     this._resetChainState();
   },
 
+  // The next throw still spends one charge and keeps the same-tick debit guard.
+  finishRecharge() {
+    const rt = this.state.entities.get(this.state.playerId)?.data?.impulseCharges;
+    if (rt) rt.throwCdT = 0;
+  },
+
   update(dt, state) {
     if (state.mode !== 'flight') return;
     // The chain is not the player's verb — it is what the room does to itself once the player has

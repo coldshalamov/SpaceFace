@@ -16,13 +16,16 @@ import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { fields } from '../src/systems/fields.js';
+import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { input } from '../src/systems/input.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { resetCrucibleMetaForTests } from '../src/systems/survivalRecords.js';
 import { survivalRun, WAVE_CLEARED_SEAM } from '../src/systems/survivalRun.js';
+import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { swarmSupply } from '../src/systems/swarmSupply.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -32,12 +35,11 @@ import { buildSwarmAgainRequest, clearCrucibleSetup, requestCrucibleRun, swarmPl
 
 // Give the round owner its real clear/hand/breath sequence, advancing only its
 // clock between fights. Run actual input, weapons and contacts in the fight.
-async function seat(t, collisions = true, light = false) {
+async function seat(t, collisions = true, light = false, { seed = 1, also = [] } = {}) {
   resetCrucibleMetaForTests();
-  const seed = 1;
   const hardware = collisions ? [actions, tumbleStates, collisionConsequences, masslineThrow, physics, tetherGameplay] : [];
   const systems = [input, runSession, survivalRun, telekinesis, fields,
-    ...hardware, weapons, combat, ...(light ? [battle] : [])];
+    ...hardware, weapons, combat, ...(light ? [battle] : []), ...also];
   const byId = new Map(systems.map(s => [canonicalSystemId(s.name), s]));
   const ordered = ids => ids.map(id => byId.get(id)).filter(Boolean);
   const sim = createSimulation({ seed, systems: ordered(PRODUCTION_INIT_ORDER), updateOrder: ordered(PRODUCTION_UPDATE_ORDER) });
@@ -97,6 +99,54 @@ async function seat(t, collisions = true, light = false) {
   };
   return { sim, state, bus, pilot, key, mouse, fling, foe, setup, begin, advance, fight };
 }
+
+test('Full Rack on kill twelve readies the starter Bomb and box throw without creating ammo', async t => {
+  const { sim, state, bus, pilot, key, mouse, foe, advance, fight } = await seat(t, true, false, {
+    seed: 4, also: [impulseCharges, swarmDrops, swarmSupply],
+  });
+  const drops = [];
+  bus.on('swarm:dropCollected', e => drops.push(e.dropId));
+  const shoot = i => {
+    noteSwarmPilotAction(state);
+    const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 600, z: 35 * i });
+    spec.rot = Math.PI;
+    spec.data.ai.huntPlayer = true;
+    Object.assign(spec.data, { runCohort: 'survival', runWave: state.run.wave });
+    const target = sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', SWARM_FEEL_PROFILE));
+    bus.emit('projectile:hit', { targetId: target.id, ownerId: pilot.id, pos: target.pos, weaponId: 'wpn_autocannon_s',
+      damagePacket: { channels: { kinetic: 1e6 }, subsystemShare: 0, flags: {} } });
+    assert.equal(target.alive, false, 'kill ' + (i + 1));
+  };
+  for (let i = 0; i < 10; i++) { shoot(i); sim.step(); }
+  bus.emit(WAVE_CLEARED_SEAM, { wave: 1 });
+  advance('draft');
+  fight();
+  assert.equal(state.run.wave, 2);
+  shoot(10);
+  sim.step();
+
+  const cast = (x, z) => {
+    const body = foe('wasp_swarmer', x, z);
+    mouse('mousedown', 2, x - 16, z - 16); mouse('mouseup', 2, x + 16, z + 16);
+    mouse('mousedown', 0, x, z); mouse('mouseup', 0, 4 * x, 4 * z);
+    sim.step();
+    assert.deepEqual(state.player.telekinesis.lastCast.ids, [body.id]);
+  };
+  const stock = () => state.player.cargo.items.cmdty_impulse_charge;
+  assert.equal(stock(), 6);
+  cast(0, 100);
+  key('Digit4', 230, 0); sim.step();
+  assert.equal(stock(), 5);
+  assert.ok(pilot.data.impulseCharges.throwCdT > 0 && state.player.telekinesis.readyAt > state.simTime);
+  assert.deepEqual(drops, []);
+  shoot(11);
+  assert.deepEqual(drops, ['full_rack']);
+  assert.equal(stock(), 5);
+  cast(-100, 0);
+  key('Digit4', 230, 0); sim.step();
+  assert.equal(stock(), 4);
+  assert.equal(state.entityList.filter(e => e.alive && e.type === 'charge').length, 2);
+});
 
 // Same prior hands and round income in the control. Only the last choice changes.
 function earn(h, id, take, beforeClear) {

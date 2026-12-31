@@ -408,7 +408,11 @@ export const swarmDrops = {
     // Pin: the player-blob latch massSeed reads.
     if (player && player.massSeed) player.massSeed.cooldownUntil = 0;
     else if (state.player && state.player.massSeed) state.player.massSeed.cooldownUntil = 0;
-    // Bomb: the shared release latch and every per-payload clock.
+    // The starter's Bomb throws an impulse charge. It and the box throw
+    // recharge independently of fields and the drift bomb rack.
+    this.registry?.get?.('impulseCharges')?.finishRecharge?.();
+    this.registry?.get?.('telekinesis')?.finishRecharge?.();
+    // Drift bombs: the shared release latch and every per-payload clock.
     const bombs = state.bombs;
     if (bombs) {
       bombs.cooldownUntil = 0;
