@@ -21,6 +21,7 @@ import { MASS_SEED_DEF } from '../src/data/massSeed.js';
 import { GYRE_SNARE } from '../src/data/gyreSnare.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
+import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { MODULES } from '../src/data/modules.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { PLANET_REGION_RANK } from '../src/data/planets.js';
@@ -40,6 +41,19 @@ function makeState(extra = {}) {
 }
 const fit = (state, ...ids) => { state.player.ownedShips[0].fittings = ids; return state; };
 const read = (state, options) => resolveArsenalPresentation(state, options);
+
+test('the live Arsenal and the static deck teach Bomb on a tow and leave Shove to the repulsor', () => {
+  const state = makeState();
+  state.player.cargo.items.cmdty_impulse_charge = 2;
+  const { bomb, shove } = read(state).entries;
+  assert.equal(bomb.payload.next, 'throw');
+  for (const text of [shove.sentence, staticVerbSentence('shove')]) assert.doesNotMatch(text, /detonat|sets? off|armed charge/i);
+  for (const text of [bomb.sentence, staticVerbSentence('bomb')]) assert.match(text, /load on your Rope.*Press Bomb again/);
+  assert.match(bomb.combos[0], /wait for the charge to stick.*cut the Rope.*press Bomb again/);
+  assert.doesNotMatch(bomb.combos[0], /rides a taut Rope/);
+  state.run = { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET };
+  assert.match(read(state).entries.bomb.combos[0], /rides a taut Rope.*stick.*cut the Rope.*press Bomb again/);
+});
 
 test('every figure is a read of its owner, and each entry records which owner supplied it', () => {
   const { entries } = read(makeState());

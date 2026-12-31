@@ -61,7 +61,7 @@ export function shoveWords() {
   const rep = FIELD_DEFS.repulsor;
   return {
     name: 'Shove', verb: 'Pushes away', role: 'Clear', glyph: 'field_repulsor_standard',
-    sentence: `Push everything outward from your ship (${wu(rep.radius)} ring) to clear space or slam light hulls and rocks into obstacles. Pressing it also sets off every armed charge and bomb of yours.`,
+    sentence: `Push everything outward from your ship (${wu(rep.radius)} ring) to clear space or slam light hulls and rocks into obstacles.`,
     limits: [`Recharges in ${sec(rep.cooldownS)}. Heavy hulls resist the push.`],
     target: 'your ship',
     range: { shape: 'ring', radiusWu: rep.radius, reachWu: 0 },
@@ -105,16 +105,18 @@ export function rigWords(target, on) {
   };
 }
 
-export function bombWords(act) {
+export function bombWords(act, swarm = false) {
   if (act.action === 'throw') {
     const c = IMPULSE_CHARGES.charge_standard;
     return {
       name: 'Bomb', verb: 'Throw charge', role: 'Detonate', glyph: 'power_charge',
-      sentence: `Throws a sticky impulse charge that sticks where it lands (${wu(c.radius)} blast). Press Bomb again once armed to detonate it where you choose.`,
+      sentence: `Aim at a hull or the load on your Rope. The charge sticks to the first surface it hits. Press Bomb again for a ${wu(c.radius)} blast.`,
       limits: [`Up to ${act.capacity} deployed at once; a new throw needs ${sec(c.armTimeS)} between lobs. Cycle bombs to reach your drift bombs.`],
       target: 'your aim', range: { shape: 'ring', radiusWu: c.radius, reachWu: c.throwSpeed * 3 },
       cost: { kind: 'stock', unit: 'charge' }, cooldownS: c.armTimeS,
-      combos: ['Throw a charge onto a body or rock, then press Bomb again to detonate it into the next thing.'],
+      combos: [swarm
+        ? 'Aim at a swinging crate. Bomb rides a taut Rope to it. Wait for the charge to stick, cut the Rope, then press Bomb again.'
+        : 'Rope a crate. Aim Bomb at it and wait for the charge to stick. Swing the crate, cut the Rope, then press Bomb again.'],
       sources: { payload: 'data/impulseCharges.IMPULSE_CHARGES.charge_standard', stock: 'cargo.items.cmdty_impulse_charge',
         selection: 'systems/powerVerbs.bombUsesCharge' },
     };
@@ -195,7 +197,7 @@ export function cloakWords(read) {
 
 // Baselines for the verbs whose meaning depends on state (the live projection says which variant is
 // effective; a surface with no state says both).
-const BOMB_BASELINE = 'Throws a sticky charge, or drops the chosen drift bomb when none are aboard. Press Bomb again to set off your armed charges.';
+const BOMB_BASELINE = 'Aim a sticky charge at the load on your Rope or drop a selected drift bomb. Press Bomb again to detonate it once armed.';
 const RIG_BASELINE = 'Opens the forward clearing wedge: it pushes loose debris out of your path. The socket names the state before you press.';
 
 /**

@@ -9,8 +9,8 @@
 //
 // What it does decide is the EFFECTIVE verb: the one thing a button will do on the next press, from
 // the authoritative state — the rig that is a cone here and a scoop in a planet band, the bomb that
-// throws a sticky charge, calls in a swarm charge or drops a drift bomb, the Shove that will also
-// set off N armed explosives. The input layer composes those decisions from the same helpers
+// throws a sticky charge, drops a drift bomb or sets off the pilot's armed explosives.
+// The input layer composes those decisions from the same helpers
 // (powerVerbs.js) and `test/arsenal-presentation-*.test.mjs` drives the real input owner to prove
 // the projection and the press agree.
 //
@@ -36,6 +36,7 @@ import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compileAttackSpec, describeAttackMetrics } from '../combat/attackSpec.js';
 import { arsenalGlyphSource } from '../ui/orrery/arsenalGlyphs.js';
 import { counted } from '../core/numberFormat.js';
+import { isSwarmRun } from '../core/runState.js';
 
 
 /** Rail / number-row order of the verbs this projection speaks for. */
@@ -327,7 +328,8 @@ export function createArsenalPresentation() {
         pull: assemble('pull', recordOf('pull', pullWords), bindingFor(table, 'pull', OWN_DIGIT.pull)),
         shove: assemble('shove', recordOf('shove', shoveWords), bindingFor(table, 'shove', OWN_DIGIT.shove)),
         pin: assemble('pin', recordOf('pin', pinWords), bindingFor(table, 'pin', OWN_DIGIT.pin)),
-        bomb: assemble('bomb', recordOf(`bomb:${bomb.action}:${bomb.id}`, () => bombWords(bomb)), bindingFor(table, 'bomb', OWN_DIGIT.bomb)),
+        bomb: assemble('bomb', recordOf(`bomb:${bomb.action}:${bomb.id}:${mode}`,
+          () => bombWords(bomb, isSwarmRun(state?.run))), bindingFor(table, 'bomb', OWN_DIGIT.bomb)),
         rig: assemble('rig', recordOf(`rig:${rigTarget}:${rigOn}`, () => rigWords(rigTarget, rigOn)), bindingFor(table, 'rig', OWN_DIGIT.rig)),
         line: assemble('line', recordOf('line', lineWords), bindingFor(table, 'tether')),
         travel: assemble('travel', recordOf('travel', travelWords), bindingFor(table, 'travelBurn')),
