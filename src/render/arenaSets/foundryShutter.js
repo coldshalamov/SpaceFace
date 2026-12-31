@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls } from '../../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS } from '../../data/foundryStages.js';
 import { FOUNDRY_SHUTTER_FALL_S, FOUNDRY_SHUTTER_LIFT_S, foundryDeadDoorBack } from '../../data/foundryShutter.js';
+import { FOUNDRY_LAMP_CAGE, FOUNDRY_SILL_LAMPS, foundryDeckLampRow } from './foundryDeckLamps.js';
 import { STEEL } from './foundrySteelSheet.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, foundryDoorTop } from './foundryLevelArchitecture.js';
 import { dust, sparks } from './foundryOpeningLight.js';
@@ -61,7 +62,11 @@ function leafRows(side) {
   bar(length - 4.6, HEIGHT + 0.4, 0, 7, 1.6, 2 * D - 3, hazard, STEEL.rail, STEEL.rail);
   for (const y of [12, HEIGHT - 12]) bar(length - 0.4, y, 0, 0.8, 9, 2 * D - 6, hazard);
   bar(length - 0.4, HEIGHT / 2, 0, 0.8, 9, 2 * D - 6, hazardDark);
-  for (const a of [0.27, 0.73]) lamps.push([0, HEIGHT - 7.6, -side * a * length, 13, 5, 30]);
+  // One lamp fills each half of the trough, from its floor up the caps' inside faces, under a cage of two bars.
+  for (const [from, to] of [[10.5, length / 2 - 4], [length / 2 + 4, length - 8.6]]) {
+    lamps.push([0, HEIGHT - 5.7, -side * (from + to) / 2, 2 * D - 19.6, 9.2, to - from]);
+    for (const share of FOUNDRY_LAMP_CAGE) bar(from + share * (to - from), HEIGHT + 0.3, 0, 2, 1.8, 2 * D - 14, buttress, STEEL.rail, STEEL.rail);
+  }
   return { side, rows, lamps };
 }
 
@@ -81,21 +86,6 @@ function plateRows() {
   ];
 }
 
-/** Between the rails and the tape, and outside them: the pilot sees about 150 of the doorway at once. */
-const SILL_ROWS = [[-65, 20], [-27, 14], [27, 14], [65, 20]].map(([along, wide]) => [X, FLOOR + 1.2, Z + along, 34, 2, wide]);
-
-/**
- * The hall's lamp lens for a lamp this large: the same corners and colours, cut from its middle to all four corners. The
- * plain lens is cut the same way across each quarter, which shows as a crease when it is stretched this far.
- */
-export function buildShutterLens(lens) {
-  const geometry = lens.clone();
-  const rim = [0, 3, 6, 7, 8, 5, 2, 1];
-  geometry.setIndex(rim.flatMap((v, i) => [4, v, rim[(i + 1) % rim.length]]));
-  geometry.name = 'sf-foundry-shutter-lens';
-  return geometry;
-}
-
 let built = null;
 /** Every piece, built once and shared: `steel` and `lamps` are one row a box, in the order they are written. */
 export function foundryShutterPieces() {
@@ -103,7 +93,7 @@ export function foundryShutterPieces() {
   const leaves = [leafRows(-1), leafRows(1)];
   const plate = plateRows();
   const steel = [...leaves.flatMap(leaf => leaf.rows), ...plate];
-  const lamps = [...leaves.flatMap(leaf => leaf.lamps), ...SILL_ROWS].map(row => [...row, 0xffffff]);
+  const lamps = [...leaves.flatMap(leaf => leaf.lamps.map(row => [...row, 0xffffff])), ...FOUNDRY_SILL_LAMPS.map(foundryDeckLampRow)];
   return built = { leaves, plate, steel, lamps };
 }
 
@@ -128,7 +118,7 @@ export function createFoundryShutter({ steel, lamps, door }) {
     return part.matrix.clone();
   };
   const parts = leaves.map(leaf => ({ side: leaf.side, steel: leaf.rows.map(seat), lamps: leaf.lamps.map(seat) }));
-  const plateSeats = plate.map(seat), sillFirst = lamps.count - SILL_ROWS.length;
+  const plateSeats = plate.map(seat), sillFirst = lamps.count - FOUNDRY_SILL_LAMPS.length;
   // Everything that either can ever cover.
   steel.boundingSphere = lamps.boundingSphere = new THREE.Sphere(new THREE.Vector3((X + BOX.x1) / 2, 20, 750), 340);
   for (const mesh of [steel, lamps]) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

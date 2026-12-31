@@ -1726,6 +1726,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/arenaSets/foundrySights.js",
   "../render/arenaSets/foundrySteelGroup.js",
   "../render/arenaSets/foundryBreach.js",
+  "../render/arenaSets/foundryDeckLamps.js",
   "../render/arenaSets/foundryInnerWallRows.js",
   "../render/arenaSets/foundryInnerWalls.js",
   "../render/arenaSets/foundryOpeningRows.js",

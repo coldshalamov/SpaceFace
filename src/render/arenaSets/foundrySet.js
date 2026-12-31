@@ -55,7 +55,8 @@ import { createFoundryBreaches } from './foundryBreach.js';
 import { buildInnerLightBox, buildInnerSpillGeometry, foundryGapMark, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { createFoundryOpenings } from './foundryOpenings.js';
-import { FOUNDRY_DEAD_DOOR, buildShutterLens, createFoundryShutter, foundryDeadDoorPaint, foundryShutterPieces } from './foundryShutter.js';
+import { buildFoundrySeatedLamp } from './foundryDeckLamps.js';
+import { FOUNDRY_DEAD_DOOR, createFoundryShutter, foundryDeadDoorPaint, foundryShutterPieces } from './foundryShutter.js';
 import { FOUNDRY_CRANE_CAB_LAMP_ROWS, FOUNDRY_CRANE_CAB_ROWS, FOUNDRY_CRANE_ROOF_ROWS, FOUNDRY_NEAR_DROP_ROWS, createFoundryCraneStory } from './foundryCraneStory.js';
 import { buildFoundryOpeningLight } from './foundryOpeningLight.js';
 import { buildTumblingBox, foundryOpeningPieces } from './foundryOpeningRows.js';
@@ -682,7 +683,7 @@ function prepareDeckTexture(texture) {
 export function foundryProceduralMeshes() {
   const plate = buildDeckPlateGeometry();
   const simple = buildSimpleBoxGeometry();
-  const lens = buildLampLens();
+  const lens = buildLampLens(), seatedLamp = buildFoundrySeatedLamp();
   const paintMark = buildPaintMarkGeometry();
   const machined = machinedBoxGeometry();
   let plates = 0;
@@ -727,10 +728,10 @@ export function foundryProceduralMeshes() {
     ['Foundry staged bridge crane', simple, CRANE_STAGED_ROWS.length],
     ['Foundry crane roof', simple, FOUNDRY_CRANE_ROOF_ROWS.length],
     ['Foundry crane cab', simple, FOUNDRY_CRANE_CAB_ROWS.length],
-    ['Foundry crane cab lamp', lens, FOUNDRY_CRANE_CAB_LAMP_ROWS.length],
+    ['Foundry crane cab lamp', seatedLamp, FOUNDRY_CRANE_CAB_LAMP_ROWS.length],
     ['Foundry near drop mark', paintMark, FOUNDRY_NEAR_DROP_ROWS.length],
     ['Foundry shutter', buildTumblingBox(), foundryShutterPieces().steel.length],
-    ['Foundry shutter lamps', lens, foundryShutterPieces().lamps.length],
+    ['Foundry shutter lamps', seatedLamp, foundryShutterPieces().lamps.length],
   ];
   return rows.map(([name, geometry, instances]) => ({
     name, instances,
@@ -937,6 +938,10 @@ function buildLampLens(tint = null) {
     colors.push(gain * tr, gain * tg, gain * tb);
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  // Cut from the middle to every corner. A plane is cut the same way across each quarter, which shows as a slanted
+  // crease once the lens is long.
+  const rim = [0, 3, 6, 7, 8, 5, 2, 1];
+  geometry.setIndex(rim.flatMap((v, i) => [4, v, rim[(i + 1) % rim.length]]));
   return geometry;
 }
 
@@ -1593,7 +1598,7 @@ function* createFoundrySetSteps(scene, {
   // hall's own steel, lens and drop-zone programs, so nothing compiles if the hall is told of them late.
   let innerWalls = null, innerSteel = null, innerGlow = null;
   let openings = null, openingSteel = null;
-  let roomShutter = null, shutterSteel = null;
+  let roomShutter = null, shutterSteel = null, seatedLamp = null;
   function mountInnerWalls() {
     const rows = foundryInnerWallRows();
     innerSteel = own(steelBlocks(root, 'Foundry inner walls', simpleBox, machinery.material, rows.steel, true, false));
@@ -1624,7 +1629,7 @@ function* createFoundrySetSteps(scene, {
     openings = createFoundryOpenings({ steel: openingSteel, light });
     const { steel: shutterRows, lamps: shutterLampRows } = foundryShutterPieces();
     shutterSteel = own(steelBlocks(root, 'Foundry shutter', own(buildTumblingBox()), machinery.material, shutterRows, true, false));
-    const shutterLamps = own(blocks(root, 'Foundry shutter lamps', own(buildShutterLens(fixtures.lens)), fixtures.lamp, shutterLampRows, false, false));
+    const shutterLamps = own(blocks(root, 'Foundry shutter lamps', seatedLamp = own(buildFoundrySeatedLamp()), fixtures.lamp, shutterLampRows, false, false));
     const looseSteel = createFoundrySteelGroup(root, 'Foundry loose steel', openingSteel.geometry,
       openingSteel.count + shutterSteel.count, { receiveShadow: true });
     own(looseSteel.mesh);
@@ -1650,7 +1655,7 @@ function* createFoundrySetSteps(scene, {
     publishStagedCraneCutaway = createMachinerySightlineCutaway(rail, CRANE_STAGED_ROWS);
     const roof = own(steelBlocks(root, 'Foundry crane roof', simpleBox, machinery.material, FOUNDRY_CRANE_ROOF_ROWS, false, false));
     const cab = own(steelBlocks(root, 'Foundry crane cab', simpleBox, machinery.material, FOUNDRY_CRANE_CAB_ROWS, false, false));
-    const lamp = own(blocks(root, 'Foundry crane cab lamp', fixtures.lens, fixtures.lamp, FOUNDRY_CRANE_CAB_LAMP_ROWS, false, false));
+    const lamp = own(blocks(root, 'Foundry crane cab lamp', seatedLamp, fixtures.lamp, FOUNDRY_CRANE_CAB_LAMP_ROWS, false, false));
     const mark = own(blocks(root, 'Foundry near drop mark', paintMark, paintMesh.material, FOUNDRY_NEAR_DROP_ROWS));
     craneStorySteel = [rail, roof, cab];
     for (const mesh of craneStorySteel) craneSteel.add(mesh, false);

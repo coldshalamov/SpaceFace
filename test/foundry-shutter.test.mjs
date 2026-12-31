@@ -77,6 +77,22 @@ test('its lamps keep their colour and leave the pilot\'s pointer the brightest b
   assert.ok(red > 1 && red < 2 && g < 0.1 && b < 0.1, `red leaves: ${lamp()}`);
 });
 
+test('every warning lamp in the deck sits in a steel seat, under a cage that leaves its middle clear', (t) => {
+  const set = mount(t);
+  draw(set, 1);
+  const box = (points) => new THREE.Box3().setFromPoints(points);
+  const lens = [...corners(set, LAMPS), ...corners(set, 'Foundry crane cab lamp')].map(box).filter((b) => b.max.y < FOUNDRY_FLOOR_TOP_Y + 4);
+  assert.equal(lens.length, 10, 'four in the sill and six along the runway');
+  const steel = corners(set, 'Foundry inner walls').map(box).filter((b) => b.max.y < FOUNDRY_FLOOR_TOP_Y + 4);
+  for (const lamp of lens) {
+    const { x, z } = lamp.getCenter(new THREE.Vector3());
+    assert.ok(steel.some((b) => b.min.x < lamp.min.x - 2 && b.max.x > lamp.max.x + 2 && b.min.z < lamp.min.z - 2 && b.max.z > lamp.max.z + 2 && b.max.y < lamp.min.y), `no seat at ${x}, ${z}`);
+    const cage = steel.filter((b) => b.max.y > lamp.max.y && b.intersectsBox(lamp.clone().expandByScalar(1)));
+    assert.equal(cage.length, 2, `cage at ${x}, ${z}`);
+    for (const b of cage) assert.ok(Math.max(b.min.x - x, x - b.max.x, b.min.z - z, z - b.max.z) > 4, 'the tube shows between the bars');
+  }
+});
+
 test('up, nothing of it is in the doorway; down, it closes it from wall to wall over the sill\'s lamps', (t) => {
   const set = mount(t);
   draw(set, 1);

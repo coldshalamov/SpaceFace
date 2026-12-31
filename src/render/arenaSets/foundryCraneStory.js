@@ -11,6 +11,7 @@ import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_HOT_CRANE } from '../../data/foundryStages.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
+import { FOUNDRY_RUNWAY_LAMPS, foundryDeckLampRow } from './foundryDeckLamps.js';
 import { BLUE, RED } from './foundryShutter.js';
 import { STEEL } from './foundrySteelSheet.js';
 
@@ -26,17 +27,9 @@ export const FOUNDRY_CRANE_CAB_ROWS = [
   steel(X - 98, 115, HOUSE_Z - 30, 40, 4, 48, 0x39404b, STEEL.strap),
   steel(X - 98, 100, HOUSE_Z - 53, 26, 14, 2, 0x15181a),
 ];
-/**
- * The runway's own, as a real one has to say that it is live: a pair either side of the first load's landing and one before
- * the second's. In the deck they cover nobody and are never cut away, and from between the rails the rails do not hide them.
- */
-const RUNWAY_LAMP_Z = [225, 335, 430];
-const CAB_LAMP = [X - 98, 119.5, HOUSE_Z - 30, 20, 5, 20];
+const CAB_LAMP = [X - 98, 119.5, HOUSE_Z - 30, 26, 5, 26];
 /** The cab's lamp first, then the runway's. */
-export const FOUNDRY_CRANE_CAB_LAMP_ROWS = [
-  CAB_LAMP,
-  ...[-44, 44].flatMap(side => RUNWAY_LAMP_Z.map(z => [X + side, FOUNDRY_FLOOR_TOP_Y + 1.2, z, 9, 1.4, 26])),
-];
+export const FOUNDRY_CRANE_CAB_LAMP_ROWS = [CAB_LAMP, ...FOUNDRY_RUNWAY_LAMPS.map(foundryDeckLampRow)];
 const MARK = FOUNDRY_BILLET.radius * 1.3;
 /** Four corners of yellow tape on the deck, outside the load that lands between them. */
 export const FOUNDRY_NEAR_DROP_ROWS = [-1, 1].flatMap(x => [-1, 1].flatMap(z => {

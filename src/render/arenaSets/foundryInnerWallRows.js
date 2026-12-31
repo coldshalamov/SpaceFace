@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls } from '../../data/foundryHall.js';
 import { FOUNDRY_WALLS } from '../../data/foundryStages.js';
+import { foundryDeckLampFrames } from './foundryDeckLamps.js';
 import { STEEL } from './foundrySteelSheet.js';
 import { LEVEL_COLORS, wallRows } from './foundryLevelArchitecture.js';
 
@@ -49,6 +50,8 @@ const SCRATCH = 0xa8a294;
 const PITCH = 45;
 /** Where the freight door's straps cross it, along the wall from its middle, in the order they are numbered. */
 export const FOUNDRY_DOOR_STRAPS = Object.freeze([-62, 0, 62]);
+/** How lamplight dies away in the trough on both sides of the gap it comes through: [WU from it, strength]. */
+const GAP = [[-19, 0.04], [-7, 0.3], [0, 0.85], [7, 0.3], [19, 0.04]];
 /** How far a live gate's light reaches over the deck, and how it dies away: [share of the reach, strength]. */
 const SPILL_WU = 54;
 const SPILL = [[0, 1], [0.2, 0.5], [0.52, 0.14], [1, 0]];
@@ -132,13 +135,18 @@ function buildRows() {
       }
       for (const end of [from + 7.5, to - 7.5]) bar('stands', end, top - 3, 0, 8, 7, 2 * D - 1, LEVEL_COLORS.rib, STEEL.flange, STEEL.rail);
       const salt = Math.round(x + z + mid);
-      // Deep in the trough: hot along its bottom, dead before it reaches the steel, stronger here and weaker there.
-      const bays = Array.from({ length: count + 2 }, (_, i) => (i === 0 ? [from + 4, 0] : i > count ? [to - 4, 0]
-        : [from + (i - 0.5) * pitch, (hue === FIRE ? 0.3 : 0.45) * (0.5 + uneven(salt + i))]));
+      // Deep in the trough, dead before the ends of it. A fire stands under all of it: hot along the bottom, stronger here
+      // and weaker there. A lamp is in the next room, and comes in only where a seam lets it: hard at the gap, across the
+      // whole trough, and gone well before the next one.
+      const strength = i => (hue === FIRE ? 0.3 : 0.62) * (0.5 + uneven(salt + i));
+      const bays = hue === FIRE
+        ? [[from + 4, 0], ...Array.from({ length: count }, (_, i) => [from + (i + 0.5) * pitch, strength(i + 1)]), [to - 4, 0]]
+        : [[from + 4, 0], ...Array.from({ length: count - 1 }, (_, i) => GAP.map(([off, left]) => [from + (i + 1) * pitch + off, left * strength(i + 1)])).flat(), [to - 4, 0]];
+      const across = hue === FIRE ? [[-12, 0], [-1, 1], [5, 0.45], [12, 0]] : [[-16, 0.3], [-5, 0.8], [5, 0.8], [16, 0.3]];
       sheet('lit', bays.length, 4, (r, c) => {
-        const [along, power] = bays[r], sway = 3 * uneven(salt + r + 40) - 1.5;
-        const heat = power * [0, 1, 0.45, 0][c];
-        return [[-12, sway - 2, sway + 4, 12][c], top - 10.3, along, 2 * heat, heat];
+        const [along, power] = bays[r], [out, share] = across[c];
+        const sway = hue === FIRE && c % 3 ? 3 * uneven(salt + r + 40) - 2.5 : 0, heat = power * share;
+        return [out + sway, top - 10.3, along, 2 * heat, heat];
       }, { molten: true });
       // The trough's two rims catch it.
       for (const side of [-1, 1]) sheet('lit', bays.length, 2, (r, c) =>
@@ -251,6 +259,9 @@ function buildRows() {
   for (let i = 0; i < 9; i++) if (i !== 4) stroke(-1330 - i * 5.5, 0 - (i % 3), face - 3.6, 1.7, 13, 0.8);
   while (steelTags.length < steel.length) steelTags.push({ wall: null, show: 'stands', strap: -1 });
   parts.tallies = [start, steel.length];
+  // The seats of the warning lamps in the deck.
+  steel.push(...foundryDeckLampFrames());
+  while (steelTags.length < steel.length) steelTags.push({ wall: null, show: 'stands', strap: -1 });
   return { steel, steelTags, lights, lightTags, glow, parts };
 }
 
@@ -280,20 +291,23 @@ const SLOT = 1.9;
 
 /**
  * The light strips' own box, seen from above and from both faces of its wall. It is shaded as light from deep inside:
- * hot in the middle of the wall and dying toward the two faces, and on a face bright at the top of a slit and dim at its foot.
+ * hot in the middle of the wall and dying toward the two faces, and on a face bright at the top of a slit and dim at its
+ * foot. Along its length it is brightest down its middle line and soft at both sides, as a gap is and a strip is not.
  */
 export function buildInnerLightBox() {
   const positions = [], colors = [], index = [];
   const strip = (corners, faceUp) => corners.forEach(([x, y, level], i) => {
-    for (const z of [-0.5, 0.5]) {
+    for (const [z, share] of [[-0.5, 0.12], [0, 1], [0.5, 0.12]]) {
+      const gain = LIGHT_GAIN * level * share;
       positions.push(x, y, z);
-      colors.push(LIGHT_GAIN * level, LIGHT_GAIN * level, LIGHT_GAIN * level);
+      colors.push(gain, gain, gain);
     }
     if (!i) return;
-    const v = positions.length / 3 - 4;
-    index.push(...(faceUp ? [v, v + 1, v + 2, v + 1, v + 3, v + 2] : [v, v + 2, v + 1, v + 1, v + 2, v + 3]));
+    for (const v of [positions.length / 3 - 6, positions.length / 3 - 5]) {
+      index.push(...(faceUp ? [v, v + 1, v + 3, v + 1, v + 4, v + 3] : [v, v + 3, v + 1, v + 1, v + 3, v + 4]));
+    }
   });
-  strip([[-0.5, 0.5, 0.05], [-0.27, 0.5, 0.06], [0.02, 0.5, 0.42], [0.29, 0.5, 0.05], [0.5, 0.5, 0.05]], true);
+  strip([[-0.5, 0.5, 0.05], [0.02, 0.5, 0.42], [0.5, 0.5, 0.05]], true);
   strip([[0.5, 0.5, 0.42], [0.5, -0.5, 0.05]], true);
   strip([[-0.5, 0.5, 0.42], [-0.5, -0.5, 0.05]], false);
   const geometry = new THREE.BufferGeometry();

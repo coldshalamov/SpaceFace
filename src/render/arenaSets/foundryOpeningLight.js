@@ -50,6 +50,8 @@ const LEAF_THICK = 8;
 /** A jet is a flame: dark at its root under the wall, brightest just clear of it, and dark again at its tip. */
 const JET_WIDE = [9, 17, 3];
 const JETS = 9, JET_PITCH = 38, FLARE = 10;
+/** The flare's rings: [share of its reach, strength]. Most of it is gone by the first, so its corners never show. */
+const FLARE_RINGS = [[0.42, 0.17], [1, 0]];
 /** The fire's body: heat from its heart to its edge, and the smoke that is left when the heat has gone in. */
 const SPOKES = 18, FIRE_RINGS = [[0.26, 0.9, 0.7], [0.52, 0.46, 1], [0.78, 0.09, 0.8], [1, 0, 0]];
 /** What leaks from the door while it hangs: the crack and both ends, over its top and down its face, and the deck. */
@@ -59,7 +61,7 @@ const LEAK_ACROSS = [[-1, 0], [-0.76, 0.24], [-0.44, 0.85], [0, 1.5], [0.44, 0.8
 
 const BLADE_VERTS = BLADE_X.length * BLADE_ACROSS.length;
 const BEAM_AT = BLADE_VERTS, JET_AT = BEAM_AT + RAYS * RINGS.length, BODY_AT = JET_AT + JETS * 9;
-const FLARE_AT = BODY_AT + 1 + SPOKES * FIRE_RINGS.length, LEAK_AT = FLARE_AT + 1 + FLARE;
+const FLARE_AT = BODY_AT + 1 + SPOKES * FIRE_RINGS.length, LEAK_AT = FLARE_AT + 1 + FLARE * FLARE_RINGS.length;
 const POOL_AT = LEAK_AT + LEAKS.length * 9, VERTS = POOL_AT + LEAK_REACH.length * LEAK_ACROSS.length;
 
 /** The jets are over in a third of a second. The fire's body rolls after the plates and has burnt out in this. */
@@ -147,7 +149,7 @@ export function buildFoundryOpeningLight() {
   };
   disc(BODY_AT, SPOKES, FIRE_RINGS.length);
   for (let v = FLARE_AT; v < LEAK_AT; v++) put(v, DOOR.x, DOOR.z);
-  disc(FLARE_AT, FLARE, 1);
+  disc(FLARE_AT, FLARE, FLARE_RINGS.length);
   for (let k = 0; k < LEAKS.length; k++) {
     for (let v = 0; v < 9; v++) {
       const row = Math.floor(v / 3);
@@ -233,9 +235,10 @@ export function createFoundryOpeningLight(geometry) {
       if (!level) { clear(FLARE_AT, LEAK_AT); return; }
       put(FLARE_AT, x + facing * 2, z);
       shine(FLARE_AT, 0, 1.2 * level);
-      for (let i = 0; i < FLARE; i++) {
-        const a = 2 * Math.PI * i / FLARE;
-        put(FLARE_AT + 1 + i, x + facing * (6 + 12 * Math.cos(a)), z + facing * 11 * Math.sin(a));
+      for (let r = 0; r < FLARE_RINGS.length; r++) for (let i = 0; i < FLARE; i++) {
+        const a = 2 * Math.PI * i / FLARE, [share, left] = FLARE_RINGS[r], v = FLARE_AT + 1 + r * FLARE + i;
+        put(v, x + facing * (2 + share * (4 + 12 * Math.cos(a))), z + facing * share * 11 * Math.sin(a));
+        shine(v, 0, 1.2 * level * left);
       }
     },
 
