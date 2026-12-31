@@ -84,7 +84,7 @@ const AFTER_BANNER_S = 1.5;
 
 export const SWARM_ROUND_LESSONS = Object.freeze({
   // The game is the Rope, so it comes first, and it is taught when a ship has stuck, not when F was
-  // pressed. Until one has, this row stands in for rounds 2 and 3 too (SWARM_ROPE_LESSON_ROUNDS).
+  // pressed. Until one has, it covers rounds 2 and 3 too, yielding to the incoming lesson Dart.
   1: lesson({ id: 'rope', verb: 'rope', subject: 'spillCrate', action: 'tether', touchWord: 'Rope', leadS: 2,
     lines: { kbm: '{key} — rope the crate.', touch: 'Tap {key} — rope the crate.' },
     loose: { kbm: '{key} — rope it.', touch: 'Tap {key} — rope it.' },

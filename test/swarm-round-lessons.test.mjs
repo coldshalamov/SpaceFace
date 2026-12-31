@@ -498,7 +498,7 @@ test('one successful latch retires the Rope key across runs, even before a ship 
   } finally { h.close(); }
 });
 
-test('until a ship has stuck the Rope holds rounds 2 and 3, and no other tool speaks', () => {
+test('without an incoming lesson Dart the Rope holds rounds 2 and 3 until a ship has stuck', () => {
   const h = rig(2, [rock(20, -150, 60), ...[10, 11, 12].map(id => hostile(id, 'wasp_swarmer', 200, id)),
     hostile(13, 'detonator_dart', 100, 100)]);
   try {
@@ -521,6 +521,104 @@ test('until a ship has stuck the Rope holds rounds 2 and 3, and no other tool sp
     h.wave(3);
     frames();
     assert.equal(h.lane.lesson().id, 'shove', 'one haul, and round 3 shows its own line');
+  } finally { h.close(); }
+});
+
+function introducingDart() {
+  const lead = dart(30, 120, 0);
+  lead.data.dartLessonUntilTick = 240;
+  lead.data.detonator = { triggerRange: 56 };
+  const h = rig(3, [lead, rock(20, 40, 90)]);
+  h.state.masslineAcquisition = { selected: { status: 'ready', targetId: 20 } };
+  return h;
+}
+
+test('the first incoming Dart gets the live Shove key even for a pilot who cleared rounds 1 and 2 with guns', () => {
+  const h = introducingDart();
+  try {
+    h.wave(3);
+    frames(25);
+    assert.ok(quiet(h), 'let the banner speak first');
+    frames(13);
+    assert.equal(said(h), '2 — send them back.');
+    setPromptDevice('gamepad'); frames();
+    assert.equal(said(h), 'B — send them back.');
+    setPromptDevice('kbm');
+    press('shove', 'hit')(h);
+    assert.ok(quiet(h));
+    frames(16);
+    assert.ok(quiet(h), 'the player can watch the Dart before another order');
+    frames(16);
+    assert.equal(said(h), 'F — rope it.', 'resume the missing Rope lesson');
+    h.again(3);
+    frames(48);
+    assert.equal(said(h), 'F — rope it.', 'a successful Shove is remembered');
+  } finally { h.close(); }
+});
+
+test('a held rock still leaves Shove available, a Dart on the Rope keeps the swing instruction', () => {
+  const h = introducingDart();
+  try {
+    h.wave(3);
+    h.rope(20);
+    frames(BANNER);
+    assert.equal(said(h), '2 — send them back.');
+    h.rope(30);
+    frames(35);
+    assert.equal(said(h), 'Swing it into them.');
+    h.wave(4);
+    frames(BANNER);
+    assert.equal(h.lane.lesson()?.id, 'pull');
+  } finally { h.close(); }
+});
+
+test('Shove yields when cooling, muted, out of time or too close to beat the fuse', () => {
+  const h = introducingDart();
+  const lead = h.state.entities.get(30);
+  try {
+    h.state.fields.cooldowns.repulsor = 99;
+    h.wave(3); frames(48);
+    assert.equal(said(h), 'F — rope it.');
+    h.state.fields.cooldowns.repulsor = 0;
+    h.state.settings.gameplay.tutorialHints = false;
+    frames();
+    assert.ok(quiet(h));
+    h.state.settings.gameplay.tutorialHints = true;
+    frames();
+    assert.equal(said(h), '2 — send them back.');
+    lead.pos.x = 65; frames(1);
+    assert.notEqual(said(h), '2 — send them back.', 'at 150 WU/s the Dart beats the pressure front to its fuse');
+    lead.pos.x = 56; frames();
+    assert.ok(quiet(h), 'no fallback F on top of the explosion');
+    frames(24);
+    assert.equal(said(h), 'F — rope it.');
+    lead.pos.x = 110; h.state.tick = 240; frames();
+    assert.equal(said(h), 'F — rope it.');
+    lead.alive = false; frames();
+    assert.equal(said(h), 'F — rope it.');
+  } finally { h.close(); }
+});
+
+test('a first haul during the warning leaves the Shove pin up and retires only the Rope', () => {
+  const h = introducingDart();
+  try {
+    h.wave(3); frames(BANNER);
+    h.grew(1); frames();
+    assert.equal(said(h), '2 — send them back.');
+    press('shove', 'hit')(h); frames(40);
+    assert.ok(quiet(h));
+    assert.equal(h.lane.lesson(), null);
+  } finally { h.close(); }
+});
+
+test('the pin cannot follow a recycled Dart id between lesson beats', () => {
+  const h = introducingDart();
+  try {
+    h.wave(3); frames(BANNER);
+    assert.equal(said(h), '2 — send them back.');
+    h.add({ ...h.state.entities.get(30), occupantGeneration: 2 });
+    frames(1);
+    assert.ok(quiet(h));
   } finally { h.close(); }
 });
 
