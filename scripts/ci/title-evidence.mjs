@@ -84,6 +84,9 @@ export function titleEvidence(out, modes, env = process.env) {
           const pose = held?.start;
           const from = pose && { x: pose.x, z: pose.z, simTime: pose.simTime };
           Object.assign(door.interrupted, { wave, tick, time, hull, ships, x, z, from });
+          if (Number.isInteger(held?.samples) && Number.isInteger(held.commanded)) {
+            door.interrupted.input = { samples: held.samples, commanded: held.commanded };
+          }
           if (['active', 'cleanup', 'draft', 'ended'].includes(flight.phase)) door.interrupted.phase = flight.phase;
         }
         save();

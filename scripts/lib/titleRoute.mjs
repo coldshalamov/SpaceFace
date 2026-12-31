@@ -17,7 +17,7 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
       if (event.repeat || !['KeyW', 'KeyS'].includes(event.code)) return;
       const reverse = event.code === 'KeyS';
       const stop = window.__sfTitleKey?.result?.stop;
-      const key = window.__sfTitleKey = { code: event.code, result: false };
+      const key = window.__sfTitleKey = { code: event.code, result: false, samples: 0, commanded: 0 };
       // The worker can deliver a committed pose between animation frames.
       // Let the driver's normal page polls sample that same held key too.
       // A second poll cannot earn a stop on the same worker tick.
@@ -84,14 +84,17 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
   const chase = Number.isFinite(pitch);
   const commanded = backing ? Math.min(dz, throttle) < -0.05
     : chase ? pitch < -0.05 : Math.max(dz, throttle) > 0.05;
+  if (held) held.samples++;
   if (!commanded || state.input?.blocked || (state.input?.autoFire && !state.input.manualFlightInput)) {
     // Do not bank coasting or assisted motion while the key is still in transit.
     if (held) {
       held.start = { simTime, x, z, rot: player.rot, stop: from.stop };
       held.stopCheck = null;
+      held.slide = null;
     }
     return false;
   }
+  if (held) held.commanded++;
   const distance = Math.hypot(x - from.x, z - from.z);
   const forward = (x - from.x) * Math.cos(from.rot) + (z - from.z) * Math.sin(from.rot);
   if (backing) {
@@ -121,8 +124,21 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
       if (held) held.stopCheck = null;
       if (!held || !table.active || !(table.simTime > from.simTime + 2) || !pose
         || pose.occupantGeneration !== (player.occupantGeneration ?? 0)
-        || !(Math.hypot(pose.x - x, pose.z - z) <= 1)
-        || !(Math.hypot(pose.vx, pose.vz) <= 5)) return false;
+        || !(Math.hypot(pose.x - x, pose.z - z) <= 1)) {
+        if (held) held.slide = null;
+        return false;
+      }
+      // In run 52970984734 the pilot stayed at the same X against the
+      // gatehouse and slid 63 WU sideways. Give S a chance to get clear
+      // after a second pinned along the thrust axis, even while sliding.
+      // This only orders a recovery. The pilot still has to make both legs.
+      const slide = held.slide;
+      if (!slide || slide.life !== pose.occupantGeneration || Math.abs(slide.forward - forward) > 1) {
+        held.slide = { tick: table.tick, time: table.simTime, life: pose.occupantGeneration, forward };
+      } else if (table.tick > slide.tick && table.simTime >= slide.time + 1) {
+        return { backAway: true, simTime, x, z, rot: player.rot };
+      }
+      if (!(Math.hypot(pose.vx, pose.vz) <= 5)) return false;
       // Sliding along the gate can end somewhere other than the keydown
       // point. Require a second settled worker sample there, without
       // moving the origin used to prove forward travel.

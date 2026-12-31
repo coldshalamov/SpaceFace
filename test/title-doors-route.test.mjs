@@ -489,6 +489,43 @@ test('the browser keeps the gatehouse stop through real W, S and W edges', () =>
   });
 });
 
+test('a pilot sliding along the gate can back out but still has to drive back under W', () => {
+  withSwarmFlight(({ state, pos, keys, frame }) => {
+    let tick = 975;
+    window.SF.simLaneDiag = () => ({ poseTable: {
+      active: true, mode: 'shared', tick, simTime: state.simTime,
+      playerPose: { ...pos, vx: 0, vz: 38, occupantGeneration: 0 },
+    } });
+    readTitleFlight({ swarm: true, watchKeys: true });
+    keys.keydown({ code: 'KeyW' });
+    state.simTime += 3;
+    pos.z += 25;
+    frame();
+    state.simTime += 1;
+    pos.z += 38;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'two readings of the same worker tick');
+    tick += 60;
+    frame();
+    assert.equal(window.__sfTitleKey.result.backAway, true, 'slide calls for reverse, never success');
+    keys.keyup({ code: 'KeyW' });
+    keys.keydown({ code: 'KeyS' });
+    state.input.moveZ = -1;
+    pos.x += 35; tick += 60; state.simTime += 1;
+    frame();
+    assert.ok(window.__sfTitleKey.result.stop);
+    keys.keyup({ code: 'KeyS' });
+    keys.keydown({ code: 'KeyW' });
+    state.input.moveZ = 1;
+    pos.z += 4; tick += 60; state.simTime += 1;
+    frame();
+    assert.equal(window.__sfTitleKey.result, false, 'sliding cannot finish the return');
+    pos.x -= 15; tick += 60; state.simTime += 1;
+    frame();
+    assert.equal(window.__sfTitleKey.result, true);
+  });
+});
+
 test('a page poll can see a real Swarm return leg between slow animation frames', () => {
   withSwarmFlight(({ state, pos, keys, frame }) => {
     // Boot 52960864884. S reversed 116 WU, then the pilot returned to the
