@@ -858,6 +858,7 @@ export const battle = {
     const dead = [];
     const generations = world.mark?.GEN;
     let met, spent, victims; // victims: the ships and drones a blast can hurt, found at the step's first blast
+    let ramSlot = -1, ramGen = -1;
     const run = state.run;
     const inRound = run?.phase === 'active' && state.mode === 'flight';
     const first = this.kinds().broodFirst;
@@ -895,6 +896,12 @@ export const battle = {
       }
       if (type === L.E_CRASH) {
         const other = a >= 0 ? list[a] : null;
+        // hurt() tells the exact hull loss before the matching crash names
+        // its striker. Do not infer the victim's kind from a recycled row or
+        // let a previous claim pay when somebody else drove this collision.
+        if (slot === ramSlot && gen === ramGen && c > 0 && other && world.out.O_CREDIT[a] > 0)
+          this.registry?.get?.('collisionConsequences')?.repairRamHull(pilot, c);
+        ramSlot = -1;
         // Reap advances GEN after reporting a death. A still-current life needs no kill lookup,
         // but its contact can detonate a payload. Keep null for walls, distinct from a missing hit.
         if (generations?.[slot] !== gen) (met ??= new Map()).set(contactKey(slot, gen), other ?? null);
@@ -936,7 +943,13 @@ export const battle = {
         }
       } else if (type === L.E_HURT) {
         // Only the pilot's own work is printed, as for ships in Swarm (dx carries that on a hurt row).
-        if (dx > 0 && meta[kind]?.role !== 'none' && meta[kind]?.role !== 'brood' && b !== L.C_SELF && b !== L.C_CLEAR && a > 0) this._addHurt(wx, wz, a);
+        if (dx > 0 && meta[kind]?.role !== 'none' && meta[kind]?.role !== 'brood' && b !== L.C_SELF && b !== L.C_CLEAR && a > 0) {
+          this._addHurt(wx, wz, a);
+          if (b === L.C_CRASH && inRound && run.kind === 'survival' && isSwarmRuleset(run.ruleset) && team !== pilot?.team) {
+            ramSlot = slot;
+            ramGen = gen;
+          }
+        }
       } else if (type === L.E_SHOVE) {
         // Between rounds with no light ship left, only leftover Brood could be dragging: it does not.
         if (!inRound && run?.kind === 'survival' && !(this.pack.count() > 0)) return;

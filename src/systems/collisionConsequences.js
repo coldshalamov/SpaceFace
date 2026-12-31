@@ -1841,16 +1841,21 @@ export const collisionConsequences = {
    * every later low-hull moment of the run (a lifetime ledger would let the node go dead).
    */
   _maybeLastStandRepair(other, receipt, damageResult) {
+    if (damageResult?.ok && receipt?.provenance?.actorId === other?.id)
+      this.repairRamHull(other, damageResult.hullDamage);
+  },
+
+  // Both solvers report actual hull lost. Shields, overkill and a kill
+  // bonus are never extra repair, even on a lethal plough.
+  repairRamHull(other, hullDamage) {
     const state = this.state;
     if (!state || !other || other.id !== state.playerId) return;
     if (!pilotHas(state, 'juggernaut_last_stand')) return;
-    if (!damageResult || damageResult.ok !== true) return;
-    if (!receipt || !receipt.provenance || receipt.provenance.actorId !== other.id) return;
     const hullMax = Math.max(0, Number(other.hullMax) || 0);
     if (!(hullMax > 0)) return;
     const hullNow = Math.max(0, Number(other.hull) || 0);
     if (!(hullNow < 0.15 * hullMax)) return;
-    const dealt = Math.max(0, Number(damageResult.hullDamage) || 0);
+    const dealt = Math.max(0, Number(hullDamage) || 0);
     if (!(dealt > 0)) return;
     const amount = Math.min(dealt, Math.max(0, 0.30 * hullMax - hullNow));
     if (!(amount > 0)) return;
