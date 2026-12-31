@@ -32,7 +32,7 @@ import { TUG } from '../ai/kinds/tug.js';
 import { LAGRANGE_HALF_X, LAGRANGE_HALF_Z, LAGRANGE_LEVEL_ID } from '../data/lagrangeLevel.js';
 import { CRYO_HALF_X, CRYO_HALF_Z, CRYO_LEVEL_ID } from '../data/cryoLevel.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
-import { SWARM_RANK_FLAME_ID, swarmRunRank } from '../data/swarmRanks.js';
+import { SWARM_RANK_FLAME_ID, swarmRunRank, swarmPairLive } from '../data/swarmRanks.js';
 import { applySwarmFeelSpec } from './waveMaterialization.js';
 import { MINE_ARM_DELAY_S, MINE_BLAST_DAMAGE, MINE_HULL, MINE_TRIGGER_RADIUS } from './mines.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -917,7 +917,11 @@ export const battle = {
         if (target && !spares(target, team)) {
           // A bolt returned by Shove belongs to the pilot even if it lands
           // on a full hull. Blood already uses the same team for row hits.
-          this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot', team === 0 ? pilot?.id : null);
+          // Remember who fired without changing attribution for native fire.
+          // A stale shooter never becomes the new occupant of its slot.
+          const shooter = team === 1 && target === pilot && slot >= 0 && !raid && swarmPairLive(run, 'return_fire')
+            && table.live(slot, gen) ? `light:${slot}:${gen}` : null;
+          this._hurtOutside(target, b * toPilot(target), wx, wz, 'light_shot', team === 0 ? pilot?.id : null, shooter);
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_HURT) {
@@ -1094,11 +1098,12 @@ export const battle = {
     this.bus?.emit('light:hurt', { groups });
   },
 
-  _hurtOutside(target, damage, x, z, sourceId, attackerId = null) {
+  _hurtOutside(target, damage, x, z, sourceId, attackerId = null, lightShooter = null) {
     if (!target || !(damage > 0) || !(target.type === 'ship' || target.type === 'drone')) return;
     const request = { attackerId, targetId: target.id, origin: { kind: 'swarm_brood', id: sourceId },
       packet: scalarHitToDamagePacket({ damage, damageType: BROOD_PLASMA_TYPE, pos: { x, z },
         source: { kind: 'swarm_brood', id: sourceId } }) };
+    if (lightShooter) request.origin.lightShooter = lightShooter;
     if (typeof this.helpers.routeCombatDamage === 'function') this.helpers.routeCombatDamage(request);
     else this.registry?.get?.('combat')?.ensureKernel?.().routeDamage(request);
   },
