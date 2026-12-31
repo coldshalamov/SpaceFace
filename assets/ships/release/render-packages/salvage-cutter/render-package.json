@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "03e50e5f653ec5c406a4a783f8c2332e1eb68527298d0460de300854f29a8019",
+  "contentHash": "7e687dc338b6b9519377f101798839dc016b9e915ba6453eb7a76f215cd0c9b0",
   "dynamicGroups": [
     {
       "id": "sf.render.salvage-cutter.node.lod0-hook-drive-core.dynamic",
@@ -643,26 +643,26 @@
       "bounds": {
         "max": [
           6.369999885559082,
-          2.6581189113824255,
-          1.550495064882144
+          2.6581067375461984,
+          1.550485857107796
         ],
         "min": [
-          -7.238033771514893,
-          -0.5895028787820227,
-          -0.9097237950838652
+          -7.237931251525879,
+          -0.5894905857365063,
+          -0.9097144681002276
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4be32032d9d5b661837325f37547f773710785da6fc2ee8a79e6b09f02318c88",
+      "geometryHash": "26e8f77b09a490724445eeba1661d89b5aa64e3f35319219250efe2cf44dce83",
       "id": "sf.render.salvage-cutter.node.lod0-brushedmetal.primitive.0",
-      "indexCount": 1212,
+      "indexCount": 924,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.salvage-cutter.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 486
+      "vertexCount": 404
     },
     {
       "bounds": {
@@ -778,16 +778,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1639005b78c62e5412c862003c0f7617cbdf382a26837e43567a986f01b236b",
+      "geometryHash": "9450a608150f12bcde456d2955bcb38b817757c016062e847e7068280cba37fe",
       "id": "sf.render.salvage-cutter.node.lod0-hull.primitive.0",
-      "indexCount": 22971,
+      "indexCount": 20811,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 7203
+      "vertexCount": 6715
     },
     {
       "bounds": {
@@ -832,7 +832,7 @@
       "id": "sf.render.salvage-cutter.node.lod0-mechanical.primitive.0",
       "indexCount": 20274,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod0-mechanical",
@@ -868,76 +868,76 @@
       "bounds": {
         "max": [
           10.745879173278809,
-          0.4498827052363057,
-          -0.9574270990465175
+          0.48778895943084494,
+          -0.7900101471020755
         ],
         "min": [
           3.7060956954956055,
-          -0.4498827052363057,
-          -3.4498288485433566
+          -0.44978894202628866,
+          -3.449989981643957
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b76975664341fd5d09e841b25aca340040ee8f16b2a75e3cfa032f9d9c5de142",
+      "geometryHash": "cd0f1e4c2de7d1ea9307cdaefc9e36f0ae5accd4b3c5ef72739fc713b22b45e2",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-hull.primitive.0",
-      "indexCount": 1728,
+      "indexCount": 1986,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_PORT_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 522
+      "vertexCount": 656
     },
     {
       "bounds": {
         "max": [
           10.75,
           0.12997222603755332,
-          -0.5088870724916156
+          -0.5001100058647665
         ],
         "min": [
           4.900000095367432,
           -0.12997222603755332,
-          -1.5300974199295347
+          -1.5298899506238428
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63fad0870d63a233a2da4ae9cf3f77607d00c6a23a9e4176e9fade819e293ee4",
+      "geometryHash": "21ce8dcf58cb30bf33160c4ad015326f97a1ad32cf383c46621ff2bac1fca86c",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-lights-cyan.primitive.0",
-      "indexCount": 852,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          6.650000095367432,
-          0.6499999836087227,
-          -2.7999893185216833
+          9.180000305175781,
+          0.6500499161199578,
+          -0.7899630237330368
         ],
         "min": [
           6.150000095367432,
-          0.1499999836087227,
-          -3.2000106814783167
+          -0.1900499375776299,
+          -3.200037045408351
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3642078d20575d4082b5b97ee0c270e6c8dafffc1fc0cbefcfce56107b6a6e5d",
+      "geometryHash": "409ae06d3adb8f04e8bd3082bd04c5fdd971300884e158d8982a6d67cceafae7",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-mechanical.primitive.0",
-      "indexCount": 564,
+      "indexCount": 306,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_PORT_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 176
+      "vertexCount": 164
     },
     {
       "bounds": {
@@ -978,11 +978,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c908a183303fcd85d30cb642d1832c8b1bf1e1429ff95804797d723b8790ce15",
+      "geometryHash": "55cbb56967dc439cc6192365b71ffda41d6925ade4af909be7141059547585d4",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-hull.primitive.0",
       "indexCount": 1728,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_STAR_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-hull",
@@ -994,25 +994,25 @@
         "max": [
           10.75,
           0.12997222603755332,
-          1.5300974199295347
+          1.5298899506238428
         ],
         "min": [
           4.900000095367432,
           -0.12997222603755332,
-          0.5088870724916156
+          0.5001100058647665
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7ebe8cc2e2e84e509908ed745f5bd914f145d3096603851d06cf3ad3282d230a",
+      "geometryHash": "3d6fcf0a9f81b6e526a2b4dcbc1a62c726f869b5b52c93425aadfc586d9822ef",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-lights-cyan.primitive.0",
-      "indexCount": 852,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 48
     },
     {
       "bounds": {
@@ -1028,16 +1028,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "83f5bfe51ff0c6ef48c4ae62c624aa70fef980d4cfc3725e6ae2f747ab53687d",
+      "geometryHash": "978213d889f36b8c5f9bc23498888ae464fc0764f49b2dcefd3fab050b3bbd80",
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-mechanical.primitive.0",
-      "indexCount": 564,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_SALVAGE_JAW_STAR_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 176
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -1093,17 +1093,17 @@
       "bounds": {
         "max": [
           6.369999885559082,
-          2.6579840531632444,
-          1.5507525519979526
+          2.6581067375461984,
+          1.550485857107796
         ],
         "min": [
-          -7.238328456878662,
-          -0.5897080650612851,
-          -0.9095195846212436
+          -7.237931251525879,
+          -0.5894905857365063,
+          -0.9097144681002276
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab0050d263e8a27914253975e3719b210fb12549840ae9c2cf6d154e41929484",
+      "geometryHash": "7f8675d6b94d74f3a47f772ee029b3ba29ddc01fd06e1970722a6f0c892c0f7a",
       "id": "sf.render.salvage-cutter.node.lod1-brushedmetal.primitive.0",
       "indexCount": 924,
       "indexed": true,
@@ -1112,32 +1112,32 @@
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.salvage-cutter.node.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 378
+      "vertexCount": 404
     },
     {
       "bounds": {
         "max": [
-          3.7000579790904844,
-          2.0200200394220262,
-          2.299999952316284
+          3.7000324726104736,
+          2.0200224175176547,
+          2.299948231374886
         ],
         "min": [
-          2.949974064366547,
-          0.9060944601469132,
-          0.29999998211860657
+          1.1183592081069946,
+          0.9049242482462004,
+          0.3000516136530377
         ]
       },
       "drawMode": 4,
-      "geometryHash": "080820b3dc25edae5f57cfde3c7a0357e441fb4fbce8afa0b49d29eea54de71f",
+      "geometryHash": "c5cbe48b4c2dfcaee547971ebc3743555e7d9a3e3734af075756f886fc957909",
       "id": "sf.render.salvage-cutter.node.lod1-canopy.primitive.0",
-      "indexCount": 579,
+      "indexCount": 453,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD1_CANOPY",
       "nodeId": "sf.render.salvage-cutter.node.lod1-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 174
+      "vertexCount": 130
     },
     {
       "bounds": {
@@ -1218,276 +1218,276 @@
       "bounds": {
         "max": [
           5.300039768218994,
-          3.220313001176343,
+          3.2189344465632526,
           2.5004406362143508
         ],
         "min": [
           -9.65000057220459,
-          -1.450348425408826,
+          -1.449901968230733,
           -2.5005479245749465
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1cd6b66fa938bc48bdcc05e9be98a9c19c4020c70af4d09d1fb83978ac4a112f",
+      "geometryHash": "6804f9b29488a2598efc550dd2bb652b683e0a96e009e847282e67cb9f3ac8ab",
       "id": "sf.render.salvage-cutter.node.lod1-hull.primitive.0",
-      "indexCount": 10380,
+      "indexCount": 8811,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3285
+      "vertexCount": 3355
     },
     {
       "bounds": {
         "max": [
           4.800122261047363,
-          3.361016967172214,
-          2.3547944820105116
+          3.3610377854291262,
+          2.3548266638692117
         ],
         "min": [
-          -7.849931716918945,
-          0.9458206511787686,
-          -1.3733945882498306
+          -7.850150108337402,
+          0.9457997733172117,
+          -1.3734267701085305
         ]
       },
       "drawMode": 4,
-      "geometryHash": "83048cd752339d0e478c880f1b23a97a428353ee130a788df9e35c61133663b4",
+      "geometryHash": "63b0c1216db4a172863a2b9a7f5d44812526597ed2699acb10c7235b3db37cd1",
       "id": "sf.render.salvage-cutter.node.lod1-lights-cyan.primitive.0",
-      "indexCount": 657,
+      "indexCount": 816,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 302
+      "vertexCount": 381
     },
     {
       "bounds": {
         "max": [
           6.24906587600708,
-          3.1898347466695656,
+          3.1885412398862294,
           2.9926114428100483
         ],
         "min": [
           -10.369999885559082,
-          -1.1501825183141579,
+          -1.149447268633788,
           -2.9927273142394917
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3abf1134cb3bbe95c5226c299caa23d590f43a2fcc2e896d863c598c4d0f4c1b",
+      "geometryHash": "956724ec974c8ba47b2098a605871955c4fb0d8c186ec6f01608b5ea789515f5",
       "id": "sf.render.salvage-cutter.node.lod1-mechanical.primitive.0",
-      "indexCount": 11934,
+      "indexCount": 11250,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4099
+      "vertexCount": 4261
     },
     {
       "bounds": {
         "max": [
-          10.749029159545898,
-          0.09994005652682136,
-          -0.5619967468488779
+          10.748497009277344,
+          0.09758513527188889,
+          -0.5617560635588554
         ],
         "min": [
-          4.901286602020264,
-          -0.09994005652682136,
-          -2.069842349697295
+          4.901655673980713,
+          -0.09869543569360367,
+          -2.0700830329873177
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e8813b98bc7f6e7d961864b19717a6c658f50c9cc04215fe97580cb833ac8cf2",
+      "geometryHash": "cad387a1eec67c669134b70c0c4c5ba82cd0154fd12b72e9625a0c6e722668de",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-brushedmetal.primitive.0",
-      "indexCount": 468,
+      "indexCount": 288,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_PORT_BrushedMetal",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 156
+      "vertexCount": 138
     },
     {
       "bounds": {
         "max": [
-          10.746306419372559,
-          0.4494838266405133,
-          -0.9572704124165821
+          10.745348930358887,
+          0.48781129796500533,
+          -0.7902185783491882
         ],
         "min": [
-          3.7061290740966797,
-          -0.44947250175800596,
-          -3.4498116088198376
+          3.7043936252593994,
+          -0.44906315286155074,
+          -3.449781669606134
         ]
       },
       "drawMode": 4,
-      "geometryHash": "962522c82bea0c5b9e95288a4eab09c74251dc12b838e8fcf0ec528fb317421d",
+      "geometryHash": "e39f517663e3712539f15a3853ddc12180ab830979d6c7f468d38e4ad93b69c6",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-hull.primitive.0",
-      "indexCount": 474,
+      "indexCount": 672,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_PORT_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 130
+      "vertexCount": 301
     },
     {
       "bounds": {
         "max": [
-          10.749200820922852,
-          0.12886153435451153,
-          -0.5085593406393522
+          10.75,
+          0.12997222603755332,
+          -0.5001100058647665
         ],
         "min": [
-          4.9009928703308105,
-          -0.12886154925567272,
-          -1.5287429596946245
+          4.900000095367432,
+          -0.12997222603755332,
+          -1.5298899506238428
         ]
       },
       "drawMode": 4,
-      "geometryHash": "79b293c0454687bf611498f2d45db393da975da3e1c1f4d3e4d81b2536ff7521",
+      "geometryHash": "f4bb6c89508b76d002d4600668ca23e461922f80d1c9633670954613247259be",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-lights-cyan.primitive.0",
-      "indexCount": 432,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 125
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          6.6489577293396,
-          0.6489721614962153,
-          -2.8009313029169247
+          9.180000305175781,
+          0.6500499161199578,
+          -0.7899630237330368
         ],
         "min": [
-          6.150932312011719,
-          0.15100754014200646,
-          -3.1990689355016544
+          6.150000095367432,
+          -0.1900499375776299,
+          -3.200037045408351
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e00b7c52ee45f57b10d1cf9b496d2a46efbea4230c3b36a8425930ceb95655f6",
+      "geometryHash": "2add43dfbd3c455fd4b5a4880190f6cd49f0800327cb8ac024d044cc9a9dabac",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-mechanical.primitive.0",
-      "indexCount": 282,
+      "indexCount": 288,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_PORT_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 106
+      "vertexCount": 184
     },
     {
       "bounds": {
         "max": [
-          10.748997688293457,
-          0.09994022766256709,
-          2.0701042787834516
+          10.748964309692383,
+          0.09902233013159993,
+          2.0701263693294925
         ],
         "min": [
-          4.9012451171875,
-          -0.09994022766256709,
-          0.5615422351554522
+          4.901449203491211,
+          -0.0987085191274381,
+          0.5616255852260191
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1fdccae2bfdc3d5fb27b44feabbdcf20e58786d6fc21270a7e1ae8d72a3060d1",
+      "geometryHash": "9c62ba516a460b8c14f27d1138a3b8ff103fb3a1757124e567c0b920a046b052",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-brushedmetal.primitive.0",
-      "indexCount": 468,
+      "indexCount": 390,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_STAR_BrushedMetal",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 150
+      "vertexCount": 164
     },
     {
       "bounds": {
         "max": [
           10.746289253234863,
-          0.4494848868813023,
-          3.4498214322044616
+          0.4497881106104359,
+          3.4498214173033004
         ],
         "min": [
           3.706088066101074,
-          -0.449474485870789,
-          0.9572717947051761
+          -0.44917126214165537,
+          0.9572717798040149
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f6e0cac36faf40af6c226ef8eac76848a820c95cb2181ed328257ea8af73619a",
+      "geometryHash": "b3170e46aee78ba2d9ba3deec203a12fa53d87495da5378810681564ddc55731",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-hull.primitive.0",
-      "indexCount": 474,
+      "indexCount": 552,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_STAR_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-hull",
       "primitiveIndex": 0,
-      "vertexCount": 130
+      "vertexCount": 233
     },
     {
       "bounds": {
         "max": [
-          10.749200820922852,
-          0.12886154180509213,
-          1.5287527199552065
+          10.75,
+          0.12997222603755332,
+          1.5298899506238428
         ],
         "min": [
-          4.9009928703308105,
-          -0.12886154180509213,
-          0.5085691008999341
+          4.900000095367432,
+          -0.12997222603755332,
+          0.5001100058647665
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a872d05d017d727f95f0fb114336b75a6cb857e36e281b674e32c9f0f21c43d0",
+      "geometryHash": "62eb848d8466a98df7cbb60cfbe3072c14d9f3c0e9ef3dff90c03a6e722fd725",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-lights-cyan.primitive.0",
-      "indexCount": 432,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 125
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          6.6488747745752335,
-          0.648957371711731,
-          3.199082722522849
+          6.650000095367432,
+          0.6499999836087227,
+          3.2000106814783167
         ],
         "min": [
-          6.151042923331261,
-          0.15112552046775818,
-          2.8009175158957302
+          6.150000095367432,
+          0.1499999836087227,
+          2.7999893185216833
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bbdf433b6d616a442b9feabda7db298368b9a4f8d9098c05db251e82e6c59a47",
+      "geometryHash": "dba4e5daf6c53cb1b84cd637cfdae1fbf222cd9967ae4f8796066932944e448d",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-mechanical.primitive.0",
-      "indexCount": 282,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_SALVAGE_JAW_STAR_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 118
+      "vertexCount": 96
     },
     {
       "bounds": {
@@ -1503,7 +1503,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8f2fa216c7277909f1fa0e546fd2978d45ba2f46a97729b488cffab71a7ccfe5",
+      "geometryHash": "bef70d9c6ce1ca5be1bf45676eadef7a728775e8c311cba1146f6cce90998b92",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-ram-port-brushedmetal.primitive.0",
       "indexCount": 264,
       "indexed": true,
@@ -1528,7 +1528,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "48a6c4ab7eb68c490519bed22ee9a3b65961c6a22ccc4a08a3a11cae7f7948ef",
+      "geometryHash": "f105f3fede6a7b63405d9adef1fbc475b43bf8fac0718b43bfcb15b41e5a0624",
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-ram-star-brushedmetal.primitive.0",
       "indexCount": 264,
       "indexed": true,
@@ -1567,52 +1567,52 @@
     {
       "bounds": {
         "max": [
-          3.6992504596710205,
-          2.019955647349354,
-          2.295431343129088
+          3.697083355988131,
+          2.018328464933102,
+          2.2954587936401367
         ],
         "min": [
-          1.1038250923156738,
-          0.9068384047746695,
-          0.3076936926336987
+          2.991130946074857,
+          0.9068340888541295,
+          0.30766618251800537
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9fccfbe0b487bb0b402a211f9a5ec4cb4058031b6ef3f1f2fb41d52d8aeed09f",
+      "geometryHash": "d1a96fc5e3750f4771b3b5e2d1338a3e980460d830c2a3323141728c366df91b",
       "id": "sf.render.salvage-cutter.node.lod2-canopy.primitive.0",
-      "indexCount": 189,
+      "indexCount": 96,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_CANOPY",
       "nodeId": "sf.render.salvage-cutter.node.lod2-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 71
+      "vertexCount": 42
     },
     {
       "bounds": {
         "max": [
-          -9.80996322631836,
-          0.4470382132142974,
-          1.5968713760375977
+          -9.8100004196167,
+          0.44632162255269037,
+          1.5964000225067139
         ],
         "min": [
-          -9.80996322631836,
-          -0.4470382132142974,
-          -1.5968713760375977
+          -9.8100004196167,
+          -0.44632162255269037,
+          -1.5964000225067139
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a535221549147651828e35e3beb27b1b6943807391e737177fcd972d10ad8a93",
+      "geometryHash": "8299e70128b463809d1d3f02848805c3cf5888c9e5194cbbc8486ee1ad668532",
       "id": "sf.render.salvage-cutter.node.lod2-hook-drive-core.primitive.0",
-      "indexCount": 72,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.salvage-cutter.node.lod2-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 28
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -1667,277 +1667,277 @@
     {
       "bounds": {
         "max": [
-          5.300090312957764,
-          3.2135457068187847,
-          2.499592529995039
+          5.30050802230835,
+          3.2139822780043654,
+          2.496565250749827
         ],
         "min": [
-          -9.644879341125488,
-          -1.4500583677990093,
-          -2.4996998183556345
+          -9.635573387145996,
+          -1.4504948197753005,
+          -2.4997538608267313
         ]
       },
       "drawMode": 4,
-      "geometryHash": "93768d0010c0f9479d561c1f55557c0ea7f000e113bf3ffacba575488256fb71",
+      "geometryHash": "2f9cec301d21e2edaffb4391cc89d78994af1635e3cf037693c880f9317c033b",
       "id": "sf.render.salvage-cutter.node.lod2-hull.primitive.0",
-      "indexCount": 4581,
+      "indexCount": 4215,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1537
+      "vertexCount": 1719
     },
     {
       "bounds": {
         "max": [
           2.8333334922790527,
-          3.36068226715052,
-          2.3547022486584255
+          3.360701488954495,
+          2.337917128261826
         ],
         "min": [
-          -7.849931716918945,
-          1.480098944702507,
-          -0.12970220991540637
+          -7.850150108337402,
+          1.4800797228985325,
+          -0.12958382969786908
         ]
       },
       "drawMode": 4,
-      "geometryHash": "52e3746e159968f2d4d1fd7635e1db0924f866bfd4b7253e4db87a6bf1e85cef",
+      "geometryHash": "7217392415779b6f24cf1ddae8708dc7eef869c50fe32ac94b787213d6331221",
       "id": "sf.render.salvage-cutter.node.lod2-lights-cyan.primitive.0",
-      "indexCount": 222,
+      "indexCount": 363,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod2-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 134
+      "vertexCount": 200
     },
     {
       "bounds": {
         "max": [
-          6.247238636016846,
-          3.1872812389570733,
-          2.9913765927289813
+          6.246583461761475,
+          3.18660546221535,
+          2.992465869695058
         ],
         "min": [
-          -10.37065601348877,
-          -1.1504015802580376,
-          -2.991511776063332
+          -10.37114429473877,
+          -1.1449480144004087,
+          -2.99239100626122
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d5f1bc3fa69ed8c37c86d5ff2a81640524bcb027cca5a0a15cafb720094722a",
+      "geometryHash": "c3ff430aed592ffb21185ba28c41031dfbac87d38651e41942554803ee3dca32",
       "id": "sf.render.salvage-cutter.node.lod2-mechanical.primitive.0",
-      "indexCount": 3402,
+      "indexCount": 2472,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1380
+      "vertexCount": 1125
     },
     {
       "bounds": {
         "max": [
-          10.746761322021484,
-          0.0976643842975061,
-          -0.5604791746712672
+          10.753206253051758,
+          0.10507574694827856,
+          -0.5501148059046017
         ],
         "min": [
-          4.903399467468262,
-          -0.09707273369230437,
-          -2.0700485004805578
+          4.897874355316162,
+          -0.0857715831942922,
+          -2.10280436733606
         ]
       },
       "drawMode": 4,
-      "geometryHash": "680a6ec603b349cbc031f6a44ea6c8db796392bbfefbe4b3e11b9e719c1463ef",
+      "geometryHash": "8a7ce6dabf20ec624331fe4e3207bb48ea134b4de2539e78b48ff2a00bdf7921",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-brushedmetal.primitive.0",
-      "indexCount": 228,
+      "indexCount": 90,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_PORT_BrushedMetal",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 80
+      "vertexCount": 50
     },
     {
       "bounds": {
         "max": [
-          10.745348930358887,
-          0.4491531300069786,
-          -0.9570216251773169
+          10.754337310791016,
+          0.4881156925733327,
+          -0.7811810485712831
         ],
         "min": [
-          3.7043933868408203,
-          -0.4473240124704338,
-          -3.449838338954992
+          3.696568489074707,
+          -0.44754969521119586,
+          -3.456572342694586
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4851916f4a37114ef3276d30273ccd8fb68cae69b89ad385e3f7e3b40b390b52",
+      "geometryHash": "a420c05c2ffa0b58f1557674d349a2bab8efdea0ee2e8312d511fe172fbc0788",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-hull.primitive.0",
-      "indexCount": 240,
+      "indexCount": 351,
       "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_PORT_Hull",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 78
+      "vertexCount": 167
     },
     {
       "bounds": {
         "max": [
-          10.747956275939941,
-          0.12737151624503948,
-          -0.510432157660375
+          10.707902908325195,
+          0.1301004155007332,
+          -0.6733708392639863
         ],
         "min": [
-          4.902602672576904,
-          -0.12737151624503948,
-          -1.525122892116656
+          4.90000057220459,
+          -0.1301004155007332,
+          -1.5298356998900664
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dbfa0458c49d56967d2487d104c80ac044e6f19b969a565a773da423c5dbedf4",
+      "geometryHash": "f8663d5a14ce315a596c850ab71ebe8a16b6266896481c346d5af69f6d00ba6d",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-lights-cyan.primitive.0",
-      "indexCount": 192,
+      "indexCount": 42,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 74
+      "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
-          6.645082666104103,
-          0.6465433835983276,
-          -2.802046281272538
+          9.222877502441406,
+          0.6415935663371268,
+          -0.7607544533216903
         ],
         "min": [
-          6.152061866099571,
-          0.15304063260555267,
-          -3.197953957146041
+          6.1576924324035645,
+          -0.18992686847736268,
+          -3.1917052396333268
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b66252b1c09c6ab26f74a563b7cf1ec188c2ba18f7eb49a079b5e4afecab90d3",
+      "geometryHash": "4b6311247955ef80a2e83bcd850d7da56f94c4fedc334b7d0d88027ff5f35e76",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-mechanical.primitive.0",
-      "indexCount": 84,
+      "indexCount": 111,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_PORT_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 37
-    },
-    {
-      "bounds": {
-        "max": [
-          10.746880531311035,
-          0.09766622410147677,
-          2.070057246666801
-        ],
-        "min": [
-          4.903450965881348,
-          -0.09707315043538103,
-          0.5604704284850237
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f05b124c83050bcdd9adc460e5a0da1dbb403f05ef6b492109cb5c86bf15bdf7",
-      "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal.primitive.0",
-      "indexCount": 222,
-      "indexed": true,
-      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_BrushedMetal",
-      "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal",
-      "primitiveIndex": 0,
-      "vertexCount": 78
-    },
-    {
-      "bounds": {
-        "max": [
-          10.745348930358887,
-          0.4491038260596656,
-          3.4498383240538306
-        ],
-        "min": [
-          3.7043933868408203,
-          -0.4490923521655463,
-          0.9570216102761557
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "9a1e3444046403ff7e81bd349a59928c5e889acec1cab1f95fc7ecbda5d7c7e5",
-      "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull.primitive.0",
-      "indexCount": 246,
-      "indexed": true,
-      "materialHash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_Hull",
-      "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull",
       "primitiveIndex": 0,
       "vertexCount": 79
     },
     {
       "bounds": {
         "max": [
-          10.747956275939941,
-          0.12738394745361142,
-          1.5251649195634693
+          10.753141403198242,
+          0.10274584311414953,
+          2.073024096333097
         ],
         "min": [
-          4.9020304679870605,
-          -0.1273840219594174,
-          0.5103748565233379
+          4.897907257080078,
+          -0.08666875678468938,
+          0.5503808833727137
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f5b6d422a54307f508c92081212e286b197c51a043b794aa74553cfe2fa7c12",
+      "geometryHash": "a3cdcea40d329a68feca3df23fda3cf7cbe5e9551216578f212cdb0e1f63d12b",
+      "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal.primitive.0",
+      "indexCount": 102,
+      "indexed": true,
+      "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_BrushedMetal",
+      "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 48
+    },
+    {
+      "bounds": {
+        "max": [
+          10.754337310791016,
+          0.45004165424241765,
+          3.456310915827176
+        ],
+        "min": [
+          3.696559190750122,
+          -0.44771582139863714,
+          0.9437531055217769
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "bd3fcc4b566d14c6d0c8d0fcad3e6b507cb6d450887a7b771b9b8a7d816fd3b3",
+      "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull.primitive.0",
+      "indexCount": 330,
+      "indexed": true,
+      "materialHash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_Hull",
+      "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 146
+    },
+    {
+      "bounds": {
+        "max": [
+          10.75,
+          0.12997221544343573,
+          1.5300185608050536
+        ],
+        "min": [
+          4.90000057220459,
+          -0.12997221544343573,
+          0.586648799262314
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c432aa8f4b64bd8d99e7aca2d6ac33ac55af20e4fddff3ac0a71c12cc60b4183",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-lights-cyan.primitive.0",
-      "indexCount": 192,
+      "indexCount": 60,
       "indexed": true,
       "materialHash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 74
+      "vertexCount": 34
     },
     {
       "bounds": {
         "max": [
-          6.646949291229248,
-          0.646531803483809,
-          3.197969320506766
+          6.642308235168457,
+          0.6416571582562792,
+          3.191667909850228
         ],
         "min": [
-          6.153708457946777,
-          0.1534716059018721,
-          2.802030917911813
+          6.1576924324035645,
+          0.15834285366464973,
+          2.8083323285683512
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4571740e7cc09330081f9cf926fc962e27fcfca61cbd1bc15287da97b54c81ed",
+      "geometryHash": "d6783719ba9ea3f56aa83513173e16efe5fdc3a2fc84665b1a7eaab72900dcb3",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-mechanical.primitive.0",
-      "indexCount": 84,
+      "indexCount": 36,
       "indexed": true,
-      "materialHash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
+      "materialHash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SALVAGE_JAW_STAR_Mechanical",
       "nodeId": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 37
+      "vertexCount": 24
     },
     {
       "bounds": {
@@ -1953,7 +1953,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a621ff71d1549786d194049a592ce003ed6f26e48f051cb56eb9ea8600364a6",
+      "geometryHash": "c274a21a22d79a1e5cbb8a27f83e2ce32332de4019014d6ca218a01d09c72940",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-ram-port-brushedmetal.primitive.0",
       "indexCount": 114,
       "indexed": true,
@@ -1978,7 +1978,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "abdd749f80b0bdf770f53c1a7366479e507c8cebe16ab7541d3dbcbbb5607f05",
+      "geometryHash": "79032495f63034b4868ef52ab7920c6c1814f5938e5e682e7b50252aefe18663",
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-ram-star-brushedmetal.primitive.0",
       "indexCount": 114,
       "indexed": true,
@@ -1995,8 +1995,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "15f9bba83dac781c610ad1a1feba719e6cbe381bbf2c7a650ed35b83c7138939",
-      "id": "material:15f9bba83dac781c610ad1a1",
+      "hash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
+      "id": "material:0f639fa0fabe5892eeda9068",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -2041,23 +2041,9 @@
       "textures": []
     },
     {
-      "hash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
-      "id": "material:bb354d559b01e98a3d3ebf3b",
-      "name": "Material_Emissive_Cyan",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_signal_palette_emissive",
-          "slot": "emissive",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-      "id": "material:bfa183b9b652162d020ab353",
-      "name": "Material_BrushedMetal",
+      "hash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
+      "id": "material:76b762b35d70f2897c69dea1",
+      "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -2087,9 +2073,23 @@
       ]
     },
     {
-      "hash": "c44674e19c041289287f26b64599498c8b6464f669d8880c4f22e9da4f9bd63c",
-      "id": "material:c44674e19c041289287f26b6",
-      "name": "Material_Hull",
+      "hash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
+      "id": "material:bb354d559b01e98a3d3ebf3b",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_signal_palette_emissive",
+          "slot": "emissive",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+      "id": "material:bfa183b9b652162d020ab353",
+      "name": "Material_BrushedMetal",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -2186,21 +2186,21 @@
     {
       "id": "sf.render.salvage-cutter.node.lod0-brushedmetal",
       "localTransform": [
-        6.804016828536987,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804016828536987,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804016828536987,
+        6.8039655685424805,
         0,
-        -0.4340169429779053,
-        1.0343080163002014,
-        0.3203856348991394,
+        -0.43396568298339844,
+        1.0343080759048462,
+        0.3203856945037842,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2214,21 +2214,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        6.804016828536987,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804016828536987,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804016828536987,
+        6.8039655685424805,
         0,
-        -0.4340169429779053,
-        1.0343080163002014,
-        0.3203856348991394,
+        -0.43396568298339844,
+        1.0343080759048462,
+        0.3203856945037842,
         1
       ]
     },
@@ -2641,8 +2641,8 @@
         3.5198917388916016,
         0,
         2.6259875297546387,
-        0,
-        -0.903628021478653,
+        0.019000008702278137,
+        -0.8200001120567322,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2670,8 +2670,8 @@
         3.5198917388916016,
         0,
         7.225987434387207,
-        0,
-        -2.203627973794937,
+        0.019000008702278137,
+        -2.1200000643730164,
         1
       ]
     },
@@ -2692,7 +2692,7 @@
         0,
         3.2250001430511475,
         0,
-        0.2805077061057091,
+        0.2849999740719795,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2721,28 +2721,28 @@
         0,
         7.825000047683716,
         0,
-        -1.019492246210575,
+        -1.0149999782443047,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-mechanical",
       "localTransform": [
-        0.25,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.25,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.25,
+        1.5150001049041748,
         0,
-        1.8000001907348633,
-        0.3999999836087227,
-        -1.7000000476837158,
+        3.065000295639038,
+        0.22999998927116394,
+        -0.6950000822544098,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2757,21 +2757,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.25,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.25,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.25,
+        1.5150001049041748,
         0,
-        6.400000095367432,
-        0.3999999836087227,
-        -3,
+        7.6650002002716064,
+        0.22999998927116394,
+        -1.995000034570694,
         1
       ]
     },
@@ -2892,7 +2892,7 @@
         0,
         3.2250001430511475,
         0,
-        -0.2805077061057091,
+        -0.2849999740719795,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2921,7 +2921,7 @@
         0,
         7.825000047683716,
         0,
-        1.019492246210575,
+        1.0149999782443047,
         1
       ]
     },
@@ -3078,21 +3078,21 @@
     {
       "id": "sf.render.salvage-cutter.node.lod1-brushedmetal",
       "localTransform": [
-        6.804164171218872,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804164171218872,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804164171218872,
+        6.8039655685424805,
         0,
-        -0.43416428565979004,
-        1.0341379940509796,
-        0.3206164836883545,
+        -0.43396568298339844,
+        1.0343080759048462,
+        0.3203856945037842,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3106,42 +3106,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        6.804164171218872,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804164171218872,
+        6.8039655685424805,
         0,
         0,
         0,
         0,
-        6.804164171218872,
+        6.8039655685424805,
         0,
-        -0.43416428565979004,
-        1.0341379940509796,
-        0.3206164836883545,
+        -0.43396568298339844,
+        1.0343080759048462,
+        0.3203856945037842,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-canopy",
       "localTransform": [
-        0.9999999850988388,
+        1.2908366322517395,
         0,
         0,
         0,
         0,
-        0.9999999850988388,
+        1.2908366322517395,
         0,
         0,
         0,
         0,
-        0.9999999850988388,
+        1.2908366322517395,
         0,
-        3.3250160217285156,
-        1.4630572497844696,
-        1.2999999672174454,
+        2.409195840358734,
+        1.4624733328819275,
+        1.2999999225139618,
         1
       ],
       "materialPipelineKey": "blend",
@@ -3155,21 +3155,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.9999999850988388,
+        1.2908366322517395,
         0,
         0,
         0,
         0,
-        0.9999999850988388,
+        1.2908366322517395,
         0,
         0,
         0,
         0,
-        0.9999999850988388,
+        1.2908366322517395,
         0,
-        3.3250160217285156,
-        1.4630572497844696,
-        1.2999999672174454,
+        2.409195840358734,
+        1.4624733328819275,
+        1.2999999225139618,
         1
       ]
     },
@@ -3336,7 +3336,7 @@
         7.475020170211792,
         0,
         -2.174980401992798,
-        0.8849822878837585,
+        0.8845162391662598,
         -0.00005364418029785156,
         1
       ],
@@ -3364,7 +3364,7 @@
         7.475020170211792,
         0,
         -2.174980401992798,
-        0.8849822878837585,
+        0.8845162391662598,
         -0.00005364418029785156,
         1
       ]
@@ -3372,20 +3372,20 @@
     {
       "id": "sf.render.salvage-cutter.node.lod1-lights-cyan",
       "localTransform": [
-        6.325026988983154,
+        6.325136184692383,
         0,
         0,
         0,
         0,
-        6.325026988983154,
+        6.325136184692383,
         0,
         0,
         0,
         0,
-        6.325026988983154,
+        6.325136184692383,
         0,
-        -1.524904727935791,
-        2.1534188091754913,
+        -1.5250139236450195,
+        2.153418779373169,
         0.4906999468803406,
         1
       ],
@@ -3400,20 +3400,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        6.325026988983154,
+        6.325136184692383,
         0,
         0,
         0,
         0,
-        6.325026988983154,
+        6.325136184692383,
         0,
         0,
         0,
         0,
-        6.325026988983154,
+        6.325136184692383,
         0,
-        -1.524904727935791,
-        2.1534188091754913,
+        -1.5250139236450195,
+        2.153418779373169,
         0.4906999468803406,
         1
       ]
@@ -3434,7 +3434,7 @@
         8.309532880783081,
         0,
         -2.060467004776001,
-        1.0198261141777039,
+        1.0195469856262207,
         -0.00005793571472167969,
         1
       ],
@@ -3462,7 +3462,7 @@
         8.309532880783081,
         0,
         -2.060467004776001,
-        1.0198261141777039,
+        1.0195469856262207,
         -0.00005793571472167969,
         1
       ]
@@ -3470,20 +3470,20 @@
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-brushedmetal",
       "localTransform": [
-        2.9238712787628174,
+        2.9234206676483154,
         0,
         0,
         0,
         0,
-        2.9238712787628174,
+        2.9234206676483154,
         0,
         0,
         0,
         0,
-        2.9238712787628174,
+        2.9234206676483154,
         0,
-        3.2251579761505127,
-        0,
+        3.22507643699646,
+        -0.0005551502108573914,
         -0.015919595956802368,
         1
       ],
@@ -3499,20 +3499,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9238712787628174,
+        2.9234206676483154,
         0,
         0,
         0,
         0,
-        2.9238712787628174,
+        2.9234206676483154,
         0,
         0,
         0,
         0,
-        2.9238712787628174,
+        2.9234206676483154,
         0,
-        7.825157880783081,
-        0,
+        7.825076341629028,
+        -0.0005551502108573914,
         -1.3159195482730865,
         1
       ]
@@ -3520,21 +3520,21 @@
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-hull",
       "localTransform": [
-        3.5200886726379395,
+        3.5204776525497437,
         0,
         0,
         0,
         0,
-        3.5200886726379395,
+        3.5204776525497437,
         0,
         0,
         0,
         0,
-        3.5200886726379395,
+        3.5204776525497437,
         0,
-        2.626217842102051,
-        0.000005662441253662109,
-        -0.9035410583019257,
+        2.6248713731765747,
+        0.019374072551727295,
+        -0.820000171661377,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3549,42 +3549,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        3.5200886726379395,
+        3.5204776525497437,
         0,
         0,
         0,
         0,
-        3.5200886726379395,
+        3.5204776525497437,
         0,
         0,
         0,
         0,
-        3.5200886726379395,
+        3.5204776525497437,
         0,
-        7.226217746734619,
-        0.000005662441253662109,
-        -2.20354101061821,
+        7.224871277809143,
+        0.019374072551727295,
+        -2.120000123977661,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-lights-cyan",
       "localTransform": [
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
-        3.2250969409942627,
-        -7.450580596923828e-9,
-        0.2813488021492958,
+        3.2250001430511475,
+        0,
+        0.2849999740719795,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3599,42 +3599,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
-        7.825096845626831,
-        -7.450580596923828e-9,
-        -1.0186511501669884,
+        7.825000047683716,
+        0,
+        -1.0149999782443047,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-mechanical",
       "localTransform": [
-        0.24901270866394043,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.24901270866394043,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.24901270866394043,
+        1.5150001049041748,
         0,
-        1.7999451160430908,
-        0.39998985081911087,
-        -1.7000001668930054,
+        3.065000295639038,
+        0.22999998927116394,
+        -0.6950000822544098,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3649,42 +3649,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.24901270866394043,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.24901270866394043,
+        1.5150001049041748,
         0,
         0,
         0,
         0,
-        0.24901270866394043,
+        1.5150001049041748,
         0,
-        6.399945020675659,
-        0.39998985081911087,
-        -3.0000001192092896,
+        7.6650002002716064,
+        0.22999998927116394,
+        -1.995000034570694,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-brushedmetal",
       "localTransform": [
-        2.9238762855529785,
+        2.923757553100586,
         0,
         0,
         0,
         0,
-        2.9238762855529785,
+        2.923757553100586,
         0,
         0,
         0,
         0,
-        2.9238762855529785,
+        2.923757553100586,
         0,
-        3.22512149810791,
-        0,
-        0.015823304653167725,
+        3.2252068519592285,
+        0.00015690550208091736,
+        0.015876024961471558,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3699,21 +3699,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9238762855529785,
+        2.923757553100586,
         0,
         0,
         0,
         0,
-        2.9238762855529785,
+        2.923757553100586,
         0,
         0,
         0,
         0,
-        2.9238762855529785,
+        2.923757553100586,
         0,
-        7.8251214027404785,
-        0,
-        1.315823256969452,
+        7.825206756591797,
+        0.00015690550208091736,
+        1.3158759772777557,
         1
       ]
     },
@@ -3733,8 +3733,8 @@
         3.5201005935668945,
         0,
         2.6261887550354004,
-        0.000005200505256652832,
-        0.9035466611385345,
+        0.0003084242343902588,
+        0.9035466462373734,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3762,29 +3762,29 @@
         3.5201005935668945,
         0,
         7.226188659667969,
-        0.000005200505256652832,
-        2.2035466134548187,
+        0.0003084242343902588,
+        2.2035465985536575,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-lights-cyan",
       "localTransform": [
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
-        3.2250969409942627,
+        3.2250001430511475,
         0,
-        -0.28133904188871384,
+        -0.2849999740719795,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3799,42 +3799,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
         0,
         0,
         0,
-        2.9241039752960205,
+        2.924999952316284,
         0,
-        7.825096845626831,
+        7.825000047683716,
         0,
-        1.0186609104275703,
+        1.0149999782443047,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-mechanical",
       "localTransform": [
-        0.2489159256219864,
+        0.25,
         0,
         0,
         0,
         0,
-        0.2489159256219864,
+        0.25,
         0,
         0,
         0,
         0,
-        0.2489159256219864,
+        0.25,
         0,
-        1.7999589443206787,
-        0.40004144608974457,
-        1.7000001668930054,
+        1.8000001907348633,
+        0.3999999836087227,
+        1.7000000476837158,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3849,21 +3849,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.2489159256219864,
+        0.25,
         0,
         0,
         0,
         0,
-        0.2489159256219864,
+        0.25,
         0,
         0,
         0,
         0,
-        0.2489159256219864,
+        0.25,
         0,
-        6.399958848953247,
-        0.40004144608974457,
-        3.0000001192092896,
+        6.400000095367432,
+        0.3999999836087227,
+        3,
         1
       ]
     },
@@ -4019,21 +4019,21 @@
     {
       "id": "sf.render.salvage-cutter.node.lod2-canopy",
       "localTransform": [
-        1.2977126836776733,
+        0.9938963055610657,
         0,
         0,
         0,
         0,
-        1.2977126836776733,
+        0.9938963055610657,
         0,
         0,
         0,
         0,
-        1.2977126836776733,
+        0.9938963055610657,
         0,
-        2.401537775993347,
-        1.4633970260620117,
-        1.3015625178813934,
+        3.344107151031494,
+        1.4625812768936157,
+        1.301562488079071,
         1
       ],
       "materialPipelineKey": "blend",
@@ -4047,40 +4047,40 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        1.2977126836776733,
+        0.9938963055610657,
         0,
         0,
         0,
         0,
-        1.2977126836776733,
+        0.9938963055610657,
         0,
         0,
         0,
         0,
-        1.2977126836776733,
+        0.9938963055610657,
         0,
-        2.401537775993347,
-        1.4633970260620117,
-        1.3015625178813934,
+        3.344107151031494,
+        1.4625812768936157,
+        1.301562488079071,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-hook-drive-core",
       "localTransform": [
-        1.5968713760375977,
+        1.5964000225067139,
         0,
         0,
         0,
         0,
-        1.5968713760375977,
+        1.5964000225067139,
         0,
         0,
         0,
         0,
-        1.5968713760375977,
+        1.5964000225067139,
         0,
-        -9.80996322631836,
+        -9.8100004196167,
         0,
         0,
         1
@@ -4096,19 +4096,19 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        1.5968713760375977,
+        1.5964000225067139,
         0,
         0,
         0,
         0,
-        1.5968713760375977,
+        1.5964000225067139,
         0,
         0,
         0,
         0,
-        1.5968713760375977,
+        1.5964000225067139,
         0,
-        -9.80996322631836,
+        -9.8100004196167,
         0,
         0,
         1
@@ -4215,21 +4215,21 @@
     {
       "id": "sf.render.salvage-cutter.node.lod2-hull",
       "localTransform": [
-        7.472484827041626,
+        7.468040704727173,
         0,
         0,
         0,
         0,
-        7.472484827041626,
+        7.468040704727173,
         0,
         0,
         0,
         0,
-        7.472484827041626,
+        7.468040704727173,
         0,
-        -2.1723945140838623,
-        0.8817436695098877,
-        -0.00005364418029785156,
+        -2.1675326824188232,
+        0.8817437291145325,
+        -0.0015943050384521484,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4243,42 +4243,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        7.472484827041626,
+        7.468040704727173,
         0,
         0,
         0,
         0,
-        7.472484827041626,
+        7.468040704727173,
         0,
         0,
         0,
         0,
-        7.472484827041626,
+        7.468040704727173,
         0,
-        -2.1723945140838623,
-        0.8817436695098877,
-        -0.00005364418029785156,
+        -2.1675326824188232,
+        0.8817437291145325,
+        -0.0015943050384521484,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-lights-cyan",
       "localTransform": [
-        5.341632604598999,
+        5.3417418003082275,
         0,
         0,
         0,
         0,
-        5.341632604598999,
+        5.3417418003082275,
         0,
         0,
         0,
         0,
-        5.341632604598999,
+        5.3417418003082275,
         0,
-        -2.5082991123199463,
+        -2.508408308029175,
         2.4203906059265137,
-        1.1125000193715096,
+        1.1041666492819786,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4292,42 +4292,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        5.341632604598999,
+        5.3417418003082275,
         0,
         0,
         0,
         0,
-        5.341632604598999,
+        5.3417418003082275,
         0,
         0,
         0,
         0,
-        5.341632604598999,
+        5.3417418003082275,
         0,
-        -2.5082991123199463,
+        -2.508408308029175,
         2.4203906059265137,
-        1.1125000193715096,
+        1.1041666492819786,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-mechanical",
       "localTransform": [
-        8.308947324752808,
+        8.308863878250122,
         0,
         0,
         0,
         0,
-        8.308947324752808,
+        8.308863878250122,
         0,
         0,
         0,
         0,
-        8.308947324752808,
+        8.308863878250122,
         0,
-        -2.061708688735962,
-        1.0184398293495178,
-        -0.00006759166717529297,
+        -2.0622804164886475,
+        1.0208287239074707,
+        0.00003743171691894531,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4341,42 +4341,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        8.308947324752808,
+        8.308863878250122,
         0,
         0,
         0,
         0,
-        8.308947324752808,
+        8.308863878250122,
         0,
         0,
         0,
         0,
-        8.308947324752808,
+        8.308863878250122,
         0,
-        -2.061708688735962,
-        1.0184398293495178,
-        -0.00006759166717529297,
+        -2.0622804164886475,
+        1.0208287239074707,
+        0.00003743171691894531,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-brushedmetal",
       "localTransform": [
-        2.9216809272766113,
+        2.927665948867798,
         0,
         0,
         0,
         0,
-        2.9216809272766113,
+        2.927665948867798,
         0,
         0,
         0,
         0,
-        2.9216809272766113,
+        2.927665948867798,
         0,
-        3.2250804901123047,
-        0.0002958253026008606,
-        -0.015263885259628296,
+        3.2255403995513916,
+        0.00965208187699318,
+        -0.02645963430404663,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4391,42 +4391,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9216809272766113,
+        2.927665948867798,
         0,
         0,
         0,
         0,
-        2.9216809272766113,
+        2.927665948867798,
         0,
         0,
         0,
         0,
-        2.9216809272766113,
+        2.927665948867798,
         0,
-        7.825080394744873,
-        0.0002958253026008606,
-        -1.3152638375759125,
+        7.82554030418396,
+        0.00965208187699318,
+        -1.3264595866203308,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-hull",
       "localTransform": [
-        3.520477771759033,
+        3.5288844108581543,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288844108581543,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288844108581543,
         0,
-        2.624871253967285,
-        0.0009145587682723999,
-        -0.9034300297498703,
+        2.625452995300293,
+        0.02028299868106842,
+        -0.8188767433166504,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4441,42 +4441,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        3.520477771759033,
+        3.5288844108581543,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288844108581543,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288844108581543,
         0,
-        7.2248711585998535,
-        0.0009145587682723999,
-        -2.2034299820661545,
+        7.225452899932861,
+        0.02028299868106842,
+        -2.1188766956329346,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-lights-cyan",
       "localTransform": [
-        2.9226768016815186,
+        2.9039511680603027,
         0,
         0,
         0,
         0,
-        2.9226768016815186,
+        2.9039511680603027,
         0,
         0,
         0,
         0,
-        2.9226768016815186,
+        2.9039511680603027,
         0,
-        3.2252795696258545,
+        3.203951835632324,
         0,
-        0.2822224274277687,
+        0.1983966827392578,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4491,42 +4491,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9226768016815186,
+        2.9039511680603027,
         0,
         0,
         0,
         0,
-        2.9226768016815186,
+        2.9039511680603027,
         0,
         0,
         0,
         0,
-        2.9226768016815186,
+        2.9039511680603027,
         0,
-        7.825279474258423,
+        7.803951740264893,
         0,
-        -1.0177775248885155,
+        -1.1016032695770264,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-mechanical",
       "localTransform": [
-        0.24675137549638748,
+        1.532592535018921,
         0,
         0,
         0,
         0,
-        0.24675137549638748,
+        1.532592535018921,
         0,
         0,
         0,
         0,
-        0.24675137549638748,
+        1.532592535018921,
         0,
-        1.7985723614692688,
-        0.39979200810194016,
-        -1.7000001668930054,
+        3.090285062789917,
+        0.22583334892988205,
+        -0.6762298941612244,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4541,42 +4541,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.24675137549638748,
+        1.532592535018921,
         0,
         0,
         0,
         0,
-        0.24675137549638748,
+        1.532592535018921,
         0,
         0,
         0,
         0,
-        0.24675137549638748,
+        1.532592535018921,
         0,
-        6.398572266101837,
-        0.39979200810194016,
-        -3.0000001192092896,
+        7.690284967422485,
+        0.22583334892988205,
+        -1.9762298464775085,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal",
       "localTransform": [
-        2.9217147827148438,
+        2.927617073059082,
         0,
         0,
         0,
         0,
-        2.9217147827148438,
+        2.927617073059082,
         0,
         0,
         0,
         0,
-        2.9217147827148438,
+        2.927617073059082,
         0,
-        3.225165843963623,
-        0.0002965368330478668,
-        0.015263885259628296,
+        3.225524425506592,
+        0.008038543164730072,
+        0.011702537536621094,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4591,42 +4591,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9217147827148438,
+        2.927617073059082,
         0,
         0,
         0,
         0,
-        2.9217147827148438,
+        2.927617073059082,
         0,
         0,
         0,
         0,
-        2.9217147827148438,
+        2.927617073059082,
         0,
-        7.825165748596191,
-        0.0002965368330478668,
-        1.3152638375759125,
+        7.82552433013916,
+        0.008038543164730072,
+        1.3117024898529053,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull",
       "localTransform": [
-        3.520477771759033,
+        3.5288890600204468,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288890600204468,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288890600204468,
         0,
-        2.624871253967285,
-        0.000005736947059631348,
-        0.9034300148487091,
+        2.6254483461380005,
+        0.0011629164218902588,
+        0.9000320583581924,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4641,42 +4641,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        3.520477771759033,
+        3.5288890600204468,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288890600204468,
         0,
         0,
         0,
         0,
-        3.520477771759033,
+        3.5288890600204468,
         0,
-        7.2248711585998535,
-        0.000005736947059631348,
-        2.2034299671649933,
+        7.225448250770569,
+        0.0011629164218902588,
+        2.2000320106744766,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-lights-cyan",
       "localTransform": [
-        2.9229629039764404,
+        2.924999713897705,
         0,
         0,
         0,
         0,
-        2.9229629039764404,
+        2.924999713897705,
         0,
         0,
         0,
         0,
-        2.9229629039764404,
+        2.924999713897705,
         0,
-        3.2249934673309326,
-        -3.725290298461914e-8,
-        -0.28223006427288055,
+        3.2250003814697266,
+        0,
+        -0.2416662722826004,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4691,41 +4691,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        2.9229629039764404,
+        2.924999713897705,
         0,
         0,
         0,
         0,
-        2.9229629039764404,
+        2.924999713897705,
         0,
         0,
         0,
         0,
-        2.9229629039764404,
+        2.924999713897705,
         0,
-        7.824993371963501,
-        -3.725290298461914e-8,
-        1.0177698880434036,
+        7.825000286102295,
+        0,
+        1.0583336800336838,
         1
       ]
     },
     {
       "id": "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-mechanical",
       "localTransform": [
-        0.24662041664123535,
+        0.2423079013824463,
         0,
         0,
         0,
         0,
-        0.24662041664123535,
+        0.2423079013824463,
         0,
         0,
         0,
         0,
-        0.24662041664123535,
+        0.2423079013824463,
         0,
-        1.8003289699554443,
-        0.4000017046928406,
+        1.8000004291534424,
+        0.4000000059604645,
         1.7000001668930054,
         1
       ],
@@ -4741,20 +4741,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.salvage-cutter.body",
       "worldTransform": [
-        0.24662041664123535,
+        0.2423079013824463,
         0,
         0,
         0,
         0,
-        0.24662041664123535,
+        0.2423079013824463,
         0,
         0,
         0,
         0,
-        0.24662041664123535,
+        0.2423079013824463,
         0,
-        6.400328874588013,
-        0.4000017046928406,
+        6.400000333786011,
+        0.4000000059604645,
         3.0000001192092896,
         1
       ]
@@ -5697,18 +5697,18 @@
       "sha256": "8f137b64a75b8dac0779be4851e36e151fe422e61aa0ff7eafed301c1b6879ad"
     },
     "sourceGlb": {
-      "bytes": 925932,
-      "sha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+      "bytes": 921552,
+      "sha256": "d162a2f6415b9587ca0c8780cad76046d1d68f13dcfaabf0110a0bf826f5ef7e",
       "uri": "salvage_cutter.glb"
     },
     "sourceManifest": {
       "bytes": 44622,
-      "sha256": "6ba2b4eb7f98cb3824fe980a8dad3c06b9bcb46ef3d6a07909d559a993520f4f",
+      "sha256": "1f777f0f95c8b1424cbd6fbcd32a6baba405d583209a1b149f6b22858daae191",
       "uri": "assets/ships/render-packages/inputs/salvage-cutter.json"
     }
   },
   "render": {
-    "bytes": 606424,
+    "bytes": 594348,
     "resources": [
       {
         "bytes": 5381,
@@ -5747,29 +5747,29 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4fab543f90eab1174eac4813eb3130c888ce2f32a0e4daa51e26efc597c9a01e",
+    "sha256": "afa2b9101e43870f59b38fe31492126cbd9570afda9afeae5dfecc4ff7b35e36",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.18967199325561523,
-        0.9567382858647351,
+        0.19159650802612305,
+        0.9566650886814978,
         0
       ],
       "max": [
-        10.75,
+        10.754337310791016,
         3.363824997138296,
         3.569999933242798
       ],
       "min": [
-        -10.37065601348877,
-        -1.450348425408826,
+        -10.37114429473877,
+        -1.4504948197753005,
         -3.569999933242798
       ],
       "size": [
-        21.12065601348877,
-        4.814173422547122,
+        21.125481605529785,
+        4.814319816913597,
         7.139999866485596
       ]
     },
@@ -6880,19 +6880,19 @@
       },
       {
         "matrix": [
-          1.5968713760375977,
+          1.5964000225067139,
           0,
           0,
           0,
           0,
-          1.5968713760375977,
+          1.5964000225067139,
           0,
           0,
           0,
           0,
-          1.5968713760375977,
+          1.5964000225067139,
           0,
-          -9.80996322631836,
+          -9.8100004196167,
           0,
           0,
           1
@@ -7274,7 +7274,7 @@
     "motionBank": {
       "bytes": 28948,
       "rigId": "salvage_cutter_jaw",
-      "sha256": "fa494f55e7f758570a3e4c0d27256a1e973f7b6043bd61c73d35aa1ec9725b1a",
+      "sha256": "cced3199bca396fa4be56d241c8e31f2690ff97c502cd3c75350af5bd55541b4",
       "uri": "assets/ships/motions/salvage-cutter.motion.json"
     },
     "nodeCount": 82,
@@ -7295,8 +7295,8 @@
           3.5198917388916016,
           0,
           7.225987434387207,
-          0,
-          -2.203627973794937,
+          0.019000008702278137,
+          -2.1200000643730164,
           1
         ],
         "name": "LOD0_MOTION_SALVAGE_JAW_PORT_Hull",
@@ -7324,7 +7324,7 @@
           0,
           7.825000047683716,
           0,
-          -1.019492246210575,
+          -1.0149999782443047,
           1
         ],
         "name": "LOD0_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
@@ -7366,21 +7366,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.25,
+          1.5150001049041748,
           0,
           0,
           0,
           0,
-          0.25,
+          1.5150001049041748,
           0,
           0,
           0,
           0,
-          0.25,
+          1.5150001049041748,
           0,
-          6.400000095367432,
-          0.3999999836087227,
-          -3,
+          7.6650002002716064,
+          0.22999998927116394,
+          -1.995000034570694,
           1
         ],
         "name": "LOD0_MOTION_SALVAGE_JAW_PORT_Mechanical",
@@ -7394,21 +7394,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.5200886726379395,
+          3.5204776525497437,
           0,
           0,
           0,
           0,
-          3.5200886726379395,
+          3.5204776525497437,
           0,
           0,
           0,
           0,
-          3.5200886726379395,
+          3.5204776525497437,
           0,
-          7.226217746734619,
-          0.000005662441253662109,
-          -2.20354101061821,
+          7.224871277809143,
+          0.019374072551727295,
+          -2.120000123977661,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_PORT_Hull",
@@ -7422,21 +7422,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9241039752960205,
+          2.924999952316284,
           0,
           0,
           0,
           0,
-          2.9241039752960205,
+          2.924999952316284,
           0,
           0,
           0,
           0,
-          2.9241039752960205,
+          2.924999952316284,
           0,
-          7.825096845626831,
-          -7.450580596923828e-9,
-          -1.0186511501669884,
+          7.825000047683716,
+          0,
+          -1.0149999782443047,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
@@ -7450,20 +7450,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.9238712787628174,
+          2.9234206676483154,
           0,
           0,
           0,
           0,
-          2.9238712787628174,
+          2.9234206676483154,
           0,
           0,
           0,
           0,
-          2.9238712787628174,
+          2.9234206676483154,
           0,
-          7.825157880783081,
-          0,
+          7.825076341629028,
+          -0.0005551502108573914,
           -1.3159195482730865,
           1
         ],
@@ -7478,21 +7478,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.24901270866394043,
+          1.5150001049041748,
           0,
           0,
           0,
           0,
-          0.24901270866394043,
+          1.5150001049041748,
           0,
           0,
           0,
           0,
-          0.24901270866394043,
+          1.5150001049041748,
           0,
-          6.399945020675659,
-          0.39998985081911087,
-          -3.0000001192092896,
+          7.6650002002716064,
+          0.22999998927116394,
+          -1.995000034570694,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_PORT_Mechanical",
@@ -7506,21 +7506,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.520477771759033,
+          3.5288844108581543,
           0,
           0,
           0,
           0,
-          3.520477771759033,
+          3.5288844108581543,
           0,
           0,
           0,
           0,
-          3.520477771759033,
+          3.5288844108581543,
           0,
-          7.2248711585998535,
-          0.0009145587682723999,
-          -2.2034299820661545,
+          7.225452899932861,
+          0.02028299868106842,
+          -2.1188766956329346,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_PORT_Hull",
@@ -7534,21 +7534,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9226768016815186,
+          2.9039511680603027,
           0,
           0,
           0,
           0,
-          2.9226768016815186,
+          2.9039511680603027,
           0,
           0,
           0,
           0,
-          2.9226768016815186,
+          2.9039511680603027,
           0,
-          7.825279474258423,
+          7.803951740264893,
           0,
-          -1.0177775248885155,
+          -1.1016032695770264,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_PORT_Lights_Cyan",
@@ -7562,21 +7562,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9216809272766113,
+          2.927665948867798,
           0,
           0,
           0,
           0,
-          2.9216809272766113,
+          2.927665948867798,
           0,
           0,
           0,
           0,
-          2.9216809272766113,
+          2.927665948867798,
           0,
-          7.825080394744873,
-          0.0002958253026008606,
-          -1.3152638375759125,
+          7.82554030418396,
+          0.00965208187699318,
+          -1.3264595866203308,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_PORT_BrushedMetal",
@@ -7590,21 +7590,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.24675137549638748,
+          1.532592535018921,
           0,
           0,
           0,
           0,
-          0.24675137549638748,
+          1.532592535018921,
           0,
           0,
           0,
           0,
-          0.24675137549638748,
+          1.532592535018921,
           0,
-          6.398572266101837,
-          0.39979200810194016,
-          -3.0000001192092896,
+          7.690284967422485,
+          0.22583334892988205,
+          -1.9762298464775085,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_PORT_Mechanical",
@@ -7660,7 +7660,7 @@
           0,
           7.825000047683716,
           0,
-          1.019492246210575,
+          1.0149999782443047,
           1
         ],
         "name": "LOD0_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
@@ -7743,8 +7743,8 @@
           3.5201005935668945,
           0,
           7.226188659667969,
-          0.000005200505256652832,
-          2.2035466134548187,
+          0.0003084242343902588,
+          2.2035465985536575,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_STAR_Hull",
@@ -7758,21 +7758,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9241039752960205,
+          2.924999952316284,
           0,
           0,
           0,
           0,
-          2.9241039752960205,
+          2.924999952316284,
           0,
           0,
           0,
           0,
-          2.9241039752960205,
+          2.924999952316284,
           0,
-          7.825096845626831,
+          7.825000047683716,
           0,
-          1.0186609104275703,
+          1.0149999782443047,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
@@ -7786,21 +7786,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9238762855529785,
+          2.923757553100586,
           0,
           0,
           0,
           0,
-          2.9238762855529785,
+          2.923757553100586,
           0,
           0,
           0,
           0,
-          2.9238762855529785,
+          2.923757553100586,
           0,
-          7.8251214027404785,
-          0,
-          1.315823256969452,
+          7.825206756591797,
+          0.00015690550208091736,
+          1.3158759772777557,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_STAR_BrushedMetal",
@@ -7814,21 +7814,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.2489159256219864,
+          0.25,
           0,
           0,
           0,
           0,
-          0.2489159256219864,
+          0.25,
           0,
           0,
           0,
           0,
-          0.2489159256219864,
+          0.25,
           0,
-          6.399958848953247,
-          0.40004144608974457,
-          3.0000001192092896,
+          6.400000095367432,
+          0.3999999836087227,
+          3,
           1
         ],
         "name": "LOD1_MOTION_SALVAGE_JAW_STAR_Mechanical",
@@ -7842,21 +7842,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.520477771759033,
+          3.5288890600204468,
           0,
           0,
           0,
           0,
-          3.520477771759033,
+          3.5288890600204468,
           0,
           0,
           0,
           0,
-          3.520477771759033,
+          3.5288890600204468,
           0,
-          7.2248711585998535,
-          0.000005736947059631348,
-          2.2034299671649933,
+          7.225448250770569,
+          0.0011629164218902588,
+          2.2000320106744766,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_STAR_Hull",
@@ -7870,21 +7870,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9229629039764404,
+          2.924999713897705,
           0,
           0,
           0,
           0,
-          2.9229629039764404,
+          2.924999713897705,
           0,
           0,
           0,
           0,
-          2.9229629039764404,
+          2.924999713897705,
           0,
-          7.824993371963501,
-          -3.725290298461914e-8,
-          1.0177698880434036,
+          7.825000286102295,
+          0,
+          1.0583336800336838,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_STAR_Lights_Cyan",
@@ -7898,21 +7898,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.9217147827148438,
+          2.927617073059082,
           0,
           0,
           0,
           0,
-          2.9217147827148438,
+          2.927617073059082,
           0,
           0,
           0,
           0,
-          2.9217147827148438,
+          2.927617073059082,
           0,
-          7.825165748596191,
-          0.0002965368330478668,
-          1.3152638375759125,
+          7.82552433013916,
+          0.008038543164730072,
+          1.3117024898529053,
           1
         ],
         "name": "LOD2_MOTION_SALVAGE_JAW_STAR_BrushedMetal",
@@ -7926,20 +7926,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.24662041664123535,
+          0.2423079013824463,
           0,
           0,
           0,
           0,
-          0.24662041664123535,
+          0.2423079013824463,
           0,
           0,
           0,
           0,
-          0.24662041664123535,
+          0.2423079013824463,
           0,
-          6.400328874588013,
-          0.4000017046928406,
+          6.400000333786011,
+          0.4000000059604645,
           3.0000001192092896,
           1
         ],
@@ -8176,21 +8176,21 @@
       {
         "canopy": false,
         "matrix": [
-          6.804016828536987,
+          6.8039655685424805,
           0,
           0,
           0,
           0,
-          6.804016828536987,
+          6.8039655685424805,
           0,
           0,
           0,
           0,
-          6.804016828536987,
+          6.8039655685424805,
           0,
-          -0.4340169429779053,
-          1.0343080163002014,
-          0.3203856348991394,
+          -0.43396568298339844,
+          1.0343080759048462,
+          0.3203856945037842,
           1
         ],
         "name": "LOD0_BrushedMetal",
@@ -8372,7 +8372,7 @@
           7.475020170211792,
           0,
           -2.174980401992798,
-          0.8849822878837585,
+          0.8845162391662598,
           -0.00005364418029785156,
           1
         ],
@@ -8386,20 +8386,20 @@
       {
         "canopy": false,
         "matrix": [
-          6.325026988983154,
+          6.325136184692383,
           0,
           0,
           0,
           0,
-          6.325026988983154,
+          6.325136184692383,
           0,
           0,
           0,
           0,
-          6.325026988983154,
+          6.325136184692383,
           0,
-          -1.524904727935791,
-          2.1534188091754913,
+          -1.5250139236450195,
+          2.153418779373169,
           0.4906999468803406,
           1
         ],
@@ -8413,21 +8413,21 @@
       {
         "canopy": false,
         "matrix": [
-          6.804164171218872,
+          6.8039655685424805,
           0,
           0,
           0,
           0,
-          6.804164171218872,
+          6.8039655685424805,
           0,
           0,
           0,
           0,
-          6.804164171218872,
+          6.8039655685424805,
           0,
-          -0.43416428565979004,
-          1.0341379940509796,
-          0.3206164836883545,
+          -0.43396568298339844,
+          1.0343080759048462,
+          0.3203856945037842,
           1
         ],
         "name": "LOD1_BrushedMetal",
@@ -8440,21 +8440,21 @@
       {
         "canopy": true,
         "matrix": [
-          1,
+          1.2908366322517395,
           0,
           0,
           0,
           0,
-          1,
+          1.2908366322517395,
           0,
           0,
           0,
           0,
-          1,
+          1.2908366322517395,
           0,
-          3.3250160217285156,
-          1.4630572497844696,
-          1.2999999672174454,
+          2.409195840358734,
+          1.4624733328819275,
+          1.2999999225139618,
           1
         ],
         "name": "LOD1_CANOPY",
@@ -8582,7 +8582,7 @@
           8.309532880783081,
           0,
           -2.060467004776001,
-          1.0198261141777039,
+          1.0195469856262207,
           -0.00005793571472167969,
           1
         ],
@@ -8596,21 +8596,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.472484827041626,
+          7.468040704727173,
           0,
           0,
           0,
           0,
-          7.472484827041626,
+          7.468040704727173,
           0,
           0,
           0,
           0,
-          7.472484827041626,
+          7.468040704727173,
           0,
-          -2.1723945140838623,
-          0.8817436695098877,
-          -0.00005364418029785156,
+          -2.1675326824188232,
+          0.8817437291145325,
+          -0.0015943050384521484,
           1
         ],
         "name": "LOD2_Hull",
@@ -8623,21 +8623,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.341632604598999,
+          5.3417418003082275,
           0,
           0,
           0,
           0,
-          5.341632604598999,
+          5.3417418003082275,
           0,
           0,
           0,
           0,
-          5.341632604598999,
+          5.3417418003082275,
           0,
-          -2.5082991123199463,
+          -2.508408308029175,
           2.4203906059265137,
-          1.1125000193715096,
+          1.1041666492819786,
           1
         ],
         "name": "LOD2_Lights_Cyan",
@@ -8677,21 +8677,21 @@
       {
         "canopy": true,
         "matrix": [
-          1.2977126836776733,
+          0.9938963055610657,
           0,
           0,
           0,
           0,
-          1.2977126836776733,
+          0.9938963055610657,
           0,
           0,
           0,
           0,
-          1.2977126836776733,
+          0.9938963055610657,
           0,
-          2.401537775993347,
-          1.4633970260620117,
-          1.3015625178813934,
+          3.344107151031494,
+          1.4625812768936157,
+          1.301562488079071,
           1
         ],
         "name": "LOD2_CANOPY",
@@ -8704,19 +8704,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.5968713760375977,
+          1.5964000225067139,
           0,
           0,
           0,
           0,
-          1.5968713760375977,
+          1.5964000225067139,
           0,
           0,
           0,
           0,
-          1.5968713760375977,
+          1.5964000225067139,
           0,
-          -9.80996322631836,
+          -9.8100004196167,
           0,
           0,
           1
@@ -8727,19 +8727,19 @@
           "canopy": false,
           "drive": "core",
           "driveAnchorMatrix": [
-            1.5968713760375977,
+            1.5964000225067139,
             0,
             0,
             0,
             0,
-            1.5968713760375977,
+            1.5964000225067139,
             0,
             0,
             0,
             0,
-            1.5968713760375977,
+            1.5964000225067139,
             0,
-            -9.80996322631836,
+            -9.8100004196167,
             0,
             0,
             1
@@ -8806,21 +8806,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.308947324752808,
+          8.308863878250122,
           0,
           0,
           0,
           0,
-          8.308947324752808,
+          8.308863878250122,
           0,
           0,
           0,
           0,
-          8.308947324752808,
+          8.308863878250122,
           0,
-          -2.061708688735962,
-          1.0184398293495178,
-          -0.00006759166717529297,
+          -2.0622804164886475,
+          1.0208287239074707,
+          0.00003743171691894531,
           1
         ],
         "name": "LOD2_Mechanical",
@@ -8832,22 +8832,917 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          10.754337310791016,
+          3.363824997138296,
+          3.569999933242798
+        ],
+        "min": [
+          -10.470000267028809,
+          -1.4504948197753005,
+          -3.569999933242798
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8796000480651855,
+            0.9555000066757202,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8796000480651855,
+            0.9555000066757202,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            -1.4000000953674316,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            -1.4000000953674316,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.100000381469727,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.100000381469727,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.25,
+            0.8055000305175781,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.25,
+            0.8055000305175781,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            0.9555000066757202,
+            -2.1419999599456787,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            0.9555000066757202,
+            -2.1419999599456787,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            0.9555000066757202,
+            2.1419999599456787,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            0.9555000066757202,
+            2.1419999599456787,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.456399917602539,
+            1.6805000305175781,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.456399917602539,
+            1.6805000305175781,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            -0.8924999833106995,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            -0.8924999833106995,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            0.8924999833106995,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.470000267028809,
+            0,
+            0.8924999833106995,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            3.311000108718872,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.19000005722045898,
+            3.311000108718872,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.salvage-cutter.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.350000381469727,
+            0.9555000066757202,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.350000381469727,
+            0.9555000066757202,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 51933,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
+              "indexCount": 20712,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 6904,
+              "vertexCount": 7031
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 726,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 242,
+              "vertexCount": 220
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
+              "indexCount": 24525,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 8175,
+              "vertexCount": 7895
+            },
+            {
+              "hash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
+              "indexCount": 1470,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 490,
+              "vertexCount": 655
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 4212,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 1404,
+              "vertexCount": 1448
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            }
+          ],
+          "nodeIds": [
+            "sf.render.salvage-cutter.node.lod0-brushedmetal",
+            "sf.render.salvage-cutter.node.lod0-canopy",
+            "sf.render.salvage-cutter.node.lod0-hook-drive-core",
+            "sf.render.salvage-cutter.node.lod0-hook-nav-port",
+            "sf.render.salvage-cutter.node.lod0-hook-nav-starboard",
+            "sf.render.salvage-cutter.node.lod0-hull",
+            "sf.render.salvage-cutter.node.lod0-lights-cyan",
+            "sf.render.salvage-cutter.node.lod0-mechanical",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-hull",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-lights-cyan",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-port-mechanical",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-brushedmetal",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-hull",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-lights-cyan",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-jaw-star-mechanical",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-ram-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod0-motion-salvage-ram-star-brushedmetal"
+          ],
+          "primitiveCount": 18,
+          "range": {
+            "max": [
+              10.75,
+              3.3610377854291262,
+              3.569999933242798
+            ],
+            "min": [
+              -10.369999885559082,
+              -1.45032460007512,
+              -3.569923607152233
+            ]
+          },
+          "triangleCount": 17311,
+          "vertexCount": 17385
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 25608,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
+              "indexCount": 11670,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 3890,
+              "vertexCount": 4541
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 453,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 151,
+              "vertexCount": 130
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
+              "indexCount": 10035,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 3345,
+              "vertexCount": 3889
+            },
+            {
+              "hash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
+              "indexCount": 1032,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 344,
+              "vertexCount": 477
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 2130,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 710,
+              "vertexCount": 878
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            }
+          ],
+          "nodeIds": [
+            "sf.render.salvage-cutter.node.lod1-brushedmetal",
+            "sf.render.salvage-cutter.node.lod1-canopy",
+            "sf.render.salvage-cutter.node.lod1-hook-drive-core",
+            "sf.render.salvage-cutter.node.lod1-hook-nav-port",
+            "sf.render.salvage-cutter.node.lod1-hook-nav-starboard",
+            "sf.render.salvage-cutter.node.lod1-hull",
+            "sf.render.salvage-cutter.node.lod1-lights-cyan",
+            "sf.render.salvage-cutter.node.lod1-mechanical",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-hull",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-lights-cyan",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-port-mechanical",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-brushedmetal",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-hull",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-lights-cyan",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-jaw-star-mechanical",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-ram-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod1-motion-salvage-ram-star-brushedmetal"
+          ],
+          "primitiveCount": 18,
+          "range": {
+            "max": [
+              10.75,
+              3.3610377854291262,
+              3.569999933242798
+            ],
+            "min": [
+              -10.369999885559082,
+              -1.449901968230733,
+              -3.569923607152233
+            ]
+          },
+          "triangleCount": 8536,
+          "vertexCount": 10051
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.salvage-cutter.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 9396,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "0f639fa0fabe5892eeda9068986f668322cb8532ce505b39a48a31cea4fa7265",
+              "indexCount": 2619,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 873,
+              "vertexCount": 1228
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 96,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 32,
+              "vertexCount": 42
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "76b762b35d70f2897c69dea15b0837c65c8f95d8aba1ab0fae88271bf07e99c1",
+              "indexCount": 4896,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1632,
+              "vertexCount": 2032
+            },
+            {
+              "hash": "bb354d559b01e98a3d3ebf3b7e6b46d19f9114c34862b13ed51d0e7ca7a0c6aa",
+              "indexCount": 465,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 155,
+              "vertexCount": 258
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 1068,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 356,
+              "vertexCount": 486
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            }
+          ],
+          "nodeIds": [
+            "sf.render.salvage-cutter.node.lod2-brushedmetal",
+            "sf.render.salvage-cutter.node.lod2-canopy",
+            "sf.render.salvage-cutter.node.lod2-hook-drive-core",
+            "sf.render.salvage-cutter.node.lod2-hook-nav-port",
+            "sf.render.salvage-cutter.node.lod2-hook-nav-starboard",
+            "sf.render.salvage-cutter.node.lod2-hull",
+            "sf.render.salvage-cutter.node.lod2-lights-cyan",
+            "sf.render.salvage-cutter.node.lod2-mechanical",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-hull",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-lights-cyan",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-port-mechanical",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-brushedmetal",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-hull",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-lights-cyan",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-jaw-star-mechanical",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-ram-port-brushedmetal",
+            "sf.render.salvage-cutter.node.lod2-motion-salvage-ram-star-brushedmetal"
+          ],
+          "primitiveCount": 18,
+          "range": {
+            "max": [
+              10.754337310791016,
+              3.360701488954495,
+              3.569999933242798
+            ],
+            "min": [
+              -10.37114429473877,
+              -1.4504948197753005,
+              -3.569999933242798
+            ]
+          },
+          "triangleCount": 3132,
+          "vertexCount": 4158
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/salvage_cutter.glb"
   },
-  "runtimeHash": "14a42d94c24bfe8edc2766c8b1a7b90b2325a7fbe2daa9077cb1b1914e6f8ba1",
+  "runtimeHash": "43ebd612061190ccd0bc949accb558909120d44049cc89f757b58a1b0473f4cc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          10.75,
+          10.754337310791016,
           3.363824997138296,
           3.569999933242798
         ],
         "min": [
-          -10.37065601348877,
-          -1.450348425408826,
+          -10.37114429473877,
+          -1.4504948197753005,
           -3.569999933242798
         ]
       },

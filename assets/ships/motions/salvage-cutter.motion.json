@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "salvage_cutter_jaw",
  "sourceAssetId": "SF_WHOLESHIP_SALVAGE_CUTTER",
- "sourceGlbSha256": "af275009af35f07c285c9b6fb3dcd08b963eab881ceab45b816e7fad81fd5a72",
+ "sourceGlbSha256": "d5046b94139e533295fdfc626806c4e92992233d81ff6d6588991c48cc1e2ac2",
  "fps": 60,
  "bindings": [
   {

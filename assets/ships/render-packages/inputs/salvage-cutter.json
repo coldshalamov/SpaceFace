@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/salvage-cutter/render-package.json",
     "outputDir": "assets/ships/release/render-packages/salvage-cutter",
     "releaseAssetId": "wholeship_salvage_cutter",
-    "releaseBytes": 925932,
-    "releaseSha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+    "releaseBytes": 921552,
+    "releaseSha256": "d162a2f6415b9587ca0c8780cad76046d1d68f13dcfaabf0110a0bf826f5ef7e",
     "runtimeAssetId": "SF_WHOLESHIP_SALVAGE_CUTTER",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_salvage_cutter",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 220,
+    "meshoptBufferViews": 221,
     "release": "assets/ships/release/parts/wholeships/salvage_cutter.glb",
-    "releaseBytes": 925932,
-    "releaseSha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+    "releaseBytes": 921552,
+    "releaseSha256": "d162a2f6415b9587ca0c8780cad76046d1d68f13dcfaabf0110a0bf826f5ef7e",
     "source": "assets/ships/parts/wholeships/salvage_cutter.glb",
-    "sourceBytes": 2608056,
-    "sourceSha256": "231296a750a1bb8085e1c62765e5c7727b2a191ffe48221ca1fa2957a89aca93",
+    "sourceBytes": 2613568,
+    "sourceSha256": "d5046b94139e533295fdfc626806c4e92992233d81ff6d6588991c48cc1e2ac2",
     "textures": 7
   },
   "runtime": {
@@ -73,7 +73,7 @@
     "motionBank": {
       "bytes": 28948,
       "rigId": "salvage_cutter_jaw",
-      "sha256": "fa494f55e7f758570a3e4c0d27256a1e973f7b6043bd61c73d35aa1ec9725b1a",
+      "sha256": "cced3199bca396fa4be56d241c8e31f2690ff97c502cd3c75350af5bd55541b4",
       "uri": "assets/ships/motions/salvage-cutter.motion.json"
     },
     "slot": "hull",
@@ -1083,8 +1083,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 925932,
-    "sha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056",
+    "bytes": 921552,
+    "sha256": "d162a2f6415b9587ca0c8780cad76046d1d68f13dcfaabf0110a0bf826f5ef7e",
     "uri": "assets/ships/release/parts/wholeships/salvage_cutter.glb"
   }
 }

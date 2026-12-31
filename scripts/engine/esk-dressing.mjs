@@ -272,21 +272,24 @@ function customs(doc) {
 }
 
 function signal(doc) {
-  const frame = new Metal().section(1, [2.39, 0, 0], [
+  // Leave the sun hoods inside the original 2.95 m clearance at the
+  // tip. The complete lamp head and its mast move back together.
+  const face = 2.95 - .77 / 2;
+  const frame = new Metal().section(1, [face - .69, 0, 0], [
     [3.8, .78, .22, .12, steel], [4.03, 1.09, .35, .16],
     [7.91, 1.09, .35, .16, edge], [8.1, .91, .31, .13],
-  ]).box([2.76, 6, 0], [.12, 3.86, 1.57], dark);
+  ]).box([face - .32, 6, 0], [.12, 3.86, 1.57], dark);
   for (const [i, name] of ['stop', 'hold', 'go'].entries()) {
     const y = 4.6 + i * 1.4;
-    frame.radial(0, [2.8, y, 0], [[-.09, .66, carbon], [.133, .65, steel],
+    frame.radial(0, [face - .28, y, 0], [[-.09, .66, carbon], [.133, .65, steel],
       [.133, .54, dark], [.038, .5]], 12)
-      .box([2.14, y, 0], [.45, .29, 2.25], steel)
-      .box([3.08, y+.644, 0], [.77, .096, 1.34], carbon);
-    new Metal().radial(0, [2.85, y, 0], [[-.1, .5], [.045, .5], [.1, .37]], 12).replace(doc, 'lens_' + name);
+      .box([face - .94, y, 0], [.45, .29, 2.25], steel)
+      .box([face, y+.644, 0], [.77, .096, 1.34], carbon);
+    new Metal().radial(0, [face - .23, y, 0], [[-.1, .5], [.045, .5], [.1, .37]], 12).replace(doc, 'lens_' + name);
   }
   frame.replace(doc, 'backboard');
-  new Metal().beam([0, 1.14, 0], [2.43, 7.67, 0], .29, steel, 8)
-    .beam([.23, 1.54, 0], [2.16, 4.49, 0], .148, carbon, 6)
+  new Metal().beam([0, 1.14, 0], [face - .65, 7.67, 0], .29, steel, 8)
+    .beam([.23, 1.54, 0], [face - .92, 4.49, 0], .148, carbon, 6)
     .radial(1, [0, 0, 0], [[1.13, .65, dark], [1.38, .65, steel], [1.67, .42]], 8)
     .replace(doc, 'mast');
   new Metal().section(0, [-1.1, 1.9, 0], [[-.7, .35, .37, .09, steel],

@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/traffic-signal/render-package.json",
     "outputDir": "assets/ships/release/render-packages/traffic-signal",
     "releaseAssetId": "place_traffic_signal",
-    "releaseBytes": 429528,
-    "releaseSha256": "0b09f4a8b4b65c94baa9c90cfb0288a869c71fb79005216aea31d28a02b7b6b1",
+    "releaseBytes": 429560,
+    "releaseSha256": "fa876b55fa6f782bf179110fe4b47b4227e913f6fa71cecbe9be17e47d1e26e5",
     "rootNode": "traffic_signal",
     "runtimeAssetId": "place_traffic_signal",
     "sharedKtx2Hashes": [
@@ -49,8 +49,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 32,
     "release": "assets/ships/release/parts/places/place_traffic_signal.glb",
-    "releaseBytes": 429528,
-    "releaseSha256": "0b09f4a8b4b65c94baa9c90cfb0288a869c71fb79005216aea31d28a02b7b6b1",
+    "releaseBytes": 429560,
+    "releaseSha256": "fa876b55fa6f782bf179110fe4b47b4227e913f6fa71cecbe9be17e47d1e26e5",
     "source": "assets/incubator/everyday_space_kit/source/traffic_signal.glb",
     "sourceBytes": 1401084,
     "sourceSha256": "b4a2818d523a7e7f8ea43bd2e2d29613bfbfbda8b5a2c60548b98782e101689a",
@@ -237,8 +237,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 429528,
-    "sha256": "0b09f4a8b4b65c94baa9c90cfb0288a869c71fb79005216aea31d28a02b7b6b1",
+    "bytes": 429560,
+    "sha256": "fa876b55fa6f782bf179110fe4b47b4227e913f6fa71cecbe9be17e47d1e26e5",
     "uri": "assets/ships/release/parts/places/place_traffic_signal.glb"
   }
 }

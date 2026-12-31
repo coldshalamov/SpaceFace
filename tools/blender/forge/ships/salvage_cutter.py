@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import forge as F  # noqa: E402
 import forge_export as E  # noqa: E402
+from variant import pin_collision  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'animations'))
 import ANI_09  # noqa: E402
 import ANI_23  # noqa: E402
@@ -21,6 +22,9 @@ COLORS = {
     'paint2': '#212824',        # dark green-grey armour
     'stripe': '#212824',
     'hazard': '#b8521a',        # salvage orange
+    'paint.clot': '#681d16',   # old hull paint dragged through the blade
+    'paint.bite': '#3e1614',
+    'paint.tooth': '#b9aa87',  # ceramic caps in an old steel bed
     'paint.patch': '#5a3622',   # rust-primer patch plate
     'paint.primer': '#4c4f51',  # grey-primer patch plate
     'paint2.olive': '#3c4526',  # olive replacement plate
@@ -49,9 +53,41 @@ def offset(poly, dy):
     return [(x, y + dy) for (x, y) in poly]
 
 
+def rebuild_shear(s):
+    # One replacement jaw on the port pin. Stubby breaker blocks trap the
+    # sheet while the smooth opposing knife slides through it. The third
+    # block snapped off, leaving the dark mounting shoe.
+    parts = []
+    for i, (x, y, reach) in enumerate(((6.67, 1.32, .43), (7.42, 1.37, .58),
+                                       (8.17, 1.42, .08), (8.92, 1.35, .41))):
+        outline = [(x - .28, y + .44), (x - .26, y - .03), (x - .15, y - reach),
+                   (x + .04, y - reach + .045), (x + .26, y + .05), (x + .24, y + .44)]
+        if i == 2:
+            outline = [(x - .25, y + .44), (x - .25, y - reach), (x + .22, y + .04), (x + .24, y + .44)]
+        tooth = F.plate(s, f'ShearBlock{i}', outline, z0=-.19, thickness=.38, bevel=0,
+                        material='gunmetal', top_material='paint.tooth' if i != 2 else 'paint.bite')
+        parts.append(tooth)
+
+    # The feed roller pulls to the stern. Follow that direction with a
+    # snapped-off transfer print and a few narrow streaks over the orange.
+    scars = [
+        ('paint.bite', [(5.02, 1.82), (6.33, 1.94), (7.00, 2.03), (7.64, 2.21),
+                        (6.86, 2.17), (6.17, 2.35), (5.35, 2.28), (5.95, 2.12)]),
+        ('paint.clot', [(5.12, 1.97), (6.43, 2.04), (7.15, 2.20), (6.24, 2.17),
+                        (6.01, 2.26), (5.88, 2.14)]),
+        ('paint.bite', [(6.23, 2.46), (7.51, 2.29), (7.95, 2.37), (7.21, 2.43)]),
+        ('paint.clot', [(5.25, 2.40), (5.70, 2.36), (5.91, 2.44), (5.47, 2.46)]),
+    ]
+    for i, (ink, outline) in enumerate(scars):
+        parts.append(F.plate(s, f'ShearTransfer{i}', outline, z0=.438, thickness=.032 + .006 * i,
+                             material=ink, bevel=0))
+    return parts
+
+
 def build():
     F.reset_scene()
     s = F.Ship(SHIP_ID, COLORS)
+    pin_collision(s, SHIP_ID)  # Jaw repairs leave the original closed envelope alone.
 
     # --- Hull: squat, broad-shouldered ---------------------------------------------------------------
     F.loft(s, 'Hull', [
@@ -93,7 +129,7 @@ def build():
     blade = [edge[0]] + edge[1:] + list(reversed(offset(edge, 0.62)))
     F.plate(s, 'Blade', blade, z0=-0.1, thickness=0.2, material='bare', chamfer=0.06, mirror=True)
     glow = list(offset(edge, -0.05)) + list(reversed(offset(edge, 0.08)))
-    F.plate(s, 'CutterEdge', glow, z0=-0.13, thickness=0.26, material='glow_amber', mirror=True)
+    F.plate(s, 'CutterEdge', glow, z0=-0.13, thickness=0.26, material='glow_amber', mirror=True, bevel=0)
     # shredder roller in the jaw throat: toothed drum that feeds cut scrap back to the cage
     F.cylinder(s, 'Shredder', (5.75, 1.05, 0.0), (5.75, -1.05, 0.0), 0.5, material='dark', segments=28)
     for i in range(6):
@@ -158,11 +194,18 @@ def build():
     F.light(s, 'Beacon', (-4.1, 0.0, 3.27), 'glow_amber', size=0.26)
     F.box(s, 'BeaconBar', (-4.1, 0.0, 3.12), (0.3, 2 * CY, 0.14), material='gunmetal', bevel=0.01)
 
+    # Small, hard edges of the ram lugs and the caged scrap carry
+    # one bevel segment. Save the curved highlight for the outer hull.
+    for obj in s.objects:
+        if obj.name.startswith(('Scrap', 'JawRamLug')):
+            obj['forge_bevel_segments'] = 1
+    replacement = rebuild_shear(s)
+
     # ANI-09: jaws+blades+cutter edges+ram lugs ride each shoulder pin; rods alone ride the ram
     # pivots (JawPivot pins stay welded — the hinge itself never moves).
     _o = {o.name: o for o in s.objects}
     s.ani09_bank = ANI_09.build(s, {
-        'jaw_port': [_o['Jaw'], _o['Blade'], _o['CutterEdge'], _o['JawRamLug']],
+        'jaw_port': [_o['Jaw'], _o['Blade'], _o['CutterEdge'], _o['JawRamLug'], *replacement],
         'jaw_star': [_o['Jaw_M'], _o['Blade_M'], _o['CutterEdge_M'], _o['JawRamLug_M']],
         'ram_port': [_o['JawRamRod']],
         'ram_star': [_o['JawRamRod_M']],

@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { sealPatchworkArm } from './sealPatchworkArm.mjs';
+import { sealCookedRig } from './sealCookedRig.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const FLEET = JSON.parse(readFileSync(join(ROOT, 'tools/blender/forge/fleet.json'), 'utf8'));
@@ -110,7 +110,7 @@ for (const shipId of shipIds) {
       ...(sharedSteel.has(shipId) ? ['--merge-brushed-metal'] : [])]);
   }
 
-  if (shipId === 'sable_patchwork') sealPatchworkArm(ROOT);
+  sealCookedRig(ROOT, entry, files);
 
   // manifest row. Some families (Drifter) are released from build-sg04's WHOLE_SHIP_FILES list,
   // not a manifest row.
