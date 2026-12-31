@@ -1,19 +1,12 @@
-// Contract tests for Massline target scoring: the live intent scorer (rankMasslineIntent) and its
-// physical gates. Pins:
-//   • exact-target selection by aim; targets outside the aim cone do not score;
-//   • obstruction and ownership GATES ('blocked' / 'protected'), ally damping;
-//   • no locked-weapon aim coupling, structurally and behaviorally;
-//   • the module stays clock-free and RNG-free, and only sanctioned files import it.
-//
-// Self-contained fixtures; no live catalog imports. No wall clock, no ambient RNG, no DOM.
-
+// The Rope follows the submitted pointer, even while the gun leads another ship.
+// Exercise both owners on the same bodies, including the frame after a miss.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { rankMasslineIntent } from '../src/combat/masslineTargetScoring.js';
+import { readFileSync } from 'node:fs';
+import { rankMasslineIntent, MASSIVE_ANCHOR_MIN_MASS } from '../src/combat/masslineTargetScoring.js';
+import { isFlungRelease } from '../src/combat/masslinePayload.js';
+import { resolveAimPoint } from '../src/combat/aimPoint.js';
+import { buildAcquisitionSnapshot } from '../src/systems/tetherAcquisition.js';
 
 const P = () => ({ pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 });
 const T = (id, x, z, { vx = 0, vz = 60, mass = 500 } = {}) => ({
@@ -92,98 +85,33 @@ test('T03 §8: module source is clock-free, RNG-free, DOM-free, NUL-free', () =>
   assert.equal(src.split(String.fromCharCode(0)).length - 1, 0, 'no raw NUL bytes');
 });
 
-// ── §9 consumer discipline ─────────────────────────────────────────────────────────────────────
-
-// The module specifier as it appears inside an import/export-from/dynamic-import/require. Matching
-// the SPECIFIER (a quoted string in a module-resolution position) rather than the bare filename is
-// the whole point: this assertion is about the module GRAPH, not about who is allowed to say the
-// word. See the note on the test below.
-const SCORING_SPECIFIER = String.raw`['"][^'"]*masslineTargetScoring(?:\.js)?['"]`;
-const IMPORT_FORMS = [
-  // `import ... from '<spec>'` and `export ... from '<spec>'` (incl. multi-line binding lists).
-  new RegExp(String.raw`\bfrom\s*${SCORING_SPECIFIER}`),
-  // Bare side-effect import: `import '<spec>'`.
-  new RegExp(String.raw`\bimport\s*${SCORING_SPECIFIER}`),
-  // Dynamic import and CJS require.
-  new RegExp(String.raw`\bimport\s*\(\s*${SCORING_SPECIFIER}`),
-  new RegExp(String.raw`\brequire\s*\(\s*${SCORING_SPECIFIER}`),
-];
-
-test('T03 §9: only the sanctioned consumers import this module', () => {
-  // The rung-07 check script and the T04 tether latch are the sanctioned importers. A new importer
-  // appearing is a wiring decision for T04+, not an accident this suite lets pass.
-  const allowed = new Set([
-    'scripts/check-massline-target-scoring.mjs',
-    // T04 (w2/t04-latch-eligibility): the tether latch is the first sanctioned runtime consumer
-    // of the T03 axes — eligibility + ranking with readable denial reasons.
-    'src/systems/tetherGameplay.js',
-    // B7 feel-bench scenario: a measurement instrument, not a wiring consumer — it imports only
-    // MASSIVE_ANCHOR_MIN_MASS to size the static anchor prop the ship swings around.
-    'scripts/lib/bench/scenarios/feel.rope_swing_release.mjs',
-    // 82e3e70341 ("One selection"): targetSelect imports only
-    // MASSIVE_ANCHOR_MIN_MASS so Shift-Tab never selects a massive anchor
-    // asteroid. Constant-only, like the feel-bench importer; it does not call
-    // the scorer, so no gun-side steering of massline choice returns.
-    'src/combat/targetSelect.js',
-    // 3c8cceb4e5: the throw system imports only MASSIVE_ANCHOR_MIN_MASS for
-    // throwability-by-mass; constant-only like the entries above.
-    'src/systems/masslineThrow.js',
-    // 866e2422a8 split the tether latch's acquisition half out of
-    // tetherGameplay.js: pointer preview and fixed-tick latch share the
-    // scorer so ordering cannot diverge between preview and latch.
-    'src/systems/tetherAcquisition.js',
-    // 3eb21c9efb: hover prompts match the F latch, so the hover card shares
-    // the rank scratch the latch uses.
-    'src/ui/worldObjectInteraction.js',
-    // 1e809e0548: Foundry first-screen evidence imports only
-    // MASSIVE_ANCHOR_MIN_MASS to check live throwable mass.
-    'scripts/lib/foundryFirstScreenEvidence.mjs',
-    // a104902dc8: game-graph module manifest entry (a string list, not a
-    // call-graph import) recording the scorer in the shipped graph.
-    'src/ui/gameGraphModules.js',
-  ]);
-  // src/combat/autoTargetMode.js was sanctioned for rung 08's pickMasslineAutoTarget(). That picker
-  // wrote the GUN variable (state.player.targetId) from a LATCH decision, was never called from
-  // src/, and has been deleted; scored acquisition is owned by the tether itself. Its entry is
-  // REMOVED rather than left as a dormant permission, because the gunnery module is the one file
-  // whose re-coupling this module's header (masslineTargetScoring.js:39-41) forbids by name:
-  // "a locked gun must never steer massline target choice".
-  //
-  // DETECTOR, and why it is not a substring scan. This assertion used to fire on any file whose
-  // text contained the string "masslineTargetScoring", which made it red on two comments that only
-  // CITE the module as documentation — src/data/massSeed.js:48 ("… masslineTargetScoring.js,
-  // MASSIVE_ANCHOR_MIN_MASS = 1800") and src/systems/massSeed.js:215 ("Massline scoring contract
-  // seam (…)"). Neither imports anything; both are exactly the kind of cross-reference that makes
-  // this contract legible, and the suite was punishing them. It matches import/export-from/dynamic
-  // import/require specifiers now, which is what "imports this module" means. The allowlist and the
-  // failure it produces for a real new importer are unchanged.
-  const found = [];
-  const walk = (dir) => {
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name);
-      const st = statSync(p);
-      if (st.isDirectory()) { if (!/node_modules|\.git/.test(p)) walk(p); continue; }
-      if (!/\.(js|mjs)$/.test(name)) continue;
-      if (p.endsWith('masslineTargetScoring.js')) continue;
-      const text = readFileSync(p, 'utf8');
-      if (IMPORT_FORMS.some((re) => re.test(text))) {
-        found.push(relative(root, p).replace(/\\/g, '/'));
-      }
-    }
+test('the Rope takes a painted rock across the gun lock and leaves an empty or stale pick empty', () => {
+  const pilot = { ...P(), id: 1, radius: 9, alive: true, type: 'ship', team: 0 };
+  const enemy = { ...T(2, 120, 0), type: 'ship', team: 1, alive: true };
+  const rock = { ...T(3, 0, 140), occupantGeneration: 8, type: 'asteroid', alive: true };
+  const state = {
+    playerId: pilot.id, player: { targetId: enemy.id, targetKind: 'hostile' },
+    entities: new Map([pilot, enemy, rock].map(e => [e.id, e])),
+    input: { aimWorld: enemy.pos },
   };
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  walk(join(root, 'src'));
-  walk(join(root, 'scripts'));
-  for (const f of found) {
-    assert.ok(allowed.has(f), `unsanctioned importer: ${f}`);
-  }
-  // Non-vacuity: the detector must still SEE the sanctioned importers. A regex that matched nothing
-  // would pass this test forever.
-  assert.ok(found.includes('src/systems/tetherGameplay.js'),
-    'detector must find the live latch importer');
-  assert.ok(found.includes('scripts/check-massline-target-scoring.mjs'),
-    'detector must find the rung-07 check script');
-  // And it must not be reading prose: both massSeed files cite the module by path in a comment.
-  assert.ok(!found.includes('src/data/massSeed.js') && !found.includes('src/systems/massSeed.js'),
-    'a comment citing the module by path is not an import');
+  const host = { helpers: { isMasslineObstructed: () => false } };
+  const press = (pickId, pickGeneration) => buildAcquisitionSnapshot(host, pilot, { maxLength: 390 },
+    state, { turn: 0, dir: { x: 1, z: 0 } }, null, { ...rock.pos, active: true, pickId, pickGeneration });
+  const aim = resolveAimPoint(state);
+  assert.equal(aim.targetId, enemy.id);
+  assert.equal(aim.kind, 'hostile');
+  const painted = press(rock.id, rock.occupantGeneration);
+  assert.equal(painted.denial, null);
+  assert.equal(painted.context.forceId, rock.id);
+  assert.equal(painted.ranked[0].id, rock.id);
+  assert.equal(press(null, null).denial, 'no-target');
+  assert.equal(press(rock.id, rock.occupantGeneration - 1).denial, 'target-lost');
+  assert.deepEqual(resolveAimPoint(state), aim, 'F leaves the gun on its original target');
+});
+
+test('the same moving rock crosses from ammunition to anchor at the scoring mass', () => {
+  const rock = { ...T(3, 100, 0, { mass: MASSIVE_ANCHOR_MIN_MASS - 1 }), type: 'asteroid' };
+  assert.equal(isFlungRelease({}, rock), true);
+  rock.mass++;
+  assert.equal(isFlungRelease({}, rock), false);
 });

@@ -138,9 +138,14 @@ profile (`src/runtime/runtimeProfiles.js`).
   on its crane stays out. On a Crucible throw the [fire](../../src/systems/hazardTotems.js)
   travels with it for up to 90 ticks or until it slows below throw speed. A cut at rest leaves
   only the trail already in place. Each patch cools over its own 90 ticks.
-- Check [the eight approaches](../../test/helpers/swarmCrucible.mjs) from one launch with
-  `node scripts/fleet/game-lock.mjs run -- node --import ./scripts/test-kit/register.mjs test/helpers/swarmCrucible.mjs`.
-  A burn hit on a full ship and a credited fire kill on a light row are distinct results.
+- In ordinary round one the Crucible by the crate starts banked. A real catch, a crack,
+  displacement by one casing radius or reaching the next round wakes it. Taking the crate
+  or tapping a movement key leaves the choice open.
+- [Compare nine approaches](../../test/helpers/swarmCrucible.mjs) with
+  `node scripts/ci/look.mjs crucible`. A burn hit on a full ship and a credited fire kill on a
+  light row are distinct results. The [screen check](../../test/first-crucible-flight.test.mjs)
+  also fires at the visible melt and catches at the same pixel. F uses the submitted picture
+  even if the gun is following a [different target](../../test/massline-target-scoring-contract.test.mjs).
 - `attachment_massline`: break `maxTension 10250, maxImpulse 206.25, maxYank 525`, spring `K 170,
   zeta 0.90, captureS 0.30`. `DEFAULT_MASSLINE_DEF`: length 8..220 (default 70), reel in 28, out 42.
 - `action_attach`: range 140, capacitor 5, heat 1, cooldown 6 ticks.
