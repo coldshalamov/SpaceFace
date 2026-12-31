@@ -3,7 +3,7 @@
 // in three towns meet a pilot who flies well; fly like a maniac, and meet that instead"
 //
 // A seeded chance meeting: a rookie stranger spawns on the player's wake and copies it
-// (leased intent toward the wake point each sweep). The shadow window tallies the player's
+// (leased intent, matching the player's speed from the wake point). The shadow window tallies the player's
 // style: physics:impact receipts with the player on one side count as maniac; a clean window
 // reads as flying well. When the player docks during the window, the rookie docks behind
 // them, badly (one comms line), and the window closes. Three towns later (the 3rd dock
@@ -13,7 +13,7 @@
 // Invariants:
 // - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
 // - No Three.js / DOM imports. The rookie's wake-copying flies through the traffic reaction
-//   lease (requestTrafficReaction) — the module is the rookie's single intent writer.
+//   lease (rideInWake) — the module is the rookie's single intent writer.
 // - Bounded Maps capped by tuning.memoryCap; one echo per style record; cooldowns on
 //   dock parking lines.
 // - Nothing runs while docked (update gates on flight; dock:range events are the parking
@@ -22,7 +22,7 @@
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { rideInWake, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const SHADOW_PILOT_EVENT = 'plants:shadowPilot';
 export const SHADOW_PILOT_ECHO_EVENT = 'plants:shadowPilotEcho';
@@ -31,6 +31,7 @@ export const SHADOW_PILOT_TUNING = Object.freeze({
   plId: 'pl133',
   spawnChancePct: 55,
   wakeOffsetWu: 90,            // the rookie holds this far back on the wake
+  shelterS: 8,                 // after a shot lands, how long the rookie hides behind the player
   followRangeWu: 320,          // beyond this the copy has lapsed for this sweep
   shadowWindowS: 240,          // the rookie shadows for at most this long
   styleImpactsForManiac: 2,    // player impacts during the window -> "like a maniac"
@@ -64,9 +65,13 @@ export const shadowPilotPlant = {
     const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
     on('dock:range', (p) => this._onDockRange(p));
+    on('combat:damage', (p) => this._onDamage(p));
   },
 
-  update: encounter.trafficTurn,
+  update(dt) {
+    encounter.trafficTurn.call(this, dt);
+    this._copyWake();
+  },
 
   _stepEncounter(enc, now) {
     const rookie = this._entity(enc.rookieId);
@@ -74,23 +79,31 @@ export const shadowPilotPlant = {
     if (!rookie || rookie.alive === false || !player || !player.pos) return;
     if (now - enc.startedAt >= SHADOW_PILOT_TUNING.shadowWindowS) {
       this._closeWindow(enc, 'window_elapsed', now);
-      return;
     }
-    // Copy the wake: aim at the point behind the player, hold the offset.
-    const pvx = finite(player.vel && player.vel.x);
-    const pvz = finite(player.vel && player.vel.z);
-    const speed = Math.hypot(pvx, pvz);
-    const backX = speed > 1 ? -(pvx / speed) * SHADOW_PILOT_TUNING.wakeOffsetWu : -SHADOW_PILOT_TUNING.wakeOffsetWu;
-    const backZ = speed > 1 ? -(pvz / speed) * SHADOW_PILOT_TUNING.wakeOffsetWu : 0;
-    const wakeX = finite(player.pos.x) + backX;
-    const wakeZ = finite(player.pos.z) + backZ;
-    const dist = this._dist(rookie.pos, player.pos);
-    if (dist <= SHADOW_PILOT_TUNING.followRangeWu) {
-      const aim = Math.atan2(wakeZ - finite(rookie.pos.z), wakeX - finite(rookie.pos.x));
-      requestTrafficReaction(this, rookie, {
-        moveX: 0, moveZ: 1, boost: speed > 120, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-      }, 2);
+  },
+
+  // Every turn, not once a second: a wake copied that late is a ram.
+  _copyWake() {
+    const enc = this._memory?.get('enc');
+    if (!enc || !this._flight()) return;
+    const rookie = this._entity(enc.rookieId);
+    const player = this._player();
+    if (!rookie || rookie.alive === false || !player || !player.pos) return;
+    if (this._dist(rookie.pos, player.pos) <= SHADOW_PILOT_TUNING.followRangeWu) {
+      const threat = this._now() < enc.shelterUntil ? this._entity(enc.threatId) : null;
+      rideInWake(this, rookie, player, SHADOW_PILOT_TUNING.wakeOffsetWu, 2, threat?.pos ? threat : null);
     }
+  },
+
+  // Shooting starts, and a brand-new pilot tucks in behind you, out of the line of fire.
+  _onDamage(p) {
+    const enc = this._memory?.get('enc');
+    if (!enc || !p) return;
+    const playerId = this.state.playerId;
+    const other = p.targetId === playerId ? p.attackerId : p.attackerId === playerId ? p.targetId : null;
+    if (other == null || other === enc.rookieId || this._entity(other)?.type !== 'ship') return;
+    enc.threatId = other;
+    enc.shelterUntil = this._now() + SHADOW_PILOT_TUNING.shelterS;
   },
 
   // ---- internals ----
@@ -120,6 +133,8 @@ export const shadowPilotPlant = {
     this._memory.set('enc', {
       rookieId: rookie.id,
       startedAt: this._now(),
+      threatId: null,
+      shelterUntil: -Infinity,
       impacts: 0,
       parked: false,
       lastParkLineAt: null,

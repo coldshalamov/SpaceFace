@@ -21,7 +21,7 @@
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { requestTrafficReaction, rideInWake, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const MEASURING_HULL_EVENT = 'plants:measuringHull';
 
@@ -78,7 +78,10 @@ export const measuringHullPlant = {
     encounter.beginTraffic(this, ctx);
   },
 
-  update: encounter.trafficTurn,
+  update(dt) {
+    encounter.trafficTurn.call(this, dt);
+    this._pace();
+  },
 
   _stepEncounter(enc, now) {
     const hull = this._entity(enc.hullId);
@@ -111,16 +114,16 @@ export const measuringHullPlant = {
     } else {
       enc.breakAt = null;
     }
+  },
 
-    // Pace: hold the wake offset, never closing, never falling behind.
-    const target = pacePoint(player.pos, player.vel, MEASURING_HULL_TUNING.paceOffsetWu);
-    const aim = Math.atan2(
-      finite(target.z) - finite(hull.pos.z),
-      finite(target.x) - finite(hull.pos.x),
-    );
-    requestTrafficReaction(this, hull, {
-      moveX: 0, moveZ: 1, boost: speed > 120, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-    }, 2);
+  // Every turn: hold the wake offset, never closing, never falling behind.
+  _pace() {
+    const enc = this._memory?.get('enc');
+    if (!enc || enc.resolved || !this._flight()) return;
+    const hull = this._entity(enc.hullId);
+    const player = this._player();
+    if (!hull || hull.alive === false || !player || !player.pos) return;
+    rideInWake(this, hull, player, MEASURING_HULL_TUNING.paceOffsetWu, 2);
   },
 
   // ---- internals ----

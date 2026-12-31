@@ -18,7 +18,8 @@
 // is absent) answers nothing: the request returns false and the caller's reaction stays silent,
 // so there is never a second intent writer on a job hull.
 
-import { numberOr as finite } from '../core/math.js';
+import { clamp, numberOr as finite } from '../core/math.js';
+import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { routeIntentSlot } from './aiPorts.js';
 import { clearAITrigger } from './aiFireIntent.js';
 
@@ -52,6 +53,46 @@ function sweepReactionLeases(jobs, leases, now) {
     leases.delete(entityId);
     releaseReactionLease(jobs, session);
   }
+}
+
+/**
+ * Ride `offsetWu` behind another ship: match its speed, and stop short when it stops. Beside a
+ * resting ship there is no wake, so the follower rests where it already is. With `threat`, it
+ * keeps the lead between itself and that ship. Ask every turn.
+ */
+export function rideInWake(host, ship, lead, offsetWu, leaseS, threat = null) {
+  const lvx = finite(lead.vel?.x), lvz = finite(lead.vel?.z);
+  const leadSpeed = Math.hypot(lvx, lvz);
+  const fromX = finite(ship.pos.x) - finite(lead.pos.x), fromZ = finite(ship.pos.z) - finite(lead.pos.z);
+  const gap = Math.hypot(fromX, fromZ) || 1;
+  let backX = fromX / gap, backZ = fromZ / gap;
+  const outX = threat ? finite(lead.pos.x) - finite(threat.pos.x) : -lvx;
+  const outZ = threat ? finite(lead.pos.z) - finite(threat.pos.z) : -lvz;
+  const out = Math.hypot(outX, outZ);
+  if (out > 5) {
+    const across = backX * outX + backZ * outZ < 0;
+    const side = Math.sign(outZ * fromX - outX * fromZ) || 1;
+    // On the wrong side of the lead, it goes round him instead of back through him.
+    backX = (across ? outZ * side : outX) / out;
+    backZ = (across ? -outX * side : outZ) / out;
+  }
+  const dx = finite(lead.pos.x) + backX * offsetWu - finite(ship.pos.x);
+  const dz = finite(lead.pos.z) + backZ * offsetWu - finite(ship.pos.z);
+  const d = Math.hypot(dx, dz) || 1;
+  const profile = resolvePropulsionProfile(ship, host.state);
+  const main = Math.max(1, finite(profile.mainAccel)), strafe = Math.max(1, finite(profile.strafeAccel));
+  const reverse = Math.max(1, finite(profile.reverseAccel));
+  const closing = Math.min(d, Math.sqrt(Math.min(strafe, reverse) * d));
+  const wantX = lvx + dx / d * closing, wantZ = lvz + dz / d * closing;
+  const errX = wantX - finite(ship.vel?.x), errZ = wantZ - finite(ship.vel?.z);
+  const rot = finite(ship.rot), c = Math.cos(rot), s = Math.sin(rot);
+  const forward = errX * c + errZ * s, right = errZ * c - errX * s;
+  return requestTrafficReaction(host, ship, {
+    moveX: clamp(right / strafe * 2, -1, 1),
+    moveZ: clamp(forward / (forward < 0 ? reverse : main) * 2, -1, 1),
+    boost: leadSpeed > 120 && forward > main, brake: false, fire: false, fireGroup: null,
+    aimAngle: Math.hypot(wantX, wantZ) > 8 ? Math.atan2(wantZ, wantX) : rot,
+  }, leaseS);
 }
 
 /**
