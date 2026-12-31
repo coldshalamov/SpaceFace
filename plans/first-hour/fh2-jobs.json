@@ -16953,7 +16953,7 @@
     {
       "id": "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
       "board": "design",
-      "title": "Overtime, Return to Sender and Last Orders replace three filler rounds, and Darts and Lancers go on answering your haul",
+      "title": "Compare the late Foundry alternatives one at a time",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -16990,12 +16990,10 @@
         "test/swarm-late-rounds.test.mjs",
         "test/crucible-swarm-program.test.mjs"
       ],
-      "player": "Round 21 is a race for the crane's load. In round 26 your guns fire paint and their missiles are the weapon. In round 28 the lamps go out one by one. Round 24 is a sale with rich, fast targets.",
-      "design": "Names, lines and casts. What each round does comes with PLAY-ROUND-OVERTIME, PLAY-ROUND-RETURN-TO-SENDER and PLAY-ROUND-LAST-ORDERS; until then a twist id with no module plays as a plain round. The brief is dir.rounds-foundry.md Part B, rounds 21, 24, 26 and 28.\n1. src/data/swarmCourseCast.js. The opening of every ordinary round adds up to swarmPressureAt(round, 0), which is 19 for all four.\n   Round 21, Overtime. Stream: Corsair 5, Bruiser 6, Zealot 6. Opening: Wasp 6 front at 0; Wasp 6 rear at 12; Reaver 1 nw at 24, role elite; Reaver 5 nw at 24; Corsair 1 ne at 36, role pressure.\n   Round 24, Everything Must Go. Stream: Corsair 5, Mine-Layer Jackal 3, Wasp 4. Opening: Wasp 6 front at 0; Wasp 4 rear at 12; Corsair 3 nw at 24; Corsair 2 se at 36; Jackal 4 diagonal_a at 48. The sale itself does not change. Today it is round 16 again.\n   Round 26, Return to Sender. Stream: Wasp 7, Bruiser 2. Opening: Picket 1 diagonal_a at 0, distance 350, staged, role elite; Picket 3 diagonal_a at 0, distance 350, staged; Picket 4 diagonal_b at 0, distance 350, staged; Wasp 7 rear at 12; Dart 4 front at 24. Two groups of four that face each other, so a missile sent back always has somebody to hit.\n   Round 28, Last Orders. Stream: Ghost 10, Wasp 4, Lancer 3, Reaver 4. Opening: Ghost 1 front at 0, role elite; Wasp 6 rear at 0; Ghost 5 nw at 12; Wasp 4 ne at 24; Lancer 3 diagonal_a at 36.\n   The enemy ids are corsair_raider, bruiser_brawler, choir_zealot, wasp_swarmer, reaver_pirate, mine_layer_jackal, picket, detonator_dart, quiet_ghost and lancer_sniper. Rewrite the comment above each row to say what the round is. swarmCourseCastIssues() must return [].\n1b. Darts and Lancers in the back half. They are the only two enemies that answer a haul, and today thirteen of rounds 12 to 29 have neither. Round totals and openings of 19 do not change. Round 18: the nine Wasps at gateIndex 6, tick 36, become Wasp 5 and Dart 4 at the same gate and tick; the stream gains Dart 2. Round 22: the five Wasps front at 0 become Wasp 2 and Dart 3; the stream gains Dart 2. Round 24, as cast above: the four Wasps rear at 12 become Wasp 2 and Lancer 2; the stream gains Lancer 2. Round 29: the three Wasps front at 0 become Dart 3; the stream gains Dart 2. Rounds 13 and 23 stay pure feasts on purpose.\n2. src/data/swarmCourse.js. Round 21: \"Overtime\", \"Clear the floor before the billet drops.\", twist overtime, no question, room idle. Round 26: \"Return to Sender\", \"Guns fire paint tonight. Use their mail.\", twist return_to_sender, room loose_plate. Round 28: \"Last Orders\", \"Last orders. Stay where the lamps are.\", twist last_orders, room idle. Remove round 21's use of reef_surge; the card itself stays.\n3. src/data/swarmTwists.js SWARM_TWIST_BY_ID: add overtime and last_orders, for the Foundry only (the get arenas() form the others use), and return_to_sender for every room. Delete black_friday.\n4. src/systems/swarmCourseTwists.js: delete createBlackFridayModule, its line in MODULES, SWARM_BLACK_FRIDAY_RING_WU and any import only it used.\n5. dir.rounds-foundry.md: the casts of rounds 18, 22, 24 and 29 as above; round 26's cast as above, and its first two seconds become \"four Pickets on each side, two missile pods glowing on every one; your first shot splashes a pink smiley on the deck\".\n6. Tests. swarm-course.test.mjs: names and lines of 21, 26, 28. swarm-course-twists.test.mjs: the Black Friday case becomes \"round 28 arms last_orders\". next-wave-nxb-017.test.mjs: the two groups of Pickets and the cast of Last Orders. swarm-course-cast.test.mjs: round 21 is six Reavers at nw; round 26 is four Pickets on each diagonal; in PENDING, for rounds 18, 21, 22, 24, 26, 28 and 29 only, take a round off every list whose rule it now passes, add it to any whose rule it now fails, move that list's ceiling by the same number, and name each move in the receipt. swarm-late-rounds.test.mjs: 26 is [\"picket\"], 28 is [\"quiet_ghost\", \"lancer_sniper\"], and 18, 22 and 29 gain the Dart. crucible-swarm-program.test.mjs: the comment that names Black Friday.\nDo not regenerate the translation list: the lead runs npm run generate -- --only=localization once per batch.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js,src/data/swarmCourse.js,src/data/swarmTwists.js,src/systems/swarmCourseTwists.js,plans/first-hour/briefs/dir.rounds-foundry.md,test/swarm-course.test.mjs,test/swarm-course-twists.test.mjs,test/next-wave-nxb-017.test.mjs,test/swarm-course-cast.test.mjs,test/swarm-late-rounds.test.mjs,test/crucible-swarm-program.test.mjs -- node --test test/swarm-course-cast.test.mjs test/swarm-course.test.mjs test/swarm-course-twists.test.mjs test/swarm-late-rounds.test.mjs test/next-wave-nxb-017.test.mjs test/crucible-swarm-program.test.mjs.\nThe rewritten cases plan each round through planWave for helios_core and prove: an opening of 19; the casts above; the openings of 18, 22, 24 and 29 hold 4 Darts, 3 Darts, 2 Lancers and 3 Darts; four Pickets on each diagonal in round 26 and no Lancer; Corsairs and Jackals in round 24 and no Zealot.\nnode scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js,src/data/swarmCourse.js,src/data/swarmTwists.js,src/systems/swarmCourseTwists.js,plans/first-hour/briefs/dir.rounds-foundry.md,test/swarm-course.test.mjs,test/swarm-course-twists.test.mjs,test/next-wave-nxb-017.test.mjs,test/swarm-course-cast.test.mjs,test/swarm-late-rounds.test.mjs,test/crucible-swarm-program.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js,src/data/swarmCourse.js,src/data/swarmTwists.js,src/systems/swarmCourseTwists.js,plans/first-hour/briefs/dir.rounds-foundry.md,test/swarm-course.test.mjs,test/swarm-course-twists.test.mjs,test/next-wave-nxb-017.test.mjs,test/swarm-course-cast.test.mjs,test/swarm-late-rounds.test.mjs,test/crucible-swarm-program.test.mjs -- node scripts/engine/behaviour-lock.mjs check: name any replay that moves; the lead re-records.",
-      "deletes": [
-        "src/systems/swarmCourseTwists.js:createBlackFridayModule"
-      ],
+      "player": "In a long run the room asks me to try another move with my build, and rewards that move when it works.",
+      "design": "Parked trials in dir.rounds-foundry.md. Keep existing rooms for the control. In a separate test choose one of Overtime, Return to Sender and Last Orders. Check the proposed cast against the live pressure, timing and cleanup in both first and repeat runs. Pair the new cast with its actual rule in the trial. A new name with a silent mechanism has no player value.\nJudge the real choice, how someone learns it, its effect on an earned hand and how a pilot recovers from a miss. In particular, a missile return can earn extra pay while ordinary guns still work. Keep a reachable kill when the last Picket is gone. The timed R24 sale keeps its clock, rewards and live carry. A candidate that wins can replace its own round and retire the unused owner after all rooms and replays have been checked.",
+      "check": "npm test -- test/swarm-course-cast.test.mjs test/swarm-course.test.mjs test/swarm-course-twists.test.mjs test/swarm-late-rounds.test.mjs test/next-wave-nxb-017.test.mjs test/crucible-swarm-program.test.mjs\nCompare one live room and the fully working candidate with the same build and seed. Check a hard miss, the last owed ship, then the next room. Keep every unrelated room unchanged.",
+      "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:CONTENT-ROUNDS-FOUNDRY-NEW-ROWS"
@@ -17003,7 +17001,7 @@
       "leadNotes": [
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
-      "outcome": "Rounds 21, 26 and 28 become Overtime (kill fast and the crane's billet is yours), Return to Sender (your guns fire paint, their missiles are your only weapon) and Last Orders (the shop lamps go dark one by one), with the casts the brief gives.",
+      "outcome": "Keep The Wall at 21, the returning Wardens at 26 and Black Friday at 28 until an alternative proves more playable. Compare the timed sale at 24 separately.",
       "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
     },
     {
@@ -17224,7 +17222,7 @@
     {
       "id": "CONTENT-ROUNDS-FOUNDRY-1-15",
       "board": "design",
-      "title": "Foundry rounds 1 to 10 get their turn, clear, flourish and music",
+      "title": "Give each Foundry win in rounds 1 to 10 a true account of the move",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -17244,15 +17242,22 @@
         "SIM-WING-PHASES"
       ],
       "files": [
-        "src/data/swarmCourse.js"
+        "src/data/swarmCourse.js",
+        "src/systems/swarmCourseTwists.js",
+        "src/systems/swarmRoundLedger.js",
+        "src/systems/survivalRewards.js",
+        "src/systems/survivalAnnounce.js",
+        "plans/first-hour/briefs/dir.rounds-foundry.md"
       ],
       "tests": [
-        "test/swarm-course.test.mjs",
-        "test/swarm-hud-2.test.mjs"
+        "test/swarm-round-ledger.test.mjs",
+        "test/swarm-round-sheets.test.mjs",
+        "test/kiln-speaks.test.mjs",
+        "test/swarm-hot-potato.test.mjs"
       ],
-      "player": "Each of the free edition's ten rounds has Kiln's turn and clear lines, a flourish that stamps when you beat it the clever way, and its own music plan.",
-      "design": "Data only. Brief plans/first-hour/briefs/dir.rounds-foundry.md Part B rounds 1 to 10. Rounds 11 to 15 belong to CONTENT-ROUNDS-FOUNDRY-16-30. How to read a sheet row: the word in backticks inside the brackets after \"Turn\" is turnOn (\"Turn (`half`)\" is turnOn: 'half'; \"Turn (`twist`: …)\" is turnOn: 'twist', and the words after the colon only say which moment the module turns on); \"open pulse · turn bass\" is music { open: ['pulse'], turn: ['bass'] }, \"open pulse, bass\" is open: ['pulse', 'bass'], \"turn pulse, bass, lead\" is turn: ['pulse', 'bass', 'lead'], \"open none\" is open: [], \"mute harmony\" is mute: ['harmony'], \"cut harmony\" (also \"cut harmony at the turn\") is cut: 'harmony'; words in round brackets inside a Music or Kiln line (\"(the song)\", \"(pulse muted)\", \"(today's room line)\", \"(replaces the nine-word line)\") are notes, never part of a value; write only the music keys the line names. The Flourish code is flourish.test and the quoted words after it are flourish.line. A round row carries: name, twist (Kiln Open), twistId, question, room, cast, kiln: { turn, clear }, turnOn, flourish: { line, test }, music: { open, turn, cut, mute }. Shapes: brief plans/first-hour/briefs/dir.rounds-foundry.md Part A1, A3, A4, A5. Words rule (brief Part A6): Kiln lines 8 words or fewer, flourish lines 6 words or fewer and past tense; never a key name, never \"wave\", \"Line\", \"Well\", \"Massline\", \"Tether\" (except the enemy name), \"arena\", \"level\". Copy every line exactly as the brief writes it. The Law, Cast and First-two-seconds bullets are for players and builders; they are not row fields.\n1. For each round 2..10 in SWARM_COURSE (round 1 is already written) (src/data/swarmCourse.js), pass the seventh courseRound argument { kiln: { turn, clear }, turnOn, flourish: { line, test }, music } with the brief's values. flourish.test is the brief's arrow function copied exactly. music: write only the keys the brief names (round 13's line \"open pulse · mute harmony\" is music: { open: ['pulse'], mute: ['harmony'] }); \"open pulse · turn bass\" is { open: ['pulse'], turn: ['bass'] }.\n2. Do not change name, twist, twistId, question, room or cast. Rounds 2, 4, 5, 6, 7, 8, 9 and 10 were rewritten this month and src/data/swarmCourse.js is right about them: where a sheet's Open line and the file differ, the file wins and the sheet is corrected.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=<the files above> -- node --test test/swarm-round-sheets.test.mjs test/swarm-course.test.mjs; node -e \"import('./src/data/swarmCourse.js').then(m=>{for(let r=1;r<=10;r++){const c=m.swarmCourseFor(r,'helios_core');if(!c.kiln||!c.flourish||!c.turnOn)throw Error('round '+r)}console.log('ok')})\"",
+      "player": "I see which move paid and can try it again. Missing a shot still costs the clean round. Shooting a live Dart and sending it home have different outcomes.",
+      "design": "Use the actual course table and dir.rounds-foundry.md. The id predates the split. This covers 1 through 10. The current R1–4 rules, payout and Kiln turn are live. Follow one Hornet through the Foundry before changing a line.\n• Compare a loaded swing with a direct ram and a Wasp hitting loose steel. A single gun miss rules out R2 even if Rope finishes every victim. A real R3 Dart can kill by contact and then blast a second ship. Shooting one for collateral earns ordinary credit. R4 has a plated bow and a vulnerable stern.\n• Include Settings → Big swarm. Use the live wave census, light receipts and carried ships. Preserve an earned first hand and keep Brood separate. A timed round ends on its clock. A boss, a Circuit, staged floors and authored remixes each have their own objective.\n• In R5–10 use existing Maw intake credit, moving shutters, Lancer sightlines, mine chains, the Raider hook and the five individual aces. Require the physical cause the line promises, including on the last tick. Let a row stay quiet if the event is missing. Guard a missed input, a second source and an autonomous kill. Leave the proposed new feeding economy and Wing phases with their own assignments.\n• The live host and score read the same turn. Preserve scarce warnings and the player's music setting. Compare the opening and the first fresh hand during the shared play session.",
+      "check": "npm test -- test/swarm-round-ledger.test.mjs test/swarm-round-sheets.test.mjs test/kiln-speaks.test.mjs test/swarm-hot-potato.test.mjs\nFollow a winning move from production inputs to the break award. Check the nearby miss and the alternate pilot route. Look at the first hand during the shared play session.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -17261,13 +17266,13 @@
       "leadNotes": [
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
-      "outcome": "Each of the free edition's ten rounds has Kiln's turn and clear lines, a flourish that stamps when you beat it the clever way, and its own music plan.",
+      "outcome": "Count paid bodies once, match the halfway call to the actual field, and award one extra tenth of clear Scrap for a proved move. Preserve the first minute of radio quiet and a single host reaction per round.",
       "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
     },
     {
       "id": "CONTENT-ROUNDS-FOUNDRY-16-30",
       "board": "ember",
-      "title": "Foundry rounds 11 to 30 get their turn, clear, flourish and music",
+      "title": "Test one live Foundry tactic at a time from rounds 11 to 30",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -17280,20 +17285,25 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-ROUNDS-FOUNDRY-1-15",
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
         "PLAY-ROUND-MODULE-FACTS"
       ],
       "files": [
-        "src/data/swarmCourse.js"
+        "src/data/swarmCourse.js",
+        "src/systems/swarmCourseTwists.js",
+        "src/systems/swarmRoundLedger.js",
+        "src/systems/survivalRewards.js",
+        "src/systems/survivalAnnounce.js",
+        "plans/first-hour/briefs/dir.rounds-foundry.md"
       ],
       "tests": [
-        "test/swarm-course.test.mjs",
+        "test/swarm-round-ledger.test.mjs",
+        "test/swarm-round-sheets.test.mjs",
         "test/swarm-late-rounds.test.mjs",
-        "test/swarm-hud-2.test.mjs"
+        "test/swarm-course-cast.test.mjs"
       ],
-      "player": "Each of the Foundry's last fifteen rounds has Kiln's turn and clear lines, a flourish for the clever way through, and its own music plan; Tailgate's open line fits Kiln's eight words.",
-      "design": "Data only. Brief plans/first-hour/briefs/dir.rounds-foundry.md Part B rounds 11 to 30 (CONTENT-ROUNDS-FOUNDRY-1-15 did rounds 1 to 10 only). How to read a sheet row: the word in backticks inside the brackets after \"Turn\" is turnOn (\"Turn (`half`)\" is turnOn: 'half'; \"Turn (`twist`: …)\" is turnOn: 'twist', and the words after the colon only say which moment the module turns on); \"open pulse · turn bass\" is music { open: ['pulse'], turn: ['bass'] }, \"open pulse, bass\" is open: ['pulse', 'bass'], \"turn pulse, bass, lead\" is turn: ['pulse', 'bass', 'lead'], \"open none\" is open: [], \"mute harmony\" is mute: ['harmony'], \"cut harmony\" (also \"cut harmony at the turn\") is cut: 'harmony'; words in round brackets inside a Music or Kiln line (\"(the song)\", \"(pulse muted)\", \"(today's room line)\", \"(replaces the nine-word line)\") are notes, never part of a value; write only the music keys the line names. The Flourish code is flourish.test and the quoted words after it are flourish.line. A round row carries: name, twist (Kiln Open), twistId, question, room, cast, kiln: { turn, clear }, turnOn, flourish: { line, test }, music: { open, turn, cut, mute }. Shapes: brief plans/first-hour/briefs/dir.rounds-foundry.md Part A1, A3, A4, A5. Words rule (brief Part A6): Kiln lines 8 words or fewer, flourish lines 6 words or fewer and past tense; never a key name, never \"wave\", \"Line\", \"Well\", \"Massline\", \"Tether\" (except the enemy name), \"arena\", \"level\". Copy every line exactly as the brief writes it.\n1. For each round 11..30 except 16, 23 and 29 (already written) pass the seventh courseRound argument { kiln, turnOn, flourish, music } with the brief's values (the round 21, 26 and 28 rows already carry their new names and open lines; round 27's twist is already fixed). Director 20 Dec (plans/first-hour/briefs/dir.enemy-bible.md): round 26's launchers are Pickets. Its flourish is `f => f.killOrder.filter(k => k.loot === 'picket' && k.by === 'missile').length === 8` with the line 'Returned the picket's mail.', not the sheet's `lancer_sniper`; wherever the round 26 sheet says Lancers, write Pickets.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=<the files above> -- node --test test/swarm-round-sheets.test.mjs test/swarm-course.test.mjs test/swarm-late-rounds.test.mjs; node -e \"import('./src/data/swarmCourse.js').then(m=>{for(let r=11;r<=30;r++){const c=m.swarmCourseFor(r,'helios_core');if(!c.kiln||!c.flourish||!c.turnOn)throw Error('round '+r)}console.log('ok')})\"",
+      "player": "I can see a way through this room, try a different move on replay and recognize what earned the bonus.",
+      "design": "The early sheet covers 1 through 10. Start at 11. Use dir.rounds-foundry.md for candidates and the live swarmCourse and swarmCourseCast for what ships. Keep the live R16, R23 and R29 witnesses. Pay extra for a real action, such as sending a Delivery missile into a second ship, with gun destruction and friendly fire as controls.\nVerify held, released and inherited bodies against the active arena. R14, R18 and R24 are timed. Resolve the rest against their real boss or ship quota. Respect the different Big swarm cast. A later pilot can reach the end after a strong hand. Check a weaker build can read each new problem, especially the first Lancer lane or boss battery that can end a run.\nPreserve The Wall, The Umbrella, Again and Black Friday until a separate trial wins. Their candidate rules cannot supply facts in the shipping rooms. Reuse the existing event-driven score and warning budgets. Keep unproved prompts and flourishes out.",
+      "check": "npm test -- test/swarm-round-ledger.test.mjs test/swarm-round-sheets.test.mjs test/swarm-late-rounds.test.mjs test/swarm-course-cast.test.mjs\nCapture one settled round and the strongest near miss at the same seed. Check the actual cast, paid cause, total and the selected card entering the next room.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -17302,7 +17312,7 @@
       "leadNotes": [
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
-      "outcome": "Each of the Foundry's last fifteen rounds has Kiln's turn and clear lines, a flourish for the clever way through, and its own music plan; Tailgate's open line fits Kiln's eight words.",
+      "outcome": "Keep working tactics and score turns. Prove a new one on its own cast. Give a raw count only when both the field and the mission agree on the number.",
       "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
     },
     {
