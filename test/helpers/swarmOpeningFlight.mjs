@@ -9,6 +9,7 @@
 // --production --pilot=fixed --turn-after=23 --waves=3 holds the first lane through 23s of R2,
 // then tracks the nearest live ship through R3. Wave damage includes any shield later recovered.
 // Use --pilot=stationary with --turn-after to track R1 and hold the lane only in R2.
+// --take-angle adds one turning burst if repeated shots at the last enemy hit a totem.
 // --production --pilot=rope --quiet-second --waves=2 keeps F, Shove and Bomb through R2, with the gun up.
 // Inspect waveShots, rescues and the award. The next round goes back to normal fire.
 // Compare --pilot=stationary --waves=1 --opener=miss with --opener=shove or --opener=bomb.
@@ -225,13 +226,24 @@ function gunSilentPilot({ state, pilot, tap, up }, start) {
   };
 }
 
-async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big, quietSecond) {
+async function runOpening(seed, style, waves, opener, production, seconds, turnAfter, big, quietSecond, takeAngle) {
   const { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed, production, big });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
     cells: 0, scooped: 0, repairs: 0, healed: 0, drops: [] };
   let round;
   if (production) {
+    // Distinguish a friendly shot stopped by the solid body from a hostile one
+    // intercepted by its field. Keep the spot name even after its id is reused.
+    bus.on('projectile:hit', hit => {
+      if (!round || hit.ownerId !== pilot.id) return;
+      const spot = state.entities.get(hit.targetId)?.data?.hazardTotemSpot;
+      if (!spot) return;
+      const stops = round.totemStops ??= {};
+      const row = stops[spot] ??= { first: state.tick, shots: 0 };
+      row.shots++;
+      row.last = state.tick;
+    }, { committedPresentation: true });
     bus.on('swarm:stragglerPulled', e => round?.rescues.push({ tick: state.tick, id: e.id,
       distance: Math.round(Math.hypot(e.to.x - e.from.x, e.to.z - e.from.z)) }));
     bus.on('run:awarded', e => {
@@ -313,7 +325,7 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
   let lastTap = -120, lastHold = 0;
   try {
     for (let wave = 1; wave <= waves; wave++) {
-      round = production && { rescues: [], award: null };
+      round = production && { rescues: [], award: null, ...(takeAngle && wave === 2 && { turn: null }) };
       const startShots = total.shots;
       if (wave > 1) fight();
       assert.equal(state.run.wave, wave);
@@ -334,6 +346,20 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         if (tracking && big) live.push(...lightGrabOf(state).hostiles(pilot.pos.x, pilot.pos.z, 1600, 8, true));
         live.sort((a, b) => distance(a) - distance(b));
         const target = live[0], held = state.player.tether?.active;
+        if (takeAngle && wave === 2) {
+          if (!round.turn && live.length === 1 && distance(target) < 400) {
+            const cover = Object.entries(round.totemStops || {}).find(([, hit]) =>
+              hit.shots >= 6 && hit.last + 12 >= state.tick);
+            if (cover) {
+              round.turn = { tick: state.tick, spot: cover[0], stops: cover[1].shots, target: target.id };
+              hold('KeyW');
+              hold('KeyD');
+            }
+          }
+          const age = state.tick - round.turn?.tick;
+          if (age === 28) up('KeyD');
+          if (age === 50) up('KeyW');
+        }
         if (turn && target && !turn.trackingStarted) {
           const elapsed = state.tick - start;
           turn.trackingStarted = { tick: state.tick, waveTick: elapsed, seconds: elapsed * SIM_DT,
@@ -376,13 +402,22 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         minCap = Math.min(minCap, pilot.cap);
       }
       const run = state.run;
+      let remaining;
+      if (run.phase === 'active') {
+        remaining = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
+          .map(e => ({ id: e.id, kind: e.data.lootTableId, wing: e.data.ai?.wingId, hull: e.hull,
+            dx: Math.round(e.pos.x - pilot.pos.x), dz: Math.round(e.pos.z - pilot.pos.z) }));
+        if (big) for (const e of lightGrabOf(state).hostiles(pilot.pos.x, pilot.pos.z, 1600, 8, true)) {
+          remaining.push({ id: e.id, kind: e.data.name, dx: Math.round(e.pos.x - pilot.pos.x), dz: Math.round(e.pos.z - pilot.pos.z) });
+        }
+      }
       const population = production && { ...round, waveShots: total.shots - startShots,
         plannedShips: sim.registry.get('survivalWave')._plannedBodies,
         ...(light && { plannedLight: light.total, sent: light.sent, lightDead: light.dead, left: sim.helpers.pack.count() }),
         paid: total.kills + total.broodKills, foundryStages: run.telemetry?.foundryLevel?.through || 0 };
       const harm = (turn || production) && { waveDamage: Math.round(damage - startDamage), waveHits: total.pilotHits - startHits };
       console.log(JSON.stringify({ seed, style, ...opening, ...population, ...turn, ...harm, wave, tick: state.tick, ticks: state.tick - start,
-        phase: run.phase, alive: pilot.alive, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
+        phase: run.phase, alive: pilot.alive, remaining, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
         scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
@@ -391,16 +426,8 @@ async function runOpening(seed, style, waves, opener, production, seconds, turnA
         if (round.pilotFired != null) assert.equal(round.pilotFired, false, 'the ledger heard a pilot shot');
       }
       if (!pilot.alive || run.phase === 'ended') break;
-      if (run.phase === 'active') {
-        const remaining = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
-          .map(e => ({ id: e.id, kind: e.data.lootTableId, wing: e.data.ai?.wingId,
-            dx: Math.round(e.pos.x - pilot.pos.x), dz: Math.round(e.pos.z - pilot.pos.z) }));
-        if (big) for (const e of lightGrabOf(state).hostiles(pilot.pos.x, pilot.pos.z, 1600, 8, true)) {
-          remaining.push({ id: e.id, kind: e.data.name, dx: Math.round(e.pos.x - pilot.pos.x), dz: Math.round(e.pos.z - pilot.pos.z) });
-        }
-        assert.fail(`fight still active after ${seconds} seconds, ships remaining ${JSON.stringify(remaining)}`);
-      }
-      if (steer) { up('KeyW'); up('KeyD'); }
+      if (remaining) assert.fail(`fight still active after ${seconds} seconds, ships remaining ${JSON.stringify(remaining)}`);
+      if (steer || round?.turn) { up('KeyW'); up('KeyD'); }
       send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
     }
   } finally {
@@ -415,6 +442,7 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
     seconds: { type: 'string', default: '150' },
     'turn-after': { type: 'string' },
     'quiet-second': { type: 'boolean', default: false },
+    'take-angle': { type: 'boolean', default: false },
     opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
@@ -426,6 +454,10 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
       'use --production --pilot=rope and at least two waves for --quiet-second');
   }
   const turnAfter = values['turn-after'];
+  if (values['take-angle']) {
+    assert.ok(values.production && turnAfter != null && !values.big,
+      'compare the ordinary Hornet with --production and --turn-after');
+  }
   if (turnAfter != null) {
     assert.ok(['fixed', 'stationary'].includes(values.pilot) && +values.waves >= 2,
       'use --pilot=fixed or --pilot=stationary and at least two waves for --turn-after');
@@ -433,5 +465,5 @@ if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pat
   }
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
   await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds,
-    turnAfter == null ? null : +turnAfter, values.big, values['quiet-second']);
+    turnAfter == null ? null : +turnAfter, values.big, values['quiet-second'], values['take-angle']);
 }
