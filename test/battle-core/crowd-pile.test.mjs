@@ -2,7 +2,7 @@
 // milliseconds, so this says the same on a busy laptop.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { open, room, spawn, step, enemies, nan, L } from './sim.mjs';
+import { open, room, spawn, step, enemies, nan, walls, L } from './sim.mjs';
 import { zone } from './host.mjs';
 
 const world = open();
@@ -96,6 +96,40 @@ test('a well gathers a crowd, holds it, and lets it go to fight again', () => {
   let tells = 0;
   for (let t = 0; t < 600; t++) for (const e of step(w)) if (e[0] === L.E_TELL) tells++;
   assert.ok(tells > 100, `free again they attack: ${tells}`);
+});
+
+test('a wreck thrown through a pile held against a wall kills a lane of it, once each, all to the pilot', () => {
+  const w = pile(500, 70);
+  walls(w, 480); // 80 past the middle of the pile: its far side leans on the wall
+  zone(w, 0, { X: 400, Z: 0, R: 190, PULL: 240, FALL: 0, POW: 1.6, DAMP: 5.3333, CREDIT: 1 });
+  w.h[L.H_ZN] = 1;
+  for (let t = 0; t < 120; t++) step(w);
+  const R = 18, ships = new Set(enemies(w).map((i) => `${i}:${w.mark.GEN[i]}`)); // what breaks off them dies too, later
+  let x = 400, z = -230, lane = 0;
+  for (const i of enemies(w)) if (Math.abs(w.body.X[i] - x) < R) lane++;
+  Object.entries({ X: x, Z: z, VX: 0, VZ: 300, R, INVM: 1 / 400, KIND: 3, TEAM: 0, CREDIT: 1, RAM: 1, PLOUGH: 90, PLOUGHHULL: 1000 })
+    .forEach(([k, v]) => { w.out[`O_${k}`][1] = v; });
+  w.h[L.H_ON] = 2;
+  const dead = new Map();
+  let paid = 0, most = 0;
+  for (let t = 0; t < 90; t++) {
+    let now = 0;
+    for (const e of step(w)) {
+      const who = `${e[1]}:${e[2]}`;
+      if (e[0] !== L.E_DIED || !ships.has(who)) continue;
+      dead.set(who, (dead.get(who) || 0) + 1); paid += e[6]; now++;
+    }
+    most = Math.max(most, now);
+    z += 300 / 60;
+    w.out.O_Z[1] = z;
+  }
+  console.log(`${lane} stood in the lane, ${dead.size} died, ${most} in the fullest step, ${enemies(w).length} left`);
+  assert.equal(nan(w), false);
+  assert.ok([...dead.values()].every((n) => n === 1), 'nobody dies twice');
+  assert.equal(ships.size - dead.size, enemies(w).length, 'and nobody leaves without a death');
+  assert.equal(paid, dead.size, 'every one of them is the pilot\'s');
+  assert.ok(dead.size > lane * 0.7, `${dead.size} of ${lane}`);
+  for (const i of enemies(w)) assert.ok(w.body.X[i] <= 480 + 1, `nobody is squeezed through the wall: ${w.body.X[i]}`);
 });
 
 test('a group far off the map is never pushed by another one there', () => {

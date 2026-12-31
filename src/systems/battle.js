@@ -812,7 +812,7 @@ export const battle = {
     const meta = this.kinds().meta;
     const dead = [];
     const generations = world.mark?.GEN;
-    let met, spent;
+    let met, spent, victims; // victims: the ships and drones a blast can hurt, found at the step's first blast
     const run = state.run;
     const inRound = run?.phase === 'active' && state.mode === 'flight';
     const first = this.kinds().broodFirst;
@@ -873,10 +873,9 @@ export const battle = {
         if (list[a] && !list[a].dressingResident) queuePhysicsImpulse(list[a], { x: b, z: c }, { tick: state.tick });
       } else if (type === L.E_BLAST) {
         // A ship carrying several wrecks is still one blast victim.
-        for (let i = 0; i < list.length; i++) {
-          if (world.out?.O_KIND[i] > 2) continue;
-          const e = list[i];
-          if ((e.type !== 'ship' && e.type !== 'drone') || spares(e, team) || own(e, team)) continue;
+        victims ??= list.filter((e, i) => (e.type === 'ship' || e.type === 'drone') && !(world.out?.O_KIND[i] > 2));
+        for (const e of victims) {
+          if (spares(e, team) || own(e, team)) continue;
           // A lobbed splash (no body of its own) is aimed at the pilot and takes nobody else.
           if (family && slot < 0 && e !== pilot) continue;
           const reach = a + (e.radius || 6);
