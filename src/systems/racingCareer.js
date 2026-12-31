@@ -135,8 +135,9 @@ function readCareer(storage) {
         const row = data.medals[level.id];
         if (!row || !['Gold', 'Silver', 'Bronze'].includes(row.medal)) continue;
         if (!Number.isFinite(row.elapsedS) || row.elapsedS <= 0 || row.elapsedS > 36000) continue;
-        if (medalForCourseTime(level.id, row.elapsedS) !== row.medal) continue;
-        medals[level.id] = { medal: row.medal, elapsedS: row.elapsedS };
+        // The time is the achievement. A course standard can be retuned, so the medal is read from it.
+        const medal = medalForCourseTime(level.id, row.elapsedS);
+        if (medal) medals[level.id] = { medal, elapsedS: row.elapsedS };
       }
     }
     if (Object.keys(medals).length) career.medals = medals;

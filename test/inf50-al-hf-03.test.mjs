@@ -13,6 +13,8 @@ import { fakeDom, textLines } from './helpers/fake-dom.mjs';
 
 const LEVEL_ID = 'level_junction_return';
 const SEED = 4242;
+// Straight-line boost speeds (src/data/hullFeel.js). A lap average has to leave room for the corners.
+const HITCH_BOOST_WU_S = 390, MULE_BOOST_WU_S = 304;
 const CAREER_KEY = 'spaceface.racingCareer.v1';
 const RECORD_KEY = 'spaceface.raceRecords.v2';
 
@@ -50,6 +52,25 @@ test('seed 4242: every course has three ordered medal times that ignore a person
     assert.equal(medalForCourseTime(level.id, (times.gold + times.silver) / 2), 'Silver');
     assert.equal(medalForCourseTime(level.id, times.bronze), null);
   }
+});
+
+test('every medal can be flown: gold under the Hitch\'s boost, bronze under the Mule\'s', () => {
+  for (const level of RACE_LEVELS) {
+    const { medalTimes, courseLengthWU } = courseForLevel(level.id);
+    assert.ok(courseLengthWU / medalTimes.gold < HITCH_BOOST_WU_S * 0.9, level.id);
+    assert.ok(courseLengthWU / medalTimes.bronze < MULE_BOOST_WU_S * 0.9, level.id);
+  }
+});
+
+test('a medal saved under an older, faster standard is kept', () => {
+  const times = courseForLevel(LEVEL_ID).medalTimes;
+  const storage = memoryStorage();
+  const saved = { version: 1, cups: {}, medals: { [LEVEL_ID]: { medal: 'Bronze', elapsedS: times.gold - 2 } } };
+  storage.setItem(CAREER_KEY, JSON.stringify(saved));
+  assert.deepEqual(readRacingCareer(storage).medals[LEVEL_ID], { medal: 'Gold', elapsedS: times.gold - 2 });
+  saved.medals[LEVEL_ID].elapsedS = times.bronze + 1;
+  storage.setItem(CAREER_KEY, JSON.stringify(saved));
+  assert.equal(readRacingCareer(storage).medals, undefined, 'a time no standard covers earns nothing');
 });
 
 test('seed 4242: a Tethys time under silver is stored as silver and survives the next save', () => {

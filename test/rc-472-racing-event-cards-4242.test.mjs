@@ -13,7 +13,7 @@ import { rememberRacingResult } from '../src/ui/racingControls.js';
 import { CUP_HEATS, currentRacingCup, abandonRacingCup, finishRacingCupHeat } from '../src/systems/racingCareer.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { raceRecordKey } from '../src/systems/racingSteer.js';
-import { RACING_GHOST_STORAGE_KEY } from '../src/systems/racingGhosts.js';
+import { RACING_GHOST_STORAGE_KEY, RACING_GHOST_TUNING } from '../src/systems/racingGhosts.js';
 import { formatRaceTime } from '../src/ui/chart/chartLayers.js';
 import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 import { fakeDom, findButtons, findAll, textLines } from './helpers/fake-dom.mjs';
@@ -418,7 +418,7 @@ function ghostTape(levelId, contractId, duration = 40) {
     version: 1,
     meta: { key, category: 'fit5-test', course: course.courseId, revision: 3, contract: contractId,
       laps: 1, closed: true, gateCount, route: 'main', geometry: 'abcdef12', hull: 'ship_kestrel',
-      physics: 'rapier-dynamic', flight: 'v3', tuning: 'circuit-flight-v3-3' },
+      physics: 'rapier-dynamic', flight: 'v3', tuning: RACING_GHOST_TUNING },
     duration, origin: [0, 0], samples, gates,
   };
 }

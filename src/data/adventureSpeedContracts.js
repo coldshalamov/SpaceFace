@@ -1,6 +1,6 @@
 // Station-board speed jobs reuse the authored gate/crossing owner. They are ordinary campaign
 // missions, not temporary circuit launches; the trip from the berth to the start is unscored.
-import { courseForLevel, raceLevelById } from './raceLevels.js';
+import { AUTHORED_RECORD_WU_S, courseForLevel, raceLevelById } from './raceLevels.js';
 import { round2 } from '../core/math.js';
 
 export const ADVENTURE_SPEED_SOURCE = 'adventureSpeed';
@@ -87,10 +87,11 @@ export function adventureSpeedOfferFor(id) {
     },
     adventureSpeedHint: 'Reach the start marker. The pressure clock begins when you cross it.',
     racingContractId: row.id, racingKind: row.kind === 'wake' ? 'draft' : 'adventure',
+    ...(row.kind === 'wake' ? { paceSpeedWU: row.referenceSpeed } : {}),
     levelId: level.id, terrain: level.terrain, courseId: `adventure_${row.id}`, courseName: row.title,
     courseKind: 'sprint', courseRevision: 1, courseSectorId: level.sectorId,
     closedCircuit: false, laps: 1, gates, gateRadiusWU: course.gateRadiusWU,
-    courseLengthWU: round2(length), recordS: Math.max(12, Math.round(length / 360)),
+    courseLengthWU: round2(length), recordS: Math.max(12, Math.round(length / AUTHORED_RECORD_WU_S)),
     bandCapsS: [Math.max(14, Math.round(time * 0.65)), Math.round(time)],
     nextGate: 0, gridHoldS: 0, raceLease: true,
     gridLine: 'Fly to the start marker. Crossing it begins the timed passage.',

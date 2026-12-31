@@ -8,6 +8,7 @@ import { advanceCircuit, gateApproach } from '../src/systems/racingGeometry.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { missions } from '../src/systems/missions.js';
+import { racingPaceSpeed } from '../src/systems/racingSteer.js';
 
 const player = { vel: { x: 200, z: 0 } };
 const event = (gateIndex, elapsedS, finished = false) => ({ gateIndex, elapsedS, finished, lap: 0 });
@@ -40,6 +41,12 @@ test('each home station gets a real open sprint, and offers never share mutable 
   assert.equal(ids.size, 6);
   assert.deepEqual(adventureSpeedOffersForStation('station_other'), []);
   assert.equal(adventureSpeedOfferFor('missing'), null);
+});
+
+test('the pace light to follow flies at a speed every starter can boost to', () => {
+  const { params } = adventureSpeedOfferFor('speed_veil_wake');
+  assert.equal(params.racingKind, 'draft');
+  assert.ok(racingPaceSpeed(params) < 304, 'the Mule boosts to 304 WU/s');
 });
 
 test('the trip from the berth is unscored and pressure starts at the first crossing', () => {

@@ -14,14 +14,15 @@ import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { round2 } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 
-/** Reference pace for an authored circuit. Ships cruise ~440–1100 u/s; the board's 120
- *  WU/s figure is for the long lane chords and would make every lap a razor. */
-const AUTHORED_RECORD_WU_S = 520;
+/** Reference pace for an authored circuit, and the silver medal. The starters cruise at 169 to 224
+ *  WU/s and boost to 304 to 403; a clean lap averages about 210 in the Mule and 300 in the Hitch.
+ *  The board's 120 WU/s figure is for the long lane chords and would make every lap a razor. */
+export const AUTHORED_RECORD_WU_S = 250;
 const RAZOR_CAP_MULT = 1.15;
 const STANDARD_CAP_MULT = 1.9;
 const GRID_HOLD_S = 3.2;
 // Course medal standards in WU/s. Authored paces, never a player's best and never a payout.
-const MEDAL_PACE_WU_S = Object.freeze({ gold: 680, silver: 520, bronze: 390 });
+const MEDAL_PACE_WU_S = Object.freeze({ gold: 300, silver: AUTHORED_RECORD_WU_S, bronze: 200 });
 
 function medalTimesFor(lengthWU) {
   const gold = Math.max(12, Math.round(lengthWU / MEDAL_PACE_WU_S.gold));
@@ -49,7 +50,7 @@ function freezeCourse(spec) {
   const gates = route.map(Object.freeze);
   const lengthWU = courseLengthWU(gates);
   // Sector circuits run hazard work, not flat pace: their board record uses the slower
-  // reference while the three originals keep the authored 520 u/s standard untouched.
+  // reference while the three originals keep the authored standard.
   const pace = Number.isFinite(spec.recordPaceWU) && spec.recordPaceWU > 0 ? spec.recordPaceWU : AUTHORED_RECORD_WU_S;
   const recordS = Math.max(12, Math.round(lengthWU / pace));
   return Object.freeze({

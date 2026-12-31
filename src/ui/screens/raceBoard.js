@@ -341,7 +341,7 @@ export const raceBoardScreen={
         if(map)card.appendChild(map.element);
         card.append(el('p','k-sentence',trial?trial.blurb:level.blurb),
           el('p','k-sentence',`${formatDistance(course.courseLengthWU)} per lap · ${course.gates.length-1} legs`));
-        if(trial)card.appendChild(el('p','k-sentence',`Pin posts inside gates ${trial.anchors.map(anchor=>anchor.gateIndex+1).join(', ')}: plant a Pin just inside each marked turn, swing it on the Line, and let go toward the next gate. Swinging is the pace here — thrust alone brakes into every medal away.`));
+        if(trial)card.appendChild(el('p','k-sentence',`Pin posts inside gates ${trial.anchors.map(anchor=>anchor.gateIndex+1).join(', ')}: plant a Pin just inside each marked turn, swing it on the Line, and let go toward the next gate. A swing keeps the speed that braking for the corner would lose.`));
         const pieces=trial?null:racingSetPieceDefinitions(course.courseId);
         if(pieces)card.appendChild(el('p','k-sentence',`Rocks beside the course can be swung on with the Line. ${pieces.crossing?'Watch for the scheduled cargo crossing; the amber ring marks a refuge.':pieces.wave?'Read the debris warning, then take a gap or wait in the amber refuge.':pieces.shutter?'A customs shutter closes the main cut; the green service lane stays open.':'Follow the marked line through the technical turns.'}`));
         if(fit.raceMode==='time-trial'&&course.medalTimes){
