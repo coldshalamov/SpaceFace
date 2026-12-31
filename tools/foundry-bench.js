@@ -7,6 +7,7 @@ import { ADAPTIVE_QUALITY_TIERS, applyQualityPreset, chooseFirstRunPreset, detec
 import { defaultSettings } from '../src/core/defaultSettings.js';
 import { OVERHEAD_TILT_DEG } from '../src/data/cameraFraming.js';
 import { FOUNDRY_LIGHT, resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../src/data/lookMoods.js';
+import { loadModelTruthCensus } from '../src/data/modelTruth.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
@@ -78,7 +79,11 @@ const CLOSER = 105;
 
 const note = document.getElementById('note');
 const bench = globalThis.__foundryBench = { ready: false, error: null, names: Object.keys(VIEWS), standIns: STAND_INS, models: { done: 0, all: 0 }, shoot };
-const S = await (await fetch(new URL('./foundry-bench-states.json', import.meta.url), { cache: 'no-store' })).json();
+// The visual factory resolves each recorded body against the model census synchronously.
+const [S] = await Promise.all([
+  fetch(new URL('./foundry-bench-states.json', import.meta.url), { cache: 'no-store' }).then(response => response.json()),
+  loadModelTruthCensus(),
+]);
 const asked = new URLSearchParams(location.search), wanted = (asked.get('view') ?? '').split(',').filter(Boolean);
 for (const name of wanted) if (!VIEWS[name]) throw new Error(`No view called ${name}. There are: ${bench.names.join(', ')}`);
 
