@@ -11,17 +11,18 @@ import { waspSweep } from './swarmWaspSweep.mjs';
 // With --compare also try the crossing before/after the file fans out. Those
 // flights are observations. Every named pilot below still has to pass.
 const plays = ['loaded', 'crate', 'miss', 'pot', 'screen', 'ship'];
-// Let a crossing Wasp move onto the visible cable before launching. In the
-// fixed close approach the line instead swings through a moving interceptor.
-const shipInput = { slide: -6, grab: 131, side: -48, rank: 1, watch: 80 };
+// Keep the rear ship on the winch. A plate can travel while a wingman
+// closes from the far end of the line. Waiting for point blank can leave
+// enough slack to turn the exact same press into a free throw.
+const shipInput = { slide: -6, grab: 131, side: -48, rank: 1, watch: 80, reel: true };
 const comparisons = {
-  edge: { slide: -3, grab: 126, side: -48, rank: 1, watch: 80 },
-  file: { slide: 0, grab: 138, side: -48, rank: 2, watch: 80 },
-  inside: { slide: -8, grab: 152, side: -48, rank: 1, watch: 75 },
-  outside: { slide: -11, grab: 164, side: -48, rank: 2, watch: 75 },
-  near: { slide: -4, grab: 177, side: -48, rank: 0, watch: 65 },
-  south: { slide: 6, grab: 164, side: 48, rank: 2, watch: 75 },
-  wake: { slide: 0, grab: 185, side: 0, rank: 1, watch: 65 },
+  coast: { ...shipInput, reel: false },
+  later: { ...shipInput, grab: 152 },
+  flank: { ...shipInput, slide: -8, grab: 152 },
+  inside: { ...shipInput, slide: -8, grab: 152, reel: false },
+  cross: { ...shipInput, slide: -8, grab: 164, rank: 2 },
+  south: { ...shipInput, slide: 6, grab: 164, side: 48, rank: 2 },
+  near: { ...shipInput, slide: -28, grab: 184 },
   close: { slide: -28, grab: 184, side: -48, rank: 1 },
 };
 export async function carryBomb(play) {
@@ -37,17 +38,20 @@ export async function carryBomb(play) {
     const drive = probe ? comparisons[play] : shipInput;
     const slide = screen ? { key: 'KeyD', ticks: 2, grab: 123, side: 48, rank: 1 } : {
       key: Math.sign(drive.slide) * Math.cos(pilot.rot) > 0 ? 'Period' : 'Comma',
-      ticks: Math.abs(drive.slide), grab: drive.grab, side: drive.side, rank: drive.rank, watch: drive.watch,
+      ticks: Math.abs(drive.slide), grab: drive.grab, side: drive.side, rank: drive.rank,
+      watch: drive.watch, reel: drive.reel,
     };
     const start = state.tick, age = () => state.tick - start, origin = { ...pilot.pos };
     const aim = { x: origin.x - 300, z: origin.z + 7 };
     const stock = () => state.player.cargo.items.cmdty_impulse_charge;
     const initial = stock(), thrown = [], stuck = [], pops = [], launches = [];
     const sight = [];
+    let launchPhase, seenLife, hitLife;
     let plate, load, aimTick, cut, gesture, preview, host, hostName, target, atGrab, ready, kills = 0, shots = 0, closest = Infinity;
     bus.on('charge:thrown', e => {
       if (e.ownerId !== pilot.id) return;
       plate = state.entities.get(e.chargeId);
+      launchPhase = state.player.tether?.phase;
       thrown.push(age());
     });
     bus.on('charge:stuck', e => {
@@ -55,6 +59,7 @@ export async function carryBomb(play) {
       const body = state.entities.get(e.hostId);
       host = body?.data?.hazardTotemSpot || body?.data?.propRole || body?.data?.lootTableId || body?.data?.typeId || body?.type;
       hostName = body?.data?.displayName;
+      hitLife = body?.occupantGeneration;
       stuck.push([age(), e.hostId, body?.type]);
     });
     bus.on('charge:detonated', e => {
@@ -91,6 +96,7 @@ export async function carryBomb(play) {
       if (!load && state.player.tether?.active) {
         load = state.entities.get(state.player.tether.targetId);
         target = load?.data?.lootTableId;
+        if (load && ship && slide.reel) hold('BracketLeft');
       }
       if (load && (!loaded || state.haul?.ships?.length)) aimTick ??= i + (loaded ? 7 : ship ? 5 : 6);
       if (load && i <= aimTick) {
@@ -104,17 +110,22 @@ export async function carryBomb(play) {
           const role = plan.areas[0].role, id = plan.host?.id;
           let wait = false;
           if (ship && slide.watch) {
-            // The pilot can see a crossing hull and the painted line. Commit
-            // while the ship is still far enough away for a visible ride.
+            // Commit when the line first shows a crossing Wasp. A Wasp
+            // turns onto this line around 270 WU out on the north flank.
             const front = state.entities.get(id);
             const range = front && Math.round(Math.hypot(front.pos.x - pilot.pos.x, front.pos.z - pilot.pos.z));
-            const crossing = role === 'cable' && front?.type === 'ship' && id !== load.id && range >= 48 && range <= 145;
-            if (!sight.length || (sight.length < 8 && sight.at(-1)[1] !== id)) sight.push([i, id, range]);
+            const crossing = role === 'cable' && front?.data?.lootTableId === 'wasp_swarmer'
+              && id !== load.id && range >= 48;
+            if (sight.length < 12 && (sight.at(-1)?.[1] !== id || sight.at(-1)?.[3] !== role)) {
+              sight.push([i, id, range, role, state.player.tether?.phase]);
+            }
             wait = !crossing && i < sight[0][0] + slide.watch;
           }
           if (wait) aimTick += 1;
           else {
             preview = [role, id];
+            seenLife = plan.host?.targetGeneration;
+            if (ship && slide.reel) up('BracketLeft');
             tap('Digit4', point);
           }
         }
@@ -146,7 +157,8 @@ export async function carryBomb(play) {
     }
     const row = { play, load: load?.id, preview, thrown, stuck, launches, pops, kills, shots,
       ...(skim && { closest: Math.round(closest * 10) / 10 }), host, hostName,
-      ticks: age(), ...(ship && { input: slide, atGrab, target }), ready, ...(sight.length && { sight }) };
+      ticks: age(), ...(ship && { input: slide, atGrab, target }), ready,
+      ...(ship && { launchPhase, seenLife, hitLife }), ...(sight.length && { sight }) };
     if (probe) {
       console.log(JSON.stringify({ ...row, comparison: true, chargesUsed: initial - stock() }));
       return;
@@ -187,7 +199,11 @@ export async function carryBomb(play) {
       assert.ok(target && load.type === 'ship', 'the plate was deliberately sent along a line to a live ship');
       assert.notEqual(stuck[0][1], load.id, 'the plate met an obstacle before the ship on the Rope');
       if (screen) assert.equal(host, 'fire_wing_west');
-      else assert.equal(stuck[0][2], 'ship');
+      else {
+        assert.equal(stuck[0][2], 'ship');
+        assert.equal(host, 'wasp_swarmer');
+        assert.equal(hitLife, seenLife, 'the same Wasp crossed the preview and caught the plate');
+      }
       assert.deepEqual(preview, ['cable', stuck[0][1]]);
     } else assert.equal(stuck[0][1], load.id);
     if (loaded) {
