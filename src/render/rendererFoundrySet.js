@@ -1,6 +1,7 @@
 // Foundry machinery and stage lifetime for all Swarm arenas. Installed on render.
 import { updateIronMawFirebox } from './ironMawFirebox.js';
 import { foundryHallAnchorForStart } from '../data/foundryHall.js';
+import { foundryLevelOf } from '../data/foundryStages.js';
 import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
 import { createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -53,6 +54,28 @@ export const rendererFoundrySet = {
     for (const id of this._foundryArenaToyInstall?.spoken ?? []) set.pressSpoke?.(id);
   },
 
+  // The staged Foundry's walls, kept so a set built after the hall opens starts where the hall stands.
+  _onFoundryHallBuilt(p) {
+    this._foundryWalls = p.walls ? { walls: p.walls, changes: [] } : null;
+    this._foundrySet?.setInnerWalls?.(p.walls ?? null);
+  },
+
+  _onFoundryWall(p) {
+    this._foundryWalls?.changes.push(p);
+    this._foundrySet?.changeInnerWall?.(p);
+  },
+
+  _onFoundryStrap(p) {
+    this._foundryWalls?.changes.push(p);
+    this._foundrySet?.snapDoorStrap?.(p);
+  },
+
+  _replayFoundryWalls(set) {
+    if (!this._foundryWalls) return;
+    set.setInnerWalls?.(this._foundryWalls.walls);
+    for (const p of this._foundryWalls.changes) p.left == null ? set.changeInnerWall?.(p) : set.snapDoorStrap?.(p);
+  },
+
   _syncFoundrySet(event, run) {
     // Reconciled first and unconditionally: the non-Foundry stage arenas exist exactly where
     // the Foundry early-out below would otherwise return before ever reaching them. Optional
@@ -75,6 +98,7 @@ export const rendererFoundrySet = {
         nocturne: this._nocturne,
         gpu: this.state?.render?.gpu || null,
         shadows: this.state.settings?.video?.shadows !== false,
+        stagedWalls: !!foundryLevelOf(run),
       });
       this._foundrySet = set;
       // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
@@ -90,6 +114,7 @@ export const rendererFoundrySet = {
       const install = this._foundryArenaToyInstall;
       if (install) set.installArenaToys?.(install.toySpecs, install.installedAtSim, install.foundryMachineStartedAt, install.fieldSpecs);
       this._replayFoundryPressCues?.(set);
+      this._replayFoundryWalls?.(set);
       if (this._foundryTally) set.updateTally(this._foundryTally.wave, this._foundryTally.remaining);
       set.frame(0, this._frameMembrane, arenaStageFrameOptions(this));
       set.ready.then(() => {

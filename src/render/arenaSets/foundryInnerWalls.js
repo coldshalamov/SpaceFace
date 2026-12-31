@@ -1,0 +1,117 @@
+// Shows and hides the staged Foundry's inner walls (their rows: foundryInnerWallRows.js). The simulation owns every
+// state. This only draws what it was told, on the tick the frame's bodies are drawn at.
+import { foundryInnerWalls } from '../../data/foundryHall.js';
+import { FOUNDRY_WALLS } from '../../data/foundryStages.js';
+import { createStaticWorldCells } from '../staticWorldCells.js';
+import { FOUNDRY_DOOR_STRAPS, INNER_FAN, INNER_FAN_VERTS, foundryInnerWallRows } from './foundryInnerWallRows.js';
+
+const DOOR_Z = FOUNDRY_WALLS.find(wall => wall.id === 'west_freight').z;
+const BREAKABLE = new Set(FOUNDRY_WALLS.filter(wall => wall.key).map(wall => wall.id));
+
+/** Drive the three meshes from the simulation's word. `root` carries them all as identity children. */
+export function createFoundryInnerWalls(root, { steel, lights, spill }) {
+  const { steelTags, lightTags, fans, fanTags } = foundryInnerWallRows();
+  const cells = createStaticWorldCells(root, [steel, lights]);
+  const steelHidden = new Uint8Array(steelTags.length);
+  const lightHidden = new Uint8Array(lightTags.length);
+  const pieces = foundryInnerWalls();
+  const standing = new Uint8Array(pieces.length);
+  const spillColor = spill.geometry.attributes.color;
+  const snapped = FOUNDRY_DOOR_STRAPS.map(() => false);
+  /** Changes the simulation has made that the drawn picture has not reached. */
+  const waiting = [];
+  let walls = null;
+  let occupancy = null;
+
+  function shows({ wall, show, strap }) {
+    if (!walls) return false;
+    if (wall === null) return true;
+    const state = walls[wall] ?? 'open';
+    if (state === 'open') return false;
+    const live = state === 'live';
+    switch (show) {
+      case 'locked': return !live || !BREAKABLE.has(wall);
+      case 'lit': return live;
+      case 'held': return !snapped[strap];
+      case 'snapped': return snapped[strap];
+      case 'snappedLit': return live && snapped[strap];
+      default: return true;
+    }
+  }
+
+  function show() {
+    for (let i = 0; i < steelTags.length; i++) steelHidden[i] = shows(steelTags[i]) ? 0 : 1;
+    for (let i = 0; i < lightTags.length; i++) lightHidden[i] = shows(lightTags[i]) ? 0 : 1;
+    cells.setHiddenRows(steel, steelHidden);
+    cells.setHiddenRows(lights, lightHidden);
+    for (let i = 0; i < fans.length; i++) {
+      const strength = shows(fanTags[i]) ? fans[i].strength : 0;
+      for (let k = 0; k < INNER_FAN_VERTS; k++) spillColor.array[(i * INNER_FAN_VERTS + k) * 4 + 3] = strength * INNER_FAN[k >> 1][2];
+    }
+    spillColor.needsUpdate = true;
+    // With every light out it stays mounted and clear, so a gate that wakes in a fight uploads no new buffer.
+    spill.visible = walls !== null;
+    for (let i = 0; i < pieces.length; i++) {
+      const stands = walls !== null && (pieces[i].wallId === null || (walls[pieces[i].wallId] ?? 'open') !== 'open') ? 1 : 0;
+      if (stands === standing[i]) continue;
+      standing[i] = stands;
+      occupancy?.panelChanged(pieces[i], stands === 1);
+    }
+    if (occupancy?.dirty) occupancy.flush();
+  }
+
+  /** The hall has the level's inner walls while any of the level's own walls stands. */
+  const staged = states => FOUNDRY_WALLS.some(wall => (states[wall.id] ?? 'open') !== 'open');
+
+  function apply(change) {
+    if (!walls) return;
+    if (change.left != null) {
+      // `left` counts the straps that hold. Where the blow landed says which one went.
+      while (snapped.filter(gone => !gone).length > change.left) {
+        let best = -1;
+        for (let k = 0; k < snapped.length; k++) {
+          if (!snapped[k] && (best < 0 || Math.abs(FOUNDRY_DOOR_STRAPS[k] - change.at) < Math.abs(FOUNDRY_DOOR_STRAPS[best] - change.at))) best = k;
+        }
+        if (best < 0) return;
+        snapped[best] = true;
+      }
+    } else {
+      walls[change.wallId] = change.to;
+      if (!staged(walls)) walls = null;
+    }
+  }
+
+  show();
+  return {
+    /** The hall as it stands now, from `survivalArena:hallBuilt`: null for a hall with no inner walls. */
+    set(states) {
+      waiting.length = 0;
+      snapped.fill(false);
+      walls = states && staged(states) ? { ...states } : null;
+      show();
+    },
+    /** A `foundry:wall`. It is drawn when the picture reaches its tick. */
+    changeWall(p) { waiting.push({ t: p.t, wallId: p.wallId, to: p.to }); },
+    /** A `foundry:strap`. `hallZ` is the hall's own centre. */
+    snapStrap(p, hallZ) {
+      const at = p.hitZ == null ? 0 : p.hitZ - hallZ - DOOR_Z;
+      waiting.push({ t: p.t, left: p.left, at });
+    },
+    /** `drawnNow` is the sim time this frame's bodies are drawn at. */
+    frame(drawnNow) {
+      if (!waiting.length || (Number.isFinite(drawnNow) && waiting[0].t > drawnNow + 1e-6)) return;
+      do apply(waiting.shift());
+      while (waiting.length && !(Number.isFinite(drawnNow) && waiting[0].t > drawnNow + 1e-6));
+      show();
+    },
+    /** The stored light's grid lands after the hall. Tell it what already stands. */
+    bindOccupancy(grid) {
+      occupancy = grid;
+      for (let i = 0; i < pieces.length; i++) if (standing[i]) occupancy.panelChanged(pieces[i], true);
+      if (occupancy.dirty) occupancy.flush();
+    },
+    publish(camera) { return walls ? cells.publish(camera) : false; },
+    get walls() { return walls; },
+    get strapsHeld() { return snapped.filter(gone => !gone).length; },
+  };
+}

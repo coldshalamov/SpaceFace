@@ -12402,8 +12402,11 @@ export const render = {
       if (!Number.isFinite(p?.at?.x) || !Number.isFinite(p.at.z)) return;
       this._foundryHallAnchor = p.at;
       this._foundrySet?.anchorHall(p.at);
+      this._onFoundryHallBuilt(p);
     });
-    onBus('survivalArena:hallReleased', () => { this._foundryHallAnchor = null; });
+    onBus('survivalArena:hallReleased', () => { this._foundryHallAnchor = this._foundryWalls = null; });
+    onBus('foundry:wall', p => { this._onFoundryWall(p); });
+    onBus('foundry:strap', p => { this._onFoundryStrap(p); });
     onBus('swarm:chain', p => { if (p?.step > 0) this._foundrySet?.pulseHouse(); });
     // CX-113 — the Iron Maw's death takes the house lights to full for two seconds.
     onBus('capitalBoss:mawDeath', p => {

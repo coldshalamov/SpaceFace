@@ -49,7 +49,8 @@ import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, 
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
-import { buildInnerSpillGeometry, foundryInnerWallRows } from './foundryInnerWallRows.js';
+import { buildInnerLightBox, buildInnerSpillGeometry, foundryInnerWallRows } from './foundryInnerWallRows.js';
+import { createFoundryInnerWalls } from './foundryInnerWalls.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
 import { lookupAsset } from '../assetIndex.js';
 import { takeCachedStaticBatchGeometry, rememberStaticBatchGeometry, retainStaticBatchGeometry } from '../staticBatchGeometryCache.js';
@@ -1069,7 +1070,7 @@ export async function packFoundryStatics(loaded, active) {
 
 function* createFoundrySetSteps(scene, {
   renderer, loadPart = loadAuthoredPart, loadDeckTexture = null, gpu = null, shadows = true,
-  requireAuthoredProps = false, signal,
+  requireAuthoredProps = false, stagedWalls = false, signal,
 } = {}) {
   if (requireAuthoredProps && !renderer) throw new Error('Foundry authored props require a renderer');
   // The hall is anchored. Only a changed hall anchor or floating origin needs to force
@@ -1536,6 +1537,26 @@ function* createFoundrySetSteps(scene, {
   const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches, staticRows.movingRows(machinery));
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows, true);
   const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
+  // The staged level's walls (foundryInnerWalls.js). A run without the stamp mounts none of this. They take the
+  // hall's own steel, lens and drop-zone programs, so nothing compiles if the hall is told of them late.
+  let innerWalls = null, innerSteel = null;
+  function mountInnerWalls() {
+    const rows = foundryInnerWallRows();
+    innerSteel = own(steelBlocks(root, 'Foundry inner walls', simpleBox, machinery.material, rows.steel, true, false));
+    const lights = own(blocks(root, 'Foundry inner wall lights', own(buildInnerLightBox(simpleBox)), fixtures.lamp, rows.lights, false, false));
+    const glow = own(fixtures.lamp.clone());
+    glow.transparent = true;
+    glow.depthWrite = false;
+    glow.blending = THREE.AdditiveBlending;
+    glow.color.setScalar(1);
+    useLampTint(glow, lampTint, sinter);
+    const spill = freezeStaticMatrix(new THREE.Mesh(own(buildInnerSpillGeometry()), glow));
+    spill.name = 'Foundry inner wall spill';
+    root.add(spill);
+    innerWalls = createFoundryInnerWalls(root, { steel: innerSteel, lights, spill });
+    if (storedLight) innerWalls.bindOccupancy(storedLight.occupancy);
+  }
+  if (stagedWalls) mountInnerWalls();
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
     const { x, z } = foundryRamFootprint(press);
@@ -1865,6 +1886,7 @@ function* createFoundrySetSteps(scene, {
     syncStoredLightSpace();
     storedLight.occupancy.setStatic(foundryOccupancyBoxes());
     breaches.bindOccupancy(storedLight.occupancy);
+    innerWalls?.bindOccupancy(storedLight.occupancy);
     // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
     // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
     storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
@@ -1902,6 +1924,7 @@ function* createFoundrySetSteps(scene, {
     for (const mesh of [machinery, gateRoof, gateBrake, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneTrolley]) {
       mesh.material = tintedStructure;
     }
+    if (innerSteel) innerSteel.material = tintedStructure;
     tiles.material = deck;
     const propMaterials = new Map();
     for (const object of root.children) {
@@ -1990,6 +2013,7 @@ function* createFoundrySetSteps(scene, {
         updateCargo();
       }
       const rowsChanged = staticRows?.publish(camera) ?? false;
+      const wallsChanged = innerWalls?.publish(camera) ?? false;
       const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
@@ -2011,7 +2035,7 @@ function* createFoundrySetSteps(scene, {
       if (ramChanged) syncPressRacks();
       const craneChanged = publishCraneCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
-      return rowsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
+      return rowsChanged || wallsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
         || craneChanged || trolleyChanged || clampChanged;
     },
@@ -2127,6 +2151,15 @@ function* createFoundrySetSteps(scene, {
       setBackdropSuppressed(owner, true);
       setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
     },
+    // The staged level's walls. `walls` is the hall's own table as it was built (a resumed run's has some open
+    // already), or null for a hall without them. Changes wait for the tick they were made on.
+    setInnerWalls(walls) {
+      if (walls && !innerWalls) mountInnerWalls();
+      innerWalls?.set(walls);
+    },
+    changeInnerWall(p) { innerWalls?.changeWall(p); },
+    snapDoorStrap(p) { innerWalls?.snapStrap(p, center.z); },
+    get innerWalls() { return innerWalls; },
     // Tint the hidden roster exemplars the way the round tints its live hulls (the same tintBody),
     // so a batch specimen minted from them carries the SAME Foundry program key the round's batch
     // will. Returns a release that puts every exemplar's own material back, or null before the
@@ -2273,6 +2306,7 @@ function* createFoundrySetSteps(scene, {
       const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
       const pressElapsed = pressInstalledAtSim == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - machineStartedAt;
+      innerWalls?.frame(drawnNow);
       for (let i = 0; i < livePresses.length; i++) {
         const press = livePresses[i];
         const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';
