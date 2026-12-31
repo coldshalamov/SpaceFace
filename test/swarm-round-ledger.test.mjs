@@ -216,6 +216,36 @@ test('enemy ordnance: a detonator-dart blast counts a same-tick kill and not a l
   } finally { h.destroy(); }
 });
 
+test('round facts separate Picket saves and extra ships from kills, even when a slot flies twice', t => {
+  const h = boot(12);
+  t.after(() => h.destroy());
+  h.start(0);
+  const missile = { missileId: 88, missileGeneration: 1 };
+  h.bus.emit('seeker:turned', missile);
+  h.bus.emit('seeker:turned', missile);
+  h.bus.emit('seeker:intercepted', missile);
+  h.bus.emit('seeker:intercepted', { ...missile, missileGeneration: 2 });
+  h.bus.emit('foundry:lateArrived', { wave: 11, serial: 0, ids: [48] });
+  h.bus.emit('foundry:lateArrived', { wave: 12, serial: 0, ids: [49, 50] });
+  h.bus.emit('foundry:lateArrived', { wave: 12, serial: 0, ids: [50] });
+  h.bus.emit('foundry:lateArrived', { wave: 12, serial: 1, ids: [49] });
+  h.state.run.phase = 'draft';
+  h.bus.emit('seeker:turned', { missileId: 99 });
+  h.clear(3);
+  const { facts } = h.factsList[0];
+  assert.equal(facts.module.seekersTurned, 1);
+  assert.equal(facts.module.seekersIntercepted, 1);
+  assert.equal(facts.module.lateShips, 3);
+  assert.equal(facts.kills, 0);
+  assert.equal(facts.ordnanceKills, 0);
+  h.state.run.phase = 'active';
+  h.start(4);
+  h.bus.emit('seeker:turned', missile);
+  h.clear(6);
+  assert.equal(h.factsList[1].facts.module.seekersTurned, 1);
+  assert.equal(h.factsList[1].facts.module.lateShips, undefined);
+});
+
 test('crusher receipts, return-to-sender and freight contact feed the fact sheet', () => {
   const h = boot(16);
   try {

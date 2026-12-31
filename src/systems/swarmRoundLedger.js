@@ -59,6 +59,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
   // contact — one kill must not count twice (brief A4's union).
   const freightKillIds = new Set();
   const entryByVictim = new Map();
+  let answered, reinforcements;
 
   function elapsedS(state, payload) {
     if (startS == null) return 0;
@@ -203,6 +204,24 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
       if (!p?.sweptByHaul || p.mineId == null || (p.custody !== 'line' && p.custody !== 'throw')) return;
       (swept ??= new Set()).add(p.mineId);
       facts.module.minesSwept = swept.size;
+    },
+
+    // A missile can be shot down or turned by Shove. Only a subsequent
+    // lethal hit counts as an ordnance kill.
+    onSeekerAnswered(p, fact) {
+      if (p?.missileId == null) return;
+      const life = `${p.missileId}:${p.missileGeneration ?? ''}`;
+      if ((answered ??= new Set()).has(life)) return;
+      answered.add(life);
+      facts.module[fact] = (facts.module[fact] || 0) + 1;
+    },
+
+    // Count only ships that actually arrived. The same pool slot can fly
+    // again on the next call to the door.
+    onLateArrivals(p) {
+      if (p?.wave !== wave || !Array.isArray(p.ids) || !p.ids.length) return;
+      for (const id of p.ids) (reinforcements ??= new Set()).add(`${p.serial}:${id}`);
+      facts.module.lateShips = reinforcements.size;
     },
 
     /** A redirected seeker killed for the pilot (SIM-SEEKERS-ANSWERED's event). */

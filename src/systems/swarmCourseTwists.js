@@ -958,6 +958,11 @@ export const swarmCourseTwists = {
     on('freight:contact', (p) => { if (this._ledger) this._ledger.onFreightContact(p); });
     on('swarm:floorPadBought', () => { if (this._ledger) this._ledger.onPadBought(); });
     on('swarm:returnToSender', (p) => { if (this._ledger) this._ledger.onReturnToSender(p); });
+    const activeLedger = () => this.state.run?.phase === 'active' && this.state.run.wave === this._ledger?.wave
+      ? this._ledger : null;
+    on('seeker:turned', p => activeLedger()?.onSeekerAnswered(p, 'seekersTurned'));
+    on('seeker:intercepted', p => activeLedger()?.onSeekerAnswered(p, 'seekersIntercepted'));
+    on('foundry:lateArrived', p => activeLedger()?.onLateArrivals(p));
     on('charge:detonated', (p) => {
       if (!this._ledger) return;
       const tick = Number.isFinite(this.state && this.state.tick) ? this.state.tick
@@ -965,9 +970,8 @@ export const swarmCourseTwists = {
       this._ledger.onChargeDetonated(p, tick, this.state);
     });
     on('mines:struck', p => {
-      const ledger = this._ledger;
-      if (ledger?.wave === 8 && this.state.run?.wave === ledger.wave
-        && this.state.run.phase === 'active') ledger.onMineStruck(p);
+      const ledger = activeLedger();
+      if (ledger?.wave === 8) ledger.onMineStruck(p);
     });
     on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
     on('lagrange:swallowed', (p) => { if (this._ledger) this._ledger.onSwallowed(p); });
