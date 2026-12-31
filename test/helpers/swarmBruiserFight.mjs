@@ -9,6 +9,7 @@ import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { primitiveBlocksSegment } from '../../src/combat/lineOfSight.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
+import { watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 function canLetGo(state, core, foe) {
@@ -72,6 +73,7 @@ async function fight(play) {
     const speed = body => Math.round(Math.hypot(body.vel.x, body.vel.z));
     const crew = body => body?.alive && body.type === 'ship' && body.data?.runCohort === 'survival';
     const result = { play, kills: 0, shots: 0, room: 0, shield: pilot.shield, nearest: Infinity, impacts: [] };
+    const trace = !gun && !wait && watchLoad(h, result);
     let bruiser, doorway, active = false, core, lastPosition;
     bus.on('swarm:roundFacts', e => {
       result.ledger = e.facts.killOrder.find(k => k.loot === 'bruiser_brawler')?.cls;
@@ -121,7 +123,8 @@ async function fight(play) {
       if (!result.launch || !core || result.impacts.length >= 8 || result.burst) return;
       const otherId = e.aId === core.id ? e.bId : e.bId === core.id ? e.aId : null;
       const other = state.entities.get(otherId);
-      if (other) result.impacts.push([time(), other.data?.lootTableId || other.type, Math.round(e.preSolveClosingSpeed)]);
+      if (other) result.impacts.push([time(), other === pilot ? 'pilot' : other.data?.lootTableId || other.type,
+        Math.round(e.preSolveClosingSpeed), other.id]);
     });
     bus.on('entity:killed', e => {
       if (!bruiser || e.id !== bruiser.id) return;
@@ -191,6 +194,7 @@ async function fight(play) {
           h.up('BracketLeft');
           winching = false;
         }
+        if (!result.launch) trace(core, bruiser, count === 8, letGo);
         sweep({ target: foes[0], fire: !bruiser, center, letGo });
       }
       step();

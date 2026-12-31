@@ -6,9 +6,17 @@ import { pathToFileURL } from 'node:url';
 import { haulStrengthNow, readHaul, readHaulStamp, thrownHaulBrokeWith } from '../../src/combat/haulState.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
+import { watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
 const bruiser = e => e?.data?.lootTableId === 'bruiser_brawler';
+
+function cargoOf(wreck, stamp) {
+  // An ordinary gun kill may also shed a companion shard. A seam
+  // fracture is a different effect and makes more than one piece.
+  const form = wreck.data.fracturePiece ? 'seam' : wreck.mass < stamp.mass ? 'shed' : 'whole';
+  return { from: stamp.victimId, original: stamp.mass, piece: wreck.mass, form };
+}
 
 // Let go only with a close, approaching target in the line of travel.
 // Nothing changes its heading on release. The room can still turn it.
@@ -28,6 +36,7 @@ async function play(wave) {
   const { state, pilot, bus, step, close } = h;
   const sweep = waspSweep(h, raider ? { x: 0, z: 88 } : { x: 96, z: -48 });
   const result = { wave, shots: 0, kills: 0, room: 0, loads: [], hits: [], rewards: [], bonuses: [] };
+  const trace = watchLoad(h, result);
   const start = state.tick, time = () => state.tick - start;
   const body = id => state.entities.get(id);
   const range = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
@@ -45,12 +54,16 @@ async function play(wave) {
     bus.on('haul:grew', e => {
       result.peak = Math.max(result.peak ?? 0, e.count);
       const wreck = body(e.memberId), stamp = readHaulStamp(wreck);
-      if (stamp?.victimKind === kind) result.loads.push({ tick: time(), original: stamp.mass,
-        piece: Math.round(wreck.mass), from: stamp.victimId, count: e.count });
+      if (stamp?.victimKind === kind) result.loads.push({ tick: time(), count: e.count, ...cargoOf(wreck, stamp) });
     });
     bus.on('haul:launched', e => {
       const load = readHaul(state, body(e.coreId));
-      result.release = { tick: time(), count: load.count, speed: Math.round(e.speed),
+      const cargo = state.haulFlying.ships.flatMap(row => {
+        const wreck = body(row.id), stamp = readHaulStamp(wreck);
+        if (!stamp || wreck.occupantGeneration !== row.gen || stamp.victimKind !== kind) return [];
+        return [cargoOf(wreck, stamp)];
+      });
+      result.release = { tick: time(), count: load.count, speed: Math.round(e.speed), cargo,
         coreMass: load.coreMass, livingMass: load.livingMass, strength: haulStrengthNow(state, load) };
     });
     bus.on('physics:impact', e => {
@@ -119,6 +132,7 @@ async function play(wave) {
       if (!raider && !center && next && !result.release) center = { x: next.pos.x + 110, z: next.pos.z + 40 };
       const spare = next && !result.release && (aboard || wrecks.size > 0);
       const target = spare ? foes.find(e => !bruiser(e)) : foes[0];
+      if (!result.release) trace(core, next, ready, letGo);
       sweep({ target: target ?? next, fire: !spare || !!target, center, letGo });
       step();
     }
@@ -133,17 +147,24 @@ export async function bowlWithWreck(wave) {
   const { release, heldStrength, hits } = result;
   try {
     assert.ok(result.hull > 0 && result.shots > 0, 'The pilot died or did not fire');
-    assert.ok(result.heavies?.length, 'No Bruiser was destroyed');
     if (wave === 6) {
-      assert.ok(result.loads.some(w => w.piece < 150 && w.original === 150), 'No broken Bruiser went aboard');
+      // The last slug can shed scrap or leave the hull intact. The focused
+      // wreck-settles tests also throw a true seam fragment with F.
+      assert.ok(result.loads.some(w => w.original === 150), 'No Bruiser wreck went aboard');
       assert.ok(hits.some(h => h.held && h.closing > 90 && h.hull > 0), 'Missing a hard, nonlethal held hit');
       assert.ok(release, 'No moving release lined up');
-      assert.ok(heldStrength < 150 && release.strength >= 150 && release.livingMass === 150,
+      const [aboard] = release.cargo;
+      assert.ok(release.count === 1 && aboard?.original === 150 && aboard.piece > 0
+        && (aboard.form === 'whole' ? aboard.piece === 150 : aboard.piece < 150)
+        && result.heavies?.some(e => e.id === aboard.from && e.tick < release.tick && e.cause === 'gun'),
+        'The launch did not carry the dead Bruiser the pilot shot');
+      assert.ok(heldStrength === 99 && release.strength === 174 && release.livingMass === 150,
         'The same load did not cross the 150t break threshold at release');
     } else {
       assert.ok(result.loads.some(w => w.original === 78), 'No Raider went aboard');
-      assert.ok(release?.strength >= 150, 'No full-strength Raider throw');
+      assert.ok(release?.strength >= 150 && release.cargo.some(c => c.original === 78), 'No full-strength Raider throw');
     }
+    assert.ok(result.heavies?.length, 'No Bruiser was destroyed');
     assert.ok(result.break?.byPilot && result.break.byRock && result.break.cause === 'room',
       'The release did not break the Bruiser with pilot credit');
     assert.ok(hits.some(h => !h.held && h.tick === result.break.tick && h.id === result.break.id && h.closing >= 45),
