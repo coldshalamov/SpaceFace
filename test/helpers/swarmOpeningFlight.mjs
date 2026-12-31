@@ -2,6 +2,9 @@
 // node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --pilot=rope --waves=5
 // --pilot=gun drops F, --pilot=stationary drops F and W+D. Both still track the nearest live ship.
 // --pilot=fixed holds primary down the starting lane without steering or tracking. Counts are cumulative.
+// Add --production for the Swarm door's complete worker schedule, including the world and Brood.
+// The default is the smaller full-ship fixture used for isolated contact tests.
+// --seconds=30 caps each active wave and reports any ships left relative to the pilot.
 // Compare --pilot=stationary --waves=1 --opener=miss with --opener=shove or --opener=bomb.
 // Each engages the pack on tick one, then waits 2.5 seconds before sustained gunfire and F.
 import assert from 'node:assert/strict';
@@ -38,7 +41,7 @@ import { spawnBudget } from '../../src/systems/spawnBudget.js';
 import { stuntGrammar } from '../../src/systems/stuntGrammar.js';
 import { survivalArena } from '../../src/systems/survivalArena.js';
 import { survivalDraft } from '../../src/systems/survivalDraft.js';
-import { resetCrucibleMetaForTests } from '../../src/systems/survivalRecords.js';
+import { resetCrucibleMetaForTests, useCrucibleMetaStorage } from '../../src/systems/survivalRecords.js';
 import { survivalRewards } from '../../src/systems/survivalRewards.js';
 import { survivalRun } from '../../src/systems/survivalRun.js';
 import { survivalWave } from '../../src/systems/survivalWave.js';
@@ -56,13 +59,10 @@ import { telekinesis } from '../../src/systems/telekinesis.js';
 import { tetherGameplay } from '../../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../../src/systems/tumbleStates.js';
 import { weapons } from '../../src/systems/weapons.js';
-import { clearCrucibleSetup, crucibleLaunchConfig, swarmPlaySetup } from '../../src/ui/crucibleLaunch.js';
-import { applySandboxSetup } from '../../src/ui/sandbox/sandboxSetup.js';
+import { clearCrucibleSetup, crucibleLaunchConfig, requestCrucibleRun, swarmPlaySetup } from '../../src/ui/crucibleLaunch.js';
+import { applyPreparedCrucibleSetup, applySandboxSetup } from '../../src/ui/sandbox/sandboxSetup.js';
 
-// A directed contact test can supply its own bodies in the same ship and flight stack.
-export async function openingFlight({ seed = 73311, course = true } = {}) {
-  resetCrucibleMetaForTests();
-  const setup = swarmPlaySetup({ seed, hullId: 'ship_hornet', gunDefId: 'wpn_autocannon_s', arenaId: 'helios_core' });
+function focusedSim(seed, course) {
   const systems = [input, autoTargetAssist, ships, runSession, survivalRun, survivalRewards, tumbleStates, actions, flightV3, physics,
     collisionConsequences, combat, weapons, telekinesis, fields, tetherGameplay, masslineThrow, swarmChain,
     swarmJuice, swarmSupply, swarmDrops, massSeed, bombs, cargo, impulseCharges, haul, aftermathWrecks,
@@ -72,23 +72,59 @@ export async function openingFlight({ seed = 73311, course = true } = {}) {
     createTacticalAISystem({ seed, config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } }));
   const byId = new Map(systems.map(s => [canonicalSystemId(s.name), s]));
   const ordered = ids => ids.map(id => byId.get(id)).filter(Boolean);
-  const sim = createSimulation({ seed, systems: ordered(PRODUCTION_INIT_ORDER), updateOrder: ordered(PRODUCTION_UPDATE_ORDER) });
+  return createSimulation({ seed, systems: ordered(PRODUCTION_INIT_ORDER), updateOrder: ordered(PRODUCTION_UPDATE_ORDER) });
+}
+
+// The worker admits a different set of owners through each door. Keep these imports off the
+// contact-test path. The real Swarm setup and schedule run here in process with a fresh in-memory profile.
+async function productionSim(seed) {
+  const { createBoundRuntime } = await import('../../src/runtime/createBoundRuntime.js');
+  const { loadWorkerSystemFactoryTable } = await import('../../src/runtime/workerSystemFactoryTable.js');
+  const systemLookup = await loadWorkerSystemFactoryTable('swarm');
+  const runtime = createBoundRuntime({ profileId: 'production', nodeSafeOnly: true, tacticalAI: true,
+    systemLookup, stepMode: 'worker', seed });
+  return { ...runtime, registry: { get: name => runtime.getSystem(name) }, helpers: runtime.getHelpers() };
+}
+
+function preparedSetup(sim, setup) {
+  assert.ok(sim.helpers.broodRows && sim.registry.get('battle'), 'missing Brood simulation');
+  let config;
+  const door = { emit(name, payload) {
+    if (name === 'game:new') config = structuredClone(payload.crucibleSetup);
+  } };
+  assert.ok(requestCrucibleRun(door, setup, 'swarm') && config, 'Swarm door refused this loadout');
+  const result = applyPreparedCrucibleSetup(sim, config);
+  sim.state.mode = 'flight';
+  return result;
+}
+
+// A directed contact test can supply its own bodies in the same ship and flight stack.
+export async function openingFlight({ seed = 73311, course = true, production = false } = {}) {
+  assert.ok(course || !production, 'the production door always includes the course');
+  resetCrucibleMetaForTests();
+  if (production) {
+    const profile = new Map();
+    useCrucibleMetaStorage({ getItem: k => profile.get(k) ?? null, setItem: (k, v) => profile.set(k, v),
+      removeItem: k => profile.delete(k) });
+  }
+  const setup = swarmPlaySetup({ seed, hullId: 'ship_hornet', gunDefId: 'wpn_autocannon_s', arenaId: 'helios_core' });
+  const sim = production ? await productionSim(seed) : focusedSim(seed, course);
   const { state, bus, registry } = sim;
   const host = registry.get('input'), solver = registry.get('physics'), machine = registry.get('survivalRun');
   const close = () => {
-    solver._disableSg02DynamicAuthority();
+    if (!production) solver._disableSg02DynamicAuthority();
     sim.dispose();
     clearCrucibleSetup();
     resetCrucibleMetaForTests();
   };
-  Object.assign(state.settings.gameplay, { controlScheme: 'pilot', powerFire: 'press', physicsBackend: 'rapier-dynamic', lightSwarm: false });
+  if (!production) Object.assign(state.settings.gameplay, { controlScheme: 'pilot', powerFire: 'press', physicsBackend: 'rapier-dynamic', lightSwarm: false });
   registry.get('ships').buyShip({ defId: setup.hullId, setActive: true, grant: true });
   const pilot = sim.spawn(makeShipEntitySpec(setup.hullId, { isPlayer: true, team: 0, player: state.player,
     pos: { x: 0, z: 0 }, rot: 0 }));
   state.playerId = pilot.id;
-  state.mode = 'flight';
+  state.mode = production ? 'loading' : 'flight';
   const fight = () => {
-    // Only the round clock advances through breaks. Take the first card at every earned hand.
+    // Take the first card at every earned hand. Only the small fixture skips the rest of the break.
     for (let i = 0; i < 400 && state.run.phase !== 'active'; i++) {
       const run = state.run;
       if (run.phase === 'wave_intro') bus.emit('run:waveIntroComplete', {});
@@ -99,19 +135,21 @@ export async function openingFlight({ seed = 73311, course = true } = {}) {
           bus.emit('run:draftResolved', {});
         }
       }
-      machine.update(SIM_DT);
+      if (production) sim.step(SIM_DT);
+      else machine.update(SIM_DT);
     }
     assert.equal(state.run.phase, 'active', 'could not enter the next fight');
   };
   try {
-    const ready = applySandboxSetup(sim, crucibleLaunchConfig(setup, 'swarm', setup));
+    const ready = production ? preparedSetup(sim, setup) : applySandboxSetup(sim, crucibleLaunchConfig(setup, 'swarm', setup));
     assert.ok(ready?.ok, ready?.reason);
     assert.equal(state.player.combatProfile, 'crucible', 'exclude Adventure shield assist');
     assert.equal(state.run.credits, 0);
-    fight();
+    if (!production) fight();
     if (!course) pilot.rot = 0; // The directed contact lane runs along +X.
     registry.get('combat').ensureKernel();
     assert.ok(await solver.prepareBackend(state, { reset: true }));
+    if (production) fight();
   } catch (error) {
     close();
     throw error;
@@ -141,15 +179,24 @@ export async function openingFlight({ seed = 73311, course = true } = {}) {
   return { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close };
 }
 
-async function runOpening(seed, style, waves, opener) {
-  const { state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed });
+async function runOpening(seed, style, waves, opener, production, seconds) {
+  const { sim, state, bus, pilot, fight, hold, up, tap, send, aimAt, step, close } = await openingFlight({ seed, production });
   const total = { kills: 0, roomKills: 0, shots: 0, alliedFire: 0, enemyFire: 0, detonations: 0, otherFire: 0,
     pilotHits: 0, grabs: 0, cuts: 0, heldTicks: 0,
     cells: 0, scooped: 0, repairs: 0, healed: 0, drops: [] };
+  if (production) {
+    Object.assign(total, { production, broodKills: 0, looseCannons: [], cannonShots: 0 });
+    bus.on('swarm:broodKills', e => { total.broodKills += e.count; });
+    bus.on('entity:spawned', ({ entity }) => {
+      if (entity?.data?.looseCannon) total.looseCannons.push({ tick: state.tick, wave: state.run.wave,
+        id: entity.id, team: entity.team, ownerId: entity.ownerId });
+    });
+  }
   bus.on('run:awarded', e => { if (e.reason === 'kill') { total.kills++; if (e.roomPay > 1) total.roomKills++; } });
   // Loose Cannons and Dart deaths use the same receipt as gunfire.
   bus.on('combat:fire', e => {
     const owner = state.entities.get(e.ownerId);
+    if (production && owner?.data?.looseCannon) total.cannonShots++;
     if (e.ownerId === pilot.id) total.shots++;
     else if (e.detonation) total.detonations++;
     else if (owner?.team === pilot.team) total.alliedFire++;
@@ -189,7 +236,7 @@ async function runOpening(seed, style, waves, opener) {
       const fireAt = open ? start + Math.round(2.5 / SIM_DT) : start;
       let peakSpeed = 0, minShield = pilot.shield, minCap = pilot.cap, minHull = pilot.hull;
       if (steer) { hold('KeyW'); hold('KeyD'); }
-      while (state.run.phase === 'active' && pilot.alive && state.tick - start < 60 * 150) {
+      while (state.run.phase === 'active' && pilot.alive && state.tick - start < Math.round(seconds / SIM_DT)) {
         const live = fixedAim ? [] : state.entityList.filter(e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
           .sort((a, b) => distance(a) - distance(b));
         const target = live[0], held = state.player.tether?.active;
@@ -213,20 +260,33 @@ async function runOpening(seed, style, waves, opener) {
         } else if (open === 'miss' && state.tick === start + 1) send({ type: 'mouseup', button: 0, cursorWorld });
         else if (open === 'bomb' && !opening.detonatedAt && armedOrdnanceCounts(state).total) tap('Digit4', cursorWorld);
         if (state.tick === fireAt) send({ type: 'mousedown', button: 0, cursorWorld });
+        const paidBefore = production && total.kills + total.broodKills;
+        const cannonIndex = production && total.looseCannons.length;
         step();
+        // A cannon can be spawned in the middle of a batch of paid deaths.
+        if (production) for (let i = cannonIndex; i < total.looseCannons.length; i++) {
+          Object.assign(total.looseCannons[i], { paidBefore, paidAfter: total.kills + total.broodKills });
+        }
         peakSpeed = Math.max(peakSpeed, Math.hypot(pilot.vel.x, pilot.vel.z));
         minHull = Math.min(minHull, pilot.hull);
         minShield = Math.min(minShield, pilot.shield);
         minCap = Math.min(minCap, pilot.cap);
       }
       const run = state.run;
-      console.log(JSON.stringify({ seed, style, ...opening, wave, tick: state.tick, ticks: state.tick - start,
+      const population = production && { plannedShips: sim.registry.get('survivalWave')._plannedBodies,
+        paid: total.kills + total.broodKills, foundryStages: run.telemetry?.foundryLevel?.through || 0 };
+      console.log(JSON.stringify({ seed, style, ...opening, ...population, wave, tick: state.tick, ticks: state.tick - start,
         phase: run.phase, alive: pilot.alive, newPilot: run.telemetry?.newPilot || 0, shieldMax: pilot.shieldMax,
         peakSpeed: Math.round(peakSpeed), minHull: Math.round(minHull),
         minShield: Math.round(minShield), minCap: Math.round(minCap), ...total, credits: run.credits,
         scrap: run.telemetry?.scrapEarned, xp: run.xp, cards: run.pilot?.nodes }));
       if (!pilot.alive || run.phase === 'ended') break;
-      assert.notEqual(run.phase, 'active', 'fight still active after 150 seconds');
+      if (run.phase === 'active') {
+        const remaining = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
+          .map(e => ({ id: e.id, kind: e.data.lootTableId, wing: e.data.ai?.wingId,
+            dx: Math.round(e.pos.x - pilot.pos.x), dz: Math.round(e.pos.z - pilot.pos.z) }));
+        assert.fail(`fight still active after ${seconds} seconds, ships remaining ${JSON.stringify(remaining)}`);
+      }
       if (steer) { up('KeyW'); up('KeyD'); }
       send({ type: 'mouseup', button: 0, cursorWorld: { x: pilot.pos.x, z: pilot.pos.z, active: true } });
     }
@@ -237,11 +297,14 @@ async function runOpening(seed, style, waves, opener) {
 
 if (!process.env.NODE_TEST_CONTEXT && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { pilot: { type: 'string', default: 'rope' },
+    production: { type: 'boolean', default: false },
+    seconds: { type: 'string', default: '150' },
     opener: { type: 'string' },
     waves: { type: 'string', default: '5' }, seed: { type: 'string', default: '73311' } } });
   assert.ok(['rope', 'gun', 'stationary', 'fixed'].includes(values.pilot), 'choose --pilot=rope, gun, stationary or fixed');
   assert.ok([undefined, 'miss', 'shove', 'bomb'].includes(values.opener), 'choose --opener=miss, shove or bomb');
   assert.match(values.waves, /^[1-5]$/, 'choose --waves=1 through --waves=5');
+  assert.ok(Number.isInteger(+values.seconds) && +values.seconds > 0 && +values.seconds <= 150, 'choose 1–150 seconds');
   assert.ok(Number.isSafeInteger(+values.seed) && +values.seed > 0, 'expected a positive --seed');
-  await runOpening(+values.seed, values.pilot, +values.waves, values.opener);
+  await runOpening(+values.seed, values.pilot, +values.waves, values.opener, values.production, +values.seconds);
 }
