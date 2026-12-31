@@ -33,6 +33,7 @@ export const pilots = [
   { id: 'mines', question: 'R8 sweep three Jackal mines on a stock Hornet and collect the 40 Scrap', helper: 'swarmMineSweep', args: ['--clear'] },
   { id: 'mines-big', question: 'R8 Big setting, three hostile mine sweeps and round payment', helper: 'swarmMineSweep', args: ['--big', '--clear'] },
   { id: 'raider', question: 'R9 throw Raider wrecks against a Bruiser, R10 live Corsairs and press', helper: 'swarmRaiderFight', args: ['--wing'] },
+  { id: 'ace', question: 'R10 can a stock Hornet soften a moving Corsair, throw it through the starting press and earn the kill?', helper: 'swarmAcePressFight' },
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
 ];
 

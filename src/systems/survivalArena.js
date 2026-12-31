@@ -2708,9 +2708,6 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);
-    const crumpleHit = swallow ? null : resolveCollisionLaw({ closingSpeed: crush.speed, mass });
-    let damage = swallow ? 1 : crumpleHit.damage;
-    if (!(damage > 0)) return;
     if (swallow && (entity.id === state.playerId || entity.data.boss != null)) return;
     // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
     // itself may carry the pilot's throw, and a trap stroke may have been sprung by a separate
@@ -2724,8 +2721,22 @@ export const survivalArena = {
     // R11: in Swarm a machine kills only what the pilot put under it, with any verb (a throw, a whip, the
     // rope, telekinesis, a field, a sprung trap). A hull flying in under its own power, however fast, is
     // shoved, never killed: the machines are the pilot's weapon.
-    if (run && isSwarmRuleset(run.ruleset) && entity.id !== state.playerId && !victimPlayerCaused
+    const swarm = run && isSwarmRuleset(run.ruleset);
+    if (swarm && entity.id !== state.playerId && !victimPlayerCaused
       && !trapPlayerCaused && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) return;
+    // The ram supplies a floor. A live throw through its bed can strike harder.
+    // Only count travel down the lane, never a crosswise graze or the speed of
+    // a bystander caught by somebody else's trip.
+    let speed = crush.speed;
+    if (swarm && toy?.hallPress && crush.trap && victimPlayerCaused
+      && data.lastThrowerId === state.playerId && data.thrownByPlayerUntil >= state.simTime
+      && entity.carry && state.thrownCarryBodies?.get(entity) === entity.occupantGeneration) {
+      const along = crush.vel.x * toy.dir.x + crush.vel.z * toy.dir.z;
+      speed = Math.max(speed, Math.abs(along));
+    }
+    const crumpleHit = swallow ? null : resolveCollisionLaw({ closingSpeed: speed, mass });
+    let damage = swallow ? 1 : crumpleHit.damage;
+    if (!(damage > 0)) return;
     // The machine takes him. The crumple law caps a mid hull's reading below its hull (a Reaver
     // is 120 hull against a 108 cap), so a body caught under a surging jaw would walk out. Any
     // non-heavy hostile (not the pilot, not a boss) the press stamps, or any jaw meets at full crumple speed, is killed outright.
@@ -2775,7 +2786,7 @@ export const survivalArena = {
       deferred: routed?.deferred === true,
       pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
       damage,
-      speed: crush.speed,
+      speed,
       attackerId,
       t: simTimeOf(state),
       tick,
