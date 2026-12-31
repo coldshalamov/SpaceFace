@@ -979,7 +979,6 @@ const FLARE_VERT = /* glsl */`
   uniform float uSmearStretch;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying float vRotation;
   varying float vDim;
   void main() {
     vec3 inst = vec3(instanceMatrix[3].x, instanceMatrix[3].y, instanceMatrix[3].z);
@@ -1007,9 +1006,11 @@ const FLARE_VERT = /* glsl */`
     }
     vec4 viewPos = viewCenter + vec4(q * worldSize, 0.0, 0.0);
     gl_Position = projectionMatrix * viewPos;
-    vUv = position.xy * 0.5 + 0.5;
+    // Rotation is affine across the quad. Rotate four corners instead of
+    // evaluating both trig functions for every covered fragment.
+    float c = cos(aRotation), s = sin(aRotation);
+    vUv = mat2(c, -s, s, c) * (position.xy * 0.5) + 0.5;
     vColor = aColor;
-    vRotation = aRotation;
     // Additive blending again: conserve energy so a smeared flare spreads instead of blooming.
     vDim = backgroundStar(viewCenter.xyz) / stretch;
   }
@@ -1021,13 +1022,9 @@ const FLARE_FRAG = /* glsl */`
   uniform float uIntensity;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying float vRotation;
   varying float vDim;
   void main() {
-    vec2 p = vUv - 0.5;
-    float c = cos(vRotation), s0 = sin(vRotation);
-    vec2 uv = mat2(c, -s0, s0, c) * p + 0.5;
-    vec4 s = texture2D(uMap, uv);
+    vec4 s = texture2D(uMap, vUv);
     if (s.a < 0.01) discard;
     gl_FragColor = vec4(vColor * uTint * s.rgb, s.a * uIntensity * vDim);
   }
@@ -2470,19 +2467,19 @@ export class SpaceBackground {
     const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 104);
     g.addColorStop(0, 'rgba(255,255,255,0.95)');
     g.addColorStop(0.08, 'rgba(255,255,255,0.72)');
-    g.addColorStop(0.22, 'rgba(255,255,255,0.20)');
-    g.addColorStop(0.52, 'rgba(255,255,255,0.025)');
+    g.addColorStop(0.22, 'rgba(255,255,255,0.17)');
+    g.addColorStop(0.52, 'rgba(255,255,255,0.018)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(128, 128, 104, 0, Math.PI * 2); ctx.fill();
     // One long, low-energy lens axis and one much shorter cross-axis replace the repeated large
     // four-spike crosses. Per-instance rotation below prevents a wallpaper of identical symbols.
-    const drawSpike = (angle, length, width, alpha) => {
+    const drawSpike = (angle, length, width, alpha, fringe) => {
       ctx.save();
       ctx.translate(128, 128);
       ctx.rotate(angle);
       const sg = ctx.createLinearGradient(0, 0, length, 0);
       sg.addColorStop(0, `rgba(255,255,255,${alpha})`);
-      sg.addColorStop(0.42, `rgba(255,255,255,${alpha * 0.22})`);
+      sg.addColorStop(0.42, `rgba(${fringe},${alpha * 0.38})`);
       sg.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = sg;
       ctx.beginPath();
@@ -2490,15 +2487,12 @@ export class SpaceBackground {
       ctx.fill();
       ctx.restore();
     };
-    drawSpike(0, 116, 1.25, 0.18);
-    drawSpike(Math.PI, 116, 1.25, 0.18);
-    drawSpike(Math.PI / 2, 44, 0.75, 0.07);
-    drawSpike(-Math.PI / 2, 44, 0.75, 0.07);
-    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
-    ctx.lineWidth = 1;
-    for (const radius of [34, 57]) {
-      ctx.beginPath(); ctx.arc(128, 128, radius, 0, Math.PI * 2); ctx.stroke();
-    }
+    // A fine split at the ends of the glass. The old 1px strokes and
+    // concentric rings vanished when reduced to a few pixels in flight.
+    drawSpike(0, 116, 6.5, 0.44, '144,215,255');
+    drawSpike(Math.PI, 116, 6.5, 0.44, '255,185,122');
+    drawSpike(Math.PI / 2, 44, 3, 0.11, '255,255,255');
+    drawSpike(-Math.PI / 2, 44, 3, 0.11, '255,255,255');
     ctx.globalCompositeOperation = 'source-over';
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
