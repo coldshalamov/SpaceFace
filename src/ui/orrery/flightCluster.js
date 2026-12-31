@@ -31,58 +31,83 @@ export function flightClusterLive(el) {
 // exists only while its loan runs.
 const salvoReads = new WeakMap(); // cluster -> { strip, shot, pierce }
 
-/** Both lists hold the simulation time each extra rank lapses, soonest first. Writes once a second at most. */
+// Ignore an old world's clock. A fresh 90 must never round up to 91.
+function loanSeconds(left) {
+  return left > 0 && left <= ADVENTURE_SALVO_SECONDS + 1e-6 ? Math.max(1, Math.ceil(left - 1e-6)) : 0;
+}
+
+function activeLoan(ends, now) {
+  for (let i = 0; i < (ends?.length ?? 0); i++) {
+    if (loanSeconds(ends[i] - now)) return true;
+  }
+  return false;
+}
+
+/** Both lists hold the simulation time each extra rank lapses, soonest first. */
 export function paintFlightClusterSalvo(el, shotEnds, simTime, pierceEnds = null) {
   if (!el) return;
   let reads = salvoReads.get(el);
-  if (!reads && !shotEnds?.length && !pierceEnds?.length) return;
-  // A mirror still holding the world before a load can name times no loan reaches from here.
-  const secondsLeft = (end) => Math.max(1, Math.ceil(end - simTime - 1e-6)); // a fresh 90 never rounds up to 91
-  const running = (ends) => ends
-    ? ends.filter((end) => end > simTime && secondsLeft(end) <= ADVENTURE_SALVO_SECONDS) : [];
-  const shots = running(shotEnds), pierces = running(pierceEnds);
-  if (!shots.length && !pierces.length) {
+  if (!activeLoan(shotEnds, simTime) && !activeLoan(pierceEnds, simTime)) {
     if (reads) { reads.strip.remove(); salvoReads.delete(el); }
     return;
   }
   if (!reads) {
     const host = el.querySelector('.orr-visor__readouts');
     if (!host) return;
-    salvoReads.set(el, reads = { strip: salvoPart('div', 'orr-cluster__loans'), shot: null, pierce: null });
+    reads = { strip: salvoPart('div', 'orr-cluster__loans'), shot: null, pierce: null };
     host.appendChild(reads.strip);
+    salvoReads.set(el, reads);
   }
-  paintLoan(reads, 'shot', shots, secondsLeft);
-  paintLoan(reads, 'pierce', pierces, secondsLeft);
-  setClass(reads.strip, 'is-pair', shots.length > 0 && pierces.length > 0);
+  const shots = reads.shot, pierces = reads.pierce;
+  paintLoan(reads, 'shot', shotEnds, simTime);
+  paintLoan(reads, 'pierce', pierceEnds, simTime);
+  if (shots === reads.shot && pierces === reads.pierce) return;
+  setClass(reads.strip, 'is-pair', !!reads.shot && !!reads.pierce);
 }
 
 const salvoPart = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
 
-function paintLoan(reads, kind, live, secondsLeft) {
+function createLoan(reads, kind) {
+  const pierce = kind === 'pierce';
+  const read = { node: salvoPart('div', `orr-cluster__salvo${pierce ? ' is-pierce' : ''}`),
+    bolts: salvoPart('span', 'orr-cluster__salvo-bolts'), seconds: [],
+    count: salvoPart('b', 'orr-cluster__salvo-count'), time: salvoPart('span', 'orr-cluster__salvo-time') };
+  setAttr(read.bolts, 'aria-hidden', 'true');
+  read.node.append(read.bolts, read.count, read.time);
+  reads.strip.insertBefore(read.node, pierce ? null : reads.strip.firstChild);
+  return read;
+}
+
+// Compare the displayed seconds before touching the DOM. Ranks can expire
+// independently, including one behind the first bolt with the same total count.
+function paintLoan(reads, kind, ends, simTime) {
   let read = reads[kind];
-  if (!live.length) {
+  let count = 0, changed = false;
+  for (let i = 0; i < (ends?.length ?? 0); i++) {
+    const seconds = loanSeconds(ends[i] - simTime);
+    if (!seconds) continue;
+    if (!read) reads[kind] = read = createLoan(reads, kind);
+    if (read.seconds[count] !== seconds) {
+      read.seconds[count] = seconds;
+      changed = true;
+    }
+    count++;
+  }
+  if (!count) {
     if (read) { read.node.remove(); reads[kind] = null; }
     return;
   }
-  const pierce = kind === 'pierce';
-  if (!read) {
-    read = reads[kind] = { node: salvoPart('div', `orr-cluster__salvo${pierce ? ' is-pierce' : ''}`),
-      bolts: salvoPart('span', 'orr-cluster__salvo-bolts'),
-      count: salvoPart('b', 'orr-cluster__salvo-count'), time: salvoPart('span', 'orr-cluster__salvo-time') };
-    read.bolts.setAttribute('aria-hidden', 'true');
-    read.node.append(read.bolts, read.count, read.time);
-    reads.strip.insertBefore(read.node, pierce ? null : reads.strip.firstChild); // Shot always leads
+  const { bolts, seconds } = read;
+  if (!changed && seconds.length === count) return;
+  seconds.length = count;
+  while (bolts.children.length > count) bolts.children[0].remove();
+  while (bolts.children.length < count) bolts.appendChild(document.createElement('i'));
+  for (let i = 0; i < count; i++) {
+    setCssVar(bolts.children[i], '--left', `${Math.round(seconds[i] / ADVENTURE_SALVO_SECONDS * 100)}%`);
   }
-  const { bolts } = read;
-  while (bolts.children.length > live.length) bolts.children[0].remove();
-  while (bolts.children.length < live.length) bolts.appendChild(document.createElement('i'));
-  for (let i = 0; i < live.length; i++) {
-    setCssVar(bolts.children[i], '--left', `${Math.round(secondsLeft(live[i]) / ADVENTURE_SALVO_SECONDS * 100)}%`);
-  }
-  const seconds = secondsLeft(live[0]);
-  setText(read.count, `+${live.length} ${pierce ? 'Pierce' : live.length > 1 ? 'Shots' : 'Shot'}`);
-  setText(read.time, `${seconds}s`);
-  setClass(read.node, 'is-ending', seconds <= 10);
+  setText(read.count, `+${count} ${kind === 'pierce' ? 'Pierce' : count > 1 ? 'Shots' : 'Shot'}`);
+  setText(read.time, `${seconds[0]}s`);
+  setClass(read.node, 'is-ending', seconds[0] <= 10);
 }
 
 const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js

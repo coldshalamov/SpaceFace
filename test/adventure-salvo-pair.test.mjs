@@ -273,6 +273,14 @@ test('the plate reads Shot then Pierce, each on its own clock, and leaves nothin
     assert.deepEqual(strip().children.map((n) => n.classList.contains('is-ending')), [true, false]);
     assert.equal(paint([145, 195], [190], 140), 0, 'a paused clock writes nothing');
 
+    assert.equal(paint([145, 195], [190], 140.2), 0, 'advancing within the same second stays quiet');
+    const bars = () => strip().children[0].querySelector('.orr-cluster__salvo-bolts').children;
+    assert.equal(bars()[1].style['--left'], '61%');
+    assert.equal(paint([145, 194], [190], 140.2), 1, 'only the second bolt changes while the first clock holds');
+    assert.equal(bars()[1].style['--left'], '60%');
+    assert.deepEqual(read(), ['+2 Shots 5s', '+1 Pierce 50s']);
+    assert.equal(paint([145, 194, 300], [190], 140.2), 0, 'a prior world clock cannot add a rank');
+
     paint([145], [190], 145);
     assert.deepEqual(read(), ['+1 Pierce 45s']);
     assert.equal(strip().classList.contains('is-pair'), false);
