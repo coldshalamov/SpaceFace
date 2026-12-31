@@ -22,6 +22,10 @@ for (const [dx, dz] of [[0, 30], [-12, -25], [23, 19]]) {
 test('the first drawn step starts at the firing socket even though physics already flew the round', t => {
   const { state, muzzle, bolt, engine } = launch(t, 0, 100);
   engine.sweepProjectiles(SIM_DT, state);
+  assert.ok(Math.abs(muzzle.y) > 1e-4, 'the socket is above or below the flight plane');
+  assert.equal(bolt.pos.y, 0, 'the first step has already reached the plane');
+  assert.equal(bolt.vel.y, 0);
+  assert.ok(Math.abs(Math.hypot(bolt.pos.x - muzzle.x, bolt.pos.z - muzzle.z) - 60) < 1e-3);
   const view = createProjectileDrawView();
   const rows = new Float64Array(COMBAT_DRAW_ROW.STRIDE);
   const { rowCount } = createProjectileDrawWriter()(state, { rows, capacity: 1 });
@@ -36,7 +40,8 @@ test('the first drawn step starts at the firing socket even though physics alrea
       const expected = muzzle[axis] + (bolt.pos[axis] - muzzle[axis]) * alpha;
       assert.ok(Math.abs(picture.pos[axis] - expected) < 1e-4, `socket to bolt ${axis} at ${alpha}`);
     }
-    assert.ok(Math.abs(picture.travelDistance - alpha * 60) < 1e-3);
+    assert.ok(Math.abs(picture.travelDistance - alpha * Math.hypot(60, muzzle.y)) < 1e-3);
+    assert.equal(picture.vel.y, 0, 'the renderer does not continue the dive below the plane');
   }
 });
 

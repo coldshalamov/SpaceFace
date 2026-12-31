@@ -13,6 +13,9 @@ const SNAP = 1, GOLD_THREAD = 2, HOT_STREAK = 4;
 // The remaining three hull-only columns carry the start of the last flight
 // segment. A zero duration denotes a newborn or body-driven projectile.
 const PREV_X = ROW.HULL_MAX, PREV_Z = ROW.SHIELD, SEGMENT_TICKS = ROW.SHIELD_MAX;
+// An overhead bolt can reach the flight plane and lose all vertical
+// velocity before its first picture. Projectile rows have no attachments.
+const LEVEL_FROM_Y = ROW.ATTACHMENT_START;
 
 /** Project the existing projectile working set without consulting the presentation journal. */
 export function createProjectileDrawWriter() {
@@ -73,7 +76,8 @@ export function createProjectileDrawWriter() {
     rows[at + ROW.FLAGS] = ((bound ? store.flags[slot] : entity.flags)?.noInterp === true ? SNAP : 0)
       | (entity.data?.goldThread === true ? GOLD_THREAD : 0)
       | (entity.data?.hotStreak === true ? HOT_STREAK : 0);
-    rows[at + ROW.ATTACHMENT_START] = 0;
+    rows[at + LEVEL_FROM_Y] = flown && store.segmentFraction[slot] === 1 && entity.pos.y === 0 && entity.vel.y === 0
+      ? finite(entity.prevPos?.y) : 0;
     rows[at + ROW.ATTACHMENT_COUNT] = 0;
     rows[at + ROW.RADIUS] = bound ? store.radius[slot] : entity.radius;
     rows[at + ROW.TEAM] = (bound ? store.team[slot] : entity.team) ?? 0;
@@ -283,9 +287,9 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       if (span > 0 && span <= 1 && !snap && (!sameLife || span < 1)) {
         const startTime = time - tickDuration * span;
         if (!sameLife || startTime > track.lastTimeS + 1e-8) {
-          // During this last straight segment (after any bank), height
-          // advances by vy * dt. The draw row already carries both.
-          const startY = rows[at + ROW.Y] - finite(rows[at + ROW.VY]) * tickDuration * span;
+          // A bank starts at contact. Only a full, levelled step can use
+          // the height at the start of the tick instead of backtracking.
+          const startY = rows[at + LEVEL_FROM_Y] || (rows[at + ROW.Y] - finite(rows[at + ROW.VY]) * tickDuration * span);
           pushSample(track, startTime, rows, at, false, true, startY);
           if (!sameLife && (span < 1 || track.fromTick === tick)) {
             // Weapons spawn before physics. The first publication already
