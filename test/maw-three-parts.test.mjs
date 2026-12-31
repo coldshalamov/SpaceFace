@@ -3,6 +3,7 @@
 // drift apart at 140. Adventure keeps full damage across acts and still calls its wing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
@@ -22,8 +23,12 @@ function fight(t, mode = 'swarm') {
     ...createRunState({ kind: mode === 'swarm' ? 'survival' : 'adventure', ruleset: mode === 'swarm' ? 'swarm' : null, seed: 42 }),
     phase: 'active', arenaId: 'helios_core', wave: 5,
   };
+  // Detached armour spends real mass before the kill. A 100 t dummy
+  // leaves less than the jaw alone after the first two part breaks.
+  const hull = mode === 'swarm' ? requireCapitalBossEncounter('capital_boss_hulk').swarmHull
+    : { radius: 28, mass: 100 };
   const ship = (team, x, z) => sim.spawn({ type: 'ship', team, hull: 680, hullMax: 680, shield: 0,
-    radius: team ? 28 : 5, mass: 100, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, data: {} });
+    radius: team ? hull.radius : 5, mass: team ? hull.mass : 100, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, data: {} });
   const player = ship(0, 30, 155), boss = ship(1, 0, 0);
   state.playerId = player.id;
   noteSwarmPilotAction(state);
@@ -72,6 +77,9 @@ test('a 2,000 blow finishes the part it is in: 680 to 462 to 204 to dead, acts f
   const jaw = h.state.entities.get(h.record().swarmAmmoChunks[0]);
   assert.equal(jaw?.data?.fractureVisual?.partId, 'maw_jaw');
   assert.equal(jaw.mass, 40, 'the jaw is part of this break');
+  const pieces = halves.concat(h.record().swarmAmmoChunks.map(id => h.state.entities.get(id)));
+  assert.ok(Math.abs(pieces.reduce((sum, e) => sum + e.mass, 0) - h.boss.mass) < 1e-6,
+    'the jaw and both halves share only the mass still aboard at the kill');
   const apart = Math.hypot(halves[0].vel.x - halves[1].vel.x, halves[0].vel.z - halves[1].vel.z);
   assert.ok(Math.abs(apart - 140) < 0.5, `the halves drift apart at 140 (got ${apart.toFixed(2)})`);
 });
