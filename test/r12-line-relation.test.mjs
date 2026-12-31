@@ -1,6 +1,5 @@
-// Ruling R12 (design/overhaul/00_RULINGS.md, owner 2026-11-18): the rope never refuses — the aim tag names
-// who moves. "When you're small the tether makes you swing around THEM like a little mosquito… when you play
-// a huge ship… YOU PULL THEM." One owner (src/core/flight/lineRelation.js) for every presenter.
+// R12. Weight changes who moves. The accessible target read and the held
+// line use the same body mass and fixed-body rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lineRelationWord, lineBodyMassT, lineBodyFixed, LINE_RELATION_ANCHOR_RATIO } from '../src/core/flight/lineRelation.js';
@@ -58,18 +57,18 @@ test('R12: handling advice and the player mass come from the relation, not from 
   assert.equal(linePlayerMassT({}), 0);
 });
 
-test('R12: the hover rope verb follows the acquisition verdict the latch uses, not the mining / inspect branch', async () => {
-  const { ropeVerdictWord } = await import('../src/ui/worldObjectInteraction.js');
-  const player = { id: 1, mass: 18 };
-  const rock = { id: 50, mass: 80, occupantGeneration: 4 };
-  const receipt = (over = {}) => ({ validUntil: 10, selected: { targetId: 50, occupantGeneration: 4, status: 'ready', ...over } });
-  const state = (r) => ({ simTime: 1, masslineAcquisition: r });
-  assert.equal(ropeVerdictWord(state(receipt()), rock, player), 'ANCHOR');
-  assert.equal(ropeVerdictWord(state(null), rock, player), '', 'no verdict, no rope verb (a bolted frame the latch excludes)');
-  assert.equal(ropeVerdictWord(state(receipt({ status: 'denied' })), rock, player), '');
-  assert.equal(ropeVerdictWord(state(receipt({ targetId: 51 })), rock, player), '', 'another body is selected');
-  assert.equal(ropeVerdictWord(state(receipt({ occupantGeneration: 3 })), rock, player), '', 'recycled id');
-  assert.equal(ropeVerdictWord({ simTime: 11, masslineAcquisition: receipt() }, rock, player), '', 'expired receipt');
-  assert.equal(ropeVerdictWord(state(receipt()), { ...rock, mass: 10 }, player), 'TOW');
-  assert.equal(ropeVerdictWord(state(receipt()), { ...rock, mass: 0 }, { id: 1 }), 'ROPE', 'unknown masses still name the rope verb, never LATCH');
+test('R12: the accessible relation follows the marked life, including a recycled id', async () => {
+  const { acquisitionDisplayTarget } = await import('../src/ui/line/model.js');
+  const rock = { id: 50, mass: 80, occupantGeneration: 4, alive: true, pos: { x: 30, z: 0 } };
+  const state = { entities: new Map([[rock.id, rock]]) };
+  const pick = { targetId: rock.id, occupantGeneration: 4 };
+  const relation = () => lineRelationWord(acquisitionDisplayTarget(state, pick), 18);
+  assert.equal(relation(), 'ANCHOR');
+  rock.occupantGeneration++;
+  rock.mass = 10;
+  assert.equal(relation(), '', 'an old mark cannot describe the replacement');
+  pick.occupantGeneration++;
+  assert.equal(relation(), 'TOW');
+  rock.alive = false;
+  assert.equal(relation(), '');
 });

@@ -275,11 +275,13 @@ test('rope readouts write nothing on steady frames through the live update (read
     const root = () => document.getElementById('sf-ml2');
     const preview = () => findByClass(root(), 'ml2-preview');
 
-    // Phase 1: ready acquisition caption.
+    const mark = () => findByClass(root(), 'ml2-preview-mark');
+    // Phase 1. The shape carries the handling read for assistive tech.
     settle();
-    // Visor latch (80432f4fce): at desktop width the ready caption is inline-flex, not block.
-    assert.equal(preview().style.display, 'inline-flex', 'ready acquisition caption shows');
-    assert.match(preview().textContent, /· ANCHOR$/, `caption carries the ruled weight word (5200 over 200: ANCHOR, FX-HUD-FIGHT-TIER): ${JSON.stringify(preview().textContent)}`);
+    assert.equal(mark().style.display, 'block');
+    assert.match(mark().getAttribute('aria-label'), /· ANCHOR$/);
+    assert.equal(preview().style.display, 'none');
+    assert.equal(preview().textContent, '');
     steady120('ready acquisition');
 
     // Phase 2: passive invalid aim (caption hidden, no words) — the bracket-writes-then-clears trap.
@@ -292,13 +294,14 @@ test('rope readouts write nothing on steady frames through the live update (read
     assert.equal(preview().style.display, 'none', 'passive invalid aim stays quiet');
     steady120('passive invalid');
 
-    // Phase 3: held rope (the held caption names the let-go press; owner ruling 2026-12-13).
+    // Phase 3. Holding the load needs no floating prompt.
     const payload = state.entities.get(21);
     state.player.tether = { active: true, targetId: 21, restLength: 180, strain: 0.1 };
     state.massline2 = { cloak: { active: false, available: false, energy: 0.5, radius: 0 } };
     settle();
-    assert.equal(preview().getAttribute('data-throw-cue'), '1', 'held payload shows the held cue');
-    assert.match(preview().textContent, /LET GO$/, `held caption changed: ${JSON.stringify(preview().textContent)}`);
+    assert.equal(mark().style.display, 'none');
+    assert.equal(preview().style.display, 'none');
+    assert.equal(preview().textContent, '');
     assert.ok(payload.alive, 'payload still live');
     steady120('held rope');
 
@@ -314,7 +317,10 @@ test('rope readouts write nothing on steady frames through the live update (read
       },
     };
     settle();
-    assert.match(preview().textContent, /· ANCHOR$/, `post-release caption carries the weight word: ${JSON.stringify(preview().textContent)}`);
+    assert.equal(mark().style.display, 'block');
+    assert.match(mark().getAttribute('aria-label'), /· ANCHOR$/);
+    assert.equal(preview().style.display, 'none');
+    assert.equal(preview().textContent, '');
     steady120('released');
   } finally {
     hud.destroy();

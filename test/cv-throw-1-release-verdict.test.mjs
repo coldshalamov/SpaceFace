@@ -102,7 +102,7 @@ test('CV-THROW-1 only deliberate release ratings write a verdict, anchored at th
     'a subsequent latch clears the verdict immediately — the tether mirror is the truth');
 });
 
-test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and expires', t => {
+test('the release keeps its measured grade without painting over the next shot', t => {
   let now = 0;
   t.mock.method(performance, 'now', () => { now += 100; return now; });
   const previousDocument = globalThis.document;
@@ -137,52 +137,20 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
     const root = document.getElementById('sf-ml2');
     const preview = findByClass(root, 'ml2-preview');
     const mark = findByClass(root, 'ml2-preview-mark');
-    assert.equal(preview.style.display, 'block', 'the verdict owns the pill slot while it lives');
-    assert.equal(preview.textContent, 'WELL TIMED',
-      'Adventure reads one plain grade word; the cause stays in details copy');
-    assert.equal(preview.attributes['data-bracket-state'], 'verdict');
-    assert.equal(preview.attributes['data-target-id'], String(rock.id));
-    assert.equal(preview.classList.contains('ml2-preview-verdict'), true);
-    assert.equal(preview.classList.contains('ml2-verdict-razor'), true);
-    assert.equal(mark.classList.contains('ml2-shape-can'), true,
-      'an earned cut keeps the solid diamond — the mark is a result, not a denial');
-    assert.equal(mark.attributes['aria-label'], 'WELL TIMED');
-    assert.equal(mark.style.transform, 'translate3d(420px, 260px, 0)', 'the stamped live body anchors the mark');
-
-    // A messy cut reads differently — weaker shape, warn grade.
-    state.masslineReleaseVerdict = null;
-    bus.emit('tether:releaseRated', {
-      targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true, ...receiptFacts(rock),
-    });
-    submit();
-    assert.equal(preview.textContent, 'MESSY',
-      'Adventure keeps the grade word; the measured cause is details copy');
-    assert.equal(preview.classList.contains('ml2-verdict-messy'), true);
-    assert.equal(preview.classList.contains('ml2-verdict-razor'), false,
-      'a new grade must not inherit the previous grade class');
-    assert.equal(mark.classList.contains('ml2-shape-range'), true,
-      'a sub-razor grade shows the broken ring, not the earned diamond');
-
-    // The worker's presentation snapshot carries the throw tick and payload, without wall time.
-    state.massline2.throw = { lastThrow: { tick: 600, releaseId: 'throw:600', payloadId: rock.id } };
-    bus.emit('tether:releaseRated', {
-      targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true,
-      observedTick: 601, ...receiptFacts(rock),
-    });
-    submit();
-    assert.equal(preview.textContent, 'QUICK');
-    assert.equal(preview.classList.contains('ml2-verdict-good'), true);
-    assert.equal(mark.classList.contains('ml2-verdict-good'), true);
-    assert.equal(mark.classList.contains('ml2-verdict-messy'), false);
-
-    bus.emit('tether:releaseRated', {
-      targetId: rock.id, classification: 'messy', technique: 'tow', deliberate: true,
-      observedTick: 617, ...receiptFacts(rock),
-    });
-    submit();
-    assert.equal(preview.textContent, 'MESSY', 'a later ordinary cut does not inherit the old throw');
-    assert.equal(preview.classList.contains('ml2-verdict-good'), false);
-    assert.equal(mark.classList.contains('ml2-verdict-good'), false);
+    assert.equal(state.masslineReleaseVerdict.classification, 'razor');
+    for (const grade of ['razor', 'clean', 'messy']) {
+      state.massline2.throw = { lastThrow: { tick: 600, releaseId: 'throw:600', payloadId: rock.id } };
+      bus.emit('tether:releaseRated', {
+        targetId: rock.id, classification: grade, technique: 'tow', deliberate: true,
+        observedTick: 601, ...receiptFacts(rock),
+      });
+      submit();
+      assert.equal(state.masslineReleaseVerdict.classification, grade);
+      assert.notEqual(preview.style.display, 'block');
+      assert.equal(preview.classList.contains('ml2-preview-verdict'), false);
+      assert.doesNotMatch(preview.textContent || '', /QUICK|MESSY|RAZOR|CLEAN/);
+      assert.equal(mark.classList.contains('ml2-verdict-good'), false);
+    }
 
     // Expiry: past untilSimTime the slot returns to ordinary acquisition state.
     state.simTime = 12.5;

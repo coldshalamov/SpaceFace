@@ -477,8 +477,8 @@ test('an admitted Line press briefly marks the exact ready glyph without paintin
     'reduced settings use a steady outline without compression');
   assert.equal(state.player.tether, undefined, 'input feedback creates no attachment');
   assert.equal(glyph.attributes['aria-label'], label, 'the ready glyph keeps its existing meaning');
-  // The visor latch paints a short label leader on the link surface, never the cable line.
-  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'block');
+  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'none',
+    'press feedback stays on the glyph');
   assert.ok(!findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-line')?.attributes?.d, 'no cable line is painted for a ready glyph');
   now += 151;
   t.mock.timers.tick(151);
@@ -633,28 +633,17 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     assert.equal(flightKeyDownDescriptor(state, { code: 'KeyF' }, null).tetherPreview.selected.targetId,
       anchor.id, 'the input edge samples the last painted mark even if the worker mirror advanced');
     state.masslineAcquisition = drawn;
-    // PQ: the latch state moved ONTO the mark (3a97031a8 "Show the Massline latch as a shape on
-    // the target"): a valid target says CAN as the open-diamond shape, and F4 gave the mark's
-    // accessible label the mass verdict — assistive tech hears what the swing will feel like,
-    // not a bare CAN. The caption stays quiet; a sentence on the bracket is for denied reads.
-    // X3 (c4f6627ba9) then put ordinary flight on the quiet glass; R12 (owner 2026-11-18) made the plain
-    // verb name who moves instead of refusing. fh2-feel-verbs-line-aim-mass-tag puts the ratio tag
-    // on that verb; FX-HUD-FIGHT-TIER made it the ruled word (`F · ANCHOR` here: 5200 over the 200 t
-    // hull) — weight informs, never refuses.
+    // The shape tracks the actual catch. Its accessible name still describes the load.
     assert.equal(mark.classList.contains('ml2-shape-can'), true,
       'a valid target shows the open-diamond CAN shape on the mark');
     assert.match(mark.attributes['aria-label'], /^\S+ · ANCHOR$/,
       'the mark must still speak an honest label to assistive tech (F is the Line, right mouse is telekinesis, owner 12-07)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
-    assert.equal(preview.style.display, 'inline-flex',
-      'a latchable body with mass prints the swing verdict on the caption line');
-    assert.match(preview.textContent, /^\S+ · ANCHOR$/,
-      'the caption is the same swing verdict the mark speaks');
-
+    assert.equal(preview.style.display, 'none');
+    assert.equal(preview.textContent, '');
     assert.ok(!line.attributes?.d, 'no cable line is painted for a ready latch');
-    assert.ok(findByClass(root, 'ml2-latch-stem')?.attributes?.d,
-      'the visor leader stem joins the mark to its caption');
+    assert.equal(line.parentNode.style.display, 'none', 'no floating caption stem');
 
     const writes = trackDomWriteCalls([preview, mark, line.parentNode]);
     hud.update(1 / 60, state);
@@ -694,15 +683,17 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     state.player.tether = { active: true, targetId: anchor.id, restLength: 180 };
     hud.update(1 / 60, state);
     submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
-    assert.match(preview.textContent, /LET GO$/, 'even a solid anchor can be let go');
-    assert.equal(preview.style.display, 'block');
+    assert.equal(preview.style.display, 'none', 'a held anchor needs no release label');
+    assert.equal(mark.style.display, 'none');
 
     const payload = target(21, 'payload', 200, 155, { mass: 20, radius: 7 });
     state.entities.set(payload.id, payload);
     state.player.tether.targetId = payload.id;
     hud.update(1 / 60, state);
     hud.paintSubmittedLineMark(state, submittedMark);
-    assert.equal(preview.attributes['data-throw-cue'], '1', 'a held cargo payload shows the same release control');
+    assert.equal(preview.style.display, 'none', 'a held payload stays clear too');
+    assert.equal(preview.textContent, '');
+    assert.equal(mark.style.display, 'none');
     hud.destroy();
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
@@ -1438,6 +1429,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     // R17: the Line is right mouse and F, so the live key names both seats.
     assert.equal(words.textContent, 'F · Rope the Detonator', 'the Line ropes: the Detonator caption never says Latch');
     assert.equal(mark.attributes['aria-label'], 'F · Rope the Detonator');
+    assert.ok(findByClass(root, 'ml2-latch-stem')?.attributes?.d, 'the special caption keeps its leader');
     assert.equal(words.attributes['data-target-id'], '20');
     const onBody = mark.style.transform;
     assert.match(onBody, /310px,\s*280px/);
@@ -1460,16 +1452,13 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
     submit();
-    assert.equal(words.textContent, 'Y · TUG', 'the ruled weight word (500 over 200) on the pill, never a ratio');
+    assert.equal(words.style.display, 'none', 'the special instruction ends on an ordinary crate');
+    assert.equal(words.textContent, '');
     assert.equal(words.attributes['data-target-id'], '21');
-    document.body.dataset = { hudSkin: 'orrery' };
-    words.querySelector = tag => words.children.find(child => child.tagName === tag);
-    words.replaceChildren = (...children) => { words.children = children; };
-    submit();
-    assert.equal(words.style.display, 'inline-flex', 'the visor keeps space between the binding and the weight');
-    assert.equal(words.querySelector('kbd').textContent, 'Y');
-    assert.equal(findByClass(words, 'ml2-visor-verb').textContent, 'TUG');
-    assert.equal(mark.attributes['aria-label'], 'Y · TUG');
+    assert.equal(words.classList.contains('ml2-ready-detonator'), false);
+    assert.equal(findByClass(root, 'ml2-preview-link').style.display, 'none');
+    assert.equal(mark.style.display, 'block');
+    assert.equal(mark.attributes['aria-label'], 'Y · TUG', 'the accessible read follows the binding and mass');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };
     submit();
@@ -1542,14 +1531,15 @@ test('round three leaves the Dart to the Shove lesson on every device', t => {
   }
 });
 
-test('the floating latch caption leaves the body it names visible', t => {
+test('a special Mass Seed status clears the body it names', t => {
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  const p = player(), body = target(20, 'asteroid', 150, 145, { mass: 12, radius: 34 });
+  const p = player(), body = target(20, 'massSeed', 150, 145, { mass: 12, radius: 34 });
+  body.data = { massSeedState: { phase: 'active', tetherEligible: true } };
   const state = { mode: 'flight', playerId: p.id, player: { tether: { active: false } },
     entities: new Map([[p.id, p], [body.id, body]]), massline2: {},
     settings: { video: { motionReduce: true } },
@@ -1561,7 +1551,8 @@ test('the floating latch caption leaves the body it names visible', t => {
     submit();
     const root = document.getElementById('sf-ml2');
     const words = findByClass(root, 'ml2-preview');
-    assert.equal(words.style.display, 'inline-flex', 'a ready latch still paints its caption');
+    assert.equal(words.style.display, 'block');
+    assert.equal(words.textContent, 'ANCHOR · HOLDS');
     const match = words.style.transform.match(/translate3d\((-?\d+)px, (-?\d+)px/);
     assert.ok(match, 'the caption carries a screen transform');
     const x = Number(match[1]), y = Number(match[2]);
@@ -1581,7 +1572,7 @@ test('the floating latch caption leaves the body it names visible', t => {
   }
 });
 
-test('cached HUD geometry moves the mass words without moving the world mark or sampling DOM each frame', t => {
+test('ordinary touch aim follows the body without measuring or seating a popup', t => {
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document,
     previousWindow = globalThis.window;
@@ -1603,25 +1594,21 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     submit();
     const root = document.getElementById('sf-ml2'), mark = findByClass(root, 'ml2-preview-mark'),
       words = findByClass(root, 'ml2-preview');
-    const anchored = mark.style.transform, oldPosition = words.style.transform;
+    const anchored = mark.style.transform;
+    assert.equal(mark.style.display, 'block');
+    assert.match(mark.attributes['aria-label'], /TOW$/);
+    assert.equal(words.style.display, 'none');
+    assert.equal(words.textContent, '');
     words.getBoundingClientRect = () => { measurements++; return { width: 140, height: 30 }; };
-    const [x, y] = [...oldPosition.matchAll(/(-?\d+)px/g)].map(match => Number(match[1]));
-    // A panel over the WORDS but clear of the latch point: the dodge moves the tag, nothing hides.
-    // (dbe362bec1 / 9aff7cb828: a rect over the cue itself hides the whole preview — mark included —
-    // so the fixture must not lay its obstacle across the body's cue point.)
-    obstacles = Object.freeze([{ owner: 'radar', left: x - 4, top: y - 4, width: 140, height: 20 }]);
+    obstacles = Object.freeze([{ owner: 'radar', left: 180, top: 140, width: 140, height: 20 }]);
     submit();
-    assert.notEqual(words.style.transform, oldPosition, 'a changed HUD snapshot repaints even in a stationary world');
+    submit();
     assert.equal(mark.style.transform, anchored);
-    assert.equal(words.style.display, 'block');
-    // X3 (c4f6627ba9) put ordinary flight on the quiet glass; R12 + the mass tag: the bracket prints
-    // the ruled weight word (a 12 T rock over the 200 T hull reads TOW) instead of refusing for weight.
-    assert.match(words.textContent, /TOW$/);
-    const measured = measurements;
-    submit();
-    assert.equal(measurements, measured, 'an unchanged frame does not measure the label again');
-    // A screen-covering rect swallows the latch point itself: the whole preview stands down —
-    // the world mark too (576c1b986b: world marks hide under HUD rects) — not just the words.
+    assert.equal(mark.style.display, 'block');
+    assert.equal(words.style.display, 'none');
+    assert.equal(measurements, 0, 'a changing panel cannot trigger mobile caption layout');
+    // A full-screen panel also covers the mark.
+
     obstacles = Object.freeze([{ owner: 'panel', left: 0, top: 0, width: 390, height: 664 }]);
     submit();
     assert.equal(words.style.display, 'none');
@@ -1634,7 +1621,7 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
   }
 });
 
-test('R12: the bracket reads the player body mass the hover tag reads (mirrored bodyMassT), not the nominal mass', () => {
+test('R12: the accessible bracket reads the mirrored player body mass', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   globalThis.document = fakeDocument();
@@ -1658,7 +1645,7 @@ test('R12: the bracket reads the player body mass the hover tag reads (mirrored 
     hud.update(1 / 60, state);
     hud.paintSubmittedLineMark(state);
     const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
-    assert.match(mark.attributes['aria-label'], /TUG/, 'bracket tag follows lineBodyMassT(player) (60/24 reads TUG, not the nominal 60/18 ANCHOR), as the hover tag does');
+    assert.match(mark.attributes['aria-label'], /TUG/, '60/24 is a tug even though the nominal 60/18 is an anchor');
     assert.doesNotMatch(mark.attributes['aria-label'], /ANCHOR/);
   } finally {
     hud?.destroy();

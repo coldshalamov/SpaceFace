@@ -393,7 +393,7 @@ test('worker F and the card follow the mouse across the HUD and forget it on a r
   }
 });
 
-test('the hint points back at a body behind the instruments without changing what F catches', async t => {
+test('inspection points back at a body behind the instruments without changing what F catches', async t => {
   const { ui, targets, state, card, hint, move, draw, press } = await pointerScene(t, spawn => ({
     rock: spawn('asteroid', -180, 96, 12),
     edge: spawn('asteroid', -296, 0, 12),
@@ -402,14 +402,14 @@ test('the hint points back at a body behind the instruments without changing wha
   ui.hud = { getFlightTextObstacles: () => [panel] };
   move(targets.edge.pos.x, targets.edge.pos.z);
   draw();
-  assert.match(hint(), /F · ROPE/);
+  assert.doesNotMatch(hint(), /ROPE|LET GO/);
   assert.equal(card.dataset.point, 'left', 'at x=48 the leader points back from the right, not down at a different pick');
   const edge = ui.worldObject.hoverCardBounds();
   assert.equal(Math.round(edge.y + edge.h / 2), 360);
   move(targets.rock.pos.x, targets.rock.pos.z);
   draw();
   const box = ui.worldObject.hoverCardBounds();
-  assert.match(hint(), /F · ROPE/);
+  assert.doesNotMatch(hint(), /ROPE|LET GO/);
   assert.equal(card.dataset.point, 'down');
   assert.ok(box.y + box.h < panel.top, 'the tag and leader both clear the ship outline');
   await press();
@@ -498,8 +498,9 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
       if (body === friendly) assert.match(meta(), /Ally/);
       assert.equal(scene.mark?.selected.targetId, body.id, JSON.stringify({ trial, pick: main.render.linePointerAcquisition,
         hint: hint(), line: main.player.tether, verdict: main.masslineReleaseVerdict, denial: main.masslineDenial }));
-      assert.match(hint(), /F · ROPE/, JSON.stringify({ trial, hint: hint(), pos: body.pos, player: player.pos,
-        owner: main.playerId, origin: main.world.frameOrigin, playerId: state.playerId }));
+      assert.doesNotMatch(hint(), /ROPE|LET GO/, 'ordinary inspection adds no tether prompt');
+      assert.equal(hudRoot.querySelector('.ml2-preview').style.display, 'none');
+      assert.equal(hudRoot.querySelector('.ml2-preview-mark').style.display, 'block');
     }
     // The selected-target readout for the rock, as the live presentation state has it.
     const rockLine = () => objectInfoLine(main.entities.get(rock.id), main, main.entities.get(main.playerId), 50);
@@ -507,7 +508,6 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
     await press();
     assert.equal(state.player.tether.targetId, body.id, 'trial ' + trial + ' ' + JSON.stringify(denied));
     if (trial === 0) {
-      // Holding the rock moves F's release to the world tag and keeps the work tool in the readout.
       draw();
       const heldRockLine = rockLine();
       assert.equal(heldRockLine, looseRockLine, 'the held rock keeps its work-tool readout');
@@ -523,23 +523,14 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
       assert.equal(ui.worldObject.diagnostics().hoverId, wreck.id);
       assert.doesNotMatch(hint(), /LET GO/, 'hovering another body must not offer to release it');
       const cue = hudRoot.querySelector('.ml2-preview');
-      function assertCueClearOf(rect) {
-        assert.equal(cue.style.display, 'block');
-        assert.match(cue.textContent, /LATCHED · F · LET GO/);
-        const [left, top] = cue.style.transform.match(/-?\d+(?=px)/g).map(Number);
-        assert.ok(top + 30 <= rect.y || top >= rect.y + rect.h
-          || left + 170 <= rect.x || left >= rect.x + rect.w, cue.style.transform);
-      }
       assert.equal(card.hidden, false);
-      assertCueClearOf(ui.worldObject.hoverCardBounds());
-      // The held body slides under a wide HUD panel. Its one release cue must follow it
-      // to clear space, even when the panel edge is over 200px from the body.
-      const panel = { x: 520, y: 145, w: 420, h: 430 };
-      ui.hud = { getFlightTextObstacles: () => [panel] };
+      assert.equal(cue.style.display, 'none');
+      assert.equal(scene.mark, null, 'a held load is no acquisition candidate');
+      ui.hud = { getFlightTextObstacles: () => [{ x: 520, y: 145, w: 420, h: 430 }] };
       move(rock.pos.x, rock.pos.z);
       draw();
-      assertCueClearOf(panel);
-      assert.equal(card.hidden, true, 'no second LET GO on the held body');
+      assert.equal(cue.style.display, 'none');
+      assert.equal(card.hidden, true, 'the held rock stays clear under a HUD panel');
       delete ui.hud;
     }
     await release();
@@ -583,14 +574,15 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
     assert.equal(state.player.tether.targetId, marked, 'F catches what its mark named');
     draw();
     assert.equal(card.dataset.refused, '0');
-    assert.match(hudRoot.querySelector('.ml2-preview').textContent, /LATCHED · F · LET GO/);
+    assert.equal(hudRoot.querySelector('.ml2-preview').style.display, 'none');
+    assert.doesNotMatch(hint(), /ROPE|LET GO/);
     await release();
   }
   await fallsBack(behindStation.pos.x, behindStation.pos.z, behindStation, /246 m/, ceres); // Ceres blocks it.
   assert.ok(state.lineProgression.classIndex > 1);
   move(far.pos.x, far.pos.z);
   draw();
-  assert.match(hint(), /F · ROPE/);
+  assert.doesNotMatch(hint(), /ROPE|LET GO/);
   assert.equal(scene.mark?.selected.targetId, far.id);
   await press();
   assert.equal(state.player.tether.targetId, far.id, 'the upgraded line now takes the same rock directly');
@@ -599,7 +591,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   move(rock.pos.x, rock.pos.z + 38);
   draw();
   assert.equal(scene.mark?.selected.targetId, rock.id, 'the last fallback cannot hide the next pick');
-  assert.match(hint(), /F · ROPE/);
+  assert.doesNotMatch(hint(), /ROPE|LET GO/);
   // A Shift-Tab selection does not outrank the surface nearest a canvas miss.
   // (The selection must differ from the catch: a lock on the catch itself stands in for its mark.)
   clearStrangers();
@@ -1028,7 +1020,10 @@ test('Swarm marks the drawn light Wasp at the pointer without waiting for a new 
   draw();
   assert.equal(scene.mark?.selected.targetId, 'light:256:0');
   assert.equal(scene.mark.selected.occupantGeneration, 0);
-  assert.match(scene.hint(), /ROPE/);
+  assert.equal(scene.hint(), '');
+  assert.equal(scene.card.hidden, true);
+  assert.equal(scene.hudRoot.querySelector('.ml2-preview-mark').style.display, 'block');
+  assert.equal(scene.hudRoot.querySelector('.ml2-preview').style.display, 'none');
   assert.equal(ui.worldObject.diagnostics().hoverId, scene.mark.selected.targetId);
   assert.equal(ui.worldObject.pointerPick(800, 360).pickId, scene.mark.selected.targetId);
   assert.equal(ui.worldObject.pointerSurface(800, 360), null, 'a circular catch never steers the gun');

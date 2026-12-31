@@ -114,11 +114,7 @@ export function releaseVerdictCopy(rating, { plain = false } = {}) {
   return `${grade} · ${cause}`;
 }
 
-// fh2-wayfinding-tether-cue — one custody read answers latched / cut-free on the existing held
-// cue and verdict pill. Custody is the live displayed line; the verb is throwActionCue, so kbm,
-// gamepad and touch name the same let-go press through the current binding (owner ruling
-// 2026-12-13: the Rope key lets go, there is no throw and no window). Only a real sever is
-// cut-free; a grade or a break keeps the verdict's own words.
+// Describe the grip for controls and accessibility. The cable shows it in flight.
 export function tetherCueRead(state) {
   if (!state || typeof state !== 'object') return null;
   const line = displayedPlayerLine(state);
@@ -471,15 +467,6 @@ function placeHudBracketWords(element, text, mark, player, w2s, viewport,
   if (subjectRect) padded.push(subjectRect);
   return placeBracketWords(mark, playerHullScreenRect(player, w2s),
     bracketWordSize(element, text, viewport, lifted), viewport, padded, lifted, maxDistance);
-}
-
-// INF-013 — compact relative-mass interpretation for the acquisition readout: which body is
-// going to move, read from the same effective masses the live physics path couples
-// (entity.physicsBody.mass ?? entity.mass, the masses stepMassline receives as owner/target).
-// The Line speaks one grammar (director 2026-11-23): the grade pill is the word. Tonnes, load
-// percent and strain percent do not toast.
-function lineReleaseReceipt() {
-  return '';
 }
 
 export const MASSLINE_HUD_CSS = `
@@ -993,9 +980,7 @@ export const masslineHud = {
           this._clearLinePress();
         }
       }));
-      // CV-THROW-1: the deliberate-release verdict joins the same signature/pill grammar the
-      // denial uses — a grade is a fact/result, anchored at the body it graded. Only
-      // `deliberate` ratings speak; a snapped line is a consequence, not a lesson.
+    // Keep the measured release available without blocking the next shot.
       ctx.bus.on('tether:releaseRated', (p) => {
         if (!this.state || !p || p.slackDrop || this._receiptPaused || this._receiptResetting
           || (this.state.mode && this.state.mode !== 'flight')) return;
@@ -1020,12 +1005,6 @@ export const masslineHud = {
           atZ: Number.isFinite(p.targetZ) ? p.targetZ : null,
           untilSimTime: now + MASSLINE_VERDICT_PILL_S,
         };
-        // RC-GLASS 474 — the release-read receipt: tonnage and strain the moment the Line lets go.
-        const receipt = lineReleaseReceipt(p);
-        if (receipt && ctx.bus && typeof ctx.bus.emit === 'function') {
-          // `ui:receipt` had no listener; receipts reach the lane as a `toast` (admitReceipt in toasts.js).
-          ctx.bus.emit('toast', { text: receipt, kind: 'info', channel: 'massline', ttl: 3 });
-        }
       });
       // SFQ-B023 — overload snap names itself. A deliberate cut emits tether:broken
       // with reason tether_cut and must keep the release grade, not LINE BROKE.
@@ -1211,8 +1190,7 @@ export const masslineHud = {
     // Freeze the camera that drew this submitted picture for pointer aim and picking; an input
     // edge before the next picture must read the frame the player is looking at.
     capturePresentedCamera(state);
-    // A held cue returns no acquisition mark. It still follows each picture.
-    // Lay out other hover cards first so the cue can sit clear of them.
+    // The pointer is still available to the guns while something is on the line.
     const visibleLine = displayedPlayerLine(state);
     const tethered = visibleLine && visibleLine.remote !== true
       && (state.render?.combatLine?.managed || state.player?.remoteMassline?.active !== true);
@@ -1327,14 +1305,10 @@ export const masslineHud = {
       }
       return;
     }
-    // CV-THROW-1: a fresh release verdict owns the slot while it lives — the grade lands at
-    // the body that was let go, which is where the pilot's eye already is.
-    // A grade while the line is up is stale (re-latch). A failure can land in the
-    // same tick the mirror still says active — that pill is the snap, keep it.
-    // tether:latched clears a failure once a new line is actually up.
-    // THROW-01: a grade must not hide the aim tag of the NEXT target the pilot is already lining up.
+    // A snap or a sever can surprise the pilot. Let a deliberate throw speak for itself.
     const verdict = lineVerdictRetired(state, tethered, receipt) ? null : state.masslineReleaseVerdict;
-    if (verdict && !isSwarmGlass(state) && finite(state.simTime) < finite(verdict.untilSimTime)) {
+    if ((verdict?.broke || verdict?.severed) && !isSwarmGlass(state)
+        && finite(state.simTime) < finite(verdict.untilSimTime)) {
       return this._renderVerdictPill(dom, state, player, w2s, verdict);
     }
     const snarePreview = state.player && state.player.masslineSnarePreview;
@@ -1355,10 +1329,6 @@ export const masslineHud = {
       const seed = acquisitionDisplayTarget(state, seedAim);
       if (seed?.type !== 'massSeed') return this._hideAcquisitionPreview(dom);
       return this._renderSeedLatchPreview(dom, state, player, w2s, seedAim, seed, source);
-    }
-    // F lets go of any held body, including a heavy anchor.
-    if (tethered && isAdventureFlight(state)) {
-      return this._renderHeldThrowCue(dom, state, player, w2s);
     }
     if (!selected || tethered || higherWorldPromptActive() || lineMarkSuppressed(state, receipt)) return this._hideAcquisitionPreview(dom);
     const target = acquisitionDisplayTarget(state, selected);
@@ -1410,27 +1380,25 @@ export const masslineHud = {
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
-    if (receipt.presentedPointer && !dartCaption && !seedText) {
+    if (!dartCaption && !seedText) {
+      // The shape stays on the submitted catch. Keep the handling read
+      // accessible without putting a recurring verb beside every body.
+      resetPreviewStyles(dom);
       setStyle(dom.previewEl, 'display', 'none');
       setStyle(dom.previewSvg, 'display', 'none');
       setText(dom.previewEl, '');
+      setAttr(dom.previewEl, 'aria-label', '');
+      setAttr(dom.previewEl, 'data-bracket-state', read.state);
       setAttr(dom.previewEl, 'data-target-id', String(selected.targetId));
-      return this._paintPointerCircle(dom, state, source, receipt, targetScreen);
+      setAttr(dom.previewEl, 'data-receipt-id', receipt.presentedPointer ? '' : String(receipt.id || ''));
+      if (receipt.presentedPointer) return this._paintPointerCircle(dom, state, source, receipt, targetScreen);
+      const relation = ready && lineRelationWord(target, lineBodyMassT(player));
+      const label = ready && !quiet ? verbChip(state, 'tether', relation || 'ROPE') : relation;
+      this._paintAcquisitionMark(dom, receipt, targetScreen, read, label || bracketReadText(read));
+      return this._displayedAcquisition(state, source, receipt);
     }
-    // The aim tag is the one place weight is spoken, in the ruled words (lineRelation.js): ANCHOR
-    // (it holds, you swing), TOW (you pull it), TUG (even). No ratio, no mass figure. Weight never
-    // refuses the Rope (R12); a body with no known mass reads plain ROPE.
-    const playerMass = lineBodyMassT(player);
-    const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
-    const massText = !seedPreview && ready
-      ? quiet ? relation : verbChip(state, 'tether', dartCaption || relation || 'ROPE')
-      : '';
-    const text = seedText || massText || bracketReadText(read);
-    // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
-    // cannot take shows the denied mark shape and no words, so nothing scolds a player who pressed nothing.
-    const paint = seedText || massText || '';
-    // HUD-2 Item 7: unify world-prompt styling across BOTH Adventure and Swarm under the visor skin.
-    const visorLatch = ready && !offscreen && !seedText && massText
+    const paint = seedText || verbChip(state, 'tether', dartCaption);
+    const visorLatch = !!dartCaption
       && typeof document !== 'undefined'
       && document.documentElement?.dataset?.sfMobileFlight !== '1' && viewportWidth >= 840;
     resetPreviewStyles(dom, !!dartCaption, visorLatch);
@@ -1441,12 +1409,12 @@ export const masslineHud = {
       obstacles.length = 0;
       obstacles.push(...liveObstacles, ...padRects);
     }
-    const placed = placeHudBracketWords(dom.previewEl, paint || text,
+    const placed = placeHudBracketWords(dom.previewEl, paint,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, obstacles, visorLatch, target);
     const labelX = placed.x;
     const labelY = placed.y;
 
-    this._paintAcquisitionMark(dom, receipt, targetScreen, read, text);
+    this._paintAcquisitionMark(dom, receipt, targetScreen, read, paint);
 
     // 08 §4: the words sit on the body under the cursor, never over empty space. A target past the
     // screen edge keeps only its rim pin (the direction); its words return when it is in view.
@@ -1467,7 +1435,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
     setText(dom.previewEl, paint);
     setAttr(dom.previewEl, 'data-bracket-state', read.state);
-    setAttr(dom.previewEl, 'aria-label', offscreen ? `${text}, offscreen` : text);
+    setAttr(dom.previewEl, 'aria-label', paint);
     setAttr(dom.previewEl, 'data-receipt-id', String(receipt.id || ''));
     setAttr(dom.previewEl, 'data-target-id', String(selected.targetId));
     setClass(dom.previewEl, 'ml2-preview-offscreen', offscreen);
@@ -1519,36 +1487,6 @@ export const masslineHud = {
       admissionGeneration: receipt.admissionGeneration,
       selected: Object.freeze({ ...selected }),
     });
-  },
-
-  _renderHeldThrowCue(dom, state, player, w2s) {
-    const read = tetherCueRead(state);
-    const held = read && drawnBodyForId(state, read.targetId);
-    const line = displayedPlayerLine(state);
-    const joint = state.combat?.attachments?.byId?.[line?.attachmentId];
-    const generation = line?.targetGeneration ?? joint?.targetGeneration;
-    if (!held?.pos || held.id === state.playerId || line?.targetId !== held.id
-        || (generation != null && held.occupantGeneration !== generation)) return this._hideAcquisitionPreview(dom);
-    const screen = projectWorld(w2s, held.pos.x, held.pos.z, held.pos.y);
-    if (!finiteProjection(screen) || !screen.onScreen) return this._hideAcquisitionPreview(dom);
-    const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
-    const hover = this.registry?.get?.('ui')?.worldObject?.hoverCardBounds?.();
-    if (hover) liveObstacles.push(hover);
-    const text = read.text;
-    resetPreviewStyles(dom, false, false, read.phase);
-    const placed = placeHudBracketWords(dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
-      { w: viewportExtent('innerWidth', 'clientWidth', 1440), h: viewportExtent('innerHeight', 'clientHeight', 900) },
-      liveObstacles, false, held, Infinity);
-    setStyle(dom.previewMark, 'display', 'none');
-    setStyle(dom.previewSourceMark, 'display', 'none');
-    setStyle(dom.previewSvg, 'display', 'none');
-    setStyle(dom.previewEl, 'display', placed.hidden ? 'none' : 'block');
-    setClass(dom.previewEl, 'ml2-preview-snare', false);
-    setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
-    setText(dom.previewEl, text);
-    setAttr(dom.previewEl, 'data-bracket-state', 'CAN');
-    setAttr(dom.previewEl, 'data-throw-cue', '1');
-    setAttr(dom.previewEl, 'aria-label', read.ariaLabel);
   },
 
   // VERB-25 — a mass seed under the cursor uses the same preview caption, not a second mark.

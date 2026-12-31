@@ -1,8 +1,6 @@
 import { isSwarmGlass } from './swarmGlass.js';
 import { fightGlassOn } from './fightGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { throwActionCue } from './throwCue.js';
-import { verbChip } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
 import { isLocalGate } from '../presentation/gateIdentity.js';
@@ -18,10 +16,9 @@ import { isMasslineObstructed } from '../world/asteroidField.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane, isHeldPointerTarget } from './pointerToolLane.js';
+import { isHeldPointerTarget, pointerWorkLane } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
-import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { DENIAL, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -30,14 +27,11 @@ import { setText } from './kit/bind.js';
 import { collectLiveHudPanelRects, placeBracketWords } from './masslineHud.js';
 import { laneInputWrite, laneSetComponentSelection, reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
 import { formatDistance } from './units.js';
-import { lineRelationWord, lineBodyMassT } from '../core/flight/lineRelation.js';
-import { isSwarmControls } from '../data/swarmControls.js';
-import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 import { LINE_EDGE_PX, buildAcquisitionSnapshot, lessonRockForPress, playerTetherSpoolOut } from '../systems/tetherAcquisition.js';
 import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
 import {
-  STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,
+  STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, publishedLineAcquisition, resolveMasslineBracketRead,
 } from './line/model.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 
@@ -267,22 +261,6 @@ function createPointerPicker(state, viewport) {
   return { pick, surface, crossed, expired: () => crossingUntil > 0 && performance.now() >= crossingUntil };
 }
 
-// The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
-// same body. Both name one press of the Line, so they are the same chip for the one-voice rule; the
-// tag must not print a second copy of the instruction the bracket already gives.
-// LATCH stays in the set so a tag still wearing the old word dedupes against a bracket that moved on.
-const LINE_PRESS_VERBS = new Set(['ROPE', 'LATCH', 'ANCHOR', 'TOW', 'TUG']);
-function sameLinePressChip(a, b) {
-  const read = (text) => {
-    if (typeof text !== 'string') return null;
-    const at = text.indexOf(' · ');
-    if (at <= 0) return null;
-    return LINE_PRESS_VERBS.has(text.slice(at + 3).trim().toUpperCase()) ? text.slice(0, at).trim() : null;
-  };
-  const left = read(a), right = read(b);
-  return !!(left && right && left === right);
-}
-
 function beamVerbWord(entity) {
   if (entity && entity.data && entity.data.worldSiteTargetable === true) return 'work site';
   const t = entity && entity.type;
@@ -302,18 +280,6 @@ function workToolHint(state, label, directAction, touchText) {
   if (direct) return `${direct} · ${label}`;
   const wheel = verbBindingLabel(state, 'contextWheel', device, options);
   return wheel ? `Hold ${wheel} → ${label}` : label;
-}
-
-// A receipt only speaks for the life it names, while it is still current.
-export function ropeVerdictWord(state, entity, player) {
-  const receipt = state && lineAcquisition(state);
-  const sel = receipt && receipt.selected;
-  if (!entity || !sel || sel.targetId !== entity.id) return '';
-  const life = occupantGenerationOf(entity);
-  if (sel.occupantGeneration != null && life != null && sel.occupantGeneration !== life) return '';
-  if (Number.isFinite(receipt.validUntil) && Number.isFinite(state.simTime) && state.simTime > receipt.validUntil) return '';
-  if (sel.status !== 'ready') return '';
-  return lineRelationWord(entity, lineBodyMassT(player)) || 'ROPE';
 }
 
 export function classWord(entity) {
@@ -410,24 +376,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let hoverTintPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
-  // The massline preview elements live under the persistent #sf-ml2 mount. Keep each found
-  // element while it stays connected — the document queries ran on every hovered-entity frame.
-  let ml2ThrowCueEl = null;
-  let ml2LatchCueEl = null;
-  function ml2ThrowCueElement() {
-    if (typeof document === 'undefined') return null;
-    if (ml2ThrowCueEl && ml2ThrowCueEl.isConnected
-        && ml2ThrowCueEl.getAttribute?.('data-throw-cue') === '1') return ml2ThrowCueEl;
-    ml2ThrowCueEl = document.querySelector?.('#sf-ml2 .ml2-preview[data-throw-cue="1"]') || null;
-    return ml2ThrowCueEl;
-  }
-  function ml2LatchCueElement() {
-    if (typeof document === 'undefined') return null;
-    if (ml2LatchCueEl && ml2LatchCueEl.isConnected
-        && ml2LatchCueEl.hasAttribute?.('data-target-id')) return ml2LatchCueEl;
-    ml2LatchCueEl = document.querySelector?.('#sf-ml2 .ml2-preview[data-target-id]') || null;
-    return ml2LatchCueEl;
-  }
 
   let tag = null;
   const hoverBounds = { x: 0, y: 0, w: 0, h: 0 };
@@ -786,51 +734,25 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
   }
 
-  function ropeVerbText(entity, player) {
-    if (displayedPlayerLine(state)) return '';
-    const receipt = lineAcquisition(state);
-    const denial = receipt?.cardDenial;
+  // A failed press can explain itself on the body the pilot tried to grab.
+  // Ordinary aim leaves the pointer free for inspection and work tools.
+  function hoverHint(entity, player, scanLesson) {
+    const denial = state.render?.linePointerAcquisition?.cardDenial;
     if (denial?.targetId === entity.id) {
       const read = resolveMasslineBracketRead('invalid', denial.reason);
-      if (read.state !== 'OUT OF RANGE') return bracketPaintText(read);
-      return Number.isFinite(denial.reach) && !fightGlassOn(state) ? `${OUT_OF_REACH} · rope ${formatDistance(denial.reach)}` : OUT_OF_REACH;
+      const text = read.state !== 'OUT OF RANGE' ? bracketPaintText(read)
+        : Number.isFinite(denial.reach) && !fightGlassOn(state) ? `${OUT_OF_REACH} · rope ${formatDistance(denial.reach)}` : OUT_OF_REACH;
+      return { text, beam: false };
     }
-    const lineWord = ropeVerdictWord(state, entity, player);
-    if (!lineWord) return '';
-    // A stick or locked pointer can use a worker preview between submissions.
-    if (!receipt.presentedPointer && !latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return '';
-    // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
-    // so the light lesson rock is the one thing that speaks.
-    const hushed = !state.render?.linePointerAcquisition && openingHushesLatchVerb(state, entity);
-    // The world tag names the press: `F · ROPE` on any body the Line can take, with the live key.
-    // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.
-    return hushed ? '' : verbChip(state, 'tether', 'ROPE');
-  }
-  // The rope verb (who moves) and the work-tool / wheel guidance are separate segments of one hint.
-  function beamHint(entity, player, scanLesson) {
-    const hint = beamHintBase(entity, player, scanLesson);
-    if (hint.sling) return hint;
-    const lineText = ropeVerbText(entity, player);
-    const wheelText = hint.text;
-    return { ...hint, lineText, wheelText, text: lineText && wheelText ? lineText + ' · ' + wheelText : (lineText || wheelText) };
-  }
-
-  function beamHintBase(entity, player, scanLesson) {
-    const lane = initialMouseToolLane(state, entity && entity.id);
-    if (lane === 'sling') {
-      return { sling: true, text: throwActionCue(state), beam: false };
-    }
-    if (lane !== 'beam' || isSwarmControls(state)) {
-      // The acquisition verdict adds the Line verb for this body separately from selection.
-      return { sling: false, text: '', beam: false };
+    if (pointerWorkLane(state, entity) !== 'beam') {
+      return { text: '', beam: false };
     }
     if (scanLesson || intentDenial(state, entity, null) === DENIAL.UNOBSERVED) {
-      return { sling: false, text: workToolHint(state, 'Scan', 'scanPulse', 'Powers → Flight → Scan'), beam: true };
+      return { text: workToolHint(state, 'Scan', 'scanPulse', 'Powers → Flight → Scan'), beam: true };
     }
     if (!isBeamTargetEligible(entity, state)) {
       const depleted = !!(entity && entity.data && entity.data.respawnAt != null);
       return {
-        sling: false,
         text: depleted ? 'Ore depleted' : '',
         beam: false,
       };
@@ -838,28 +760,15 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const range = beamRangeFor(player, state);
     if (range != null && player && player.pos && entity.pos) {
       if (sampled.pick.pickDistance > range + (entity.radius || 0)) {
-        return { sling: false, text: `${beamVerbWord(entity)} range · ${formatDistance(range)}`, beam: false };
+        return { text: `${beamVerbWord(entity)} range · ${formatDistance(range)}`, beam: false };
       }
     }
     const site = entity.data?.worldSiteTargetable === true;
     const label = site ? 'Site Beam' : 'Mine Beam';
     return {
-      sling: false,
       text: workToolHint(state, label, site ? 'siteBeam' : 'mine', site ? label : 'Hold Mine'),
       beam: true,
     };
-  }
-
-  // Asked once a catch: has this pilot let a load go before?
-  let letGoCatch = null, letGoKnown = false;
-  function knowsLetGo() {
-    const { attachmentId = null, targetId } = displayedPlayerLine(state);
-    const caught = attachmentId ?? targetId;
-    if (letGoCatch !== caught) {
-      letGoCatch = caught;
-      letGoKnown = Number(loadCrucibleMeta().toolsSeen?.letGo) > 0;
-    }
-    return letGoKnown;
   }
 
   function previewFor(entity, hostileContext) {
@@ -874,15 +783,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // even when the chart closes under a stationary mouse. Picking stays live.
     if (state.jump?.via === 'gate' && state.jump.targetSectorId && isLocalGate(state, entity, state.jump.targetSectorId)
         && (state.jump.state === 'CHARGING' || state.jump.state === 'JUMPING')) return hidePreview();
-    // The centre callout and the held body's throw tag each own the moment while visible.
+    // The submitted marker already follows the actual catch. Swarm has
+    // no inspector, so only a failed press can put a card at the mouse.
     const fight = isSwarmGlass(state);
-    if (fight && calloutVoiceLive()) return hidePreview();
-    // `F · LET GO` lies across the ball he is aiming, so it goes for good once he has done it.
-    if (fight && isHeldPointerTarget(state, entity) && knowsLetGo()) return hidePreview();
-    const adventure = isAdventureFlight(state);
-    const heldHere = adventure && isHeldPointerTarget(state, entity);
-    const throwCue = heldHere ? ml2ThrowCueElement() : null;
-    if (throwCue && throwCue.style.display !== 'none') return hidePreview();
+    if (fight && (state.render?.linePointerAcquisition?.cardDenial?.targetId !== entity.id
+      || calloutVoiceLive())) return hidePreview();
+    if (isHeldPointerTarget(state, entity)) return hidePreview();
     const ob = state.onboarding;
     const workpoint = ob?.active && !ob.finished
       ? resolvePlottedSeamWorkpoint(state) || state.nav?.waypoint : null;
@@ -895,28 +801,16 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         : (player.team !== 0 && entity.team === player.team) || entity.data?.ownerId === player.id
           ? 'Ally'
           : 'Neutral';
-    const rawHint = beamHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
+    const hint = hoverHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
     const selected = state.player?.targetId === entity.id;
     // Landmarks still own their ray and deliberate inspection. A name alone
     // on a passing scenery row is no reason to open a floating card.
     const scenery = entity.dressingResident || entity.data?.worldDressing
       || entity.type === 'fx' || entity.type === 'landmark';
-    if (scenery && !selected && !rawHint.text && relation !== 'Hostile'
+    if (scenery && !selected && !hint.text && relation !== 'Hostile'
       && !entity.data?.worldSiteTargetable) return hidePreview();
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
-    const masslineVisor = document.documentElement?.dataset?.sfMobileFlight !== '1';
-    const desktopVisor = adventure && masslineVisor;
-    const latchCue = !state.render?.linePointerAcquisition && (disabledRaider || masslineVisor || fight) && !rawHint.sling
-      ? ml2LatchCueElement() : null;
-    const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
-      && (latchCue.textContent === rawHint.text
-        || sameLinePressChip(latchCue.textContent, rawHint.lineText)
-        || sameLinePressChip(latchCue.textContent, rawHint.text)
-        || latchCue.classList.contains('ml2-visor-latch') && !rawHint.beam);
-    // A bracket that already names the rope verb keeps only the work-tool guidance on the hover tag.
-    const hint = relation === 'You' ? { sling: false, beam: false, text: '' }
-      : duplicateLatch ? (rawHint.beam && rawHint.wheelText ? { ...rawHint, text: rawHint.wheelText } : { sling: false, beam: false, text: '' })
-      : rawHint;
+    const desktopVisor = isAdventureFlight(state) && document.documentElement?.dataset?.sfMobileFlight !== '1';
     // The projected range changes continuously. Bind each visible field independently and
     // skip the inspector copy entirely when Swarm shows only the action and vitals.
     let name = '', meta = '';
@@ -935,11 +829,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     setText(tag.metaEl, meta);
     setText(tag.hintEl, hint.text);
     const data = tag.el.dataset;
-    const beam = hint.beam ? '1' : '0', sling = hint.sling ? '1' : '0';
+    const beam = hint.beam ? '1' : '0';
     const selection = selected ? '1' : '0', compact = fight ? '1' : '0';
     const side = relation.toLowerCase();
     if (data.beam !== beam) data.beam = beam;
-    if (data.sling !== sling) data.sling = sling;
     if (data.selected !== selection) data.selected = selection;
     if (data.relation !== side) data.relation = side;
     if (data.compact !== compact) data.compact = compact;

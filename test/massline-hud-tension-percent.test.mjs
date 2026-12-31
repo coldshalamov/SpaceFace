@@ -74,7 +74,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 
-test('a ready desktop latch gets one leader, a presented pointer keeps only the mark', () => {
+test('a ready latch keeps only the mark on keyboard and pointer', () => {
   const view = installDom();
   const state = createGameState(19);
   state.mode = 'flight';
@@ -93,11 +93,11 @@ test('a ready desktop latch gets one leader, a presented pointer keeps only the 
   try {
     cluster = mountOrreryCluster(view.hudRoot, state);
     hud._updateAcquisitionPreview(dom, state, player, project, null, receipt);
-    assert.equal(dom.previewEl.style.display, 'inline-flex');
-    assert.ok(dom.previewEl.classList.contains('ml2-visor-latch'));
+    assert.equal(dom.previewEl.style.display, 'none');
     assert.equal(dom.previewEl.getAttribute('data-receipt-id'), receipt.id);
-    assert.equal(dom.previewSvg.style.display, 'block');
-    assert.match(dom.previewLatchStem.getAttribute('d'), /^M700 360L/);
+    assert.equal(dom.previewSvg.style.display, 'none');
+    assert.equal(dom.previewMark.style.display, 'block');
+    assert.match(dom.previewMark.getAttribute('aria-label'), /ANCHOR/i);
     hud._updateAcquisitionPreview(dom, state, player, project, null, { ...receipt, presentedPointer: true });
     assert.equal(dom.previewEl.style.display, 'none');
     assert.equal(dom.previewSvg.style.display, 'none');

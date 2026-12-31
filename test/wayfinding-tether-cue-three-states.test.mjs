@@ -70,7 +70,7 @@ test('tetherCueRead: only a live sever is cut-free; grades, breaks and expiry re
   assert.equal(cut.ariaLabel, 'Rope cut.');
 });
 
-test('held cue progresses latched → cut-free and names the let-go press per device', (t) => {
+test('quiet towing on all devices, a real sever remains visible', (t) => {
   const prevDoc = globalThis.document, prevWin = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
@@ -106,27 +106,19 @@ test('held cue progresses latched → cut-free and names the let-go press per de
   };
 
   try {
-    // 1. Latched: held cargo, the live key, and the let-go words — never THROW, never a window.
-    frame();
-    assert.equal(preview().textContent, 'LATCHED · Q · LET GO');
-    assert.equal(preview().attributes['data-tether-cue'], 'latched');
-    assert.equal(preview().attributes['aria-label'], 'Latched. Q · LET GO.');
-
-    // 2. Touch taps the Rope again; a flick is no throw.
-    setPromptDevice('touch');
-    pilot.pos.x += 0.301; // roll the HUD signature so the caption repaints
-    frame();
-    assert.equal(preview().textContent, 'LATCHED · TAP · LET GO');
-
-    // 3. Gamepad names its own glyph for the same press.
-    setPromptDevice('gamepad');
-    pilot.pos.x += 0.301;
-    frame();
-    assert.match(preview().textContent, /^LATCHED · .+ · LET GO$/,
-      `gamepad cue must name the pad glyph: ${preview().textContent}`);
-    assert.doesNotMatch(preview().textContent, /TAP|Q ·|THROW/);
-
-    // 4. A real cut: custody gone, the severed verdict pill is the cut-free instant.
+    for (const device of ['kbm', 'touch', 'gamepad']) {
+      setPromptDevice(device);
+      pilot.pos.x += 0.301;
+      frame();
+      assert.notEqual(preview().style.display, 'block');
+      assert.doesNotMatch(preview().textContent || '', /LATCHED|LET GO|THROW/);
+      const read = tetherCueRead(state);
+      assert.equal(read.targetId, payload.id);
+      assert.match(read.ariaLabel, /Latched.*LET GO/);
+      if (device === 'kbm') assert.equal(read.text, 'LATCHED · Q · LET GO');
+      if (device === 'touch') assert.equal(read.text, 'LATCHED · TAP · LET GO');
+    }
+    // A real cut still names the cause.
     setPromptDevice('kbm');
     state.player.tether = { active: false, targetId: null };
     state.masslineReleaseVerdict = { severed: true, targetId: 21, targetGeneration: 121,

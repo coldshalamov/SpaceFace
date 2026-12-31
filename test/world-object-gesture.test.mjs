@@ -10,8 +10,6 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { applyWorldObjectSelection, createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { engagedContactReadout, targetDisplayName } from '../src/ui/targetPanel.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
-import { throwActionCue } from '../src/ui/throwCue.js';
-import { emptyCrucibleProfile, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 
 const VP = { width: 1000, height: 800 };
 
@@ -394,53 +392,23 @@ test('holding F through a cut cannot re-latch or cut a replacement rope without 
   });
 });
 
-test('only the held rock shows Let Go and its visible cue takes priority over the hover card', () => {
-  withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hostile, hudEl }) => {
-    const cue = { style: { display: 'block' }, dataset: {}, classList: { contains: () => false }, textContent: throwActionCue(state) };
-    doc.querySelector = () => cue;
-    rock.data.throwable = true;
+test('the held rock stays clear and hovering another rock still offers its work tool', () => {
+  withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     state.player.tether = { active: true, targetId: rock.id, phase: 'taut' };
     const pt = pointOn(rock);
     win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    canvas.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    tick(1);
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
+    tick();
     const tag = hudEl.children[0];
-    const hint = tag.children.find((c) => c.className === 'sf-woi__hint');
+    const hint = tag.children.find(c => c.className === 'sf-woi__hint');
+    assert.equal(tag.hidden, true);
     assert.equal(hint.textContent, '');
-    // One voice on the body (08 §4): while the held body's F · LET GO tag is painted, the hover
-    // card steps aside instead of printing a second card over the same spot.
-    assert.equal(tag.hidden, true, 'the card steps aside for the held body aim tag');
-    cue.style.display = 'none';
-    tick(1);
-    assert.equal(tag.hidden, false, 'the card returns when the held cue is hidden');
-    assert.ok(tag.children[0].textContent, 'the object name is back');
-    assert.match(hint.textContent, /F · LET GO/i, 'the hover hint fills in when the held cue is hidden');
-    cue.style.display = 'block';
     state.player.tether.targetId = hostile.id;
-    tick(1);
+    tick();
     assert.equal(tag.hidden, false);
-    assert.match(hint.textContent, /Mine Beam/i, 'the free rock keeps its own work tool');
-    assert.doesNotMatch(hint.textContent, /LET GO/i);
+    assert.match(hint.textContent, /Mine Beam/i);
+    assert.doesNotMatch(hint.textContent, /ROPE|LET GO/i);
   });
-});
-
-test('in a fight the ball on your Rope says F · LET GO only until you have let one go', () => {
-  for (const letGo of [0, 1]) {
-    const profile = JSON.stringify({ ...emptyCrucibleProfile(), toolsSeen: { letGo } });
-    useCrucibleMetaStorage({ getItem: () => profile, setItem() {}, removeItem() {} });
-    try {
-      withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hudEl }) => {
-        state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
-        state.player.tether = { active: true, targetId: rock.id, phase: 'taut' };
-        const pt = pointOn(rock);
-        win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-        canvas.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-        tick(1);
-        assert.equal(hudEl.children[0].hidden, letGo === 1);
-        assert.equal(state.render.worldObjectHover.subject, null, 'and it is never tinted');
-      });
-    } finally { useCrucibleMetaStorage(null); }
-  }
 });
 
 test('the charging gate keeps its hover target but the preview clears the aperture', () => {
@@ -487,7 +455,8 @@ test('a depleted rock keeps its mining status when the rope holds a different bo
     assert.doesNotMatch(hintEl.textContent, /LET GO/i);
     state.player.tether.targetId = rock.id;
     tick(1);
-    assert.match(hintEl.textContent, /F · LET GO/i);
+    assert.equal(tagEl.hidden, true, 'holding the depleted body adds no release label');
+    assert.equal(hintEl.textContent, '');
   });
 });
 
@@ -509,12 +478,12 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
     assert.equal(tag.children[0].textContent, '47-A sample');
     // R17: Scan and Mine are real bound keys now — the hint names the direct key, not the wheel.
-    assert.equal(hint.textContent, 'F · ROPE · C · Scan');
+    assert.equal(hint.textContent, 'C · Scan');
 
     state.onboarding.firedFollowups['seam:scan:hit'] = true;
     state.settings.controls.bindings = { contextWheel: ['KeyG'] };
     tick();
-    assert.equal(hint.textContent, 'F · ROPE · Hold G → Mine Beam');
+    assert.equal(hint.textContent, 'Hold G → Mine Beam');
 
     rock.occupantGeneration += 1;
     tick();
@@ -522,29 +491,28 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
   });
 });
 
-test('the pointer card keeps the current rope verb in Swarm', () => {
-  withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
+test('Swarm keeps a real catch under the pointer without a hover card before or after F', () => {
+  withWorldObjectHarness(({ state, canvas, woi, pointOn, rock, hudEl }) => {
     state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
     rock.occupantGeneration = 41;
-    state.masslineAcquisition = {
-      selected: { status: 'ready', targetId: rock.id, occupantGeneration: rock.occupantGeneration },
-      validUntil: state.simTime + 1,
-    };
-    document.body.dataset = {};
-    document.documentElement = { dataset: {} };
-    document.documentElement.dataset.sfMobileFlight = '0';
-    const bracket = {
-      style: { display: 'block' }, textContent: 'RMB / F · ROPE', dataset: { targetId: String(rock.id) },
-      classList: { contains: () => true }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
-    };
-    doc.querySelector = () => bracket;
+    state.render.worldSubmittedFrames = 1;
     const pt = pointOn(rock);
-    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
-    tick();
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x + 8, clientY: pt.y });
+    const receipt = woi.presentLinePointer();
+    assert.equal(receipt.selected?.targetId, rock.id);
+    assert.equal(receipt.selected.occupantGeneration, 41);
+    assert.equal(receipt.selected.status, 'ready');
+    assert.equal(receipt.aim.screenX, pt.x + 8, 'the pointer stays under the hand');
     const tag = hudEl.children[0];
-    const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(hint.textContent, 'F · ROPE', 'the new card owns the verb even before the old label clears');
+    const hint = tag.children.find(c => c.className === 'sf-woi__hint');
+    assert.equal(hint.textContent, '');
+    assert.equal(woi.hoverCardBounds(), null);
+    state.player.tether = { active: true, targetId: rock.id, phase: 'taut' };
+    state.render.worldSubmittedFrames++;
+    woi.presentLinePointer();
+    assert.equal(tag.hidden, true);
+    assert.equal(hint.textContent, '');
+    assert.equal(state.render.worldObjectHover.subject, null, 'the held rock stays untinted');
   });
 });
 
@@ -989,7 +957,7 @@ test('one submitted pointer crosses quiet dressing, salvage, ore and a hostile, 
         assert.equal(receipt.selected?.targetId, body.id);
         assert.equal(receipt.selected.status, 'ready');
         assert.equal(tag.hidden, false);
-        assert.equal(hint.textContent.match(/F · ROPE/g)?.length, 1);
+        assert.doesNotMatch(hint.textContent, /ROPE|LET GO/);
       }
       return receipt;
     }
