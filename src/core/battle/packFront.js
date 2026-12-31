@@ -47,6 +47,14 @@ export function createPackFront(io) {
     return (c === L.ENEMY || c === L.MINE) && !t.dead(i) && t.world.mark.PHASE[i] !== L.BURIED;
   }
 
+  function movableHullMass(t, i) {
+    const { mark, body, k } = t.world;
+    const kind = mark.KIND[i] * L.K_W;
+    if (mark.CLASS[i] !== L.ENEMY || mark.PHASE[i] === L.LATCHED || mark.PHASE[i] === L.BURIED || !(body.INVM[i] > 0)
+      || (k[kind + L.K_BITS] & (L.B_BROOD | L.B_ROOTED))) return 0;
+    return k[kind + L.K_MASS];
+  }
+
   /** A row read as the plain body every pack consumer already understands (type 'brood'). */
   function target(t, i) {
     const gen = t.world.mark.GEN[i];
@@ -202,6 +210,41 @@ export function createPackFront(io) {
       return n ? target(t, t.world.found[0]) : null;
     },
 
+    /** Snapshot a bounded set of contacts before a cut or ignition spends the line query. */
+    targetsOnLine(from, to, radius, limit) {
+      const t = active(), out = [];
+      if (!t || !finiteXZ(from) || !finiteXZ(to) || !(radius >= 0) || !(limit > 0)) return out;
+      const { mark, k, found } = t.world;
+      const n = Math.min(Math.trunc(limit), t.line(from.x, from.z, to.x, to.z, radius));
+      for (let j = 0; j < n; j++) {
+        const i = found[j], row = target(t, i);
+        if (mark.CLASS[i] === L.ENEMY && !(k[mark.KIND[i] * L.K_W + L.K_BITS] & L.B_BROOD)) row.type = 'ship';
+        out.push(row);
+      }
+      return out;
+    },
+
+    igniteTarget(id, seconds, ownerId) {
+      const row = parse(id);
+      if (!row || !io.credited(ownerId) || row.t.world.mark.PHASE[row.i] === L.BURIED || !(seconds > 0)) return false;
+      const fire = burnOf({ statuses: [{ id: 'status_burning', durationTicks: seconds * 60 }] });
+      return row.t.burn(row.i, fire.seconds, fire.heat, true);
+    },
+
+    /** The pilot slings a ship into the load. Leave it under its own solver through impact. */
+    slingTarget(id, to, speed, ownerId) {
+      const row = parse(id);
+      if (!row || !io.credited(ownerId) || !finiteXZ(to) || !(speed > 0 && Number.isFinite(speed))) return false;
+      const { t, i } = row;
+      if (!(movableHullMass(t, i) > 0)) return false;
+      const dx = to.x - t.x(i), dz = to.z - t.z(i);
+      const d = Math.hypot(dx, dz);
+      if (!(d >= 1)) return false;
+      const owner = io.getEntity(ownerId);
+      pushLightHull(t, i, dx / d, dz / d, speed, owner?.physicsBody?.mass || owner?.mass || 1, true);
+      return true;
+    },
+
     strikeTarget(id, request = {}) {
       const { damage = 0, dv = 0, dir = null, cause = 'direct', ownerId } = request;
       const row = parse(id);
@@ -338,11 +381,7 @@ export function createPackFront(io) {
       shot.pending = null;
       const t = active(), i = shot.slot;
       if (!t?.live(i, shot.rows.get(i)) || !priorHits(projectile) || projectile.alive === false) return false;
-      const { mark, body, k } = t.world;
-      const kind = mark.KIND[i] * L.K_W;
-      if (mark.CLASS[i] !== L.ENEMY || mark.PHASE[i] === L.LATCHED || !(body.INVM[i] > 0)
-        || (k[kind + L.K_BITS] & (L.B_BROOD | L.B_ROOTED))) return false;
-      const mass = k[kind + L.K_MASS];
+      const mass = movableHullMass(t, i);
       const magnitude = Math.hypot(impulse.x, impulse.z);
       if (!(mass > 0 && magnitude > 0 && Number.isFinite(magnitude))) return false;
       const owner = io.getEntity(projectile.ownerId);

@@ -345,18 +345,20 @@ export function createSwarmCardTricks(ctx) {
   }
 
   function sling(body, to, speed) {
+    if (body.lightRow) return helpers.pack.slingTarget(body.id, to, speed, state.playerId);
     const dx = to.x - body.pos.x, dz = to.z - body.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d < 1) return;
+    if (d < 1) return false;
     const push = speed * (resolvePhysicsBodySpec(body)?.mass || finite(body.mass));
-    deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
+    const accepted = deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
       { actorId: state.playerId, weaponId: null, tag: 'massline', appliedTick: state.tick }, { port: helpers.combatPhysics });
-    stampPlayerThrow(state, body);
+    if (accepted) stampPlayerThrow(state, body);
+    return accepted;
   }
 
   // Called only on a completed swing or a landed shot. Keep the closest few in lane
   // order for ties, without sorting or mutating the entire ship list.
-  function closest(center, except, radius, limit, rows) {
+  function closest(center, except, radius, limit) {
     const picks = [];
     const consider = body => {
       const d2 = (body.pos.x - center.x) ** 2 + (body.pos.z - center.z) ** 2;
@@ -370,6 +372,7 @@ export function createSwarmCardTricks(ctx) {
     for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
       if (body.id !== except && hostile(body)) consider(body);
     }
+    const rows = lightGrabOf(state)?.hostiles(center.x, center.z, radius, limit, true);
     if (rows) for (const row of rows) consider(row);
     return picks;
   }
@@ -408,8 +411,7 @@ export function createSwarmCardTricks(ctx) {
     if (pinArcs?.length) {
       const { reach, targets } = CARD_TRICKS.pin;
       for (const hit of pinArcs) {
-        const rows = lightGrabOf(state)?.hostiles(hit.x, hit.z, reach, targets, true);
-        for (const { body } of closest(hit, hit.skip, reach, targets, rows)) {
+        for (const { body } of closest(hit, hit.skip, reach, targets)) {
           if (body.lightRow) helpers.pack.strikeTarget(body.id, { damage: hit.damage, ownerId: state.playerId });
           else hurt(body, hit.damage, 'energy', body.pos, 'cardset_pin_arc', 'cardset_pin_arc');
         }
@@ -448,9 +450,10 @@ export function createSwarmCardTricks(ctx) {
     swing.id = null;
     const { speed, targets, rearm } = CARD_TRICKS.lasso;
     const caught = closest(ship.pos, load.id, line.restLength, targets);
-    if (!caught.length) return;
+    let sent = 0;
+    for (const { body } of caught) if (sling(body, load.pos, speed)) sent++;
+    if (!sent) return;
     swing.ready = state.tick + rearm;
-    for (const { body } of caught) sling(body, load.pos, speed);
     bus.emit('run:comboSeen', { id: 'rigger_lasso', name: 'LASSO', x: load.pos.x, z: load.pos.z });
   }
 
@@ -476,23 +479,35 @@ export function createSwarmCardTricks(ctx) {
     const shipAcross = finite(ship.vel?.x) * nx + finite(ship.vel?.z) * nz;
     const loadAcross = finite(load.vel?.x) * nx + finite(load.vel?.z) * nz;
     let touched = null;
-    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
-      if (body === load || !hostile(body)) continue;
+    function cross(body, row) {
       toSegment(body.pos, seg.from, seg.to, near);
-      if (near.d2 > (spec.width + finite(body.radius)) ** 2) continue;
+      if (near.d2 > (spec.width + finite(body.radius)) ** 2) return;
       const sweep = Math.abs(shipAcross + (loadAcross - shipAcross) * near.t - finite(body.vel?.x) * nx - finite(body.vel?.z) * nz);
       const cut = cuts && sweep >= spec.sweep;
-      if ((!cut && !burns) || cooling(body.id, spec.againTicks)) continue;
-      if (burns) { ignite(body, spec.burn); touched = body.pos; }
-      if (cut) hurt(body, spec.cut, 'kinetic', body.pos, 'cheese_wire');
+      if (!cut && !burns) return;
+      // Catching a ship on the Rope or letting it go must not grant another hit.
+      const heldRow = body.data?.lightRow;
+      const life = heldRow ? `light:${heldRow.slot}:${heldRow.gen}`
+        : row ? body.id : `rope:${body.id}:${occupantGenerationOf(body)}`;
+      if (cooling(life, spec.againTicks)) return;
+      if (!row) {
+        if (burns) { ignite(body, spec.burn); touched = body.pos; }
+        if (cut) hurt(body, spec.cut, 'kinetic', body.pos, 'cheese_wire');
+        return;
+      }
+      const hull = body.type === 'ship';
+      if (burns && hull && helpers.pack.igniteTarget(body.id, spec.burn, state.playerId)) touched = body.pos;
+      const damage = (cut ? (hull ? spec.cut : spec.cutMite) : 0) + (burns && !hull ? spec.burnMite : 0);
+      if (damage > 0) {
+        const hit = helpers.pack.strikeTarget(body.id, { damage, ownerId: state.playerId, cause: 'tether' });
+        if (hit && burns && !hull) touched = body.pos;
+      }
     }
-    const sweeping = cuts && Math.max(Math.abs(shipAcross), Math.abs(loadAcross)) >= spec.sweep;
-    const damage = (sweeping ? spec.cutMite : 0) + (burns ? spec.burnMite : 0);
-    if (damage > 0) {
-      const hit = helpers.pack?.line?.({ from: seg.from, to: seg.to, radius: spec.width, damage, ownerId: state.playerId,
-        sourceId: 'swarm_rope', maxTargets: 16 });
-      if (burns && (hit?.hits > 0 || hit?.length > 0)) touched = load.pos;
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body !== load && hostile(body)) cross(body, false);
     }
+    const rows = helpers.pack?.targetsOnLine?.(seg.from, seg.to, spec.width, 16);
+    if (rows) for (const body of rows) cross(body, true);
     if (!burns) return;
     const count = Math.min(14, Math.floor(length / 20));
     fusePoints.length = 0;

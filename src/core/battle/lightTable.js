@@ -130,12 +130,13 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
       if (!(mark.FLAGS[slot] & L.FLAG_SHIELDED)) this.hit(slot, amount, cause, credited);
     },
     /** A hit that sets fire. The status pass starts the fire's own clock; ice, shields and wards refuse it. */
-    burn(slot, seconds, heat) {
+    burn(slot, seconds, heat, credited = false) {
       const flags = mark.FLAGS[slot];
       if (!(seconds > 0) || (flags & (L.FLAG_DEAD | L.FLAG_SHIELDED)) || (mark.WARD[slot] & (1 << L.C_FIRE))
         || body.COLD[slot] > 0 || !(world.k[mark.KIND[slot] * L.K_W + L.K_BURNS] > 0)) return false;
       body.BURN[slot] = Math.max(body.BURN[slot], seconds);
       body.HEAT[slot] = Math.max(body.HEAT[slot], heat);
+      if (credited) body.CREDIT[slot] = Math.max(body.CREDIT[slot], CREDIT_S);
       return true;
     },
     /** Out of control: no steering, no attacks, and it hurts what it runs into. */

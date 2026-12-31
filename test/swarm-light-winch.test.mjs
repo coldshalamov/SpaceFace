@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actions } from '../src/systems/actions.js';
-import { flightV3 } from '../src/systems/flightV3.js';
-import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { physics } from '../src/core/physics.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
-import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { HAUL } from '../src/data/haul.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { SWARM_RANK_LONG_REEL_ID as REEL } from '../src/data/swarmRanks.js';
-import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import * as L from '../src/core/battle/battleLayout.js';
-import { fight } from './helpers/swarmPowerFight.mjs';
+import { lineFight } from './helpers/swarmLineFight.mjs';
 
 const cases = [
   { name: 'two ranks leave the ordinary winch in charge', rank: 2, distance: 150 },
@@ -23,25 +17,16 @@ const cases = [
 for (const { name, rank, distance, neutral, yank } of cases) {
   test('Long Reel on F: ' + name, async t => {
     // Seed 4 offers Long Reel in all three hands at the break.
-    const h = fight(t, Array(rank).fill(REEL), { seed: 4, beforeArena: [actions, flightV3, collisionConsequences],
-      beforeBattle: [physics], afterCombat: [tetherGameplay] });
+    const h = await lineFight(t, 4, Array(rank).fill(REEL));
     const { state, sim, player } = h;
-    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    assert.ok(await sim.registry.get('physics').prepareBackend(state, { reset: true }));
     const catches = [];
     sim.bus.on('tether:latched', e => catches.push({ ...e }));
     if (neutral) sim.spawn(makeShipEntitySpec('ship_wasp', { team: 2, pos: { x: distance, z: 0 } }));
     else h.spawn(distance, 0);
-    sim.step();
-    const input = sim.registry.get('input');
-    const point = { x: distance, z: 0, active: true, pickId: null, pickGeneration: null };
-    input.ingestLaneDomEvent({ type: 'cursorProjection', x: distance, z: 0, tetherPointer: point });
-    input.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
-    sim.step();
-    input.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'KeyF' }));
+    const prey = h.catchAt(distance, 0);
     assert.equal(catches.length, 1);
     assert.ok(catches[0].massRatio <= 1, 'a light load');
-    const prey = state.entities.get(catches[0].targetId);
+    assert.equal(catches[0].targetId, prey.id);
     assert.equal(state.player.tether.targetId, prey.id);
     if (neutral) assert.equal(prey.team, 2);
     else {
