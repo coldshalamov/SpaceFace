@@ -9,6 +9,7 @@ const compare = (big, delay) => ['--production', big ? '--pilot=stationary' : '-
 export const pilots = [
   { id: 'first-flight', question: 'Adventure first flight, Rope and the 47-A payout', helper: 'adventureFirstFlight' },
   { id: 'gate', question: 'R1 idle versus a key tap, R2 front lift and rear door. Which ships arrive, wait, break or close?', helper: 'swarmGateApproach' },
+  { id: 'shutter', question: 'R2–3 Kestrel flight. Does a shot hit a Dart, cover, steel or an exposed follower as the shutter opens?', helper: 'swarmGateVolley' },
   { id: 'approach', question: 'R1 how soon is a pack on screen, in a dive and near Rope ammunition on ten Kestrel routes?', helper: 'swarmApproach' },
   { id: 'aim', question: 'Swarm R1–3 with immediate tracking', helper: opening, args: compare(false, 0) },
   { id: 'angle', question: 'Same R2 aim, one W+D turn when a machine repeatedly blocks the last target', helper: opening,

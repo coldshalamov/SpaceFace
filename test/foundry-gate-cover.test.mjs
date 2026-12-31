@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Scene } from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
-import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { foundryGatehouseBay } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { foundryLift, liftContact, noteLiftArrival, stepFoundryLift } from '../src/systems/foundryGateCover.js';
-import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
-import { swarmDoorFittings } from '../src/ui/swarmDoorTraits.js';
-import { bootHeadlessGame, BotInputBridge, swarmLaunchConfig } from '../src/testing/bots/harness.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { volley } from './helpers/swarmGateVolley.mjs';
 
 const dt = 1 / 60;
 
@@ -70,74 +65,6 @@ test('late rear arrivals use their actual lift, gaps expose only the cleared lin
   assert.equal(foundryLift(state), null, 'a later launch cannot inherit the open lift');
 });
 
-async function volley(wave, frames, bomb = null) {
-  const hullId = 'ship_kestrel', seed = 73311;
-  const starter = NEW_GAME_STARTERS.find(row => row.shipId === hullId);
-  const loadout = swarmDoorFittings(starter).map((defId, slotIndex) => ({ defId, slotIndex })).filter(row => row.defId);
-  const rt = await bootHeadlessGame({ seed, swarm: true, config: swarmLaunchConfig({ seed, wave, hullId, loadout }) });
-  const bridge = new BotInputBridge(rt);
-  const set = createFoundrySet(new Scene()), roof = set.root.getObjectByName('Foundry gatehouse roof');
-  try {
-    const { state, bus } = rt, hall = activeFoundryHall(state);
-    const player = state.entities.get(state.playerId);
-    const inside = e => foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0);
-    const crew = e => e?.alive && e.type === 'ship' && e.data?.runCohort === 'survival';
-    const steel = [], hits = [], contacts = [], framesSeen = [], detonations = [], cookoffs = [];
-    const rock = bomb && rt.spawn({ type: 'asteroid', collides: true, mass: 250, radius: 10, hull: 300,
-      pos: { x: player.pos.x - 194, z: player.pos.z - 69 } });
-    let stuck = false;
-    bus.on('charge:stuck', p => { if (p.hostId === rock?.id) stuck = true; });
-    bus.on('charge:detonated', p => {
-      if (p.trigger === 'light_cookoff' || p.trigger === 'sympathetic') cookoffs.push({ host: p.hostId, trigger: p.trigger });
-      if (p.trigger === 'manual') detonations.push({ tick: state.tick, aperture: foundryLift(state).aperture,
-        host: p.hostId, hits: p.hits, x: p.pos.x - hall.gateDoor.pos.x });
-    });
-    bus.on('projectile:hit', p => {
-      if (p.ownerId !== player.id) return;
-      const hit = { tick: state.tick, id: p.projectileId, life: p.bolt.life,
-        material: p.receipt?.material, z: p.pos.z - hall.gateDoor.pos.z };
-      contacts.push(hit);
-      if (p.targetId === hall.gateDoor.id) steel.push(hit);
-    }, { committedPresentation: true });
-    bus.on('combat:damage', p => {
-      const body = state.entities.get(p.targetId);
-      if (body?.data?.runCohort !== 'survival' || p.attackerId !== player.id) return;
-      hits.push({ tick: state.tick, id: p.targetId, z: body.pos.z - hall.gateDoor.pos.z, inside: inside(body), kind: body.data.lootTableId,
-        aperture: foundryLift(state).aperture, hidden: roof.visible });
-    });
-    for (let i = 0; i < frames; i++) {
-      const pack = state.entityList.filter(crew).filter(inside);
-      pack.sort((a, b) => Math.abs(a.pos.z - player.pos.z) - Math.abs(b.pos.z - player.pos.z));
-      const aim = pack[0]?.pos ?? { x: player.pos.x - 320, z: player.pos.z };
-      bridge.apply({ keys: new Set(), aim: rock?.pos ?? aim, fire: !rock });
-      if (rock && (!i || (stuck && !detonations.length && (bomb === 'early' || foundryLift(state).aperture === 1)))) {
-        bridge.pressOneShot('Digit4');
-      }
-      rt.step(dt);
-      bridge.drainActionReceipts();
-      set.installBanks(state.entityList, wave);
-      set.frame(dt, null, { simTime: state.simTime });
-      const lift = foundryLift(state);
-      assert.ok(Math.abs(set.gateOpen - lift.open) < 1e-7, 'the drawing and collision agree on the stroke');
-      framesSeen.push({ tick: state.tick, aperture: lift.aperture, roof: roof.visible });
-      const last = steel.at(-1);
-      if (last?.tick === state.tick) {
-        const bolt = state.entities.get(last.id);
-        assert.ok(!bolt?.alive || bolt.occupantGeneration !== last.life, 'no projectile stranded on steel');
-      }
-    }
-    for (const hit of steel) {
-      assert.equal(hit.material, 'station');
-      assert.equal(contacts.filter(p => p.id === hit.id && p.life === hit.life).length, 1, 'no second hit on a hull beyond');
-    }
-    return { steel, hits, framesSeen, rockId: rock?.id, detonations, cookoffs };
-  } finally {
-    bridge.releaseAll();
-    set.dispose();
-    await rt.dispose();
-  }
-}
-
 test('Kestrel fire lands on steel until a gap exposes a live crew, without breaking the lead Dart lesson', async () => {
   const r2 = await volley(2, 100);
   const opening = r2.framesSeen.find(frame => frame.aperture > 0);
@@ -147,7 +74,7 @@ test('Kestrel fire lands on steel until a gap exposes a live crew, without break
   const first = r2.hits.find(hit => hit.inside);
   assert.ok(first && first.aperture > 0 && first.aperture < 1 && !first.hidden);
   assert.ok(first.tick > opening.tick && first.tick > r2.steel[0].tick);
-  const r3 = await volley(3, 110);
+  const r3 = await volley(3, 140, null, { drive: 45 });
   const lead = r3.hits.find(hit => !hit.inside);
   assert.ok(lead?.kind === 'detonator_dart' && lead.aperture === 0);
   const edge = r3.steel.filter(hit => Math.abs(hit.z) > 50);

@@ -3,7 +3,7 @@
 
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
 Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.
-Pass a test path to read any failures from the combined suite report. An empty result cannot tell you whether that test ran.
+Pass a check name for its output and log path, or a test path for failures from the combined suite report. An empty result cannot tell you whether that test ran.
 
 ```sh
 node scripts/ci/look.mjs swarm
@@ -11,6 +11,7 @@ node scripts/ci/look.mjs pilot-cards-deal
 node scripts/ci/look.mjs first-flight --json
 node scripts/ci/look.mjs --find=camera
 node scripts/ci/look.mjs feel
+node scripts/ci/look.mjs check-gameplay-core
 node scripts/ci/look.mjs test/foundry-gate-cover.test.mjs
 ```
 
@@ -26,7 +27,7 @@ Reading never dispatches a job. No player saves are involved.
 |---|---|---|
 | Did the menu, picker, draft and first flight reach keyboard control? | `doors`, `swarm`, `adventure`, `continue` | [Boot](../.github/workflows/boot.yml) flies real Chromium on software graphics. Each attempt keeps the checkpoints it reached, a movement proof and missing pictures. Older successes may have only logs. |
 | What happens between a new pilot's first pull and a paid dock? | `first-flight` | A fresh Adventure worker follows flight guidance, takes 47-A home and checks the wallet. |
-| Where do the Wasps come from? | `gate` | Rapier hall fixture. Compare an idle Hornet and one key tap in R1, then the front lift and rear arrivals in R2. Times are ticks from the first active step and positions are offsets from the start. |
+| Where do the Wasps come from and can shots get through? | `gate`, `shutter` | Rapier hall fixture. Compare an idle Hornet and one key tap in R1, then the front lift and rear arrivals in R2. Times are ticks from the first active step and positions are offsets from the start. `shutter` checks shot contacts and the drawn door stroke on each step. |
 | Does a fast departure leave the fight or its ammunition behind? | `approach` | The ten Kestrel openings from the arrival tests. The Rapier fixture holds hull constant. `first` and `dive` are seconds, `bare` counts ticks without a loose body in reach while four enemies are in view. |
 | When does the opening punish fixed aim? What does the Rope buy? | `aim`, `angle`, `delay`, `rope`, `big`, `big-recover`, `big-delay` | Seeded stock Hornet, immediate tracking versus a 23-second wait in R2, ordinary and Big. `angle` allows one W+D turn for blocked shots at the last enemy. Check `turn` for whether it fired. Big also tries a two-second wait. The Rope play keeps the gun silent in R2. Compare ticks, shots, damage and survival. |
 | Did the trick actually land and pay? | `crucible`, `potato`, `bomb`, `bruiser`, `maw`, `charge` | Eight approaches to the fire pot, four R3 Dart returns and controls, moving Bomb and interception controls, R4 sled versus throw, R5 returned shell and R6 held versus released load. `pilots` lists all worker observations. |
