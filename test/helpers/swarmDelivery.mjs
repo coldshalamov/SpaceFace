@@ -1,0 +1,144 @@
+// Ordinary R12 checkpoint, no injected tension, freight, damage or passenger.
+import { pathToFileURL } from 'node:url';
+import { swarmCourseFor } from '../../src/data/swarmCourse.js';
+import { FREIGHT_HOLD_TICKS } from '../../src/systems/freightLane.js';
+import { gunLead } from './swarmGunPass.mjs';
+
+const wave = 12, seed = 73311;
+const rule = swarmCourseFor(wave, 'helios_core').flourish;
+
+export function deliveryResult(row) {
+  if (!row.seats.length) return 'no riders seen';
+  if (!row.catches.some(c => c.seated)) return 'no occupied box caught';
+  if (!row.cuts.length) return 'box stayed on train';
+  if (!row.carried) return 'rider did not leave on the box';
+  if (row.phase !== 'cleanup' || !row.alive) return 'round not cleared';
+  if (!row.credited) return 'missing carry credit';
+  if (row.bonuses.length !== 1 || row.bonuses[0].credits !== 60 || row.bonuses[0].line !== rule.line) {
+    return 'missing or incorrect payment';
+  }
+  return null;
+}
+
+async function run(reel) {
+  const { openingFlight } = await import('./swarmOpeningFlight.mjs');
+  const h = await openingFlight({ production: true, seed, wave });
+  const { pilot, state, step, send, aimAt, hold, up, tap, bus } = h;
+  try {
+    const start = state.tick, tick = () => state.tick - start;
+    const range = b => Math.hypot(b.pos.x - pilot.pos.x, b.pos.z - pilot.pos.z);
+    const row = { wave, seed, play: reel ? 'reel' : 'tow', seats: [], attempts: [], catches: [], cuts: [],
+      peakHold: 0, required: FREIGHT_HOLD_TICKS, carried: 0, credited: 0, bonuses: [] };
+    const live = [];
+    let intercept, nextTry = 0, shooting = false;
+    bus.on('freight:warning', e => {
+      if (e.wave === wave && !intercept) intercept = { x: (e.x0 + e.x1) / 2 - 210, z: e.z0 + 105 };
+    });
+    bus.on('swarm:freightRiders', e => {
+      if (e.wave !== wave) return;
+      for (const { id, memberId } of e.riders) {
+        const rider = state.entities.get(id), box = state.entities.get(memberId);
+        if (!rider || !box) continue;
+        const seat = { rider: id, box: memberId, string: e.stringId, tick: tick(), closest: Math.round(range(box)) };
+        row.seats.push(seat);
+        live.push({ seat, rider, box });
+      }
+    });
+    bus.on('tether:latchDenied', e => {
+      const attempt = row.attempts.at(-1);
+      if (attempt && tick() - attempt.tick <= 15) attempt.denied = e.reason;
+    });
+    bus.on('tether:latched', e => {
+      if (e.sourceId !== pilot.id) return;
+      const seated = live.some(s => s.box.id === e.targetId && s.rider.data.swarmFreightRider?.memberId === e.targetId);
+      row.catches.push({ tick: tick(), target: e.targetId, matched: e.previewMatched, seated });
+    });
+    bus.on('freight:released', e => {
+      if (e.actorId !== pilot.id || e.reason !== 'line_tension') return;
+      const load = live.find(s => s.box.id === e.entityId && s.seat.string === e.stringId
+        && s.rider.data.swarmFreightRider?.memberId === e.entityId);
+      if (load) row.cuts.push({ tick: tick(), box: e.entityId, rider: load.rider.id, x: Math.round(e.pos.x) });
+    });
+    bus.on('swarm:roundFacts', e => {
+      if (e.wave === wave) row.credited = e.facts.module?.ridersCarried ?? 0;
+    });
+    bus.on('run:awarded', e => {
+      if (e.reason === 'swarm:flourish' && e.wave === wave) row.bonuses.push({ line: e.causePhrase, credits: e.credits });
+    });
+
+    const keys = new Set();
+    function key(code, pressed) {
+      if (keys.has(code) === pressed) return;
+      if (pressed) { keys.add(code); hold(code); }
+      else { keys.delete(code); up(code); }
+    }
+    function steer(point) {
+      const x = point.x - pilot.pos.x, z = point.z - pilot.pos.z;
+      const angle = Math.atan2(z, x) - pilot.rot;
+      const error = Math.atan2(Math.sin(angle), Math.cos(angle));
+      const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+      const brake = Math.hypot(x, z) < 30 + speed * 0.5;
+      key('KeyA', error < -0.2);
+      key('KeyD', error > 0.2);
+      key('KeyX', brake);
+      key('KeyW', !brake && Math.abs(error) < 0.6);
+    }
+    function observe() {
+      for (const { seat, rider, box } of live) {
+        if (seat.end) continue;
+        if (!rider.alive || !box.alive || rider.data.swarmFreightRider?.memberId !== box.id) {
+          seat.end = rider.data.ai?.activity?.reason ?? 'lost seat';
+          seat.off = tick();
+          if (seat.end === 'swarm_delivery_carried') row.carried++;
+          continue;
+        }
+        seat.closest = Math.min(seat.closest, Math.round(range(box)));
+        row.peakHold = Math.max(row.peakHold, box.__freightHoldTicks || 0);
+      }
+    }
+    tap('KeyD'); // Wake the checkpoint even if the first gate has not opened.
+    for (let i = 0; i < 4500 && state.run.phase === 'active' && pilot.alive; i++) {
+      const held = state.player.tether?.active ? state.player.tether.targetId : null;
+      const waiting = live.filter(s => !s.seat.end && s.box.data.freightString === s.seat.string)
+        .sort((a, b) => range(a.box) - range(b.box));
+      const target = waiting.find(s => s.box.id === held) ?? waiting[0];
+      const hunting = !!intercept && !row.cuts.length && (!live.length || !!target) && i < 2700;
+      const hauling = hunting && !!target && held === target.box.id;
+      const foe = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival'
+        && !e.data.swarmFreightRider && !e.data.ai?.forceFlee).sort((a, b) => range(a) - range(b))[0];
+      const catchable = hunting && !!target && range(target.box) < 260;
+      const fire = !!foe && !catchable && !hauling;
+      const point = fire ? aimAt(gunLead(h, foe)) : hunting && target && aimAt(target.box.pos);
+      if (fire !== shooting) {
+        send({ type: fire ? 'mousedown' : 'mouseup', button: 0, cursorWorld: point || aimAt(pilot.pos) });
+        shooting = fire;
+      }
+      if (i % 5 === 0) {
+        if (hauling) steer({ x: pilot.pos.x - 150, z: pilot.pos.z + 300 });
+        else if (hunting) steer(intercept);
+        else if (foe) steer(foe.pos);
+      }
+      key('BracketLeft', hauling && reel);
+      if (held != null && !hauling && (i >= nextTry || row.cuts.at(-1)?.tick === tick())) {
+        tap('KeyF', pilot.pos);
+        nextTry = i + 22;
+      } else if (held == null && catchable && i >= nextTry) {
+        row.attempts.push({ tick: i, box: target.box.id, range: Math.round(range(target.box)) });
+        tap('KeyF', target.box.pos);
+        nextTry = i + 22;
+      }
+      step();
+      observe();
+    }
+    Object.assign(row, { ticks: tick(), phase: state.run.phase, alive: !!pilot.alive && pilot.hull > 0, hull: Math.round(pilot.hull) });
+    row.missed = deliveryResult(row);
+    row.summary = ['R12 ' + row.play, row.phase, row.seats.length + ' riders', row.attempts.length + ' attempts',
+      row.catches.filter(c => c.seated).length + ' catches', row.peakHold + '/' + row.required + ' pull ticks',
+      row.cuts.length + ' cuts', row.carried + ' carried', row.missed ?? rule.line + ' +60 Scrap'].join(' · ');
+    return row;
+  } finally { h.close(); }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  for (const reel of [false, true]) console.log(JSON.stringify(await run(reel)));
+}

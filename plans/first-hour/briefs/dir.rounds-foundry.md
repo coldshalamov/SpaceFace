@@ -26,6 +26,13 @@ Run `node scripts/ci/look.mjs hold aim delay rope` to read four [pilots](../../.
 | Return the broadside · `maw` | At tick 875, [the R5 pilot](../../../test/helpers/swarmMawFlight.mjs) sent a shell back for 95.2 damage before using the gun. Casting off the next catch and changing sides three times won at tick 3,194 with 20 hull left and 25 bonus Scrap. The kill paid. Both halves and the [jaw](../../../src/data/swarmMawOffcut.js) were absent at the instant of death. Check `maw` for the split and `maw-jaw` for the staged view half a second after a separate kill. Can the pilot spot the loose jaw and carry it into R6? |
 | Carry a Bruiser · `charge` | [The R6 release](../../../test/helpers/swarmChargeFight.mjs) took strength from 99 to 174, cleared in 62.4 seconds and paid 30 bonus Scrap. The hull weighed 150 tons. Check a split hull on its own mass. |
 
+[Repeat on `09c3f4c359`](https://github.com/coldshalamov/SpaceFace/actions/runs/53006713784) with `node scripts/ci/look.mjs rope bomb ace maw keelbreaker --run=53006713784`. Hold seed 73311 except where noted.
+
+- **R2** • The Rope pilot finished in 3,418 ticks without firing, took 179 damage, kept all 260 hull and collected 10 Scrap.
+- **Bomb** • A short sidestep put Wasp 340 in the preview. Bomb stuck to it at tick 370 and burst at 382. Nine kills, zero shots. The long sidestep still caught rock 334 and the preview showed that rock.
+- **R5** • At 20 ticks the pilot was missing the required hold on the Maw. The earlier paid return needs another check. In the separate Mule charge on seed 4242, the Maw hit body 366 two ticks before it hit the pilot. That blow added 588 WU/s before the bow arrived. Compare direct and indirect hits against the same speed limit.
+- **R10** • After 22 shots and a throw, the opening press killed ace 342 at 6.9 seconds. The pilot stopped there. Check the 50 Scrap separately at clear.
+
 For a new play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
 
 ---
@@ -206,6 +213,8 @@ Use the 36-tick flare. A pilot who breaks away early can miss the guns. A late d
 
 **Fed the sniper a rock.** An ordinary or elite Lancer broken by a rock in a pilot-owned collision earns 35. Check both a full ship and a light fighter. A gun, a wall and an old occupant of the rock’s slot are separate controls. Seeing the kill class alone cannot tell us what struck it.
 
+Read `node scripts/ci/look.mjs long-shots` for the gun and rock approaches. If the held rock misses, the pilot also tries Pin and a cut. Compare cover, kill and payment separately.
+
 ### 8 · Breadcrumbs
 
 **60 seconds** • Wasps arrive before the Jackal’s introduction. Other Jackals and Darts follow. The [last surge](../../../src/data/swarmEvents.js) switches the ordinary quota to a clock in [the planner](../../../src/systems/survivalWavePlanner.js). That also keeps the enemies in full bodies under Big. Survivors can cross into round 9. Keep their original rewards.
@@ -227,51 +236,36 @@ Use the 36-tick flare. A pilot who breaks away early can miss the guns. A late d
 Use [the course](../../../src/data/swarmCourse.js) for the actual opening, turn and clear lines. A new line belongs there when the pilot has a different decision to make. Preserve the sound team’s score map separately.
 
 ### 11 · The Umbrella
-- **30 ships** • A Warden shields six Wasps and seven Lancers. Another Warden closes. Lancer, Wasp and Warden weights are 5, 4 and 3.
-- **Idea:** kill the Warden and the battery goes bare.
-- **First two seconds:** an amber dome over a Lancer line at the front door; six Wasps strung out on the west diagonal.
-- **Law:** bait the umbrella under the crane; a billet flattens it.
-- **Flourish:** `f => f.killOrder.slice(0, 3).some(k => k.loot === 'warden_escort')` · "Closed the umbrella first."
-- **Kiln:** Open "Kill the Warden. The rest go bare." · Turn (`half`) "Nice umbrella. Shame about the weather." · Clear "Bare and broke. Lovely."
-- **Music:** open pulse · turn bass.
+
+**30 ships** • Six Wasps approach on the diagonal. The Warden covers four Lancers in front and three more arrive from the northeast. Can the pilot pick out the shield source before firing through the Wasps?
+
+**Closed the umbrella early.** Kill a Warden with guns or an object before the fourth ship falls for 55 Scrap. The first three losses include accidents. A stray Warden death earns nothing. On Big, check the order against the light fighters too.
 
 ### 12 · Delivery
-- **Cast (32)** opens with five Wasps, four Choir, two Corsairs, three Reavers on freight and a solo Picket due at tick 240. The stream keeps its Wasp 5 / Choir 4 / Corsair 3 / Reaver 3 weights. The missile rack replaces a free escort and never takes a rider’s seat.
-- **Idea:** freight carries riders; cut the container loose before it stops.
-- **First two seconds:** the freight horn; amber lane lights rolling along the lane; three Reavers seated on containers.
-- **Law:** freight.
-- **Flourish:** `f => (f.module.ridersCarried || 0) >= 1` · "Sent the riders back unopened." (the delivery module sets `ridersCarried` when a cut container carries its rider out of the room)
-- **Kiln:** Open "Cut the container loose before it stops." · Turn (`twist`: first `freight:departed`) "Special delivery. Signature required." · Clear "Return to depot. No tip."
-- **Music:** open pulse · turn bass.
+
+**32 ships** • Five Wasps, four Choir and two Corsairs cover the approach. A Picket is due at four seconds. The three Reavers have seats on the freight. The first loaded departure starts Kiln’s call. Compare the [missile defenses](../../../docs/GAME_EVIDENCE.md) under `picket` separately from the delivery.
+
+**Returned the parcel unopened.** Pull a loaded container off the line before its rider steps down. Keep it moving until it carries the rider out for 60 Scrap. A stalled box puts the passenger back in the fight. A cut alone, someone else’s pull or a replacement rider earns nothing. Compare ordinary towing and reeling with `node scripts/ci/look.mjs delivery`. The [freight test](../../../test/swarm-course-twists.test.mjs) supplies tension directly. Only the pilot run checks whether the controls can produce it. Check the [award at clear](../../../test/swarm-round-ledger.test.mjs) separately.
 
 ### 13 · Lights Out
-- **33 ships** • Nine Wasps and seven Ghosts. Ghost and Wasp weights are 7 and 3.
-- **Idea:** follow the lane lights; Ghosts strike from the dark.
-- **First two seconds:** the room falls to a quarter light over two seconds; the lane lights stay amber; one shimmer ripples at the far door.
-- **Law:** lane lights.
-- **Flourish:** `f => f.killOrder.findIndex(k => k.loot === 'quiet_ghost') === f.killOrder.findIndex(k => k.loot === 'quiet_ghost' && k.elite)` · "Caught the first ghost early."
-- **Kiln:** Open "Follow the lane lights. Fear the dark." · Turn (`half`) "Something in here owes me money." · Clear "Lights on. Nobody screamed. Disappointing."
-- **Music:** open pulse · mute harmony.
+
+**33 ships** • The hall dims to a quarter over two seconds. Nine Wasps arrive before the Ghosts. Look for a single shimmer near the lane lights before the pack closes from two directions.
+
+**Caught the first Ghost early.** The first Ghost to die must be the pilot’s kill within 15 seconds of the start for 65 Scrap. Check the last legal tick and the next. A light fighter counts. An empty room, an accident followed by a good shot or waiting for a particular equipment roll cannot win it.
 
 ### 14 · Pinned Down
-- **Timed** • Survive for 60 seconds. Anchors pin loads while Wasps and Corsairs cross the shutters. Survivors join the Foreman fight.
-- **Idea:** Anchors pin your toys; keep throwing.
-- **First two seconds:** one Anchor Controller alone; a violet ring opens over the loose rocks nearest you.
-- **Law:** shutters cross the throwing lanes.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'field_anchor_controller' && k.elite && k.cls === 'room' && k.t <= 30)` · "Dropped the anchor early."
-- **Kiln:** Open "They pin your toys. Don't stop throwing." · Turn (`half`) "That ring is not jewellery." · Clear "Unpinned. Unbothered. Underpaid."
-- **Music:** open pulse · turn bass.
 
-### 15 · Mirrorjaw Foreman (boss)
-- **24 ships** • Mirrorjaw Foreman, four Wasps, three Choir and three Darts. The three fighter weights are 5, 3 and 3.
-- **Idea:** guns come back at you; hit it with a rock.
-- **Law:** banks: a rock off the wall ignores the mirror.
-- **First two seconds:** the lights drop; a chrome jaw reflects your own engine trail; three Darts circle the north-west door.
-- **Flourish:** `f => f.killOrder.some(k => k.boss && k.cls === 'room')` · "Rocked the Foreman to sleep."
-- **Kiln:** Open "Hit it with a rock, never guns." · Turn (`bossHalf`) "It's wearing your shots. Stop tailoring." · Clear "The Foreman's clocked off. Permanently."
-- **Music:** open pulse, bass · turn lead.
+**60 seconds** • Corsairs lead. A lone Anchor gives away the pin before four more arrive and Wasps join the pursuit. Throw loose mass across the shutters while the lane is open. Survivors can join the Foreman fight.
 
-Rounds 16 to 30 each add one **new relation** between things already met. None is an earlier round with bigger numbers.
+**Dropped an Anchor early.** Kill an Anchor with a physical hit by 30 seconds. A gun kill misses. The bonus is a tenth of the actual timed clear purse. Compare one credited kill out of two due with a full clear. The clock decides the halfway point, so there is no kill-count call.
+
+### 15 · Mirrorjaw Foreman
+
+**24 ships** • Four Wasps, three Choir and three Darts cover the boss. Try a banked rock when the mirror sends shots back. The live boss bar marks half strength.
+
+**Rocked the Foreman to sleep.** Land the killing blow with a rock for 75 Scrap. A wreck, an escort or a boss stamp from an earlier wave must fail the same check. Compare the impactor’s identity at contact with the one recorded at death.
+
+Each remaining round should give the pilot a new use for something they already know.
 
 ### 16 · Rush Hour
 - **New relation:** freight (12) × Wasps: traffic is their cover and your weapon.
