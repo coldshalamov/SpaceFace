@@ -19,10 +19,11 @@ import { actions } from '../../src/systems/actions.js';
 import { flightV3 } from '../../src/systems/flightV3.js';
 import { noteSwarmPilotAction } from '../../src/systems/swarmSafety.js';
 import { readKickStamp } from '../../src/combat/impulseKernel.js';
+import { rememberBladeVelocity } from '../../src/combat/ramBlade.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../../src/data/telekinesis.js';
 
-async function arena(t, nodes, fly = false, salvage = false, extra = []) {
+async function arena(t, nodes, fly = false, salvage = false, extra = [], hull = 'ship_kestrel') {
   const seed = 892;
   const helm = fly ? [input, actions, flightV3] : [];
   const sim = createSimulation({ seed, systems: [...helm, ...extra, tumbleStates, collisionConsequences, masslineThrow, physics, combat, battle, ...(salvage ? [mining] : [])] });
@@ -34,7 +35,7 @@ async function arena(t, nodes, fly = false, salvage = false, extra = []) {
   state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
     { phase: 'active', wave: 3, pilot: { nodes } });
   Object.assign(state.settings.gameplay, { lightSwarm: true, physicsBackend: 'rapier-dynamic' });
-  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0,
+  const pilot = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0,
     pos: { x: 0, z: 0 }, rot: 0, player: state.player }));
   state.playerId = pilot.id;
   if (!fly) noteSwarmPilotAction(state);
@@ -48,10 +49,10 @@ async function arena(t, nodes, fly = false, salvage = false, extra = []) {
   const key = i => `light:${i}:${mark.GEN[i]}`;
   const killed = [];
   bus.on('light:killed', e => killed.push(...e.rows));
-  function contact(beforeDrain) {
+  function contact(beforeDrain, signature = pilot) {
     table.begin();
-    host._writeSettings(table, SIM_DT, state, pilot, pilot);
-    host._writeOutside(table, state, pilot, pilot);
+    host._writeSettings(table, SIM_DT, state, pilot, signature);
+    host._writeOutside(table, state, pilot, signature);
     table.world.call.grid();
     table.world.call.collide();
     table.world.call.reap();
@@ -62,6 +63,62 @@ async function arena(t, nodes, fly = false, salvage = false, extra = []) {
   const flung = () => [...state.entities.values()].find(e => e.data?.lightRow);
   return { sim, state, pilot, table, body, mark, key, row, killed, contact, take, flung, bodies: host.bodies };
 }
+
+test('a stock Mule at speed throws a live light Wasp without boost and earns its next hit', async t => {
+  const a = await arena(t, [], false, false, [], 'ship_mule');
+  const speed = 220;
+  a.pilot.vel.x = speed;
+  assert.ok(!a.pilot.flags?.boosting);
+  const first = a.row(a.pilot.radius, 0);
+  const original = a.key(first);
+  rememberBladeVelocity(a.state);
+  a.contact();
+  assert.deepEqual(a.killed, []);
+  assert.equal(a.key(first), original);
+  assert.equal(a.mark.CLASS[first], L.ENEMY);
+  assert.equal(a.flung(), undefined, 'the Wasp stays in the native crowd');
+  assert.ok(a.body.HULL[first] >= 0.1 * a.body.HULLMAX[first] - 1e-5);
+  assert.ok(a.body.TUMBLE[first] > 0 && a.body.CREDIT[first] > 0);
+  assert.ok(Math.abs(a.body.VX[first] - speed * 1.25) < 0.01);
+  assert.ok(Math.abs(a.body.VZ[first]) < 0.01);
+
+  // One unit of clear air. Only the thrown Wasp can reach the second hull in these steps.
+  const next = a.row(a.table.x(first) + 2 * a.body.RAD[first] + 1, 0);
+  const victim = a.key(next);
+  a.table.tumble(next, 1);
+  a.sim.runTicks(3);
+  assert.deepEqual(a.killed.filter(k => k.key === victim).map(k => [k.credited, k.how]), [[true, 'thrown']]);
+});
+
+test('the rolling Mule blade misses sideways contacts and follows the pilot past a hot lure', async t => {
+  const a = await arena(t, [], false, false, [], 'ship_mule');
+  a.pilot.vel.x = 220;
+  const r = a.pilot.radius;
+  for (const [heading, x, z, reason] of [[Math.PI / 2, r, 0, 'sideways drift'], [0, 0, r, 'armed flank graze']]) {
+    a.pilot.rot = heading;
+    const side = a.row(x, z);
+    rememberBladeVelocity(a.state);
+    a.contact();
+    assert.equal(a.body.HULL[side], a.body.HULLMAX[side], reason);
+    assert.equal(a.body.CREDIT[side], 0, reason);
+    assert.equal(a.body.TUMBLE[side], 0, reason);
+    a.table.free(side);
+  }
+
+  // A hot payload takes the first outside row. The real pilot is now second.
+  const lure = a.sim.spawn({ type: 'payload', pos: { x: 0, z: 160 }, radius: 8, mass: 20, data: { lureSignature: 1 } });
+  a.state.player.tether = { active: true, targetId: lure.id };
+  a.pilot.rot = 0;
+  const front = a.row(a.pilot.radius, 0);
+  rememberBladeVelocity(a.state);
+  a.contact(undefined, lure);
+  assert.equal(a.table.world.out.O_Z[0], lure.pos.z);
+  assert.equal(a.table.world.out.O_Z[1], a.pilot.pos.z);
+  assert.equal(a.mark.CLASS[front], L.ENEMY);
+  assert.ok(Math.abs(a.body.VX[front] - a.pilot.vel.x * 1.25) < 0.01);
+  assert.ok(a.body.CREDIT[front] > 0);
+  assert.deepEqual(a.killed, []);
+});
 
 for (const evolved of [true, false]) test(`a released Wasp meets two heavy hulls, Wrecking Ball ${evolved ? 'on' : 'off'}`, async t => {
   const a = await arena(t, evolved ? ['evolution_wrecking_ball'] : []);

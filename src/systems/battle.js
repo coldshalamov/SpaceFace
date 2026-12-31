@@ -44,7 +44,7 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRamTakenScale } from './runModifierReads.js';
 import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
-import { ordinaryBowArmed } from '../combat/ramBlade.js';
+import { BLADE_SPARES, fittedBladeCharge, noteBladeThrow, ordinaryBowArmed } from '../combat/ramBlade.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { haulCarriedBy, haulStrengthNow, haulVelocityBefore, readHaul } from '../combat/haulState.js';
 import { HAUL } from '../data/haul.js';
@@ -98,11 +98,35 @@ const BURNING = STATUS_DEFS.find((d) => d.id === 'status_burning');
 // The generation is 24 bits (layout.blood). Use arithmetic so slots above 255 keep their high bits.
 const contactKey = (slot, gen) => slot * 0x1000000 + gen;
 
+// A lure may be row zero. Only the pilot can earn a blade throw, and
+// arming one does not credit the pilot for everything brushing their hull.
+function writeBow(f, state, player, signature) {
+  const charge = fittedBladeCharge(state, player);
+  f[L.F_BOWROW] = charge || ordinaryBowArmed(state) ? (signature === player ? 1 : 2) : 0;
+  f[L.F_BLADEMIN] = 0;
+  if (!charge) return;
+  const { blade, rolling } = charge;
+  const mass = player.data?.derived?.operationalMass || player.physicsBody?.mass || player.mass || 1;
+  const yaw = player.rot || 0;
+  f[L.F_BLADEMIN] = blade.minClosing;
+  f[L.F_BLADERUN] = rolling ? 1 : 0;
+  f[L.F_BLADEX] = Math.cos(yaw);
+  f[L.F_BLADEZ] = Math.sin(yaw);
+  f[L.F_BLADEWIDTH] = blade.halfWidth;
+  f[L.F_BLADECENTRE] = blade.centreShare;
+  f[L.F_BLADECHEEK] = blade.cheekDeg * Math.PI / 180;
+  f[L.F_BLADEPEEL] = blade.peelDeg * Math.PI / 180;
+  f[L.F_BLADETHROW] = blade.throwMult;
+  f[L.F_BLADELIMIT] = 1 / (mass * blade.maxMassRatio);
+  f[L.F_BLADECOST] = blade.speedCost / mass;
+}
+
 /** Settings that never change after boot, written once when the table is made: bt_reset clears h and g, never f,
  *  and the Blood passes only read these slots (engine/battle/table.blood reset; zones/move/status/brood reads). */
 function writeConstantSettings(f, broodFirst) {
   for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
   f[L.F_BOWL] = LIGHT_LAW.bowl;
+  f[L.F_BLADEFLOOR] = BLADE_SPARES;
   f[L.F_HAULSPEED] = HAUL.breakSpeed;
   f[L.F_MINESWEEP] = MINE_STRIKE_MIN_SPEED;
   f[L.F_CRANEMIN] = WHIP_IMPACT_SOLID;
@@ -609,8 +633,7 @@ export const battle = {
     const swarm = state.run?.kind === 'survival' && isSwarmRuleset(state.run.ruleset);
     f[L.F_UNCAUSED] = swarm ? 0 : 1;
     const landings = swarm && this.helpers.packLandings;
-    // Row zero can be the lure. Only the real pilot gets through a pack.
-    f[L.F_BOWROW] = ordinaryBowArmed(state) ? (signature === player ? 1 : 2) : 0;
+    writeBow(f, state, player, signature);
     f[L.F_RAMMIN] = landings?.ram || 0;
     f[L.F_FIREMIN] = landings?.storm || 0;
     f[L.F_STRIKEMIN] = COLLISION_CONSEQUENCE_LIMITS.damageDeltaV;
@@ -909,6 +932,19 @@ export const battle = {
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
       // A listener ended the run while the list was being read: the rest belongs to a table that is gone.
       if (this._epoch !== epoch) return;
+      if (type === L.E_BLADE) {
+        // The victim can already have died on the next ship. Use the hit's
+        // own generation and mass even if a wreck took over that slot.
+        if (!pilot || list[table.F[L.F_BOWROW] - 1] !== pilot) return;
+        const count = noteBladeThrow(state, pilot);
+        if (!count) return;
+        this.bus?.emit('blade:struck', {
+          shipId: pilot.id, targetId: `light:${slot}:${gen}`, stopped: false, side: a, count,
+          speed: b, mass: c, pos: { x: x + origin.x, y: heightOf(pilot), z: z + origin.z }, tick: state.tick,
+          impactNormal: { x: -table.F[L.F_BLADEX], z: -table.F[L.F_BLADEZ] },
+        });
+        return;
+      }
       if (type === L.E_SWEEP) {
         // Reap can already have reused this slot. The impact names both
         // the spent mine and the load that crossed it, in the step's frame.

@@ -63,7 +63,7 @@ import {
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
 import { pilotLaunching } from '../combat/pilotStrike.js';
-import { armBlade, bladeContact, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { armBlade, BLADE_SPARES, bladeContact, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -154,8 +154,6 @@ const STRIKE_SPEED = 160;
 // A boss can be wall-splatted or billiarded but never one-shot: the structural route pays at
 // most this many hull points, so the champion still takes repeated skilled contacts to fall.
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
-// The share of its hull a ship keeps when the ram blade throws it.
-const BLADE_SPARES = 0.1;
 const RESOLVE_PENDING_CRAFT_CONTACT_EVENT = 'collisionConsequences:resolvePendingCraftContact';
 
 // A hard hit can shed plating once in a hull's life.

@@ -20,6 +20,8 @@ const BOW = Object.freeze({
   armS: 0, minClosing: BOW_SPEED, centreShare: 0.15, cheekDeg: 20, peelDeg: 48, maxMassRatio: 1,
   throwMult: 1.11, speedCost: 0.18, recoil: 0, halfWidth: 0.84,
 });
+// Both solvers leave the first ship alive for what it hits next.
+export const BLADE_SPARES = 0.1;
 const CHARGES = new WeakMap();
 const num = (value) => Number(value) || 0;
 
@@ -104,6 +106,20 @@ export function plateTakesIt(state, other = null) {
 
 export function ordinaryBowArmed(state) {
   return CHARGES.get(state)?.blade === BOW;
+}
+
+/** Give the light table the same live charge as the full solver. */
+export function fittedBladeCharge(state, player) {
+  const charge = CHARGES.get(state);
+  if (!charge || charge.blade === BOW || !player || player.alive === false
+    || charge.generation !== (player.occupantGeneration ?? null)) return null;
+  return charge;
+}
+
+// Blood owns the throw. The running count also includes full-size ships in this pass.
+export function noteBladeThrow(state, player) {
+  const charge = fittedBladeCharge(state, player);
+  return charge ? ++charge.thrown : 0;
 }
 
 /** Leave this step at (x, z): one impulse over what the solver, or an earlier ask, left behind. */

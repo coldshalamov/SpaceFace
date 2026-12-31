@@ -71,6 +71,19 @@ pub const F_ENVMAX: u64 = 29     // ... not over this
 pub const F_PICKCOUPLE: u64 = 30 // FIELD_COUPLING.pickupCouple
 pub const F_ZONETICK: u64 = 31   // seconds between the rows a hurting zone tells for one body
 pub const F_MINESWEEP: u64 = 32 // minimum relative speed to sweep an armed mine with a haul (0 off)
+// Armed hull attachment. The host writes the equipped blade's dimensions and tuning.
+pub const F_BLADEMIN: u64 = 33  // 0 for no blade (including an ordinary bow)
+pub const F_BLADEX: u64 = 34    // unit nose vector, independent of the gun and flight path
+pub const F_BLADEZ: u64 = 35
+pub const F_BLADEWIDTH: u64 = 36 // half width, in hull radii
+pub const F_BLADECENTRE: u64 = 37
+pub const F_BLADECHEEK: u64 = 38 // radians
+pub const F_BLADEPEEL: u64 = 39
+pub const F_BLADETHROW: u64 = 40
+pub const F_BLADELIMIT: u64 = 41 // inverse mass of the heaviest ship it can bowl
+pub const F_BLADECOST: u64 = 42  // fraction of speed spent per tonne
+pub const F_BLADEFLOOR: u64 = 43 // fraction of hull spared on this hit alone
+pub const F_BLADERUN: u64 = 44   // a run-up needs hard closing, a charged dash can collect a moving target
 pub const F_FIRESECONDS: u64 = 64 // a spread or blast fire burns this long (status_burning durationTicks / 60)
 pub const F_FIREHEAT: u64 = 65   // hull per second of a fire with no heat of its own (zones, blasts)
 pub const F_FIREEDGE: u64 = 66   // BURNING_SPREAD.hullEdgeWu: hull-edge gap fire jumps
@@ -414,6 +427,7 @@ pub const E_PILE: f32 = 15.0    // Pile Driver struck this life: a pilot's outsi
 pub const E_LANDING: f32 = 16.0 // a outside striker or -1 for this burning row itself, b pre-solve closing speed
 pub const E_RELAY: f32 = 17.0   // STRIKE: a outside striker index or negative hop for its victim's wreck, b/c normal
 pub const E_SWEEP: f32 = 18.0  // pilot's haul swept an armed mine: a outside index, b relative speed, c signed haul
+pub const E_BLADE: f32 = 19.0  // pilot's fitted blade: a cheek (-1 / centre 0 / 1), b exit speed, c mass
 pub const TELL_SWELL: f32 = 99.0 // E_TELL a: a body armed by the hit that should have killed it, not an attack starting
 
 // ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.

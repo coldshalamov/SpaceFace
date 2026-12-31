@@ -1,6 +1,8 @@
 // bt_collide, bt_move, bt_push and bt_reap (was build/M1/proof.mjs). Where M1 had a chase stand-in, bt_think steers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SHIP_BY_ID } from '../../src/data/ships.js';
+import { SWARM_PLATING_BLADE } from '../../src/data/swarmRanks.js';
 import { createHash } from 'node:crypto';
 import { open, crowd, rng, digest, checker, spawn, alive, nan, kindRow, L } from './sim.mjs';
 
@@ -21,6 +23,64 @@ function step(w, visit = () => {}, think = true) {
   w.call.collide(); w.call.move(); w.call.reap(); w.call.grid();
   w.drain(visit);
 }
+
+// A straight run earns a hit at the blade alone. No boost or general ram
+// credit here. A second hit still has to be made by the ship that leaves.
+function bladePass({ blade = SHIP_BY_ID.get('ship_mule').signature.blade, mass = 16, speed = 200, dz = 0,
+  vx = 0, secondRow = false, bits = 0, ward = false, shielded = false, friendly = false, yaw = 0,
+  rolling = true, kick = 0, ram = 0, hull = 10 } = {}) {
+  const w = room(world(), { player: [0, 0] });
+  kindRow(w, 8, { HULL: hull, MASS: mass, RADIUS: 12, BOUNCE: 0.3, CRASHSPEED: 90, CRASHHURT: 0.12, SPEED: 500, BITS: bits });
+  for (const [name, v] of Object.entries({ O_KIND: 1, O_INVM: 1 / 12, O_VX: speed, O_RAM: ram, O_CREDIT: ram,
+    O_R: 12, O_KICK: kick, O_PLOUGH: ram ? 60 : 0, O_PLOUGHHULL: 100 })) w.out[name][0] = v;
+  for (const [name, v] of Object.entries({ F_BOWROW: secondRow ? 2 : 1, F_BLADEMIN: blade.minClosing, F_BLADERUN: +rolling,
+    F_BLADEX: Math.cos(yaw), F_BLADEZ: Math.sin(yaw), F_BLADEWIDTH: blade.halfWidth,
+    F_BLADECENTRE: blade.centreShare, F_BLADECHEEK: blade.cheekDeg * Math.PI / 180, F_BLADEPEEL: blade.peelDeg * Math.PI / 180,
+    F_BLADELIMIT: 1 / (12 * blade.maxMassRatio), F_BLADETHROW: blade.throwMult,
+    F_BLADECOST: blade.speedCost / 12, F_BLADEFLOOR: 0.1 })) w.f[L[name]] = v;
+  const i = spawn(w, 20, dz, vx, 0, 8);
+  w.mark.TEAM[i] = w.out.O_TEAM[0] + (friendly ? 0 : 1);
+  if (ward) w.mark.WARD[i] |= 1 << L.C_CRASH;
+  if (shielded) w.mark.FLAGS[i] |= L.FLAG_SHIELDED;
+  const events = [];
+  w.call.grid(); w.call.collide();
+  w.drain((type, slot, gen, x, z, a, b, c) => events.push({ type, slot, a, b, c }));
+  return { vx: w.body.VX[i], vz: w.body.VZ[i], credit: w.body.CREDIT[i], hull: w.body.HULL[i], tumble: w.body.TUMBLE[i],
+    strikes: events.filter(e => e.type === L.E_BLADE), crashes: events.filter(e => e.type === L.E_CRASH),
+    extra: events.filter(e => e.type === L.E_PILE || e.type === L.E_RELAY) };
+}
+
+test('a full-speed fitted blade throws a live fighter down the lane and peels each cheek outwards', () => {
+  for (const opts of [{}, { kick: 40, ram: 1, rolling: false }]) {
+    const hit = bladePass(opts);
+    assert.deepEqual([hit.vx, hit.vz, hit.hull], [250, 0, 1]);
+    assert.ok(hit.credit > 0 && hit.tumble > 0);
+    assert.equal(hit.crashes.length, 1);
+    assert.deepEqual(hit.strikes.map(e => [e.a, e.b, e.c]), [[0, 250, 16]]);
+    assert.equal(hit.extra.length, 0, 'one throw even with Pile Driver on a lethal plough');
+  }
+  for (const side of [-1, 1]) {
+    const hit = bladePass({ dz: 7 * side });
+    assert.equal(hit.strikes[0]?.a, side);
+    assert.ok(Math.abs(Math.hypot(hit.vx, hit.vz) - 250) < 0.001);
+    assert.ok(Math.abs(Math.atan2(hit.vz, hit.vx) * 180 / Math.PI - side * 35) < 0.001);
+  }
+});
+
+test('the blade belongs to the pilot nose, with the actual fitted limits and protections', () => {
+  for (const miss of [{ secondRow: true }, { speed: 119 }, { vx: 81 }, { vx: -210 }, { mass: 18.01 },
+    { yaw: Math.PI / 2 }, { dz: 12, yaw: -0.22 }, { bits: L.B_ROOTED }, { bits: L.B_BROOD }, { friendly: true },
+    { ward: true }, { shielded: true }]) {
+    const hit = bladePass(miss);
+    assert.equal(hit.strikes.length, 0, JSON.stringify(miss));
+    assert.equal(hit.credit, 0, 'a rolling miss earns no claim ' + JSON.stringify(miss));
+  }
+  assert.equal(bladePass({ mass: 18, speed: 120 }).strikes.length, 1);
+  assert.equal(bladePass({ vx: 81, rolling: false }).strikes.length, 1, 'a charged blade can scoop a moving ship');
+  const plated = { blade: SWARM_PLATING_BLADE, rolling: false, speed: 90 };
+  assert.equal(bladePass({ ...plated, mass: 24 }).strikes.length, 1);
+  assert.equal(bladePass({ ...plated, mass: 24.01 }).strikes.length, 0);
+});
 
 test('a tumbling hull coasts with its jets offline, then brakes and steers again', () => {
   const w = room(world());

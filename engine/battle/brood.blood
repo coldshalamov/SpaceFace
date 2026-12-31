@@ -18,7 +18,7 @@ priv fn br_unit(x: f32, z: f32) -> (f32, f32, f32) {
 }
 
 /// Turn a unit vector by a small angle (under one radian). Series, because Blood's sin and cos are not exact.
-priv fn br_turn(x: f32, z: f32, a: f32) -> (f32, f32) {
+pub fn turn_small(x: f32, z: f32, a: f32) -> (f32, f32) {
     let s = a * a
     let c = 1.0 - s / 2.0 + s * s / 24.0 - s * s * s / 720.0
     let n = a * (1.0 - s / 6.0 + s * s / 120.0 - s * s * s / 5040.0)
@@ -184,7 +184,7 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
         b[TELEZ * n + i] = y + az * range
         b[CLOCK * n + i] -= dt
         if b[CLOCK * n + i] <= 0.0 {
-            let (sx, sz) = br_turn(ax, az, -0.5 * arc)
+            let (sx, sz) = turn_small(ax, az, -0.5 * arc)
             b[HX * n + i] = sx
             b[HZ * n + i] = sz
             b[EXTRA * n + i] = 0.0
@@ -198,7 +198,7 @@ priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o:
         }
     } else if phase == STRIKE {
         b[CLOCK * n + i] -= dt
-        let (hx, hz) = br_turn(b[HX * n + i], b[HZ * n + i], arc * dt / k[r + K_STRIKE].max(dt))
+        let (hx, hz) = turn_small(b[HX * n + i], b[HZ * n + i], arc * dt / k[r + K_STRIKE].max(dt))
         b[HX * n + i] = hx
         b[HZ * n + i] = hz
         let width = k[r + K_BLAST]

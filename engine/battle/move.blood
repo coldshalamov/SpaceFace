@@ -22,6 +22,11 @@ fn crash(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f
     let n = h[H_BCAP].to_u64()
     // A bump nobody caused may wound a little and never kills, or a chasing crowd would wear itself out.
     let amount = if caused { over * hurts * weight } else { (over * hurts * weight).min(f[F_UNCAUSEDMAX] * b[HULLMAX * n + i]).min((b[HULL * n + i] - 1.0).max(0.0)) }
+    crash_hit(mut h, f, mut b, mut u, k, mut e, i, closing, amount, caused, credited, against)
+}
+
+priv fn crash_hit(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, closing: f32, amount: f32, caused: bool, credited: bool, against: f32) {
+    let n = h[H_BCAP].to_u64()
     let lost = hurt(mut h, mut b, mut u, mut e, k, i, amount, C_CRASH, credited)
     if caused { b[TUMBLE * n + i] = b[TUMBLE * n + i].max(f[F_TUMBLE]) }
     // hurt() claims the body only if it took the wound; a warded or shielded one still flies on as the player's ball.
@@ -192,6 +197,46 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
     }
 }
 
+/// A fitted blade bowls a live fighter. Test the actual contact on the blade,
+/// then steer by the fighter's centre, as in ramBlade.js. No second attack or
+/// promotion for the same hit. Its next crash uses the ordinary damage law.
+priv fn bowl_on_blade(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, w: u64,
+        ox: f32, oz: f32, radius: f32, wo: f32, vx: f32, vz: f32, nx: f32, nz: f32, depth: f32, closing: f32) -> f32 {
+    let n = h[H_BCAP].to_u64()
+    let wi = b[INVM * n + i]
+    let x = f[F_BLADEX]
+    let z = f[F_BLADEZ]
+    let speed = vx * x + vz * z
+    let half = radius * f[F_BLADEWIDTH]
+    if speed < f[F_BLADEMIN] || wi <= 0.0 || wi < f[F_BLADELIMIT] || half <= 0.0
+        || closing <= 0.0 || (f[F_BLADERUN] > 0.0 && closing < f[F_BLADEMIN]) { return -1.0 }
+    let dx = b[X * n + i] - ox
+    let dz = b[Z * n + i] - oz
+    let edge = depth - b[RAD * n + i]
+    let px = dx + nx * edge
+    let pz = dz + nz * edge
+    if px * x + pz * z < -0.25 * radius || (pz * x - px * z).abs() > 1.15 * half { return -1.0 }
+
+    let inch = (dz * x - dx * z) / half
+    let centre = f[F_BLADECENTRE]
+    let side: f32 = if inch.abs() <= centre { 0.0 } else if inch < 0.0 { -1.0 } else { 1.0 }
+    let spread = (inch.abs().min(1.0) - centre) / (1.0 - centre)
+    let angle = side * (f[F_BLADECHEEK] + (f[F_BLADEPEEL] - f[F_BLADECHEEK]) * spread)
+    let (tx, tz) = turn_small(x, z, angle)
+    let leave = speed * f[F_BLADETHROW]
+    b[X * n + i] += nx * depth
+    b[Z * n + i] += nz * depth
+    b[VX * n + i] = tx * leave
+    b[VZ * n + i] = tz * leave
+    let kr = u[KIND * n + i].to_u64() * K_W
+    let damage = (closing - f[F_BOWL]).max(0.0) * k[kr + K_CRASHHURT] * 2.0 * wi / (wi + wo)
+    let spare = b[HULLMAX * n + i] * f[F_BLADEFLOOR]
+    let limit = (b[HULL * n + i] + b[SHIELD * n + i] - spare).max(0.0)
+    crash_hit(mut h, f, mut b, mut u, k, mut e, i, closing, damage.min(limit), true, true, w.to_f32())
+    tell(mut h, mut e, E_BLADE, i.to_f32(), u[GEN * n + i].to_f32(), ox + px, oz + pz, side, leave, 1.0 / wi)
+    f[F_BLADECOST] / wi
+}
+
 /// Light against light, then every outside body against the light ones around it.
 @export("bt_collide") pub fn collide(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
     let n = h[H_BCAP].to_u64()
@@ -247,7 +292,9 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
         let ram = o[O_RAM * m + w]
         let holds = kind == 2.0 && ram <= 0.0 // a ship flying with the swarm: it gives way to him, never moves him
         let owned = o[O_CREDIT * m + w] > 0.0
-        let bow = kind == 1.0 && owned && ram > 0.0 && f[F_BOWROW] == w.to_f32() + 1.0
+        // A rolling Mule earns only a qualifying blade contact. It is still
+        // cruising at its sides, and its lure never acquires the blade.
+        let bow = kind == 1.0 && f[F_BOWROW] == w.to_f32() + 1.0 && ((owned && ram > 0.0) || f[F_BLADEMIN] > 0.0)
         let plough = o[O_PLOUGH * m + w]
         let kick = o[O_KICK * m + w]
         let hop = o[O_STRIKE * m + w]
@@ -361,15 +408,25 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                         if kind == 1.0 && drove && u[CLASS * n + i] == ENEMY {
                             let enemy = u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
                                 && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
-                            // A clean bow contact carries the pilot past a lighter fighter. The
-                            // outside row distinguishes the hull from a decoy posing as the pilot.
-                            pierce = bow && enemy && toward >= BOW_SPEED.to_f32() && closing >= BOW_SPEED.to_f32()
-                                && toward * toward >= 0.36 * (ux * ux + uz * uz)
-                                && wo > 0.0 && b[INVM * n + i] >= wo
-                                && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_ROOTED) == 0
-                                && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
                             if enemy && f[F_RAMMIN] > 0.0 && closing >= f[F_RAMMIN] {
                                 tell(mut h, mut e, E_LANDING, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, 0.0)
+                            }
+                            if bow && enemy && wo > 0.0
+                                && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_ROOTED) == 0
+                                && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0 {
+                                if f[F_BLADEMIN] > 0.0 {
+                                    let cost = bowl_on_blade(mut h, f, mut b, mut u, k, mut e, i, w, ox, oz, radius, wo, vox, voz, nx, nz, depth, closing)
+                                    if cost >= 0.0 {
+                                        jx -= vox * cost / wo
+                                        jz -= voz * cost / wo
+                                        vox *= 1.0 - cost
+                                        voz *= 1.0 - cost
+                                        continue
+                                    }
+                                } else {
+                                    pierce = toward >= BOW_SPEED.to_f32() && closing >= BOW_SPEED.to_f32()
+                                        && toward * toward >= 0.36 * (ux * ux + uz * uz) && b[INVM * n + i] >= wo
+                                }
                             }
                             driver = kick > 0.0 && closing > kick && enemy && b[INVM * n + i] > 0.0
                                 && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
