@@ -158,7 +158,8 @@ test('seed 4242: the same two player Massline presses land a Clothesline follow-
   try {
     held.run(1080); free.run(1080);
     const attempt = s => {
-      const source = s.sim.spawn({ type: 'asteroid', pos: { x: 100, z: 150 }, radius: 10,
+      // The Clothesline joins two bodies up to 480 apart. From here the braced heavy is inside that and the drifter past it.
+      const source = s.sim.spawn({ type: 'asteroid', pos: { x: 0, z: 150 }, radius: 10,
         mass: 1000, physicsBody: { schemaVersion: 1, dynamic: false, mass: 1000, radius: 10 }, data: {} });
       s.owner.syncFromEntities(s.state.entityList);
       const tether = Object.create(tetherGameplay);

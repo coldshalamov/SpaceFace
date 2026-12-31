@@ -126,13 +126,6 @@
       "D213 B: the intact wing regroups before its thrown member (M8 formation recovery)"
     ]
   },
-  "test/r2-flt-02.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "The escaping heavy is outside the reach of the fitted tool.",
-    "tests": [
-      "seed 4242: the same two player Massline presses land a Clothesline follow-up on the braced heavy"
-    ]
-  },
   "test/sable-demo.test.mjs": {
     "owner": "world and jobs",
     "reason": "The speed line does not appear within 20 s. Needs a browser to settle.",
