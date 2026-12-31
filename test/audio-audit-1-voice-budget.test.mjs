@@ -182,3 +182,14 @@ test('the incoming-mass tell plays a warning, once per window', () => {
   h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 55 });
   assert.equal(heard().length, 2, 'the next window warns again');
 });
+
+test('a picture whose sound is owned elsewhere never asks for a sound that does not exist', () => {
+  const pictures = [], cues = [];
+  const bus = { emit: (name, p) => (name === 'audio:cue' ? cues : pictures).push(p.id) };
+  const vfx = { bus, _posFrom: () => null, _isReduced: () => false };
+  for (const id of ['ai.flee', 'cruise.charging', 'cruise.engaged', 'cruise.dropped', 'presentation.tether.break']) {
+    emitJuiceCue(vfx, id, {});
+  }
+  assert.equal(pictures.length, 5, 'every one is still drawn');
+  assert.deepEqual(cues, ['presentation.tether.break'], 'only the cue with a sound of its own is played');
+});

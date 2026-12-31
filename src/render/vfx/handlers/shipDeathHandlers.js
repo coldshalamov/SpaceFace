@@ -208,6 +208,15 @@ const DYING_TRAIL_CAP = 12;
 
 const DYING_TRAIL_FALLBACK_S = 0.4;
 
+// Pictures whose sound belongs to someone else. Asking for one under the picture's own name asks for a
+// sound that does not exist, which the audio system reports as a missing sound.
+const SOUND_OWNED_ELSEWHERE = new Set([
+  'combat.damage.kill',   // the positioned death voice on the impact timeline
+  'ai.telegraph',         // a warning chosen from the attack kind and phase
+  'ai.flee',              // the fleeing pilot's bark
+  'cruise.charging', 'cruise.engaged', 'cruise.dropped',   // the thrust and lane-lock voices
+]);
+
 export function emitJuiceCue(vfx, id, p, magnitude = 1) {
     const pos = vfx._posFrom(p, p && (p.targetId ?? p.entityId ?? p.sourceId ?? p.id));
     const reduced = vfx._isReduced();
@@ -218,8 +227,5 @@ export function emitJuiceCue(vfx, id, p, magnitude = 1) {
       magnitude,
       flashReduced: reduced,
     });
-    // entity:killed already has a positioned death voice on the impact timeline.
-    // ai:telegraph already chooses a warning from the attack kind and phase.
-    // Sending the bare visual id again loses both and requests a nonexistent sound.
-    if (id !== 'combat.damage.kill' && id !== 'ai.telegraph') vfx.bus.emit('audio:cue', { id });
+    if (!SOUND_OWNED_ELSEWHERE.has(id)) vfx.bus.emit('audio:cue', { id });
   }
