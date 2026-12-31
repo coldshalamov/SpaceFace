@@ -127,8 +127,9 @@ export function wallRows(piece, rows, inner = false) {
   box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall, STEEL.rolled, STEEL.shutter);
   // A partition is seen mostly from above, and one of its caps fills a fifth of the picture, so it is bolted plate. A
   // staged wall that shuts a gap in one wears the same cap. The rooms' own walls stay plain: one carries scratched tallies.
+  // Butted plates, not the flange: its groove runs end to end, and a dark trough along the top is how a gate looks.
   const bolted = piece.side === 'partition_w' || piece.side === 'partition_e';
-  box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap, bolted ? STEEL.flange : 0);
+  box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap, bolted ? STEEL.foot : 0);
   // Room faces: an outer wall has one (its normal), a partition has both.
   const n = alongX ? piece.normal.z : piece.normal.x;
   const faces = partition ? [1, -1] : [Math.sign(n) || 1];
