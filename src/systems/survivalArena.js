@@ -1173,6 +1173,9 @@ export const survivalArena = {
       if (deferred) this._installFields(deferred);
     }));
     this._unsubs.push(this.bus.on('run:ended', () => this._teardown('run_ended')));
+    this._unsubs.push(this.bus.on('run:waveProgress', (p) => this.foundryLevel.noteProgress(p)));
+    this._unsubs.push(this.bus.on('detonator:detonated', (p) => this.foundryLevel.noteBlast(p)));
+    this._unsubs.push(this.bus.on('wreck:settled', (p) => this.foundryLevel.noteWreck(p)));
     // Mines report themselves as they land; this is the only way to know WHICH entities are ours.
     // `mines.releaseAll` would also take the player's own mines, so it is never called from here.
     this._unsubs.push(this.bus.on('mines:placed', (p) => this._onMinePlaced(p)));
@@ -1273,6 +1276,7 @@ export const survivalArena = {
       this._tickCryo(st);
     }
     this._releaseRoundFields(st);
+    this.foundryLevel?.update(st);
     if (this._swarmEvents) this._swarmEvents.update(_dt, st);
     if (this._freight) this._freight.update(_dt, st);
     if (this._floor) this._floor.update(_dt, st);
@@ -2787,6 +2791,7 @@ export const survivalArena = {
    */
   _onNativeRoomImpact(impact) {
     const state = this.state;
+    this.foundryLevel?.noteImpact(impact);
     const hall = this._hall;
     if (hall && impact?.tick === state.tick && impact.preSolveClosingSpeed >= 72) {
       const a = hall.patches.get(impact.aId);
@@ -2839,17 +2844,11 @@ export const survivalArena = {
       for (const [panel, h] of hall.hits) {
         if (h.tick !== completed.tick || this.state.entities.get(h.body.id) !== h.body
             || h.life !== h.body.occupantGeneration || !this.breakCover(panel, h.body.id, null, h)) continue;
-        // The solver has already bounced the rammer. Spend the broken welds'
-        // resistance once and carry some of the incoming momentum through.
-        const body = h.body;
-        if (!body.alive || !body.vel) continue;
-        const along = h.x * body.vel.x + h.z * body.vel.z;
-        const impulse = Math.max(0, Math.min(235, h.speed * 0.55) - along) * resolvePhysicsBodySpec(body).mass;
-        if (impulse > 0) queuePhysicsImpulse(body, { x: h.x * impulse, y: 0, z: h.z * impulse },
-          { tick: h.tick, kind: 'foundry_breach', actorId: body.id });
+        this._carryThrough(h, 'foundry_breach');
       }
       hall.hits.clear();
     }
+    if (completed) this.foundryLevel?.settleImpacts(completed);
     const hit = this._pendingRoomImpact;
     if (!hit || completed?.backend !== 'rapier-dynamic' || completed.tick !== hit.tick) return;
     this._pendingRoomImpact = null;
@@ -2860,6 +2859,15 @@ export const survivalArena = {
       || state.entities.get(hit.solid.id) !== hit.solid || hit.solid.occupantGeneration !== hit.solidLife
       || hit.solid.alive === false || this._roomSolids.get(String(hit.toyId)) !== hit.solid) return;
     this._applyPlayerSlam(state, hit.run, hit.player, hit.toyId, hit.closing, hit.pos, hit.approach);
+  },
+
+  // The solver has already bounced the rammer. Spend the broken welds'
+  // resistance once and carry some of the incoming momentum through.
+  _carryThrough({ body, x, z, speed, tick }, kind) {
+    if (!body.alive || !body.vel) return;
+    const along = x * body.vel.x + z * body.vel.z;
+    const impulse = Math.max(0, Math.min(235, speed * 0.55) - along) * resolvePhysicsBodySpec(body).mass;
+    if (impulse > 0) queuePhysicsImpulse(body, { x: x * impulse, y: 0, z: z * impulse }, { tick, kind, actorId: body.id });
   },
 
   _updateFoundryApproach(state) {
@@ -3243,6 +3251,8 @@ export const survivalArena = {
       mass,
       hull,
       hullMax: hull,
+      // No gun wears down a wall of the staged level. foundryLevel alone takes one away.
+      ...(toy.wallId !== undefined && { flags: { invuln: true } }),
       collides: true,
       collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.PROJECTILE
         | Masks.DRONE | Masks.PAYLOAD,

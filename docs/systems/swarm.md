@@ -39,6 +39,8 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 
 In a stamped run `setFoundryHallWalls` in `src/data/foundryHall.js` says which inner walls stand in that run's own hall: the partition plates, the fuel store's yard, the Weighbridge. `src/data/foundryRooms.js` finds the way round them for the ships. With every wall open the hall is the plain hall.
 
+`src/systems/foundryLevel.js` is the level's keeper, reached as `registry.get('survivalArena').foundryLevel`. It sets the walls as each stage starts and as a round is won, takes the bodies away on the tick a wall opens, and decides what breaks what. The rules are each wall's `key` in `foundryStages.js`. Weights are the ones the game shows: a wreck counts as the ship it was, and a haul let go as everything aboard. It tells `foundry:wall` for every change, `foundry:strap` for a strap, and `foundry:lateShips` to ask for the stage's spare key.
+
 A round with a stage has no freight timetable. `src/systems/freightLane.js` keeps one train for it, standing where `foundryTrainPlace` in the stage table says: a standing train is a wall and hurts nobody. The bus events `freight:trainSend` and `freight:trainStand` move it, `freight:train` tells each change of phase, and what it hits while it runs is the pilot's kill, at room pay. The comment above `_placeTrain` lists every field.
 
 ### Pressure and spawning

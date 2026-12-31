@@ -6,19 +6,126 @@
 //
 // Every change is told once, for the pictures, the sound and whoever sends the train:
 //   foundry:wall { wallId, from, to, how, pos, half, bodyId, speed, mass, dirX, dirZ, byPilot, wave, t }
-// `from` and `to` are 'sleeping', 'live' or 'open'. `how` is 'stage' when the stage did it, and otherwise what
-// the caller of openWall gave. The hit's own fields are null and 0 when nothing hit the wall.
+// `from` and `to` are 'sleeping', 'live' or 'open'. `how` is 'stage' when the stage did it, 'dart', 'body',
+// 'billet' (the crane load) or 'strap' (the last one) when something broke it, and otherwise what the caller of
+// openWall gave. The hit's own fields are null and 0 when nothing hit the wall.
+//   foundry:strap { wallId, left, pos, bodyId, speed, mass, dirX, dirZ, byPilot, wave, t }
+// One strap of a wall that still stands has gone, `left` are holding, and `pos` is where it was hit.
+//
+// A live wall breaks by its own `key` (FOUNDRY_WALLS). Only a Dart's blast and bodies that land on it count:
+// a shot is no body, so no gun ever opens one. When a stage's ships are all dead and its wall still stands, the
+// keeper asks the round planner for the stage's late ships, now and every `everyS` until it falls:
+//   foundry:lateShips { stageId, wallId, cast, serial, pays, wave, t }
 
-import { FOUNDRY_WEIGHBRIDGE_SHUTTER, setFoundryHallWalls } from '../data/foundryHall.js';
+import { faceNormal, wallGap } from '../combat/coverBreak.js';
+import { haulCarriedBy, pilotJustThrew, weighHaul } from '../combat/haulState.js';
+import { isPloughing } from '../combat/ploughFlight.js';
+import { isTumbling } from '../combat/tumbleStatus.js';
+import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
+import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_WALLS, foundryLevelOf, foundryStageAt, foundryWallStates } from '../data/foundryStages.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 const DOOR = FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight');
 const PLACES = new Map([...FOUNDRY_WALLS,
   { id: FOUNDRY_WEIGHBRIDGE_SHUTTER, x: FOUNDRY_SAFE_ROOMS.weighbridge.shutter, z: DOOR.z, half: DOOR.half }].map((wall) => [wall.id, wall]));
+/** The wall that each piece belongs to, for the walls that something can break. */
+const BREAKABLE = new Map(foundryInnerWalls().filter((piece) => PLACES.get(piece.wallId)?.key)
+  .map((piece) => [piece.id, PLACES.get(piece.wallId)]));
+/** A wreck that bounces on the door is one blow: the same body breaks its next strap only after this. */
+const STRAP_WAIT_TICKS = 30;
+
+/** Is this a ship going where its own engines take it, and not where somebody sent it? */
+function fliesItself(state, body) {
+  if (body.type !== 'ship' && body.type !== 'drone') return false;
+  if (body.id === state.playerId) return true;
+  const rope = state.player?.tether;
+  return !(rope?.active && rope.targetId === body.id) && !isTumbling(state, body) && !pilotJustThrew(state, body)
+    && !isPloughing(state, body) && !haulCarriedBy(state, body.id, body.occupantGeneration ?? null);
+}
 
 export function createFoundryLevel(room) {
   let stage = null;
+  // What a dead ship weighed alive, by the biggest piece of its wreck. Breaking up takes a third of it.
+  const weighedAlive = new WeakMap();
+  // This tick's blows on live walls: the hardest of each body on each wall.
+  const blows = new Map();
+  const blasts = [];
+  // What broke a wall and goes on through it. It is sent on just before the next step: a thrown haul comes apart
+  // later in this tick, and what is asked of it before that is lost.
+  const through = [];
+  // The straps gone from this hall's door, and when each body last broke one.
+  let straps = { hall: null, gone: 0, by: new WeakMap() };
+  let late = null;
+
+  const strapsOf = (hall) => (straps.hall === hall ? straps : (straps = { hall, gone: 0, by: new WeakMap() }));
+
+  /**
+   * What lands, in the weights the game shows: a ship and its wreck count as the ship, and a haul let go as
+   * everything aboard. On the Rope a haul is only what the pilot can swing.
+   */
+  function landedMass(state, body) {
+    const swung = resolvePhysicsBodySpec(body).mass;
+    const generation = body.occupantGeneration ?? null;
+    const held = state.haul?.coreId === body.id && state.haul.coreGen === generation;
+    const { coreMass, livingMass } = weighHaul(state, body.id, generation, swung, held);
+    const ship = weighedAlive.get(body);
+    const core = Math.max(coreMass, ship?.life === generation ? ship.mass : 0);
+    return held ? Math.max(swung, core) : core + livingMass;
+  }
+
+  function strike(hall, { wall, body, speed, x, z, pos }) {
+    const { key } = wall;
+    const { state } = room;
+    const mass = landedMass(state, body);
+    const byPilot = body.id === state.playerId || pilotJustThrew(state, body)
+      || readRecentImpulseProvenance(body, state.tick)?.actorId === state.playerId;
+    const hit = { bodyId: body.id, speed, mass, dirX: x, dirZ: z, byPilot };
+    if (!key.mass) return openWall(hall, wall.id, 'body', hit);
+    if (fliesItself(state, body)) return false;
+    if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && !body.data.craneHeld && !body.data.billetSpent) {
+      return openWall(hall, wall.id, 'billet', hit);
+    }
+    if (mass >= key.mass) return openWall(hall, wall.id, 'body', hit);
+    if (!(mass >= key.strapMass)) return false;
+    const held = strapsOf(hall);
+    if (state.tick - (held.by.get(body) ?? -Infinity) < STRAP_WAIT_TICKS) return false;
+    held.by.set(body, state.tick);
+    held.gone++;
+    if (held.gone >= key.straps) return openWall(hall, wall.id, 'strap', hit);
+    room._emit('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, pos, ...hit, wave: state.run.wave, t: state.simTime });
+    return false;
+  }
+
+  function openWall(hall, wallId, how, hit) {
+    if (!hall || (hall.walls?.[wallId] ?? 'open') === 'open') return false;
+    setWalls(hall, { ...hall.walls, [wallId]: 'open' }, how, hit);
+    return true;
+  }
+
+  /** Blasts of this tick, against every live wall that a blast breaks. */
+  function blowUp(hall) {
+    for (const blast of blasts.splice(0)) {
+      for (const piece of hall.innerWalls) {
+        const wall = BREAKABLE.get(piece.id);
+        if (!wall?.key.blast || hall.walls[wall.id] !== 'live') continue;
+        const box = { hx: piece.halfX, hz: piece.halfZ };
+        if (wallGap(piece, box, blast.x, blast.z) > blast.radius) continue;
+        const { x, z } = faceNormal(piece.pos, box, blast);
+        openWall(hall, wall.id, 'dart', { bodyId: blast.id, dirX: x, dirZ: z, byPilot: blast.byPilot });
+        break;
+      }
+    }
+  }
+
+  function askForLateShips(state, hall) {
+    if (!late || state.run.phase !== 'active' || state.simTime < late.at || hall.walls[stage.ending.wall] === 'open') return;
+    late.at = state.simTime + stage.late.everyS;
+    room._emit('foundry:lateShips', { stageId: stage.id, wallId: stage.ending.wall, cast: stage.late.cast, serial: late.serial++,
+      pays: false, wave: stage.round, t: state.simTime });
+  }
 
   const hallNow = () => activeFoundryHall(room.state);
 
@@ -77,13 +184,80 @@ export function createFoundryLevel(room) {
     /** A stage begins. survivalArena calls it as a round is set up, for part 1. A round's later parts are the round planner's to begin. */
     startStage(round, part = 1) {
       stage = foundryStageAt(foundryLevelOf(room.state?.run), round, part);
+      late = null;
       follow(round, part, false);
     },
 
     /** The whole round is won: its walls are down, and until the next one nothing can be broken. */
     endRound(round) {
-      stage = null;
+      stage = late = null;
       follow(round, 1, true);
+    },
+
+    /** Every tick, before the physics. */
+    update(state) {
+      for (const blow of through.splice(0)) {
+        if (blow.body.occupantGeneration === blow.life) room._carryThrough({ ...blow, tick: state.tick }, 'foundry_wall');
+      }
+      const hall = stage && hallNow();
+      if (hall?.walls) {
+        blowUp(hall);
+        askForLateShips(state, hall);
+      }
+      blasts.length = 0;
+    },
+
+    /** A ship has gone off (`detonator:detonated`). The payload is read now and answered in the next update. */
+    noteBlast(blast) {
+      if (stage) blasts.push({ x: blast.pos.x, z: blast.pos.z, radius: blast.radius, id: blast.entityId, byPilot: blast.killerId === room.state.playerId });
+    },
+
+    /** A wreck stands (`wreck:settled`). In a break too: the pilot may bring it into the next round. */
+    noteWreck({ mass, pieceIds }) {
+      if (!foundryLevelOf(room.state.run)) return;
+      let biggest = null;
+      for (const id of pieceIds) {
+        const piece = room.state.entities.get(id);
+        if (piece && !(biggest?.mass >= piece.mass)) biggest = piece;
+      }
+      if (biggest) weighedAlive.set(biggest, { life: biggest.occupantGeneration ?? null, mass });
+    },
+
+    /** The round's count (`run:waveProgress`). Late ships raise it again, and the stage's own stay dead. */
+    noteProgress({ wave, remaining }) {
+      if (remaining === 0 && !late && stage?.late && wave === stage.round) late = { at: room.state.simTime, serial: 0 };
+    },
+
+    /** One contact of this tick (`physics:impact`). The payload is used again, so what matters is copied. */
+    noteImpact({ tick, preSolveClosingSpeed: speed, aId, bId, aGeneration, bGeneration, normal, pos }) {
+      const { state } = room;
+      const hall = stage && hallNow();
+      if (!hall?.walls || tick !== state.tick) return;
+      const a = state.entities.get(aId), b = state.entities.get(bId);
+      const wall = BREAKABLE.get(b?.data?.roomToyId) ?? BREAKABLE.get(a?.data?.roomToyId);
+      if (!wall || hall.walls[wall.id] !== 'live' || !(speed >= wall.key.speed)) return;
+      const first = BREAKABLE.has(b?.data?.roomToyId);
+      const body = first ? a : b;
+      if (!body?.alive || body.type === 'projectile' || !body.vel || body.physicsBody?.dynamic === false
+        || body.occupantGeneration !== (first ? aGeneration : bGeneration)) return;
+      const id = `${wall.id}:${body.id}`;
+      if (blows.get(id)?.speed >= speed) return;
+      const sign = first ? 1 : -1;
+      blows.set(id, { wall, body, life: body.occupantGeneration, speed, tick, x: sign * normal.x, z: sign * normal.z, pos: { x: pos.x, z: pos.z } });
+    },
+
+    /** The tick's contacts are all told (`physics:contactsCompleted`): the walls answer. What hit one as it fell goes on through it. */
+    settleImpacts({ tick }) {
+      if (!blows.size) return;
+      const hall = hallNow();
+      const down = new Set();
+      for (const blow of blows.values()) {
+        const { wall, body, life } = blow;
+        if (blow.tick !== tick || body.occupantGeneration !== life) continue;
+        if (hall?.walls?.[wall.id] === 'live' && strike(hall, blow)) down.add(wall.id);
+        if (down.has(wall.id)) through.push(blow);
+      }
+      blows.clear();
     },
 
     /** The stage being played, a row of FOUNDRY_STAGES. Null in a break and without the level. */
@@ -96,11 +270,13 @@ export function createFoundryLevel(room) {
      * Take a wall away now, sleeping or live: who may do that is the caller's to decide. `how` names what did
      * it, and `hit` is { bodyId, speed, mass, dirX, dirZ, byPilot }. False when it is not standing.
      */
-    openWall(wallId, how, hit) {
+    openWall: (wallId, how, hit) => openWall(hallNow(), wallId, how, hit),
+
+    /** How many straps still hold a wall that has them. 0 once it is open. */
+    strapsLeft(wallId) {
       const hall = hallNow();
-      if (!hall || (hall.walls?.[wallId] ?? 'open') === 'open') return false;
-      setWalls(hall, { ...hall.walls, [wallId]: 'open' }, how, hit);
-      return true;
+      const key = PLACES.get(wallId)?.key;
+      return key?.straps && hall?.walls && hall.walls[wallId] !== 'open' ? key.straps - strapsOf(hall).gone : 0;
     },
 
     /** The Weighbridge's inner door, down or up. It only sparks while it is down. */
