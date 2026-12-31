@@ -33,9 +33,7 @@ const RATCHET = Object.freeze({
   "wholeships/helios_span.glb:lod1": 0.09940318,
   "wholeships/helios_span.glb:lod2": 0.01681782,
   "wholeships/helios_span_dmc.glb:lod1": 0.09940318,
-  "wholeships/helios_span_dmc.glb:lod2": 0.01681782,
   "wholeships/helios_span_mts.glb:lod1": 0.09940318,
-  "wholeships/helios_span_mts.glb:lod2": 0.01681782,
   "wholeships/helios_span_reach.glb:lod1": 0.09940318,
   "wholeships/helios_span_reach.glb:lod2": 0.01681782,
   "wholeships/ilex_ark.glb:lod1": 0.10779446,
@@ -75,7 +73,6 @@ const RATCHET = Object.freeze({
   "wholeships/wasp_production_v1.glb:lod2": 0.02858136,
   "wholeships/wasp_free_militia.glb:lod1": 0.06207739,
   "wholeships/wasp_free_militia.glb:lod2": 0.02026477,
-  "wholeships/wasp_mts_escort.glb:lod1": 0.06215886,
   "wholeships/wasp_mts_escort.glb:lod2": 0.01997963,
   "wholeships/wasp_quiet_ghost.glb:lod1": 0.06207739,
   "wholeships/wasp_quiet_ghost.glb:lod2": 0.02026477,
@@ -87,16 +84,13 @@ const RATCHET = Object.freeze({
   "wholeships/drifter_archive_censor.glb:lod1": 0.06826907,
   "wholeships/drifter_archive_censor.glb:lod2": 0.03787158,
   "wholeships/mule_fulfillment_hauler.glb:lod1": 0.08497935,
-  "wholeships/mule_fulfillment_hauler.glb:lod2": 0.01292402,
   "wholeships/mule_pitborn_junk.glb:lod1": 0.07889401,
-  "wholeships/ironback_pitborn_junk.glb:lod1": 0.02184390,
   "wholeships/ranger_verge_surveyor.glb:lod1": 0.06403914,
   "wholeships/ship_stormshift_receiver_v01.glb:lod1": 0.09842315,
   "wholeships/ship_stormshift_receiver_v01.glb:lod2": 0.02092774,
   "wholeships/ashline_rig_corsair_blade.glb:lod2": 0.02232281,
   "wholeships/pelican_production_v1.glb:lod2": 0.00023700,
   "wholeships/yard_tug.glb:lod2": 0.05270700,
-  "wholeships/ranger_archive_censor.glb:lod1": 0.06270133
 });
 const root = fileURLToPath(new URL('../', import.meta.url));
 export function shipLodViolations() {

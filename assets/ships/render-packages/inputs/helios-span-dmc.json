@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/helios-span-dmc/render-package.json",
     "outputDir": "assets/ships/release/render-packages/helios-span-dmc",
     "releaseAssetId": "wholeship_helios_span_dmc",
-    "releaseBytes": 1241876,
-    "releaseSha256": "9d161ecdbb3c85db6da271724b0e3d6b7394840fb8cc9f0877efc2d73ba2ffcf",
+    "releaseBytes": 1214144,
+    "releaseSha256": "b652b58d6a793b255e48051f8be478a49bac7d19412cb15e518200209ddaab02",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_DMC",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 7,
     "meshoptBufferViews": 111,
     "release": "assets/ships/release/parts/wholeships/helios_span_dmc.glb",
-    "releaseBytes": 1241876,
-    "releaseSha256": "9d161ecdbb3c85db6da271724b0e3d6b7394840fb8cc9f0877efc2d73ba2ffcf",
+    "releaseBytes": 1214144,
+    "releaseSha256": "b652b58d6a793b255e48051f8be478a49bac7d19412cb15e518200209ddaab02",
     "source": "assets/ships/parts/wholeships/helios_span_dmc.glb",
-    "sourceBytes": 4416004,
-    "sourceSha256": "a1affb1311ef17f8e53ea4b7172d7b98c58c16b24d69d23ffd1922d4d1c4b702",
+    "sourceBytes": 4286944,
+    "sourceSha256": "434744c64a9615dbbc68a025f5d2462e32223b0a7699c66863204bc5d39b30a5",
     "textures": 7
   },
   "runtime": {
@@ -791,8 +791,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1241876,
-    "sha256": "9d161ecdbb3c85db6da271724b0e3d6b7394840fb8cc9f0877efc2d73ba2ffcf",
+    "bytes": 1214144,
+    "sha256": "b652b58d6a793b255e48051f8be478a49bac7d19412cb15e518200209ddaab02",
     "uri": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
   }
 }

@@ -20,4 +20,4 @@ COLORS = {
 }
 
 if __name__ == '__main__':
-    main('ranger', SHIP_ID, COLORS)
+    main('ranger', SHIP_ID, COLORS, lod_ratios={1: 0.318, 2: 0.148})

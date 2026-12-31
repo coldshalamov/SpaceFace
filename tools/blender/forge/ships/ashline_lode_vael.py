@@ -11,4 +11,4 @@ COLORS = {'paint': '#0f3d36', 'paint2': '#0e1819', 'bare': '#a9bdb5', 'stripe': 
           'glow_drive': '#58ffc4', 'glow_cyan.sodium': '#3dffb2'}
 
 if __name__ == '__main__':
-    main('ashline_lode', SHIP_ID, COLORS)
+    main('ashline_lode', SHIP_ID, COLORS, lod_ratios={1: 0.347, 2: 0.153})

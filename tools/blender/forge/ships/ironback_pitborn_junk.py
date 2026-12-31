@@ -76,4 +76,4 @@ def extra(ship):
 
 
 if __name__ == '__main__':
-    main('ironback', SHIP_ID, COLORS, extra)
+    main('ironback', SHIP_ID, COLORS, extra, lod_ratios={1: 0.342, 2: 0.152})

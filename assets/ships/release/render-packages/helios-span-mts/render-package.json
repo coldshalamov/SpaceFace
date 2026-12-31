@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bc63bd71972c5cc942409e185b5792b8e9eb97558b704519ed541d696d9fa97a",
+  "contentHash": "3a21c3157a5e8bbe995a354a3f585fc92f5084a503882ec352d78845e9c95a8f",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -777,7 +777,7 @@
       "id": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hook-secondary-gun-armor.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
+      "materialHash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
       "nodeId": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hook-secondary-gun-armor",
@@ -802,7 +802,7 @@
       "id": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hook-secondary-gun-mechanical.primitive.0",
       "indexCount": 3804,
       "indexed": true,
-      "materialHash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
+      "materialHash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
       "nodeId": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hook-secondary-gun-mechanical",
@@ -827,7 +827,7 @@
       "id": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hull.primitive.0",
       "indexCount": 63879,
       "indexed": true,
-      "materialHash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
+      "materialHash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.helios-span-mts.node.lod0-motion-hull-core-hull",
@@ -902,7 +902,7 @@
       "id": "sf.render.helios-span-mts.node.lod0-motion-hull-core-mechanical.primitive.0",
       "indexCount": 36564,
       "indexed": true,
-      "materialHash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
+      "materialHash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.helios-span-mts.node.lod0-motion-hull-core-mechanical",
@@ -923,7 +923,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d58e2429cbc425ec6c03b4e5b7f6cf9ffe9f8485bf5230c3c6da475c6e64883e",
+      "geometryHash": "ee8d1148031741cb196553bb8c74976da014a755f483f31127ab6711703830eb",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-canopy.primitive.0",
       "indexCount": 636,
       "indexed": true,
@@ -1012,27 +1012,27 @@
     {
       "bounds": {
         "max": [
-          9.75,
-          2.599998073523746,
-          0.31000672361144727
+          9.748601913452148,
+          2.598608207094348,
+          0.3082991148318654
         ],
         "min": [
-          8.950000762939453,
-          2.2400020790641446,
-          -0.31000672361144727
+          8.951689720153809,
+          2.2415578848245974,
+          -0.30844627869981583
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4da1315511a28acd7ad98cf24ad2a63b127f98ec5c5c4c57a1386f87b257468a",
+      "geometryHash": "3f4ad8e2a65043b903ea9b136b68a50653d228703688b80ef489affa8b19a27a",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hook-secondary-gun-armor.primitive.0",
-      "indexCount": 468,
+      "indexCount": 324,
       "indexed": true,
-      "materialHash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
+      "materialHash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
       "nodeId": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hook-secondary-gun-armor",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 138
     },
     {
       "bounds": {
@@ -1048,41 +1048,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f0b65bdd5b4d9b87804a44637c9e536b3214ec1837b2485892af931a459b007e",
+      "geometryHash": "e59e69ac787c5d52bfa2371db9d34bc32f66d94c180cfa9302b21b1abd2bf2c3",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hook-secondary-gun-mechanical.primitive.0",
-      "indexCount": 1278,
+      "indexCount": 1254,
       "indexed": true,
-      "materialHash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
+      "materialHash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
       "nodeId": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hook-secondary-gun-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 381
+      "vertexCount": 377
     },
     {
       "bounds": {
         "max": [
           14.600069046020508,
-          2.1287056129219644,
-          4.5999777794291745
+          2.128719858401142,
+          4.599791226091757
         ],
         "min": [
-          -13.998522758483887,
-          -2.018775336051237,
-          -4.600063610117651
+          -13.998719215393066,
+          -2.0187895815304144,
+          -4.600313362779989
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9fe9d60762fd7e6f42fc74b9dccd8e9bdf1d8237945e5d4e6dbf5138cda1c6bf",
+      "geometryHash": "7e2801bbfde8997f374415e80df19522965daa063cc9f6cdf4f055a59186d286",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 24204,
+      "indexCount": 22542,
       "indexed": true,
-      "materialHash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
+      "materialHash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 9458
+      "vertexCount": 9110
     },
     {
       "bounds": {
@@ -1123,16 +1123,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d908b4ecfc6188cd2b57f6c6188328289970aee347b2a93417c9f9f5b9be9dec",
+      "geometryHash": "606931025f89b46d5c30fbcad09f1d542867630abb47cdb1e228507b3c1bf25a",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 2568,
+      "indexCount": 2544,
       "indexed": true,
       "materialHash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.helios-span-mts.node.lod1-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 1184
+      "vertexCount": 1180
     },
     {
       "bounds": {
@@ -1148,41 +1148,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4589c32de09531bd6ea49eb7eb055f697b613409c813c2cf897ad23cbb09415c",
+      "geometryHash": "3e107492df07dd61354d61476b543fca40600e6647beecaafb2a36e25e240700",
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 16104,
+      "indexCount": 13593,
       "indexed": true,
-      "materialHash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
+      "materialHash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.helios-span-mts.node.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 7091
+      "vertexCount": 6412
     },
     {
       "bounds": {
         "max": [
           13.551482399626073,
-          1.8331544165455083,
+          1.8225273975316474,
           2.082664966583252
         ],
         "min": [
           12.248953620271388,
-          0.14260047032010748,
+          0.1457043549831918,
           -2.083265781402588
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5001b2b166a74d4f33bfb30eae7ab8139889f5922f089d1559029d13e041b9ae",
+      "geometryHash": "3610bbd7a6700f5834cbf85322e855bfa5df89201a57497e58e491c4fd8b4182",
       "id": "sf.render.helios-span-mts.node.lod2-motion-hull-core-canopy.primitive.0",
-      "indexCount": 354,
+      "indexCount": 219,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_MOTION_HULL_CORE_CANOPY",
       "nodeId": "sf.render.helios-span-mts.node.lod2-motion-hull-core-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 138
+      "vertexCount": 95
     },
     {
       "bounds": {
@@ -1264,25 +1264,25 @@
         "max": [
           14.600530624389648,
           2.5970016462807908,
-          4.594800241575522
+          4.594803817854208
         ],
         "min": [
           -13.999058723449707,
           -2.0149625284676804,
-          -4.595088251219076
+          -4.59508467494039
         ]
       },
       "drawMode": 4,
-      "geometryHash": "970399a6722b58f35f8784006f773162b1825f82244d48c088b5e264b439a6d6",
+      "geometryHash": "86c071c22bd5c5f9dec31032400e693f0e5921a534bc6b1991ad1e8c9ebd562a",
       "id": "sf.render.helios-span-mts.node.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 11010,
+      "indexCount": 9939,
       "indexed": true,
-      "materialHash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
+      "materialHash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.helios-span-mts.node.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5122
+      "vertexCount": 4782
     },
     {
       "bounds": {
@@ -1323,41 +1323,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "649acd5e5041da6923664f64eee7ac4b37b90ca2d871ad62d10b5b1f5885d1d6",
+      "geometryHash": "d683b5837abd3f9d7f2e414b4c8a1752a9d369826427d27fd0ca1fbbe65e9e22",
       "id": "sf.render.helios-span-mts.node.lod2-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1230,
+      "indexCount": 1134,
       "indexed": true,
       "materialHash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.helios-span-mts.node.lod2-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 557
+      "vertexCount": 529
     },
     {
       "bounds": {
         "max": [
           10.750130653381348,
-          2.505045674627351,
-          4.295101470999945
+          2.5050336962911572,
+          4.295077095172314
         ],
         "min": [
-          -14.621007919311523,
-          -1.694699667280244,
-          -4.294090099387396
+          -14.620863914489746,
+          -1.6946878081533399,
+          -4.294065723559765
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49f19b5fca80be5f916db2ee0d24c575ac53cc5b68301a7ab17db75afa6a173f",
+      "geometryHash": "b92f7584bda1ffd2d36ea396dbb8fd10683cecb22ab44a3b5d35a40d70faf2ce",
       "id": "sf.render.helios-span-mts.node.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 6252,
+      "indexCount": 4626,
       "indexed": true,
-      "materialHash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
+      "materialHash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.helios-span-mts.node.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2722
+      "vertexCount": 2285
     }
   ],
   "hlods": [],
@@ -1379,61 +1379,8 @@
       "textures": []
     },
     {
-      "hash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
-      "id": "material:276ad96945ccb1dc42babd36",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
-      "id": "material:5b4a716c7d29b7b775f68655",
-      "name": "Material_Emissive_Cyan",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_signal_palette_emissive",
-          "slot": "emissive",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
-      "id": "material:8dc40bfa3d586f858aff86c2",
+      "hash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
+      "id": "material:4ca920c91b72e6cf32bc0662",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1464,11 +1411,64 @@
       ]
     },
     {
+      "hash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
+      "id": "material:5b4a716c7d29b7b775f68655",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_signal_palette_emissive",
+          "slot": "emissive",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
       "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
       "id": "material:cec17a80b2afb25553594f50",
       "name": "Material_Emissive_NavGreen",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
+      "id": "material:e555f09e458596ba197761ad",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -2231,21 +2231,21 @@
     {
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hook-secondary-gun-armor",
       "localTransform": [
-        0.39999961853027344,
+        0.3984560966491699,
         0,
         0,
         0,
         0,
-        0.39999961853027344,
+        0.3984560966491699,
         0,
         0,
         0,
         0,
-        0.39999961853027344,
+        0.3984560966491699,
         0,
-        9.350000381469727,
-        2.4200000762939453,
-        0,
+        9.350145816802979,
+        2.4200830459594727,
+        -0.00007358193397521973,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2260,21 +2260,21 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.helios-span-mts.body",
       "worldTransform": [
-        0.39999961853027344,
+        0.3984560966491699,
         0,
         0,
         0,
         0,
-        0.39999961853027344,
+        0.3984560966491699,
         0,
         0,
         0,
         0,
-        0.39999961853027344,
+        0.3984560966491699,
         0,
-        9.350000381469727,
-        2.4200000762939453,
-        0,
+        9.350145816802979,
+        2.4200830459594727,
+        -0.00007358193397521973,
         1
       ]
     },
@@ -2331,21 +2331,21 @@
     {
       "id": "sf.render.helios-span-mts.node.lod1-motion-hull-core-hull",
       "localTransform": [
-        14.299295902252197,
+        14.299394130706787,
         0,
         0,
         0,
         0,
-        14.299295902252197,
+        14.299394130706787,
         0,
         0,
         0,
         0,
-        14.299295902252197,
+        14.299394130706787,
         0,
-        0.30077314376831055,
+        0.3006749153137207,
         0.05496513843536377,
-        -0.00004291534423828125,
+        -0.00026106834411621094,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2360,21 +2360,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.helios-span-mts.body",
       "worldTransform": [
-        14.299295902252197,
+        14.299394130706787,
         0,
         0,
         0,
         0,
-        14.299295902252197,
+        14.299394130706787,
         0,
         0,
         0,
         0,
-        14.299295902252197,
+        14.299394130706787,
         0,
-        0.30077314376831055,
+        0.3006749153137207,
         0.05496513843536377,
-        -0.00004291534423828125,
+        -0.00026106834411621094,
         1
       ]
     },
@@ -2544,7 +2544,7 @@
         2.08296537399292,
         0,
         12.90021800994873,
-        0.9878774434328079,
+        0.9841158762574196,
         -0.00030040740966796875,
         1
       ],
@@ -2573,7 +2573,7 @@
         2.08296537399292,
         0,
         12.90021800994873,
-        0.9878774434328079,
+        0.9841158762574196,
         -0.00030040740966796875,
         1
       ]
@@ -2745,7 +2745,7 @@
         0,
         0.3007359504699707,
         0.2910195589065552,
-        -0.00014400482177734375,
+        -0.0001404285430908203,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2774,7 +2774,7 @@
         0,
         0.3007359504699707,
         0.2910195589065552,
-        -0.00014400482177734375,
+        -0.0001404285430908203,
         1
       ]
     },
@@ -2881,20 +2881,20 @@
     {
       "id": "sf.render.helios-span-mts.node.lod2-motion-hull-core-mechanical",
       "localTransform": [
-        12.685569286346436,
+        12.685497283935547,
         0,
         0,
         0,
         0,
-        12.685569286346436,
+        12.685497283935547,
         0,
         0,
         0,
         0,
-        12.685569286346436,
+        12.685497283935547,
         0,
-        -1.935438632965088,
-        0.40517300367355347,
+        -1.9353666305541992,
+        0.4051729440689087,
         0.0005056858062744141,
         1
       ],
@@ -2910,20 +2910,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.helios-span-mts.body",
       "worldTransform": [
-        12.685569286346436,
+        12.685497283935547,
         0,
         0,
         0,
         0,
-        12.685569286346436,
+        12.685497283935547,
         0,
         0,
         0,
         0,
-        12.685569286346436,
+        12.685497283935547,
         0,
-        -1.935438632965088,
-        0.40517300367355347,
+        -1.9353666305541992,
+        0.4051729440689087,
         0.0005056858062744141,
         1
       ]
@@ -3619,18 +3619,18 @@
       "sha256": "67252037594023142e213eb4079dabbb95c760cbfd2fda664a8b80357471dd3a"
     },
     "sourceGlb": {
-      "bytes": 1233792,
-      "sha256": "57becfc63f7d733c3f40615d8aeb9d56c2807ef750804c942e978a48ba6316b0",
+      "bytes": 1206292,
+      "sha256": "ee24c1acd3ad9634ead49419d6ab742821261d0db2cc746b6b9b45ce8de4d4b3",
       "uri": "helios_span_mts.glb"
     },
     "sourceManifest": {
       "bytes": 31607,
-      "sha256": "385e74877c487912e5c98e5c7906dcdcb415518b670331da277e2d58b6285655",
+      "sha256": "b0d18a0b73b0cfaf5e9529ba729735b57ead523f341e1345870f0a97cf14d201",
       "uri": "assets/ships/render-packages/inputs/helios-span-mts.json"
     }
   },
   "render": {
-    "bytes": 951204,
+    "bytes": 923476,
     "resources": [
       {
         "bytes": 5381,
@@ -3669,13 +3669,13 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "840fc461cf6175e9bde3436331e15e6a4a0e520ae69d3405758747773a54b56f",
+    "sha256": "10195f56674dc1b579c96b26746e868d7bb6e83486195cdcfd3dc936df4488a8",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.0102386474609375,
+        -0.010166645050048828,
         0.5553095376764039,
         0
       ],
@@ -3685,12 +3685,12 @@
         4.764238651952727
       ],
       "min": [
-        -14.621007919311523,
+        -14.620863914489746,
         -2.0201952537757,
         -4.764238651952727
       ],
       "size": [
-        29.221538543701172,
+        29.221394538879395,
         5.151009582904209,
         9.528477303905454
       ]
@@ -4063,21 +4063,21 @@
       },
       {
         "matrix": [
-          0.39999961853027344,
+          0.3984560966491699,
           0,
           0,
           0,
           0,
-          0.39999961853027344,
+          0.3984560966491699,
           0,
           0,
           0,
           0,
-          0.39999961853027344,
+          0.3984560966491699,
           0,
-          9.350000381469727,
-          2.4200000762939453,
-          0,
+          9.350145816802979,
+          2.4200830459594727,
+          -0.00007358193397521973,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
@@ -5339,21 +5339,21 @@
       {
         "canopy": false,
         "matrix": [
-          14.299295902252197,
+          14.299394130706787,
           0,
           0,
           0,
           0,
-          14.299295902252197,
+          14.299394130706787,
           0,
           0,
           0,
           0,
-          14.299295902252197,
+          14.299394130706787,
           0,
-          0.30077314376831055,
+          0.3006749153137207,
           0.05496513843536377,
-          -0.00004291534423828125,
+          -0.00026106834411621094,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Hull",
@@ -5528,21 +5528,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.39999961853027344,
+          0.3984560966491699,
           0,
           0,
           0,
           0,
-          0.39999961853027344,
+          0.3984560966491699,
           0,
           0,
           0,
           0,
-          0.39999961853027344,
+          0.3984560966491699,
           0,
-          9.350000381469727,
-          2.4200000762939453,
-          0,
+          9.350145816802979,
+          2.4200830459594727,
+          -0.00007358193397521973,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor_1",
@@ -5656,7 +5656,7 @@
           0,
           0.3007359504699707,
           0.2910195589065552,
-          -0.00014400482177734375,
+          -0.0001404285430908203,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Hull",
@@ -5711,7 +5711,7 @@
           2.08296537399292,
           0,
           12.90021800994873,
-          0.9878774434328079,
+          0.9841158762574196,
           -0.00030040740966796875,
           1
         ],
@@ -5831,20 +5831,20 @@
       {
         "canopy": false,
         "matrix": [
-          12.685569286346436,
+          12.685497283935547,
           0,
           0,
           0,
           0,
-          12.685569286346436,
+          12.685497283935547,
           0,
           0,
           0,
           0,
-          12.685569286346436,
+          12.685497283935547,
           0,
-          -1.935438632965088,
-          0.40517300367355347,
+          -1.9353666305541992,
+          0.4051729440689087,
           0.0005056858062744141,
           1
         ],
@@ -6439,13 +6439,13 @@
               "vertexCount": 943
             },
             {
-              "hash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
-              "indexCount": 40368,
-              "name": "Material_Mechanical",
+              "hash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
+              "indexCount": 64443,
+              "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 13456,
-              "vertexCount": 13061
+              "triangleCount": 21481,
+              "vertexCount": 19118
             },
             {
               "hash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
@@ -6466,15 +6466,6 @@
               "vertexCount": 48
             },
             {
-              "hash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
-              "indexCount": 64443,
-              "name": "Material_Hull",
-              "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 21481,
-              "vertexCount": 19118
-            },
-            {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
               "indexCount": 36,
               "name": "Material_Emissive_NavGreen",
@@ -6482,6 +6473,15 @@
               "primitives": 1,
               "triangleCount": 12,
               "vertexCount": 24
+            },
+            {
+              "hash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
+              "indexCount": 40368,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 13456,
+              "vertexCount": 13061
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -6549,7 +6549,7 @@
               "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical"
             }
           ],
-          "indexCount": 45672,
+          "indexCount": 41307,
           "level": "lod1",
           "materials": [
             {
@@ -6571,22 +6571,22 @@
               "vertexCount": 208
             },
             {
-              "hash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
-              "indexCount": 17382,
-              "name": "Material_Mechanical",
+              "hash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
+              "indexCount": 22866,
+              "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 5794,
-              "vertexCount": 7472
+              "triangleCount": 7622,
+              "vertexCount": 9248
             },
             {
               "hash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
-              "indexCount": 2568,
+              "indexCount": 2544,
               "name": "Material_Emissive_Cyan",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 856,
-              "vertexCount": 1184
+              "triangleCount": 848,
+              "vertexCount": 1180
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -6598,15 +6598,6 @@
               "vertexCount": 48
             },
             {
-              "hash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
-              "indexCount": 24672,
-              "name": "Material_Hull",
-              "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 8224,
-              "vertexCount": 9602
-            },
-            {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
               "indexCount": 36,
               "name": "Material_Emissive_NavGreen",
@@ -6614,6 +6605,15 @@
               "primitives": 1,
               "triangleCount": 12,
               "vertexCount": 24
+            },
+            {
+              "hash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
+              "indexCount": 14847,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 4949,
+              "vertexCount": 6789
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -6646,12 +6646,12 @@
             ],
             "min": [
               -14.619999885559082,
-              -2.018775336051237,
+              -2.0187895815304144,
               -4.759731883274813
             ]
           },
-          "triangleCount": 15224,
-          "vertexCount": 18658
+          "triangleCount": 13769,
+          "vertexCount": 17617
         },
         "lod2": {
           "drivenParts": [
@@ -6671,7 +6671,7 @@
               "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
             }
           ],
-          "indexCount": 19224,
+          "indexCount": 16296,
           "level": "lod2",
           "materials": [
             {
@@ -6685,30 +6685,30 @@
             },
             {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 354,
+              "indexCount": 219,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 118,
-              "vertexCount": 138
+              "triangleCount": 73,
+              "vertexCount": 95
             },
             {
-              "hash": "276ad96945ccb1dc42babd369b6682a4c5601206d6bb233279b43f5a4cb278cc",
-              "indexCount": 6252,
-              "name": "Material_Mechanical",
+              "hash": "4ca920c91b72e6cf32bc0662bcf29f6cc4a9e584caee42177bd5358086589dad",
+              "indexCount": 9939,
+              "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2084,
-              "vertexCount": 2722
+              "triangleCount": 3313,
+              "vertexCount": 4782
             },
             {
               "hash": "5b4a716c7d29b7b775f68655744db0895858dda55ebd93bba0b7e297f5c5b417",
-              "indexCount": 1230,
+              "indexCount": 1134,
               "name": "Material_Emissive_Cyan",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 410,
-              "vertexCount": 557
+              "triangleCount": 378,
+              "vertexCount": 529
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -6720,15 +6720,6 @@
               "vertexCount": 24
             },
             {
-              "hash": "8dc40bfa3d586f858aff86c29e299722907f60f2f39ef4acfbf9c019aec562fa",
-              "indexCount": 11010,
-              "name": "Material_Hull",
-              "pipelineKey": "opaque",
-              "primitives": 1,
-              "triangleCount": 3670,
-              "vertexCount": 5122
-            },
-            {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
               "indexCount": 36,
               "name": "Material_Emissive_NavGreen",
@@ -6736,6 +6727,15 @@
               "primitives": 1,
               "triangleCount": 12,
               "vertexCount": 24
+            },
+            {
+              "hash": "e555f09e458596ba197761adf095a0aaf1b251d5dc798d71a67ee8fa77b82942",
+              "indexCount": 4626,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1542,
+              "vertexCount": 2285
             },
             {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
@@ -6765,20 +6765,20 @@
               4.760000228881836
             ],
             "min": [
-              -14.621007919311523,
+              -14.620863914489746,
               -2.0149625284676804,
               -4.760000228881836
             ]
           },
-          "triangleCount": 6408,
-          "vertexCount": 8707
+          "triangleCount": 5432,
+          "vertexCount": 7859
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_span_mts.glb"
   },
-  "runtimeHash": "10e78f6bc5b0a97af3fce13e77c3dfc49962ea33d54d864542b0ac2b8693717b",
+  "runtimeHash": "e1997bc1e0158d00acbfc9135363aa5d5265024c7866613e8b6c5badb6730e7e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -6789,7 +6789,7 @@
           4.764238651952727
         ],
         "min": [
-          -14.621007919311523,
+          -14.620863914489746,
           -2.0201952537757,
           -4.764238651952727
         ]

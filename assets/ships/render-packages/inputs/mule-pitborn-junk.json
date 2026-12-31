@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-pitborn-junk/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-pitborn-junk",
     "releaseAssetId": "wholeship_mule_pitborn_junk",
-    "releaseBytes": 1037764,
-    "releaseSha256": "5e4e8c9944aabfe2d4fddb7d257a2f7edbaceffe3f1f93da490052c0ed7dfb2d",
+    "releaseBytes": 1002304,
+    "releaseSha256": "2e7f95908520017c1bf0b320394703a83feadf32a5d3280d792538c8cfe7aa56",
     "rootNode": "MULE_PITBORN_JUNK_ROOT",
     "runtimeAssetId": "SF_MULE_PITBORN_JUNK",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 7,
     "meshoptBufferViews": 140,
     "release": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb",
-    "releaseBytes": 1037764,
-    "releaseSha256": "5e4e8c9944aabfe2d4fddb7d257a2f7edbaceffe3f1f93da490052c0ed7dfb2d",
+    "releaseBytes": 1002304,
+    "releaseSha256": "2e7f95908520017c1bf0b320394703a83feadf32a5d3280d792538c8cfe7aa56",
     "source": "assets/ships/parts/wholeships/mule_pitborn_junk.glb",
-    "sourceBytes": 3412220,
-    "sourceSha256": "c1f39cdded37d8c083189ca0de075b0c170308476e648d757303ed528efbc4dd",
+    "sourceBytes": 3245888,
+    "sourceSha256": "2280074b4b4e037a5a5878f481fa00dd7cc9c5ca54a2490103cc983eb9311e6e",
     "textures": 7
   },
   "runtime": {
@@ -817,8 +817,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1037764,
-    "sha256": "5e4e8c9944aabfe2d4fddb7d257a2f7edbaceffe3f1f93da490052c0ed7dfb2d",
+    "bytes": 1002304,
+    "sha256": "2e7f95908520017c1bf0b320394703a83feadf32a5d3280d792538c8cfe7aa56",
     "uri": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   }
 }

@@ -8722,8 +8722,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/helios_span_dmc.glb",
-      "tris": 60312,
-      "bytes": 4416004,
+      "tris": 57884,
+      "bytes": 4286944,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -8774,8 +8774,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/helios_span_mts.glb",
-      "tris": 60438,
-      "bytes": 4417528,
+      "tris": 58006,
+      "bytes": 4290376,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -8803,7 +8803,7 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -14.621007919311523,
+          -14.620863914489746,
           -2.0200002193450928,
           -4.7643046379089355
         ],
@@ -8813,7 +8813,7 @@
           4.7643046379089355
         ],
         "dimensionsM": [
-          29.221538543701172,
+          29.221394538879395,
           5.151224613189697,
           9.528609275817871
         ]
@@ -10710,8 +10710,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ashline_lode_vael.glb",
-      "tris": 36299,
-      "bytes": 2784600,
+      "tris": 34526,
+      "bytes": 2682312,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -10741,17 +10741,17 @@
       "bounds": {
         "min": [
           -10.920051574707031,
-          -0.9504451751708984,
+          -0.971426784992218,
           -5.510000228881836
         ],
         "max": [
-          11.210606575012207,
+          11.199649810791016,
           3.075605869293213,
           5.510000228881836
         ],
         "dimensionsM": [
-          22.13065814971924,
-          4.026051044464111,
+          22.119701385498047,
+          4.047032654285431,
           11.020000457763672
         ]
       },
@@ -10973,8 +10973,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/mule_fulfillment_hauler.glb",
-      "tris": 42932,
-      "bytes": 3558688,
+      "tris": 40732,
+      "bytes": 3391732,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Fulfillment hospital-white barcode kit (re-router hauler). Variant of mule.",
@@ -11025,8 +11025,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/mule_pitborn_junk.glb",
-      "tris": 42180,
-      "bytes": 3412220,
+      "tris": 40024,
+      "bytes": 3245888,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Pitborn junk-and-string-light kit (salvage tender / cull announcer). Variant of mule + welded plates and string lamps.",
@@ -11048,12 +11048,12 @@
         "max": [
           8.031285285949707,
           2.2760746479034424,
-          4.519999980926514
+          4.125114917755127
         ],
         "dimensionsM": [
           16.15174674987793,
           3.3260746002197266,
-          7.982638835906982
+          7.587753772735596
         ]
       },
       "sockets": [
@@ -11077,8 +11077,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ironback_pitborn_junk.glb",
-      "tris": 71163,
-      "bytes": 4241752,
+      "tris": 67366,
+      "bytes": 4077436,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Pitborn junk kit (yard tender — the hull presence fields at Ashfall/Vesta/Ceres). Variant of ironback + skin-seated scrap plates and string lamps.",
@@ -11130,8 +11130,8 @@
       "category": "wholeships",
       "priority": "P1",
       "file": "wholeships/ranger_archive_censor.glb",
-      "tris": 51178,
-      "bytes": 3784376,
+      "tris": 47926,
+      "bytes": 3617692,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Archive indigo scriptorium kit (censor frigate). Variant of ranger.",
@@ -11146,7 +11146,7 @@
       ],
       "bounds": {
         "min": [
-          -8.320536613464355,
+          -8.3206787109375,
           -0.6499999761581421,
           -3.770914077758789
         ],
@@ -11156,7 +11156,7 @@
           3.770984172821045
         ],
         "dimensionsM": [
-          17.730575561523438,
+          17.730717658996582,
           3.3969706296920776,
           7.541898250579834
         ]
@@ -11235,7 +11235,7 @@
       "priority": "P1",
       "file": "wholeships/kestrel_understory_growth.glb",
       "tris": 64628,
-      "bytes": 4147084,
+      "bytes": 4148652,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Understory Overgrowth kit (gardener skiff). Variant of kestrel + skin-seated moss/vines.",
@@ -11254,7 +11254,7 @@
         "min": [
           -14.120445251464844,
           -3.049999952316284,
-          -8.419612884521484
+          -7.862612724304199
         ],
         "max": [
           13.399999618530273,
@@ -11264,7 +11264,7 @@
         "dimensionsM": [
           27.520444869995117,
           6.820570945739746,
-          15.050212860107422
+          14.493212699890137
         ]
       },
       "sockets": [

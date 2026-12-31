@@ -48,15 +48,15 @@ def extra(ship):
                     'glow_amber', size=0.11)
     # A discarded crowd barrier made into a runners' sidecar. The slot
     # at the nose and the unpaired brace expose where the posts were cut.
-    F.plate(ship, 'BentFence', [(-4.13, -2.87), (-4.28, -4.11), (-3.55, -4.52),
-                               (.86, -4.41), (2.12, -3.74), (1.44, -3.72),
-                               (.66, -4.01), (-3.33, -4.08), (-3.62, -2.87)],
+    F.plate(ship, 'BentFence', [(-4.13, -2.87), (-4.28, -3.78), (-3.55, -4.11),
+                               (.86, -4.04), (2.12, -3.58), (1.44, -3.56),
+                               (.66, -3.74), (-3.33, -3.79), (-3.62, -2.87)],
             .16, .47, material='hazard', side_material='dark', bevel=.03)
-    F.sweep(ship, 'Bypass', [(-3.5, -4.29, .48), (-2.95, -3.24, 1.23),
+    F.sweep(ship, 'Bypass', [(-3.5, -3.97, .48), (-2.95, -3.24, 1.23),
                              (-1.69, -2.16, 1.11)], .38, .24, material='bare', bevel=.024)
-    F.box(ship, 'Stay', (.71, -3.62, .35), (.36, 1.38, .49),
+    F.box(ship, 'Stay', (.71, -3.48, .35), (.36, 1.12, .49),
           material='gunmetal', bevel=.03)
-    F.box(ship, 'CutEnd', (1.71, -3.77, .48), (.73, .31, .38),
+    F.box(ship, 'CutEnd', (1.71, -3.62, .48), (.73, .31, .38),
           material='paint2', bevel=.024)
     # A single facet catches the edge light on these small fittings.
     for part in ship.objects[len(ship.socket_chassis):]:
@@ -65,4 +65,4 @@ def extra(ship):
 
 
 if __name__ == '__main__':
-    main('mule_freight', SHIP_ID, COLORS, extra)
+    main('mule_freight', SHIP_ID, COLORS, extra, lod_ratios={1: 0.344, 2: 0.148})

@@ -46,9 +46,13 @@ def build_variant(base_name, ship_id, colors, extra=None):
     return ship
 
 
-def main(base_name, ship_id, colors, extra=None):
+def main(base_name, ship_id, colors, extra=None, *, lod_ratios=None):
     import forge_export as E
     ship = build_variant(base_name, ship_id, colors, extra).finish()
+    # Outfit mass and small parts omitted at distance differ between
+    # operators. Keep the chassis defaults unless a variant needs its own cut.
+    if lod_ratios is not None:
+        ship.lod_ratios = lod_ratios
     live = '--live' in sys.argv
     written = E.export_ship(ship, E.fleet_spec(ship_id), preview=not live)
     if live:

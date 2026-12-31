@@ -59,7 +59,7 @@ def extra(ship):
     # Hold clear of the pod hatch, articulated arm and painted name.
     import math
     for i, (x, y, z, r) in enumerate(((-4.01, 5.53, .54, 2.13),
-                                      (-1.47, 5.38, .78, 2.87),
+                                      (-1.47, 5.30, .78, 2.42),
                                       (.66, 5.41, .46, 1.68))):
         shape = [(x + r * u, y + r * v) for u, v in
                  ((-.6, -.06), (.52, -.1), (.8, .24), (.72, .58), (.47, .87),

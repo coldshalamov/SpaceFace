@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "46f4b24545682267b27272ed3f56b03b8d16d15e3b64198651b4745705a03e01",
+  "contentHash": "2122a4776bb2c2668a6bf41aa996f84f0e53fd86a2fc34237abc98f384481325",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -712,18 +712,18 @@
     {
       "bounds": {
         "max": [
-          2.0509681713338423,
-          1.3452359362756832,
-          4.4124956130981445
+          2.050816774368286,
+          1.3447714901967842,
+          4.1187401429434
         ],
         "min": [
-          -4.750151158546977,
-          0.39138583100680285,
-          -2.47182297706604
+          -4.75,
+          0.40249089827100454,
+          -2.4720352307577307
         ]
       },
       "drawMode": 4,
-      "geometryHash": "72e96d28b4c529dda28e660b7c55af641b97c2c444eec7eb06bb67f737f7dc7e",
+      "geometryHash": "add58073e60bfb23ab55362f228f0f9c6d91ac3f365543f85a6aefe339c101f6",
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal.primitive.0",
       "indexCount": 744,
       "indexed": true,
@@ -732,7 +732,7 @@
       "meshName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 390
+      "vertexCount": 394
     },
     {
       "bounds": {
@@ -777,7 +777,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.primitive.0",
       "indexCount": 756,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical",
@@ -802,7 +802,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-warning.primitive.0",
       "indexCount": 192,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Warning",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-warning",
@@ -927,7 +927,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-mechanical.primitive.0",
       "indexCount": 672,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-mechanical",
@@ -952,7 +952,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-hull.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-hull",
@@ -977,7 +977,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.primitive.0",
       "indexCount": 4188,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
@@ -1014,25 +1014,25 @@
         "max": [
           7.800000190734863,
           2.0297531967458937,
-          4.520161677044253
+          4.1101236105962045
         ],
         "min": [
           -6.998424530029297,
           -0.9997531061468337,
-          -3.37516169611774
+          -3.3751234770818
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e8395f016ca78d68ee828c88d539d7a0debf02d1fe2ac765ea69bb3f3b59708e",
+      "geometryHash": "4d87a2b8205fe943467934fb22caa0cabbac7fb8ceeceff1078ca0ef00b2256d",
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 31977,
+      "indexCount": 31956,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 10064
+      "vertexCount": 10072
     },
     {
       "bounds": {
@@ -1089,75 +1089,75 @@
         "max": [
           7.7992753982543945,
           1.5190423951469283,
-          4.519814421911789
+          4.109550125100417
         ],
         "min": [
           -8.119999885559082,
           -1.0500401482902388,
-          -3.4624144337373512
+          -3.4621502227566667
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d5cb17cc9582a27d494bbf2417a3b79ae2c02662362e1d57989e1c6c5c8f7188",
+      "geometryHash": "914beda26ac494403068235c96921173b12c864e212406a8df26495f4e53cf12",
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 34440,
+      "indexCount": 34428,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 13160
+      "vertexCount": 13150
     },
     {
       "bounds": {
         "max": [
-          2.0509681713338423,
-          1.3452359362756832,
-          4.4124956130981445
+          2.050816774368286,
+          1.3447714901967842,
+          4.11853319561674
         ],
         "min": [
-          -4.750151158546977,
-          0.39138583100680285,
-          -2.47182297706604
+          -4.75,
+          0.40249089827100454,
+          -2.472242178084391
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0b11946749df7f5105ae68f711f94c32e806ae08d217f707337903bb6f65d5b3",
+      "geometryHash": "9f79923f770aa3bd0f1d8464d81f16b9f73e5460f9ec7e19b3483320f962a4ae",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 744,
+      "indexCount": 552,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 520
+      "vertexCount": 388
     },
     {
       "bounds": {
         "max": [
-          7.350009058008379,
-          1.4988836549925302,
+          7.350063146654111,
+          1.498940517823646,
           1.04853093624115
         ],
         "min": [
-          5.899915124883467,
-          1.1000406242204215,
+          5.899713216718692,
+          1.1000974870515372,
           -1.04853093624115
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a3388ee509488d630dda37e487071495f565c1a9e5d8b81daed59f6f0e5855c9",
+      "geometryHash": "e4423b279bc3a64f9c2731bfba430423f84519249b60adebf13a4efc7450022a",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-canopy.primitive.0",
-      "indexCount": 858,
+      "indexCount": 774,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD1_MOTION_HULL_CORE_CANOPY",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 213
+      "vertexCount": 194
     },
     {
       "bounds": {
@@ -1177,7 +1177,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-mechanical.primitive.0",
       "indexCount": 192,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-mechanical",
@@ -1202,7 +1202,7 @@
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-warning.primitive.0",
       "indexCount": 192,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Warning",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-warning",
@@ -1312,27 +1312,27 @@
     {
       "bounds": {
         "max": [
-          3.979104191138506,
-          2.25,
-          0.628962725474596
+          3.979104624915233,
+          2.2500054836273193,
+          0.6289823624532893
         ],
         "min": [
-          3.8208962380149365,
+          3.8208958042382095,
           1.25,
-          0.4707547723510266
+          0.471017691190891
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2174df47d0f92fbc85c82f2bc42c4f7da19d34c407e6ce26f6a21ab97dcf45e8",
+      "geometryHash": "3592898ca6c5a724fe6bba1fb78151fc3503e68bcdf17bb2dcafa15da21c596e",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical.primitive.0",
-      "indexCount": 246,
+      "indexCount": 204,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 136
+      "vertexCount": 120
     },
     {
       "bounds": {
@@ -1348,41 +1348,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "53c9829c7e3553b9514acb7f4e95577b25394e3e6c0322a925869d4a9fdb427f",
+      "geometryHash": "dc99beaaa50ad71d76a943459ac5a86b456d249b0e8f95e64df99b28168aae21",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-hull.primitive.0",
-      "indexCount": 492,
+      "indexCount": 396,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-hull",
       "primitiveIndex": 0,
-      "vertexCount": 157
+      "vertexCount": 131
     },
     {
       "bounds": {
         "max": [
-          -5.050932884216309,
-          1.5792559619556288,
-          0.549128384230269
+          -5.050933361053467,
+          1.5792444286287644,
+          0.5491065072755729
         ],
         "min": [
-          -7.899549961090088,
-          1.00026521724359,
-          -0.549128384230269
+          -7.899436950683594,
+          1.0002767505704544,
+          -0.5491065072755729
         ]
       },
       "drawMode": 4,
-      "geometryHash": "926d4c2290e866d000386f893374eac491fe6ab54c7ff7ba921fe5e1f3b1c352",
+      "geometryHash": "ace0817f0e4602e3fe262b6ecd1df5d330dcce6809df6aa5f24cbb4785c0e199",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical.primitive.0",
-      "indexCount": 1404,
+      "indexCount": 1236,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 395
+      "vertexCount": 367
     },
     {
       "bounds": {
@@ -1412,27 +1412,27 @@
     {
       "bounds": {
         "max": [
-          7.799878120422363,
-          2.029196570938761,
-          4.519737872907276
+          7.7999138832092285,
+          2.029215812328392,
+          4.1097488803473805
         ],
         "min": [
-          -6.998424530029297,
-          -1.0002847419440097,
-          -3.373713884183521
+          -6.9985761642456055,
+          -1.0003038641243513,
+          -3.3737247390357354
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b538c425e373ee847b6af93242d9dec6bea4b5cd216619ffbe22f27c6cc530d0",
+      "geometryHash": "206b81a7bfb613e43db23d589d4aaa971eb015bb1fd8cfe69f97219e9d2a0547",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hull.primitive.0",
-      "indexCount": 10377,
+      "indexCount": 8811,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4302
+      "vertexCount": 3698
     },
     {
       "bounds": {
@@ -1473,91 +1473,91 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7c3dec852417dd221ea97f7282eb4e44454afc8e32f80a730d843a720469b96",
+      "geometryHash": "edb494a56a638d5afd59a60a4131127c9162d7d8ead6e8d0d844df4264b472be",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1344,
+      "indexCount": 1302,
       "indexed": true,
       "materialHash": "706557be0bae8dac0d5be5626ef785f6d0aeb745f9316b604e52fe6c5fd7d3cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 752
+      "vertexCount": 739
     },
     {
       "bounds": {
         "max": [
           7.799745559692383,
-          1.487126617451359,
-          4.519932176667559
+          1.4871412783712907,
+          4.109705828094547
         ],
         "min": [
-          -8.119999885559082,
-          -1.0489942121702922,
-          -3.4625324269116993
+          -8.120183944702148,
+          -1.0490088730902238,
+          -3.4623056873322176
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2b3685f0f52b9b3ccd21e233cbfe943e378460ab1adb2341abdf98e836eb2d8c",
+      "geometryHash": "d5ecd5c1f6847127738b96b2d7525a755a5b36128d11fdaed15dd84a602cdc2e",
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 14001,
+      "indexCount": 11973,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6638
+      "vertexCount": 5878
     },
     {
       "bounds": {
         "max": [
-          2.049900816765842,
-          1.3394985397750743,
-          4.413806438446045
+          2.049945592880249,
+          1.33810760929035,
+          4.125000047491625
         ],
         "min": [
-          -4.746109055367526,
-          0.39154056707078144,
-          -2.4704442024230957
+          -4.746153831481934,
+          0.4014583890254611,
+          -2.4703295705781723
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab29b984ca6b63f7fcf3b1da7a505b5e86dfd124ffca6f72118484dada90d06a",
+      "geometryHash": "1a4096d32ca99a8c6b56ecf0f2cdb8ef6a61776b557da684b438918d342af9c5",
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal.primitive.0",
-      "indexCount": 222,
+      "indexCount": 204,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_BrushedMetal",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 152
+      "vertexCount": 136
     },
     {
       "bounds": {
         "max": [
-          7.3507873334799365,
-          1.4989569610037679,
+          7.350827846746258,
+          1.4938470549144973,
           1.0495861768722534
         ],
         "min": [
-          5.898453064927046,
-          1.0996449762902385,
+          5.897981967706867,
+          1.0996511750659714,
           -1.0459064245224
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b6bb96d1fcae497e2eb05fb882be393b2478e2a977b8417924b2bbbf62481e17",
+      "geometryHash": "c4b4def8aae6d5f6e6ba68481fb429b28b00e3756467a2b71c79221167ea760c",
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-canopy.primitive.0",
-      "indexCount": 384,
+      "indexCount": 282,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_MOTION_HULL_CORE_CANOPY",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 118
+      "vertexCount": 95
     },
     {
       "bounds": {
@@ -1638,26 +1638,26 @@
       "bounds": {
         "max": [
           8,
-          2.0254015363744884,
-          4.5202810179126
+          2.0236832774461826,
+          4.10993041856705
         ],
         "min": [
-          -6.998709678649902,
-          -0.9993329085401683,
-          -3.372042120588991
+          -6.9984893798828125,
+          -0.9991758144678193,
+          -3.3716916070741303
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f97e303cade9fd451688542a63970b2f93ec6e1ed4ea6b4c8d7b8fc7e6882201",
+      "geometryHash": "a88c5a42f9685776765047c419756d18d683ffd54093787287c5e767b1c9376e",
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hull.primitive.0",
-      "indexCount": 4734,
+      "indexCount": 4164,
       "indexed": true,
-      "materialHash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
+      "materialHash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2203
+      "vertexCount": 1973
     },
     {
       "bounds": {
@@ -1688,51 +1688,51 @@
       "bounds": {
         "max": [
           6.579999923706055,
-          1.6635441897564254,
+          1.6635442791633925,
           3.179538252225098
         ],
         "min": [
           -6.998876571655273,
-          0.8496487023181596,
+          0.8496487917251268,
           -3.179538252225098
         ]
       },
       "drawMode": 4,
-      "geometryHash": "278f5644427a95aed01105fbe58e3b378b1e2a0507d5247057090cf928b9ee11",
+      "geometryHash": "d641cef6e7b49f4ed2386727dd1fe383ec0ad093c897abb2f88f8ec25d0203b7",
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan.primitive.0",
-      "indexCount": 1128,
+      "indexCount": 984,
       "indexed": true,
       "materialHash": "706557be0bae8dac0d5be5626ef785f6d0aeb745f9316b604e52fe6c5fd7d3cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 669
+      "vertexCount": 573
     },
     {
       "bounds": {
         "max": [
           8,
-          1.5794456287048397,
-          4.520305495042842
+          1.5782149205635811,
+          4.109660965542763
         ],
         "min": [
           -8.120461463928223,
-          -1.0437515063903866,
-          -3.332066874284785
+          -1.0430143247078683,
+          -3.331422430615395
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ab9c7b8d2a1e3f70f16b411cda19abbc038a7d1d454f0d12c9dd1e1d76230b6",
+      "geometryHash": "1585f95be2b805297fded628ddf0132694e0b2f10d9d30fdf33a51cfdc936a51",
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 5001,
+      "indexCount": 4347,
       "indexed": true,
-      "materialHash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
+      "materialHash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2518
+      "vertexCount": 2155
     }
   ],
   "hlods": [],
@@ -1747,8 +1747,15 @@
       "textures": []
     },
     {
-      "hash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
-      "id": "material:1e887e046c3adb3b4ce61333",
+      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "id": "material:1ee807a3355d83d28693fa8c",
+      "name": "Material_Canopy",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
+      "id": "material:3583c9f705cae9e8d861ad43",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1773,45 +1780,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-      "id": "material:1ee807a3355d83d28693fa8c",
-      "name": "Material_Canopy",
-      "pipelineKey": "opaque:double",
-      "textures": []
-    },
-    {
-      "hash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
-      "id": "material:3e4b45b8d3b51bee0d4bd2f0",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1883,6 +1851,38 @@
       "name": "Material_Thruster",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
+      "id": "material:fe2851dfaa17eb957314d91b",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1938,21 +1938,21 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-brushedmetal",
       "localTransform": [
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
-        -1.3495914936065674,
-        0.868310883641243,
-        0.9703363180160522,
+        -1.349591612815857,
+        0.8736311942338943,
+        0.8233524560928345,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1967,21 +1967,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
-        -1.3495914936065674,
-        0.868310883641243,
-        0.9703363180160522,
+        -1.349591612815857,
+        0.8736311942338943,
+        0.8233524560928345,
         1
       ]
     },
@@ -2552,7 +2552,7 @@
         0,
         0.4007878303527832,
         0.51500004529953,
-        0.5724999904632568,
+        0.36750006675720215,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2581,7 +2581,7 @@
         0,
         0.4007878303527832,
         0.51500004529953,
-        0.5724999904632568,
+        0.36750006675720215,
         1
       ]
     },
@@ -2702,7 +2702,7 @@
         0,
         -0.16036224365234375,
         0.23450112342834473,
-        0.5286999940872192,
+        0.323699951171875,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2731,28 +2731,28 @@
         0,
         -0.16036224365234375,
         0.23450112342834473,
-        0.5286999940872192,
+        0.323699951171875,
         1
       ]
     },
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-brushedmetal",
       "localTransform": [
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
-        -1.3495914936065674,
-        0.868310883641243,
-        0.9703363180160522,
+        -1.349591612815857,
+        0.8736311942338943,
+        0.8231455087661743,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2767,21 +2767,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
         0,
         0,
         0,
-        3.4421592950820923,
+        3.400408387184143,
         0,
-        -1.3495914936065674,
-        0.868310883641243,
-        0.9703363180160522,
+        -1.349591612815857,
+        0.8736311942338943,
+        0.8231455087661743,
         1
       ]
     },
@@ -2800,8 +2800,8 @@
         0,
         1.04853093624115,
         0,
-        6.624962091445923,
-        1.2994621396064758,
+        6.624888181686401,
+        1.2995190024375916,
         0,
         1
       ],
@@ -2829,8 +2829,8 @@
         0,
         1.04853093624115,
         0,
-        6.624962091445923,
-        1.2994621396064758,
+        6.624888181686401,
+        1.2995190024375916,
         0,
         1
       ]
@@ -3138,21 +3138,21 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical",
       "localTransform": [
-        0.5,
+        0.5000027418136597,
         0,
         0,
         0,
         0,
-        0.5,
+        0.5000027418136597,
         0,
         0,
         0,
         0,
-        0.5,
+        0.5000027418136597,
         0,
         3.900000214576721,
-        1.75,
-        0.5498587489128113,
+        1.7500027418136597,
+        0.5500000268220901,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3167,21 +3167,21 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        0.5,
+        0.5000027418136597,
         0,
         0,
         0,
         0,
-        0.5,
+        0.5000027418136597,
         0,
         0,
         0,
         0,
-        0.5,
+        0.5000027418136597,
         0,
         3.900000214576721,
-        1.75,
-        0.5498587489128113,
+        1.7500027418136597,
+        0.5500000268220901,
         1
       ]
     },
@@ -3238,19 +3238,19 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical",
       "localTransform": [
-        1.4243085384368896,
+        1.4242517948150635,
         0,
         0,
         0,
         0,
-        1.4243085384368896,
+        1.4242517948150635,
         0,
         0,
         0,
         0,
-        1.4243085384368896,
+        1.4242517948150635,
         0,
-        -6.475241422653198,
+        -6.47518515586853,
         1.2897605895996094,
         0,
         1
@@ -3267,19 +3267,19 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        1.4243085384368896,
+        1.4242517948150635,
         0,
         0,
         0,
         0,
-        1.4243085384368896,
+        1.4242517948150635,
         0,
         0,
         0,
         0,
-        1.4243085384368896,
+        1.4242517948150635,
         0,
-        -6.475241422653198,
+        -6.47518515586853,
         1.2897605895996094,
         0,
         1
@@ -3338,21 +3338,21 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hull",
       "localTransform": [
-        7.39915132522583,
+        7.399245023727417,
         0,
         0,
         0,
         0,
-        7.39915132522583,
+        7.399245023727417,
         0,
         0,
         0,
         0,
-        7.39915132522583,
+        7.399245023727417,
         0,
-        0.4007267951965332,
-        0.5144559144973755,
-        0.5730119943618774,
+        0.4006688594818115,
+        0.5144559741020203,
+        0.36801207065582275,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3367,21 +3367,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        7.39915132522583,
+        7.399245023727417,
         0,
         0,
         0,
         0,
-        7.39915132522583,
+        7.399245023727417,
         0,
         0,
         0,
         0,
-        7.39915132522583,
+        7.399245023727417,
         0,
-        0.4007267951965332,
-        0.5144559144973755,
-        0.5730119943618774,
+        0.4006688594818115,
+        0.5144559741020203,
+        0.36801207065582275,
         1
       ]
     },
@@ -3488,21 +3488,21 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
       "localTransform": [
-        7.959872722625732,
+        7.959964752197266,
         0,
         0,
         0,
         0,
-        7.959872722625732,
+        7.959964752197266,
         0,
         0,
         0,
         0,
-        7.959872722625732,
+        7.959964752197266,
         0,
-        -0.1601271629333496,
+        -0.1602191925048828,
         0.21906620264053345,
-        0.5286998748779297,
+        0.32370007038116455,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3517,42 +3517,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        7.959872722625732,
+        7.959964752197266,
         0,
         0,
         0,
         0,
-        7.959872722625732,
+        7.959964752197266,
         0,
         0,
         0,
         0,
-        7.959872722625732,
+        7.959964752197266,
         0,
-        -0.1601271629333496,
+        -0.1602191925048828,
         0.21906620264053345,
-        0.5286998748779297,
+        0.32370007038116455,
         1
       ]
     },
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-brushedmetal",
       "localTransform": [
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         0,
         0,
         0,
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         0,
         0,
         0,
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         -1.3481041193008423,
-        0.8655195534229279,
-        0.9716811180114746,
+        0.8697829991579056,
+        0.8273352384567261,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3567,21 +3567,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         0,
         0,
         0,
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         0,
         0,
         0,
-        3.4421253204345703,
+        3.3980497121810913,
         0,
         -1.3481041193008423,
-        0.8655195534229279,
-        0.9716811180114746,
+        0.8697829991579056,
+        0.8273352384567261,
         1
       ]
     },
@@ -3600,8 +3600,8 @@
         0,
         1.0477463006973267,
         0,
-        6.624620199203491,
-        1.2993009686470032,
+        6.6244049072265625,
+        1.2967491149902344,
         0.0018398761749267578,
         1
       ],
@@ -3629,8 +3629,8 @@
         0,
         1.0477463006973267,
         0,
-        6.624620199203491,
-        1.2993009686470032,
+        6.6244049072265625,
+        1.2967491149902344,
         0.0018398761749267578,
         1
       ]
@@ -3788,21 +3788,21 @@
     {
       "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hull",
       "localTransform": [
-        7.499354839324951,
+        7.499244689941406,
         0,
         0,
         0,
         0,
-        7.499354839324951,
+        7.499244689941406,
         0,
         0,
         0,
         0,
-        7.499354839324951,
+        7.499244689941406,
         0,
-        0.5006451606750488,
-        0.51303431391716,
-        0.5741194486618042,
+        0.5007553100585938,
+        0.5122537314891815,
+        0.36911940574645996,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3817,21 +3817,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mule-pitborn-junk.body",
       "worldTransform": [
-        7.499354839324951,
+        7.499244689941406,
         0,
         0,
         0,
         0,
-        7.499354839324951,
+        7.499244689941406,
         0,
         0,
         0,
         0,
-        7.499354839324951,
+        7.499244689941406,
         0,
-        0.5006451606750488,
-        0.51303431391716,
-        0.5741194486618042,
+        0.5007553100585938,
+        0.5122537314891815,
+        0.36911940574645996,
         1
       ]
     },
@@ -3901,7 +3901,7 @@
         6.789438247680664,
         0,
         -0.20943832397460938,
-        1.2565964460372925,
+        1.2565965354442596,
         0,
         1
       ],
@@ -3930,7 +3930,7 @@
         6.789438247680664,
         0,
         -0.20943832397460938,
-        1.2565964460372925,
+        1.2565965354442596,
         0,
         1
       ]
@@ -3951,8 +3951,8 @@
         8.060230731964111,
         0,
         -0.06023073196411133,
-        0.26784706115722656,
-        0.5941193103790283,
+        0.26760029792785645,
+        0.3891192674636841,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3980,8 +3980,8 @@
         8.060230731964111,
         0,
         -0.06023073196411133,
-        0.26784706115722656,
-        0.5941193103790283,
+        0.26760029792785645,
+        0.3891192674636841,
         1
       ]
     },
@@ -4088,18 +4088,18 @@
       "sha256": "fe9f6478fc68f80f54135f608153a49b2d424f73e0e1100f094d031997a182e7"
     },
     "sourceGlb": {
-      "bytes": 1037764,
-      "sha256": "5e4e8c9944aabfe2d4fddb7d257a2f7edbaceffe3f1f93da490052c0ed7dfb2d",
+      "bytes": 1002304,
+      "sha256": "2e7f95908520017c1bf0b320394703a83feadf32a5d3280d792538c8cfe7aa56",
       "uri": "mule_pitborn_junk.glb"
     },
     "sourceManifest": {
       "bytes": 35042,
-      "sha256": "95d73ab3e9c3c4f9e5eb1794f3a5f062f5db8127d9edd15303728a41de37a3b2",
+      "sha256": "875d6f09e3a40db7657b3e82d9ce6226ff0c455767ec2ce503062e33120f5e77",
       "uri": "assets/ships/render-packages/inputs/mule-pitborn-junk.json"
     }
   },
   "render": {
-    "bytes": 742948,
+    "bytes": 711380,
     "resources": [
       {
         "bytes": 5381,
@@ -4138,7 +4138,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9db0f1a0fab0d5244254cfdf74e280e8441778a31c61f61f7a91533e026faff6",
+    "sha256": "1401ca4dbea5ff68468742eed73d5f333f18c758526a8987371dd9f03b4124db",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4146,22 +4146,22 @@
       "center": [
         -0.04458808898925781,
         0.6129575935873555,
-        0.5288865340655713
+        0.3312590523431447
       ],
       "max": [
         8.031285285949707,
         2.2759553354649498,
-        4.520305495042842
+        4.125000047491625
       ],
       "min": [
         -8.120461463928223,
         -1.0500401482902388,
-        -3.4625324269116993
+        -3.4624819428053355
       ],
       "size": [
         16.15174674987793,
         3.3259954837551886,
-        7.982837921954541
+        7.58748199029696
       ]
     },
     "hidden": [
@@ -4828,21 +4828,21 @@
       },
       {
         "matrix": [
-          0.5,
+          0.5000027418136597,
           0,
           0,
           0,
           0,
-          0.5,
+          0.5000027418136597,
           0,
           0,
           0,
           0,
-          0.5,
+          0.5000027418136597,
           0,
           3.900000214576721,
-          1.75,
-          0.5498587489128113,
+          1.7500027418136597,
+          0.5500000268220901,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
@@ -4902,19 +4902,19 @@
       },
       {
         "matrix": [
-          1.4243085384368896,
+          1.4242517948150635,
           0,
           0,
           0,
           0,
-          1.4243085384368896,
+          1.4242517948150635,
           0,
           0,
           0,
           0,
-          1.4243085384368896,
+          1.4242517948150635,
           0,
-          -6.475241422653198,
+          -6.47518515586853,
           1.2897605895996094,
           0,
           1
@@ -5937,7 +5937,7 @@
           0,
           0.4007878303527832,
           0.51500004529953,
-          0.5724999904632568,
+          0.36750006675720215,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Hull",
@@ -6007,21 +6007,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.4421592950820923,
+          3.400408387184143,
           0,
           0,
           0,
           0,
-          3.4421592950820923,
+          3.400408387184143,
           0,
           0,
           0,
           0,
-          3.4421592950820923,
+          3.400408387184143,
           0,
-          -1.3495914936065674,
-          0.868310883641243,
-          0.9703363180160522,
+          -1.349591612815857,
+          0.8736311942338943,
+          0.8233524560928345,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_BrushedMetal",
@@ -6385,7 +6385,7 @@
           0,
           -0.16036224365234375,
           0.23450112342834473,
-          0.5286999940872192,
+          0.323699951171875,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Mechanical",
@@ -6399,21 +6399,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.39915132522583,
+          7.399245023727417,
           0,
           0,
           0,
           0,
-          7.39915132522583,
+          7.399245023727417,
           0,
           0,
           0,
           0,
-          7.39915132522583,
+          7.399245023727417,
           0,
-          0.4007267951965332,
-          0.5144559144973755,
-          0.5730119943618774,
+          0.4006688594818115,
+          0.5144559741020203,
+          0.36801207065582275,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Hull",
@@ -6483,21 +6483,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.4421592950820923,
+          3.400408387184143,
           0,
           0,
           0,
           0,
-          3.4421592950820923,
+          3.400408387184143,
           0,
           0,
           0,
           0,
-          3.4421592950820923,
+          3.400408387184143,
           0,
-          -1.3495914936065674,
-          0.868310883641243,
-          0.9703363180160522,
+          -1.349591612815857,
+          0.8736311942338943,
+          0.8231455087661743,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_BrushedMetal",
@@ -6523,8 +6523,8 @@
           0,
           1.04853093624115,
           0,
-          6.624962091445923,
-          1.2994621396064758,
+          6.624888181686401,
+          1.2995190024375916,
           0,
           1
         ],
@@ -6731,21 +6731,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.5,
+          0.5000027418136597,
           0,
           0,
           0,
           0,
-          0.5,
+          0.5000027418136597,
           0,
           0,
           0,
           0,
-          0.5,
+          0.5000027418136597,
           0,
           3.900000214576721,
-          1.75,
-          0.5498587489128113,
+          1.7500027418136597,
+          0.5500000268220901,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical_1",
@@ -6789,19 +6789,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.4243085384368896,
+          1.4242517948150635,
           0,
           0,
           0,
           0,
-          1.4243085384368896,
+          1.4242517948150635,
           0,
           0,
           0,
           0,
-          1.4243085384368896,
+          1.4242517948150635,
           0,
-          -6.475241422653198,
+          -6.47518515586853,
           1.2897605895996094,
           0,
           1
@@ -6847,21 +6847,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.959872722625732,
+          7.959964752197266,
           0,
           0,
           0,
           0,
-          7.959872722625732,
+          7.959964752197266,
           0,
           0,
           0,
           0,
-          7.959872722625732,
+          7.959964752197266,
           0,
-          -0.1601271629333496,
+          -0.1602191925048828,
           0.21906620264053345,
-          0.5286998748779297,
+          0.32370007038116455,
           1
         ],
         "name": "LOD1_MOTION_HULL_CORE_Mechanical",
@@ -6875,21 +6875,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.499354839324951,
+          7.499244689941406,
           0,
           0,
           0,
           0,
-          7.499354839324951,
+          7.499244689941406,
           0,
           0,
           0,
           0,
-          7.499354839324951,
+          7.499244689941406,
           0,
-          0.5006451606750488,
-          0.51303431391716,
-          0.5741194486618042,
+          0.5007553100585938,
+          0.5122537314891815,
+          0.36911940574645996,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Hull",
@@ -6916,7 +6916,7 @@
           6.789438247680664,
           0,
           -0.20943832397460938,
-          1.2565964460372925,
+          1.2565965354442596,
           0,
           1
         ],
@@ -6959,21 +6959,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.4421253204345703,
+          3.3980497121810913,
           0,
           0,
           0,
           0,
-          3.4421253204345703,
+          3.3980497121810913,
           0,
           0,
           0,
           0,
-          3.4421253204345703,
+          3.3980497121810913,
           0,
           -1.3481041193008423,
-          0.8655195534229279,
-          0.9716811180114746,
+          0.8697829991579056,
+          0.8273352384567261,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_BrushedMetal",
@@ -6999,8 +6999,8 @@
           0,
           1.0477463006973267,
           0,
-          6.624620199203491,
-          1.2993009686470032,
+          6.6244049072265625,
+          1.2967491149902344,
           0.0018398761749267578,
           1
         ],
@@ -7028,8 +7028,8 @@
           8.060230731964111,
           0,
           -0.06023073196411133,
-          0.26784706115722656,
-          0.5941193103790283,
+          0.26760029792785645,
+          0.3891192674636841,
           1
         ],
         "name": "LOD2_MOTION_HULL_CORE_Mechanical",
@@ -7158,12 +7158,12 @@
         "max": [
           8.031285285949707,
           2.2759553354649498,
-          4.520305495042842
+          4.125000047491625
         ],
         "min": [
           -8.220000267028809,
           -1.0500401482902388,
-          -3.4625324269116993
+          -3.4624819428053355
         ]
       },
       "schema": "spaceface.shipTierContract.v1",
@@ -7703,7 +7703,7 @@
               "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan"
             }
           ],
-          "indexCount": 78720,
+          "indexCount": 78687,
           "level": "lod0",
           "materials": [
             {
@@ -7716,15 +7716,6 @@
               "vertexCount": 24
             },
             {
-              "hash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
-              "indexCount": 40056,
-              "name": "Material_Mechanical",
-              "pipelineKey": "opaque",
-              "primitives": 4,
-              "triangleCount": 13352,
-              "vertexCount": 14976
-            },
-            {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
               "indexCount": 1428,
               "name": "Material_Canopy",
@@ -7734,13 +7725,13 @@
               "vertexCount": 328
             },
             {
-              "hash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
-              "indexCount": 32733,
-              "name": "Material_Hull",
+              "hash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
+              "indexCount": 40044,
+              "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 10911,
-              "vertexCount": 10344
+              "primitives": 4,
+              "triangleCount": 13348,
+              "vertexCount": 14966
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -7767,7 +7758,7 @@
               "pipelineKey": "opaque",
               "primitives": 1,
               "triangleCount": 248,
-              "vertexCount": 390
+              "vertexCount": 394
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -7786,6 +7777,15 @@
               "primitives": 1,
               "triangleCount": 98,
               "vertexCount": 104
+            },
+            {
+              "hash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
+              "indexCount": 32712,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 10904,
+              "vertexCount": 10352
             }
           ],
           "nodeIds": [
@@ -7811,16 +7811,16 @@
             "max": [
               8.029999732971191,
               2.274501235046978,
-              4.520161677044253
+              4.1187401429434
             ],
             "min": [
               -8.119999885559082,
               -1.0500401482902388,
-              -3.4624144337373512
+              -3.4621502227566667
             ]
           },
-          "triangleCount": 26240,
-          "vertexCount": 27521
+          "triangleCount": 26229,
+          "vertexCount": 27523
         },
         "lod1": {
           "drivenParts": [
@@ -7875,7 +7875,7 @@
               "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan"
             }
           ],
-          "indexCount": 30324,
+          "indexCount": 26106,
           "level": "lod1",
           "materials": [
             {
@@ -7888,31 +7888,22 @@
               "vertexCount": 24
             },
             {
-              "hash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
-              "indexCount": 15843,
-              "name": "Material_Mechanical",
-              "pipelineKey": "opaque",
-              "primitives": 4,
-              "triangleCount": 5281,
-              "vertexCount": 7273
-            },
-            {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 858,
+              "indexCount": 774,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 286,
-              "vertexCount": 213
+              "triangleCount": 258,
+              "vertexCount": 194
             },
             {
-              "hash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
-              "indexCount": 11061,
-              "name": "Material_Hull",
+              "hash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
+              "indexCount": 13605,
+              "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 3687,
-              "vertexCount": 4563
+              "primitives": 4,
+              "triangleCount": 4535,
+              "vertexCount": 6469
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -7925,21 +7916,21 @@
             },
             {
               "hash": "706557be0bae8dac0d5be5626ef785f6d0aeb745f9316b604e52fe6c5fd7d3cf",
-              "indexCount": 1380,
+              "indexCount": 1338,
               "name": "Material_Emissive_Cyan",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 460,
-              "vertexCount": 776
+              "triangleCount": 446,
+              "vertexCount": 763
             },
             {
               "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-              "indexCount": 744,
+              "indexCount": 552,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 248,
-              "vertexCount": 520
+              "triangleCount": 184,
+              "vertexCount": 388
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -7958,6 +7949,15 @@
               "primitives": 1,
               "triangleCount": 98,
               "vertexCount": 104
+            },
+            {
+              "hash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
+              "indexCount": 9399,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 3133,
+              "vertexCount": 3933
             }
           ],
           "nodeIds": [
@@ -7983,16 +7983,16 @@
             "max": [
               8.029999732971191,
               2.274501235046978,
-              4.519932176667559
+              4.11853319561674
             ],
             "min": [
-              -8.119999885559082,
-              -1.0489942121702922,
-              -3.4625324269116993
+              -8.120183944702148,
+              -1.0490088730902238,
+              -3.4623056873322176
             ]
           },
-          "triangleCount": 10108,
-          "vertexCount": 13545
+          "triangleCount": 8702,
+          "vertexCount": 11947
         },
         "lod2": {
           "drivenParts": [
@@ -8012,7 +8012,7 @@
               "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
             }
           ],
-          "indexCount": 11871,
+          "indexCount": 10383,
           "level": "lod2",
           "materials": [
             {
@@ -8025,31 +8025,22 @@
               "vertexCount": 24
             },
             {
-              "hash": "1e887e046c3adb3b4ce61333b40444c49c58d5117539f882df05ee649b64501e",
-              "indexCount": 5001,
-              "name": "Material_Mechanical",
-              "pipelineKey": "opaque",
-              "primitives": 1,
-              "triangleCount": 1667,
-              "vertexCount": 2518
-            },
-            {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-              "indexCount": 384,
+              "indexCount": 282,
               "name": "Material_Canopy",
               "pipelineKey": "blend",
               "primitives": 1,
-              "triangleCount": 128,
-              "vertexCount": 118
+              "triangleCount": 94,
+              "vertexCount": 95
             },
             {
-              "hash": "3e4b45b8d3b51bee0d4bd2f02ff84dc718005b32ce494672d2135e61b7e321b0",
-              "indexCount": 4734,
-              "name": "Material_Hull",
+              "hash": "3583c9f705cae9e8d861ad43696fb4ead8ce9e210780a13c3cdcb683a6a6b9e0",
+              "indexCount": 4347,
+              "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 1578,
-              "vertexCount": 2203
+              "triangleCount": 1449,
+              "vertexCount": 2155
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -8062,21 +8053,21 @@
             },
             {
               "hash": "706557be0bae8dac0d5be5626ef785f6d0aeb745f9316b604e52fe6c5fd7d3cf",
-              "indexCount": 1128,
+              "indexCount": 984,
               "name": "Material_Emissive_Cyan",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 376,
-              "vertexCount": 669
+              "triangleCount": 328,
+              "vertexCount": 573
             },
             {
               "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
-              "indexCount": 222,
+              "indexCount": 204,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 74,
-              "vertexCount": 152
+              "triangleCount": 68,
+              "vertexCount": 136
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -8095,6 +8086,15 @@
               "primitives": 1,
               "triangleCount": 98,
               "vertexCount": 104
+            },
+            {
+              "hash": "fe2851dfaa17eb957314d91b4d092f60a4f24e82d9e3494580d09ffd7125e6c3",
+              "indexCount": 4164,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1388,
+              "vertexCount": 1973
             }
           ],
           "nodeIds": [
@@ -8112,24 +8112,24 @@
           "range": {
             "max": [
               8,
-              2.0254015363744884,
-              4.520305495042842
+              2.0236832774461826,
+              4.125000047491625
             ],
             "min": [
               -8.120461463928223,
-              -1.0437515063903866,
-              -3.372042120588991
+              -1.0430143247078683,
+              -3.3716916070741303
             ]
           },
-          "triangleCount": 3957,
-          "vertexCount": 5836
+          "triangleCount": 3461,
+          "vertexCount": 5108
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   },
-  "runtimeHash": "a5e695530df0bd39d4cefb9858dd4963cac5ce968152b52a5776f108638fb561",
+  "runtimeHash": "5c7cdd048bb35084ba028596b03ca83a32e44f52a72ac3661905a0bfa8d23fed",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -8137,12 +8137,12 @@
         "max": [
           8.031285285949707,
           2.2759553354649498,
-          4.520305495042842
+          4.125000047491625
         ],
         "min": [
           -8.120461463928223,
           -1.0500401482902388,
-          -3.4625324269116993
+          -3.4624819428053355
         ]
       },
       "id": "sf.render.mule-pitborn-junk.body",

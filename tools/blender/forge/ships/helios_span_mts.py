@@ -10,4 +10,4 @@ COLORS = {'paint2': '#8a5e18', 'stripe': '#8a5e18', 'paint2.box': '#4d3710', 'pa
           'glow_cyan.helios': '#ffb43a'}  # gold, lit: cab trim ring + spine runway lines
 
 if __name__ == '__main__':
-    main('helios_span', SHIP_ID, COLORS)
+    main('helios_span', SHIP_ID, COLORS, lod_ratios={1: 0.362, 2: 0.153})

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-fulfillment-hauler/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-fulfillment-hauler",
     "releaseAssetId": "wholeship_mule_fulfillment_hauler",
-    "releaseBytes": 1056672,
-    "releaseSha256": "e16b3308d949eca327281f32a221c80b5eb16118296e5a7ada68a0b8a80cd9c2",
+    "releaseBytes": 1021212,
+    "releaseSha256": "24045e3dd8e78c303852a39ea38c7ae7b8ce012ba88dba7eb6725cffef3f5bd6",
     "rootNode": "MULE_FULFILLMENT_HAULER_ROOT",
     "runtimeAssetId": "SF_MULE_FULFILLMENT_HAULER",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 7,
     "meshoptBufferViews": 128,
     "release": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb",
-    "releaseBytes": 1056672,
-    "releaseSha256": "e16b3308d949eca327281f32a221c80b5eb16118296e5a7ada68a0b8a80cd9c2",
+    "releaseBytes": 1021212,
+    "releaseSha256": "24045e3dd8e78c303852a39ea38c7ae7b8ce012ba88dba7eb6725cffef3f5bd6",
     "source": "assets/ships/parts/wholeships/mule_fulfillment_hauler.glb",
-    "sourceBytes": 3558688,
-    "sourceSha256": "f4846ef4d3bb53922357e771bb0c696d07958bdc9e95450291b623ac06b81203",
+    "sourceBytes": 3391732,
+    "sourceSha256": "d0c196e6da440013cbc3f817aecd6f7ec8ebab87163c094ed8533b1aee5521ad",
     "textures": 7
   },
   "runtime": {
@@ -781,8 +781,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1056672,
-    "sha256": "e16b3308d949eca327281f32a221c80b5eb16118296e5a7ada68a0b8a80cd9c2",
+    "bytes": 1021212,
+    "sha256": "24045e3dd8e78c303852a39ea38c7ae7b8ce012ba88dba7eb6725cffef3f5bd6",
     "uri": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb"
   }
 }

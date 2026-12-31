@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ranger-archive-censor/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ranger-archive-censor",
     "releaseAssetId": "wholeship_ranger_archive_censor",
-    "releaseBytes": 1083876,
-    "releaseSha256": "a91312ec556a9df6e73801c03327d044d828ceaefa0eec090768ba7ff4b89270",
+    "releaseBytes": 1051228,
+    "releaseSha256": "0b85d34b6b9006545cb3f4a181b751dfaf881e68550485f412d5e0e7b5b38dc8",
     "rootNode": "RANGER_ARCHIVE_CENSOR_ROOT",
     "runtimeAssetId": "SF_RANGER_ARCHIVE_CENSOR",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_ranger_archive_censor",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 100,
+    "meshoptBufferViews": 105,
     "release": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb",
-    "releaseBytes": 1083876,
-    "releaseSha256": "a91312ec556a9df6e73801c03327d044d828ceaefa0eec090768ba7ff4b89270",
+    "releaseBytes": 1051228,
+    "releaseSha256": "0b85d34b6b9006545cb3f4a181b751dfaf881e68550485f412d5e0e7b5b38dc8",
     "source": "assets/ships/parts/wholeships/ranger_archive_censor.glb",
-    "sourceBytes": 3784376,
-    "sourceSha256": "3dc0bbd6c485462b4b6ad24296f17285495b4736a40cc6f19208e970cc2bcf99",
+    "sourceBytes": 3617692,
+    "sourceSha256": "77a8d77e8907fa497bcb32699e395ffcaf0c57cf81a277ed93895b653ffebc34",
     "textures": 7
   },
   "runtime": {
@@ -662,8 +662,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1083876,
-    "sha256": "a91312ec556a9df6e73801c03327d044d828ceaefa0eec090768ba7ff4b89270",
+    "bytes": 1051228,
+    "sha256": "0b85d34b6b9006545cb3f4a181b751dfaf881e68550485f412d5e0e7b5b38dc8",
     "uri": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb"
   }
 }

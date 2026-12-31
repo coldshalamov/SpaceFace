@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ironback-pitborn-junk/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ironback-pitborn-junk",
     "releaseAssetId": "wholeship_ironback_pitborn_junk",
-    "releaseBytes": 1441372,
-    "releaseSha256": "ceef6d7281cb04318759d89026db93cc88ffaa6c35b844ae01e3de3a2baff671",
+    "releaseBytes": 1400396,
+    "releaseSha256": "b80a0c6b4c2590785554688f931e60f723819da69e76cdc116f704bfd63d98e4",
     "rootNode": "IRONBACK_PITBORN_JUNK_ROOT",
     "runtimeAssetId": "SF_IRONBACK_PITBORN_JUNK",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_ironback_pitborn_junk",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 176,
+    "meshoptBufferViews": 177,
     "release": "assets/ships/release/parts/wholeships/ironback_pitborn_junk.glb",
-    "releaseBytes": 1441372,
-    "releaseSha256": "ceef6d7281cb04318759d89026db93cc88ffaa6c35b844ae01e3de3a2baff671",
+    "releaseBytes": 1400396,
+    "releaseSha256": "b80a0c6b4c2590785554688f931e60f723819da69e76cdc116f704bfd63d98e4",
     "source": "assets/ships/parts/wholeships/ironback_pitborn_junk.glb",
-    "sourceBytes": 4241752,
-    "sourceSha256": "ffa463e113070b2616325db4cefd4b923668c94bf78b7f1858a35ec0f6f63b5d",
+    "sourceBytes": 4077436,
+    "sourceSha256": "0e2b4e932dae67398c5fc132d0bf1e51b0f9db6f67cb30ad4eec4d9963f20132",
     "textures": 6
   },
   "runtime": {
@@ -978,8 +978,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1441372,
-    "sha256": "ceef6d7281cb04318759d89026db93cc88ffaa6c35b844ae01e3de3a2baff671",
+    "bytes": 1400396,
+    "sha256": "b80a0c6b4c2590785554688f931e60f723819da69e76cdc116f704bfd63d98e4",
     "uri": "assets/ships/release/parts/wholeships/ironback_pitborn_junk.glb"
   }
 }
