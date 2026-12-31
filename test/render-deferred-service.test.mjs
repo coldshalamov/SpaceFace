@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { getLoadSession } from '../src/core/loadSession.js';
-import { beginPacedFrame, idlePacedFrames } from '../src/core/pacedSlice.js';
+import { afterPresent, beginPacedFrame, idlePacedFrames, notePacedFrameSpend } from '../src/core/pacedSlice.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { render } from '../src/render/renderer.js';
 
@@ -54,6 +54,38 @@ test('current draws coalesce admission work and classify the latest state betwee
   request();
   await drain();
   assert.notEqual(owner._flightMaintenance.checkedAt, checkedAt, 'urgent work requests the next gap without a duplicate job');
+});
+
+test('a ship waiting for its model keeps getting a turn when every frame is slow and decodes never stop', async t => {
+  const { owner, state, request } = fixture(t);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const stop = new AbortController();
+  t.after(() => stop.abort());
+  const recur = options => afterPresent({ ...options, signal: stop.signal, run: () => { now += 60; } })
+    .then(() => { if (!stop.signal.aborted) recur(options); });
+  for (let i = 0; i < 3; i++) recur({ reserved: true, priority: 2, maxWaitMs: 48, estimateMs: 2 });
+  recur({ required: true, estimateMs: 2 });
+  const turns = [];
+  let checkedAt = null;
+  for (let frame = 0; frame < 28; frame++) {
+    now += 2300;
+    beginPacedFrame();
+    notePacedFrameSpend(20);
+    state.tick += 138;
+    // The service drops this unknown id, so queue it again: a crowded view always has more waiting.
+    owner._meshBuildQueue = [2];
+    owner._meshBuildQueueHead = 0;
+    owner._meshBuildQueuedIds = new Set([2]);
+    request();
+    await new Promise(resolve => setTimeout(resolve, 2));
+    await new Promise(resolve => setImmediate(resolve));
+    const at = owner._flightMaintenance.checkedAt;
+    if (at !== checkedAt) turns.push(frame);
+    checkedAt = at;
+  }
+  const longest = Math.max(28 - turns.at(-1), ...turns.map((frame, i) => frame - (turns[i - 1] ?? -1)));
+  assert.ok(longest <= 4, `the build service waited ${longest} frames; it ran on ${turns}`);
 });
 
 test('settled flight sleeps until a mount, camera cell crossing or new sector wakes it', async t => {

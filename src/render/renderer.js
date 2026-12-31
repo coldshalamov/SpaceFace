@@ -20777,7 +20777,12 @@ export const render = {
     }
     // While crossing into a busy sector, share the visible-pipeline turns.
     // An overdue ambient ticket can otherwise spend seconds behind the cast.
-    task.options.priority = this._meshBuildQueueHead < this._meshBuildQueue?.length ? 2 : 0;
+    // This is also the only turn that gives a new body its model. On a slow screen a line of
+    // decodes can hold every such turn, so a build that has waited half a second goes first.
+    const building = this._meshBuildQueueHead < this._meshBuildQueue?.length;
+    const starved = building && now - task.checkedAt >= 500;
+    task.options.priority = starved ? 3 : building ? 2 : 0;
+    task.options.reserved = starved;
     task.request();
   },
 

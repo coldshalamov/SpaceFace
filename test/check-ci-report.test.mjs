@@ -20,6 +20,8 @@ test('a retained camera dump cannot bury a ship admission failure in the queue',
   assert.equal(row.reason, row.classification.evidence);
   assert.match(row.reason, /no CDP reply.*tick 3841.*2\/2 presented.*7 awaiting.*2 active slots/);
   assert.ok(row.reason.length < 260);
+  assert.match(result(JSON.stringify({ lastGateReply: { snapshot }, queueMovement: '4 pictures, 0 build turns' })).reason,
+    /2 active slots.*4 pictures, 0 build turns/);
   assert.equal(result('{truncated').reason, fault);
   assert.equal(result('null').reason, fault);
   assert.equal(result('{}', { timedOut: true }).reason, 'timed out');

@@ -1102,7 +1102,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
   const reportTimeoutMs = Number.isFinite(options.reportTimeoutMs)
     ? options.reportTimeoutMs : AUTHORED_REPORT_TIMEOUT_MS;
   const startedAtMs = now();
-  let deadline = null, report = null, lastGateReply = null;
+  let deadline = null, report = null, firstGateReply = null, lastGateReply = null;
   let reportStartedAtMs = null, lastReportCompletedAtMs = null, retryStartedAtMs = null;
   let operation = 'admission', retryAttempts = 0;
   let readerId = options.preparedReaderId ?? null;
@@ -1156,6 +1156,7 @@ export async function waitForAuthoredShips(cdp, options = {}) {
       report = observation.report || null;
       if (report) lastReportCompletedAtMs = now();
       lastGateReply = { completedAtMs: now(), snapshot };
+      firstGateReply ||= lastGateReply;
       return snapshot;
     },
     isReady: snapshot => shipGateReady(snapshot, MIN_AUTHORED_SHIPS, expandedZoom)
@@ -1234,6 +1235,8 @@ export async function waitForAuthoredShips(cdp, options = {}) {
         lastOnTimeSnapshot: deadline.lastOnTimeSnapshot,
         postDeadlineSnapshot: deadline.postDeadlineSnapshot || null,
       } : null,
+      queueMovement: firstGateReply === lastGateReply ? null
+        : describeModelQueueMovement(firstGateReply.snapshot, lastGateReply.snapshot),
       lastGateReply,
       lastReportAgeMs: lastReportCompletedAtMs === null ? null : Math.round(now() - lastReportCompletedAtMs),
       lastReport: compactAuthoredShipReport(report),
@@ -1380,6 +1383,18 @@ export function createAuthoredGateEvidence(scene, render, owner, describeQueue) 
   };
   const number = value => Number.isFinite(value) ? value : null;
   const pose = value => ({ x: number(value?.x), y: number(value?.y), z: number(value?.z) });
+  const inPicture = pos => {
+    const p = render?.camera?.projectionMatrix?.elements, v = render?.camera?.matrixWorldInverse?.elements;
+    if (!p || !v || !pos) return null;
+    const at = owner?._frameMembrane?.toLocal?.(pos, { x: 0, z: 0 }) || pos;
+    const view = [0, 1, 2].map(i => v[i] * at.x + v[i + 8] * at.z + v[i + 12]);
+    const [x, y, w] = [0, 1, 3].map(i => p[i] * view[0] + p[i + 4] * view[1] + p[i + 8] * view[2] + p[i + 12]);
+    return Number.isFinite(w) ? w > 0 && Math.abs(x) <= w && Math.abs(y) <= w : null;
+  };
+  const queuePlace = id => {
+    const at = owner?._meshBuildQueue?.indexOf(id, owner._meshBuildQueueHead) ?? -1;
+    return at < 0 ? null : at - owner._meshBuildQueueHead + 1;
+  };
   return {
     add(entity, root, assetState, presented) {
       shipCount++;
@@ -1398,6 +1413,7 @@ export function createAuthoredGateEvidence(scene, render, owner, describeQueue) 
         entityPose: pose(entity.pos), rootPose: pose(root?.position),
         presentationTier: text(entity.activity?.presentationTier),
         buildQueued: owner?._meshBuildQueuedIds?.has(entity.id) ?? null,
+        queuePlace: queuePlace(entity.id), inPicture: inPicture(entity.pos),
         buildError: text(entity._meshBuildLastError),
         retryAtSim: number(entity._meshBuildRetryAtSim),
         preparePhase: text(root?.userData?.authoredPreparePhase),
@@ -1418,6 +1434,14 @@ export function createAuthoredGateEvidence(scene, render, owner, describeQueue) 
         meshBuilds: number(owner?._meshBuildQueuedIds?.size),
         openingStage: text(owner?._openingCastStage),
         reconciling: owner ? !!owner._reconcileIter : null,
+        // Compare two replies: did the service run, and did any body get a model?
+        building: owner ? {
+          passes: number(owner._residencySweepBeatStamp),
+          servicedAgoMs: number(Math.round(performance.now() - owner._flightMaintenance?.servicedAt)),
+          mounted: number(owner._meshes?.size), mountChanges: number(owner._meshesVersion),
+          lateSkips: number(owner._meshBuildLateSkips),
+          streamingHeld: owner._loadSession?.holds?.deferMeshStreaming === true,
+        } : null,
         shipRowsTruncated: shipCount > rows.length, textTruncated,
         queue: cached ? { source: 'cached-started-job-diagnostics',
           pendingAndHoldStateAvailable: scheduler?.present === true,
@@ -1428,6 +1452,24 @@ export function createAuthoredGateEvidence(scene, render, owner, describeQueue) 
       };
     },
   };
+}
+
+// A slow screen and a stuck queue both end with ships that have no model. Say which it was.
+export function describeModelQueueMovement(first, last) {
+  const a = first?.evidence, b = last?.evidence;
+  if (!a?.building || !b?.building) return null;
+  const waiting = b.ships.filter(ship => ship.inPicture && !ship.presented).map(ship => {
+    const reason = ship.buildError ? `failed: ${ship.buildError.slice(0, 40)}`
+      : ship.queuePlace ? `place ${ship.queuePlace}`
+        : ship.exclusion === 'missing-root' ? 'never queued' : ship.preparePhase || ship.assetState;
+    return `${ship.id} ${reason}`;
+  });
+  return `${b.worldSubmittedFrames - a.worldSubmittedFrames} pictures, `
+    + `${b.building.passes - a.building.passes} build turns, `
+    + `${b.building.mountChanges - a.building.mountChanges} models added or removed, `
+    + `${a.meshBuilds} then ${b.meshBuilds} waiting`
+    + (b.building.streamingHeld ? ', streaming held' : '')
+    + (waiting.length ? `; in the picture without a model: ${waiting.slice(0, 5).join(', ')}` : '');
 }
 
 // Serialized into the page. The structural mirror can lag a packet, including

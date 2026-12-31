@@ -14,6 +14,7 @@ import {
   collectAuthoredReport,
   createAuthoredPresentationReader,
   createAuthoredGateEvidence,
+  describeModelQueueMovement,
   prepareLiveShipReader,
   waitForAuthoredShips,
   establishAuthoredShipCoverageView,
@@ -689,6 +690,28 @@ test('gate evidence caps ship/state/job/text records and labels missing roots wi
   assert.equal(JSON.stringify(scene), before);
 });
 
+test('two replies say whether the model queue moved and what each ship in the picture waits for', () => {
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const render = { worldSubmittedFrames: 13, camera: {
+    projectionMatrix: { elements: identity }, matrixWorldInverse: { elements: identity } } };
+  const owner = { _meshBuildQueue: [9, 7, 5, 4], _meshBuildQueueHead: 1, _meshBuildQueuedIds: new Set([7, 5, 4]),
+    _meshes: new Map([[1, {}]]), _meshesVersion: 30, _residencySweepBeatStamp: 4 };
+  const reply = () => {
+    const evidence = createAuthoredGateEvidence(null, render, owner);
+    evidence.add({ id: 5, pos: { x: 0.5, z: 0 } }, null, 'missing-mesh', false);
+    evidence.add({ id: 4, pos: { x: 3, z: 0 } }, null, 'missing-mesh', false);
+    evidence.add({ id: 6, pos: { x: 0, z: 0 } }, null, 'missing-mesh', false);
+    return { evidence: evidence.snapshot() };
+  };
+  const first = reply();
+  assert.deepEqual(first.evidence.ships.map(s => [s.queuePlace, s.inPicture]), [[2, true], [3, false], [null, true]]);
+  render.worldSubmittedFrames = 41;
+  owner._residencySweepBeatStamp = 6;
+  assert.equal(describeModelQueueMovement(first, reply()),
+    '28 pictures, 2 build turns, 0 models added or removed, 3 then 3 waiting;'
+    + ' in the picture without a model: 5 place 2, 6 never queued');
+  assert.equal(describeModelQueueMovement({ evidence: {} }, first), null);
+});
 
 function coverageInputFixture({ blocked = false, unsafe = false, loadModule } = {}) {
   const f = presentationFixture();

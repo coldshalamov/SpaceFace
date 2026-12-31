@@ -783,8 +783,12 @@ function assetAdmissionFailure(stderr) {
   if (!error) return null;
   const data = stderr.match(/^\[authored-assets\] retained ship diagnostics ([^\r\n]+)/m)?.[1];
   if (!data) return error;
-  let snapshot;
-  try { snapshot = JSON.parse(data).lastGateReply?.snapshot; } catch { return error; }
+  let snapshot, movement;
+  try {
+    const retained = JSON.parse(data);
+    snapshot = retained.lastGateReply?.snapshot;
+    movement = retained.queueMovement;
+  } catch { return error; }
   if (!Number.isInteger(snapshot?.tick)) return error;
   const details = [error, `last reply at tick ${snapshot.tick}`];
   if (Number.isInteger(snapshot.authoredShipCount) && Number.isInteger(snapshot.presentedShipCount)) {
@@ -794,6 +798,7 @@ function assetAdmissionFailure(stderr) {
   if (Number.isInteger(waiting)) details.push(`${waiting} awaiting admission`);
   const slots = snapshot.evidence?.queue?.activeAdmissionSlots;
   if (Number.isInteger(slots)) details.push(`${slots} active slots reported`);
+  if (typeof movement === 'string') details.push(movement.slice(0, 300));
   return details.join(' | ');
 }
 
