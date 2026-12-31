@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { startupParseOnlySource } from '../src/ui/bootStartupFailure.js';
-import { captureStartupFailureDiagnostics as capture, observeStartupFailureEvents as observe } from '../scripts/lib/startup-failure-diagnostics.mjs';
+import { captureStartupFailureDiagnostics as capture, mirrorStartupEvents, observeStartupFailureEvents as observe } from '../scripts/lib/startup-failure-diagnostics.mjs';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
@@ -121,13 +122,42 @@ test('observer keeps stage/failure evidence and releases listeners idempotently'
 
 test('functions execute serialized in browser-like context without module dependencies', () => {
   const bus = busFixture();
-  const context = vm.createContext({ performance: { now: () => 123 }, sf: { bus, state: { mode: 'loading' } } });
+  const context = vm.createContext({ performance: { now: () => 123 },
+    sf: { bus, state: { mode: 'loading', scenario: { active: { id: 'other-scenario' } } } } });
   const json = vm.runInContext(`const observer = (${observe.toString()})(sf);
     sf.bus.emit('game:loadingProgress', {id:'render-pipelines'});
     const result = (${capture.toString()})(sf, observer);
     observer.dispose(); JSON.stringify(result);`, context);
   assert.equal(JSON.parse(json).events[0].id, 'render-pipelines');
   assert.equal(JSON.parse(json).capturedAtMs, 123);
+  assert.equal(JSON.parse(json).activeScenario.id, 'other-scenario');
+  assert.equal(bus.listeners.size, 0);
+});
+
+test('a wedged page leaves a bounded stage history in the cold-open runner', () => {
+  const page = new EventEmitter(), bus = busFixture();
+  const trail = mirrorStartupEvents(page);
+  const debug = text => page.emit('console', { type: () => 'debug', text: () => text });
+  let time = 0;
+  const observer = vm.runInNewContext(`(${observe.toString()})(sf, prefix)`,
+    { sf: { bus }, prefix: trail.prefix, performance: { now: () => time }, console: { debug } });
+  debug('unrelated log');
+  debug(trail.prefix + 'broken');
+  for (let i = 0; i < 15; i++) bus.emit('game:loadingProgress', { id: 'stage-' + i });
+  for (time = 500; time <= 3000; time += 500) bus.emit('game:loadingProgress', { id: 'stage-14', detail: 'pulse' });
+  bus.emit('mode:changed', { mode: 'loading' });
+  bus.emit('game:startFailed', { stage: 'opening', code: 'example', secret: 'omit' });
+  observer.dispose();
+  observer.events.length = 0; // The page can't answer any more reads.
+  assert.equal(trail.events.length, 12);
+  assert.equal(trail.events.at(-4).id, 'stage-14');
+  assert.equal(trail.events.at(-4).atMs, 0);
+  assert.equal(trail.events.at(-3).atMs, 3000);
+  assert.equal(trail.events.at(-2).mode, 'loading');
+  assert.equal(trail.events.at(-1).code, 'example');
+  assert.equal(trail.events.at(-1).secret, undefined);
+  trail.dispose();
+  assert.equal(page.listenerCount('console'), 0);
   assert.equal(bus.listeners.size, 0);
 });
 
@@ -135,6 +165,8 @@ test('both probes preserve acceptance deadlines and collect failure evidence wit
   const cold = readFileSync(new URL('../scripts/check-47a-live-cold-open.mjs', import.meta.url), 'utf8');
   const assets = readFileSync(new URL('../scripts/probe-authored-assets-live.mjs', import.meta.url), 'utf8');
   assert.match(cold, /const AUTHORED_START_TIMEOUT_MS = 90000;/);
+  assert.match(cold, /observed: trail\.events/);
+  assert.match(cold, /finally \{ trail\.dispose\(\); \}/);
   // D224: the default must out-wait the game's own authored-visual gate (180 s + 30 s retry) on
   // the serial-compile CI route; the contract this pins is "env-knobbed, bounded acceptance
   // deadline", not the old 90 s figure.

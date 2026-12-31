@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readCommandDeadline, closeOwnedProbeResources } from './lib/probeCommandBudget.mjs';
 import { runOptionalCharonCameraDiagnostic } from './lib/charonCameraDiagnostics.mjs';
-import { captureStartupFailureDiagnostics, observeStartupFailureEvents } from './lib/startup-failure-diagnostics.mjs';
+import { captureStartupFailureDiagnostics, mirrorStartupEvents, observeStartupFailureEvents } from './lib/startup-failure-diagnostics.mjs';
 
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -34,10 +34,11 @@ try {
   graphicsObserver = observeGraphicsMessages(page);
 
   await page.goto(withDebugFlight(server.baseUrl), { waitUntil: 'domcontentloaded' });
+  const trail = mirrorStartupEvents(page);
   try {
     await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.eventTrace, null, { timeout: AUTHORED_START_TIMEOUT_MS });
     await page.evaluate(`(() => {
-      try { window.__SF_STARTUP_FAILURE_OBSERVER__ = (${observeStartupFailureEvents.toString()})(window.SF); } catch (_) {}
+      try { window.__SF_STARTUP_FAILURE_OBSERVER__ = (${observeStartupFailureEvents.toString()})(window.SF, ${JSON.stringify(trail.prefix)}); } catch (_) {}
       window.SF.eventTrace.clear();
       window.SF.bus.emit('game:new', { name: '47-A Live Cold Open Check', seed: 47 });
     })()`);
@@ -54,18 +55,25 @@ try {
       { timeout: AUTHORED_START_TIMEOUT_MS },
     );
   } catch (error) {
-    // Failure-only, bounded observation. Preserve the original error and 90s acceptance window.
+    // The page may be unable to answer a final read. Keep the runner's
+    // earlier observations and preserve the original error and 90s limit.
     let timer;
+    let diagnostics = { unavailable: true };
     try {
-      const diagnostics = await Promise.race([
+      diagnostics = await Promise.race([
         page.evaluate(`(${captureStartupFailureDiagnostics.toString()})(window.SF, window.__SF_STARTUP_FAILURE_OBSERVER__)`),
         new Promise(resolve => { timer = setTimeout(() => resolve({ unavailable: true }), 1000); }),
       ]);
-      console.error(`[47a-cold-open] startup gate diagnostics ${JSON.stringify(diagnostics)}`);
-    } catch (_) { console.error('[47a-cold-open] startup gate diagnostics unavailable'); }
+    } catch { /* A closed page also leaves the runner's observations intact. */ }
     finally { clearTimeout(timer); }
+    const brief = rows => rows.slice(-4).map(({ type, text }) => ({ type, text: String(text).slice(0, 320) }));
+    try {
+      console.error(`[47a-cold-open] startup gate diagnostics ${JSON.stringify({
+        ...diagnostics, observed: trail.events, issues: brief(issues.errorIssues()), graphics: brief(graphicsObserver.snapshot()),
+      })}`);
+    } catch { console.error('[47a-cold-open] startup gate diagnostics unavailable'); }
     throw error;
-  }
+  } finally { trail.dispose(); }
   await page.waitForFunction(
     () => window.SF.eventTrace.snapshot().some((record) => record.type === 'presentation:cueApplied'),
     null,

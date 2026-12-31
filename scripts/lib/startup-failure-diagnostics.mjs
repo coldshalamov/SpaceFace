@@ -35,6 +35,7 @@ export function captureStartupFailureDiagnostics(sf, observer = null) {
     schema: 'spaceface.startupFailureDiagnostics.v1',
     capturedAtMs: performance.now(),
     state: select(state, ['mode', 'tick', 'playerId', 'contextRestoreSeq']),
+    activeScenario: select(read(read(state, 'scenario'), 'active'), ['id', 'activeBeatId']),
     world: select(world, ['enterSerial', 'currentSectorId']),
     render: {
       ...select(render, ['admissionRunGeneration', 'contextLost']),
@@ -51,29 +52,39 @@ export function captureStartupFailureDiagnostics(sf, observer = null) {
     cookLedger: tail(ledger, 24,
       ['step', 'stage', 'outcome', 'startedAt', 't', 'ms', 'budgetMs', 'reason']),
     events: tail(events, 12,
-      ['event', 'atMs', 'id', 'stage', 'code', 'progress', 'label', 'detail', 'transition', 'error']),
+      ['event', 'atMs', 'id', 'stage', 'code', 'progress', 'label', 'detail', 'transition', 'error', 'mode']),
   };
 }
 
-export function observeStartupFailureEvents(sf) {
+export function observeStartupFailureEvents(sf, mirrorPrefix = '') {
   const events = [];
   const removers = [];
+  let lastSent;
   const bus = sf?.bus;
   const observer = { events, dispose() {
     for (const remove of removers.splice(0)) { try { remove(); } catch (_) {} }
   } };
   if (typeof bus?.on !== 'function') return observer;
-  for (const event of ['game:loadingProgress', 'game:startFailed']) {
+  const observed = ['game:loadingProgress', 'game:startFailed'];
+  if (mirrorPrefix) observed.push('mode:changed');
+  for (const event of observed) {
     const listener = (payload) => {
       try {
         const row = { event, atMs: performance.now() };
-        for (const key of ['id', 'stage', 'code', 'progress', 'label', 'detail', 'transition', 'error']) {
+        for (const key of ['id', 'stage', 'code', 'progress', 'label', 'detail', 'transition', 'error', 'mode']) {
           const value = Object.getOwnPropertyDescriptor(payload || {}, key)?.value;
           if (typeof value === 'string') row[key] = value.slice(0, 512);
           else if (typeof value === 'number' && Number.isFinite(value)) row[key] = value;
         }
         events.push(row);
         if (events.length > 12) events.shift();
+        // The runner must already have the last stage if a later browser
+        // task never yields to the failure-time snapshot. Coalesce pulses.
+        if (mirrorPrefix && (event !== 'game:loadingProgress' || !lastSent
+          || row.id !== lastSent.id || row.stage !== lastSent.stage || row.atMs - lastSent.atMs >= 3000)) {
+          lastSent = row;
+          console.debug(mirrorPrefix + JSON.stringify(row));
+        }
       } catch (_) { /* Malformed diagnostics must not interrupt the game's event dispatch. */ }
     };
     try {
@@ -83,4 +94,22 @@ export function observeStartupFailureEvents(sf) {
     } catch (_) { /* Observing must never prevent startup. */ }
   }
   return observer;
+}
+
+// Runs on the probe side. The console event carries a string, so even the
+// failure path needs no further browser call to read these observations.
+export function mirrorStartupEvents(page) {
+  const prefix = '[47a-load] ';
+  const events = [];
+  function receive(message) {
+    if (message.type() !== 'debug') return;
+    const line = message.text();
+    if (!line.startsWith(prefix) || line.length > 8192) return;
+    try {
+      events.push(JSON.parse(line.slice(prefix.length)));
+      if (events.length > 12) events.shift();
+    } catch { /* An unrelated console line is not a failed launch. */ }
+  }
+  page.on('console', receive);
+  return { prefix, events, dispose: () => page.off('console', receive) };
 }
