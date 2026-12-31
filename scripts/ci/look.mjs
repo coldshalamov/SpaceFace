@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { catalog, checks, lookup, checkGroups } from './evidence/catalog.mjs';
-import { branches, github, olderScenes, resolveSample } from './evidence/github.mjs';
+import { branches, github, olderPictures, resolveSample } from './evidence/github.mjs';
 import { compareToLocal, describe, formatReport } from './evidence/report.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -92,6 +92,18 @@ function finishedScenes(data) {
   return data.pictures.filter(file => ready.has(file));
 }
 
+// Never fill a current result with an older frame. Give the previous pictures
+// a separate location and date, without requesting an extra archive.
+function earlierPictures(cacheDir, slot, data, choose) {
+  for (const sample of olderPictures(cacheDir, slot.artifact, data.branch, data.run)) {
+    let old;
+    try { old = describe(slot, sample); } catch { continue; }
+    if (!old.sha) continue;
+    const examples = choose(old);
+    if (examples.length) return { sha: old.sha, run: old.run, url: old.url, capturedAt: old.capturedAt, dir: old.dir, examples };
+  }
+}
+
 // A quick read across independent Actions runs. Keep the source of each
 // result visible even when a newer push has reached only one of the jobs.
 function overview(options, services) {
@@ -113,6 +125,12 @@ function overview(options, services) {
           return { mode: d.mode, status: d.status, stage: last?.stage ?? d.stage, picture: last?.file,
             missingFiles: d.missingFiles, missingShots: d.missingShots, key: d.proof?.key, wave: d.proof?.end?.wave || d.interrupted?.wave, stop: d.interrupted?.step };
         });
+        const missing = info.routes.filter(r => r.stage !== 'flight' || !r.picture).map(r => r.mode);
+        if (missing.length) {
+          info.earlier = earlierPictures(services.cache || cache, slot, data, old => old.doors
+            .filter(d => d.status === 'pass' && d.proof?.key && missing.includes(d.mode))
+            .flatMap(d => (d.shots || []).filter(s => s.stage === 'flight' && old.pictures.includes(s.file)).map(s => s.file)));
+        }
       } else {
         info.total = data.entries.length;
         info.passed = data.entries.filter(e => e.status === 'pass').length;
@@ -121,16 +139,7 @@ function overview(options, services) {
           // A killed scene job can still contain diagnostic frames. Only
           // point a new builder at the ones the renderer finished loading.
           info.examples = finishedScenes(data);
-          if (!info.examples.length) {
-            for (const sample of olderScenes(services.cache || cache, branch, run)) {
-              let old;
-              try { old = describe(slot, sample); } catch { continue; }
-              const examples = finishedScenes(old);
-              if (!old.sha || !examples.length) continue;
-              info.earlier = { sha: old.sha, run: old.run, url: old.url, capturedAt: old.capturedAt, dir: old.dir, examples };
-              break;
-            }
-          }
+          if (!info.examples.length) info.earlier = earlierPictures(services.cache || cache, slot, data, finishedScenes);
           info.pictures = info.examples.length;
           info.diagnostic = data.pictures.length - info.pictures;
         } else if (key === 'screens') {

@@ -169,14 +169,14 @@ function readLocal(path, cache) {
 
 // Orientation only. A fresh but incomplete capture still owns the result.
 // Look for earlier downloads without another round trip to GitHub.
-export function olderScenes(cache, branch, before) {
+export function olderPictures(cache, artifact, branch, before) {
   if (!existsSync(cache)) return [];
   const rows = new Map();
   for (const file of readdirSync(cache)) {
-    if (!/^game-scenes-(?:any|master|foundation-integration)-(?:latest|[0-9]+)\.json$/.test(file)) continue;
+    if (!file.startsWith(artifact + '-') || !/^(?:any|master|foundation-integration)-(?:latest|[0-9]+)\.json$/.test(file.slice(artifact.length + 1))) continue;
     let sample;
     try { sample = readLocal(join(cache, file), cache); } catch { continue; }
-    if (sample?.artifact === 'game-scenes' && sample.branch === branch && sample.dir
+    if (sample?.artifact === artifact && sample.branch === branch && sample.dir
         && id(sample.run) && sample.run < before) rows.set(sample.artifactId, sample);
   }
   return [...rows.values()].sort((a, b) => b.run - a.run || b.runAttempt - a.runAttempt);
@@ -236,7 +236,7 @@ export function resolveSample(slot, options, { cache, client = github, now = Dat
     writeFileSync(tmp, JSON.stringify(sample));
     publishSample(tmp, path);
     // Keep a pointer to the same downloaded folder after latest moves on.
-    if (slot.kind === 'scenes' && !requested && dir) {
+    if ((slot.kind === 'scenes' || slot.kind === 'boot') && !requested && dir) {
       writeFileSync(tmp, JSON.stringify(sample));
       publishSample(tmp, join(cache, key.replace(/latest$/, run.id) + '.json'));
     }
