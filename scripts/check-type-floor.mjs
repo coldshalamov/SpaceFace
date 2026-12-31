@@ -51,7 +51,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/masslineHud.js',
   'src/ui/orrery/achievementsLayouts.js',
   'src/ui/orrery/archiveCssSource.js',
-  'src/ui/orrery/barReplyDial.js',
   'src/ui/orrery/baseLayouts.js',
   'src/ui/orrery/blackFlagRegistryLayouts.js',
   'src/ui/orrery/codexLayouts.js',
