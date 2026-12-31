@@ -19,6 +19,8 @@ export const CERES_WORKFLEET_MOUNT_SETTLE_TICKS=90;
 // How long a head resting on its seat may settle before its dock route is certified again.
 const CERES_WORKFLEET_SEAT_SETTLE_TICKS=600;
 const CERES_WORKFLEET_MAX_TURN_TICKS=12;
+// How far the carrier leans for each WU/s the hanging plate swings, inside the transfer's own half WU.
+const CERES_WORKFLEET_SWING_LEAN_S=12,CERES_WORKFLEET_SWING_LEAN_MAX=.45;
 const bounded = (v,max,fallback) => Number.isFinite(v)?clampNumber(v,0,max):fallback;
 export function ceresWorkfleetWorldPose(local) {
   return ceresWorkfleetPose({ ...C.sitePlacement.pos, rot:C.sitePlacement.rot },local);
@@ -1256,7 +1258,13 @@ export function stepCeresWorkfleet(owner,dt) {
     } else if(job.phase==='unshoe'&&breaker.data.ceresWorkfleetSlide===0&&currentLine(service,job.receiverId,cradle,section)) {
       if(ceresWorkfleetReceiverTransferReady(breaker,section)) {
         service.cut(job.towId,breaker.id,'ceres_receiver_transfer');job.towId=null;change(job,'withdraw',state);
-      } else job.blockedReason='receiver-transfer-settling';
+      } else {
+        job.blockedReason='receiver-transfer-settling';
+        // Out of its shoes the plate swings between the two lines, and nothing else slows it. The
+        // carrier leans against the swing, so it settles in a minute or two, not five.
+        const lean=CERES_WORKFLEET_SWING_LEAN_S*section.vel.x;
+        target.x-=clampNumber(lean,-CERES_WORKFLEET_SWING_LEAN_MAX,CERES_WORKFLEET_SWING_LEAN_MAX);
+      }
     }
   } else if(['withdraw','pads','secured'].includes(job.phase)) {
     // Request retention while the carrier withdraws. The native continuous sweep
