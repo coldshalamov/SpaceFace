@@ -109,6 +109,16 @@ function assertClosedOutwardPart(part, label) {
   assert.ok([...edges.values()].every((count) => count === 2), `${label} is closed 2-manifold`);
 }
 
+test('tissue sacs use single sealed poles and folded organs keep their seams closed', () => {
+  for (const id of ['blister', 'cyst', 'floater', 'mote', 'nerve', 'papilla', 'pearl', 'pleat', 'polyp', 'scale', 'spur']) {
+    const speciesId = 'bolus_' + id;
+    const { parts } = bolusSilhouette(speciesId);
+    for (const part of parts) assertClosedOutwardPart(part, speciesId + ':' + part.id);
+    const other = bolusSilhouette(speciesId);
+    assert.notEqual(parts[0].positions, other.parts[0].positions);
+  }
+});
+
 test('all 16 rebuilt Bolus inner fauna use closed outward folded volumes, tissue skins, and restrained glow', async () => {
   const skins = await preloadCreatureSkinLibrary(null, { loadTexture: async () => new THREE.Texture() });
   for (const speciesId of TARGET_BOLUS_SPECIES) {

@@ -39,27 +39,35 @@ function clonePart(part) {
   };
 }
 
-// Low-resolution closed tissue volumes. Radial ripples give each sac its own
-// creases while keeping a fixed triangle budget and the existing part identities.
-function flesh(id, color, center, radii, folds = 3, depth = 0.12) {
+// One vertex per pole. The seam keeps two UVs but shares a normal, so the
+// wet highlight can travel all the way round a sac without a dark zipper.
+function flesh(id, color, center, radii, folds = 3, depth = 0.12, profile = null) {
   const positions = [], uvs = [], indices = [];
   const rings = 8, sides = 12;
-  for (let i = 0; i <= rings; i++) {
+  for (let i = 1; i < rings; i++) {
     const v = i / rings, latitude = Math.PI * v;
+    // Optional cross sections from crown to foot, in units of the full radius.
+    const radius = profile ? profile[i - 1] : Math.sin(latitude);
     for (let j = 0; j <= sides; j++) {
       const u = j / sides, angle = u * Math.PI * 2;
       const ripple = 1 + depth * Math.cos(folds * angle + 0.7 * Math.cos(latitude)) * Math.sin(latitude);
-      positions.push(center[0] + radii[0] * Math.sin(latitude) * Math.cos(angle) * ripple,
+      positions.push(center[0] + radii[0] * radius * Math.cos(angle) * ripple,
         center[1] + radii[1] * Math.cos(latitude),
-        center[2] + radii[2] * Math.sin(latitude) * Math.sin(angle) * ripple);
+        center[2] + radii[2] * radius * Math.sin(angle) * ripple);
       uvs.push(u, v);
     }
   }
-  for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
+  for (let i = 0; i < rings - 2; i++) for (let j = 0; j < sides; j++) {
     const a = i * (sides + 1) + j, b = a + sides + 1;
     indices.push(a, a + 1, b, a + 1, b + 1, b);
   }
-  return { id, color, tissue: true, glow: false, doubleSided: true, positions, indices, uvs };
+  const north = positions.length / 3, south = north + 1, last = (rings - 2) * (sides + 1);
+  positions.push(center[0], center[1] + radii[1], center[2], center[0], center[1] - radii[1], center[2]);
+  uvs.push(.5, 0, .5, 1);
+  for (let j = 0; j < sides; j++) {
+    indices.push(north, j + 1, j, last + j, last + j + 1, south);
+  }
+  return { id, color, tissue: true, glow: false, positions, indices, uvs, normals: weldPartNormals(positions, indices) };
 }
 
 function catmullRomStation(points, v) {
@@ -1013,7 +1021,11 @@ function buildMite() {
 function buildNerve() {
   return {
     parts: [
-      flesh('nerve_cord', 0xec8651, [0, 0.07, 0.03], [1.08, 0.16, 0.18], 5, 0.16),
+      volLobe('nerve_cord', 0xec8651, [
+        [-1.06,.05,-.09,.034,.044], [-.56,.07,.08,.11,.12],
+        [-.12,.09,.06,.175,.14], [.31,.04,-.07,.116,.091],
+        [.7,.07,-.04,.09,.08], [1.06,.09,.14,.026,.025],
+      ], { folds: 3, rings: 11, sides: 8, depth: .13 }),
     ],
   };
 }
@@ -1119,11 +1131,12 @@ function buildBaleen() {
 function buildFloater() {
   return {
     parts: [
-      flesh('floater_sac', 0x86b8ad, [0.02, 0.08, 0.02], [0.54, 0.32, 0.24], 5, 0.18),
-      foldedLobe('floater_nipple', 0x54406a, [
+      flesh('floater_sac', 0x86b8ad, [0.02, 0.08, 0.02], [0.54, 0.32, 0.24], 5, 0.18,
+        [0.51, 0.86, 1, 0.94, 0.64, 0.42, 0.31]),
+      volLobe('floater_nipple', 0x54406a, [
         [-0.04, -0.08, -0.06, 0.15, 0.13],
-        [-0.14, -0.28, -0.18, 0.105, 0.095],
-        [-0.22, -0.46, -0.32, 0.05, 0.045],
+        [-0.24, -0.28, 0.09, 0.105, 0.095],
+        [-0.45, -0.46, 0.17, 0.05, 0.045],
       ], { folds: 4, depth: 0.15, rings: 8, sides: 8 }),
     ],
   };
@@ -1166,7 +1179,12 @@ function buildConcretion() {
 }
 
 function buildPapilla() {
-  return { parts: [flesh('papilla_bud', 0xdd7770, [0.1, 0.06, 0], [0.36, 0.3, 0.19], 5, 0.18), flesh('papilla_neck', 0x77334f, [0, -0.25, 0], [0.2, 0.13, 0.1], 3)] };
+  return { parts: [
+    flesh('papilla_bud', 0xdd7770, [0.1, 0.06, 0], [0.36, 0.3, 0.19], 5, 0.18,
+      [0.31, 0.72, 1, 0.97, 0.56, 0.33, 0.29]),
+    flesh('papilla_neck', 0x77334f, [0.04, -0.25, 0], [0.2, 0.13, 0.1], 3, 0.12,
+      [0.39, 0.52, 0.51, 0.47, 0.62, 1, 0.83]),
+  ] };
 }
 
 function buildHush() {
@@ -1195,12 +1213,11 @@ function buildHush() {
 }
 
 function buildSpur() {
-  const spike = flesh('spur_spike', 0xe0bd83, [0, 0.32, 0], [0.15, 0.56, 0.1], 3, 0.12);
-  for (let i = 0; i < spike.positions.length; i += 3) {
-    const taper = 1 - 0.55 * Math.max(0, (spike.positions[i + 1] - 0.32) / 0.56);
-    spike.positions[i] *= taper;
-    spike.positions[i + 2] *= taper;
-  }
+  const spike = volLobe('spur_spike', 0xe0bd83, [
+    [-.09,-.23,0,.049,.054], [.015,.015,.018,.11,.146],
+    [.021,.33,.014,.083,.121], [-.064,.64,0,.052,.067],
+    [-.215,.88,-.022,.012,.013],
+  ], { folds: 3, depth: .1, rings: 9, sides: 8 });
   return { parts: [spike] };
 }
 
@@ -1291,8 +1308,14 @@ function buildCrook() {
 function buildPleat() {
   return {
     parts: [
-      flesh('pleat_a', 0xb97d86, [0, 0.1, -0.09], [0.73, 0.12, 0.14], 5, 0.18),
-      flesh('pleat_b', 0x5b324a, [0, -0.08, 0.16], [0.66, 0.13, 0.17], 5, 0.18),
+      volLobe('pleat_a', 0xb97d86, [
+        [-.72,.02,-.01,.033,.038], [-.41,.12,-.095,.14,.104],
+        [.08,.104,-.12,.172,.129], [.46,.08,-.04,.13,.08], [.71,.02,0,.045,.039],
+      ], { folds: 4, depth: .14, rings: 9, sides: 8 }),
+      volLobe('pleat_b', 0x5b324a, [
+        [-.65,.01,.04,.048,.046], [-.43,-.04,.076,.169,.106],
+        [0,-.087,.165,.164,.128], [.41,-.051,.144,.13,.115], [.68,.02,.042,.05,.041],
+      ], { folds: 4, depth: .13, rings: 9, sides: 8 }),
     ],
   };
 }
@@ -1320,7 +1343,8 @@ function buildLip() {
 function buildScale() {
   return {
     parts: [
-      flesh('scale_plate', 0x548683, [0.3, 0.05, 0.08], [0.52, 0.47, 0.15], 4, 0.12),
+      flesh('scale_plate', 0x548683, [0.3, 0.05, 0.08], [0.52, 0.47, 0.15], 4, 0.12,
+        [0.51, 0.92, 1, 0.86, 0.7, 0.45, 0.29]),
       flesh('scale_root', 0x303659, [0, -0.34, 0], [0.32, 0.1, 0.09], 3),
     ],
   };
@@ -1330,7 +1354,10 @@ function buildPearl() {
   return {
     parts: [
       flesh('pearl_core', 0xe4edce, [0, -0.02, 0], [0.16, 0.43, 0.13], 3, 0.08),
-      flesh('pearl_seat', 0x693552, [0, -0.5, 0], [0.4, 0.1, 0.09], 4, 0.15),
+      volLobe('pearl_seat', 0x693552, [
+        [-.32,-.18,0,.032,.036], [-.21,-.387,0,.123,.08],
+        [0,-.46,0,.15,.084], [.24,-.39,.016,.096,.071], [.39,-.27,.031,.031,.027],
+      ], { folds: 3, depth: .09, rings: 11, sides: 7 }),
     ],
   };
 }
@@ -1394,8 +1421,8 @@ function splayCards() {
 
 export function bolusSilhouette(speciesId, pose) {
   const build = BUILDERS[speciesId] || buildKnob;
-  const recipe = build();
-  const parts = recipe.parts.map(clonePart);
+  // Each builder already returns fresh arrays, including the inherited shapes.
+  const { parts } = build();
   if (pose && pose.stopped && FREEZE.has(speciesId)) parts.push(...splayCards());
   return { speciesId, parts };
 }

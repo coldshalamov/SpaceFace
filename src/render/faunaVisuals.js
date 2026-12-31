@@ -1291,25 +1291,36 @@ function buildPilgrimSpine(colors) {
   return g;
 }
 
+// The expensive part of building a bolus is lofting and welding the skin.
+// Retain the finished buffers and only the small finish description. Each
+// creature still owns its animated materials and independent transforms.
+const bolusStock = new Map();
+function bolusParts(id) {
+  if (!bolusStock.has(id)) {
+    const parts = bolusSilhouette(id).parts.map(part => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
+      if (part.indices) geometry.setIndex(part.indices);
+      if (part.uvs) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(part.uvs, 2));
+      if (part.normals) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(part.normals, 3));
+      else geometry.computeVertexNormals();
+      geometry.userData.spacefaceSharedAsset = true;
+      const { id, color, glow, emissiveIntensity, doubleSided } = part;
+      return { id, color, glow, emissiveIntensity, doubleSided, geometry };
+    });
+    bolusStock.set(id, parts);
+  }
+  return bolusStock.get(id);
+}
+
 function buildBolusFauna(colors, species) {
   const g = new THREE.Group();
   const id = species && species.id || 'bolus_knob';
   const scale = Math.max(6, (species && species.radius) || 12);
-  const recipe = bolusSilhouette(id);
-  // A creature's repeated parts can share the same authored finish. Keep the
-  // cache local: drive-state emission is animated independently per creature.
-  const materials = recipe.parts.length > 1 ? new Map() : null;
-  for (let i = 0; i < recipe.parts.length; i++) {
-    const part = recipe.parts[i];
-    const geometry = geo(`bolus_sil_${id}_${part.id}`, () => {
-      const buffer = new THREE.BufferGeometry();
-      buffer.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
-      if (part.indices) buffer.setIndex(part.indices.slice());
-      if (part.uvs) buffer.setAttribute('uv', new THREE.Float32BufferAttribute(part.uvs, 2));
-      if (part.normals) buffer.setAttribute('normal', new THREE.Float32BufferAttribute(part.normals, 3));
-      else buffer.computeVertexNormals();
-      return buffer;
-    });
+  const parts = bolusParts(id);
+  const materials = parts.length > 1 ? new Map() : null;
+  for (const part of parts) {
+    const { geometry } = part;
     const color = part.glow ? part.color : part.color || colors.tissue;
     const glowStrength = part.glow ? (Number.isFinite(part.emissiveIntensity) ? part.emissiveIntensity : 0.55) : 0;
     const key = `${part.glow ? `glow:${glowStrength}` : 'tissue'}:${color}:${part.doubleSided ? 'double' : 'front'}`;
@@ -1701,6 +1712,7 @@ function infestationMaterial(finish) {
   switch (finish) {
     case 'heart': return glowMat(0xff3517, 1.24);
     case 'ember': return glowMat(0xff811f, .98);
+    case 'rind': return darkTissueMat(0x713833, 0x5a1b11, { mixAmount:.55, roughness:.77, metalness:.03 });
     case 'sinew': return darkTissueMat(0x8a3728, 0xad2b12, { mixAmount:.45, roughness:.49, emissiveIntensity:.04 });
     case 'bone': return darkTissueMat(0xb2956d, 0x3d2518, { mixAmount:.54, roughness:.71 });
     case 'mirror': return darkTissueMat(0x89c8d8, 0x253c55, { roughness:.22, metalness:.73, normalScale:.32 });
