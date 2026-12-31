@@ -2,7 +2,7 @@ import { exportBodyRecords, rebuildWorldFromEntities, rebuildWorldFromEntitiesSt
 export { SG02_BODY_RECORDS_SCHEMA_VERSION, normalizePhysicsSavePayload } from './physics/bodySave.js';
 import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from './physics/nativeBudgets.js';
 export { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET };
-import { consumeSaucerVelocity } from './physicsAuthority.js';
+import { askForNativePose, consumeSaucerVelocity } from './physicsAuthority.js';
 import { noteNozzleCommand } from './flight/nozzleCommand.js';
 import { isFixedRoomWall } from './entityQuery.js';
 import { markFixedWall } from './fixedWalls.js';
@@ -255,11 +255,11 @@ export class Sg02DynamicBodyOwner {
   getFrameOriginSeq() { return this._frameOriginSeq; }
 
   committedBodyPose(entity, state) {
+    askForNativePose(entity, state?.simTime);
     const commit = this._bodyPlugins.custody.completedTail(this);
     if (!commit || commit.nativeTick !== this.tick || this._workPoseFrameTick !== this.tick
       || !Number.isSafeInteger(state?.tick) || state.tick < commit.canonicalTick
       || state.tick - commit.canonicalTick > 2) return null;
-
     const origin = state.world?.frameOrigin;
     if (normalizeFrameOriginSeq(state.world?.frameOriginSeq) !== this._frameOriginSeq
       || (origin?.x ?? 0) !== this._frameOrigin.x || (origin?.z ?? 0) !== this._frameOrigin.z) return null;

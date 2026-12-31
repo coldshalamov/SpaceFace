@@ -62,7 +62,7 @@ import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
 import { passageFinalApproach, takePassageCredit } from '../world/flightPassageRun.js';
-import { entityNeedsFlightStep } from '../world/activityAdmission.js';
+import { entityNeedsFlightStep, isCoasting } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
 import { enemyTellJobFor } from '../data/enemyJobs.js';
@@ -619,6 +619,10 @@ export const flightV3 = {
       // speed the pilot has to match, so this hull is not a flight craft.
       // Riding stowaways shadow their container and have no independent drive.
       if (entity.data && (entity.data.wakeHaulerOf || entity.data.ridingContainerId != null)) continue;
+      if (isCoasting(entity)) {
+        if ((state.tick + entity.id) % COASTING_HELM_TICKS === 0) stepCoastingDrive(this, entity, dt, state, pass);
+        continue;
+      }
       // Abstract/dormant/aggregate stay under catch-up unless a wake carries intent.
       if (!entityNeedsFlightStep(entity)) continue;
       const ceresControl = consumeCeresBreakerControl(entity, state);
@@ -1693,7 +1697,29 @@ function finishDrive(entity, input, result, boosting) {
   if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
 }
 
-function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
+// A craft resting out of the pilot's reach has no body for a command to push. The same drive
+// answers its helm at a third of the rate, and the push lands straight on its velocity.
+// world/coasting.js carries it between answers.
+const COASTING_HELM_TICKS = 3;
+function stepCoastingDrive(host, entity, dt, state, pass) {
+  const intent = entity.data?.intent;
+  if (!npcDriveRequested(entity, intent) || npcFlightHelmOwner(entity, state, host.helpers) === 'none') return;
+  const span = dt * COASTING_HELM_TICKS, slew = pass.slew;
+  pass.slew = npcInputSlew(span);
+  const command = stepNpcDrive(host, entity, intent || NEUTRAL_INPUT, span, state, true, pass, true);
+  pass.slew = slew;
+  const { mass, inertia } = _npcBody, vel = entity.vel;
+  const before = Math.hypot(vel.x, vel.z);
+  let vx = vel.x + (finite(command.force?.x) * span + finite(command.impulse?.x)) / mass;
+  let vz = vel.z + (finite(command.force?.z) * span + finite(command.impulse?.z)) / mass;
+  const speed = Math.hypot(vx, vz), cap = Math.max(before, positive(command.maxSpeed, Infinity));
+  if (speed > cap) { vx *= cap / speed; vz *= cap / speed; }
+  vel.x = vx;
+  vel.z = vz;
+  entity.angVel = clampNumber(finite(entity.angVel) + finite(command.torque?.y) * span / inertia, -6, 6);
+}
+
+function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null, coasting = false) {
   const profile = resolvePropulsionProfile(entity, state);
   const runtime = propulsionRuntime(entity, profile);
   // Aim, drive and bank read the same angular columns unless a roll
@@ -1729,6 +1755,11 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   const environment = pass ? (pass.environment ??= flightEnvironment(state)) : flightEnvironment(state, profile);
   const result = stepCraftDrive(slot, dt, body, body, input, profile, environment, writeControl);
   body.vel = null;
+  if (coasting) {
+    const command = helmFor(result, input, slot.drive, helmControlScaleFromCombat(state, entity.id), 'npc-flight-v3');
+    finishDrive(entity, input, result, !!input.boost);
+    return command;
+  }
   if (writeControl) {
     const command = helmFor(result, input, slot.drive, helmControlScaleFromCombat(state, entity.id), 'npc-flight-v3');
     writePhysicsControl(entity, command);

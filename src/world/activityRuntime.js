@@ -147,10 +147,10 @@ export function simGlassHalfExtentsFromState(state) {
 }
 
 export function physicsReachWuFromState(state, originEntity = null) {
-  return reachForGlass(simGlassHalfExtentsFromState(state), originEntity);
+  return physicsReachForGlass(simGlassHalfExtentsFromState(state), originEntity);
 }
 
-function reachForGlass(glass, player) {
+export function physicsReachForGlass(glass, player) {
   const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
   return physicsReachWu({
     glassDiagonalWu: 2 * Math.hypot(glass.halfX, glass.halfZ),
@@ -611,6 +611,35 @@ function playerIntentPins(state, player, out) {
 
 const EMPTY_FACT_BAG = Object.freeze({});
 
+// A load the pilot has thrown stays solid until it is spent, and so does whatever lies in its path,
+// however far out that is. Without this a long throw froze at the ring or passed through its mark.
+const THROW_SPENT_WU_S = 12;
+const THROWN_PATH_S = 1.5;
+const THROW_FLIGHT_S = 60; // loose bodies have no drag, so one that hits nothing would never slow down
+function pinThrownLoads(state, runtime, ledger, playerId, simTime) {
+  const run = state.run;
+  if (playerId == null || (run && (run.kind === 'survival' || run.ruleset === 'swarm'))) return;
+  const near2 = (runtime.physicsReachWu * 0.4) ** 2;
+  const from = state.entities?.get?.(playerId)?.pos;
+  for (const load of runtime.physicsDynamics) {
+    if (load.data?.lastThrowerId !== playerId || load.alive === false || !load.pos || !load.vel) continue;
+    const vx = finite(load.vel.x), vz = finite(load.vel.z), speed2 = vx * vx + vz * vz;
+    if (speed2 < THROW_SPENT_WU_S * THROW_SPENT_WU_S
+      || !(finite(load.data.thrownByPlayerUntil, -Infinity) + THROW_FLIGHT_S > simTime)) continue;
+    ledger.add(load.id, FACT.PHYSICAL);
+    if (from && (load.pos.x - from.x) ** 2 + (load.pos.z - from.z) ** 2 < near2) continue;
+    for (const target of state.entityList) {
+      if (target === load || target.alive === false || !target.pos || target.type === 'projectile'
+        || target.type === 'fx' || target.id === playerId) continue;
+      const dx = target.pos.x - load.pos.x, dz = target.pos.z - load.pos.z;
+      const rx = vx - finite(target.vel?.x), rz = vz - finite(target.vel?.z), rel2 = rx * rx + rz * rz;
+      const ahead = rel2 > 0 ? Math.max(0, Math.min(THROWN_PATH_S, (dx * rx + dz * rz) / rel2)) : 0;
+      const reach = finite(load.radius) + entityPresenceRadius(target) + PHYSICS_SAFETY_PAD_WU;
+      if ((dx - rx * ahead) ** 2 + (dz - rz * ahead) ** 2 <= reach * reach) ledger.add(target.id, FACT.THREAT);
+    }
+  }
+}
+
 // Consume the trace by event identity. Its array stays at capacity while new
 // hits replace old rows. A noisy fight must neither erase nor renew an old hit.
 function advanceDamagePins(state, facts, playerId, simTime) {
@@ -785,6 +814,7 @@ function rebuildPinFacts(state, player, runtime, simTime) {
     visitStats.totalVisits += hulls.length;
   }
 
+  pinThrownLoads(state, runtime, ledger, playerId, simTime);
   advanceDamagePins(state, facts, playerId, simTime);
   ledger.addDamagedByPlayer(facts.damagedByPlayerUntil, FACT.DAMAGED_BY | FACT.AGGRO);
   ledger.addDamagedPlayer(facts.damagedPlayerUntil, FACT.DAMAGED_PLAYER | FACT.AGGRO);
@@ -1158,7 +1188,7 @@ function readGeometryInputs(state, runtime, player) {
     inputs.radius = radius;
     const glass = inputs.glass = glassHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
     const submit = inputs.submit = submitCullHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, speed, cam.tilt);
-    runtime.physicsReachWu = inputs.reach = reachForGlass(glass, player);
+    runtime.physicsReachWu = inputs.reach = physicsReachForGlass(glass, player);
     runtime.prefetchRadiusWu = inputs.prefetchR = residencyPrefetchRadius(speed, cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
     runtime.glassHalfX = glass.halfX;
     runtime.glassHalfZ = glass.halfZ;

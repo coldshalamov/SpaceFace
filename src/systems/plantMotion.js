@@ -3,7 +3,7 @@
 // per turn, and physics carries the body smoothly in between. Physics does not step a body far
 // off screen. There the scene carries it, so a convoy keeps going while nobody watches.
 import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { carryUnsteppedBody, physicsSkips } from '../world/activityAdmission.js';
+import { carryUnsteppedBody, isCoasting, physicsSkips } from '../world/activityAdmission.js';
 
 /** Seconds between two turns of an Adventure scene: plantRuntime runs each one tick in ten. */
 export const TURN_S = 1 / 6;
@@ -14,6 +14,11 @@ const SOURCE = Object.freeze({ source: 'plants:motion' });
 
 /** Fly at this velocity until the next turn. Ask once per turn: a second request adds to the first. */
 export function cruise(body, vx, vz, turnS = TURN_S) {
+  if (isCoasting(body)) { // moved every step by coasting.js, at whatever speed is asked for here
+    body.vel.x = vx;
+    body.vel.z = vz;
+    return;
+  }
   if (physicsSkips(body)) {
     carryUnsteppedBody(body, vx, vz, turnS);
     return;

@@ -4,7 +4,7 @@
 // a prompt key or a world tag of at most four words.
 import { CERES_NINTH_MOUTH as CUT, worldPoint } from '../data/ceresNinthMouth.js';
 import { ninthMouthBodySpec, isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../world/ceresNinthMouthBodies.js';
-import { physicsBodyNativeReady, shouldSyncPhysicsBodyEntity, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { askForNativePose, physicsBodyNativeReady, shouldSyncPhysicsBodyEntity, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu } from '../data/collisionProxyManifests.js';
@@ -108,6 +108,7 @@ function body(owner, role) {
 // snapshot cannot authorize arrival or bolting a worklight to the rock.
 function nativePose(owner, e, out) {
   const s = owner.state;
+  askForNativePose(e, s.simTime);
   if (!live(s, e) || !physicsBodyNativeReady(e)) return null;
   if (s.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return null;
   const physics = owner.registry?.get('physics'), native = physics?._sg02;

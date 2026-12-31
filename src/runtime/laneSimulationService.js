@@ -92,6 +92,7 @@ import { insertFarActor, promoteFarActor } from '../world/farActorTable.js';
 import { dropDressingRow, insertDressingRow } from '../world/dressingTable.js';
 import { armRacingGrid } from '../world/racingGridArrival.js';
 import { armAuxJournal, markAuxRowDirty } from '../world/auxRowJournal.js';
+import { noteSimWindow } from '../world/simWindow.js';
 
 // ---------------------------------------------------------------------------
 // Journal columns mirror createPresentationJournalRecord: 18 f64 scalars,
@@ -805,6 +806,12 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.laneViewport = Number.isFinite(width) && Number.isFinite(height)
       ? { width, height }
       : null;
+    noteLaneWindow();
+  }
+
+  // A run takes its window step when it starts; a wider window later can only raise it.
+  function noteLaneWindow() {
+    if (host.laneViewport) noteSimWindow(host.state, host.laneViewport.width, host.laneViewport.height);
   }
 
   function rebuildJournalIfNeeded() {
@@ -2536,6 +2543,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         let stepPhase = null;
         const eventBoundary = host.pendingEvents.length;
         try {
+          noteLaneWindow(); // a new run or a load brings a fresh record
           if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
           else {
             stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);

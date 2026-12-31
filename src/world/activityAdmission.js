@@ -54,8 +54,14 @@ export function requestActivityReclassify(state, entity, options = null) {
   }
 }
 
+/** Resting out of the pilot's reach: coasting.js moves it, so the solver and the flight step do not. */
+export function isCoasting(entity) {
+  return entity._coasting !== undefined && entity._coasting === (entity.occupantGeneration ?? 0);
+}
+
 export function entityNeedsPhysics(entity) {
   if (!entity || entity.alive === false) return false;
+  if (isCoasting(entity)) return false;
   if (entity.type === 'projectile') return true;
   if (entity.type === 'station') return true;
   const activity = entity.activity;
@@ -130,6 +136,7 @@ export function carryUnsteppedBody(entity, vx, vz, dt) {
  */
 export function entityNeedsFlightStep(entity) {
   if (!entity || entity.alive === false) return false;
+  if (isCoasting(entity)) return false;
   const activity = entity.activity;
   if (!activity || !activity.simTier) return true;
   if (activity.pinnedExact) return true;

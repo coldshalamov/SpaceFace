@@ -4,7 +4,7 @@ import { avoidObstacle } from '../characters/ruckusRules.js';
 import { RUCKUS } from '../data/ruckus.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
-import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { askForNativePose, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { physicalObstacleBody, queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import { isScrapSweeperJob } from './scrapSweeperOps.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
@@ -2759,6 +2759,7 @@ export const trafficRoleOps = {
 
   _salvorBodyState(entity) {
     if (!entity || entity.alive === false || this.state.entities?.get(entity.id) !== entity) return null;
+    askForNativePose(entity, this.state.simTime);
     if (this.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') {
       return { pos: entity.pos, vel: entity.vel || { x: 0, z: 0 } };
     }

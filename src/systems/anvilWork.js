@@ -9,7 +9,7 @@ import { validateOrchardTowQuote, ORCHARD_TOW_HOLDER } from '../world/anvilOrcha
 // cargoManifest are existing world-record fields. No private inventory or offscreen production.
 // Mule gameplay stats remain canonical; original worker roles select their authored bodies.
 // The receiver's fixed cradle uses the same physicsBody/revision seam as the collector.
-import { ensurePhysicsBodySpec, substanceFor } from '../core/physicsAuthority.js';
+import { askForNativePose, ensurePhysicsBodySpec, substanceFor } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { STORMSHIFT_COLLECTOR_COLLISION } from '../data/stormshiftCollectorCollision.js';
 import { STORMSHIFT_RECEIVER_COLLISION } from '../data/stormshiftReceiverCollision.js';
@@ -597,6 +597,7 @@ function steerBuyerChord(owner, e, target, reach, speed) {
     const blocker = owner.state.entities?.get(conflict.targetId);
     if (!finitePose(blocker) || Math.hypot(blocker.vel.x, blocker.vel.z) > 3
       || Math.hypot(e.vel.x, e.vel.z) > 8) { hold(e); return false; }
+    askForNativePose(blocker, owner.state.simTime);
     if (owner._registry?.get?.('physics')?._sg02?.records?.get(blocker.id)?.entity !== blocker) {
       hold(e); return false;
     }
