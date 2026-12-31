@@ -20,7 +20,7 @@ Use [SWARM_PAIRS](../../../src/data/swarmRanks.js) for partners and [swarmCardTr
 | Pick | What to prove in the next fight |
 |---|---|
 | Shot and Bounce | Ricochet sends two live shots away from one rock. Place a Wasp on each exit. A second Shot rank adds a hull bank. Do not let a bank immediately hit its source again or keep splitting. |
-| Bounce and Pierce | Pinball spends a pierce, reverses and can cross that ship again. A wall can still end the return. |
+| Bounce and Pierce | Pinball crosses the first Wasp, banks off the next hull after the last pierce and can hit the first again. A lone Wasp takes one hit. Plain steel can end the shot. |
 | Shot and Pierce | Lance Wall rewards aiming two different lanes of the same volley through one live ship with a third hit and a tumble. Two different volleys or a recycled target slot do not qualify. |
 | Pierce and Flame | Burn Through wakes behind the entry ship. A second ship in the cone catches fire, the pierced ship does not hit itself, and debris and small creatures keep their own damage rules. |
 | Shot and full Rapid Fire | Hailstorm sweeps extra lanes while the player keeps an aimed shot. Start the sweep only at full wind-up. A kill by the moving volley earns the name. |
@@ -184,7 +184,7 @@ The word fires on each kill the pair makes, at most once per 3 s (CONTENT-DUO-CA
 
 | # | Name | Cards (`needs`) | Face line | What it does that neither does alone | Word fires on |
 |---|---|---|---|---|---|
-| 1 | Pinball | Bounce 1 + Pierce 1 | your shot goes through, then comes back through. | A bolt that spends its last pierce reflects off the far side of that ship and flies back along its path; the re-hit lock clears for the return, so the line is hit twice. | `projectile:bounced` with `reason: 'pinball'` |
+| 1 | Pinball | Bounce 1 + Pierce 1 | Your shot goes through, then comes back through. | With one pierce, hit A, turn on B and hit A again. Preserve the real plate, rock and bare steel responses. A split cannot hit the ship it just left. | See [the return shot and the plate it hit](../../../test/pinball-contacts.test.mjs) |
 | 2 | Ricochet Wall | +1 Shot 2 + Bounce 1 | your bolts bounce off ships too. | A bolt with a bounce left bounces off a ship hull after its hit, as it does off rock. | `projectile:bounced` off a ship |
 | 3 | Lance Wall | +1 Shot 2 + Pierce 1 | two bolts through one ship break its back. | When two bolts of one volley pierce the same ship, it takes a third bolt's damage again and tumbles. | `projectile:pierced`, second bolt |
 | 4 | Hailstorm | +1 Shot 1 + Rapid Fire 3 | wound up, your spread sweeps side to side. | At full wind-up the volley's aim sways 12 degrees each way on a 0.5 s sine, hosing an arc. | kill while wound up |
