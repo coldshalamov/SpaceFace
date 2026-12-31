@@ -162,5 +162,11 @@ test('boost receipts re-arm a scalar snapshot clone per emit', () => {
   assert.equal(typeof snapshot, 'function');
   const frozen = snapshot(emitted[0].p);
   assert.notStrictEqual(frozen, emitted[0].p);
-  assert.deepEqual(frozen, { shipId: 'ship-a', burnDir: null });
+  // A stop has no kick heading, even when a previous start used this record.
+  assert.deepEqual(frozen, { shipId: 'ship-a', burnDir: null, heading: null });
+  snapshots.clear();
+  system._cancelPlayerBoost(boostingEntity('ship-b'));
+  assert.equal(snapshots.get('ship:boostStop'), snapshot);
+  assert.equal(snapshot(emitted[1].p).shipId, 'ship-b');
+  assert.equal(frozen.shipId, 'ship-a');
 });
