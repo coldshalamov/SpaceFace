@@ -13,12 +13,22 @@ export const WORK_ROPE_SPRING = Object.freeze({
   K: 140, zeta: 0.95, captureS: 0.35, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32,
 });
 
-// WU/s^2 of pull on the pilot's hull that shows as a full strain: a boulder's snatch or a hard, tight
-// swing. A steady tow is about half.
-const FULL_PULL_ACCEL = 450;
-
-/** A stiff line barely stretches, so it glows and creaks by how hard it hauls the pilot's own hull. */
-export function pilotPull(pilot, telemetry) {
-  const mass = pilot?.physicsBody?.mass || pilot?.mass;
-  return mass > 0 && telemetry?.tension > 0 ? telemetry.tension / (mass * FULL_PULL_ACCEL) : 0;
+/** WU/s^2 the line's tension puts on a hull. A stiff line barely stretches, so this is how it shows its work. */
+export function hullPull(hull, tension) {
+  const mass = hull?.physicsBody?.mass || hull?.mass;
+  return mass > 0 && tension > 0 ? tension / mass : 0;
 }
+
+// The pull at which the line glows and creaks its hardest: a boulder's snatch or a hard, tight swing.
+// A steady tow is about half.
+const FULL_VOICE_PULL = 450;
+
+export function pilotPull(pilot, telemetry) {
+  return hullPull(pilot, telemetry?.tension) / FULL_VOICE_PULL;
+}
+
+// The line's colour takes over where that glow is long full, and tells a boulder from a wreck: blue up
+// to the first pull, red at the second. A Hitch swinging on 95 of line pulls 360 with 10 t on it,
+// 660 with 35 t, 850 with 150 t and 940 round a rock.
+// A hull that swings slower is hauled less: a Mule tops out near 500 and its line stays blue.
+export const ROPE_STRESS_PULL = Object.freeze({ from: 600, full: 950 });

@@ -3,7 +3,7 @@ import { bodyDrawn } from '../entityMeshVisibility.js';
 import { presentedAlpha, readPresentedLinePose } from '../presentedFrameRecord.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { globalShipMicroMotion } from '../shipMicroMotion.js';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import {
   ROPE_LINES, addRope, beginRopes, createMasslineRopeMaterial, createRopeFleetSurface, endRopes,
@@ -18,7 +18,8 @@ const ROPE_Y = 1.5;
 /** The pilot's own line stays the stoutest on the glass. */
 const WIDTH = 0.8;
 
-/** What each owner's line is made of. An enemy's burns brightest; working traffic stays quiet. */
+/** What each owner's line is made of. An enemy's burns brightest, and is barbed;
+ *  working traffic stays quiet. */
 const LOOKS = Object.freeze({
   // Only a tape shows the pilot's own line here.
   [ROPE_OF.PILOT]: Object.freeze({ edge: new THREE.Color(MASSLINE_CABLE_BLUE), heart: new THREE.Color('#e6fdff'), light: 0.66 }),
@@ -101,7 +102,7 @@ export class NpcCableFx {
     this.bounds = new THREE.Sphere();
     this.a = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
     this.b = { x: 0, y: 0, z: 0, rot: 0, misses: 3 };
-    this.stress = new THREE.Color(MASSLINE_CABLE_AMBER);
+    this.stress = new THREE.Color(MASSLINE_CABLE_RED);
     this.profileInput = { load: 0, bowMagnitude: 0 };
     this.profile = {};
     this.view = { worldPerPixel: 0 };

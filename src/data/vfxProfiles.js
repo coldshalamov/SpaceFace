@@ -883,7 +883,7 @@ export const POWER_IDENTITIES = Object.freeze({
     aliases: Object.freeze(['tether', 'massline']),
     delivery: 'tether',
     picture: Object.freeze({ family: 'tether', variant: 'mass-line', physical: 'massline',
-      source: 'hitch', receiver: 'latch', slack: 0x39d0ff, overload: 0xffbd38,
+      source: 'hitch', receiver: 'latch', slack: 0x39d0ff, overload: 0xff2b3a,
       thread: Object.freeze({ r: 0.49, g: 0.89, b: 1.0 }) }),
     voice: Object.freeze({ cast: 'sfx_massline_throw', loop: 'sfx_tether_strain_creak', finish: 'sfx_massline_release' }),
     icon: 'thumb:mod_line_head',

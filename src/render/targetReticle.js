@@ -355,7 +355,7 @@ export function createTargetReticle({
       }
       g.wpp = wppAt(camera, g.x, g.z, g.y);
       g.load = Math.min(1, Math.max(0, cable.loadSmooth || 0, cable.strainSmooth || 0, cable.overloadMix || 0));
-      g.hot = Math.max(0, Math.min(1, cable.overloadMix || 0));
+      g.hot = Math.max(0, Math.min(1, cable.stress || 0));
       const mass = Number(body.mass) || 0;
       g.heavy = mass / (mass + 60);
       if (id !== was || gripLife !== (body.occupantGeneration ?? null)) {

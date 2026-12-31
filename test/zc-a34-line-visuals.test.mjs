@@ -13,10 +13,10 @@ import {
 } from '../src/render/masslinePresentation.js';
 import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 
-test('a held rope stays thin and blue until rated load warns, then turns amber with a white core even for stored recoil', () => {
+test('a held rope stays thin and blue until it hauls hard or nears its rating, then eases to red, heart and all', () => {
   const body = (id, x) => ({
     id, alive: true, occupantGeneration: 1, radius: 6, rot: 0,
-    pos: { x, z: 0 }, vel: { x: 0, z: 0 },
+    pos: { x, z: 0 }, vel: { x: 0, z: 0 }, mass: 35,
   });
   const ship = body(1, 0), rock = body(2, 120);
   const link = { id: 'att_000001', state: 'active', ownerId: 1, targetId: 2, ownerGeneration: 1, targetGeneration: 1 };
@@ -37,7 +37,9 @@ test('a held rope stays thin and blue until rated load warns, then turns amber w
   });
   owner._initTetherCable();
 
-  function draw(tension, storedLoad, phase = 'loaded', mirrorOnly = false) {
+  // A second of pictures: long enough for any colour to settle.
+  function draw(tension, storedLoad, phase = 'loaded', mirrorOnly = false, pull = 0, frames = 60, dt = 1 / 60) {
+    link.lastTension = pull * ship.mass;
     const envelope = stepLineEnvelope({}, { tension, ratedTension: 100, storedLoad, storedRating: 100 });
     link.loadRatio = envelope.loadRatio;
     tether.phase = phase;
@@ -48,7 +50,7 @@ test('a held rope stays thin and blue until rated load warns, then turns amber w
     combatLine.apply({ attachments: columns.attachments, attachmentCount, epoch: 1 });
     assert.ok(combatLine.tether);
     if (mirrorOnly) delete state.combat.attachments.byId[link.id];
-    owner._updateTetherCable(1 / 60);
+    for (let i = 0; i < frames; i++) owner._updateTetherCable(dt);
     const { mesh, profile } = owner._tetherCable;
     assert.ok(mesh.visible);
     const halfWidth = profile.coreHalfWidth;
@@ -61,17 +63,43 @@ test('a held rope stays thin and blue until rated load warns, then turns amber w
   state.massline2 = { throw: { solution: { valid: true, onSolution: true } } };
   assert.equal(draw(55, 0), 0x39d0ff, 'an ordinary tow in a release window stays blue');
   const warning = draw(0, 88);
-  assert.ok((warning >> 16) > 0x39 && (warning & 255) < 255 && (warning & 255) > 0x38);
-  // Hostiles own red. At the limit, the amber jacket and near-white
-  // core must both read without relying on bloom or moving lights.
+  assert.ok((warning >> 16) > 0x39 && (warning & 255) < 255 && (warning & 255) > 0x3a);
+  // Owner, 12-14: blue, turning red with stress. The cord is mostly heart, so the heart must turn too.
   const checkLimit = (color, message) => {
-    assert.equal(color, 0xffbd38, message);
+    const near = (shift, want) => Math.abs(((color >> shift) & 255) - want) < 4;
+    assert.ok(near(16, 0xff) && near(8, 0x2b) && near(0, 0x3a), `${message}: ${color.toString(16)}`);
     const core = owner._tetherCable.mesh.material.uniforms.uRopeCore.value[0];
-    assert.ok(core.r > 0.75 && core.g > 0.84 && core.b > 0.84, 'rated load exposes the bright inner wire');
+    assert.ok(core.r > 0.85 && core.g < 0.2 && core.b < 0.2, 'and its heart is red, not pink');
   };
   checkLimit(draw(100, 0), 'direct tension reaches the limit');
   checkLimit(draw(0, 100), 'stored reaction alone can reach the limit');
   checkLimit(draw(0, 130, 'loaded', true), 'the matching HUD mirror carries the same envelope');
+
+  // The pull alone, through the worker's row and then from the live joint.
+  state.combat.attachments.byId[link.id] = link;
+  const cable = owner._tetherCable;
+  for (const committed of [combatLine, undefined]) {
+    state.render.combatLine = committed;
+    assert.equal(draw(0, 0, 'loaded', false, 590), 0x39d0ff);
+    checkLimit(draw(0, 0, 'loaded', false, 1000), 'the hull is hauled as hard as it gets');
+    assert.equal(cable.overloadMix, 0, 'but the line is nowhere near parting');
+    assert.equal(cable.ropeFrame.fray, 0, 'so no strand lifts off it');
+  }
+  state.render.combatLine = combatLine;
+  for (const [from, to] of [[0, 1000], [1000, 0]]) {
+    for (const fps of [30, 60, 144]) {
+      draw(0, 0, 'loaded', false, from);
+      let shown = 0, step = 0;
+      do {
+        const was = cable.stress;
+        draw(0, 0, 'loaded', false, to, 1, 1 / fps);
+        assert.ok(from ? cable.stress <= was : cable.stress >= was, 'it never doubles back');
+        shown = Math.abs(cable.stress - (from ? 1 : 0));
+        step++;
+      } while (shown < 0.9 && step < 200);
+      assert.ok(step / fps > 0.1 && step / fps <= 0.3, `${from} to ${to} in ${(step / fps).toFixed(2)} s at ${fps} pictures a second`);
+    }
+  }
 });
 
 test('row 492: a managed-but-empty committed frame never blanks a held Line', () => {

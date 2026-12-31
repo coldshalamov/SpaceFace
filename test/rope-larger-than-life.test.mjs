@@ -10,9 +10,12 @@ import { audio } from '../src/audio/audioSystem.js';
 import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { vfx } from '../src/render/vfx.js';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { COMBAT_DRAW_ATTACHMENT } from '../src/runtime/combatDrawPacket.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { ORBIT_ON_LINE_ACCEL_MULT } from '../src/core/flight/orbitAssist.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
@@ -44,7 +47,7 @@ function tangentialSpeed(player, anchor) {
 
 async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 120, tethered = false,
   anchorSpeed = 0, extraSystems = [], heading = Math.PI / 2, mooring = false,
-  hull = 'ship_kestrel', fittings = [], closing = 0 } = {}) {
+  hull = 'ship_kestrel', fittings = [], closing = 0, tonnes = anchorKind === 'crate' ? 0.5 : 5000 } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay, ...extraSystems] });
   const { state, registry } = sim;
   state.mode = 'flight';
@@ -56,9 +59,9 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
   const anchor = anchorKind === 'wasp'
     ? sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, pos: { x: 0, z: 0 } }))
     : sim.spawn({
-        type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: anchorKind === 'crate' ? 0.5 : 5000, collides: true,
+        type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: tonnes, collides: true,
         data: mooring ? { masslineAnchor: true } : {},
-        physicsBody: { schemaVersion: 1, radius: 6, mass: anchorKind === 'crate' ? 0.5 : 5000,
+        physicsBody: { schemaVersion: 1, radius: 6, mass: tonnes,
           inertiaY: 40000, dynamic: true, ccd: false, material: 'payload', revision: 0 },
       });
   player.vel.z = speed;
@@ -140,6 +143,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
     assert.ok(Math.abs(off) < 0.6, `the working line is straight, no wave on it (${off.toFixed(2)} WU at ${i}/${end})`);
   }
   assert.equal(cable.overloadMix, 0);
+  assert.ok(cable.stress < 0.3);
   assert.ok(u.uRopeColor.value[0].b > u.uRopeColor.value[0].r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
@@ -160,10 +164,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   fx._updateTetherCable(SIM_DT);
   assert.ok(cable.overloadMix > 0.99, `at its limit (overloadMix ${cable.overloadMix})`);
   const edge = u.uRopeColor.value[0];
-  assert.equal(edge.getHex(), MASSLINE_CABLE_AMBER);
-  assert.ok(edge.r > edge.g && edge.g > 0.45 && edge.b < 0.1, 'overload reads amber, distinct from hostile red');
-  const heart = u.uRopeCore.value[0];
-  assert.ok(Math.min(heart.r, heart.g, heart.b) > 0.75, 'the core burns white');
+  assert.ok(cable.stress < 0.5, 'the colour is still on its way');
   assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so colour is not the only sign');
   assert.ok(pixels() < 3, `owner, 12-14: at full load it is still thin (${pixels().toFixed(2)} px)`);
   // Hold this overloaded pose on screen through the first pull and the pair of answering pulses.
@@ -177,11 +178,14 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
     prior = nick;
   }
   const replies = beats.filter(beat => beat[0] > 0.9 && beat.at(-1) < 0.1);
+  assert.equal(edge.getHex(), MASSLINE_CABLE_RED);
+  const heart = u.uRopeCore.value[0];
+  assert.ok(heart.r > 0.85 && Math.max(heart.g, heart.b) < 0.2, 'red to its heart, not pink');
   assert.ok(replies.length >= 2 && replies[0].length > replies[1].length, 'uneven doublet travels from the load to the ship');
   f.state.settings.video.motionReduce = true;
   fx._updateTetherCable(1 / 60);
   assert.equal(u.uRopeNick.value[0], -1);
-  assert.equal(edge.getHex(), MASSLINE_CABLE_AMBER, 'the stationary warning remains');
+  assert.equal(edge.getHex(), MASSLINE_CABLE_RED, 'the stationary warning remains');
 });
 
 test('the Rope leaves the winch on the aft deck, in the first picture after F', async t => {
@@ -252,6 +256,51 @@ test('a working Rope is drawn straight through a whole swing, reeling included',
   }
   t.diagnostic(`${frames} loaded pictures, worst sag ${worst.toFixed(2)} px, most spare line ${most.toFixed(3)} units`);
   assert.ok(frames > 400 && worst < 2, `${worst.toFixed(1)} px over ${frames} pictures`);
+});
+
+test('the Rope turns from blue to red by what is on it, through a real swing', async t => {
+  const starter = NEW_GAME_STARTERS.find(s => s.shipId === 'ship_kestrel');
+  const share = { 10: [0, 0.001], 35: [0, 0.3], 150: [0.5, 0.9], 4000: [0.85, 1] };
+  for (const [tonnes, [least, most]] of Object.entries(share)) {
+    const f = await flightFixture(t, { speed: 0, radius: 95, tonnes: Number(tonnes), mooring: tonnes === '4000',
+      fittings: fittingsFromDefaultModules('ship_kestrel', starter.fittedModules) });
+    const { fx, cable } = presentFlight(t, f);
+    // Read it off the row the sim worker sends, as the game does.
+    const row = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
+    const committed = f.state.render.combatLine = createCommittedLineView();
+    // It must never turn back and forth: count each swing of the colour bigger than a twentieth.
+    let turns = 0, way = 0, mark = 0;
+    const fly = steps => {
+      for (let n = 0; n < steps; n++) {
+        f.sim.step(SIM_DT);
+        committed.apply({ ...row, attachmentCount: fillCommittedLine(f.state, row, 0), epoch: 1, tick: f.state.tick });
+        fx._updateTetherCable(SIM_DT);
+        const moved = cable.stress - mark;
+        if (moved * way > 0 || Math.abs(moved) > 0.05) {
+          if (moved * way < 0) turns++;
+          way = Math.sign(moved);
+          mark = cable.stress;
+        }
+      }
+    };
+    f.pressF();
+    f.key('KeyW', true);
+    f.key('KeyD', true);
+    fly(120);
+    turns = way = 0; // the yank of the catch may show and pass
+    mark = cable.stress;
+    fly(300);
+    const reads = `${tonnes} t reads ${(cable.stress * 100).toFixed(0)}% red`;
+    t.diagnostic(reads);
+    assert.ok(committed.tether && cable.stress >= least && cable.stress <= most, reads);
+    assert.equal(cable.ropeFrame.fray, 0, 'and it is not about to part');
+    assert.equal(turns, 0, `${tonnes} t: from there the colour only climbs`);
+    // Hauled in hard, then paid out: the line goes slack and tight again every few steps.
+    for (const [code, steps] of [['BracketLeft', 90], ['BracketRight', 150]]) {
+      f.key(code, true); fly(steps); f.key(code, false); fly(60);
+    }
+    assert.ok(turns <= 3, `${tonnes} t: up for the reel and back down, no flicker (${turns} turns)`);
+  }
 });
 
 test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {

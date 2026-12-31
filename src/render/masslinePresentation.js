@@ -5,6 +5,7 @@
 
 import { finite } from '../core/math.js';
 import { powerIdentity } from '../data/vfxProfiles.js';
+import { ROPE_STRESS_PULL } from '../data/ropeSpring.js';
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
 import { worldNowFor } from './worldFrame.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
@@ -860,18 +861,27 @@ const lineLook = powerIdentity('massline').picture;
 export const MASSLINE_LINE_COLOR = lineLook.thread;
 
 export const MASSLINE_CABLE_BLUE = lineLook.slack;
-export const MASSLINE_CABLE_AMBER = lineLook.overload;
+export const MASSLINE_CABLE_RED = lineLook.overload;
 
-// Only the rated load can turn a line amber. The committed pose omits the HUD's
-// tensionEstimate, so pair it with the same hold if the attachment isn't present.
+// How near the line is to parting: 0 until its rated load warns, 1 at the rating. Only this frays
+// it. The committed pose omits the HUD's tensionEstimate, so pair it with the same hold if the
+// attachment isn't present.
 // tether.load includes capture and swing glow, and strain misses stored recoil.
 export function resolveMasslineOverloadMix(tether, attachment, mirror) {
   const ratio = attachment?.state === 'active' && attachment.targetId === tether.targetId
     ? attachment.loadRatio : undefined;
   const estimate = mirror?.active && mirror.attachmentId === tether.attachmentId
     && mirror.targetId === tether.targetId ? mirror.tensionEstimate : 0;
-  const t = clamp01((finite(ratio, finite(estimate)) - LINE_ENVELOPE.warnRatio)
-    / (1 - LINE_ENVELOPE.warnRatio));
+  return ramp(finite(ratio, finite(estimate)), LINE_ENVELOPE.warnRatio, 1);
+}
+
+/** How red the line is: the harder it hauls the pilot's hull (WU/s^2), or the nearer it is to parting. */
+export function resolveMasslineStress(pull, overloadMix = 0) {
+  return Math.max(ramp(finite(pull), ROPE_STRESS_PULL.from, ROPE_STRESS_PULL.full), overloadMix);
+}
+
+function ramp(value, from, full) {
+  const t = clamp01((value - from) / (full - from));
   return t * t * (3 - 2 * t);
 }
 

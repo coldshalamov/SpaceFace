@@ -182,6 +182,28 @@ test('the grip borrows paired braces for weight and folds them under tension wit
   p.dispose();
 });
 
+test('the claw and its braces redden with the Rope, by degrees', () => {
+  const { p, F, run } = rig();
+  F.reduced = true;
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 0.8, load: 1 });
+  const { aTint } = p.geometry.attributes;
+  const red = hot => {
+    F.grip.hot = hot;
+    run(STEP);
+    let sum = 0;
+    for (let i = 0; i < p.geometry.instanceCount; i++) sum += aTint.getX(i);
+    return sum;
+  };
+  run(1);
+  const cold = red(0), whole = red(1) - cold;
+  assert.ok(whole > 8, `most of the grains on the Rope turn (${whole.toFixed(1)})`);
+  for (let hot = 0.1; hot < 1; hot += 0.1) {
+    const share = (red(hot) - cold) / whole;
+    assert.ok(Math.abs(share - hot) < 0.02, `${hot.toFixed(1)} of the way shows ${share.toFixed(2)}`);
+  }
+  p.dispose();
+});
+
 test('telekinetic hands and returning visitors ride the actual flight height', () => {
   const { p, F, run } = rig();
   F.ship.y = 34;

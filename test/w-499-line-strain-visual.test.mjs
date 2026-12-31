@@ -6,6 +6,11 @@ import { lineProgression } from '../src/systems/lineProgression.js';
 import { createBus } from '../src/core/eventBus.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { vfx } from '../src/render/vfx.js';
+import { resolveMasslineStress } from '../src/render/masslinePresentation.js';
+import { createMasslineCenterline, writeMasslineCenterline } from '../src/render/masslineCableSurface.js';
+import { addRope, beginRopes, createRopeFleetSurface, endRopes } from '../src/render/masslineRope.js';
+import { hullPull } from '../src/data/ropeSpring.js';
+import { ROPE_OF } from '../src/systems/scannerReadModel.js';
 
 function fixture() {
   const target = { id: 2, mass: 500, alive: true, pos: { x: 100, z: 0 } };
@@ -20,6 +25,46 @@ function fixture() {
   bus.emit('tether:latched', { targetId: 2 });
   return { state, player, target, bus, system, cuts };
 }
+
+test('the line reddens by the pull on the hull: blue to 600 WU/s^2, red at 950, and red at its rating', () => {
+  assert.equal(hullPull({ mass: 20, physicsBody: { mass: 35 } }, 35000), 1000, 'the weight the solver moves');
+  for (const nothing of [hullPull(null, 5), hullPull({ mass: 35 }, undefined), hullPull({ mass: 35 }, -4)]) assert.equal(nothing, 0);
+  for (const blue of [undefined, NaN, 0, 356, 600]) assert.equal(resolveMasslineStress(blue), 0);
+  for (const red of [950, 21000]) assert.equal(resolveMasslineStress(red), 1);
+  let last = 0;
+  for (let pull = 620; pull < 950; pull += 20) {
+    const stress = resolveMasslineStress(pull);
+    assert.ok(stress > last && stress < 1);
+    last = stress;
+  }
+  assert.equal(resolveMasslineStress(0, 1), 1, 'a line about to part is red however little it hauls');
+  assert.equal(resolveMasslineStress(1000, 0.2), 1);
+});
+
+test("an enemy's line is barbed and the pilot's is not, whatever colour either is", () => {
+  const line = writeMasslineCenterline(createMasslineCenterline(),
+    { ax: 0, ay: 0, az: 0, dx: 120, by: 0, dz: 0, px: 0, pz: 1, segments: 6, slackBow: 0 });
+  // A strip at its thinnest on the glass is 3.1 px to a side for the pilot, and 0.8 of that for anyone else.
+  const halfPx = 3.125 * 0.8;
+  const barbs = (of, load) => {
+    const surface = createRopeFleetSurface();
+    beginRopes(surface);
+    addRope(line, { of, halfWidth: 0.3, load, fray: 0, drift: 0, travel: 0 });
+    endRopes(surface);
+    const reach = [];
+    for (let i = 0; i < surface.vertexCount; i++) {
+      if (surface.along[i] === 9) reach.push(Math.abs(surface.positions[i * 3 + 2]) / 0.3 * halfPx);
+    }
+    surface.geometry.dispose();
+    return reach;
+  };
+  for (const load of [0, 0.5, 1]) {
+    const enemy = barbs(ROPE_OF.ENEMY, load);
+    assert.ok(enemy.length >= 6 * 4, `${enemy.length / 4} barbs on 120 units of line`);
+    assert.ok(Math.min(...enemy) > 8, `each stands ${Math.min(...enemy).toFixed(1)} px off the cord`);
+    assert.equal(barbs(ROPE_OF.PILOT, load).length, 0);
+  }
+});
 
 const RETIRED_FIELDS = ['winchHeat', 'overClassReelFactor', 'overClassTurnFactor', 'overClassSnapTensionFactor'];
 

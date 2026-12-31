@@ -9,7 +9,7 @@ import { registerDynamicBufferOwner } from '../dynamicBufferRanges.js';
 import { applyLineClassCableProfile, drawnWorldHeight, readLineVisualProfile, readRopeBuild } from '../lineVisualProfile.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import { CHAIN_READOUT_WINDOW_S, createMasslineChainReadout, createMasslineChainReadoutGeometry, masslineChainBindMarker, masslineChainBindWreckEntity, masslineChainNoteAftermath, masslineChainNoteContact, resetMasslineChainReadout, resolveMasslineChainReadoutPlan, writeMasslineChainReadoutGeometry } from '../masslineChainReadout.js';
-import { MASSLINE_CABLE_AMBER, MASSLINE_CABLE_BLUE, resolveMasslineCableProfile, resolveMasslineOverloadMix, resolveMasslineWhipGlow, resolveTetherCableView } from '../masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, resolveMasslineCableProfile, resolveMasslineOverloadMix, resolveMasslineStress, resolveMasslineWhipGlow, resolveTetherCableView } from '../masslinePresentation.js';
 import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from '../masslineRope.js';
 import { MASSLINE_SWING_TRACE_CAPACITY, MASSLINE_SWING_TRACE_REACH_RAD, createMasslineSwingTrace, createMasslineSwingTraceGeometry, createSwingHaul, followSwing, pushMasslineSwingSample, resetMasslineSwingTrace, swingOrbitSpeed, swingTraceLife, swingTraceWidth, writeMasslineSwingTraceGeometry } from '../masslineSwingTrace.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
@@ -20,7 +20,7 @@ import { worldSizeForPixels } from '../weapons/index.js';
 import { addShieldContact } from '../weapons/shieldContacts.js';
 import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy, writeTetherMouth, writeTetherVisualEndpoints } from './handlers/shared.js';
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
-import { lineIsFresh, lineSlack } from '../../runtime/combatLineFrames.js';
+import { lineIsFresh, linePull, lineSlack } from '../../runtime/combatLineFrames.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
 import { presentFling } from './shipTrickVfx.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
@@ -33,6 +33,7 @@ const ROPE_THROW_S = 0.1;    // the hook flies out to a body it already holds
 const ROPE_HOME_S = 0.175;   // the cut tail is wound back in
 const ROPE_WINCH_S = 0.21;   // the release flash still burns at the winch this long after a cut
 const ROPE_RUN_SPANS = 14;
+const ROPE_COLOR_TAU_S = 0.06;   // two of these in a row: a colour change is nine tenths done in .23 s
 
 /** The far end has let go: wind in what is drawn. A bridle has no winch, and an undrawn line no tail. */
 export function sendRopeHome(cable) {
@@ -104,7 +105,9 @@ export function createLinePresentationMethods({
           mesh, core,
           centerline: createMasslineCenterline(),
           running: createMasslineCenterline(),   // what is drawn while an end is in flight
-          overloadMix: 0,
+          overloadMix: 0,     // how near it is to parting: frays, sheds and warns
+          stress: 0,          // how red it is
+          stressLead: 0,      // and is about to be
           // Resident scratch so the frame path stays allocation-free.
           profile: resolveMasslineCableProfile({}),
           profileInput: { load: 0, taut: false, bowMagnitude: 0 },
@@ -146,7 +149,7 @@ export function createLinePresentationMethods({
           sparkAcc: 0,        // framerate-independent spark-shed accumulator
         };
         this._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
-        this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_AMBER);
+        this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_RED);
         this._tetherColorWhite = new THREE.Color('#e6fdff');
       },
 
@@ -194,6 +197,7 @@ export function createLinePresentationMethods({
           if (!sameRope) {
             const fresh = committedLine ? tether.fresh : lineIsFresh(this.state, joint);
             cable.throwAge = fresh && !remote && masslineA11y.animateMotion ? 0 : Infinity;
+            cable.stress = cable.stressLead = 0;
             // Only a hook in flight runs line off the drum. A line restored from a save is already out.
             if (!remote) cable.out = cable.throwAge < ROPE_THROW_S ? 0 : tether.restLength || 0;
           }
@@ -246,6 +250,11 @@ export function createLinePresentationMethods({
         const px = -dz / chord, pz = dx / chord;   // chord perpendicular
         const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
         cable.overloadMix = resolveMasslineOverloadMix(tether, attachment, remote ? remoteTether : playerTether);
+        const pull = committedLine ? tether.pull : linePull(source, joint, remote);
+        // A line being paid out goes slack for a few steps at a time. Eased twice, that never flickers.
+        const turn = 1 - Math.exp(-Math.max(0, dt || 0) / ROPE_COLOR_TAU_S);
+        cable.stressLead += (resolveMasslineStress(pull, cable.overloadMix) - cable.stressLead) * turn;
+        cable.stress += (cable.stressLead - cable.stress) * turn;
 
         const strain = Math.max(0, Math.min(1.5, tether.strain || 0));
         cable.strainSmooth += (strain - cable.strainSmooth) * Math.min(1, dt * 8);
@@ -311,7 +320,7 @@ export function createLinePresentationMethods({
         }
         const reelTarget = tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
         cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * step));
-        // A throw on solution brightens the line. Only the load can change its hue.
+        // A throw on solution brightens the line. Only the pull can change its hue.
         const windowSol = this.state && this.state.massline2 && this.state.massline2.throw
           && this.state.massline2.throw.solution;
         const windowTarget = windowSol && windowSol.valid && windowSol.onSolution
@@ -319,12 +328,12 @@ export function createLinePresentationMethods({
         cable.windowGlow += (windowTarget - cable.windowGlow)
           * (1 - Math.exp(-(windowTarget > cable.windowGlow ? 18 : 8) * step));
 
-        // Reserve red for the enemy. At the limit a hot white wire shows
-        // through the amber jacket, even if travelling light is disabled.
-        this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.overloadMix);
+        // Blue to red, jacket and heart alike: a white heart would wash a thin red line pink.
+        // An enemy's line is barbed (masslineRope.js), so red is not what tells the two apart.
+        this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.stress);
         const uniforms = cable.mesh.material.uniforms;
         uniforms.uRopeColor.value[0].copy(this._ctmp);
-        uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, 0.5 + 0.3 * l + 0.12 * cable.overloadMix);
+        uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, (0.5 + 0.3 * l) * (1 - 0.85 * cable.stress));
         // Let stored energy show before release, even when bloom spill is off.
         const stored = resolveMasslineWhipGlow(tether);
         uniforms.uRopeLight.value[0] = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow

@@ -13,7 +13,8 @@ The Rope is one button with one grammar: tap to latch what the aim means, tap ag
 (it moves more than you), ANCHOR (you swing round it) or EVEN (both move). Latching is never refused for
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A body let go at speed that
-hits something deals damage and may tumble. The cable colours and hums with load. In Swarm the Rope is the main weapon
+hits something deals damage and may tumble. The cable hums with load, and turns from blue to red as it hauls harder
+on your hull (`ROPE_STRESS_PULL` in `src/data/ropeSpring.js`). An enemy's line is barbed. In Swarm the Rope is the main weapon
 against the crowd. In both modes the dead ships you break stick to what you have roped (`src/systems/haul.js`).
 In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
 weight (Line Class, still its name on screen) and by rope heads bought or earned.

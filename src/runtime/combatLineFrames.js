@@ -6,6 +6,7 @@ import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
 } from './combatDrawPacket.js';
 import { finite } from '../core/math.js';
+import { hullPull } from '../data/ropeSpring.js';
 
 const COMMITTED_LINE = 1;
 const LEGACY_LINE = 2;
@@ -105,6 +106,11 @@ export function lineSlack(source, target, joint, restLength) {
   return Math.max(0, finite(restLength) - Math.hypot(b.x - a.x, b.z - a.z));
 }
 
+/** How hard the line hauls the pilot's hull, WU/s^2. A bridle between two other ships hauls no pilot. */
+export function linePull(source, joint, remote) {
+  return remote ? 0 : hullPull(source, joint?.lastTension);
+}
+
 /** Caught within the last few ticks. A line restored from a save, or first seen late, is not. */
 export function lineIsFresh(state, joint) {
   const age = state.tick - joint?.createdTick;
@@ -181,6 +187,7 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.SLACK] = lineSlack(source, target, attachment, tether.restLength);
   attachments[A.TARGET_VX] = finite(target.vel?.x);
   attachments[A.TARGET_VZ] = finite(target.vel?.z);
+  attachments[A.PULL] = linePull(source, attachment, remote);
   for (let index = 0; index < rowCount; index++) {
     const at = index * ROW.STRIDE;
     const endpoint = rows[at + ROW.ID];
@@ -263,6 +270,7 @@ export function createCommittedLineView() {
       line.phase = PHASES[(flags >> 3) & 7];
       line.restLength = attachments[A.REST_LENGTH];
       line.slack = attachments[A.SLACK];
+      line.pull = attachments[A.PULL];
       line.strain = attachments[A.STRAIN];
       line.load = flags & HAS_LOAD ? attachments[A.LOAD] : undefined;
       line.reelStrength = attachments[A.REEL_STRENGTH];

@@ -19,7 +19,7 @@
 // one record per frame. One instanced draw, fixed arrays, no per-frame allocation, no clock of its own.
 
 import * as THREE from 'three';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER } from './masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED } from './masslinePresentation.js';
 import { clamp01 } from '../core/math.js';
 import { CAST_GRAINS, createCompanionGesture } from './companionGestures.js';
 
@@ -303,7 +303,7 @@ const CYAN = rgb(0x52eaff);
 const GREY = rgb(0xc6d6ea);
 const WHITE = [1, 1, 1];
 const ROPE_BLUE = rgb(MASSLINE_CABLE_BLUE);
-const ROPE_AMBER = rgb(MASSLINE_CABLE_AMBER);
+const ROPE_RED = rgb(MASSLINE_CABLE_RED);
 
 const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
@@ -431,6 +431,8 @@ export function createLivingPointer() {
   let X = 0, Y = 0, Z = 0, HX = 0, HY = 0, HZ = 0, W = 1, R = 0, G = 0, B = 0, A = 0, HEAT = 0, INK = 5, DEEP = true;
   let DX = 0, DY = 0, SX = 0, SY = 0, NEAR = 0; // on the glass, px, y up
   const tint = (c, a, heat) => { R = c[0]; G = c[1]; B = c[2]; A = a; HEAT = heat; };
+  /** The Rope's own colour, blue to red, for the grains that hold it. */
+  const redden = (hot) => { R += (ROPE_RED[0] - R) * hot; G += (ROPE_RED[1] - G) * hot; B += (ROPE_RED[2] - B) * hot; };
   const plane = (cx, cy, cz, a, b, c) => { // a right, b up, c into the picture, from a point
     const { right: r, up: u, into: f } = F;
     X = cx + r.x * a + u.x * b + f.x * c;
@@ -769,11 +771,9 @@ export function createLivingPointer() {
   }
   function placeGrip(j) {
     const g = F.grip, still = F.reduced || F.asleep || F.calm;
-    const heat = clamp01(g.hot);
     DEEP = false; INK = 5;
-    R = ROPE_BLUE[0] + (ROPE_AMBER[0] - ROPE_BLUE[0]) * heat;
-    G = ROPE_BLUE[1] + (ROPE_AMBER[1] - ROPE_BLUE[1]) * heat;
-    B = ROPE_BLUE[2] + (ROPE_AMBER[2] - ROPE_BLUE[2]) * heat;
+    tint(ROPE_BLUE, 1, 0);
+    redden(clamp01(g.hot));
     const dir = gripAxis, wing = gripSide;
     if (j === CLAW) {
       // One of the grains unfolds into the eye at the heart of the claw.
@@ -814,8 +814,8 @@ export function createLivingPointer() {
     Y = g.y + dir.y * tail + wing.y * dy;
     Z = g.z + dir.z * tail + wing.z * dy;
     W = -(1.52 - 0.16 * k);
-    tint(g.hot > 0.35 ? ROPE_AMBER : hues[j & 1], 0.88 - 0.09 * k,
-      (0.24 + 0.36 * g.load) * pulse(-k * 0.105));
+    tint(hues[j & 1], 0.88 - 0.09 * k, (0.24 + 0.36 * g.load) * pulse(-k * 0.105));
+    redden(clamp01(g.hot));
   }
 
   function placeChaser(j) {
