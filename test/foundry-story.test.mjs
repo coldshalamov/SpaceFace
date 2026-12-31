@@ -16,6 +16,8 @@ import { createRunState } from '../src/core/runState.js';
 import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 import { CameraDirectorMode, createCameraDirector } from '../src/render/cameraDirector.js';
+import { OVERHEAD_TILT_DEG } from '../src/data/cameraFraming.js';
+import { SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 import { rendererFoundrySet } from '../src/render/rendererFoundrySet.js';
 
@@ -105,6 +107,51 @@ test('the crane driver\'s lamp is red until the train is out, blue from then on,
   later.setInnerWalls({ ...foundryWallStates({ through: 14 }, 4), west_freight: 'open' });
   draw(later, 0.5);
   assert.equal(lampIs(later), 'blue');
+});
+
+test('the lamp\'s colour is in the picture wherever a pilot flies by the crane, true to its hue and under the pointer', (t) => {
+  const set = hall(t, 4), lamp = mesh(set, CAB_LAMP), at = new THREE.Matrix4(), p = new THREE.Vector3(), ndc = new THREE.Vector3();
+  draw(set, 1);
+  const steel = set.root.children.filter((o) => o.isInstancedMesh && /crane|machinery|inner walls|truss|frames|roof/i.test(o.name) && o !== lamp && o !== mesh(set, MARK));
+  assert.ok(steel.length > 4, steel.map((o) => o.name).join());
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 14000), tilt = OVERHEAD_TILT_DEG * Math.PI / 180, ray = new THREE.Raycaster();
+  const unseen = [];
+  let views = 0;
+  for (const zoom of [SWARM_ZOOM.rest, SWARM_ZOOM.near]) for (let x = 50; x <= 250; x += 20) for (let z = 220; z <= 480; z += 20) {
+    camera.position.set(x, zoom * Math.sin(tilt), z - zoom * Math.cos(tilt));
+    camera.lookAt(x, 0, z);
+    camera.updateMatrixWorld(true);
+    // As he is there: what is over him has been cut away, and a lamp has gone with its rail.
+    set.applyStaticSectorVisibility(camera, new THREE.Vector3(x, 0, z));
+    set.root.updateMatrixWorld(true);
+    for (const o of steel) o.computeBoundingSphere();
+    let seen = 0;
+    for (let i = 0; i < lamp.count; i++) {
+      lamp.getMatrixAt(i, at);
+      if (at.elements[0] < 1) continue;
+      p.setFromMatrixPosition(at);
+      p.y += at.elements[5] / 2;
+      ndc.copy(p).project(camera);
+      if (Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) > 0.9 || ndc.z > 1) continue;
+      ray.set(camera.position, p.clone().sub(camera.position).normalize());
+      ray.far = camera.position.distanceTo(p) - 0.5;
+      const hits = [];
+      for (const o of steel) if (o.visible) o.raycast(ray, hits);
+      if (!hits.length) seen++;
+    }
+    views++;
+    if (!seen) unseen.push([zoom, x, z].join(' '));
+  }
+  assert.deepEqual(unseen, [], `${unseen.length} of ${views} views have no lamp`);
+  // All of them say the same thing. The pointer is about 0.4, 0.8, 0.85 as linear light, and the hall blooms from 1.1.
+  const middle = Math.max(...lamp.geometry.attributes.color.array), c = new THREE.Color();
+  const lit = () => Array.from({ length: lamp.count }, (_, i) => { lamp.getColorAt(i, c); return c.toArray().map((v) => v * middle); });
+  for (const [red, green, blue] of lit()) assert.ok(red > 1 && red < 2 && green < 0.1 && blue < 0.1, `red: ${[red, green, blue]}`);
+  set.trainTold({ phase: 'running', t: 2 });
+  draw(set, 3);
+  for (const [red, green, blue] of lit()) {
+    assert.ok(blue > 0.6 && red < 0.2 && green < 0.5 && 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.45, `blue: ${[red, green, blue]}`);
+  }
 });
 
 test('a load that burns through hulls is white-hot all over, in the programs the plain one has', () => {

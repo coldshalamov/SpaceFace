@@ -109,7 +109,8 @@ export function foundryShutterPieces() {
 
 // The middle of a lens is 2.85 times this. Red stays red and does not wash out to pink. The sill's blue is deeper and darker
 // than the pilot's pointer, which has to be found at once while it crosses them.
-const RED = new THREE.Color(0.46, 0.02, 0.012), BLUE = new THREE.Color(0.03, 0.13, 0.4), DARK = new THREE.Color(0.02, 0.02, 0.02);
+export const RED = new THREE.Color(0.46, 0.02, 0.012), BLUE = new THREE.Color(0.03, 0.13, 0.4);
+const DARK = new THREE.Color(0.02, 0.02, 0.02);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 /** How far up the leaves are, 0 shut to 1 clear, when a move is `done` of the way. */
 const upAt = (shut, done) => (shut ? 1 - done ** FALL_POWER : 1 - (1 - done) ** LIFT_POWER);

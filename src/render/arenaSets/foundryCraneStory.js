@@ -1,6 +1,8 @@
 // The crane of the staged Foundry level, and whoever is in it. Its cab has a lamp: red, and blue for good once the
-// train is out. Its loads are white-hot and light the deck they pass over. From the second one on it lets them go
-// inside its own house, so the house has a roof that slides back, and a mark painted where the load comes down.
+// train is out. The cab hangs above the picture, so the same lamps are let into the deck between the rails of its
+// runway, where the loads come down. Its loads are white-hot and light the deck they pass over. From the second one
+// on it lets them go inside its own house, so the house has a roof that slides back, and a mark painted where the
+// load comes down.
 //
 // Only a run with the level mounts any of this, with the hall and behind the loading veil. The room says what the
 // crane does (`foundry:crane*`), and the rest is read off the bodies.
@@ -9,6 +11,7 @@ import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_HOT_CRANE } from '../../data/foundryStages.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
+import { BLUE, RED } from './foundryShutter.js';
 import { STEEL } from './foundrySteelSheet.js';
 
 const HOUSE_Z = FOUNDRY_CRANE.z + FOUNDRY_CRANE.stockZ;
@@ -23,7 +26,17 @@ export const FOUNDRY_CRANE_CAB_ROWS = [
   steel(X - 98, 115, HOUSE_Z - 30, 40, 4, 48, 0x39404b, STEEL.strap),
   steel(X - 98, 100, HOUSE_Z - 53, 26, 14, 2, 0x15181a),
 ];
-export const FOUNDRY_CRANE_CAB_LAMP_ROWS = [[X - 98, 119.5, HOUSE_Z - 30, 20, 5, 20]];
+/**
+ * The runway's own, as a real one has to say that it is live: a pair either side of the first load's landing and one before
+ * the second's. In the deck they cover nobody and are never cut away, and from between the rails the rails do not hide them.
+ */
+const RUNWAY_LAMP_Z = [225, 335, 430];
+const CAB_LAMP = [X - 98, 119.5, HOUSE_Z - 30, 20, 5, 20];
+/** The cab's lamp first, then the runway's. */
+export const FOUNDRY_CRANE_CAB_LAMP_ROWS = [
+  CAB_LAMP,
+  ...[-44, 44].flatMap(side => RUNWAY_LAMP_Z.map(z => [X + side, FOUNDRY_FLOOR_TOP_Y + 1.2, z, 9, 1.4, 26])),
+];
 const MARK = FOUNDRY_BILLET.radius * 1.3;
 /** Four corners of yellow tape on the deck, outside the load that lands between them. */
 export const FOUNDRY_NEAR_DROP_ROWS = [-1, 1].flatMap(x => [-1, 1].flatMap(z => {
@@ -34,7 +47,6 @@ export const FOUNDRY_NEAR_DROP_ROWS = [-1, 1].flatMap(x => [-1, 1].flatMap(z => 
   ];
 }));
 
-const RED = new THREE.Color(2.6, 0.16, 0.08), BLUE = new THREE.Color(0.3, 1.05, 2.9);
 /** The lamp goes out for this long between the two. */
 const TURN_S = 0.25;
 const SLIDE_S = 0.5, SLIDE_WU = 90;
@@ -47,6 +59,9 @@ const POOLS = FOUNDRY_CRANE.maxLoads + 1;
  *  `cargo` is the hot load the trolley takes home, and `melts` the ones that go under: foundrySet moves those. */
 export function createFoundryCraneStory({ plain, staged, roof, cab, lamp, cargo, melts }) {
   const colour = new THREE.Color();
+  lamp.computeBoundingSphere();
+  const seat = new THREE.Matrix4();
+  let cabLampShown = true;
   const pools = [];
   const hot = [];
   let warning = null;
@@ -57,7 +72,9 @@ export function createFoundryCraneStory({ plain, staged, roof, cab, lamp, cargo,
   function paintLamp(next) {
     if (next === lit) return;
     lit = next;
-    lamp.setColorAt(0, next === 'red' ? colour.copy(RED) : next === 'blue' ? colour.copy(BLUE) : colour.setScalar(0.02));
+    if (next === 'out') colour.setScalar(0.02);
+    else colour.copy(next === 'red' ? RED : BLUE);
+    for (let i = 0; i < lamp.count; i++) lamp.setColorAt(i, colour);
     lamp.instanceColor.needsUpdate = true;
   }
   paintLamp('red');
@@ -115,8 +132,16 @@ export function createFoundryCraneStory({ plain, staged, roof, cab, lamp, cargo,
       roof.position.z = to;
       roof.updateMatrix();
     },
-    /** The lamp goes with the cab when that is cut away over the pilot. */
-    showLamp() { lamp.visible = cab.visible && cab.userData.sightlineHidden?.[0] !== 1; },
+    /** The cab's lamp goes with the cab when that is cut away over the pilot. The runway's stay. */
+    showLamp() {
+      lamp.visible = cab.visible;
+      const shown = cab.userData.sightlineHidden?.[0] !== 1;
+      if (shown === cabLampShown) return;
+      cabLampShown = shown;
+      seat.makeScale(...(shown ? CAB_LAMP.slice(3) : [0, 0, 0])).setPosition(...CAB_LAMP.slice(0, 3));
+      lamp.setMatrixAt(0, seat);
+      lamp.instanceMatrix.needsUpdate = true;
+    },
     /** A null camera is the covered draw behind the loading veil: it takes the hot load's buffers before one is flying. */
     publish(camera) {
       if (seen || warming === !camera) return;
