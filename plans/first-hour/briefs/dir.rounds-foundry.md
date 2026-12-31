@@ -2,34 +2,30 @@
 
 Use [the current first fight](../../../build_map.md#swarm-fight) to choose work. This sheet covers the ordinary Foundry. [Big swarm](../BLOOD_FOUNDATION.md#which-fight) replaces many ships with light fighters. The staged level deals its own rooms. Compare those routes separately.
 
-## The first five decisions
+## The first six decisions
 
-1. **Ten Wasps** • Shoot a hole through the gate, pick up the nearest load with Plow, or take a Wasp on the Rope. Is there a way to wait for the gap and hit the pack without firing a gun?
-2. **Second Helpings** • Read the second flare and turn. Staying on the first door should cost shield. Turning late should still let you fight back.
-3. **Hot Potato** • Send a Dart into the line behind it. Later, break the Reaver’s call before its Wasps arrive. Kill it after they arrive and watch its own pack scatter.
-4. **Mind the Gap** • Let the Bruiser charge past. Aim at the stern, swing a load through the side or try the press. A glance should feel different from a hit across the bow.
-5. **Iron Maw** • Follow the moving jaw. A bank that leaves the boss, hits another surface and comes back is fair. Repeated contact with a single plate on one pass is one hit.
+1. **Ten Wasps** • Shoot a hole through the gate, hit the pack with Plow or take a Wasp on the Rope. Can you carry the fire through the gap?
+2. **Second Helpings** • Read the second flare and turn. A late turn should cost shield and still leave room for recovery in ordinary Swarm.
+3. **Hot Potato** • Send a Dart into the line behind it. Break the Reaver’s call before its Wasps arrive or let them in and scatter its pack.
+4. **Mind the Gap** • Fight at the bare stern or take eight Wasps through the bow. Let the moving sled pass before releasing.
+5. **Iron Maw** • Take the opening at the hot barrel. After the broadside, box a spent shell and throw it into the moving jaw. Can you spot both openings with the Rope attached?
+6. **The Charge** • Dodge off the painted line. Put a bank or another Bruiser behind you. Can you see why the wreck becomes heavy again when you let go?
 
 ### Compare the same pilot
 
-Run the [stock Hornet](../../../test/helpers/swarmOpeningFlight.mjs) on seed 73311 with the normal worker schedule, Brood and first available cards. Use the same commit for both passes. The pilot holds fire down the opening lane, then turns after the requested number of seconds in round 2. Read damage and the first tracked tick alongside the time to clear.
+Start with `node scripts/ci/look.mjs pilots` and [the shared evidence](../../../docs/GAME_EVIDENCE.md). Read the two moves from the **same run**. `node scripts/ci/look.mjs delay --json` includes setup, command, tracking onset, damage and first available cards on the stock Hornet. In a local comparison, prefix a helper command with `node scripts/test-kit/own-tree.mjs --` to isolate the same revision. Each new checkpoint starts clean. A continuous flight carries its own cards, damage and loose bodies.
 
-```sh
-node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=fixed --turn-after=0 --waves=3 --seconds=50
-node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=fixed --turn-after=23 --waves=3 --seconds=50
-```
+| Question and evidence key | What happened on seed 73311 |
+| --- | --- |
+| Read the second flare · `aim`, `delay` | [Stock Hornet](../../../test/helpers/swarmOpeningFlight.mjs) at `5dcf93641f` cleared R1 in 154 active ticks with Brood and the allied cannon. Immediate tracking cleared R2 in 800 ticks without a hit. A 23-second wait cost 198 damage over 1,909 ticks and left 67 shield. Both finished R3 with 260 hull. |
+| Does Big punish the same mistake? · `big`, `big-delay` | At `e89eefbe27`, immediate tracking cleared R2 in 872 active ticks. A 23-second delay left 11 hull when tracking began and ended in death at 1,632. Test a shorter delay before changing the warning. Matching ordinary Swarm’s exact curve is optional. |
+| Put the gun down in R2 · `rope` | At `c4017fde87` the last Corsair had to be rescued twice. At `5d2c5b8ab6` it closed on its own. W+D, cuts, Shove and Bomb took 2,147 ticks and 53 damage. Zero shots, zero rescues, 16 credited kills and 10 bonus Scrap. |
+| Stick Bomb to the moving core · `bomb` | [Four casts](../../../test/helpers/swarmBombCarry.mjs) at `3d67773909` distinguished a near miss, an intercept, a slack throw and a loaded rock. The plate reached the swinging rock at tick 794, flew with three wrecks and burst on that same body for 21 hits. |
+| Wait, track or throw · `bruiser` | [R4](../../../test/helpers/swarmBruiserFight.mjs) at `04f3a6cc46` gave 36 ticks of warning and came within 46 units. Shield reached 94. Stern hits reached 17.03 against 1.25 at the bow. Eight Wasps took the load from 88 to 152 against a 150-ton bow. Release at 1,390 hit the sled. At 1,581 it cleared the sled, struck the Bruiser 27 ticks later and paid 20 bonus Scrap. |
+| Return the broadside · `maw` | [R5](../../../test/helpers/swarmMawFlight.mjs) returned the same shell for 14% of the boss’s hull before the first gunshot. Finishing with the gun kept 25 bonus Scrap. Check the telegraph and the jaw’s actual angle. |
+| Carry a Bruiser · `charge` | [R6](../../../test/helpers/swarmChargeFight.mjs) at `196b6e64ef` with the R6 ledger showed a held hit at 142 units/s leaving a live Bruiser. A 98-ton wreck piece kept its original 150-ton weight for release. Strength rose from 99 to 174. A 63 units/s hit broke the next Bruiser, paid one 30-Scrap bonus and cleared the way to finish at tick 2,442. |
 
-At `5dcf93641f` both runs cleared round 1 in 154 active ticks. Turning immediately cleared round 2 in 800 ticks with no damage. Delaying the turn left 67 shield and cost 198 damage over 1,909 ticks. Both runs cleared round 3 with the original 260 hull. Repeat on a new revision before treating the numbers as current.
-
-Then try the same two rounds with the Rope. In round 2, leave the gun up. Steer with W+D, cut Wasps loose, Shove at close range and set off Bomb. When the Corsair is the last ship, release the steering keys and let it make the approach.
-
-```sh
-node scripts/test-kit/own-tree.mjs -- node --import=./scripts/test-kit/register.mjs test/helpers/swarmOpeningFlight.mjs --production --pilot=rope --quiet-second --waves=2 --seconds=79
-```
-
-On seed 73311 both runs cleared the first round in 371 ticks. At `c4017fde87` the second round took 2,622 ticks, cost 67 damage and moved an attacking Corsair twice by rescue. At `5d2c5b8ab6` it took 2,147 ticks and 53 damage. The Corsair closed under its own power. Check `rescues`, `waveShots` and the award together. The second run recorded zero jumps, zero shots, 16 credited kills and 10 bonus Scrap. A pilot who actually loses a ship beyond the room still needs it back.
-
-For the next play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
+For a new play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
 
 ---
 
@@ -183,62 +179,51 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 
 ### 4 · Mind the Gap
 - **24 ships** • Five Wasps enter by one press approach, four by the other. The Tug follows. Thirteen more Wasps can join. The Bruiser comes at ten left.
-- **Decision** • Stay broadside to the charge and aim at its bare stern, or collect a load and release it through the side. Try the press as a third way. A full line at the wrong angle can hit a passing sled instead.
+- **Decision** • Dodge across the charge and aim at its bare stern, or collect eight Wasps and release through the bow. A full line at the wrong angle can hit a passing sled instead. A pilot who leads it into the press has a third option.
 - **Flourish** • “Moved the immovable.” Break the Bruiser with a physical kill credited to the pilot. A scratch followed by a gun kill misses the bonus.
 - Kiln calls “One Bruiser. Bring eight.” At halfway, “That plate only covers the bow.” At clear, “Big ones fall loud. Noted.”
-- Watch the Bruiser clear the gate and fire. Keep a shot of the load hitting a moving obstruction alongside the clean hit. The launch and what strikes the hull can be different.
+- The Bruiser can cross low scraps and shove loose Wasp wrecks aside at flight height. A heavy load or a pilot holding a wreck still changes the approach. Keep the charge readable through the doorway.
 
 ### 5 · Iron Maw
 - **18 ships** • The boss opens with four Darts in an arc and a fifth within reach of the Rope. Four Wasps follow. Reinforcements favor Darts over Wasps by 6 to 4. Check that the remaining pack breaks when the boss falls.
-- **Decision** • Keep a Dart alive for the jaw, take a shell left by the broadside or shoot the boss. Watch the opening move with the hull. A shell touching a shut plate is a miss.
+- **Decision** • Fire on the hot barrel after the first volley for 1.5 times the damage. After the broadside, keep a Dart alive for the jaw or return a spent shell. The hint follows the actual controls available. A shell touching a shut plate is a miss.
 - **Flourish** • “Fed the Maw its supper.” Get a full-credit bite that takes hull off this Maw. A load on the line counts. Drifting debris, a shot that nudges a body in, and a ram kill that misses the mouth all miss the bonus. Finish with guns if needed.
 - Kiln calls “Throw right after its broadside.” The live boss bar at half strength marks the turn. Leave the jaw cue clear, especially through the last quarter. At clear, “The yard wants those teeth back.”
 - Compare the [intake and its damage](../../../test/rc-02-iron-maw-boss-score.test.mjs) with the [award](../../../test/swarm-round-ledger.test.mjs). A lethal bite can reach the ledger after the boss dies. Pay it once. Keep the Tidal Engine and Manifold Warden on their own rules.
 
 ### 6 · The Charge
-- **26 ships** • Six Wasps, three Bruisers and one Choir Zealot. Fifteen reinforcements draw from that mix at weights 6, 2 and 2. A Bruiser closes.
-- **Idea:** Stick a dead Bruiser to the crate. Its full weight counts when you release, enough to break the next Bruiser.
-- **First two seconds:** three Wasps at the front door; shutters sliding slow across the middle; no charge lines yet.
-- **Law:** a Bruiser that misses you meets the wall at full speed.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.by === 'bruiser_brawler')` · "Bowled one Bruiser with another."
-- **Kiln:** Open "Get a dead Bruiser stuck on. Let go." · Turn (`half`) "Halfway. The big ones still miss." · Clear "Walls are cheaper than you. Remember that."
-- **Music:** open pulse · turn bass.
+
+**26 ships** • Three Wasps enter first. The shutter advances across the dodge line. Bruisers come through the diagonal and southeast entrances. A Choir escort can turn a good approach into a costly one.
+
+Use the 36-tick flare. A pilot who breaks away early can miss the guns. A late dodge puts the bank or a trailing ship on the advertised bearing. A direct hit still hurts. Check the contact speed against the bank as well as the closest approach to the pilot.
+
+**Bowled one Bruiser with another.** The 30-Scrap award needs a Bruiser in the lethal release or the direct blow. A released core can carry the identifying wreck. An accidental scrape and a wreck shaken off earlier buy nothing. The original mass belongs to the wreck’s own life. The held load still steers at its normal weight.
 
 ### 7 · Long Shots
-- **28 ships** • Seven Wasps and four Lancers, with a fifth Lancer due at ten left. Reinforcements favor Lancers over Wasps by 6 to 4. Leave cover near the sniper’s first sightline.
-- **Idea:** rocks are cover; close the distance behind them.
-- **First two seconds:** Wasps front and back; cover rocks sit on the loose plate. Four seconds in, the first Lancer's aim beam paints a line across the floor.
-- **Law:** bolts stop on rock and plate.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'lancer_sniper' && k.elite && k.cls === 'room')` · "Fed the sniper a rock."
-- **Kiln:** Open "Snipers at the edges. Rocks stop them." · Turn (`half`) "That beam has your name on it." · Clear "Long shots. Short careers."
-- **Music:** open pulse · turn bass.
+
+**28 ships** • Wasps open in front and behind. The first sniper gets a solo introduction. Other Lancers follow on the diagonals. There must be room to move a rock between the ship and the painted line.
+
+**Fed the sniper a rock.** An ordinary or elite Lancer broken by a rock in a pilot-owned collision earns 35. Check both a full ship and a light fighter. A gun, a wall and an old occupant of the rock’s slot are separate controls. Seeing the kill class alone cannot tell us what struck it.
 
 ### 8 · Breadcrumbs
-- **Timed** • Survive for 60 seconds. Jackals lay mines among Wasps and Darts. Let the survivors cross into round 9. Count them once and keep their original rewards.
-- **Idea:** their mines are yours.
-- **First two seconds:** one Jackal alone lays a blinking mine trail across the lane-close shutters.
-- **Law:** Each wreck on a held or thrown haul can set off a mine it touches. The haul keeps its ships and speed.
-- **Flourish:** `f => f.ordnanceKills >= 4` · "Swept them with their own mines."
-- **Kiln:** Open "Swing your haul through their mines." · Turn (`half`) "Mind the crumbs, darling. They bite." · Clear "Floor's clean. Mostly."
-- **Music:** open pulse · turn bass.
+
+**60 seconds** • Wasps arrive before the Jackal’s introduction. Other Jackals and Darts follow. The [last surge](../../../src/data/swarmEvents.js) switches the ordinary quota to a clock in [the planner](../../../src/systems/survivalWavePlanner.js). That also keeps the enemies in full bodies under Big. Survivors can cross into round 9. Keep their original rewards.
+
+**Swept three mines.** Sweep three distinct armed enemy mines with a moving, loaded Rope or its release for 40. A wreck can brush a fuse without spending its weight. The mine snaps once and deals zero damage to the load. The friendly drift field belongs to the pilot. Keep it out of this count, along with Dart explosions and loose rocks. Check a real Jackal trail and the gap between launch and arming before tuning the number.
 
 ### 9 · Tug of War
-- **32 ships** • Four Wasps, five Tether Raiders and three Bruisers. Another Bruiser closes. The stream favors Raiders. A carry from round 8 adds to the 32 new ships.
-- **Idea:** hooked? pull harder, then throw them.
-- **First two seconds:** one Tether Raider alone, its red rope-shot tell aimed at you from 400 WU.
-- **Law:** the absorbent screen keeps hooked bodies close.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.by === 'tether_control_raider')` · "Swung the Raider into his Bruiser."
-- **Kiln:** Open "Latched on? Let your haul go at him." · Turn (`half`) "He thinks he's towing you. Sweet." · Clear "Rope goes both ways. They learn slowly."
-- **Music:** open pulse · turn bass.
 
-### 10 · Corsair Wing (boss)
-- **22 ships** • Five Corsair aces, three Wasps and three Choir Zealots. Wasps and Choir reinforce at weights 6 and 4. Follow the five aces individually through the break.
-- **Idea:** pin one Corsair mid-pass and the wing breaks.
-- **Law:** the crusher: a pinned ace thrown into its jaws.
-- **First two seconds:** five red blades in a V along the far wall; the lights drop a third; the crusher's jaws grind awake.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'corsair_raider' && k.by === 'crusher')` · "Put an ace through the crusher."
-- **Kiln:** Open "Break the wing. Then mind the crusher." · Turn (`bossHalf`) "Formation's ragged. Pull another thread." · Clear "Five aces. Zero pensions."
-- **Music:** open pulse, bass · turn lead.
+**32 new ships** • Four Wasps start the round. The solo Raider arrives at four seconds, followed by a group of four Raiders and three Bruisers. Another Bruiser closes. Allow for the previous round’s survivors when judging pressure.
+
+**Bowled a Bruiser with a Raider.** A 78-ton Raider on its own is light for a fresh 150-ton bow. Bring extra weight or find a target that has already taken a hit. Earn 45 for the lethal pilot release or redirected blow. Follow the Raider’s own generation through wreckage on a flying core. A Bruiser touching a stray Raider or dying to the gun is an ordinary kill.
+
+### 10 · Corsair Wing
+
+**22 ships** • Follow five Corsair aces through their break and reform. Three Wasps enter in front and three Choir Zealots behind. Read individual wing members, with no shared health bar or generic half-health call.
+
+**Put an ace through the press.** Only a pilot-owned lethal jaw hit on this wave’s stamped ace pays 50. Try the same shove just after the closing stroke. A wall kill, an escort and a wingman that flies in on its own should stay separate. Cryo and Lagrange have no shop press bonus.
+
+Use [the course](../../../src/data/swarmCourse.js) for the actual opening, turn and clear lines. A new line belongs there when the pilot has a different decision to make. Preserve the sound team’s score map separately.
 
 ### 11 · The Umbrella
 - **30 ships** • A Warden shields six Wasps and seven Lancers. Another Warden closes. Lancer, Wasp and Warden weights are 5, 4 and 3.
