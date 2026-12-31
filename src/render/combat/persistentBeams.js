@@ -119,7 +119,7 @@ function applyBeamShaderStructure(material, shared, role) {
   // The conduit loads from the aperture toward the authoritative contact. A small ignition floor
   // keeps the first frame legible, while the moving front prevents a static white bar at spawn.
   float sfAge = max(0.0, uSfTime - vSfBorn);
-  float sfArrival = 0.20 + 0.80 * smoothstep(0.0, 0.14, sfAge - vSfAxial * 0.0034);
+  float sfArrival;
   float sfReleaseAge = vSfStop < -0.5 ? 0.0 : max(0.0, uSfTime - vSfStop);
   float sfCooling = vSfStop < -0.5 ? 1.0 : 1.0 - smoothstep(0.0, 0.26, sfReleaseAge);
   float sfDrainFront = vSfStop < -0.5 ? 1.1 : smoothstep(0.0, 1.0, sfReleaseAge / 0.26);
@@ -127,36 +127,42 @@ function applyBeamShaderStructure(material, shared, role) {
     ? 1.0
     : smoothstep(sfDrainFront - 0.16, sfDrainFront + 0.16, vSfBeam.x);
 
-  // A loaded volume has a hot spine, a softer wall, and dark moving separation between the
-  // internal strands. These folds are phased on world distance, so a retarget cannot stretch the
-  // material into a rubber band.
-  float sfSpine = pow(max(0.0, 1.0 - sfAcross), 2.35);
-  float sfWall = 1.0 - smoothstep(0.52, 0.92, sfAcross);
-  float sfRiftA = 0.5 + 0.5 * sin(vSfAxial * 1.65 - uSfTime * 34.0 + vSfBeam.y * 5.0);
-  float sfRiftB = 0.5 + 0.5 * sin(vSfAxial * 0.76 + uSfTime * 23.0 - vSfBeam.y * 3.0);
-  float sfCrest = 0.5 + 0.5 * sin(vSfAxial * 2.35 - uSfTime * 142.0 + vSfBeam.y * 4.0);
   // A short leading edge and a longer wake travel in world units. The mesh ends at the cut.
   float sfPhase = fract(vSfAxial / 18.0 - uSfTime * 4.5 + vSfBeam.y * 0.045);
   float sfTravel = smoothstep(0.18, 0.83, sfPhase) * (1.0 - smoothstep(0.83, 1.0, sfPhase));
-  float sfInternal = 0.66 + 0.20 * sfRiftA + 0.14 * sfRiftB;
-  float sfLoadedBody = (sfWall * 0.58 + sfSpine * (0.96 + 0.24 * sfCrest)) * sfInternal;
+  float sfEnergy;
+  if (vSfThermal <= 0.5) {
+    sfArrival = 0.20 + 0.80 * smoothstep(0.0, 0.14, sfAge - vSfAxial * 0.0034);
+    // A loaded volume has a hot spine, a softer wall, and dark moving separation between the
+    // internal strands. These folds are phased on world distance, so a retarget cannot stretch the
+    // material into a rubber band.
+    float sfSpine = pow(max(0.0, 1.0 - sfAcross), 2.35);
+    float sfWall = 1.0 - smoothstep(0.52, 0.92, sfAcross);
+    float sfRiftA = 0.5 + 0.5 * sin(vSfAxial * 1.65 - uSfTime * 34.0 + vSfBeam.y * 5.0);
+    float sfRiftB = 0.5 + 0.5 * sin(vSfAxial * 0.76 + uSfTime * 23.0 - vSfBeam.y * 3.0);
+    float sfCrest = 0.5 + 0.5 * sin(vSfAxial * 2.35 - uSfTime * 64.0 + vSfBeam.y * 4.0);
+    float sfInternal = 0.66 + 0.20 * sfRiftA + 0.14 * sfRiftB;
+    float sfLoadedBody = (sfWall * 0.58 + sfSpine * (0.96 + 0.24 * sfCrest)) * sfInternal;
 
-  // At the far end, the same volume opens into a folded work face. It is tied to uv.x==1 (the
-  // receipt's contact point), broad enough to read at gameplay scale, and lower-radiance than the
-  // spine so it reads as force doing work rather than a second primary flash.
-  float sfContactBand = smoothstep(0.64, 0.96, vSfBeam.x);
-  float sfFaceCenter = 0.50 + 0.18 * sin(uSfTime * 17.0 + vSfAxial * 0.42);
-  float sfFaceRidge = 1.0 - smoothstep(0.08, 0.34, abs(vSfBeam.y - sfFaceCenter));
-  float sfFaceFold = 0.5 + 0.5 * sin(vSfBeam.y * 13.0 - uSfTime * 41.0 + vSfAxial);
-  float sfWorkFace = sfContactBand * (0.28 + 0.72 * sfFaceRidge) * (0.60 + 0.40 * sfFaceFold);
+    // At the far end, the same volume opens into a folded work face. It is tied to uv.x==1 (the
+    // receipt's contact point), broad enough to read at gameplay scale, and lower-radiance than the
+    // spine so it reads as force doing work rather than a second primary flash.
+    float sfContactBand = smoothstep(0.64, 0.96, vSfBeam.x);
+    float sfFaceCenter = 0.50 + 0.18 * sin(uSfTime * 17.0 + vSfAxial * 0.42);
+    float sfFaceRidge = 1.0 - smoothstep(0.08, 0.34, abs(vSfBeam.y - sfFaceCenter));
+    float sfFaceFold = 0.5 + 0.5 * sin(vSfBeam.y * 13.0 - uSfTime * 41.0 + vSfAxial);
+    float sfWorkFace = sfContactBand * (0.28 + 0.72 * sfFaceRidge) * (0.60 + 0.40 * sfFaceFold);
 
-  // The aperture remains a small source lip; it no longer has to carry the whole beam's read.
-  float sfMuzzle = 1.0 - smoothstep(0.0, 0.12, vSfBeam.x);
-  float sfEnergy = sfLoadedBody * (0.72 + 0.28 * sfTravel * uSfPulse)
-    + sfWorkFace * 0.66 + sfMuzzle * 0.32;
-  // A lower-contrast crest travels inside the thermal filament.
-  // Contact class is authoritative: 1 empty space, 2 shield, 3 material.
-  if (vSfThermal > 0.5) {
+    // The aperture remains a small source lip; it no longer has to carry the whole beam's read.
+    float sfMuzzle = 1.0 - smoothstep(0.0, 0.12, vSfBeam.x);
+    sfEnergy = sfLoadedBody * (0.72 + 0.28 * sfTravel * uSfPulse)
+      + sfWorkFace * 0.66 + sfMuzzle * 0.32;
+    // The outer wall is transparent at the cut. An opaque zero-energy
+    // edge on this normal-blended strip carved black rails into bright steel.
+    diffuseColor.a *= 1.0 - smoothstep(0.64, 0.99, sfAcross);
+  } else {
+    // A lower-contrast crest travels inside the thermal filament.
+    // Contact class is authoritative: 1 empty space, 2 shield, 3 material.
     float sfEdge = 1.0 - smoothstep(0.68, 1.0, sfAcross);
     float sfHotCore = exp(-10.0 * sfAcross * sfAcross);
     float sfEnd = (1.0 - vSfBeam.x) * vSfAxial / max(vSfBeam.x, 0.001);
@@ -180,22 +186,25 @@ function applyBeamShaderStructure(material, shared, role) {
 {
   float sfAcross = abs(vSfBeam.y * 2.0 - 1.0);
   float sfAge = max(0.0, uSfTime - vSfBorn);
-  float sfArrival = 0.16 + 0.84 * smoothstep(0.0, 0.18, sfAge - vSfAxial * 0.0030);
+  float sfArrival;
   float sfReleaseAge = vSfStop < -0.5 ? 0.0 : max(0.0, uSfTime - vSfStop);
   float sfCooling = vSfStop < -0.5 ? 1.0 : 1.0 - smoothstep(0.0, 0.26, sfReleaseAge);
   float sfDrainFront = vSfStop < -0.5 ? 1.1 : smoothstep(0.0, 1.0, sfReleaseAge / 0.26);
   float sfDrain = vSfStop < -0.5
     ? 1.0
     : smoothstep(sfDrainFront - 0.18, sfDrainFront + 0.18, vSfBeam.x);
-  float sfSheath = pow(max(0.0, 1.0 - sfAcross), 1.65) + (1.0 - smoothstep(0.58, 0.96, sfAcross)) * 0.28;
-  float sfTravel = 0.5 + 0.5 * sin(vSfAxial * 1.12 - uSfTime * 78.0);
-  float sfContactBand = smoothstep(0.62, 0.98, vSfBeam.x);
-  float sfFaceFold = 0.5 + 0.5 * sin(vSfBeam.y * 10.0 - uSfTime * 29.0 + vSfAxial * 0.8);
-  float sfWorkFace = sfContactBand * (0.20 + 0.80 * sfFaceFold);
-  float sfMuzzle = 1.0 - smoothstep(0.0, 0.2, vSfBeam.x);
-  float sfEnergy = sfSheath * (0.26 + 0.74 * sfTravel * uSfPulse) + sfWorkFace * 0.42
-    + 0.25 * sfMuzzle * sfSheath;
-  if (vSfThermal > 0.5) {
+  float sfEnergy;
+  if (vSfThermal <= 0.5) {
+    sfArrival = 0.16 + 0.84 * smoothstep(0.0, 0.18, sfAge - vSfAxial * 0.0030);
+    float sfSheath = pow(max(0.0, 1.0 - sfAcross), 1.65) + (1.0 - smoothstep(0.58, 0.96, sfAcross)) * 0.28;
+    float sfTravel = 0.5 + 0.5 * sin(vSfAxial * 1.12 - uSfTime * 78.0);
+    float sfContactBand = smoothstep(0.62, 0.98, vSfBeam.x);
+    float sfFaceFold = 0.5 + 0.5 * sin(vSfBeam.y * 10.0 - uSfTime * 29.0 + vSfAxial * 0.8);
+    float sfWorkFace = sfContactBand * (0.20 + 0.80 * sfFaceFold);
+    float sfMuzzle = 1.0 - smoothstep(0.0, 0.2, vSfBeam.x);
+    sfEnergy = sfSheath * (0.24 + 0.65 * sfTravel * uSfPulse) + sfWorkFace * 0.42 * (1.0 - smoothstep(0.48, 1.0, sfAcross))
+      + 0.25 * sfMuzzle * sfSheath;
+  } else {
     float sfEnd = (1.0 - vSfBeam.x) * vSfAxial / max(vSfBeam.x, 0.001);
     float sfSeat = exp(-sfEnd * sfEnd * 0.04) * step(2.5, vSfThermal) * smoothstep(0.001, 0.03, vSfBeam.x);
     float sfAura = exp(-3.8 * sfAcross * sfAcross) * (1.0 - smoothstep(0.82, 1.0, sfAcross));
