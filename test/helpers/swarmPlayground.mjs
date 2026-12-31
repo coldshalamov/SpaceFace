@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { CRYO_START, cryoLevelZoneAt } from '../../src/data/cryoLevel.js';
 import { FOUNDRY_HALL_START } from '../../src/data/foundryHall.js';
-import { LAGRANGE_START } from '../../src/data/lagrangeLevel.js';
+import { LAGRANGE_CORE, LAGRANGE_START } from '../../src/data/lagrangeLevel.js';
+import { startLagrangeRide } from '../../src/systems/lagrangeCrucible.js';
 import { SWARM_ARCADE_SEEDS } from '../../src/data/swarmLadder.js';
 import { bootFoundrySwarm, DT, steer } from './foundryHallRuntime.mjs';
 
@@ -28,7 +29,44 @@ const speed = body => Math.hypot(body.vel.x, body.vel.z);
 export const courses = { foundry, lagrange, cryo };
 const point = e => e?.alive && [e.pos.x, e.pos.z, e.vel.x, e.vel.z].map(Math.round);
 
-export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0 } = {}) {
+const xy = e => e?.pos && [Math.round(e.pos.x), Math.round(e.pos.z)];
+
+// The first eight controls retain the original cut sweep and delayed boost.
+// Then change the part of the approach that failed, while keeping the same rock.
+export function courseControls(name) {
+  const room = courses[name];
+  const cases = [{}, ...[-8, 8, -20, 20, -36, -55].map(d => ({ cut: room.cut + d })), { boostAt: 18 }];
+  if (room === foundry) {
+    // The direct run has already carried the load east of the opening by t90.
+    // Lead west first, then turn back toward the original finish.
+    for (const [x, until] of [[-140, 45], [-220, 42], [-160, 61], [-210, 55]]) {
+      for (const cut of [88, 103, 123, 70]) cases.push({ via: [x, -65], until, cut });
+    }
+    // Delay acceleration too. The direct throw overshoots the bank by arrival.
+    for (const boostAt of [24, 36, 50]) {
+      for (const cut of [85, 107]) cases.push({ via: [-175, -65], until: 55, boostAt, cut });
+    }
+  } else if (room === lagrange) {
+    // A late cut cannot save ore lost to debris at t74. Try the near edge
+    // and then the middle of the keel opening before heading to the jaw.
+    for (const z of [380, 420, 470]) {
+      for (const boostAt of [0, 18, 35]) cases.push({ via: [-320, z], until: 85, boostAt, cut: 'jaw' });
+    }
+  } else {
+    // t93 leads the pilot through the reactor but the control shot fails.
+    for (const cut of [92, 91, 90, 94, 95, 89]) cases.push({ cut });
+    for (const boostAt of [4, 8, 12]) cases.push({ cut: 93, boostAt });
+  }
+  return cases;
+}
+
+export function atSouthernJaw(rock) {
+  const dx = rock.pos.x - LAGRANGE_CORE.x, dz = rock.pos.z - LAGRANGE_CORE.z;
+  return Math.abs(dx) < 115 && dz > 350 && dz < 545 && speed(rock) > 250
+    && !!startLagrangeRide(dx, dz, rock.vel.x, rock.vel.z);
+}
+
+export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0, via, until } = {}) {
   const room = courses[name], { arenaId, start, shelf, goal, ticks } = room;
   const seed = SWARM_ARCADE_SEEDS[arenaId];
   const game = await bootFoundrySwarm({ seed, arenaId, hullId: 'ship_kestrel', start });
@@ -43,18 +81,23 @@ export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0 } =
     const held = () => state.player.tether?.active ? state.player.tether.targetId : null;
     const at = state.tick, track = [], { input } = state;
     const row = { name, seed, arenaId, wave: 1, cut, boostAt, goal, throwId, generation,
-      plateId: plate.id, impacts: [], throws: [], rides: 0, returns: [], path: [] };
+      plateId: plate.id, plate: xy(plate), via, until, impacts: [], throws: [], rides: 0, returns: [], path: [] };
     const tick = () => state.tick - at;
     const sample = () => ({ tick: tick(), pilot: point(player), load: exists() ? point(rock) : null, held: held() });
     bus.on('massline:throw', e => {
-      if (e.payloadId === throwId) row.throws.push({ tick: tick(), exitSpeed: e.exitSpeed, physicsEarned: e.physicsEarned });
+      if (e.payloadId === throwId && (e.payloadGeneration == null || e.payloadGeneration === generation)) {
+        row.throws.push({ tick: tick(), exitSpeed: e.exitSpeed, physicsEarned: e.physicsEarned });
+      }
     });
-    bus.on('lagrange:ride', e => { if (e.entityId === throwId) row.rides++; });
-    bus.on('lagrange:slingshot', e => { if (e.entityId === throwId && e.round) row.returns.push(speed(rock)); });
+    bus.on('lagrange:ride', e => { if (e.entityId === throwId && exists()) row.rides++; });
+    bus.on('lagrange:slingshot', e => { if (e.entityId === throwId && e.round && exists()) row.returns.push(speed(rock)); });
     bus.on('physics:impact', e => {
       if (row.impacts.length >= 10 || !(e.preSolveClosingSpeed > 5) || (e.aId !== throwId && e.bId !== throwId)) return;
+      const life = e.aId === throwId ? e.aGeneration : e.bGeneration;
+      if (life != null && life !== generation) return;
       const other = state.entities.get(e.aId === throwId ? e.bId : e.aId);
-      row.impacts.push([tick(), other?.data?.roomToyId || other?.type, Math.round(e.preSolveClosingSpeed)]);
+      row.impacts.push([tick(), other?.data?.roomToyId || other?.type, Math.round(e.preSolveClosingSpeed),
+        xy(rock), xy(other), other?.id]);
     });
     function step() {
       const before = held();
@@ -71,28 +114,38 @@ export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0 } =
       input.tetherPointer = null;
       step();
     }
+    function finish() {
+      row.gates = crossings(name, track);
+      // Even a miss can cross the gate plane, outside its playable opening.
+      const axis = room === foundry ? 'z' : 'x';
+      const plane = room === foundry ? -65 : room === lagrange ? -320 : 1095;
+      const index = track.findIndex(({ load }) => load && Math.abs(load[axis] - plane) < 15);
+      if (index >= 0) row.loadAtGate = { tick: index + 1, at: xy({ pos: track[index].load }) };
+      return row;
+    }
     tapLine();
     row.caught = sample();
-    if (held() !== throwId) return row;
+    if (held() !== throwId) return finish();
     for (let i = 0; i < ticks && distance(player, goal) > 35; i++) {
       const { pos, rot } = player;
-      steer(state, { pos, rot }, goal[0] - pos.x, goal[1] - pos.z, { boost: i >= boostAt });
-      if (i === cut) {
+      const aim = via && i < until ? via : goal;
+      steer(state, { pos, rot }, aim[0] - pos.x, aim[1] - pos.z, { boost: i >= boostAt });
+      if (cut === 'jaw' && !row.release && (held() !== throwId || !exists())) return finish();
+      if (i === cut || (cut === 'jaw' && !row.release && atSouthernJaw(rock))) {
         row.release = sample();
-        if (held() !== throwId || !exists()) return row;
+        if (held() !== throwId || !exists()) return finish();
         tapLine();
       }
       step();
     }
     row.arrival = { ...sample(), phase: state.run?.phase, alive: player.alive, gap: distance(player, goal) };
-    if (!player.alive || state.run.phase !== 'active' || !row.throws.length) return row;
+    if (!player.alive || state.run.phase !== 'active' || !row.throws.length) return finish();
     const side = room.axis === 'x' ? 'z' : 'x';
     if (exists()) row.beside = rock.pos[side] - plate.pos[side];
     // Compare two parallel bullets at the fixed plate. Only the Foundry
     // adds a third shot to ask if the moving rock can itself stop it.
     const { axis, sign, range } = room;
     const hits = new Map();
-    bus.on('projectile:hit', e => hits.set(e.projectileId, e.targetId));
     function shoot(offset) {
       const pos = { [axis]: plate.pos[axis] - sign * range, [side]: plate.pos[side] + offset };
       return runtime.spawn({
@@ -103,16 +156,25 @@ export async function flyCourse(name, { cut = courses[name].cut, boostAt = 0 } =
     }
     const blockedId = shoot(0).id, clear = shoot(room.offset), clearId = clear.id;
     const extraId = room === foundry && exists() ? shoot(row.beside).id : null;
+    bus.on('projectile:hit', e => {
+      hits.set(e.projectileId, e.targetId);
+      if (e.projectileId === clearId) {
+        const target = state.entities.get(e.targetId);
+        row.clearHit = { tick: tick(), id: e.targetId, kind: target?.data?.roomToyId || target?.type, at: xy(target) };
+      }
+    });
     Object.assign(input, { moveX: 0, moveZ: 0, turnIntent: 0, brake: true, boost: false });
     Object.assign(input.actions, { brake: true, boost: false });
     for (let i = 0; i < Math.ceil(2 * range / (700 * DT)) + 1; i++) step();
     row.blocked = hits.get(blockedId);
     row.clear = !hits.has(clearId) && clear.alive && clear.id === clearId
       && sign * (clear.pos[axis] - plate.pos[axis]) > 0.8 * range;
+    if (!row.clear) row.clearEnd = { id: clearId, tick: tick(), at: clear.id === clearId ? xy(clear) : null,
+      alive: clear.alive && clear.id === clearId, requiredWU: 0.8 * range,
+      pastPlateWU: clear.id === clearId ? Math.round(sign * (clear.pos[axis] - plate.pos[axis])) : null };
     if (extraId != null) row.movingCover = hits.get(extraId);
     if (room === lagrange) for (let i = 0; i < 360 && !row.returns.length; i++) step();
-    row.gates = crossings(name, track);
-    return row;
+    return finish();
   } finally { game.runtime.dispose(); }
 }
 
@@ -162,16 +224,21 @@ export function checkCourse(row) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const failures = [];
-  for (const [name, room] of Object.entries(courses)) {
-    const cases = [{}, ...[-8, 8, -20, 20, -36, -55].map(d => ({ cut: room.cut + d })), { boostAt: 18 }];
-    for (const [i, settings] of cases.entries()) {
+  for (const name of Object.keys(courses)) {
+    for (const [i, settings] of courseControls(name).entries()) {
       const row = await flyCourse(name, settings);
       try { checkCourse(row); } catch (error) {
         if (error.code !== 'ERR_ASSERTION') throw error;
         row.missed = error.message.split('\n')[0];
         if (!i) failures.push(name + ' ' + row.missed);
       }
-      console.log(JSON.stringify({ ...row, control: !i }));
+      const summary = [name, i ? 'comparison' : 'named flight', row.via && 'via ' + row.via + ' to t' + row.until,
+        'boost ' + row.boostAt, 'cut ' + (row.cut === 'jaw' && row.release ? 'jaw t' + row.release.tick : row.cut),
+        row.throws[0] && Math.round(row.throws[0].exitSpeed) + ' WU/s',
+        row.loadAtGate && 'at gate ' + row.loadAtGate.at, 'load / pilot ' + row.gates.load + ' / ' + row.gates.pilot,
+        !row.throws.length && row.lost && 'lost t' + row.lost.tick,
+        row.clearHit && 'shot hit ' + (row.clearHit.kind || row.clearHit.id), row.missed || 'through'].filter(Boolean).join(' · ');
+      console.log(JSON.stringify({ ...row, control: !i, summary }));
       if (!row.missed || !process.argv.includes('--compare')) break;
     }
   }

@@ -1,5 +1,24 @@
+import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkCourse, flyCourse } from './helpers/swarmPlayground.mjs';
+import { atSouthernJaw, checkCourse, courseControls, courses, flyCourse } from './helpers/swarmPlayground.mjs';
+
+test('the comparison keeps the named flight and seven original controls before varying the approach', () => {
+  for (const [name, { cut }] of Object.entries(courses)) {
+    const controls = courseControls(name);
+    assert.deepEqual(controls.slice(0, 8), [{}, { cut: cut - 8 }, { cut: cut + 8 }, { cut: cut - 20 },
+      { cut: cut + 20 }, { cut: cut - 36 }, { cut: cut - 55 }, { boostAt: 18 }]);
+    assert.ok(controls.length > 8 && controls.length <= 30, name + ' has a bounded second comparison');
+  }
+});
+
+test('a cut at the southern jaw needs a fast tangential approach near the opening', () => {
+  const ready = (x, z, vx, vz) => atSouthernJaw({ pos: { x, z }, vel: { x: vx, z: vz } });
+  assert.equal(ready(-1050, 460, -350, 0), true);
+  assert.equal(ready(-1050, 460, 0, -350), false, 'radial');
+  assert.equal(ready(-1050, 460, -250, 0), false, 'too slow');
+  assert.equal(ready(-1050, -460, -350, 0), false, 'northern jaw');
+  assert.equal(ready(-710, 460, -350, 0), false, 'still approaching');
+});
 
 for (const [name, route] of [
   ['foundry', 'Foundry · launch the gate rock beside the west bank and cut left of the central post'],
