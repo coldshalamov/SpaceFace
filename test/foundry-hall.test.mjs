@@ -17,6 +17,7 @@ import { SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
 import { behindShutGate } from '../src/systems/foundryGate.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { bootFoundrySwarm, DT, steer } from './helpers/foundryHallRuntime.mjs';
+import { gateApproach } from './helpers/swarmGateApproach.mjs';
 
 /** Segment p->q against an oriented box (plate) inflated by `pad`, in the XZ plane. */
 function segmentHitsPlate(plate, p, q, pad) {
@@ -123,29 +124,22 @@ test('a pack comes in by the door nearest the pilot; of several near ones, the a
 
 const packShips = (state) => state.entityList.filter((e) => e.alive !== false && e.type === 'ship' && e.data?.runCohort === 'survival');
 
-test('round two: the whole opening pack stands behind the shut door and bursts out together', { timeout: 240_000 }, async (t) => {
-  const { FOUNDRY_GATE_OPEN_S } = await import('../src/systems/foundryGate.js');
-  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 2 });
-  t.after(() => runtime.dispose());
-  const hall = activeFoundryHall(state);
-  const seen = new Map();
-  for (let i = 0; i < 9 * 60; i++) {
-    player.hull = player.hullMax = 1e7;
-    runtime.step(DT);
-    for (const e of packShips(state)) {
-      const inBay = foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0);
-      let r = seen.get(e.id);
-      if (!r) seen.set(e.id, r = { born: i, bay: inBay, out: null });
-      if (r.out == null && !inBay && (e.pos.x - hall.gateDoor.pos.x) * hall.gateDoor.normal.x > 0) r.out = i;
-    }
-  }
-  // The rear group is due 80 ticks behind the front one: it joins its mates behind the same door.
-  const pack = [...seen.values()].filter((r) => r.born < FOUNDRY_GATE_OPEN_S * 60);
-  assert.ok(pack.length >= 8, `both Wasp groups wait together (${pack.length})`);
-  for (const r of pack) {
-    assert.ok(r.bay, 'each is lifted into the gatehouse bay');
-    assert.ok(r.out != null && r.out >= FOUNDRY_GATE_OPEN_S * 60 - 3, `none flies through the shut door (tick ${r.out})`);
+test('round two: five wait for the lift while five take a real door behind the pilot', { timeout: 240_000 }, async () => {
+  const { opens, bodies } = await gateApproach(2);
+  const pack = bodies.filter(r => r.born < opens && r.kind === 'wasp_swarmer');
+  const rear = pack.filter(r => r.group === 'rear');
+  const front = pack.filter(r => r.group !== 'rear');
+  assert.deepEqual([front.length, rear.length], [5, 5], JSON.stringify(pack));
+  for (const r of front) {
+    assert.ok(r.bay, 'the front pack is lifted into the gatehouse bay');
+    assert.ok(r.out != null && r.out >= opens - 3, `none flies through the shut door (tick ${r.out})`);
     assert.ok(r.out <= 6 * 60, `they burst out as one, none stuck against the shed (tick ${r.out})`);
+  }
+  for (const r of rear) {
+    const [x, z] = r.pos;
+    assert.ok(!r.bay && x > Math.abs(z), `rear Wasp ${r.id} must not feed the same firing lane`);
+    assert.ok(r.door && r.doorDistance < 170, `Wasp ${r.id} must come from a door`);
+    assert.ok(Math.hypot(x, z) > SWARM_MIN_ARRIVAL_WU + r.radius, 'no flank spawn on top of the pilot');
   }
 });
 
