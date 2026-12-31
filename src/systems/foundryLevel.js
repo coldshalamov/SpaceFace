@@ -24,7 +24,6 @@ import { haulCarriedBy, ownMassOf, pilotJustThrew, weighHaul } from '../combat/h
 import { isPloughing } from '../combat/ploughFlight.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
-import { markFixedWall } from '../core/fixedWalls.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
@@ -196,7 +195,6 @@ export function createFoundryLevel(room) {
       record.hits.delete(body);
       record.ids.splice(record.ids.indexOf(body.id), 1);
       body.alive = false;
-      markFixedWall(body);
     }
     room._standSolids(record, added);
     room._adoptSolids(record);
