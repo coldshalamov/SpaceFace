@@ -2644,7 +2644,7 @@ export const weapons = {
         const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
           visitedTargets: new Map(live.runtime.visitedTargets),
           insideTargets: live.runtime.insideTargets ? new Map(live.runtime.insideTargets) : live.runtime.insideTargets }, payloadScale: 1 };
-        spawnSplitChildren(this, projectile, live.spec, [twin], { pos: at }, RICOCHET_TWIN_RAD);
+        spawnSplitChildren(this, projectile, live.spec, [twin], payload, RICOCHET_TWIN_RAD);
         this.bus?.emit('swarm:pair', { id: 'ricochet', x: at.x, z: at.z });
       }
     }
@@ -3926,7 +3926,10 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   for (let i = 0; i < count; i++) {
     const child = children[i];
     const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
-    const dir = heading + (turn || splitFanRad(i, count));
+    const normal = turn && (payload.normal || payload.receipt?.normal);
+    let dir = heading + (turn || splitFanRad(i, count));
+    // On a grazing bank the usual side of the fan can point back into rock.
+    if (normal && Math.cos(dir) * normal.x + Math.sin(dir) * normal.z < 0) dir = heading - turn;
     const vel = { x: Math.cos(dir) * horizontal, z: Math.sin(dir) * horizontal };
     if (vy) vel.y = vy;
     const continued = projectileContinuationPlan(parent.data, pos, speed);
@@ -3934,9 +3937,17 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
     data.spawnPos = continued.spawnPos;
     data.flightDistance = continued.flightDistance;
     reserveProjectileCapacity(host.state, 1, parent);
+    const birth = { ...continued.spawnPos };
+    // The twin joins this same sweep. Give both its present and previous
+    // positions the surface clearance, or it hits its own rock at t=0.
+    if (normal) {
+      birth.x += normal.x * 0.05;
+      birth.z += normal.z * 0.05;
+      if (normal.y) birth.y = (birth.y || 0) + normal.y * 0.05;
+    }
     const spawned = helpers.spawnEntity({
       type: 'projectile',
-      pos: { ...continued.spawnPos },
+      pos: birth,
       vel,
       rot: dir,
       radius: parent.radius || 0.7,
@@ -3949,10 +3960,10 @@ function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
       data,
     });
     if (!spawned) continue;
-    nudgeSpawnedAlongVelocity(spawned);
+    if (!normal) nudgeSpawnedAlongVelocity(spawned);
     trackLiveAttack(host, spawned, spec, child.runtime);
     const remaining = child.runtime && child.runtime.remaining;
-    if (remaining && (remaining.bounces > 0 || remaining.pierces > 0)) {
+    if (remaining && (data.hotStreak || remaining.bounces > 0 || remaining.pierces > 0)) {
       armAttackContinue(spawned);
     }
   }
