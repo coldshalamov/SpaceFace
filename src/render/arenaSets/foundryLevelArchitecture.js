@@ -107,9 +107,12 @@ function wallTop(piece) {
   return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
 }
 
-/** Box rows for one wall-line piece: body, cap lip, bolted kick rail and ribs on its room faces. */
-function wallRows(piece, rows) {
-  const top = wallTop(piece);
+/**
+ * Box rows for one wall-line piece: body, cap lip, bolted kick rail and ribs on its room faces. `inner` is a
+ * wall of the staged level: it stands in the open, so it is dressed on both faces, up to its own `top`.
+ */
+export function wallRows(piece, rows, inner = false) {
+  const top = inner ? piece.top : wallTop(piece);
   const alongX = Math.abs(piece.normal.z) > 0.5; // the piece runs along x
   const len = piece.halfWidth * 2;
   const thick = piece.halfDepth * 2;
@@ -120,7 +123,7 @@ function wallRows(piece, rows) {
     rows.push(alongX ? [x + dx, y, z + dz, along, height, across, hex, 0, topSteel, sideSteel]
       : [x + dz, y, z + dx, across, height, along, hex, 0, topSteel, sideSteel]);
   };
-  const partition = piece.side === 'partition_w' || piece.side === 'partition_e';
+  const partition = inner || piece.side === 'partition_w' || piece.side === 'partition_e';
   box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall, STEEL.rolled, STEEL.shutter);
   box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap);
   // Room faces: an outer wall has one (its normal), a partition has both.

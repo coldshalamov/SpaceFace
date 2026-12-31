@@ -49,6 +49,7 @@ import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, fitFoundryRack, publishSteelSheet, 
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
+import { buildInnerSpillGeometry, foundryInnerWallRows } from './foundryInnerWallRows.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
 import { lookupAsset } from '../assetIndex.js';
 import { takeCachedStaticBatchGeometry, rememberStaticBatchGeometry, retainStaticBatchGeometry } from '../staticBatchGeometryCache.js';
@@ -708,6 +709,10 @@ export function foundryProceduralMeshes() {
     ['Foundry live hearth and mouths', createFoundryHeatGeometry(foundryHeatRows().rows).geometry, 1],
     ['Foundry slat grates', buildSlatGrateGeometry(), 1],
     ['Foundry press racks', buildPressRackGeometry(), 1],
+    // Only a run with the staged level mounts these three. Every state of every wall is counted at once.
+    ['Foundry inner walls', simple, foundryInnerWallRows().steel.length],
+    ['Foundry inner wall lights', simple, foundryInnerWallRows().lights.length],
+    ['Foundry inner wall spill', buildInnerSpillGeometry(), 1],
   ];
   return rows.map(([name, geometry, instances]) => ({
     name, instances,
