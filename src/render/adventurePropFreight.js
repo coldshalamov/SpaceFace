@@ -43,7 +43,7 @@ function crate(name, paint, belt) {
   return { name, body: k => { hold(k, paint); if (belt) straps(k, belt); } };
 }
 
-function poles(k, paint, coupling) {
+function poles(k, paint, coupling, load = '') {
   k.plate(IRON, 0, -.28, 0, 1.448, .22, .997);
   for (const s of sides) {
     k.box(STEEL, 0, -.12, s * .471, 1.462, .136, .086);
@@ -51,11 +51,30 @@ function poles(k, paint, coupling) {
     if (coupling) k.strut(IRON, [s * .717, -.225, 0], [s * .947, -.225, 0], .113);
   }
   for (let i = -1; i <= 1; i++) {
-    const z = i * .281, off = i * .064;
-    k.strut(i ? paint : STEEL, [-.768 + off, .091, z], [.756 + off, .091, z], .154, .154, 9);
-    k.strut(INK, [.749 + off, .091, z], [.768 + off, .091, z], .103);
+    // The scrap yard keeps the cradle, even when no two offcuts match.
+    const off = i * (load === 'slipped' ? .172 : .064), z = i * .281;
+    const end = .756 + off - (load === 'offcuts' ? .18 * (1 - i) : 0);
+    const tint = load === 'offcuts' && i === -1 ? COPPER : i ? paint : STEEL;
+    k.strut(tint, [-.768 + off, .091, z], [end, .091, z], .154, .154, 9);
+    k.strut(INK, [end - .007, .091, z], [end + .012, .091, z], .103);
   }
-  for (const s of sides) k.box(GOLD, s * .424, .265, 0, .089, .056, .9);
+  if (load === 'overloaded') {
+    // A fourth billet rides high in the saddle between two others.
+    k.strut(COPPER, [-.738, .333, .14], [.678, .333, .14], .135, .135, 8);
+    for (const side of sides) {
+      const x = side * .424;
+      k.stroke(GOLD, .475, .091, [x, -.015, x, .3], .047);
+      k.strut(GOLD, [x, .466, -.012], [x, .232, -.381], .041, .041, 4);
+      k.strut(GOLD, [x, .466, .293], [x, .219, .426], .041, .041, 4);
+    }
+  } else {
+    for (const s of sides) k.box(GOLD, s * .424, .265, 0, .089, .056, .9,
+      load === 'slipped' && s > 0 ? -.31 : 0);
+  }
+  if (load === 'sling') {
+    for (const s of sides) k.strut(IRON, [s * .424, .279, 0], [0, .628, 0], .043);
+    k.hoop(COPPER, 0, .712, 0, .108, .029, true, 10);
+  }
 }
 
 function plate(k, paint) {
@@ -174,6 +193,18 @@ function skiff(k, port, starboard, wreck = false, rig = '') {
     if (rig === 'racer') {
       k.plate(paint, s * .669, .025, .223, .136, .105, .735, .059, -.492 * s);
       k.box(IRON, s * .646, .093, .196, .117, .042, .143, -.492 * s);
+    } else if (rig === 'coldburn') {
+      // Rey has fitted a broad split tail. Only the port half has its
+      // racing stripe. Keep the unpainted return bright on the other fin.
+      k.plate(paint, s * .626, .054, .451, .314, .102, .422, .103, .52 * s);
+      k.box(s < 0 ? PALE : STEEL, s * .679, .119, .364, .265, .025, .052, .52 * s);
+    } else if (rig === 'cutter') {
+      // Vane's swept rails pinch in around the long forward knife.
+      k.strut(paint, [s * .487, .054, -.021], [s * .195, .08, -.686], .104, .031, 5);
+    } else if (rig === 'listen') {
+      // On the unmarked Orcus boat only a narrow lens breaks the shutter.
+      k.box(IRON, .493 * s, .207, .089, .155, .06, .368, s * .11);
+      k.box(INK, .493 * s, .244, .089, .102, .026, .304, s * .11);
     } else if (rig === 'hauler') {
       k.plate(paint, s * .634, .116, .007, .322, .325, .833, .04);
       for (const z of [-.22, .22]) k.box(GOLD, .633 * s, .299, z, .333, .06, .068);
@@ -182,13 +213,34 @@ function skiff(k, port, starboard, wreck = false, rig = '') {
   if (wreck) {
     for (let i = 0; i < 5; i++) k.box(i === 3 ? COPPER : STEEL, 0, .094, -.578 + i * .217, .466, .086, .058, -.083 * i);
     k.box(ASH, -.1, .132, .301, .441, .076, .28, -.31);
+    if (rig === 'chop') {
+      // Clean extraction. The crew left the two halves of the clamp open.
+      for (const z of [-.47, -.18]) {
+        k.box(INK, .323, .048, z, .334, .13, .122);
+        k.box(GOLD, .455, .14, z, .081, .102, .124);
+      }
+    } else if (rig === 'snag') {
+      k.strut(STEEL, [-.52, .135, .137], [-.8, .253, -.393], .066, .036);
+      k.strut(COPPER, [-.8, .253, -.393], [-.662, .157, -.565], .042, .021);
+    } else if (rig === 'frame') {
+      k.box(IRON, .435, -.028, .351, .137, .175, .721, .35);
+      k.box(GOLD, .428, .081, .327, .142, .052, .089, .35);
+    } else if (rig === 'dent') {
+      k.plate(ASH, .13, .128, .127, .384, .117, .572, .08, .53);
+      k.box(STEEL, .157, .196, .076, .368, .036, .054, .53);
+    }
     k.strut(INK, [-.22, .02, -.502], [-.38, -.154, -.79], .056, .022);
   } else {
     k.strut(port, [0, .022, .482], [0, .041, -.896], .307, .095, 7);
     k.plate(INK, 0, .251, -.217, .278, .158, .466, .117);
     k.box(starboard, 0, .291, .134, .321, .072, .253);
     k.box(STEEL, 0, .34, -.04, .245, .024, .048);
-    k.box(BLUE, .014, .339, -.342, .177, .021, .033);
+    if (rig === 'listen') {
+      k.box(IRON, 0, .345, -.283, .221, .05, .139);
+      k.box(BLUE, -.033, .368, -.326, .091, .013, .021);
+    } else {
+      k.box(BLUE, .014, .339, -.342, .177, .021, .033);
+    }
     k.box(INK, 0, .311, .364, .325, .053, .18);
     for (let i = -1; i <= 1; i++) k.box(IRON, 0, .34, .365 + i * .048, .246, .029, .022);
   }
@@ -224,7 +276,7 @@ function scale(k) {
 export const missionProps = {
   heistNinthDoor: hatch('Ninth Mouth seal', GOLD),
   heistHeavyCrate: { name: 'Weight-thread reliquary', body: k => relic(k, INK) },
-  heistVanesHull: { name: 'Vane’s fast cutter', body: k => skiff(k, WINE, GOLD) },
+  heistVanesHull: { name: 'Vane’s fast cutter', body: k => skiff(k, WINE, GOLD, false, 'cutter') },
   heistWarshipPlate: { name: 'Warship armour cast', body: k => pourMould(k, WINE), detail: molten, glow: warm },
   heistStringLead: { name: 'Locked freight head', body: k => poles(k, BLUE, true),
     detail: k => { for (const s of sides) k.box(RUBY, s * .686, .059, .009, .112, .58, .877); },
@@ -244,7 +296,7 @@ export const missionProps = {
       m.scale.x = m.scale.z = Math.sqrt(heat) || .001;
       m.position.y = heat ? 0 : -.13;
     } },
-  jobChopHull: { name: 'Stripped tug', body: k => skiff(k, MOSS, INK, true) },
+  jobChopHull: { name: 'Stripped tug', body: k => skiff(k, MOSS, INK, true, 'chop') },
   jobChopPart: { name: 'Loose engine mount', body: k => boot(k, ASH) },
   jobBlueCrate: crate('Tethys blue band', STEEL, BLUE),
   jobSwitchPaddle: { name: 'Red track paddle', body: k => { switchBase(k); lever(k, RUBY); } },
@@ -279,6 +331,25 @@ function pressurePod(k, paint) {
   k.disc(STEEL, 0, .429, -.102, .28, .12);
   k.disc(INK, 0, .491, -.102, .224, .025);
   k.box(BLUE, -.033, .51, -.163, .196, .012, .042, -.17);
+}
+
+function pigmentTank(k) {
+  pressurePod(k, BLUE);
+  // Several colours survive under the retaining strap on the paint can.
+  k.box(INK, 0, .426, .315, .562, .071, .145);
+  for (const [i, paint] of [RUBY, GOLD, JADE].entries()) {
+    k.box(paint, (i - 1) * .157, .471, .308, .126, .031, .096);
+  }
+  k.strut(STEEL, [.399, .069, -.406], [.717, .141, -.406], .074, .062);
+  k.box(BLUE, .666, .202, -.406, .158, .063, .274);
+}
+
+function slipwayPod(k) {
+  pressurePod(k, JADE);
+  for (const s of sides) {
+    k.box(IRON, s * .509, -.158, 0, .127, .181, 1.363);
+    k.box(STEEL, s * .509, -.039, -.42, .146, .084, .383);
+  }
 }
 
 function drone(k) {
@@ -415,28 +486,40 @@ export const clueDebris = {
   } },
   pl32Mailbag: { name: 'Chute mailbag', body: bag },
   pl36Thing: crate('Sealed case', IRON, STEEL),
-  pl37Load: { name: 'Slipping billets', body: k => poles(k, RUBY, false) },
+  pl37Load: { name: 'Slipping billets', body: k => poles(k, RUBY, false, 'slipped') },
   pl38Crate: crate('Contested cargo', MOSS, GOLD),
   pl39Pod: { name: 'Unmarked pod', body: k => pressurePod(k, IRON) },
-  pl40Tail: { name: 'Snagged drive section', body: k => skiff(k, BLUE, IRON, true) },
-  pl43Load: { name: 'Juno’s overloaded haul', body: k => poles(k, ASH, false) },
-  pl44TrapPod: { name: 'Distress capsule', body: k => pressurePod(k, PALE), glow: warm,
+  pl40Tail: { name: 'Snagged drive section', body: k => skiff(k, BLUE, IRON, true, 'snag') },
+  pl43Load: { name: 'Juno’s overloaded haul', body: k => poles(k, ASH, false, 'overloaded') },
+  pl44TrapPod: { name: 'Distress capsule', body: k => {
+    pressurePod(k, PALE);
+    // The distress lamp is recessed between two lifting handles.
+    for (const s of sides) {
+      k.box(IRON, s * .29, .371, .352, .115, .157, .398);
+      k.box(RUBY, s * .29, .466, .352, .117, .065, .276);
+    }
+  }, glow: warm,
     detail: k => k.box(PALE, 0, .469, .37, .378, .047, .057) },
-  pl46Wreck: { name: 'Contested drive frame', body: k => skiff(k, COPPER, IRON, true) },
+  pl46Wreck: { name: 'Contested drive frame', body: k => skiff(k, COPPER, IRON, true, 'frame') },
   pl47HotContainer: { name: 'Heat-stressed container', body: k => hold(k, WINE, false), glow: 0xff6432,
     detail: k => { for (let i = -2; i <= 2; i++) k.box(PALE, .221 * i, .351, 0, .103, .047, .719); } },
   pl48ShowerRock: { name: 'Shower rock', body: k => mineral(k, ASH, IRON) },
-  pl72Drone: { name: 'Off-rail drone', body: drone },
+  pl72Drone: { name: 'Off-rail drone', body: k => {
+    drone(k);
+    // The bent guide shoe is still on one arm.
+    k.box(IRON, -.718, .136, .011, .159, .173, .433, -.24);
+    k.box(STEEL, -.748, .242, -.11, .263, .055, .146, -.24);
+  } },
   pl73Ball: { name: 'Rib Street ball', body: k => {
     k.add(new THREE.IcosahedronGeometry(.776, 1), RUBY, 0, 0, 0);
     k.hoop(PALE, 0, 0, 0, .762, .046, true);
     k.hoop(BLUE, 0, 0, 0, .765, .055);
     k.disc(GOLD, 0, .759, 0, .182, .069);
   } },
-  pl74PaintPod: { name: 'Loose pigment tank', body: k => pressurePod(k, BLUE) },
-  pl79Load: { name: 'Swinging cargo', body: k => poles(k, MOSS, false) },
+  pl74PaintPod: { name: 'Loose pigment tank', body: pigmentTank },
+  pl79Load: { name: 'Swinging cargo', body: k => poles(k, MOSS, false, 'sling') },
   plantsPl269Derelict: cache('Stocked rescue locker', MOSS, PALE),
-  plantsPl106Sled: { name: 'Scrapper’s parts sled', body: k => poles(k, IRON, false) },
+  plantsPl106Sled: { name: 'Scrapper’s parts sled', body: k => poles(k, IRON, false, 'offcuts') },
   plantsPl106Part: { name: 'Cradle fitting', body: k => boot(k, COPPER) },
   plantsPl148Skiff: { name: 'Unlit skiff', body: k => skiff(k, INK, IRON) },
   plantsPl148Yours: { name: 'Silent skiff wreck', body: k => skiff(k, INK, IRON, true) },
@@ -447,7 +530,7 @@ export const clueDebris = {
     for (let i = 0; i < 4; i++) k.box(PALE, -.06 + .086 * i, .263, -.036, .03, .03, .422, .084);
     k.box(PALE, .087, .268, -.053, .417, .028, .035, -.47);
   } },
-  pl173Looker: { name: 'Orcus unmarked hull', body: k => skiff(k, INK, INK) },
+  pl173Looker: { name: 'Orcus unmarked hull', body: k => skiff(k, INK, INK, false, 'listen') },
   plantsPl175Juno: { name: 'Juno’s racing skiff', body: k => skiff(k, GOLD, RUBY, false, 'racer') },
   plantsPl175Tag: { name: 'Scored brass tag', body: k => {
     plate(k, GOLD);
@@ -462,7 +545,7 @@ export const clueDebris = {
   }, detail: k => {
     for (const a of [0, Math.PI / 2]) k.box(INK, -.254, .164, .236, .127, .028, .029, a);
   }, pose: (m, d) => { m.position.y = d.plusAdded ? 0 : -.103; } },
-  plantsPl178Pod: { name: 'Slipway pod', body: k => pressurePod(k, JADE) },
+  plantsPl178Pod: { name: 'Slipway pod', body: slipwayPod },
   plantsPl182Painter: { name: 'Flag painter', body: k => suit(k, true) },
   pl190Drone: { name: 'Range target drone', body: drone },
   plantsPl196Mirror: { name: 'Mirror rock', body: k => mineral(k, IRON, [3.26, 3.62, 3.68]) },
@@ -473,8 +556,8 @@ export const clueDebris = {
   } },
   pl236Ives: { name: 'Ives at the wall', body: k => suit(k, false) },
   pl237Hauler: { name: 'Cinder hauler', body: k => skiff(k, COPPER, MOSS, false, 'hauler') },
-  pl238Rey: { name: 'Coldburn half-painted racer', body: k => skiff(k, BLUE, RUBY, false, 'racer') },
-  plantsPl253Dent: { name: 'Half-buried drive frame', body: k => skiff(k, STEEL, INK, true), pitch: -.444 },
+  pl238Rey: { name: 'Coldburn half-painted racer', body: k => skiff(k, BLUE, RUBY, false, 'coldburn') },
+  plantsPl253Dent: { name: 'Half-buried drive frame', body: k => skiff(k, STEEL, INK, true, 'dent'), pitch: -.444 },
   welder_work: { name: 'Slate’s broken fitting', byKind: true, body: k => {
     boot(k, STEEL);
     k.box(COPPER, .184, .259, -.219, .296, .095, .116, .359);

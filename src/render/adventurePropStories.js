@@ -66,8 +66,12 @@ function fridge(k) {
     k.box(STEEL, -.348, .509, z, .056, .052, length);
   }
   k.box(BLUE, .188, .418, -.477, .245, .023, .067);
-  k.box(RUBY, -.12, .419, -.059, .136, .021, .135, -.26);
-  k.box(GOLD, .086, .419, .106, .127, .021, .193, .19);
+  // A curling photo under the red magnet. The enamel is intact where
+  // somebody lifted the old tape off the freezer door.
+  k.box(STEEL, -.067, .417, .13, .291, .021, .369, .17);
+  k.box(INK, -.06, .433, .106, .236, .015, .241, .17);
+  k.box(RUBY, -.12, .447, -.059, .136, .033, .135, -.26);
+  k.box(GOLD, .218, .419, .316, .127, .023, .193, .19);
   for (let i = 0; i < 6; ++i) k.box(INK, -.3 + i * .12, -.08, .775, .044, .24, .031);
 }
 
@@ -109,6 +113,10 @@ function shelter(k) {
   k.box(PALE, -.356, .134, -.271, .336, .3, .051);
   k.plate(BLUE, -.06, .453, -.09, 1.631, .119, .62);
   k.box(PALE, -.063, .438, .233, 1.49, .052, .021);
+  // A slanted route stripe, broken where one roof panel was replaced.
+  k.stroke(PALE, .519, .057, [-.722, .119, -.581, -.282]);
+  k.stroke(PALE, .519, .057, [-.554, .119, -.402, -.282]);
+  k.box(IRON, -.216, .521, -.084, .201, .028, .546);
   k.disc(GOLD, .58, .539, -.077, .175, .05);
   k.box(INK, .58, .576, -.077, .182, .033, .051);
 }
@@ -186,8 +194,18 @@ function bellCrack(k) {
   for (let i = 1; i < points.length; i++) k.strut(INK, points[i - 1], points[i], .025, .018, 4);
 }
 
-function castBell(name) {
-  return { name, body: bell, pitch: -.31, detail: bellCrack,
+function foundryBell(k) {
+  bell(k);
+  // Square lifting ears from the casting line. Keep the movable crack
+  // clear of the dark iron cheeks and their two worn brass keepers.
+  for (const side of SIDES) {
+    k.box(IRON, side * .32, 0, -.341, .104, .168, .393);
+    k.box(GOLD, side * .32, .104, -.25, .119, .054, .067);
+  }
+}
+
+function castBell(name, body = bell) {
+  return { name, body, pitch: -.31, detail: bellCrack,
     pose: (m, d) => { m.scale.setScalar(d.bellCracked ? 1 : .001); } };
 }
 
@@ -197,12 +215,24 @@ function lightCage(k, tall = false) {
   k.disc(INK, 0, .24, 0, .311, .085);
   for (const s of SIDES) {
     k.box(IRON, s * .56, -.194, 0, .371, .172, .244);
+    if (tall) {
+      // A chain buoy has forked keepers for a line on either side.
+      for (const z of [-.21, .21]) k.box(JADE, s * .746, -.144, z, .106, .146, .161);
+    }
     k.box(STEEL, s * .746, -.173, 0, .079, .249, .367);
     k.strut(STEEL, [s * .34, .12, -.196], [s * .252, .509, -.163], .032);
   }
   k.hoop(GOLD, 0, .496, 0, .31, .037);
   k.strut(COPPER, [0, -.254, -.382], [0, -.254, -.668], .09);
   k.hoop(STEEL, 0, -.254, -.714, .126, .034);
+}
+
+function vigil(k) {
+  lightCage(k);
+  // Oda tied two strips of cloth to one side of the lamp. They stay
+  // on the cage after the light goes out.
+  k.stroke(WINE, -.034, .11, [.745, .069, .599, .364, .672, .647], .044);
+  k.stroke(RUBY, -.057, .086, [.749, .118, .741, .31, .713, .464], .04);
 }
 
 function lighthouse(k) {
@@ -262,12 +292,12 @@ export const storyProps = {
   pl13SednaSecondBeacon: { name: 'Sedna echo receiver', body: k => numberStation(k, true), glow: 0x9d98ff,
     detail: k => k.disc(PALE, 0, .524, 0, .058, .06) },
   pl19TwinBell: castBell('Service mouth bell'),
-  jobCeresBell: castBell('Ceres foundry bell'),
+  jobCeresBell: castBell('Ceres foundry bell', foundryBell),
   pl21Lamp: lamp('Crescent lane lamp', 'lit', warm),
   pl21DarkLamp: lamp('Crescent spare lamp', 'lit', warm),
   pl81Buoy: lamp('Sedna chain lamp', 'lit', cool, k => lightCage(k, true)),
   pl81SpareBuoy: lamp('Loose Sedna lamp', 'lit', cool, k => lightCage(k, true)),
-  pl82Vigil: lamp('Oda’s vigil light', 'lit', warm),
+  pl82Vigil: lamp('Oda’s vigil light', 'lit', warm, vigil),
   pl82SpareLamp: lamp('Vigil spare', null, warm),
   pl34WicksScar: { name: 'Wick’s relief windows', body: wick, pitch: .25, glow: warm,
     detail: k => k.box(PALE, .72, .217, -.045, 1.44, .033, .236),
