@@ -1969,6 +1969,10 @@ export const audio = {
       const twang = resolveLineReleaseTwang(p || {});
       this.play(id, { gain: twang.gain, rate: twang.rate });
     });
+    bus.on('massline:sling', (p) => {
+      if (p?.shipId !== this.state.playerId) return;
+      this.play(combatVerbRecipe('massline:sling'), { gain: 0.25 + 0.65 * p.grade, rate: 0.75 + 0.4 * p.grade, playerOwned: true, captionOwned: true });
+    });
     bus.on('tether:snagged', (p) => {
       const id = combatVerbRecipe('tether:snagged');
       if (!id) return;

@@ -92,6 +92,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     onVibrationEvent('ship:dash', (p) => {
       if (state?.playerId != null && p?.shipId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['ship:dash']);
     });
+    onVibrationEvent('massline:sling', () => vibrateForPlayerEvent(HAPTIC_VERB_PULSES['massline:sling']));
     onVibrationEvent('hull:trick', (p) => { const row = hullTrickPulse(p); if (row) vibrateForPlayerEvent(HAPTIC_VERB_PULSES[row]); });
     onVibrationEvent('blade:struck', (p) => vibrateForPlayerEvent(HAPTIC_VERB_PULSES[p?.stopped ? 'blade:stopped' : 'blade:struck']));
     onVibrationEvent('projectile:hit', (p) => {

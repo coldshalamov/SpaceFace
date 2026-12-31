@@ -12,6 +12,7 @@ import { buildAcquisitionSnapshot } from '../src/systems/tetherAcquisition.js';
 import { lightGrabOf } from '../src/core/battle/lightGrab.js';
 import { isRecovering, isTumbling } from '../src/combat/tumbleStatus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { swingOf } from '../src/core/flight/swingCommand.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 
 function swarmOptions() {
@@ -554,6 +555,52 @@ test('a new row crossing the press point cannot steal a submitted catch before F
 });
 
 // A Swarm run cannot be loaded (its slots are protected), so this drives the two events a load raises.
+test('a row slung off the Rope leaves far harder than a plain let-go, with Shift on the F and a tenth of a second late', async () => {
+  const key = (code, on) => ({ kind: 'domEvent', d: (on ? flightKeyDownDescriptor : flightKeyUpDescriptor)(...(on ? [state, { code }, () => null] : [{ code }])) });
+  const press = async (...events) => { player().flags.invuln = true; await h.send(1, ...events); };
+  const slings = [], off = h.bus.on('massline:sling', (p) => slings.push(p));
+  const fling = async (late) => {
+    clearRows();
+    for (let i = 0; i < 1500 && fullShips().length; i++) await step(1);
+    const p = player();
+    p.boost.energy = p.boost.max;
+    const slot = await freshRow(-90, 0), w = table().world;
+    still(slot, -90, 0);
+    w.body.HULLMAX[slot] = w.body.HULL[slot] = 5000;
+    // Across it, at speed: the swing starts with the catch.
+    p.vel.x = 0; p.vel.z = 190; p.rot = Math.PI / 2;
+    await pressF({ x: table().x(slot), z: table().z(slot) });
+    const body = fullShips()[0];
+    assert.equal(state.player.tether.targetId, body?.id, `denied: ${JSON.stringify(denied.at(-1))}`);
+    await press(key('KeyW', true), key('KeyD', true));
+    for (let i = 0; i < 400 && swingOf(p).round < 3; i++) await step(1);
+    assert.ok(swingOf(p).round >= 3, 'half a lap');
+    const cut = () => ({ x: body.pos.x, z: body.pos.z, active: true, pickId: null, pickGeneration: null });
+    if (late === 0) await press(key('ShiftLeft', true), { kind: 'domEvent', d: flightKeyDownDescriptor(state, { code: 'KeyF' }, cut) });
+    else await press({ kind: 'domEvent', d: flightKeyDownDescriptor(state, { code: 'KeyF' }, cut) });
+    assert.ok(!state.player.tether.active, 'cut');
+    const before = Math.hypot(body.vel.x, body.vel.z);
+    if (late > 0) { await step(late - 1); await press(key('ShiftLeft', true)); }
+    await step(3);
+    const after = Math.hypot(body.vel.x, body.vel.z), alive = body.alive !== false;
+    await press(...['KeyW', 'KeyD', 'KeyF', 'ShiftLeft'].map((code) => key(code, false)));
+    return { before, after, alive, slot, gen: w.mark.GEN[slot] };
+  };
+  const plain = await fling(null);
+  assert.equal(slings.length, 0);
+  assert.ok(plain.after < plain.before + 10, `a plain let-go adds nothing: ${plain.before} to ${plain.after}`);
+  for (const late of [0, 6]) {
+    const thrown = await fling(late), sling = slings.at(-1);
+    assert.equal(slings.length, late ? 2 : 1);
+    assert.ok(thrown.alive && thrown.after > thrown.before + 0.8 * sling.loadDv && sling.loadDv > 100,
+      `${late} steps late: ${thrown.before} to ${thrown.after}, ${sling.loadDv} of it the sling`);
+  }
+  off?.();
+  clearRows();
+  for (let i = 0; i < 1500 && fullShips().length; i++) await step(1);
+  assert.equal(fullShips().length, 0, 'and it settles into its row again');
+});
+
 test('loading a save while one is held leaves no body and no row', async () => {
   clearRows();
   const slot = await freshRow(170, 0);

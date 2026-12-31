@@ -2012,6 +2012,7 @@ export const vfx = {
 
     add('tether:attached', (p) => this._onTetherLatch(p));
     add('tether:cut', (p) => this._onRopeLaunch(p));
+    add('massline:sling', (p) => this._onSling(p));
     add('tether:latched', (p) => this._onRopeCatch(p));
     add('blade:struck', (p) => this._onBladeStruck(p));
     add('hull:trick', (p) => this._onHullTrick(p));

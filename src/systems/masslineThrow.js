@@ -76,7 +76,7 @@ export const masslineThrow = {
 
   _releaseBody(state, payload, tether, cut) {
     const vx = finite(payload.vel.x), vz = finite(payload.vel.z);
-    const speed = Math.hypot(vx, vz);
+    const speed = Math.hypot(vx, vz) + finite(cut.loadDv); // the sling's shove lands on the next solve
     const exitAngle = Math.atan2(vz, vx);
     const flung = isFlungRelease(state, payload);
     const releaseId = `massline:${flung ? 'throw' : 'release'}:${state.tick}:${payload.id}`;

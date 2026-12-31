@@ -7,9 +7,14 @@
 //
 // Going round a tight rope, a press that does not say otherwise belongs to the swing: same kick, along the way
 // round. A plate drive's pulse as Shift comes up and Pinball Rush's release are kicks too.
+//
+// The sling: Shift and F together, either first. Ship and load shove off each other, each along the way it was
+// going, shared by weight. Together is all of it and further apart is less. It needs a real swing, and a key
+// pressed after F is a new order and beats it.
 import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
 import { hullFeelOf } from '../../data/hullFeel.js';
 import { finite } from '../math.js';
+import { queuePhysicsImpulse } from '../physicsAuthority.js';
 import { pushShare } from './shapedPush.js';
 
 const DEG = Math.PI / 180;
@@ -24,7 +29,15 @@ export const KICK = Object.freeze({
   backPush: 0.5,    // straight back gets this share of the shove
   backCost: 1.5,    // and costs this many ordinary kicks
 });
+export const SLING = Object.freeze({
+  trueS: 0.034,     // Shift and F this close together are dead on
+  beatS: 0.3,       // further apart than this they are two separate things
+  edge: 0.25,       // what is left of the sling at beatS
+  from: 0.7,        // rad gone round before it is a swing at all. All of one is half a lap
+  omega: 2,         // rad/s round the load that is a full swing
+});
 const KEY = 0.3;            // how far a stick goes before it counts as a key
+const KEEP_S = 0.12;        // long enough for a let-go to have landed
 const STICK_TURN = 0.4;     // rad a stick swings before it is a new order
 
 const books = new WeakMap();
@@ -39,6 +52,8 @@ function bookOf(ship) {
       stick: null, stickAt: 0,                          // a pointing stick: its angle off the nose, and its heading
       ask: null, kick: null, readyAt: NEVER,
       aft: false,                                       // still backing out: only reverse speed is the pilot's own
+      press: null, cut: null,                           // the last press a let-go can use, and the last let-go
+      gain: 0, keep: null,                              // speed on its way that is his for good, and what that comes to
     });
   }
   return b;
@@ -149,8 +164,9 @@ function belongs(ask, line) {
   return ask;
 }
 
-/** The press that is due this step, or null. `line`: { way, x, z, room, vx, vz }, the rope he is going round (flightV3.js). */
-export function dueKick(ship, now, line = null) {
+/** The press that is due this step, or null. `line`: { way, x, z, room, vx, vz }, the rope he is going round
+ *  (flightV3.js). `roped`: he holds one at all, so the last let-go is over. */
+export function dueKick(ship, now, line = null, roped = !!line) {
   const b = bookOf(ship), { ask, kick } = b;
   if (!ask) {
     // The press has gone and a key has just landed: the same kick, the other way. Round a rope only a key that
@@ -158,6 +174,15 @@ export function dueKick(ship, now, line = null) {
     if (kick && keyLanded(b, kick.askedAt, kick.aimedAt, now)) {
       kick.aimedAt = now;
       if (kick.way && !b.back && (!b.side || b.side === kick.way)) return null;
+      if (kick.sling) {
+        // It has gone off. Only a key that was part of a press made after F sends the ship elsewhere.
+        if (!kick.late || now - kick.askedAt > KICK.chordS + 1e-6 || !(b.side || b.back || b.stick !== null)) return null;
+        kick.sling = false;
+        kick.push = kick.free.push;
+        kick.grip = kick.free.grip;
+        b.gain = 0;
+      }
+      b.press = null;
       kick.way = kick.lineVx = kick.lineVz = 0;
       kick.room = Infinity;
       const wasBack = goesBack(kick.angle);
@@ -175,26 +200,104 @@ export function dueKick(ship, now, line = null) {
     ask.angle = chosenAngle(b);
     ask.side = b.side;
   }
-  if (now < b.readyAt - 1e-6) return null;
+  const { cut } = b;
+  if (!roped && cut?.spin > 0 && lives(cut) && !ordersElsewhere(b, ask, cut)) ask.beat = beat(ask.at - cut.at);
+  if (now < b.readyAt - 1e-6 && !ask.beat) return null; // a sling does not wait its turn: the load is leaving
   b.ask = null;
   return belongs(ask, line);
+}
+
+/** 1 when the two keys were together, falling to SLING.edge, then nothing. */
+function beat(apartS) {
+  const late = Math.abs(apartS) - SLING.trueS;
+  if (late <= 1e-6) return 1;
+  const share = late / (SLING.beatS - SLING.trueS);
+  return share > 1 + 1e-6 ? 0 : 1 - (1 - SLING.edge) * share;
+}
+const lives = (cut) => cut.load.alive !== false && cut.load.occupantGeneration === cut.life;
+/** S always, and a turn key or a stick that moved after F. The turn he was still holding from the swing is not one. */
+function ordersElsewhere(b, ask, cut) {
+  return goesBack(ask.angle) || (b.keyAt > cut.at && (b.side !== 0 || b.stick !== null)) || (b.side !== 0 && b.side !== cut.side);
+}
+
+/** How much of a swing `swept` radians is: nothing for a touch, all of one from half a lap on. */
+export function swingShare(swept) {
+  return Math.max(0, Math.min(1, (swept - SLING.from) / (Math.PI - SLING.from)));
+}
+
+/**
+ * F let go of a loaded rope. `dv` is what the Rope itself is throwing him with, `omega` and `swept` how fast
+ * (to the right, seen from above) and how far he was going round.
+ * When Shift went down just before, this is the sling: its receipt (tellSling), else null.
+ */
+export function letGo(ship, load, { now, omega, swept, dv }) {
+  const b = books.get(ship), way = Math.sign(omega);
+  if (!b) return null; // nobody has flown it yet, or it is the saucer
+  const { press } = b, spin = Math.min(1, Math.abs(omega) / SLING.omega) * swingShare(swept);
+  b.cut = { at: now, load, life: load.occupantGeneration, spin: spin > 0.05 ? spin : 0, side: b.side === way ? way : 0 };
+  b.press = null;
+  b.gain = dv;
+  const grade = press ? beat(now - press.at) : 0;
+  if (!(grade > 0 && b.cut.spin > 0)) return null;
+  // What the press has already pushed him is part of it, and so is what he has paid.
+  return shoveOff(ship, b, now, grade, { ...press, landed: press.kick.pushed });
+}
+
+const massOf = (body) => finite(body.physicsBody?.mass) || finite(body.mass) || 1;
+/** Ship and load shove off each other, each along its own path. The lighter one gets more. */
+function shoveOff(ship, b, now, grade, { at, sling, power, paid, landed, steps, push, grip }) {
+  const { load, spin } = b.cut, m = massOf(ship), fixed = load.physicsBody?.dynamic === false, M = massOf(load);
+  const his = fixed ? 1 : M / (m + M), size = sling * power * grade * spin, its = size * (1 - his);
+  const mine = Math.max(0, (size - landed) * his); // the rope has shared what landed in the same way
+  // He has paid for a kick and never gets less than one, but only `mine` can be his to keep.
+  const late = at > b.cut.at, shove = Math.max(mine, push - landed);
+  const v = Math.hypot(ship.vel.x, ship.vel.z), w = Math.hypot(load.vel.x, load.vel.z);
+  const loadDv = its > 1 && w > 1 ? its : 0, loadHeading = Math.atan2(load.vel.z, load.vel.x);
+  if (loadDv) queuePhysicsImpulse(load, { x: load.vel.x / w * its * M, y: 0, z: load.vel.z / w * its * M });
+  b.cut.spin = 0; // one let-go, one sling
+  b.gain += mine * grade; // the sloppier it was, the more of it is only lent
+  b.kick = { ...blankKick(at, steps), sling: true, late, heading: v > 1 ? Math.atan2(ship.vel.z, ship.vel.x) : ship.rot,
+    power, push: shove, owes: 1 - paid, free: { push, grip } };
+  return { targetId: load.id, grade, shipDv: shove, loadDv, loadHeading, late };
+}
+
+/** The one receipt of a sling, whichever key came last. */
+export function tellSling(bus, ship, slung, heading = liveKick(ship)?.heading ?? ship.rot) {
+  bus?.emit?.('massline:sling', { shipId: ship.id, heading, ...slung });
+}
+
+function blankKick(askedAt, steps) {
+  return { askedAt, aimedAt: askedAt, angle: 0, power: 0, heading: 0, push: 0, grip: 0, steps, sling: false, late: false, free: null,
+    way: 0, room: Infinity, lineVx: 0, lineVz: 0,
+    owes: 0, fresh: true, done: 0, age: 0, begun: false, planned: false, own: null, pushed: 0,
+    fromX: 0, fromZ: 0, earned: 0, planX: 0, planZ: 0, planPush: 0, givenX: 0, givenZ: 0 };
 }
 
 /**
  * Start the kick that is due. `power` is how much of it the tank could pay for, `drive` what the engines are fit
  * for, `push` the full shove in WU/s, `grip` the share of the old speed it turns, `steps` how many steps it takes.
+ * `sling` is what he and a load share in WU/s, for a press that can be half of a let-go, and `paid` the share of the
+ * price this kick is taking.
  */
-export function startKick(ship, now, ask, { power, drive, push, grip, steps }) {
+export function startKick(ship, now, ask, { power, drive, push, grip, steps, sling = 0, paid = 1 }) {
   const b = bookOf(ship), { line } = ask;
   b.readyAt = now + KICK.gapS;
-  return b.kick = {
-    askedAt: ask.at, aimedAt: ask.aimedAt, angle: line ? 0 : ask.angle, power: power * drive,
-    heading: line ? Math.atan2(line.z, line.x) : ship.rot + ask.angle,
-    push: push * power * drive, grip: grip * drive * Math.max(power, KICK.dryTurn), steps,
-    way: line ? line.way : 0, room: line ? line.room : Infinity, lineVx: line ? line.vx : 0, lineVz: line ? line.vz : 0,
-    owes: 0, fresh: true, done: 0, age: 0, begun: false, planned: false, own: null,
-    fromX: 0, fromZ: 0, earned: 0, planX: 0, planZ: 0, givenX: 0, givenZ: 0,
-  };
+  const whole = power * drive, shove = push * whole, turn = grip * drive * Math.max(power, KICK.dryTurn);
+  if (ask.beat) {
+    ask.slung = shoveOff(ship, b, now, ask.beat, { at: ask.at, sling, power: whole, paid: 1, landed: 0, steps, push: shove, grip: turn });
+    return b.kick;
+  }
+  const kick = b.kick = { ...blankKick(ask.at, steps), aimedAt: ask.aimedAt, angle: line ? 0 : ask.angle, power: whole,
+    heading: line ? Math.atan2(line.z, line.x) : ship.rot + ask.angle, push: shove, grip: turn };
+  if (line) {
+    kick.way = line.way;
+    kick.room = line.room;
+    kick.lineVx = line.vx;
+    kick.lineVz = line.vz;
+  }
+  // F may follow. A press that said another way is no part of a let-go.
+  if (sling) b.press = line || Math.abs(ask.angle) < 0.3 ? { at: ask.at, sling, power: whole, paid, steps, push: shove, grip: turn, kick } : null;
+  return kick;
 }
 
 /** Down, but the last kick is too fresh for it to have landed yet. The engine waits for it. */
@@ -236,7 +339,7 @@ const _loan = { own: null, floor: 0 };
 export function kickLoan(ship, cruise, reverse) {
   const b = books.get(ship);
   if (b?.aft && !b.kick && ship.vel.x * Math.cos(ship.rot) + ship.vel.z * Math.sin(ship.rot) > 0) b.aft = false;
-  _loan.own = b?.kick?.own ?? null;
+  _loan.own = b?.kick?.own ?? b?.keep?.own ?? null;
   _loan.floor = b?.aft ? Math.min(cruise, reverse) : cruise;
   return _loan;
 }
@@ -254,7 +357,8 @@ function plan(k, { allowance, cruise, reverse }) {
     if (turned > had) { x *= had / turned; z *= had / turned; }
   }
   // The shove stops at the boost ceiling, whichever way it points. A swing has its own: what the nose can follow.
-  if (room === Infinity) {
+  if (k.sling) room = k.push;
+  else if (room === Infinity) {
     const had = Math.hypot(x, z), along = x * dx + z * dz;
     const top = Math.max(had, Math.max(cruise, Math.min(k.earned, had)) + allowance * k.power);
     room = Math.sqrt(Math.max(0, along * along + top * top - had * had)) - along;
@@ -265,19 +369,26 @@ function plan(k, { allowance, cruise, reverse }) {
     z = k.fromZ + (z - k.fromZ) * share;
     room -= gain * share;
   }
-  const push = Math.max(0, Math.min(k.push * (1 + (KICK.backPush - 1) * aft), room));
+  const push = k.planPush = Math.max(0, Math.min(k.push * (1 + (KICK.backPush - 1) * aft), room));
   x += dx * push;
   z += dz * push;
   // A swing keeps its own count of what is lent.
-  k.own = k.way ? null : aft > 0 ? Math.min(k.earned, reverse) : k.earned;
+  k.own = k.way || k.sling ? null : aft > 0 ? Math.min(k.earned, reverse) : k.earned;
   k.planX = x - k.fromX;
   k.planZ = z - k.fromZ;
 }
 
 const _step = { x: 0, z: 0, lent: false };
-/** This step's change of velocity, or null. `lent` when the loan has to be told of it (lendSpeed). `limits`: { allowance, cruise, reverse, earned }. */
+/** This step's change of velocity, or null. `lent` when the loan has to be told of it (lendSpeed).
+ *  `limits`: { allowance, cruise, reverse, earned, keep }, `keep` the most a let-go leaves him with for good. */
 export function stepKick(ship, dt, limits) {
   const b = books.get(ship), k = b?.kick;
+  if (b?.keep && (b.keep.leftS -= dt) <= 0) b.keep = null;
+  if (b?.gain) {
+    const had = Math.max(limits.earned, b.keep?.own ?? 0);
+    b.keep = { own: Math.max(had, Math.min(had + b.gain, limits.keep)), leftS: KEEP_S };
+    b.gain = 0;
+  }
   if (!k) return null;
   k.age += dt;
   if (k.done >= k.steps) {
@@ -301,6 +412,7 @@ export function stepKick(ship, dt, limits) {
   _step.lent = k.way !== 0;
   _step.x = (k.planX - k.givenX) * share;
   _step.z = (k.planZ - k.givenZ) * share;
+  k.pushed += k.planPush * share;
   k.givenX += _step.x;
   k.givenZ += _step.z;
   return _step;

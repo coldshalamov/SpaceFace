@@ -67,6 +67,7 @@ import { isFlungRelease } from './masslineThrow.js';
 import { stepRopeYank } from '../combat/hullTopple.js';
 import { notePilotLaunch } from '../combat/pilotStrike.js';
 import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { letGo, tellSling } from '../core/flight/kick.js';
 import { startPush, stepPush } from '../core/flight/shapedPush.js';
 import { leanPastPush } from '../core/flight/hullLean.js';
 import { swingOf } from '../core/flight/swingCommand.js';
@@ -150,8 +151,8 @@ const STRAIN_EVENT_INTERVAL_S = 0.2;
 const CONTACT_KICK_SHARE = 0.12;
 const CONTACT_KICK_MAX_DV = 30;
 const CONTACT_KICK_FELT_DV = 1;    // WU/s; less than this is no kick to feel, hear or see
-const CONTACT_KICK_STEPS = 6;
-const LAUNCH_STEPS = 8;
+const CONTACT_KICK_STEPS = 2;      // a rope going tight is a blow, and letting go is his finger: both land at once
+const LAUNCH_STEPS = 2;
 const ROPE_PUSHES = Object.freeze(['catch', 'launch']);
 const CAST_WINDOW_S = .2;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
@@ -2428,6 +2429,14 @@ export const tetherGameplay = {
     return dv;
   },
 
+  _letGoOfLoad(state, player, targetId, pair, dv, now) {
+    const load = state.entities.get(targetId);
+    if (!load?.vel) return null;
+    const x = pair.ax - pair.bx, z = pair.az - pair.bz;
+    const omega = (x * (pair.avz - pair.bvz) - z * (pair.avx - pair.bvx)) / Math.max(1, x * x + z * z);
+    return letGo(player, load, { now, omega: finite(omega), swept: swingOf(player).round, dv });
+  },
+
   /** Let go of the player's line the way F does (the Combat Lab's Let go button). */
   letGo(state) {
     const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
@@ -2489,6 +2498,10 @@ export const tetherGameplay = {
     cutPayload.launchDv = !roundCut && (phase === 'loaded' || phase === 'overload')
       ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
     if (cutPayload.launchDv > 0) notePilotLaunch(state, player, cutPayload.launchDv, LAUNCH_STEPS);
+    // Shift with F: ship and load shove off each other (kick.js). A Shift still to come finds this let-go there.
+    const slung = !roundCut && (phase === 'loaded' || phase === 'overload')
+      ? this._letGoOfLoad(state, player, targetId, pairSnapshot, cutPayload.launchDv, now) : null;
+    if (slung?.loadDv > 0) cutPayload.loadDv = slung.loadDv;
     // A loaded throw can move only the payload. Keep its grade even if the
     // pilot earns no boost. Only an actual slack drop stays wordless.
     if (releaseRating.slackDrop) cutPayload.slackDrop = true;
@@ -2498,6 +2511,7 @@ export const tetherGameplay = {
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
     this.bus.emit('tether:released', { targetId, targetGeneration: attachment.targetGeneration });
     this.bus.emit('tether:releaseRated', releaseRating);
+    if (slung) tellSling(this.bus, player, slung); // the biggest of them, so it has the last word
     this._active = null;
     this._cancelDrillApproach('tether_cut');
     this._lastLineControlDenial = null;

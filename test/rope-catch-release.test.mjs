@@ -1,4 +1,4 @@
-// What a catch and a let-go feel like: spread over a few steps, and the wreck is not slung back into the ship.
+// What a catch and a let-go feel like: each one blow on the step it happens, and the wreck is not slung back into the ship.
 // Real keys, the real helm, Rapier and the real Rope, in the order the game runs them.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -90,25 +90,26 @@ async function flyby(t, options) {
   return f;
 }
 
-test('fly past a 35 t wreck, catch it, swing it and let go: no step is a jolt', async (t) => {
+test('fly past a 35 t wreck, catch it, swing it and let go: each is one blow', async (t) => {
   const f = await flyby(t);
   let worst = f.F();
   worst = Math.max(worst, f.run(6));
   f.keys('W', 'A');
   worst = Math.max(worst, f.run(30));
-  between(worst, 4, 15, 'the hardest step of the catch');
+  between(worst, 15, 30, 'the hardest step of the catch');
   f.run(120);
   const wreck = speedOf(f.load);
   f.F();
   const ship = speedOf(f.ship), [cut] = f.cuts;
   f.keys(); // so all he gains is the launch
-  const [first, rest] = [f.run(1), f.run(11)];
+  f.run(1);
+  const landed = speedOf(f.ship) - ship;
+  f.run(11);
   const gain = speedOf(f.ship) - ship;
-  t.diagnostic(`catch ${worst.toFixed(1)}; wreck leaves at ${wreck.toFixed(0)}; launch ${cut.launchDv.toFixed(0)}, ship ${ship.toFixed(0)} and ${gain.toFixed(0)} more, steps ${first.toFixed(1)}, ${rest.toFixed(1)}`);
+  t.diagnostic(`catch ${worst.toFixed(1)}; wreck leaves at ${wreck.toFixed(0)}; launch ${cut.launchDv.toFixed(0)}, ship ${ship.toFixed(0)} and ${gain.toFixed(0)} more, ${landed.toFixed(1)} of it at once`);
   between(wreck, 235, 265, 'the wreck leaves');
   between(cut.launchDv, 15, 45, 'the launch');
-  between(Math.max(first, rest), 6, 20, 'the hardest step of the launch');
-  assert.ok(first > 0.2 * cut.launchDv, `it answers on the very next step (${first})`);
+  assert.ok(landed > 0.7 * cut.launchDv, `it lands with his finger (${landed} of ${cut.launchDv})`);
   assert.ok(Math.abs(gain - cut.launchDv) < 12, `and the ship gets what the cut said (${gain} of ${cut.launchDv})`);
 });
 

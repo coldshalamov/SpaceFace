@@ -587,6 +587,8 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // base kill is the biggest beat in the flight vocabulary. Subscriptions gate
   // on the player's id — NPC dashes, NPC-on-NPC hits and NPC kills stay silent.
   'ship:dash':              { strong: 0.40, weak: 0.55, ms: 80 },
+  // Shift and F together. The floor is a sloppy one; dead on it is as hard as the pad goes.
+  'massline:sling':         { strong: 0.50, weak: 0.40, ms: 80 },
   // CONTROLLER-1: the pilot's own boost press (tap or held) is a 60 ms kick — the engine lighting,
   // distinct from the continuous boost hum that follows it.
   'boost:kick':             { strong: 0.55, weak: 0.35, ms: 60 },
@@ -1275,6 +1277,12 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     unsubs.push(bus.on('haul:shed', () => {
       const base = HAPTIC_VERB_PULSES['haul:shed'];
       liftPulse('haul:shed', base.strong, base.weak, base.ms);
+    }));
+    unsubs.push(bus.on('massline:sling', (payload) => {
+      if (payload?.shipId !== state?.playerId) return;
+      const base = HAPTIC_VERB_PULSES['massline:sling'], g = clamp01(payload.grade);
+      pendingRelease = null; // the let-go is in it
+      liftPulse('massline:sling', base.strong + 0.5 * g, base.weak + 0.5 * g, base.ms + 90 * g);
     }));
     for (const event of ['haul:burst', 'haul:landed']) unsubs.push(bus.on(event, (payload) => {
       const count = payload?.count || 0;

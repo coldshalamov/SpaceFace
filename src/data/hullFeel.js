@@ -6,9 +6,9 @@
 // and Shiv also have their own cruise and helm here. The other hulls keep the frame's cruise (src/data/ships.js)
 // and their helm in flightFeelEnvelopes.js. The saucer has no card: its field answers at once and owes nothing.
 
-const LIGHT = { driveFirstShare: 0.60, driveSteps: 2, boostPushSteps: 2, boostFadeS: 0.6, kicks: 3, grip: 1 };
-const MIDDLE = { driveFirstShare: 0.45, driveSteps: 5, boostPushSteps: 3, boostFadeS: 0.7, kicks: 3, grip: 0.9 };
-const HEAVY = { driveFirstShare: 0.40, driveSteps: 12, boostPushSteps: 5, boostFadeS: 1.0, kicks: 3, grip: 0.55 };
+const LIGHT = { driveFirstShare: 0.60, driveSteps: 2, boostPushSteps: 2, boostFadeS: 0.6, kicks: 3, grip: 1, sling: 300, keep: 2.5 };
+const MIDDLE = { driveFirstShare: 0.45, driveSteps: 5, boostPushSteps: 3, boostFadeS: 0.7, kicks: 3, grip: 0.9, sling: 340, keep: 2.5 };
+const HEAVY = { driveFirstShare: 0.40, driveSteps: 12, boostPushSteps: 5, boostFadeS: 1.0, kicks: 3, grip: 0.55, sling: 380, keep: 2.5 };
 // A torch already spools up slower than any of these, so its throttle has no second build-up.
 const HEAVY_TORCH = { ...HEAVY, driveFirstShare: 1, driveSteps: 1 };
 
@@ -45,7 +45,7 @@ export const HULL_FEEL = Object.freeze({
   }),
   // Each of these leans against 1.28 times the side pull of its own corner at cruise, the ratio the three
   // above settle at.
-  ship_hornet: card(LIGHT, { cruise: 1, boostTop: 1.8, boostPush: 134, lean: lean(28, 530, 20) }),
+  ship_hornet: card(LIGHT, { cruise: 1, boostTop: 1.8, boostPush: 134, keep: 3, lean: lean(28, 530, 20) }),
   ship_pelican: card(MIDDLE, { cruise: 1, boostTop: 1.8, boostPush: 80, lean: lean(28, 215, 14) }),
   ship_drifter: card(MIDDLE, { cruise: 1, boostTop: 1.8, boostPush: 125, lean: lean(28, 230, 14) }),
   ship_bastion: card(HEAVY, { cruise: 1, boostTop: 1.8, boostPush: 105, lean: lean(22, 172, 8) }),
@@ -61,7 +61,7 @@ export const HULL_FEEL = Object.freeze({
   ship_ironback: card(HEAVY, { cruise: 1, boostTop: 1.8, boostPush: 60, boostFadeS: 0.85, lean: lean(22, 70, 8, 10) }),
 });
 // A frame nobody has written a card for keeps its own drive and dash as they are.
-const NO_CARD = card({ driveFirstShare: 1, driveSteps: 1, boostPushSteps: 1, boostFadeS: 0.7, kicks: 3, grip: 0.9 },
+const NO_CARD = card({ driveFirstShare: 1, driveSteps: 1, boostPushSteps: 1, boostFadeS: 0.7, kicks: 3, grip: 0.9, sling: 340, keep: 2.5 },
   { cruise: 1, boostTop: 1.8, boostPush: null, lean: HULL_FEEL.ship_kestrel.lean });
 
 /** The card for a hull, or null for the saucer, which flies by its own field. */
@@ -83,6 +83,8 @@ export function kicksInTank(hullId) {
  *                 a slap: few steps, and never spread out to look smooth
  * grip            share of the speed the ship already has that a kick turns to the way the keys point
  * kicks           kicks in a full tank
+ * sling           WU/s the ship and the load share, by weight, for Shift and F together at the end of a full swing
+ * keep            times cruise: the most a let-go leaves him with for good
  * boostFadeS      how fast speed on loan from boost goes back once Shift is up
  * lean            how the hull rolls into what pushes it sideways (src/core/flight/hullLean.js):
  *   max, key         rad at full pull, and from the turn key with nothing pushing

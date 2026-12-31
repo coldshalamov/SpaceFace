@@ -420,7 +420,7 @@ test('F latch on a heavy rock kicks the pilot along the swing as the rope comes 
     t.diagnostic(`speed ${speed}: kick ${kick.toFixed(1)}, told ${told.toFixed(1)}, expected ${expected}, most in one step ${worst.toFixed(1)}`);
     assert.ok(Math.abs(Math.abs(told) - expected) < 0.05, `the catch says ${told}`);
     assert.ok(Math.abs(kick - expected) < 4, `kick ${expected}, got ${kick}`);
-    assert.ok(worst < 0.4 * expected, `no step carries more than its share (${worst})`);
+    assert.ok(worst > 0.45 * expected, `it is one blow, not a push (${worst})`);
   }
 });
 

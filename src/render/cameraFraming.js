@@ -769,6 +769,12 @@ export function noteLaunchSurge(framingState, payload, share = 1, config = CAMER
     launch * share * Math.min(1, finiteOr(payload?.launchDv, 0) / launchFullDv));
 }
 
+/** massline:sling: up to a boost and a half, the better the timing the more. */
+export function noteSlingSurge(framingState, state, payload, share = 1, config = CAMERA_FRAMING_CONFIG) {
+  if (payload?.shipId !== state.playerId) return;
+  startSurge(framingState.surge, Math.cos(payload.heading), Math.sin(payload.heading), config.surge.boost * share * (0.5 + payload.grade));
+}
+
 function stepSurge(surge, dt, off, cfg) {
   surge.ageS += dt;
   if (off || surge.ageS >= cfg.outS + cfg.homeS) {

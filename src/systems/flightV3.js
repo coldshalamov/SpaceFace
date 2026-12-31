@@ -52,7 +52,7 @@ import { clearPush } from '../core/flight/shapedPush.js';
 import { clearLentSpeed, lendSpeed, oweSpeed, stepLentSpeed } from '../core/flight/lentSpeed.js';
 import {
   KICK, aimedNow, askKick, clearKick, dropKick, dueKick, forgetKickKeys, kickGoesBack, kickHolds, kickJet, kickLands, kickLoan,
-  kickPrice, kickWaits, liveKick, readKickKeys, startKick, stepKick, straightOn, strikingKick,
+  kickPrice, kickWaits, liveKick, readKickKeys, startKick, stepKick, straightOn, strikingKick, tellSling,
 } from '../core/flight/kick.js';
 import { clearHullLean, stepHullLean } from '../core/flight/hullLean.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -750,6 +750,7 @@ export const flightV3 = {
     if (this._backingS > 0 && this._backingS <= KICK.aimS) input.brake = false;
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       line,
+      roped: tether?.active === true,
       rushing: pinballBoostActive,
       autopilot: autoBoost,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
@@ -1009,7 +1010,7 @@ export const flightV3 = {
       const now = finite(state.simTime);
       readKickKeys(e, opts.raw, now);
       if (shiftHeld && !boostWasHeld && (!opts.braking || opts.raw.backing > 0)) askKick(e, now);
-      const due = dueKick(e, now, opts.line);
+      const due = dueKick(e, now, opts.line, opts.roped);
       if (due) this._kick(e, boost, state, due);
       const live = liveKick(e);
       if (live?.owes) { // a late key turned it back, or on again: the price goes with it
@@ -1093,12 +1094,15 @@ export const flightV3 = {
     const push = boost.dashImpulse * scale * (driven ? SWING_DRIVE_GAIN : 1), whole = push * power * drive;
     // A fast swing takes what it has room for, and that is all he pays for.
     const taken = line && whole > line.room ? line.room / whole : 1;
-    const kick = startKick(e, finite(state.simTime), ask, { power, drive, push, grip: card.grip, steps: card.boostPushSteps });
+    // An upgraded kick makes an upgraded sling.
+    const sling = card.sling * (e.data?.derived?.swingDrive === true ? SWING_DRIVE_GAIN : 1) * boost.dashImpulse / positive(card.boostPush, boost.dashImpulse);
+    const kick = startKick(e, finite(state.simTime), ask, { power, drive, push, grip: card.grip, steps: card.boostPushSteps, sling, paid: taken });
     if (boost.energy > 1) emitBoostPreKick(this.bus, e.id, card.boostPushSteps * SG02_INPUT_DT);
     boost.energy = Math.max(0, boost.energy - price * power * taken);
     if (boost.energy <= 1) boost._boostArmed = false;
     this._sayDriveOut(e, state);
-    this._tellKick(e, kick, ask.back ? 'back' : line ? 'line' : 'free', boost.dashImpulse * scale * kick.power * taken, kick.power * taken);
+    this._tellKick(e, kick, ask.slung ? 'sling' : ask.back ? 'back' : line ? 'line' : 'free', boost.dashImpulse * scale * kick.power * taken, kick.power * taken);
+    if (ask.slung) tellSling(this.bus, e, ask.slung, kick.heading);
     if (driven) this.bus?.emit?.('ship:swingDash', { shipId: e.id, impulse: whole * taken });
     return kick;
   },
@@ -1113,7 +1117,7 @@ export const flightV3 = {
   /** `angle` is off the nose, so a listener can tell a kick ahead from one to the side. */
   _tellKick(e, kick, kind, impulse, power) {
     this.bus?.emit?.('ship:dash', { shipId: e.id, impulse, swung: kick.way !== 0, kind, heading: kick.heading,
-      angle: kick.way ? wrapAngle(kick.heading - finite(e.rot)) : kick.angle, power });
+      angle: kick.way || kick.sling ? wrapAngle(kick.heading - finite(e.rot)) : kick.angle, power });
   },
 
   /** A pilot whose drive is shot out hears why the ship hardly moved. */
@@ -1445,7 +1449,7 @@ function ropeLine(e, anchor, tether, swing, turn) {
 }
 
 const _pushed = { earned: 0, x: 0, z: 0, kicked: false };
-const _kickLimits = { allowance: 0, cruise: 0, reverse: 0, earned: 0 };
+const _kickLimits = { allowance: 0, cruise: 0, reverse: 0, earned: 0, keep: 0 };
 /**
  * Boost's kick and the speed it lends (kick.js, lentSpeed.js). Runs before the drive, so the governor builds on
  * this step's answer. Returns `earned`, the speed the pilot has without the loan, the velocity the kick leaves
@@ -1463,7 +1467,7 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   const reverse = positive(profile.reverseMaxSpeed, cruise * 0.35), { own, floor } = kickLoan(entity, cruise, reverse);
   const { earned, fade } = stepLentSpeed(entity, {
     cruise: floor, allowance, own, fadeS: card.boostFadeS, boosting: boosting || kickLands(entity) || kickHolds(entity),
-    burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
+    keep: card.keep * cruise, burnerOut: entity.boost?.burnDurS > 0 && !(entity.boost._burnT > 0),
     wasBoosting: entity.flags?.boosting === true, swinging, arc, dt,
   });
   _pushed.earned = earned;
@@ -1478,6 +1482,7 @@ function stepBoostLoan(entity, input, profile, top, boosting, mass, dt) {
   _kickLimits.cruise = cruise;
   _kickLimits.reverse = reverse;
   _kickLimits.earned = earned;
+  _kickLimits.keep = card.keep * cruise;
   const kicked = stepKick(entity, dt, _kickLimits);
   if (kicked) {
     const before = kicked.lent ? Math.hypot(_pushed.x, _pushed.z) : 0;

@@ -65,6 +65,19 @@ export function presentFling(owner, view, ship, vx, vz, launchDv) {
   }
 }
 
+/** The sling: what was thrown and what threw it, blown apart. A fan of cut bars behind each, pointing away from the
+ *  other, and a hot ring across each path. Together it is wide, long and white; late or early it is a few thin ones. */
+export function presentSling(owner, view, body, heading, grade, dv) {
+  const { x, y, z } = readPresentedPose(body, owner.state, fromPose);
+  const start = (body.radius || 10) + 3, bars = grade > 0.95 ? 7 : grade > 0.5 ? 5 : 3, long = (24 + Math.min(1, dv / 250) * 60) * (0.4 + 0.6 * grade);
+  for (let i = 0; i < bars; i++) {
+    const off = i - (bars - 1) / 2, a = heading + Math.PI + off * 0.2, dx = Math.cos(a), dz = Math.sin(a), reach = long * (1 - Math.abs(off) * 0.16);
+    mark(owner, view, y, x + dx * (start + reach / 2), z + dz * (start + reach / 2), a, reach, 2 + 4 * grade, 0.2 + 0.25 * grade,
+      off === 0 ? HOT : i % 2 ? CYAN : BRASS, dv * 0.5, dx, dz);
+  }
+  mark(owner, view, y, x, z, heading + Math.PI / 2, start * (2 + 4 * grade), 2 + 5 * grade, 0.14 + 0.14 * grade, HOT);
+}
+
 /** Mule: the bowl. Three plates sheared off the bow with the ship it threw, or a crumpled stack where it stopped. */
 export function presentBowl(owner, view, at, nx, nz, side, stopped) {
   const y = Number.isFinite(at.y) ? at.y : readPresentedPose(view.ship, owner.state, fromPose).y;

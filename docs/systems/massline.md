@@ -9,7 +9,7 @@ Right mouse is not the Rope: it is telekinesis once the pilot owns it (`telekine
 
 ## 1. What the player meets
 
-The Rope is one button with one grammar: tap to latch what the aim means, tap again to let go (the pilot gets a small capped boost along its travel; the body keeps its own momentum). There is no hold and no scripted throw on the key (owner 2026-12-13). The aim tag on the target says what will happen: PAYLOAD
+The Rope is one button with one grammar: tap to latch what the aim means, tap again to let go (the pilot gets a small capped boost along its travel; the body keeps its own momentum). With Shift on the same beat it is the sling, and both leave far harder (flight.md). There is no hold and no scripted throw on the key (owner 2026-12-13). The aim tag on the target says what will happen: PAYLOAD
 (it moves more than you), ANCHOR (you swing round it) or EVEN (both move). Latching is never refused for
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A body let go at speed that
@@ -164,8 +164,9 @@ profile (`src/runtime/runtimeProfiles.js`).
   (`massline:throw`); a pilot leaving a taut swing at `SLING_MIN_EXIT_SPEED` 25 wu/s or more counts as
   a self-sling (`massline:selfSling`). Slower than that was set down, not flung. The pilot's own
   release gains no free speed beyond the small capped let-go push: `lineLaunchDv` times `launchShare`, a
-  quarter for a line he never swung on and all of it from half a lap, spread over 8 steps.
-- Catch (`_contactKick`): 12% of the speed across the line, at most 30, along the swing over 6 steps from
+  quarter for a line he never swung on and all of it from half a lap, landing in 2 steps. The sling (Shift with F,
+  `src/core/flight/kick.js`) is the one thing that adds more, to him and to the load; the throw receipt's speed counts it.
+- Catch (`_contactKick`): 12% of the speed across the line, at most 30, along the swing over 2 steps from
   when the line comes tight. None from a load under half the ship's weight, all of it from twice its weight.
   For `CATCH_GIVE_S` .7 s after it comes tight the pilot's line gives back a tenth of the rebound, fading back to all of it over the last `CATCH_GIVE_FADE_S` .35 s.
 - `RELATCH_COOLDOWN_S` 0.25 after a cut or break. `TWIN_BRIDLE_SETUP_S` 2. `MASS_ANCHOR_RATIO` 3 (HUD
@@ -202,7 +203,7 @@ Dropped: CX-046's 1-10 class ladder with a doubling curve and its technique-per-
   and the attachment telemetry.
 - There is no release solver to read: a let-go body keeps its own momentum, and HUD and renderer read
   `rateRelease` and the `masslineThrow` receipts; they must not recompute a scripted launch.
-- A release must not add speed beyond the small capped let-go push. Slingshot gain comes from real
+- A release must not add speed beyond the small capped let-go push, except the sling. Slingshot gain comes from real
   momentum only.
 - Observer systems write only their own subtree and run after `tetherGameplay` in the update order
   (`src/runtime/authoritativeSystemManifest.js`); moving them earlier makes them read last tick's tether.

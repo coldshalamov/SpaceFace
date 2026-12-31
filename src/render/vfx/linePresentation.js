@@ -23,7 +23,7 @@ import { commitLineStrip, offsetInHullSpace, resolveMasslineAccessibilityPolicy,
 import { resolveLatchShieldBite, resolveLineShieldSustain } from './lineShieldBite.js';
 import { lineIsFresh, linePull, lineSlack } from '../../runtime/combatLineFrames.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../representativeCombatActors.js';
-import { presentFling } from './shipTrickVfx.js';
+import { presentFling, presentSling } from './shipTrickVfx.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { localizeCueStrip } from './updates/ropeUpdates.js';
 import { createCueStrip } from './updates/worldUpdates.js';
@@ -81,6 +81,15 @@ export function createLinePresentationMethods({
         this._spawnProjectileTrailStreak(x - dx * length * 0.5, stern?.y ?? 0.4, z - dz * length * 0.5,
           p.razor ? 0.45 : 0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
           dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
+      },
+
+    /** Shift and F together: a burst behind the ship and one behind what it threw. */
+    _onSling(p) {
+        const view = p?.shipId === this.state.playerId ? this._trickView() : null;
+        if (!view) return;
+        presentSling(this, view, view.ship, p.heading, p.grade, p.shipDv);
+        const load = p.loadDv > 0 ? this._ent(p.targetId) : null;
+        if (load?.alive !== false && load?.pos) presentSling(this, view, load, p.loadHeading, p.grade, p.loadDv);
       },
 
     _initTetherCable() {

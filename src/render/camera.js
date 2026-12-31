@@ -41,6 +41,7 @@ import {
   noteThrowImpact,
   noteBoostSurge,
   noteLaunchSurge,
+  noteSlingSurge,
   noteHaulAboard,
   noteHaulBurst,
   noteHaulCaught,
@@ -731,6 +732,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       eventBus.on(event, (payload) => noteBoostSurge(_framing, state, payload, surgeShare()));
     }
     eventBus.on('tether:cut', (payload) => noteLaunchSurge(_framing, payload, surgeShare()));
+    eventBus.on('massline:sling', (payload) => noteSlingSurge(_framing, state, payload, surgeShare()));
     eventBus.on('combat:damage', (payload) => {
       noteThrowImpact(_framing, payload, state.playerId);
     }, { presentation: true });

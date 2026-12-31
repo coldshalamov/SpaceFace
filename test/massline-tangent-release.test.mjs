@@ -55,8 +55,8 @@ test('a taut release leaves the hull on ballistics — no impulse, no rewrite, n
     assert.equal(outcome.playerAlive, true);
     assert.equal(outcome.covertEvents.length, 0,
       `seed ${seed}: no physics:impact / combat:damage / entity:killed / tether:whipImpact is emitted in a no-contact run`);
-    // 40 kg x 45% of 40 m/s, a quarter of it for a line never swung on, spread over eight steps.
-    assert.equal(outcome.launch.length, 8);
+    // 40 kg x 45% of 40 m/s, a quarter of it for a line never swung on, in two steps: letting go is a snap.
+    assert.equal(outcome.launch.length, 2);
     assert.ok(outcome.launch.every(({ x, z }) => x === 0 && z > 0));
     assert.ok(Math.abs(outcome.launch.reduce((sum, { z }) => sum + z, 0) - 180) < 1e-6);
     assert.equal(outcome.queuedImpulses, 0,

@@ -396,6 +396,8 @@ export const PLAYER_ACTION_CUES = Object.freeze({
 
   // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
   'blade:struck': 'sfx_hero_wallop',
+  // Shift and F together: one crack, full and high dead on, dull and quiet when it was sloppy.
+  'massline:sling': 'sfx_hero_wallop',
   // The heavy hulls' tricks, each in its own layers: the anchor, the broadside, the trawl and the mark.
   'hull:trick': 'sfx_throw_impact_heavy',
 

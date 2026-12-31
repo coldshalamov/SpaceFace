@@ -107,7 +107,7 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
   kernel only shapes the cap.
 
 **Events.** Emits `ship:boostStart`, `ship:boostStop`, `ship:boostPreKick`, `ship:dash`,
-`ship:swingDash`, `ship:thrust`, `flight:modeChanged`, `flight:sweptHull`, `nav:autopilot` and
+`ship:swingDash`, `massline:sling` (Shift after F; `tetherGameplay` sends it for F after Shift), `ship:thrust`, `flight:modeChanged`, `flight:sweptHull`, `nav:autopilot` and
 warning `toast` events (a dead drive, a travel burn that ran dry; boost itself says nothing). Listens to `flight:racePrecision`, `save:loaded`,
 `game:started`, `dock:docked`, `well:fling`, `charge:detonated`, `physics:impact`, `player:death`,
 `player:respawn`, `ship:controlChanging`, `tether:latched`, `massline:selfSling`.
@@ -152,8 +152,18 @@ Boost and dash (`flightV3`):
 - What a kick adds is lent, worked out from what was the pilot's own when it began, so no rhythm leaks speed.
   After S+Shift everything above ordinary reverse speed goes back even with S held.
 - Round a tight rope the same kick goes round the load, measured from the load, up to the speed the swing can
-  hold, and he pays for the share it had room for. S, or the key against the swing, kicks the way it points
+  hold, and he pays for the share it had room for. A swing already at its top speed gives the ship nothing more, but
+  the press still counts for the sling. S, or the key against the swing, kicks the way it points
   instead. The load's own speed gives the ship none: only the shove does. With `SWING_DRIVE_GAIN` 1.35 a fitted Swing Drive hits that much harder, on any tight rope.
+- The sling is Shift and F together at the end of a swing, either finger first. Ship and load shove off each other,
+  each along the way it was going, sharing `sling` on the hull's card (300 light, 340 middle, 380 heavy, more with an upgraded
+  kick or a Swing Drive) by weight: 10 t behind a Hitch takes most of it, 150 t gives most of it to the ship. All of it within
+  .034 s, a quarter at .3 s, then nothing (`SLING` in `kick.js`). It needs a real swing: none under .7 radians one way
+  round, all from half a lap at 2 rad/s, so a tow or a wiggle gives none. It costs one kick, less what the kick round the
+  rope already took, and a Shift after F never throws the ship less than an ordinary kick. A turn key or stick moved after F, and S
+  or the key against the swing at any time, is an order and beats it. What a let-go leaves for good stops at `keep` times
+  cruise (2.5, Hornet 3), and the sloppier the timing the more of it is only lent.
+  Receipt: `massline:sling` { shipId, targetId, grade, shipDv, loadDv, heading, loadHeading, late }.
 - Pinball Rush's release is a kick along the nose. The pulse a plate drive (Ironback) fires as Shift comes up is
   one the way the keys point then: S within .13 s of letting go, before or after, throws it back.
 - The Shiv's burn follows its kick's line in free flight and the swing on a rope. Between burns Shift is an
