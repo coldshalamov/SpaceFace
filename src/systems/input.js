@@ -1846,9 +1846,6 @@ export const input = {
       const saveSys = this._inputContext?.registry?.get?.('save');
       if (saveSys && saveSys._restoring !== true) return;
       releaseHullControls('restore-custody');
-      this._selPending.length = 0;
-      this._tkPending.length = 0;
-      this._laneCursorProjection = null;
     });
     const offMode = bus.on('mode:changed', () => { this._combatStickPilotRun = null; });
     // The main-thread pointer leash (src/ui/pointerLeash.js) stretched past its break distance.
@@ -1986,6 +1983,14 @@ export const input = {
     }
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
+    // A completed throw or Tab may survive blur on this hull. No part of that
+    // batch belongs to the next pilot, even if the room reuses its entity IDs.
+    const newWorld = _reason === 'new-game' || _reason === 'restore-custody';
+    if (newWorld || _reason === 'player-death' || _reason === 'player-respawn') {
+      this._selPending.length = 0;
+      this._tkPending.length = 0;
+      if (newWorld) this._laneCursorProjection = null;
+    }
     this._m0 = false;
     this._launchMouseHold = false;
     this._m1 = false;

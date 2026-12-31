@@ -236,6 +236,26 @@ test('cancel owns the queued box, the next click owns the gun, and a new box can
   }
 });
 
+test('a finished drag survives a blur on this hull but never crosses a death or respawn', () => {
+  for (const reason of ['window-blur', 'player-death', 'player-respawn']) {
+    const state = makeState(), host = makeHost(state);
+    try {
+      cursor(host, 20, 40); down(host, state, 2);
+      cursor(host, 120, 90); up(host, 2);
+      down(host, state, 0);
+      cursor(host, 240, 90); up(host, 0);
+      applyFlightKeyEvent(host, { code: 'Tab', pressed: true });
+      applyFlightKeyEvent(host, { code: 'Tab', pressed: false });
+      host.releaseHeldControls(reason);
+      const edges = tick(host, state);
+      const sameHull = reason === 'window-blur';
+      assert.deepEqual(edges.slice(0, 4).map(e => e.kind), sameHull ? ['right', 'right', 'left', 'left'] : []);
+      assert.deepEqual(state.input.selectEdges.map(e => e.kind), sameHull ? ['tab'] : []);
+      assert.equal(state.input.aimWorld.x, 240, 'the same scene still knows the cursor');
+    } finally { host.destroy(); }
+  }
+});
+
 function padHost(state, pressed = {}) {
   const host = makeHost(state);
   const actions = {};
