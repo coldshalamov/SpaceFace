@@ -45,6 +45,7 @@ import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from '../data/swarmArenaLayout.js';
 import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
+import { OUT_OF_SIGHT_WU } from './foundryEndings.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------
@@ -396,13 +397,28 @@ export function createFreightLaneDirector(ctx) {
 
   /**
    * A round is set up, or a run comes back: whatever stood on the rail makes way for a fresh train at the
-   * stage's own place, within this call. A train still running to that place is left to arrive.
+   * stage's own place, within this call. A train still running to that place is left to arrive, and one that
+   * the pilot can see when a round has no train of its own is left to leave.
    */
   function _setTrainForRound(place) {
     if (train?.move && train.runToken === ctx.state?.run?.retireToken && train.move.toX === (place ? place.x : null)
       && (!rail || (rail.lane.x0 === train.lane.x0 && rail.lane.z0 === train.lane.z0))) return;
-    if (!place && train) _retireTrain('rearm');
+    if (!place && train) {
+      train.leaving = train.runToken === ctx.state?.run?.retireToken && _pilotSees(train);
+      if (!train.leaving) _retireTrain('rearm');
+    }
     if (place) _placeTrain(place.x, place.facing, FREIGHT_STRING_COUNT);
+  }
+
+  function _pilotSees(rec) {
+    const pilot = ctx.state?.entities?.get?.(ctx.state.playerId);
+    return !!pilot?.pos && rec.members.some((car) => Math.hypot(car.pos.x - pilot.pos.x, car.pos.z - pilot.pos.z) <= OUT_OF_SIGHT_WU);
+  }
+
+  /** Its last staged round is over: it runs to its place, then off the end of the rail, and is gone once out of his sight. */
+  function _tickLeaving() {
+    if (!_pilotSees(train)) _retireTrain('rearm');
+    else if (!train.move) _onTrainSend({});
   }
 
   function _retireTrain(reason, tell = true) {
@@ -462,8 +478,8 @@ export function createFreightLaneDirector(ctx) {
   }
 
   function _onTrainSend(payload) {
-    if (!rail || train?.move) return;
-    const { lane } = rail;
+    if (!(rail || train?.leaving) || train?.move) return;
+    const { lane } = rail || train;
     const mid = (lane.x0 + lane.x1) / 2;
     const toX = Number.isFinite(payload?.toX) ? payload.toX : null;
     const asked = payload?.dir === -1 || payload?.dir === 1 ? payload.dir : train?.facing ?? 1;
@@ -816,6 +832,7 @@ export function createFreightLaneDirector(ctx) {
     // The next run may be in a room with no rail, which never sets this one up again.
     if (train && (st.run?.arenaId !== FOUNDRY_ARENA_ID || !foundryLevelOf(st.run))) { rail = null; _retireTrain('run_over'); }
     if (train) _tickTrain(st, t);
+    if (train?.leaving) _tickLeaving();
     if (!armed) return;
     const lane = armed.lane;
     // The last staged round's train may still be on its way out, or its walls still up. The first string waits for a

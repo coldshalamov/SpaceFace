@@ -411,3 +411,23 @@ test('the round sends the train as its door falls: a pilot sitting in the hole s
   const [hit] = heard['freight:contact'].filter((p) => p.player);
   assert.ok((hit.tick - from) / 60 >= FOUNDRY_TRAIN_LEAVES_S + FREIGHT_TRAIN_HOLD_S, 'and it holds its brakes for him as well');
 });
+
+test('a quick pilot who starts round 5 beside the running train sees it out: it never blinks away in front of him', async (t) => {
+  const h = await boot(t, 4, 4);
+  const { state, bus, player, heard } = h;
+  h.put(player, -900, 600);
+  h.open('west_freight');
+  bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x, speed: 40 });
+  // He keeps level with it, so it is in his sight the whole time.
+  const beside = () => {
+    const [car] = h.cars();
+    if (car && heard['run:wavePlanned'].length) h.put(player, local(h, car) - 60, 560);
+  };
+  h.winRound(beside);
+  assert.equal(state.run.wave, 5, 'a round with no train of its own');
+  assert.equal(h.cars().length, FREIGHT_STRING_COUNT, 'still on the rail beside him');
+  h.step(60 * 70, () => { player.hull = player.hullMax; beside(); });
+  const told = heard['freight:train'].map((p) => p.phase);
+  assert.deepEqual(told.slice(-3), ['warned', 'running', 'gone'], 'the horn again, then off the end of the rail');
+  assert.equal(h.cars().filter((car) => car.data.scriptedTrain).length, 0);
+});
