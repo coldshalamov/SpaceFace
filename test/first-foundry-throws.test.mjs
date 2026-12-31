@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
-import { SHIELD_BELL } from '../src/data/hazardTotems.js';
+import { INDUCTION_CRUCIBLE, SHIELD_BELL } from '../src/data/hazardTotems.js';
 import { CRUCIBLE_RUPTURE, firePotDamage } from '../src/data/redBarrel.js';
 import { PL66_DETONATED_EVENT, PL66_TUNING } from '../src/systems/plants/pl66RedBarrels.js';
 
@@ -91,7 +91,7 @@ test('an early boost breaks the same primed load short and costs shield before t
   assert.ok(hurt > 0 && hurt <= PL66_TUNING.ownDamageCap);
 });
 
-test('a cold throw can miss and keep flying without an automatic hit or detonation', async t => {
+test('an unprimed throw can miss and keep flying without an automatic hit or detonation', async t => {
   const { cut, burst, target, paid } = await swing(t);
   assert.ok(cut && target.alive);
   assert.equal(burst, undefined);
@@ -101,6 +101,37 @@ test('a cold throw can miss and keep flying without an automatic hit or detonati
 test('the loose crate gives the same directional release cues on the opposite swing', async t => {
   const { cut, throws } = await swing(t, { crate: true });
   assert.ok(cut && throws[0].exitSpeed > 80);
+});
+
+for (const big of [false, true]) test(`a straight fling keeps burning after the cut in ${big ? 'Big Swarm' : 'Swarm'}`, async t => {
+  const { state, pilot, hold, up, tap, step, close, bus } = await openingFlight({ production: true, big });
+  t.after(close);
+  const pot = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west');
+  let cut, lastWake, firstBurn, hits = 0;
+  bus.on('massline:throw', e => { if (e.payloadId === pot.id) cut = state.tick; });
+  bus.on('hazard:fireWake', e => { if (e.entityId === pot.id && e.points.length) lastWake = e.points.at(-1).tick; });
+  bus.on('combat:damage', e => {
+    if (!big && cut && e.attackerId === pilot.id && e.origin?.kind === 'status' && e.hullDamage > 0) {
+      firstBurn ??= state.tick;
+      hits++;
+    }
+  });
+  bus.on('light:killed', e => {
+    for (const row of e.rows) if (big && cut && row.credited && row.cause === 'fire') {
+      firstBurn ??= state.tick;
+      hits++;
+    }
+  });
+  hold('KeyF', pot.pos);
+  hold('KeyW');
+  for (let i = 0; i < 313 && state.run.phase === 'active'; i++) {
+    if (i === 1) up('KeyF');
+    if (i === 162) tap('KeyF', pot.pos);
+    step();
+  }
+  t.diagnostic(JSON.stringify({ cut, lastWake, firstBurn, hits }));
+  assert.ok(lastWake > cut + 20 && lastWake <= cut + INDUCTION_CRUCIBLE.charged.pointLifetimeTicks);
+  assert.ok(firstBurn > cut && hits > 0, 'the pilot gets the fire damage even after the throw');
 });
 
 for (const [wave, spot] of [[2, 'bell_apron'], [3, 'gravity_apron']]) {

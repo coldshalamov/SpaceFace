@@ -144,32 +144,32 @@ test('D7: dormant paint reuses flammability, including an already burning astero
   assert.deepEqual(h.scheduled(rock.id).map((event) => event.tick), [0, 120]);
 });
 
-test('D7: wake checks every recorded point, admits 40 WU not 41, and waits 30 ticks per hostile', (t) => {
+test('D7: a wake touches a hull edge at 40 WU, misses at 41 and waits 30 ticks per hostile', (t) => {
   const h = fixture(t);
   const origin = { ...h.crucible.pos };
-  const at40 = h.hostile(origin.x, origin.z + 40);
-  const at41 = h.hostile(origin.x, origin.z + 41);
+  const edge = h.hostile(origin.x, origin.z + 48, { radius: 8 });
+  const clear = h.hostile(origin.x, origin.z + 49, { radius: 8 });
   h.latch();
   h.toTick(5);
   assert.equal(h.scheduled().length, 0);
   h.step();
-  assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6]);
-  assert.equal(h.scheduled(at41.id).length, 0);
+  assert.deepEqual(h.scheduled(edge.id).map((event) => event.tick), [6]);
+  assert.equal(h.scheduled(clear.id).length, 0);
   // The fixture moves the body as physics would. The old point remains behind it.
   h.crucible.pos.x += 300;
   const behind = h.hostile(origin.x + 20, origin.z);
   h.step();
   assert.deepEqual(h.scheduled(behind.id).map((event) => event.tick), [7]);
   h.toTick(35);
-  assert.equal(h.scheduled(at40.id).length, 1);
+  assert.equal(h.scheduled(edge.id).length, 1);
   h.step();
-  assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6, 36]);
+  assert.deepEqual(h.scheduled(edge.id).map((event) => event.tick), [6, 36]);
   h.toTick(95);
-  assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6, 36, 66]);
+  assert.deepEqual(h.scheduled(edge.id).map((event) => event.tick), [6, 36, 66]);
   const afterExpiry = h.hostile(origin.x + 10, origin.z);
   h.step();
   assert.equal(h.scheduled(afterExpiry.id).length, 0, 'a point expires exactly 90 ticks after recording');
-  assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6, 36, 66]);
+  assert.deepEqual(h.scheduled(edge.id).map((event) => event.tick), [6, 36, 66]);
 });
 
 test('D7: the hazard owner\'s own latch edge runs the crucible\'s escapement fast, and the release slows it again', async (t) => {
@@ -236,6 +236,28 @@ test('D7: the wake has 15 six-tick samples, sends defensive snapshots, and fades
   h.step();
   assert.deepEqual(h.wakes().at(-1), { entityId: h.crucible.id, kind: 'fire', tick: 186, points: [] });
   assert.equal(h.events.filter((event) => event.event === HAZARD_HUM_EVENT && event.payload.kind === 'fire').length, 0);
+});
+
+test('a real fling carries the wake for one trail length and stops painting if the pot stalls', t => {
+  for (const stall of [false, true]) {
+    const h = fixture(t);
+    h.latch();
+    h.toTick(6);
+    h.crucible.vel.x = 140;
+    h.latch(false);
+    h.bus.emit('massline:throw', { payloadId: h.crucible.id, physicsEarned: true });
+    h.crucible.pos.x += 100;
+    const ahead = h.hostile(h.crucible.pos.x, h.crucible.pos.z);
+    h.toTick(12);
+    assert.equal(h.scheduled(ahead.id).length, 1, 'the airborne flame reaches a new hull');
+    if (stall) {
+      h.crucible.vel.x = 0;
+      h.step();
+      h.crucible.vel.x = 150; // kicked again by something else
+    }
+    h.toTick(102);
+    assert.equal(h.wakes().at(-1).points.at(-1)?.tick, stall ? undefined : 90);
+  }
 });
 
 test('D7: dormant and towed fire never target the pilot, allies or neutrals', (t) => {

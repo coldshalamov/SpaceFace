@@ -7,6 +7,7 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { combat } from '../src/systems/combat.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { createHazardTotemDirector, HAZARD_FIRE_WAKE_EVENT } from '../src/systems/hazardTotems.js';
+import { FOUNDRY_GATE_FACE_X } from '../src/data/foundryHall.js';
 import { ensureFoundryHall, pilotReach } from '../src/systems/foundryHallRuntime.js';
 import { CRUCIBLE_RUPTURE, firePotDamage } from '../src/data/redBarrel.js';
 import { pl66RedBarrels, PL66_DETONATED_EVENT } from '../src/systems/plants/pl66RedBarrels.js';
@@ -49,7 +50,7 @@ function fixture(t) {
   const pot = state.entityList.find(e => e.data?.hazardTotem === 'fire');
   assert.ok(pot && pilotReach(state)(pot.pos), 'reachable in the first court');
   const distance = Math.hypot(pot.pos.x - player.pos.x, pot.pos.z - player.pos.z);
-  assert.ok(distance > CRUCIBLE_RUPTURE.radius && distance < 360, String(distance));
+  assert.ok(distance > CRUCIBLE_RUPTURE.safeTow && distance < CRUCIBLE_RUPTURE.radius, String(distance));
   const foe = sim.spawn({ type: 'drone', team: 1, radius: 8, mass: 20, hull: 500, hullMax: 500,
     pos: { x: pot.pos.x + 50, z: pot.pos.z }, data: { ai: { huntPlayer: true } } });
   const step = () => {
@@ -67,13 +68,13 @@ function fixture(t) {
     assert.ok(firePotDamage(pot) > 0, JSON.stringify(result));
     step();
   };
-  return { blasts, bus, pot, foe, player, state, booms, warnings, wakes, receipts, step, hit, shoot };
+  return { blasts, bus, pot, foe, player, hall, state, booms, warnings, wakes, receipts, step, hit, shoot };
 }
 
 for (const gap of [74, 160]) test('tow a burning pot, prime it and collide at line length ' + gap, t => {
   const h = fixture(t);
   const { state, pot, player, foe } = h;
-  Object.assign(player.pos, { x: pot.pos.x - gap, z: pot.pos.z });
+  Object.assign(player.pos, { x: pot.pos.x, z: pot.pos.z + gap });
   state.player.tether = { active: true, targetId: pot.id };
   state.combat.attachments.byId.line = { state: 'active', ownerId: player.id, targetId: pot.id, id: 'line' };
   for (let i = 0; i < 12; i++) h.step();
@@ -92,7 +93,7 @@ for (const gap of [74, 160]) test('tow a burning pot, prime it and collide at li
   assert.equal(h.booms[0].cause, 'impact');
   assert.ok(foe.hull < 500 && h.receipts.some(r => r.targetId === foe.id && r.attackerId === player.id));
   const shove = h.blasts[0].result.shoves.find(row => row.id === player.id);
-  assert.ok(shove?.dx < 0 && shove.mag > 0, 'even a safe tow sends the pilot away from the blast');
+  assert.ok(shove?.dz > 0 && shove.mag > 0, 'even a safe tow sends the pilot away from the blast');
   t.diagnostic(JSON.stringify({ gap, damage: 1000 - player.hull, shove: Math.round(shove.mag) }));
   assert.equal(player.hull < 1000, gap < CRUCIBLE_RUPTURE.safeTow);
   assert.ok(player.hull >= 975, 'bounded pilot damage');
@@ -107,6 +108,8 @@ test('shoot straight through the casing without a tether or a collision', t => {
   h.step();
   assert.equal(h.booms.length, 1);
   assert.equal(h.booms[0].cause, 'shot');
+  assert.equal(h.player.hull, 1000, 'clear of the damage band even without a line');
+  assert.ok(h.blasts[0].result.shoves.some(row => row.id === h.player.id), 'still inside the pressure wave');
   assert.equal(h.pot.alive, false);
   assert.ok(h.foe.hull < 500);
 });
@@ -114,12 +117,22 @@ test('shoot straight through the casing without a tether or a collision', t => {
 for (const gap of [74, 160]) test('an enemy finishes the held pot at ' + gap + ' without stealing the tow protection', t => {
   const h = fixture(t);
   h.state.player.tether = { active: true, targetId: h.pot.id };
-  Object.assign(h.player.pos, { x: h.pot.pos.x - gap, z: h.pot.pos.z });
+  Object.assign(h.player.pos, { x: h.pot.pos.x, z: h.pot.pos.z + gap });
   h.shoot(20);
   h.shoot(80, h.foe.id);
   assert.equal(h.blasts[0].opts.ownerId, h.foe.id);
   assert.equal(h.player.hull, gap < CRUCIBLE_RUPTURE.safeTow ? 975 : 1000);
-  assert.ok(h.blasts[0].result.shoves.some(row => row.id === h.player.id && row.dx < 0));
+  assert.ok(h.blasts[0].result.shoves.some(row => row.id === h.player.id && row.dz > 0));
+});
+
+test('the shutter screens a hull in the bay even inside the pot’s shove ring', t => {
+  const h = fixture(t);
+  Object.assign(h.player.pos, { x: h.hall.at.x + FOUNDRY_GATE_FACE_X - 20, z: h.pot.pos.z });
+  const gap = Math.abs(h.pot.pos.x - h.player.pos.x);
+  assert.ok(gap > CRUCIBLE_RUPTURE.safeTow && gap < CRUCIBLE_RUPTURE.radius);
+  h.shoot(80);
+  assert.ok(h.blasts[0].result.shoves.every(row => row.id !== h.player.id));
+  assert.ok(h.foe.hull < 500, 'the exposed side still takes the hit');
 });
 
 test('a live pilot-caused impact takes precedence over the enemy who primed it', t => {
