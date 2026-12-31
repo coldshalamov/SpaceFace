@@ -112,9 +112,9 @@ test('rank pips read the cap from the card, and the composes line names the held
   const bounce = pilotCardFace(held, 'gunner_bounce');
   assert.deepEqual(bounce.rank, { held: 0, max: 3 }, 'Bounce ladder is three (dir.card-set.md Part A)');
   assert.match(bounce.text, /bounce once/, 'Bounce delta is rank 1');
-  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', pair: 'RICOCHET', name: '+1 Shot', line: 'A shot that bounces comes off as two.' });
+  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', pair: 'RICOCHET', name: '+1 Shot', line: 'Banks split and Shot II adds bounces off ships.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
-  assert.equal(shot2.composes.line, 'A shot that bounces comes off as two.', 'the pair reads the same from the other card');
+  assert.equal(shot2.composes.line, bounce.composes.line, 'the pair reads the same from the other card');
   // Pierce composes with held Shot since 19d37e6979 ("buckle hulls with Lance Wall"): the pair is real.
   assert.deepEqual(pilotCardFace(held, 'gunner_pierce').composes, { id: 'gunner_plus_shot', pair: 'LANCE WALL', name: '+1 Shot', line: 'Two bolts through one ship break its back.' }, 'Shot + Pierce name LANCE WALL');
 
@@ -204,10 +204,13 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(bounceCard.all(n => n.className === 'pc__pair')[0].textContent, 'RICOCHET');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);
-  assert.deepEqual(composesOf(shotCard), ['RICOCHET with Bounce: A shot that bounces comes off as two.']);
-  assert.deepEqual(composesOf(bounceCard), ['RICOCHET with +1 Shot: A shot that bounces comes off as two.']);
+  assert.deepEqual(composesOf(shotCard), ['RICOCHET WALL with Bounce: At Shot II, bolts bounce off ships.'],
+    'a second Shot adds ship bounces immediately');
+  assert.deepEqual(composesOf(bounceCard), ['RICOCHET with +1 Shot: Banks split and Shot II adds bounces off ships.'],
+    'a second Bounce still has only Shot I');
   assert.deepEqual(composesOf(dominoCard), [], 'a legendary has no partner line');
-  assert.match(bounceCard.getAttribute('aria-label'), /RICOCHET with \+1 Shot: A shot that bounces comes off as two\./);
+  assert.match(shotCard.getAttribute('aria-label'), /RICOCHET WALL with Bounce: At Shot II, bolts bounce off ships\./);
+  assert.match(bounceCard.getAttribute('aria-label'), /RICOCHET with \+1 Shot: Banks split and Shot II adds bounces off ships\./);
 
   const branchOf = (card) => card.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
   assert.deepEqual(branchOf(dominoCard), ['Legendary'], 'no branch points trail the legendary');
