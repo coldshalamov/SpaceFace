@@ -177,7 +177,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 ### 2 · Second Helpings
 - **Cast (16):** Wasp 15 in packs of five, Corsair 1 (last, with ten left). Built.
 - **Idea:** one dead Wasp catches the next.
-- **First two seconds:** by the start court, five Wasps pour out of the gatehouse and five more follow a second later.
+- Five Wasps open at the gatehouse. When the second flare lights on the opposite partition, turn to meet that pack or swing a survivor across its path. If the pilot has left the court, the local doors take over. The flare follows the actual arrival.
 - **Law:** shots stop on what you are swinging.
 - **Flourish:** `f => f.gunKills === 0` · "Never fired a shot."
 - **Kiln:** Open "Go back for more. A Corsair is coming." · Turn (`half`) "Bigger. It should be bigger." · Clear "Second helping. Still hungry?"
@@ -186,7 +186,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 ### 3 · Hot Potato
 - **Cast (20):** Dart 14, Wasp 6 (one Dart alone first). Built.
 - **Idea:** an enemy bomb is your ammunition.
-- **First two seconds:** one Dart drifts in alone from the far door, fuse pulsing slow; nothing else moves.
+- The first Dart has the floor alone. The file behind it is a target for Shove. Watch for three more Wasps approaching the other side of the hearth.
 - **Law:** a Dart thrown into the wall still blows.
 - **Flourish:** `f => f.ordnanceKills >= 3` · "Returned their own bomb."
 - **Kiln:** Open "Catch the Dart. Throw it home." · Turn (`half`) "That one's lit. Hands, not guns." · Clear "Nobody lost a finger. Today."

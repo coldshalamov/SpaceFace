@@ -478,6 +478,7 @@ export function materializeWaveBatch(ctx, request) {
           capital: req.capitalBoss === true && !!batchHall, openingBay: req.openingBay === true,
           // The first of them comes in at the gate, so the flare and its line stay true.
           orbitIndex: req.openingBay === true ? i - 1 : null,
+          flank: req.foundryFlank === true && !fortifiedIngress && !staged,
           fileIndex: req.dartLead ? -1 : inFile ? i : null };
         const route = req.foundryPressRoute;
         let open = null;

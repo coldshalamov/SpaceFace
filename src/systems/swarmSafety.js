@@ -355,6 +355,9 @@ export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
 export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 /** Doors are ranked from where the pilot is heading, this far ahead (s). */
 const FOUNDRY_DOOR_LEAD_S = 1.2;
+// The opposite partition at the hearth is 1,176 WU away. Keep one pack's
+// width of leeway, then use the local doors of a pilot who has moved on.
+const FOUNDRY_FLANK_REACH_WU = 1300;
 // On release the drift is predictable for longer than an active turn.
 // Meet it past the gatehouse, still clipped by the first unbreakable wall.
 const FOUNDRY_COAST_LEAD_S = 1.6;
@@ -475,6 +478,18 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       ? usable.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
       : rankFoundryDoors(hall, crossing || from, proposed, usable));
+  // The first two attacks from behind share a room with the front gate.
+  // At the hearth only that gate is near. Use a facing door on the other
+  // side for this pack, keeping the normal search if its apron is blocked.
+  if (options.flank && pilot && gateDoor && doors[0] === gateDoor) {
+    const gx = gateDoor.pos.x - pilot.x, gz = gateDoor.pos.z - pilot.z;
+    const rear = doors.findIndex(door => {
+      const dx = door.pos.x - pilot.x, dz = door.pos.z - pilot.z;
+      return dx * gx + dz * gz < 0 && dx * door.normal.x + dz * door.normal.z < 0
+        && Math.hypot(dx, dz) <= FOUNDRY_FLANK_REACH_WU;
+    });
+    if (rear > 0) doors.unshift(doors.splice(rear, 1)[0]);
+  }
   for (const door of doors) {
     // The gatehouse opens from its bay: the pack is lifted in behind the shut door and bursts out
     // together. Full bay, mates still in it: wait half a second and follow them, never a far door.

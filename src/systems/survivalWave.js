@@ -1492,6 +1492,8 @@ export const survivalWave = {
         openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
           && entry.enemyId === 'wasp_swarmer' && (!!activeFoundryHall(this.state) || this.state.run?.arenaId === LAGRANGE_ARENA_ID),
         foundryPressRoute,
+        foundryFlank: (this._wave === 2 || this._wave === 3) && !this._stage && !this._swarm?.circuit
+          && entry.gateGroup === 'rear' && this._cast?.packages[entry.packageIndex]?.gate === 'rear',
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
         distance: Number.isFinite(entry.distance) ? entry.distance : this._spawnDistance,
