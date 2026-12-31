@@ -26,6 +26,7 @@ import { projectNpcJobsById, projectLanternWard } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { haulCarriedBy, haulStrengthNow, readHaul } from '../../combat/haulState.js';
+import { adventureSalvoEnds } from '../../combat/adventureSalvoView.js';
 import { launchShare } from '../../combat/masslineReleaseGeometry.js';
 import { swingOf } from '../../core/flight/swingCommand.js';
 
@@ -562,7 +563,8 @@ function projectDomainLeaf(rule, v, state) {
     if (!v || typeof v !== 'object') return null;
     const deployed = {};
     for (const [id, item] of Object.entries(v.deployed || {})) deployed[id] = selectPresentationFields(item, ['fieldId','kind','emitterId','deployedAt','expireAt']);
-    return { powerGrip: powerGrip(state), coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
+    // Expiry times, never seconds left: a running +1 Shot sends nothing until the loan itself changes.
+    return { powerGrip: powerGrip(state), salvoEnds: adventureSalvoEnds(state), coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
       lastDenial: selectPresentationFields(v.lastDenial, ['kind','reason','at','readyAt']), deployed,
       plow: v.plow ? { held: Array.isArray(v.plow.held)
         ? v.plow.held.map(item => selectPresentationFields(item, ['id','generation','f','l','at','mass'])) : [],

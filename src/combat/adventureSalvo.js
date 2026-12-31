@@ -12,15 +12,26 @@ export const ADVENTURE_SALVO_KILL_STEP = 5;
 // state -> { pilot, seenAt, kills, until }. `until` holds one expiry per rank, oldest first.
 // `pilot` is state.player: its inner pilot record and the ship are both replaced in normal play.
 const SALVOS = new WeakMap();
+const NO_LOANS = Object.freeze([]);
 
 const awardsAfter = (kills) => Math.ceil(kills / ADVENTURE_SALVO_KILL_STEP);
+
+const outlived = (salvo, state, ship) => salvo.pilot !== state.player || !(state.simTime >= salvo.seenAt)
+  || ship.alive === false || ship.flags?.defeated || lightKillWallet(state) !== 'campaign';
+
+/** Expiry times still running, oldest first. A picture may ask: unlike the guns' read, this changes nothing. */
+export function peekAdventureSalvo(state, ship) {
+  const salvo = state && SALVOS.get(state);
+  if (!salvo || !ship || ship.id !== state.playerId || outlived(salvo, state, ship)
+      || !(salvo.until.at(-1) > state.simTime)) return NO_LOANS;
+  return salvo.until.filter((until) => until > state.simTime);
+}
 
 /** The record for this pilot, life and clock. Anything it has outlived drops it for good. */
 function liveSalvo(state, ship) {
   const salvo = SALVOS.get(state);
   if (!salvo) return null;
-  if (salvo.pilot !== state.player || !(state.simTime >= salvo.seenAt)
-      || ship.alive === false || ship.flags?.defeated || lightKillWallet(state) !== 'campaign') {
+  if (outlived(salvo, state, ship)) {
     SALVOS.delete(state);
     return null;
   }

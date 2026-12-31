@@ -184,7 +184,8 @@ import {
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
 import { heldPower } from '../systems/powerVerbs.js';
-import { flightClusterLive } from './orrery/flightCluster.js';
+import { shownSalvoEnds } from '../combat/adventureSalvoView.js';
+import { flightClusterLive, paintFlightClusterSalvo } from './orrery/flightCluster.js';
 
 
 // FH2-HEAVY-HOLD: the nearest solid the overrun read measures against — a jump gate
@@ -5404,6 +5405,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         leanFamilyDue(HUD_FAMILY.ORRERY_LABELS) || flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
+    paintFlightClusterSalvo(orreryClusterEl, p ? shownSalvoEnds(state) : null, state.simTime);
     overrunId = p ? overrunHazardId(state, p) : null;
     overrunPos = overrunId != null ? (state.entities.get(overrunId)?.pos || null) : null;
     if (p) runSlowTetherBlock(p);

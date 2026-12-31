@@ -57,6 +57,7 @@ import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { killRewardRecipeFor, rollHullRecoveryCredits, rollKillRewardItems } from '../data/killRewards.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
 import { adventureFixedShotRank } from '../combat/adventureAttackReaders.js';
+import { hasSalvoGun } from '../combat/adventureSalvoView.js';
 import { ADVENTURE_SALVO_SECONDS, creditAdventureSalvo, resetAdventureSalvo } from '../combat/adventureSalvo.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
@@ -98,7 +99,8 @@ const SALVO_ENDS = ['save:restoring', 'save:loaded', 'game:new', 'game:newGame',
 function creditSalvoKills({ state, bus }, player, kills) {
   if (!player || !kills) return;
   const receipt = creditAdventureSalvo(state, player, adventureFixedShotRank(state, player), kills);
-  if (!receipt) return;
+  // Keep the clock running if the pilot refits. Only promise a shot a mounted gun can fire.
+  if (!receipt || !hasSalvoGun(player)) return;
   const { status, gained } = receipt;
   const text = status === 'capped' ? 'Shots already at maximum'
     : status === 'refreshed' ? `+1 Shot renewed for ${ADVENTURE_SALVO_SECONDS} s`

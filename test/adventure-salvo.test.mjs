@@ -19,7 +19,7 @@ const gun = WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s');
 function rig(t, fittings = []) {
   const bus = createBus();
   const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-    radius: 12, mass: 100, hull: 200, hullMax: 200, data: { fittings }, flags: {} };
+    radius: 12, mass: 100, hull: 200, hullMax: 200, data: { fittings, weapons: [{ defId: gun.id }] }, flags: {} };
   const state = { mode: 'flight', tick: 6000, simTime: 100, playerId: 1, meta: { seed: 4242 }, run: null,
     player: { pilot: { nodes: [], fitted: {} } }, world: { currentSectorId: 'sector_tethys_junction' },
     entities: new Map([[1, player]]), entityList: [player] };
@@ -53,6 +53,18 @@ function rig(t, fittings = []) {
   };
   return h;
 }
+
+test('a beam kill pays credits without promising an extra bolt until a bolt gun is fitted', (t) => {
+  const h = rig(t);
+  h.player.data.weapons = [{ defId: WEAPONS.find((w) => w.continuous).id }];
+  h.kill();
+  assert.equal(h.paid.length, 1);
+  assert.equal(h.toasts.length, 0);
+  h.player.data.weapons = [{ defId: gun.id }];
+  assert.equal(h.shots(), 2);
+  h.state.simTime += 90;
+  assert.equal(h.shots(), 1);
+});
 
 test('the first hostile and every fifth after it add a shot up to the cap, then renew the oldest', (t) => {
   const h = rig(t);

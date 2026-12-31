@@ -10,6 +10,7 @@ import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
+import { ADVENTURE_SALVO_SECONDS } from '../../combat/adventureSalvo.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { formatBindingCode } from '../../data/inputBindingLabels.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
@@ -23,6 +24,45 @@ const clusterLiveness = new WeakMap();
 export function flightClusterLive(el) {
   const entry = el ? clusterLiveness.get(el) : null;
   return entry ? entry.live === true : false;
+}
+
+// Adventure's borrowed bolts, under the vitals: one upright bolt each, draining on its own clock, then
+// how many there are and when the next one goes. The node exists only while a bolt is on loan.
+const salvoReads = new WeakMap();
+
+/** `ends` holds the simulation time each extra bolt lapses, soonest first. Writes once a second at most. */
+export function paintFlightClusterSalvo(el, ends, simTime) {
+  if (!el) return;
+  let read = salvoReads.get(el);
+  if (!ends?.length && !read) return;
+  // A mirror still holding the world before a load can name times no loan reaches from here.
+  const secondsLeft = (end) => Math.max(1, Math.ceil(end - simTime - 1e-6)); // a fresh 90 never rounds up to 91
+  const live = ends ? ends.filter((end) => end > simTime && secondsLeft(end) <= ADVENTURE_SALVO_SECONDS) : [];
+  if (!live.length) {
+    if (read) { read.node.remove(); salvoReads.delete(el); }
+    return;
+  }
+  if (!read) {
+    const host = el.querySelector('.orr-visor__readouts');
+    if (!host) return;
+    const make = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
+    read = { node: make('div', 'orr-cluster__salvo'), bolts: make('span', 'orr-cluster__salvo-bolts'),
+      count: make('b', 'orr-cluster__salvo-count'), time: make('span', 'orr-cluster__salvo-time') };
+    read.bolts.setAttribute('aria-hidden', 'true');
+    read.node.append(read.bolts, read.count, read.time);
+    host.appendChild(read.node);
+    salvoReads.set(el, read);
+  }
+  const { bolts } = read;
+  while (bolts.children.length > live.length) bolts.children[0].remove();
+  while (bolts.children.length < live.length) bolts.appendChild(document.createElement('i'));
+  for (let i = 0; i < live.length; i++) {
+    setCssVar(bolts.children[i], '--left', `${Math.round(secondsLeft(live[i]) / ADVENTURE_SALVO_SECONDS * 100)}%`);
+  }
+  const seconds = secondsLeft(live[0]);
+  setText(read.count, `+${live.length} ${live.length > 1 ? 'Shots' : 'Shot'}`);
+  setText(read.time, `${seconds}s`);
+  setClass(read.node, 'is-ending', seconds <= 10);
 }
 
 const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js
@@ -113,7 +153,19 @@ const CSS = `
 .orr-cluster__key[data-power="line"] { --orr-power-col:var(--dp-line,#8be9fd); }
 .orr-cluster__key .orr-cluster__icon { color:var(--orr-power-col,#edf7ff); }
 .orr-cluster__key.is-active .orr-cluster__icon, .orr-cluster__key.is-firing .orr-cluster__icon { color:#fff; }
+/* Laid over the free strip below the bars, so the plate keeps its size while a loan comes and goes. */
+.orr-cluster__salvo { position:absolute; bottom:0; left:calc(var(--visor-dial-size,105px) + var(--gap,6px) + 4px);
+  display:flex; align-items:center; gap:6px; white-space:nowrap; pointer-events:none;
+  font:600 var(--visor-type,14px)/1.15 var(--visor-font,system-ui); font-variant-numeric:tabular-nums;
+  color:var(--flight-paper,#ecf3f3); }
+.orr-cluster__salvo-bolts { display:flex; gap:3px; }
+.orr-cluster__salvo-bolts i { display:block; width:4px; height:13px; transform:skewX(-22deg); box-shadow:0 0 0 1px #03080c;
+  background:linear-gradient(to top,var(--visor-ice,#a9edf4) var(--left,100%),#293b43 0); }
+.orr-cluster__salvo-count { font-weight:700; color:var(--visor-ice,#a9edf4); }
+.orr-cluster__salvo.is-ending .orr-cluster__salvo-time { color:var(--flight-gold,#ffcf75); font-weight:700; }
 @media (forced-colors: active) {
+  .orr-cluster__salvo-bolts i { forced-color-adjust:none; background:linear-gradient(to top,CanvasText var(--left,100%),Canvas 0);
+    box-shadow:0 0 0 1px CanvasText; }
   .orr-cluster__key[aria-current="true"] { outline:2px solid SelectedItem; }
   .orr-cluster__key:focus-visible { outline:3px double Highlight; }
 }
