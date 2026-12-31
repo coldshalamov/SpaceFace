@@ -97,8 +97,12 @@ export function createSwarmCardTricks(ctx) {
     return ship && ship.alive !== false && ship.pos ? ship : null;
   };
   const rank = (run, id) => swarmRunRank(run, id);
+  // A held Swarm enemy has no hunt order. Recognize that exact body while
+  // the row owner still holds it, without changing its AI or the pilot's grip.
+  const heldEnemy = body => body.team === 1 && body.data?.lightRow && state.entities.get(body.id) === body
+    && lightGrabOf(state)?.isHeld(body.id);
   const hostile = (body) => isShip(body) && body.id !== state.playerId
-    && isHostileToPlayer(body, pilot()?.team, state);
+    && (heldEnemy(body) || isHostileToPlayer(body, pilot()?.team, state));
   const put = (job) => { if (queue.length < QUEUE_MAX) queue.push(job); };
   const cooling = (id, ticks) => {
     if ((again.get(id) ?? -Infinity) > state.tick) return true;
@@ -393,9 +397,7 @@ export function createSwarmCardTricks(ctx) {
     const body = state.entities.get(hit.targetId);
     if (body?.type !== 'ship' && body?.type !== 'drone') return;
     if (hit.targetGeneration != null && occupantGenerationOf(body) !== hit.targetGeneration) return;
-    // A promoted Swarm ship is still hostile while held. Its full body has
-    // no hunt order, and issuing one here would also change how it flies.
-    if (!hit.targetHostileToPlayer && !(body.team === 1 && lightGrabOf(state)?.isHeld(body.id))) return;
+    if (!hit.targetHostileToPlayer && !heldEnemy(body)) return;
     if (gun) {
       const { x, z } = body.pos;
       (run.telemetry.pinArcs ??= []).push({ x, z, skip: body.id, damage: hit.hullDamage * CARD_TRICKS.pin.share });

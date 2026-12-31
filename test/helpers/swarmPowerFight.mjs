@@ -18,7 +18,7 @@ import { makeShipEntitySpec } from '../../src/systems/ships.js';
 await preloadBattleCore();
 
 /** Earn the cards through a real break and wire the card owner's ordinary tick slot. */
-export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = [] } = {}) {
+export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = [], afterCombat = [] } = {}) {
   let tricks;
   const arena = {
     name: 'tricks',
@@ -27,7 +27,7 @@ export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = []
     destroy() { tricks.destroy(); },
   };
   const sim = createSimulation({ seed, systems: [input, runSession, survivalRewards, ...beforeArena, arena, fields,
-    ...beforeBattle, battle, combat] });
+    ...beforeBattle, battle, combat, ...afterCombat] });
   t.after(() => { sim.registry.get('physics')?._disableSg02DynamicAuthority(); sim.dispose(); });
   const { state, bus, registry, helpers } = sim;
   state.mode = 'flight';
