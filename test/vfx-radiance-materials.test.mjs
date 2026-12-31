@@ -61,7 +61,8 @@ test('transient impulse ridge and combustion fire carry the local boost; smoke d
     assert.match(sheet.fragmentShader, /sfEventSurface/);
     assert.doesNotMatch(sheet.fragmentShader, /\*1\.06\*ridge\*transport/);
     assert.match(combustion.fragmentShader, /vSpriteColor\*3\.5\*pow\(interfaceHeat,1\.35\)/);
-    assert.match(combustion.fragmentShader, /\)\*4\.75,peak\*\.72/);
+    assert.match(combustion.fragmentShader, /vec3 hotLip=mix\(vSpriteColor,vec3\(familyPeak\),\.64\)\*4\.75;/);
+    assert.match(combustion.fragmentShader, /mix\(fire,hotLip,peak\*\.72\)/);
     assert.equal(smoke.fragmentShader, combustion.fragmentShader,
       'smoke and combustion share the volume shader; uCombustion selects the path');
   } finally { sheet.dispose(); combustion.dispose(); smoke.dispose(); }

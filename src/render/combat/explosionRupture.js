@@ -81,6 +81,7 @@ const VERTEX = /* glsl */`
   attribute vec2 aEventSection;
   varying vec4 vBreak;
   varying vec4 vSurface;
+  varying float vFold;
   void main() {
     float age = aPhase.x;
     float t = clamp(age / max(aPhase.y, 0.0001), 0.0, 1.0);
@@ -103,6 +104,9 @@ const VERTEX = /* glsl */`
     vec2 axis = vec2(cos(aMotion.x),sin(aMotion.x));
     vec2 plane = x*axis + z*vec2(-axis.y,axis.x) + aMotion.zw * age;
     vec3 world = aOrigin + vec3(plane.x,y,plane.y);
+    // Shade the actual folded tube. Use its existing cross-section so
+    // the light break follows a torn edge when the camera banks.
+    vFold = sin(theta)*0.8 + cos(theta)*0.6;
     vBreak = vec4(u, abs(branch), t, fork);
     vSurface = vec4(aShape.x,aAppearance,seed);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(world,1.0);
@@ -112,6 +116,7 @@ const VERTEX = /* glsl */`
 const FRAGMENT = /* glsl */`
   varying vec4 vBreak;
   varying vec4 vSurface;
+  varying float vFold;
   void main() {
     float u = vBreak.x, t = vBreak.z, kind = vSurface.x;
     float head = 1.0 - (1.0-t)*(1.0-t)*(1.0-t);
@@ -124,6 +129,13 @@ const FRAGMENT = /* glsl */`
     vec3 cold = kind < -0.5 ? vec3(0.50,0.90,1.25) : vec3(0.85,0.67,0.46);
     vec3 jet = kind > 1.5 && kind < 2.5 ? vec3(0.38,0.72,1.45) : vec3(1.42,0.42,0.08);
     vec3 colour = kind < 0.5 ? cold : (kind < 1.5 || vSurface.z <= 0.0) ? vec3(0.48,0.49,0.51) : mix(jet,vec3(1.55,0.92,0.42),vSurface.z*(1.0-t));
+    // Graphite underside on snapped armour and stone, a cold narrow
+    // milled edge on top. A reactor jet lights itself from inside.
+    float face = smoothstep(-0.24, 0.08, vFold);
+    float edge = smoothstep(0.60, 0.89, vFold);
+    vec3 facet = mix(vec3(.52,.57,.73),vec3(1.02,.98,.94),face);
+    facet += vec3(.16,.19,.20)*edge;
+    colour *= kind < 1.5 ? facet : mix(vec3(1.0),facet,.32);
     gl_FragColor = vec4(colour*(0.75+0.9*peak),opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

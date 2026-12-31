@@ -260,24 +260,27 @@ const VOLUME_FRAGMENT = /* glsl */`
     vec3 sum=vec3(0.0);
     float transmittance=1.0;
     float first=-1.0;
+    // The flow belongs to the entire parcel. Compute the roll, shear
+    // and hottest possible pigment once for the ray.
+    float seed=vPhase.y*6.2831853;
+    float flowRoll=seed+vPhase.x*(0.18+vPhase.y*0.26);
+    vec2 roll=vec2(cos(flowRoll),sin(flowRoll));
+    float shear=(0.018+0.018*sin(seed)*sin(seed))*sin(vPhase.x*3.14159);
+    float familyPeak=max(vSpriteColor.r,max(vSpriteColor.g,vSpriteColor.b));
+    vec3 hotLip=mix(vSpriteColor,vec3(familyPeak),.64)*4.75;
     for (int i=0;i<28;i++) {
       float distanceAlong=begin+(float(i)+0.5)*stride;
       vec3 p=vLocalCamera+ray*distanceAlong;
-      // Roll the internal flow about its force axis, never about the camera. This changes
-      // cavity silhouettes without randomly moving the contact or inventing a new force.
-      float flowRoll=vPhase.y*6.2831853+vPhase.x*(0.18+vPhase.y*0.26);
-      vec3 filmPoint=vec3(p.x,cos(flowRoll)*p.y-sin(flowRoll)*p.z,
-        sin(flowRoll)*p.y+cos(flowRoll)*p.z);
-      // Low-frequency divergence-free shear advects the source bake. It changes lobes and
-      // cavities per event without magnifying texels, scrolling a flat mask or adding hash grain.
-      vec3 q=filmPoint;
-      float seed=vPhase.y*6.2831853;
-      filmPoint+=vec3(sin(q.y*9.0+seed+vPhase.x*2.0),
-        sin(q.z*8.0+seed*1.7-vPhase.x*1.6),sin(q.x*8.5-seed+vPhase.x*1.8))
-        *(0.018+0.018*sin(seed)*sin(seed))*sin(vPhase.x*3.14159);
+      // Roll about the local force axis even when the camera moves.
+      vec3 q=vec3(p.x,roll.x*p.y-roll.y*p.z,roll.y*p.y+roll.x*p.z);
+      vec3 filmPoint=q+shear*vec3(sin(q.y*9.0+seed+vPhase.x*2.0),
+        sin(q.z*8.0+seed*1.7-vPhase.x*1.6),sin(q.x*8.5-seed+vPhase.x*1.8));
       vec2 field=mix(frameDensity(filmPoint+0.5,f0),frameDensity(filmPoint+0.5,f1),fract(film));
       float edge=1.0-smoothstep(0.40,0.495,max(abs(p.x),max(abs(p.y),abs(p.z))));
       float density=field.r*edge;
+      // Exactly empty voxels contribute neither scattering nor depth.
+      // Skip both shadow taps in open space and between the lobes.
+      if (density<=0.0) continue;
       float absorb=1.0-exp(-density*stride*15.0);
       if (first<0.0 && density>0.015) first=distanceAlong;
       // Two samples along a fixed local key light reveal the baked lobes and cavities.
@@ -290,20 +293,19 @@ const VOLUME_FRAGMENT = /* glsl */`
       // Density still owns actual volume/occlusion; only illumination is illustrated.
       float paintedLight=0.09+0.40*smoothstep(0.18,0.38,light)
         +0.55*smoothstep(0.60,0.77,light);
-      float hot=smoothstep(0.02,0.76,field.g);
       float ridge=clamp(density*2.1,0.0,1.0);
-      vec3 pigment=mix(vec3(0.43,0.40,0.70),vec3(1.10,0.98,0.83),smoothstep(0.26,0.65,light));
+      vec3 pigment=mix(vec3(0.34,0.36,0.66),vec3(1.12,0.96,0.78),smoothstep(0.26,0.65,light));
       vec3 soot=vSpriteColor*pigment*(0.10+1.04*paintedLight)*(0.64+0.36*ridge);
-      // Cold cavities absorb; ignition lives on the hot, exposed interface and then cools.
-      // This prevents stacked lobes from turning into a featureless additive light ball.
-      float interfaceHeat=hot*(0.22+0.78*light);
-      vec3 fire=soot*.42+vSpriteColor*3.5*pow(interfaceHeat,1.35);
-      // Preserve the event's hue; only the hottest, unoccluded shoulders desaturate.
-      float peak=pow(hot,3.0)*(0.25+0.75*light);
-      float familyPeak=max(vSpriteColor.r,max(vSpriteColor.g,vSpriteColor.b));
-      fire=mix(fire,mix(vSpriteColor,vec3(familyPeak),.64)*4.75,peak*.72);
-      fire*=0.18+0.82*paintedLight;
-      sum+=transmittance*absorb*mix(soot,fire,uCombustion);
+      vec3 pigmentLight=soot;
+      if (uCombustion>0.5) {
+        float hot=smoothstep(0.02,0.76,field.g);
+        float interfaceHeat=hot*(0.22+0.78*light);
+        vec3 fire=soot*.42+vSpriteColor*3.5*pow(interfaceHeat,1.35);
+        // Thin bright ridges and a broad bank of ink in the lee of the flame.
+        float peak=hot*hot*hot*(0.25+0.75*light);
+        pigmentLight=mix(fire,hotLip,peak*.72)*(0.18+0.82*paintedLight);
+      }
+      sum+=transmittance*absorb*pigmentLight;
       transmittance*=1.0-absorb;
       if (transmittance<0.018) break;
     }
