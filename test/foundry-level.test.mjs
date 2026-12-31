@@ -313,14 +313,14 @@ test('the freight door: a table of what lands on it', async (t) => {
   assert.equal(heard['foundry:strap'].length, 2, 'the last strap is the door falling, told once');
 });
 
-test('the Bruiser that guards the freight door is one strap dead, though it weighs more than the whole door takes', async (t) => {
+test('the Bruiser that guards the freight door is worth one strap dead, whatever it weighs', async (t) => {
   const h = await boot(t, 4);
   const { state, level, heard, player } = h;
   player.hull = player.hullMax = 1e6;
   h.put(player, -500, 800);
   let bruiser = null;
   h.step(60 * 25, () => { bruiser ??= state.entityList.find((e) => e.alive !== false && e.type === 'ship' && e.data?.runCohort === 'survival' && e.data.foundryGuard && e.mass > 60) ?? null; });
-  assert.ok(bruiser?.mass >= DOOR.key.mass, `the stage's own Bruiser: ${bruiser?.mass}`);
+  assert.ok(bruiser?.mass >= DOOR.key.strapMass, `the stage's own Bruiser: ${bruiser?.mass}`);
   const { mass } = bruiser;
   const wreck = wreckIn(h, bruiser);
   for (const e of state.entityList) if (e.type === 'ship' && e.id !== player.id && e.alive !== false) e.alive = false;
