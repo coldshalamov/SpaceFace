@@ -4,6 +4,7 @@
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
 import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag, KillCause, KillSurface } from '../combat/killCausality.js';
+import { classifyDeliberateVerb } from '../combat/impulseKernel.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { removeCargo } from './cargo.js';
 import { STATION_PART_DEFS } from '../data/stationLife.js';
@@ -139,6 +140,8 @@ function isChargeCellKill(payload, victim, state) {
     && receipt?.version === 1 && receipt.playerCaused === true
     // A crate has no terrain/craft surface. The fatal contact itself names a held or thrown kill.
     && (haulKillTag(payload) || receipt.cause === 'terrain_collision' || receipt.cause === 'ship_collision'
+      || (receipt.cause === KillCause.BODY_COLLISION && payload.provenance?.id === 'debris'
+        && receipt.impactLink?.actorId === state.playerId && isSwarmRun(state.run))
       || payload.cause === 'massline_whip')
     && Number.isFinite(payload.pos?.x) && Number.isFinite(payload.pos?.z);
 }
@@ -244,7 +247,7 @@ export function buildKillPresentationReceipt(state, target, killerId, lethal = {
   const collision = collisionPresentationProvenance(lethal, packet);
   const surface = normalizeKillSurface(collision && collision.surface);
   const cause = collision
-    ? (collision.slingshot ? KillCause.BODY_COLLISION : collisionCause(surface))
+    ? collisionCause(surface, collision, packet, state, killerId)
     : weaponKillCause(lethal, packet);
   const position = freezeKillPoint(
     collision && collision.position || lethal?.hitPos || hit && hit.pos || target && target.pos,
@@ -314,9 +317,18 @@ function collisionPresentationProvenance(lethal, packet) {
   return value && typeof value === 'object' ? value : null;
 }
 
-function collisionCause(surface) {
+function collisionCause(surface, collision, packet, state, killerId) {
+  if (collision.slingshot) return KillCause.BODY_COLLISION;
   if (surface === 'craft') return 'ship_collision';
   if (surface === 'terrain' || surface === 'structure') return 'terrain_collision';
+  // Props and wrecks have no canonical terrain surface. Use the fatal contact's
+  // own impulse, never a prior push on a victim later finished by a gun.
+  const link = collision.provenance;
+  if (packet.source.kind === 'collision_debris' && collision.otherId != null && isSwarmRun(state?.run)
+    && killerId != null && killerId === state.playerId && link?.actorId === killerId) {
+    const verb = classifyDeliberateVerb(link.tag);
+    if (verb === 'power_field' || verb === 'player_charge' || link.tag === 'chain_impact') return KillCause.BODY_COLLISION;
+  }
   return 'generic';
 }
 
