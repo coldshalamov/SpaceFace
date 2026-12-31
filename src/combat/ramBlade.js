@@ -17,7 +17,7 @@ import { BOW_SPEED, pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
 // Base ships have a narrow leading edge. A fitted blade or Plating III can
 // handle much heavier loads and keeps its own authored handling.
 const BOW = Object.freeze({
-  minClosing: BOW_SPEED, centreShare: 0.15, cheekDeg: 20, peelDeg: 48, maxMassRatio: 1,
+  armS: 0, minClosing: BOW_SPEED, centreShare: 0.15, cheekDeg: 20, peelDeg: 48, maxMassRatio: 1,
   throwMult: 1.11, speedCost: 0.18, recoil: 0, halfWidth: 0.84,
 });
 const CHARGES = new WeakMap();

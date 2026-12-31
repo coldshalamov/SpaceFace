@@ -247,6 +247,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
         let ram = o[O_RAM * m + w]
         let holds = kind == 2.0 && ram <= 0.0 // a ship flying with the swarm: it gives way to him, never moves him
         let owned = o[O_CREDIT * m + w] > 0.0
+        let bow = kind == 1.0 && owned && ram > 0.0 && f[F_BOWROW] == w.to_f32() + 1.0
         let plough = o[O_PLOUGH * m + w]
         let kick = o[O_KICK * m + w]
         let hop = o[O_STRIKE * m + w]
@@ -325,11 +326,12 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                         && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
                     // The pilot has to drive into the hull. As in the full solver, the bigger
                     // contribution along the normal owns a ram. Ties and side swipes buy no throw.
+                    let pierce = false
                     let driver = false
                     let relay = false
                     let crane = kind == 2.0 && owned && ram > 1.0 && f[F_CRANEMIN] > 0.0
                     let weight = if crane { 1.0 } else { ram }
-                    if touching && (crane || kick > 0.0 || hop > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
+                    if touching && (bow || crane || kick > 0.0 || hop > 0.0 || f[F_RAMMIN] > 0.0 || f[F_FIREMIN] > 0.0) {
                         let toward = vox * nx + voz * nz
                         let coming = -(b[VX * n + i] * nx + b[VZ * n + i] * nz)
                         let closing = toward + coming
@@ -344,6 +346,13 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                         if kind == 1.0 && drove && u[CLASS * n + i] == ENEMY {
                             let enemy = u[TEAM * n + i] != o[O_TEAM * m + w].to_u32()
                                 && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0
+                            // A clean bow contact carries the pilot past a lighter fighter. The
+                            // outside row distinguishes the hull from a decoy posing as the pilot.
+                            pierce = bow && enemy && toward >= BOW_SPEED.to_f32() && closing >= BOW_SPEED.to_f32()
+                                && toward * toward >= 0.36 * (ux * ux + uz * uz)
+                                && wo > 0.0 && b[INVM * n + i] >= wo
+                                && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_ROOTED) == 0
+                                && (u[FLAGS * n + i] & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_CRASH)) == 0
                             if enemy && f[F_RAMMIN] > 0.0 && closing >= f[F_RAMMIN] {
                                 tell(mut h, mut e, E_LANDING, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), closing, 0.0)
                             }
@@ -369,6 +378,7 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             }
                         }
                     }
+                    if bow && !pierce && !brittle { ploughed = false }
                     // The core supplies the weight and speed test for every seat. The actual
                     // contact supplies the closing speed, so skimming a heavy hull cannot break it.
                     if touching && !ploughed && haul_mass > 0.0 && owned && u[CLASS * n + i] == ENEMY && u[TEAM * n + i] != 0 {
@@ -413,7 +423,14 @@ priv fn shove_out(mut h: [u32], f: [f32], o: [f32], mut e: [f32], w: u64, jx: f3
                             b[VX * n + i] += nx * imp * wi
                             b[VZ * n + i] += nz * imp * wi
                             // Brood move a ship only by an attack (a dash, a clamp): milling round the pilot never drags him off.
-                            if !holds && (kind > 2.0 || (k[kr + K_BITS].to_u32() & B_BROOD) == 0) {
+                            if pierce {
+                                // Keep tangential motion. Only add the missing outward speed so
+                                // a fast rebound never gets slowed and the hull clears the bow.
+                                let lead = 1.11 * (vox * nx + voz * nz)
+                                let extra = (lead - (b[VX * n + i] * nx + b[VZ * n + i] * nz)).max(0.0)
+                                b[VX * n + i] += nx * extra
+                                b[VZ * n + i] += nz * extra
+                            } else if !holds && (kind > 2.0 || (k[kr + K_BITS].to_u32() & B_BROOD) == 0) {
                                 jx -= nx * imp
                                 jz -= nz * imp
                             }

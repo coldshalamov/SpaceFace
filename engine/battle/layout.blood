@@ -98,6 +98,8 @@ pub const F_STRIKEMIN: u64 = 87 // minimum closing speed for a throw to pass on 
 pub const F_REPORTKIND: u64 = 20 // zones that report do so for rows of this kind and above (the Brood's)
 pub const F_HAULSPEED: u64 = 21  // minimum closing speed into a fighter for the pilot's haul to break it
 pub const F_CRANEMIN: u64 = 22   // a held fighter earns its O_RAM bonus on a solid swing
+pub const F_BOWROW: u64 = 23     // one-based outside row of the pilot's active bow (0 off)
+pub const BOW_SPEED: u64 = 90    // forward and closing speed to carry a light hull
 // Written by Blood. The times of the last bt_line, in the order of its slots at g_out.
 pub const F_LINE: u64 = 88
 pub const LINE_MAX: u64 = 256

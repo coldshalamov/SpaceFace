@@ -40,6 +40,7 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRamTakenScale } from './runModifierReads.js';
 import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
+import { ordinaryBowArmed } from '../combat/ramBlade.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { haulCarriedBy, haulStrengthNow, haulVelocityBefore, readHaul } from '../combat/haulState.js';
 import { HAUL } from '../data/haul.js';
@@ -601,6 +602,8 @@ export const battle = {
     const swarm = state.run?.kind === 'survival' && isSwarmRuleset(state.run.ruleset);
     f[L.F_UNCAUSED] = swarm ? 0 : 1;
     const landings = swarm && this.helpers.packLandings;
+    // Row zero can be the lure. Only the real pilot gets through a pack.
+    f[L.F_BOWROW] = ordinaryBowArmed(state) ? (signature === player ? 1 : 2) : 0;
     f[L.F_RAMMIN] = landings?.ram || 0;
     f[L.F_FIREMIN] = landings?.storm || 0;
     f[L.F_STRIKEMIN] = COLLISION_CONSEQUENCE_LIMITS.damageDeltaV;

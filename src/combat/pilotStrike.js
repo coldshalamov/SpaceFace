@@ -1,8 +1,10 @@
 // A paid boost and a pilot's loaded launch can both drive the bow through a pack.
 // Keep the brief release with this particular hull life. The ship's actual path
 // determines the strike, never the cursor or a search for a target.
+import { BOW_SPEED } from '../core/battle/battleLayout.js';
+export { BOW_SPEED };
+
 const launches = new WeakMap();
-export const BOW_SPEED = 90;
 const CARRY_S = 0.65;
 
 export function notePilotLaunch(state, ship, dv) {
