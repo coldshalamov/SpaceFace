@@ -52,6 +52,8 @@ function runLauncher(port, { timeoutMs = 30_000, env = {}, readyPattern = null }
       cwd: ROOT,
       env: { ...process.env, ...LAUNCH_ENV, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
+      // killTree ends a POSIX launcher and its server by process group, so it needs its own.
+      detached: process.platform !== 'win32',
     });
     let out = '';
     let settled = false;
