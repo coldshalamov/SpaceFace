@@ -11,6 +11,7 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { HAUL } from '../src/data/haul.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import * as L from '../src/core/battle/battleLayout.js';
 import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 
@@ -51,6 +52,10 @@ async function boot(t, startWave, foundryStages = 4, options = {}) {
   return { ...game, arena, level: arena.foundryLevel, hall, heard, step, at, put, beforePhysics, pieces };
 }
 
+/** A round of the pilot's, on its way west at 50 WU a step. */
+const bolt = ({ runtime, player, at }, x, z) => runtime.spawn({ type: 'projectile', ownerId: player.id, team: player.team, pos: at(x, z), prevPos: at(x, z),
+  vel: { x: -3000, z: 0 }, radius: 1, mass: 0.1, collides: true, ttl: 2, data: { ownerId: player.id, damage: 1, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s' } });
+
 /** Four kinds of thing about to go through the fuel wall from the Court. One free step carries each 4 WU or more. */
 function crossers(h) {
   const { runtime, player, hall, at, put } = h;
@@ -62,8 +67,7 @@ function crossers(h) {
   h.step();
   const rock = runtime.spawn({ type: 'asteroid', pos: at(face + 10, 860), vel: { x: -300, z: 0 }, radius: 9, mass: 20, hull: 1e6, hullMax: 1e6,
     physicsBody: { mass: 20, dynamic: true }, data: { typeId: 'ast_common_rock' } });
-  const shot = runtime.spawn({ type: 'projectile', ownerId: player.id, team: player.team, pos: at(face + 6, 660), prevPos: at(face + 6, 660),
-    vel: { x: -3000, z: 0 }, radius: 1, mass: 0.1, collides: true, ttl: 2, data: { ownerId: player.id, damage: 1, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s' } });
+  const shot = bolt(h, face + 6, 660);
   const table = runtime.getHelpers().lightTable();
   const { body, mark, h: head } = table.world;
   const row = [...Array(head[L.H_BHIGH]).keys()].find((i) => mark.CLASS[i] === L.ENEMY);
@@ -106,7 +110,7 @@ test('a wall is taken away once, told once, and the rest of the yard stands', as
   assert.deepEqual(['fuel_wall', 'west_freight', 'west_middle'].map(level.wallState), ['live', 'sleeping', 'sleeping']);
   const before = h.pieces().length;
   const wall = foundryInnerWalls().filter((piece) => piece.wallId === 'fuel_wall').length;
-  h.beforePhysics(() => level.openWall('fuel_wall', 'body', { bodyId: player.id, speed: 90, mass: 24, dirX: -1, dirZ: 0, byPilot: true }));
+  h.beforePhysics(() => level.openWall('fuel_wall', 'body', { hitX: 5, hitZ: 6, bodyId: player.id, speed: 90, mass: 24, dirX: -1, dirZ: 0, byPilot: true }));
   h.step();
   assert.equal(level.openWall('fuel_wall', 'body'), false, 'it is open already');
   assert.equal(level.openWall('no_such_wall', 'body'), false);
@@ -115,7 +119,10 @@ test('a wall is taken away once, told once, and the rest of the yard stands', as
   const [told, ...more] = heard['foundry:wall'];
   assert.equal(more.length, 0);
   assert.deepEqual({ ...told, t: 0, tick: 0 }, { wallId: 'fuel_wall', from: 'live', to: 'open', how: 'body', pos: h.at(FUEL.x, FUEL.z), half: FUEL.half,
-    bodyId: player.id, speed: 90, mass: 24, dirX: -1, dirZ: 0, byPilot: true, wave: 3, t: 0, tick: 0 });
+    hitX: 5, hitZ: 6, bodyId: player.id, speed: 90, mass: 24, blast: 0, dirX: -1, dirZ: 0, byPilot: true, wave: 3, t: 0, tick: 0 });
+  const page = projectBridgeEvent('foundry:wall', told);
+  assert.equal(page.dropped, false);
+  assert.deepEqual(page.flat, told, 'and the page hears all of it');
   assert.equal(hall.walls.fuel_wall, 'open');
   assert.equal(state.run.wave, 3);
 });
@@ -273,21 +280,23 @@ test('the freight door: a table of what lands on it', async (t) => {
   const h = await boot(t, 4);
   const { level, heard } = h;
   h.put(h.player, -500, 800);
+  let wreck;
   const rows = [
     ['a Dart thrown at it', thrown(ship('detonator_dart')), 120, 3],
     ['a dead Corsair', wreckOf('corsair_raider'), 120, 3],
     ['half an ingot stack of 45 t', rock(45), 120, 3],
     ['a dead Bruiser too slowly', wreckOf('bruiser_brawler'), 45, 3],
     ['a Bruiser flying at it himself', ship('bruiser_brawler'), 120, 3],
-    ['a dead Bruiser', wreckOf('bruiser_brawler'), 120, 2],
+    ['a dead Bruiser', (...place) => (wreck = wreckOf('bruiser_brawler')(...place)), 120, 2],
+    ['the same wreck again', () => wreck, 120, 2],
     ['a live Bruiser the pilot threw', thrown(ship('bruiser_brawler')), 120, 1],
   ];
   for (const [name, make, speed, left] of rows) {
     const body = land(h, DOOR, make, speed);
     assert.equal(level.strapsLeft('west_freight'), left, name);
     assert.equal(level.wallState('west_freight'), 'live', name);
-    body.alive = false;
-    h.step(2);
+    if (name !== 'a dead Bruiser') body.alive = false;
+    h.step(40);
   }
   assert.deepEqual(heard['foundry:strap'].map((p) => [p.wallId, p.left, p.mass, p.byPilot, Math.round(p.dirX)]),
     [['west_freight', 2, 70, false, -1], ['west_freight', 1, 70, true, -1]]);
@@ -376,11 +385,13 @@ test('a sleeping wall only sparks, and a gun opens nothing', async (t) => {
   assert.equal(walls.length, 3);
   for (const wall of walls) for (let i = 0; i < 40; i++) shoot(h, wall, 1e5);
   h.step(2);
-  // Real rounds into the live wall from close by.
-  Object.assign(h.state.input, { fire: true, aimAngle: 0, aimWorld: h.at(FUEL.x, 700) });
-  h.state.input.actions.fire = true;
-  h.step(180, () => { player.rot = 0; h.put(player, -760, 700); });
+  const sparks = [];
+  h.bus.on('combat:damage', (p) => sparks.push(p.targetId));
+  // And a round that flies into the live wall.
+  bolt(h, FUEL.x + WALL_HALF + 6, 700);
+  h.step(2);
   assert.deepEqual([level.wallState('fuel_wall'), level.wallState('west_freight'), level.strapsLeft('west_freight')], ['live', 'sleeping', 3]);
+  assert.ok(walls.some((wall) => sparks.includes(wall.id)), 'they strike it as they strike any wall');
   assert.equal(heard['foundry:wall'].length + heard['foundry:strap'].length, 0);
   assert.ok(walls.every((wall) => wall.alive && h.state.entities.get(wall.id) === wall));
 });
@@ -395,8 +406,8 @@ test('the fuel wall falls to a Dart going off beside it, and to any body that la
   const near = lit(FUEL.x + WALL_HALF + 40);
   const blast = dart.heard['detonator:detonated'][1];
   assert.equal(blast.entityId, near.id);
-  assert.deepEqual(dart.heard['foundry:wall'].map((p) => [p.wallId, p.how, p.bodyId, p.byPilot, p.dirX, p.tick - blast.tick]),
-    [['fuel_wall', 'dart', near.id, true, -1, 0]], 'told on the tick it went off');
+  assert.deepEqual(dart.heard['foundry:wall'].map((p) => [p.wallId, p.how, p.bodyId, p.byPilot, p.dirX, p.tick - blast.tick, p.blast, p.hitX]),
+    [['fuel_wall', 'dart', near.id, true, -1, 0, blast.radius, blast.pos.x]], 'told on the tick it went off');
 
   const h = await boot(t, 3);
   h.put(h.player, -300, 900);

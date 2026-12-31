@@ -5,12 +5,14 @@
 // an open wall stays open for the rest of the run. In a run without the level nothing here does anything.
 //
 // Every change is told once, for the pictures, the sound and whoever sends the train:
-//   foundry:wall { wallId, from, to, how, pos, half, bodyId, speed, mass, dirX, dirZ, byPilot, wave, t }
+//   foundry:wall { wallId, from, to, how, pos, half, hitX, hitZ, bodyId, speed, mass, blast, dirX, dirZ, byPilot, wave, t }
 // `from` and `to` are 'sleeping', 'live' or 'open'. `how` is 'stage' when the stage did it, 'dart', 'body',
 // 'billet' (the crane load) or 'strap' (the last one) when something broke it, and otherwise what the caller of
-// openWall gave. The hit's own fields are null and 0 when nothing hit the wall.
-//   foundry:strap { wallId, left, pos, bodyId, speed, mass, dirX, dirZ, byPilot, wave, t }
-// One strap of a wall that still stands has gone, `left` are holding, and `pos` is where it was hit.
+// openWall gave. `pos` is the middle of the wall and `half` half its length. (hitX, hitZ) is where the body met it
+// or the Dart went off. A body gives its `speed` and `mass`, a Dart the radius of its `blast`. (dirX, dirZ) is the way
+// the blow went. All of these are null or 0 when nothing hit the wall.
+//   foundry:strap { wallId, left, hitX, hitZ, bodyId, speed, mass, dirX, dirZ, byPilot, wave, t }
+// One strap of a wall that still stands has gone, and `left` are holding.
 //
 // A live wall breaks by its own `key` (FOUNDRY_WALLS). Only a Dart's blast and bodies that land on it count:
 // a shot is no body, so no gun ever opens one. When a stage's ships are all dead and its wall still stands, the
@@ -34,9 +36,6 @@ const PLACES = new Map([...FOUNDRY_WALLS,
 /** The wall that each piece belongs to, for the walls that something can break. */
 const BREAKABLE = new Map(foundryInnerWalls().filter((piece) => PLACES.get(piece.wallId)?.key)
   .map((piece) => [piece.id, PLACES.get(piece.wallId)]));
-/** A wreck that bounces on the door is one blow: the same body breaks its next strap only after this. */
-const STRAP_WAIT_TICKS = 30;
-
 /** Is this a ship going where its own engines take it, and not where somebody sent it? */
 function fliesItself(state, body) {
   if (body.type !== 'ship' && body.type !== 'drone') return false;
@@ -56,7 +55,7 @@ export function createFoundryLevel(room) {
   // What broke a wall and goes on through it. It is sent on just before the next step: a thrown haul comes apart
   // later in this tick, and what is asked of it before that is lost.
   const through = [];
-  // The straps gone from this hall's door, and when each body last broke one.
+  // The straps gone from this hall's door, and the bodies that broke them. Each breaks one, however often it lands.
   let straps = { hall: null, gone: 0, by: new WeakMap() };
   let late = null;
 
@@ -82,7 +81,7 @@ export function createFoundryLevel(room) {
     const mass = landedMass(state, body);
     const byPilot = body.id === state.playerId || pilotJustThrew(state, body)
       || readRecentImpulseProvenance(body, state.tick)?.actorId === state.playerId;
-    const hit = { bodyId: body.id, speed, mass, dirX: x, dirZ: z, byPilot };
+    const hit = { hitX: pos.x, hitZ: pos.z, bodyId: body.id, speed, mass, dirX: x, dirZ: z, byPilot };
     if (!key.mass) return openWall(hall, wall.id, 'body', hit);
     if (fliesItself(state, body)) return false;
     if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && !body.data.craneHeld && !body.data.billetSpent) {
@@ -91,11 +90,11 @@ export function createFoundryLevel(room) {
     if (mass >= key.mass) return openWall(hall, wall.id, 'body', hit);
     if (!(mass >= key.strapMass)) return false;
     const held = strapsOf(hall);
-    if (state.tick - (held.by.get(body) ?? -Infinity) < STRAP_WAIT_TICKS) return false;
-    held.by.set(body, state.tick);
+    if (held.by.get(body) === body.occupantGeneration) return false;
+    held.by.set(body, body.occupantGeneration);
     held.gone++;
     if (held.gone >= key.straps) return openWall(hall, wall.id, 'strap', hit);
-    room._emit('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, pos, ...hit, wave: state.run.wave, t: state.simTime });
+    room._emit('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, ...hit, wave: state.run.wave, t: state.simTime });
     return false;
   }
 
@@ -114,7 +113,7 @@ export function createFoundryLevel(room) {
         const box = { hx: piece.halfX, hz: piece.halfZ };
         if (wallGap(piece, box, blast.x, blast.z) > blast.radius) continue;
         const { x, z } = faceNormal(piece.pos, box, blast);
-        openWall(hall, wall.id, 'dart', { bodyId: blast.id, dirX: x, dirZ: z, byPilot: blast.byPilot });
+        openWall(hall, wall.id, 'dart', { hitX: blast.x, hitZ: blast.z, bodyId: blast.id, blast: blast.radius, dirX: x, dirZ: z, byPilot: blast.byPilot });
         break;
       }
     }
@@ -163,7 +162,8 @@ export function createFoundryLevel(room) {
       const wall = PLACES.get(id);
       room._emit('foundry:wall', {
         wallId: id, from, to, how, pos: { x: hall.at.x + wall.x, z: hall.at.z + wall.z }, half: wall.half,
-        bodyId: hit.bodyId ?? null, speed: hit.speed ?? 0, mass: hit.mass ?? 0, dirX: hit.dirX ?? 0, dirZ: hit.dirZ ?? 0,
+        hitX: hit.hitX ?? null, hitZ: hit.hitZ ?? null, bodyId: hit.bodyId ?? null,
+        speed: hit.speed ?? 0, mass: hit.mass ?? 0, blast: hit.blast ?? 0, dirX: hit.dirX ?? 0, dirZ: hit.dirZ ?? 0,
         byPilot: hit.byPilot === true, wave: room.state.run.wave, t: room.state.simTime,
       });
     }
@@ -192,6 +192,13 @@ export function createFoundryLevel(room) {
     endRound(round) {
       stage = late = null;
       follow(round, 1, true);
+    },
+
+    /** The run is over. */
+    forget() {
+      stage = late = null;
+      blasts.length = through.length = 0;
+      blows.clear();
     },
 
     /** Every tick, before the physics. */
@@ -268,7 +275,7 @@ export function createFoundryLevel(room) {
 
     /**
      * Take a wall away now, sleeping or live: who may do that is the caller's to decide. `how` names what did
-     * it, and `hit` is { bodyId, speed, mass, dirX, dirZ, byPilot }. False when it is not standing.
+     * it, and `hit` is { hitX, hitZ, bodyId, speed, mass, blast, dirX, dirZ, byPilot }, all optional. False when it is not standing.
      */
     openWall: (wallId, how, hit) => openWall(hallNow(), wallId, how, hit),
 

@@ -1172,7 +1172,10 @@ export const survivalArena = {
       this._deferredFields = null;
       if (deferred) this._installFields(deferred);
     }));
-    this._unsubs.push(this.bus.on('run:ended', () => this._teardown('run_ended')));
+    this._unsubs.push(this.bus.on('run:ended', () => {
+      this._teardown('run_ended');
+      this.foundryLevel.forget();
+    }));
     this._unsubs.push(this.bus.on('run:waveProgress', (p) => this.foundryLevel.noteProgress(p)));
     this._unsubs.push(this.bus.on('detonator:detonated', (p) => this.foundryLevel.noteBlast(p)));
     this._unsubs.push(this.bus.on('wreck:settled', (p) => this.foundryLevel.noteWreck(p)));
@@ -1200,6 +1203,7 @@ export const survivalArena = {
 
   newGame() {
     this._teardown('new_game');
+    this.foundryLevel?.forget();
     this._plateTheftPlan = null;
   },
 
@@ -3251,8 +3255,6 @@ export const survivalArena = {
       mass,
       hull,
       hullMax: hull,
-      // No gun wears down a wall of the staged level. foundryLevel alone takes one away.
-      ...(toy.wallId !== undefined && { flags: { invuln: true } }),
       collides: true,
       collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.PROJECTILE
         | Masks.DRONE | Masks.PAYLOAD,
@@ -3272,6 +3274,7 @@ export const survivalArena = {
         roomSolidId: solidId,
         roomToyId: toy.id,
         ...(toy.breach ? { foundryBreach: toy.breach } : {}),
+        ...(toy.wallId !== undefined && { foundryInnerWall: true }),
         roomKind: toy.kind,
         roomDynamic: dynamic,
         ...(machineDormant ? { roomMachineDormant: true } : {}),

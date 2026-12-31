@@ -1002,6 +1002,11 @@ export const combat = {
 
   kill(t, killerId, lethal = {}) {
     const state = this.state, bus = this.bus, d = t.data || {};
+    // A shot sparks on an inner wall of the staged Foundry. Only foundryLevel takes one away.
+    if (d.foundryInnerWall) {
+      t.hull = t.hullMax;
+      return;
+    }
     // Room steel has no crew, bounty or ship kill. The same owner tears out
     // the collider whether the last hit was a bolt or a thrown hull.
     if (d.foundryBreach) {
