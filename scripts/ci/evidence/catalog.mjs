@@ -4,7 +4,7 @@ export const viewports = ['1280x720', '844x390'];
 export const doors = ['adventure', 'swarm', 'continue'];
 const opening = 'swarmOpeningFlight';
 const compare = (big, delay) => ['--production', big ? '--pilot=stationary' : '--pilot=fixed',
-  ...(big ? ['--big'] : []), '--waves=3', '--turn-after=' + delay, '--seconds=' + (big ? 66 : 50)];
+  ...(big ? ['--big'] : ['--check-lane']), '--waves=3', '--turn-after=' + delay, '--seconds=' + (big ? 66 : 50)];
 
 export const pilots = [
   { id: 'first-flight', question: 'Adventure first flight, Rope and the 47-A payout', helper: 'adventureFirstFlight' },
@@ -12,8 +12,8 @@ export const pilots = [
   { id: 'shutter', question: 'R2–3 Kestrel flight. Does a shot hit a Dart, cover, steel or an exposed follower as the shutter opens?', helper: 'swarmGateVolley' },
   { id: 'approach', question: 'R1 how soon is a pack on screen, in a dive and near Rope ammunition on ten Kestrel routes?', helper: 'swarmApproach' },
   { id: 'fuel-wall', question: 'R3 staged fuel wall. Can the Hornet catch the first Dart and break the wall with it?', helper: 'swarmFuelWall' },
-  { id: 'hold', question: 'How far does holding primary down the original lane with no tracking or steering get?', helper: opening,
-    args: ['--production', '--pilot=fixed', '--waves=3', '--seconds=50'] },
+  { id: 'hold', question: 'Can a fixed Hornet clear R1, then take real fire and fail to clear R2 without turning?', helper: opening,
+    args: ['--production', '--pilot=fixed', '--waves=2', '--seconds=50', '--check-lane'] },
   { id: 'aim', question: 'Stationary Hornet holds a fixed line through R1 and starts tracking immediately in R2', helper: opening,
     args: compare(false, 0) },
   { id: 'angle', question: 'Track from R2, then make one short W+D turn if a machine keeps shielding the last target', helper: opening,
