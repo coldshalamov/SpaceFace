@@ -8,6 +8,7 @@
 // Drawn as ONE instanced draw of flat quads on the play plane, below the hulls (depth-tested, so a
 // hull always covers its own pool). Cost: one draw, one quad per ship.
 import * as THREE from 'three';
+import { presentedAlpha, readPresentedXZ } from '../../presentedFrameRecord.js';
 import { createBufferPublisher } from '../../dynamicBufferRanges.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { entityIndexLane } from '../../../core/entityIndexRead.js';
@@ -114,6 +115,7 @@ export class ShipMarkers {
     this.mesh.renderOrder = 2;
     this.geometry.instanceCount = 0;
     this.count = 0;
+    this.presented = { x: 0, z: 0 };
     this.local = { x: 0, z: 0 };
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
@@ -138,6 +140,7 @@ export class ShipMarkers {
     // bolts, pickups). The darkening is premultiplied black, so instance order cannot change a
     // pixel. A state without a ready index (fixtures, the first frame) walks the list.
     const list = entityIndexLane(state, 'ships') || (state && state.entityList);
+    const frameAlpha = presentedAlpha(state);
     const playerId = state && state.playerId;
     const me = state && state.entities && state.entities.get ? state.entities.get(playerId) : null;
     const myTeam = me && me.team != null ? me.team : 1;
@@ -150,7 +153,12 @@ export class ShipMarkers {
         if (view && view.visible === false) continue;
         let x; let z; let y = -1.2;
         if (view && view.position && view.parent && view.parent.isScene) { x = view.position.x; z = view.position.z; y = view.position.y - 1.2; }
-        else { const l = toLocal(e.pos.x, e.pos.z, this.local); x = l.x; z = l.z; }
+        else {
+          // Batched ships have no scene root. Follow the hull between simulation ticks.
+          const pose = readPresentedXZ(e, frameAlpha, this.presented, -1, state);
+          const l = toLocal(pose.x, pose.z, this.local);
+          x = l.x; z = l.z;
+        }
         const rad = Math.max(5, Math.min(60, Number.isFinite(e.radius) ? e.radius : 10));
         const isPlayer = e.id === playerId || e.isPlayer;
         // The scanner's rule (systems/scannerReadModel.js isHostileToPlayer): team 2 is civilian

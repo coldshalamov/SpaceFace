@@ -62,3 +62,22 @@ test('dead and docked ships carry no shadow; an empty frame hides the draw', () 
   assert.equal(m.mesh.visible, false);
   m.dispose();
 });
+
+test('batched contacts follow the displayed step and respect the floating origin', () => {
+  const m = new ShipMarkers(new THREE.Scene());
+  const state = cast();
+  state.render = { frameRecord: { fallbackAlpha: 0.25 } };
+  const foe = state.entityList[1];
+  foe.prevPos = { x: 80, z: -8 };
+  const local = (x, z, out) => { out.x = x - 50; out.z = z + 20; return out; };
+  m.update(state, local);
+  const xy = () => [m.stream.array[5], m.stream.array[7]];
+  assert.deepEqual(xy(), [35, 14]);
+  state.render.frameRecord.transferring = true;
+  m.update(state, local);
+  assert.deepEqual(xy(), [50, 20]);
+  foe.mesh = { parent: { isScene: true }, position: { x: 45, y: 0, z: 17 } };
+  m.update(state, local);
+  assert.deepEqual(xy(), [45, 17]);
+  m.dispose();
+});
