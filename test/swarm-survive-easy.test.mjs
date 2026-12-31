@@ -18,6 +18,8 @@ import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { FOUNDRY_PARTITION_X } from '../src/data/foundryHall.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_WAVE_INTRO_TICKS,
@@ -264,22 +266,24 @@ test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }
   assert.equal(state.run.phase, 'active', 'the round is still running, not a respawn or retry');
 });
 
-// Both the start court's ingot stacks and the east partition use the pilot wall law.
-// Return only far enough for another run-up. Flying back across the entire room
-// can postpone the second impact until the draft, when wall damage is disabled.
+// Cross the court on normal thrust. Save Shift for the last straight run at the east partition:
+// holding it across the hall can empty the tank and pressing it mid-turn can spend a reverse kick.
 test('two boosted wall hits rebound without charging the pilot', { timeout: 180_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootEasySwarm();
   t.after(() => runtime.dispose());
   const banks = [], slams = [];
   bus.on('combat:wallBank', (p) => {
     if (p.entityId !== player.id) return;
-    banks.push({ tick: p.tick, x: player.pos.x, speed: p.speed, boosting: player.flags.boosting, phase: state.run.phase });
+    banks.push({ tick: p.tick, surface: p.surfaceId, x: player.pos.x, z: player.pos.z,
+      speed: p.speed, boosting: player.flags.boosting, energy: player.boost?.energy, phase: state.run.phase });
   });
   bus.on('combat:damage', (p) => {
     if (!p || p.targetId !== player.id || !p.origin || p.origin.kind !== 'arena_slam') return;
     slams.push(p.amount);
   });
 
+  const hall = activeFoundryHall(state);
+  const eastX = hall.at.x + FOUNDRY_PARTITION_X;
   const runUp = 240; // WU of clear lane to recharge and accelerate again
   let returned = false;
   for (let tick = 0; tick < 20 / DT && banks.length < 2; tick++) {
@@ -289,8 +293,9 @@ test('two boosted wall hits rebound without charging the pilot', { timeout: 180_
     const targetX = slamLeg ? 1600 : 0;
     const targetZ = slamLeg ? 260 : 0;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
-    state.input.boost = slamLeg;
-    state.input.actions.boost = slamLeg;
+    const boost = slamLeg && player.pos.x >= eastX - runUp && state.input.moveZ > 0.95;
+    state.input.boost = boost;
+    state.input.actions.boost = boost;
     state.input.fire = false;
     state.input.brake = false;
     runtime.step(DT);
@@ -301,7 +306,7 @@ test('two boosted wall hits rebound without charging the pilot', { timeout: 180_
   assert.ok(returned && banks[1].tick > banks[0].tick, 'the second hit follows a fresh run-up');
   for (const bank of banks) {
     assert.equal(bank.phase, 'active');
-    assert.equal(bank.boosting, true);
+    assert.equal(bank.boosting, true, `both impacts must land under power ${JSON.stringify(banks)}`);
     assert.ok(bank.speed > PLAYER_TERRAIN_CRUMPLE_LAW.threshold);
   }
   assert.equal(player.alive, true, 'the pilot survives two boosted wall hits');
