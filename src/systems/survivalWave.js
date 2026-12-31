@@ -69,6 +69,7 @@ import {
   CIRCUIT_VIEW_AHEAD,
 } from './survivalCircuit.js';
 import {
+  SURVIVAL_COHORT_TAG,
   SURVIVAL_SPAWN_DISTANCE,
   levelForWave,
   materializeWaveBatch,
@@ -517,6 +518,15 @@ export const survivalWave = {
     const carried = canCarry ? this._cohort : null;
     const carriedBosses = canCarry ? this._bossIds : null;
     if (this._letGo?.length) clearLetGo(this.state, this.helpers, this._letGo, true);
+    // The new round owns these kills. Keep each ship's original life and
+    // reward identity, and leave late corpses and recycled ids ineligible.
+    if (carried?.size) {
+      for (const [id, { entity }] of carried) {
+        if (!entity?.alive || this.state.entities?.get(id) !== entity) continue;
+        const data = entity.data;
+        if (data?.runCohort === SURVIVAL_COHORT_TAG && data.runWave === this._wave) data.runWave = wave;
+      }
+    }
     this._resetWave();
     if (carried && carried.size > 0) this._cohort = carried;
     // Carried members are already admitted and occupied when the new round starts: they count
