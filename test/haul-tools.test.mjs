@@ -31,9 +31,46 @@ import { telekinesis } from '../src/systems/telekinesis.js';
 import { fields } from '../src/systems/fields.js';
 import { massSeed, massSeedPick } from '../src/systems/massSeed.js';
 import { plowPlan } from '../src/systems/plow.js';
-import { haulHolds, haulTouched } from '../src/combat/haulState.js';
+import { haulHolds, haulTouched, pilotPowerHolds } from '../src/combat/haulState.js';
 import { telekinesisBox, telekinesisBoxCatches } from '../src/data/telekinesis.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
+
+test('Cold Grip, Orbit and Plow keep their live catches separate from the Rope', () => {
+  const body = { id: 15, occupantGeneration: 4 };
+  const player = { tether: { active: true, targetId: body.id } };
+  const state = { player };
+  const held = () => pilotPowerHolds(state, body);
+  assert.equal(held(), false);
+  const tk = player.telekinesis = { coldHeld: [15], orbit: [] };
+  assert.ok(held());
+  tk.coldHeld.length = 0;
+  assert.equal(held(), false);
+  state.fields = { plow: { held: [] } };
+  for (const slots of [tk.orbit, state.fields.plow.held]) {
+    slots.push({ id: 16, generation: body.occupantGeneration });
+    assert.equal(held(), false);
+    slots.push({ id: body.id, generation: body.occupantGeneration });
+    assert.ok(held());
+    body.occupantGeneration++;
+    assert.equal(held(), false, 'a new life in the slot is free');
+    slots.length = 0;
+  }
+});
+
+test('an explicit haul lock keeps Pin on its post beside a loose cargo drop', () => {
+  const pilot = { id: 1, pos: { x: 0, z: 0 }, radius: 12 };
+  const core = { id: 2, type: 'payload', alive: true, pos: { x: 80, z: 0 }, radius: 7, mass: 10 };
+  const drop = { ...core, id: 3, pos: { x: 83, z: 2 } };
+  const entityList = [pilot, core, drop];
+  const state = { playerId: pilot.id, player: { targetId: core.id, targetKind: 'object' },
+    haul: { coreId: core.id, ships: [{ id: 4 }] }, input: { aimWorld: drop.pos },
+    entityList, entities: new Map(entityList.map(e => [e.id, e])) };
+  assert.equal(massSeedPick(pilot, state), null);
+  state.player.targetId = drop.id;
+  assert.equal(massSeedPick(pilot, state)?.target, drop);
+  state.player.targetId = null;
+  assert.equal(massSeedPick(pilot, state)?.target, drop, 'free aim can still stake the drop');
+});
 
 async function boot(t, spawn) {
   const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences,

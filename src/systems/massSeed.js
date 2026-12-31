@@ -217,8 +217,11 @@ export function massSeedPick(player, state) {
   // resolveAimPoint validates the lock, but its coordinates can lead a moving
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
   const locked = aim.targetId == null ? null : state.entities.get(aim.targetId) ?? grabbableRow(state, aim.targetId);
+  // The Rope owns the whole haul. Keep its lock as a post even when a
+  // fresh drop overlaps it and would otherwise steal the cast.
+  if (locked && haulHolds(state, locked.id)) return null;
   // A locked pickup or device is never a Pin subject, so it is not "immune" either: the post lands.
-  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && !haulHolds(state, locked.id) && withinStakeReach(player, locked, reach)) {
+  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && withinStakeReach(player, locked, reach)) {
     return locked.lightRow || stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
   }
   // Only stakeable bodies are candidates under the cursor; stakeable() also drops bodies with no
