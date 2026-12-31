@@ -54,11 +54,20 @@ export async function measureKeelbreaker(standOff = 110) {
     }
     const during = impacts.filter(p => p.tick >= launchTick);
     const hits = during.filter(p => p.pair.includes(player.id) && p.pair.includes(boss.id));
+    // Name intermediate impacts even if they fall outside the first 20 contacts.
+    const via = [];
+    for (const hit of during) {
+      if (!hit.pair.includes(player.id) || hit.pair.includes(boss.id) || !(hit.applied > 0)) continue;
+      const body = hit.pair.find(id => id !== player.id);
+      const first = during.findLast(p => p.pair.includes(boss.id) && p.pair.includes(body)
+        && p.tick <= hit.tick && p.closing > SHOVE);
+      if (first) via.push({ body, from: first.tick, to: hit.tick, closing: hit.closing, applied: hit.applied });
+    }
     return { seed: 4242, hull: 'ship_mule', wave: 5, standOff, launchTick, warning, heading, massScale,
       bossSpeed, pilotAtLaunch, pilotPeak, peakTick, bossId: boss.id, playerId: player.id,
       ran: Math.hypot(boss.pos.x - from.x, boss.pos.z - from.z),
       stunned: fight.mawStunUntil > fight.clock, driving: !!fight.mawLunge,
-      hits, impacts: during.slice(0, 20), path };
+      hits, via, impacts: during.slice(0, 20), path };
   } finally { runtime.dispose(); }
 }
 

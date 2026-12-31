@@ -59,14 +59,36 @@ async function run(throughClear) {
       ['sounding_shot', 'port_battery'].flatMap(b => ['telegraph', 'mawSlugs', 'recovery'].map(e => [b, e])));
     const opened = age(), maw = boss(), cue = 'Box a shell. Throw it in.';
     assert.ok(timeline[3][0] <= lockedAt && lockedAt < timeline[4][0], 'bearing locks before the shot');
-    assert.equal(state.masslineAcquisition.selected.targetId, maw.id);
+    const line = () => state.player.tether?.active ? state.player.tether.targetId : null;
+    const selected = () => state.masslineAcquisition?.selected?.targetId ?? null;
+    const range = () => Math.round(Math.hypot(maw.pos.x - pilot.pos.x, maw.pos.z - pilot.pos.z));
+    const rope = { opened, boss: maw.id, marked: selected(), range: range(), events: [] };
+    const record = name => e => {
+      if (age() > opened + 20) return;
+      rope.events.push({ tick: age(), name, target: e.targetId, reason: e.reason,
+        matched: e.previewMatched, range: range() });
+    };
+    for (const name of ['latched', 'latchDenied', 'released', 'broke']) bus.on('tether:' + name, record(name));
     assert.equal(ironMawRecoveryInstruction(state), cue);
     hold('KeyF', maw.pos);
     while (age() < opened + 20) {
       if (age() === opened + 2) up('KeyF');
       step();
     }
-    assert.ok(state.player.tether.active && state.player.tether.targetId === maw.id);
+    // A lost line and a missed shell are different failures. Keep flying the
+    // same input sequence so a failed catch still tells us what happened next.
+    rope.held = line();
+    rope.afterRange = range();
+    rope.afterMark = selected();
+    const checkRope = () => {
+      assert.equal(rope.marked, maw.id, 'the opening marked the boss');
+      assert.equal(rope.held, maw.id, 'the line stayed on the boss for 20 ticks');
+    };
+    console.log(JSON.stringify({ rope, summary: [
+      'Maw ' + maw.id + ' at ' + rope.range + ' WU', 'marked ' + (rope.marked ?? 'none'),
+      ...rope.events.map(e => e.name + ' ' + (e.target ?? '') + ' at tick ' + e.tick + (e.reason ? ' (' + e.reason + ')' : '')),
+      'held after 20 ticks ' + (rope.held ?? 'none'),
+    ].join(' · ') }));
     assert.equal(fight().recovery.mawCounter, cue);
     assert.equal(ironMawRecoveryInstruction(state), cue);
 
@@ -90,13 +112,12 @@ async function run(throughClear) {
     const [bite] = fed();
     assert.deepEqual([bite.bite, bite.credit, bite.rootVerb], ['slugOrSlag', 'full', 'power_field']);
     assert.ok(Math.abs(bite.damage - maw.hullMax * 0.14) < 0.001, 'the power pays one full shell, without a Rope multiplier');
-    console.log(JSON.stringify({ timeline, lockedAt, held: maw.id, shell: id, cue, fedAt: bite.tick, damage: bite.damage }));
-    if (!throughClear) return;
+    console.log(JSON.stringify({ timeline, lockedAt, held: rope.held, shell: id, cue, fedAt: bite.tick, damage: bite.damage }));
+    if (!throughClear) return checkRope();
 
     // A shell can take the line during the throw. Cast off what the pilot
     // actually holds, then cross the bow with the gun on the lead point.
     const flank = passAcross(h);
-    const line = () => state.player.tether?.active ? state.player.tether.targetId : null;
     const caught = line();
     if (caught != null) {
       hold('KeyF', maw.pos);
@@ -167,6 +188,7 @@ async function run(throughClear) {
     assert.ok(shots > 0, 'the pilot took up the gun after the return');
     assert.deepEqual(facts.map(f => f.module?.mawFed), [true]);
     assert.deepEqual(awards, [[5, 25]]);
+    checkRope();
   } finally { h.close(); }
 }
 
