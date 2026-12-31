@@ -86,13 +86,13 @@
 
 ### WPN-08 What is the bomb worth?
 
-**Decision.** Press 4 and it sticks to what you aim at. Press 4 again and it goes off. 120 damage out to 90, nothing by 130, a true push of 1,600. It can be thrown, carried and knocked before it blows. Placement and fuse have two different sounds.
+**Decision.** Press Bomb to stick it to the target, press again to detonate. The standard charge deals 120 damage through 90 WU and falls to zero at 130. Push starts at 2,400 and falls with distance. It can be carried and knocked before it blows.
 
-**Why.** Today it is weaker than a second of the gun.
+**Why.** Attaching it early lets the player choose where the pack will be when it blows.
 
 **Check.** Stick it in a clump. Something heavy moves, and you are glad you spent the key.
 
-**Now.** Not built — `src/data/impulseCharges.js` has 12 damage and radius 84. Row SIM-BOMB-WORTH-A-KEY open.
+**Now.** `charge_standard` in `src/data/impulseCharges.js` and the live sticky charge in `src/systems/impulseCharges.js` own this.
 
 **Picture.** Yes: P6
 
@@ -128,7 +128,7 @@
 
 **Check.** Steal the shield battery's guard by dragging the coil past it.
 
-**Now.** Not built — row SIM-ARC-COIL-ROUND-SIX open. The coil is in the Foundry data.
+**Now.** `src/systems/hazardTotems.js` delays the opening coil until round six. Check the staged Foundry separately.
 
 **Picture.** Yes: P8
 
@@ -212,6 +212,6 @@
 
 **Check.** Present one ordinary problem with several solutions. A pilot can free a lane with a shove, pin the lead across its own formation or sweep the loose rock through it. Ask why they chose their tool and when they would choose another. If the answer is always the gun, inspect setup cost, aim and the consequence of a miss. Never require pressing every key.
 
-**Now.** Not built — follows the haul, row SIM-HAUL-TOOLS.
+**Now.** See `test/haul-tools.test.mjs` for held and released loads. A boxed outer wreck moves the whole haul.
 
 **Picture.** Yes: P6

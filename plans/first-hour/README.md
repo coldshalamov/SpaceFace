@@ -1,6 +1,6 @@
 # SpaceFace • Make the throw worth telling someone about
 
-Start at [work in progress](../../build_map.md#work-in-progress) for Blood, Adventure and Codex assignments. This page connects player situations to older implementation briefs. Use the [product backlog](fh2-jobs.json), [first-fight decisions](briefs/dir.hit-game.md) and [engineering outcomes](foundation/FOUNDATION.md) for unassigned work.
+Start with [the Swarm fight](../../build_map.md#swarm-fight) and [work in progress](../../build_map.md#work-in-progress). Blood joined local master at `176c984250`. Use the [product backlog](fh2-jobs.json), [first-fight decisions](briefs/dir.hit-game.md) and [engineering outcomes](foundation/FOUNDATION.md) for unassigned work.
 
 ## First-hour design
 
@@ -49,7 +49,7 @@ A Swarm loss can still leave a desire. Name one combination the pilot actually p
 - Cut the planned 2.44× health staircase and its compensating collision multiplier. Let the same shove work in both doors.
 - Cut live full-scene breakage. Preserve actual heavy pieces, the rope socket and solved motion. Spend particles on the spray. The sparks cannot secretly kill something.
 - Cut post-launch model assembly, invisible enemies as a fallback and cold shader work in play. Keep the in-memory movie. Prepare the reachable set behind the existing transition.
-- Cut separate crafting tiers, an alien mana bar, an exposition prologue, extra map modes and permanent starting advantages. The existing Rig, Pilot Tree, chart and physical jobs already have work to do.
+- Cut separate crafting tiers, an alien mana bar, an exposition prologue and extra map modes. Keep the [existing Scrap account](../../src/data/swarmScrap.js) and five [upgrades](../../src/data/swarmUpgrades.js). Use fresh pilots for opening tests. Check a veteran and the plain Circuit separately before changing progression.
 
 ## Choose one assignment
 

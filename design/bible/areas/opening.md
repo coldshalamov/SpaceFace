@@ -110,13 +110,13 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-09 What does the first breath show?
 
-**Decision.** One hand of three cards and nothing else: one gun card, one Rope card, one that keeps you alive. Extra levels wait for the next breath. No bet, no shop, no second hand. Make the choice apparent in the next relevant move. Place a chance to use it in the formation already coming.
+**Decision.** The first earned hand gives a new pilot three ways to approach the next pack. Offer the gun, Long Reel and a Mind card. Bank extra levels for later. The purchased Extra Card grants a second hand at the first break.
 
 **Why.** The first upgrade has to be felt, not read.
 
 **Check.** Hide the text. A watcher matches the card to the next volley.
 
-**Now.** First pick after five kills landed in `dc1a05c351`. The card still has to explain what you will be able to do in the next fight. See FX-CARD-MOMENT-WHOLE.
+**Now.** `runSession._drawPilotCards` deals the hand. Check the real break with `test/swarm-first-hand.test.mjs` and what changes when the selected card reaches combat.
 
 **Picture.** No
 

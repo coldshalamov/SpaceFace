@@ -7,15 +7,15 @@ Build the moment when the thing trying to kill you becomes your ammunition. In S
 <a id="1-where-to-start"></a>
 ## Which plan to use
 
-**Start on local master.** Finish the tug, the fight, the engine and the first working shift. The owner's current assignment comes first. Use [working together](AGENTS.md#working-together) and the [fast loop](docs/AGENT_FAST_LOOP.md#land-a-change) for delivery.
+**Start on local master.** The owner's first play priority is the Swarm fight. Follow the [next moves](#swarm-fight) below. Claude leads the [performance work](plans/first-hour/CLAUDE_PERFORMANCE_BUILD.md). Use [working together](AGENTS.md#working-together) and the [fast loop](docs/AGENT_FAST_LOOP.md#land-a-change) for delivery.
 
 ### Work in progress
 
 | Change | Start here |
 |---|---|
 | Foundation: anything a player meets in the first hour, in either mode, being reliable, fast and readable in code | Claude leads since 29 December 2026 and works on local master. Blood, the battle engine, is in master: extend it there, not on `blood-core`. Its rules are in the [Blood handoff](plans/first-hour/BLOOD_FOUNDATION.md). |
-| Flight, launch, regressions and renderer work still open | The [flight campaign](plans/first-hour/CODEX_FLIGHT.md) is a list of ideas to check. Many rows have landed, so confirm a problem in today's code first. |
-| Non-creative packets: renames, moves, tests, addresses | Ember, picking from the [product backlog](plans/first-hour/fh2-jobs.json). |
+| Swarm controls, combat and builds | Codex owns the feel and integration. Share one fight across the [next moves](#swarm-fight). The [flight campaign](plans/first-hour/CODEX_FLIGHT.md) is a regression reference. |
+| Mechanical work alongside each change | Give Muse Ember 1.1 exact files and a bounded task such as finding callers, checking a table or building a fixture. The Codex builder checks the result and owns decisions, physics, visual work and acceptance. |
 | Persistent Adventure, mission continuity, economy and saves | [World assignment](plans/first-hour/ADVENTURE_WORLD.md). Share a fixture with the battle code when a reward, identity or save crosses that boundary. |
 | Replay references | Gameplay parity compares with December 27 recordings made before Blood and later declared changes. Only the owner approves new ones. |
 
@@ -33,6 +33,20 @@ These assignments take precedence over older implementation briefs. Use the prod
 A missing capability comes back here as **one reusable change with a first-room or first-sector example**. For instance, carry the tow under one Helios beam. The destination that eventually needs a winding descent, its models and its missions stay with the world designers. Everything is intended for the same game at launch.
 
 ## Production boards
+
+<a id="swarm-fight"></a>
+### Swarm, the next moves
+
+The winch, the haul, hull-specific thrust and bank, the Blood crowd and the first hand are in the game. Start at the move that goes wrong. A full ship, a lightweight enemy in Blood and a wreck can occupy the same place at different steps. Keep the player's input, velocity and credit through those changes.
+
+| Order | What to try in the Foundry | What earns the change |
+|---|---|---|
+| 1. Catch and turn | Park the sight over debris. Let a Wasp cross it. Press F, thrust and turn, release, then reach for the next body. Repeat on the opposite turn. | The mark and the catch agree at the press. A slack line leaves steering alone. The load comes round and leaves along its path. Keep the existing [hull cards](src/data/hullFeel.js) as the comparison. |
+| 2. Make an opening | Shove the front Wasp into the next. Swing back for a survivor. Then scoop floor rocks, turn and fire the Plow into the same pack. | The front reaches a moving ship, interrupts its attack and sends it into traffic. Real stones cross the flight lane. Fly through the gap. Try a glancing shot and a miss before changing damage. |
+| 3. Change the next move | Deal the first [hand](src/systems/runSession.js) in the run, play the next approach with each choice, then pursue two matching branches. | A pick changes a shot, a swing or a throw the pilot can make now. A finished pair of branches gets a predictable place in the hand. A redraw buys different choices. The boss still pays. |
+| 4. Finish and retry | Carry the same haul across a break. Miss, recover, lose and play again on a temporary profile. | The loss has a cause the pilot can see. The next run starts fresh and the same trick works without setup. |
+
+Check one failure and its near miss through the live simulation first. Use a shared, locked game session for the sights, sounds and timing that need it. The [first swing decision](plans/first-hour/briefs/dir.hit-game.md#1-five-milestones) still belongs to the owner. Extra haul income, seats, boss feeding and haul-specific cards wait for it. Repairs to existing powers, targeting and the existing hand can proceed independently.
 
 <a id="directors-order--20-december-2026"></a>
 <a id="directors-order--21-december-2026"></a>
@@ -181,7 +195,7 @@ Use the [house voice](docs/worldbuilding/vibe/vibe-CANONICAL.md), [literary refe
 | years, your sentence | score, points (in Swarm) | what a run was worth, as in "412 YEARS" |
 | the deposit | papers, entry fee | your bail money. Kiln holds it. Thirty rounds gets it back |
 | round | wave | one Swarm fight |
-| Scrap | funds, credits (in Swarm) | Swarm's money, gone at Run Over |
+| Scrap | funds, credits (in Swarm) | Buy during the run. Eligible earnings also count toward lasting [upgrades](src/data/swarmUpgrades.js) on settlement. |
 | credits, cr | funds, Scrap (in Adventure) | Adventure's money |
 | the Pit, the Foundry, Lagrange, Cryo | arena, level | Swarm and its rooms |
 | Run Over | game over, results | the screen after a run |

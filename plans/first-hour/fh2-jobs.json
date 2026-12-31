@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"swarm-fight-input-to-contact","scope":"foundation","direction":"Take a moving Wasp out of the pack, send it through its wingman and use the next card in the same fight.","parts":["PLAY-ROPE-CROWD-PICK","SIM-SHOVE-THROUGH-PACK","PLAY-FIRST-HAND-WEIGHT"]},
     {"id":"SIM-HELIOS-COST","scope":"foundation","direction":"Adventure at Helios keeps pace on the laptop","parts":["SIM-FAR-JOBS-SLEEP"]},
     {"id":"game-frozen-wreck","scope":"foundation","direction":"A frozen picture holds everything in it still, wrecks too.","parts":["FX-FROZEN-WRECK-KEEPS-ITS-TURN"]},
     {"id":"hit-receipts-clear-the-call","scope":"foundation","direction":"A receipt and the announcer never share a place in a Swarm fight, and the test that guards it reads the layout the game uses.","parts":["PLAY-RECEIPTS-CLEAR-THE-CALL"]},
@@ -10450,12 +10451,12 @@
     {
       "id": "CONTENT-POWERS-WHOLE",
       "board": "design",
-      "title": "Chain and Sinker: Pin and Bomb each get a card that changes them",
+      "title": "Park Chain and Sinker behind the existing Pin and Bomb",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 47,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -10486,8 +10487,8 @@
         "test/chain-reaction.test.mjs"
       ],
       "player": "Chain ties a pinned ship to its stake, so you can swing it round like a flail. Sinker makes the Bomb drag the pack in before it blows.",
-      "design": "Why: Pin has no card at all, and the Bomb's two only repeat it. SIM-BOMB-WORTH-A-KEY has already made the Bomb worth pressing: 120 damage, full out to 90 WU and gone at 130, no timer, off when you press again or when a haul bursts. Do not change those numbers here.\n1. src/data/pilotTree.js: add two tier 3 cards to the Powers branch (CONJURER) as ordinary rows, shaped like the ones beside them. STRUCT-BEND-TABLE moves them later.\n   Chain, id conjurer_pin_chain: \"A pinned ship hangs on a chain. Swing it.\"\n   Sinker, id conjurer_bomb_sinker: \"The Bomb pulls them in first.\"\n2. Chain, src/systems/massSeed.js. Today _tickStakes gives the pinned body a mass of 2,000 (ballastStakedBody) and springs it to the stake. With the card (pilotHas(state, 'conjurer_pin_chain') when the stake lands, remembered on the stake as rec.chain) do neither: leave its mass and anchor flag alone, and pull only when it is more than 110 WU from rec.pos. Past that, use the same spring sums (PIN_V2_OMEGA, PIN_V2_MAX_ACCEL) on the distance over 110 and on the outward speed alone, through queuePhysicsImpulse with provenance 'pin_stake', never by writing its position. Its sideways speed is untouched, so struck or roped it swings round the stake. The stake lasts as long as it does now. When the chained ship hits another ship, the ordinary collision rules decide the damage. The cable already draws from the stake to the body.\n3. Sinker, src/systems/impulseCharges.js. With the card (pilotHas(state, 'conjurer_bomb_sinker')), when the pilot's Bomb is set off by a second press, a burst or a knock, it does not blow yet: write d.sinkUntil = state.tick + 30 and d.sinkTrigger, emit charge:sinking { chargeId, x, z } once, and let _tickCharges run the pull and then call _detonateOne with the stored trigger. Each tick of the pull, every live ship, drone, rock, wreck and loose crate within 130 WU, except the pilot, the Bomb's own host and anything on the Rope, gets an impulse toward the Bomb through queuePhysicsImpulse of min(mass, 40) x 640 x the step, unless it is already closing at 160 WU/s. A heavy hull therefore barely moves. A Bomb already sinking ignores a second press. Put sinkerPull: { radius: 130, ticks: 30, accel: 640, massCap: 40, maxClosing: 160 } beside charge_standard in src/data/impulseCharges.js.\n4. src/data/pilotLive.js: add both ids, so the tree offers them. src/data/pilotRecord.js, SWARM_TOOL_CARDS (SIM-TOOLS-ARRIVE made it): conjurer_pin_chain belongs to pin and conjurer_bomb_sinker to bomb.\n5. The Pin and Bomb lines that teach a new pilot belong to CONTENT-LESSONS-ONE-A-ROUND.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/impulseCharges.js,src/systems/impulseCharges.js,src/systems/massSeed.js,src/data/pilotTree.js,src/data/pilotLive.js,src/data/pilotRecord.js,test/pro-powers-bomb.test.mjs,test/pro-powers-pin.test.mjs -- node --test test/pro-powers-bomb.test.mjs test/pro-powers-pin.test.mjs test/power-rail.test.mjs test/pilot-tree-no-dead-cards.test.mjs test/chain-reaction.test.mjs; then npm run -s check:sim:quick through own-tree, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records. With real bodies stepped: a chained Wasp struck at 90 WU/s travels past 60 WU, never past 115, and comes round; without the card it holds still as today; with Sinker three Wasps standing 100 WU out are within 60 WU when the Bomb blows, and without it they are not; the pilot at 80 WU does not move. Neither card is dead (test/pilot-tree-no-dead-cards.test.mjs).",
+      "design": "Pin already arcs shots and Bomb kills already plant charges. A delayed detonation on the second press would break the hand timing. Keep the current tricks, preserve the real instant detonation and investigate any missing actual victims before adding variants.",
+      "check": "Follow a pinned shot and a planted Bomb through one clump and a second press. Include a clear miss and verify single credit.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -13380,7 +13381,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 28,
+      "priority": 14,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -13797,7 +13798,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 28,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -13829,7 +13830,8 @@
         "FND:CONTENT-R-REFVID-02-STARTER-GUNS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Hold the proposed global rebalance for player evidence. Correcting a dormant card, an incorrect fitted-weapon description or a missed shot does not require a balance sweep."
       ],
       "outcome": "Preserve starter roles, fitted upgrades and actual firing intervals"
     },
@@ -15098,7 +15100,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 30,
+      "priority": 15,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -15767,12 +15769,12 @@
     {
       "id": "CONTENT-CARDSET-MIND",
       "board": "design",
-      "title": "Mind cards: Strong Mind 3 throws a bomb, Wide Mind 2 crushes a box",
+      "title": "Retired second-contact bomb and forced box collapse",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 42,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -15797,8 +15799,8 @@
         "test/gyreSnare.test.mjs"
       ],
       "player": "With Strong Mind 3 a ship you throw explodes on the second ship it hits; with Wide Mind 2 ships caught in one box slam together as they are thrown.",
-      "design": "Fight recipe 1. Brief Part B4. Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. swarmRanks.js SWARM_RANK_STEPS: the Strong Mind (SWARM_RANK_MIND_ID) and Wide Mind (SWARM_RANK_WIDE_ID) lines from Part B4. pilotTree.js CONJURER: the Strong Mind row's text becomes SWARM_RANK_STEPS[SWARM_RANK_MIND_ID][0], as the ranked Wide Mind row beside it does.\n2. Strong Mind 3: src/systems/collisionConsequences.js, the thrown-body contact branch that calls `this._thrownByPlayer(other)` (~line 1055; the stamp is data.thrownByPlayerUntil, written by stampPlayerThrow ~line 166). When the run is Swarm, Strong Mind rank >= 3 and the thrown body touches a ship: keep body.data.tkHits = { until, n } where until is its thrownByPlayerUntil; reset n to 0 whenever until changes; add 1 per ship touched; on n === 2 burst at the contact point: radius 90 WU, 34 kinetic damage, effect id 'cardset_strong_mind'. telekinesis.js needs no change for this. Blast pattern to copy: swarmLegendaries.js `_volatileHulls` (schedulePhysicalBlast from src/combat/physicalEffects.js, then helpers.routeCombatDamage per body). Differences from that copy: origin is { kind: <the new effect id>, id: <the new effect id> }, never kind \"weapon\", so Execution and Pierce do not re-trigger on it; no knockback impulse unless this row asks for one.\n3. Wide Mind 2 (Crush): telekinesis.js `_fire` (~line 432), just before `const ids = this._launchSalvo(`. When Wide Mind rank >= 2 in Swarm: for each box whose catch holds 2 or more bodies (the bodies collected for that box in the loop above), give each of those bodies a velocity change of 300 WU/s toward the box centre (telekinesisBoxQuery(box, q).center), then launch as today. The bodies meet in flight within about 0.15 s and collide through normal physics; no damage is added here. A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback).\n4. +test/cardset-mind.test.mjs: a thrown ship stamped at Strong Mind 3 bursts on its second ship contact and not its first; a Wide Mind 2 box of two bodies gives each an impulse toward the box centre.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/telekinesis.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,src/data/pilotTree.js,test/cardset-mind.test.mjs -- node --test test/cardset-mind.test.mjs test/swarm-nongun-ranks.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/telekinesis.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,src/data/pilotTree.js,test/cardset-mind.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Strong Mind already throws frozen bodies. A compulsory blast on a second contact or a fixed 300-unit pull toward the box centre would bury the direction chosen by the pilot. Keep one throw and the mass law. Improve the first earned Mind pick in PLAY-FIRST-HAND-WEIGHT.",
+      "check": "Use the actual one-box and multi-box launch plus a near miss. Keep the ordinary frozen throw and the current caps.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -15813,12 +15815,12 @@
     {
       "id": "CONTENT-CARDSET-PLATING",
       "board": "design",
-      "title": "Plating takes in Ballast, Thick Skin and Ram Plate",
+      "title": "Retired duplicate Plating merge",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 43,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -15826,9 +15828,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "CONTENT-CARDSET-MIND"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/playerModifiers.js",
         "src/combat/damage.js",
@@ -15843,8 +15843,8 @@
         "test/swarm-forge-taps.test.mjs"
       ],
       "player": "One body card grows with you: rank 1 is heavier plate, rank 2 grows armour back after four quiet seconds, rank 3 makes your bow free to ram with.",
-      "design": "Fight recipe 1. Brief Part B5 (Plating) and B6. Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. swarmRanks.js SWARM_RANK_STEPS[SWARM_RANK_PLATING_ID]: the three lines from Part B5.\n2. playerModifiers.js `const pilotMassMult = pilotHas(state, 'juggernaut_ballast') ? 1.3 : 1;` (~line 345): Adventure keeps that; in Swarm it is 1 + 0.1 * pilotRankIn(state.run.pilot, SWARM_RANK_PLATING_ID) (1.1, 1.2, 1.3).\n3. playerModifiers.js Thick Skin (`if (pilotHas(state, 'juggernaut_thick_skin'))` ~line 415): the regrowth also runs when Plating rank >= 2 in Swarm, same 4 s and amount.\n4. Ram Plate: src/combat/damage.js (`if (pilotHas(state, 'juggernaut_ram_plate') && speed < 0.6 * cruise)` ~line 1492) and collisionConsequences.js isPassivePlayerBump (`pilotHas(state, 'juggernaut_ram_plate')` ~line 1744). Both also pass for Plating rank >= 3 in Swarm, and for that case damage.js drops the `speed < 0.6 * cruise` limit: a bow contact within 60 degrees of the nose costs nothing at any speed.\n5. +test/cardset-plating.test.mjs: Plating 3 in Swarm, a bow contact at full speed costs the player 0 hull; Plating 2 still pays.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/playerModifiers.js,src/combat/damage.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,test/cardset-plating.test.mjs -- node --test test/cardset-plating.test.mjs test/held-ranks-strip.test.mjs test/ovh-01c1-body-effects.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/playerModifiers.js,src/combat/damage.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,test/cardset-plating.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "The ranked plate gain, heavy rank and boost blade already live in swarmRanks and ramBlade. The older Ballast, Thick Skin and Ram Plate nodes are Adventure-only. Keep existing Adventure identities.",
+      "check": "Check the real boosted ram and a coasting control in test/swarm-card-tricks.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -15859,12 +15859,12 @@
     {
       "id": "CONTENT-CARDSET-SHIELD-STAND",
       "board": "design",
-      "title": "Shield 3 bursts when it breaks; Last Stand heals on kills too",
+      "title": "Keep Last Stand distinct from a shield refill",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 43,
+      "priority": 57,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -15872,9 +15872,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "CONTENT-CARDSET-PLATING"
-      ],
+      "dependsOn": [],
       "files": [
         "src/combat/damage.js",
         "src/systems/fields.js",
@@ -15889,8 +15887,8 @@
         "test/gyreSnare.test.mjs"
       ],
       "player": "When a rank-3 shield breaks it throws the room back off you, and below 15% hull every kill patches you.",
-      "design": "Fight recipe 1. Brief Part B5 (Shield, Last Stand). Rank lines are copied exactly from the brief Part B (one sentence, no multipliers, no units). The rank is pilotRankIn(state.run.pilot, id) (src/data/swarmRanks.js). \"In Swarm\" means isSwarmRun(state.run) from src/core/runState.js. Every kill or damage this adds is credited to the player (attackerId: state.playerId). Deterministic: state.rng and state.simTime only.\n1. src/combat/damage.js at `target.shield = Math.max(0, (target.shield || 0) - absorbedHp);` (~line 526): when target.id === state.playerId and the shield went from > 0 to 0 on this packet, emit 'combat:shieldBroken' { entityId: target.id, tick: state.tick } on the bus. Because it only fires on the step from > 0 to 0, it fires once per refill.\n2. src/systems/fields.js: in init, subscribe to 'combat:shieldBroken'; when it is the player, the run is Swarm and pilotRankIn(state.run.pilot, SWARM_RANK_SHIELD_ID) >= 3, set state.player.shieldBurstPending = true (do not deploy inside the damage handler). At the start of fields update(), when it is true, clear it and call this.deployOneOffShove(220) (the one-off Shove swarmDrops.js big_bang uses).\n3. Last Stand: collisionConsequences.js `_maybeLastStandRepair` (~line 1337) stays. Add a kill path in the same file: in init subscribe to 'entity:killed'; when payload.killerId === state.playerId, pilotHas(state, 'juggernaut_last_stand') and player hull < 0.15 * hullMax, repair min(10, 0.30 * hullMax - hull) through combatKernel(this).repairHulls([{ entityId: player.id, amount }], 'juggernaut_last_stand'), the call _maybeLastStandRepair makes.\n4. swarmRanks.js SWARM_RANK_STEPS[SWARM_RANK_SHIELD_ID]: the Shield lines from Part B5.\n5. +test/cardset-shield-stand.test.mjs: a packet that zeroes a rank-3 shield leads to one Shove on the next fields tick; a second packet at zero does not; a player kill below 15% hull repairs 10.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/combat/damage.js,src/systems/fields.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,test/cardset-shield-stand.test.mjs -- node --test test/cardset-shield-stand.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/combat/damage.js,src/systems/fields.js,src/systems/collisionConsequences.js,src/data/swarmRanks.js,test/cardset-shield-stand.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "The rank-two kill refill and rank-three shield break wave are in swarmCardTricks for both full ships and the light crowd. Keep the existing Last Stand promise, repair by ramming at low hull. Test that move before considering any change. A passive heal on every kill would duplicate Shield and reward firing from safety.",
+      "check": "On low hull, compare one ram with a gun kill and an empty miss. Check Shield still discharges only once until recharged.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -15999,12 +15997,12 @@
     {
       "id": "CONTENT-PAIR-KNOCK",
       "board": "design",
-      "title": "Pairs Firestorm and Strike",
+      "title": "Retired duplicate of Firestorm and Strike",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 44,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -16012,9 +16010,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "CONTENT-PAIR-VOLLEY"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/swarmRanks.js",
         "src/systems/collisionConsequences.js",
@@ -16027,8 +16023,8 @@
         "test/gyreSnare.test.mjs"
       ],
       "player": "A burning ship you knock flying explodes where it lands; a ship you throw knocks every ship it hits flying.",
-      "design": "Fight recipe 2. Brief Part C rows 5 and 12. Each new pair: a SWARM_COMBOS entry in src/data/swarmRanks.js ({ id, name in stencil capitals as 'FIRESTORM' is, needs, event: 'pair:fired' }) and its face line in SWARM_RANK_PAIRS, both exactly as Part C writes them. A non-ranked card in needs is [its node id, 1] (swarmComboNeedsMet reads it as rank 1 when held). The pair is held when swarmComboNeedsMet(state.run, swarmComboById(id)) is true. A new pair announces itself by emitting 'pair:fired' { id, tick: state.tick } at the moment Part C's last column names; the runSession listener CONTENT-PAIR-PIERCE builds turns it into the word.\n1. Firestorm (needs Flame 2 + Knockback 1, detector built): src/systems/collisionConsequences.js, the knocked-body branch that reads strikerKick (beside Billiards, ~line 1160-1180): when the pair is held, the knocked body is a ship with status_burning and `closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV`, burst at the contact: radius 90 WU, 34 kinetic damage, status_burning on every hostile in it, effect id 'pair_firestorm'. Blast pattern to copy: swarmLegendaries.js `_volatileHulls` (schedulePhysicalBlast from src/combat/physicalEffects.js, then helpers.routeCombatDamage per body). Differences from that copy: origin is { kind: <the new effect id>, id: <the new effect id> }, never kind \"weapon\", so Execution and Pierce do not re-trigger on it; no knockback impulse unless this row asks for one. A status (status_tumbling, status_burning) is applied with the combat kernel (registry.get('combat').kernel): kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog), { id, stacks: 1, durationTicks, applyTick: state.tick, data }, { attackerId: state.playerId, actionId: null }), exactly as telekinesis.js `_holdStatus` does. A tumble uses data { kind: 'weapon_tumble', source: <effect id>, startedAt: simTime, until: simTime + durationTicks / 60 }.\n2. Strike (new, id 'strike', needs Strong Mind 1 + Knockback 1; replaces the [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, ...] line in SWARM_RANK_PAIRS): while this._thrownByPlayer(body) holds (~line 1090) and state.simTime <= body.data.thrownByPlayerUntil - 4 + 1.5 (1.5 s after the throw; stampPlayerThrow sets until = throw time + 4), every ship the thrown body hits, not just the first, gets a velocity change along the thrown body's direction of travel equal to the body's closing speed times (1 + knockRank * SWARM_RANK_KNOCK_PER_RANK) (src/data/swarmRanks.js). Emit pair:fired { id: 'strike' } when a struck ship dies (entity:killed for an id struck in the last 60 ticks). A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback).\n3. +test/pair-knock.test.mjs: a burning knocked ship meeting a wall damages a ship within 90 WU; a thrown body with Strike kicks two ships it hits in turn.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/collisionConsequences.js,test/pair-knock.test.mjs -- node --test test/pair-knock.test.mjs test/flame-knockback.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/collisionConsequences.js,test/pair-knock.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Firestorm and Strike are in SWARM_PAIRS. Their consumers are swarmCardTricks and collisionConsequences. Keep the live names and triggers. A specific missing collision belongs to the contact path.",
+      "check": "Check test/swarm-card-tricks.test.mjs and the collision that emitted swarm:pair. Never register a second trigger.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16043,12 +16039,12 @@
     {
       "id": "CONTENT-PAIR-ROPE",
       "board": "design",
-      "title": "Pairs Fuse, Heavy Lift and Haymaker",
+      "title": "Test a second Rope move against the existing Fuse",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 45,
+      "priority": 54,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -16057,8 +16053,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-PAIR-KNOCK",
-        "CONTENT-CARDSET-BUILD-NAMES"
+        "CONTENT-CARDSET-ROPE"
       ],
       "files": [
         "src/data/swarmRanks.js",
@@ -16072,9 +16067,9 @@
         "test/swarm-hand.test.mjs",
         "test/ruud.test.mjs"
       ],
-      "player": "Fire runs down your Rope into what it holds, nothing is too heavy to tow, and a swing that lands stops dead and hands its speed to the ship it hit.",
-      "design": "Fight recipe 2. Brief Part C rows 7, 8 and 9. Each new pair: a SWARM_COMBOS entry in src/data/swarmRanks.js ({ id, name in stencil capitals as 'FIRESTORM' is, needs, event: 'pair:fired' }) and its face line in SWARM_RANK_PAIRS, both exactly as Part C writes them. A non-ranked card in needs is [its node id, 1] (swarmComboNeedsMet reads it as rank 1 when held). The pair is held when swarmComboNeedsMet(state.run, swarmComboById(id)) is true. A new pair announces itself by emitting 'pair:fired' { id, tick: state.tick } at the moment Part C's last column names; the runSession listener CONTENT-PAIR-PIERCE builds turns it into the word. The Rope's card is Long Reel (SWARM_RANK_LONG_REEL_ID).\n1. Fuse (id 'fuse', needs Long Reel 1 + Flame 1): tetherGameplay.js. Subscribe to 'combat:statusApplied' and record state.player.tether.lastFlameTick = state.tick when the player applies status_burning. While the pair is held and the line is taut on a body: when the player is burning or state.tick - lastFlameTick <= 60 and no fuse is running, start one (state.player.tether.fuseStart = state.tick). Publish state.player.tether.fuseT = (state.tick - fuseStart) / 90 each tick (FX-CARDSET-FUSE-SPARK draws it); at 90 ticks apply status_burning to the held body and route 20 kinetic damage to it (origin { kind: 'pair_fuse', id: 'pair_fuse' }), emit pair:fired { id: 'fuse' }, and set fuseT = 0. A line that stops being taut or lets go cancels the fuse (fuseT = 0). 'Taut' means state.player.tether.phase is 'loaded' or 'overload' (the test _tautMonofilamentBlade uses). A status (status_tumbling, status_burning) is applied with the combat kernel (registry.get('combat').kernel): kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog), { id, stacks: 1, durationTicks, applyTick: state.tick, data }, { attackerId: state.playerId, actionId: null }), exactly as telekinesis.js `_holdStatus` does. A tumble uses data { kind: 'weapon_tumble', source: <effect id>, startedAt: simTime, until: simTime + durationTicks / 60 }. Keep every timer, counter and ring on state (never on `this`): npm run -s check:sim:quick replays across a save reload and fails if they are lost.\n2. Heavy Lift (id 'heavy_lift', needs Long Reel 1 + Plating 1): tetherGameplay.js, each tick the player's line is taut on a body of mass m with playerMass < m <= 6 * playerMass and the pair is held: let u be the unit vector from the body to the player and gap = dot(player.vel - body.vel, u) (how fast the pilot is pulling away along the line). When gap > 0, give the body a velocity change of gap * (1 - playerMass / m) along u. The card carries the mass above the pilot's, so the body follows as a body of the pilot's mass would. Emit pair:fired { id: 'heavy_lift' } on the first latch of a body heavier than the player. 'Taut' means state.player.tether.phase is 'loaded' or 'overload' (the test _tautMonofilamentBlade uses). A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback).\n3. Haymaker (id 'haymaker', needs Long Reel 1 + ['rigger_crane', 1]): src/systems/masslineImpacts.js, the held-body impact (`const towedMassMult = !slung && pilotHas(state, 'rigger_crane') ? 2 : 1;` ~line 394). When !slung, the pair is held and the held body hits a ship: give the held body a velocity change of minus its pre-impact velocity (it stops) and the struck ship a velocity change of (held body's pre-impact velocity - struck ship's velocity). Emit pair:fired { id: 'haymaker' } on that impact. A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback).\n4. +test/pair-rope.test.mjs: a Haymaker impact queues an impulse that stops the held body and one that sends the struck ship at the old speed; a Fuse publishes fuseT 0.5 at 45 ticks and burns the held body at 90.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/tetherGameplay.js,src/systems/masslineImpacts.js,test/pair-rope.test.mjs -- node --test test/pair-rope.test.mjs test/rope-larger-than-life.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/tetherGameplay.js,src/systems/masslineImpacts.js,test/pair-rope.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "player": "A different Rope pick gives me a different line through the same formation.",
+      "design": "Fuse already burns on contact in swarmCardTricks. Keep the SWARM_PAIRS registry and swarm:pair event. Try one of Heavy Lift or Haymaker only if the existing Rope picks leave an unsolved approach. Preserve the strong and weak hit, the miss and the tethered body. Do not duplicate Fuse or the halo of the existing wire.",
+      "check": "Compare one ordinary swing with the same approach after the pick on a full ship and the lightweight pack. Preserve Fuse, Flail and the no-card control.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16083,18 +16078,18 @@
       "leadNotes": [
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
-      "outcome": "Fire runs down your Rope into what it holds, nothing is too heavy to tow, and a swing that lands stops dead and hands its speed to the ship it hit.",
+      "outcome": "A different Rope pick gives me a different line through the same formation.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
     },
     {
       "id": "CONTENT-PAIR-GRIP",
       "board": "design",
-      "title": "Pairs Flail and Hogtie",
+      "title": "Test Hogtie against the current Telekinesis swing",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 40,
+      "priority": 55,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -16119,8 +16114,8 @@
         "test/bends-miss.test.mjs"
       ],
       "player": "Throw what is on your Rope and it reels back for another throw; a ship you rope goes limp.",
-      "design": "Fight recipe 2. Brief Part C rows 10 and 11. Each new pair: a SWARM_COMBOS entry in src/data/swarmRanks.js ({ id, name in stencil capitals as 'FIRESTORM' is, needs, event: 'pair:fired' }) and its face line in SWARM_RANK_PAIRS, both exactly as Part C writes them. A non-ranked card in needs is [its node id, 1] (swarmComboNeedsMet reads it as rank 1 when held). The pair is held when swarmComboNeedsMet(state.run, swarmComboById(id)) is true. A new pair announces itself by emitting 'pair:fired' { id, tick: state.tick } at the moment Part C's last column names; the runSession listener CONTENT-PAIR-PIERCE builds turns it into the word.\n1. Flail (id 'flail', needs Strong Mind 1 + Long Reel 1; replaces the [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, ...] line in SWARM_RANK_PAIRS): a body the player throws by telekinesis while it is the player's Rope target stays latched (telekinesis.js does not cut the latch on a throw; keep it that way). tetherGameplay.js: when that body's distance reaches the line's full reach, start a reel back to 80 WU over 24 ticks (0.4 s) with the `_stepYank` helper CONTENT-CARDSET-ROPE built. Emit pair:fired { id: 'flail' } when the thrown roped body hits a ship.\n2. Hogtie (id 'hogtie', needs ['conjurer_cold_grip', 1] + Long Reel 1): telekinesis.js: export function applyColdGripHold(state, kernel, body, ticks) that does what the `_holdStatus` method does, and make _holdStatus call it (one owner, two callers). tetherGameplay.js, at `this.bus.emit('tether:latched', {`: when the target is a hostile ship and the pair is held, call applyColdGripHold(state, combatKernel(this), target, 120). Emit pair:fired { id: 'hogtie' } on the latch.\n3. +test/pair-grip.test.mjs: latching a hostile with the pair held gives it status_tumbling for 120 ticks.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/telekinesis.js,src/systems/tetherGameplay.js,test/pair-grip.test.mjs -- node --test test/pair-grip.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/telekinesis.js,src/systems/tetherGameplay.js,test/pair-grip.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Flail already keeps the Rope on the boxed haul in telekinesis.js. Keep its existing trigger. Try Hogtie only if it gives a distinct choice for a loose ship. Reuse SWARM_PAIRS and swarm:pair, including the preview and actual press.",
+      "check": "Box a single loose hostile, then a loaded Rope. Both retain the current Flail law. A new pair must change the first move and must leave unboxed traffic free.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16135,12 +16130,12 @@
     {
       "id": "CONTENT-PAIR-POWERS",
       "board": "design",
-      "title": "Pairs Dinner Bell, Nail Gun and Booby Trap",
+      "title": "Make a pair of powers change a real move",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 40,
+      "priority": 37,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -16166,8 +16161,8 @@
         "test/power-rail.test.mjs"
       ],
       "player": "A Bomb in your Pull waits for the crowd, a shoved pinned ship leaves like a bolt, and a Bomb on a pinned ship waits for company.",
-      "design": "Fight recipe 2. Brief Part C rows 13, 14 and 15. Each new pair: a SWARM_COMBOS entry in src/data/swarmRanks.js ({ id, name in stencil capitals as 'FIRESTORM' is, needs, event: 'pair:fired' }) and its face line in SWARM_RANK_PAIRS, both exactly as Part C writes them. A non-ranked card in needs is [its node id, 1] (swarmComboNeedsMet reads it as rank 1 when held). The pair is held when swarmComboNeedsMet(state.run, swarmComboById(id)) is true. A new pair announces itself by emitting 'pair:fired' { id, tick: state.tick } at the moment Part C's last column names; the runSession listener CONTENT-PAIR-PIERCE builds turns it into the word. Needs use the power card ids from CONTENT-CARDSET-PULL-SHOVE and CONTENT-CARDSET-PIN-BOMB.\n1. Dinner Bell (id 'dinner_bell', needs Pull 1 + Bomb 1): fields.js: add export function playerLiveWell(state) returning { x, z, radius, fieldId } of the player's live Pull, or null. impulseCharges.js `_handleDetonate`: on the first Bomb press, a player charge whose position is inside playerLiveWell(state) is not detonated; mark it charge.data.dinnerBell = true. In `_tickCharges`, when a marked charge's Pull has ended (playerLiveWell returns null or another fieldId), move it to the Pull's last centre and detonate it through `_detonateOne` with d.radiusScale multiplied by 1.5. A second Bomb press while it waits detonates it at once where it is. Emit pair:fired { id: 'dinner_bell' } on that detonation.\n2. Nail Gun (id 'nail_gun', needs Pin 1 + Shove 1): fields.js `_deployRadial`, the player's repulsor: a ship inside the radius for which isStaked(state, id) (src/systems/massSeed.js, from CONTENT-CARDSET-PIN-BOMB) is true is released (massSeed.js: export releaseStake(state, entityId) that sets that record's endAt to the current sim time, so massSeed's own tick unballasts it and emits massSeed:stakeReleased) and, on the next fields tick, gets a velocity change along the shove direction of 3 times the Shove's velocity change; mark it data.nailGunUntil = state.simTime + 1.5. fields.js: subscribe in init to 'physics:impact' (copy aId and bId inside the handler onto a pending list on state) and resolve it in update(): the first ship the launched ship hits within that window that is no heavier than it dies (route damage equal to its hull + shield + 1, origin { kind: 'pair_nail_gun', id: 'pair_nail_gun' }). Emit pair:fired { id: 'nail_gun' } on that kill. A velocity change dv on a body is queuePhysicsImpulse(body, { x: body.mass * dv.x, y: 0, z: body.mass * dv.z }) from src/core/physicsAuthority.js. Never write body.vel directly (bodies are Rapier-owned; a bare vel write is lost on the next readback).\n3. Booby Trap (id 'booby_trap', needs Pin 1 + Bomb 1): impulseCharges.js: a player charge stuck to a staked ship (charge:stuck hostId with isStaked true) waits (a Bomb has no timer of its own), and goes off by itself when another hostile ship comes within 90 WU of it, through `_detonateOne`. Emit pair:fired { id: 'booby_trap' } on that detonation.\n4. +test/pair-powers.test.mjs: a charge inside a live Pull does not detonate on the first press and goes off at the Pull centre when the Pull ends; a second press detonates it at once.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/impulseCharges.js,src/systems/massSeed.js,src/systems/fields.js,test/pair-powers.test.mjs -- node --test test/pair-powers.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/systems/impulseCharges.js,src/systems/massSeed.js,src/systems/fields.js,test/pair-powers.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "The live table is SWARM_PAIRS in swarmRanks.js, with swarm:pair and one matching consumer per trick. Pull plus Shove already catches and returns shots. Pin chains hits and Bomb plants a follow-on charge. Test these on normal Wasps first. Choose a single missing interaction from Dinner Bell, Nail Gun or Booby Trap only when it adds a new way to steer a fight. Compare the new pair to either card alone with identical inputs.",
+      "check": "Run the real deal, a witnessed contact, a near miss and a repeat. One earned event and one payoff per interaction. Verify a full hull and an enemy in Blood.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16460,12 +16455,12 @@
     {
       "id": "CONTENT-EVO-RESHAPE",
       "board": "design",
-      "title": "Black Hole becomes Bomb-in-Pull; Meteor Shower and Pile Driver leave Swarm; build blurbs say Rope",
+      "title": "Keep Meteor Shower and Pile Driver in Swarm",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 40,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -16492,8 +16487,8 @@
         "test/deal-pivot.test.mjs"
       ],
       "player": "Powers with Knockback ends in Black Hole: Bomb your own Pull and it collapses into a hole that eats the pack.",
-      "design": "Fight recipe 3. Brief Part D evolutions table.\n1. src/data/pilotTree.js PILOT_EVOLUTIONS: evolution_black_hole gets requires Object.freeze(['conjurer', 'bruiser']), text 'A Bomb inside your Pull leaves a hole that eats the pack.', build 'a trap you set off yourself'. evolution_meteor_shower and evolution_pile_driver get swarmHidden: true (the evolution door check landed in CONTENT-EVO-TURNCOAT); Adventure keeps both.\n2. src/systems/fields.js: delete the cloak-well Black Hole: the `this.bus.on('cloak:engaged', () => this._queueBlackHole())` line with its comment, and the `_queueBlackHole()` method. New: subscribe to 'charge:detonated'; when payload.ownerId === state.playerId, pilotHas(state, 'evolution_black_hole') and payload.pos is inside playerLiveWell(state) (CONTENT-PAIR-POWERS): store { fieldId, untilTick: state.tick + 180 } on state.blackHole. While it is live, that Pull's pull strength is multiplied by 3 in the well force path, and each tick every hostile ship within 40 WU of the well centre takes damage equal to its hull + shield + 1, attackerId state.playerId, origin { kind: 'evo_black_hole', id: 'evo_black_hole' }. The well keeps its own lifetime if longer. Keep every timer, counter and ring on state (never on `this`): npm run -s check:sim:quick replays across a save reload and fails if they are lost.\n3. src/ui/pilotCards.js BUILD_PLAY: evolution_orbital_saw 'Swing wide. Fire down the Rope.'; evolution_black_hole 'Bomb your own Pull. Watch the pack go.'; add evolution_turncoat 'Rope a gunship. Point it at its friends.' and evolution_hedgehog 'Stand still. Let them shoot first.'. Keep evolution_meteor_shower's blurb (Adventure still deals it).\n4. +test/evo-reshape.test.mjs: in the swarm door Black Hole is eligible at conjurer 3 + bruiser 3 (6 points) and not at conjurer 3 + ghost 3; Meteor Shower and Pile Driver are never eligible in the swarm door. Rewrite the Black Hole cases in ovh-01a-pilot-tree and progression-node-effects to the new rule; messages name this row.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/systems/fields.js,src/ui/pilotCards.js,test/evo-reshape.test.mjs,test/ovh-01a-pilot-tree.test.mjs,test/progression-node-effects.test.mjs -- node --test test/evo-reshape.test.mjs test/crucible-evolutions.test.mjs test/ovh-01a-pilot-tree.test.mjs test/progression-node-effects.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/systems/fields.js,src/ui/pilotCards.js,test/evo-reshape.test.mjs,test/ovh-01a-pilot-tree.test.mjs,test/progression-node-effects.test.mjs -- npm run -s check:sim:quick; this row moves replays only if a recorded flight holds the card: name any moved replay, the lead re-records.",
+      "design": "Plow and the physical ram are playable build identities. Preserve their saved IDs and effects. Cloak is hidden in the Swarm hand. Retain the existing Black Hole for the records that can use it. Do not replace its meaning or award it to a pilot who cannot cloak.",
+      "check": "Exercise the existing power and ram evolutions through the real dealer. Check Adventure and old records separately.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -24370,7 +24365,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 16,
+      "priority": 36,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -29147,7 +29142,8 @@
       ],
       "leadNotes": [
         "Designed by DIRECT-SWARM-META: plans/first-hour/briefs/dir.swarm-meta.md.",
-        "Row edit 21 Dec (lead call): an existing Swarm pilot never loses anything; this row opens what the profile already used, as a profile migration with an old-profile fixture."
+        "Row edit 21 Dec (lead call): an existing Swarm pilot never loses anything; this row opens what the profile already used, as a profile migration with an old-profile fixture.",
+        "META-01 already pays lasting Scrap and upgrades. Keep that settlement, plain competitive runs, and older saves. Check whether it already gives a reason to retry before introducing another forty-step unlock path."
       ],
       "outcome": "Each finished run opens the next thing in one fixed order (a starting card, the Hornet, the Arc Caster, Wreck Ballast, Alternating Shutters ...), and nothing that opens ever makes a run stronger.",
       "brief": "plans/first-hour/briefs/dir.swarm-meta.md"
@@ -34925,12 +34921,12 @@
     {
       "id": "CONTENT-EVO-EARLY",
       "board": "design",
-      "title": "Your build turns into something by round ten",
+      "title": "Follow two branches into a reliable evolution during a short run",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 30,
+      "priority": 7,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -34939,8 +34935,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-DUO-CARDS",
-        "CONTENT-HAUL-BRANCH-CARDS"
+        "CONTENT-DUO-CARDS"
       ],
       "files": [
         "src/data/pilotTree.js",
@@ -34965,9 +34960,9 @@
         "test/deal-reply.test.mjs",
         "test/swarm-hand.test.mjs"
       ],
-      "player": "Two sets of three cards and the big one is on the table: evolutions now turn up before round ten, and wait for you until you take one.",
-      "design": "An evolution needs four cards in each of two sets today, eight in all, which a run reaches near round twelve, and it is shown once and then left to luck. The free edition ends at ten. In Swarm it needs three and three, and it stays on the table.\n1. src/data/pilotTree.js. Replace the two constants PILOT_EVOLUTION_TOTAL_POINTS_FLOOR (8) and PILOT_EVOLUTION_BRANCH_POINTS (4) with one frozen table and one exported reader: pilotEvolutionGate(door) returns { branch: 3, total: 6 } for \"swarm\" and { branch: 4, total: 8 } for any other door. isPilotCardEligible (its evolution branch) and pilotNodeStanding (\"Needs 3 points in Rope and in Guns\") read it with the door they already receive. Adventure does not change.\n2. A Swarm pilot may hold two evolutions. New export PILOT_SWARM_EVOLUTION_LIMIT = 2: isPilotCardEligible with door \"swarm\" refuses an evolution when two of PILOT_EVOLUTIONS are already in pilot.nodes, and pilotPicksRemaining for \"swarm\" counts at most the evolutions still allowed. An old resume that holds three keeps them.\n3. src/systems/runSession.js, _drawPilotCards. finishes is now every card in eligible whose kind is \"evolution\" (Swarm only), with no test on the last branch. When there is one, slot two of the hand is an evolution: the one with the most points invested, ties by the hand's own rng, exactly as the present code draws it. So a ready evolution is in every hand until it is taken. Remove the import of the deleted constant and rewrite the comment above.\n3b. The haul cards get a place in the hand; today only luck deals them. src/data/pilotTree.js exports HAUL_CARD_IDS: rigger_grapeshot, rigger_magnet_load, rigger_runaway, gunner_gun_deck, bruiser_bank_it, conjurer_pack_it_on, juggernaut_bow_load. In an earned Swarm hand with no evolution ready, when the pilot has taken 2, 4, 6, 8 or 10 cards (pilot.nodes.length, less one when run.telemetry.startCardHeld is set; SIM-START-CARD writes that key and it is absent until then) and holds fewer than three haul cards, slot two is a haul card. List the open ones the pilot does not hold: their deepest branch first, then the Rope's, then the rest in table order. k is that number of cards divided by two, so nothing new is stored: the hand takes the k-th on the list, counting round. None open: slot two as today. The first hand, the second hand's reply, slots one and three and a re-roll do not change.\n4. The boss hand keeps its legendary: when bossReward or wildOfferId forces one it stays in slot three, so the hand after the Iron Maw can hold both.\n5. src/ui/pilotCards.js, nextBuild: count against pilotEvolutionGate(pilotDoorForRun(run)).branch.\n6. docs/systems/progression.md: the evolution line reads three and three in Swarm, four and four in Adventure.\nMust not change: what any evolution does, the first hand, the ranked slot, the reroll price, Adventure.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/systems/runSession.js,src/ui/pilotCards.js,docs/systems/progression.md,test/ovh-01a-pilot-tree.test.mjs,test/deal-pivot.test.mjs,test/progression-tree-reach.test.mjs,test/pitch-teeth.test.mjs,test/evo-early.test.mjs -- node --test test/evo-early.test.mjs test/ovh-01a-pilot-tree.test.mjs test/deal-pivot.test.mjs test/crucible-evolutions.test.mjs test/swarm-depth.test.mjs test/pilot-tree-gauntlet-picks.test.mjs test/progression-tree-reach.test.mjs test/pitch-teeth.test.mjs test/swarm-checkpoint-hands.test.mjs test/deal-reply.test.mjs test/swarm-hand.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/systems/runSession.js,src/ui/pilotCards.js,docs/systems/progression.md,test/ovh-01a-pilot-tree.test.mjs,test/deal-pivot.test.mjs,test/progression-tree-reach.test.mjs,test/pitch-teeth.test.mjs,test/evo-early.test.mjs -- npm run -s check:sim:quick. Name any replay that moves with its old and new hash; the lead re-records. The new test drives the real runSession: at Rope 3 and Guns 3 the next hand holds that evolution in slot two, and so does the hand after it when it is passed over; at 3 and 2 it does not; the hand after round 5's boss holds the evolution and the legendary; with two evolutions held a third never comes; the Adventure door still asks 4 and 4. Rewrite to the new rule: \"declining restores the ordinary partner slot\" in test/deal-pivot.test.mjs, \"Needs 4 points\" in test/progression-tree-reach.test.mjs, the Swarm half of its \"greedy climbs\" case (a climb now ends with exactly two evolutions, not all six; Adventure still reaches every one), and the four-point count in test/pitch-teeth.test.mjs.\nIn test/evo-early.test.mjs: 200 seeded ten-round runs that take slots one, two and three in turn: at least nine in ten are offered three different haul cards. This rule never puts two in one hand, three held stops it, and a ready evolution still wins the slot.",
+      "player": "I can take a different card this round and still pick my evolution next time.",
+      "design": "Keep the existing evolutions, the first hand, rank slot, price and boss trophy. In Swarm a completed pair of three branch points each makes a ready evolution a repeatable second choice on earned hands until taken. Use the seeded draw to break equal investment. A paid redraw still replaces the current offer. At most two evolutions per run. Keep existing picks on resume, even on a legacy record with more. Eligibility, bank capacity, pick acceptance and the face share the rule. Adventure stays at four per branch. The seven proposed haul cards belong to their own later work. No placeholder IDs or forced deal calendar.",
+      "check": "Exercise runSession and its real bus at 3+2, 3+3, after a pass, on redraw, at the boss, with a second evolution and after the cap. Check Adventure separately and compare seeded short runs. Run focused deal-pivot, evolution, progression, hand and face tests. Preserve existing replay references.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -34976,7 +34971,7 @@
       "leadNotes": [
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
-      "outcome": "Two sets of three cards and the big one is on the table: evolutions now turn up before round ten, and wait for you until you take one.",
+      "outcome": "I can take a different card this round and still pick my evolution next time.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
@@ -35877,7 +35872,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 20,
+      "priority": 44,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -36439,7 +36434,8 @@
         "FND:CONTENT-HAUL-BRANCH-CARDS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
+        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is.",
+        "The evolution deal is independent. When the haul earns its own cards, try one in the existing hand first. Keep the earned rank, a ready evolution and the boss reward. Skip a forced rotation that occupies a slot every other hand."
       ],
       "outcome": "Whatever you build, one card changes your haul: it shoots with you, it bounces, you throw ships at it, or you ram them on to it.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -39292,7 +39288,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 11,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -39653,7 +39649,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 31,
+      "priority": 4,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -39662,8 +39658,7 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-HAUL-TOOLS",
-        "DIRECT-OWNER-FLIES-THE-HAUL"
+        "SIM-HAUL-TOOLS"
       ],
       "files": [
         "src/systems/plow.js",
@@ -39671,7 +39666,12 @@
         "src/systems/collisionConsequences.js",
         "src/data/fields.js",
         "test/plow-capture.test.mjs",
-        "test/carry-plow.test.mjs"
+        "test/carry-plow.test.mjs",
+        "src/systems/plowPlan.js",
+        "src/data/powerPreview.js",
+        "src/core/sg02DynamicBodyOwner.js",
+        "src/systems/fields.js",
+        "test/plow-lane.test.mjs"
       ],
       "tests": [
         "test/plow-capture.test.mjs",
@@ -39679,7 +39679,7 @@
         "test/throw-01-plough-flight.test.mjs"
       ],
       "player": "I scoop the near edge of a rock bed, turn it across a patrol and drive through the opening before it closes.",
-      "design": "WPN-09. Use the existing swept bow. Preserve front-to-back slots through a turn and release together on the committed nose vector with inherited velocity. Follow the actual loose bodies into the first and second rank. Fix body loss, scattering at the bow, missed contacts or lost pilot credit at their source. Keep a flank open and make a premature release miss. Preserve the tethered load, friendly risk and ordinary loose ore. Tune focus or impulse only if a correctly aimed wave still cannot part a formation. No radius damage or enemy spawn changes.",
+      "design": "WPN-09. Use the existing swept bow. Preserve front-to-back slots through a turn and release together on the committed nose vector with inherited velocity. Follow the actual loose bodies into the first and second rank. Fix body loss, scattering at the bow, missed contacts or lost pilot credit at their source. Keep a flank open and make a premature release miss. Preserve the tethered load, friendly risk and ordinary loose ore. Tune focus or impulse only if a correctly aimed wave still cannot part a formation. No radius damage or enemy spawn changes. Start on the actual Foundry floor with settled rocks. A successful scoop must raise them to the lane before release. Preserve a bare tow as well as a loaded Rope. Compare a full ship and an instanced Wasp.",
       "check": "On the same approach, compare a centred release with an early release and a sideswipe. The lead pieces should open a path the tug can really take. Then clear ore away from a tow without breaking its line. The verifier should be able to follow the wave from the bow to the gap and explain the miss.",
       "deletes": [],
       "firmness": "direct",
@@ -39702,7 +39702,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 8,
+      "priority": 39,
       "seat": "opus",
       "budgetMin": 180,
       "parallelSafe": true,
@@ -39760,6 +39760,139 @@
     {"id":"STRUCT-SAVE-SHAPE-MIGRATION","title":"Save-shape regeneration is refused: settings.gameplay.pursuitSlotAssist was removed without a migration","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {"id":"PLAY-RECEIPTS-CLEAR-THE-CALL","title":"A receipt never sits on the announcer's word in a Swarm fight","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"FX-FROZEN-WRECK-KEEPS-ITS-TURN","title":"A shot-down ship keeps the way it is turned while the world is frozen","domain":"FX","fullRowAt":"c0196beddb"},
-    {"id":"SIM-FAR-JOBS-SLEEP","title":"Working ships far from the pilot stop costing full price","domain":"SIM","fullRowAt":"c0196beddb"}
+    {"id":"SIM-FAR-JOBS-SLEEP","title":"Working ships far from the pilot stop costing full price","domain":"SIM","fullRowAt":"c0196beddb"},
+    {
+      "id": "PLAY-ROPE-CROWD-PICK",
+      "board": "engine",
+      "title": "The Wasp crossing a parked pointer wins the catch",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/ui/worldObjectInteraction.js",
+        "src/ui/line/model.js",
+        "src/systems/tetherGameplay.js",
+        "src/systems/tetherAcquisition.js",
+        "src/render/lightCrowd.js",
+        "src/core/battle/lightGrab.js",
+        "src/systems/lightBodies.js",
+        "test/tether-presented-pointer-worker.test.mjs",
+        "test/light-grab.test.mjs",
+        "src/presentation/shipMarker.js"
+      ],
+      "tests": [
+        "test/tether-presented-pointer-worker.test.mjs",
+        "test/light-grab.test.mjs",
+        "test/tether-pointer-pick.test.mjs"
+      ],
+      "player": "I can point at debris, wait for a Wasp to cross the sight and snatch it with F.",
+      "design": "Use the presented sight and the current life at the press. Expire obsolete near misses even if the mouse stayed still. The visible mark, full ships, lightweight rows and worker agree. Preserve exact scripted picks, forgiveness on an empty edge, cover and immediate release. Never substitute another life for a lost one.",
+      "check": "Hold the mouse still, move a ship over the rock, press F, then move again before the reply. Compare the mark, captured life and attachment. Repeat with light rows, occlusion and a reused ID.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-ROPE-CROWD-PICK"
+      ],
+      "leadNotes": [],
+      "outcome": "I can point at debris, wait for a Wasp to cross the sight and snatch it with F."
+    },
+    {
+      "id": "SIM-SHOVE-THROUGH-PACK",
+      "board": "engine",
+      "title": "A Shove turns the front Wasp into a moving obstacle",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/fields.js",
+        "src/systems/battle.js",
+        "src/combat/hullTopple.js",
+        "src/core/battle/shoveFront.js",
+        "src/core/battle/lightTable.js",
+        "test/shove-bowling.test.mjs",
+        "engine/battle/move.blood",
+        "engine/battle/layout.blood",
+        "engine/battle/zones.blood",
+        "src/core/battle/battle.wasm"
+      ],
+      "tests": [
+        "test/battle-core/fields.test.mjs",
+        "test/battle-core/zones.test.mjs",
+        "test/pro-powers-shove.test.mjs"
+      ],
+      "player": "I can knock a Wasp into its wingman and fly through the opening.",
+      "design": "Trace Digit2 through the expanding front into the actual light crowd and a full ship. Share pressure timing, credit and eligibility. A hit interrupts thrust and fire, a miss stays a miss. Transitioning from a light row to a grabbed body must never spend the same front twice. Preserve unrelated pulls, enemy shields and the pilot’s control.",
+      "check": "Press Shove with an approaching Wasp inside the front and a second in its path. Observe signed displacement, attack, recovery and hit feedback on actual steps. Try just beyond range, a second tick of the same ring and a grab during the pulse.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-SHOVE-THROUGH-PACK"
+      ],
+      "leadNotes": [],
+      "outcome": "I can knock a Wasp into its wingman and fly through the opening."
+    },
+    {
+      "id": "PLAY-FIRST-HAND-WEIGHT",
+      "board": "engine",
+      "title": "Feel a Rope or Mind pick on the very next catch",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/data/swarmRanks.js",
+        "src/systems/runModifierReads.js",
+        "src/data/telekinesis.js",
+        "src/systems/telekinesis.js",
+        "test/rope-swing-length.test.mjs",
+        "test/swarm-nongun-ranks.test.mjs",
+        "test/telekinesis-rules.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-first-hand.test.mjs",
+        "test/rope-swing-length.test.mjs",
+        "test/telekinesis-rules.test.mjs",
+        "test/swarm-nongun-ranks.test.mjs"
+      ],
+      "player": "When I pass up the extra bolt, I can still tell what my first card bought me in the next pack.",
+      "design": "Preserve the existing earned gun, Rope and Telekinesis hand, seeded choices and rank IDs. A longer reach outside the picture or an extra unused box cannot carry the pick alone. Compare the same reachable catch and the same single box before and after. Keep the power under the pilot’s control, limits on heavy targets, and unranked and Adventure handling.",
+      "check": "Deal through runSession, take each card and compare real movement or flight time with an unranked pilot. Preserve reach, charge and limits. Check no change across the other door.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FIRST-HAND-WEIGHT"
+      ],
+      "leadNotes": [],
+      "outcome": "When I pass up the extra bolt, I can still tell what my first card bought me in the next pack."
+    }
   ]
 }

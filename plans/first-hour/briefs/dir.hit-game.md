@@ -16,7 +16,7 @@ Then watch fresh pilots uncoached, including someone on a pad. Investigate even 
 
 ## 2. The haul
 
-Build the first version through the whole act of swinging and letting go. Keep later tuning separate from that first decision.
+The swing, pickup, release and round carry are integrated. Use [the live numbers](../../../src/data/haul.js) and [the hull cards](../../../src/data/hullFeel.js) for a baseline. Check actual impact, pilot motion and a miss before adjusting any of them.
 
 **The rule.** The body on the pilot's Rope is the **core**. A hostile ship the core breaks sticks to it. So does any
 loose wreck of a hostile ship it touches, whoever killed it or froze it. The whole lump is **the haul**. The player never reads the
@@ -37,14 +37,14 @@ words core, member or combo.
 | Its own pilot | takes no damage from it, on the Rope or for 90 ticks after. The bump stays |
 | Picking up | a haul and a loose wreck that may stick to it never damage each other, and neither do two bodies of one haul. A stuck wreck cannot be damaged by anything until the burst. After it, it is an ordinary fragile wreck again |
 | Cover | shots stop on it. In milestone 1 nothing can shoot a piece off |
-| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks (one on Matinee, four on Late Show, five on No Refunds, from SIM-STAKES-KNOW-THE-HAUL), at most once every 30 ticks. Off a ship or a boss they scatter, and two seconds later they can be picked up again. **From round 3 a wall or a machine takes them for good**, and so does a lit Dart or a Lancer's shot: a third of a second later they break up and pay nothing |
+| Knocks | A hit at 90 WU/s or more can shed wrecks once per 30 ticks. A wall takes one per three aboard, up to three. A machine, boss or too-heavy ship takes up to three. From round 3, wall and machine losses break up after 20 ticks. Difficulty variants and enemy counters are later proposals. |
 | Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets the same small, capped launch as always, haul or no haul. Nothing is added to the haul's own speed, with one exception that is a law of one room: in Lagrange, let go while it goes round the core and the core slings it, along the way it was already moving |
 | In flight | it breaks what its full strength allows and flies on |
 | **The burst** | Burst once on a wall, machine, boss or too-heavy ship, on reaching `Math.hypot(dx / 300, dz / 190) >= 1` relative to the pilot, at 150 ticks, or when speed falls below the current break threshold after at least one break on this flight. A slow miss keeps flying. Use the pre-contact speed on a hard hit. A throw of two or more that has nobody left ahead to run into bursts where its wrecks reach the most enemies, each wreck going for one of them at that speed plus 150 WU/s. The rest leave along their seat directions at that speed plus 90 WU/s (ROPE-14) |
 | Between rounds | the haul stays on the Rope through the breath. You open the next round by throwing it. The Rope comes free at a round's start only when it is tied to the room or to something heavier than four pilots, because that held the ship still |
 | Not kept | never saved. A cut, a new room or the end of the run drops it with no burst |
 
-Target Swarm masses are Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Warden 96, Lawman 140, Bruiser 150 and Anchor 420. Use the spawned entity. SIM-DART-MASS brings the roster from 16 to 20 for the Dart.
+Target Swarm masses are Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Warden 96, Lawman 140, Bruiser 150 and Anchor 420. Check the spawned entity and the Blood row against the same [roster](../../../src/data/swarmCharacter.js).
 
 | Aboard | Breaks on the Rope | Breaks when let go |
 |---|---|---|
@@ -54,9 +54,7 @@ Target Swarm masses are Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Ward
 | 8 Wasps | Reaver | Bruiser |
 | heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
 
-**Swing length.** The Rope still reaches 390. In Swarm, a caught body of two pilot masses or less winds itself in to 90
-WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line. The one ship with a different length is the Ranger, at 112. A haul of more than eight ships
-pays the Rope out by 2.5 WU for each ship over eight, 30 at the most, so a big one swings wide and slow (SIM-HAUL-LONG-ARM).
+**Swing length.** The base reach is 390. In Swarm the winch winds in or pays out to 90 WU for a moving load of at most two pilot masses. Manual reel takes over for that catch. Test both a near catch and one at 228 with [real inputs](../../../test/rope-swing-length.test.mjs). Extra length above eight wrecks belongs to the later capacity decision.
 
 **The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
 telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary
@@ -135,10 +133,10 @@ stays, for good, on that profile. No tool ever costs a card.
 
 - Start at (0, 260). A single 10 t crate at (-95, 248) catches the light from the gate offscreen to the right. A grind gives the direction. Offer the first line about two seconds in if still useful.
 - [OPEN-03](../../../design/bible/areas/opening.md) owns the three approach positions and the second rush of seven. Let both swing directions work. Test a hesitant pilot, immediate gunfire and an early miss. If they cannot see a way out, fix the approach before changing the count. A first hit on a timer is never the goal.
-- The Swarm door on a new profile is one picture, one line and Launch. Ship, room, terms and bet arrive on later runs.
+- On a fresh profile Launch has focus. Let the pilot choose a ship and gun on the first visit. Keep terms and bets out of the first approach.
 - The loading card shows three keys: fly, shoot, Rope.
 - Damage to a new pilot is gentle for three runs, counted in rounds reached, not in launches.
-- The first breath shows one hand of three cards and nothing else.
+- The first breath gives a new pilot a gun, Long Reel and a Telekinesis choice. A pilot who bought Extra Card gets a second hand. Follow one pick into the next pack. The [dealer](../../../src/systems/runSession.js) owns the hand, and the [rank table](../../../src/data/swarmRanks.js) owns the promises.
 - A round-1 banner is the round's name. No banner in the first 20 seconds is longer than five words.
 - Space dodges, one press: a short roll toward the turn key you are holding, a quarter-second safe, and the Rope stays on.
   Space never skips a radio line in flight. Shift is speed only.
@@ -155,7 +153,7 @@ The whole game asks one thing: **one more, or let go?**
 
 | Size | The choice | What greed can cost |
 |---|---|---|
-| Seconds | the haul: grow it or throw it | a wall or a machine takes three, and from round 3 they are gone for good |
+| Seconds | Keep swinging or let go | a wall takes one in three, a machine takes up to three, and from round 3 they are gone for good |
 | A round | Kiln's bet, on the ledge in the breath | the stake |
 | A run | after rounds 10 and 20 Kiln opens the door: **walk out with your deposit so far, or stay on the floor** | die later and she keeps the last third |
 

@@ -1,20 +1,17 @@
-# Codex • get the same game working, flying smoothly and ready for Blood
+# Codex flight regression reference
 
-Start on local master. Work can proceed while Claude builds Blood and Muse finishes Adventure. The first useful results are a fresh fight after Resume, reliable control after launch, and an explanation and repair for the first replay difference. Keep going through integration, flight responsiveness, rendering and the joined game. This is a work list, not 52 required commits. Repair groups with one cause together. A section is a reading unit.
+Use the [live work order](../../build_map.md#swarm-fight). Blood joined local master at `176c984250`. Claude owns the [current performance build](CLAUDE_PERFORMANCE_BUILD.md). A–G below preserve earlier reproductions and acceptance cases. The old branch joins, rehearsal assignments, failure counts and launch order have expired.
 
 ## Start in under a minute
 
 ```powershell
 git log -1 --oneline
-node scripts/ci/integration.mjs --status | Select-Object -First 12
-node plans/first-hour/blood-join.mjs
 node plans/first-hour/codex-work.mjs again
 ```
 
-At bf056f0edd the last command exits 1 with fresh 1, resumed 3, again 3 and no resume payload. It runs the actual launch and retry builders on a private bus. Start A1 immediately. Give an independent builder A2–A3 and a second one B1–B3 if available. A reviewer can attack A1 with valid checkpoint and special-run counterexamples. Reuse helpers, one main writer per overlapping file, no nested game launches. The lead integrates and tests. Free a lane for C as soon as a first fix is checked. Keep making progress if a review, build or machine is busy.
+The retry probe uses the launch and retry builders on a private bus. It returns fresh 1, resumed 3, again 1 and no resume payload on the integrated game. Revisit A1 if that changes. Start new issues with the smallest case that fails, share the game boot across fixes and keep the owner's saves separate.
 
-- **Land Blood at handoff.** Check the actual heads and `.devshots/blood-foundation/{muse,claude}.md` between related batches and before a long check. Immediately move F1–F4 and [Land Blood](BLOOD_FOUNDATION.md#land-blood) to the front when Claude finishes. Codex owns checked adoption and queue follow-up. There is no dependency on finishing A–E, the rest of Muse's assignment, a new renderer or waiting for the owner to return. If the handoff note is stale, use the committed-snapshot route in that section. Keep unrelated work moving.
-- Read AGENTS.md. Muse owns [world](ADVENTURE_WORLD.md), Claude owns Blood, crowd and the combined rehearsal until handoff. Do not change another writer's active files. Share minimal failures with the owner. Check recent commits and the specific path against Blood before a shared edit. Preserve foreign dirty files, including generated output. After adoption extend the integrated game exclusively on local master.
+- Read [AGENTS.md](../../AGENTS.md) and check recent commits and active edits. Keep one writer for each change. Check [Adventure](ADVENTURE_WORLD.md) when flight changes cross into a persistent world.
 - For each repair show a failing example or an observed cost, fix the responsible production path, test the failure plus its nearest valid opposite, remove the replaced path. If already correct, cite the test that would catch a regression. Never manufacture edits for a card. Use `node --test --test-concurrency=1 test/run-over-again.test.mjs` or the other named small tests. Use the test file names below under test/, with .test.mjs unless given in full. Some tests are expensive. Send large routes, multiple seeds and the full suite to GitHub.
 - Commit your tested edits by exact path on local master. Only the queue advances foundation/integration and GitHub master. Never force, stage a mixed tree, change a gate to pass, approve your own exceptions, launch paid tools, push a rehearsal or publish Play/releases. One local game/browser via `node scripts/fleet/game-lock.mjs run -- <command>` with temporary saves only. Leave hardware free when Claude is measuring. Use [fast loop](../../docs/AGENT_FAST_LOOP.md) for matched runs. No aggregate diff caps, mandatory tuning grids, speculative rewrites or repeated review of unchanged code.
 - Independent review at a save, simulation, input, browser acceptance or GPU boundary, or after a coherent batch. Reviewer should try to falsify the claimed outcome and name a specific failing input. Verify findings before changing code. After two inconclusive attempts shrink the case or change the instrument. Continue other work. Keep restart notes locally in `.devshots/blood-foundation/codex-progress.md` with last checked SHA, remaining IDs, first failure, next command and owner. Commit messages can carry the rest.

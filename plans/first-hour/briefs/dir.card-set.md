@@ -1,6 +1,17 @@
-# The card set · every card, every pair, twelve legendaries, six evolutions, five builds
+# Swarm hand and builds
 
-> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. A tool's card lands with the trick it changes. Pairs that name a fuse mean the second press.
+## What to build now
+
+Follow the [Swarm fight](../../../build_map.md#swarm-fight). The [rank table](../../../src/data/swarmRanks.js), [tree](../../../src/data/pilotTree.js) and [dealer](../../../src/systems/runSession.js) already ship. Start with a real offer and its consumer. Keep the fitted weapon, branch investment, next rank and paid redraw in the same test. Compare the effect on a lightweight Wasp, a heavy ship and a miss. An effect already present needs one verified trigger.
+
+- The gun, Long Reel and Mind are the first choice. Each should change a move the pilot can use against the next three enemies.
+- Keep the four power cards as single picks. Pull eats shots, Shove returns them, Pin arcs fire and Bomb plants new charges. Preserve the instant second press. No extra cooldown ladder, Chain or Sinker.
+- Keep the live pair table. Firestorm, Strike, Flail, Fuse and the shield burst have consumers. Check those before considering another pair. Keep the forward four-bolt fan and the aimed Mind throw. Drop the proposed wing volley and forced box collapse.
+- A short run needs an attainable evolution. Keep Meteor Shower and Pile Driver. They reward steering rocks and ramming. Reserve the existing boss reward and let the pilot redraw a hand they dislike. Keep the proposed haul-specific branches behind the owner’s swing decision.
+
+## Earlier proposals, 20–21 December
+
+The rest of this sheet preserves names and previous alternatives for older job links. The live decisions above supersede the corresponding recipes below.
 
 **What the player gets.** Every level-up hand holds a card the pilot wants for what it lets them do next, and two
 cards held together are a third thing with its own name. After ten rounds a pilot can say their build out loud:

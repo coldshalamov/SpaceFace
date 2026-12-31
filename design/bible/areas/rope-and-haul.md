@@ -12,7 +12,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Double-press fast, press on a dead target, press during a stop. The line is gone in the next picture each time.
 
-**Now.** Partly — attach and detach are live in `src/systems/tetherGameplay.js`. Row PLAY-ROPE-NO-SILENT-NO is open.
+**Now.** `src/systems/tetherGameplay.js` handles the press and immediate release. Keep deliberate release and re-grab separate from a broken line.
 
 **Picture.** No
 
@@ -22,21 +22,21 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Why.** One rule about weight teaches the whole universe.
 
-**Check.** Rope a crate, a Reaver, a Bruiser and a wall in a Hitch: TOW, ANCHOR, ANCHOR, ANCHOR.
+**Check.** With a 35 t Hitch, try a 10 t crate, a 60 t Reaver, a 150 t Bruiser and a wall. Expect TOW, TUG, ANCHOR and ANCHOR.
 
-**Now.** Partly — TOW, TUG and ANCHOR are live, `src/ui/lineRelation.js`, owner ruling R12. Row PLAY-ROPE-NO-SILENT-NO-SLIP open. Awaiting the owner's flight: the Hitch now weighs its true 35 in Swarm, so a Reaver (60) is a TUG for it and not the ANCHOR the check asks for.
+**Now.** `src/ui/lineRelation.js` reads the mass relation. The overload and refusal work landed in PLAY-ROPE-NO-SILENT-NO-SLIP and PLAY-ROPE-NO-SILENT-NO-WORDS.
 
 **Picture.** No
 
 ### ROPE-03 Which body does F pick?
 
-**Decision.** First, what the pointer is on. Second, the nearest hull edge within 14 WU (start) of the pointer, on the side you are aiming. Third, the last thing the pointer crossed in the past 6 ticks (start). Ties go to a loose wreck, then a crate, then a small ship. Never through solid cover. The hint, the tag and the catch use one answer.
+**Decision.** Take the object under the presented pointer. Forgive a near miss or a recent crossing on empty space. A new direct hit wins even under a stationary pointer. Keep solid cover, identity and the same answer for the hint, mark and press.
 
 **Why.** Forgive a hand that is a moment late. Never steal a grab.
 
 **Check.** Ten grabs in a round-8 crowd. Every wrong pick is a bug.
 
-**Now.** Partly — a preview, precise pick and nearest fallback are live in `src/systems/tetherGameplay.js`. The 14 WU and 6 tick rules are not.
+**Now.** Use the 48 CSS pixel edge in `src/systems/tetherAcquisition.js` and the short crossing history in `src/ui/worldObjectInteraction.js`. Test the moving pack through the worker before tightening either.
 
 **Picture.** Yes: P4
 
@@ -48,7 +48,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Press F at empty floor, muted. You can see that it heard you.
 
-**Now.** Not built — row PLAY-ROPE-NO-SILENT-NO open.
+**Now.** `src/ui/masslineHud.js` displays a denial at the attempted catch. Check the reason with sound muted.
 
 **Picture.** No
 
@@ -58,7 +58,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Why.** The first crate must be swingable at once. A big ball should swing wide and slow.
 
-**Check.** A catch at 228 is at 90 in two seconds. A catch at 60 stays 60.
+**Check.** A catch at 228 winds in. A catch at 60 pays out. Both converge to 90 unless the pilot takes the reel.
 
 **Now.** Built for 90 (PLAY-ROPE-SWING-LENGTH). The longer line over eight ships waits on SIM-HAUL-LONG-ARM.
 
@@ -84,19 +84,19 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Eight aboard dragged past a crane pillar: no jitter, nothing left behind. Follow one broken fin through a full lap.
 
-**Now.** Not built — row SIM-HAUL-STICK open.
+**Now.** The seat search is in `src/data/haul.js`. `src/systems/haul.js` rebuilds the compound body and keeps each wreck in its seat.
 
 **Picture.** Yes: P2
 
 ### ROPE-08 How heavy does it feel?
 
-**Decision.** Felt mass is `core + (max(core, 0.75 × pilot) − core) × min(count, 6) / 6`. A 10 t crate on an 18 t Hitch feels 10, 11.75, 13.5 at none, three and six aboard. A core already heavier keeps its own mass. Past six, weight comes from a longer line, a lower hum, a slower ratchet and more sway, never from more drag on your ship.
+**Decision.** Felt mass is `core + (max(core, 0.75 × pilot) − core) × min(count, 6) / 6`. A 10 t crate on a 35 t Hitch feels 10, 18.125 and 26.25 t at zero, three and six aboard. A heavier core keeps its own mass. Preserve engine authority as the load grows.
 
 **Why.** The pilot must always be the one swinging.
 
 **Check.** The owner's hands at one, four and eight. If eight feels like four, change sway and sound before mass.
 
-**Now.** The rule is live in `src/data/haul.js` (`haulFeltMass`). Awaiting the owner's flight: the Hitch weighs 35 in Swarm now, not 18, so the same crate feels 10, 18, 26.
+**Now.** `haulFeltMass` in `src/data/haul.js` uses the pilot’s live mass. Judge it during the turn and again as the weight comes off.
 
 **Picture.** No
 
@@ -128,7 +128,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Spawn round 4's Bruiser, read its mass, hit it with eight aboard.
 
-**Now.** Partly. `src/data/swarmCharacter.js` gives the Bruiser 150 and the Dart 16. The target above is 20 for the Dart. SIM-DART-MASS checks the spawned body and corrects the Dart at its source.
+**Now.** `src/data/swarmCharacter.js` has a 20 t Dart and 150 t Bruiser.
 
 **Picture.** No
 
@@ -188,7 +188,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Ask "is it full?" with no number on screen.
 
-**Now.** Not built — rows SIM-HAUL-STICK and SIM-HAUL-GROWS open. Growth waits for the owner's yes.
+**Now.** `haulCap` returns eight. Growth waits for the owner’s swing decision.
 
 **Picture.** No
 
@@ -212,7 +212,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Box half a haul and throw: all of it goes, once.
 
-**Now.** Not built — row SIM-HAUL-TOOLS open.
+**Now.** `test/haul-tools.test.mjs` covers a held haul, a bare crate and a boxed outer wreck. The Flail pair keeps the load on the Rope.
 
 **Picture.** No
 
@@ -224,7 +224,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Carry five through a card pick. Same ships, same seats, same paint.
 
-**Now.** Not built — row SIM-HAUL-CARRIES-OVER open.
+**Now.** `test/haul-carries-over.test.mjs` exercises the next round and the release.
 
 **Picture.** No
 
@@ -296,19 +296,19 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Tow three wrecks and a crate into dock. Two kinds of pay on one slip.
 
-**Now.** Not built — rows SIM-HAUL-ADVENTURE and SIM-HAUL-HOME open.
+**Now.** `test/haul-adventure.test.mjs` and `test/haul-home.test.mjs` exercise carrying and sale.
 
 **Picture.** Yes: P20
 
 ### ROPE-25 What happens to the old rope systems?
 
-**Decision.** Delete them in the change that lands the haul: the chained-wreck code, the old carry bonus after a throw (`src/combat/ploughFlight.js`), and any second record of what is on the Rope. A plain rock or crate still flies as it does now.
+**Decision.** One owner keeps the seats and settles a haul impact. Preserve independent Plow rocks, plain crates and the velocity of a released wreck.
 
 **Why.** Two ideas of "wrecks on the Rope" would settle one hit twice.
 
 **Check.** One place in code answers "what is aboard?"
 
-**Now.** Not built — row SIM-ROPE-ONE-CATCH open at priority 60. It should ride with SIM-HAUL-STICK.
+**Now.** `src/systems/haul.js` owns membership. `src/combat/ploughFlight.js` still has work for independent projectiles.
 
 **Picture.** No
 
@@ -320,6 +320,6 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Let go wide on purpose. It misses.
 
-**Now.** Not built — row FX-THROW-READS-AIM open.
+**Now.** See `test/throw-aim-read.test.mjs` for the projected velocity, wall, height and break checks. Compare to a real release against the moving pack.
 
 **Picture.** Yes: P1

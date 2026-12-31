@@ -8,7 +8,7 @@
 
 **Check.** Hide the text and watch one round. Name the card.
 
-**Now.** Partly — draft catalog live in `src/data/swarmDraft.js`.
+**Now.** `src/systems/runSession.js` deals the hand from `src/data/pilotTree.js`. Check rank effects in `src/data/swarmRanks.js` and their actual combat readers.
 
 **Picture.** No
 
@@ -20,7 +20,7 @@
 
 **Check.** No breath spends longer in cards than the last round took to fly.
 
-**Now.** Partly — pace is live (`RUN_XP_TABLE` in `src/core/runState.js`). Two-hand limit belongs to FX-CARD-MOMENT-WHOLE.
+**Now.** Run XP drives a bank of picks. The first break normally deals one hand, or two with Extra Card. Later ordinary breaks deal up to two. Checkpoints use the opening draft path in `runSession.js`.
 
 **Picture.** No
 
@@ -38,23 +38,23 @@
 
 ### CARD-04 What are the build branches?
 
-**Decision.** Six, each a plain word and one ink: Guns, Bruiser, Rope, Powers, Ram, Ghost. The first real choice is Rope or Knockback, by the second hand. Later hands lean toward what you took, never fully. Every branch but Ghost has a haul card. Ghost gets none at sale: hiding the ball would hide the game.
+**Decision.** Guns, Knockback, Rope, Powers and Ramming are the ordinary Swarm branches. Stealth stays hidden. Start with a live gun, Long Reel and a Mind pick. Give the pilot a chance to build on that first choice or pivot into another branch.
 
 **Why.** "I'm going Bruiser" is a plan a friend can follow.
 
 **Check.** Ask at round 6 what their build is. They answer in one word.
 
-**Now.** Partly — branch tags are live in `src/data/swarmDraft.js`. Rows CONTENT-HAUL-CARDS, CONTENT-HAUL-BRANCH-CARDS and CONTENT-CARDSET-BUILD-NAMES open.
+**Now.** The dealer checks the fitted gun and offers partners from `SWARM_PAIRS`. Try the first earned hand, a paid redraw and a later rank.
 
 **Picture.** Yes: P13
 
 ### CARD-05 What does each rank give?
 
-**Decision.** Five ranks at most, and few reach it. Live gains stay: Knockback +35 % a rank, Long Reel +25 % reach (and two seats), Rapid Fire +12 %, Plating +14, Shield +12. "+1 Shot" stops at 3, Strong Mind at 4, Wide Mind at 2. The last rank always changes the picture, not only the number.
+**Decision.** Three ranks for most repeatable cards, including Strong Mind. Wide Mind stops at two. Each power trick, Cheese Wire and Chain Reactor take one pick. Knockback gains 35% a rank, Long Reel gains 25% reach, Rapid Fire gains 12%, Plating adds 40 hull and Shield adds 25. Extra seats remain a separate decision.
 
 **Why.** Fewer ranks, each one felt.
 
-**Check.** Rank five of anything is visible from across the room.
+**Check.** See the difference between an ordinary volley and the last rank from across the room.
 
 **Now.** Partly — ranks live in `src/data/swarmRanks.js`. Last-rank changes are part-built.
 
@@ -62,7 +62,7 @@
 
 ### CARD-06 When do weapons evolve?
 
-**Decision.** Three ranks of a gun plus three of its partner card in Swarm, by round 8 to 10 for someone who aims for it. Two evolved guns at most. The recipe shows as two joined halves on the card. In Adventure it takes four and four.
+**Decision.** Three points in each of two matching branches in Swarm, with two evolutions per run. A rank counts as a point. A ready evolution appears with the next earned hand and can wait if the player wants another card first. In Adventure it takes four points per branch.
 
 **Why.** The run needs one "look what it turned into" before the first door.
 
@@ -92,7 +92,7 @@
 
 **Check.** Read a hand of three at arm's length in under five seconds.
 
-**Now.** Partly — rows FX-CARD-FACE and FX-CARD-MOMENT-WHOLE open.
+**Now.** `src/ui/pilotCards.js` and `pilotCardsHang.js` own the plate and its timing. FX-R-PITCH-TEMPO covers the remaining handoff between hands.
 
 **Picture.** Yes: P13
 
@@ -116,18 +116,18 @@
 
 **Check.** Someone says "oh, those two go together" from the picture alone.
 
-**Now.** Partly — pairs are live. Row CONTENT-DUO-CARDS and the pair rows (such as CONTENT-PAIR-GRIP) open.
+**Now.** `SWARM_PAIRS` supplies the names and partners. Each effect emits `swarm:pair`. Test the real trigger before adding a second listener.
 
 **Picture.** Yes: P13
 
 ### CARD-11 How mad may a build get?
 
-**Decision.** As mad as it likes by round 20. Stack plain things that multiply: +1 Shot is two, then three, then four bolts and two wing shots. Bounce one, two, three walls. Pierce one, two, three, then burst. Every added bolt is really there and really hits. The game answers with different problems, never thicker hulls.
+**Decision.** Stack plain effects that combine. +1 Shot fires two, then three, then four parallel bolts. Bounce one, two, three times. Pierce one, two, three ships, then burst. Each bolt can miss. Answer the build with different problems.
 
 **Why.** Owner's words: until you're like GOD.
 
 **Check.** A watcher says "what is happening" and the player knows exactly.
 
-**Now.** Partly — stacking is live, `src/data/swarmRanks.js`. Rows CONTENT-CARDS-DO and CONTENT-CARDSET-GUNS open.
+**Now.** Check the combat result in `test/swarm-ranked-cards.test.mjs` and `test/swarm-card-tricks.test.mjs`. Keep a fixed-fan gun and a beam as controls.
 
 **Picture.** Yes: P13

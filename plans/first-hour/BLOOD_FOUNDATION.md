@@ -2,7 +2,13 @@
 
 Deliver one playable combined build. Preserve old Adventure saves, ordinary Swarm, controls and visual quality while scaling combat. Keep the replay references. The [old Continue observations](render-port/GOAL.md#continue-handoff-on-shared-master) are historical.
 
-## Start here each session
+## After integration
+
+Blood joined local master at `176c984250`. Extend that tree. The [build map](../../build_map.md#swarm-fight) owns active assignments and the [performance build](CLAUDE_PERFORMANCE_BUILD.md) owns measurements. For gameplay, follow a live actor through the crowd table, a physical grab and release. Check both paths against the same input. Keep the save, identity and replay checks below when they apply.
+
+The remaining sections record the pre-merge procedure. The old checkouts, handoff notes and branch adoption steps are historical.
+
+## Original handoff
 
 Read this section and the latest updates in the main checkout's `.devshots/blood-foundation/{claude,muse}.md`. Check the actual branch heads. Open later sections only when relevant. Blood uses `../SpaceFace-battle-race/plan/PLAN-3.md` for order, `BRIEF.md` for safeguards and `PROGRESS.md` for evidence on all 47 IDs, including jobs absorbed by larger changes.
 
