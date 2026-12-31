@@ -1,24 +1,7 @@
-// Massline HUD surfaces (Wave M2, design/revamp/MASSLINE_PHYSICS_IDENTITY.md).
-//
-// Three read-only surfaces over massline2 runtime state, in the BP-11 "SYSTEMS-only surfacing
-// module" style (DOM fully guarded; own scoped CSS; pointer-events none):
-//
-//   1. RELEASE-TIMING INDICATOR — the glowing read Robin asked for. While a throw is armed, a
-//      diamond sits on the predicted intercept and ramps cool cyan → hot amber as the payload's
-//      velocity sweeps toward the solution, pulsing white when the window is open ("release
-//      NOW"). While merely latched with a selected target, a dimmer chevron shows the same read
-//      for YOUR OWN exit (the self-sling timing).
-//   2. CLOAK DETECTION RING — the world-radius circle showing how close someone must be to see
-//      you; grows with thrust/fire, shrinks while coasting dark (pixel radius derived from
-//      worldToScreen like the hud.js target arcs).
-//   3. METER CHIPS — cloak energy as sf-chip pills with micro-fills, in a
-//      standalone cluster beside the bottom-left stack (its own container; the three-anchor
-//      layout contract is untouched).
-//
-// There is no release instrument card: the cable itself is the instrument (PLAY-ROPE-TELLS).
-//
-// Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
-// nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
+// The Rope HUD reads the displayed catch, its relation to the ship, the
+// current binding and the result of a cut. It never chooses a release time.
+// The single dotted path is planned in data/powerPreview.js and drawn by
+// render/powerPreview.js. The luminous arc behind the load is its history.
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
 import { TWIN_BRIDLE_SETUP_S } from '../systems/tetherAcquisition.js';

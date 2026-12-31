@@ -88,7 +88,12 @@ export function predictTrajectory(init, opts, out) {
       const bvx = finite(body.vx), bvz = finite(body.vz);
       const rx = finite(body.x) + bvx * t - x;
       const rz = finite(body.z) + bvz * t - z;
-      const hit = sweptDiskContact(rx, rz, bvx - vx, bvz - vz, radius + Math.max(0, finite(body.radius)), stepS);
+      const dvx = bvx - vx, dvz = bvz - vz;
+      // A pair already separating cannot enter contact on this straight step.
+      // In particular a box still inside the bounding disc after a graze
+      // shouldn't erase the rest of the path. A field can turn it back next step.
+      if (rx * dvx + rz * dvz > 0) continue;
+      const hit = sweptDiskContact(rx, rz, dvx, dvz, radius + Math.max(0, finite(body.radius)), stepS);
       if (!hit.valid || !hit.hit) continue;
       if (im.hit && hit.impactTime >= im.t - t) continue; // an earlier hit in the same step wins
       im.hit = true; im.id = body.id; im.index = b;

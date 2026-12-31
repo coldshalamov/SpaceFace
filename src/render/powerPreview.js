@@ -33,7 +33,7 @@ const BLOCKED_DIM = 0.35;
 const DASH_WU = 4;
 const DASH_STEP_WU = 8;
 const DASH_OPACITY = 0.35;
-const STUB_WU = 12; // two dashes are left of it when something is right in front of the ball
+export const THROW_STUB_WU = 12; // two dashes are left of it when something is right in front of the ball
 const ROLE_OPACITY = Object.freeze({
   field: 0.55, blast: 0.7, armed: 0.38, lock: 0.6, trap: 0.5, fold: 0.3, route: 0.5, cable: 0.8,
 });
@@ -153,7 +153,7 @@ export function createPowerPreview({ THREE, scene }) {
     if (!(opacity > 0.002)) return;
     const x = pts[0], z = pts[1], cos = seat ? seat.cos : 1, sin = seat ? seat.sin : 0;
     const ox = seat ? seat.x : x, oz = seat ? seat.z : z;
-    const until = Math.max(STUB_WU, (seat ? seat.reach : plan.length) - plan.radius);
+    const until = Math.max(THROW_STUB_WU, (seat ? seat.reach : plan.length) - plan.radius);
     let along = -plan.radius, left = OUTLINE_POINTS - 1, ux = plan.dirX, uz = plan.dirZ;
     for (let i = 2; i <= pts.length && along < until && left > 0; i += 2) {
       const ax = pts[i - 2] - x, az = pts[i - 1] - z;

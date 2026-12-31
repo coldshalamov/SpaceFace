@@ -444,6 +444,16 @@ test('the effects owner wakes for a Rope alone, draws the path, keeps the ship l
     for (let i = 0; i < 30; i++) { frame(1 / 60); jump = Math.max(jump, was - reach()); was = reach(); }
     assert.ok(far > 90 && was < 50, `from ${far} in to ${was}`);
     assert.ok(jump > 0 && jump < 25, `${jump} at most in one frame`);
+    // A glancing blow. The two discs overlap on both sides of closest
+    // approach, but the departing drone is no longer the next contact.
+    Object.assign(drone.pos, { x: 2, z: -73 });
+    for (let i = 0; i < 30; i++) frame(1 / 60);
+    const stub = reach();
+    near(stub, 14 + 12, 0.05, 'the visible stub at the edge of the load');
+    drone.pos.x = -2;
+    for (let i = 0; i < 8 && system._powerPreviewPlan.length < 90; i++) frame(1 / 60);
+    assert.equal(system._powerPreviewPlan.lightId, ship.id);
+    assert.ok(reach() > stub + 4, 'already extending on the first clear plan');
     state.player.tether.active = false;
     for (let i = 0; i < 12; i++) frame(1 / 60);
     assert.equal(group.visible, false);

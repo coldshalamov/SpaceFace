@@ -191,6 +191,30 @@ test('predictTrajectory: straight without a field, labelled conditional, and a m
   assert.equal(buf.valid, false, 'non-finite input is refused, not integrated');
 });
 
+test('a throw leaving an overlap shows its next hit, but an incoming body and a return still count', () => {
+  const buf = createTrajectoryBuffer();
+  const ball = { x: 0, z: 0, vx: -125, vz: 0, radius: 24 };
+  const crate = { id: 'crate', x: 37, z: 0, vx: -120, vz: 0, radius: 18 };
+  const fighter = { id: 'fighter', x: -140, z: 0, vx: 0, vz: 0, radius: 12 };
+  const bodies = [crate, fighter];
+  predictTrajectory(ball, { bodies }, buf);
+  assert.equal(buf.impact.id, 'fighter');
+  assert.ok(Math.abs(buf.impact.t - 104 / 125) < 1e-6);
+  crate.vx = -150;
+  predictTrajectory(ball, { bodies }, buf);
+  assert.equal(buf.impact.id, 'crate');
+  assert.equal(buf.impact.t, 0, 'a faster crate is still coming through the back of the load');
+
+  crate.vx = 0;
+  predictTrajectory(ball, { bodies, fieldAccel(x, z, vx, vz, t, out) {
+    out.ax = 250;
+    out.az = 0;
+    return out;
+  } }, buf);
+  assert.equal(buf.impact.id, 'crate');
+  assert.ok(buf.impact.t > 0.9 && buf.impact.t < 1, 're-entered after turning in the field');
+});
+
 test('predictTrajectory follows the sim\'s semi-implicit Euler under a field', () => {
   const buf = createTrajectoryBuffer();
   // Constant 100 wu/s² toward +z: v += a·dt then x += v·dt, 60 steps/s for 1 s.

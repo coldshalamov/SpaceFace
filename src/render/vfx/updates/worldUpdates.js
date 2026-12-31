@@ -25,7 +25,7 @@ import { createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from '..
 
 
 
-import { createPowerPreview } from '../../powerPreview.js';
+import { createPowerPreview, THROW_STUB_WU } from '../../powerPreview.js';
 import { readPresentedPose } from '../../presentedFrameRecord.js';
 import { RockCuePresentation } from '../../rockCuePresentation.js';
 import { createSalvageLampGeometry, SALVAGE_LAMP_CAP, SALVAGE_LAMP_MAX_RANGE_WU, salvageLampGlow01, salvageLampHalfWidthWu, salvageLampLive, writeSalvageLampQuads } from '../../salvageLamp.js';
@@ -446,7 +446,13 @@ export function updateHeldThrow(vfx, pv, state) {
       seat.reducedFlash = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale < 1;
     }
     const plan = vfx._powerPreviewPlan;
-    if (plan) seat.reach = seat.fade === 0 ? plan.length : plan.length + (seat.reach - plan.length) * Math.exp(-dt / HELD_THROW_EASE_S);
+    if (plan) {
+      // The innermost two dashes stay visible through a graze. Start the
+      // next extension there, so easing never spends frames inside the load.
+      const reach = seat.fade === 0 ? plan.length
+        : plan.length + (seat.reach - plan.length) * Math.exp(-dt / HELD_THROW_EASE_S);
+      seat.reach = Math.max(plan.radius + THROW_STUB_WU, reach);
+    }
     const live = !!plan && inHand && seat.stands && readHeldThrow(state, plan, seat);
     seat.fade = Math.max(0, Math.min(1, seat.fade + (live ? dt : -dt) / HELD_THROW_FADE_S));
     if (!plan || (!live && seat.fade === 0)) {

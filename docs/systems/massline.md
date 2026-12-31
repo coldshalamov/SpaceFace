@@ -95,9 +95,16 @@ behaviours from one table. The Coupler's hand-off is in `tetherGameplay`, the In
 
 **Presentation (reads only).** `src/render/masslinePresentation.js` (tumble body language, cable profile,
 neon scale, `resolveMasslineFeelPunch` consumed by `src/render/feel.js`), `masslineCableSurface.js`,
-`masslineReleaseArc.js`, `masslineSwingTrace.js`, `lineHardware.js`, `lineVisualProfile.js`,
+`powerPreview.js`, `masslineSwingTrace.js`, `lineHardware.js`, `lineVisualProfile.js`,
 `src/audio/masslineInstrument.js`, HUD `src/ui/masslineHud.js`,
 rail tile `src/ui/powerRail.js` (slot 6, power `line`).
+
+The luminous arc records the swing so far. The faint white dashes in front of the load show
+one possible flight if the pilot cuts now. `planHeldThrow` in `src/data/powerPreview.js` starts
+with the current velocity. Closing contact shortens the path. A box still brushing the load
+as the two separate leaves the next contact visible. A gravity field can bring the same two
+bodies back together. Compare the [forecast](../../test/gyre-launch-preview.test.mjs) and
+[rendered dashes](../../test/throw-aim-read.test.mjs). The cursor still aims the guns.
 
 **Flags.** The `massline2Flag` branches and the legacy 47-A profile are gone (2026-12-13): the shipped
 line behaviours read the fitted Line head and the live tether state directly, in the one production
