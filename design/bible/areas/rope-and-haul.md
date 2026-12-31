@@ -66,9 +66,9 @@ The body on your Rope is the core. The lump it grows into is the haul. The [figh
 
 **Decision.** The ordinary haul takes the heaviest piece of each dead hostile ship, one seat a ship. It sticks when the haul breaks the ship, or when the haul touches a loose wreck that is at least 20 ticks old and weighs 4 or more, whoever killed it. Rocks, crates, shards, drones, bosses, mission or cargo bodies and anything another tool holds are excluded. A wreck that just left a haul waits 120 ticks.
 
-**Why.** Recognising the ships that came for you makes the ball personal. A gravity well could have a different appetite. That would be a choice about that object, with the same care for cargo ownership and saves.
+**Why.** Recognising the ships that came for you makes the ball personal. The [Gravity Core](../../../test/gravity-haul.test.mjs) draws those same wrecks to it from 160 WU. On the line it stays a 90-tonne tow. The pull can grow by half. On release, the wide gathering field closes and the wrecks count toward the blow. A miss can roll on past the pack.
 
-**Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one.
+**Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one. Try an empty and a loaded core at the same speed. Check a hit by an outer wreck as well as a hit down the middle. Small fragments, transient Big Swarm debris and protected cargo stay loose.
 
 **Now.** SIM-HAUL-STICK owns pickup. SIM-HAUL-HITS supplied the contact it needs.
 

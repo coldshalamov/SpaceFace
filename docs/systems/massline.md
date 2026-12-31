@@ -126,6 +126,14 @@ profile (`src/runtime/runtimeProfiles.js`).
   reach the winch. At or beyond that distance the pilot still gets the shove from an in-range blast
   but takes no damage from their own or a held pot. Catch position, paid-out line and current separation
   can all differ. [Try both gaps](../../test/crucible-rupture.test.mjs).
+- A moving, loose Rope prop under the anchor mass can earn the same release cues as a wreck.
+  The [throw reader](../../src/systems/masslineThrow.js) reports actual velocity. Machinery still
+  on its crane stays out. On a Crucible throw the [fire](../../src/systems/hazardTotems.js)
+  travels with it for up to 90 ticks or until it slows below throw speed. A cut at rest leaves
+  only the trail already in place. Each patch cools over its own 90 ticks.
+- Check [the eight approaches](../../test/helpers/swarmCrucible.mjs) from one launch with
+  `node scripts/fleet/game-lock.mjs run -- node --import ./scripts/test-kit/register.mjs test/helpers/swarmCrucible.mjs`.
+  A burn hit on a full ship and a credited fire kill on a light row are distinct results.
 - `attachment_massline`: break `maxTension 10250, maxImpulse 206.25, maxYank 525`, spring `K 170,
   zeta 0.90, captureS 0.30`. `DEFAULT_MASSLINE_DEF`: length 8..220 (default 70), reel in 28, out 42.
 - `action_attach`: range 140, capacitor 5, heat 1, cooldown 6 ticks.
