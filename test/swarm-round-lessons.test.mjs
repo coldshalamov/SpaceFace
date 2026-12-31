@@ -188,7 +188,7 @@ const over = (pin, x, y, half) => px(pin) < x + half && px(pin) + PIN.w > x - ha
 // Section 4 of plans/first-hour/briefs/dir.hit-game.md, as each device prints it.
 const LINES = {
   1: ['rope', 'F — rope the crate.', 'LT — rope the crate.', 'Tap Rope — rope the crate.'],
-  2: ['tk', 'Hold RMB — box them.', 'Tap LB — box them.', 'Tap Telekinesis — box them.'],
+  2: ['tk', 'Drag RMB — box them.', 'Tap LB — box them.', 'Tap Telekinesis — box them.'],
   3: ['shove', '2 — send them back.', 'B — send them back.', 'Tap Shove — send them back.'],
   4: ['pull', '1 — bunch them.', 'A — bunch them.', 'Tap Pull — bunch them.'],
   6: ['bomb', '4 — stick it. Press again.', 'Y — stick it. Press again.', 'Tap Bomb — stick it. Tap again.'],
@@ -280,12 +280,15 @@ test('round 2: nothing until three Wasps sit in one box, then the box beside the
     h.add(hostile(12, 'wasp_swarmer', 220, 40));
     frames();
     assert.equal(h.pin().hidden, false);
-    assert.equal(words(h.pin()), 'Hold RMB — box them.');
+    assert.equal(words(h.pin()), 'Drag RMB — box them.');
     assert.ok(px(h.pin()) > 640 + 220, 'the words stand beside the pack, right of it');
     assert.equal(h.lane.lesson().visible, true);
     h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
     frames();
-    assert.equal(words(h.pin()), 'Drag LMB — throw.', 'time almost stops: the second line');
+    assert.equal(words(h.pin()), 'LMB Drag to throw. Backspace Cancel.', 'time almost stops: the second line');
+    h.state.player.telekinesis.vectorFrom = { x: 5, z: 0 };
+    frames();
+    assert.equal(words(h.pin()), 'LMB Release to throw. Backspace Cancel.');
     h.bus.emit('telekinesis:cast', { thrown: 3 });
     assert.equal(h.pin().hidden, true, 'cleared the instant it is done');
     assert.equal(h.lane.lesson(), null);
@@ -303,7 +306,7 @@ test('round 2: the banner has asked for a swing, so not a word about boxes for t
     frames(136);
     assert.ok(quiet(h), 'nearly twelve seconds');
     frames(12);
-    assert.equal(said(h), 'Hold RMB — box them.');
+    assert.equal(said(h), 'Drag RMB — box them.');
   } finally { h.close(); }
 });
 
@@ -317,7 +320,7 @@ test('round 2 with two aboard: the Telekinesis line stays away past twelve secon
     assert.ok(quiet(h), 'he is busy with a haul');
     h.letGo(2);
     frames(8);
-    assert.equal(said(h), 'Hold RMB — box them.');
+    assert.equal(said(h), 'Drag RMB — box them.');
     h.rope(20);
     frames(6);
     assert.equal(h.pin().hidden, true, 'something is on the Rope again');
@@ -332,7 +335,7 @@ test('a pilot who opens the box himself before the line is due is told how to th
     assert.ok(quiet(h));
     h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
     frames();
-    assert.equal(said(h), 'Drag LMB — throw.');
+    assert.equal(said(h), 'LMB Drag to throw. Backspace Cancel.');
     h.bus.emit('telekinesis:cast', { thrown: 3 });
     h.state.player.telekinesis = null;
     frames(300);
@@ -790,7 +793,7 @@ test('"rope a wreck" is one read of six seconds however he plays on, and then th
     h.lane.retire('swarm:teach:test');
     h.wave(2);
     count(260);
-    assert.equal(said(h), 'Hold RMB — box them.', 'and round 2 teaches its own tool');
+    assert.equal(said(h), 'Drag RMB — box them.', 'and round 2 teaches its own tool');
   } finally { h.close(); }
 });
 
@@ -806,13 +809,13 @@ test('a round does not open on "rope a wreck"; never read, it waits for the next
       h.state.entities.get(40).pos.x = 150;
       h.wave(2);
       for (let i = 0; i < 260; i++) { assert.doesNotMatch(said(h), /wreck/); frames(1); }
-      assert.equal(said(h), 'Hold RMB — box them.');
+      assert.equal(said(h), 'Drag RMB — box them.');
       lose();
-      const line = read ? 'Hold RMB — box them.' : 'F — rope a wreck. Go again.';
+      const line = read ? 'Drag RMB — box them.' : 'F — rope a wreck. Go again.';
       assert.equal(said(h), line);
       h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
       frames();
-      assert.equal(said(h), 'Drag LMB — throw.', 'time almost stops in a cast: the words are for that');
+      assert.equal(said(h), 'LMB Drag to throw. Backspace Cancel.', 'time almost stops in a cast: the words are for that');
       h.state.player.telekinesis = null;
       frames(4);
       assert.equal(said(h), line);

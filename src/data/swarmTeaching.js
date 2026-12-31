@@ -55,7 +55,7 @@ export const SWARM_LESSON_DONE_AFTER = 1;
  *            pilot has done it (SWARM_LESSON_DONE_AFTER)
  *   subject  what must be on screen, and what the words stand beside (read by src/ui/swarmTeaching.js)
  *   action   the binding whose live glyph fills `{key}` (controlPrompts, never a typed key)
- *   lines    per device; `{key}` is `action`'s glyph, `{fire}` the fire control's
+ *   lines    per device; `{key}` is `action`'s glyph, `{fire}` and `{cancel}` the cast controls
  *   then     the second line, shown while `stage` holds (the cast is open, the line is loaded …)
  *   done     the receipt that clears it (src/ui/swarmTeaching.js binds each to its bus event)
  *   seen     the profile's `toolsSeen` key that keeps it off for good, on a line that belongs to no round
@@ -95,9 +95,13 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
   // had its say, and never talks over a haul.
   2: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
     leadS: 12, ropeFree: true,
-    lines: { kbm: 'Hold {key} — box them.', gamepad: 'Tap {key} — box them.', touch: 'Tap {key} — box them.' },
+    lines: { kbm: 'Drag {key} — box them.', gamepad: 'Tap {key} — box them.', touch: 'Tap {key} — box them.' },
     stage: 'tkHeld',
-    then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
+    then: { kbm: '{fire} Drag to throw. {cancel} Cancel.',
+      gamepad: '{fire} Hold, aim, release to throw. {cancel} Cancel.',
+      touch: '{fire} Drag and lift to throw. {cancel} Cancel.' },
+    aiming: Object.freeze({ kbm: '{fire} Release to throw. {cancel} Cancel.',
+      touch: '{fire} Lift to throw. {cancel} Cancel.' }),
     done: 'tkThrow' }),
   // The Darts are coming at him.
   3: lesson({ id: 'shove', verb: 'shove', subject: 'dart', action: 'shove', touchWord: 'Shove', leadS: AFTER_BANNER_S,

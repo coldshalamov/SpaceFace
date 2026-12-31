@@ -26,7 +26,7 @@ import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.j
 import { kilnWagerRow } from '../data/swarmCourseCast.js';
 import { swarmFloorOpen } from '../data/swarmFloor.js';
 import { handFittings } from '../combat/swarmGunPick.js';
-import { swarmPickReading } from './swarmPickReading.js';
+import { swarmPickControls, swarmPickReading } from './swarmPickReading.js';
 import { getPromptDeck } from './promptDeck.js';
 import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
@@ -36,7 +36,7 @@ import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { arsenalIcon } from './orrery/arsenalGlyphs.js';
 import { dpIcon } from './deckplate/icons.js';
-import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
+import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision, onPromptControlsChanged } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
@@ -515,7 +515,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   doc.body?.classList?.add('sf-pilot-cards'); // the teaching lane and pin stand down while a hand is open
 
   let lastDevice, lastPadRevision;
-  const cardKeys = [];
+  const cardPrints = [];
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
@@ -546,7 +546,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.style.setProperty('--pc', face.color);
     const ink = pilotCardInk(face);
     if (ink) card.style.setProperty('--pc-flood', ink);
-    const key = cardKeys[index] = make(doc, 'span', 'pc__key');
+    const key = make(doc, 'span', 'pc__key');
     const top = make(doc, 'span', 'pc__top');
     const label = face.kind === 'node' ? face.branches[0].name : face.tag;
     top.append(branchStamp(doc, card.dataset.branch), make(doc, 'span', 'pc__branch', label));
@@ -563,7 +563,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     hangPoster(doc, art, face);
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
-    body.append(name, make(doc, 'span', 'pc__text', face.text));
+    const text = make(doc, 'span', 'pc__text');
+    body.append(name, text);
+    const opening = firstSwarmBreak && !state.run?.pilot?.nodes?.length;
+    const action = opening && make(doc, 'span', 'pc__action');
+    if (action) body.appendChild(action);
     const join = joiningLine(face);
     if (join) {
       const link = make(doc, 'span', 'pc__composes');
@@ -576,21 +580,33 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const foot = make(doc, 'span', 'pc__foot');
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
     foot.append(key, takeEl);
+    let reading, figures;
     if (face.volley) foot.appendChild(volleyChange(doc, face.volley));
     else if (face.change) {
-      // Narrow cards can wrap the label above the figures. Keep the two
-      // numbers together so the arrow never points into empty space.
-      const split = face.change.indexOf(' ') + 1;
-      const reading = make(doc, 'span', 'pc__change', face.change.slice(0, split));
-      reading.appendChild(make(doc, 'span', '', face.change.slice(split)));
+      reading = make(doc, 'span', 'pc__change');
+      figures = make(doc, 'span', '');
       foot.appendChild(reading);
     }
     const plate = make(doc, 'span', 'pc__plate');
     plate.append(top, art, body, foot);
     card.appendChild(plate);
     const rank = face.rank ? ` ${face.tag}.` : '';
-    const change = face.change ? ' ' + face.change.replace('→', 'to') + '.' : '';
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${face.text}${change} ${join}`.trim());
+    cardPrints[index] = (device, cap) => {
+      key.textContent = cap;
+      const copy = swarmPickControls(state, face, device, opening);
+      text.textContent = copy.text;
+      if (action) action.textContent = copy.cue;
+      if (reading) {
+        // Narrow cards may wrap the label, but keep both figures together.
+        const split = copy.change.indexOf(' ') + 1;
+        reading.textContent = copy.change.slice(0, split);
+        figures.textContent = copy.change.slice(split);
+        reading.appendChild(figures);
+      }
+      const change = copy.change ? ' ' + copy.change.replace('→', 'to') + '.' : '';
+      const about = [copy.text + change, copy.cue, join].filter(Boolean).join(' ');
+      card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${about}`);
+    };
 
     // Touch browsers can deliver a click to the original card even after
     // dragging outside it (implicit capture). A keyboard/pad click has detail 0.
@@ -687,7 +703,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       delete hand.dataset.struck;
       hand.replaceChildren();
       cardTakes = [];
-      cardKeys.length = 0;
+      cardPrints.length = 0;
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
       hand.dataset.count = String(cards.length);
@@ -709,7 +725,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : device === 'gamepad' ? gamepadGlyphForName(button, getGamepadGlyphSet()) : kb;
       rerollKey.textContent = cap('R', 'action');
       laterKey.textContent = cap('Esc', 'alt');
-      cardKeys.forEach((key, index) => { key.textContent = cap(String(index + 1), 'accept'); });
+      cardPrints.forEach((print, index) => print(device, cap(String(index + 1), 'accept')));
     }
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
@@ -785,8 +801,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     not_eligible: 'That card can no longer be taken.',
   });
   const unsubs = [];
+  const refreshControls = () => { lastDevice = null; };
+  if (firstSwarmBreak) unsubs.push(onPromptControlsChanged(refreshControls));
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') unsubs.push(off); };
+    if (firstSwarmBreak) listen('settings:changed', refreshControls);
     listen('run:pilotCardRejected', (p) => {
       if (closed || !pending || pending.kind !== 'card') return;
       clearChosenState();

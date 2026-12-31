@@ -83,7 +83,7 @@ import { tutorialHintsOn } from '../onboarding/firstUse.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { nearestSelectableHostile } from '../combat/targetSelect.js';
-import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
+import { telekinesisControls, telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_SLOT, liveTeachVerb, railPowerReady } from './powerRail.js';
@@ -186,15 +186,19 @@ function lessonGlyph(state, action, device, touchWord) {
  * A device with no glyph for the control keeps the words and loses the cap, never a typed key.
  */
 export function swarmLessonParts(state, lesson, step = 'lines', device = getPromptDevice()) {
-  const table = lesson && lesson[step];
+  const table = step === 'then' && lesson?.aiming && telekinesisStage(state) === 'aiming'
+    ? lesson.aiming : lesson?.[step];
   if (!table) return [];
-  const template = table[device] || table.kbm || '';
-  const glyphs = {
-    key: lessonGlyph(state, lesson.action, device, lesson.touchWord),
-    fire: lessonGlyph(state, 'fire', device, 'Fire'),
-  };
+  const cast = lesson.stage === 'tkHeld' && telekinesisControls(state, device);
+  let template = table[device] || table.kbm || '';
+  if (cast && step === 'then') {
+    if (!cast.fire) template = cast.cancel ? '{cancel} Cancel.' : '';
+    else if (!cast.cancel) template = template.split(' {cancel}')[0];
+  }
+  const glyphs = cast ? { key: cast.box, fire: cast.fire, cancel: cast.cancel }
+    : { key: lessonGlyph(state, lesson.action, device, lesson.touchWord) };
   const parts = [];
-  const re = /\{(key|fire)\}/g;
+  const re = /\{(key|fire|cancel)\}/g;
   let at = 0;
   let m;
   while ((m = re.exec(template))) {
@@ -656,6 +660,8 @@ const CARD_CSS = `
   font-weight: 560; font-size: var(--sf-hud-fs-body, 15px); line-height: 1.25; white-space: nowrap;
   text-shadow: var(--dp-fin-ink-drop); will-change: transform; }
 #sf-teach-pin[hidden] { display: none; }
+#sf-teach-pin[data-throw] { display:grid; grid-template-columns:auto 1fr; row-gap:4px; white-space:normal; }
+#sf-teach-pin[data-throw] .sf-teach-pin__key { justify-self:start; white-space:nowrap; }
 #sf-teach-pin::before { content: ""; position: absolute; top: 50%; width: 14px; height: 2px;
   background: var(--dp-lamp, #f2b950); box-shadow: 0 0 6px var(--dp-lamp, #f2b950); }
 #sf-teach-pin[data-side="right"]::before { left: -17px; }
@@ -1079,6 +1085,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     }
     el.setAttribute('aria-label', line);
     el.dataset.lesson = rl.lesson.id;
+    if (rl.lesson.stage === 'tkHeld' && rl.step === 'then') el.dataset.throw = '';
+    else delete el.dataset.throw;
     // Resolve once per change of words. The observer runs before paint.
     if (requestHudSize(el, (w, h) => {
       if (detached || !rl.visible || rl.line !== line) return;

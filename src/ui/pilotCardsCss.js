@@ -81,6 +81,8 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
   background:linear-gradient(115deg,#1b232b,#10151c 52%,#0b0e13); box-shadow:inset 0 2px #05080a; }
 .pc__name { color:#f6f1e4; font:400 7.4cqi/1.05 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__text { text-wrap:pretty; }
+.pc__action { font-size:.9em; color:#d7e6f0; text-wrap:pretty; }
+.pc__action:empty { display:none; }
 .pc__composes { font-size:.84em; line-height:1.2; color:var(--pc); padding-left:9px; border-left:3px solid; }
 .pc__pair { font-weight:850; color:#fff4ce; letter-spacing:.035em; }
 .pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase;
@@ -118,6 +120,12 @@ html:not(.sf-reduce-motion, .sf-reduce-flash) .pc__hand .pc__card:is(:hover,:foc
   .pc__foot:has(.pc__change) { gap:5px; }
   .pc__dart { height:16px; width:4px; }
   .pc__volley { gap:5px; }
+}
+/* The touch cap and two percentages otherwise widen the entire plate into its neighbour. */
+@container (max-width:210px) {
+  .pc__foot:has(.pc__change) { padding-inline:6px; gap:3px; }
+  .pc__foot:has(.pc__change) .pc__key { padding-inline:3px; }
+  .pc__foot:has(.pc__change) .pc__take { font-size:12px; }
 }
 html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__plate,
 .pc__hand .pc__card:focus-visible .pc__plate { outline:5px solid white; }

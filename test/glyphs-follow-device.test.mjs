@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { controlPrompt, verbChipKey } from '../src/ui/controlPrompts.js';
-import { getPromptDevice, setPromptDevice, setGamepadPromptBindings } from '../src/ui/bindings.js';
+import { getPromptDevice, setPromptDevice, setGamepadPromptBindings, refreshKeyboardPrompts } from '../src/ui/bindings.js';
 import { readKeyboardLayout, resolveActionCodes } from '../src/data/inputBindingLabels.js';
+import { telekinesisBoxBudget } from '../src/data/telekinesis.js';
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { swarmLessonLine } from '../src/ui/swarmTeaching.js';
@@ -34,14 +35,14 @@ test('live prompts follow the physical layout, remapped pad, and phone gestures'
   assert.match(controlPrompt('combat'), /^Hold RT to fire\b/);
   setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, telekinesis: ['r1+action'], fire: ['l2'] });
   assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'gamepad'), 'Tap RB + X — box them.');
-  assert.match(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'gamepad'), /^Hold LT, aim, let go/);
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'gamepad'), 'LT Hold, aim, release to throw. RB + X Cancel.');
   assert.match(controlPrompt('combat'), /^Hold LT to fire\b/);
   setPromptDevice('touch');
   for (const action of ['telekinesis','tether','cycleTarget','cycleObject','throw','fire','boost','brake','chart','pause']) {
     const touch = controlPrompt(action);
     assert.ok(touch && !/\b(?:RMB|LMB|Esc|Shift|Tab|LB|RT|LT)\b/.test(touch), action);
   }
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'touch'), 'Drag Fire — throw.');
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'touch'), 'Fire Drag and lift to throw. Telekinesis Cancel.');
 });
 
 test('the live flight bar and open hand follow a change of hands without replacing the focused card', t => {
@@ -83,4 +84,90 @@ test('the live flight bar and open hand follow a change of hands without replaci
   assert.doesNotMatch(touch[9].tip, /RMB|RIGHT-drag/);
   assert.equal(view.cards[1], card);
   assert.equal(doc.activeElement, card);
+});
+
+test('the first earned hand teaches the exact shot, Rope and cast without redealing on remap or touch', async t => {
+  const original = getPromptDevice();
+  const { state, bus } = firstBreak(t, { seed: 1 });
+  state.run.wave = 1; // the fixture normally advances the counter to test a later break
+  const offer = state.run.pilot.offer;
+  assert.deepEqual(offer.cards, ['gunner_plus_shot', 'rigger_long_reel_rank', 'conjurer_wide_mind_rank']);
+  state.player.ownedShips = [{ fittings: ['wpn_autocannon_s'] }];
+  const dom = installDom(), { doc } = dom;
+  setPromptDevice('kbm');
+  const view = createPilotCardsView({ state, bus, host: doc.body, doc });
+  t.after(async () => {
+    view.destroy();
+    setPromptDevice(original);
+    setGamepadPromptBindings(null);
+    await readKeyboardLayout(null);
+    dom.restore();
+  });
+  const [shot, rope, wide] = view.cards;
+  const action = card => card.querySelector('.pc__action').textContent;
+  const change = () => wide.querySelector('.pc__change').textContent;
+  doc.activeElement = wide;
+  assert.equal(action(shot), 'Hold LMB to shoot.');
+  assert.equal(action(rope), 'Tap F to catch. Tap again to cut.');
+  assert.equal(action(wide), 'Drag RMB to box, LMB to throw. Backspace cancels.');
+  assert.equal(change(), 'Boxes 4 → 5');
+  state.settings.controls.bindings = { fire: ['KeyP'], tether: ['KeyQ'] };
+  bus.emit('settings:changed', { section: 'controls' });
+  view.tick();
+  assert.match(action(shot), /Hold P/);
+  assert.match(action(rope), /Tap Q/);
+  assert.match(action(wide), /LMB to throw/);
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then'), 'LMB Drag to throw. Backspace Cancel.');
+  await refreshKeyboardPrompts({ getLayoutMap: async () => new Map([['KeyQ', 'a']]) });
+  view.tick();
+  assert.match(action(rope), /Tap A/);
+
+  setPromptDevice('gamepad');
+  view.tick();
+  assert.match(action(wide), /LB to box or cancel.*RT/);
+  assert.equal(change(), 'Force 100% → 125%');
+  const pad = { ...GAMEPAD_DEFAULT_BINDINGS, telekinesis: ['r1+action'], massline: ['l1'], fire: ['l2'] };
+  setGamepadPromptBindings(pad);
+  view.tick();
+  assert.equal(action(shot), 'Hold LT to shoot.');
+  assert.match(action(rope), /Tap LB/);
+  assert.match(action(wide), /RB \+ X to box or cancel.*LT/);
+  assert.doesNotMatch(wide.textContent + wide.getAttribute('aria-label'), /fifth|Boxes|RMB|Backspace/);
+  setGamepadPromptBindings({ ...pad, telekinesis: [], massline: [] });
+  view.tick();
+  assert.equal(action(rope), '');
+  assert.equal(action(wide), '');
+
+  setPromptDevice('touch');
+  view.tick();
+  assert.match(action(shot), /Hold Fire/);
+  assert.match(action(rope), /Tap Rope/);
+  assert.equal(action(wide), 'Tap Telekinesis to box or cancel. Drag Fire to throw.');
+  assert.match(wide.getAttribute('aria-label'), /Force 100% to 125%.*Tap Telekinesis.*Drag Fire/);
+  assert.ok(view.cards[2] === wide && doc.activeElement === wide, 'device changes keep the focused card mounted');
+  assert.equal(state.run.pilot.offer, offer);
+  assert.equal(telekinesisBoxBudget(state), 1);
+  bus.emit('run:pilotCardRequested', { index: 2 });
+  assert.deepEqual(state.run.pilot.nodes, ['conjurer_wide_mind_rank']);
+  assert.equal(telekinesisBoxBudget(state), 1.25);
+});
+
+test('the first hand names the gun and cast that work, leaving an inactive gun and unrelated picks alone', t => {
+  const original = getPromptDevice();
+  const { state, bus } = firstBreak(t, { seed: 7 });
+  state.run.wave = 1;
+  assert.equal(state.run.pilot.offer.cards[2], 'conjurer_strong_mind');
+  state.player.ownedShips = [{ fittings: ['wpn_plasma_cone_s'] }];
+  const dom = installDom(), { doc } = dom;
+  setPromptDevice('touch');
+  const view = createPilotCardsView({ state, bus, host: doc.body, doc });
+  t.after(() => { view.destroy(); setPromptDevice(original); dom.restore(); });
+  const action = index => view.cards[index].querySelector('.pc__action')?.textContent;
+  assert.equal(action(0), '', 'the beam or fixed fan cannot take the queued Shot');
+  assert.match(action(2), /Telekinesis.*cancel.*Fire/);
+  state.run.pilot.offer.cards = ['gunner_rapid_fire', 'juggernaut_plating', 'conjurer_shove_rank'];
+  view.tick();
+  assert.match(action(0), /Hold Fire/);
+  assert.equal(action(1), '');
+  assert.equal(action(2), '', 'a shared branch does not make Shove a cast');
 });
