@@ -70,7 +70,8 @@ export async function measureApproach(fly, options) {
       if (tick % 60 === 0 || tick === SECONDS * 60 - 1) {
         const ship = nearest(state, player, foe);
         path.push({ tick, pilot: position(player), velocity: [Math.round(player.vel.x), Math.round(player.vel.z)],
-          nearest: ship && [ship.id, ...position(ship)], shown: shown.length });
+          nearest: ship && [ship.id, ...position(ship)],
+          nearestVelocity: ship && [Math.round(ship.vel.x), Math.round(ship.vel.z)], shown: shown.length, down });
       }
       if (shown.length < 4) continue;
       if (state.entityList.some(e => e.alive !== false && loose(e) && at(e, player) < REACH)) continue;

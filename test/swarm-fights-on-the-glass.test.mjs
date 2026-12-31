@@ -169,16 +169,26 @@ test('the first three Wasps go down at the door and the other seven are diving f
   for (const e of first) { e.alive = false; e.hull = 0; bus.emit('entity:killed', { id: e.id, killerId: player.id }); }
   let dive1 = null; let near = Infinity;
   const came = new Set();
+  const lanes = new Set();
+  let refilled = 0;
   bus.on('ai:telegraph', (p) => { if (kindOf(state.entities.get(p.entityId)) === 'wasp_swarmer') dive1 ??= state.tick; });
   const t0 = state.tick;
   for (let i = 0; i < 10 * 60; i++) {
     player.hull = player.hullMax; runtime.step(DT);
+    lanes.clear();
     for (const e of pack()) {
+      const lane = e.data.foundryGateLane;
+      if (!e.data.foundryGateDone && lane != null && lane >= 0) {
+        assert.ok(!lanes.has(lane), 'two waiting Wasps cannot take the same lane');
+        lanes.add(lane);
+      }
       const gap = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
       near = Math.min(near, gap);
       if (gap < 90) came.add(e.id);
     }
+    refilled = Math.max(refilled, lanes.size);
   }
+  assert.equal(refilled, first.length, 'all three vacant crate lanes get new ships before the hold ends');
   assert.ok(dive1 && dive1 - t0 <= 4.5 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
   assert.ok(near < 90, `they come in past the wreckage (${near.toFixed(0)})`);
   // One lucky ship is not the pack: the crate, the rocks and the three wrecks lie between them and him.

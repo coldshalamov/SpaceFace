@@ -11,6 +11,7 @@ import {
   foundryHallOnFreightStrip, foundryHallOnPartition, foundryPilotGateStroke, FOUNDRY_START_PRESS_ID,
 } from '../data/foundryHall.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
+import { queryVersion } from '../core/entityQuery.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { swarmPilotHasEngaged } from './swarmSafety.js';
 
@@ -106,15 +107,21 @@ export const FOUNDRY_OPENING_LANES = Object.freeze([
   Object.freeze({ x: -84, z: 33 }), Object.freeze({ x: -60, z: -24 }), Object.freeze({ x: -87, z: -59 }),
 ]);
 
+// Once all three lanes are taken, only a change of ships can leave one free.
+const fullOpeningLanes = new WeakMap();
+
 /** The free opening lane nearest this hull's seat in the bay; -1 when all are taken. */
 function freeOpeningLane(state, hall, entity) {
+  const ships = queryVersion(state, 'type:ship');
+  if (ships >= 0 && fullOpeningLanes.get(state.entityIndex) === ships) return -1;
   let best = -1;
   let bestOff = Infinity;
   for (let i = 0; i < FOUNDRY_OPENING_LANES.length; i++) {
-    if (state.entityList.some((e) => e.alive !== false && e.data?.foundryGateLane === i)) continue;
+    if (state.entityList.some((e) => e.alive !== false && e.type === 'ship' && e.data?.foundryGateLane === i)) continue;
     const off = Math.abs(hall.start.z + FOUNDRY_OPENING_LANES[i].z - entity.data.foundryGateSeatZ);
     if (off < bestOff) { best = i; bestOff = off; }
   }
+  if (best < 0 && ships >= 0) fullOpeningLanes.set(state.entityIndex, ships);
   return best;
 }
 
@@ -199,7 +206,8 @@ export function foundryGateHold(state, entity, out, bus = null) {
     data.foundryGateDone = true;
     return false;
   }
-  if (data.foundryGateLane == null) data.foundryGateLane = freeOpeningLane(state, hall, entity);
+  // A waiting Wasp can take a fallen ship's place without starting a fresh hold.
+  if (data.foundryGateLane == null || data.foundryGateLane < 0) data.foundryGateLane = freeOpeningLane(state, hall, entity);
   const lane = FOUNDRY_OPENING_LANES[data.foundryGateLane];
   out.x = lane ? hall.start.x + lane.x : door.pos.x + door.normal.x * FOUNDRY_GATE_HOLD_WU;
   out.z = lane ? hall.start.z + lane.z : door.pos.z + door.normal.z * FOUNDRY_GATE_HOLD_WU;

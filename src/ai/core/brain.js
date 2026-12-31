@@ -2126,7 +2126,7 @@ export class AICoreBrain {
     }
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
-    let routed = false;
+    let routed = false, openingCrossing = false;
     let holdGap = pairs && huntingApproach ? RETURN_LOOK_WU : Infinity;
     if (held) {
       // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
@@ -2144,6 +2144,8 @@ export class AICoreBrain {
     } else if (!((crossing || doctrine?.flightPoint) && rec.phase === PACK_PHASE.STRIKE)
       && typeof ctx.levelRoute === 'function'
       && ctx.levelRoute(ex, ez, screen ? screen.x : px, screen ? screen.z : pz, this.routePoint, e, searching)) {
+      const meeting = e.data.openingCrossing;
+      openingCrossing = meeting && this.routePoint.x === meeting.x && this.routePoint.z === meeting.z;
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
       goalX = rx / rl; goalZ = rz / rl;
@@ -2222,7 +2224,10 @@ export class AICoreBrain {
     } else if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;
-    } else if (!wingPass && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {
+    } else if (!openingCrossing && !wingPass
+      && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {
+      // The opening crossing already leads the pilot. Adding his drift again
+      // sends the pack past the bend or down the hall alongside him.
       vdx += pvx * 0.6; vdz += pvz * 0.6;
     }
     // Surface governor: toward every nearby solid, the commanded closing speed may never exceed
