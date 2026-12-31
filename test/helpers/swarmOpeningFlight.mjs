@@ -67,7 +67,7 @@ import { telekinesis } from '../../src/systems/telekinesis.js';
 import { tetherGameplay } from '../../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../../src/systems/tumbleStates.js';
 import { weapons } from '../../src/systems/weapons.js';
-import { clearCrucibleSetup, crucibleLaunchConfig, requestCrucibleRun, swarmPlaySetup } from '../../src/ui/crucibleLaunch.js';
+import { clearCrucibleSetup, crucibleLaunchConfig, requestCrucibleRun, swarmDoorGunFor, swarmPlaySetup } from '../../src/ui/crucibleLaunch.js';
 import { applyPreparedCrucibleSetup, applySandboxSetup } from '../../src/ui/sandbox/sandboxSetup.js';
 
 function focusedSim(seed, course) {
@@ -113,7 +113,10 @@ async function preparedSetup(sim, setup, wave) {
 }
 
 // A directed contact test can supply its own bodies in the same ship and flight stack.
-export async function openingFlight({ seed = 73311, course = true, production = false, wave = 1, big = false } = {}) {
+// The comparison pilot is the Hornet. Passing the door's first ship also
+// brings its own opening gun, independent of a returning pilot's profile.
+export async function openingFlight({ seed = 73311, course = true, production = false, wave = 1, big = false,
+    hullId = 'ship_hornet' } = {}) {
   assert.ok(course || !production, 'the production door always includes the course');
   assert.ok(!big || production, 'Big swarm needs the production battle system');
   assert.ok(wave === 1 || (production && Number.isSafeInteger(wave) && wave > 1), 'a checkpoint uses the production course');
@@ -123,7 +126,8 @@ export async function openingFlight({ seed = 73311, course = true, production = 
     useCrucibleMetaStorage({ getItem: k => profile.get(k) ?? null, setItem: (k, v) => profile.set(k, v),
       removeItem: k => profile.delete(k) });
   }
-  const setup = swarmPlaySetup({ seed, hullId: 'ship_hornet', gunDefId: 'wpn_autocannon_s', arenaId: 'helios_core' });
+  const gunDefId = swarmDoorGunFor(hullId, {})?.defId;
+  const setup = swarmPlaySetup({ seed, hullId, gunDefId, arenaId: 'helios_core' });
   const sim = production ? await productionSim(seed) : focusedSim(seed, course);
   const { state, bus, registry } = sim;
   const host = registry.get('input'), solver = registry.get('physics'), machine = registry.get('survivalRun');
