@@ -221,6 +221,23 @@ test('the gate emits lamp, grind and open once each at the shipped door timing',
   assert.doesNotThrow(() => foundryGateHold(quiet, quietEntity, out));
 });
 
+test('Again rings the first gate in, even when the last run ended behind that same gate', () => {
+  const s = state(), bus = createBus(), events = [];
+  const door = ensureFoundryHall(s).gateDoor;
+  bus.on('foundry:gate', p => events.push(p.phase));
+  for (const id of [11, 12]) {
+    // Again resets the same state object: a new run and new ships, on a clock that starts over.
+    events.length = 0;
+    s.run = { ...s.run };
+    const wasp = packEntity(door, id);
+    for (let tick = 1; tick <= 60 * 3; tick++) {
+      s.simTime = tick * DT;
+      foundryGateHold(s, wasp, {}, bus);
+    }
+    assert.deepEqual(events, ['lamp', 'grind', 'open'], `run with wasp ${id}`);
+  }
+});
+
 test('the three receipts request the authored door voices at the door, panned screen-right', () => {
   const s = state();
   const hall = ensureFoundryHall(s);

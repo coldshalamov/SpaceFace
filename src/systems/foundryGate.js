@@ -36,7 +36,8 @@ export const FOUNDRY_GATE_CUE_PHASES = Object.freeze([
   Object.freeze({ phase: 'open', at: FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S }),
 ]);
 // Keyed on the state: state.run is a new object after every spawn and every kill.
-const GATE_CUES = new WeakMap(); // state -> { wave, from, next }: the door clock last heard
+// Again keeps that object and restarts its clock, so a clock behind `at` is a new run's door.
+const GATE_CUES = new WeakMap(); // state -> { wave, from, next, at }: the door clock last heard
 /** A pack this close behind the last one comes through a door that is still open, and is not rung in (s). */
 const GATE_REST_S = 8;
 
@@ -48,9 +49,10 @@ function emitFoundryGateCues(state, door, from, held, bus) {
   if (!bus || typeof bus.emit !== 'function') return;
   const { wave } = state.run;
   let heard = GATE_CUES.get(state);
-  if (heard?.wave !== wave || from < heard.from || from - heard.from >= GATE_REST_S) {
-    GATE_CUES.set(state, heard = { wave, from, next: 0 });
+  if (heard?.wave !== wave || state.simTime < heard.at || from < heard.from || from - heard.from >= GATE_REST_S) {
+    GATE_CUES.set(state, heard = { wave, from, next: 0, at: 0 });
   }
+  heard.at = state.simTime;
   if (from !== heard.from) return;
   while (heard.next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[heard.next].at) {
     const { phase } = FOUNDRY_GATE_CUE_PHASES[heard.next++];
