@@ -567,6 +567,18 @@ test('Breadcrumbs counts spent fuses, including reused light slots, without inve
   }
 });
 
+test('a later Jackal salvo can reuse the id of a spent mine on the same floor', t => {
+  const h = boot(8, true);
+  t.after(() => h.destroy());
+  h.start(0);
+  for (const generation of [4, 4, 5, 5, 6]) {
+    h.bus.emit('mines:struck', { mineId: 394, mineGeneration: generation, sweptByHaul: true, custody: 'line' });
+  }
+  h.clear(60);
+  assert.equal(h.factsList[0].facts.module.minesSwept, 3);
+  assert.deepEqual(tricks(h), [['Swept three mines.', 40]]);
+});
+
 test('the press bonus belongs to a pilot-fed Corsair ace on a floor with a press', () => {
   for (const play of ['press', 'wall', 'gun', 'loose', 'other wing', 'other wave', 'cryo_drift', 'lagrange_crucible']) {
     const h = boot(10, true);

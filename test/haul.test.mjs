@@ -1413,10 +1413,14 @@ test('a haul sweeps armed mines with its outer wrecks and its thrown crate witho
   drive(h, 0, 150);
   h.step();
   const seats = h.aboard();
-  for (const wreck of seats.slice(0, 3)) place(wreck);
+  const laid = seats.slice(0, 3).map(w => place(w)).map(m => [m.id, m.occupantGeneration]);
+  assert.ok(laid.every(([, gen]) => Number.isSafeInteger(gen)));
   h.step();
   assert.deepEqual(strikes.map(p => p.custody), ['line', 'line', 'line']);
   assert.ok(strikes.every(p => seats.some(w => w.id === p.bodyId)));
+  const lives = events => events.map(p => [p.mineId, p.mineGeneration]).sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(lives(strikes), laid.sort((a, b) => a[0] - b[0]));
+  assert.deepEqual(lives(blasts), lives(strikes));
   assert.deepEqual(ids(h.aboard()), ids(seats));
   letGo(h, 0, 150);
   place(h.core);

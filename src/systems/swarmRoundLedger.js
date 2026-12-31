@@ -202,7 +202,8 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     // keeps the load and produces no kill or damage to count.
     onMineStruck(p) {
       if (!p?.sweptByHaul || p.mineId == null || (p.custody !== 'line' && p.custody !== 'throw')) return;
-      (swept ??= new Set()).add(p.mineId);
+      const life = p.mineGeneration == null ? p.mineId : `mine:${p.mineId}:${p.mineGeneration}`;
+      (swept ??= new Set()).add(life);
       facts.module.minesSwept = swept.size;
     },
 

@@ -98,12 +98,16 @@ export const MINE_STRIKE_LINE_GAP_S = 6;
 
 // The mine is spent on steel. A full mine and a light Jackal's mine give
 // the same scrape, snap and blast. Neither sends a hit to a seated wreck.
-export function tellMineSweep(bus, mineId, ownerId, pos, body, custody, speed) {
+export function tellMineSweep(bus, mineId, ownerId, pos, body, custody, speed, mineGeneration) {
   if (!bus) return;
+  // A full mine can return its id to the pool before the next salvo.
+  // A light mine already encodes its generation in its id.
+  const mine = { mineId, ownerId, pos };
+  if (mineGeneration != null) mine.mineGeneration = mineGeneration;
   bus.emit('mines:struck', {
-    mineId, ownerId, pos, bodyId: body.id, bodyType: body.type, custody, speed, sweptByHaul: true,
+    ...mine, bodyId: body.id, bodyType: body.type, custody, speed, sweptByHaul: true,
   });
-  const snap = { mineId, ownerId, targetId: body.id, damage: 0, pos, struck: true };
+  const snap = { ...mine, targetId: body.id, damage: 0, struck: true };
   bus.emit('mines:triggered', snap);
   bus.emit('mines:detonated', { ...snap });
 }
@@ -675,7 +679,7 @@ export const mines = {
       data.triggered = true;
       const pos = { x: mine.pos.x, z: mine.pos.z };
       if (Number.isFinite(mine.pos.y)) pos.y = mine.pos.y;
-      tellMineSweep(this.bus, mine.id, data.ownerId, pos, body, strike.custody, strike.speed);
+      tellMineSweep(this.bus, mine.id, data.ownerId, pos, body, strike.custody, strike.speed, mine.occupantGeneration);
       mine.alive = false;
       this._tellStrike(state, strike.custody);
       return;
