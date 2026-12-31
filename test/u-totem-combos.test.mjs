@@ -186,23 +186,30 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   assert.ok(enemy, 'a wave-spawned hostile is in the room to take the dose');
   assert.equal(enemy.data?.runCohort, 'survival', 'the target came from the wave materializer, not a hand plant');
   enemy.hull = enemy.hullMax = 5000; // beefed for the strike window so one pulse is observable, not lethal
+  // The bubble too: one loose rock at speed empties it, and a downed bubble has its own test below.
+  const bubble = state.shieldBells.bells[0];
+  bubble.energy = 1e6;
   const ally = runtime.spawn({ type: 'drone', team: player.team, pos: { x: bell.pos.x - 15, z: bell.pos.z },
     vel: { x: 0, z: 0 }, radius: 8, mass: 25, hull: 5000, hullMax: 5000, shield: 0, shieldMax: 0, data: {} });
   const pinInBubble = (body, offsetX) => {
     body.pos.x = bell.pos.x + offsetX; body.pos.z = bell.pos.z; body.vel = { x: 0, y: 0, z: 0 };
   };
-  pinInBubble(enemy, 25);
+  // The heavy source swings through the bubble too, and a hull it hits is dead on the spot. So the
+  // enemy flies in for each pulse and is out again after it.
+  const pulseTicks = Math.round(comboForPair(kind, 'shield_bell').periodS / DT);
+  const dartIn = () => pinInBubble(enemy, state.tick - doses.at(-1).tick >= pulseTicks - 3 ? 25 : 4000);
+  dartIn();
   state.input.moveX = 0; state.input.moveZ = 0;
-  // The first pulse went off with the enemy outside. Brake the short tow
-  // here or the heavy source coasts past the bell before the next pulse.
-  if (kind === 'radiation') state.input.brake = state.input.actions.brake = true;
-  // Loose rubble can knock the bubble down just before the strike (the hull stop drains it); a
-  // downed bubble is silent until its overload and recovery beats pass, so allow that long.
+  // The first pulse went off with the enemy outside. The heavy source swings on past the bell, so its
+  // pilot keeps turning it back, as he did to join them: braking alone lets it coast 600 out.
+  // Loose rubble may have knocked the bubble down already; a downed bubble is silent until its overload
+  // and recovery beats pass, so allow that long.
   for (let i = 0; i < 900 && !damage.some((hit) => hit.targetId === enemy.id); i++) {
-    pinInBubble(enemy, 25);
+    dartIn();
+    if (bubble.energy > 0) bubble.energy = 1e6;
+    if (kind === 'radiation') steer(state, player, bell.pos.x - source.pos.x, bell.pos.z - source.pos.z);
     runtime.step(DT);
   }
-  if (kind === 'radiation') state.input.brake = state.input.actions.brake = false;
   assert.ok(damage.some((hit) => hit.targetId === enemy.id && hit.attackerId === player.id),
     'the ordinary combat route credits the dose to the pilot');
 
@@ -223,11 +230,9 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   // Reel the Line in (the winch axis tetherGameplay reads) and fly the pilot into the
   // bubble: at full Line length the pilot cannot be inside while the source is joined, so
   // the reeled-in tow is what puts pilot, ally and hostile in one bubble together.
-  pinInBubble(ally, -15);
-  pinInBubble(enemy, 25);
   const flyIn = () => {
     pinInBubble(ally, -15);
-    pinInBubble(enemy, 25);
+    dartIn();
     state.input.actions.reelDelta = -1;
     steer(state, player, bell.pos.x - player.pos.x, bell.pos.z - player.pos.z);
     runtime.step(DT);

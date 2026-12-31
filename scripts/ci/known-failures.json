@@ -142,14 +142,6 @@
       "Tethys live fence delivery via outside"
     ]
   },
-  "test/u-totem-combos.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "Sterile Burn: the shield bubble spends its pool on a parked ship, so the dose never lands. Storm Bubble: the dose lands but the ship moves inward at 4.8 WU/s instead of out.",
-    "tests": [
-      "the real Line starts Sterile Burn and credits its damage",
-      "the real Line starts Storm Bubble and credits its damage"
-    ]
-  },
   "test/ui-budgets.test.mjs": {
     "owner": "CI",
     "reason": "The interface size baseline needs a new capture: capture:ui-matrix --budgets-out.",
