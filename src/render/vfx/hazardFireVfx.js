@@ -4,15 +4,13 @@
 //
 // Until the casing cracks, the induction pulse climbs the coil in
 // escapement steps, a lit head ticks round the crown's dial like a chronometer, and the melt in the
-// mouth flares on every step. A crack vents plasma and the dial fills toward rupture. A towed pot (and
-// a rank-3 Flame hull, combat/statuses.js) leaves a chain of white-hot toothed slag rings on the
-// deck that cool to orange and go out. One additive program draws all of it, so one prewarm covers it.
+// mouth flares on every step. A crack vents plasma and the dial fills toward rupture. A swung or
+// thrown Crucible leaves a molten wake along its path. One program draws it all.
 import * as THREE from 'three';
 import { publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
 import { CRUCIBLE_RUPTURE, firePotDamage } from '../../data/redBarrel.js';
 import { INDUCTION_CRUCIBLE } from '../../data/hazardTotems.js';
-import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 
 const TAU = Math.PI * 2;
@@ -27,7 +25,6 @@ const WAKE_LIMIT = INDUCTION_CRUCIBLE.charged.pointLimit;
 // One char per three wake samples (a sample lands every 6 ticks): a dotted burn trail, about 3 a second.
 const WAKE_CHAR_TICKS = 18;
 const WAKE_LIFETIME = INDUCTION_CRUCIBLE.charged.pointLifetimeTicks;
-const WAKE_TEETH = 8;
 const roots = new Map();
 const wakes = new Map();
 const modes = new Map();      // crucible id -> true while charged (the hazard owner's mode edges)
@@ -109,31 +106,60 @@ function meltGeometry() {
   return shape;
 }
 
-/**
- * One wake mark: a flat toothed slag ring on the deck. A white-hot line runs round its middle; the
- * teeth carry the neon out to a hard edge so the gear reads at chase zoom.
- */
+// One sample of liquid slag, cast along the actual flight path. Cross the
+// hot stream with tilted sheets so it still has depth from the low camera.
+// The hull-height flare and its cooling flecks share the same instanced draw.
 function wakeGeometry() {
-  const s = sink();
-  const segments = WAKE_TEETH * 4;
-  const mid = HOT.clone().lerp(NEON, 0.25);
-  const rows = [];
-  for (let i = 0; i < segments; i++) {
-    const a = i * TAU / segments;
-    const tooth = Math.floor(i / 2) % 2 === 0;
-    const outer = tooth ? 1 : 0.76;
-    rows.push([
-      s.vertex(0.42 * Math.cos(a), 0, 0.42 * Math.sin(a), NEON, 0),
-      s.vertex(0.6 * Math.cos(a), 0, 0.6 * Math.sin(a), mid, 1),
-      s.vertex(outer * Math.cos(a), 0, outer * Math.sin(a), NEON, 0.6),
-    ]);
+  const s = sink(), stream = [];
+  const orange = new THREE.Color(1.4, .102, .004);
+  const coal = new THREE.Color(.78, .027, .004);
+  function vertex(x, y, z, rgb, opacity, u, band) {
+    stream.push(u, band);
+    return s.vertex(x, y, z, rgb, opacity);
   }
-  for (let i = 0; i < segments; i++) {
-    const p = rows[i];
-    const q = rows[(i + 1) % segments];
-    for (let k = 0; k < 2; k++) s.indices.push(p[k], q[k], p[k + 1], q[k], q[k + 1], p[k + 1]);
+  function ribbon(band, width, height, side, tilt, opacity, length, crest) {
+    const steps = band === 1 ? 7 : 11;
+    const profile = band > 3 ? [-1, 0, 1] : [-1, -.38, 0, .38, 1];
+    let last;
+    for (let j = 0; j <= steps; j++) {
+      const u = j / steps;
+      const wave = Math.sin(Math.PI * u);
+      const a = u * 7.5 + band * 1.71;
+      const x = (1 - 2 * u) * 20 * length;
+      const y = height + wave * Math.sin(a * .75) * 3;
+      const z = side + Math.cos(a) * wave * 3;
+      const r = width * Math.sqrt(wave) * (1 + .24 * Math.sin(a * 1.3));
+      const across = r * Math.cos(tilt), rise = r * Math.sin(tilt);
+      const row = [];
+      for (const t of profile) {
+        const d = Math.abs(t);
+        row.push(vertex(x, y + rise * t, z + across * t, d === 0 ? crest : d < 1 ? orange : coal,
+          opacity * (1 - d) ** 2 * wave, u, band));
+      }
+      if (last) for (let k = 0; k + 1 < row.length; k++) {
+        s.indices.push(last[k], row[k], last[k + 1], row[k], row[k + 1], last[k + 1]);
+      }
+      last = row;
+    }
   }
-  return s.build();
+  ribbon(1, INDUCTION_CRUCIBLE.charged.reachWu, -8, 0, .04, .27, 1.70, orange);
+  ribbon(2, 14, -4, 1, .22, .56, 1.51, HOT);
+  ribbon(3, 10, -1, -2, 1.24, .42, 1.3, NEON);
+  ribbon(4, 4.5, 1, -8, -.49, .36, 1.26, HOT);
+  ribbon(5, 4.5, -3, 9, .74, .43, 1.16, NEON);
+  // Fragments shed from opposite lips arc out and fall onto the floor.
+  for (let i = 0; i < 8; i++) {
+    const x = Math.sin(i * 4.1) * 13.2, y = 4 * Math.cos(i * 2.4), z = (i % 2 ? -1 : 1) * (6 + i);
+    const head = vertex(x + 2.8, y, z, HOT, 1, 0, 6 + i);
+    vertex(x - 3.2, y - .8, z - .7, NEON, 0, 1, 6 + i);
+    vertex(x - 1.2, y + .8, z + .7, NEON, 0, .75, 6 + i);
+    vertex(x, y - .6, z + .85, NEON, 0, .45, 6 + i);
+    s.indices.push(head, head + 1, head + 2, head, head + 2, head + 3);
+  }
+  const geometry = s.build();
+  geometry.setAttribute('slag', new THREE.Float32BufferAttribute(stream, 2));
+  geometry.boundingSphere.radius += 22;
+  return geometry;
 }
 
 function neonMaterial() {
@@ -147,15 +173,46 @@ function neonMaterial() {
     depthWrite: false,
     toneMapped: false,
     side: THREE.DoubleSide,
+    uniforms: { uRoll: { value: 1 }, uPour: { value: 0 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <color_pars_vertex>
+      attribute vec2 slag;
+      uniform float uRoll;
+      varying vec4 vPool;
       void main() {
+        vPool = vec4(0.);
         #include <color_vertex>
         #include <begin_vertex>
+        #if defined(USE_INSTANCING) && defined(USE_COLOR_ALPHA)
+          if (slag.y > 0.) {
+            // The instance cools on the simulation tick. No wall clock:
+            // an unpaused trail rolls and spits, a paused one holds still.
+            float age = uRoll * clamp(1. - instanceColor.r / .90, 0., 1.);
+            float seed = dot(instanceMatrix[3].xz, vec2(.147, .212));
+            float lengthScale = length(instanceMatrix[0].xyz);
+            float density = min(1., .10 + (lengthScale - .5) * 1.55);
+            float a = seed + slag.y * 2.42 + .83 * sin(seed * 1.8);
+            if (slag.y < 6.) {
+              float bend = a + slag.x * 5.4 - age * 8.;
+              float swell = slag.y == 1. ? .35 : 1. + .7 * age;
+              transformed.z += swell * (4.8 * sin(bend) + 1.35 * cos(1.7 * bend));
+              transformed.y += swell * (4. * cos(bend * .82) + 6. * age);
+            } else {
+              float toss = sin(a);
+              transformed.z += age * (toss * 14. + sign(position.z) * 11.);
+              transformed.y += age * (36. + 18. * cos(a) - 63. * age);
+              transformed.x -= 20. * age * (.6 + toss);
+            }
+            vColor.a *= density * smoothstep(0., .23, instanceColor.r);
+          }
+        #endif
         #include <project_vertex>
         #if defined(USE_INSTANCING) && defined(USE_COLOR_ALPHA)
           if (dot(normal, normal) > 0.5) {
+            // Only the melt uses spheres. Its first instance is the bath,
+            // all later instances are the pressure jets and falling drops.
+            if (gl_InstanceID == 0) vPool = vec4(position, instanceColor.r);
             // View ray in the unscaled sphere, so a thin jet stays soft even end on.
             mat3 axes = mat3(modelViewMatrix) * mat3(instanceMatrix);
             vec3 lengths2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
@@ -171,15 +228,41 @@ function neonMaterial() {
     fragmentShader: /* glsl */`
       #include <common>
       #include <color_pars_fragment>
+      varying vec4 vPool;
+      uniform float uPour;
+
+      // Convect the cooler skin around the mouth. Thin hot seams show
+      // through first, then open wider when pressure breaks the casing.
+      vec3 moltenBath(vec2 p, float heat) {
+        float r = length(p);
+        float t = uPour;
+        float curl = 2.9 * r - .47 * t + .18 * sin(5. * p.y + t);
+        float c = cos(curl), s = sin(curl);
+        vec2 q = mat2(c, s, -s, c) * p;
+        q += .12 * sin(6. * q.yx + vec2(t, -t * .75));
+        float seam = abs(sin(7. * q.x + .8 * sin(14. * q.y + t))
+          + .68 * cos(9. * q.y + .65 * cos(13. * q.x - t)));
+        float hot = 1. - smoothstep(.04, .16 + .23 * heat, seam);
+        float vein = 1. - smoothstep(.0, .09, seam);
+        vec3 lava = mix(vec3(.38, .012, .001), vec3(1.45, .29, .009), .25 + .70 * hot);
+        lava += vec3(.65, .55, .21) * vein;
+        float lip = 1. - smoothstep(.76, .98, r);
+        return lava * lip * (heat * .82 + .18);
+      }
       void main() {
         vec4 diffuseColor = vec4(1.0);
         #include <color_fragment>
+        if (vPool.w > 0.) {
+          if (vPool.y < 0.) discard;
+          diffuseColor = vec4(moltenBath(vPool.xz, vPool.w), 1.);
+        }
         gl_FragColor = diffuseColor;
         #include <colorspace_fragment>
       }
     `,
   });
   material.defaultAttributeValues.normal = [0, 0, 0];
+  material.defaultAttributeValues.slag = [0, 0];
   material.userData.spacefaceSharedAsset = true;
   return material;
 }
@@ -446,6 +529,7 @@ function ensureWake(wake, scene) {
 function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
   if (wake.points.length === 0 && !wake.mesh) return;
   const mesh = ensureWake(wake, scene);
+  mesh.material.uniforms.uRoll.value = reduced ? 0 : 1;
   mesh.position.set(-ox, 0, -oz);
   if (!wake.dirty && wake.lastTick === tick && wake.reduced === reduced) return;
 
@@ -472,20 +556,21 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
           wake.charAt = { x: point.x, z: point.z, tick: point.tick };
         }
       }
-      // Each ring keeps the turn it was cast at: a stepped offset of the tow heading, never a spin.
-      const turn = Math.atan2(to.z - from.z, from.x - to.x) + (Math.abs(Math.trunc(point.tick)) % WAKE_TEETH) * (TAU / WAKE_TEETH / 3);
-      const size = 6.6 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.09;
-      pose.position.set(point.x, FOUNDRY_FLOOR_TOP_Y + 0.8, point.z);
+      // Align the wash down the local tangent. Give fast throws a longer
+      // stream. A resting pot doesn't stack fifteen white holes in one spot.
+      const dx = to.x - from.x, dz = to.z - from.z;
+      const span = Math.hypot(dx, dz) / (from === point || to === point ? 1 : 2);
+      const turn = Math.atan2(-dz, dx);
+      pose.position.set(point.x, 0, point.z);
       pose.rotation.set(0, turn, 0);
-      pose.scale.set(size, 1, size);
+      pose.scale.set(.5 + Math.min(1.2, span * .0335), 1, .96 + .11 * Math.sin(point.tick * 1.8));
       pose.updateMatrix();
       mesh.setMatrixAt(live, pose.matrix);
       wake.pointSlots[live] = i;
       layoutChanged = true;
     }
-    // The ring cools from white-hot through orange to out: green and blue fall faster than red.
+    // The white stream cools through orange as green and blue fall away.
     const fresh = 1 - age / WAKE_LIFETIME;
-    // A brief exposed cut leaves a longer, much duller red edge, then char.
     const fade = fresh * (reduced ? .60 : .90);
     const core = fade * fade * (.45 + .55 * fresh * fresh);
     mesh.setColorAt(live, color.setRGB(fade, core, core * fade));
@@ -515,6 +600,7 @@ export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
   const now = Number.isFinite(simNow) ? simNow : 0;
   const tick = Number.isInteger(host.state?.tick) ? host.state.tick : Math.floor(now * 60);
   const reduced = Boolean(a11y?.reducedMotion || a11y?.motionReduce || a11y?.reducedFlash || a11y?.flashReduce);
+  if (resources) resources.neon.uniforms.uPour.value = reduced ? 0 : now;
   for (const [id, root] of roots) {
     let ancestor = root.parent;
     while (ancestor && ancestor !== host.scene) ancestor = ancestor.parent;

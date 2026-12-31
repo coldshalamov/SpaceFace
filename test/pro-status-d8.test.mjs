@@ -218,12 +218,20 @@ test('one wake batch follows defensive event snapshots and fades and retires its
   assert.equal(wake.children.length, 0);
   assert.equal(wake.count, 2);
   assert.equal(wake.instanceMatrix.count, INDUCTION_CRUCIBLE.charged.pointLimit);
-  // A flat toothed slag ring lying on the deck (eight teeth), not a flame tongue standing up.
+  // Reach the same plane as a hit. One draw contains the broad wash,
+  // the curling jet and the hot metal thrown off its edges.
   wake.geometry.computeBoundingBox();
-  assert.equal(wake.geometry.boundingBox.max.y - wake.geometry.boundingBox.min.y, 0);
-  assert.equal(wake.geometry.index.count / 3, 8 * 4 * 4);
+  const { min, max } = wake.geometry.boundingBox;
+  assert.ok(min.y < 0 && max.y > 0, 'the hot volume crosses hull height');
+  assert.ok(max.z - min.z >= INDUCTION_CRUCIBLE.charged.reachWu * 1.7);
+  assert.ok(wake.geometry.index.count / 3 <= 360);
+  assert.equal(wake.geometry.getAttribute('slag').count, wake.geometry.getAttribute('position').count);
+  assert.equal(wake.material, crucibleRoot.getObjectByName('crucible-melt').material);
+  assert.equal(wake.material.uniforms.uPour.value, .1, 'the bath reads the presentation time');
   wake.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 125);
+  assert.equal(matrix.elements[13], 0);
+  assert.ok(matrix.elements[0] > 1 && Math.abs(matrix.elements[2]) < 1e-6, 'length follows the flight tangent');
   assert.equal(wake.position.x, -100);
   wake.getColorAt(0, tint);
   const brightness = tint.r;
@@ -235,9 +243,14 @@ test('one wake batch follows defensive event snapshots and fades and retires its
   // Cooling: white-hot to orange, the green and blue falling faster than the red.
   assert.ok(tint.g < tint.r * .6 && tint.b < tint.g);
   assert.equal(wake.instanceMatrix.version, matrixVersion, 'Fading a stationary point updates only its color.');
+  updateInductionCrucibleVisuals(host, .85, 1 / 60, { reducedMotion: true });
+  assert.equal(wake.material.uniforms.uRoll.value, 0, 'reduced motion stops the curl');
+  assert.equal(wake.material.uniforms.uPour.value, 0, 'reduced motion holds the melt still');
   state.tick = 96;
   updateInductionCrucibleVisuals(host, 1.6, 1 / 60, {});
   assert.equal(wake.count, 1);
+  assert.equal(wake.material.uniforms.uRoll.value, 1);
+  assert.equal(wake.material.uniforms.uPour.value, 1.6);
   wake.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 145, 'The surviving point moves into the submitted range.');
   state.tick = 102;
