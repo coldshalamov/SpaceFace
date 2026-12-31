@@ -5,10 +5,12 @@ import { weapons } from '../src/systems/weapons.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { lineFight } from './helpers/swarmLineFight.mjs';
+import { seedForHand } from './helpers/swarmPowerFight.mjs';
 
 const systems = { beforeContact: [tumbleStates], afterContact: [weapons], afterRope: [masslineThrow] };
 const fire = ['gunner_flame', 'bruiser_knockback'];
 const ram = ['juggernaut_shield', 'juggernaut_plating'];
+const ramSeed = seedForHand(ram);
 
 // Two direct kills in one step can be paid on a single receipt.
 const rewardCount = h => h.awards.reduce((n, award) => n + award.killReward.count, 0);
@@ -22,15 +24,15 @@ async function room(t, seed, cards) {
 
 for (const variant of ['row', 'full', 'pack', 'no plating', 'low shield', 'inbound', 'wide']) {
   test(`BATTERING RAM on a Wasp: ${variant}`, async t => {
-    const h = await room(t, 4, variant === 'no plating' ? ram.slice(0, 1) : ram);
+    const h = await room(t, ramSeed, variant === 'no plating' ? ram.slice(0, 1) : ram);
     const { sim, player } = h;
     const full = variant === 'full', fires = full || variant === 'row' || variant === 'pack';
     const first = full ? h.fullWasp(85, 0) : null;
     if (variant === 'inbound') {
-      assert.ok(sim.helpers.pack.spawn({ enemyId: 'wasp_swarmer', swarm: true, x: 64, z: 0, vx: -160 }));
+      assert.ok(sim.helpers.pack.spawn({ enemyId: 'wasp_swarmer', swarm: true, x: 34, z: 0, vx: -160 }));
     } else if (variant === 'pack') {
-      h.spawn(85, -8);
-      h.spawn(85, 12);
+      h.spawn(85, -10);
+      h.spawn(85, 10);
     } else if (!full) h.spawn(85, variant === 'wide' ? 118 : 0);
     const witness = h.fullWasp(110, 65);
     h.spawn(110, -65);

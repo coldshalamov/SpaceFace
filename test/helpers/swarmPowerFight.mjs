@@ -17,6 +17,38 @@ import { makeShipEntitySpec } from '../../src/systems/ships.js';
 
 await preloadBattleCore();
 
+function dealCards({ state, bus }, seed, cards) {
+  state.mode = 'flight';
+  Object.assign(state.settings.gameplay, { lightSwarm: true, powerFire: 'press', controlScheme: 'pilot' });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed });
+  const enter = nextPhase => {
+    bus.emit('run:transitionRequested', { expectedPhase: state.run.phase, nextPhase, reason: 'test', tick: 0 });
+    assert.equal(state.run.phase, nextPhase);
+  };
+  enter('arena_intro'); enter('wave_intro'); enter('active');
+  bus.emit('run:awardRequested', { xp: runXpForLevel(1 + cards.length), reason: 'kill' });
+  enter('cleanup'); enter('draft');
+  for (const id of cards) {
+    const hand = state.run.pilot.offer.cards;
+    if (!hand.includes(id)) return false;
+    bus.emit('run:pilotCardRequested', { index: hand.indexOf(id) });
+  }
+  assert.deepEqual(state.run.pilot.nodes, cards);
+  enter('wave_intro'); enter('active');
+  return true;
+}
+
+// Exercise the real hand owner when partner cards change the seeded pool.
+// Pick a reproducible fight seed once, without loading physics for each try.
+export function seedForHand(cards) {
+  for (let seed = 1; seed <= 128; seed++) {
+    const sim = createSimulation({ seed, systems: [runSession, survivalRewards] });
+    try { if (dealCards(sim, seed, cards)) return seed; }
+    finally { sim.dispose(); }
+  }
+  assert.fail(`No earned hand for ${cards.join(', ')} in the first 128 seeds`);
+}
+
 /** Earn the cards through a real break and wire the card owner's ordinary tick slot. */
 export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = [], afterCombat = [], fittings } = {}) {
   let tricks;
@@ -30,23 +62,7 @@ export function fight(t, cards, { seed = 95, beforeArena = [], beforeBattle = []
     ...beforeBattle, battle, combat, ...afterCombat] });
   t.after(() => { sim.registry.get('physics')?._disableSg02DynamicAuthority(); sim.dispose(); });
   const { state, bus, registry, helpers } = sim;
-  state.mode = 'flight';
-  Object.assign(state.settings.gameplay, { lightSwarm: true, powerFire: 'press', controlScheme: 'pilot' });
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed });
-  const enter = nextPhase => {
-    bus.emit('run:transitionRequested', { expectedPhase: state.run.phase, nextPhase, reason: 'test', tick: 0 });
-    assert.equal(state.run.phase, nextPhase);
-  };
-  enter('arena_intro'); enter('wave_intro'); enter('active');
-  bus.emit('run:awardRequested', { xp: runXpForLevel(1 + cards.length), reason: 'kill' });
-  enter('cleanup'); enter('draft');
-  for (const id of cards) {
-    const hand = state.run.pilot.offer.cards;
-    assert.ok(hand.includes(id), hand.join(', '));
-    bus.emit('run:pilotCardRequested', { index: hand.indexOf(id) });
-  }
-  assert.deepEqual(state.run.pilot.nodes, cards);
-  enter('wave_intro'); enter('active');
+  assert.ok(dealCards(sim, seed, cards), `Seed ${seed} failed to deal ${cards.join(', ')} at ${state.run.pilot.offer?.cards}`);
   if (fittings) state.player.combatProfile = 'crucible';
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0,
     pos: { x: 0, z: 0 }, rot: 0, player: state.player, fittings }));
