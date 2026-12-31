@@ -123,6 +123,10 @@ const FREIGHT_TRAIN_MAX_SPEED = 260;
 const FREIGHT_TRAIN_CATCH_UP = 60;
 /** What the train stands through. The hall stays up for the same three. */
 const FREIGHT_TRAIN_KEPT = new Set(['wave_cleared', 'rearm', 'run_ended']);
+/** Sent with no place to stop. */
+const OFF_THE_RAIL = Object.freeze({});
+/** While a wall still stands in its way it asks again this often. */
+const LEAVING_ASKS_TICKS = 30;
 const FREIGHT_TRAIN_LAMP = Object.freeze({ standing: 'low', warned: 'flare', running: 'full', gone: 'off' });
 
 /**
@@ -412,13 +416,18 @@ export function createFreightLaneDirector(ctx) {
 
   function _pilotSees(rec) {
     const pilot = ctx.state?.entities?.get?.(ctx.state.playerId);
-    return !!pilot?.pos && rec.members.some((car) => Math.hypot(car.pos.x - pilot.pos.x, car.pos.z - pilot.pos.z) <= OUT_OF_SIGHT_WU);
+    if (!pilot?.pos) return false;
+    for (let i = 0; i < rec.members.length; i++) {
+      const { pos } = rec.members[i];
+      if (Math.hypot(pos.x - pilot.pos.x, pos.z - pilot.pos.z) <= OUT_OF_SIGHT_WU) return true;
+    }
+    return false;
   }
 
   /** Its last staged round is over: it runs to its place, then off the end of the rail, and is gone once out of his sight. */
   function _tickLeaving() {
     if (!_pilotSees(train)) _retireTrain('rearm');
-    else if (!train.move) _onTrainSend({});
+    else if (!train.move && ctx.state.tick % LEAVING_ASKS_TICKS === 0) _onTrainSend(OFF_THE_RAIL);
   }
 
   function _retireTrain(reason, tell = true) {
