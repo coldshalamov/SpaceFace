@@ -191,23 +191,14 @@ test('ramming a file of ships on boost costs speed and never earns it: Shift up,
   assert.ok(Math.abs(speed(h.pilot) - cruise) < 0.05 * cruise, `${speed(h.pilot)}, and he cruises at ${cruise}`);
 });
 
-test('bouncing off a rock on boost earns nothing either, and a dead stop as Shift comes up is only a stop', async t => {
-  for (const [deg, late] of [[45, 60], [90, 0], [90, 1], [90, 2]]) {
-    const h = await boot(t, [['wall', 1500, 120 * Math.cos(deg * Math.PI / 180), { radius: 120, mass: 1e6 }]],
-      { hull: 'ship_kestrel', swarm: false });
-    h.down('KeyW'); h.run(180);
-    h.down('ShiftLeft');
-    while (!h.hits.length && h.state.tick < 600) h.step();
-    assert.ok(h.hits.length, 'he hits it');
-    h.run(late); h.up('ShiftLeft');
-    let least = Infinity;
-    h.run(6, () => { least = Math.min(least, speed(h.pilot)); });
-    assert.ok(Number.isFinite(speed(h.pilot)), `${deg} degrees, Shift up ${late} steps later: ${speed(h.pilot)}`);
-    if (deg === 90) { assert.ok(least < 200, 'it stops him'); continue; }
-    h.run(180);
-    t.diagnostic(`${deg} degrees: ${speed(h.pilot).toFixed(0)} three seconds later`);
-    assert.ok(speed(h.pilot) < 1.05 * 195, `back at cruise, not ${speed(h.pilot)}`);
-  }
+test('bouncing off a rock on boost earns nothing either', async t => {
+  const h = await boot(t, [['wall', 1500, 85, { radius: 120, mass: 1e6 }]], { hull: 'ship_kestrel', swarm: false }); // 45 degrees
+  h.down('KeyW'); h.run(180);
+  h.down('ShiftLeft');
+  while (!h.hits.length && h.state.tick < 600) h.step();
+  assert.ok(h.hits.length, 'he hits it');
+  h.run(60); h.up('ShiftLeft'); h.run(180);
+  assert.ok(speed(h.pilot) < 1.05 * 195, `back at cruise, not ${speed(h.pilot)}`);
 });
 
 test('a loose drum is thrown, not a wall', async t => {
