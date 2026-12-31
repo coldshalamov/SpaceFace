@@ -2071,6 +2071,8 @@ function* createFoundrySetSteps(scene, {
         || craneChanged || trolleyChanged || clampChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
+    /** Ship shadows lie just over the freight line's rails (3 high), or every rail and sleeper cuts a straight piece out of them. */
+    shadowLift: 3.1,
     get lightBakeStats() { return lightBakeStats; },
     get gateOpen() { return gateDoor?.open ?? 0; },
     get machineEpoch() { return machineStartedAt; },

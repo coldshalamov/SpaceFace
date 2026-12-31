@@ -1929,6 +1929,7 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   let active = false;
   let floorY = FOUNDRY_FLOOR_TOP_Y;
+  let shadowLift = SHADOW_Y_OFFSET;
   let hallCenterX = 0;
   let hallCenterZ = 0;
   let originX = 0;
@@ -3258,7 +3259,7 @@ export function createFloorMarksSystem(scene, options = {}) {
         const lift = Math.max(0, y + minY * Math.hypot(broodPose[4], broodPose[5], broodPose[6]));
         const strength = SHIP_CONTACT_STRENGTH * span2 / (span2 + lift * lift);
         if (!(strength > SHADOW_MIN_STRENGTH)) continue;
-        broodPatch.center.set(m[at + 12], floorY + SHADOW_Y_OFFSET, m[at + 14]);
+        broodPatch.center.set(m[at + 12], floorY + shadowLift, m[at + 14]);
         broodPatch.radius = Math.sqrt(span2);
         if (!broodFrustum.intersectsSphere(broodPatch)) continue;
         _light.shear = 0;
@@ -3344,11 +3345,13 @@ export function createFloorMarksSystem(scene, options = {}) {
     }
   }
 
-  function setFloorY(nextY) {
-    if (!Number.isFinite(nextY) || nextY === floorY) return;
+  /** `lift`: how far over the deck shadows lie. A deck with rails or sleepers on it needs them over that steel. */
+  function setFloorY(nextY, lift = shadowLift) {
+    if (!Number.isFinite(nextY) || (nextY === floorY && lift === shadowLift)) return;
     floorY = nextY;
+    shadowLift = lift;
     marksUniforms.uFloorY.value = floorY + MARK_Y_OFFSET;
-    sharedShadowUniforms.uShadowY.value = floorY + SHADOW_Y_OFFSET;
+    sharedShadowUniforms.uShadowY.value = floorY + shadowLift;
   }
 
   function setHallCenter(x, z) {
@@ -3382,7 +3385,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       return;
     }
 
-    if (Number.isFinite(context.floorY)) setFloorY(context.floorY);
+    if (Number.isFinite(context.floorY)) setFloorY(context.floorY, context.shadowLift ?? SHADOW_Y_OFFSET);
     if (context.hallCenter) setHallCenter(context.hallCenter.x, context.hallCenter.z);
     if (context.lamps !== undefined && context.lamps !== lamps) {
       const nextLamps = context.lamps || FOUNDRY_FLOOR_LAMPS;

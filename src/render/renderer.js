@@ -19898,6 +19898,7 @@ export const render = {
     ctx.active = hasDeck || !!apron;
     if (ctx.active) {
       ctx.floorY = apron ? apron.y : (Number.isFinite(lawFloorY) ? lawFloorY : -24);
+      ctx.shadowLift = foundry?.shadowLift;
       ctx.hallCenter = apron || foundry?.center || stageDeck?.center || null;
       ctx.frameOrigin = this._frameMembrane ? this._frameMembrane.origin : null;
       ctx.keyLightOffset = this._keyLightOffset || this._sectorPaletteRig?.keyOffset || null;
