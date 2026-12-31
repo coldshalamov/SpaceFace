@@ -295,7 +295,7 @@ export function buildHoldGeometry(vault) {
     for (let i = 0; i < 13; i++) {
       const z = -180 + i * 30;
       for (const side of [-1, 1]) {
-        const stub = 26 + 92 * chance(i, side, vault.offset), gap = chance(i, side, 21);
+        const stub = 26 + 92 * chance(i, side, lamp % 97), gap = chance(i, side, lamp % 89);
         beam(side * 3, z, side * stub, z, -106, 1.3, 6, steel, .42);
         // A deck plate or two that nobody has cut out yet.
         if (gap > .62) {
