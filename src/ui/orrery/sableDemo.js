@@ -1,9 +1,14 @@
 import { svg, lightPath, arcD } from './svg.js';
 import { dressLampKey } from './lampKey.js';
 import { measureSableDemo } from '../../core/sableDemo.js';
+import { initializePhysicsModules } from '../../core/initializePhysicsModules.js';
+import { compilePhysicsModules } from '../../runtime/simWorkerChannel.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
 import { hullNameForOwnedShip } from '../../data/hullIdentity.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+
+// The flight worker owns the live physics. This trial runs on the page, so it needs the same verified modules here.
+async function readyTrialPhysics(){if(!import.meta.url.startsWith('file:'))await initializePhysicsModules(await compilePhysicsModules());}
 
 function basis(state,owned){return JSON.stringify([owned.defId,owned.fittings,getDerivedStats(owned.defId,owned.fittings,state.player)]);}
 export function sablePreviewStamp(state,owned,moduleId,slotIndex){return {player:state.player,run:state.run,owned,moduleId,slotIndex,basis:basis(state,owned)};}
@@ -52,8 +57,8 @@ export function mountSableDemo(host,{state,owned,moduleId,slotIndex,afterFitting
   function tick(now){frame=0;if(disposed||!playing)return;if(!stillCurrent()){close();return;}if(start==null)start=now-time*1000;
     time=Math.min(packet.duration,(now-start)/1000);draw();if(time>=packet.duration){playing=false;pause.textContent='Play';return;}frame=requestUiFrame(tick);}
   function dispose(){if(disposed)return;disposed=true;abort.abort();stop();root.remove();}
-  const ready=measureSableDemo({defId:owned.defId,beforeFittings:[...(owned.fittings||[])],afterFittings,moduleId,player:state.player,signal:abort.signal,
-    yieldControl:()=>new Promise(resolve=>setTimeout(resolve,0))}).then(result=>{
+  const ready=readyTrialPhysics().then(()=>measureSableDemo({defId:owned.defId,beforeFittings:[...(owned.fittings||[])],afterFittings,moduleId,player:state.player,signal:abort.signal,
+    yieldControl:()=>new Promise(resolve=>setTimeout(resolve,0))})).then(result=>{
       if(disposed)return null;if(!stillCurrent()){close();return null;}
       if(!result.ok){status.textContent='No physical trial for this item. Read its current fitting metrics at the counter.';graphic.remove();return result;}
       packet=result;const [before,after]=result.runs;
