@@ -139,6 +139,11 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     if (e.physicsBody && e.physicsBody.material === 'sensor') continue;
     if (e.data && (e.data.gyreLaunched || e.data.gyreCore || e.data.collectorCore)) continue; // another aggregate: a ghost in the forecast
     const rx = e.pos.x - start.x, rz = e.pos.z - start.z;
+    // A fresh cell can already be inside the circle drawn round several
+    // attached wrecks. The real seats leave gaps. This is no new impact at
+    // release. A separate cell farther along the flight still gets a test.
+    if (opts.aboard > 0 && e.type === 'payload' && e.data?.payloadType === 'charge_cell'
+      && rx * rx + rz * rz <= (radius + numberOr(e.radius)) ** 2) continue;
     const along = e.id === opts.goalId ? 0 : turns ? Math.hypot(rx, rz) : rx * ux + rz * uz;
     const across = Math.abs(rx * uz - rz * ux);
     const er = Math.max(1, numberOr(e.physicsBody && e.physicsBody.radius, numberOr(e.radius, 8)));

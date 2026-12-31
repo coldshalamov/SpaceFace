@@ -973,7 +973,7 @@ function throwPlan(state, player, ball, radius, dir, strength, aboard, rope) {
     radius: { value: radius },
     physicsBody: { value: { mass: ball.mass, ...(ball.physicsBody || null), radius } },
   });
-  const forecast = forecastThrow(state, lump, ball.pos, _exit, { skipIds: _skipIds, ...(rope && markSteer(state, player, speed)) });
+  const forecast = forecastThrow(state, lump, ball.pos, _exit, { skipIds: _skipIds, aboard, ...(rope && markSteer(state, player, speed)) });
   if (!forecast) return null;
   const { points, hit, hitBody } = forecast;
   let lightId = null, lightGeneration = null;

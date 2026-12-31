@@ -237,14 +237,54 @@ test('a straight run arms the production plow without spending boost', async t =
   assert.ok(h.struck[0]?.speed > 200);
 });
 
-test('a slow Mule and a Hitch push ships; they do not throw them', async t => {
+test('a slow Mule pushes, a boosted Hitch carries through the pack on its own bow', async t => {
   const slow = await boot(t, [['wasp_swarmer', 60, 0]]);
   slow.down('KeyW'); slow.run(90);
   assert.ok(slow.hits.some(x => x.a === slow.pilot.id || x.b === slow.pilot.id), 'it does touch');
   assert.equal(slow.struck.length, 0);
   const hitch = await boot(t, pack(260), { hull: 'ship_kestrel' });
+  const edge = [];
+  hitch.bus.on('hull:trick', p => { if (p.trick === 'bow') edge.push(p); });
   charge(hitch);
-  assert.ok(hitch.dashes.length && !hitch.struck.length, 'the blade belongs to the hull that carries it');
+  assert.ok(hitch.dashes.length && edge.some(p => p.fresh), 'earned bow lights along the flight path');
+  assert.equal(hitch.hits.length, 0, 'the narrow Hitch fits exactly between columns');
+  assert.equal(hitch.struck.length, 0, 'the edge never pulls a near miss into the lane');
+  const direct = await boot(t, pack(260, 17), { hull: 'ship_kestrel' });
+  charge(direct);
+  assert.ok(direct.struck.filter(p => !p.stopped && p.speed > 90).length >= 2);
+  assert.ok(direct.struck.every(p => direct.hits.some(h => h.a === p.targetId || h.b === p.targetId)));
+});
+
+for (const loaded of [true, false]) test(loaded
+  ? 'a taut tow and manual cut launch the Hitch through a fighter without boost'
+  : 'coasting into the same fighter after a slack cut earns no bow', async t => {
+  const h = await boot(t, [['crate', -40, 0], ['wasp_swarmer', 265, 0]], { hull: 'ship_kestrel' });
+  const [crate, wasp] = h.spawned;
+  const point = { ...crate.pos, active: true, screenX: 750, screenY: 320 };
+  const press = () => {
+    h.send(flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => point)); h.step();
+    h.up('KeyF'); h.step();
+  };
+  h.step();
+  h.send({ type: 'cursorProjection', ...point, tetherPointer: point });
+  press();
+  assert.equal(h.state.player.tether.targetId, crate.id);
+  let cut;
+  h.bus.on('tether:cut', payload => { cut = payload; });
+  h.down('KeyW');
+  // The crate pulls taut during acceleration and coasts up to us at cruise.
+  // Only the earlier cut has something left in the rope.
+  const gap = loaded ? 135 : 72;
+  while (wasp.pos.x - h.pilot.pos.x > gap && h.state.tick < 240) h.step();
+  assert.equal(h.state.player.tether.phase, loaded ? 'loaded' : 'slack');
+  press();
+  h.run(54);
+  t.diagnostic(JSON.stringify({ kick: cut?.launchDv, closing: h.hits.at(-1)?.closing, throw: h.struck[0]?.speed }));
+  assert.ok(h.hits.some(hit => hit.a === wasp.id || hit.b === wasp.id));
+  if (loaded) assert.ok(cut?.launchDv >= 8 && cut.launchDv <= 16);
+  else assert.equal(cut?.launchDv, 0);
+  assert.equal(h.dashes.length, 0);
+  assert.equal(h.struck[0]?.targetId, loaded ? wasp.id : undefined);
 });
 
 test('a missed charge leaves the Mule far past the pack with nothing in hand', async t => {

@@ -245,6 +245,18 @@ test('a wall is the slab you see: the path runs along it and ends at its face', 
   assert.equal(blocked.lightId, null, 'the ship behind it is safe');
 });
 
+test('a fresh cell among the seats leaves the throw path visible, a cell up ahead can block it', () => {
+  const crate = body('payload', 0, -90, { radius: 7, vel: { x: 110, z: 0 } });
+  const cell = body('payload', 18, -90, { radius: 3, data: { payloadType: 'charge_cell' } });
+  const next = foe(145, -90, { mass: 20 });
+  const preview = () => planHeldThrow(page([crate, cell, next], onRope(crate),
+    { targetId: crate.id, strength: 50, lumpRadius: 32, aboard: 3 }));
+  assert.equal(preview().lightId, next.id);
+  cell.pos.x = 80;
+  assert.equal(preview().lightId, null);
+  assert.ok(end(preview()).x < 85);
+});
+
 test('the page is told what the haul on the Rope would break and how wide it is, in Swarm and Adventure', async t => {
   const boot = async ruleset => {
     const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences, physics, combat,
