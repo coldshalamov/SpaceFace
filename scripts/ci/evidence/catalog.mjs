@@ -37,6 +37,7 @@ export const pilots = [
   { id: 'playground', question: 'Can a Kestrel throw a rock past the Foundry bank, around Lagrange and ahead through the Cryo reactor?', helper: 'swarmPlayground', args: ['--compare'] },
   { id: 'keelbreaker', question: 'How far does the lightened Maw charge, does it reach the Mule and how much speed does it give the pilot?', helper: 'swarmKeelbreaker', args: ['--compare'] },
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
+  { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 
 // The views of the staged Foundry that decide most (scripts/foundry-bench.mjs --list has the rest). Each also gives a close picture.
