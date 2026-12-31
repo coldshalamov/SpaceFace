@@ -4,7 +4,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { updateAdventureArenaSites } from '../src/systems/adventureArenaSites.js';
-import { HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
+import { ARC_COIL, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
 const forge = (x, z) => sectorLocalToGlobalForSector({ x, z }, 'sector_vesta_forge');
@@ -65,7 +65,7 @@ test('the Adventure coil accepts the real Line and charges in open space', (t) =
   h.tick();
   assert.ok(modes.some((event) => event.coilId === coil.id && event.mode === 'charged' && event.latched));
   assert.equal(coil.physicsBody.dynamic, true);
-  assert.equal(coil.physicsBody.mass, 62);
+  assert.equal(coil.physicsBody.mass, ARC_COIL.mass, 'the yard has the same tow as the Foundry');
 });
 
 test('the yard coil moves on the Line under Adventure Rapier physics', async (t) => {

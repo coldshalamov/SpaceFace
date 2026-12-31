@@ -17,7 +17,7 @@ export const HAZARD_TOTEM_TAG = 'hazardTotem';
 
 /**
  * The Arc Coil — Madame Kiln's forge capacitor. A squat steel drum wound in copper with one
- * blue-white core band. It is real mass on the line (1.7x the Swarm starter's 36 t), indestructible,
+ * blue-white core band. It is real mass on the line, indestructible,
  * and it never hurts the pilot or an ally.
  *
  *   dormant  — nobody holds it: it zaps ONE hostile inside a short reach on a slow clock (a trap and
@@ -39,9 +39,8 @@ export const ARC_COIL = Object.freeze({
   label: 'Arc Coil',
   scanLabel: 'ARC COIL',
   radius: 24,
-  // Measured (headless, real Rapier, the same five-leg tow): a 1 t load leaves the starter at a
-  // 155 WU/s mean; this coil holds it to 135 (-13 %) and swings wide on every hard turn.
-  mass: 62,
+  // Heavy enough to swing wide but still pullable across the Foundry.
+  mass: 36,
   hull: 100000,
   // The look (render reads these; sim never does).
   look: Object.freeze({
