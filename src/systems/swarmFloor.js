@@ -1029,6 +1029,10 @@ export function createSwarmFloorDirector(ctx) {
     return activeLoadout()?.owned.fittings?.join('|') ?? '';
   }
 
+  // Threat counts and kill awards replace the run record during the approach.
+  // The run owner keeps this identity through those writes and replaces it on Again.
+  function purchaseRun(run) { return runLifetime(run) ?? run; }
+
   function _onArmRequested(quote) {
     const run = liveSwarmRun(state);
     if (!armed) return;
@@ -1038,7 +1042,8 @@ export function createSwarmFloorDirector(ctx) {
       || !sameQuote(swarmFloorPadQuote(pad.entity), quote)) return;
     clearConsent();
     const until = simTimeOf(state) + SWARM_FLOOR_ARM_S;
-    consent = { pad, player, run, quote, modId: pad.rec.modId, fittings: currentFittings(), until };
+    consent = { pad, player, lifetime: purchaseRun(run), wave: run.wave, phase: run.phase,
+      quote, modId: pad.rec.modId, fittings: currentFittings(), until };
     pad.rec.armedUntil = until;
     helpers.markEntityVisualChanged?.(pad.entity);
     // A harmless earlier touch uses the ordinary contact cooldown. A fresh intent can buy
@@ -1047,13 +1052,13 @@ export function createSwarmFloorDirector(ctx) {
   }
 
   function consentIsCurrent(player) {
-    if (!consent) return false;
     const run = state.run;
-    const fromIntro = consent.pad.pedestal && consent.run.phase === 'wave_intro' && run?.phase === 'active'
-      && run.wave === consent.run.wave && runLifetime(run) && runLifetime(run) === runLifetime(consent.run);
-    return (consent.run === run || fromIntro) && consent.player === player && swarmFloorPadCanBuy(run, consent.pad.rec)
+    if (!consent || !run || consent.lifetime !== purchaseRun(run) || consent.wave !== run.wave) return false;
+    const fromIntro = consent.pad.pedestal && consent.phase === 'wave_intro' && run.phase === 'active';
+    return (consent.phase === run.phase || fromIntro) && consent.player === player && swarmFloorPadCanBuy(run, consent.pad.rec)
+      && state.entities.get(consent.pad.entity.id) === consent.pad.entity
       && !consent.pad.moving && consent.until > simTimeOf(state)
-        && consent.modId === consent.pad.rec.modId
+      && consent.modId === consent.pad.rec.modId
       && inReach(consent.pad, player, SWARM_FLOOR_INTERACT_REACH)
       && sameQuote(swarmFloorPadQuote(consent.pad.entity), consent.quote)
       && consent.fittings === currentFittings();
@@ -1085,12 +1090,9 @@ export function createSwarmFloorDirector(ctx) {
 
   function _onAwarded(receipt) {
     if (receipt?.reason !== 'chip_scooped' || consent?.pad.rec.kind !== 'tap') return;
-    const { pad, run, crossingTick, player } = consent;
+    const { pad, crossingTick, player } = consent;
     const current = state.run;
-    if (!runLifetime(run) || runLifetime(current) !== runLifetime(run)
-      || run.wave !== current.wave || run.phase !== current.phase) return;
-    consent.run = current;
-    if (crossingTick !== state.tick || current.credits < pad.rec.price
+    if (crossingTick !== state.tick || !current || current.credits < pad.rec.price
       || !consentIsCurrent(state.entities.get(state.playerId))
       || !inReach(pad, player, player.radius + pad.entity.radius)) return;
     clearConsent();
