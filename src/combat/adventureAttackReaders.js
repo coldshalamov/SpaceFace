@@ -5,6 +5,7 @@ import { defById } from '../data/fittings.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
 import { adventureFittedAttackStacks, effectivePilotRank } from '../data/pilotAdventure.js';
+import { adventureSalvoRank } from './adventureSalvo.js';
 
 
 /** The shared compiler. Tests assert this is the same function combat uses. */
@@ -93,11 +94,20 @@ export function adventureRigQuote(pilot, fittings, slot, def) {
   return { before, after, text };
 }
 
+const SHOT_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_SHOT_ID];
+
+/** Shot ranks the pilot keeps: hull rigs and trained ranks, without any 90 second reward. */
+export function adventureFixedShotRank(state, entity) {
+  const rig = attackModifiersFromFit(entity).find(([id]) => id === SHOT_TRAIT);
+  return effectivePilotRank(state.player?.pilot, SWARM_RANK_SHOT_ID, rig?.[1] || 0);
+}
+
 /**
  * Adventure: fitted equipment plus the pilot's fitted primitive ranks (fh2-feel-swarm-curve-27 —
  * the same ranked traits Swarm drafts per run, bought and fitted for good). Fitted ranks are the
  * pilot's own skills and ride every hull; a hull rig's rank lives only in the ship's fittings, so
- * stripping the rig removes its ranks. Both sources add through the shared trait caps.
+ * stripping the rig removes its ranks. A kill's 90 second Shot rank (adventureSalvo) adds to them.
+ * Every source adds through the shared trait caps.
  * Survival: fitted equipment plus the run draft note, so a ship you brought keeps its identity;
  * the Adventure fitted record never leaks into a Swarm run's pilot.
  */
@@ -113,6 +123,9 @@ export function collectAttackModifiers(state, entity, weapon) {
   if (player) {
     const ranked = swarm ? swarmRankAttackStacks(state.run) : adventureFittedAttackStacks(state.player?.pilot);
     for (const stack of ranked) bag.push(stack);
+    // Asked in a run too: the read is zero there and drops what the pilot flew in with.
+    const salvo = adventureSalvoRank(state, entity);
+    if (salvo) bag.push([SHOT_TRAIT, salvo]);
   }
   return bag.length ? normalizeModifierStacks(bag).stacks : bag;
 }

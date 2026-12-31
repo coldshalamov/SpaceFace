@@ -56,6 +56,8 @@ import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { killRewardRecipeFor, rollHullRecoveryCredits, rollKillRewardItems } from '../data/killRewards.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
+import { adventureFixedShotRank } from '../combat/adventureAttackReaders.js';
+import { ADVENTURE_SALVO_SECONDS, creditAdventureSalvo, resetAdventureSalvo } from '../combat/adventureSalvo.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
@@ -88,6 +90,20 @@ function scavengerCutValue(data) {
     value += qty * price;
   }
   return units === held && Number.isSafeInteger(value) ? value : 0;
+}
+
+// The recovery shard also carries the short +1 Shot. One receipt tells one toast, however many it paid.
+const SALVO_ENDS = ['save:restoring', 'save:loaded', 'game:new', 'game:newGame', 'game:started',
+  'run:started', 'run:ended', 'player:death', 'player:respawn'];
+function creditSalvoKills({ state, bus }, player, kills) {
+  if (!player || !kills) return;
+  const receipt = creditAdventureSalvo(state, player, adventureFixedShotRank(state, player), kills);
+  if (!receipt) return;
+  const { status, gained } = receipt;
+  const text = status === 'capped' ? 'Shots already at maximum'
+    : status === 'refreshed' ? `+1 Shot renewed for ${ADVENTURE_SALVO_SECONDS} s`
+      : `+${gained} Shot${gained > 1 ? 's' : ''} for ${ADVENTURE_SALVO_SECONDS} s`;
+  bus.emit('toast', { text, kind: status === 'capped' ? 'info' : 'good', ttl: 3, salvo: receipt });
 }
 
 /** Live-resident cap for civilian-manifest cargo bodies (see file header). */
@@ -681,6 +697,10 @@ export const lootShards = {
       for (const evt of ['game:started', 'game:new', 'game:newGame', 'save:loaded', 'sector:enter']) {
         this._unsubs.push(this.bus.on(evt, resetTransient));
       }
+      // A jump keeps the bonus shots. A new life, run or load does not.
+      for (const evt of SALVO_ENDS) {
+        this._unsubs.push(this.bus.on(evt, () => resetAdventureSalvo(this.state)));
+      }
     }
   },
 
@@ -1270,12 +1290,14 @@ export const lootShards = {
       reason: 'kill:recovery',
       killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),
     });
+    if (targetHostileToPlayer) creditSalvoKills(this, player, 1);
   },
 
   // The same recovery fee a hostile hull pays, for rows that have no hull. A run pays through survivalRewards.
   _onLightKilled(payload) {
     const state = this.state;
     if (!claimLightKills(state, payload, 'recovery')) return;
+    let shards = 0;
     for (const row of payload.rows) {
       if (!row.credited) continue;
       const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass, stableId: row.identity },
@@ -1289,7 +1311,9 @@ export const lootShards = {
         reason: 'kill:recovery',
         killReward: killRewardOrigin(victim, victim.pos, 1, recipe.tier),
       });
+      shards++;
     }
+    creditSalvoKills(this, state.entities?.get?.(state.playerId), shards);
   },
 
   settleBrokenRack(payload, victim, spine, rack) {
