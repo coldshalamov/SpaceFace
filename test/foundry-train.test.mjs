@@ -38,6 +38,24 @@ async function boot(t, startWave, stages = 8, hullId = 'ship_hornet') {
     const spec = makeEnemySpawnSpec(type, 1, at(x, z));
     return runtime.spawn({ ...spec, data: { ...spec.data, runCohort: 'survival', runWave: state.run.wave } });
   };
+  /** Shoot the round empty, take the break's first offer and go on until the next round is being fought. */
+  const winRound = (each) => {
+    const { kernel } = runtime.getSystem('combat');
+    for (let i = 0; i < 60 * 60 && !(heard['run:wavePlanned'].length && state.run.phase === 'active'); i++) {
+      const { run } = state;
+      player.hull = player.hullMax;
+      if (run.phase === 'active' && i % 4 === 0) for (const ship of enemies()) {
+        kernel.routeDamage({ attackerId: player.id, targetId: ship.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
+          packet: scalarHitToDamagePacket({ damage: 9000, damageType: 'kinetic', pos: { ...ship.pos } }) });
+      }
+      if (run.phase === 'draft') {
+        if (run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+        else bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+      }
+      step();
+      each();
+    }
+  };
   const open = (wallId) => assert.ok(runtime.getSystem('survivalArena').foundryLevel.openWall(wallId, 'test'));
   const standsAt = (x) => {
     const found = cars();
@@ -49,7 +67,7 @@ async function boot(t, startWave, stages = 8, hullId = 'ship_hornet') {
   steer(state, player, 1, 0);
   step(2);
   Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
-  return { ...game, heard, hall, at, cars, enemies, put, step, spawn, open, standsAt };
+  return { ...game, heard, hall, at, cars, enemies, put, step, spawn, winRound, open, standsAt };
 }
 const local = (h, body) => body.pos.x - h.hall.at.x;
 
@@ -83,28 +101,16 @@ test('a run pulls away, cruises and brakes to rest exactly where it was sent', (
 
 test('the train stands through a clear, a break and the next set-up, and is a fresh one after it', async (t) => {
   const h = await boot(t, 5);
-  const { state, bus, runtime, player, heard, enemies, cars } = h;
-  const kernel = runtime.getSystem('combat').kernel;
+  const { state, player, heard, cars } = h;
   // The fight is far away, so nothing dead is thrown at the cars, and distance does not put them to sleep.
   h.put(player, 60, -900);
   h.step(30);
   const first = cars().map((car) => car.id);
   const phases = new Set();
-  for (let i = 0; i < 60 * 60 && !(heard['run:wavePlanned'].length && state.run.phase === 'active'); i++) {
-    const { run } = state;
-    player.hull = player.hullMax;
-    if (run.phase === 'active' && i % 4 === 0) for (const ship of enemies()) {
-      kernel.routeDamage({ attackerId: player.id, targetId: ship.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
-        packet: scalarHitToDamagePacket({ damage: 9000, damageType: 'kinetic', pos: { ...ship.pos } }) });
-    }
-    if (run.phase === 'draft') {
-      if (run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
-      else bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
-    }
-    h.step();
+  h.winRound(() => {
     phases.add(state.run.phase);
     h.standsAt(FOUNDRY_TRAIN.wedge.x);
-  }
+  });
   assert.equal(state.run.wave, 6);
   for (const phase of ['active', 'cleanup', 'draft', 'wave_intro']) assert.ok(phases.has(phase), `seen in ${phase}`);
   assert.ok(cars().every((car) => !first.includes(car.id)), 'round 6 has its own train');
@@ -198,7 +204,7 @@ test('door 1: the horn, a second and a half, then out over the pack to the wedge
   assert.ok(!heard.alert.some((p) => /FREIGHT/i.test(p.text ?? '')));
 });
 
-test('door 1 is fair: a pilot on the rail in front of it who answers the horn is never hit, in any hull', async (t) => {
+test('door 1 is fair: a pilot still on the rail 124 in front of it, half a second slow to the horn, is not hit in the lightest hull or the heaviest', async (t) => {
   for (const hullId of ['ship_hornet', 'ship_leviathan']) {
     const h = await boot(t, 4, 8, hullId);
     const { state, bus, player, heard } = h;
@@ -229,26 +235,27 @@ test('door 1 is fair: a pilot on the rail in front of it who answers the horn is
   }
 });
 
-test('a train that is running when the round is cleared runs on to its place', async (t) => {
+test('a train that is running as the round is won runs on through the next set-up to its place', async (t) => {
   const h = await boot(t, 4);
   const { state, bus, player, heard } = h;
   h.put(player, 0, -900);
   h.open('west_freight');
-  bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x });
-  h.step(60 * 4);
+  // Slow, so that it is still on its way when round 5 is set up.
+  bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x, speed: 40 });
   const ids = h.cars().map((car) => car.id);
-  const before = local(h, h.cars()[0]);
-  assert.ok(before > -1000 && before < -700, `out of the door (${before.toFixed(0)})`);
-  bus.emit('run:waveCleared', { wave: 4, runToken: state.run.retireToken });
-  let last = before;
-  h.step(60 * 9, () => {
-    player.hull = player.hullMax;
+  let last = local(h, h.cars()[0]), planned = null;
+  const goesOn = () => {
     const cars = h.cars();
-    assert.deepEqual(cars.map((car) => car.id), ids, `the same five cars at tick ${state.tick}`);
+    assert.deepEqual(cars.map((car) => car.id), ids, `the same five cars at tick ${state.tick}, ${state.run.phase}`);
     const x = local(h, cars[0]);
-    assert.ok(x > last - 0.5 && x - last < 4, 'no jump');
+    assert.ok(Math.abs(x - last) < 2, `no jump at tick ${state.tick}: ${last.toFixed(1)} to ${x.toFixed(1)}`);
+    if (planned === null && heard['run:wavePlanned'].length) planned = x;
     last = x;
-  });
+  };
+  h.winRound(goesOn);
+  assert.equal(state.run.wave, 5);
+  assert.ok(planned > FOUNDRY_TRAIN.berth.x + 50 && planned < FOUNDRY_TRAIN.wedge.x - 50, `on its way at the set-up (${planned?.toFixed(0)})`);
+  h.step(60 * 30, () => { player.hull = player.hullMax; goesOn(); });
   h.standsAt(FOUNDRY_TRAIN.wedge.x);
   assert.equal(heard['freight:train'].at(-1).phase, 'standing');
 });
