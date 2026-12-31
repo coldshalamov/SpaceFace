@@ -1,7 +1,6 @@
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { isHaulerSideLot, massDiscrepancy } from './cargoCustody.js';
-import { ADVENTURE } from '../sim/schedule.js';
 // lawSecurity.js — jurisdiction, motive, and response authority for live space.
 //
 // This system closes the gap between the tactical AI's final fire gate and authored encounter
@@ -375,9 +374,10 @@ export const lawSecurity = {
       this._observeInspectionPatrolGone(payload);
       this._noteMemorialDestroyed(payload);
     };
-    // Only a carrier's death proves its testimony can never arrive: entity:killed ONLY, as
-    // entity:destroyed also fires on culls, despawns and teardown. The payload has no generation;
-    // the one stamped at queue time proves the id still named this body in this synchronous dispatch.
+    // A carrier's death receipt is the conclusive proof a testimony can never arrive — entity:killed
+    // ONLY (entity:destroyed also fires on culls/despawns/teardown, which are not death). The
+    // payload has no generation field; the generation stamped at queue time proves the id still
+    // named the same body in this synchronous dispatch.
     this._onWitnessCarrierKilled = (payload) => {
       if (this._rcChaseEnabled) this._noteWitnessCarrierKilled(payload);
     };
@@ -466,7 +466,7 @@ export const lawSecurity = {
       this.bus.on('player:death', this._onPlayerDeath);
       this.bus.on('pickup:collected', this._onStolenCargoPodCollect);
       this.bus.on('tether:latched', this._onStolenCargoPodLatch);
-      this.bus.on('entity:killed', this._onKilledAdjudication, { modes: ADVENTURE });
+      this.bus.on('entity:killed', this._onKilledAdjudication);
       this.bus.on('entity:killed', this._onWitnessCarrierKilled);
       // The discovered-crime door: a targeted wreck resolve (scanner) or a finished salvage
       // (mining) keys on stable wreck provenance — never the sector-wide scan summary.

@@ -5,7 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { getSystemEventModeScope } from '../src/sim/schedule.js';
 import { factions } from '../src/systems/factions.js';
-import { lawSecurity } from '../src/systems/lawSecurity.js';
 
 const sectorId = 'sector_helios_prime';
 const pair = 'faction_reach:faction_scn';
@@ -71,18 +70,4 @@ test('a sealed run advances the clock without waking or banking campaign day tic
   sim.step(SIM_DT);
   assert.equal(sim.state.factions.faction_reach.rep, -48);
   assert.deepEqual(ticks, [{ days: 4, elapsed: 1 }]);
-});
-
-test('an arena kill never wakes the law; an Adventure kill, or one outside a step, always does', () => {
-  const law = Object.create(lawSecurity);
-  let heard = 0;
-  law._handleKilledAdjudication = () => { heard++; };
-  const { bus } = createSimulation({ seed: 17, systems: [law], updateOrder: [] });
-  const kill = { type: 'ship', id: 999, killerId: null };
-  for (const [mode, calls] of [['swarm', 0], ['flight', 1], ['shipbreakingYard', 1], [null, 1]]) {
-    heard = 0;
-    bus.setDispatchMode(mode);
-    bus.emit('entity:killed', kill);
-    assert.equal(heard, calls, `dispatch ${mode ?? 'unscoped'}`);
-  }
 });

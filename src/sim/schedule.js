@@ -60,8 +60,7 @@ export const ALL_SIM_MODES = Object.freeze([
 
 
 const ALL = ALL_SIM_MODES;
-// A listener passes this as { modes: ADVENTURE } when an arena run's events mean nothing to it.
-export const ADVENTURE = Object.freeze([SIM_MODE.FLIGHT, SIM_MODE.YARD]);
+const ADVENTURE = Object.freeze([SIM_MODE.FLIGHT, SIM_MODE.YARD]);
 const SWARM = Object.freeze([SIM_MODE.SWARM]);
 
 // A row's position is its update slot. Its independent init rank orders subscriptions,

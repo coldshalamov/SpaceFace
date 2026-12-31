@@ -55,7 +55,6 @@ import { shouldOwnerThink } from '../core/activityScheduler.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableSimAuthorityWuFromState, tableVfxDrawWuFromState } from '../render/tabletopPolicy.js';
 import { ensureActivityClassified } from '../world/activityRuntime.js';
 import { forEachLivingWorldActor, someLivingWorldActor } from '../world/livingWorldViews.js';
-import { ADVENTURE } from '../sim/schedule.js';
 import { queryLane, queryMapCandidates } from '../core/entityQuery.js';
 import { plantStationById, plantWalkOrder } from './plantEntityViews.js';
 import {
@@ -1024,7 +1023,7 @@ export const barkDirector = {
       this._onHaulerRaidKill = (payload) => this._stampHaulerRescueFromKill(payload || {});
       this._subscribe('encounter:ambientPredationTelegraph', this._onHaulerRaidTelegraph);
       this._subscribe('encounter:ambientPredationCleared', this._onHaulerRaidCleared);
-      this._subscribe('entity:killed', this._onHaulerRaidKill, { modes: ADVENTURE });
+      this._subscribe('entity:killed', this._onHaulerRaidKill);
       this._onHaulerRegroup = (payload) => this._speakHaulerRegroup(payload || {});
       this._subscribe('traffic:haulerRegroup', this._onHaulerRegroup);
       // inf-lane-horn — a civilian the player buzzed answers: its class horn at the hull, the
