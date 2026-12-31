@@ -223,6 +223,20 @@ test('the post block declares exactly the Look uniforms the runtime provides', (
   assert.deepEqual([...declared].sort(), Object.keys(LOOK_POST_UNIFORMS).sort());
 });
 
+test('night rock fill leaves room for a lamp without losing the collision silhouette', () => {
+  // Neutral, dark stone below the pigment floor, in the absence of direct light.
+  function shadow(id) {
+    const { rockFill, rockFloor, shadowTint: [r, g, b] } = resolveLookMood(id).surface;
+    return rockFloor * rockFill * (.2126*r + .7152*g + .0722*b);
+  }
+  const daylight = shadow('arcade');
+  for (const id of ['sodium_yard', 'neon_noir', 'void_signal']) {
+    assert.ok(shadow(id) < daylight, id);
+    assert.ok(shadow(id) > shadow('foundry'), id);
+  }
+  assert.ok(shadow('void_signal') < shadow('sodium_yard'));
+});
+
 test('a mood change reaches the shared uniforms: snap, lerp, and bench patch', () => {
   beginLookMood('arcade', 0);
   assert.equal(currentLookMoodId(), 'arcade');

@@ -149,7 +149,9 @@ export const LOOK_MOODS = deepFreeze({
   // Frontier / lawless space: dark, magenta against cyan. The cyberpunk end of the dial.
   neon_noir: {
     surface: {
-      rockFill: 0.65,
+      // Keep a coloured edge on traffic hazards without filling the
+      // unlit side more brightly than the daylight harbour.
+      rockFill: 0.27, rockFloor: 0.09,
       albedoSaturation: 1.28,
       bandMix: 0.26,
       shadowTint: [0.68, 0.50, 1.16],
@@ -179,7 +181,7 @@ export const LOOK_MOODS = deepFreeze({
   sodium_yard: {
     keyAngle: 'authored',
     surface: {
-      rockFill: 0.65, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
+      rockFill: 0.25, rockFloor: 0.09,
       bandMix: 0.26,
       shadowTint: [0.55, 0.68, 1.18],
       lightTint: [1.14, 1.0, 0.84],
@@ -350,29 +352,31 @@ export const LOOK_MOODS = deepFreeze({
     surface: {
       upperSky: [0.48, 0.46, 0.87],
       lowerSky: [0.13, 0.43, 0.38],
-      rockFill: 0.65, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
-      albedoSaturation: 1.28,
-      bandMix: 0.28,
-      shadowTint: [0.46, 0.82, 0.80],
+      // Reserve acid green for the rim. The cold side of a rock keeps
+      // some blue light so a sweep of the bow can reveal its colour.
+      rockFill: 0.24, rockFloor: 0.085,
+      albedoSaturation: 1.12,
+      bandMix: 0.10,
+      shadowTint: [0.44, 0.61, 0.84],
       lightTint: [1.04, 0.96, 1.12],
       contour: 0.32,
       rim: [0.22, 1.0, 0.56],
-      rimStrength: 0.72,
-      rimPower: 3.2,
+      rimStrength: 0.63,
+      rimPower: 4.4,
     },
     post: {
       shadowTint: [0.78, 1.04, 1.02],
       grade: 0.75, vignette: 0.14,
       highlightTint: [1.06, 0.96, 1.10],
       contrast: 1.08,
-      saturation: 1.26,
-      vibrance: 0.34,
-      ink: 0.10,
+      saturation: 1.12,
+      vibrance: 0.24,
+      ink: 0,
       bloomTint: [0.96, 1.06, 1.04],
       vignetteTint: [0.04, 0.01, 0.07],
     },
     rig: { keyHex: 0xc8b6ff, rimHex: 0x54ffb0, fillHex: 0x4ddc92, ambientHex: 0x2c2a52,
-      ambientGain: 0.85, fillGain: 0.75 },
+      ambientGain: 0.62, fillGain: 0.48 },
   },
 
   // PLACES-1 (INV-25 item 2) — the icy fringe (Haumea Rift, Eris Margin, Nereid Shoal): pale
