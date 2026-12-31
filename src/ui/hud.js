@@ -184,7 +184,7 @@ import {
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
 import { heldPower } from '../systems/powerVerbs.js';
-import { shownSalvoEnds } from '../combat/adventureSalvoView.js';
+import { shownPierceEnds, shownSalvoEnds } from '../combat/adventureSalvoView.js';
 import { flightClusterLive, paintFlightClusterSalvo } from './orrery/flightCluster.js';
 
 
@@ -5405,7 +5405,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         leanFamilyDue(HUD_FAMILY.ORRERY_LABELS) || flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
-    paintFlightClusterSalvo(orreryClusterEl, p ? shownSalvoEnds(state) : null, state.simTime);
+    paintFlightClusterSalvo(orreryClusterEl, p ? shownSalvoEnds(state) : null, state.simTime, p ? shownPierceEnds(state) : null);
     overrunId = p ? overrunHazardId(state, p) : null;
     overrunPos = overrunId != null ? (state.entities.get(overrunId)?.pos || null) : null;
     if (p) runSlowTetherBlock(p);

@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { collectAttackModifiers, isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
+import { shownPierceEnds } from '../../combat/adventureSalvoView.js';
 import { SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID } from '../../data/swarmRanks.js';
 import { BOLT_WEAPON_HUES, boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
 import { RIBBON_PROFILE } from './recipes.js';
@@ -37,21 +38,25 @@ const both = { profile: RIBBON_PROFILE.CORD, width: 1, head: 0x59ecff, tail: 0xa
 // Read the same fitted rigs, pilot skills and live run modifiers as combat,
 // once per build change. Never rebuild attack stacks per shot or per tick.
 export function createPlayerWakeReader() {
-  let fit, nodes, modifiers, bounceRank, pierceRank, current = null;
+  let fit, nodes, modifiers, bounceRank, pierceRank, hadLoan, current = null;
   return function playerWake(state, player) {
     const run = isSurvivalRunLive(state.run) ? state.run : null;
     const pilot = run ? run.pilot : state.player?.pilot;
     const fittings = player.data?.fittings ?? player.fittings;
     const bounce = pilot?.fitted?.[SWARM_RANK_BOUNCE_ID];
     const piercing = pilot?.fitted?.[SWARM_RANK_PIERCE_ID];
-    if (fit === fittings && nodes === pilot?.nodes && modifiers === run?.modifiers
+    // The page sees the worker's expiry clocks. Resolve them at admission so
+    // a volley already travelling keeps its colour when a loan runs out.
+    const loan = !run && !!shownPierceEnds(state);
+    if (hadLoan === loan && fit === fittings && nodes === pilot?.nodes && modifiers === run?.modifiers
       && bounceRank === bounce && pierceRank === piercing) return current;
     fit = fittings;
     nodes = pilot?.nodes;
     modifiers = run?.modifiers;
     bounceRank = bounce;
     pierceRank = piercing;
-    let turns = false, penetrates = false;
+    hadLoan = loan;
+    let turns = false, penetrates = loan;
     for (const [id] of collectAttackModifiers(state, player)) {
       if (id === 'mod_bank_shot') turns = true;
       if (id === 'mod_piercing_core') penetrates = true;

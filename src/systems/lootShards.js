@@ -56,7 +56,8 @@ import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { killRewardRecipeFor, rollHullRecoveryCredits, rollKillRewardItems } from '../data/killRewards.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
-import { adventureFixedShotRank } from '../combat/adventureAttackReaders.js';
+import { adventureFixedRank } from '../combat/adventureAttackReaders.js';
+import { SWARM_RANK_PIERCE_ID, SWARM_RANK_SHOT_ID } from '../data/swarmRanks.js';
 import { hasSalvoGun } from '../combat/adventureSalvoView.js';
 import { ADVENTURE_SALVO_SECONDS, creditAdventureSalvo, resetAdventureSalvo } from '../combat/adventureSalvo.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
@@ -93,19 +94,22 @@ function scavengerCutValue(data) {
   return units === held && Number.isSafeInteger(value) ? value : 0;
 }
 
-// The recovery shard also carries the short +1 Shot. One receipt tells one toast, however many it paid.
+// The recovery shard also carries the short +1 Shot or +1 Pierce. One credit tells one toast, however many it paid.
 const SALVO_ENDS = ['save:restoring', 'save:loaded', 'game:new', 'game:newGame', 'game:started',
   'run:started', 'run:ended', 'player:death', 'player:respawn'];
 function creditSalvoKills({ state, bus }, player, kills) {
   if (!player || !kills) return;
-  const receipt = creditAdventureSalvo(state, player, adventureFixedShotRank(state, player), kills);
-  // Keep the clock running if the pilot refits. Only promise a shot a mounted gun can fire.
-  if (!receipt || !hasSalvoGun(player)) return;
-  const { status, gained } = receipt;
-  const text = status === 'capped' ? 'Shots already at maximum'
-    : status === 'refreshed' ? `+1 Shot renewed for ${ADVENTURE_SALVO_SECONDS} s`
-      : `+${gained} Shot${gained > 1 ? 's' : ''} for ${ADVENTURE_SALVO_SECONDS} s`;
-  bus.emit('toast', { text, kind: status === 'capped' ? 'info' : 'good', ttl: 3, salvo: receipt });
+  // Keep the clocks running if the pilot refits. Only promise what a mounted gun can fire.
+  const told = creditAdventureSalvo(state, player, adventureFixedRank(state, player, SWARM_RANK_SHOT_ID), kills,
+    adventureFixedRank(state, player, SWARM_RANK_PIERCE_ID)).filter(({ id }) => hasSalvoGun(player, id));
+  if (!told.length) return;
+  const text = told.map(({ id, status, gained }) => {
+    const [one, many] = id === SWARM_RANK_SHOT_ID ? ['Shot', 'Shots'] : ['Pierce', 'Pierce'];
+    return status === 'capped' ? `${many} already at maximum`
+      : status === 'refreshed' ? `+1 ${one} renewed for ${ADVENTURE_SALVO_SECONDS} s`
+        : `+${gained} ${gained > 1 ? many : one} for ${ADVENTURE_SALVO_SECONDS} s`;
+  }).join(' · ');
+  bus.emit('toast', { text, kind: told.every(({ status }) => status === 'capped') ? 'info' : 'good', ttl: 3, salvo: told });
 }
 
 /** Live-resident cap for civilian-manifest cargo bodies (see file header). */
@@ -699,7 +703,7 @@ export const lootShards = {
       for (const evt of ['game:started', 'game:new', 'game:newGame', 'save:loaded', 'sector:enter']) {
         this._unsubs.push(this.bus.on(evt, resetTransient));
       }
-      // A jump keeps the bonus shots. A new life, run or load does not.
+      // A jump keeps the borrowed ranks. A new life, run or load does not.
       for (const evt of SALVO_ENDS) {
         this._unsubs.push(this.bus.on(evt, () => resetAdventureSalvo(this.state)));
       }

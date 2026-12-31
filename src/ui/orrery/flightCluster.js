@@ -26,32 +26,52 @@ export function flightClusterLive(el) {
   return entry ? entry.live === true : false;
 }
 
-// Adventure's borrowed bolts, under the vitals: one upright bolt each, draining on its own clock, then
-// how many there are and when the next one goes. The node exists only while a bolt is on loan.
-const salvoReads = new WeakMap();
+// Adventure's borrowed ranks, under the vitals: one upright bolt each, draining on its own clock, then
+// how many there are and when the next one goes. Pierce bolts are struck through a plate. Each reading
+// exists only while its loan runs.
+const salvoReads = new WeakMap(); // cluster -> { strip, shot, pierce }
 
-/** `ends` holds the simulation time each extra bolt lapses, soonest first. Writes once a second at most. */
-export function paintFlightClusterSalvo(el, ends, simTime) {
+/** Both lists hold the simulation time each extra rank lapses, soonest first. Writes once a second at most. */
+export function paintFlightClusterSalvo(el, shotEnds, simTime, pierceEnds = null) {
   if (!el) return;
-  let read = salvoReads.get(el);
-  if (!ends?.length && !read) return;
+  let reads = salvoReads.get(el);
+  if (!reads && !shotEnds?.length && !pierceEnds?.length) return;
   // A mirror still holding the world before a load can name times no loan reaches from here.
   const secondsLeft = (end) => Math.max(1, Math.ceil(end - simTime - 1e-6)); // a fresh 90 never rounds up to 91
-  const live = ends ? ends.filter((end) => end > simTime && secondsLeft(end) <= ADVENTURE_SALVO_SECONDS) : [];
-  if (!live.length) {
-    if (read) { read.node.remove(); salvoReads.delete(el); }
+  const running = (ends) => ends
+    ? ends.filter((end) => end > simTime && secondsLeft(end) <= ADVENTURE_SALVO_SECONDS) : [];
+  const shots = running(shotEnds), pierces = running(pierceEnds);
+  if (!shots.length && !pierces.length) {
+    if (reads) { reads.strip.remove(); salvoReads.delete(el); }
     return;
   }
-  if (!read) {
+  if (!reads) {
     const host = el.querySelector('.orr-visor__readouts');
     if (!host) return;
-    const make = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
-    read = { node: make('div', 'orr-cluster__salvo'), bolts: make('span', 'orr-cluster__salvo-bolts'),
-      count: make('b', 'orr-cluster__salvo-count'), time: make('span', 'orr-cluster__salvo-time') };
+    salvoReads.set(el, reads = { strip: salvoPart('div', 'orr-cluster__loans'), shot: null, pierce: null });
+    host.appendChild(reads.strip);
+  }
+  paintLoan(reads, 'shot', shots, secondsLeft);
+  paintLoan(reads, 'pierce', pierces, secondsLeft);
+  setClass(reads.strip, 'is-pair', shots.length > 0 && pierces.length > 0);
+}
+
+const salvoPart = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
+
+function paintLoan(reads, kind, live, secondsLeft) {
+  let read = reads[kind];
+  if (!live.length) {
+    if (read) { read.node.remove(); reads[kind] = null; }
+    return;
+  }
+  const pierce = kind === 'pierce';
+  if (!read) {
+    read = reads[kind] = { node: salvoPart('div', `orr-cluster__salvo${pierce ? ' is-pierce' : ''}`),
+      bolts: salvoPart('span', 'orr-cluster__salvo-bolts'),
+      count: salvoPart('b', 'orr-cluster__salvo-count'), time: salvoPart('span', 'orr-cluster__salvo-time') };
     read.bolts.setAttribute('aria-hidden', 'true');
     read.node.append(read.bolts, read.count, read.time);
-    host.appendChild(read.node);
-    salvoReads.set(el, read);
+    reads.strip.insertBefore(read.node, pierce ? null : reads.strip.firstChild); // Shot always leads
   }
   const { bolts } = read;
   while (bolts.children.length > live.length) bolts.children[0].remove();
@@ -60,7 +80,7 @@ export function paintFlightClusterSalvo(el, ends, simTime) {
     setCssVar(bolts.children[i], '--left', `${Math.round(secondsLeft(live[i]) / ADVENTURE_SALVO_SECONDS * 100)}%`);
   }
   const seconds = secondsLeft(live[0]);
-  setText(read.count, `+${live.length} ${live.length > 1 ? 'Shots' : 'Shot'}`);
+  setText(read.count, `+${live.length} ${pierce ? 'Pierce' : live.length > 1 ? 'Shots' : 'Shot'}`);
   setText(read.time, `${seconds}s`);
   setClass(read.node, 'is-ending', seconds <= 10);
 }
@@ -154,14 +174,27 @@ const CSS = `
 .orr-cluster__key .orr-cluster__icon { color:var(--orr-power-col,#edf7ff); }
 .orr-cluster__key.is-active .orr-cluster__icon, .orr-cluster__key.is-firing .orr-cluster__icon { color:#fff; }
 /* Laid over the free strip below the bars, so the plate keeps its size while a loan comes and goes. */
-.orr-cluster__salvo { position:absolute; bottom:0; left:calc(var(--visor-dial-size,105px) + var(--gap,6px) + 4px);
-  display:flex; align-items:center; gap:6px; white-space:nowrap; pointer-events:none;
+.orr-cluster__loans { position:absolute; bottom:0; left:calc(var(--visor-dial-size,105px) + var(--gap,6px) + 4px);
+  display:flex; gap:8px; white-space:nowrap; pointer-events:none;
   font:600 var(--visor-type,14px)/1.15 var(--visor-font,system-ui); font-variant-numeric:tabular-nums;
   color:var(--flight-paper,#ecf3f3); }
+.orr-cluster__salvo { --loan-ink:var(--visor-ice,#a9edf4); display:flex; align-items:center; gap:6px; }
+.orr-cluster__loans.is-pair .orr-cluster__salvo { gap:3px; }
+/* Preserve both names on the compact flight plate. On still narrower plates, keep both clocks. */
+@container visor (max-width:21em) { .orr-cluster__loans.is-pair .orr-cluster__salvo-count { display:none; } }
 .orr-cluster__salvo-bolts { display:flex; gap:3px; }
 .orr-cluster__salvo-bolts i { display:block; width:4px; height:13px; transform:skewX(-22deg); box-shadow:0 0 0 1px #03080c;
-  background:linear-gradient(to top,var(--visor-ice,#a9edf4) var(--left,100%),#293b43 0); }
-.orr-cluster__salvo-count { font-weight:700; color:var(--visor-ice,#a9edf4); }
+  background:linear-gradient(to top,var(--loan-ink) var(--left,100%),#293b43 0); }
+/* One mint round passes through the whole row. The separate diagonal fills keep their own clocks. */
+.orr-cluster__salvo.is-pierce { --loan-ink:#78ffd1; }
+.orr-cluster__salvo.is-pierce .orr-cluster__salvo-bolts { position:relative; padding-inline:2px 5px; }
+.orr-cluster__salvo.is-pierce .orr-cluster__salvo-bolts::before,
+.orr-cluster__salvo.is-pierce .orr-cluster__salvo-bolts::after { content:""; position:absolute; z-index:1; }
+.orr-cluster__salvo.is-pierce .orr-cluster__salvo-bolts::before { left:0; right:2px; top:5px; height:2px;
+  background:var(--loan-ink); box-shadow:0 0 0 1px #03080c; }
+.orr-cluster__salvo.is-pierce .orr-cluster__salvo-bolts::after { right:0; top:2px;
+  border:4px solid transparent; border-right:0; border-left-color:var(--loan-ink); }
+.orr-cluster__salvo-count { font-weight:700; color:var(--loan-ink); }
 .orr-cluster__salvo.is-ending .orr-cluster__salvo-time { color:var(--flight-gold,#ffcf75); font-weight:700; }
 @media (forced-colors: active) {
   .orr-cluster__salvo-bolts i { forced-color-adjust:none; background:linear-gradient(to top,CanvasText var(--left,100%),Canvas 0);

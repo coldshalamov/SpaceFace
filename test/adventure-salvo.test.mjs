@@ -8,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
+import { SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { battle } from '../src/systems/battle.js';
 import { combat } from '../src/systems/combat.js';
@@ -76,7 +77,8 @@ test('the first hostile and every fifth after it add a shot up to the cap, then 
     seen.push(h.shots());
   }
   assert.deepEqual(seen, [2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]);
-  assert.deepEqual(h.toasts.map((p) => p.salvo.status), ['added', 'added', 'added', 'refreshed']);
+  assert.deepEqual(h.toasts.flatMap(p => p.salvo).filter(r => r.id === SWARM_RANK_SHOT_ID)
+    .map(r => r.status), ['added', 'added', 'added', 'refreshed']);
   assert.equal(h.toasts[0].text, '+1 Shot for 90 s');
   assert.equal(h.paid.length, 16, 'every kill still pays its one recovery shard');
   assert.ok(h.paid.every((p) => p.amount > 0 && Object.keys(p).join() === 'amount,reason,killReward'));
@@ -104,7 +106,7 @@ test('Blood rows and full hulls share one count, and a whole pack tells one toas
   const pack = rig(t);
   pack.light(Array(6).fill(true));
   assert.equal(pack.shots(), 3);
-  assert.deepEqual(pack.toasts.map((p) => p.text), ['+2 Shots for 90 s']);
+  assert.deepEqual(pack.toasts.map((p) => p.text), ['+2 Shots for 90 s · +1 Pierce for 90 s']);
   assert.equal(pack.paid.length, 6);
 });
 
@@ -113,7 +115,8 @@ test('fitted rigs share the cap and a full rack is told the truth', (t) => {
   assert.equal(twin.shots(), 3);
   twin.kills(6);
   assert.equal(twin.shots(), 4);
-  assert.deepEqual(twin.toasts.map((p) => p.salvo.status), ['added', 'refreshed']);
+  assert.deepEqual(twin.toasts.flatMap(p => p.salvo).filter(r => r.id === SWARM_RANK_SHOT_ID)
+    .map(r => r.status), ['added', 'refreshed']);
 
   const full = rig(t, ['mod_twin_mount', 'mod_twin_mount_mk1']);
   assert.equal(full.shots(), 4);

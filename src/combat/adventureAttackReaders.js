@@ -3,7 +3,7 @@ import { compileAttackSpec, normalizeModifierStacks } from './attackSpec.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { defById } from '../data/fittings.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
-import { SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
+import { SWARM_RANK_PIERCE_ID, SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
 import { adventureFittedAttackStacks, effectivePilotRank } from '../data/pilotAdventure.js';
 import { adventureSalvoRank } from './adventureSalvo.js';
 
@@ -95,18 +95,19 @@ export function adventureRigQuote(pilot, fittings, slot, def) {
 }
 
 const SHOT_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_SHOT_ID];
+const PIERCE_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_PIERCE_ID];
 
-/** Shot ranks the pilot keeps: hull rigs and trained ranks, without any 90 second reward. */
-export function adventureFixedShotRank(state, entity) {
-  const rig = attackModifiersFromFit(entity).find(([id]) => id === SHOT_TRAIT);
-  return effectivePilotRank(state.player?.pilot, SWARM_RANK_SHOT_ID, rig?.[1] || 0);
+/** Ranks of one primitive the pilot keeps: hull rigs and trained ranks, without any 90 second reward. */
+export function adventureFixedRank(state, entity, id) {
+  const rig = attackModifiersFromFit(entity).find(([trait]) => trait === SWARM_RANK_TRAITS[id]);
+  return effectivePilotRank(state.player?.pilot, id, rig?.[1] || 0);
 }
 
 /**
  * Adventure: fitted equipment plus the pilot's fitted primitive ranks (fh2-feel-swarm-curve-27 —
  * the same ranked traits Swarm drafts per run, bought and fitted for good). Fitted ranks are the
  * pilot's own skills and ride every hull; a hull rig's rank lives only in the ship's fittings, so
- * stripping the rig removes its ranks. A kill's 90 second Shot rank (adventureSalvo) adds to them.
+ * stripping the rig removes its ranks. A kill's 90 second Shot or Pierce rank (adventureSalvo) adds to them.
  * Every source adds through the shared trait caps.
  * Survival: fitted equipment plus the run draft note, so a ship you brought keeps its identity;
  * the Adventure fitted record never leaks into a Swarm run's pilot.
@@ -125,7 +126,11 @@ export function collectAttackModifiers(state, entity, weapon) {
     for (const stack of ranked) bag.push(stack);
     // Asked in a run too: the read is zero there and drops what the pilot flew in with.
     const salvo = adventureSalvoRank(state, entity);
-    if (salvo) bag.push([SHOT_TRAIT, salvo]);
+    // An authored fan has its own count: Shot would add no bolt and only fold the fan into a row.
+    if (salvo && !(weapon?.volley?.count > 1)) bag.push([SHOT_TRAIT, salvo]);
+    // Pierce is lent to guns. A read without one is a thrown hull or a picture kept past the loan.
+    const pierce = weapon ? adventureSalvoRank(state, entity, SWARM_RANK_PIERCE_ID) : 0;
+    if (pierce) bag.push([PIERCE_TRAIT, pierce]);
   }
   return bag.length ? normalizeModifierStacks(bag).stacks : bag;
 }
