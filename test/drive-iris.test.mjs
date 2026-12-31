@@ -60,6 +60,8 @@ test('Forge apertures reuse one emissive map on the existing drive at each shipp
       leviathan: 8, mule: 3, pelican: 3, ranger: 3, warden: 5, kestrel: 1 })
       .flatMap(([name, count]) => ['', '-lod1', '-lod2'].map(suffix =>
         [name + (name === 'kestrel' ? '' : '-production-v1') + suffix, count, 1])),
+    ...['towline-mara', 'towline-odo', 'towline-kit', 'sable-patchwork'].flatMap(name =>
+      ['', '-lod1', '-lod2'].map(suffix => [name + suffix, name === 'sable-patchwork' ? 3 : 2, 1])),
     ['wasp-free-militia', 3], ['wasp-scn-patrol', 3], ['wasp-mts-escort', 3],
     ['helios-lark', 3], ['helios-arclight', 4], ['helios-cradle', 2], ['helios-cradle-dmc', 2],
     ['helios-span', 3], ['helios-span-dmc', 3], ['helios-span-reach', 3], ['helios-span-mts', 3],

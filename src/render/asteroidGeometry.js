@@ -266,7 +266,7 @@ function sampleAsteroidSurfaceFace(geo, faceIndex, frame = true) {
   if (!frame) return;
   _astEdgeB.subVectors(_astVC, _astVB);
   _astEdgeC.subVectors(_astVA, _astVC);
-  const lenA = _astEdgeA.length(), lenB = _astEdgeB.length(), lenC = _astEdgeC.length();
+  const lenA = _astEdgeA.lengthSq(), lenB = _astEdgeB.lengthSq(), lenC = _astEdgeC.lengthSq();
   const longest = lenC > Math.max(lenA, lenB) ? _astEdgeC : lenB > lenA ? _astEdgeB : _astEdgeA;
   _astTangent.copy(longest).normalize();
   _astBitangent.crossVectors(_astTangent, _astNormal).normalize();
@@ -278,6 +278,7 @@ function sampleAsteroidSurfaceFace(geo, faceIndex, frame = true) {
 // normal on first use. Only the three winning faces need a tangent frame.
 const crystalNormals = new WeakMap();
 const offset = new THREE.Vector3();
+const crystalFrame = new THREE.Matrix4();
 function pickCrystalClusterFaces(geo, count, rnd) {
   const faceCount = geo.index.count / 3;
   // Prefer distinct azimuth sectors with upward/equatorial facing so crystal clusters always read
@@ -316,6 +317,9 @@ export function addCrystalClusters(g, geo, R, rnd, shardGeo, shardMat, isExotic)
   const anchorFaces = pickCrystalClusterFaces(geo, 3, rnd);
   for (let c = 0; c < anchorFaces.length; c++) {
     sampleAsteroidSurfaceFace(geo, anchorFaces[c]);
+    // The longest edge of the host facet is the cleavage line. Exotic
+    // mineral grows in a fan along it. Common crystal grows in a rosette.
+    if (isExotic) crystalFrame.makeBasis(_astTangent, _astNormal, _astBitangent);
     for (let j = 0; j < perCluster; j++) {
       const shard = new THREE.Mesh(shardGeo, shardMat);
       const lead = j === 0;
@@ -323,8 +327,11 @@ export function addCrystalClusters(g, geo, R, rnd, shardGeo, shardMat, isExotic)
         ? ((isExotic ? 0.92 : 1.02) + rnd() * 0.32)
         : ((isExotic ? 0.55 : 0.62) + rnd() * 0.36);
       const spread = lead ? 0 : (0.07 + rnd() * 0.08);
-      const ang = (j * 2.15) + rnd() * 0.8;
-      const cosine = Math.cos(ang), sine = Math.sin(ang);
+      const turn = rnd() * .8;
+      const ang = j * 2.15 + turn;
+      const side = j === 1 ? -1 : 1;
+      const cosine = isExotic ? side : Math.cos(ang);
+      const sine = isExotic ? .17 * (turn - .4) : Math.sin(ang);
       const t = _astTangent, b = _astBitangent;
       offset.set(
         t.x * cosine * spread + b.x * sine * spread,
@@ -334,14 +341,21 @@ export function addCrystalClusters(g, geo, R, rnd, shardGeo, shardMat, isExotic)
       shard.position.copy(_astCenter).add(offset)
         .addScaledVector(_astNormal, -0.04 * baseScale)
         .multiplyScalar(R);
-      shard.quaternion.setFromUnitVectors(_astUp, _astNormal);
-      const splay = lead ? 0.22 : 0.58;
-      shard.rotateX((rnd() - 0.5) * splay);
-      shard.rotateZ((rnd() - 0.5) * splay);
+      const pitch = rnd() - .5, cant = rnd() - .5;
+      if (isExotic) {
+        shard.quaternion.setFromRotationMatrix(crystalFrame);
+        shard.rotateX(pitch * .14);
+        shard.rotateZ(cant * .14 - (lead ? 0 : side * .43));
+      } else {
+        shard.quaternion.setFromUnitVectors(_astUp, _astNormal);
+        const splay = lead ? .22 : .58;
+        shard.rotateX(pitch * splay);
+        shard.rotateZ(cant * splay);
+      }
       shard.scale.set(
-        R * baseScale * (isExotic ? 0.68 : 0.86),
+        R * baseScale * (isExotic ? 0.83 : 0.86),
         R * baseScale * (isExotic ? 2.05 : 1.78),
-        R * baseScale * (isExotic ? 0.68 : 0.86),
+        R * baseScale * (isExotic ? 0.41 : 0.86),
       );
       shard.userData.spacefaceTags = { greeble: true };
       shard.userData.asteroidInstanceDetail = true;

@@ -19,6 +19,10 @@ const span = [[-14.195, -.1, 1.6, .72], [-14.195, -.1, 0, .72]];
 const cradle = [[-10.35, -.7, 1.2, .92]];
 const kestrel = [[-13.515, 0, 0, 2.05]];
 const banks = {
+  towline_mara: [[-11.9165, -.2, 2.1, .82]],
+  towline_odo: [[-12.8165, -.2, 1.325, .82]],
+  towline_kit: [[-10.8365, -.2, 2.2, .82]],
+  sable_patchwork: [[-16.6, -.05, 0, 1], [-12.3175, -.05, 9.5, .74]],
   kestrel, kestrel_understory_growth: kestrel,
   drifter, drifter_archive_censor: drifter, drifter_helix_courier: drifter,
   ranger, ranger_archive_censor: ranger, ranger_verge_surveyor: ranger,
@@ -102,7 +106,7 @@ const mapped = new WeakSet();
 // detached buffers after context loss. No new vertex stream or draw.
 export function registerDriveIris(loader, metadata) {
   if (!metadata?.runtime?.primitives ||
-      !/^sf\.render\.(?:ashline|swarm|wasp|hornet|yard-tug|kestrel|drifter|ranger|ironback|mule|pelican|atlas|bastion|warden|colossus|leviathan|helios)(?:-|$)/.test(metadata.assetId)) return;
+      !/^sf\.render\.(?:ashline|swarm|wasp|hornet|yard-tug|kestrel|drifter|ranger|ironback|mule|pelican|atlas|bastion|warden|colossus|leviathan|helios|towline|sable)(?:-|$)/.test(metadata.assetId)) return;
   loader.register(() => ({
     name: 'ForgeDriveIris',
     afterRoot({ scene }) {

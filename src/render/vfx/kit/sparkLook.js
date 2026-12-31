@@ -91,8 +91,9 @@ void main(){
   vec3 p=positionAt(age);
   vec3 q=positionAt(max(0.0,age-0.034));
   vec2 d=p.xz-q.xz;
-  float speed=length(d)/0.034;
-  vec2 axis=speed>1e-3?d/max(length(d),1e-5):vec2(1.0,0.0);
+  float travel=length(d);
+  float speed=travel/0.034;
+  vec2 axis=speed>1e-3?d/travel:vec2(1.0,0.0);
   vec2 side=vec2(-axis.y,axis.x);
   float size=mix(aS.x,aS.y,t);
   float len=size+aS.w*speed;
@@ -150,18 +151,27 @@ void main(){
     // Puff: a wispy soot/fire body that thins smoothly over life and never forms an opaque disc.
     isPuff=true;
     float r=length(uv);
+    // The largest possible inward noise displacement is .25.
+    if(r>=1.20)discard;
     float n=noise(uv*2.6+vSeed*17.0+vLife*0.9)*0.6+noise(uv*5.3-vSeed*9.0)*0.4;
     float ageFade=pow(max(0.0,1.0-vLife),1.35);
     m=(1.0 - smoothstep(0.22, 0.95, r+(n-0.5)*0.50))*ageFade;
   }else{
-    // Chip: an angular fragment (diamond) with a bright edge.
-    float d=abs(uv.x)*0.8+abs(uv.y);
-    m=1.0-smoothstep(0.82,1.0,d);
-    core=smoothstep(0.6,0.95,d)*m;
+    // A flake sheared from a plate. The fracture stays with the particle.
+    // Keep the cut ends inside the quad even on long, fast shards.
+    float rake=(vSeed-.5)*.48;
+    float crossCut=uv.y+uv.x*rake;
+    float d=max(abs(uv.x)*1.08,abs(crossCut)*1.38+.32*abs(uv.x));
+    d=max(d,.86*uv.x-.86*crossCut);
+    m=1.0-smoothstep(.78,1.0,d);
+    core=smoothstep(.30,.56,crossCut+.16*uv.x)*m;
   }
   if(m<0.004)discard;
   float matter=vColor.a;
   vec3 col=vColor.rgb*(m+core*1.15*(1.0-matter));
+  // The additive core disappears on opaque debris. Give that material a
+  // dark face and one exposed metal edge without raising flash energy.
+  if(vShape>3.5)col*=mix(1.0,.72+.54*core,matter);
   float light=mix(uFlash,1.0,matter);
   col*=light;
   float alpha=isPuff?min(m*matter*0.44,0.34):m*matter;
