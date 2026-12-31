@@ -935,8 +935,11 @@ export function isFixedRoomWall(entity) {
 
 // A room's steel, its shutters included, is born steel and leaves by dying. Nothing in it drives, fights or flies.
 const isRoomSteel = (e) => e.type === 'station' && e.data?.roomSolidId != null && e.data.roomDynamic === false;
-/** Everything but a room's steel: what can move, act or be an enemy. Dead bodies stay until core removes them. */
-export const LOOSE_TAG = registerEntityTag('loose', (e) => !isRoomSteel(e));
+/**
+ * Everything but a room's steel and the shots, which have a lane of their own: a tag would cost every bullet
+ * an allocation at birth. Dead bodies stay until core removes them.
+ */
+export const LOOSE_TAG = registerEntityTag('loose', (e) => e.type !== 'projectile' && !isRoomSteel(e));
 
 const NEAR_KEEP_WU = 128, NEAR_SPRING_WU = 4; // a struck panel springs 3 WU without another mark
 
@@ -974,10 +977,10 @@ function mayTouch(box, e, spare = NEAR_SPRING_WU) {
   return !!pos && pos.x + r >= box.minX && pos.x - r <= box.maxX && pos.z + r >= box.minZ && pos.z - r <= box.maxZ;
 }
 
-/** Everything in Map order that `pred` accepts, dead bodies included, from the loose bodies and `stations`. */
+/** Everything in Map order that `pred` accepts, dead bodies included, from the loose bodies, the shots and `stations`. */
 export function queryLooseAndStations(state, stations, pred, out) {
   out.length = 0;
-  if (!stations || !gatherMapOrder(state, [queryTagMembers(state, LOOSE_TAG), stations], pred, out, true)) {
+  if (!stations || !gatherMapOrder(state, [queryTagMembers(state, LOOSE_TAG), state.entityIndex.byType.get('projectile'), stations], pred, out, true)) {
     out.length = 0;
     for (const e of state.entities.values()) if (e && pred(e)) out.push(e);
   } else if (FIXED_VERIFY || verifyQueries) {

@@ -225,8 +225,10 @@ export function hazardTargetCandidates(state, center, radius, out = [], acceptsB
   const team = player ? player.team : 0;
   const r2 = radius * radius;
   // A room's steel is on nobody's side, so no filter is asked about it.
-  const bodies = acceptsBody ? queryTagMembers(state, LOOSE_TAG, bodyScratch) : entityIndexLane(state, 'shipLike') || queryTypes(state, HULLS, bodyScratch);
-  for (const e of bodies) {
+  const lanes = acceptsBody
+    ? [queryTagMembers(state, LOOSE_TAG, bodyScratch), entityIndexLane(state, 'projectiles') || queryTypes(state, 'projectile')]
+    : [entityIndexLane(state, 'shipLike') || queryTypes(state, HULLS, bodyScratch)];
+  for (const bodies of lanes) for (const e of bodies) {
     if (!e || e.alive === false || (acceptsBody && !acceptsBody(e))) continue;
     if (e.id === playerId || e.isPlayer === true) continue;
     if (player && e.team === team) continue;
