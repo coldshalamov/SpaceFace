@@ -320,7 +320,7 @@
   },
   {
    "id": "adv-sector-traffic",
-   "ticks": 900,
+   "ticks": 1200,
    "interval": 100,
    "boot": {
     "kind": "adventure",
