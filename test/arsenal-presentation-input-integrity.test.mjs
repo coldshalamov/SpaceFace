@@ -246,7 +246,7 @@ test('two mobile taps buffered in one worker batch remain two uses, one per upda
 
 test('a held touch pylon descriptor does not repeat or change the raw flight axes', () => {
   const t = workerTouch();
-  const axes = { leftX: .2, leftY: -.6, rightX: .8, rightY: -.4 };
+  const axes = { leftX: .2, leftY: -.6, rightX: .8, rightY: -.4, heading: 0.72 };
   t.drain(t.frame({ deployShieldPylon: true }, { axes }));
   t.step();
   assert.equal(t.deployed(), true);
@@ -257,6 +257,7 @@ test('a held touch pylon descriptor does not repeat or change the raw flight axe
     assert.equal(t.host.touch.actions.deployShieldPylon.held, true);
   }
   t.drain(t.frame()); t.step(); assert.equal(t.deployed(), false);
+  assert.equal(t.host.touch.axes.heading, null, 'a neutral frame clears the boost direction');
   t.pulse(); t.step(); assert.equal(t.deployed(), true);
 });
 
