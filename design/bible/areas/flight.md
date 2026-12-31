@@ -10,7 +10,7 @@ One world unit is shown to players as one metre.
 
 **Check.** Release faster than cruise and coast. Nothing eats the speed.
 
-**Now.** Partly — 195 and 438.75 are live. The class spread is in `src/data/flightFeelEnvelopes.js` in part.
+**Now.** Awaiting the owner's flight, with other numbers than the decision: the Shiv, Hitch and Mule cruise at 224, 195 and 169, and boost tops out at 403, 390 and 304 (×1.8, ×2, ×1.8). Speed boost lent goes back within about a second and a half of letting go. One card per hull, `src/data/hullFeel.js`.
 
 **Picture.** No
 
@@ -22,7 +22,7 @@ One world unit is shown to players as one metre.
 
 **Check.** Same turn, same stop, three starters.
 
-**Now.** Partly — `src/data/flightFeelEnvelopes.js`. The stop is slower than this; no row yet.
+**Now.** Awaiting the owner's flight, with quicker numbers than the decision. Shiv, Hitch, Mule: 90 % of cruise in 0.62, 0.95, 1.70 s. Half turn from rest in 0.55, 0.63, 1.35 s. Full stop in 0.77, 1.08, 1.75 s. The 4.0 s stop is gone. `src/data/hullFeel.js`.
 
 **Picture.** No
 
@@ -58,7 +58,7 @@ One world unit is shown to players as one metre.
 
 **Check.** Hands off for two laps, then reverse on command.
 
-**Now.** Built — `orbitAssistStrength` in `src/systems/tetherGameplay.js`, with its setting in `src/core/defaultSettings.js`.
+**Now.** Built, and awaiting the owner's flight: a swing starts when a turn is held for about a quarter of a second on a tight Rope with thrust on. Then the turn key can go, but thrust stays held for the two laps: letting go of it, or braking, ends the swing. `src/core/flight/swingCommand.js`, `orbitAssistStrength` in `src/systems/tetherGameplay.js`, with its setting in `src/core/defaultSettings.js`.
 
 **Picture.** No
 

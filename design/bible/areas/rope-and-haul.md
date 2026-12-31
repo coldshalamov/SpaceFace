@@ -24,7 +24,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Rope a crate, a Reaver, a Bruiser and a wall in a Hitch: TOW, ANCHOR, ANCHOR, ANCHOR.
 
-**Now.** Partly — TOW, TUG and ANCHOR are live, `src/ui/lineRelation.js`, owner ruling R12. Row PLAY-ROPE-NO-SILENT-NO-SLIP open.
+**Now.** Partly — TOW, TUG and ANCHOR are live, `src/ui/lineRelation.js`, owner ruling R12. Row PLAY-ROPE-NO-SILENT-NO-SLIP open. Awaiting the owner's flight: the Hitch now weighs its true 35 in Swarm, so a Reaver (60) is a TUG for it and not the ANCHOR the check asks for.
 
 **Picture.** No
 
@@ -96,7 +96,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** The owner's hands at one, four and eight. If eight feels like four, change sway and sound before mass.
 
-**Now.** Not built — row SIM-HAUL-STICK open.
+**Now.** The rule is live in `src/data/haul.js` (`haulFeltMass`). Awaiting the owner's flight: the Hitch weighs 35 in Swarm now, not 18, so the same crate feels 10, 18, 26.
 
 **Picture.** No
 
@@ -164,7 +164,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Pause at release and draw both paths. The next three pictures agree.
 
-**Now.** Live — the haul's flight and the catch in `src/systems/haul.js` (`_launch`, `_catch`), the pilot's launch in `src/systems/tetherGameplay.js` (`_launchOffLine`). Only F throws it: a Rope that breaks or a new round puts it down.
+**Now.** Live — the haul's flight and the catch in `src/systems/haul.js` (`_launch`, `_catch`), the pilot's launch in `src/systems/tetherGameplay.js` (`_launchOffLine`). Awaiting the owner's flight: the launch is a quarter of that size when you let go at once and reaches all of it after half a lap. Only F throws it: a Rope that breaks or a new round puts it down.
 
 **Picture.** No
 

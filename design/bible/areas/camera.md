@@ -44,7 +44,7 @@ At 200 you see 166 to each side, 112 up and 86 down. At 160: 133, 90 and 68. The
 
 **Check.** Five throws: left, right, up, down, diagonal. None touches the edge.
 
-**Now.** Not built — row PLAY-HAUL-THROW-FRAME open.
+**Now.** Built in `src/render/cameraFraming.js`, and awaiting the owner's flight with two other times than the decision: it opens over 0.24 s and settles back over 1.05 s.
 
 **Picture.** Yes: P3
 

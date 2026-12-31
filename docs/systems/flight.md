@@ -91,7 +91,8 @@ from the same rows (one table, no second one). Envelopes are player-only and nev
 - The player's boost block (`energy`, `max`, `drainRate`, `regenRate`, `dashImpulse`, `dashCost`,
   `dashCd`, `dashCdT`, and the afterburner fields `burnDurS`, `burnCdS`, `topSpeedPct`): written by
   `flightV3`, built from the ship and its fittings in `src/data/ships.js`.
-- Earned-momentum windows (`_masslineSlingUntil`, `_launchEarnedUntil`) are not saved.
+- The earned-momentum window (`state.player.earnedMomentumUntil`, a second after a launch off the Rope) is written by
+  `flightV3` and saved with the pilot, so a Continue mid-flight keeps the speed the Rope gave.
 - The boost push in flight (`src/core/flight/shapedPush.js`) and the speed boost has lent
   (`src/core/flight/lentSpeed.js`) are temporary records keyed by the ship, written by `flightV3` only and
   never saved. A game loaded mid-boost works the loan out again from its speed.
