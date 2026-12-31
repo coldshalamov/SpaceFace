@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOUNDRY_CRANE, billetGoesThrough } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_HOT_CRANE } from '../src/data/foundryStages.js';
+import { wallBoxOf, wallGap } from '../src/combat/coverBreak.js';
 import { haulStrengthNow, readHaul } from '../src/combat/haulState.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -12,6 +13,9 @@ import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 
 const HEARD = ['foundry:craneLoad', 'foundry:craneWarning', 'foundry:craneRelease', 'foundry:craneDrop', 'foundry:billetReclaimed', 'entity:killed'];
 const LIGHT = FOUNDRY_HOT_CRANE.spentBy - 1;
+// The 40 WU billet overlapped the ingot stack at (-110,150) by 14 WU on the old z=100 course.
+// Test passage through hulls between the ingots and the bank plate, away from either wall.
+const WEST_Z = 62;
 
 /** Round 4, with its own ships kept far away in the Court's north corner and no loose rock or barrel about. */
 async function boot(t, foundryStages = 4) {
@@ -81,15 +85,30 @@ async function boot(t, foundryStages = 4) {
   return { ...game, hall, arena: runtime.getSystem('survivalArena'), heard, at, put, step, ship, loads, until, rope, press, place, firstLoad };
 }
 
+/** Put a target under the stencil until touchdown. A hunting Wasp can leave it during the fall. */
+function waitUnderLoad(h, kind, z) {
+  const drops = h.heard['foundry:craneDrop'], index = drops.length;
+  const under = h.ship(kind, FOUNDRY_CRANE.x, z);
+  h.until(() => {
+    if (drops.length > index) return true;
+    h.put(under, FOUNDRY_CRANE.x, z);
+    return false;
+  }, 90, 'the crane load landed');
+  const drop = drops[index];
+  assert.ok(Math.hypot(drop.x - under.pos.x, drop.z - under.pos.z) <= drop.radius + under.radius,
+    'the ship was still inside the drop footprint');
+  return under;
+}
+
 /** On the Rope and up to speed, going west down the middle of the Court. */
 function towWest(h, load, speed = 150) {
-  h.place(-0, 60);
-  h.put(load, 80, 100);
+  h.place(0, WEST_Z - 40);
+  h.put(load, 80, WEST_Z);
   h.step(3);
   h.rope(load);
   h.place(null);
-  h.put(h.player, 0, 60, -speed);
-  h.put(load, 80, 100, -speed);
+  h.put(h.player, 0, WEST_Z - 40, -speed);
+  h.put(load, 80, WEST_Z, -speed);
 }
 
 /** Keep the load going west, hold the pilot's speed beside it, and step. */
@@ -112,9 +131,16 @@ test('twenty Wasps, a Tug and a hull of 57 t do not spend a white-hot load, stop
   const load = h.firstLoad();
   const { heard } = h;
   assert.equal(load.data.burnsThrough, FOUNDRY_HOT_CRANE.spentBy);
+  for (const wall of h.state.entityList) {
+    const box = wallBoxOf(wall);
+    if (!box || !wall.alive) continue;
+    const x = Math.max(h.at(-330, 0).x, Math.min(h.at(80, 0).x, wall.pos.x));
+    assert.ok(wallGap(wall, box, x, h.at(0, WEST_Z).z) > load.radius,
+      'the full width of the test lane must clear ' + wall.id);
+  }
   const small = [...Array(20).fill(['wasp_swarmer']), ['load_tug'], ['mine_layer_jackal', LIGHT]];
   const kept = [];
-  let one = null;
+  let one = null, worst = null;
   for (let runs = 0; one || small.length; runs++) {
     assert.ok(runs < 12, `${small.length} are left`);
     if (h.state.player.tether.active) h.press();
@@ -135,21 +161,25 @@ test('twenty Wasps, a Tug and a hull of 57 t do not spend a white-hot load, stop
       const speed = Math.hypot(load.vel.x, load.vel.z);
       pull(h, load);
       if (one?.alive !== false) continue;
+      const victim = one.data.lootTableId;
       one = null;
       h.step(); // it has its speed back on the next step
-      kept.push(Math.hypot(load.vel.x, load.vel.z) / speed);
+      const after = Math.hypot(load.vel.x, load.vel.z);
+      kept.push(after / speed);
+      if (!worst || after / speed < worst.share) worst = { victim, share: after / speed,
+        tick: h.state.tick, x: load.pos.x - h.hall.at.x, z: load.pos.z - h.hall.at.z, speed, after };
     }
     assert.equal(load.alive && !load.data.billetSpent, true, `it is not spent after ${kept.length}`);
     assert.equal(h.state.haul.ships.length, 0, 'nothing sticks to it');
   }
   assert.equal(kept.length, 22, 'every one of them dies');
   const least = Math.min(...kept);
-  assert.ok(least > 0.93, `it kept ${least.toFixed(2)} of its speed through one of them`);
+  assert.ok(least > 0.93, `it kept ${least.toFixed(2)} of its speed through one of them · ${JSON.stringify(worst)}`);
   assert.equal(heard['foundry:craneLoad'].length, 1, 'and no other load has come');
 
   h.press();
   towWest(h, load);
-  const big = h.ship('mine_layer_jackal', -100, 100, FOUNDRY_HOT_CRANE.spentBy);
+  const big = h.ship('mine_layer_jackal', -100, WEST_Z, FOUNDRY_HOT_CRANE.spentBy);
   for (let i = 0; i < 200 && load.alive; i++) pull(h, load);
   assert.deepEqual([big.alive, load.alive], [false, false], 'a hull of exactly the limit dies and spends it');
 
@@ -160,8 +190,7 @@ test('twenty Wasps, a Tug and a hull of 57 t do not spend a white-hot load, stop
   assert.equal(next.dropZ, h.at(0, FOUNDRY_HOT_CRANE.nearDropZ).z, 'for the near end of the rail');
   h.until(() => heard['foundry:craneRelease'].length === 2, 60 * FOUNDRY_CRANE.holdS + 2, 'it is let go');
   assert.equal(heard['foundry:craneWarning'][1].z, next.dropZ, 'and the floor lights where it will land');
-  const under = h.ship('bruiser_brawler', FOUNDRY_CRANE.x, FOUNDRY_HOT_CRANE.nearDropZ);
-  h.until(() => heard['foundry:craneDrop'].length === 2, 90, 'and lands');
+  const under = waitUnderLoad(h, 'bruiser_brawler', FOUNDRY_HOT_CRANE.nearDropZ);
   const drop = heard['foundry:craneDrop'][1];
   assert.ok(Math.hypot(drop.x - next.dropX, drop.z - next.dropZ) < 25);
   h.step();
@@ -173,7 +202,7 @@ test('a load that lands on a Wasp or is dropped stays, is roped again with no ot
   const h = await boot(t);
   const { heard } = h;
   h.until(() => heard['foundry:craneRelease'].length === 1, 1200, 'the clamp opened');
-  const under = h.ship('wasp_swarmer', FOUNDRY_CRANE.x, FOUNDRY_CRANE.z);
+  const under = waitUnderLoad(h, 'wasp_swarmer', FOUNDRY_CRANE.z);
   const load = h.firstLoad();
   assert.equal(under.alive, false);
   h.place(-900, 100);
