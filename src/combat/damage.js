@@ -554,7 +554,7 @@ export function createDamageRouter(context, statusService, options = {}) {
     // when a projectile already carries an explicit subsystemId — so NPC fire and the 47a golden
     // (which never populates state.ui.componentSelection) are byte-identical / determinism-safe.
     applySelectedComponentHit(state, input, target, runtime, packet);
-    const selectedSubsystemId = selectHitSubsystem(target, runtime, catalog, packet.hit || {});
+    const selectedSubsystemId = selectHitSubsystem(target, runtime, catalog, packet.hit || {}, packet.subsystemShare === 1);
     // GOLD-COLOSSI: a plate still bolted over its subsystem takes the hit for it — the shot
     // lands on hull at the ordinary multiplier instead. The plate is data on the live fight;
     // the cover map is stamped by the fight owner whenever plates change.

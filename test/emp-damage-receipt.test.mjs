@@ -85,3 +85,21 @@ test('emp id match is token-scoped: a tempest-like id is not an EMP receipt', ()
   assert.equal(damage[1].emp, false);
   assert.notEqual(damage[1].damageType, 'emp');
 });
+
+test('an EMP on the flank of a slim hull disables a system, and does no hull damage', () => {
+  // The Kestrel is struck on its skin, 6.9 units out on a 14-unit circle. That used to miss every system.
+  const shoot = (packet) => {
+    const { router, player } = boot();
+    Object.assign(player, { radius: 14, rot: 0 });
+    const result = router({ attackerId: 2, targetId: 1, packet: { penetration: 0, ...packet },
+      origin: { kind: 'weapon', id: 'wpn_emp_disruptor_m', weaponId: 'wpn_emp_disruptor_m' } });
+    return { result, player };
+  };
+  for (const pos of [{ x: 6, z: 3.3 }, { x: 0, z: 7 }, { x: 2, z: -6.9 }]) {
+    const { result, player } = shoot({ channels: { ion: 45 }, shieldBypass: 1, subsystemShare: 1, hit: { pos } });
+    assert.ok(result.subsystemId, `the bolt at ${pos.x},${pos.z} reaches a system`);
+    assert.ok(200 - player.hull < 1, `and spares the hull (${player.hull})`);
+  }
+  const gun = shoot({ channels: { kinetic: 45 }, shieldBypass: 1, hit: { pos: { x: 2, z: -6.9 } } });
+  assert.equal(gun.result.subsystemId, null, 'an ordinary round there still hits plain hull');
+});

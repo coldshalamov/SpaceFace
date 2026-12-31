@@ -51,7 +51,8 @@ export function volumeContainsPoint(volume, localPoint, entityRadius = 1) {
   }
 }
 
-export function selectHitSubsystem(entity, combatant, catalog, hit = {}) {
+/** `systemsOnly`: a shot that only harms ship systems, so a contact on the hull skin still finds one. */
+export function selectHitSubsystem(entity, combatant, catalog, hit = {}, systemsOnly = false) {
   if (!combatant || !combatant.subsystems) return null;
   if (hit.subsystemId && combatant.subsystems[hit.subsystemId]) return hit.subsystemId;
   if (!hit.pos) return null;
@@ -66,8 +67,10 @@ export function selectHitSubsystem(entity, combatant, catalog, hit = {}) {
   // Reject distant coordinates so an arbitrary off-hull damage packet cannot invent a subsystem hit.
   const radius = Math.max(0.000001, Number(entity && entity.radius) || 1);
   const distance = Math.hypot(local.x, local.z);
-  if (distance < radius * 0.9 || distance > radius * 1.25) return null;
-  const skin = { x: local.x * radius / distance, z: local.z * radius / distance };
+  // A slim hull is struck well inside its circle, so there the trace starts where the shot landed.
+  const inside = distance < radius * 0.9;
+  if ((inside && !systemsOnly) || distance > radius * 1.25) return null;
+  const skin = inside ? local : { x: local.x * radius / distance, z: local.z * radius / distance };
   const center = { x: 0, z: 0 };
   let bestId = null;
   let bestPriority = 0;
