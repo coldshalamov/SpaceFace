@@ -823,7 +823,7 @@ export const crucibleScreen = {
     let hullChoices = readChoices(doorProfile);
     const priorSwarmHull = previous && lastCrucibleRuleset() === SWARM_RULESET ? previous.hullId : null;
     let swarmShipId = (hullChoices.find(choice => choice.earned && choice.hullId === priorSwarmHull)
-      || hullChoices.find(choice => choice.hullId === NEW_GAME_STARTERS[0].shipId)).id;
+      || hullChoices.find(choice => choice.hullId === SWARM_DEFAULT_HULL_ID)).id;
     // A starter package picked on the ordinary Swarm door flies as picked: the kits the
     // between-runs queue deals ('New starting kit: Web Weaver') must be choosable on the
     // route they were dealt for, not only in the side modes.
@@ -2720,7 +2720,7 @@ export const crucibleScreen = {
         if (ruleset === 'boss_circuit') ruleset = CRUCIBLE_DEFAULT_RULESET;
         const shipChoice = hullChoices.find((c) => c.id === swarmShipId);
         if (!shipChoice || !shipChoice.earned) {
-          const fallback = hullChoices.find((c) => c.earned && c.hullId === NEW_GAME_STARTERS[0].shipId)
+          const fallback = hullChoices.find((c) => c.earned && c.hullId === SWARM_DEFAULT_HULL_ID)
             || hullChoices.find((c) => c.earned);
           if (fallback) {
             swarmShipId = fallback.id;

@@ -316,10 +316,10 @@ test('boss fittings travel with the correct actor life and keep their authored s
   assert.equal(view.byId.get(plain.id).data.boss, null);
 });
 
-test('the public Swarm Play Hornet and its free opening gun have an exact packet recipe', () => {
-  const setup = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core' });
-  assert.equal(setup.hullId, SWARM_DEFAULT_HULL_ID);
-  assert.equal(setup.hullId, 'ship_hornet');
+for (const hullId of [null, 'ship_hornet']) test('Swarm Play opening gun has an exact packet recipe for ' +
+    (hullId || 'the first starter'), () => {
+  const setup = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core', hullId });
+  assert.equal(setup.hullId, hullId || SWARM_DEFAULT_HULL_ID);
   const { slotIndex, defId } = setup.loadout[0];
   const fittings = [];
   fittings[slotIndex] = defId;
@@ -329,13 +329,13 @@ test('the public Swarm Play Hornet and its free opening gun have an exact packet
   }), 1);
   const { state, view, publish } = harness([player]);
   assert.equal(view.applyAccepted(publish()), true);
-  const hornet = view.byId.get(1);
-  assert.equal(hornet.isPlayer, true);
-  assert.equal(hornet.data.defId, setup.hullId);
-  assert.deepEqual(hornet.data.fittings, player.data.fittings);
-  assert.equal(hornet.data.weapons[0].defId, defId);
-  assert.equal(hornet.data.weapons[0].slotIndex, slotIndex);
-  assert.equal(hornet.data.weapons[0].facing, player.data.weapons[0].facing);
+  const pilot = view.byId.get(1);
+  assert.equal(pilot.isPlayer, true);
+  assert.equal(pilot.data.defId, setup.hullId);
+  assert.deepEqual(pilot.data.fittings, player.data.fittings);
+  assert.equal(pilot.data.weapons[0].defId, defId);
+  assert.equal(pilot.data.weapons[0].slotIndex, slotIndex);
+  assert.equal(pilot.data.weapons[0].facing, player.data.weapons[0].facing);
 
   player.data.appearance = { ...player.data.appearance, variantId: 'customs_cutter' };
   state.tick++;

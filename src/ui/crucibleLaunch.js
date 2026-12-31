@@ -20,6 +20,7 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { newPilotRunOf } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import { NEW_GAME_STARTERS } from '../data/newGameDefaults.js';
 import { FOUNDRY_BUILT_THROUGH_STAGE } from '../data/foundryStages.js';
 import { SF_DEV } from '../core/devMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
@@ -535,7 +536,8 @@ export function practiceLaunchFor(line) {
  * the order the door shows them, each with the one line that says what it does to a ship.
  */
 export { SWARM_OPENING_GUN_LINES } from '../data/rigShelves.js';
-export const SWARM_DEFAULT_HULL_ID = 'ship_hornet';
+// An unpicked setup should fly what the fresh door shows. Hornet is earned later.
+export const SWARM_DEFAULT_HULL_ID = NEW_GAME_STARTERS[0].shipId;
 export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
 
 export { swarmOpeningGuns };

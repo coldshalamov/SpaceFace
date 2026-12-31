@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCrucibleMeta, resetCrucibleMetaForTests, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { swarmTermsFor } from '../src/systems/survivalUnlocks.js';
-import { crucibleHullChoices } from '../src/ui/crucibleLaunch.js';
+import { crucibleHullChoices, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { swarmDoorStarterCards, swarmDoorSheetForStarterId } from '../src/ui/swarmDoorTraits.js';
 import { doorHullChoices, doorHullRefusal } from '../src/ui/screens/crucible.js';
 
@@ -17,6 +17,11 @@ test('the second settled run puts Hornet on the ring, while More refuses Atlas',
   resetCrucibleMetaForTests();
   const fresh = door();
   assert.equal(fresh.cards.length, 3);
+  const first = swarmPlaySetup();
+  assert.equal(first.hullId, fresh.cards[0].shipId);
+  assert.equal(first.hullId, 'ship_kestrel');
+  assert.equal(first.loadout[0].defId, 'wpn_pulse_laser_s');
+  assert.ok(fresh.cards.every(card => card.shipId !== 'ship_hornet'));
   assert.equal(fresh.atlas.earned, false);
   assert.equal(doorHullRefusal(fresh.atlas), 'Atlas is earned, not picked. Opens after more finished runs.');
   for (const seed of [1, 2]) {

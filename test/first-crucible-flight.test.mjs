@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openingFlight } from './helpers/swarmOpeningFlight.mjs';
+import { SWARM_DEFAULT_HULL_ID } from '../src/ui/crucibleLaunch.js';
 import { CRUCIBLE_RUPTURE, firePotDamage } from '../src/data/redBarrel.js';
 import { PL66_DETONATED_EVENT } from '../src/systems/plants/pl66RedBarrels.js';
 import * as THREE from 'three';
@@ -71,7 +72,7 @@ for (const big of [false, true]) test((big ? 'Big swarm' : 'Swarm') + ' can use 
   assert.equal(hurt, 0, 'the shove leaves the hull and shield intact');
 });
 
-// One overhead shot, a near miss on F and a real release. Only the page knows
+// Shooting overhead, a near miss on F and a real release. Only the page knows
 // the camera and meshes. The production Swarm schedule sees the posted inputs.
 const width = 1280, height = 720;
 
@@ -214,11 +215,22 @@ async function controls(t, flight, target, root) {
   return { draw, mouse, key, wire, hit, meltPixel, mark: () => mark, ui };
 }
 
-test('a stock Hornet can shoot the visible melt before F, catch just outside the rim and sling it with W+D', async t => {
-  const flight = await openingFlight({ production: true, seed: 73311 });
+// Each nose has a different gun and each tow takes a different arc.
+const pilots = [
+  { name: 'Hitch', hullId: SWARM_DEFAULT_HULL_ID, gun: 'wpn_pulse_laser_s', rounds: 2,
+    fireUntil: 15, grab: 28, go: 33, turn: 'KeyA', release: 93 },
+  { name: 'Hornet', hullId: 'ship_hornet', gun: 'wpn_autocannon_s', rounds: 1,
+    fireUntil: 6, grab: 23, go: 27, turn: 'KeyD', release: 112 },
+];
+
+for (const play of pilots) test(play.name + ' can shoot the visible melt, catch just outside the rim and sling it', async t => {
+  const { hullId, gun, rounds, fireUntil, grab, go, turn, release } = play;
+  const flight = await openingFlight({ production: true, seed: 73311, hullId });
   t.after(flight.close);
   const { state, pilot, bus } = flight;
   const pot = state.entityList.find(e => e.alive && e.data?.hazardTotemSpot === 'fire_wing_west');
+  assert.equal(pilot.data.defId, hullId);
+  assert.equal(pilot.data.weapons[0].defId, gun);
   const root = await crucible(t, pot);
   const page = await controls(t, flight, pot, root);
   let shots = 0, cracks = 0, hurt = 0, paid = 0, cut, burst, fling;
@@ -233,7 +245,7 @@ test('a stock Hornet can shoot the visible melt before F, catch just outside the
   bus.on('run:awarded', e => { if (e.reason === 'kill' && cut) paid++; });
   let shot, near, pictured;
   for (let i = 0; i < 220 && (!burst || state.tick - burst.tick < 7); i++) {
-    if (i <= 113) page.draw();
+    if (i <= release + 1) page.draw();
     if (i === 1) page.mouse('pointermove', page.meltPixel());
     if (i === 2) {
       shot = page.meltPixel();
@@ -241,8 +253,8 @@ test('a stock Hornet can shoot the visible melt before F, catch just outside the
       page.mouse('pointermove', shot);
       page.mouse('mousedown', shot);
     }
-    if (i === 6) page.mouse('mouseup', shot);
-    if (i === 22) {
+    if (i === fireUntil) page.mouse('mouseup', shot);
+    if (i === grab - 1) {
       near = page.meltPixel();
       let clear = 0;
       while (near.x > 0 && clear < 4) {
@@ -252,11 +264,11 @@ test('a stock Hornet can shoot the visible melt before F, catch just outside the
       assert.equal(clear, 4);
       page.mouse('pointermove', near);
     }
-    if (i === 23) {
+    if (i === grab) {
       const damage = firePotDamage(pot);
       pictured = page.mark();
       t.diagnostic(JSON.stringify({ shot, near, shots, damage, cracks, mark: pictured?.selected }));
-      assert.equal(shots, 1);
+      assert.equal(shots, rounds);
       assert.equal(cracks, 1);
       assert.ok(damage >= CRUCIBLE_RUPTURE.primeDamage && damage < CRUCIBLE_RUPTURE.burstDamage);
       assert.ok(!state.player.tether?.active);
@@ -265,7 +277,7 @@ test('a stock Hornet can shoot the visible melt before F, catch just outside the
       assert.equal(pictured.selected.status, 'ready');
       page.key('KeyF', true);
     }
-    if (i === 24) {
+    if (i === grab + 1) {
       page.key('KeyF', false);
       const press = page.wire.find(e => e.type === 'keydown' && e.code === 'KeyF');
       assert.deepEqual(press.tetherPreview, pictured);
@@ -273,12 +285,12 @@ test('a stock Hornet can shoot the visible melt before F, catch just outside the
       assert.equal(press.tetherPreview.selected.occupantGeneration, pot.occupantGeneration);
       assert.equal(state.player.tether?.targetId, pot.id);
     }
-    if (i === 27) { page.key('KeyW', true); page.key('KeyD', true); }
-    if (i === 112) {
+    if (i === go) { page.key('KeyW', true); page.key(turn, true); }
+    if (i === release) {
       assert.equal(state.player.tether?.targetId, pot.id);
       page.key('KeyF', true);
     }
-    if (i === 113) page.key('KeyF', false);
+    if (i === release + 1) page.key('KeyF', false);
     flight.step();
   }
   t.diagnostic(JSON.stringify({ cut, burst, paid, hurt }));
