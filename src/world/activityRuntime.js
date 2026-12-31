@@ -1047,7 +1047,7 @@ function measureBody(pass, entity, envelope) {
   const d2 = pass.d2 = dx * dx + dz * dz;
   // On-glass is itself an exact pin and the highest presentation tier. A
   // centre inside the glass needs no authored envelope or outer bands. A
-  // zero envelope here also gives parkWall a conservative edge distance.
+  // zero envelope here also gives parkRecord a conservative edge distance.
   const ax = Math.abs(dx), az = Math.abs(dz);
   if (ax <= pass.glass.halfX && az <= pass.glass.halfZ) {
     pass.visual = 0;
@@ -1690,6 +1690,7 @@ function ownerEnsureRec(runtime, owner, entity) {
     wakeAtT: Infinity, imminent: false, localBits: 0,
     queued: 0,
     order: ++owner.order, gone: false, parked: false, quietUntil: -1, quietReach: -1,
+    restX: 0, restZ: 0, restRadius: 0, restVisual: 0, pieceListed: false,
     _aiTick: -999999, _trafficTick: -999999,
   };
   owner.records.set(entity, rec);
@@ -1797,6 +1798,9 @@ function verifyOwnerSettled(runtime, pass, entity, stamp) {
  * class. After a check, note how far he must travel before a band edge or his collision lookahead
  * can reach it, and take it off the list this pass walks until he has. The journal and
  * core/fixedWalls.js wake it by name, and a camera change wakes every wall at once.
+ * A settled loose piece that lies still leaves the walked list by the same arithmetic. Nobody
+ * announces a change to a loose piece, so each pass asks it one short question and wakes it on
+ * any answer but exactly as it was left.
  */
 const QUIET_MIN_WU = 1, QUIET_WAKE_ALL_WU = 1e6, QUIET_SOON_WU = 200;
 function advanceQuietWalls(owner, pass, inputs) {
@@ -1811,8 +1815,8 @@ function advanceQuietWalls(owner, pass, inputs) {
   quiet.reach = quiet.travel + Math.hypot(pass.playerVx, pass.playerVz) * COLLISION_LOOKAHEAD_S;
 }
 
-/** Reads the offset the shared check just measured. */
-function parkWall(owner, pass, rec) {
+/** Reads the offset the shared check just measured. Returns false when the pilot can already reach the record. */
+function parkRecord(owner, pass, rec, piece) {
   const { quiet } = owner;
   const x = Math.abs(pass.dx), z = Math.abs(pass.dz), visual = pass.visual;
   const d = Math.sqrt(pass.d2);
@@ -1826,10 +1830,11 @@ function parkWall(owner, pass, rec) {
     Math.abs(d - Math.sqrt(pass.exit2)),
   );
   rec.quietReach = travel + d - Math.max(0, finite(rec.entity.radius)) - pass.playerRadius;
-  if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach)) return;
+  if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach)) return false;
   rec.parked = true;
   owner.parked.add(rec);
-  if (!isFar(quiet, rec)) owner.soon.push(rec);
+  if (!piece && !isFar(quiet, rec)) owner.soon.push(rec);
+  return true;
 }
 
 function isFar(quiet, rec) { return rec.quietUntil > quiet.horizon && rec.quietReach > quiet.horizon; }
@@ -1845,8 +1850,62 @@ function wakeWall(owner, rec) {
   awake.splice(lo, 0, rec);
 }
 
-/** Only walls he can reach before `horizon` are asked each pass. The rest wait for the next one. */
-function wakeWalls(owner) {
+const STILL_REFUSES = HAS_WAKE | HAS_AI | HAS_TRAFFIC;
+
+// A still piece counts as at rest when the solver sleeps it, or when its tier keeps it outside the solver.
+function pieceAsleepOrOutside(entity) {
+  if (entity.physicsSleeping === true) return true;
+  const stamp = entity.activity;
+  return !!stamp && !isExactTier(stamp.simTier);
+}
+
+function canParkPiece(pass, rec, entity) {
+  const type = entity.type;
+  if (type !== 'asteroid' && type !== 'wreck' && type !== 'payload' && type !== 'debris' && type !== 'pickup') return false;
+  if (!rec.settled || rec.imminent) return false;
+  if (pass.retainedAi || pass.retainedTraffic) return false;
+  if (!(rec.wakeAtT < 0)) return false;
+  if ((rec.has & STILL_REFUSES) !== 0) return false;
+  const vel = entity.vel;
+  if (!vel || vel.x !== 0 || vel.z !== 0) return false;
+  if (!entity.pos) return false;
+  return pieceAsleepOrOutside(entity);
+}
+
+// The short question for a parked piece. Any doubtful answer means changed, so the ordinary visit decides.
+function pieceUnchanged(runtime, pass, rec) {
+  if (pass.rebase) return false;
+  const entity = rec.entity;
+  if (!entity || entity.alive === false) return false;
+  if (entity.id !== rec.id || entity.type !== rec.type || entity.physicsBody !== rec.bodyRef) return false;
+  if (rec.life !== occupantLifeOf(entity)) return false;
+  const pos = entity.pos;
+  const vel = entity.vel;
+  if (!pos || !vel) return false;
+  if (pos.x !== rec.restX || pos.z !== rec.restZ || vel.x !== 0 || vel.z !== 0) return false;
+  if (!pieceAsleepOrOutside(entity)) return false;
+  if (entity.radius !== rec.restRadius) return false;
+  const stamp = entity.activity;
+  if (!stamp || stamp !== rec.stamp || stamp.nextEventAtT !== rec.wakeAtT || !(stamp.graceUntilT < 0)) return false;
+  const data = entity.data || EMPTY_FACT_BAG;
+  const hasBefore = rec.has;
+  const has = recheckBits(rec, data);
+  if (has !== hasBefore) return false;
+  if ((has & HAS_ENVELOPE) && entityPresenceRadius(entity, data) !== rec.restVisual) return false;
+  if ((has & HAS_RECORD) && pass.recordBag) {
+    const wake = pass.recordBag[data.worldRecordId]?.nextEventAtT;
+    if (Number.isFinite(wake) && wake !== rec.wakeAtT) return false;
+  }
+  const flags = entity.flags;
+  if ((has & (HAS_TETHER | HAS_ESCORT | HAS_ITINERARY | HAS_FOUNDRY | HAS_MISSION)) !== 0
+    || flags?.tethered || flags?.missionPinned || entity === runtime.tallyClearanceBody) {
+    if (bodyLocalBits(entity, data, runtime, null, pass.currentSectorId, rec.bands, has) !== rec.localBits) return false;
+  } else if (rec.localBits !== 0) return false;
+  return true;
+}
+
+/** Only walls he can reach before `horizon` wait in `soon` for the next pass. Parked pieces are asked each pass further down. */
+function wakeWalls(runtime, owner, pass, boundary) {
   const { quiet, parked, soon } = owner;
   if (!visitFixedWallMarks(quiet.marks, (entity) => wakeWall(owner, owner.records.get(entity)))) {
     for (const rec of parked) wakeWall(owner, rec);
@@ -1856,7 +1915,7 @@ function wakeWalls(owner) {
   if (!(reach < quiet.horizon)) {
     quiet.horizon = reach + QUIET_SOON_WU;
     soon.length = 0;
-    for (const rec of parked) if (!isFar(quiet, rec)) soon.push(rec);
+    for (const rec of parked) if (!rec.pieceListed && !isFar(quiet, rec)) soon.push(rec);
   }
   let kept = 0;
   for (let i = 0; i < soon.length; i++) {
@@ -1866,11 +1925,41 @@ function wakeWalls(owner) {
     else wakeWall(owner, rec);
   }
   soon.length = kept;
+  const pieces = owner.pieces;
+  let pieceKept = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const rec = pieces[i];
+    if (rec.gone || !rec.parked) {
+      rec.pieceListed = false;
+      continue;
+    }
+    if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach) || !pieceUnchanged(runtime, pass, rec)) {
+      wakeWall(owner, rec);
+      rec.pieceListed = false;
+      continue;
+    }
+    pieces[pieceKept++] = rec;
+    if (boundary) {
+      const stamp = rec.stamp;
+      if (stamp) {
+        stamp.lastObservedT = pass.simTime;
+        if (isExactTier(stamp.simTier)) stamp.lastExactT = pass.simTime;
+      }
+    }
+  }
+  pieces.length = pieceKept;
 }
 
 function verifyParkedWalls(runtime, owner, pass) {
-  for (const { entity, bodyRef, id } of owner.parked) {
-    if (entity.physicsBody !== bodyRef || !canPark(entity)) verifyFail(entity, `wall ${id} at rest`, true, false);
+  for (const rec of owner.parked) {
+    const entity = rec.entity;
+    if (rec.pieceListed) {
+      if (ownerRecDirty(runtime, pass, rec, entity, pass.simTime, true)) {
+        verifyFail(entity, `piece ${rec.id} at rest`, true, false);
+      }
+    } else if (entity.physicsBody !== rec.bodyRef || !canPark(entity)) {
+      verifyFail(entity, `wall ${rec.id} at rest`, true, false);
+    }
     verifyOwnerSettled(runtime, pass, entity, entity.activity);
   }
 }
@@ -1973,8 +2062,19 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
           stamp.lastObservedT = simTime;
           if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
         }
-        if (rec.settled && !rec.imminent && canPark(entity)) parkWall(owner, pass, rec);
-        else if (pass.retainedAi || pass.retainedTraffic) {
+        if (rec.settled && !rec.imminent && canPark(entity)) parkRecord(owner, pass, rec, false);
+        else if (canParkPiece(pass, rec, entity)) {
+          if (parkRecord(owner, pass, rec, true)) {
+            rec.restX = entity.pos.x;
+            rec.restZ = entity.pos.z;
+            rec.restRadius = entity.radius;
+            rec.restVisual = (rec.has & HAS_ENVELOPE) ? entityPresenceRadius(entity) : 0;
+            if (!rec.pieceListed) {
+              rec.pieceListed = true;
+              owner.pieces.push(rec);
+            }
+          }
+        } else if (pass.retainedAi || pass.retainedTraffic) {
           ownerSyncActive(runtime, rec, entity, false, tick, pass);
         }
       }
@@ -2011,7 +2111,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     runtime.classifyVisits = 0;
   }
   advanceQuietWalls(owner, pass, inputs);
-  wakeWalls(owner);
+  wakeWalls(runtime, owner, pass, boundary);
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
@@ -2282,7 +2382,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 // order. Replays are order-sensitive, so seeding must not reorder it.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
-  owner.awake.length = owner.soon.length = 0;
+  owner.awake.length = owner.soon.length = owner.pieces.length = 0;
   owner.parked.clear();
   owner.owners.clear();
   owner.boundShots = 0;

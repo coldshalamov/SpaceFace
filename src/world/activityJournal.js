@@ -26,8 +26,9 @@ function newActivityOwner() {
     // What a pass walks: every record except walls at rest. Its order is simulation
     // order. A replacement goes to the end and is visited there even during a sweep.
     awake: [], order: 0,
-    // Walls at rest, and those of them the pilot could reach soon.
-    parked: new Set(), soon: [],
+    // Records at rest off the walked list. `soon` holds the walls the pilot could reach soon;
+    // `pieces` holds still loose pieces, which the owner asks one short question each pass.
+    parked: new Set(), soon: [], pieces: [],
     owners: new Map(),
     // Ordered producer journal: every membership/life cause keyed by the actual
     // body reference plus its occupant life, drained in append order at the next
