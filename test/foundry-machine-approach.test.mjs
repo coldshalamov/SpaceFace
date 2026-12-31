@@ -42,7 +42,7 @@ function pressHunt(t, doctrine) {
     const g = sim.registry.get('tacticalAI').brain.maneuver.inspect(ship.id).lastRequest.goal;
     return { x: g.pointX, z: g.pointZ };
   };
-  return { ship, pilot, columns, column, goal };
+  return { ship, pilot, columns, column, goal, hall, sim };
 }
 
 function blocked(a, b, column, pad) {
@@ -73,4 +73,23 @@ test('a second machine closing the corner makes the hunter take the other end', 
   const next = goal();
   assert.ok(next.z < 132 - ship.radius);
   assert.ok(columns.every(c => !blocked(ship.pos, next, c, 0)));
+});
+
+test('the last Raider clears the Wasp wreck without steering into the neighbouring ingot stack', t => {
+  const { ship, pilot, hall, sim, column, goal } = pressHunt(t, 'pack_pursuit');
+  // Stock Hornet, 73311, R2 at tick 1800. In the full fight the hunter
+  // kept ordering a sidestep straight into the steel for a further 23 s.
+  const cargo = hall.solids.find(s => s.id === 'foundry_start_ingots_1');
+  const steel = column(cargo.pos, cargo.halfX, cargo.halfZ);
+  const here = (dx, dz) => ({ x: cargo.pos.x + dx, z: cargo.pos.z + dz });
+  Object.assign(pilot.pos, here(-182.68, 21.90));
+  Object.assign(ship.pos, here(28.33, -30.75));
+  Object.assign(ship.vel, { x: 2.48, z: 5.87 });
+  ship.rot = 2.897;
+  for (const pos of [here(-5, -45), here(1, -79)]) {
+    sim.spawn({ type: 'wreck', pos, mass: 16, radius: 12, hull: 1, collides: true });
+  }
+  const leg = goal();
+  assert.ok(!blocked(ship.pos, leg, steel, 0), JSON.stringify(leg));
+  assert.ok(leg.z < cargo.pos.z - cargo.halfZ - ship.radius, 'leave the blocked shoulder');
 });
