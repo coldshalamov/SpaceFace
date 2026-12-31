@@ -216,6 +216,15 @@ function signedQ(panel, x, z) {
  * static sweep answers.
  */
 export function sweepDiscVsMovingPanel(out, prev, cur, x0, z0, x1, z1, radius = 0) {
+  // A towed Bell is a disc. Solve in its moving frame so a shallow chord between
+  // samples counts, and crossing an arbitrary axis outside the rim never does.
+  if (prev.len === 0 && cur.len === 0 && prev.h === cur.h) {
+    const vx = cur.ax - prev.ax, vz = cur.az - prev.az;
+    if (!sweepDiscVsPanel(out, prev, x0, z0, x1 - vx, z1 - vz, radius)) return false;
+    out.cx += out.t * vx; out.cz += out.t * vz;
+    out.x += out.t * vx; out.z += out.t * vz;
+    return true;
+  }
   const rad = radius > 0 ? radius : 0;
   const panelMotion = Math.max(
     Math.hypot(cur.ax - prev.ax, cur.az - prev.az),
