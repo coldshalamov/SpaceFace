@@ -7,7 +7,7 @@
 //   1. survivalArena._tickPlayerSlams — the Swarm-only exception to the pilot's global
 //      terrain-crumple exemption. A static room solid (roomDynamic === false) met at ≥ the
 //      player wall threshold (PLAYER_TERRAIN_CRUMPLE_LAW, 150 WU/s — a real boost, not cruise)
-//      reads the pilot's wall law and routes a kinetic packet through the combat kernel.
+//      banks without hurting the pilot.
 //   2. survivalArena._crushBody — the crusher's bite applies to the pilot in a Swarm run;
 //      Adventure keeps the authored exemption.
 //   3. swarmBrood.stepPools — a standing acid pool burns Brood bodies AND non-player ships on
@@ -111,7 +111,7 @@ function staticSolid(id, x, z, radius = 10) {
   };
 }
 
-test('S9: the native Foundry plate hurts on contact and allows travel through its empty bounding circle', async () => {
+test('S9: the native Foundry plate banks on contact and allows travel through its empty bounding circle', async () => {
   const h = boot({ ruleset: 'swarm' });
   survivalArena._materializeRoom([{
     id: 'bank', kind: 'plate', solid: true, pos: { x: 100, z: 0 },
@@ -147,19 +147,20 @@ test('S9: the native Foundry plate hurts on contact and allows travel through it
     for (let remaining = 75; remaining > 0 && nativeContacts.length === 0; remaining--) step();
     assert.ok(nativeContacts[0]?.preSolveClosingSpeed >= PLAYER_TERRAIN_CRUMPLE_LAW.threshold,
       'actual high-speed slab contact');
-    const hits = damageEventsOn(h, h.player.id);
-    assert.equal(hits.length, 1);
-    assert.deepEqual(hits[0].payload.origin, { kind: 'arena_slam', id: 'bank' });
-    assert.ok(h.player.hull < h.player.hullMax);
+    const banks = () => h.emitted.filter(e => e.event === 'combat:wallBank' && e.payload.entityId === h.player.id);
+    assert.equal(banks().length, 1);
+    assert.ok(banks()[0].payload.bounceSpeed > 0);
+    assert.equal(h.player.hull, h.player.hullMax);
     h.bus.emit('physics:contactsCompleted', { backend: 'rapier-dynamic', tick: h.state.tick });
-    assert.equal(damageEventsOn(h, h.player.id).length, 1, 'replayed native completion cannot charge the same contact');
+    assert.equal(banks().length, 1, 'replayed completion cannot double the bank');
+    assert.equal(damageEventsOn(h, h.player.id).length, 0);
   } finally {
     native.dispose();
     survivalArena.destroy();
   }
 });
 
-test('S9: a Swarm pilot meeting a static room solid at crumple speed takes the law\'s reading', () => {
+test('S9: a Swarm pilot banks off a solid without an impact wound', () => {
   const h = boot({ ruleset: 'swarm' });
   h.state.settings.gameplay.physicsBackend = 'custom';
   const solid = staticSolid('plate_1', 100, 0);
@@ -171,13 +172,12 @@ test('S9: a Swarm pilot meeting a static room solid at crumple speed takes the l
   h.player.vel.x = 200;
   survivalArena._tickPlayerSlams(h.state);
 
-  assert.ok(h.player.hull < h.player.hullMax, 'the pilot\'s hull reads the slam');
-  const hits = damageEventsOn(h, h.player.id);
-  assert.equal(hits.length, 1, 'one kinetic damage receipt on the pilot');
-  assert.equal(hits[0].payload.origin && hits[0].payload.origin.kind, 'arena_slam');
-  const crushed = h.emitted.filter((e) => e.event === 'combat:crushed');
-  assert.equal(crushed.length, 1, 'the crush receipt emits for presentation');
-  assert.equal(crushed[0].payload.entityId, h.player.id);
+  assert.equal(h.player.hull, h.player.hullMax);
+  assert.equal(damageEventsOn(h, h.player.id).length, 0);
+  assert.equal(h.emitted.filter(e => e.event === 'combat:crushed').length, 0);
+  const banks = h.emitted.filter(e => e.event === 'combat:wallBank');
+  assert.equal(banks.length, 1);
+  assert.ok(banks[0].payload.normal.x < 0 && banks[0].payload.bounceSpeed > 0);
 });
 
 test('S9: the slam gate spares a tangential skim under the crumple threshold', () => {

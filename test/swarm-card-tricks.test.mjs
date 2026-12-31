@@ -211,7 +211,7 @@ test('Plating 3: boosting through a ship throws it, keeps your speed and costs y
   assert.ok(bladed.cost <= 0, read);
 });
 
-test('Plating 3: a wall costs a boosting pilot nothing, and a coasting one the usual', async () => {
+test('Ordinary banks are free before and after fitting Plating 3', async () => {
   const slam = async (boosting, ...cards) => {
     await scene(...cards);
     const p = pilot(), arena = h.registry.get('survivalArena');
@@ -220,14 +220,14 @@ test('Plating 3: a wall costs a boosting pilot nothing, and a coasting one the u
     p.data.arenaSlamAt = undefined;
     const whole = p.hull + p.shield;
     arena._applyPlayerSlam(state, state.run, p, 'wall', 320, { x: p.pos.x, z: p.pos.z }, { x: 1, z: 0 });
-    const cost = whole - p.hull - p.shield;
+    const cost = whole - (p.hull + p.shield);
     p.flags.boosting = false;
     p.flags.invuln = true;
     return cost;
   };
   assert.equal(await slam(true, PLATING, PLATING, PLATING), 0);
-  assert.ok(await slam(false, PLATING, PLATING, PLATING) > 0, 'coasting');
-  assert.ok(await slam(true, PLATING, PLATING) > 0, 'rank 2');
+  assert.equal(await slam(false, PLATING, PLATING, PLATING), 0, 'coasting');
+  assert.equal(await slam(true, PLATING, PLATING), 0, 'rank 2');
   await scene(PLATING, PLATING, PLATING);
   const p = pilot(), x = Math.cos(p.rot), z = Math.sin(p.rot);
   const bow = hull(x * 60, z * 60), stern = hull(-x * 60, -z * 60);

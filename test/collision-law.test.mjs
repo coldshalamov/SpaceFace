@@ -12,10 +12,10 @@ const CASES = [
   ['hostile terrain crumple hits the reference-mass cap', { closingSpeed: 100, mass: 16 }, 400, 'crumple'],
   ['heavier hull takes the inverse-mass fraction, uncapped', { closingSpeed: 300, mass: 60 }, 108, 'crumple'],
   ['at the crumple threshold a scrape is free', { closingSpeed: 30, mass: 16 }, 0, 'crumple'],
-  ['pilot in Swarm reads the stake hull-share above 150', { victimClass: 'pilot', closingSpeed: 200, hullMax: 120, stake: 'contender' }, 20, 'pilot'],
-  ['pilot at full speed caps at the default share', { victimClass: 'pilot', closingSpeed: 300, hullMax: 120 }, 36, 'pilot'],
-  ['pilot in Adventure bites only a committed slam', { victimClass: 'pilot-adventure', closingSpeed: 300, hullMax: 120 }, 24, 'pilot'],
-  ['pilot in Adventure under 240 banks free', { victimClass: 'pilot-adventure', closingSpeed: 200, hullMax: 120 }, 0, 'pilot'],
+  ['Swarm protects the bonded hull at any stake', { victimClass: 'pilot', closingSpeed: 200, hullMax: 120, stake: 'contender' }, 0, 'pilot'],
+  ['pilot survives a full-speed bank', { victimClass: 'pilot', closingSpeed: 300, hullMax: 120 }, 0, 'pilot'],
+  ['Adventure banks the same way', { victimClass: 'pilot-adventure', closingSpeed: 300, hullMax: 120 }, 0, 'pilot'],
+  ['Adventure protects the hull in a craft contact', { victimClass: 'pilot-adventure', surface: 'craft', otherMass: 60, mass: 40, closingSpeed: 200, solverDeltaV: 55 }, 0, 'pilot'],
   ['peer craft ram reads the energy proxy, cap-bound', { closingSpeed: 100, solverDeltaV: 40, mass: 60, otherMass: 60, surface: 'craft' }, 190, 'energy'],
   ['a mass-150 craft is terrain for whatever hits it', { closingSpeed: 100, solverDeltaV: 40, mass: 16, otherMass: 150, surface: 'craft' }, 400, 'crumple'],
   ['a light striker reads the energy proxy on the heavy victim', { closingSpeed: 100, solverDeltaV: 40, mass: 150, otherMass: 16, surface: 'craft' }, 95, 'energy'],
@@ -35,7 +35,7 @@ test('the one collision law reproduces today\'s twelve cases', () => {
 test('the bank rule is a parameter of the law, for every class', () => {
   assert.equal(resolveCollisionLaw({ closingSpeed: 150, mass: 16 }).bounceSpeed, 0, 'no bank at the floor');
   assert.ok(Math.abs(resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: 300, hullMax: 120 }).bounceSpeed - 180) < 1e-9,
-    'Adventure banks at 60% even where damage is free below 240');
+    'Adventure still banks at 60%');
   assert.equal(resolveCollisionLaw({ closingSpeed: 200, mass: 16, capSpeed: 90 }).bounceSpeed, 90,
     'the caller\'s governed combat speed caps the bank');
 });

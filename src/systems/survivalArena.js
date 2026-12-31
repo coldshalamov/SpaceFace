@@ -64,7 +64,6 @@ import { C_CRASH as LIGHT_CRASH } from '../core/battle/battleLayout.js';
 import { slowOf } from '../core/battle/packFront.js';
 import { CRYO_HALF_X, CRYO_HALF_Z } from '../data/cryoLevel.js';
 import { burnOf } from '../data/lightKinds.js';
-import { plateTakesIt } from '../combat/ramBlade.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
@@ -3123,23 +3122,12 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(player);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(player.mass) ? player.mass : 1);
-    // WALL-BANK — the pilot's own wall law, one reading by class. Hostiles take the
-    // 'hostile' class of the same function; the pilot's wall hit starts above cruise,
-    // scales with impact speed and is capped at a share of the pilot's hull, so a
-    // boost slam stings and a glance is free. The rebound is the Foundry's 'banks'
-    // law: 60% of the closing (normal) speed, capped at the pilot's governed combat
-    // speed in this hall.
-    const hullCeiling = Number.isFinite(player.hullMax) && player.hullMax > 0
-      ? player.hullMax : (Number.isFinite(player.hull) ? player.hull : 0);
-    const stake = run && run.telemetry ? run.telemetry.swarmStake : null;
     const combatSpeed = resolveGovernedCombatSpeed(player, state, 0)
       || (Number.isFinite(player.maxSpeed) && player.maxSpeed > 0 ? player.maxSpeed : 0);
-    const hit = resolveCollisionLaw({
-      victimClass: 'pilot', closingSpeed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
-    });
-    const damage = plateTakesIt(state) ? 0 : hit.damage;
-    const bounce = hit.bounceSpeed;
-    if (!(damage > 0) && !(bounce > 0)) return;
+    const bounce = resolveCollisionLaw({
+      victimClass: 'pilot', closingSpeed: closing, capSpeed: combatSpeed,
+    }).bounceSpeed;
+    if (!(bounce > 0)) return;
     data.arenaSlamAt = tick;
     // A readable rebound away from the surface. The native solver has already answered
     // the contact, so the push only makes up what is still owed; the compatibility
@@ -3158,29 +3146,6 @@ export const survivalArena = {
         normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
         speed: closing, bounceSpeed: bounce, mass, tick });
     }
-    const provenance = readRecentImpulseProvenance(player, tick);
-    const attackerId = provenance && provenance.actorId != null ? provenance.actorId : run.arenaId || 'survival_arena';
-    if (damage > 0) {
-      const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
-      const routeDamage = kernel && typeof kernel.routeDamage === 'function' ? kernel.routeDamage
-        : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
-          ? this.ctx.helpers.routeCombatDamage : null);
-      if (!routeDamage) return;
-      const packet = scalarHitToDamagePacket({
-        damage, damageType: 'kinetic', pos, approach, source: { kind: 'arena_slam', hullId: surfaceId },
-      });
-      routeDamage({ attackerId, targetId: player.id, packet, origin: { kind: 'arena_slam', id: surfaceId } });
-    }
-    // Recipe 12: the crush receipt carries the contact point, the bearing out of the
-    // surface and the bank speed. No `lethal`, `deferred` or `machineId` for the pilot:
-    // those score a machine KILL (kill word, crusher tally), and this hull is the player's.
-    this._emit('combat:crushed', { entityId: player.id, toyId: toyId ?? null,
-      pos: { x: finite(pos && pos.x, 0), z: finite(pos && pos.z, 0) },
-      // `normal` is the away-from-surface bearing (the bank direction), matching the
-      // Adventure pilot emit in collisionConsequences; `approach` points into the wall.
-      normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
-      bounceSpeed: bounce,
-      damage, speed: closing, attackerId, t: simTimeOf(state), tick });
   },
 
   /**

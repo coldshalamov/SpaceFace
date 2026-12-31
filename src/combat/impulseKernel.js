@@ -682,44 +682,12 @@ const SURFACE_DAMAGE_MULTIPLIER = Object.freeze({
 // through resolveCollisionLaw below — the single collision law — instead of deriving
 // a second damage rule.
 
-/**
- * SWARM-SURVIVE-1 — the pilot's own wall.
- *
- * The hostile crumple law above is intentionally brutal: a light hull meeting rock at cruise
- * ought to come apart, and the room is the player's weapon. The pilot is not ammunition. A
- * newcomer boosting into the Foundry rim used to take the same reading — capped at 68 % of a
- * Hornet's hull per hit — so two glances at the wall ended the run before the first lesson.
- *
- * This law is the pilot's side of the same wall, and only the pilot's side: hostiles still take
- * the hostile crumple. It starts well above ordinary cruise (the Hornet cruises near 145–155
- * WU/s; the rim warning used to fire at 30) so flying into scenery is a nudge, and it tops out
- * at a share of the PILOT'S OWN hull, so no hull can be one-shot by a wall. The share rises by
- * stake: Easy is the teaching room, Standard/Hard keep real teeth. A boost contact is a sting
- * and a bounce, not a death sentence.
- */
+// The bonded hull takes the rebound. Direct weapons, blasts and active machines
+// still have their own damage paths. Difficulty never changes how a bank works.
 export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
-  // Start biting where a dedicated boost begins; ordinary cruise and gentle contact stay silent.
   threshold: 150,
-  // A committed boost contact reaches the cap around here; above it the cap holds.
-  fullSpeed: 240,
-  // Per-hit share of the pilot's hull ceiling, by Swarm stake. Unknown stakes use the baseline.
-  hullShare: Object.freeze({
-    exhibition: 0.20,
-    contender: 0.30,
-    veteran: 0.40,
-    ironbound: 0.50,
-  }),
-  defaultHullShare: 0.30,
-  // Below this share a contact is only a flicker, never a damage number.
-  minHullShare: 0.005,
-  // WALL-BANK (Foundry law 'banks'): a real wall hit rebounds the body at this share of
-  // the closing (normal) speed, capped by the caller at the body's governed combat
-  // speed — the speed fights in that hall actually happen at.
   bounceShare: 0.60,
 });
-
-// Pilot wall readings are the 'pilot'/'pilot-adventure' classes of
-// resolveCollisionLaw below (same thresholds, stake shares and bank).
 
 /**
  * ONE COLLISION LAW (STRUCT-ONE-COLLISION-LAW) — the single function every contact
@@ -731,9 +699,7 @@ export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
  *   - terrain-like contacts (terrain/structure surfaces, a mass-150+ craft read as
  *     terrain, or a line-struck hull) at a measured closing speed read the crumple
  *     formulas: hostiles take the mass-scaled crumple above
- *     TERRAIN_CRUMPLE_LAW.threshold; the pilot classes ('pilot' in Swarm,
- *     'pilot-adventure' outside it, threshold 240) take the stake-scaled hull-share
- *     reading capped at their share of their own hull.
+ *     TERRAIN_CRUMPLE_LAW.threshold. The pilot banks without losing hull or shield.
  *   - every other contact reads the energy proxy on the effective Δv — the solver's
  *     exchanged Δv, raised to the victim's mass-ratio share of the closing speed
  *     when that share clears the crumple floor and beats the solver's bounded read
@@ -764,30 +730,10 @@ export function resolveCollisionLaw(input = {}) {
     || (surface === 'craft' && otherMass >= HEAVY_AS_TERRAIN_MASS)
     || (input && input.lineStruck === true);
 
-  if ((victimClass === 'pilot' || victimClass === 'pilot-adventure') && terrainLike) {
-    const law = PLAYER_TERRAIN_CRUMPLE_LAW;
-    const threshold = victimClass === 'pilot-adventure' ? law.fullSpeed : law.threshold;
-    const hullMax = input.hullMax;
-    // Adventure moves only the damage floor to 240: the bank still starts at 150, so a
-    // fast rock hit under 240 throws the ship back, free.
-    const empty = {
-      damage: 0, cap: 0, threshold, shareDeltaV: 0,
-      effectiveDeltaV: speedOk ? closingSpeed : 0, bounceSpeed: bankSpeed, branch: 'pilot',
-    };
-    if (!speedOk || !Number.isFinite(hullMax) || !(hullMax > 0)) return Object.freeze(empty);
-    const over = closingSpeed - threshold;
-    if (!(over > 0)) return Object.freeze(empty);
-    const span = Math.max(1, law.fullSpeed - law.threshold);
-    const t = clampNumber(over / span, 0, 1);
-    const stake = input.stake;
-    const share = victimClass === 'pilot' && stake && Object.hasOwn(law.hullShare, stake)
-      ? law.hullShare[stake]
-      : law.defaultHullShare;
-    const fraction = share * t;
+  if (victimClass === 'pilot' || victimClass === 'pilot-adventure') {
     return Object.freeze({
-      damage: fraction >= law.minHullShare ? hullMax * fraction : 0,
-      cap: hullMax * share,
-      threshold, shareDeltaV: 0, effectiveDeltaV: closingSpeed, bounceSpeed: bankSpeed, branch: 'pilot',
+      damage: 0, cap: 0, threshold: PLAYER_TERRAIN_CRUMPLE_LAW.threshold, shareDeltaV: 0,
+      effectiveDeltaV: speedOk ? closingSpeed : 0, bounceSpeed: bankSpeed, branch: 'pilot',
     });
   }
 

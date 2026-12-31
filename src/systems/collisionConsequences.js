@@ -126,7 +126,7 @@ const DAMAGEABLE_MOTION = new Set(['ship', 'drone']);
 const OBSERVE_ONLY = Object.freeze({ observeOnly: true });
 const FORGE = ADVENTURE_ARENA_WORLD_SITES.find((site) => site.law === 'ricochet');
 const FORGE_LOADS = new Set(['asteroid', 'rock', 'boulder', 'chunk', 'debris', 'wreck']);
-// The pilot's Adventure wall damage lands at most once per half second (the arena's pace).
+// Space the sound and glint across a seam that produces several contacts.
 const WALL_STING_COOLDOWN_TICKS = 30;
 
 // fh2-u-station-parts: the anchored station fuel tank is a payload body, but it is a breakable
@@ -770,22 +770,15 @@ export const collisionConsequences = {
       return;
     }
     if (target.id === state.playerId) {
-      // WALL-BANK — outside Swarm the pilot takes the wall/rock law like any hull:
-      // bounce at 60% of the closing speed above 150 (capped at governed combat
-      // speed), and hull-share damage only above 240. In Swarm the Foundry room's own slam path
-      // (survivalArena._applyPlayerSlam) owns the pilot's wall law, so this branch
-      // stays out of its way. Walls/rocks only — a craft contact never hurts the
-      // pilot here, exactly as before.
+      // Swarm banks in survivalArena. Open-space rock and wall contacts bank here.
       if (!DAMAGEABLE_MOTION.has(target.type) || isSwarmRun(state)) return;
       const surface = collisionSurface(other);
       if (surface !== 'terrain' && surface !== 'structure') return;
       const speed = finite(payload.preSolveClosingSpeed);
-      const hullMax = Number.isFinite(target.hullMax) && target.hullMax > 0
-        ? target.hullMax : Math.max(0, finite(target.hull));
       const capSpeed = resolveGovernedCombatSpeed(target, state, 0)
         || (Number.isFinite(target.maxSpeed) && target.maxSpeed > 0 ? target.maxSpeed : 0);
-      const hit = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: speed, hullMax, capSpeed });
-      if (!(hit.damage > 0) && !(hit.bounceSpeed > 0)) return;
+      const hit = resolveCollisionLaw({ victimClass: 'pilot-adventure', closingSpeed: speed, capSpeed });
+      if (!(hit.bounceSpeed > 0)) return;
       // Away from the surface: physics:impact normals run aId->bId, so the pilot's
       // away bearing is +normal as body b and -normal as body a (the signed-throw
       // read below uses the same sign). Positions are the honest fallback.
@@ -799,34 +792,7 @@ export const collisionConsequences = {
       const awayLen = Math.hypot(awayX, awayZ);
       if (!(awayLen > 0) || !Number.isFinite(awayLen)) return;
       awayX /= awayLen; awayZ /= awayLen;
-      const bank = this._bankOffWall(target, other, awayX, awayZ, hit.bounceSpeed, payload, tick);
-      // One wall hit stings once: a seam between two rocks reports two contacts.
-      if (!(hit.damage > 0) || tick - bank.stungAt < WALL_STING_COOLDOWN_TICKS) return;
-      bank.stungAt = tick;
-      const kernel = combatKernel(this);
-      if (!kernel || typeof kernel.routeDamage !== 'function') return;
-      const pos = { x: finite(payload.pos && payload.pos.x), z: finite(payload.pos && payload.pos.z) };
-      // The ordinary collision kinds, so the ram picks count it and the death screen
-      // says Collision instead of an internal name.
-      const packet = scalarHitToDamagePacket({
-        damage: hit.damage, damageType: 'kinetic', pos,
-        approach: { x: -awayX, z: -awayZ },
-        source: { kind: 'collision', hullId: String(other.id) },
-      });
-      kernel.routeDamage({
-        attackerId: null, targetId: target.id, packet,
-        origin: { kind: 'collision', id: surface },
-      });
-      // The crush receipt is for a hit that bit. The picture and the ring of a bank, free or
-      // not, ride combat:wallBank.
-      if (this.bus && typeof this.bus.emit === 'function') {
-        this.bus.emit('combat:crushed', {
-          entityId: target.id, toyId: other.id,
-          pos, normal: { x: awayX, z: awayZ }, bounceSpeed: hit.bounceSpeed,
-          damage: hit.damage, speed, attackerId: null,
-          t: Number(state.simTime) || 0, tick,
-        });
-      }
+      this._bankOffWall(target, other, awayX, awayZ, hit.bounceSpeed, payload, tick);
       return;
     }
     if (!DAMAGEABLE_MOTION.has(target.type)) return;
@@ -1505,7 +1471,7 @@ export const collisionConsequences = {
   _wallBankOf(body) {
     const banks = this._wallBanks || (this._wallBanks = new WeakMap());
     let bank = banks.get(body);
-    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity, toldAt: -Infinity });
+    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, toldAt: -Infinity });
     return bank;
   },
 
