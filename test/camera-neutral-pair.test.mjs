@@ -246,6 +246,11 @@ test('a boost while another shot has the picture still slides the ship no furthe
     ['a pack that leaves', view => [0, 1.25, 2.5, 3.75, 5].forEach((angle, i) => view.add(20 + i,
       view.player.pos.x + 230 * Math.cos(angle), view.player.pos.z + 230 * Math.sin(angle), 0, 195, PACK)),
     view => { for (let id = 20; id < 25; id++) view.state.entities.get(id).alive = false; }],
+    ['a lesson that lets go', view => {
+      view.add(7, view.player.pos.x, view.player.pos.z + 70, 0, 195,
+        { type: 'drone', team: 0, data: { onboardingTraining: true, trainingFocusEligible: true, ai: { passive: true } } });
+      view.lease(7);
+    }, view => view.lease(null)],
   ]) {
     const [boosted, plain] = [true, false].map(press => {
       const view = flight();
@@ -257,7 +262,9 @@ test('a boost while another shot has the picture still slides the ship no furthe
       return [...rows, ...view.run(1.2)];
     });
     const pushed = boosted.map((at, i) => Math.hypot(at.x - plain[i].x, at.y - plain[i].y));
-    assert.ok(Math.max(...pushed) >= 40 && Math.max(...pushed) <= 90, `${label}: pushed ${Math.max(...pushed).toFixed(1)} px`);
+    // The lesson's own shot holds still, so most of that push is over before the ship has the picture again.
+    const least = label === 'a lesson that lets go' ? 5 : 40;
+    assert.ok(Math.max(...pushed) >= least && Math.max(...pushed) <= 90, `${label}: pushed ${Math.max(...pushed).toFixed(1)} px`);
     assert.ok(pushed.at(-1) < 2, `${label}: and home again`);
   }
 });
