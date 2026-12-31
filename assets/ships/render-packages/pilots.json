@@ -10781,8 +10781,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_iron_maw",
       "sourceUrl": "assets/ships/release/parts/wholeships/iron_maw.glb",
-      "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
-      "releaseBytes": 880704,
+      "releaseSha256": "b13865f1e569b73aa223e976f5b2eb623a38a9ae1cfb0efb3badef0029451df2",
+      "releaseBytes": 878712,
       "dynamicNameIncludes": [
         "MOTION_",
         "MAW_THROAT",

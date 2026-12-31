@@ -38,8 +38,8 @@
     "metadataUrl": "assets/ships/release/render-packages/iron-maw/render-package.json",
     "outputDir": "assets/ships/release/render-packages/iron-maw",
     "releaseAssetId": "wholeship_iron_maw",
-    "releaseBytes": 880704,
-    "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "releaseBytes": 878712,
+    "releaseSha256": "b13865f1e569b73aa223e976f5b2eb623a38a9ae1cfb0efb3badef0029451df2",
     "runtimeAssetId": "SF_SHIP_IRON_MAW",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -54,17 +54,17 @@
     "sourceUrl": "assets/ships/release/parts/wholeships/iron_maw.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 82,
+    "contractNodeCount": 84,
     "id": "wholeship_iron_maw",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 228,
+    "meshoptBufferViews": 246,
     "release": "assets/ships/release/parts/wholeships/iron_maw.glb",
-    "releaseBytes": 880704,
-    "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "releaseBytes": 878712,
+    "releaseSha256": "b13865f1e569b73aa223e976f5b2eb623a38a9ae1cfb0efb3badef0029451df2",
     "source": "assets/ships/parts/wholeships/iron_maw.glb",
-    "sourceBytes": 1949204,
-    "sourceSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
+    "sourceBytes": 1926428,
+    "sourceSha256": "3c6a276abe5f99b686d72ad2b5fe4ab885909a1d8dcb6f7b614e648d4159f4c6",
     "textures": 6
   },
   "runtime": {
@@ -72,7 +72,7 @@
     "motionBank": {
       "bytes": 1506,
       "rigId": "iron_maw",
-      "sha256": "57ff164fd1b68821018942e7e70ad19411f54976aad7be6997e03378b364b4e2",
+      "sha256": "9d0fcd492b1197cfdcc213f4df26adbb7a31e4006b0895c6b737adc652d1ade5",
       "uri": "assets/ships/motions/iron-maw.motion.json"
     },
     "slot": "hull",
@@ -806,6 +806,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod1-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Livery",
+        "node": "LOD1_Livery",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.iron-maw.node.lod1-maw-throat",
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_MAW_THROAT",
@@ -1062,6 +1074,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Lights_Warm",
         "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.iron-maw.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.iron-maw.node.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
         "parentId": "sf.render.iron-maw.node.sf-ship-iron-maw-root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -1443,8 +1467,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 880704,
-    "sha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "bytes": 878712,
+    "sha256": "b13865f1e569b73aa223e976f5b2eb623a38a9ae1cfb0efb3badef0029451df2",
     "uri": "assets/ships/release/parts/wholeships/iron_maw.glb"
   }
 }

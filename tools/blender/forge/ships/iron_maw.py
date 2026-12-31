@@ -30,6 +30,7 @@ import forge as F  # noqa: E402
 import forge_export as E  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'animations'))
 import motion_bank  # noqa: E402
+from variant import pin_collision  # noqa: E402
 
 SHIP_ID = 'iron_maw'
 OPEN = '--open' in sys.argv
@@ -45,9 +46,9 @@ E.MATERIAL_NAMES['glow_throat'] = 'Material_Emissive_Throat'
 E.MESH_NAMES['glow_throat'] = 'MAW_THROAT'
 
 COLORS = {
-    'paint': '#6d6f6c',     # worn bone-grey plate (light)
-    'paint2': '#575c62',    # gunmetal (mid)
-    'stripe': '#5a3a1c',    # amber-brown livery
+    'paint': '#918878',     # worn bone-grey plate (light)
+    'paint2': '#505359',    # gunmetal (mid)
+    'stripe': '#763829',    # amber-brown livery
     'dark': '#1a1b1d',      # soot-black machinery (dark)
     'gunmetal': '#43474b',
     'glow_trim': '#c8701c',   # furnace amber identity trim
@@ -105,11 +106,21 @@ def mandible(s, side, label):
         lip_poly = list(reversed(lip_poly))
     F.plate(s, f'MandibleLip{label}', lip_poly, z0=-3.6, thickness=9.5, material='dark', chamfer=0.2,
             bevel=0.08)
-    # Teeth: dark wedges pointing into the throat along the inner edge.
+    # Square unmachined stocks under the cutting inserts.
     for i, (tx, ty, ang) in enumerate(((23.6, 3.4, -0.55), (18.2, 6.9, -0.52), (13.0, 9.6, -0.5))):
         c = rot((tx, sd * ty, 0.0), sd)
-        F.box(s, f'MandibleTooth{label}{i}', (c[0], c[1], -0.6), (3.6, 1.7, 7.2), material='dark', bevel=0.1,
+        F.box(s, f'MandibleTooth{label}{i}', (c[0], c[1], -0.6), (3.6, 1.7, 7.2), material='dark', bevel=0,
               taper=0.82, rot_z=(ang * sd) + math.radians(OPEN_DEG) * sd)
+    # Replaceable shears bolted over the black crushing shoes. The port
+    # bank lost its middle point. Keep the broken stump in the socket.
+    for i, (x, y, reach) in enumerate(((23.5, 3.8, 2.65), (18.5, 6.8, 3.7), (13.7, 9.5, 3.6))):
+        broken = i == 1 and side > 0
+        reach = 1.95 if broken else reach
+        edge = [(x+1.7, y+.5), (x+.7, y+2.1), (x-2.4, y+2.45), (x-1.6, y+.5),
+                (x-.75, y-reach+.36), (x+(.7 if broken else -.22), y-reach)]
+        cheek = [rot((a, sd*b), sd) for a, b in edge]
+        F.plate(s, f'Shear{label}{i}', cheek if sd > 0 else cheek[::-1], 1.6, 4.7,
+                material='paint2' if broken else 'paint', side_material='dark', chamfer=.19, bevel=0)
     # Lit amber trim along the outer edge: a thin strip on the top face, set in from the edge.
     edge = [(27.0, 6.0), (24.2, 11.2), (18.6, 16.2), (11.2, 19.6)]
     ep = [rot((x, sd * y), sd) for x, y in edge]
@@ -122,12 +133,17 @@ def mandible(s, side, label):
     cp = [rot((x, sd * y), sd) for x, y in crown]
     if sd < 0:
         cp = list(reversed(cp))
-    F.plate(s, f'MandibleCrown{label}', cp, z0=6.4, thickness=0.9, material='paint2', chamfer=0.35, bevel=0.06)
+    F.plate(s, f'MandibleCrown{label}', cp, z0=6.4, thickness=0.9, material='dark', chamfer=0.35, bevel=0.06)
     # Hinge barrel at the root: a dark drum with a gunmetal cap and an amber collar.
     F.cylinder(s, f'MandibleHinge{label}', (HINGE_X, sd * HINGE_Y, 4.0), (HINGE_X, sd * HINGE_Y, 7.8), 2.9, 2.6,
                material='dark', segments=28, cap_material='paint2', bevel=0.08)
     F.cylinder(s, f'MandibleHingeCollar{label}', (HINGE_X, sd * HINGE_Y, 6.9), (HINGE_X, sd * HINGE_Y, 7.4), 3.05,
                material='glow_trim', segments=28, cap=False, bevel=0.0)
+    # Socket head and worn drive slot on the hinge. Turn with the casting.
+    F.cylinder(s, f'HingeNut{label}', (HINGE_X, sd * HINGE_Y, 7.65), (HINGE_X, sd * HINGE_Y, 8.24),
+               1.82, 1.57, material='dark', cap_material='paint', segments=6, bevel=0)
+    F.box(s, f'HingeSlot{label}', (HINGE_X, sd * HINGE_Y, 8.24), (2.14, .46, .12),
+          material='dark', bevel=0, rot_z=sd * (.44 + math.radians(OPEN_DEG)))
     # Heavy dark tip cap: the jaw's closing edge.
     tc = rot((26.2, sd * 3.3, 1.0), sd)
     F.box(s, f'MandibleTipCap{label}', (tc[0], tc[1], 1.0), (4.4, 3.8, 9.4), material='dark', bevel=0.3,
@@ -135,7 +151,7 @@ def mandible(s, side, label):
     # Armour ribs across the crown: bone plates between gunmetal courses.
     for i, (rx, ry) in enumerate(((21.0, 7.2), (16.2, 11.4), (12.2, 14.2))):
         rc = rot((rx, sd * ry, 0.0), sd)
-        F.box(s, f'MandibleRib{label}{i}', (rc[0], rc[1], 7.2), (1.6, 6.0, 0.7), material='paint', bevel=0.12,
+        F.box(s, f'MandibleRib{label}{i}', (rc[0], rc[1], 7.2), (1.9, 5.45, 0.7), material='paint2' if sd > 0 and i == 1 else 'paint', bevel=0.09,
               rot_z=(0.62 * sd) + math.radians(OPEN_DEG) * sd)
     # Tip running lamp, amber.
     t = rot((27.2, sd * 3.6, 6.5), sd)
@@ -148,7 +164,7 @@ def mandible(s, side, label):
 def build():
     F.reset_scene()
     s = F.Ship(SHIP_ID, COLORS)
-    s.collision_scale = 1.0
+    pin_collision(s, SHIP_ID)  # The shears swing inside the original closed-jaw envelope.
 
     # --- main hull: blunt shoulders, widest just behind the jaw --------------------------------
     F.loft(s, 'Hull', [
@@ -181,7 +197,7 @@ def build():
     for i, x in enumerate((11.5, 15.0, 18.5, 22.0, 25.5)):
         F.box(s, f'ThroatGrate{i}', (x, 0.0, -3.3), (1.1, 25.0, 0.6), material='dark', bevel=0.1)
     for i, y in enumerate((-9.0, -4.5, 0.0, 4.5, 9.0)):
-        F.box(s, f'ThroatRib{i}', (9.35, y, 0.4), (0.4, 1.0, 9.0), material='dark', bevel=0.08)
+        F.box(s, f'ThroatRib{i}', (9.35, y, 0.4), (0.4, 1.0, 9.0), material='dark', bevel=0)
     # Soot-black lip frame around the throat mouth: the hull's own geometry, lit by the throat.
     F.box(s, 'ThroatTongue', (28.6, 0.0, -3.2), (2.4, 11.0, 3.0), material='dark', bevel=0.2)
     F.box(s, 'ThroatSillAft', (8.0, 0.0, 5.7), (2.2, 26.0, 1.0), material='dark', bevel=0.2)
@@ -205,18 +221,35 @@ def build():
             side_material='paint2', bevel=0.1)
     # Furnace stacks on the upper block: soot-black cylinders with a lit amber collar and hot cap.
     for i, (x, y) in enumerate(((-11.0, -5.0), (-15.0, 0.0), (-11.0, 5.0))):
-        F.cylinder(s, f'Stack{i}', (x, y, 9.4), (x, y, 12.2), 2.0, 1.7, material='dark', segments=24,
+        F.cylinder(s, f'Stack{i}', (x, y, 9.4), (x, y, 12.2), 2.0, 1.7, material='dark', segments=20,
                    cap_material='glow_amber', bevel=0.05)
-        F.cylinder(s, f'StackCollar{i}', (x, y, 10.2), (x, y, 10.7), 2.12, material='glow_trim', segments=24,
+        F.cylinder(s, f'StackCollar{i}', (x, y, 10.2), (x, y, 10.7), 2.12, material='glow_trim', segments=20,
                    cap=False, bevel=0.0)
+        # Keep the hot slits open. One spark arrestor has shed a bar.
+        for k in ([-1] if i == 2 else [-1, 1]):
+            F.box(s, f'Arrestor{i}_{k}', (x, y + .54 * k, 12.22), (3.55, .42, .29),
+                  material='gunmetal', bevel=0)
     # Side furnace vents: lit slits on the flanks of the lower block, set into dark wells.
     for side in (1, -1):
         F.vent(s, 'FlankVent' + str(side), (-13.0, side * 14.7, 6.3), (9.0, 0.5, 1.5), frame='gunmetal',
                slats=6, axis='x')
-    # Low command blister, port aft: below the mandibles' height so the throat is never hidden.
-    F.box(s, 'BridgeBase', (-19.0, 10.4, 6.0), (6.4, 5.6, 1.4), material='dark', bevel=0.25, taper=0.9)
-    F.canopy(s, 'BridgeBlister', x0=-21.6, x1=-16.6, w=2.2, h=1.2, z=6.5, y=10.4, frame=True)
-    F.windows(s, 'BridgeLights', -20.4, -17.6, 10.4, 7.0, 3, size=(0.5, 0.3), normal='z')
+    # Two banks of angled fire doors. Two replaced in red primer, one
+    # at the other end locked shut with a broad crosspiece.
+    for side in (1, -1):
+        for i in range(3):
+            y = (3.4 + i * 3.0) * side
+            F.box(s, f'FireDoor{side}_{i}', (3.9, y, 6.05), (5.45, 2.52, .72),
+                  material='dark', bevel=0, taper=.93, rot_z=side * .34)
+            F.box(s, f'Shoe{side}_{i}', (4.26, y + side * .14, 6.52), (3.8, 1.43, .56),
+                  material='stripe' if side > 0 and i < 2 else 'gunmetal', bevel=0,
+                  taper=.73, rot_z=side * .34)
+    F.box(s, 'DoorLock', (4.28, -8.08, 6.9), (1.0, 6.3, .53), material='paint',
+          bevel=.07, rot_z=-.14)
+    # Low command blister on the port shoulder, clear of the upper block.
+    # At the original height the deck swallowed the glass and every window.
+    F.box(s, 'BridgeBase', (-18.35, 12.0, 7.46), (6.4, 4.2, 1.2), material='dark', bevel=0.25, taper=0.9)
+    F.canopy(s, 'BridgeBlister', x0=-21.0, x1=-16.0, w=1.6, h=1.4, z=7.94, y=12.0, frame=True)
+    F.windows(s, 'BridgeLights', -20.4, -17.6, 13.63, 8.09, 3, size=(0.5, 0.3), normal='z')
 
     # --- drive: three big nozzles on a dark block --------------------------------------------------
     F.box(s, 'DriveBlock', (-25.2, 0.0, 0.5), (2.8, 30.0, 8.6), material='dark', bevel=0.25)

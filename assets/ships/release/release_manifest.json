@@ -6999,14 +6999,14 @@
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/iron_maw.glb",
       "release": "assets/ships/release/parts/wholeships/iron_maw.glb",
-      "sourceSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
-      "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
-      "sourceBytes": 1949204,
-      "releaseBytes": 880704,
+      "sourceSha256": "3c6a276abe5f99b686d72ad2b5fe4ab885909a1d8dcb6f7b614e648d4159f4c6",
+      "releaseSha256": "b13865f1e569b73aa223e976f5b2eb623a38a9ae1cfb0efb3badef0029451df2",
+      "sourceBytes": 1926428,
+      "releaseBytes": 878712,
       "textures": 6,
       "ktx2Textures": 6,
-      "meshoptBufferViews": 228,
-      "contractNodeCount": 82
+      "meshoptBufferViews": 246,
+      "contractNodeCount": 84
     },
     {
       "id": "wholeship_tidal_engine",

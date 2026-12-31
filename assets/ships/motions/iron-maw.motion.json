@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "iron_maw",
  "sourceAssetId": "SF_SHIP_IRON_MAW",
- "sourceGlbSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
+ "sourceGlbSha256": "3c6a276abe5f99b686d72ad2b5fe4ab885909a1d8dcb6f7b614e648d4159f4c6",
  "fps": 60,
  "bindings": [
   {
