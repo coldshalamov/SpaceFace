@@ -48,6 +48,8 @@ async function boot(t, startWave, stages = 8, hullId = 'ship_hornet') {
         kernel.routeDamage({ attackerId: player.id, targetId: ship.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
           packet: scalarHitToDamagePacket({ damage: 9000, damageType: 'kinetic', pos: { ...ship.pos } }) });
       }
+      // The freight door's round is won by going through the hole.
+      if (run.phase === 'active' && run.wave === 4 && run.resolvedThreat >= run.threatBudget) put(player, FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight').x - 30, 870);
       if (run.phase === 'draft') {
         if (run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
         else bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
@@ -309,6 +311,8 @@ test('a train is not let out while a wall stands across its way, and no horn sou
   };
   bus.emit('freight:trainSend', { toX: FOUNDRY_TRAIN.wedge.x });
   nothing('door 1 is shut');
+  // The round sends the train itself as this door falls. Here only the test sends it.
+  h.runtime.getSystem('survivalWave')._trainSent = true;
   h.open('west_freight');
   bus.emit('freight:trainSend', { toX: 1400 });
   bus.emit('freight:trainSend', {});

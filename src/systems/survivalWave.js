@@ -82,6 +82,10 @@ import {
   rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { foundryLevelOf, foundryStageAt } from '../data/foundryStages.js';
+import { ringFoundryGate } from '../data/foundryStageCast.js';
+import {
+  clearLetGo, foundryEndingOf, foundryFlownThrough, foundryWallDown, hurryNextPack, letGo, sendFoundryTrain,
+} from './foundryEndings.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityAdmission.js';
@@ -402,6 +406,7 @@ export const survivalWave = {
     this.helpers = ctx.helpers || null;
     this.ctx = ctx;
     this._unsubs = [];
+    this._letGo = [];
     this._resetWave();
     this._owners = [];
     this._reportContentIssues();
@@ -422,6 +427,7 @@ export const survivalWave = {
     // outside the schedule. Joining them here keeps the cohort honest: they still have to be
     // defeated before the round clears, and their deaths resolve like any other member's.
     this._unsubs.push(this.bus.on('survivalWave:cohortJoined', (p) => this._onCohortJoined(p)));
+    this._unsubs.push(this.bus.on('foundry:gateRung', (p) => this._onGateRung(p)));
   },
 
   destroy() {
@@ -444,6 +450,7 @@ export const survivalWave = {
   update() {
     const run = liveSurvivalRun(this.state);
     if (!run) return;
+    if (this._letGo?.length) clearLetGo(this.state, this.helpers, this._letGo, false);
     // Across cleanup / introduction / auto-draft the clock is frozen, but an empty board is
     // still an emergency. Use the carried cohort and the current plan through the same
     // materializer so a sixty-second boundary cannot disable the refill.
@@ -461,6 +468,7 @@ export const survivalWave = {
     this._maybeReleaseOpeningLesson();
     this._updateOpeningBeat();
     this._flushStaleFreightQueue();
+    if (this._stage) this._hurryStage();
     this._dispatchDue();
     this._shapeSwarmFire();
     this._reinforceSwarm(run);
@@ -508,6 +516,7 @@ export const survivalWave = {
     const canCarry = !!swarm && !!this._swarm && (incomingQuota ? outgoingTimed : true);
     const carried = canCarry ? this._cohort : null;
     const carriedBosses = canCarry ? this._bossIds : null;
+    if (this._letGo?.length) clearLetGo(this.state, this.helpers, this._letGo, true);
     this._resetWave();
     if (carried && carried.size > 0) this._cohort = carried;
     // Carried members are already admitted and occupied when the new round starts: they count
@@ -544,6 +553,8 @@ export const survivalWave = {
       if (arenaTrick) swarm.bossTrickId = arenaTrick;
     }
     this._swarm = swarm;
+    // The staged Foundry: the stage this round's ships were dealt from.
+    this._stage = swarm?.foundryStage ? foundryStageAt(foundryLevelOf(run), wave) : null;
     this._circuitCores = [];
     this._coresFound = 0;
     this._placeCircuitMark();
@@ -1300,6 +1311,19 @@ export const survivalWave = {
     });
   },
 
+  /** A staged round's own schedule is all it deals, so an empty room does not wait for the clock. */
+  _hurryStage() {
+    if (!this._pending.length || this._openingBeat || this._actionableCohortCount() > 0) return;
+    hurryNextPack(this._pending, this._cursor);
+  },
+
+  /** The gate lamp of stage 1: everybody still owed comes now. */
+  _onGateRung(payload) {
+    if (!this._active || payload?.wave !== this._wave || !this._stage?.room.includes('gate_lamp')) return;
+    ringFoundryGate(this._pending, this._cursor);
+    this._endOpeningBeat('rung');
+  },
+
   // ---- dispatch -------------------------------------------------------------
 
   _arrivalHeld(entry) {
@@ -1545,7 +1569,7 @@ export const survivalWave = {
       if (ledgerOwed > 0) {
         this._pending[write++] = { ...item, entry: { ...entry, count: ledgerOwed, atTick: this._cursor + 1 } };
       }
-      if ((this._swarm?.killTarget || stillOwed) && (receipt.deferred > 0 || clampShaved || entry.champion === true || entry.debut === true || entry.wall === true || entry.staged === true || stillOwed)
+      if ((this._swarm?.killTarget || stillOwed) && (receipt.deferred > 0 || clampShaved || entry.champion === true || entry.debut === true || entry.wall === true || entry.staged === true || stillOwed || this._stage)
         && retryOwed > 0) {
         this._pending[write++] = { ...item, entry: { ...entry, count: retryOwed,
           atTick: this._cursor + SWARM_SPAWN_RETRY_TICKS } };
@@ -2744,18 +2768,44 @@ export const survivalWave = {
       if (this._circuitObjectiveMet()) this._finishWave(run, kind);
       return;
     }
+    const ending = foundryEndingOf(this.state, this._stage);
+    if (ending && !this._trainSent && foundryWallDown(this.state, ending)) {
+      this._trainSent = true;
+      sendFoundryTrain(this.bus, ending);
+    }
+    if (ending?.kind === 'fly_through' && foundryFlownThrough(this.state, ending)) {
+      this._letTheRestGo();
+      return this._finishWave(run, null, false, false, ending.kind);
+    }
     // Corpses can linger after resolving. A timed round leaves survivors in the room.
     if (this._swarm.killTarget) {
       if (this._admittedTotal < this._plannedBodies || this._pendingBodies() > 0 || this._actionableCohortCount() > 0) return;
       if (this._lightOwed()) return;
+      // Before the wall is asked about: the late ships come when the count is down to nobody.
       this._retireDisabledLeftovers();
+      if (ending && (ending.kind === 'fly_through' || !foundryWallDown(this.state, ending))) return;
     } else if (kind === 'survive'
       ? this._elapsedTicks() < this._durationTicks
       : this._elapsedSeconds() < this._durationSeconds()) return;
     this._finishWave(run);
   },
 
-  _finishWave(run, circuitKind, lost, secured) {
+  /** The pilot is through the door. Nobody else comes, and whoever is still flying is not his. */
+  _letTheRestGo() {
+    this._pending = [];
+    this._freightQueue = [];
+    this._plannedBodies = this._admittedTotal;
+    for (const [id, { entity }] of this._cohort.entries()) {
+      if (entity && entity.alive !== false) {
+        letGo(entity);
+        this._letGo.push({ entity, life: entity.occupantGeneration ?? null });
+        this._left += 1;
+      }
+      this._resolveCohort(id);
+    }
+  },
+
+  _finishWave(run, circuitKind, lost, secured, endingKind) {
     const swarm = this._swarm;
     const spec = swarm?.circuit;
     // Brood hold no round open: pay for any that died this step before the round stops being live.
@@ -2766,7 +2816,7 @@ export const survivalWave = {
     if (swarm) this._publishWaveProgress({ force: true });
     const receipt = { wave: this._wave };
     if (swarm) {
-      receipt.completionKind = circuitKind || (this._swarm.killTarget ? 'cohort' : 'duration');
+      receipt.completionKind = circuitKind || endingKind || (this._swarm.killTarget ? 'cohort' : 'duration');
       if (circuitKind === 'escort' || circuitKind === 'defend') {
         receipt.objectiveName = null;
         receipt.killWord = lost ? (circuitKind === 'escort' ? 'Freighter lost' : 'Beacon lost') : null;
@@ -2865,6 +2915,8 @@ export const survivalWave = {
     this._spawnDistance = SURVIVAL_SPAWN_DISTANCE;
     this._massGapAnchor = null;
     this._swarm = null;
+    this._stage = null;
+    this._trainSent = false;
     this._rewardReferenceKills = 0;
     this._durationTicks = 0;
     this._waveStartedSimTime = null;
@@ -2908,6 +2960,7 @@ export const survivalWave = {
     // The pack-call counter belongs to one run, not one wave: a same-seed retry must replay the
     // first run's calls. Resetting it in _resetWave would move wave 2+ pack seeds inside a run.
     this._packCallIndex = 0;
+    this._letGo = [];
     const budget = this.ctx && this.ctx.helpers && this.ctx.helpers.spawnBudget;
     if (budget && typeof budget.release === 'function') {
       for (const ownerId of this._owners || []) budget.release(ownerId);

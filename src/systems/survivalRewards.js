@@ -549,14 +549,15 @@ export const survivalRewards = {
     // hold no live plan for still scores but invents no XP (CRU-014).
     const baseXp = planned ? (this._plan?.rewards?.xp || 0) : 0;
     // Every Swarm run outside the Circuit earns Scrap for clearing a round (04_SWARM §5). A clocked
-    // round ends whether anything died or not, so it pays by the ships the pilot sank of those due.
-    const clocked = payload?.completionKind === 'duration';
+    // round ends whether anything died or not, so it pays by the ships the pilot sank of those due. So does a
+    // Foundry stage that ends with the pilot through its door, experience and all.
+    const flownThrough = payload?.completionKind === 'fly_through';
+    const clocked = payload?.completionKind === 'duration' || flownThrough;
     let baseCredits = swarmClearPays && (clocked || payload.completionKind === 'cohort') && payload.starved === false && payload.admitted > 0
       ? Math.round(SWARM_CLEAR_SCRAP_PER_DEPTH * swarmDepth(run) * this._creditScale(run)) : 0;
-    if (clocked && baseCredits) {
-      const due = this._ships + (this._purse?.wave === wave ? this._purse.extra : 0);
-      baseCredits = Math.round(baseCredits * Math.min(1, (r.waveCreditedKills || 0) / Math.max(1, due)));
-    }
+    const due = clocked ? this._ships + (this._purse?.wave === wave ? this._purse.extra : 0) : 0;
+    const sunk = Math.min(1, (r.waveCreditedKills || 0) / Math.max(1, due));
+    if (clocked && baseCredits) baseCredits = Math.round(baseCredits * sunk);
     if (this._trick && baseCredits) {
       this._trick.bonus = Math.round(baseCredits / 10);
       this._payTrick();
@@ -572,7 +573,7 @@ export const survivalRewards = {
       if (!objectiveClear) {
         const totalKills = Math.max(r.waveTotalKills || 0, (Number(payload?.killed) || 0) - (r.waveSelfKills || 0));
         const creditedKills = Math.min(totalKills, r.waveCreditedKills || 0);
-        const creditShare = totalKills > 0 ? creditedKills / totalKills : 0;
+        const creditShare = flownThrough ? sunk : totalKills > 0 ? creditedKills / totalKills : 0;
         xp = Math.round(baseXp * creditShare);
         // A pack that ran when its champion fell was not killed by anyone else, so it costs no Scrap.
         const fought = Math.max(creditedKills, r.waveTotalKills || 0, totalKills - (Number(payload?.left) || 0));
