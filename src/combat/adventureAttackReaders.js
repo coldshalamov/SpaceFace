@@ -73,8 +73,10 @@ const PRIMITIVE_BY_TRAIT = new Map(Object.entries(SWARM_RANK_TRAITS).map(([id, t
 
 /** Quote the particular slot being replaced, including every other fitted rig.
  * Run only at the counter. Reuse the compiler's stack reader to include aliases
- * like Twin Mount I and to remove exactly the occupant being traded out. */
-export function adventureRigQuote(pilot, fittings, slot, def) {
+ * like Twin Mount I and to remove exactly the occupant being traded out.
+ * `mounts` are the guns that fit would carry. `before` and `after` stay ranks whatever the guns:
+ * they decide the sale, the slot and an episode's pay. `dormant` marks a rank no gun there can fire. */
+export function adventureRigQuote(pilot, fittings, slot, def, mounts = null) {
   if (def?.slotType !== 'utility' || !Number.isInteger(slot) || slot < 0) return null;
   const trait = PRIMITIVE_BY_TRAIT.has(def.id) ? def.id : def.attackTraits?.[0];
   const id = PRIMITIVE_BY_TRAIT.get(trait);
@@ -87,10 +89,26 @@ export function adventureRigQuote(pilot, fittings, slot, def) {
   proposed[slot] = def.id;
   const before = readRank(fittings);
   const after = readRank(proposed);
+  const dormant = after > before && !!DORMANT_TEXT[id] && gunsIdle(proposed, mounts, id);
   const text = after <= before ? 'No rank gain'
-    : id === SWARM_RANK_SHOT_ID ? `Shots ${before + 1} → ${after + 1}`
-      : `Rank ${before} → ${after}`;
-  return { before, after, text };
+    : dormant ? DORMANT_TEXT[id]
+      : id === SWARM_RANK_SHOT_ID ? `Shots ${before + 1} → ${after + 1}`
+        : `Rank ${before} → ${after}`;
+  return { before, after, text, dormant };
+}
+
+// Thrown ships and rocks carry fitted Pierce without any gun (thrownCarrySnapshot).
+const DORMANT_TEXT = {
+  [SWARM_RANK_SHOT_ID]: 'No fitted gun can add shots yet',
+  [SWARM_RANK_PIERCE_ID]: 'No fitted gun can pierce yet, but throws can',
+};
+
+// Without the real mounts, a fit that names no gun is unknown. So is one holding a part this
+// build does not have. Neither is called idle.
+function gunsIdle(fittings, mounts, id) {
+  if (fittings.some(item => item && !defById(item))) return false;
+  const guns = mounts || fittings.filter(item => WEAPON_BY_ID.has(item)).map(defId => ({ defId }));
+  return (!!mounts || guns.length > 0) && !guns.some(mount => mountUsesRank(mount, id));
 }
 
 const SHOT_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_SHOT_ID];
@@ -100,6 +118,28 @@ const PIERCE_TRAIT = SWARM_RANK_TRAITS[SWARM_RANK_PIERCE_ID];
 export function fixedVolley(weapon) {
   const volley = weapon?.volley;
   return Number.isInteger(volley?.count) && volley.count > 1 ? volley : null;
+}
+
+const usesById = { [SWARM_RANK_SHOT_ID]: new Map(), [SWARM_RANK_PIERCE_ID]: new Map() };
+
+/**
+ * Can this mount fire an extra Shot or Pierce rank? The flight HUD, the kill reward and the rig
+ * counter all ask here. Beams, cones, mines and emergent hardware fire no compiled bolt. A fixed
+ * fan never adds one, but each bolt can pierce. Swarm deals its cards by the same rule.
+ */
+export function mountUsesRank(mount, id) {
+  const shot = id === SWARM_RANK_SHOT_ID;
+  const def = mount && WEAPON_BY_ID.get(mount.defId);
+  if (!def || def.emergentPrimitive || (mount.continuous ?? def.continuous)
+      || (mount.tracking || def.tracking) === 'deploy' || def.coneHalfAngleDeg > 0
+      || (shot && fixedVolley(def))) return false;
+  let uses = usesById[id].get(def.id);
+  if (uses === undefined) {
+    const { spec } = compileAttackSpec({ weapon: def, modifiers: [[SWARM_RANK_TRAITS[id], 1]] });
+    uses = shot ? spec?.emitter.rootCount > 1 : spec?.propagation.pierce > 0;
+    usesById[id].set(def.id, uses);
+  }
+  return uses;
 }
 
 function weaponStacks(bag, weapon) {
