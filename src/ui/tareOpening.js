@@ -75,6 +75,13 @@ export async function startTare(beat, flight = null) {
   });
   const host = startBrowserFrameHost(window);
   let last, pending = 0;
+  function closeRoom() {
+    host.stop();
+    events.abort();
+    wire?.dispose();
+    view.dispose();
+    leaveTare(site);
+  }
   function frame(ms) {
     const dt = Math.min(0.25, (ms - (last ?? ms)) / 1000);
     last = ms;
@@ -119,6 +126,16 @@ export async function startTare(beat, flight = null) {
     }
     view.draw(dt, site.state.simTime, x, y);
 
+    // The shaft and the quarry have separate render graphs and local clocks.
+    // Keep the last frame in place while the incoming room rehearses.
+    const next = site.vug?.done ? 'nine-out'
+      : site.state.simTime - site.face?.over >= 1 ? 'vug' : null;
+    if (next) {
+      closeRoom();
+      if (flight) hud.remove();
+      void startTare(next, flight);
+      return;
+    }
     const stand = site.climb?.tow?.stand;
     if (stand?.docked && !title.parentNode) {
       title.src = './assets/ui/kit/marks/logotype/spaceface-logotype.svg';
@@ -132,7 +149,8 @@ export async function startTare(beat, flight = null) {
     cue.hidden = !site.ride?.hint && !site.nine?.hint;
     if (!cue.hidden) cue.style.transform = `translate(${x}px,${y}px)`;
     const now = site.state.simTime;
-    caption.textContent = morning ? shiftCaption(site, now) : site.out ? '' : now >= 6 && now < 12
+    const wellAge = now - (site.wellStart ?? 0);
+    caption.textContent = morning ? shiftCaption(site, now) : site.out ? '' : wellAge >= 6 && wellAge < 12
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
       : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
     mass.hidden = !!morning || !!site.out && now - site.out < 4;
@@ -140,12 +158,6 @@ export async function startTare(beat, flight = null) {
     if (site.nine) caption.textContent = '';
     host.requestFrame(frame);
   }
-  listen('pagehide', () => {
-    host.stop();
-    events.abort();
-    wire?.dispose();
-    view.dispose();
-    leaveTare(site);
-  });
+  listen('pagehide', closeRoom);
   host.requestFrame(frame);
 }
