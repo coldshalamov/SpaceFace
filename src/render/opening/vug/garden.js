@@ -102,13 +102,18 @@ export async function garden(scene, v, pool=new T.Vector3()) {
     let near = 0;
     for (const {l,shape,size,wall,dx,dz,distance2} of order) {
       if (-l.y < camera.z+2) continue;
+      // The chase camera sits outside the near wall. Its lamps would
+      // otherwise show their unlit backs at several times the pilot's size.
+      if (wall && -l.y < -v.me.y-1) continue;
+      const clearance=T.MathUtils.smoothstep(distance2,3.5**2,6.5**2);
+      if (!clearance && !(v.copy && l.id===279)) continue;
       const far = distance2>22**2 || near>=48;
       if (!far) near++;
       const angle = Math.PI/2+l.yaw, c = Math.cos(angle), s = Math.sin(angle);
       pose.position.set(l.x,wall ? l.h-1.4*size : -.08,-l.y);
       pose.rotation.set(0,angle,0);
       const fall=v.answer ? T.MathUtils.smoothstep(now-v.answer,8.6,9.52) : 0;
-      pose.scale.setScalar(size*(1-.995*fall));
+      pose.scale.setScalar(size*clearance*(1-.995*fall));
       pose.position.y-=fall*fall*(wall ? 3 : .3);
       pose.updateMatrix();
       const batch = far ? 2 : 0;
