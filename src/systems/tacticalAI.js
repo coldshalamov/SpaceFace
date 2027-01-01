@@ -47,6 +47,7 @@ import {
   notePilotAttachment,
   isDoctrineFirePhase,
   isHostileForAI,
+  openingRaidRaider,
 } from '../ai/engagementAuthority.js';
 import { hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { SHIP_BY_ID } from '../data/ships.js';
@@ -1479,6 +1480,9 @@ function autoSquadEligible(entity, state) {
   if (ai.squadRecipe && ai.autoSquadRecipe !== true) return false;
   if (ai.cohortRecipe) return false;
   if (ai.roe !== 'weapons_free') return false;
+  // The opening raid robs a barge that cannot dodge. Waiting for a sweep's turn to fire and its own
+  // gun run to line up, the crew circled it for a minute without a shot.
+  if (openingRaidRaider(state, entity)) return false;
   const activity = ai.activity;
   if (!activity || (activity.kind !== 'attack_run' && activity.kind !== 'engage')) return false;
   const combat = entity.data.combat;

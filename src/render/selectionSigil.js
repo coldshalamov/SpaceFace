@@ -2,7 +2,7 @@
 // (targetReticle.js, livingPointer.js); this module only answers the question for everyone who asks:
 // the pointer, the camera pull, the hail glyph and the tests.
 
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isFairGame, isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { contactHailAvailability } from '../data/contactHail.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
@@ -210,8 +210,9 @@ function resolveSelectionSigilSubject(state) {
     // so the colour never depends on a second hostility guess made here from partial mirror data.
     klass: locked && player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE
       : hailGlyph || ally ? SIGIL_CLASS.FRIENDLY
+      : isFairGame(subject, player && player.team, state) ? SIGIL_CLASS.HOSTILE
       : locked && player.targetKind === 'object' ? SIGIL_CLASS.CARGO
-      : classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
+      : classifySelectionSubject(subject, isFairGame(subject, player && player.team, state)),
   };
 }
 

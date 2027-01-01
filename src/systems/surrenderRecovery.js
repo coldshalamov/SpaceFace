@@ -8,6 +8,7 @@
 // and encounter state remain with their canonical owners through events.
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
+import { runOutPoint } from '../ai/breakOff.js';
 import { entityMembershipVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { isHostileToPlayer } from './scanner.js';
@@ -708,6 +709,7 @@ export const surrenderRecovery = {
     const away = awayFrom(entity, player);
     ai.fsm = 'flee';
     ai.passive = true;
+    ai.allowPassiveManeuver = true;
     ai.forcePlayerTarget = false;
     ai.huntPlayer = false;
     ai.forceFlee = true;
@@ -717,7 +719,7 @@ export const surrenderRecovery = {
     ai.activity = normalizeActivity({
       kind: ActivityKind.FLEE,
       reason: 'surrender_recovery:window_expired',
-      anchor: entity.pos,
+      anchor: runOutPoint(entity, away),
       leashRadius: 1800,
       startedTick: this.state.tick | 0,
       targetId: null,

@@ -725,6 +725,8 @@ export function releaseBoundRaiderForRetaliation(state, entity, ctx = {}) {
   const ai = data && data.ai;
   if (!entity || entity.alive === false || !data || !ai) return false;
   if (data.predationRole !== 'raider') return false;
+  // A thief that has lost its nerve keeps running. Another hit must not turn it back to fight.
+  if (ai.pirateDisengaged === true) return false;
   const status = ai.predationStatus;
   if (status == null || status === 'cleared' || !BOUND_STATUSES.has(status)) return false;
   const raidId = data.predationEncounterId;
@@ -773,6 +775,15 @@ export function releaseBoundRaiderForRetaliation(state, entity, ctx = {}) {
     t: simNow(state),
   });
   return true;
+}
+
+/**
+ * The pilot drawing the thief off is not the end of a robbery already under way (hotStart). The rest
+ * of the crew keeps at it, and stands down when the thief dies, the mark is gone or time runs out.
+ */
+export function thiefDrawnOff(live, raider) {
+  return live.plan.predation.hotStart === true && raider?.alive === true
+    && raider.data?.ai?.predationEndReason === 'player_intervention';
 }
 
 /**

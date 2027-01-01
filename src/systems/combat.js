@@ -17,7 +17,7 @@ import { hitPassageTrap } from '../combat/passageTraps.js';
 import { stepBondedClaim } from '../combat/bondedClaim.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { killRewardOrigin } from '../combat/killPayout.js';
-import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createVictimRewardRng, isLawfulPrize, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, OPTIC_RAY_RADIUS, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
@@ -29,7 +29,7 @@ import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { DEFEAT_STREAK_WINDOW_S, defeatMercyScale } from '../data/difficulty.js';
 import { newPilotSwarmScale } from '../data/swarmFeelProfile.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isFairGame } from './scannerReadModel.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -1070,7 +1070,7 @@ export const combat = {
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     const targetHostileToPlayer = lethal && typeof lethal.targetHostileToPlayer === 'boolean'
       ? lethal.targetHostileToPlayer
-      : !!isHostileToPlayer(t, player && player.team, state);
+      : !!isFairGame(t, player && player.team, state);
     const swarmBreak = t.type === 'ship' && !lethal.shattered && state.capitalBossEncounters
       ? this.registry?.get('capitalBossEncounters')?.fractureSwarmBoss?.(t) : null;
     // The sweep can deliver the removal before the fireball, so keep the combat reason with the body.
@@ -1110,6 +1110,8 @@ export const combat = {
     const presentation = buildKillPresentationReceipt(state, t, killerId, lethal);
     // The recovery fee replaces both bounty and authored loot on hostile ships and drones.
     const recoveryOwns = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
+    // A ship the law would charge the pilot for carries no price, so the toast and the wallet say nothing.
+    const noPrize = isShardVictimType(t.type) && !isLawfulPrize(targetHostileToPlayer, factionLawful);
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: combatEventPosition(t.pos),
       // P3: originating sector for downstream attribution (additive field).
@@ -1122,7 +1124,7 @@ export const combat = {
       // body pays no campaign credits, so publishing its archetype bounty here would promise the
       // player money they never receive; the run chip is what they actually collect. A
       // shard-owned hostile kill is the same case — the collectible chip carries the money.
-      factionId: t.factionId, factionLawful, bountyCr: (missionOwns || runOwns || recoveryOwns) ? 0 : (d.bountyCr || 0),
+      factionId: t.factionId, factionLawful, bountyCr: (missionOwns || runOwns || recoveryOwns || noPrize) ? 0 : (d.bountyCr || 0),
       lootTableId: d.lootTableId || null, victimClass: d.shipClass || t.type,
       targetHostileToPlayer,
       baseKind: d.baseKind || null,
@@ -1166,7 +1168,7 @@ export const combat = {
       });
     }
     if (missionOwns || runOwns || recoveryOwns) return;
-    const bounty = Math.max(0, Math.round(d.bountyCr || 0));
+    const bounty = noPrize ? 0 : Math.max(0, Math.round(d.bountyCr || 0));
     if (bounty > 0 && authoredRewardEligible) {
       bus.emit('economy:grantCredits', {
         amount: bounty, reason: 'bounty',
@@ -1184,7 +1186,7 @@ export const combat = {
       }
       // Preserve authored money for other destructibles, without rolling guns, modules,
       // ammunition or commodities. Physical manifests belong to the custody systems.
-      const credits = authoredCredits(d.loot, rewardRng);
+      const credits = noPrize ? 0 : authoredCredits(d.loot, rewardRng);
       if (credits > 0) bus.emit('economy:grantCredits', {
         amount: credits, reason: 'loot',
         ...(targetHostileToPlayer && !bounty ? { killReward: killRewardOrigin(t) } : {}),

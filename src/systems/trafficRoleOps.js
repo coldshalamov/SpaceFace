@@ -784,6 +784,9 @@ export const trafficRoleOps = {
       const memorialHit = this._memorialZoneViolence(e, now);
       if (memorialHit) hit = memorialHit;
     }
+    // A barge with its hold full cannot bolt from the raid that came for it. Firing its pulse plate
+    // put it 3 km off within 15 s, before the pilot could do anything about the raiders.
+    if (e.data?.openingRaidAdoption) hit = null;
     const jobId = e.data && e.data.jobId;
     const jobs = this.helpers && this.helpers.npcJobs;
     const carrying = !!((rec && rec.carrying)

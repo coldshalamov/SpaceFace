@@ -9,6 +9,7 @@ import { COMMODITY_LEGALITY_BY_ID, COMMODITY_PARLEY_LABEL_BY_ID, COMMODITY_VALUE
 import { pirateParleyPlanForEntity } from '../data/pirateDoctrines.js';
 import { tollAmountFor } from '../data/encounters.js';
 import { hash32 } from '../core/rng.js';
+import { runOutPoint, settleFight } from '../ai/breakOff.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { effectiveLawSecurity } from './lawSecurity.js';
@@ -750,10 +751,20 @@ function holdFire(state, rec, members) {
   }
 }
 
+function awayFromPilot(entity, state) {
+  const pilot = state.entities?.get?.(state.playerId)?.pos;
+  const dx = entity.pos.x - (pilot ? pilot.x : 0), dz = entity.pos.z - (pilot ? pilot.z : 0);
+  const d = Math.hypot(dx, dz);
+  return d > 0 ? { x: dx / d, z: dz / d } : { x: 1, z: 0 };
+}
+
 function breakOff(entity, rec, state) {
   const data = entity.data || (entity.data = {});
   const ai = data.ai || (data.ai = {});
   ai.passive = true;
+  ai.allowPassiveManeuver = true;
+  // Any ending but a clean getaway was agreed with the pilot, so shooting them now is murder.
+  if (rec.outcome !== 'evaded') settleFight(ai, rec.breakOffUntil - BREAK_OFF_S);
   ai.forcePlayerTarget = false;
   ai.huntPlayer = false;
   ai.fsm = 'flee';
@@ -764,7 +775,7 @@ function breakOff(entity, rec, state) {
   ai.activity = normalizeActivity({
     kind: ActivityKind.DISENGAGE,
     reason: `pirate_parley:${rec.outcome || 'break_off'}`,
-    anchor: entity.pos,
+    anchor: runOutPoint(entity, awayFromPilot(entity, state)),
     leashRadius: ESCAPE_RADIUS + 600,
     startedTick: state.tick | 0,
     encounterId: rec.squadId,

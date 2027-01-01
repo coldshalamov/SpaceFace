@@ -162,8 +162,22 @@ export function currentPlayerRewardIdentity(state, player) {
   return `run:${normalizedRunSeed(state.meta && state.meta.seed)}:player:${String(player.id)}`;
 }
 
-/** Read a durable first-hit receipt only when it belongs to the current player identity. */
-export function readPlayerFirstHitTruth(target, playerIdentity) {
+/**
+ * A kill the law clears is a kill that pays, and the other way round. Both sides ask here. A lawful
+ * hull is never a prize, even while it is hunting the pilot.
+ */
+export function isLawfulPrize(targetHostileToPlayer, factionLawful) {
+  return targetHostileToPlayer === true && factionLawful !== true;
+}
+
+// Shots already in the air when a crew yields are still part of the fight.
+const YIELD_GRACE_S = 1.5;
+
+/**
+ * Read a durable first-hit receipt only when it belongs to the current player identity. A receipt
+ * from before the target surrendered is void once `now` is past the grace.
+ */
+export function readPlayerFirstHitTruth(target, playerIdentity, now = Infinity) {
   if (!playerIdentity) return null;
   const ai = target && target.data && target.data.ai;
   const record = ai && typeof ai === 'object' && !Array.isArray(ai)
@@ -174,6 +188,8 @@ export function readPlayerFirstHitTruth(target, playerIdentity) {
   if (record.playerIdentity !== playerIdentity) return null;
   if (typeof record.factionLawful !== 'boolean'
     || typeof record.targetHostileToPlayer !== 'boolean') return null;
+  if (Number.isFinite(ai.yieldedAt) && record.yieldedAt !== ai.yieldedAt
+    && now - ai.yieldedAt > YIELD_GRACE_S) return null;
   return record;
 }
 
@@ -189,6 +205,7 @@ export function writePlayerFirstHitTruth(target, playerIdentity, factionLawful, 
     playerIdentity,
     factionLawful: !!factionLawful,
     targetHostileToPlayer: !!targetHostileToPlayer,
+    ...(Number.isFinite(ai.yieldedAt) ? { yieldedAt: ai.yieldedAt } : {}),
   };
   ai[PLAYER_FIRST_HIT_TRUTH_FIELD] = record;
   return record;

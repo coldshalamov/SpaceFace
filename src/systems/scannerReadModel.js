@@ -1,6 +1,8 @@
 import { ionStormBlackout } from '../data/environmentalMachinery.js';
 import { authoritativeAssignmentTargetId } from '../ai/doctrine.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHailConstants.js';
+import { currentPlayerRewardIdentity, isLawfulPrize, readPlayerFirstHitTruth } from '../combat/rewardEligibility.js';
+import { EGRESS } from '../data/aiBehaviours.js';
 import { isPlayerWanted, wantedForEnforcement } from './heatReadModel.js';
 
 export const SCANNER_CONTACT_RANGE = CONTACT_HAIL_RANGE;
@@ -83,6 +85,45 @@ export function isHostileToPlayer(e, playerTeam, state, enforcement = false) {
     if (!Number.isFinite(tier)) tier = Number.isFinite(sector?.tier) ? sector.tier : 0;
   }
   return (security <= UNSAFE_PLAYER_SECURITY || tier >= 2) && playerIsInLaneDanger(state);
+}
+
+/**
+ * May the pilot shoot this ship without it being a crime? This is the one live answer. The first hit
+ * freezes it (combat/damage.js), and the law, the heat ledger, the bounty and the target panel all
+ * read that, so none of them can disagree.
+ *
+ * Hostile ships are fair game. So is a raider in the middle of robbing somebody, and one that
+ * attacked the pilot or the pilot's job and is now running, until its encounter is over and it has
+ * got clean away. One that yielded, was paid off or never fired is not.
+ */
+export function isFairGame(e, playerTeam, state) {
+  return isHostileToPlayer(e, playerTeam, state) || isMidRobbery(e, state) || isRunningFoe(e, state);
+}
+
+/** Guns free and a civilian in front of them. Stepping in to stop that is never the crime. */
+function isMidRobbery(e, state) {
+  const data = e?.data, ai = data?.ai;
+  if (!ai || ai.passive || ai.lawful || ai.roe !== 'weapons_free') return false;
+  if (ai.encounterRole !== 'raider' && data.predationRole !== 'raider') return false;
+  // Between passes its order names no target, so read the order it goes back to.
+  const markId = (ai.postureBaseActivity || ai.activity)?.targetId;
+  const mark = markId == null ? null : state?.entities?.get?.(markId);
+  return !!mark && mark.alive !== false && mark.team !== e.team && !mark.data?.ai?.lawful;
+}
+
+function isRunningFoe(e, state) {
+  const ai = e?.data?.ai;
+  if (ai?.pirateDisengaged !== true || ai.fsm === 'surrender') return false;
+  const player = state?.entities?.get?.(state.playerId);
+  // A raider the pilot was already fighting when it ran keeps that verdict, so the panel must say so.
+  if (isLawfulPrize(readPlayerFirstHitTruth(e, currentPlayerRewardIdentity(state, player),
+    state?.simTime)?.targetHostileToPlayer, ai.lawful)) return true;
+  if (!ai.foughtPilot) return false;
+  const live = state?.encounterDirector?.live?.[ai.foughtPilot.encounterId];
+  if (live && live.phase !== 'done') return true;
+  if (!player?.pos || !e.pos) return false;
+  const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
+  return dx * dx + dz * dz <= EGRESS.distanceWu * EGRESS.distanceWu;
 }
 
 /** Whose line a Rope is. The rope shader, the thorns and the death camera's tape all read these numbers. */
@@ -189,6 +230,9 @@ export function contactStateWord(e, playerTeam, state) {
   const playerId = state && state.playerId;
   if (e.team === 0 && e.id !== playerId) return (e.data && e.data.isWingman) ? 'WINGMAN' : 'ALLY';
   const ai = data.ai;
+  // A ship that has quit the fight says how, because one of these is a crime to shoot.
+  if (ai?.fsm === 'surrender') return 'SURRENDERED';
+  if (ai?.pirateDisengaged === true) return isFairGame(e, playerTeam, state) ? 'FLEEING' : 'WITHDRAWN';
   const combat = data.combat;
   const targetsPlayer = !!(combat && playerId != null && combat.targetId === playerId);
   const attacking = !!(ai && (ai.fsm === 'attack' || ai.fsm === 'pursue' || ai.fsm === 'strafe'));
@@ -208,7 +252,7 @@ export function contactStateWord(e, playerTeam, state) {
   if (trafficRole === 'ore_carrier') return 'BARGE';
   if (trafficRole === 'express') return 'LINER';
   if (trafficRole === 'pirate' || trafficRole === 'raider') {
-    return isHostileToPlayer(e, playerTeam, state) ? 'HOSTILE' : 'RAIDER';
+    return isFairGame(e, playerTeam, state) ? 'HOSTILE' : 'RAIDER';
   }
 
   // Wreck-field scavengers ride passive AI with deliberately NO trafficRole (traffic's adoption

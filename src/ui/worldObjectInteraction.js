@@ -18,7 +18,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
 import { isHeldPointerTarget, pointerWorkLane } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isFairGame, isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { DENIAL, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -450,7 +450,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     if (!hoverEntity || !player) return 'neutral';
-    if (isHostileToPlayer(hoverEntity, player.team, state)) return 'hostile';
+    if (isFairGame(hoverEntity, player.team, state)) return 'hostile';
     if ((player.team !== 0 && hoverEntity.team === player.team) || (hoverEntity.data && hoverEntity.data.ownerId === player.id)) return 'friendly';
     return 'neutral';
   }

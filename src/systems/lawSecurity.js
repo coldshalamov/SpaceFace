@@ -33,9 +33,11 @@ import {
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { CombatDoctrineId, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
+import { orderRun } from '../ai/breakOff.js';
 import { MANEUVER_SPEED_CAPS } from '../ai/maneuver.js';
 import { deriveEnemyMotionScale, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import {
+  OPENING_RAID_PATROL_ETA_S, openingRaidRaider,
   is47aScavengerCounterplayAuthorized,
   protectedStationAt,
 } from '../ai/engagementAuthority.js';
@@ -74,9 +76,10 @@ import {
   isCivilianManifestPayload,
   isJettisonedCargoPod, JETTISONED_POD_TAG,
 } from './lootShards.js';
-import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { isLawfulPrize, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { noteFoughtPilot } from '../combat/foughtPilot.js';
 import { KillCause, compactKillCausality, impactLinkFromPresentation } from '../combat/killCausality.js';
-import { isHostileToPlayer } from './scanner.js';
+import { isFairGame, isHostileToPlayer } from './scannerReadModel.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { patrolCanInitiateScan } from './encounterScripts.js';
 import { effectiveRegionalSecurity, ensureRegionalSector } from './regionalEcology.js';
@@ -1095,6 +1098,7 @@ export const lawSecurity = {
       // passive, mission-pinned hull boosting forever. Protection still holds weapons cold;
       // only an active authored combat quarry may resume after both hulls are clear.
       if (activeSanctuaryMissionQuarry(state, entity) && !protectedStationAt(state, entity)) {
+        delete ai.allowPassiveManeuver;
         intent.moveX = 0;
         intent.moveZ = 0;
         intent.turnIntent = 0;
@@ -1149,6 +1153,8 @@ export const lawSecurity = {
       if (entity.data?.onboardingRaidWing === true
         && state.onboarding?.raid?.active && !state.onboarding?.raid?.wingDone
         && entity.id === state.onboarding?.raid?.ids?.wing) continue;
+      // Staged under Helios's guns on purpose, the opening raid breaks off when the law comes for it.
+      if (openingRaidRaider(state, entity) && !isLawful(target)) continue;
       const jurisdiction = protectedStationAt(state, target) || protectedStationAt(state, entity);
       if (!jurisdiction) continue;
       this._withdrawFromSanctuary(entity, target, jurisdiction);
@@ -1180,29 +1186,19 @@ export const lawSecurity = {
     const away = sanctuaryWithdrawalVector(state, entity, target, jurisdiction);
     const cause = aggressionCauseFor(state, entity, target);
 
-    ai.passive = true;
-    ai.forcePlayerTarget = false;
-    ai.huntPlayer = false;
-    ai.pirateDisengaged = true;
-    ai.sanctuaryWithdrawn = true;
-    ai.motiveSatisfied = true;
-    ai.engagementTrigger = 'jurisdiction_withdrawal';
-    ai.roe = RulesOfEngagement.HOLD_FIRE;
-    ai.activity = normalizeActivity({
+    orderRun(entity, state, away, {
       kind: ActivityKind.DISENGAGE,
       reason: `station_jurisdiction:${jurisdiction.stationId}:withdraw`,
-      anchor: protectionCenter(state, jurisdiction, target),
       leashRadius: Math.max(1600, Number(jurisdiction.radius) || 0),
-      startedTick: state.tick | 0,
-      targetId: null,
     });
+    ai.sanctuaryWithdrawn = true;
+    // A contract mark comes back to the edge of the ring it left, so the ring is kept with it.
+    ai.sanctuaryCenter = protectionCenter(state, jurisdiction, target);
+    ai.motiveSatisfied = true;
+    ai.engagementTrigger = 'jurisdiction_withdrawal';
 
     clearTarget(entity, target.id);
-    const intent = data.intent || (data.intent = {});
-    intent.moveX = away.x;
-    intent.moveZ = away.z;
-    intent.boost = true;
-    intent.brake = false;
+    Object.assign(data.intent, { boost: true, brake: false });
 
     if (!firstWithdrawal) return;
     this._say('bark', 'Station guns own this lane. Breaking contact.',
@@ -1233,6 +1229,7 @@ export const lawSecurity = {
     const attacker = entityById(state, payload.attackerId);
     const target = entityById(state, payload.targetId);
     if (!attacker || !target || attacker.id === target.id) return;
+    if (payload.origin?.kind !== 'collision') noteFoughtPilot(state, attacker, target);
     // Direct-contact physics can identify the inert body itself as the impactor (a rock, a cargo
     // can, a wreck). A thrown body carries its responsible actor's id instead; only that actor can
     // be an aggressor (owner 2026-11-19: a bumped crate opened a navy intercept in the tutorial).
@@ -1331,12 +1328,13 @@ export const lawSecurity = {
       ?? (attacker.data && attacker.data.ai && attacker.data.ai.activity && attacker.data.ai.activity.targetId);
     const target = entityById(state, targetId);
     if (!target || target.alive === false || attacker.id === target.id) return;
+    noteFoughtPilot(state, attacker, target);
     if (isLawful(attacker) || !isCivilianHauler(target)) return;
     // Firing on a hauler that is already hostile to the player — and was not provoked into it
     // by the player's own first shot — is lawful force, not a fresh incident.
     if (attacker.id === state.playerId
       && !(target.data && target.data.ai && target.data.ai.retaliationTargetId === state.playerId)
-      && isHostileToPlayer(target, player && player.team, state)) {
+      && isFairGame(target, player && player.team, state)) {
       return;
     }
     const slotHauler = target.data && target.data.activityActorSlotId === CERES_AMBUSH_HAULER_SLOT;
@@ -1795,6 +1793,7 @@ export const lawSecurity = {
     const patrolResponse = scaleBySector(currentSectorId(state), 'patrolResponse', 1);
     incident.security = policy.security;
     incident.dispatchDelayS = policy.dispatchDelayS * patrolResponse;
+    if (openingRaidRaider(state, attacker)) incident.dispatchDelayS = Math.max(incident.dispatchDelayS, OPENING_RAID_PATROL_ETA_S);
     // ONE LAW LADDER (2026-12-06): a player-attacker incident is priced in heat and never runs
     // as a second state. No countdown starts at open; the response tier IS the heat tier, read
     // every tick in _updateIncident, and the dispatch delay only starts counting when heat
@@ -3246,7 +3245,7 @@ export const lawSecurity = {
     const clearlyHostile = typeof payload.targetHostileToPlayer === 'boolean'
       ? payload.targetHostileToPlayer
       : factionAggro
-        || !!(victim && !provoked && isHostileToPlayer(victim, player && player.team, state));
+        || !!(victim && !provoked && isFairGame(victim, player && player.team, state));
 
     const jurisdiction = (victim && protectedStationAt(state, victim))
       || protectedStationAt(state, { pos })
@@ -3323,7 +3322,7 @@ export const lawSecurity = {
     // A lawful-network victim never takes the cleared early-out, even mid-enforcement: a
     // patrol engaging a WANTED player is hostile in the combat sense, but destroying it is
     // still a lawful_kill when someone saw it. An unseen patrol death stays a pending case.
-    if (clearlyHostile && !factionLawful) {
+    if (isLawfulPrize(clearlyHostile, factionLawful)) {
       // Lawful force: no crime, no heat. Where someone saw the kill, the law clears the
       // shooter on the record. That clear does not rewrite a receipt already stored.
       if (eyes) {
@@ -8983,7 +8982,8 @@ function stationDisplayName(stationId) {
 
 /** Derive a real destination from the withdrawal's saved protection volume, never a pose. */
 function sanctuaryMissionReturnAnchor(state, entity, activity) {
-  const center = activity && activity.anchor;
+  // Saves from before the withdrawing ship was flown kept the ring's centre in the order itself.
+  const center = entity.data?.ai?.sanctuaryCenter || (activity && activity.anchor);
   if (!Number.isFinite(center?.x) || !Number.isFinite(center?.z)) return null;
   const dx = entity.pos.x - center.x, dz = entity.pos.z - center.z;
   const distance = Math.hypot(dx, dz);

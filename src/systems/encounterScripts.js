@@ -34,6 +34,7 @@ import { tickClaimDefense, yardRaid } from './yardRaid.js';
 import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from './mines.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../ai/doctrine.js';
 import { isPdScreenActor } from '../ai/pdScreen.js';
+import { thiefDrawnOff } from '../ai/ambientPredation.js';
 import { buildEncounterCausality } from '../world/encounterCausality.js';
 import { bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership } from '../core/entityIndex.js';
@@ -1258,7 +1259,8 @@ function tickConvoyPredation(d, live, state, now) {
   const raider = state.entities && state.entities.get(live.data.predationRaiderId);
   const target = state.entities && state.entities.get(live.data.predationTargetId);
   const targetIdentity = live.data.predationTargetIdentityKey;
-  if (!raider || raider.alive === false || raider.data?.predationIdentityKey !== live.data.predationRaiderIdentityKey) {
+  const drawnOff = thiefDrawnOff(live, raider);
+  if (!drawnOff && (!raider || raider.alive === false || raider.data?.predationIdentityKey !== live.data.predationRaiderIdentityKey)) {
     clearConvoyPredation(d, live, 'raider_lost');
     return;
   }
@@ -1274,10 +1276,8 @@ function tickConvoyPredation(d, live, state, now) {
     clearConvoyPredation(d, live, 'custody_changed');
     return;
   }
-  if (now >= live.data.predationDeadlineAt) {
-    clearConvoyPredation(d, live, 'objective_timeout');
-    return;
-  }
+  if (now >= live.data.predationDeadlineAt) return void clearConvoyPredation(d, live, 'objective_timeout');
+  if (drawnOff) return;
 
   const config = live.plan.predation;
   const leash = Math.max(400, Number(config.leashRadius) || 2600);

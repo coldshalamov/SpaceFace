@@ -105,7 +105,7 @@ import {
 import { semanticColor, getFlashReduced } from '../accessibility.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { CROWD_CELL_WU, CROWD_GRID } from '../../render/lightCrowd.js';
-import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
+import { isFairGame, isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { heatZoneInCurrentSector } from '../../systems/heat.js';
 import { resolveWaypointPresentationEntity, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
 import { objectiveIsOffSector } from '../objectiveSector.js';
@@ -3122,7 +3122,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   function hostileOf(entity) {
     let verdict = stanceMemo.get(entity);
     if (verdict === undefined) {
-      verdict = isHostileToPlayer(entity, stancePlayerTeam, state);
+      verdict = isFairGame(entity, stancePlayerTeam, state);
       stanceMemo.set(entity, verdict);
     }
     return verdict;

@@ -33,7 +33,7 @@ import { DAMAGE_MODEL } from '../data/combatDefs.js';
 import { localizeText } from '../localization/sourceText.js';
 import { CAPTAIN_HONORIFIC_COPY } from '../data/shipRegistry.js';
 import { ceresDisabledHaulerTruth, livingWorkStatusText } from '../data/contactHail.js';
-import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
+import { contactThreatTier, contactStateWord, isFairGame, isWreckLike, wreckScanned, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { LANE_GIMMICK_LABELS } from '../data/laneContacts.js';
 import { interactionClassLine, interactionDisplayName, interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
@@ -50,7 +50,7 @@ import { glyphSvg } from './glyphs.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { commodityCatalogLegality, restrictedSalvageForWreck } from '../data/salvageLegality.js';
 import { richSeamOpportunityForEntity } from '../systems/fieldDepletion.js';
-import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { isLawfulPrize, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { exploitableStatusChips, isSurrenderedContact } from '../combat/contactClassifier.js';
 import { IDENTITY_WING_ROLE } from '../data/aiBehaviours.js';
@@ -622,7 +622,7 @@ export function targetIntelReadout(target, player, state, distance = Infinity) {
   const intentData = data.intent || {};
   const engagement = data.engagement || {};
   const playerTeam = player ? player.team : 0;
-  const hostile = isHostileToPlayer(target, playerTeam, state);
+  const hostile = isFairGame(target, playerTeam, state);
   const allied = !hostile && playerTeam !== 0 && target.team === playerTeam;
   const intent = isSurrenderedContact(target) ? 'SURRENDERED'
     : allied ? 'ALLY' : contactStateWord(target, playerTeam, state);
@@ -1284,7 +1284,8 @@ export function createTargetPanel(ctx) {
 
     // Bounty preview: the price on this hull, when the kill would actually pay it.
     // Keyed like identity so the row only rewrites on target/amount change.
-    const bounty = (t.type === 'ship' || t.type === 'drone') ? targetBountyPreview(t) : 0;
+    const bounty = (t.type === 'ship' || t.type === 'drone')
+      && isLawfulPrize(isFairGame(t, state.player?.team ?? 0, state), t.data?.ai?.lawful) ? targetBountyPreview(t) : 0;
     if (bounty > 0) {
       const bountyKey = `${tid}:${bounty}`;
       if (bountyKey !== lastBountyKey) {

@@ -16,7 +16,7 @@
 // PURE and TOTAL: reads state, writes nothing, draws no rng, never throws. Presentation lives in
 // ui/hud.js (the contact marks) and ui/targetPanel.js (the selected-hostile readout); this file only
 // answers the questions they ask.
-import { isHostileToPlayer, isWreckLike } from '../systems/scannerReadModel.js';
+import { isFairGame, isWreckLike } from '../systems/scannerReadModel.js';
 import { LIFECYCLE, lifecycleOf } from './lifecycle.js';
 import { concealedFromPlayer } from './targetIdentity.js';
 import { compileAttackSpec, mergeWeaponView } from './attackSpec.js';
@@ -65,7 +65,7 @@ function physicalOf(entity) {
 function relationOf(state, entity, player) {
   if (!entity || !player) return RELATION.NEUTRAL;
   if (entity.id === player.id) return RELATION.SELF;
-  if (isHostileToPlayer(entity, player.team, state)) return RELATION.HOSTILE;
+  if (isFairGame(entity, player.team, state)) return RELATION.HOSTILE;
   if ((player.team !== 0 && entity.team === player.team) || (entity.data && entity.data.ownerId === player.id)) {
     return RELATION.FRIENDLY;
   }

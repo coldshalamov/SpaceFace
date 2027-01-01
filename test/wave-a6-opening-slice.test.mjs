@@ -1,7 +1,7 @@
 // §22 A6 — the default route runs the slice (build_map.md §22.3 row A6):
-// raid, a throw that kills, cargo or wreck collected, patrol in frame, dock,
+// raid, a throw that kills, cargo in the hold, patrol in frame, dock,
 // Swing Drive bought from the first-haul offer, undock with it fitted.
-// One scenario, seed 4242, no debug spawns, no mission-fail — the pilot drives the
+// Two seeds, no debug spawns, no mission-fail — the pilot drives the
 // production system set through the player input contract and the live dock/economy seams.
 
 import assert from 'node:assert/strict';
@@ -49,10 +49,10 @@ test('the raid readout distinguishes aiming, contact and a credited ricochet', (
   assert.equal(raidThrowReadout(4242, result).kill, null, 'a nearby death alone does not count');
 });
 
-test('A6 opening slice plays all seven beats in order on seed 4242', { timeout: 900_000 }, async () => {
-  const result = await runOpeningSliceA6({ seed: 4242 });
+for (const seed of [4242, 8008]) test(`A6 opening slice plays all seven beats in order on seed ${seed}`, { timeout: 900_000 }, async () => {
+  const result = await runOpeningSliceA6({ seed });
   const names = result.beats.map(b => b.name);
-  const throwRow = raidThrowReadout(4242, result);
+  const throwRow = raidThrowReadout(seed, result);
   console.log(JSON.stringify(throwRow));
   console.log('beats:', result.beats.map(b => `${b.name}@${b.t.toFixed(1)}`).join(' -> '));
   console.log('final phase:', result.phase, 'credits:', result.credits);
@@ -69,6 +69,17 @@ test('A6 opening slice plays all seven beats in order on seed 4242', { timeout: 
   }
   assert.equal(result.phase, 'done', `scenario ended in ${result.phase}`);
   assert.ok(result.ordered, 'runOpeningSliceA6 did not certify the ordered slice');
+
+  const collected = result.beats.find(b => b.name === 'collect');
+  assert.ok(collected.gained > 0, 'the hold must be fuller than it was when the throw landed');
+  // An honest opening breaks no law: nobody neutral rammed or shot, no patrol called on the pilot.
+  const charges = result.events.filter(e => e.ev === 'law:incidentOpened' && e.p?.attackerId === result.playerId);
+  assert.deepEqual(charges.map(e => `${e.p.cause} @${e.t.toFixed(1)}`), [], 'the pilot is charged with nothing');
+
+  const hurt = result.events.filter(e => e.ev === 'combat:damage' && e.p?.attackerId === result.playerId
+    && e.p.targetHostileToPlayer === false && e.p.applied > 20 && result.shipIds.has(e.p.targetId));
+  assert.deepEqual(hurt.map(e => `#${e.p.targetId} ${e.p.applied.toFixed(0)} @${e.t.toFixed(1)}`), [],
+    'nobody who is not in the fight gets hurt');
 
   // the throw really killed, and the Drive really came off the first-haul rack
   const kill = result.beats.find(b => b.name === 'throw_kill');

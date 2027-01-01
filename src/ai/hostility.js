@@ -51,6 +51,26 @@ export function isAuthorizedCeresAmbushPreyRelation(state, self, other) {
   return locked == null || locked === other.id;
 }
 
+/**
+ * The opening hauler raid is staged inside Helios's ring, in front of a new pilot. Its raiders are
+ * exempt from the ring only while that one raid is being fought, and only as members of its cast.
+ */
+export function openingRaidRaider(state, self) {
+  const id = self?.data?.ai?.encounterId;
+  const live = id == null ? null : state?.encounterDirector?.live?.[id];
+  return live?.shapeId === 'opening_hauler_raid' && live.phase === 'conflict'
+    && state.world?.currentSectorId === 'sector_helios_prime'
+    && live.roles?.[self.id] === 'raider' ? live : null;
+}
+
+/** They may shoot the hauler they came for, and the pilot only once the pilot has taken a hand in it. */
+export function isOpeningRaidAuthorized(state, self, target) {
+  const live = openingRaidRaider(state, self);
+  if (!live || !target) return false;
+  if (live.roles[target.id] === 'hauler') return true;
+  return target.id === state.playerId && Number.isFinite(live.data?.physicalEscape?.intervenedAt);
+}
+
 // Final fire authorization reads both live occupants and their shared binding.
 // Return the existing objective to keep the two raid-specific gates allocation-free.
 function liveRaidObjective(state, self, target, kind) {
@@ -120,7 +140,7 @@ export function unopposedTeam(entity) {
   if (entity.team == null) return undefined;
   const data = entity.data, ai = data?.ai;
   if (entity.id == null || data?.strangeLit || data?.onboardingRaidWing
-      || data?.predationRole === 'raider' || ai?.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
+      || data?.predationRole === 'raider' || ai?.encounterRole === 'raider' || ai?.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
       || ai?.securityTargetId != null || ai?.retaliationTargetId != null
       || ai?.factionPresenceDoctrine?.firstFire) return null;
   return entity.team;
@@ -169,6 +189,13 @@ export function isHostileForAI(state, self, other) {
       }
       return isAuthorizedPredationRelation(state, self, other);
     }
+  }
+  // The opening raid's crew came for the barge. They fight back against the law and whoever shoots
+  // them, and everybody else is traffic: wanting a passer-by or a pilot they may not shoot kept the
+  // whole wing circling with its guns shut.
+  if (selfAi && selfAi.encounterRole === 'raider' && openingRaidRaider(state, self)
+      && !(otherAi && otherAi.lawful) && selfAi.retaliationTargetId !== other.id) {
+    return isOpeningRaidAuthorized(state, self, other);
   }
   // Throughline ambush prey is a civilian hauler. Team 2 is otherwise never hostile, so the
   // sprung cohort would close to contact and never get a fire bit. This is the only sanctioned

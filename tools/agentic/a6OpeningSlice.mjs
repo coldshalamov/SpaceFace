@@ -25,7 +25,9 @@ import { SHIPS } from '../../src/data/ships.js';
 import { MODULES } from '../../src/data/modules.js';
 import { NEW_GAME } from '../../src/data/newGameDefaults.js';
 import { solveCadenceRelease } from '../../src/combat/masslineReleaseGeometry.js';
+import { PLOUGH_FLIGHT_TICKS } from '../../src/combat/ploughFlight.js';
 import { isMasslineLatchedPickup } from '../../src/systems/mining.js';
+import { isFairGame } from '../../src/systems/scannerReadModel.js';
 import { readCadencePair } from '../../src/systems/masslineControlLaw.js';
 import { HAUL } from '../../src/data/haul.js';
 
@@ -141,11 +143,13 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   const { state, bus } = runtime;
 
   const events = [];
+  const shipIds = new Set(); // which of the damaged bodies were ships, for the caller to read
   const lostInSwing = p => p.id === payloadId
     && (p.killerId == null || p.killerId === payloadId || p.killerId === playerId)
     && (p.provenance?.kind === 'collision' || p.provenance?.weaponId === 'massline');
   for (const ev of WATCHED_EVENTS) bus.on(ev, p => {
     events.push({ t: state.simTime, ev, p: bus.snapshotPayload(ev, p) });
+    if (ev === 'combat:damage' && state.entities.get(p?.targetId)?.type === 'ship') shipIds.add(p.targetId);
   });
 
   // D60 writer attribution: wrap every system's update and flag the one that moves the
@@ -280,15 +284,19 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   // only counts hostile when it has genuinely turned on the player: a warrant
   // hunter, or a responder assigned the player as its security target.
   let lawIds = new Set();
+  const comesForPilot = (e) => {
+    const ai = e.data && e.data.ai;
+    return !!ai && (ai.motive === 'wanted_warrant' || ai.securityTargetId === playerId);
+  };
   const isHostileToPlayer = (e) => {
     const ai = e.data && e.data.ai;
-    if (ai && (ai.motive === 'wanted_warrant' || ai.securityTargetId === playerId)) return true;
+    if (comesForPilot(e)) return true;
     if (lawIds.has(e.id)) return false;
     // A raider that has broken off is no threat, and the game marks it so. Shooting it in the back is
     // the pilot's own crime: the law then hunts him and the station shuts its berth.
     if (ai && ai.pirateDisengaged === true && ai.passive === true) return false;
-    const host = ai && ai.hostile;
-    return host === true || (e.team != null && e.team !== player.team && e.team !== 2 && e.team !== 0);
+    // Ask what the target panel asks. Reading the team alone took passing traffic for raiders.
+    return isFairGame(e, player.team, state);
   };
   const raiders = () => shipsNear(3000).filter(e =>
     (e.data && e.data.ai && e.data.ai.encounterRole === 'raider') || (isHostileToPlayer(e) && e.data && e.data.ai));
@@ -299,12 +307,98 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     const pos = target && (target.pos || target);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) { clearAutopilot(); return Infinity; }
     const d = dist(player.pos, pos);
+    const pass = passBystander(target, pos, d);
     state.nav.autopilot = {
-      active: true, targetEntityId: target.id ?? null,
-      target: target.id != null ? null : { x: pos.x, z: pos.z },
-      label: 'a6', arrivalRadius: opts.arrivalRadius ?? 30, status: 'cruise',
+      active: true, targetEntityId: pass ? null : target.id ?? null,
+      target: pass || (target.id != null ? null : { x: pos.x, z: pos.z }),
+      label: 'a6', arrivalRadius: pass ? 10 : opts.arrivalRadius ?? 30, status: 'cruise',
     };
     return d;
+  }
+  // Where the ship is drifting right now, for the moments nobody is steering it.
+  function driftPoint() {
+    const vx = player.vel?.x || 0, vz = player.vel?.z || 0, v = Math.hypot(vx, vz);
+    return v < 5 ? null : { x: player.pos.x + vx / v * 400, z: player.pos.z + vz / v * 400 };
+  }
+  // A raider on a line sweeps a wide circle, and it needs a rock to hit. Pick open space in front of
+  // the nearest rock, with nobody else in the circle. The pilot tows it there, then winds it up.
+  let spot = null;
+  const SWING_ROOM = HAUL.swingLength + 110;
+  const crowded = (p, room) => (state.entityList || []).some(e => e && e.alive !== false && e.type === 'ship'
+    && e.id !== playerId && e.id !== payloadId && e.pos && !isHostileToPlayer(e)
+    && dist(e.pos, p) < room + (e.radius || 12));
+  // The nearest bystander within `room` of the pilot, now or a second from now.
+  function bystanderNear(room) {
+    let best = null, bd = Infinity;
+    for (const e of shipsNear(room + 400)) {
+      if (e.id === payloadId || isHostileToPlayer(e)) continue;
+      const vx = (e.vel?.x || 0) - (player.vel?.x || 0), vz = (e.vel?.z || 0) - (player.vel?.z || 0);
+      const now = dist(e.pos, player.pos);
+      const soon = dist({ x: e.pos.x + vx, z: e.pos.z + vz }, player.pos);
+      const d = Math.min(now, soon) - (e.radius || 12);
+      if (d < room && d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  // A thrown hull carries on through what it meets, so nobody may be anywhere along its flight.
+  function throwEndangers(payload) {
+    const r = payload.radius || 8;
+    return (state.entityList || []).some(e => {
+      if (!e || e.alive === false || e.type !== 'ship' || e.id === playerId || e.id === payloadId || !e.pos
+        || isHostileToPlayer(e)) return false;
+      const x = e.pos.x - payload.pos.x, z = e.pos.z - payload.pos.z;
+      const vx = payload.vel.x - (e.vel?.x || 0), vz = payload.vel.z - (e.vel?.z || 0);
+      const at = Math.max(0, Math.min(3, (x * vx + z * vz) / (vx * vx + vz * vz || 1)));
+      return Math.hypot(x - vx * at, z - vz * at) < r + (e.radius || 12) + 20;
+    });
+  }
+  function swingSpot() {
+    if (spot && state.entities.get(spot.rockId)?.alive !== false && !crowded(spot, SWING_ROOM - 40)) return spot;
+    spot = null;
+    let bd = Infinity;
+    for (const rock of state.entityList || []) {
+      if (!rock || rock.type !== 'asteroid' || rock.alive === false || !rock.pos || shelfFrozen(rock) || (rock.radius || 0) < 14) continue;
+      const far = dist(rock.pos, player.pos);
+      if (far > 2600) continue;
+      for (let k = 0; k < 8; k++) {
+        const a = Math.atan2(player.pos.z - rock.pos.z, player.pos.x - rock.pos.x) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 4;
+        const r = rock.radius + 260;
+        const p = { x: rock.pos.x + Math.cos(a) * r, z: rock.pos.z + Math.sin(a) * r, rockId: rock.id };
+        const d = dist(p, player.pos);
+        if (d < bd && !crowded(p, SWING_ROOM)) { bd = d; spot = p; }
+      }
+    }
+    return spot;
+  }
+  // Somebody else's ship on the line to the target gets flown around. Ramming one is a crime, and
+  // it is not how a pilot flies through a harbour. Returns the point beside it, or null.
+  // Once round one side of a ship, keep to that side. If that leads nowhere for eight seconds, try the other.
+  let passing = { id: null, side: 1, since: 0 };
+  function passBystander(target, pos, d, seconds = 2.2) {
+    const speed = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
+    const look = Math.min(d, Math.max(140, speed * seconds));
+    if (d < 1) return null;
+    const ux = (pos.x - player.pos.x) / d, uz = (pos.z - player.pos.z) / d;
+    let best = null, nearest = Infinity;
+    for (const e of shipsNear(look + 120)) {
+      // The ship being flown to counts too: pull up beside a patrol, never through it.
+      if (e.id === payloadId || isHostileToPlayer(e)) continue;
+      const ex = e.pos.x - player.pos.x, ez = e.pos.z - player.pos.z;
+      const eta = Math.max(0, ex * ux + ez * uz) / Math.max(60, speed);
+      const x = ex + (e.vel?.x || 0) * eta, z = ez + (e.vel?.z || 0) * eta;
+      const along = x * ux + z * uz, across = x * -uz + z * ux;
+      const room = (player.radius || 8) + (e.radius || 12) + (state.player.tether?.active ? 95 : 35);
+      if (along < -10 || along > look || Math.abs(across) > room || along >= nearest) continue;
+      nearest = along;
+      best = { id: e.id, x, z, across, room };
+    }
+    if (!best) return null;
+    const now = state.simTime;
+    if (best.id !== passing.id) passing = { id: best.id, side: best.across > 0 ? -1 : 1, since: now };
+    else if (now - passing.since > 8) passing = { id: best.id, side: -passing.side, since: now };
+    // Aim past its shoulder, not level with it, or the autopilot brakes to a stop beside it.
+    const wide = passing.side * (best.room + 25), past = best.room;
+    return { x: player.pos.x + best.x - uz * wide + ux * past, z: player.pos.z + best.z + ux * wide + uz * past };
   }
   function clearAutopilot() {
     state.nav.autopilot = { active: false, target: null, targetEntityId: null, label: '', arrivalRadius: 36, status: 'idle' };
@@ -326,7 +420,13 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     input.aimAngle = Math.atan2(tgt.pos.z + hv.z * lead - player.pos.z, tgt.pos.x + hv.x * lead - player.pos.x);
     state.player.targetId = tgt.id;
     input.fireGroup = 1;
-    input.fire = d < range;
+    // Nobody else's hull may stand in the lane, this side of the mark or as far past it as a miss flies.
+    const ux = Math.cos(input.aimAngle), uz = Math.sin(input.aimAngle);
+    input.fire = d < range && !shipsNear(1500).some(e => {
+      if (e.id === tgt.id || isHostileToPlayer(e)) return false;
+      const ex = e.pos.x - player.pos.x, ez = e.pos.z - player.pos.z;
+      return ex * ux + ez * uz > 0 && Math.abs(ez * ux - ex * uz) < (e.radius || 12) + 25;
+    });
     return d;
   }
 
@@ -383,7 +483,12 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
 
   // ---- phase machine -----------------------------------------------------------
   const beats = [];
-  const beat = (name, extra) => { beats.push({ name, t: state.simTime, ...(extra || {}) }); log(`BEAT ${name} @${state.simTime.toFixed(1)}`, extra || ''); };
+  const holdQty = () => Object.values(state.player.cargo?.items || {}).reduce((sum, qty) => sum + (Number(qty) || 0), 0);
+  let holdAtKill = 0;
+  const beat = (name, extra) => {
+    if (name === 'throw_kill') holdAtKill = holdQty();
+    beats.push({ name, t: state.simTime, ...(extra || {}) }); log(`BEAT ${name} @${state.simTime.toFixed(1)}`, extra || '');
+  };
   let phase = 'wait_raid';
   let lastPhase = phase;
   // A fragile wreck can be destroyed by the physics contact before the
@@ -402,7 +507,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       attempt.contact = { atS: state.simTime, id, closingWUPerS: preSolveClosingSpeed };
     }
   });
-  let swingTurn = 0;
+  let swingTurn = 0, winding = false;
   let payloadId = null, haulerId = null, swingStart = null, throwTries = 0;
   let docked = false, bought = false, collectTargetId = null, resumePhase = null, lastPos = null;
   let lastFrameOrigin = null, lastAct = null, sweepCovered = false, flyMin = null;
@@ -487,37 +592,24 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     if (player.alive !== false
       && !beats.some(b => b.name === 'patrol_in_frame')
       && beats.some(b => b.name === 'collect')) {
-      const responders = lawResponders(state);
+      // A patrol on its way to arrest the pilot is not the one the raid called.
+      const responders = lawResponders(state).filter(e => !comesForPilot(e));
       if (responders.length) {
         const cam = camForFocus(player.pos, 72);
         if (responders.some(e => inFrame(cam, e.pos))) beat('patrol_in_frame', { responders: responders.length });
       }
     }
 
-    // collect is an observation beat too: the magnet banks chips during ANY phase — a
+    // collect is an observation beat too: the magnet banks pods during ANY phase — a
     // defend joust still sweeps pods in passing — so gating the beat on the collect
     // phase was what stranded it inside the defend<->collect joust loop.
     if (player.alive !== false
       && !beats.some(b => b.name === 'collect')
       && beats.some(b => b.name === 'throw_kill')) {
-      const tk = beats.find(b => b.name === 'throw_kill').t;
-      const got = events.some(e => {
-        // same-tick events share simTime with the beat — >= admits them; a scoop
-        // during the swing (before the kill lands) must not bank the beat.
-        if (!(e.t >= tk)) return false;
-        if (e.ev === 'pickup:collected') {
-          // only the player's own scoop counts — a raider securing a custody pod
-          // emits the same event, and rejected scoops emit it with acceptedAmount 0.
-          const p = e.p || {};
-          if (p.collectorId != null && String(p.collectorId) !== String(playerId)) return false;
-          if (p.acceptedAmount != null && !(p.acceptedAmount > 0)) return false;
-          return true;
-        }
-        return e.ev === 'loot:collected' || e.ev === 'cargo:itemAdded'
-          || e.ev === 'cargo:changed' || e.ev === 'salvage:completed';
-      });
-      if (got) {
-        beat('collect', {});
+      // Cutting a wreck loose, or banking a credit chip, puts nothing in the hold. Only cargo does.
+      const gained = holdQty() - holdAtKill;
+      if (gained > 0) {
+        beat('collect', { gained, hold: { ...state.player.cargo.items } });
         if (phase === 'collect') { phase = 'collect2'; phaseStart = t; continue; }
       }
     }
@@ -531,8 +623,8 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       phase = 'docked'; phaseStart = t; continue;
     }
 
-    // self-preservation: while loitering (collect/crime/wait), answer fire with fire
-    if (player.alive !== false && (phase === 'collect' || phase === 'collect2' || phase === 'crime' || phase === 'await_patrol')) {
+    // self-preservation: while loitering (collect), answer fire with fire
+    if (player.alive !== false && (phase === 'collect' || phase === 'collect2')) {
       const attackerId = (() => {
         for (let k = events.length - 1; k >= 0; k--) {
           const e = events[k];
@@ -567,6 +659,17 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     } else if (phase === 'latch') {
       pinnedAimId = null; // a pin belongs to the throw that earned it — never survives a cycle
       let target = payloadId != null ? state.entities.get(payloadId) : null;
+      // The thrown hull went on into the next rock, or the raider it struck tumbled into one. The pilot
+      // had turned back for the line by then, but it is still that throw's kill.
+      const late = attempt?.payload === payloadId && attempt.release
+        && events.find(({ ev, p, t: at }) => ev === 'entity:killed' && p?.type === 'ship'
+          && at >= attempt.release.atS && at <= attempt.release.atS + 12
+          && (lostInSwing(p) || (struckAt.get(p.id) <= at && p.killerId === playerId && p.provenance?.kind === 'collision')));
+      if (late) {
+        beat('throw_kill', { victim: late.p.id, expected: attempt.cut?.target, killerId: late.p.killerId, payload: payloadId, via: 'late' });
+        killPos = late.p.pos || null;
+        phase = 'collect'; phaseStart = t; continue;
+      }
       if (!target || target.alive === false) {
         const alt = raiders().filter(e => e.data?.ai?.encounterRole === 'raider' && (e.mass || 1e9) < player.mass)
           .sort((a, b) => a.mass - b.mass)[0];
@@ -580,7 +683,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         const light = latched && (latched.mass || 1e9) < player.mass;
         if (isRaider && light) {
           payloadId = tether.targetId;
-          swingStart = releasedAt = null;
+          swingStart = releasedAt = spot = null; winding = false;
           struckAt.clear();
           attempt = { payload: payloadId, ship: latched.data.defId, latchS: t,
             latchLineWU: Math.round(tether.restLength), peakWUPerS: 0, scanTicks: 0, atSpeedTicks: 0 };
@@ -597,7 +700,8 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         input.aimIntentActive = true;
         input.tetherPointer = { ...input.aimWorld, active: true };
         const acq = state.masslineAcquisition && state.masslineAcquisition.selected;
-        if (acq && acq.status === 'ready' && acq.targetId === payloadId) {
+        // The catch swings the raider round the bow at once, so take it with room to spare.
+        if (acq && acq.status === 'ready' && acq.targetId === payloadId && !bystanderNear(170)) {
           masslineCmd({ latch: true, phase: 'latch' });
         }
         if (i % 30 === 0) {
@@ -605,7 +709,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
           log(`  latch dbg t=${t.toFixed(1)} d=${d.toFixed(0)} denial=${JSON.stringify(tg && tg._lastLatchDenial)} acq=${acq ? acq.targetId + ':' + acq.status : 'none'}`);
         }
       }
-      if (t - phaseStart > 30) { log('latch window missed'); phase = 'fail_latch'; break; }
+      if (t - phaseStart > 45) { log('latch window missed'); phase = 'fail_latch'; break; }
     } else if (phase === 'swing' || phase === 'release') {
       const payload = state.entities.get(payloadId);
       if (!payload || payload.alive === false) {
@@ -662,16 +766,38 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       if (swingStart == null) swingTurn = vt < 0 ? -1 : 1;
       const taut = pair?.valid && pair.tangency >= 0.85 && Math.abs(vt) >= 25
         && ['capture', 'loaded', 'overload'].includes(tether.phase);
-      clearAutopilot();
-      input.moveZ = 1;
-      input.turnIntent = swingTurn;
+      const place = swingSpot();
+      const gap = place ? dist(place, player.pos) : 0;
+      winding = gap < (winding ? 380 : 110);
+      const close = bystanderNear(tether.restLength + 60);
+      if (close) {
+        // Somebody is flying into the circle. Stop turning and tow the load straight away from them.
+        winding = false;
+        const away = dist(close.pos, player.pos) || 1;
+        steerTo({ x: player.pos.x + (player.pos.x - close.pos.x) / away * 500,
+          z: player.pos.z + (player.pos.z - close.pos.z) / away * 500 }, { arrivalRadius: 60 });
+      } else if (!winding) {
+        steerTo(place, { arrivalRadius: 60 });
+      } else {
+        clearAutopilot();
+        input.moveZ = 1;
+        input.turnIntent = swingTurn;
+      }
       // Let go of the winch at swinging distance. Holding reel-in takes the
       // raider right up to the bow, where the short arc limits launch speed.
       const wind = HAUL.swingLength - tether.restLength;
       if (Math.abs(wind) > 2) masslineCmd({ lineControl: true, lineLength: Math.sign(wind) });
       if (swingStart == null) swingStart = t;
       const scan = firstHitScan(payload, state.entityList, playerId, isHostileToPlayer);
-      if (scan) {
+      // Letting go sends the pilot off too. Keep swinging while somebody is in that lane.
+      const drift = driftPoint();
+      // For its first second and a half a thrown hull is a club: it goes through what it meets and a
+      // rock costs it a fifth of what it has left (ploughFlight.js). Hold out for a longer flight.
+      // Hold out for a fast, square hit too: a raider shrugs off a slow or a grazing one.
+      const square = scan && speed >= 200 && scan.c.clearance >= (payload.radius + scan.e.radius) * 0.55;
+      const spent = scan && (scan.e.type === 'ship' || (scan.c.impactTime > PLOUGH_FLIGHT_TICKS * DT + 0.1
+        && (square || t - swingStart > 12)));
+      if (scan && !throwEndangers(payload) && (spent || t - swingStart > 20) && !crowded(player.pos, HAUL.swingLength + 30) && !(drift && passBystander(drift, drift, 400, 1))) {
         expectedVictimId = scan.e.id;
         attempt.cut = { atS: t, target: scan.e.id, type: scan.e.type, etaS: scan.c.impactTime,
           speedWUPerS: Math.round(speed * 10) / 10, turn: swingTurn };
@@ -689,6 +815,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         swingStart = null; phase = 'swing'; phaseStart = t;
       }
     } else if (phase === 'post_throw') {
+      // Watch the throw land, but keep flying: a ship coasting through a harbour hits somebody.
+      const drift = driftPoint();
+      if (drift) steerTo(drift, { arrivalRadius: 60 });
       // Track the flyby: min distance from the freed hull to its named victim, so a miss
       // reports how it missed instead of just "no kill".
       const flyP = state.entities.get(payloadId);
@@ -711,7 +840,8 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       // A ricochet can kill a different ship from the release prediction.
       // Require both the actual pair's impact and the kill's Massline cause.
       const kill = events.find(({ ev, p, t: at }) => {
-        if (ev !== 'entity:killed' || !p || releasedAt == null || at < releasedAt || at > releasedAt + 12) return false;
+        // Breaking up a wreck on the way is not the throw beating a ship.
+        if (ev !== 'entity:killed' || !p || p.type !== 'ship' || releasedAt == null || at < releasedAt || at > releasedAt + 12) return false;
         if (p.id === payloadId) return lostInSwing(p);
         if (p.killerId !== playerId && p.killerId !== payloadId) return false;
         if (p.provenance?.weaponId !== 'massline') return false;
@@ -724,7 +854,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
         beat('throw_kill', { victim: kill.p.id, expected: expectedVictimId, killerId: kill.p.killerId, payload: payloadId });
         killPos = kill.p.pos || (payload ? { ...payload.pos } : null);
         phase = 'collect'; phaseStart = t;
-      } else if (releasedAt != null && t - releasedAt > 14) {
+      } else if (releasedAt != null && (t - releasedAt > 14
+        // It hit and lived, or it has flown past the mark. Go and get it while it is still close.
+        || (payload && payload.alive !== false && t > 2.5 + (attempt.contact?.atS ?? attempt.cut?.atS + attempt.cut?.etaS)))) {
         log('release produced no kill');
         const liveP = state.entities.get(payloadId);
         log(`  payload fate: ${liveP ? `alive pos=(${liveP.pos.x.toFixed(0)},${liveP.pos.z.toFixed(0)}) v=${Math.hypot(liveP.vel?.x || 0, liveP.vel?.z || 0).toFixed(0)}` : 'gone'} expected=${expectedVictimId} flyMin=${flyMin ? `${flyMin.d.toFixed(0)}@${flyMin.t.toFixed(1)}` : 'n/a'}`);
@@ -939,11 +1071,10 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       }
       if (threats.length) aimAndFire(threats[0], 450);
       if (i % 90 === 0) log(`  survive dbg t=${t.toFixed(1)} resp=${responders.length} near=${threats.length ? threats[0].id : '-'} hull=${player.hull}`);
-      // under a failing hull the wait is a death sentence — summon the patrol early;
-      // once the patrol is already in frame the assault-summon has nothing left to buy
-      // (and only buys a wanted charge) — run the dock instead.
+      // Under a failing hull the wait is a death sentence, so give it up early.
       if (t - phaseStart > ((player.hull || 0) < 60 ? 25 : 120)) {
-        phase = patrolBeat ? 'fly_dock' : 'crime'; phaseStart = t; continue;
+        if (!patrolBeat) { log('no patrol in frame'); phase = 'fail_patrol'; break; }
+        phase = 'fly_dock'; phaseStart = t; continue;
       }
     } else if (phase === 'defend') {
       // something is shooting us while we loiter — put responder guns between us and the
@@ -976,48 +1107,6 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       const fleeTo = collectDone ? 'survive_patrol' : (resumePhase || 'survive_patrol');
       if ((player.hull || 0) < 60 && t - phaseStart > 5) { input.fire = false; phase = fleeTo; phaseStart = t; continue; }
       if (t - phaseStart > 60) { phase = fleeTo; phaseStart = t; }
-    } else if (phase === 'crime') {
-      // fallback when no raid responder ever enters the frame: one damaging hit on a lawful
-      // ship inside the protection ring opens player_assault — the patrol answers the assault
-      const inc = Object.values((state.lawSecurity && state.lawSecurity.incidents) || {});
-      const mine = inc.find(x => x.attackerId === playerId);
-      if (mine) { input.fire = false; phase = 'await_patrol'; phaseStart = t; continue; }
-      const lawful = (state.entityList || []).filter(e => e && e.alive !== false && e.id !== playerId
-        && e.type === 'ship' && e.pos && !isHostileToPlayer(e)
-        && !(e.data && e.data.ai && e.data.ai.encounterRole === 'raider')
-        && dist(e.pos, player.pos) < 1200);
-      // prefer a slow hull — we only need one witnessed hit
-      lawful.sort((a, b) => {
-        const av = Math.hypot((a.vel || {}).x || 0, (a.vel || {}).z || 0);
-        const bv = Math.hypot((b.vel || {}).x || 0, (b.vel || {}).z || 0);
-        return (dist(a.pos, player.pos) + av * 4) - (dist(b.pos, player.pos) + bv * 4);
-      });
-      const victim = lawful[0];
-      if (!victim) {
-        if (i % 90 === 0) log(`  crime dbg t=${t.toFixed(1)} no lawful target near inc=${inc.length}`);
-        if (t - phaseStart > 120) { log('no lawful target to assault'); phase = 'fail_crime'; break; }
-        // no continue here: falling through to runTicks is what lets a trader drift
-        // into range — continuing would freeze simTime and livelock the run.
-      } else {
-      // stand OFF the hull — parked inside the victim's disc, shots never register entry
-      const standoff = Math.min(220, Math.max(170, (victim.radius || 0) + 130));
-      const d = dist(victim.pos, player.pos);
-      const ux = d > 1e-3 ? (player.pos.x - victim.pos.x) / d : 1;
-      const uz = d > 1e-3 ? (player.pos.z - victim.pos.z) / d : 0;
-      const off = (victim.vel || { x: 0, z: 0 });
-      steerTo({ pos: { x: victim.pos.x + ux * standoff + off.x * 0.5, z: victim.pos.z + uz * standoff + off.z * 0.5 } }, { arrivalRadius: 20 });
-      state.player.targetId = victim.id;
-      const hv = victim.vel || { x: 0, z: 0 };
-      const lead = d / 320;
-      input.aimAngle = Math.atan2(victim.pos.z + hv.z * lead - player.pos.z, victim.pos.x + hv.x * lead - player.pos.x);
-      input.fireGroup = 1;
-      input.fire = d < 235;
-      }
-      if (t - phaseStart > 120) { log('could not land a hit on the hauler'); phase = 'fail_crime'; break; }
-    } else if (phase === 'await_patrol') {
-      // wait for a law responder inside the composed frame (the observation block logs it)
-      if (beats.some(b => b.name === 'patrol_in_frame')) { phase = 'fly_dock'; phaseStart = t; continue; }
-      if (t - phaseStart > 40) { log('no patrol in frame'); phase = 'fail_patrol'; break; }
     } else if (phase === 'fly_dock') {
       const station = helios();
       if (!station) { phase = 'fail_station'; break; }
@@ -1102,7 +1191,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   let needed = 0;
   for (const n of names) if (n === BEAT_ORDER[needed]) needed++;
   const ordered = needed === BEAT_ORDER.length && phase === 'done';
-  return { beats, ordered, phase, events, throws, credits: state.player.credits, docked, bought, playerId };
+  return { beats, ordered, phase, events, throws, credits: state.player.credits, docked, bought, playerId, shipIds };
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {

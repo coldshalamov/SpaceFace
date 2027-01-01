@@ -514,7 +514,9 @@ export function movementForActivity(maneuver, activityValue, directive, freeze =
       return freeze({ ...base, kind: ManeuverKind.SCREEN });
     case ActivityKind.DISENGAGE:
     case ActivityKind.FLEE:
-      return freeze({ ...base, kind: ManeuverKind.RETREAT, targetId: null });
+      // Leaving is not a place in the wing. Held to its slot, a runner was turned back into formation
+      // flight and crept away at a third of its speed.
+      return freeze({ ...base, kind: ManeuverKind.RETREAT, targetId: null, breakFormation: true });
     case ActivityKind.ATTACK_RUN:
     default:
       return freeze({ ...base, kind: attackRunManeuverKind(base.kind), preferredRange: Math.max(140, activity.preferredRange || finite(base.preferredRange, 180)) });

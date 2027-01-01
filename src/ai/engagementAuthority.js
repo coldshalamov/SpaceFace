@@ -19,7 +19,7 @@ import { isPlayerWanted } from '../systems/heatReadModel.js';
 import { isDispatchedSecurityResponse } from '../systems/lawResponseReadModel.js';
 import {
   AMBIENT_OBJECTIVE_KIND, entityById, nonEmpty, targetIsDisabled, isHostileForAI,
-  isAuthorizedPredationRelation, isAuthorizedAmbientPredationRelation,
+  isAuthorizedPredationRelation, isAuthorizedAmbientPredationRelation, isOpeningRaidAuthorized,
 } from './hostility.js';
 import { ObjectiveKind, distance2, compareEntityIds } from './contracts.js';
 import { resolveCapitalOpening } from '../combat/subsystems.js';
@@ -29,6 +29,7 @@ const TICKS_PER_SECOND = 60;
 export { MIN_AI_RESPONSE_WINDOW_S };
 export {
   AMBIENT_RAID_ID_PREFIX, AMBIENT_OBJECTIVE_KIND, AMBIENT_PREDATION_MOTIVE, AMBIENT_PREDATION_TRIGGER,
+  openingRaidRaider,
   isAmbientRaidId, isAuthorizedCeresAmbushPreyRelation, isAuthorizedPredationRelation,
   isAuthorizedAmbientPredationRelation, isHostileForAI, projectedHostility, unopposedTeam, targetIsDisabled,
 } from './hostility.js';
@@ -187,7 +188,8 @@ export function authorizeAIEngagement({
         && (ai.engagementTrigger === 'wanted_status' || ai.engagementTrigger === 'player_attack'))
     );
     const scenarioCounterplay = is47aScavengerCounterplayAuthorized(state, self, target)
-      || isOnboardingRaidWingAuthorized(state, self, target);
+      || isOnboardingRaidWingAuthorized(state, self, target)
+      || isOpeningRaidAuthorized(state, self, target);
     if (!lawfulEnforcement && !scenarioCounterplay) return denied('station_protection');
   }
 
@@ -225,6 +227,9 @@ export function isOnboardingRaidWingAuthorized(state, self, target) {
   if (!ai || ai.forceFlee === true) return false;
   return !!(self.data && self.data.onboardingRaidWing);
 }
+
+// CONTROL reads this out as the patrol's ETA. It is how long the pilot has the raid to themselves.
+export const OPENING_RAID_PATROL_ETA_S = 30;
 
 export function is47aScavengerCounterplayAuthorized(state, self, target) {
   if (!state || !self || !target || target.id !== state.playerId || !target.pos

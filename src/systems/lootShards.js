@@ -41,7 +41,7 @@ import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots, stampCargoIdentity, stampManifestCarrier, displayNameOf } from './cargoCustody.js';
 export { stampCargoIdentity } from './cargoCustody.js';
-import { claimLightKills, createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward, wholeShare } from '../combat/rewardEligibility.js';
+import { claimLightKills, createVictimRewardRng, isLawfulPrize, isShardVictimType, missionOwnsReward, runOwnsReward, wholeShare } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLock.js';
@@ -71,7 +71,7 @@ function catchNetsMembershipVersion(state) {
   // -1 (index unready) plays the old null role: the latch refuses to arm.
   return laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
 }
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isFairGame } from './scannerReadModel.js';
 
 export { JETTISONED_CARGO_PAYLOAD_TYPE };
 
@@ -1231,7 +1231,7 @@ export const lootShards = {
     // grant a clean victim retaliation authority. Older publishers fall back to current live truth.
     const targetHostileToPlayer = typeof payload.targetHostileToPlayer === 'boolean'
       ? payload.targetHostileToPlayer
-      : !!(player && isHostileToPlayer(victim, player.team, state));
+      : !!(player && isFairGame(victim, player.team, state));
     const cut = scavengerCutValue(victim.data);
 
     // D2: non-hostile (civilian / traffic / convoy) hull with a real manifest → one cargo body.
@@ -1288,10 +1288,11 @@ export const lootShards = {
     if (this._paidHulls.has(victim)) return;
     this._paidHulls.add(victim);
     const recipe = killRewardRecipeFor(victim);
-    const fee = targetHostileToPlayer
+    const prize = isLawfulPrize(targetHostileToPlayer, payload.factionLawful);
+    const fee = prize
       ? rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe)
       : 0;
-    this.bus.emit('economy:grantCredits', {
+    if (fee + cut > 0) this.bus.emit('economy:grantCredits', {
       amount: fee + cut,
       reason: 'kill:recovery',
       killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),

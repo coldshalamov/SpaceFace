@@ -15,7 +15,7 @@ import {
   signedHitSide,
 } from './impulseKernel.js';
 import { verbAcceptsType, isOrbitHeldPlateBody } from '../data/interactionDescriptorCatalog.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isFairGame } from '../systems/scannerReadModel.js';
 import {
   currentPlayerRewardIdentity,
   readPlayerFirstHitTruth,
@@ -730,7 +730,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         pos: { ...hitPos } });
     }
     const playerIdentity = playerAttack ? currentPlayerRewardIdentity(state, player) : null;
-    const durableTruth = playerAttack ? readPlayerFirstHitTruth(target, playerIdentity) : null;
+    const durableTruth = playerAttack ? readPlayerFirstHitTruth(target, playerIdentity, state.simTime) : null;
     const fallbackTruth = playerAttack && !durableTruth ? playerDamageTruthByTarget.get(target) : null;
     const frozenTruth = durableTruth || (
       fallbackTruth && fallbackTruth.playerIdentity === playerIdentity ? fallbackTruth : null
@@ -742,7 +742,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       targetHostileToPlayer = frozenTruth.targetHostileToPlayer;
     } else {
       factionLawful = !!(target.data && target.data.ai && target.data.ai.lawful);
-      targetHostileToPlayer = !!isHostileToPlayer(target, player && player.team, state);
+      targetHostileToPlayer = !!isFairGame(target, player && player.team, state);
       if (playerAttack) {
         const durableRecord = writePlayerFirstHitTruth(
           target,

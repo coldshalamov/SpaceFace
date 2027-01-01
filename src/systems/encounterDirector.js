@@ -135,6 +135,7 @@ import {
   filterNewFreightIntents,
 } from '../economy/freightCausality.js';
 import { publishEscalationSeeds, publishSessionRhythmPhase } from '../ai/director.js';
+import { runOutPoint } from '../ai/breakOff.js';
 import {
   pirateDoctrineForEntity,
   reachCultureDoctrineById,
@@ -4947,11 +4948,16 @@ function clearPredationBindingOnEntity(state, entity, encounterId, reason) {
     delete ai.predationTargetId;
     delete ai.predationTargetIdentityKey;
     delete ai.predationObjective;
+    // Nobody is left to rob, so they leave on the heading they have, with somebody at the helm.
+    ai.allowPassiveManeuver = true;
+    const speed = Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0);
+    const away = speed > 1 ? { x: entity.vel.x / speed, z: entity.vel.z / speed }
+      : { x: Math.cos(entity.rot || 0), z: Math.sin(entity.rot || 0) };
     setEntityDoctrine(entity, {
       activity: {
         kind: ActivityKind.DISENGAGE,
         reason: `predation:${String(reason || 'objective_cleared')}`,
-        anchor: entity.pos,
+        anchor: runOutPoint(entity, away),
         leashRadius: 2600,
         startedTick: Number.isInteger(state.tick) ? state.tick : 0,
         targetId: null,

@@ -7,8 +7,9 @@ import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { barkFor, FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/barks.js';
 import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
+import { orderRun, settleFight } from '../ai/breakOff.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
-import { is47aScavengerCounterplayAuthorized } from '../ai/engagementAuthority.js';
+import { is47aScavengerCounterplayAuthorized, openingRaidRaider } from '../ai/engagementAuthority.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
@@ -152,7 +153,7 @@ export const pirateDisengage = {
       if (rec && rec.disengaged) continue;
       const baseline = Math.max(own.baselines[squadId] || 0, members.length);
       own.baselines[squadId] = baseline;
-      const patrol = nearestPatrol(members, patrols);
+      const patrol = nearestPatrol(members, patrols, state);
       const decision = moraleDecision(members, state, baseline, patrol);
       if (!decision) {
         if (rec && !rec.disengaged) delete own.squads[squadId];
@@ -381,6 +382,7 @@ export const pirateDisengage = {
       markFleeing(entity, state.entities ? state.entities.get(state.playerId) : null, rec, state);
       // markFleeing owns the pirateDisengage data shape — stamp after it, not before.
       entity.data.pirateDisengage.yieldDumped = true;
+      settleFight(entity.data.ai, now);
     }
     rec.yieldState = 'accepted';
     rec.until = now + FLEE_DURATION_S;
@@ -523,8 +525,7 @@ function combatantSquads(state, patrols) {
     const ai = entity?.data?.ai;
     if (ai?.lawful === true) {
       if (entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')) continue;
-      if (ai.doctrine === 'official' || String(ai.spawnContext || ai.context || '').toLowerCase().includes('patrol')
-        || String(ai.archetype || ai.role || '').toLowerCase().includes('patrol')) patrols.push(entity);
+      if (ai.securityTargetId != null || isPatrolHull(ai)) patrols.push(entity);
       continue;
     }
     if (ai?.pirateDisengaged === true || !isActiveCombatant(entity, state)) continue;
@@ -533,6 +534,11 @@ function combatantSquads(state, patrols) {
     out.get(squadId).push(entity);
   }
   return out;
+}
+
+function isPatrolHull(ai) {
+  return ai.doctrine === 'official' || String(ai.spawnContext || ai.context || '').toLowerCase().includes('patrol')
+    || String(ai.archetype || ai.role || '').toLowerCase().includes('patrol');
 }
 
 /** The shared "hostile pirate-class hull" predicate (also read by ai/podHunt.js). */
@@ -573,12 +579,17 @@ function moraleExempt(entity) {
     || authored.includes('named_ace');
 }
 
-function nearestPatrol(members, patrols) {
+function nearestPatrol(members, patrols, state) {
+  // The opening raid is staged under Helios's guns, where a patrol is always somewhere near. Its
+  // crew runs from the patrol that comes for it, which the pilot can see arrive.
+  const staged = patrols.length > 0 && members.some((m) => openingRaidRaider(state, m));
   let best = null;
   let bestD2 = Infinity;
   const limit2 = PATROL_RADIUS * PATROL_RADIUS;
   for (const member of members) {
     for (const patrol of patrols) {
+      const law = patrol.data.ai;
+      if (staged ? !members.some((m) => m.id === law.securityTargetId) : !isPatrolHull(law)) continue;
       const d2 = dist2(member, patrol);
       if (d2 <= limit2 && d2 < bestD2) {
         bestD2 = d2;
@@ -676,33 +687,18 @@ function rememberFledWing(state, rec, members, threat, now) {
 function markFleeing(entity, patrol, rec, state) {
   const data = entity.data || (entity.data = {});
   const ai = data.ai || (data.ai = {});
+  orderRun(entity, state, fleeVector(entity, patrol), {
+    reason: `pirate_disengage:${rec.reason}`,
+    leashRadius: PATROL_RADIUS * 2,
+  });
   ai.fsm = 'flee';
-  ai.passive = true;
-  ai.forcePlayerTarget = false;
-  ai.huntPlayer = false;
-  ai.pirateDisengaged = true;
   ai.disengageUntil = rec.until;
   ai.engagementTrigger = 'risk_disengage';
-  ai.roe = RulesOfEngagement.HOLD_FIRE;
-  ai.activity = normalizeActivity({
-    kind: ActivityKind.FLEE,
-    reason: `pirate_disengage:${rec.reason}`,
-    anchor: entity.pos,
-    leashRadius: PATROL_RADIUS * 2,
-    startedTick: state.tick | 0,
-    targetId: null,
-  });
   if (rec.reason === 'profit-risk-bad') ai.motiveSatisfied = true;
   if (Array.isArray(ai.hostileTeams)) ai.hostileTeams = ai.hostileTeams.filter((team) => team !== PLAYER_TEAM);
   const combat = data.combat || (data.combat = {});
   if (combat.targetId === state.playerId) combat.targetId = null;
   if (combat.lockTarget === state.playerId) combat.lockTarget = null;
-  const intent = data.intent || (data.intent = {});
-  intent.fire = false;
-  intent.fireGroup = null;
-  const away = fleeVector(entity, patrol);
-  intent.moveX = away.x;
-  intent.moveZ = away.z;
   data.pirateDisengage = {
     squadId: rec.squadId,
     patrolId: rec.patrolId,
@@ -717,6 +713,8 @@ function markSurrendered(entity, rec, state) {
   const ai = data.ai || (data.ai = {});
   ai.fsm = 'surrender';
   ai.passive = true;
+  delete ai.allowPassiveManeuver;
+  settleFight(ai, state.simTime);
   ai.forcePlayerTarget = false;
   ai.huntPlayer = false;
   ai.pirateDisengaged = true;
