@@ -180,8 +180,8 @@ ${S} button.orr-crest:focus-visible {
 
 /* Selection persists while the cursor moves between the board and its
    actions. Keep focus distinct on both the brass strip and the dark stock. */
-@layer sf-finish {
-  #screens .sx-berth .sx-tile.is-active:focus-visible {
+@layer base {
+  #screens .sx-berth .sx-tile:is(.is-active,[aria-selected="true"]):focus-visible {
     outline:2px solid #17130c !important; outline-offset:-5px !important;
   }
   #screens .sx-berth .sx-screen__body:focus-visible {

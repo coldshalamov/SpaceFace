@@ -1144,6 +1144,16 @@ ${PM}[data-operation="concourse"] .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-se
   ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat { grid-row:1 !important; grid-column:6 !important; }
 }
 
+/* A short phone has room for the names or the glyphs next to
+   them. Keep all four names and the full Undock button on screen. */
+@media (orientation:landscape) and (max-height:520px) and (max-width:699px) {
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot { gap:4px !important; padding-inline:7px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sx-dock__back { padding-inline:7px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sx-tile .sx-tile__label svg { display:none !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat > .sxb-launch { gap:5px !important; padding-inline:7px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat > .sxb-launch .sxb-launch__copy { gap:5px !important; }
+}
+
 /* ==== A RECEIPT IS A TOAST (2026-11-23) ======================================================
    "Job taken", "Part fitted", "Hull repaired": the receipt used to take its own row at the head of
    the foot, which pushed Back, the four places and Undock down under the frame's edge for its 3.6 s,
