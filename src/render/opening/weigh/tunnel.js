@@ -5,6 +5,7 @@ import { centre, excavate, alcove, verge } from './bore.js';
 import { railAt, WELL } from '../../../features/tare/ridein.js';
 import { workLight } from './haulLight.js';
 import { shoulder, slips } from './verge.js';
+import { furnish, gallery } from './niches.js';
 import { freight } from './train.js';
 
 function services(box, side, z, pitch) {
@@ -113,7 +114,9 @@ export function tunnel(root, steel, cast, site, rock) {
     }
     if (alcove(i)) {
       const s = verge(i);
-      bays.push([x + s * 24.41, .05, z, -s * Math.PI / 2]);
+      if ([1, 5, 9, 21, 33, 45].includes(i)) {
+        bays.push([x + s * 24.41, .05, z, -s * Math.PI / 2]);
+      } else gallery(box, x, z, s, i % 3 === 1);
       box(4, x + s * 25, 5.37, z, 6, 3.53, 10);
       if (i === 1) amber.push([x + s * 22.66, 2.36, z, .52, .16, 3.2]);
     }
@@ -126,13 +129,14 @@ export function tunnel(root, steel, cast, site, rock) {
   const sleepers = lengths(cast.repeat(road, 'track', rails, stone), rails);
   const arches = lengths(cast.repeat(road, 'rib', ribs, stone), ribs);
   cast.repeat(road, 'refuge', bays, stone);
+  furnish(road, cast, stone, bays);
   cast.place(road, 'signal', -11, 8.82, -956);
   finish();
   lights(road, 0xffb353, amber);
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
   const water = runoff(road);
-  const train = freight(road, steel, cast, site, lamp.engine);
+  const train = site.beat.id === 'haulway' ? () => false : freight(road, cast.fleet, site, lamp.engine);
   return (now, visible, z, hand, spot) => {
     road.visible = visible;
     if (!visible) return;

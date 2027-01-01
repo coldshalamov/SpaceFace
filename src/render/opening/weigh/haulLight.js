@@ -6,7 +6,7 @@ import { at } from '../well/kit.js';
 export function workLight(road) {
   const pilot = new T.Vector3(), aim = new T.Vector3(), engine = new T.Vector4(0, 0, -2000, 0);
   const uniforms = {
-    pilot: { value: pilot }, aim: { value: aim }, engine: { value: engine }, time: { value: 0 },
+    returning: { value: false }, pilot: { value: pilot }, aim: { value: aim }, engine: { value: engine }, time: { value: 0 },
   };
   const geometry = new T.PlaneGeometry(1, 2).translate(.5, 0, 0);
   const beam = at(road, new T.Mesh(geometry, new T.ShaderMaterial({
@@ -35,6 +35,7 @@ export function workLight(road) {
     engine,
     step(now, p, hand, spot, back) {
       uniforms.time.value = now;
+      uniforms.returning.value = back;
       pilot.set(p.x, .44, p.z);
       if (hand) {
         aim.subVectors(hand, pilot);
@@ -54,6 +55,7 @@ export function workLight(road) {
 
 export const passage = `
   uniform vec3 pilot, aim;
+  uniform bool returning;
   uniform vec4 engine;
   uniform float time;
   float shake(float z) {
@@ -65,6 +67,13 @@ export const passage = `
     float spot = smoothstep(.945,.995,dot(aim,d/max(.01,r)))*1500./(42.+r*r);
     float rim = .4+.6*max(0.,dot(n,-normalize(d)));
     vec3 light = color*vec3(1.,.89,.68)*spot*rim;
+    if (returning) {
+      // The only blue in the bore comes back with the creature.
+      vec3 ray = pilot - aim*1.86 - p;
+      float gain = 1.-smoothstep(10.,38.,length(ray));
+      float sheen = pow(max(0.,dot(reflect(normalize(p-cameraPosition),n),normalize(ray))),9.);
+      light += vec3(.06,.32,1.4)*gain*(color*rim+sheen*.49);
+    }
     if (engine.w<=0.) return light;
     vec3 v = p-engine.xyz;
     // Project the pilot and the two drums away from the locomotive, in the

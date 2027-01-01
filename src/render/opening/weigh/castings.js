@@ -1,10 +1,11 @@
 import * as T from 'three';
+import { trainParts } from '../cabinet/trainParts.js';
 import { at } from '../well/kit.js';
 
 // The same interleaved stock and fracture ranges as rackParts.brokenSteel.
-export async function castings(steel) {
+export async function castings(steel, fleet) {
   const parts = {};
-  await Promise.all(['bay', 'cage', 'counter', 'desk', 'press', 'refuge', 'rib', 'signal', 'tariff', 'track'].map(async name => {
+  await Promise.all(['bay', 'cage', 'counter', 'desk', 'press', 'refuge', 'rib', 'shelters', 'signal', 'tariff', 'track'].map(async name => {
     const url = './assets/opening/cabinet/w' + name;
     const response = await fetch(url + '.bin');
     if (!response.ok) throw new Error('Missing casting ' + name);
@@ -21,6 +22,7 @@ export async function castings(steel) {
     g.setAttribute('uv', new T.InterleavedBufferAttribute(buf, 2, 6));
   }));
   return {
+    fleet: fleet ?? await trainParts(steel),
     place(root, key, x, y, z, turn = Math.PI) {
       const m = at(root, new T.Mesh(parts[key], steel), x, y, z);
       m.rotation.y = turn;
