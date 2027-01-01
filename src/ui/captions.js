@@ -166,11 +166,18 @@ function withClockCaption(text, clock) {
   return `${base}, ${clock} o'clock.`;
 }
 
-/** Caption text for the presentation channel: optionally translate the base line, then add the clock. */
+/** Caption text for the presentation channel: translate the base line, then the bearing template. */
 export function formatCaptionText(text, clock, translate) {
   if (!text) return text;
-  const base = typeof translate === 'function' ? translate(String(text)) : text;
-  return clock ? withClockCaption(base, clock) : base;
+  if (typeof translate !== 'function') return clock ? withClockCaption(text, clock) : text;
+  if (!clock) return translate(String(text));
+  const base = String(translate(String(text))).replace(/[.\s]+$/, '');
+  const rendered = translate(BEARING_CAPTION_COPY.bearing.text, { sound: base, clock });
+  if (typeof rendered !== 'string' || rendered.includes('{sound}') || rendered.includes('{clock}')
+    || !rendered.includes(String(clock))) {
+    return withClockCaption(base, clock);
+  }
+  return rendered;
 }
 
 export function audioCueCaption(kind, audioCuesFlag, place) {
