@@ -56,10 +56,16 @@ export function swarmForgeRecord(state, defId) {
   return swarmPlayerMods(state).forged.get(defId) || null;
 }
 
+/** Cards, shops and the flown floor between rounds, up to the moment the next foes arrive. */
+export function isSwarmBreakPhase(phase) {
+  return phase === 'draft' || phase === 'refit' || phase === 'wave_intro';
+}
+
 // Read the deadline at launch even when weapons update before the drop owner.
+// swarmDrops holds the deadline through a break, so the bonus waits with it.
 export function swarmHeavyHandsActive(state) {
   return state?.swarmDropHeavyHandsUntil != null && state.simTime < state.swarmDropHeavyHandsUntil
-    && !!liveSwarmRun(state);
+    && !isSwarmBreakPhase(state.run?.phase) && !!liveSwarmRun(state);
 }
 
 export function swarmReelRateScale(state) {

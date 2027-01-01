@@ -12,11 +12,14 @@
 //   double_scrap  runSession prices kills in place, other earnings use a supplemental award
 //   loose_cannon  a tetherable body that fires through the weapons owner's _spawnProjectile
 //   free_forge    run.telemetry.freeForge (run keys are closed: an unknown key invalidates the run)
+//
+// Heavy Hands, Dead Weight, Double Scrap and Loose Cannon count fighting time. Between rounds they
+// neither run down nor work. Magnet keeps running, because it pulls in the loot a fight leaves.
 
 import { mulberry32 } from '../core/rng.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
-import { swarmHeavyHandsActive } from './runModifierReads.js';
+import { isSwarmBreakPhase, swarmHeavyHandsActive } from './runModifierReads.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
@@ -94,6 +97,8 @@ export const swarmDrops = {
     // Victory reaches the next run via run:started with no run:ended — drop state, placed
     // turrets, and the seeded drop index must reset there too (siblings already do).
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
+    // survivalRewards hears this first, so the round's last chip sweep is still doubled.
+    this._unsubs.push(this.bus.on('run:transitioned', (p) => this._onTransitioned(p)));
   },
 
   destroy() {
@@ -110,18 +115,19 @@ export const swarmDrops = {
     const state = this.state;
     if (!state) return;
     const now = simNow(state);
-    if (state.swarmDropHeavyHandsUntil != null && now >= state.swarmDropHeavyHandsUntil)
+    const fightNow = this._fightNow();
+    if (state.swarmDropHeavyHandsUntil != null && fightNow >= state.swarmDropHeavyHandsUntil)
       state.swarmDropHeavyHandsUntil = null;
-    if (this._deadWeightActive && now >= this._deadWeightUntil) {
+    if (this._deadWeightActive && fightNow >= this._deadWeightUntil) {
       this._deadWeightActive = false;
       this._deadWeightUntil = null;
     }
-    if (this._doubleScrapActive && now >= this._doubleScrapUntil) {
+    if (this._doubleScrapActive && fightNow >= this._doubleScrapUntil) {
       this._doubleScrapActive = false;
       this._doubleScrapUntil = null;
     }
     if (this._thrown.size > 0) this._pruneThrown(now);
-    if (this._turrets.size > 0) this._tickTurrets(now);
+    if (this._turrets.size > 0) this._tickTurrets(fightNow);
     if (this._live.size > 0) this._cleanExpiredDrops(now);
   },
 
@@ -142,11 +148,11 @@ export const swarmDrops = {
   },
 
   isDeadWeightActive() {
-    return Boolean(this._deadWeightActive && simNow(this.state) < this._deadWeightUntil);
+    return Boolean(this._deadWeightActive && this._heldAt == null && simNow(this.state) < this._deadWeightUntil);
   },
 
   isDoubleScrapActive() {
-    return Boolean(this._doubleScrapActive && simNow(this.state) < this._doubleScrapUntil);
+    return Boolean(this._doubleScrapActive && this._heldAt == null && simNow(this.state) < this._doubleScrapUntil);
   },
 
   killScrap(base) {
@@ -171,7 +177,30 @@ export const swarmDrops = {
     this._resetTimedEffects();
   },
 
+  // The clock the four fighting effects are set and expired by. It stands still during a break.
+  _fightNow() {
+    return this._heldAt ?? simNow(this.state);
+  },
+
+  _onTransitioned(payload) {
+    if (isSwarmBreakPhase(payload?.phase)) {
+      this._heldAt ??= simNow(this.state);
+      return;
+    }
+    if (this._heldAt == null) return;
+    const heldS = simNow(this.state) - this._heldAt;
+    this._heldAt = null;
+    if (this.state.swarmDropHeavyHandsUntil != null) this.state.swarmDropHeavyHandsUntil += heldS;
+    if (this._deadWeightActive) this._deadWeightUntil += heldS;
+    if (this._doubleScrapActive) this._doubleScrapUntil += heldS;
+    for (const rec of this._turrets.values()) {
+      rec.until += heldS;
+      rec.nextFire += heldS;
+    }
+  },
+
   _resetTimedEffects() {
+    this._heldAt = null;
     // Older saves baked the doubled value into each mount and left a
     // _heavyHandsSaved marker. New pickups never edit the weapon.
     const player = this.state ? this._player() : null;
@@ -364,7 +393,7 @@ export const swarmDrops = {
   _applyDrop(dropDef, player, entity, run, pos = entity?.pos) {
     switch (dropDef.id) {
       case 'full_rack': this._applyFullRack(player); break;
-      case 'heavy_hands': this.state.swarmDropHeavyHandsUntil = simNow(this.state) + SWARM_DROP_HEAVY_HANDS_S; break;
+      case 'heavy_hands': this.state.swarmDropHeavyHandsUntil = this._fightNow() + SWARM_DROP_HEAVY_HANDS_S; break;
       case 'dead_weight': this._applyDeadWeight(); break;
       case 'magnet': this._applyMagnet(); break;
       case 'big_bang': this._applyBigBang(); break;
@@ -429,7 +458,7 @@ export const swarmDrops = {
   // ---- Dead Weight ------------------------------------------------------------------------
   _applyDeadWeight() {
     this._deadWeightActive = true;
-    this._deadWeightUntil = simNow(this.state) + SWARM_DROP_DEAD_WEIGHT_S;
+    this._deadWeightUntil = this._fightNow() + SWARM_DROP_DEAD_WEIGHT_S;
   },
 
   // massline:throw payload (masslineThrow.js runtime.lastThrow): { payloadId, tick, time, ... }.
@@ -528,7 +557,7 @@ export const swarmDrops = {
   // ---- Double Scrap -----------------------------------------------------------------------
   _applyDoubleScrap() {
     this._doubleScrapActive = true;
-    this._doubleScrapUntil = simNow(this.state) + SWARM_DROP_DOUBLE_SCRAP_S;
+    this._doubleScrapUntil = this._fightNow() + SWARM_DROP_DOUBLE_SCRAP_S;
   },
 
   // Earnings only (scrap chips, round sweeps, brood pay, stipend, mill ore). The extra award goes
@@ -554,7 +583,7 @@ export const swarmDrops = {
   _applyLooseCannon(player) {
     const helpers = this.helpers;
     if (!helpers || typeof helpers.spawnEntity !== 'function' || !player) return;
-    const now = simNow(this.state);
+    const now = this._fightNow();
     const mass = 40;
     const turret = helpers.spawnEntity({
       type: 'payload',
@@ -573,8 +602,9 @@ export const swarmDrops = {
         looseCannon: true,
         masslineTetherable: true,
         scanLabel: 'LOOSE CANNON',
-        spawnedAt: now,
-        despawnAt: now + SWARM_DROP_LOOSE_CANNON_S,
+        // No despawnAt: core would remove the body at that time, even in the middle of a break.
+        // _tickTurrets owns its one deadline.
+        spawnedAt: simNow(this.state),
       },
     });
     const id = turret && typeof turret === 'object' ? turret.id : turret;
@@ -598,7 +628,7 @@ export const swarmDrops = {
         if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(id);
         continue;
       }
-      if (now < rec.nextFire || !player || !definition
+      if (this._heldAt != null || now < rec.nextFire || !player || !definition
         || !weaponOwner || typeof weaponOwner._spawnProjectile !== 'function') continue;
 
       const range = SWARM_DROP_CANNON.range;
