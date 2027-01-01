@@ -15,7 +15,7 @@ function model(b) {
 // The operator shades his eyes. Project one resident through the curved
 // Ceres windscreen, keeping the lamp and steel in the hull's own draw.
 function cab(root, people) {
-  const glass = root.getObjectByName('LOD0_CANOPY');
+  const glass = root.getObjectByProperty('name', 'LOD1_CANOPY') ?? root.getObjectByName('LOD0_CANOPY');
   if (!glass || !people) return;
   glass.geometry = glass.geometry.clone();
   const { position, uv } = glass.geometry.attributes;

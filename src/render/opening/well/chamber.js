@@ -57,11 +57,11 @@ export function chamber(scene, k, site) {
   at(scene, crowd);
   const entry = sill(scene, k, site);
   const fall = site.well && fallingIron(scene, k, site);
-  let last = 0;
+  let last = 0, lastBar = -2;
   return (now, camera) => {
     handle(now - last);
     last = now;
-    if (fall) fall(now);
+    if (fall) fall(now, camera);
     entry(now);
     burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
@@ -95,12 +95,14 @@ export function chamber(scene, k, site) {
     rail.rotation.z = site.well?.tilt ? -site.well.side * .19 * T.MathUtils.smoothstep(now - site.well.tilt, 0, 1.4)
       : site.tornAt ? Math.min(0.08, (now - site.tornAt) * 0.08) : 0;
     const t = site.tornAt ? now - site.tornAt - 30 : -1;
+    if (t < 0 && lastBar < 0 && lastBar !== -2) return;
+    lastBar = Math.max(-1, t);
     for (let i = 0; i < 112; i++) {
       const u = T.MathUtils.smoothstep(t - i / 28, 0, 4);
       bars.setMatrixAt(i, mat.makeTranslation(143 + i % 8 * 4.3 - u * 43,
         -12 + 40 * Math.sin(Math.PI * u) - 63 * u, -330 + Math.floor(i / 8) * 2 - u * 54));
     }
     bars.instanceMatrix.needsUpdate = true;
-    bars.frustumCulled = false;
+    bars.computeBoundingSphere();
   };
 }

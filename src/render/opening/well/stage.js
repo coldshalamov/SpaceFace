@@ -43,6 +43,7 @@ export async function roomStage(state, canvas, flight, inbound) {
     colorSpace: T.SRGBColorSpace, depthBuffer: false,
   });
   const stats = state.render.roomStats = {};
+  let sample = 0;
   function resize() {
     const extent = frameExtent(window, state);
     if (!extent) return;
@@ -68,6 +69,10 @@ export async function roomStage(state, canvas, flight, inbound) {
         renderer.setRenderTarget(null);
         renderer.clearDepth();
         overlay(target.texture);
+      }
+      if (sample++ % 30 === 0) {
+        stats.lights = 0;
+        scene.traverseVisible(o => { if (o.isLight) stats.lights++; });
       }
       stats.calls = renderer.info.render.calls;
       stats.triangles = renderer.info.render.triangles;

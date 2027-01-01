@@ -60,6 +60,7 @@ export function buildWellBreakage(site) {
 export function wellStrike(site, b) {
   const h = site.well, w = h.breakage;
   if (b.kind === 'pod' || b.broken || b.fixed || b.sunk) return;
+  if (b.pos.y + b.radius < -50) return;
   const bell = b === site.pilot;
   // Only the bell's reach changes. Keep the hull radius for flight and Rope.
   const striker = bell ? { pos: b.pos, vel: b.vel, mass: b.mass, radius: 13 } : b;
@@ -116,6 +117,8 @@ export function scatterTubs(site) {
     for (const b of site.state.entities.values()) {
       if (b === tub || b.fixed || b.sunk || b.broken || b.life != null || Math.abs(tub.pos.y - b.pos.y) > 6) continue;
       if (b.kind === 'tub' && b.id < tub.id && !site.held(b)) continue;
+      const reach = b.radius + tub.radius;
+      if (Math.abs(b.pos.x - tub.pos.x) > reach || Math.abs(b.pos.z - tub.pos.z) > reach) continue;
       impact(b, tub);
     }
   }

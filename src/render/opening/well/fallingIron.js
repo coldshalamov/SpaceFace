@@ -29,9 +29,18 @@ export function fallingIron(root, k, site) {
       });
     }
   });
+  const frustum = new T.Frustum(), vp = new T.Matrix4(), bounds = new T.Sphere();
+  let cull = false;
   function place(name, p, yaw, pitch, roll, sx = 1, sy = 1, sz = 1) {
     const part = fittings[name] ?? k.fragments[name] ?? k.carriers[name];
     if (!part) return;
+    if (cull) {
+      if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
+      const sphere = part.geometry.boundingSphere;
+      bounds.center.copy(p);
+      bounds.radius = (sphere.radius + sphere.center.length()) * Math.max(sx, sy, sz);
+      if (!frustum.intersectsSphere(bounds)) return;
+    }
     let m = batches.get(name);
     if (!m) {
       m = at(root, new T.InstancedMesh(part.geometry, part.material, 224));
@@ -67,7 +76,9 @@ export function fallingIron(root, k, site) {
   }
   const folding = new Set(), mid = new T.Vector3();
   let cursor = 0;
-  return now => {
+  return (now, camera) => {
+    cull = !!camera;
+    if (camera) frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const m of batches.values()) m.count = 0;
     while (cursor < h.yielding.length) {
       const t = h.yielding[cursor++];
@@ -107,10 +118,21 @@ export function fallingIron(root, k, site) {
       place('lamp', mid, t.yaw, 0, 0);
     }
     for (const p of h.breakage.pieces) piece(p);
-    for (const b of site.state.entities.values()) if (b.piece) piece(b.piece, b.pos, -b.rot);
+    let loose = 0, draws = 0, visible = 0;
+    for (const b of site.state.entities.values()) if (b.piece) {
+      loose++;
+      piece(b.piece, b.pos, -b.rot);
+    }
     for (const m of batches.values()) {
       m.visible = !!m.count;
-      if (m.count) m.instanceMatrix.needsUpdate = true;
+      if (m.count) {
+        draws++;
+        visible += m.count;
+        m.instanceMatrix.addUpdateRange(0, 16 * m.count);
+        m.instanceMatrix.needsUpdate = true;
+      }
     }
+    const stats = site.state.render?.roomStats;
+    if (stats) Object.assign(stats, { loose, falling: h.breakage.pieces.length, debrisDraws: draws, visibleParts: visible });
   };
 }

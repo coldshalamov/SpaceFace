@@ -11,8 +11,8 @@ import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH } from '../../arenaSets/foundryStencils.js';
 
 const models = {
-  breaker: ['wholeships/ceres_breaker', 90],
-  head: ['places/place_ceres_breaker_cutter_head', 20],
+  breaker: ['wholeships/ceres_breaker', 90, 1],
+  head: ['places/place_ceres_breaker_cutter_head', 20, 1],
 
   guard: ['wholeships/wasp_scn_patrol', 22, 2],
   cutter: ['wholeships/hornet_scn_customs_cutter', 10, 2],

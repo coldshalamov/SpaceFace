@@ -129,6 +129,11 @@ export function effects(scene, site, smokeSheet) {
       guns?.end(dt);
       last = tick;
       pool.commit();
+      const stats = site.state.render.roomStats;
+      if (stats && tick % 6 === 0) {
+        stats.particleDraws = 0;
+        for (const f of Object.values(pool.families)) if (f?.mesh?.visible && f.mesh.count) stats.particleDraws++;
+      }
     },
     dispose() { guns?.dispose(); pool.dispose(); smokeSheet.dispose(); },
   };
