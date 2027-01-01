@@ -107,6 +107,20 @@ test('full target and grab warning; moved load misses, a later real body capture
   } finally { h.close(); }
 });
 
+test('a tug running past the load brakes first, and winds up once the forks will still hold it', async () => {
+  const h = await fixture();
+  try {
+    const set = (e, x) => { h.native.records.get(e.id).body.setLinvel({ x, y: 0, z: 0 }, true); e.vel.x = x; };
+    // Seven units a second carries the fork root through the load before the jaws can close.
+    set(h.cargo, 60); set(h.actor, 67);
+    h.tick(); assert.equal(h.row.phase, 'approach', 'no wind-up that is bound to miss');
+    const slow = palletJackDecision({ entityId: h.actor.id }, h.s).maneuver.formationVelocity.x;
+    assert.ok(slow < 60, `brake harder than matching the load: ${slow}`);
+    set(h.cargo, 60); set(h.actor, 61);
+    h.tick(); assert.equal(h.row.phase, 'target', 'a settled tug still reaches');
+  } finally { h.close(); }
+});
+
 test('contact cannot vacuum before windup or during actual native custody; stale flags alone do not claim a clamp', async () => {
   const h = await fixture();
   try {

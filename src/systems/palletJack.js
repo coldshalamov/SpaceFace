@@ -202,6 +202,14 @@ export const palletJack = {
     return distXZOrInfinity(c.pos, cradle) <= C.grabRange && relative < C.grabSpeed && palletJackForkContains(a, c)
       ? { r, a, c, cradle } : null;
   },
+  // The wind-up only coasts beside the load. Start it once this drift leaves the load
+  // between the forks when the jaws close, not while the tug is still running past.
+  _holdsThroughGrab(gate) {
+    if (!gate) return false;
+    const { a, c } = gate, seconds = (C.targetTicks + C.grabTicks) / 60;
+    return palletJackForkContains(a, { radius: c.radius, pos: {
+      x: c.pos.x + (c.vel.x - a.vel.x) * seconds, z: c.pos.z + (c.vel.z - a.vel.z) * seconds } });
+  },
   _grab() {
     const gate = this._grabGate(); if (!gate) { this._phase('approach'); this._cue('CLAMP MISSED — the load moved.'); return false; }
     const { r, a, c, cradle } = gate;
@@ -336,7 +344,7 @@ export const palletJack = {
     if (r.actorDestroyed || !c || terminal.has(r.cargoOutcome)) { if (!r.releaseDone) this.release('cargo_lost'); this._view(); return; }
     if (!palletJackCargoEligible(c, this.state.simTime, true)) { this.release('custody_changed'); return; }
     const tick = this.state.tick;
-    if (r.phase === 'approach' && this._grabGate()) {
+    if (r.phase === 'approach' && this._holdsThroughGrab(this._grabGate())) {
       r.grabPose = { ...a.pos }; r.grabAngle = a.rot;
       r.grabVelocity = { x: c.vel.x, z: c.vel.z }; r.grabStartTick = tick;
       this._phase('target');
