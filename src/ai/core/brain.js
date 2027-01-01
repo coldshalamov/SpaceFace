@@ -1780,8 +1780,11 @@ export class AICoreBrain {
     const tooth = inComb ? pass.slot % arch.combWidth : 0;
     const offset = tooth ? ((tooth + 1) >> 1) * (tooth % 2 ? 1 : -1) * arch.combSpacing : 0;
     const laneX = offset ? -pass.axisZ * offset : 0, laneZ = offset ? pass.axisX * offset : 0;
+    // The first pass out of the door can shoulder the same loose crate or
+    // wreck the motor can push. The shot still needs a clear firing lane.
+    const fromGate = e.data.foundryGateLane != null && !rec.cycle && state.run?.wave === 1;
     const cover = arch.flankCover && !held && !searching && !hunting && !fleeing
-      && rec.phase !== PACK_PHASE.RECOVER ? coverOnApproach(rec, ex, ez, px, pz, radius) : null;
+      && rec.phase !== PACK_PHASE.RECOVER ? coverOnApproach(rec, ex, ez, px, pz, radius, fromGate ? canShoulder : null) : null;
     if (!arch.useDoctrine && held && decide) {
       if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
@@ -2679,6 +2682,10 @@ function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
 }
 
 // Something a hull can shove, and not on its way anywhere. A fixed or heavy one is a wall however small.
+function canShoulder(b) {
+  return (b.type === 'prop' || b.type === 'wreck') && b.radius <= LOOSE_RADIUS_WU && lyingStill(b);
+}
+
 function lyingStill(b) {
   if (!isDynamicPhysicsBodyEntity(b) || !((b.physicsBody?.mass ?? b.mass) <= LOOSE_SHOVE_MASS)) return false;
   const v = b.vel;

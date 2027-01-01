@@ -24,7 +24,7 @@ export function crossingRecipe(seed, squadKey, fast = true) {
 // Only the current shortlist can block this pass. A new hole takes effect on
 // the next steering tick even if this pilot's broadphase slot is still ahead.
 // Machines and walls have rectangular footprints and their own approach.
-export function coverOnApproach(row, ex, ez, px, pz, radius) {
+export function coverOnApproach(row, ex, ez, px, pz, radius, canPass = null) {
   const dx = px - ex, dz = pz - ez;
   const distance2 = dx * dx + dz * dz;
   if (distance2 < 1) return null;
@@ -39,6 +39,7 @@ export function coverOnApproach(row, ex, ez, px, pz, radius) {
     if (t <= 0 || t >= nearest) continue;
     const mx = bx - dx * t, mz = bz - dz * t;
     if (mx * mx + mz * mz > b.radius * b.radius) continue;
+    if (canPass && canPass(b)) continue;
     nearest = t;
     cover = b;
   }
