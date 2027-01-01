@@ -9,6 +9,10 @@ export const MAKE = {
   front: { take: 260, each: [['frame', 7, 0, 3, 0.4, 0.5], ['glass', 0.6, 0, 2.7, 0.5, 1.6], ['door', 1.4, 4.6, 2.4, 0.5, 1.2],
     ['grating', 3.2, 0, -0.3, 2.6, 0.8], ['rail', 0.5, 0, 0.8, 4.2, 1.5], ['pipe', 0.8, 0, 5.5, 1.9, 1.1], ['rock', 4.2, -4.4, 4, -0.5, 0.35], ['rock', 3.3, 3.6, 5.6, -0.5, 0.35]], loose: ['door', 'rock'] },
   truss: { take: 2000, each: [-1, 0, 1].map(side => ['length', 25, side * 21, 0, 0, .82]) },
+  landing: { take: 180, each: [['grating', 3.2, 0, 0, 0, .8], ['rail', .5, 0, 1, 2, 1.4], ['pipe', .8, 0, -1, 0, 1]] },
+  runner: { take: 470, each: [['rail', 4, 0, 0, -3, .6], ['rail', 4, 0, 0, 3, .6], ['grating', 2, 0, -.8, 0, .8]] },
+  leg: { take: 1800, each: [-1, 0, 1].map(i => ['post', 22, 0, i * 16, 0, .55]) },
+  grate: { take: 240, each: [['grating', 3.2, 0, 0, 0, .75]] },
   strap: { take: 80, each: [['strap', 0.8, 0, 17, 0, 1]] },
   mouth: { take: 900, each: [['lintel', 9, 0, 5, 0, 1], ['post', 4, -9, 0, 0, 1], ['post', 4, 9, 0, 0, 1], ['lamp', .6, -8, 4, 1, 2], ['lamp', .6, 8, 4, 1, 2]] },
   lid: { take: 40000, each: Array.from({ length: 9 }, (_, i) => ['tooth', 8, 0, (i - 4) * 11, 0, 1]) },
@@ -134,12 +138,12 @@ export function createBreakage(random, loose = () => {}) {
       giving.push({ b, at: time + delay, energy, v });
     },
     /** A body against whatever stands in its way. It pays for what it breaks with its own speed. */
-    strike(b, impulse) {
+    strike(b, impulse, y = 0) {
       const v = Math.hypot(b.vel.x, b.vel.z);
       if (v < 1) return 0;
       let broke = 0;
-      for (const t of around(b.pos.x, 0, b.pos.z, b.radius)) {
-        if (Math.abs(t.y) > t.hy + b.radius * 0.8) continue;
+      for (const t of around(b.pos.x, y, b.pos.z, b.radius)) {
+        if (Math.abs(t.y - y) > t.hy + b.radius * 0.8) continue;
         const qx = Math.max(t.x - t.hx, Math.min(t.x + t.hx, b.pos.x)), qz = Math.max(t.z - t.hz, Math.min(t.z + t.hz, b.pos.z));
         let nx = b.pos.x - qx, nz = b.pos.z - qz;
         const d = Math.hypot(nx, nz);
@@ -149,7 +153,7 @@ export function createBreakage(random, loose = () => {}) {
         if (into <= 0) continue;
         const raw = 0.5 * b.mass * into * into;
         const energy = t.make === 'lid' && !b.thrown ? Math.min(raw, 30000) : raw, need = Math.max(0, t.left);
-        if (hurt(t, energy, { x: qx, y: 0, z: qz }, { x: b.vel.x, y: 0, z: b.vel.z })) {
+        if (hurt(t, energy, { x: qx, y, z: qz }, { x: b.vel.x, y: 0, z: b.vel.z })) {
           const after = Math.sqrt(Math.max(0, into * into - 2 * need / b.mass));
           recoil(b, impulse, into - after, nx, nz);
           broke++;
