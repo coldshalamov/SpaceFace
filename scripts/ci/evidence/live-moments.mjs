@@ -6,7 +6,7 @@ import { withPlaywrightDeadline } from '../../lib/playwrightCspPolling.mjs';
 import { takeFirstSwarmPerk } from '../../lib/titleRoute.mjs';
 
 /** All the time a door may spend on its extra pictures: under a minute and a half for both. */
-export const MOMENTS_MS = Object.freeze({ adventure: 60_000, swarm: 25_000 });
+export const MOMENTS_MS = Object.freeze({ adventure: 64_000, swarm: 25_000 });
 const CLOCK = 'evidence-moment';
 
 /** In the simulation worker. */
@@ -35,6 +35,17 @@ const modelsReady = ids => ids.every(id => {
   root.traverse(node => { if (/await|load|compil/.test(node.userData?.authoredAssetState || '')) ready = false; });
   return ready;
 });
+
+/** The names of the staged bodies that still have no finished model. */
+const modelsMissing = named => {
+  const meshes = window.SF.state.render?._meshes;
+  return Object.keys(named).filter(name => {
+    const root = meshes?.get(named[name]);
+    let ready = !!root;
+    root?.traverse(node => { if (/await|load|compil/.test(node.userData?.authoredAssetState || '')) ready = false; });
+    return !ready;
+  }).join(' ');
+};
 
 const aimAndZoom = async ([id, zoom]) => {
   const { state, bus } = window.SF;
@@ -102,19 +113,24 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
         await take('full-speed', await onPage(readSpeed));
       } finally { await page.keyboard.up('KeyW').catch(() => {}); }
     });
-    await moment(['ordnance', 'hull-marks'], 24_000, async take => {
+    // On 31 December these two were lost: the wait for models alone used fifteen of twenty-four seconds, and both
+    // pictures came after it. The wait now always leaves the time that the rest needs. A body still without its
+    // model is named under the picture, which is taken all the same.
+    await moment(['ordnance', 'hull-marks'], 34_000, async take => {
       await onPage(setClock, [CLOCK, 0.05]);
       const { ids } = await inWorker('stageFight');
-      const loaded = await until(modelsReady, Object.values(ids), 15_000);
+      const loaded = await until(modelsReady, Object.values(ids), Math.max(0, end - now() - 17_000));
+      const waiting = loaded ? '' : await onPage(modelsMissing, ids);
       await onPage(aimAndZoom, [ids.foe, 0]);
       await wait(1_000);
       // The warning is under a fifth of a second. Hold it for the length of a software frame.
       await onPage(setClock, [CLOCK, 0.01]);
       await inWorker('primeBomb');
-      await wait(1_000);
+      // At this pace the worker steps less than once a second. Look for the warning, do not guess when it lands.
+      await until(id => window.SF.state.entities.get(id)?.data?.phase === 'warning', ids.primed, 4_000);
       const [worker, drawn] = [await inWorker('readFight'), await onPage(readPage, ids)];
       const lost = Object.keys(worker).filter(key => worker[key] !== drawn[key]);
-      await take('ordnance', { ...drawn, ...(!loaded && { modelsLoading: true }), ...(lost.length && { lost: lost.join(' ') }) });
+      await take('ordnance', { ...drawn, ...(waiting && { modelsLoading: waiting }), ...(lost.length && { lost: lost.join(' ') }) });
       await onPage(aimAndZoom, [null, 62]);
       await wait(1_200);
       await take('hull-marks', { kills: drawn.kills, scars: drawn.scars });

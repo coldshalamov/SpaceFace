@@ -788,7 +788,7 @@ export function selectWorldStills(command, ids, { evidence = false } = {}) {
     id: 'hold-bonded-rows', place: 'sector_sker_haven', tick: 60, look: { pilotAt: { x: -29879, z: 34165 } },
   });
   if (command === 'show' && ids?.has('orcus-tide')) wanted.push({
-    id: 'orcus-tide', place: 'sector_orcus_shadow', tick: 60, look: { pilotAt: { x: -41075, z: 44636 } },
+    id: 'orcus-tide', place: 'sector_orcus_shadow', tick: 60, look: { pilotAt: { x: -41100, z: 44646 } },
   });
   // Shared orientation pictures need the finished pose. Leave the thirty
   // extra presentation draws on the ordinary recording and comparison paths.

@@ -148,12 +148,17 @@ async function enter(sectorId) {
   }));
   return vault;
 }
-function stand(vault, [x, z, heading], y, chase) {
+/** The pilot's place in the galaxy, and in the drawn world, which has its middle at the hold. */
+function seat(vault, [x, z, heading], y) {
   const at = sectorLocalToGlobalForSector(passagePoint(vault, x, z), vault.sectorId);
   Object.assign(pilot.pos, { x: at.x, y, z: at.z });
   pilot.rot = vault.rot + heading * Math.PI / 180;
+  return { x: at.x - membrane.origin.x, y, z: at.z - membrane.origin.z };
+}
+function stand(vault, where, y, chase) {
+  const drawn = seat(vault, where, y);
   const root = meshes.get(1);
-  root.position.set(at.x - membrane.origin.x, y, at.z - membrane.origin.z);
+  root.position.set(drawn.x, y, drawn.z);
   root.rotation.set(0, -pilot.rot, 0);
   Object.assign(state.settings.gameplay, { steeringView: chase ? 'racing' : 'overhead', steeringViewChosen: true });
   Object.assign(state.camera, { zoom: 144, zoomView: chase ? 'racing' : 'overhead' });
@@ -165,7 +170,7 @@ function stand(vault, [x, z, heading], y, chase) {
     state.tick++;
     state.simTime = clock;
     const history = { count: 1, ticks: [{ tick: state.tick, simTime: clock, rate: 1 }] };
-    rigCam.follow(beginWorldFrame({ wallDt: 1 / 60, presentedS: clock, history }), 1, pilot.pos);
+    rigCam.follow(beginWorldFrame({ wallDt: 1 / 60, presentedS: clock, history }), 1, drawn);
     passage.frame();
     updateLook(1 / 60, rig, state.camera.focus ?? pilot.pos, membrane.origin, null, 1);
     heroRig.update(state, 1 / 60, membrane, meshes, null);
@@ -180,16 +185,28 @@ function draw() {
   renderer.setRenderTarget(null);
   graph.render(scene, camera, { time: clock });
 }
+/** Nothing in front of the lens is a fault of the page, and used to pass for a picture. */
+const glance = Object.assign(document.createElement('canvas'), { width: 64, height: 36 }).getContext('2d', { willReadFrequently: true });
+function empty() {
+  glance.drawImage(canvas, 0, 0, 64, 36);
+  const { data } = glance.getImageData(0, 0, 64, 36);
+  let most = 0, least = 765;
+  for (let i = 0; i < data.length; i += 4) { const sum = data[i] + data[i + 1] + data[i + 2]; most = Math.max(most, sum); least = Math.min(least, sum); }
+  return most - least < 90;
+}
 async function shoot(name) {
   const { sector, over, dive } = VIEWS[name], vault = await enter(sector);
   const png = asked.has('png'), out = [];
+  // The walls are only put up around a pilot who is there.
+  seat(vault, over, 0);
   passage.frame();
   const hold = scene.getObjectByName('Wreck lower decks');
   for (let i = 0; i < 100 && hold?.material[0].map?.isDataTexture; i++) await waited(50);
   for (const [tail, seat, y, chase] of [['', over, 0, false], ['-dive', dive, DIVE_Y, true]]) {
     stand(vault, seat, y, chase);
     draw(); draw();
-    out.push({ file: name + tail + (png ? '.png' : '.jpg'), t: clock, triangles: hold.geometry.index.count / 3, url: canvas.toDataURL(png ? 'image/png' : 'image/jpeg', .92) });
+    if (empty()) console.error(`${name + tail}: an empty picture`);
+    out.push({ file: name + tail + (png ? '.png' : '.jpg'), t: clock, triangles: hold.geometry.index.count / 3, draws: hold.geometry.groups.length, url: canvas.toDataURL(png ? 'image/png' : 'image/jpeg', .92) });
   }
   bench.programs = renderer.info.programs.length;
   return out;

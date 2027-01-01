@@ -11,6 +11,7 @@ import { loadModelTruthCensus } from '/src/data/modelTruth.js';
 import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '/src/data/collisionProxyManifests.js';
 import { createPresentationJournal } from '/src/core/presentationJournal.js';
 import { entityIsJournaled } from '/src/world/presentationSources.js';
+import { approachPassage } from '/src/world/flightPassageLayout.js';
 import { snapshotSimState, canonicalStringify } from '/src/core/simSnapshot.js';
 import { swarmLaunchConfig, BotInputBridge, takeDirectRuntime } from '/src/testing/bots/harness.js';
 import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotBot.js';
@@ -568,6 +569,8 @@ export const api = {
         pilot.pos.z = pilotAt.z;
       }
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
+      // A flight passage and its wreck hold put their machinery up on the first approach. A posed pilot never made one.
+      if (rt.state.world?.activeSector) approachPassage(rt.getSystem('world'));
     }
     const ctx = { state: rt.state, bus: arrival.presentationBus, helpers: rt.getHelpers(), presentationJournal: journal,
       registry: { get: (name) => name === 'vfx' ? vfx : rt.getSystem(name) } };

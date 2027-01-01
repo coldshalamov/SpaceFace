@@ -287,7 +287,7 @@ test('a missing picture keeps the pass, a subsequent failure keeps its original 
 });
 
 // A stand-in for the launched game: the page answers by asking which function it was handed.
-function launched(t, page, { broken = false, blank: black = false } = {}) {
+function launched(t, page, { broken = false, blank: black = false, bare = '' } = {}) {
   let clock = 0, screen = 'flight';
   const stages = [], zooms = [];
   const facts = { bomb: 'drift', primed: 'warning', mineArmed: true, chargeOn: true, chargeArmed: true, kills: 3, scars: 1 };
@@ -306,6 +306,8 @@ function launched(t, page, { broken = false, blank: black = false } = {}) {
       const text = String(fn);
       if (text.includes('top:')) return { speed: 98, top: 100 };
       if (text.includes('camera:zoom')) return void zooms.push(arg);
+      if (text.includes('Object.keys(named)')) return bare;
+      if (text.includes('ids.every')) return !bare;
       if (text.includes('livingHull')) return { ...facts, scars: 0 };
       if (text.includes('screensHidden')) return { tick: 1, screen };
       if (text.includes('kScreen')) return typeof arg === 'string' ? screen === arg : screen;
@@ -329,6 +331,18 @@ test('a passed door adds its staged pictures, names a fact the page lost and kee
   assert.equal(door.shots[1].staged.lost, 'scars');
   assert.equal(door.shots.at(-1).issue, 'one color');
   assert.equal(door.missingShots, undefined);
+});
+
+test('a model that never arrives is named under the pictures and costs neither of them', async t => {
+  const { page, read, visits: [visit] } = fixture(t, ['adventure']);
+  page.over = 'gameOver';
+  launched(t, page, { bare: 'hauler charge' });
+  visit.finish({ ok: true }, proof);
+  await liveMoments(page, 'adventure', visit, page);
+  const door = read().doors[0];
+  assert.equal(door.missingShots, undefined);
+  assert.equal(door.shots.find(s => s.stage === 'ordnance').staged.modelsLoading, 'hauler charge');
+  assert.ok(door.shots.some(s => s.stage === 'hull-marks'));
 });
 
 test('Run Over is photographed opening and settled', async t => {
