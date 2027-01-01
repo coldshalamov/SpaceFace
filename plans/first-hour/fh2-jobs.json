@@ -11724,12 +11724,12 @@
     {
       "id": "FX-ARENA-REACTS",
       "board": "art",
-      "title": "The gallery watches your haul",
+      "title": "Three torches in the dark find your haul and follow your throw",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 23,
+      "priority": 25,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -11738,29 +11738,21 @@
       "dependsOn": [
         "FX-FOUNDRY-PRESS-SHOP-MOTION",
         "FX-HALL-UNDER-THE-LENS",
-        "FX-HAUL-SOUND",
-        "DIRECT-OWNER-FLIES-THE-HAUL"
+        "FX-HAUL-SOUND"
       ],
       "files": [
-        "src/render/arenaSets/foundryGallery.js",
+        "src/render/arenaSets/foundryTorches.js",
         "src/render/arenaSets/foundrySet.js",
         "src/render/rendererFoundrySet.js",
-        "src/audio/feelVerbCues.js",
-        "src/audio/audioSystem.js",
-        "src/audio/recipeCaptions.js",
-        "src/data/audioRecipes.js",
-        "test/foundry-gallery.test.mjs"
+        "test/foundry-torches.test.mjs"
       ],
       "tests": [
-        "test/foundry-render-set.test.mjs",
-        "test/foundry-triangle-budget.test.mjs",
-        "test/audio-recipe-integrity.test.mjs",
-        "test/fb-every-cue-captioned.test.mjs",
-        "test/combat-verb-cues.test.mjs"
+        "test/foundry-event-light.test.mjs",
+        "test/foundry-render-set.test.mjs"
       ],
-      "player": "Rows of small lamps along the crane rails and the wall tops turn to look at the lump on your Rope. From five ships they stamp on the beat. When it bursts, light runs along them.",
-      "design": "The Pit's crowd is lamps, never people. This is the Foundry only. It reads events; it changes nothing in the fight.\n1. New src/render/arenaSets/foundryGallery.js. export function foundryGalleryRows(): rows [x, y, z, width, height, depth, hex, yaw] as blocks() in foundrySet.js takes them, each a lamp 4 x 12 x 4 WU standing on its cap, colour 0xffffff. Where: both crane rails (the two rails of CRANE_RAIL_ROWS, shifted by FOUNDRY_CRANE.x and z), one every 20 WU; both partition caps, one every 40 WU, none inside a gap of FOUNDRY_PARTITION_GAPS; both side wall caps, one every 40 WU. Heights come from FOUNDRY_WALL_TOP_Y (src/data/foundryHall.js) and the rail's own top. Nothing on the cap of the wall at the top of the screen, which is the one with z beyond +FOUNDRY_HALL_HALF_Z (\"south\" in the hall's own data): the skyline stands behind it and test/foundry-render-set.test.mjs refuses it. Nothing on the wall at -z either; the camera looks over it. About 370 lamps.\n2. src/render/arenaSets/foundrySet.js: mount them with one blocks(root, 'Foundry gallery lamps', simpleBox, <the hall's unlit lamp material>, foundryGalleryRows(), false, false) (fixtures.lamp today; DRAW-HALL-FEW-MATERIALS folds it into one unlit material), outside every list that merges or culls fixed steel, and add the same row to foundryProceduralMeshes. That is one draw, and the boss's amber lamp tint reaches them by itself. createFoundrySetSteps takes two more options, bus and state, and passes them with the mesh to createFoundryGallery({ mesh, rows, center, bus, state }); call its frame(dt, options) from the set's frame and its dispose() where the set is disposed. src/render/rendererFoundrySet.js, _syncFoundrySet, passes this.bus and this.state. It is the only place in the game that builds the hall; the stills, the shader list and many tests build it without the two, and then the lamps simply stand still, so the gallery must work with both missing.\n3. What they look at. The gallery listens to haul:grew (keeps count and coreId), haul:shed (its count is how many came off: subtract it), haul:launched and haul:caught (nothing changes: they go on looking at the core), haul:burst, haul:dropped and run:started (nothing to look at). In frame it reads the core's place from state.entities.get(coreId).pos, minus center.\n4. Lean. A lamp turns about its foot toward the lump: 35 degrees at eight ships, in proportion below that, full within 600 WU and fading to none at 900. It eases with a time constant of 0.25 s, and back upright when there is nothing to look at. Write a matrix only for lamps whose angle changed by more than half a degree, and set needsUpdate only then; with no haul and all lamps upright the function returns at once.\n5. Stamp. On gallery:stamp { inS } (step 7) every lamp within 900 WU of the lump hops 3 WU and lands after 0.12 s, starting inS seconds from now, so the feet land with the sound.\n6. Burst. haul:burst with 3 or more and struck 1 or more: light runs outward from (x, z) at 1,400 WU/s. As it passes a lamp the lamp goes to 2.2 times its brightness (instance colour) and falls back in 0.6 s. swarm:bossDown: all of them together, held 1.0 s, back in 1.5 s.\n7. The sound. sfx_gallery_stamp in src/data/audioRecipes.js: boots on steel plate. Category ambient, noise through a low pass at 220 Hz, 0.09 s, a sub from 90 to 45 Hz in 0.09 s at gain 0.6, a click at 0.3, pitchRange 0.94 to 1.06. src/audio/feelVerbCues.js: export function stepGalleryStamp(host), called by _frame in src/audio/audioSystem.js. It works while the run is a Swarm run in helios_core with run.phase \"active\" and host.rt.haulCount is 5 or more. It asks t = host._stuntGridTime(now, 8), the next beat; when t is at most 0.1 s away and later than the last one it plays the stamp at startTime t and emits gallery:stamp { inS: t - now } on the page's bus. Gain 0.22 at five ships, 0.35 from eight. Every beat the same single stamp, no clap and no pattern: a stamp and a clap in turns is somebody else's song.\n8. Its row in HERO_RECIPE_CAPTIONS (src/audio/recipeCaptions.js): \"The gallery stamps.\", normal, gallery:stamp. Play it captionOwned and say the caption once a haul.\n9. Reduced motion: no lean and no hop; the lamps near the lump grow brighter with the count instead, up to 1.5. Reduced flashes: no running light; near lamps rise to 1.25 and fall in 1 s. With sound off nothing stamps and nothing hops.\nMust not change: the house lights and their pulse, the work lamps, the bank markers. Adds no crowd voices, gasps or figures.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/foundryGallery.js,src/render/arenaSets/foundrySet.js,src/render/rendererFoundrySet.js,src/audio/feelVerbCues.js,src/audio/audioSystem.js,src/audio/recipeCaptions.js,src/data/audioRecipes.js,test/foundry-gallery.test.mjs -- node --test test/foundry-gallery.test.mjs test/foundry-render-set.test.mjs test/foundry-triangle-budget.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/combat-verb-cues.test.mjs\nThe new test builds the real set the way test/foundry-render-set.test.mjs does, with a bus and a state: no lamp stands in a partition gap or beyond z +FOUNDRY_HALL_HALF_Z; a hall built without a bus and a state runs ten frames; haul:grew with 8 and a core at the crane turns the rail lamps toward it and leaves one 1,000 WU away upright; a stamp lifts and lands them; a burst of 6 lights a near lamp before a far one; with nothing on the bus ten frames write no matrix; reduced motion moves nothing. On the sound side: at count 4 no stamp, at 5 one a beat with start times on _stuntGridTime, none in the break.\nIf the triangle test goes over its cap, space the wall lamps 60 WU apart and write the total in the receipt.\nLook: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t000, opened. The lamps read as a row of small lights on the walls and hide no hull.\nThe bursts above carry struck 1; with struck 0 no lamp changes.",
+      "player": "Somebody up in the dark is watching. At three ships a torch swings across the deck and settles on your haul, then two, then three. You let go, and one of them gets to the target before your throw does.",
+      "design": "The crowd of this hall is never seen. You only see where it points its torches. This takes over FX-TORCHES-FIND-THE-HAUL and drops the older plan for 370 small lamps along the walls that turn and stamp: from above they are specks, and most of the hall is far from any wall. The deck under your haul is always on the glass. Foundry only; the fight hears nothing of it.\n1. New module foundryTorches.js: createFoundryTorches({ bus, state }) with bindLight(eventLight), frame(dt, center) and dispose(). bindLight takes three pools with eventLight.addDriven({ x, z, radius: 64, colorHex: 0xfff2d8, intensity: 0.45 }). You move a pool by writing its x, z and level (0 to 1.5). Level 0 costs nothing.\n2. How many: one from 3 ships aboard, two from 5, three from 8, counted from haul:grew. A torch stays when a wall takes ships back (haul:shed). It leaves when the haul ends.\n3. Coming on: it starts 170 from the haul on the side of the nearest wall, at level 0, and rises to 1 in 0.3 s while it travels. After that it aims at the haul's core, 26 off centre at 0, 120 and 240 degrees, so the pools overlap and do not stack. It follows with a time constant of 0.22 s, so a swing drags the light behind it.\n4. haul:launched { coreId, speed, x, z }: the first torch stays on the core, time constant 0.12 s. The second runs ahead: take the core's own velocity and aim 0.5 s in front of it. The third, if there is one, stays where you let go for 0.4 s, then follows.\n5. haul:burst { x, z, count, struck }: when struck is 1 or more, all three aim at the place, level 1.5 for 0.25 s, 1 for 0.8 s, out in 0.5 s. When it struck nothing they just go out: a miss is never celebrated.\n6. haul:dropped, run:started, or no core: out in 0.4 s. Reduced flashes: never above 1. Reduced motion: fade in on the haul, no travelling.\nThe stills and many tests build the hall without bus and state. Then it does nothing.",
+      "check": "npm test -- test/foundry-torches.test.mjs test/foundry-event-light.test.mjs test/foundry-render-set.test.mjs. The new test sends the real events: 2 aboard asks no torch, 3 one, 5 two, 8 three; shaking off four leaves three; after 1 s each pool is within 40 of the haul; half a second into a throw one pool is ahead of it; a burst that struck puts them within 40 of the burst and they are dark 2 s later; a burst with struck 0 never goes above level 1. Judge the look in motion in the next shared capture.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -11770,7 +11762,32 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows)."
       ],
-      "outcome": "A chain of kills lights the stands in a wave. A shot that misses by a hair gets a gasp. When freight piles up, the yard crew scatters. When a boss falls, every lamp in the hall comes on."
+      "outcome": "A chain of kills lights the stands in a wave. A shot that misses by a hair gets a gasp. When freight piles up, the yard crew scatters. When a boss falls, every lamp in the hall comes on.",
+      "craft": {
+        "moment": "You pick up the third one and a circle of white light comes wandering over the floor, misses you, corrects itself, and stays. Nobody has told you that anyone else was in here.",
+        "sparks": [
+          "The torch that runs ahead is your aim, seen by somebody else. When it lands on a Bruiser and waits there, you know before the hit.",
+          "A torch overshoots a hard swing and has to come back. Hands hold these, not machines.",
+          "If a heavy ship winds up on you while three torches are on you, the third one leaves and points at him for one second. The crowd wants a show, not a corpse. Build it last, from the same tell event the pilot already sees."
+        ],
+        "technique": [
+          "Copy the shape of src/render/arenaSets/foundryCraneStory.js: bindLight, then a frame that writes x, z and level.",
+          "Smooth following is one line: x += (aimX - x) * (1 - Math.exp(-dt / tau)). Use it for x, z and level, each with its own tau.",
+          "For the overshoot give the first torch a small spring instead: v += ((aim - x) * 90 - v * 5) * dt; x += v * dt. Test it on a haul at 200 that stops dead: it should pass it by about 12 and come back.",
+          "The core: state.entities.get(coreId).pos minus the hall centre. Do the subtraction once, in frame."
+        ],
+        "bar": [
+          "A viewer who knows nothing says somebody is holding those lights.",
+          "The haul is lit, never tinted. Your own hull and a red warning lamp stay as easy to see as without torches.",
+          "With two ships aboard the hall is as dark as before. The light is earned."
+        ],
+        "traps": [
+          "Three pools on one spot burn white. Keep the 26 offset. If it is still too much, intensity 0.3, once, and stop there.",
+          "A circle with a hard edge looks like a marker on a map. Let the pool be soft.",
+          "Do not draw beams from the walls down to the haul. That is the fan of sticks Robin threw out."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-LAST-KILL-BEAT","title":"The death of a boss is held for a breath","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"CONTENT-FIRST-CLAIM-HELIOS","title":"Helios sells you a rock nobody wants","domain":"CONTENT","fullRowAt":"c0196beddb"},
@@ -17992,7 +18009,8 @@
         "replays"
       ],
       "dependsOn": [
-        "FX-TETHER-RAIDER-HULL"
+        "FX-TETHER-RAIDER-HULL",
+        "FX-GHOST-HULL"
       ],
       "files": [
         "tools/blender/forge/ships/ashline_lode_flak.py",
@@ -18698,7 +18716,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 23,
+      "priority": 24,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -18709,8 +18727,7 @@
       "dependsOn": [
         "SIM-HAUL-HITS",
         "SIM-HAUL-LET-GO",
-        "PLAY-BOSS-ENTRANCE-WINDOW",
-        "DIRECT-OWNER-FLIES-THE-HAUL"
+        "PLAY-BOSS-ENTRANCE-WINDOW"
       ],
       "files": [
         "src/systems/swarmBossTricks.js",
@@ -18747,7 +18764,33 @@
         "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
       ],
       "outcome": "The Wing changes as it loses aces: five fly the V; three circle the pilot and fire in turn; the last one dives straight at the pilot, and roping him mid-dive swings him home.",
-      "brief": "plans/first-hour/briefs/dir.bosses.md"
+      "brief": "plans/first-hour/briefs/dir.bosses.md",
+      "craft": {
+        "moment": "Five of them come round in a perfect V and you swing straight into it. One sticks. The other four scatter like startled birds, and you can hear them being angry. Four to go.",
+        "sparks": [
+          "You are collecting a set. Nobody counts for you: you look at your Rope and there are three yellow noses on it.",
+          "A live ace on the Rope is the best bat there is. His friends are the only thing he can break, and they know it.",
+          "Your load is full and an ace sticks: the newest Wasp falls off to make room. The Rope has taste.",
+          "With four aboard, the last one is looking at his whole squadron hanging off your ship. Then he turns round. That is the next job."
+        ],
+        "technique": [
+          "Start with step 3 alone and print every contact with an ace: closing speed, safe until, caught or not. Fly nothing yet; the test flies it.",
+          "The rule in words: an ace breaks if he is not safe and you meet him at 45 or more. Everybody else is then safe for 90 ticks. One function decides it, one writes it.",
+          "The four exceptions in step 4 exist because an ace is stamped as a boss. Add them one at a time and run the haul tests after each. If an ordinary Reaver changes, the exception is too wide.",
+          "The word \"Full set.\" comes from haul:grew. Count wing members aboard and the core. Keep a flag for the fight, not for the run."
+        ],
+        "bar": [
+          "One swing through all five takes exactly one.",
+          "A good pilot needs 40 to 70 seconds for five. A bad one is never stuck: shooting still works.",
+          "The fifth catch is the loudest quiet in the round: the word, and then the boss bar goes."
+        ],
+        "traps": [
+          "If the others are not really gone for those 90 ticks it feels like a bug that they do not stick. They must scatter far, so you have to choose the next one.",
+          "Do not help the catch with a magnet. Robin wants the player to do it.",
+          "In the train level this fight is stage 13 and starts when the pilot rings the bell. Do not tie anything to round 10."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-YARD-HOOK",
@@ -21028,7 +21071,7 @@
     {
       "id": "FX-FOUNDRY-PENDANTS",
       "board": "art",
-      "title": "Every Foundry work-light hangs from a caged pendant or a door flood you can see",
+      "title": "The Foundry hangs its lamps, and a big hit sets them swinging",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -21039,23 +21082,24 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-FOUNDRY-WORK-LIGHT",
-        "FX-FOUNDRY-FLOOR-PAINT"
-      ],
+      "dependsOn": [],
       "files": [
+        "src/render/arenaSets/foundryLamps.js",
+        "src/render/arenaSets/foundrySet.js",
+        "src/render/rendererFoundrySet.js",
         "src/render/arenaSets/foundryLevelArchitecture.js",
-        "test/foundry-lit-hall.test.mjs"
+        "test/foundry-lit-hall.test.mjs",
+        "test/foundry-lamps.test.mjs"
       ],
       "tests": [
         "test/foundry-render-set.test.mjs",
         "test/foundry-lit-hall.test.mjs",
-        "test/foundry-triangle-budget.test.mjs",
-        "test/foundry-layout-clearance.test.mjs"
+        "test/hall-under-the-lens.test.mjs",
+        "test/foundry-triangle-budget.test.mjs"
       ],
-      "player": "Each sodium pool on the deck has its lamp above it: a small caged pendant hanging on a cable over every press, gantry, belt and rack aisle, and a flood on the lintel of every blast door, so the light has a source and the hall has a roof you feel as the lamps slide over the deck.",
-      "design": "FX-FOUNDRY-WORK-LIGHT exported foundryWorkLamps(hall) from src/render/arenaSets/foundryLightBake.js: 91 { kind: 'bay', x, z } pools and 18 { kind: 'door', id, side, x, z } pools, hall-local. Give each a visible source in buildFoundryLevelRows (src/render/arenaSets/foundryLevelArchitecture.js:609). All four P-bay positions are lit and get a pendant, including corners where no press stands: the pool keeps the shop's shape.\n1. Import: import { foundryWorkLamps } from './foundryLightBake.js'; (that module has no renderer or worker dependency). Export two constants near LEVEL_COLORS: export const FOUNDRY_PENDANT_Y = 70; export const FOUNDRY_PENDANT_CABLE_TOP = 139;\n2. In buildFoundryLevelRows, right after the loop that adds the amber wall-cap markers (the block commented \"Amber markers along the side and partition walls\") and BEFORE the loop commented \"Every lit lens gets a dark housing under it\", add:\n   for (const lamp of foundryWorkLamps(plan)) { if (lamp.kind === 'bay') { lamps.push([lamp.x, FOUNDRY_PENDANT_Y, lamp.z, 8, 2.4, 8]); const cableLow = FOUNDRY_PENDANT_Y + 1; blocks.push([lamp.x, (cableLow + FOUNDRY_PENDANT_CABLE_TOP) / 2, lamp.z, 1.6, FOUNDRY_PENDANT_CABLE_TOP - cableLow, 1.6, LEVEL_COLORS.pipe]); } else { const door = plan.doors.find(d => d.id === lamp.id); const side = FOUNDRY_HALL_SIDES[door.side]; const top = side ? FOUNDRY_WALL_TOP_Y[side.top] ?? 44 : FOUNDRY_GATEHOUSE.top; const alongX = Math.abs(door.along.x) > 0.5; const fx = door.local.x + door.normal.x * 6; const fz = door.local.z + door.normal.z * 6; lamps.push(alongX ? [fx, top + 3, fz, 24, 2, 4] : [fx, top + 3, fz, 4, 2, 24]); } }\n   The pendant is an amber lens 8 x 2.4 x 8 WU at y 70 (70 WU above the flight plane, 94 above the deck). The housing loop under it adds its dark cage pan automatically (top 68.9). The cable is a 1.6 WU dark pipe from y 71 to y 139, just under the pillar tops at 140. The door flood is a 24 x 2 x 4 WU lens 3 WU above the door's wall top, 6 WU out from the face. It also gets its housing automatically (top = wall top + 2.1: 16.1 on the north wall, 46.1 on the side walls and partitions). The door's top is the same expression doorRows uses at :366.\n3. test/foundry-lit-hall.test.mjs, the 'T7 structural steel keeps its heights…' test (:138): the final assert rejects any new block top. Add FOUNDRY_PENDANT_CABLE_TOP to the existing import from '../src/render/arenaSets/foundryLevelArchitecture.js'. Directly before the final assert.ok add: const hung = new Set([68.9, FOUNDRY_PENDANT_CABLE_TOP, 16.1, 46.1]);  // pendant cage pans, cable tops, door-flood housings on the north wall (14 + 2.1) and on the side walls and partitions (44 + 2.1). Replace the final assert.ok with: assert.ok(added.every(t => hung.has(t) || (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)), `only the flight-plane bands, the wall foot, the cap edge strip and the hung work-light pendants, cables and door floods (dir.foundry-works.md §4) are new, got ${added}`); Measured on the plan, these four are the only new tops the pendants and floods add.\n4. Size limits that keep the fight readable: the lens is 8 WU and the cable 1.6 WU, against a Wasp of about 24 WU, so a pendant never hides a hull. No roof truss, beam or tray goes over the floor. Put nothing on the far (south) wall's cap: test/foundry-render-set.test.mjs:371 pins it, and the door floods sit on door lintels only.\n5. The live-press lamp filter in foundrySet.js (LIVE_PRESS_LAYOUT, :176) selects lamps at column top + 1. The pendants sit at y 70 and never match it. Confirm the count without changing any file: run node -e \"import('./src/render/arenaSets/foundryLevelArchitecture.js').then(m => { const r = m.buildFoundryLevelRows(); console.log(r.lamps.filter(l => l[1] === 70).length); })\" and expect 91.\nZero new draws: lenses ride the existing lamp instance batch, and cables and housings ride the level block batch. About 310 new rows in total (about 2,800 triangles). If test/foundry-triangle-budget.test.mjs fails, write the total it prints in the receipt and stop; do not raise the cap.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/foundryLevelArchitecture.js,test/foundry-lit-hall.test.mjs -- node --test --test-concurrency=1 test/foundry-render-set.test.mjs test/foundry-lit-hall.test.mjs test/foundry-triangle-budget.test.mjs test/foundry-layout-clearance.test.mjs. Look: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t000 and node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r12-t300; open both. Pass: a small amber pendant hangs over each pool in view with its cable going up; every blast door in view has a flood lens on its lintel; no pendant covers a hull.",
+      "player": "Your haul goes off in a dark hall. The lamps over it start to swing, and for five seconds the light and every shadow under it slide back and forth over the wreckage.",
+      "design": "This replaces the older plan for still lamps at y 70 on cables to y 139. Nothing in the hall may be drawn above 64 now (ROOM_TALLEST_Y in src/data/foundryHall.js; the lens hangs at 154), and a lamp that never moves is only dressing.\nThe baked pools of light are there: foundryWorkLamps(hall) in src/render/arenaSets/foundryLightBake.js gives 109 { kind: 'bay', x, z, radius, strength } and 18 { kind: 'door' }, hall-local. 86 of the bay lamps are over open floor, 17 over gantries (top 16), 6 over conveyors (top 4), so none meets a machine at y 50.\n1. New module foundryLamps.js, createFoundryLamps({ hall, root, materials }) with bindLight(eventLight), hear(event, payload), frame(dt, pilotX, pilotZ) and dispose(). One InstancedMesh for lens and cage together, one instance for each bay lamp.\n2. The swing. Each lamp has angles ax, az and speeds vx, vz. It hangs from a pivot nobody sees, 83 above its lens. Each frame: v += (-11.9 * a - 1.6 * v) * dt, a += v * dt, with dt at most 1/30. That is 0.55 swings a second, dying in about five seconds. Hold a to 0.35 rad.\n3. What pushes: entity:killed at pos and haul:burst at x, z, for lamps within 260. Push in rad/s, away from the place: 0.25 * clamp(mass / 40, 0.4, 2) * (1 - d / 260) for a kill, 1.2 * (1 - d / 260) for a burst of three or more.\n4. The light follows. bindLight takes six pools from eventLight.addDriven({ x, z, radius, colorHex, intensity }), the call foundryCraneStory.js uses. Each goes to one of the six most strongly swinging lamps near the pilot: x = lamp.x + 163 * sin(ax), the same for z, level = min(1, swing / 0.12). At rest the level is 0 and the baked pool alone is there.\n5. Door floods stand still: a lens 24 x 2 x 4 over each door lintel, added in buildFoundryLevelRows beside the amber wall markers, 6 out from the face and 3 above the top doorRows uses. Nothing on the cap of the far wall at +z.",
+      "check": "npm test -- test/foundry-lamps.test.mjs test/foundry-lit-hall.test.mjs test/hall-under-the-lens.test.mjs test/foundry-triangle-budget.test.mjs test/foundry-render-set.test.mjs. The new test: a kill 100 away moves a lamp and one 300 away does not; after 8 s nothing moves and no matrix is written; the lamp moves away from the blast first; a hall built without the event bus runs ten frames. Look at it moving in the next shared capture, with a burst of five or more under a bay.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -21065,7 +21109,34 @@
         "DIRECT-FOUNDRY-WORKS (2026-12-20): read plans/first-hour/briefs/dir.foundry-works.md for the light, deck, machine rhythm and shot list."
       ],
       "outcome": "Each sodium pool on the deck has its lamp above it: a small caged pendant hanging on a cable over every press, gantry, belt and rack aisle, and a flood on the lintel of every blast door, so the light has a source and the hall has a roof you feel as the lamps slide over the deck.",
-      "brief": "plans/first-hour/briefs/dir.foundry-works.md"
+      "brief": "plans/first-hour/briefs/dir.foundry-works.md",
+      "craft": {
+        "moment": "Six ships go off against a column. The lamp above them swings out into the dark and comes back, and the shadows of the columns walk across the floor with it. You are still flying. The room is the one that has been hit.",
+        "sparks": [
+          "You can read where the last big fight was by which lamps are still moving.",
+          "When the Maw comes through his wall every lamp in the bay leans away from him before you see him. Give the level one call for it: hear(\"push\", { x, z, power, reach }).",
+          "In the dark side of the train level one swinging lamp that flickers is worth more than ten steady ones. Let a lamp have a dial from 0 to 1 so that stage can use it.",
+          "One lamp in ten has a bad contact: when it swings through the middle it blinks once."
+        ],
+        "technique": [
+          "Build the arithmetic first as a plain function stepLamp(lamp, dt), and print ax for 300 frames after one push. You should see a wave that crosses zero about every 0.9 s and gets smaller.",
+          "Place an instance with one matrix: rotate about the pivot, then offset down by 83. Write a matrix only while the swing is above 0.002 rad.",
+          "The lamp: a shallow steel bowl 14 across and 5 deep, seen from above, so mostly a dark disc with a warm rim of 1.5 where light escapes, two cage bars under it, and a short cable stub from y 56 to 64 that fades to black. At most 60 triangles.",
+          "Give the pool the warm colour the baked lamp has and intensity 0.35. It adds to the baked pool. If the deck goes white, lower the intensity, never the baked light.",
+          "Mount and feed it where foundryCraneStory is mounted in foundrySet.js: search for bindLight and for craneStory.frame. Events come through rendererFoundrySet.js."
+        ],
+        "bar": [
+          "Somebody who watches one big burst says \"the lamps moved\" without being asked.",
+          "A lamp never hides a ship: it is 14 wide and a Wasp is about 24.",
+          "Six seconds after the last kill the hall is perfectly still, and costs nothing."
+        ],
+        "traps": [
+          "Small kills come every second. If all lamps always swing, nobody sees any of them. Keep the push of a single Wasp under 0.03 rad.",
+          "Bowls seen from above can look like buttons or coins. The warm rim and the moving shadow make it a lamp.",
+          "Do not add a real light for a lamp. The pools cost nothing; a light costs every surface in the hall."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-FOUNDRY-PRESS-SHOP-MOTION","title":"The twenty press-shop presses are drawn as live machines: rams, lamps, chevrons and throat paint","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-FOUNDRY-PRESS-SHOP-VOICE","title":"A shop press is heard on every stamp but never captioned; its kills read PRESSED","domain":"FX","fullRowAt":"c0196beddb"},
@@ -33823,12 +33894,12 @@
     {
       "id": "FX-GHOST-HULL",
       "board": "art",
-      "title": "The Ghost is a black crescent",
+      "title": "The Ghost is a black crescent you only see against something",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 42,
+      "priority": 28,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -33836,9 +33907,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "FX-PD-SCREEN-HULL"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/quiet_crescent.py",
         "tools/blender/forge/fleet.json",
@@ -33863,8 +33932,8 @@
         "test/place-set-closure.test.mjs",
         "test/swarm-character.test.mjs"
       ],
-      "player": "The Ghost is a swept black crescent with no cockpit and no lights of its own, wider than it is long. Nothing else in the hall has that outline.",
-      "design": "quiet_ghost flies the same body as the Lancer (wholeships/wasp_production_v1.glb). It gets a new body, quiet_crescent. The game draws every ship 1.72 collision radii long whatever the model's length, so the crescent is 1.25 times as wide as it is long: about 28 WU across against 22 today. Wider than that and it would be the size of a Bruiser.\n1. Start the script from tools/blender/forge/ships/ashline_dart.py: the same imports (with import ANI_38) and import math, then F.reset_scene(); s = F.Ship(SHIP_ID, COLORS). End as that file ends: s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id']); return s; and the same __main__ block, with ANI_38.bake_ship_banks on --live. SHIP_ID is 'quiet_crescent'. +X is the nose, Y is across, Z is up.\n2. tools/blender/forge/fleet.json: add \"quiet_crescent\" as { layout: 'npc', file: 'quiet_crescent', asset_id: 'SF_WHOLESHIP_QUIET_CRESCENT', part_id: 'wholeship_quiet_crescent', npc_root: 'SF_M4_QUIET_CRESCENT_ROOT' }, beside ashline_dart_choir.\n3. Preview: blender -b --python tools/blender/forge/ships/quiet_crescent.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/quiet_crescent.glb --views=chase,inspect,close,top. Open all four pictures and fix what you see. 10,000 to 45,000 triangles.\n4. Before the first publish add two entries. assets/ships/parts/parts_manifest.json: copy the wholeship_ashline_dart_choir row and change its id, file and asset id. assets/ships/render-packages/pilots.json: copy the ashline-dart-choir pilot; set key, assetId, runtimeAssetId, releaseAssetId, sourceUrl, outputDir and metadataUrl to this ship; delete releaseSha256 and releaseBytes; keep sharedKtx2Hashes and dynamicNameIncludes.\n5. node tools/blender/forge/publish.mjs quiet_crescent. If it stops, fix the cause and run it again. Never copy a GLB by hand.\n6. Route it in src/data/wholeShipVisualIdentity.js: add the file to WHOLE_SHIP_IN_FILE_TIER_FILES in alphabetical order, and point quiet_ghost at it in both route tables (the one by enemy id and the one by file to asset id). The Lancer keeps wasp_production_v1.glb. wasp_quiet_ghost.glb stays published.\n7. Rebuild the lists: node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes. Leave src/render/flightPrograms.generated.js out of your change.\n8. Tests. test/fleet-npc-wholeship-routing.test.mjs: the quiet_ghost row of HOSTILES names the new file and asset id. test/faction-hulls.test.mjs: ENEMY_ROUTES.quiet_ghost changes from body: to own: { file: 'wholeships/quiet_crescent.glb', assetId: 'SF_WHOLESHIP_QUIET_CRESCENT' }, and 'wasp_quiet_ghost' joins the UNROUTED set in the prewarm test.\n9. The shape, for step 1. COLORS: start from ashline_dart_choir.py, then paint #0c0a14, paint2 #141021, stripe #5d4b94, glow_drive #7a5cff.\nThe wings: F.plate(s, 'Wing', outline, z0=-0.2, thickness=0.5, material='paint', chamfer=0.2, chamfer_bottom=0.1, mirror=True, side_material='paint2') with outline = [(4.5, 0), (4.0, 1.6), (2.75, 3.1), (0.75, 4.5), (-2.0, 5.6), (-5.5, 6.25), (-2.75, 4.7), (-1.0, 3.3), (-0.25, 1.75), (-0.25, 0)]. A flat core over the join: F.loft(s, 'Core', [dict(x=-1.2, w=.5, ht=.4, hb=.3, zc=.05, n=3), dict(x=0.6, w=.9, ht=.5, hb=.35, zc=.05, n=3), dict(x=4.4, w=.25, ht=.32, hb=.2, zc=.05, n=2.4)], material='paint', belly='paint2', back_material='dark', count=48). No canopy, no fins, no gun barrels showing.\nOne engine in the notch between the wings: F.nozzle(s, 'Nozzle', (-2.4, 0, .05), .6, 1.2) and s.hook('HOOK_DRIVE_CORE', (-2.35, 0, .05)). A dim painted line along each front edge: F.sweep(s, 'EdgePort', [(4.2, .3, .32), (3.75, 1.6, .32), (2.55, 3.0, .32), (0.6, 4.3, .32), (-2.0, 5.35, .32)], .1, .05, material='stripe'), and 'EdgeStbd' with every y negative. It is paint, not a light. No nav lamps and no beacon.\n10. The Ghost lights up only while it winds up. That light is the hull mark the game already draws for its tell (_spawnDoctrineTellEnemyMark in src/render/doctrineTellVfx.js). A model cannot switch a lamp, so do not build one.\n11. src/data/swarmCharacter.js: the quiet_ghost row's silhouette becomes 'crescent'. plans/first-hour/briefs/dir.enemy-bible.md: its 'Ink-violet wasp' becomes 'Black crescent, no cockpit, no lights until it winds up'.\n12. Radius and mass do not change. The contact outline is measured from the published model, so it follows the wings, and replays with a Ghost will move.",
+      "player": "Something wide and black slides across a lit grating, and for a moment the bars go out one after another. It has no lights and no cockpit. Then it winds up, and glows.",
+      "design": "quiet_ghost today flies wholeships/wasp_quiet_ghost.glb, a repainted Wasp: the same outline as the Wasp and the Lancer. It gets a new body, quiet_crescent. The game draws every ship 1.72 collision radii long whatever the model's length, so the crescent is 1.25 times as wide as it is long: about 28 WU across against 22 today. Wider than that and it would be the size of a Bruiser.\n1. Start the script from tools/blender/forge/ships/ashline_dart.py: the same imports (with import ANI_38) and import math, then F.reset_scene(); s = F.Ship(SHIP_ID, COLORS). End as that file ends: s.ani38_bank = ANI_38.build(s, list(s.objects), source_asset_id=E.fleet_spec(SHIP_ID)['asset_id']); return s; and the same __main__ block, with ANI_38.bake_ship_banks on --live. SHIP_ID is 'quiet_crescent'. +X is the nose, Y is across, Z is up.\n2. tools/blender/forge/fleet.json: add \"quiet_crescent\" as { layout: 'npc', file: 'quiet_crescent', asset_id: 'SF_WHOLESHIP_QUIET_CRESCENT', part_id: 'wholeship_quiet_crescent', npc_root: 'SF_M4_QUIET_CRESCENT_ROOT' }, beside ashline_dart_choir.\n3. Preview: blender -b --python tools/blender/forge/ships/quiet_crescent.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/quiet_crescent.glb --views=chase,inspect,close,top. Open all four pictures and fix what you see. 10,000 to 45,000 triangles.\n4. Before the first publish add two entries. assets/ships/parts/parts_manifest.json: copy the wholeship_ashline_dart_choir row and change its id, file and asset id. assets/ships/render-packages/pilots.json: copy the ashline-dart-choir pilot; set key, assetId, runtimeAssetId, releaseAssetId, sourceUrl, outputDir and metadataUrl to this ship; delete releaseSha256 and releaseBytes; keep sharedKtx2Hashes and dynamicNameIncludes.\n5. node tools/blender/forge/publish.mjs quiet_crescent. If it stops, fix the cause and run it again. Never copy a GLB by hand.\n6. Route it in src/data/wholeShipVisualIdentity.js: add the file to WHOLE_SHIP_IN_FILE_TIER_FILES in alphabetical order, and point quiet_ghost at it in both route tables (the one by enemy id and the one by file to asset id). The Lancer keeps wasp_production_v1.glb. wasp_quiet_ghost.glb stays published.\n7. Rebuild the lists: node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes. Leave src/render/flightPrograms.generated.js out of your change.\n8. Tests. test/fleet-npc-wholeship-routing.test.mjs: the quiet_ghost row of HOSTILES names the new file and asset id. test/faction-hulls.test.mjs (read its present quiet_ghost row first, it may name wasp_quiet_ghost): ENEMY_ROUTES.quiet_ghost changes from body: to own: { file: 'wholeships/quiet_crescent.glb', assetId: 'SF_WHOLESHIP_QUIET_CRESCENT' }, and 'wasp_quiet_ghost' joins the UNROUTED set in the prewarm test.\n9. The shape, for step 1. COLORS: start from ashline_dart_choir.py, then paint #0c0a14, paint2 #141021, stripe #5d4b94, glow_drive #7a5cff.\nThe wings: F.plate(s, 'Wing', outline, z0=-0.2, thickness=0.5, material='paint', chamfer=0.2, chamfer_bottom=0.1, mirror=True, side_material='paint2') with outline = [(4.5, 0), (4.0, 1.6), (2.75, 3.1), (0.75, 4.5), (-2.0, 5.6), (-5.5, 6.25), (-2.75, 4.7), (-1.0, 3.3), (-0.25, 1.75), (-0.25, 0)]. A flat core over the join: F.loft(s, 'Core', [dict(x=-1.2, w=.5, ht=.4, hb=.3, zc=.05, n=3), dict(x=0.6, w=.9, ht=.5, hb=.35, zc=.05, n=3), dict(x=4.4, w=.25, ht=.32, hb=.2, zc=.05, n=2.4)], material='paint', belly='paint2', back_material='dark', count=48). No canopy, no fins, no gun barrels showing.\nOne engine in the notch between the wings: F.nozzle(s, 'Nozzle', (-2.4, 0, .05), .6, 1.2) and s.hook('HOOK_DRIVE_CORE', (-2.35, 0, .05)). A dim painted line along each front edge: F.sweep(s, 'EdgePort', [(4.2, .3, .32), (3.75, 1.6, .32), (2.55, 3.0, .32), (0.6, 4.3, .32), (-2.0, 5.35, .32)], .1, .05, material='stripe'), and 'EdgeStbd' with every y negative. It is paint, not a light. No nav lamps and no beacon.\n10. The Ghost lights up only while it winds up. That light is the hull mark the game already draws for its tell (_spawnDoctrineTellEnemyMark in src/render/doctrineTellVfx.js). A model cannot switch a lamp, so do not build one.\n11. src/data/swarmCharacter.js: the quiet_ghost row's silhouette becomes 'crescent'. plans/first-hour/briefs/dir.enemy-bible.md: its 'Ink-violet wasp' becomes 'Black crescent, no cockpit, no lights until it winds up'.\n12. Radius and mass do not change. The contact outline is measured from the published model, so it follows the wings, and replays with a Ghost will move.\n1 January: one hull is published at a time. This goes before FX-PD-SCREEN-HULL, because the Ghost is the newcomer of stage 10 of the train level (lights_out), where the only light is a coil that flashes every two seconds.",
       "check": "node scripts/test-kit/own-tree.mjs --own=tools/blender/forge/ships/quiet_crescent.py,tools/blender/forge/fleet.json,assets/ships/parts/parts_manifest.json,assets/ships/render-packages/pilots.json,src/render/assetIndex.json,src/data/wholeShipReleases.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js,src/data/wholeShipVisualIdentity.js,src/data/swarmCharacter.js,test/fleet-npc-wholeship-routing.test.mjs,test/faction-hulls.test.mjs,plans/first-hour/briefs/dir.enemy-bible.md -- node --test test/fleet-npc-wholeship-routing.test.mjs test/faction-hulls.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs test/swarm-character.test.mjs\nnpm run -s check:sim:quick. Name the replays that move; only ones with a Ghost may.\nLook: the chase picture of the Ghost beside node scripts/fleet-look.mjs --file=wholeships/wasp_production_v1.glb --views=chase. As black shapes they must not be confused. The crescent must still show against the dark deck by its front-edge line.",
       "deletes": [],
       "firmness": "direct",
@@ -33875,7 +33944,34 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "The Ghost is a swept black crescent with no cockpit and no lights of its own, wider than it is long. Nothing else in the hall has that outline.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The coil snaps blue and there are four of them, between you and the light, curved like claws. The coil goes dark and there are none.",
+        "sparks": [
+          "You find it by what it covers. The hearth slots, the lit gratings and your own haul's torches are your way of seeing it. Light becomes a tool.",
+          "Its edge line is a worn violet stripe, as if someone had sharpened it.",
+          "Rope one and swing it past the coil: the whole crescent flashes like a blade.",
+          "The notch at the back is where its one engine sits. From behind it shows one violet slit, and that is its weak side to aim for."
+        ],
+        "technique": [
+          "Follow the numbered steps of the design to the letter. They carry every number for the outline, the files and the lists.",
+          "Draw the outline flat first and put it beside the Wasp, the Dart and the Bruiser as black shapes of the same scale. If you have to think which is which, widen the tips by half a metre and sweep them back one more.",
+          "Black is not #000. Paint #0c0a14 with a soft satin gloss, so the long curve catches one thin line of light. That line is what makes it beautiful.",
+          "Panels: three long seams that follow the curve. No grid, no greebles in rows.",
+          "Look from the chase view at play size after every change, never only from close."
+        ],
+        "bar": [
+          "Nobody takes it for a Wasp at play size.",
+          "On a dark plate it is hard to see and on a lit grating impossible to miss.",
+          "It looks as if somebody rich paid for it, in a game where everything else is second hand."
+        ],
+        "traps": [
+          "Do not help the player with a rim light or an outline. The tell already glows before it strikes.",
+          "Do not widen it past 28: then it has the size of a Bruiser and the hit area grows with it.",
+          "Publish only through publish.mjs, never with another hull publish running."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"PLAY-FAILED-LAUNCH-READS","title":"A launch that fails says so in plain words, with nothing on top of it","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"CONTENT-LESSONS-ONE-A-ROUND","title":"One new tool a round, one line each, and it goes away when you do it","domain":"CONTENT","fullRowAt":"c0196beddb"},
@@ -34206,12 +34302,12 @@
     {
       "id": "SIM-WING-LAST-ACE",
       "board": "engine",
-      "title": "The last ace dives at you",
+      "title": "The last ace dives at you, lights strobing, and you catch him as he comes",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 23,
+      "priority": 24,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -34226,16 +34322,25 @@
         "src/systems/swarmBossTricks.js",
         "src/data/swarmBossTricks.js",
         "src/systems/bossTricks/wingStages.js",
-        "test/wing-last-ace.test.mjs"
+        "test/wing-last-ace.test.mjs",
+        "src/presentation/capitalBossPresentation.js",
+        "src/render/ironMawFirebox.js",
+        "src/render/rendererFoundrySet.js",
+        "src/data/audioRecipes.js",
+        "src/audio/audioSystem.js",
+        "src/audio/recipeCaptions.js",
+        "test/wing-dive-tell.test.mjs"
       ],
       "tests": [
         "test/main-event-wing.test.mjs",
         "test/swarm-boss-tricks.test.mjs",
         "test/ai-core-pace.test.mjs",
-        "test/night-x19.test.mjs"
+        "test/night-x19.test.mjs",
+        "test/audio-recipe-integrity.test.mjs",
+        "test/w1-boss-actor.test.mjs"
       ],
-      "player": "When four of them are on your Rope the fifth lines up, holds his line for a second and a half, and dives. Catch him as he comes.",
-      "design": "SIM-WING-PHASES built the catch. Four aces gone, the last one flies home in a V of one, which is a dull end to the best fight of the first ten rounds. Now he comes for you.\nsrc/data/swarmBossTricks.js gains CORSAIR_DIVE_PERIOD_TICKS 240, CORSAIR_DIVE_TRACK_TICKS 36, CORSAIR_DIVE_LOCK_TICKS 90, CORSAIR_DIVE_LANE_WU 300, CORSAIR_DIVE_SPEED_WU_S 294. The rest goes in src/systems/bossTricks/wingStages.js.\n1. wingStages.step(host, state), called from update after _stepFormation when the trick is the formation. With two or more aces it does nothing: the V is today's. With one, _stepFormation, _reformWing and _lineUpWing return at once and the module flies him. It steers only through data.swarmWingPass { x, z, angle, rightX, rightZ, opensAt, expiresAt }, which the AI already obeys: src/ai/core/brain.js flies him to the point, slower as he nears it, and src/systems/aiFireIntent.js holds his guns until opensAt. Keep expiresAt ahead of now. swarmBoss:formationReformed never comes for one ace, so the boss bar stays lit: right, he is always open to you.\n2. Every 240 ticks. For 36 ticks he turns to follow the pilot. Then his lane is fixed for 90 ticks: 300 long, from him through where the pilot was. Until the dive keep the pass's point 8 WU ahead of him along the lane, so he only creeps and his nose shows the way, and set opensAt to the tick he dives; in the dive the point is the lane's end. Then he flies it at 294 WU/s, held by queuePhysicsImpulse, 61 ticks, guns open. Then he turns round and comes again. If he is on the Rope he stops flying the lane: he is yours.\n3. Emit swarmBoss:tell { bossId: \"corsair_wing\", beat: \"last_dive\", aceId, castId, from: {x, z}, to: {x, z}, lockTick, fireTick, endTick } at the start, every 4 ticks while he follows, and once at the lock, all with one castId; and swarmBoss:tellEnd { castId } when the dive ends or he dies. FX-WING-DIVE-TELL draws and plays it.\nNever write vel or pos of a body. state.rng and state.tick only.",
+      "player": "His four friends are hanging off your Rope. He lines up, holds dead still for a second and a half with his lights strobing red, and dives.",
+      "design": "SIM-WING-PHASES built the catch. Four aces gone, the last one flies home in a V of one, which is a dull end to the best fight of the first ten rounds. Now he comes for you.\nsrc/data/swarmBossTricks.js gains CORSAIR_DIVE_PERIOD_TICKS 240, CORSAIR_DIVE_TRACK_TICKS 36, CORSAIR_DIVE_LOCK_TICKS 90, CORSAIR_DIVE_LANE_WU 300, CORSAIR_DIVE_SPEED_WU_S 294. The rest goes in src/systems/bossTricks/wingStages.js.\n1. wingStages.step(host, state), called from update after _stepFormation when the trick is the formation. With two or more aces it does nothing: the V is today's. With one, _stepFormation, _reformWing and _lineUpWing return at once and the module flies him. It steers only through data.swarmWingPass { x, z, angle, rightX, rightZ, opensAt, expiresAt }, which the AI already obeys: src/ai/core/brain.js flies him to the point, slower as he nears it, and src/systems/aiFireIntent.js holds his guns until opensAt. Keep expiresAt ahead of now. swarmBoss:formationReformed never comes for one ace, so the boss bar stays lit: right, he is always open to you.\n2. Every 240 ticks. For 36 ticks he turns to follow the pilot. Then his lane is fixed for 90 ticks: 300 long, from him through where the pilot was. Until the dive keep the pass's point 8 WU ahead of him along the lane, so he only creeps and his nose shows the way, and set opensAt to the tick he dives; in the dive the point is the lane's end. Then he flies it at 294 WU/s, held by queuePhysicsImpulse, 61 ticks, guns open. Then he turns round and comes again. If he is on the Rope he stops flying the lane: he is yours.\n3. Emit swarmBoss:tell { bossId: \"corsair_wing\", beat: \"last_dive\", aceId, castId, from: {x, z}, to: {x, z}, lockTick, fireTick, endTick } at the start, every 4 ticks while he follows, and once at the lock, all with one castId; and swarmBoss:tellEnd { castId } when the dive ends or he dies. FX-WING-DIVE-TELL draws and plays it.\nNever write vel or pos of a body. state.rng and state.tick only.\nTHE PICTURE AND THE SOUND (taken over from FX-WING-DIVE-TELL: without them the dive is not fair, so they are one job).\n4. src/presentation/capitalBossPresentation.js listens to swarmBoss:tell and swarmBoss:tellEnd. The Wing is not a capital fight, so keep one dive beside the warnings map: { castId, startedAt, fireAt: lockTick, endAt: endTick, shapes: [{ kind: \"lane\", a: from, b: to, radius: 20 }] }, taken fresh from every event with that castId, drawn with drawCapitalWarning on simulationTick(). It turns from amber to red at the lock. hasActiveCues counts it. Drop it at endTick, on tellEnd, and in restore and destroy.\n5. src/render/ironMawFirebox.js, a second exported driver updateCorsairDiveLight(owner, dt), called by _advanceFoundrySet in rendererFoundrySet.js above the line that returns when there is no Foundry set. While the lane is locked one light from the shared pool (createSceneLight, colour 0xff3b30) sits on the ace, on for half of each beat at 6 Hz. Reduced flashes: steady red.\n6. One sound: sfx_tell_wing_dive, a sine falling from 1,800 to 500 Hz over 1.0 s, played at the ace at lockTick, once per castId. Caption \"Ace diving.\" No words on the glass.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/wingStages.js,test/wing-last-ace.test.mjs -- node --test test/wing-last-ace.test.mjs test/main-event-wing.test.mjs test/swarm-boss-tricks.test.mjs test/ai-core-pace.test.mjs.\nThe new test flies the live round 10 in helios_core. With two aces left nothing changes. With one ace left he follows for 36 ticks, holds his lane for 90 and flies it, 300 long; a pilot who steps out of the lane during the lock is missed; roped in the dive, he stops; every tell of one dive carries one castId and ends with one swarmBoss:tellEnd.\nnode scripts/test-kit/own-tree.mjs --own=src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/wingStages.js,test/wing-last-ace.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/wingStages.js,test/wing-last-ace.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-corsair_wing --dir=.devshots/lock/SIM-WING-LAST-ACE, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.",
       "deletes": [],
       "firmness": "direct",
@@ -34246,7 +34351,33 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "When four of them are on your Rope the fifth lines up, holds his line for a second and a half, and dives. Catch him as he comes.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "It goes quiet. He is a long way off, nose at you, and his lights start to beat. You have a second and a half to decide whether you are brave.",
+        "sparks": [
+          "Stand still in the lane with your load between you and him, and he flies into his own friends.",
+          "The best catch is from the side, at full speed, when he passes. 294 on a short Rope throws you round like a hammer. Let go at the right moment and you have both learned to fly.",
+          "While he holds still he is helpless. A greedy pilot can cross the floor in that time and hook him before he starts.",
+          "If he misses, he overshoots and has to turn. You see his back for two seconds."
+        ],
+        "technique": [
+          "One clock for everything: start, lock at 36, dive at 126, over at 187, again at 240 (ticks, 60 a second). Write it as one table and read all three parts from it.",
+          "During the hold put his aim point 8 in front of him so he creeps. In the dive the point is the end of the lane. The AI flies there by itself through data.swarmWingPass.",
+          "Hold the dive speed with queuePhysicsImpulse each tick: wanted speed minus his speed along the lane, times his mass. Never write his velocity.",
+          "Build the light last. Judge it on a recording: strobe against the dark hull, about one Wasp length across."
+        ],
+        "bar": [
+          "You can step out of the lane after the lock with plain thrust. Boost is for style.",
+          "The lane is where he goes. To the metre.",
+          "Roped in the dive he stops being a boss and is a weight on a string."
+        ],
+        "traps": [
+          "A lane drawn as a flat red strip looks cheap. Use the same painted warning the Maw's charge uses and nothing of your own.",
+          "Do not let him dive while his boss is off the screen: start the 36 ticks only when he is within 420 of the pilot.",
+          "The whole dive must carry one castId, or the whistle plays again every 4 ticks."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-WING-DIVE-TELL",
@@ -36403,7 +36534,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 26,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -36412,7 +36543,6 @@
         "replays"
       ],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "FX-HALL-UNDER-THE-LENS",
         "SIM-SPILL-CRATE",
         "FX-WRECK-KEEPS-ITS-PAINT"
@@ -36437,7 +36567,7 @@
         "test/foundry-first-screen.test.mjs"
       ],
       "player": "The first thing you see in the Foundry is a lump of dead ships on a chain, taller than anything in the room, with a smiley sprayed on it. It is solid. Bounce things off it.",
-      "design": "This job hangs the ball: its place, its solid body and its look. Breaking the chain and dropping it is SIM-HOUSE-BALL, right after. All places are hall-local, as FOUNDRY_CRANE's are: +x is LEFT on the screen, +z is UP. The pilot starts at (0, 260).\n1. The place. src/data/foundryArenaPlan.js, beside FOUNDRY_CRANE: export const FOUNDRY_HOUSE_BALL = Object.freeze({ id: \"foundry_house_ball\", kind: \"house_ball\", hall: true, solid: true, material: \"station\", x: 142, z: 199, radius: 40, links: 3 }). Its near edge is about 114 WU from the pilot, outside the first 108 WU swing. Check both directions against the ball and the machines in the actual room.\n2. Same file, onHallMachine(x, z): true inside the ball's radius plus the same margin the Escapement gets, so no bank plate is planned through it.\n3. src/data/foundryHall.js, START_COURT_ROCKS: the rock [90, 175, 12] stands inside the ball. It becomes [60, 330, 12], a free spot above the start. test/foundry-round-one-ammo.test.mjs pins the list: change that one row and say why in its message.\n4. The body. src/systems/survivalArena.js, _materializeHall(hall), after the loop over hall.solids and before survivalArena:hallBuilt, for the Foundry's hall only (hall.arenaId === FOUNDRY_ARENA_ID, src/data/swarmArenaLayout.js): spawn it with this._spawnRoomSolid({ ...FOUNDRY_HOUSE_BALL, pos: hall.at plus its x and z }, roomSolidId(0, FOUNDRY_HOUSE_BALL.id), { clearPilot: false, hall }), push the id into record.ids, and put the entity in record.solids. The ball's state belongs to the run and not to the hall, because the hall is torn down when a run visits another place and built again when it comes back: this._ball = { token: run.retireToken, links: 3, fell: false, entity }, null in init beside this._hall. When this._ball already carries this run's token keep its links and fell and only renew entity; with fell true spawn nothing. Then emit foundry:houseBall { links, x, z, fell } with world x and z. It is a fixed round solid like the pillars: ships steer round it, shots stop on it, a ship knocked into it is hurt by the wall rules that are there. _releaseHall takes it away with the rest: no code. Do not add it to hall.solids or FOUNDRY_LEVEL_PLAN.\n5. The rails. src/render/arenaSets/foundrySet.js, CRANE_RAIL_ROWS: the west rail runs straight over the ball. Drawing only: the billet runs between z 280 and 500 and never needs the rest. Both rails: local z 0 becomes 97 and length CRANE_RUN becomes 266, so they run from z 244 to 510. The cross tie moves to local z -41. FOUNDRY_CRANE itself does not change.\n6. The look: new src/render/arenaSets/foundryHouseBall.js, export createFoundryHouseBall({ root, loadPart, assetRoot, loadOptions, steel, simpleBox, blocks, floorY }) returning { setState(p), update(dt), dispose() }. foundrySet.js calls it once, beside the bridge crane, passes its own materials, and gives the set a method houseBall(p) that calls setState.\n   The lump: 18 hulls round the ball's centre, which hangs at y 20, so it reaches from y -20 to y 60 (ROOM_TALLEST_Y is 64). Hull i of 18: up = 1 - 2(i + 0.5) / 18, around = i x 2.39996 rad, ring = sqrt(1 - up x up); it sits at 26 x (ring cos around, up, ring sin around), its nose along the ring and rolled by i x 0.7 rad, scaled so that its longest side is 34 WU. Every third hull is ashline_rig_lod1.glb, the others ashline_dart_lod1.glb. Load each once with loadPart, slot \"hull\", from assetRoot with /places/ replaced by /wholeships/, and with the same renderer, signal, residencyOwner and isResidencyOwnerActive that loadJob in foundrySet.js passes: hand those four in as loadOptions. While they load, the chain and the plate already hang. One InstancedMesh for each mesh of each file, never 18 separate ones. They are dead: colour x 0.75, envMapIntensity x 0.45, emissive 0, lamp meshes left out, the same rule FX-WRECK-KEEPS-ITS-PAINT uses. No new shader and no new material kind.\n   The smiley: a steel plate 46 by 46 by 2 (simpleBox, steel) welded on the shoulder that faces the lens, centre (0, 27, -24) from the ball's centre, its face tilted 35 degrees towards the bottom of the screen; on it one stencil through buildFoundryStencilGeometry (src/render/arenaSets/foundryStencils.js), cell STENCIL_CELL.smiley, size 42, hex 0xd22f78, 0.4 proud of the plate. One smiley only.\n   The chain: three links stand at 120 degrees round the crown, the first one towards the lens. Each is an upright frame of four bars, 12 wide, 26 tall, bars 4 thick, from y 56 to y 82, works amber 0x8a6538. They meet in a plate 36 by 4 by 36 at y 84; above it four small steel frames, 8 wide and 8 tall, turned a quarter each, go up to y 112 and stop. All bars are rows of one blocks() call, link 0 in rows 0 to 3, link 1 in 4 to 7, link 2 in 8 to 11. Everything over y 60 hides when it would cover the pilot, with createMovingRowSightlineCutaway(mesh, rowCount, { edgeWu: 0 }), as the crane trolley does. Add its rows to foundryProceduralMeshes() so the triangle test counts them.\n7. setState({ links, x, z, fell, toX, toZ }): links 3, 2, 1 draw that many links. A link that goes drops from its place to the deck in 0.35 s, falling faster as it goes, and stays lying flat beside the ball; the lump sags 3 WU and leans 4 degrees away from it over the same time. fell true: links 0, and the lump travels from where it hangs to (toX, toZ) in 0.4 s, dropping to the deck on the way, and is then hidden, because the game puts real wrecks there. The empty plate and chain stay up. fell true with no toX hides it at once. All of it runs on the set's own update clock.\n8. src/render/renderer.js, beside onBus(\"foundry:craneLoad\", ...): onBus(\"foundry:houseBall\", ...), which keeps the last payload and passes it on. src/render/rendererFoundrySet.js, _syncFoundrySet: when a set is made, give it the kept payload, so a set built after the event still shows the ball. The first payload a set gets is drawn as it stands, with nothing falling. A payload kept from an older run is dropped on game:new.",
+      "design": "This job hangs the ball: its place, its solid body and its look. Breaking the chain and dropping it is SIM-HOUSE-BALL, right after. All places are hall-local, as FOUNDRY_CRANE's are: +x is LEFT on the screen, +z is UP. The pilot starts at (0, 260).\n1. The place. src/data/foundryArenaPlan.js, beside FOUNDRY_CRANE: export const FOUNDRY_HOUSE_BALL = Object.freeze({ id: \"foundry_house_ball\", kind: \"house_ball\", hall: true, solid: true, material: \"station\", x: 142, z: 199, radius: 40, links: 3 }). Its near edge is about 114 WU from the pilot, outside the first 108 WU swing. Check both directions against the ball and the machines in the actual room.\n2. Same file, onHallMachine(x, z): true inside the ball's radius plus the same margin the Escapement gets, so no bank plate is planned through it.\n3. src/data/foundryHall.js, START_COURT_ROCKS: the rock [90, 175, 12] stands inside the ball. It becomes [60, 330, 12], a free spot above the start. test/foundry-round-one-ammo.test.mjs pins the list: change that one row and say why in its message.\n4. The body. src/systems/survivalArena.js, _materializeHall(hall), after the loop over hall.solids and before survivalArena:hallBuilt, for the Foundry's hall only (hall.arenaId === FOUNDRY_ARENA_ID, src/data/swarmArenaLayout.js): spawn it with this._spawnRoomSolid({ ...FOUNDRY_HOUSE_BALL, pos: hall.at plus its x and z }, roomSolidId(0, FOUNDRY_HOUSE_BALL.id), { clearPilot: false, hall }), push the id into record.ids, and put the entity in record.solids. The ball's state belongs to the run and not to the hall, because the hall is torn down when a run visits another place and built again when it comes back: this._ball = { token: run.retireToken, links: 3, fell: false, entity }, null in init beside this._hall. When this._ball already carries this run's token keep its links and fell and only renew entity; with fell true spawn nothing. Then emit foundry:houseBall { links, x, z, fell } with world x and z. It is a fixed round solid like the pillars: ships steer round it, shots stop on it, a ship knocked into it is hurt by the wall rules that are there. _releaseHall takes it away with the rest: no code. Do not add it to hall.solids or FOUNDRY_LEVEL_PLAN.\n5. The rails. src/render/arenaSets/foundrySet.js, CRANE_RAIL_ROWS: the west rail runs straight over the ball. Drawing only: the billet runs between z 280 and 500 and never needs the rest. Both rails: local z 0 becomes 97 and length CRANE_RUN becomes 266, so they run from z 244 to 510. The cross tie moves to local z -41. FOUNDRY_CRANE itself does not change.\n6. The look: new src/render/arenaSets/foundryHouseBall.js, export createFoundryHouseBall({ root, loadPart, assetRoot, loadOptions, steel, simpleBox, blocks, floorY }) returning { setState(p), update(dt), dispose() }. foundrySet.js calls it once, beside the bridge crane, passes its own materials, and gives the set a method houseBall(p) that calls setState.\n   The lump: 18 hulls round the ball's centre, which hangs at y 20, so it reaches from y -20 to y 60 (ROOM_TALLEST_Y is 64). Hull i of 18: up = 1 - 2(i + 0.5) / 18, around = i x 2.39996 rad, ring = sqrt(1 - up x up); it sits at 26 x (ring cos around, up, ring sin around), its nose along the ring and rolled by i x 0.7 rad, scaled so that its longest side is 34 WU. Every third hull is ashline_rig_lod1.glb, the others ashline_dart_lod1.glb. Load each once with loadPart, slot \"hull\", from assetRoot with /places/ replaced by /wholeships/, and with the same renderer, signal, residencyOwner and isResidencyOwnerActive that loadJob in foundrySet.js passes: hand those four in as loadOptions. While they load, the chain and the plate already hang. One InstancedMesh for each mesh of each file, never 18 separate ones. They are dead: colour x 0.75, envMapIntensity x 0.45, emissive 0, lamp meshes left out, the same rule FX-WRECK-KEEPS-ITS-PAINT uses. No new shader and no new material kind.\n   The smiley: a steel plate 46 by 46 by 2 (simpleBox, steel) welded on the shoulder that faces the lens, centre (0, 27, -24) from the ball's centre, its face tilted 35 degrees towards the bottom of the screen; on it one stencil through buildFoundryStencilGeometry (src/render/arenaSets/foundryStencils.js), cell STENCIL_CELL.smiley, size 42, hex 0xd22f78, 0.4 proud of the plate. One smiley only.\n   The chain: three links stand at 120 degrees round the crown, the first one towards the lens. Each is an upright frame of four bars, 12 wide, 26 tall, bars 4 thick, from y 56 to y 82, works amber 0x8a6538. They meet in a plate 36 by 4 by 36 at y 84; above it four small steel frames, 8 wide and 8 tall, turned a quarter each, go up to y 112 and stop. All bars are rows of one blocks() call, link 0 in rows 0 to 3, link 1 in 4 to 7, link 2 in 8 to 11. Everything over y 60 hides when it would cover the pilot, with createMovingRowSightlineCutaway(mesh, rowCount, { edgeWu: 0 }), as the crane trolley does. Add its rows to foundryProceduralMeshes() so the triangle test counts them.\n7. setState({ links, x, z, fell, toX, toZ }): links 3, 2, 1 draw that many links. A link that goes drops from its place to the deck in 0.35 s, falling faster as it goes, and stays lying flat beside the ball; the lump sags 3 WU and leans 4 degrees away from it over the same time. fell true: links 0, and the lump travels from where it hangs to (toX, toZ) in 0.4 s, dropping to the deck on the way, and is then hidden, because the game puts real wrecks there. The empty plate and chain stay up. fell true with no toX hides it at once. All of it runs on the set's own update clock.\n8. src/render/renderer.js, beside onBus(\"foundry:craneLoad\", ...): onBus(\"foundry:houseBall\", ...), which keeps the last payload and passes it on. src/render/rendererFoundrySet.js, _syncFoundrySet: when a set is made, give it the kept payload, so a set built after the event still shows the ball. The first payload a set gets is drawn as it stands, with nothing falling. A payload kept from an older run is dropped on game:new.\n1 January: the train level now starts in this same court. Before you place the ball run the start through FOUNDRY_STAGE_PLACES (src/data/foundryStages.js): the yard is at x -1126 to -664 and the spill crate at (-95, 248), so (142, 199) is still free. The chain above y 64 is allowed only because nobody can fly beside it: it stands over a solid ball and hides when it would cover the pilot.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/foundryArenaPlan.js,src/data/foundryHall.js,src/systems/survivalArena.js,src/render/arenaSets/foundryHouseBall.js,src/render/arenaSets/foundrySet.js,src/render/renderer.js,src/render/rendererFoundrySet.js,test/foundry-round-one-ammo.test.mjs,test/foundry-house-ball-look.test.mjs -- node --test test/foundry-house-ball-look.test.mjs test/foundry-round-one-ammo.test.mjs test/foundry-layout-clearance.test.mjs test/foundry-bridge-crane.test.mjs test/foundry-render-set.test.mjs test/foundry-triangle-budget.test.mjs test/foundry-first-screen.test.mjs\ntest/foundry-house-ball-look.test.mjs. Place: the hall planned the way test/foundry-press-trap.test.mjs plans it; the ball is clear of every solid of the hall, every opening rock, the crane's drop circle, the Escapement, the crate and the boss lane; part of it lies within 133 WU across and 68 below the start; foundryHallRoute from the gatehouse to the start is the same with and without it. Body: run:wavePlanned for round 1 stands exactly one live solid with that id, one foundry:houseBall with links 3 is heard, rounds 2 and 3 stand no second one, a run in another room has none, and a run that leaves the Foundry and comes back finds one ball again; a Wasp driven into it at 100 WU/s takes the damage a pillar gives. Look: with a stub loader the lump makes at most one instanced mesh for each mesh in the two files, the smiley is one quad, nothing but the chain and the crane is over y 64, links 2 hides exactly rows of one link and lays one on the deck, fell with a place hides the lump after 0.4 s, and dispose leaves nothing.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Every Foundry replay may move: one solid and one rock.\nLook: node scripts/engine/world-stills.mjs show foundry-r1-t000 inside game-lock, opened. The ball is partly in the picture at the lower left, reads as dead ships and not as a rock, the smiley can be read, the chain is over it, and no rail crosses it. foundry-r1-t900 as well. The lead bakes the shader list again with node scripts/engine/world-stills.mjs programs --bake.",
       "deletes": [],
       "firmness": "direct",
@@ -36448,7 +36578,34 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The first thing you see in the Foundry is a lump of dead ships on a chain, taller than anything in the room, with a smiley sprayed on it. It is solid. Bounce things off it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The hall comes up out of the dark, and hanging at the edge of your screen is a lump of dead ships, as big as a house, with a pink smiley on it. Somebody made that by hand. Somebody had your job.",
+        "sparks": [
+          "It shows you the whole game before a word is said: ships, stuck together, on a chain, used as a weapon.",
+          "It sways. When you come home with a big burst near it, the ball turns two degrees on its chain and the smiley looks away from you, then back.",
+          "Scratched in the plate under the smiley: your own biggest haul. survivalResults.js already finds the best of a run; keeping it needs one field in the Swarm profile.",
+          "Bounce a Wasp off it in round one and it rings like a bell with a crack in it."
+        ],
+        "technique": [
+          "Do it in this order and look after each: the solid body alone, the chain, the lump, the smiley, the links that fall.",
+          "The lump is one small rule in section 6: 18 hulls spread evenly round a ball with the angle 2.39996 rad. Place them in a test page first and turn it. If you can see the ball shape, push every second hull 5 outward and roll it 40 degrees.",
+          "Dead ships: paint down to three quarters, reflections under a half, no lamps lit. Edges keep their own colour, so they read as ships and not as rock.",
+          "The lower links carry the weight, so make the first link show wear: bare steel where it rubs.",
+          "The sway: one angle for the whole group, a spring with 0.3 swings a second, pushed by haul:burst within 400. The solid body does not move, so never sway more than 2 degrees."
+        ],
+        "bar": [
+          "In the first picture of round one a stranger says \"are those ships?\"",
+          "The smiley can be read at play size, and there is exactly one.",
+          "Ships steer round it and shots stop on it, like a column."
+        ],
+        "traps": [
+          "Eighteen hulls must be instances of two models, never eighteen models.",
+          "Do not light it specially. A spotlight makes it a prize in a shop window.",
+          "If the crane rail crosses it in the picture, shorten the rail as section 5 says. Do not move the ball."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "SIM-HOUSE-BALL",
@@ -36458,7 +36615,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 27,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -36467,7 +36624,6 @@
         "replays"
       ],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "FX-HOUSE-BALL",
         "SIM-HAUL-PAYS",
         "SIM-HAUL-CARRIES-OVER",
@@ -36487,7 +36643,7 @@
         "test/foundry-round-one-ammo.test.mjs"
       ],
       "player": "Let a haul go into the ball three times. Each time a link falls and rings. The third time it drops beside you, eight dead ships in one lump. Press F and it is yours, and Kiln wants it on the deposit.",
-      "design": "FX-HOUSE-BALL hung the ball: this._ball = { token, links: 3, fell: false, entity } in src/systems/survivalArena.js, and the event foundry:houseBall that draws it. survivalArena owns the links. src/systems/haul.js owns the eight ships that come out of it.\n1. src/systems/survivalArena.js: subscribe to haul:burst, which carries hitId, the id of the body it burst on (SIM-HAUL-PAYS). Remember it in the handler: when count is 3 or more, reason is \"wall\" and hitId is this._ball.entity.id, remember one broken link. Act in update. One burst breaks one link, whatever its size. Being swung into, shot, bombed or rammed breaks none.\n2. Each broken link: links - 1, then foundry:houseBall { links, x, z, fell: false }. The third one: fell = true, and take the solid away at once the way breakCover does (delete it from record.solids and this._roomSolids, alive = false), then work out where it lands: 60 WU from the pilot, away from the nearest wall. Try 16 directions round the pilot, 22.5 degrees apart; drop those whose circle of 45 WU does not pass foundryHallFieldSpot(hall, x, z, 45) (src/data/foundryHall.js); of the rest take the one with the most room to the nearest solid of record.solids, ties to the first. When none passes, the ball lands where it hung. Emit foundry:houseBall { links: 0, x, z, fell: true, toX, toZ } and store landTick = state.tick + 24. The picture takes those 24 ticks to fall.\n3. At landTick spawn nine wrecks at that place through ctx.helpers.spawnEntity: a core, radius 16, mass 40, data.houseBall = true, and eight Wasp-class wrecks, radius 16, mass 16. Fields as src/systems/aftermathWrecks.js gives a dead Wasp: type \"wreck\", a capsule physicsBody with that mass, data.parentType \"ship\", data.loot [], data.runCohort SURVIVAL_COHORT_TAG (src/systems/waveMaterialization.js), data.hulkVisual from victimVisualFor for a wasp_swarmer, data.killedAt. Then call this.registry.get(\"haul\").giveHaul({ coreId, shipIds }). They drop no loot.\n4. src/systems/haul.js, giveHaul({ coreId, shipIds }): only store it. In the next haul.update stamp the eight like any settled wreck, seat them through _stick with hit angles 45 degrees apart, with no haul:grew for each one, and keep the result in a third slot, state.haulParked, the same shape as state.haul and defined non-enumerable like it. A parked haul is NOT in state.haulFlying: that slot refuses other hero beats and bursts when you let go of something else. Each tick write the parked ships' places from their core, as for a held haul. The parked core is a loose body like any other; no reason ever bursts it; haul:machine on it does nothing.\n5. When the body on the pilot's Rope is the parked core, move the slot to state.haul, rebuild it at the felt weight and emit one haul:grew { count: 8, word: haulWordAt(8), ... }. From then on it is an ordinary full haul. If the parked core dies or the room is released, let its ships go where they are, with no burst. src/combat/haulState.js, haulKeepIds: add the parked core and its ships, so the breath between rounds does not sweep them away.\n6. It is never roped for him. It lies loose until he presses F at it, like anything else.\n7. Kiln, once, at landTick: this._emit(\"voice:say\", { channel: \"objective\", id: \"kiln.houseball\", text: \"That's mine. That's coming off the deposit.\", ttl: 5, speakerName: \"Kiln\" }), unless kilnSilentFor(state, the round number) (src/data/swarmJuice.js) says he is silent. There is no charge and no other text.\n8. The ring. src/audio/feelVerbCues.js, beside the haul sounds: on foundry:houseBall with links 2 or 1, sfx_haul_anvil at (x, z), rate 1.5, gain 0.8; with fell true, the same at rate 0.7, gain 1, at (toX, toZ). Links 3 is silent. No new recipe.\n9. How long it lasts. The links are in this._ball, for one run token, in memory only: broken links stay broken from round to round and when the run leaves the Foundry and comes back, a new run hangs a whole ball, and so does a run you quit and resume (it gets a new token). Once it has fallen it does not come back in that run. Practice behaves the same. In a room without the hall there is no ball. Once roped its eight ships count like any others, for the pay as well.",
+      "design": "FX-HOUSE-BALL hung the ball: this._ball = { token, links: 3, fell: false, entity } in src/systems/survivalArena.js, and the event foundry:houseBall that draws it. survivalArena owns the links. src/systems/haul.js owns the eight ships that come out of it.\n1. src/systems/survivalArena.js: subscribe to haul:burst, which carries hitId, the id of the body it burst on (SIM-HAUL-PAYS). Remember it in the handler: when count is 3 or more, reason is \"wall\" and hitId is this._ball.entity.id, remember one broken link. Act in update. One burst breaks one link, whatever its size. Being swung into, shot, bombed or rammed breaks none.\n2. Each broken link: links - 1, then foundry:houseBall { links, x, z, fell: false }. The third one: fell = true, and take the solid away at once the way breakCover does (delete it from record.solids and this._roomSolids, alive = false), then work out where it lands: 60 WU from the pilot, away from the nearest wall. Try 16 directions round the pilot, 22.5 degrees apart; drop those whose circle of 45 WU does not pass foundryHallFieldSpot(hall, x, z, 45) (src/data/foundryHall.js); of the rest take the one with the most room to the nearest solid of record.solids, ties to the first. When none passes, the ball lands where it hung. Emit foundry:houseBall { links: 0, x, z, fell: true, toX, toZ } and store landTick = state.tick + 24. The picture takes those 24 ticks to fall.\n3. At landTick spawn nine wrecks at that place through ctx.helpers.spawnEntity: a core, radius 16, mass 40, data.houseBall = true, and eight Wasp-class wrecks, radius 16, mass 16. Fields as src/systems/aftermathWrecks.js gives a dead Wasp: type \"wreck\", a capsule physicsBody with that mass, data.parentType \"ship\", data.loot [], data.runCohort SURVIVAL_COHORT_TAG (src/systems/waveMaterialization.js), data.hulkVisual from victimVisualFor for a wasp_swarmer, data.killedAt. Then call this.registry.get(\"haul\").giveHaul({ coreId, shipIds }). They drop no loot.\n4. src/systems/haul.js, giveHaul({ coreId, shipIds }): only store it. In the next haul.update stamp the eight like any settled wreck, seat them through _stick with hit angles 45 degrees apart, with no haul:grew for each one, and keep the result in a third slot, state.haulParked, the same shape as state.haul and defined non-enumerable like it. A parked haul is NOT in state.haulFlying: that slot refuses other hero beats and bursts when you let go of something else. Each tick write the parked ships' places from their core, as for a held haul. The parked core is a loose body like any other; no reason ever bursts it; haul:machine on it does nothing.\n5. When the body on the pilot's Rope is the parked core, move the slot to state.haul, rebuild it at the felt weight and emit one haul:grew { count: 8, word: haulWordAt(8), ... }. From then on it is an ordinary full haul. If the parked core dies or the room is released, let its ships go where they are, with no burst. src/combat/haulState.js, haulKeepIds: add the parked core and its ships, so the breath between rounds does not sweep them away.\n6. It is never roped for him. It lies loose until he presses F at it, like anything else.\n7. Kiln, once, at landTick: this._emit(\"voice:say\", { channel: \"objective\", id: \"kiln.houseball\", text: \"That's mine. That's coming off the deposit.\", ttl: 5, speakerName: \"Kiln\" }), unless kilnSilentFor(state, the round number) (src/data/swarmJuice.js) says he is silent. There is no charge and no other text.\n8. The ring. src/audio/feelVerbCues.js, beside the haul sounds: on foundry:houseBall with links 2 or 1, sfx_haul_anvil at (x, z), rate 1.5, gain 0.8; with fell true, the same at rate 0.7, gain 1, at (toX, toZ). Links 3 is silent. No new recipe.\n9. How long it lasts. The links are in this._ball, for one run token, in memory only: broken links stay broken from round to round and when the run leaves the Foundry and comes back, a new run hangs a whole ball, and so does a run you quit and resume (it gets a new token). Once it has fallen it does not come back in that run. Practice behaves the same. In a room without the hall there is no ball. Once roped its eight ships count like any others, for the pay as well.\n1 January: the fallen ball weighs about 168 (a core of 40 and eight ships of 16). The freight door of the train level gives way in one blow to a pilot's body of 120 or more at 55 (FOUNDRY_WALLS, key of west_freight; src/systems/foundryLevel.js counts a ship up to 60). So the ball is a fourth key to that door, and nothing has to be written for it. Put that in the test.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/survivalArena.js,src/systems/haul.js,src/combat/haulState.js,src/audio/feelVerbCues.js,test/foundry-house-ball.test.mjs,test/combat-verb-cues.test.mjs -- node --test test/foundry-house-ball.test.mjs test/foundry-house-ball-look.test.mjs test/haul.test.mjs test/haul-carries-over.test.mjs test/combat-verb-cues.test.mjs test/foundry-round-one-ammo.test.mjs\ntest/foundry-house-ball.test.mjs, in the Foundry harness with survivalArena, real breaks and real F presses. A haul of three let go into the ball: one foundry:houseBall with links 2; a haul of two none; a haul of five swung into it on the Rope sheds three and breaks no link; ten shots break none. The third link: the solid is gone, 24 ticks later nine wrecks stand 60 WU from where the pilot was, clear of every wall, with the pilot placed in turn by the start, by the west wall and in the middle of the hall. With the Rope free it is still loose 60 ticks later; F at it ropes it, readHaul counts 8, one haul:grew says PIRACY, and F again lets eight ships fly. Roped or not, it is there after the round changes. Letting another haul go does not burst it. Its line is said once. A new run has three links; nothing of the ball is in a save. In test/combat-verb-cues.test.mjs: links 3 asks no sound, 2 and 1 ask one each, the fall one.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records.",
       "deletes": [],
       "firmness": "direct",
@@ -36498,7 +36654,34 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Let a haul go into the ball three times. Each time a link falls and rings. The third time it drops beside you, eight dead ships in one lump. Press F and it is yours, and Kiln wants it on the deposit.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Third time. The link lets go with a noise you feel in your teeth, and eight ships come down beside you in one piece. Kiln starts to say something about a deposit. You are already pressing F.",
+        "sparks": [
+          "It is a second door key. Drop it in stage 2, carry it to the freight door in stage 4, and the door that takes everybody three straps goes in one blow.",
+          "You spend three good hauls to get it. That is the greed: three throws that could have been kills, for one that will be enormous.",
+          "It lies there loose. A Tug may come for it. If one takes your ball, you will not forget him.",
+          "The break is counted by your throws only, so knocking enemies into it does nothing. They are not the ones who owe Kiln money."
+        ],
+        "technique": [
+          "Write the three states down before any code: hanging with n links, falling for 24 ticks, lying loose. survivalArena owns the first two, haul.js the third.",
+          "First make one haul of three break one link and print { links }. Then the fall. Then the eight wrecks. Roping it comes last.",
+          "Never spawn or remove anything inside an event handler. Remember it there and act in update, as breakCover does.",
+          "For the landing place, print the 16 directions with their room to the next wall once, with the pilot in a corner, and check the choice by hand.",
+          "The parked haul is the third slot with the shape of state.haul. Copy the code that writes places for a held haul, do not invent another."
+        ],
+        "bar": [
+          "It always lands where you can reach it in two seconds, never in a wall and never on you.",
+          "From the third ring to ships on your Rope takes less than three seconds if you want it.",
+          "You can quit, come back and start a new run, and there is a whole ball again."
+        ],
+        "traps": [
+          "Letting another haul go must not burst the ball. Test that first, it is the easy thing to break.",
+          "The sweep between rounds removes loose wrecks. haulKeepIds must know the ball.",
+          "Every Foundry replay may move because there is one more solid. Name them. Do not re-record them yourself."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-HAUL-BRANCH-CARDS",
