@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { world } from '../src/systems/world.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { economy } from '../src/systems/economy.js';
 import { sectorExplorationProgress } from '../src/world/explorationJournal.js';
 import { CHART_FILING, chartFilingBounty, normalizeChartFiling } from '../src/data/surveyCharts.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
@@ -152,6 +155,53 @@ test('a partial census files nothing — the office only buys a finished chart',
   assert.equal(t.state.world.discovery.sector_ashfall_reach.chartFiled, undefined);
   assert.equal(filings(t.events).length, 0);
   assert.equal(grants(t.events).length, 0);
+});
+
+test('a committed Continue files a legacy complete chart once, even away from that sector', () => {
+  const bus = createBus();
+  const state = createGameState(4242);
+  const owner = Object.create(world);
+  owner.init({ state, bus, helpers: {} });
+  const payments = [];
+  const standing = [];
+  bus.on('economy:grantCredits', p => {
+    payments.push(p);
+    economy.grantCredits.call({ state, bus }, p.amount, p.reason);
+  });
+  bus.on('faction:repDelta', p => standing.push(p));
+  const before = state.player.credits;
+  state.world.currentSectorId = 'sector_helios_prime';
+  const legacy = owner.serialize();
+  legacy.discovery.sector_phoebe_echo = {
+    discovered: true,
+    pois: {
+      poi_phoebe_vault: { investigated: true },
+      poi_phoebe_struck_face: { identified: true },
+      poi_phoebe_listener_post: { investigated: true },
+    },
+  };
+  legacy.discovery.sector_ashfall_reach = { discovered: true, pois: { poi_vault: { identified: true } } };
+  owner.deserialize(legacy);
+  bus.emit('save:loaded', { slot: 'auto' });
+  assert.equal(payments.length, 0, 'restore can still roll back before native adoption');
+  const campaign = state.run;
+  state.run = { kind: 'survival', phase: 'active' };
+  bus.emit('save:restoreCommitted', { slot: 'auto' });
+  assert.equal(payments.length, 0, 'a Swarm restore cannot cash an Adventure discovery');
+  state.run = campaign;
+  bus.emit('save:restoreCommitted', { slot: 'auto' });
+  assert.equal(state.player.credits, before + 4360);
+  assert.equal(state.world.discovery.sector_ashfall_reach.chartFiled, undefined);
+  const saved = owner.serialize();
+  assert.equal(saved.discovery.sector_phoebe_echo.chartFiled.paid, 4360);
+  owner.deserialize(saved);
+  bus.emit('save:restoreCommitted', { slot: 'auto' });
+  assert.deepEqual(payments.map(p => p.sectorId), ['sector_phoebe_echo']);
+  assert.equal(standing.length, 1);
+  assert.equal(state.player.credits, before + 4360);
+  const chart = Object.create(chartScreen);
+  chart._selectedTarget = { kind: 'sector', id: 'sector_phoebe_echo' };
+  assert.match(chart._discoveryTabHtml(state), /Chart filed/);
 });
 
 test('a boss kill that closes the census files the chart at the defeat edge', () => {

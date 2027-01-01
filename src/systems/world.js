@@ -928,6 +928,16 @@ export const world = {
       this._presentPallasHiddenCacheDecision('save-loaded');
       this._ensureTethysEntranceRun(this.state.world.currentSectorId);
     }));
+    // An older save can have every site recorded but no filing. No new scan
+    // will close that chart. Wait for adoption (save:loaded can still roll
+    // back), then let the same durable stamp guard every sector's payment.
+    this._unsubs.push(bus.on('save:restoreCommitted', () => {
+      if (state.world.swarmArenaOnly || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')) return;
+      for (const { id } of SECTORS) {
+        const record = state.world.discovery?.[id];
+        if (record?.pois && !record.chartFiled) this._fileSectorChart(id);
+      }
+    }));
     this._unsubs.push(bus.on('dock:docked', (p) => this._presentPallasHiddenCacheDecision('dock:docked', p && p.stationId)));
     this._unsubs.push(bus.on('dock:undocked', () => { this._pallasDecisionSignature = null; }));
     this._unsubs.push(bus.on('landmark:artifactRecovered', (p) => this._onLandmarkArtifactRecovered(p || {})));

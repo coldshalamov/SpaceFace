@@ -915,8 +915,10 @@ export const onboarding = {
     // world's firstVisit flag so return trips never re-teach; player.hints keeps it once-only.
     this._unsubs.push(bus.on('sector:enter', (p) => {
       if (!p || !p.firstVisit) return;
-      const sector = p.sector;
-      if (!sector || sector.charted !== false) return;
+      // A bridged arrival can carry only id, name and seed. The map already
+      // knows the current sector by now, so use the original chart flag.
+      const charted = p.sector?.charted ?? this._sectorById(p.sectorId ?? p.sector?.id)?.charted;
+      if (charted !== false) return;
       this._showHint('firstFrontier', firstUseLine('firstFrontier'), p);
     }));
 

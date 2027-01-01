@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { firstUseLine } from '../src/ui/hudAttention.js';
 import { onboarding } from '../src/systems/onboarding.js';
 
@@ -52,4 +54,14 @@ test('charted sectors stay silent', () => {
   assert.equal(h.shown.length, 0, 'the core never speaks this line');
   h.bus.emit('sector:enter', { sectorId: 'sector_somewhere', firstVisit: true, sector: null });
   assert.equal(h.shown.length, 0, 'a missing sector card stays silent');
+});
+
+test('a compact sector arrival uses the catalog before deciding where the frontier starts', () => {
+  const h = harness();
+  for (const sectorId of ['sector_dione_lane', 'sector_unknown', 'sector_kepler_scar']) {
+    const sector = SECTOR_BY_ID.get(sectorId) || { id: sectorId };
+    const { flat } = projectBridgeEvent('sector:enter', { sectorId, sector, firstVisit: true });
+    h.bus.emit('sector:enter', flat);
+  }
+  assert.deepEqual(h.shown.map(hint => hint.payload.sectorId), ['sector_kepler_scar']);
 });
