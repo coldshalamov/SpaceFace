@@ -1881,7 +1881,9 @@ export const impulseCharges = {
 
     // Rung 16 — massline combo for THIS charge. slingBomb amplifies the whole blast; anchorKick
     // channels the anchor's share of it along the tether line instead of the radial direction.
-    const combo = this._detectCombo(d, ownerId, state);
+    // A burst fuse can beat the dead-host release by one tick. Only a
+    // verified host can channel the blast. A free plate can still sling.
+    const combo = this._detectCombo(host ? d : { hostId: null }, ownerId, state);
     const blastRadius = def.radius * (Number(d.radiusScale) > 0 ? Number(d.radiusScale) : 1);
     const assistChain = isPlayerOwnedActor(state, ownerId) ? Object.freeze({
       rootActorId: state.playerId,
