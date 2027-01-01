@@ -5119,7 +5119,8 @@
   ],
   "outcome": "feedback",
   "priority": 92,
-  "board": "art"
+  "board": "art",
+  "closed": "Cut on 1 January 2027: a rewrite of four working effect kinds across thirty files with no measured gain. Sparks already run on the graphics chip, and the powers it touches are being redrawn by the friend plan (.devshots/companion-1231/PLAN.md)."
 },
 {"id":"SIM-14","title":"Retire dead occupants without scanning every live entity","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"SIM-7","title":"Feed displaced bodies to Rapier from the world change list","domain":"SIM","deletes":["src/core/sg02DynamicBodyOwner.js:_rosterPoseSettled"],"fullRowAt":"c0196beddb"},
@@ -5294,7 +5295,8 @@
   "retire": "Remove ForceParticleFlow, duplicate parcel loops and unused shipping imports. Keep unchanged VFX lab and demo entry points working.",
   "outcome": "feedback",
   "priority": 92,
-  "board": "art"
+  "board": "art",
+  "closed": "Cut on 1 January 2027: a rewrite of seven working effects across thirty files to drop one particle library. No player would see it, and it could only lose what those effects look like now."
 },
 {"id":"GATE-15","title":"Share the existing player journey across release commands","domain":"GATE","fullRowAt":"c0196beddb"},
 {
@@ -6056,7 +6058,8 @@
   "retire": "Retire warmWorksOpeningPrograms after moving its caller to the stage preparation owner. Keep readiness until actual submission.",
   "outcome": "feedback",
   "priority": 92,
-  "board": "ui"
+  "board": "ui",
+  "closed": "Cut on 1 January 2027: the asteroid board already opens prepared on the shared stage. What was left is how cells are uploaded, which nobody would notice."
 },
 {"id":"LOAD-30","title":"Use package bounds at hull attachment and invalidate them on structural changes","domain":"LOAD","fullRowAt":"c0196beddb"},
 {
@@ -8891,7 +8894,8 @@
   "retire": "Replace obsolete ownership diagrams, fake sample APIs and stale package references in this guide only. No new guide, tool, editor, lab change or duplicate job list.",
   "outcome": "feedback",
   "priority": 92,
-  "board": "art"
+  "board": "art",
+  "closed": "Cut on 1 January 2027: already done for its purpose: docs/visual-assets/VFX_SYSTEMS.md covers all fifteen families with four worked examples, and docs/CRAFT.md now holds the shared techniques."
 },
 {"id":"STRUCT-33","title":"Delete the dead dial, speed-line and stable-load code left in three UI and render files","domain":"STRUCT","deletes":["src/ui/orrery/stopDial.js:createTurntable","src/ui/orrery/stopDial.js:createStopDial","src/ui/orrery/stopDial.js:slotAngles","src/render/feel.js:_newStreak","src/ui/hudMeta.js:showStableLoad"],"builtButOff":[{"title":"Dead UI modules and branches","remaining":"Trim any remaining unreachable branches in hudMeta, stopDial and feel. Keep the live fitting description, loading art, rail and dial readers."}],"fullRowAt":"c0196beddb"},
 {
@@ -11963,11 +11967,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-PUNK-DECAL-KIT",
-        "CONTENT-STATION-FACES-DATA",
-        "FX-STATION-SIGN-CELLS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/infrastructureMotion.js",
         "src/render/apronFloodlights.js",
@@ -13390,7 +13390,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "An uncontrolled fighter is readable without flame soup"
+      "outcome": "An uncontrolled fighter is readable without flame soup",
+      "closed": "Cut on 1 January 2027: already built."
     },
     {"id":"FX-R-METAL-AUTHORED-ROUGHNESS-BREAKUP-BY-FAMILY","title":"Hull materials break up light by authored family","domain":"FX","closed":"Cut on 23 December 2026 (whole-game review by both directors): silhouette and contrast at fight distance come first.","fullRowAt":"c0196beddb"},
     {"id":"FX-R-WAYFINDING-COMBAT-LOCK-NAMES-ATTACKER","title":"Combat lock on you names your attacker in words","domain":"FX","closed":"Cut on 23 December 2026 (whole-game review by both directors): the edge marks now show the bearing and wind-up of the ship about to hit you; its name helps nobody.","fullRowAt":"c0196beddb"},
@@ -14191,7 +14192,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Quiet Raider reads lower and darker at distance"
+      "outcome": "Quiet Raider reads lower and darker at distance",
+      "closed": "Cut on 1 January 2027: it repaints a spare procedural hull. The Corsair flies ashline_rig_corsair_blade.glb, so no player would see the change."
     },
     {
       "id": "FX-R-METAL-VAEL-SNIPER-LONG-NOSE-READ",
@@ -14269,7 +14271,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Meridian trader broad cargo silhouette stands apart"
+      "outcome": "Meridian trader broad cargo silhouette stands apart",
+      "closed": "Cut on 1 January 2027: it repaints a spare procedural hull. The Trader flies helios_span.glb or helios_span_mts.glb, so no player would see the change."
     },
     {
       "id": "FX-R-METAL-DRIFT-BARGE-WEATHERED-BULK-TRIM",
@@ -14308,7 +14311,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Drift barge weathered bulk reads slow and heavy"
+      "outcome": "Drift barge weathered bulk reads slow and heavy",
+      "closed": "Cut on 1 January 2027: it repaints a spare procedural hull. The Bruiser flies ashline_lode.glb, so no player would see the change."
     },
     {"id":"FX-R-METAL-REAVER-PIRATE-JAGGED-TRIM","title":"Reaver pirate jagged trim signals danger early","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -14348,7 +14352,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Concord patrol clean trim signals lawful authority"
+      "outcome": "Concord patrol clean trim signals lawful authority",
+      "closed": "Cut on 1 January 2027: it repaints a spare procedural hull. The Patrol flies hornet_scn_interdictor.glb, so no player would see the change."
     },
     {"id":"FX-R-METAL-KESTREL-PLUME-COLD-CORE-READ","title":"Kestrel plume shows a bright cold core","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -14388,7 +14393,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Station machines gain distinct silhouettes by kind"
+      "outcome": "Station machines gain distinct silhouettes by kind",
+      "closed": "Cut on 1 January 2027: already done: buildMachineProp in src/render/machineVisuals.js draws ten different bodies (obelisk, slab, truss, husk, vault, gate ring and more)."
     },
     {
       "id": "FX-R-METAL-APRON-FLOODLIGHT-POOL-DISCIPLINE",
@@ -14427,7 +14433,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Apron floodlights light ships without hiding night detail"
+      "outcome": "Apron floodlights light ships without hiding night detail",
+      "closed": "Cut on 1 January 2027: the file it edits no longer exists, and src/render/stationBerthLights.js already keeps the berth light pools dim."
     },
     {
       "id": "FX-R-REFVID-06-FOUNDRY-LANDSCAPE",
@@ -15786,7 +15793,8 @@
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.deep-places.md (changes to existing rows). The place-context body moved to musicHandoffUpdates.js; the stale anchor is fixed."
       ],
       "outcome": "When the pilot sinks through Morrowglass's hatch the open lane drops away to a muffle and the hull rings like a room, and the hatch itself grinds open.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "supersededBy": "FX-UNDERDECK-LOOK-DECK"
     },
     {"id":"CONTENT-CARDSET-GUNS","title":"Gun cards: Broadside, smart Bounce, Pierce that bursts, Flame lines","domain":"CONTENT","fullRowAt":"c0196beddb"},
     {"id":"CONTENT-CARDSET-RAPID","title":"Rapid Fire takes in Overclock; Overclock, Spin-Up and Drum leave the Swarm hand","domain":"CONTENT","fullRowAt":"c0196beddb"},
@@ -17197,7 +17205,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In Return to Sender every shot that hits leaves a hot-pink spray-painted smiley on the hull or the deck for a second, so it is obvious at a glance that your guns are doing nothing but tagging.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut on 1 January 2027: Robin rejected paint splatter on 23 December (\"clown confetti\")."
     },
     {
       "id": "PLAY-ROUND-LAST-ORDERS",
@@ -21807,7 +21816,8 @@
         "Read the installed hull signature directly. Price receipts are a separate concern. Keep the slot empty when a hull has no such rule."
       ],
       "outcome": "Looking at any hull in the yard, the pilot reads one dry clerk's line under its name (\"Rams a rock, keeps the change.\") and knows the one thing it does that no other hull does.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the shipworks side column already prints each hull's one-line rule from its signature, so a second copy in the nameplate adds nothing."
     },
     {"id":"PLAY-HULL-BOWL","title":"Whatever the Mule rams leaves as a thrown body","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"PLAY-HULL-FLING","title":"The Hornet lets go of a swing harder and gets boost back","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -22241,7 +22251,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Swarm door's default hull shows its fling: a hazard-yellow collar with a black ring and a cyan cap lamp on the spine, between the canopy and the drives.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "supersededBy": "FX-STERN-SECOND-FACE"
     },
     {
       "id": "FX-SHIV-BURNER",
@@ -22257,9 +22268,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HORNET-COLLAR"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/wasp.py",
         "src/render/assetIndex.json",
@@ -22284,7 +22293,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Shiv's stern shows its burn: one fat hazard-banded burner can between the two nacelles, bigger than either drive.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "supersededBy": "FX-STERN-SECOND-FACE"
     },
     {
       "id": "FX-HAWSER-TWIN-WINCH",
@@ -22300,9 +22310,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-SHIV-BURNER"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/yard_tug.py",
         "src/render/assetIndex.json",
@@ -22327,7 +22335,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Hawser's back shows two hazard-flanged winch drums in a row, so a pilot sees the two lines before they tow two things at once.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the Hawser tows on one line today (signature Trawl in src/data/ships.js), so a second drum would promise a rule the ship does not have."
     },
     {
       "id": "FX-DRIFTER-SPIKE",
@@ -22386,9 +22395,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-DRIFTER-SPIKE"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/ranger.py",
         "src/render/assetIndex.json",
@@ -22456,7 +22463,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Atlas shows where it drags things from: a hazard-striped tow bitt with an orange lamp on top of the drive block.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "supersededBy": "FX-RANGER-SPEAR-LAMPS"
     },
     {
       "id": "FX-BASTION-JACKS",
@@ -22472,9 +22480,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-ATLAS-TOW-BITT"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/bastion.py",
         "src/render/assetIndex.json",
@@ -22499,7 +22505,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Bastion reads as a warship built to park: four hazard-footed jacks stand out past its corners and a big amber lamp sits on the bridge roof.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the plant-and-fire rule these jacks were to show was cut on 1 January 2027, so they would be decoration that means nothing."
     },
     {
       "id": "FX-BAILIFF-WRIT-CLAMP",
@@ -22542,7 +22549,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Bailiff reads as the ship that comes to collect: two gold clamp jaws close round its ram bow under a gold band.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the rule these jaws were to show (a roped ship cannot fire) was cut on 1 January 2027."
     },
     {
       "id": "FX-COLOSSUS-BREECH",
@@ -22585,7 +22593,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Colossus shows it eats what it is fed: four hazard-yellow breech jaws stand round the spinal bore in the hammerhead.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the rule this breech was to show (fire whatever you reel in) was cut on 1 January 2027."
     },
     {
       "id": "FX-LEVIATHAN-VANES",
@@ -22628,7 +22637,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The flagship reads as the thing the room falls toward: six ivory vanes, each tipped with a cyan lamp, fan out round its tower base.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: the rule these vanes were to show (a longer Pull) was cut on 1 January 2027, and Pull belongs to the friend plan."
     },
     {
       "id": "FX-LOOM-HULL",
@@ -24907,9 +24917,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-STATION-LIFE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/infrastructureMotion.js",
         "test/fb-station-arms-articulate.test.mjs",
@@ -25510,7 +25518,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "The Ledger Core shaft (and every later deep place) shows as real plate: walls, cap, beams and lid each drawn where they collide, with a glowing trim along every edge that faces the slot, so the place reads in the dark under the lane.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "FX-DEEP-PLACE-AIR",
@@ -25527,7 +25536,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-BELOW-THE-LANE",
         "CONTENT-DEEP-PLACES-OWNER"
       ],
       "files": [
@@ -25554,7 +25562,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Under the lane every deep place sounds like itself: office hum and stamps in the Ledger Core, slag hiss in the Cold Floor, grit and stone in the Choir, Geiger and printer chatter in the Upside Market, wind moan in the Blue Throat. The counterweight's landing, the Pour shutter, the Choir bell and the Throat current each get one cue.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: sound for deep rooms that now belong to the world design in pull request 1368."
     },
     {
       "id": "CONTENT-EARNED-PAINTS",
@@ -25675,7 +25684,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Down the shaft, forty floors of desks behind glass glow amber and cyan, one in seven dark. The counterweight hangs on a visible chain. The Drawer lid is stencilled DRAWER 44 · DO NOT WEIGH.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "CONTENT-COLD-FLOOR-SHELL",
@@ -25795,7 +25805,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Looking down the Pour, a red-orange curtain of slag falls through the shutter into a teal glass floor. Frozen in the glass are skips, girders and a ship's fin. The flue is a thin teal shimmer climbing the corner.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "CONTENT-CHOIR-SHELL",
@@ -25915,7 +25926,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "The Nave is dusty gold stone in shafts of light from the Stair. The Screen is carved with quarry numerals, and orange lamps run along its top. Behind it the bay is dark until the Bell hangs. Then it lights gold.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "CONTENT-UPSIDE-MARKET-SHELL",
@@ -26035,7 +26047,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Inside the torn hall, market stalls hang from the ceiling with their awnings drooping up. Acid-green lamps on the old roof shine upward. Magenta berth paint and spray-smiley tags read upside down, and stencil arrows say UP at the floor.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "CONTENT-BLUE-THROAT-SHELL",
@@ -26155,7 +26168,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Going down the Throat, the ice walls glow brighter blue the deeper you go. At the root a warm vent grate glows orange under the ice, and once it is clear a shimmer of rising gas climbs the whole crack.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut on 1 January 2027: new deep rooms now belong to the world design in pull request 1368. This design stays in plans/first-hour/briefs/dir.deep-places.md for it to use."
     },
     {
       "id": "CONTENT-STATION-FACES-DATA",
@@ -26402,7 +26416,8 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "Every kind of station has three official signs of its own, and every one has a crew answer: \"ALL FREIGHT WEIGHED AT THE COUNTER\" struck through and \"THUMB\" sprayed over it. The officials can be painted on station berth boards; the answers are drawn at the counter.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "supersededBy": "FX-STATION-SIGN-WALL"
     },
     {
       "id": "FX-STATION-SIGN-WALL",
@@ -26419,8 +26434,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-STATION-CLERK-PLATE",
-        "FX-STATION-SIGN-CELLS"
+        "FX-STATION-CLERK-PLATE"
       ],
       "files": [
         "src/ui/station/stationSign.js",
@@ -26520,7 +26534,8 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "At Ceres the bay glows from below like a furnace with a radiator bank and a slurry tank beside the hull; at a claim it is sodium light through dust; at the Forge a cold arc-white shop; at the Smuggler Den the bay is dark but for one warm hand lamp.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "supersededBy": "FX-BERTH-LOOKS-CIVIL"
     },
     {
       "id": "FX-STATION-SIGNATURE-GLOWS",
@@ -26599,7 +26614,8 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "Coalition HQ sweeps a pale searchlight wedge back and forth over the lane every 8 seconds; a mining claim has six ore buckets riding a loop around the rock. Both read at the overhead camera.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "supersededBy": "FX-STATION-SIGNATURE-GLOWS"
     },
     {"id":"CONTENT-YARD-LADDER-NAMES","title":"Yard machines get short plain names and a ladder number","domain":"CONTENT","fullRowAt":"c0196beddb"},
     {"id":"PLAY-YARD-LADDER-PALETTE","title":"The build palette reads as a ladder with the next machine marked","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -26689,7 +26705,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "A reeling Winch ratchets four clicks a second until the load is in, then lands it with one heavy clank. A fresh slag pour hisses. The yard sounds like a working machine shop the pilot can hear from 700 wu.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "closed": "Cut on 1 January 2027: sound only, and sound is low priority. The Winch and slag jobs keep their existing cues."
     },
     {
       "id": "CONTENT-YARD-RAID-ROSTER",
@@ -26945,7 +26962,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "The flare jet reads at a glance: a blue root at the stack, rolling orange licks out to 220 wu, a 30 degree cone the pilot can see before flying into it.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "supersededBy": "FX-YARD-PROP-BODIES"
     },
     {
       "id": "SIM-YARD-MASS-DRIVER-SLUG",
@@ -30467,7 +30485,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "A full hold makes the hull roll in slower and settle longer after braking, and its pods sway, so a loaded ship looks heavy as well as carrying pods."
+      "outcome": "A full hold makes the hull roll in slower and settle longer after braking, and its pods sway, so a loaded ship looks heavy as well as carrying pods.",
+      "supersededBy": "FX-LOAD-SHOWS-PODS"
     },
     {
       "id": "PLAY-SALVAGE-BY-HAND-CRACK",
@@ -32844,7 +32863,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-UNDERDECK-SHELL-HATCH"
+        "CONTENT-UNDERDECK-SHELL-GEOMETRY"
       ],
       "files": [
         "tools/blender/forge/ships/underdeck_hatch_leaf.py",
@@ -33355,7 +33374,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "An impact, a kill and a delayed detonation keep their timing and look; a restored run shows no stale explosion."
+      "outcome": "An impact, a kill and a delayed detonation keep their timing and look; a restored run shows no stale explosion.",
+      "closed": "Cut on 1 January 2027: already done: the combat handlers moved out of vfx.js into src/render/vfx/handlers/ and src/render/vfx/updates/."
     },
     {
       "id": "FX-24-EVENT",
@@ -33397,7 +33417,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Fire two powers at once and drop a bomb: each keeps its timing and light, and a restored run shows none of them stale."
+      "outcome": "Fire two powers at once and drop a bomb: each keeps its timing and light, and a restored run shows none of them stale.",
+      "closed": "Cut on 1 January 2027: already done: the event handlers moved out of vfx.js into src/render/vfx/handlers/ and src/render/vfx/updates/."
     },
     {
       "id": "LIFE-W2-INIT",
@@ -39717,7 +39738,8 @@
       "leadNotes": [
         "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
       ],
-      "outcome": "On the hull card and in flight the drum on your back looks like a wound drum with lit edges."
+      "outcome": "On the hull card and in flight the drum on your back looks like a wound drum with lit edges.",
+      "supersededBy": "FX-STERN-SECOND-FACE"
     },
     {"id":"STRUCT-PICTURES-IN-SECONDS","title":"A picture of the game takes seconds, not twenty minutes","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {"id":"SIM-DART-MASS","title":"Give the Dart its own weight on the Rope","domain":"SIM","fullRowAt":"c0196beddb"},
