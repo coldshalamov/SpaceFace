@@ -5,7 +5,7 @@
 > helpers and table entries can be absent. A missing endpoint alone does not establish that an event is unused.
 > [Page to worker](../src/core/mainToSimEventSurface.js) describes page bus forwarding. Direct `laneBusEmit` calls bypass it.
 >
-> 2406 events · 10960 routing sites.
+> 2406 events · 10963 routing sites.
 
 ## By event (alphabetical)
 
@@ -1587,7 +1587,7 @@
 | `run:objectiveKill` | `systems/survivalWave.js` | `ui/swarmJuiceHud.js` | unlisted |
 | `run:openingLessonReleased` | `systems/survivalWave.js` | `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/swarmArena.js` | unlisted |
 | `run:openingPrepareRequested` | `ui/sandbox/sandboxSetup.js` | `systems/survivalRun.js` | forwarded |
-| `run:pilotCardChosen` | `systems/runSession.js` ×2 | `systems/survivalRecords.js`, `systems/swarmDares.js` | unlisted |
+| `run:pilotCardChosen` | `systems/runSession.js` ×2 | `systems/survivalRecords.js`, `systems/swarmDares.js`, `ui/pilotCards.js` | unlisted |
 | `run:pilotCardRejected` | `systems/runSession.js` ×4 | `ui/pilotCards.js` | unlisted |
 | `run:pilotCardRequested` | — | `systems/runSession.js` | forwarded |
 | `run:pilotOfferRerolled` | `systems/runSession.js` | — | unlisted |
@@ -1618,7 +1618,7 @@
 | `run:systemEvent` | `systems/survivalRun.js` | — | unlisted |
 | `run:threatRequested` | `systems/survivalWave.js` | `systems/runSession.js` | unlisted |
 | `run:transitionRequested` | `systems/survivalRun.js` ×4 | `systems/runSession.js` | unlisted |
-| `run:transitioned` | `systems/runSession.js` | `audio/bandScore.js`, `core/hitchRecorder.js`, `systems/combat.js` ×2, `systems/fields.js`, `systems/mines.js`, `systems/runSession.js`, `systems/survivalAnnounce.js`, `systems/survivalDraft.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmCourseTwists.js`, `systems/swarmSupply.js`, `systems/telekinesis.js`, `ui/loadingPresenter.js` | unlisted |
+| `run:transitioned` | `systems/runSession.js` | `audio/bandScore.js`, `core/hitchRecorder.js`, `systems/combat.js` ×2, `systems/fields.js`, `systems/mines.js`, `systems/runSession.js`, `systems/survivalAnnounce.js`, `systems/survivalDraft.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmCourseTwists.js`, `systems/swarmDrops.js`, `systems/swarmSupply.js`, `systems/telekinesis.js`, `ui/loadingPresenter.js` | unlisted |
 | `run:waveCleared` | `runtime/laneSimulationService.js` | `render/renderer.js`, `systems/achievements.js`, `systems/fields.js`, `systems/mines.js`, `systems/stuntGrammar.js`, `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalResults.js`, `systems/swarmBossTricks.js`, `systems/swarmCardTricks.js`, `systems/swarmCourseTwists.js`, `systems/swarmEvents.js`, `systems/swarmLegendaries.js`, `systems/telemetry.js`, `testing/bots/runner.js` | unlisted |
 | `run:waveIntroComplete` | `systems/survivalAnnounce.js` | `systems/survivalRun.js` | unlisted |
 | `run:waveMaterialized` | `systems/survivalWave.js` ×2 | `systems/capitalBossEncounters.js`, `systems/survivalAnnounce.js` | unlisted |
@@ -2212,7 +2212,7 @@
 | `ui:previewBombRackPreparation` | `systems/ships.js`, `ui/station/screens/shipworks.js` ×2 | `systems/bombs.js` | forwarded |
 | `ui:purchaseFrontierRumor` | `ui/station/screens/bar.js` | `systems/world.js` | forwarded |
 | `ui:purchaseSurveyData` | `ui/station/screens/bar.js` | `systems/world.js` | forwarded |
-| `ui:pushScreen` | `main.js`, `systems/story.js`, `systems/survivalDraft.js`, `ui/loadingPresenter.js`, `ui/mapAuthority.js`, `ui/pilotCards.js`, `ui/screenNavigation.js`, `ui/screens/crucible.js` ×2, `ui/screens/gameOver.js`, `ui/signalInvestigationPrompt.js`, `ui/station/cinderDepartureConversation.js`, `ui/station/cinderReturnConversation.js`, `ui/station/furnaceDetailConversation.js`, `ui/station/heliosCampaignHandoff.js`, `ui/station/screens/bar.js` ×2, `ui/station/screens/industry.js`, `ui/station/stationApp.js` | `ui/pilotCards.js`, `ui/uiRoot.js` | known-unforwarded |
+| `ui:pushScreen` | `main.js`, `systems/story.js`, `systems/survivalDraft.js`, `ui/loadingPresenter.js`, `ui/mapAuthority.js`, `ui/pilotCards.js`, `ui/screenNavigation.js`, `ui/screens/automationPanel.js`, `ui/screens/crucible.js` ×2, `ui/screens/gameOver.js`, `ui/signalInvestigationPrompt.js`, `ui/station/cinderDepartureConversation.js`, `ui/station/cinderReturnConversation.js`, `ui/station/furnaceDetailConversation.js`, `ui/station/heliosCampaignHandoff.js`, `ui/station/screens/bar.js` ×2, `ui/station/screens/industry.js`, `ui/station/stationApp.js` | `ui/pilotCards.js`, `ui/uiRoot.js` | known-unforwarded |
 | `ui:replaceScreen` | `ui/screenNavigation.js` | `ui/uiRoot.js` | known-unforwarded |
 | `ui:saveLoadoutPreset` | `ui/station/screens/shipworks.js` | `systems/ships.js` | forwarded |
 | `ui:screenLoadingDone` | `ui/screens/mainMenu.js` ×2 | `ui/loadingPresenter.js` | known-unforwarded |

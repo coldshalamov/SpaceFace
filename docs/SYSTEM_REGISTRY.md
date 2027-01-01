@@ -21,7 +21,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | swarmArena | [systems/swarmArena.js](../src/systems/swarmArena.js) | worker | 189 | table | 21 | 12 |
 | swarmFortify | [systems/swarmFortify.js](../src/systems/swarmFortify.js) | worker | 51 | table | 0 | 9 |
 | swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 12 |
-| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 200 | table | 6 | 15 |
+| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 200 | table | 6 | 16 |
 | swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 194 | table | 10 | 6 |
 | swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 198 | table | 36 | 22 |
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 199 | table | 5 | 9 |
