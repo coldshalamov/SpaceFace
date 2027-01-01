@@ -1,5 +1,6 @@
 // Stand-in casting for the opening camera and lighting pass.
 import * as T from 'three';
+import { bankLayout } from '../../../features/tare/wellLayout.js';
 import { walls } from '../../../features/tare/rock.js';
 import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
 import { works } from './works.js';
@@ -11,8 +12,7 @@ const iron = 0xa39a8b, dark = 0x37302c, ochre = 0xd59846;
 
 // The two staggered banks share thirteen landings. The north and south
 // gates cut the run short. Keep the original two hundred cell numbers.
-function drawers(w, k, span, count, start, index) {
-  const width = Math.min(15, span * .45);
+function drawers(w, k, span, cells, start) {
   for (let tier = -5; tier < 8; tier++) {
     const y = tier * 8;
     w.fitting('gallery/' + start + '/landing/' + tier);
@@ -20,19 +20,14 @@ function drawers(w, k, span, count, start, index) {
     w.pipe(iron, 0, y + 1.35, -8, span, .3);
     if (!(tier % 3)) w.pipe(ochre, 0, y - 2.5, -6, span, .86);
   }
-  for (let i = 0; i < count; i++) {
-    const n = start + i;
-    const tier = ((2 * i + index * 5) % 13) - 5;
-    const y = tier * 8;
-    const u = ((i + index) % 2 ? 1 : -1) * span * .225;
-    const open = n % 17 === 3 || n % 29 === 0;
+  for (const { n, y, u, width, depth, open } of cells) {
     w.fitting('cell/' + n + '/frame');
     w.beam(dark, u, y + 3, -1, width, 6, 3, 0, STEEL.shutter);
     w.beam(iron, u - width / 2, y + 3, -4, .58, 7.6, 8);
     if (k.cells) {
       const front = k.cells[(n * 7 + Math.floor(n / 5)) % k.cells.length];
       w.fitting('cell/' + n + '/door');
-      w.cell(front, u, y, open ? -3 : -5, width / 12.6, 1);
+      w.cell(front, u, y, depth, width / 12.6, 1);
     }
     w.fitting('cell/' + n + '/lamp');
     if (n % 7 === 1 || open) w.lamp(u - 1, y + 6.2, -6, 2.1, .65);
@@ -76,9 +71,9 @@ function gallery(w, k, bay, index, first) {
   w.slab(k.rock, 0xafa79c, 0, 36, 12, span + 7, 72, 20);
   w.beam(iron, -span / 2, 13, -6, 2.7, 111, 6, 0, STEEL.column);
   w.pipe(ochre, span / 2 - 2, 13, -9, 109, 1.5, Math.PI / 2);
-  const count = first < 80 ? 8 : 6;
-  drawers(w, k, span, count, first, index);
-  return count;
+  const cells = bankLayout(span, first, index);
+  drawers(w, k, span, cells, first);
+  return cells.length;
 }
 
 // A cut through the crown of the shaft. The bore narrows towards the

@@ -35,5 +35,5 @@ export function wellBanks(visit) {
 
 export function trackBay(i) {
   const yaw = i * Math.PI / 40;
-  return { x: 127 * Math.sin(yaw), z: 127 * Math.cos(yaw) - 325, yaw, leg: i % 20 === 5 };
+  return { x: 127 * Math.sin(yaw), z: 127 * Math.cos(yaw) - 325, yaw, leg: i % 20 === 15 };
 }

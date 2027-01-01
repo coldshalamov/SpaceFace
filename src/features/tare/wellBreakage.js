@@ -8,7 +8,7 @@ export function buildWellBreakage(site) {
       { hook: true, piece, rot: -piece.turn, angVel: -piece.sy });
     drive(b, piece.vx, piece.vz);
   });
-  const h = site.well = { breakage: w, fronts: [], freed: 0, mounts: new Map(),
+  const h = site.well = { breakage: w, fronts: [], freed: 0, yielding: [], mounts: new Map(),
     strike: wellStrike, start: site.state.simTime };
   const mount = (key, spec) => {
     const t = w.add({ key, ...spec });
@@ -38,7 +38,9 @@ export function buildWellBreakage(site) {
       w.holds(foot, rail);
     }
   }
-  h.gallows = mount('carrier', { make: 'bay', x: 110, y: 5, z: -250, half: [12, 5, 5], delay: .18 });
+  h.gallows = mount('carrier', { make: 'bay', x: 110, y: 13, z: -250, half: [12, 4, 5], delay: .18 });
+  // Only the south-east leg carries the pot. The other three carry track.
+  w.holds(h.mounts.get('leg/15'), h.gallows);
   for (const side of [-1, 1]) mount('crossing/' + side, {
     make: 'girder', x: side * 62, y: -10, z: -451, half: [31, 4, 6], delay: .32,
   });
@@ -87,11 +89,11 @@ export function stepWellBreakage(site, dt) {
       h.freed++;
     }
     if (e.kind !== 'yield') continue;
+    h.yielding.push(t);
     if (t.make === 'grate') h.openGrate ??= now;
     if (t.make === 'leg') {
       h.tilt ??= now;
       h.side ??= Math.sign(t.x);
-      w.strain(h.gallows, .24, 800, { x: -12, y: -9, z: -7 });
     }
     if (t === h.gallows) site.craneDown = true;
     site.bursts.push({ x: e.x, y: e.y, z: e.z, at: now, size: t.occupant ? 8 : 5, steam: !!t.occupant });

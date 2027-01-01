@@ -113,6 +113,7 @@ function furnace(root, k, w) {
     if (site.breaker) thrower.target.position.copy(site.breaker.pos);
     lamp.color.setHex(boil ? 0xffddb1 : 0xff661c);
     lamp.intensity = gain * (boil ? 74500 : 37900) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
+    if (site.well?.openGrate) lamp.intensity *= 2;
     thrower.intensity = lamp.intensity * 1.46;
   };
 }
@@ -189,7 +190,7 @@ function castingFloor(root, k, w) {
   const burn = furnace(root, k, w);
   return (site, now) => {
     trench.clock.x = now;
-    trench.bed.material.color.setScalar(site.out ? Math.max(.035, 1 - (now - site.out)) : 1);
+    trench.bed.material.color.setScalar(site.out ? Math.max(.035, 1 - (now - site.out)) : site.well?.openGrate ? 2 : 1);
     move(now);
     burn(site, now);
   };

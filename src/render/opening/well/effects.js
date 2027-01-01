@@ -52,7 +52,7 @@ export function effects(scene, site, smokeSheet) {
         if (spent.has(e)) continue;
         spent.add(e);
         const seed = hash32(e.at, e.x, e.z);
-        const y = site.hall ? e.y ?? 0 : 3;
+        const y = e.y ?? (site.hall ? 0 : 3);
         if (site.hall && e.make) {
           spawnImpactSparks(pool, e.x, y, e.z, seed, Math.PI, 16, 53, 23, seed, 1.65, true);
           spawnImpactSparks(pool, e.x, y, e.z, seed + Math.PI, 1.8, 24, 72, 16, seed + 1, 1.1);
@@ -60,7 +60,9 @@ export function effects(scene, site, smokeSheet) {
             .48, 0, .82, .49, .22, seed * .01, seed, 1.6, .8, 4);
         } else spawnImpactSparks(pool, e.x, y, e.z, seed, Math.PI, 22, 86, e.size, seed, 1.5);
         pool.fragments.spawnCollisionSpall(e.x, y, e.z, 0, 1, 0, 10);
-        puff(e.x, site.hall ? y : 1, e.z, seed, e.size * 1.8);
+        puff(e.x, y, e.z, seed, e.size * 1.8);
+        if (e.steam) pool.spawnPuff(e.x, y, e.z, -e.x * .08, (-325 - e.z) * .08, 2.4,
+          2, 26, .72, 0, .86, .77, .65, seed, seed, 1.8, .9, 8);
       }
       const tick = Math.floor(now * 12);
       if (site.hall && tick !== last && !site.hall.open) {
@@ -70,6 +72,14 @@ export function effects(scene, site, smokeSheet) {
           pool.spawnPuff(vent.x, vent.y + 5, vent.z, speed * Math.sin(vent.angle), speed * Math.cos(vent.angle),
             1.45, .4, 6, .38, 0, .57, .46, .34, tick, tick, 1.8, .3, 1);
         }
+      }
+      if (tick !== last && site.craneDown && !site.pot.sunk && !site.out) {
+        const { pos, vel } = site.pot;
+        for (let i = 0; i < 5; i++) {
+          pool.spawnSpark(pos.x - 5, pos.y, pos.z - 6, vel.x * .6 + i, -13 - i, vel.z * .64, tick + i, 1.6);
+        }
+        pool.spawnPuff(pos.x - 5, pos.y, pos.z - 6, vel.x * .45, vel.z * .45, .64,
+          2, 6, .88, 0, 2.1, .35, .03, tick, tick, 1.4, .8, -12);
       }
       if (tick !== last && !site.out) {
         const x = 70 + Math.sin(tick * 2.4) * 19;

@@ -80,6 +80,7 @@ export function works(parent, k) {
           for (const { group, matrices } of banks) {
             group.count = 0;
             for (const part of matrices) {
+              if (part.gone) { part.slot = -1; continue; }
               sphere.center.setFromMatrixPosition(part.matrix);
               part.slot = frustum.intersectsSphere(sphere) ? group.count++ : -1;
               if (part.slot >= 0) group.setMatrixAt(part.slot, part.matrix);

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { mountSectorLights } from '../../sectorPaletteRig.js';
+import { trackBay } from '../../../features/tare/wellLayout.js';
+import { fallingIron } from './fallingIron.js';
 import { carriers } from './carriers.js';
 import { at } from './kit.js';
 import { works } from './works.js';
@@ -23,12 +25,13 @@ export function chamber(scene, k, site) {
   const rail = at(scene, new T.Group(), 0, 0, -325);
   const track = works(rail, k);
   for (let i = 0; i < 80; i++) {
-    const a = i * Math.PI / 40;
+    const { x, z, yaw, leg } = trackBay(i);
     track.fitting('track/' + i);
-    track.origin(127 * Math.sin(a), 14, 127 * Math.cos(a), a);
+    track.origin(x, 14, z + 325, yaw);
     for (const z of [-3, 3]) track.pipe(0x938875, 0, 0, z, 10.5, 1.45);
     track.beam(0x6f665a, 0, -.8, 0, 1.3, 1.5, 9);
-    if (i % 20 === 5) track.beam(0x948473, 0, -48, 0, 11, 96, 14);
+    track.fitting('leg/' + i);
+    if (leg) track.beam(0x948473, 0, -48, 0, 11, 96, 14);
   }
   track.finish();
   k.machine(rail, 'gantry', 94, 16, 67, 63, 9, 9).rotation.y = -0.38;
@@ -51,10 +54,12 @@ export function chamber(scene, k, site) {
   crowd.frustumCulled = false;
   const mat = new T.Matrix4();
   at(scene, crowd);
+  const fall = site.well && fallingIron(scene, k, site);
   let last = 0;
   return (now, camera) => {
     handle(now - last);
     last = now;
+    if (fall) fall(now);
     burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;
@@ -84,7 +89,8 @@ export function chamber(scene, k, site) {
         door.rotation.y = third.panel.rot;
       }
     }
-    rail.rotation.z = site.tornAt ? Math.min(0.08, (now - site.tornAt) * 0.08) : 0;
+    rail.rotation.z = site.well?.tilt ? -site.well.side * .19 * T.MathUtils.smoothstep(now - site.well.tilt, 0, 1.4)
+      : site.tornAt ? Math.min(0.08, (now - site.tornAt) * 0.08) : 0;
     const t = site.tornAt ? now - site.tornAt - 30 : -1;
     for (let i = 0; i < 112; i++) {
       const u = T.MathUtils.smoothstep(t - i / 28, 0, 4);

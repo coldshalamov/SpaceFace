@@ -2,7 +2,7 @@ import * as T from 'three';
 import { flipbookSheetPath } from '../../combat/flipbookSprites.js';
 import { standardMaterial, glowMaterial } from '../../ships/shipKit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { cellFront, crossingGirder, rackSteel, suspension } from '../cabinet/rackParts.js';
+import { brokenSteel, cellFront, crossingGirder, rackSteel, suspension } from '../cabinet/rackParts.js';
 import { machineGeometry } from '../../holdMachinery.js';
 import { WRECK_VAULTS } from '../../../data/wreckVaults.js';
 
@@ -74,11 +74,12 @@ const sheet = name => texture('./assets/background/foundry-' + name + '.webp');
 
 async function galleryFronts() {
   const steel = await rackSteel(mat => mat);
-  const [cells, crane, bridge, people] = await Promise.all([
+  const [cells, crane, bridge, people, front, crossing, shards] = await Promise.all([
     Promise.all([0, 1, 2].map(i => cellFront(steel, i, true))),
     suspension(steel), crossingGirder(steel), texture('./assets/background/tare-people.webp'),
+    brokenSteel(steel, 'cell'), brokenSteel(steel, 'crossing'), brokenSteel(steel, 'shards'),
   ]);
-  return { cells, carriers: { ...crane, ...bridge }, people, steel };
+  return { cells, fragments: { ...front, ...crossing, glass: shards.whole }, carriers: { ...crane, ...bridge }, people, steel };
 }
 
 export async function loadKit(inbound = false) {
