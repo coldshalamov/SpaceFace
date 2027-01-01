@@ -52,6 +52,7 @@ export function craneView(root,kit,parts) {
       (b.at===null ? ships : pods).put(pose.matrix);
     }
     for (const b of c.w.pieces) {
+      if (b.make==='oreHold') continue;
       pose.position.set(b.x,b.y,b.z);
       pose.rotation.set(b.ax,b.ay,b.az);
       pose.updateMatrix();

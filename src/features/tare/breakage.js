@@ -6,6 +6,8 @@ const CELL = 8, FALL = 9, MOST = 160, FLOOR = -84;
 /** What each thing is made of. take: how much it stands before it goes. each: [name, mass, x, y, z, how far it flies].
  *  loose: pieces that can stay in your plane and be roped. */
 export const MAKE = {
+  oreHold: { take: 6200, each: Array.from({length: 48}, (_,i) =>
+    ['ore', 6, 3*Math.sin(i*3), 4*Math.cos(i*2), (i%12-5.5)*2, 1]) },
   front: { take: 260, each: [['frame', 7, 0, 3, 0.4, 0.5], ['glass', 0.6, 0, 2.7, 0.5, 1.6], ['door', 1.4, 4.6, 2.4, 0.5, 1.2],
     ['grating', 3.2, 0, -0.3, 2.6, 0.8], ['rail', 0.5, 0, 0.8, 4.2, 1.5], ['pipe', 0.8, 0, 5.5, 1.9, 1.1], ['rock', 4.2, -4.4, 4, -0.5, 0.35], ['rock', 3.3, 3.6, 5.6, -0.5, 0.35]], loose: ['door', 'rock'] },
   truss: { take: 2000, each: [-1, 0, 1].map(side => ['length', 25, side * 21, 0, 0, .82]) },

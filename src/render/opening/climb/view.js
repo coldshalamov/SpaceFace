@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { bargeView } from './barges.js';
 import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
 
@@ -65,6 +66,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   root.visible = false;
   quarry(root,kit);
   const crane = craneView(root,kit);
+  const barges = await bargeView(root,kit);
   const search = searches(root,kit);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
   at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
@@ -85,5 +87,6 @@ export async function climbView(scene,kit,site,hall,drone) {
     beacon.intensity = 920+800*Math.sin(now*4);
     search(site.climb,p,now);
     crane(site.climb,p,now);
+    barges(site.climb,p,now);
   };
 }

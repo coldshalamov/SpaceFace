@@ -1,3 +1,4 @@
+import { buildQueue, queue } from './climbBarges.js';
 import { buildCrane, crane } from './climbCrane.js';
 import { advance, drive, remove } from './bodies.js';
 import { createBreakage } from './breakage.js';
@@ -15,6 +16,7 @@ export function buildClimb(site) {
   const towers = [-1, 1].map(side => w.add({ make: 'leg', x: side*32, y: 0, z: -1560 + side*33, half: [4,24,4] }));
   site.climb = { start: state.simTime, w, towers, lamps: 0, distance: 0 };
   buildCrane(site.climb);
+  buildQueue(site.climb);
 }
 
 export function climb(site, dt, input) {
@@ -29,5 +31,6 @@ export function climb(site, dt, input) {
     if (Math.hypot(t.x-x,t.z-p.pos.z) < 12) c.w.hurt(t, 5000, p.pos, p.vel);
   }
   crane(c,p,input,dt);
+  queue(c,p,dt);
   c.w.step(dt);
 }
