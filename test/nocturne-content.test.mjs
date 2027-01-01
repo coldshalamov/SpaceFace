@@ -156,6 +156,66 @@ test('a fused yard draw lights the gantry-side lens and keeps its local seat thr
   }
 });
 
+test('a gate collar wraps an empty lane and the two lamps follow opposing tips', t => {
+  const r = rig(), root = r.add({ ...station(), type: 'gate', data: {} }, []);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -1, -1, -40, 1, -1, -40, 0, 2, -40,
+    -1, -1, 40, 1, -1, 40, 0, 2, 40,
+    -1, 40, -1, 1, 40, -1, 0, 40, 2,
+    -1, -40, -1, 1, -40, -1, 0, -40, 2,
+  ], 3));
+  geometry.computeBoundingSphere();
+  const material = new MeshStandardMaterial({ emissive: 0x61e5ff });
+  const ring = new Mesh(geometry, material);
+  root.add(ring);
+  const lens = new SphereGeometry(.5, 6, 4);
+  lens.computeBoundingSphere();
+  t.after(() => { r.content.dispose(); geometry.dispose(); lens.dispose(); material.dispose(); });
+  r.update();
+  const light = id => r.registry.get('nocturne:entity:2:' + id);
+  assert.equal(light('collar').position.z, -40);
+  root.remove(ring);
+  for (const z of [40, -40]) {
+    const tip = new Mesh(lens, material);
+    tip.position.set(0, 35, z);
+    root.add(tip);
+  }
+  r.update();
+  assert.equal(light('collar').position.z, -40);
+  assert.equal(light('return').position.z, 40);
+  root.children[0].position.z += 7;
+  r.update(.016);
+  assert.equal(light('return').position.z, 47);
+});
+
+test('station work follows the moving tool while production heat stays off navigation lamps', t => {
+  const r = rig(), root = r.add(station(), []);
+  const lens = new SphereGeometry(.5, 6, 4);
+  lens.computeBoundingSphere();
+  t.after(() => { r.content.dispose(); lens.dispose(); for (const mesh of root.children) mesh.material.dispose(); });
+  function add(name, emissive, z) {
+    const node = new Mesh(lens, new MeshStandardMaterial({ emissive }));
+    node.name = name;
+    node.position.z = z;
+    root.add(node);
+    return node;
+  }
+  add('LOD0_Beacon_Amber', 0xffb45e, 1);
+  add('LOD0_HOOK_NAV_PORT', 0xff702b, 2);
+  add('LOD0_HOOK_DRIVE_CORE', 0x75c8ff, 3);
+  add('LOD0_Lights_Cyan', 0x75c8ff, 4);
+  const wrist = add('LOD0_MOTION_ARM1_WRIST_Lights_Cyan', 0x75c8ff, 5);
+  add('LOD0_Lights_Warm', 0xffcc88, 6);
+  r.update();
+  assert.equal(r.registry.get('nocturne:entity:2:process').position.z, 6);
+  const work = r.registry.get('nocturne:entity:2:work');
+  assert.equal(work.position.z, 5);
+  wrist.position.z = -9;
+  r.update(.016);
+  assert.equal(work.position.z, -9);
+});
+
 test('authored publication refreshes emitters beneath a stable boundary', () => {
   const r = rig(); const root = r.add(station(), []);
   const fallback = new Mesh(new SphereGeometry(2), new MeshStandardMaterial());

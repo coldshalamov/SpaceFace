@@ -218,32 +218,32 @@ function seatNavigationLight(root, emitter) {
   }
 }
 
-// A packaged draw can fuse distant fixtures (Helios berth lamps). If no
-// triangle crosses a centre plane, the bounds centre is in empty space.
-// Choose the face nearest the layout's intended mount once, in world units.
+// Windows and jump collars wrap around open space. Crossing all three
+// centre planes still leaves the pilot flying through an empty ring.
+// Keep the optical centre of a small lens, otherwise find the emitting
+// face nearest the layout's intended mount once, in world units.
 const fixtureFace = new Triangle(), fixtureAim = new Vector3(), fixturePoint = new Vector3();
 function seatFixture(record, { node, center }, offset) {
   const geometry = node.geometry;
   const position = geometry?.attributes?.position;
   if (!position || node.isInstancedMesh || node.isSkinnedMesh || Array.isArray(node.material)) return;
-  if (!geometry.boundingSphere && !geometry.boundingBox) _mastBox.setFromBufferAttribute(position).getCenter(center);
+  // Procedural bulbs may not have been drawn (or culled) yet.
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  if (geometry.boundingSphere) center.copy(geometry.boundingSphere.center);
   const { index, drawRange } = geometry;
   const end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count);
   const { a, b, c } = fixtureFace;
   const { root, radius } = record;
   node.updateWorldMatrix(true, false);
   fixtureAim.fromArray(offset).multiplyScalar(radius).applyQuaternion(root.quaternion).add(root.position);
-  let acrossX = false, acrossY = false, acrossZ = false, best = Infinity;
+  if (geometry.boundingSphere && geometry.boundingSphere.radius * node.matrixWorld.getMaxScaleOnAxis() <= radius * .035) return;
+  let best = Infinity;
   let x, y, z;
   for (let i = drawRange.start; i + 2 < end; i += 3) {
     a.fromBufferAttribute(position, index ? index.getX(i) : i);
     b.fromBufferAttribute(position, index ? index.getX(i + 1) : i + 1);
     c.fromBufferAttribute(position, index ? index.getX(i + 2) : i + 2);
     if (!fixtureFace.getArea()) continue;
-    acrossX ||= Math.min(a.x, b.x, c.x) <= center.x && center.x <= Math.max(a.x, b.x, c.x);
-    acrossY ||= Math.min(a.y, b.y, c.y) <= center.y && center.y <= Math.max(a.y, b.y, c.y);
-    acrossZ ||= Math.min(a.z, b.z, c.z) <= center.z && center.z <= Math.max(a.z, b.z, c.z);
-    if (acrossX && acrossY && acrossZ) return;
     fixtureFace.getMidpoint(fixturePoint);
     const px = fixturePoint.x, py = fixturePoint.y, pz = fixturePoint.z;
     const d = fixturePoint.applyMatrix4(node.matrixWorld).distanceToSquared(fixtureAim);
@@ -377,18 +377,40 @@ export class NocturneContent {
       }
       if (!socket && !explicit) {
         const desired = new Color(profile.color);
-        let best = Infinity;
+        let best = Infinity, bestDistance = Infinity;
+        const gate = archetype === 'gate' && definition.offset;
+        if (gate) fixtureAim.fromArray(gate).multiplyScalar(record.radius).applyQuaternion(root.quaternion).add(root.position);
         for (const candidate of inspected.emitters) {
           if (usedEmitters.has(candidate)) continue;
+          // A station's process heat must not pulse on its red navigation
+          // marker. Likewise, the blue work light belongs on the tool,
+          // not on a thruster, billboard or berth's dedicated floodlamp.
+          const station = entity.type === 'station' && archetype !== 'security';
+          const name = candidate.node.name;
+          if (station && (/HOOK_NAV_|HOOK_DRIVE_CORE|_floodlamp$|StationInformationArtwork/.test(name)
+            || (candidate.material.userData?.spacefaceAuthoredMaterialName || candidate.material.name) === 'Material_StationInformationArtwork')) continue;
           // A drive cannot borrow a nav lens. Nor can a red exhaust or a
           // green instrument panel stand in for an absent wing light.
           if (archetype === 'ship' && candidate.side !== (profile.rhythm === 'navigation' ? definition.profile : null)) continue;
           const c = candidate.color;
           const total = Math.max(0.01, c.r + c.g + c.b);
           const target = Math.max(0.01, desired.r + desired.g + desired.b);
-          const difference = Math.abs(c.r / total - desired.r / target)
+          let difference = Math.abs(c.r / total - desired.r / target)
             + Math.abs(c.g / total - desired.g / target) + Math.abs(c.b / total - desired.b / target);
-          if (difference < best) { best = difference; emitter = candidate; }
+          // Prefer the moving scan head or wrist over identically painted
+          // windows. The ordinary socket transform then tracks its sweep.
+          if (station && definition.profile === 'work_cyan' && /MOTION_.*(?:SCAN|WRIST|SURVEY)_Lights_Cyan$/.test(name)) difference -= .1;
+          if (difference > best) continue;
+          // The twelve moving tips use one cyan paint. Export order
+          // must not put both lights on the same side of the opening.
+          let distance = 0;
+          if (gate) {
+            candidate.node.updateWorldMatrix(true, false);
+            distance = fixturePoint.copy(candidate.center).applyMatrix4(candidate.node.matrixWorld).distanceToSquared(fixtureAim);
+          }
+          if (difference < best || distance < bestDistance) {
+            best = difference; bestDistance = distance; emitter = candidate;
+          }
         }
         // Automatic profiles never invent bulbs on dark geometry - with one exception: a dock STATION's
         // approach floodlight (a spot fixture) hangs at its authored radius-fraction offset, because a yard lamp is a
@@ -406,7 +428,7 @@ export class NocturneContent {
         } else {
           usedEmitters.add(emitter);
           socket = emitter.node;
-          if (definition.offset && (entity.type === 'station' || entity.type === 'structure'
+          if (definition.offset && (archetype === 'gate' || entity.type === 'station' || entity.type === 'structure'
               || entity.type === 'wreck' || entity.type === 'derelict')) seatFixture(record, emitter, definition.offset);
         }
       }
