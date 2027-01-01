@@ -116,7 +116,7 @@ function answer(site, e) {
       }
     }
     if (e.make === 'bay') for (const roof of h.roof) {
-      if (roof.row === t.row) w.strain(roof, t.row === 8 ? 3.1 : .01, 5000, { x: 0, y: -16, z: 12 });
+      if (roof.row === t.row) w.strain(roof, t.row === 8 ? 1.8 : .01, 5000, { x: 0, y: -16, z: 12 });
     }
     if (e.make === 'bay') for (const b of h.bays) {
       if (t.row === b.row && !b.failing) w.strain(b, Math.abs(b.x - t.x) * .012, 250, { x: b.x - t.x, y: 2, z: -12 });
