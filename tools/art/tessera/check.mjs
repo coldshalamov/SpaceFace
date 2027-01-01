@@ -40,3 +40,22 @@ for(const [i,m] of stall.lumps.entries()){
   assert([...edges.values()].every(n=>n===0),'open cut '+i);
 }
 stall.dispose();
+
+globalThis.self=globalThis;
+globalThis.ProgressEvent=class {};
+globalThis.createImageBitmap=async()=>({width:1,height:1});
+const {tessera}=await import('../../../src/render/opening/tessera.js');
+const ship=await tessera();
+for(const [i,tier] of ship.tiers.entries()){
+  const count=tier.children.reduce((n,m)=>n+(m.geometry.index||m.geometry.attributes.position).count/3,0);
+  console.log(tier.name,count,tier.children.length);
+  assert(count<=[45000,12000,2000][i]&&count>[40000,10000,1500][i]);
+  if(i===2)continue;
+  const lamp=tier.children.find(m=>m.name.endsWith('_lamp'));
+  const ice=tier.children.find(m=>m.name.endsWith('_frost'));
+  ship.pose(false,.3);
+  assert(ice.visible&&lamp.visible&&lamp.rotation.z===.3);
+  ship.pose(true);
+  assert(!ice.visible&&lamp.visible);
+}
+ship.dispose();

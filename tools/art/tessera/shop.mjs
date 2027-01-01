@@ -11,7 +11,7 @@ const letters={
  H:'0005 3035 0232',I:'0030 1015 0535',L:'000535',N:'05003530',
  P:'05002031322202',R:'05002031322202 1235',S:'300002323505',T:'0030 1015',
  U:'000415253430',0:'102031342515040110',1:'011015 0525',2:'0130320535',
- 4:'200333 3035','.':'1525'
+ 4:'200333 3035',6:'301001041525343202','.':'1525'
 };
 export function shop(foundry){
   let pos=[],rgb=[],triangles=0;
@@ -48,6 +48,7 @@ export function shop(foundry){
         const angle=Math.atan2(b-e,d-a),len=Math.hypot(d-a,e-b)*u;
         const g=new T.PlaneGeometry(len+.44*u,u*.69).rotateZ(angle).translate(l,h,0);
         if(plane==='back')g.rotateY(Math.PI);
+        if(plane==='port')g.rotateX(-Math.PI/2).rotateY(Math.PI);
         if(plane==='top')g.rotateX(-Math.PI/2);
         if(plane==='bottom')g.rotateX(Math.PI/2);
         add(c,g.translate(x,y,z));

@@ -8,7 +8,7 @@ job.mkdir(exist_ok=True)
 b.ops.wm.read_factory_settings(use_empty=True)
 scene=b.context.scene
 scene.render.engine='CYCLES'
-scene.cycles.samples=3
+scene.cycles.samples=2
 scene.cycles.max_bounces=1
 scene.cycles.use_denoising=False
 scene.render.resolution_percentage=100
@@ -34,9 +34,9 @@ elif name=='stall':
 else:
     for o in load(job/('tessera'+step+'.glb')):
         if o.name.startswith(('mid','far')):o.hide_render=True
-    span=34;target=Vector((0,0,0));direction=Vector((.3,-1,.71))
-    views=range(0,360,60)
-b.ops.object.light_add(type='AREA',location=target+Vector((-.31,-.53,.63))*span)
+    span=34;target=Vector((0,0,0));direction=Vector((.22,1,.81))
+    views=[0]
+b.ops.object.light_add(type='AREA',location=target+Vector((-.31,.53 if name=='tessera' else -.53,.63))*span)
 light=b.context.object
 light.rotation_euler=(target-light.location).to_track_quat('-Z','Y').to_euler()
 light.data.energy=53*span**2
@@ -53,5 +53,8 @@ for a in views:
     cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
     for close in [0,1]:
         cam.data.ortho_scale=span/(1+close)
+        if name=='tessera' and close:
+            cam.location+=Vector((-1.54,5.7,1.44))
+            cam.data.ortho_scale=8
         scene.render.filepath=str(job/f'{name}{step}-{a}-{close}.jpg')
         b.ops.render.render(write_still=True)
