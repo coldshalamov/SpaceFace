@@ -5,37 +5,67 @@ import { at } from '../well/kit.js';
 import { HELIOS_ORBIT } from '../../deepFieldDesign.js';
 import { survivor } from '../well/fallingIron.js';
 
-function rescue(room) {
+function rescue(room, people) {
+  if (people) room.add(people.root);
   const { geometry, material } = survivor(true);
+  material.color.setHex(0x8393a5);
+  material.roughness = .95;
   const crew = at(room, new T.InstancedMesh(geometry, material, 8));
   const lamps = at(room, new T.InstancedMesh(new T.SphereGeometry(.16, 8, 5),
     new T.MeshBasicMaterial({ color: new T.Color(9, 6.2, 2.9) }), 8));
   crew.name = 'linked-workers';
   crew.frustumCulled = lamps.frustumCulled = false;
-  const pose = new T.Object3D(), hand = new T.Vector3(), grip = new T.Vector3();
+  const pose = new T.Object3D(), centre = new T.Vector3(), belt = new T.Vector3(), previous = new T.Vector3();
+  const points = new T.BufferAttribute(new Float32Array(6 * 8 * 2 * 3), 3);
+  const lines = at(room, new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0x957c51 })));
+  lines.name = 'belt-lines';
+  lines.geometry.setAttribute('position', points);
+  lines.frustumCulled = false;
+  const offsets = [[-2,-1,1], [0,.2,0], [0,.84,.64], [2.1,-1.6,-1],
+    [-2.7,.4,1.7], [-1,-1.6,0], [1,.5,-.6], [3,1.4,-2.2]];
   return (h, now) => {
     crew.count = lamps.count = 0;
-    if (!h.outside) return;
+    lines.geometry.setDrawRange(0, 0);
+    people?.begin();
+    if (!h.outside) return people?.finish();
+    let n = 0, count = 0;
     for (let row = 0; row < 2; row++) {
       const t = now - h.outside - .7 - 1.5 * row;
       if (t < 0) continue;
       const side = row ? -1 : 1;
-      hand.set(side * (9 + t * .85), 2 + 8 * row + t * .65, -1242 - t * (6.6 - row));
-      for (let i = 0; i < 4 && crew.count < h.freed; i++) {
-        const swing = t * .9 - i * .74 + row;
-        pose.rotation.set(.42 * Math.sin(swing), Math.PI + .14 * Math.sin(swing), side * .34 + .28 * Math.cos(swing), 'YXZ');
-        grip.set(.94, 0, 0).applyQuaternion(pose.quaternion);
-        pose.position.copy(hand).add(grip);
-        hand.copy(pose.position).add(grip);
+      const travel = 1 - Math.exp(-t * .18);
+      centre.set(side * (9 + travel * 9), 2 + 8 * row - travel * 6, -1242 - travel * (110 - row * 41));
+      for (let i = 0; i < 4 && count < h.freed; i++) {
+        const id = count++, swing = t * .56 - i * .74 + row;
+        pose.position.fromArray(offsets[id]).applyAxisAngle(T.Object3D.DEFAULT_UP, .24*t).add(centre);
+        pose.rotation.set(.43 * Math.sin(swing), Math.PI + .64 * Math.sin(swing), side * .28 + .7 * Math.cos(swing), 'YXZ');
+        if (id === 2) pose.rotation.z = 1.24;
+        if (id === 6) pose.rotation.y = Math.PI + .8 * T.MathUtils.smoothstep(t, 3, 5);
         pose.updateMatrix();
+        belt.set(0,-.36,-.3).applyMatrix4(pose.matrix);
+        if (i) for (let j = 0; j < 8; j++) for (let end = 0; end <= 1; end++) {
+          const f = (j + end) / 8;
+          const p = pose.position.lerpVectors(previous, belt, f);
+          points.setXYZ(n++, p.x, p.y - .58*Math.sin(Math.PI*f), p.z);
+        }
+        previous.copy(belt);
+        if (people) {
+          const action = ['drift', 'carry', 'carried', 'line', 'line', 'drift', 'lamp', 'drift'][id];
+          people.put(id, pose.matrix, action, t);
+          continue;
+        }
         crew.setMatrixAt(crew.count++, pose.matrix);
+        pose.position.setFromMatrixPosition(pose.matrix);
         pose.translateY(.78);
         pose.translateZ(.25);
         pose.updateMatrix();
         lamps.setMatrixAt(lamps.count++, pose.matrix);
       }
     }
+    people?.finish();
     crew.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true;
+    lines.geometry.setDrawRange(0, n);
+    points.needsUpdate = true;
   };
 }
 
@@ -43,7 +73,7 @@ export async function outbound(scene, kit, site, drone, camera) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);
-  const workers = rescue(room);
+  const workers = rescue(room, kit.breachPeople);
   const space = await new T.TextureLoader().loadAsync('./assets/background/deep-sky/sky-helios-sundered-orbit.png');
   space.colorSpace = T.SRGBColorSpace;
   space.repeat.y = HELIOS_ORBIT.originalHeight / HELIOS_ORBIT.height;
@@ -140,6 +170,7 @@ export async function outbound(scene, kit, site, drone, camera) {
   }
   return Object.assign(draw, { dispose() {
     if (scene.background === space) scene.background = background;
+    kit.breachPeople?.dispose();
     space.dispose();
     return inside.dispose();
   } });

@@ -49,9 +49,9 @@ test('the Cabinet draws finite instances from the real castings before and after
     chase.follow(1 / 60, site.state.simTime);
     draw(escape);
   }
-  assert.ok(peak < 160000);
   console.log(JSON.stringify(peaks));
   console.log('Cabinet scenery only, peak batches', calls, 'triangles', peak);
+  assert.ok(peak < 160000);
   await Promise.all([morning.dispose(), escape.dispose()]);
 });
 
@@ -86,13 +86,15 @@ test('the escape view welds the tin, clears the leaves and holds on a backlit br
     if (!site.hall.outside) assert.equal(crew.count, 0);
     if (site.hall.title) {
       assert.equal(crew.count, 8);
-      const left = new T.Vector3(), right = new T.Vector3(), matrix = new T.Matrix4();
+      const lines = scene.getObjectByName('belt-lines').geometry;
+      assert.equal(lines.drawRange.count, 96);
+      const belt = new T.Vector3(), end = new T.Vector3(), matrix = new T.Matrix4();
       for (let j = 0; j < crew.count; j++) {
         crew.getMatrixAt(j, matrix);
-        left.set(-.94, 0, 0).applyMatrix4(matrix);
-        // At z = -1300 one Float32 instance translation step is 0.122 mm.
-        if (j % 4) assert.ok(left.distanceTo(right) < .00013);
-        right.set(.94, 0, 0).applyMatrix4(matrix);
+        belt.set(0,-.36,-.3).applyMatrix4(matrix);
+        const k = (j - Math.floor(j / 4)) * 16;
+        if (j % 4) assert.ok(belt.distanceTo(end.fromBufferAttribute(lines.attributes.position, k - 1)) < .00013);
+        if (j % 4 < 3) assert.ok(belt.distanceTo(end.fromBufferAttribute(lines.attributes.position, k)) < .00013);
       }
     }
     if (!site.hall.drift) continue;
