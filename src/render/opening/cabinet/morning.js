@@ -90,6 +90,9 @@ export async function morning(scene, camera, kit, site, drawer) {
     cans(now);
     teague(c?.bus);
   }
+  // The zero-delta rehearsal cannot damp a camera out of the origin.
+  // Begin a direct visit in its own light set, clear of the furnace.
+  if (!site.cabinet) camera.position.set(p.x,5.9,p.z-15);
   frame(0, 0, innerWidth * 0.85, innerHeight * 0.89);
   return Object.assign(frame, { dispose() { shift.dispose(); inside.dispose(); }, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
 }

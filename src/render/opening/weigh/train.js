@@ -71,6 +71,12 @@ export function freight(road, fleet, site, engine, axis, cage) {
       engine.w = 0;
       return false;
     }
+    if (now === 0 && !ride.wagons[0].s) {
+      // Give the driver actual fragments from each car finish before the
+      // first approach. Rehearsal forces visibility but cannot move a mesh
+      // that was parked a kilometre beyond the camera's far plane.
+      cars.forEach((car,i) => car.position.set((i-3)*8,0,eyeZ+32+i*4));
+    }
     const head = ride.s;
     const front = railAt(head);
     const strength = T.MathUtils.smoothstep(now - ride.called, 0, 5);
