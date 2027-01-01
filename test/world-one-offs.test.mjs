@@ -19,6 +19,8 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import { LAMPLIGHTER } from '../src/data/lamplighter.js';
 import { NAMED_LANE_CONTACTS } from '../src/data/laneContacts.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { SHEPHERD12 } from '../src/data/shepherd12.js';
+import { modelTruthRow } from '../src/data/modelTruth.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { world } from '../src/systems/world.js';
 import { stableRecordId, RECORD_KIND } from '../src/world/worldRecords.js';
@@ -183,7 +185,15 @@ test('a frontier find has what its rumour promises, and a pilot can reach it', (
 
   // Orcus: a ring is a ring. One radius, even steps, and one empty place for the cargo.
   const tide = find('oneoff_the_tide'), ring = [...tide.cluster.props, ...tide.offerings];
-  for (const p of ring) assert.ok(Math.abs(Math.hypot(p.dx, p.dz) - 120) < 1);
+  for (const p of ring) assert.ok(Math.abs(Math.hypot(p.dx, p.dz) - SHEPHERD12.ringRadius) < 1);
+  assert.equal(ring.length, SHEPHERD12.ringPlaces);
+  assert.ok(Math.abs(Math.atan2(tide.offerings[0].dz, tide.offerings[0].dx) - SHEPHERD12.ringStart) < .02, 'the cargo lies in the open place');
+  // Each piece fills most of its own place, so the ring reads as one thing, and the way in is wider than a hull.
+  const place = 2 * Math.PI * SHEPHERD12.ringRadius / ring.length;
+  for (const p of tide.cluster.props) {
+    const row = modelTruthRow(p.placeId), [x, , z] = row.bounds.size, k = p.radius / row.gameplay.entityRadius;
+    assert.ok(Math.max(x, z) * k > place * .62 && Math.max(x, z) * k < place, [p.placeId, Math.max(x, z) * k, place]);
+  }
   const turns = ring.map((p) => Math.atan2(p.dz, p.dx)).sort((a, b) => a - b);
   for (const [i, a] of turns.entries()) {
     const step = (turns[(i + 1) % turns.length] - a + Math.PI * 2) % (Math.PI * 2);

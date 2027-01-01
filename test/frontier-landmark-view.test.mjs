@@ -9,6 +9,7 @@ import { TRITON_WAKE } from '../src/data/tritonWake.js';
 import { TALLYHO as rail } from '../src/data/tallyho.js';
 import { createTallyho } from '../src/systems/tallyho.js';
 import { SHEPHERD12 } from '../src/data/shepherd12.js';
+import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { shepherd12Spec, shepherd12MemberSpec, shepherd12FragmentSpec } from '../src/systems/shepherd12.js';
 import { shepherd12FragmentSpot, shepherd12Cast } from '../src/characters/shepherd12Rules.js';
 import { createHoldfast, holdfastSpec, holdfastSpireSpec, holdfastFragmentSpec } from '../src/systems/holdfast.js';
@@ -154,7 +155,8 @@ test('Wake lighting stays local, binds the live foil and stops travelling with r
 });
 
 test('the Tide projects a live patrol shelter, brake approach and earned fragment in one draw', () => {
-  const { pilot, state, frame, add, scene } = view(SHEPHERD12);
+  const { r, pilot, state, frame, add, scene } = view(SHEPHERD12);
+  r._nocturne = { registry: new NocturneRegistry() };
   const d = add(shepherd12Spec());
   const struts = Array.from({ length: SHEPHERD12.flockCount }, (_, i) => add(shepherd12MemberSpec(i)));
   const e = struts[0], theta = SHEPHERD12.strayBearingStart;
@@ -193,8 +195,18 @@ test('the Tide projects a live patrol shelter, brake approach and earned fragmen
   assert.ok(countInk(frame(), 0xffb142) > 0);
   delete state.story.flags[SHEPHERD12.waitingFlag];
   assert.equal(countInk(frame(), 0xffb142), 0);
+  // The ring keeps its tags and its lamp when nobody is left to count it.
   d.alive = false;
-  assert.equal(frame().count, 0);
+  const ring = frame().count;
+  assert.ok(ring > 30 && ring < 70);
+  assert.equal(countInk(mesh, 0xffd49a), SHEPHERD12.ringPlaces - 1);
+  assert.equal(r._nocturne.registry.size, 1);
+  assert.deepEqual(r._nocturne.registry.sources[0].position.toArray(), [0, 24, 0]);
+  state.mode = 'menu';
+  frame();
+  assert.equal(r._nocturne.registry.sources[0].enabled, false);
+  disposeFrontierLandmark(r);
+  assert.equal(r._nocturne.registry.size, 0);
 });
 
 test('Kepler · cable payout, low brackets and return arrows track worker state in a single draw', () => {

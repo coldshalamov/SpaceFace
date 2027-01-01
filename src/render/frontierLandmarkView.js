@@ -14,7 +14,7 @@ import { readFrameOrigin } from './frameCoordinates.js';
 
 const ICE = 0x79faff, BLUE = 0x3592d4, TEAL = 0x277fa0, GOLD = 0xffb142;
 const JADE = 0x66ffac, STEEL = 0x446279, DARK = 0x1d354d, WHITE = 0xfffef1;
-const EDGE = 0x8799ac;
+const EDGE = 0x8799ac, LAMP = 0xffd49a;
 const RAD = Math.PI / 2;
 const CAPACITY = 400;
 
@@ -78,8 +78,9 @@ function makeLights(scene, site) {
 }
 
 export function disposeFrontierLandmark(renderer) {
-  const mesh = renderer._frontierLandmark?.mesh;
+  const mesh = renderer._frontierLandmark?.mesh, lamp = renderer._frontierLandmark?.lamp;
   if (!mesh) return;
+  if (lamp?.registered) renderer._nocturne?.registry?.unregister(lamp.id);
   mesh.removeFromParent();
   mesh.geometry.dispose();
   mesh.material.dispose();
@@ -170,8 +171,42 @@ function jaws(view, state, p) {
   }
 }
 
+// Each piece of the ring wears a survey tag, a lamp on a short post. Between them hangs what the
+// tide has ground off, so the eye goes from one piece to the next and all the way round.
+function tideRing({ box, anchor }) {
+  const step = 2 * Math.PI / tide.ringPlaces, r = tide.ringRadius;
+  for (let i = 0; i < tide.ringPlaces; ++i) {
+    const a = tide.ringStart + i * step;
+    if (i) {
+      const x = anchor.x + (r - 9) * Math.cos(a), z = anchor.z + (r - 9) * Math.sin(a);
+      box(DARK, x, 5, z, 2.6, 8, 2.6, a);
+      box(EDGE, x, 9.4, z, 3.6, 1.2, 3.6, a);
+      box(LAMP, x, 10.8, z, 1.9, 1.7, 1.9, a);
+    }
+    // The two places beside the way in stay clear.
+    for (let k = i ? 0 : 3; k < (i === tide.ringPlaces - 1 ? 1 : 3); ++k) {
+      const b = a + step * (.38 + .12 * k), d = r + ((i * 5 + k * 3) % 7 - 3) * 1.3;
+      box(k === 1 ? EDGE : STEEL, anchor.x + d * Math.cos(b), ((i * 3 + k * 5) % 5 - 2) * 1.6, anchor.z + d * Math.sin(b),
+        1.6 + (i + k) % 3, .7, .9, b * 3 + k);
+    }
+  }
+}
+
+/** The gate in the middle lights the inner side of every piece. */
+function tideLamp(renderer, view) {
+  const registry = renderer._nocturne?.registry;
+  if (!registry) return;
+  if (!view.lamp?.registered) view.lamp = registry.register('tide:' + view.mesh.uuid, {
+    type: 'point', color: LAMP, intensity: 5200, range: 125, priority: 1,
+  });
+  if (!view.lamp) return;
+  view.lamp.position.set(view.mesh.position.x, 24, view.mesh.position.z);
+  view.lamp.enabled = view.mesh.visible;
+}
+
 function shepherd(view, state, p) {
   const { box, anchor } = view;
+  tideRing(view);
   const drone = state.entities.get(view.robot);
   if (!drone?.alive || !drone.data?.shepherd12) return;
   const bearing = shepherd12Bearing(drone.pos), r = tide.flockRadius;
@@ -227,15 +262,23 @@ function shepherd(view, state, p) {
   if (held?.data.shepherdFragment || (line?.active && !held)) return;
   const target = held ? anchor : nearest?.pos;
   if (!target || (!held && range < 70)) return;
+  const reach = Math.hypot(target.x - p.pos.x, target.z - p.pos.z);
   const a = Math.atan2(target.z - p.pos.z, target.x - p.pos.x);
   const c = Math.cos(a), s = Math.sin(a), y = (p.pos.y || 0) - 6;
-  for (let i = 0; i < 3; ++i) {
-    const d = 43 + i * 21;
+  // Three marker floats on the line. They hang at fixed distances from the stray, not from the nose,
+  // so a pilot flies past them one after the other. Dark steel vanes with a thin lamp let in on top.
+  const first = 43 + ((reach - 43) % 21 + 21) % 21;
+  const vane = (color, d, side, dy, w, h, t) => box(color, p.pos.x + c * d - s * side * 6, y + dy,
+    p.pos.z + s * d + c * side * 6, w, h, t, a - side * .7);
+  const floats = [first, first + 21, first + 42].filter(d => d < reach - 14);
+  for (const d of floats) {
+    box(DARK, p.pos.x + c * (d + 5), y - 2.6, p.pos.z + s * (d + 5), 6, 4.6, 6, a);
     for (const side of [-1, 1]) {
-      box(heldLight || (waiting ? GOLD : 0xff8129), p.pos.x + c * d - s * side * 6, y,
-        p.pos.z + s * d + c * side * 6, 13, 1, 2.4, a - side * .7);
+      vane(DARK, d, side, -2.4, 13, 3.4, 4.4);
+      vane(STEEL, d, side, -.9, 11.4, 1.5, 2.8);
     }
   }
+  for (const d of floats) for (const side of [-1, 1]) vane(heldLight || (waiting ? GOLD : 0xff8129), d, side, 0, 7.5, .8, .9);
 }
 
 function wave(view, state, now, reduced) {
@@ -452,6 +495,7 @@ export function presentFrontierLandmark(renderer, now) {
       || (site === rail && (!signal || !liveHull(state, signal.id, signal.generation) || isRacingCorridorSession(state)))
       || activeRaceMission(state)) {
     if (view) view.mesh.visible = false;
+    if (view?.lamp) view.lamp.enabled = false;
     return;
   }
   if (!view) view = renderer._frontierLandmark = makeLights(scene, site);
@@ -473,7 +517,7 @@ export function presentFrontierLandmark(renderer, now) {
   }
   mesh.count = 0;
   if (site === HOLDFAST) jaws(view, state, p);
-  else if (site === tide) shepherd(view, state, p);
+  else if (site === tide) { shepherd(view, state, p); tideLamp(renderer, view); }
   else if (site === rail) pitbornRail(view, state, p, now, signal);
   else {
     const reduce = state.settings?.video?.motionReduce || state.settings?.video?.flashReduce

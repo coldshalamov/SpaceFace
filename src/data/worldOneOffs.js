@@ -590,8 +590,10 @@ export const WORLD_ONE_OFFS = Object.freeze([
     why: 'Whatever the battle was about, the mast won. The ring is what it cost everyone else.',
   }),
   Object.freeze({
-    // Orcus Shadow — a ring nobody made: debris pinned in a slow tide around the anomaly. Ten pieces
-    // lie nose to tail on one circle, small enough to see whole, and the eleventh place holds cargo.
+    // Orcus Shadow — a ring nobody made: debris pinned in a slow tide around the anomaly. Ten hull
+    // pieces as long as a ship lie nose to tail on one circle, 56 out, so that the flight camera holds all of
+    // it at once. The eleventh place is the way in, with the cargo in it. The lamp in the middle and the tags
+    // on the pieces belong to frontierLandmarkView.js.
     id: 'oneoff_the_tide',
     name: 'The Tide — debris pinned in a slow ring around the shadow',
     placeId: 'place_transponder_gate',
@@ -604,20 +606,20 @@ export const WORLD_ONE_OFFS = Object.freeze([
     radius: 16,
     cluster: Object.freeze({
       props: Object.freeze([
-        Object.freeze({ placeId: 'place_aftermath_deb_corvette_barbette_ring', dx: 113, dz: 41, rot: 1.9, radius: 12 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_pipe_tangle', dx: 73, dz: 96, rot: 2.5, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_turret', dx: 9, dz: 120, rot: 3.1, radius: 14 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_grating_sheet', dx: -57, dz: 106, rot: 3.6, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_deb_corvette_armor_belt', dx: -105, dz: 58, rot: 4.2, radius: 16 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_strut_shard', dx: -120, dz: -8, rot: 4.8, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_engine', dx: -97, dz: -71, rot: 5.3, radius: 14 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_plate_curl', dx: -43, dz: -112, rot: 5.9, radius: 8 }),
-        Object.freeze({ placeId: 'place_aftermath_deb_corvette_armor_belt', dx: 25, dz: -117, rot: 0.2, radius: 16 }),
-        Object.freeze({ placeId: 'place_aftermath_frag_rib_cluster', dx: 84, dz: -85, rot: 0.8, radius: 10 }),
+        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_turret', dx: 52.5, dz: 19.4, rot: 2.04, radius: 13 }),
+        Object.freeze({ placeId: 'place_aftermath_aft_armor_slab_authored_down', dx: 33.7, dz: 44.7, rot: 2.34, radius: 12 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_corvette_armor_belt', dx: 4.2, dz: 55.8, rot: 3.15, radius: 13 }),
+        Object.freeze({ placeId: 'place_aftermath_aft_radiator_panel', dx: -26.6, dz: 49.3, rot: 3.54, radius: 13 }),
+        Object.freeze({ placeId: 'place_aftermath_wreck_corvette_engine', dx: -49, dz: 27, rot: 4.35, radius: 14 }),
+        Object.freeze({ placeId: 'place_aftermath_aft_pressure_tank', dx: -55.9, dz: -3.8, rot: 4.70, radius: 12 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_corvette_barbette_ring', dx: -45, dz: -33.4, rot: 5.65, radius: 15 }),
+        Object.freeze({ placeId: 'place_aftermath_aft_weapon_spar', dx: -19.8, dz: -52.4, rot: 5.80, radius: 14 }),
+        Object.freeze({ placeId: 'place_aftermath_aft_cargo_module', dx: 11.7, dz: -54.8, rot: 5.08, radius: 11 }),
+        Object.freeze({ placeId: 'place_aftermath_deb_ore_freighter_ring_span', dx: 39.4, dz: -39.8, rot: 5.43, radius: 13 }),
       ]),
     }),
     offerings: Object.freeze([
-      Object.freeze({ commodityId: 'cmdty_exotic_xenium', amount: 1, dx: 117, dz: -26, name: 'What the Tide Brought In' }),
+      Object.freeze({ commodityId: 'cmdty_exotic_xenium', amount: 1, dx: 54.7, dz: -12.1, name: 'What the Tide Brought In' }),
     ]),
     why: 'Nobody put the ring there. The shadow did. The gate marks where to watch it turn.',
   }),

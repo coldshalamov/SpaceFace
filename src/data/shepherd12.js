@@ -20,6 +20,10 @@ export const SHEPHERD12 = Object.freeze({
   // Inside this radius a flock member is PRESENT; outside it, SHY. The ring the
   // one-off dresses is wide — the flock's edge is the readable band around it.
   flockRadius: 480,
+  // The ring itself (worldOneOffs.js, oneoff_the_tide): eleven places on one circle, the first of them open.
+  ringRadius: 56,
+  ringPlaces: 11,
+  ringStart: -12.5 * Math.PI / 180,
   // Seven members: the count the shepherd reports. Four ride the ring; three drift
   // shy at deterministic bearings outside it — the authored work waiting for a hand.
   flockCount: 7,
