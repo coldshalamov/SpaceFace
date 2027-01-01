@@ -1,4 +1,4 @@
-import { keeperBooth, gateLamps } from '../gateParts.js';
+import { keeperBooth, gateLamps, tollPlate } from '../gateParts.js';
 import * as T from 'three';
 import { at,mesh } from '../well/kit.js';
 
@@ -8,7 +8,7 @@ export async function tally(wheel,kit) {
   const clerk=await keeperBooth(wheel);
   box(kit.iron,0,-42,6,17,9,3);
   box(kit.dark,0,-44,8,16,3.2,1);
-  box(kit.trim,0,-37.9,8.2,9,.45,2);
+  await tollPlate(wheel);
   const light=await gateLamps(wheel);
   const grains=new T.BufferGeometry();
   const xyz=new T.BufferAttribute(new Float32Array(720*3),3);
