@@ -1900,6 +1900,16 @@ export const input = {
           this._keys[code] = false;
         }
       }
+      // Boost can outlive its press: a toggle latch, a stick-click latch, or a tap no step has read.
+      // The modal update drops all three, but the clock is usually stopped before it can run.
+      // A key still down stays in `_keys` and resumes; the recorded edge keeps it from latching again.
+      this._boostTap = false;
+      this._stickBoost = null;
+      if (this._holdToggleLatches) this._holdToggleLatches.boost = this._holdToggleLatches.boostAgain = false;
+      if (this._holdToggleEdges) {
+        this._holdToggleEdges.boost = this._held(this.state, 'boost') || !!this.touch?.actions?.boost?.held;
+      }
+      this._boostEdgeCarried = true;
       this._edgeBuffer?.clear();
       this.gamepad?.cancelLaneTransitions?.();
       // The chart may open and close entirely between simulation ticks. A trigger
@@ -2683,7 +2693,8 @@ export const input = {
     const up = this._held(state, 'forward');
     const down = this._held(state, 'reverse');
     const kbdBrakeHeld = this._held(state, 'brake');
-    const kbdBoostHeld = this._held(state, 'boost') || (this._boostTap === true && contextActionAllowed(state, 'boost'));
+    const boostTap = this._boostTap === true;
+    const kbdBoostHeld = this._held(state, 'boost') || (boostTap && contextActionAllowed(state, 'boost'));
     this._boostTap = false;
     let kbdTurn = 0;
     let kbdMoveX = 0;
@@ -2929,6 +2940,9 @@ export const input = {
     const toggleLive = (verb) => toggleFor(verb) && !holdToggleDead;
     const boostToggle = toggleLive('boost');
     const padBoost = this._padStickBoost(dt, gp, p, !!gpBoost, !!gpBrake || boostToggle);
+    // A key down at the pause, let go and pressed again before this first step, is a new press.
+    if (this._boostEdgeCarried && boostTap) holdEdges.boost = false;
+    this._boostEdgeCarried = false;
     // Every press kicks, so the one that ends a latched boost is up for one step first: flight sees a new press.
     const boostAgain = holdLatches.boostAgain === true;
     const boostDown = !!(kbdBoost || (boostToggle ? gpBoost : padBoost) || tpBoost);
