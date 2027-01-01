@@ -175,10 +175,10 @@ export async function flyHaul(play, spec) {
   } finally { h.close(); }
 }
 
-export async function compareHaul(round, play) {
+export async function compareHaul(round, ...plays) {
   const info = console.info;
   try {
     console.info = console.error;
-    for (const mode of ['gun', play]) console.log(JSON.stringify(await round(mode)));
+    for (const mode of ['gun', ...plays]) console.log(JSON.stringify(await round(mode)));
   } finally { console.info = info; }
 }

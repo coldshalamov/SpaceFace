@@ -38,9 +38,9 @@ export function watchSaleReceipts({ state, bus }) {
     bought: [], refused: [], bonuses: [], hunts: [], peakCredits: 0 };
   let discounted = sale;
   bus.on('swarm:floorRepriced', e => { discounted = e.factor === SWARM_EMG_PRICE_FACTOR; });
-  bus.on('swarm:floorPadBought', ({ padId, kind, price }) => {
+  bus.on('swarm:floorPadBought', ({ padId, kind, price, defId, slotIndex }) => {
     if (sale && discounted && state.simTime < chip.endsAtSimTime) {
-      row.bought.push({ padId, kind, price, atS: state.simTime - (chip.endsAtSimTime - chip.totalS) });
+      row.bought.push({ padId, kind, price, defId, slotIndex, shots: row.shots, atS: state.simTime - (chip.endsAtSimTime - chip.totalS) });
     }
   });
   bus.on('swarm:floorPadRefused', ({ padId, reason }) => row.refused.push({ padId, reason }));
@@ -67,7 +67,7 @@ export function armSalePad({ state, bus }, pad) {
 }
 
 export async function roundTwentyFour(play = 'buy') {
-  assert.ok(play === 'gun' || play === 'buy');
+  assert.ok(['gun', 'buy', 'late'].includes(play));
   const { openingFlight } = await import('./swarmOpeningFlight.mjs');
   const h = await openingFlight({ production: true, wave, seed, hullId });
   const { state, pilot, aimAt, send, step } = h;
@@ -89,7 +89,9 @@ export async function roundTwentyFour(play = 'buy') {
         flank = passAcross(h);
         hunt = null;
       }
-      if (play === 'buy' && !hunt && i % 10 === 0 && stops(row).size < 2 && state.render?.swarmTwistChip?.kind === 'sale') {
+      // Keep the opening gun until the last 30 seconds on the late pass.
+      const shopping = play === 'buy' || (play === 'late' && i >= (SWARM_EMG_SECONDS - 30) * 60);
+      if (shopping && !hunt && i % 10 === 0 && stops(row).size < 2 && state.render?.swarmTwistChip?.kind === 'sale') {
         const pad = state.entityList.filter(e => {
           const offer = e.data?.swarmFloorPad;
           return offer && !tried.has(offer.padId) && offer.price > 0 && offer.price <= credits
@@ -99,7 +101,7 @@ export async function roundTwentyFour(play = 'buy') {
         if (pad) {
           const { padId, price } = pad.data.swarmFloorPad;
           tried.add(padId);
-          const record = { padId, tick: i, price, credits, closest: Math.round(range(pad)), arms: 0 };
+          const record = { padId, tick: i, price, credits, hull: Math.round(pilot.hull), kills: row.kills, closest: Math.round(range(pad)), arms: 0 };
           row.hunts.push(record);
           hunt = { pad, padId, tick: i, record };
         }
@@ -129,5 +131,5 @@ export async function roundTwentyFour(play = 'buy') {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await compareHaul(roundTwentyFour, 'buy');
+  await compareHaul(roundTwentyFour, 'buy', 'late');
 }
