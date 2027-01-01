@@ -274,7 +274,7 @@ test('worksPartLoader uses the shared authored lease and never spins its own KTX
   assert.doesNotMatch(src, /new\s+KTX2Loader/);
   assert.doesNotMatch(src, /setTranscoderPath/);
   assert.doesNotMatch(src, /meshopt_decoder/);
-  assert.match(rendererSrc, /texture\.offset\.x\s*=\s*phase/u);
+  assert.doesNotMatch(rendererSrc, /texture\.offset\.x\s*=\s*phase/u, 'moving links keep the atlas still');
   assert.doesNotMatch(rendererSrc, /texture\.needsUpdate\s*=\s*true/u);
   assert.equal(
     WORKS_PARTS.drill_platform.lod0,
@@ -393,8 +393,7 @@ test('loadWorksPart returns LOD-aware hooks and dispose restores renderer.info b
   assert.equal(workVis.LOD0_Body, true, 'LOD0 visible at the work register');
   assert.equal(workVis.LOD1_Body, false, 'LOD1 hidden at the work register');
   const workTrack = group.getObjectByName('LOD0_track_L');
-  assert.notEqual(workTrack.material.map, blueprint.resources.map, 'track map must be instance-owned');
-  assert.equal(workTrack.material.map.userData.worksInstanceOwned, true);
+  assert.equal(workTrack.material.map, blueprint.resources.map, 'physical links can share the immutable atlas');
   const hopper = group.getObjectByName('LOD0_hopper_fill_0');
   const siteHopper = group.getObjectByName('LOD1_hopper_fill_0');
   hopper.visible = false;

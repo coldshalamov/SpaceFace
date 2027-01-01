@@ -581,6 +581,7 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
   // material; the separately owned lamp and thruster retain their live emission.
   const unmaskedStructuralEmission =
     (binding === 'works-cargo-port' && !/^LOD[01]_pod_thruster$/u.test(primitiveName || '')) ||
+    (binding === 'works-rover' && !/^LOD[01]_Merged_Material_(?:Lamp|Glass|Bit_Boom)$/u.test(primitiveName || '')) ||
     (binding === 'works-gas-tap' && !/^LOD[01]_lamp$/u.test(primitiveName || ''));
   if (unmaskedStructuralEmission) {
     let corrected = structuralMaterials.get(material);
@@ -605,23 +606,6 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
   clone.onBeforeCompile = material.onBeforeCompile;
   clone.customProgramCacheKey = material.customProgramCacheKey;
   clone.userData = { ...(clone.userData || {}), worksInstanceOwned: true };
-  // The rover's exported atlas has the same unmasked emissive RGB as the other Works
-  // machines. The lamp, glass and bit are actively driven; the remaining pieces are not.
-  if (binding === 'works-rover' && !/^LOD[01]_Merged_Material_(?:Lamp|Glass|Bit_Boom)$/u.test(primitiveName || '')) {
-    clone.emissiveMap = null;
-    if (clone.emissive) clone.emissive.setHex(0);
-    clone.emissiveIntensity = 0;
-  }
-  // Only the rover's tracks still animate a texture offset.
-  if (!/track/i.test(primitiveName || '')) return clone;
-  for (const key of Object.keys(clone)) {
-    const texture = clone[key];
-    if (!texture || texture.isTexture !== true || typeof texture.clone !== 'function') continue;
-    const instanceTexture = texture.clone();
-    instanceTexture.userData = { ...(instanceTexture.userData || {}), worksInstanceOwned: true };
-    instanceTexture.wrapS = THREE.RepeatWrapping;
-    clone[key] = instanceTexture;
-  }
   return clone;
 }
 
@@ -861,7 +845,7 @@ function instantiateBlueprint(blueprint, hookNames, binding) {
 
   for (const prim of blueprint.primitives) {
     // A blueprint is cache/residency-owned. Clone only the material shell per instance so
-    // state-driven lamp/bit/track updates cannot mutate another Rover or the cached source.
+    // state-driven lamp and bit updates cannot mutate another Rover or the cached source.
     const material = cloneMaterialForInstance(prim.material, prim.name, binding, structuralMaterials);
     const mesh = new THREE.Mesh(prim.geometry, material);
     mesh.name = prim.name;

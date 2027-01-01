@@ -2,6 +2,7 @@
 // existing rigid surface at packaging time. No extra material slots, scene
 // nodes or runtime traversal. Each rig keeps its detachable hardware.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { rover } from './worksRover.mjs';
 import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
 import { mountedOrdnance } from './mountedOrdnance.mjs';
@@ -582,6 +583,7 @@ const fittings = new Map([
   ...mountedOrdnance,
   ...driveCases,
   ...worksCastings,
+  ['place_works_rover', rover],
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
   ['SF_SWARM_WARDEN', warden],

@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 
 import * as THREE from 'three';
+import { bindRoverMotion } from '../src/ui/asteroid/worksRoverRig.js';
 import { WORKS_PARTS, createWorksPartLoader } from '../src/ui/asteroid/worksPartLoader.js';
 import { sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 import { deferred } from './helpers/deferred.mjs';
@@ -22,6 +23,7 @@ const SOURCE_PATH = 'assets/ships/parts/works/place_works_rover.glb';
 const RELEASE_PATH = 'assets/ships/release/parts/works/place_works_rover.glb';
 const PACKAGE_META_PATH = 'assets/ships/release/render-packages/works-rover/render-package.json';
 const PACKAGE_GLB_PATH = 'assets/ships/release/render-packages/works-rover/render.glb';
+const roverPackage = JSON.parse(readFileSync(pathUrl(PACKAGE_META_PATH), 'utf8'));
 const REQUIRED_HOOKS = [
   'boom_pivot', 'bit_tip',
   'hopper_fill_0', 'hopper_fill_1', 'hopper_fill_2', 'hopper_fill_3', 'hopper_fill_4',
@@ -53,9 +55,53 @@ test('rover structure does not emit its entire atlas while animated materials an
     assert.equal(m.emissiveMap, atlas, name);
     assert.notEqual(m, material, `${name} must remain instance-owned`);
   }
-  assert.notEqual(group.getObjectByName('track_L').material.map, atlas, 'track retains its private scrolling sampler');
+  assert.equal(group.getObjectByName('track_L').material.map, atlas, 'moving links leave the shared sampler still');
   assert.equal(material.emissiveMap, atlas, 'the cached atlas material remains untouched');
   loader.releaseWorksPart(group);
+});
+
+test('the packed boom follows the pivot and the bit spins in its chuck in both registers', () => {
+  const { runtime } = roverPackage;
+  const group = new THREE.Group();
+  group.rotation.x = Math.PI / 2;
+  for (const row of [...runtime.primitives, ...runtime.markers]) {
+    const n = row.planIndex == null ? new THREE.Object3D() : new THREE.Mesh();
+    n.name = row.name;
+    new THREE.Matrix4().fromArray(row.matrix).decompose(n.position, n.quaternion, n.scale);
+    group.add(n);
+  }
+  const pivot = group.getObjectByName('boom_pivot');
+  const rig = bindRoverMotion(group, pivot);
+  const hooks = (suffix) => [0, 1].map(i => group.getObjectByName('LOD' + i + '_Merged_Material_' + suffix));
+  for (const arm of hooks('Chevron_Boom')) assert.equal(arm.parent, pivot);
+  for (const bit of hooks('Bit_Boom')) assert.equal(bit.parent, rig.bit);
+  const center = obj => obj.getWorldPosition(new THREE.Vector3());
+  const rest = center(rig.bit);
+  rig.bit.rotation.x = 1.45;
+  assert.ok(rest.distanceTo(center(rig.bit)) < 1e-6);
+  rig.setArmAim(-Math.PI / 2);
+  const shaft = center(rig.bit).sub(center(pivot));
+  assert.ok(Math.abs(shaft.x) < 1e-6 && Math.abs(shaft.y + .54) < 1e-5);
+  rig.bit.position.x += .14;
+  assert.ok(Math.abs(center(rig.bit).y - center(pivot).y + .68) < 1e-5);
+  const down = center(rig.bit);
+  rig.setArmAim(Math.PI / 2);
+  assert.ok(Math.abs(center(rig.bit).y + down.y) < 1e-5, 'the two cuts have the same reach');
+  assert.ok(down.y < -.91, 'fully extended shaft reaches beyond the track');
+  rig.setArmAim(0);
+  const hopper = center(rig.hopper);
+  rig.setLid(1);
+  assert.ok(hopper.distanceTo(center(rig.hopper)) < 1e-6);
+  assert.ok(Math.abs(hopper.x + .48) < 1e-6);
+  for (const name of ['track_L', 'track_R', 'LOD1_track_L', 'LOD1_track_R']) {
+    const link = group.getObjectByName(name);
+    rig.setTrackPhase(0);
+    const x = link.position.x;
+    rig.setTrackPhase(-.033);
+    assert.ok(Math.abs(link.position.x - x - .099) < 1e-6);
+    rig.setTrackPhase(.132);
+    assert.ok(Math.abs(link.position.x - x) < 1e-6);
+  }
 });
 
 function pathUrl(path) {
@@ -264,7 +310,7 @@ test('combined authored GLB exposes exact Rover hooks and only live LOD0/LOD1 ro
 
 test('works loader and renderer use the single-flight authored seam with no procedural Rover import', () => {
   const loaderSource = readFileSync(pathUrl('src/ui/asteroid/worksPartLoader.js'), 'utf8');
-  const rendererSource = readFileSync(pathUrl('src/ui/asteroid/asteroidRenderer3d.js'), 'utf8');
+  const rendererSource = RENDERER_SOURCE;
   const previewSource = readFileSync(pathUrl('src/render/asteroidInteriorPreview.js'), 'utf8');
   const entry = WORKS_PARTS.place_works_rover;
 
@@ -354,7 +400,7 @@ test('Rover and terrain continuations honor live ownership while preserving acti
 
 test('Rover render package is content-addressed to the selected release', () => {
   const release = bytes(RELEASE_PATH);
-  const metadata = JSON.parse(readFileSync(pathUrl(PACKAGE_META_PATH), 'utf8'));
+  const metadata = roverPackage;
   const packageGltf = glbJson(PACKAGE_GLB_PATH);
   assert.equal(metadata.assetId, 'sf.render.works-rover');
   assert.equal(metadata.provenance?.sourceGlb?.sha256, sha256(release));
@@ -367,7 +413,7 @@ test('Rover render package is content-addressed to the selected release', () => 
 });
 
 test('released runtime table resolves every Rover hook to a real package node', () => {
-  const metadata = JSON.parse(readFileSync(pathUrl(PACKAGE_META_PATH), 'utf8'));
+  const metadata = roverPackage;
   const packageGltf = glbJson(PACKAGE_GLB_PATH);
   const scene = sceneFromGlbJson(packageGltf);
   const plan = [];

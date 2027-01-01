@@ -60,6 +60,7 @@ import {
   makeCrateStackGeo, makeFlowDotGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
 import { makeWorksClamps, makeWorksFooting } from '../../render/worksHardware.js';
+import { bindRoverMotion } from './worksRoverRig.js';
 import { EXTRACTOR_PITCH } from '../../render/worksConveyor.js';
 import {
   centeredWorksConduitPorts,
@@ -3750,8 +3751,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     beacon: null,
     bitMat: null,
     wheels: [],
-    ventOffset: { x: 0.04, y: 0.12 },
+    ventAnchor: null,
     setTrackPhase() {},
+    setLid() {},
     setBodyPose(positionY, lean) {
       roverBody.position.y = positionY;
       roverBody.rotation.z = lean;
@@ -3769,7 +3771,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     ready: false,
     failed: false,
     materialSets: { lamp: [], glass: [], beacon: [], bit: [] },
-    trackNodes: [],
     stageNodes: [],
   };
   const AUTHORED_ROVER_HOOKS = Object.freeze([
@@ -3817,15 +3818,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     authoredRoverState.ready = false;
     authoredRoverState.group = null;
     authoredRoverState.materialSets = { lamp: [], glass: [], beacon: [], bit: [] };
-    authoredRoverState.trackNodes = [];
     authoredRoverState.stageNodes = [];
     rover.visible = false;
-  }
-  function attachPreservingWorld(parent, child) {
-    if (!child || !parent) return;
-    parent.updateWorldMatrix(true, true);
-    child.updateWorldMatrix(true, false);
-    parent.attach(child);
   }
   function installAuthoredRover(group) {
     if (!group) return false;
@@ -3855,30 +3849,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const boomPivot = authoredNode(group, ['boom_pivot']);
     if (!boomPivot) return false;
     roverDyn.arm = boomPivot;
-    const bitMeshes = authoredNodes(group, ['LOD0_Merged_Material_Bit_Boom', 'LOD1_Merged_Material_Bit_Boom']);
-    const bitDriver = new THREE.Group();
-    bitDriver.name = 'worksRoverBitDriver';
-    group.add(bitDriver);
-    for (const node of bitMeshes) attachPreservingWorld(bitDriver, node);
-    // The driver stays in the boom pivot's local basis: x is the cutter axis after the GLB's
-    // Y-up -> mine conversion, while the boom itself aims around its local Y axis.
-    attachPreservingWorld(boomPivot, bitDriver);
-    roverDyn.auger = bitDriver;
-    roverDyn.augerSlide = bitDriver;
-    roverDyn.augerRestX = bitDriver.position.x;
-    roverDyn.augerBiteX = 0.14;
-    const bitMaterials = bitMeshes.map((node) => node.material).filter(Boolean);
-    authoredRoverState.materialSets.bit = bitMaterials;
-    roverDyn.bitMat = bitMaterials[0] || null;
-
-    const lids = activeAndSite('hopper_lid');
-    const lidDriver = new THREE.Group();
-    lidDriver.name = 'worksRoverHopperLidDriver';
-    group.add(lidDriver);
-    for (const node of lids) attachPreservingWorld(lidDriver, node);
-    roverDyn.hopperLid = lidDriver;
-    roverDyn.lidOpenX = lidDriver.position.x;
-    roverDyn.lidShutX = lidDriver.position.x - 0.48;
+    const motion = bindRoverMotion(group, boomPivot);
+    roverDyn.auger = motion.bit;
+    roverDyn.augerSlide = motion.bit;
+    roverDyn.augerRestX = motion.bit.position.x;
+    authoredRoverState.materialSets.bit = motion.bitMaterials;
+    roverDyn.bitMat = motion.bitMaterials[0] || null;
+    roverDyn.hopperLid = motion.hopper;
+    roverDyn.setLid = motion.setLid;
+    roverDyn.setTrackPhase = motion.setTrackPhase;
     const stageNodes = [];
     for (let i = 0; i < 5; i++) {
       const nodes = activeAndSite(`hopper_fill_${i}`);
@@ -3904,37 +3883,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const toMine = (node) => new THREE.Vector3(node.position.x, -node.position.z, node.position.y);
     if (lampHook) roverDyn.lampAnchor.position.copy(toMine(lampHook));
     if (headlight) headlight.position.copy(roverDyn.lampAnchor.position);
-    if (ventHook) {
-      const p = toMine(ventHook);
-      roverDyn.ventOffset = { x: p.x, y: p.y };
-    }
-    authoredRoverState.trackNodes = [
-      ...authoredNodes(group, ['track_L', 'track_R', 'LOD1_track_L', 'LOD1_track_R']),
-    ];
-    roverDyn.setTrackPhase = (phase) => {
-      // Keep the animation hook live for both LODs. Track materials own their texture shells and
-      // per-instance map clones, so offsetting this UV phase cannot shift another Rover's atlas.
-      for (const node of authoredRoverState.trackNodes) {
-        node.userData.worksTrackPhase = phase;
-        const mats = Array.isArray(node.material) ? node.material : (node.material ? [node.material] : []);
-        for (const material of mats) {
-          if (!material) continue;
-          for (const key of Object.keys(material)) {
-            const texture = material[key];
-            if (!texture || texture.isTexture !== true || !texture.userData?.worksInstanceOwned) continue;
-            texture.offset.x = phase;
-          }
-        }
-      }
-    };
+    roverDyn.ventAnchor = ventHook;
     roverDyn.setBodyPose = (positionY, lean) => {
       roverBody.position.y = positionY;
       roverBody.rotation.z = lean;
     };
     // The GLB's boom pivot is GLTF-local Y-up. Around local Y the converted pivot swings in the
     // mine's screen plane, so the existing aim signal keeps its player-facing semantics.
-    roverDyn.setArmAim = (angle) => { boomPivot.rotation.y = angle; };
-    roverDyn.setAugerSpin = (angle) => { bitDriver.rotation.x = angle; };
+    roverDyn.setArmAim = motion.setArmAim;
+    roverDyn.setAugerSpin = (angle) => { motion.bit.rotation.x = angle; };
     group.updateMatrixWorld(true);
     authoredRoverState.group = group;
     rover.visible = !!authoredRoverState.group;
@@ -8392,7 +8349,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const flipTarget = faceDir === 'left' ? Math.PI : 0;
     roverAnim.flipY += (flipTarget - roverAnim.flipY) * Math.min(1, 12 * dt);
     if (Math.abs(roverAnim.flipY - flipTarget) < 0.002) roverAnim.flipY = flipTarget;
-    rover.rotation.set(0, roverAnim.flipY, 0);
+    // Mine plane is XY. Turning around Y exposed the underside of the
+    // chassis and swung the tracks through the floor when facing left.
+    rover.rotation.set(0, 0, roverAnim.flipY);
     const aimTarget = faceDir === 'down' ? -Math.PI / 2 : (faceDir === 'up' ? Math.PI / 2 : 0);
     roverAnim.armAim += (aimTarget - roverAnim.armAim) * Math.min(1, 10 * dt);
     if (roverBuilt.dyn.setArmAim) roverBuilt.dyn.setArmAim(roverAnim.armAim);
@@ -8428,11 +8387,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       roverAnim.ventTick -= dt;
       if (roverAnim.ventTick <= 0 && !motionReduce) {
         roverAnim.ventTick = 0.13;
-        const vo = roverBuilt.dyn.ventOffset;
-        const flipped = roverAnim.flipY > Math.PI / 2;
+        const vent = roverBuilt.dyn.ventAnchor || rover;
+        vent.getWorldPosition(v3a);
         burst({
-          x: drawPos.x + TILE / 2 + (flipped ? -vo.x : vo.x) * TILE,
-          y: drawPos.y + TILE / 2 - (vo.y - 0.06) * TILE,
+          x: (v3a.x / S + COLS / 2) * TILE,
+          y: (ROWS / 2 - v3a.y / S) * TILE,
           count: 3, color: '#8d8171', life: 0.5, size: 2.2, speed: 20,
           kind: 'steam', cone: 1.1, angle: -Math.PI / 2, vy0: -26,
         }, Z.rover + 0.3);
@@ -8455,9 +8414,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
     const lidTarget = (cargoFullLatch || holdFrac >= 0.999) ? 1 : 0;
     roverAnim.lid += (lidTarget - roverAnim.lid) * Math.min(1, 7 * dt);
-    roverBuilt.dyn.hopperLid.position.x = roverBuilt.dyn.lidOpenX
-      + (roverBuilt.dyn.lidShutX - roverBuilt.dyn.lidOpenX) * roverAnim.lid;
-    // tracks, lean, bob
+    roverBuilt.dyn.setLid(roverAnim.lid);
+    // Tracks, lean and bob.
     const leanTarget = (moving && (faceDir === 'left' || faceDir === 'right')) ? -0.05 : 0;
     if (moving && !motionReduce) {
       roverAnim.wheelSpin -= (TILE / (d.avatar.moveDuration || 0.1)) * dt * 0.09;
