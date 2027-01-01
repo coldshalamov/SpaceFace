@@ -35,8 +35,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-corvette-armor-belt/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-deb-corvette-armor-belt",
     "releaseAssetId": "place_aftermath_deb_corvette_armor_belt",
-    "releaseBytes": 500748,
-    "releaseSha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "releaseBytes": 451560,
+    "releaseSha256": "4f1fe8ad588487fdf2dcfdad31ff72d9425810a58a25c7681a923bfbc5ec49b6",
     "rootNode": "deb_corvette_armor_belt",
     "runtimeAssetId": "place_aftermath_deb_corvette_armor_belt",
     "sharedKtx2Hashes": [
@@ -57,10 +57,10 @@
     "id": "place_aftermath_deb_corvette_armor_belt",
     "kind": "part:places",
     "ktx2Textures": 8,
-    "meshoptBufferViews": 58,
+    "meshoptBufferViews": 46,
     "release": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb",
-    "releaseBytes": 500748,
-    "releaseSha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "releaseBytes": 451560,
+    "releaseSha256": "4f1fe8ad588487fdf2dcfdad31ff72d9425810a58a25c7681a923bfbc5ec49b6",
     "source": "assets/incubator/wreck_aftermath_pack/source/deb_corvette_armor_belt.glb",
     "sourceBytes": 834256,
     "sourceSha256": "4bf514c2c8197d9eddec08f6b959da0e279304ff8ab00acb56484a5a593ad793",
@@ -292,8 +292,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 500748,
-    "sha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+    "bytes": 451560,
+    "sha256": "4f1fe8ad588487fdf2dcfdad31ff72d9425810a58a25c7681a923bfbc5ec49b6",
     "uri": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
   }
 }

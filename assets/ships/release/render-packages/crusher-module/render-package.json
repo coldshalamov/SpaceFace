@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "da102c135c95e33ec33e3933a2cce018205ccbe109e7eb6dfc5c88ea47846951",
+  "contentHash": "bea2f150433d2937f5e4b2c809a5322d008f491ae39e4d334105fe8ff856b570",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -272,16 +272,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "55c064d37e48b4a26d2746d6cb438f8f2d133c8f9738f13aee09e3152a607608",
+      "geometryHash": "5da2eb3200e05f0c17f774d4d69cd01828b39f5b7ca5a8270d5e7a0812e7c86a",
       "id": "sf.render.crusher-module.node.belt-guard.primitive.6",
-      "indexCount": 1560,
+      "indexCount": 1596,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.crusher-module.flight-static-lane.1",
       "nodeId": "sf.render.crusher-module.node.belt-guard",
       "primitiveIndex": 6,
-      "vertexCount": 952
+      "vertexCount": 976
     },
     {
       "bounds": {
@@ -1668,18 +1668,18 @@
       "sha256": "e7710fb6debe310e838167ec1f5d5485f709170d96c5dc6836f92e5e220c3280"
     },
     "sourceGlb": {
-      "bytes": 689048,
-      "sha256": "5d9dcc16d9e36c625206653e58c78e55237d4347f90343d2d5359d3b6ccba28c",
+      "bytes": 689264,
+      "sha256": "c6db1a27a4c1ff5157c534066c786f1c87873171855e3212a15477118dd9c288",
       "uri": "place_crusher_module.glb"
     },
     "sourceManifest": {
       "bytes": 16731,
-      "sha256": "3a5de683fb782cb56df126120c312146069099d5ceeb8351f1bb072914e5633d",
+      "sha256": "9555f4b057b775a69d286beb0d11e07d3bf58bf37d8105dd970c57bd558ec8d8",
       "uri": "assets/ships/render-packages/inputs/crusher-module.json"
     }
   },
   "render": {
-    "bytes": 71460,
+    "bytes": 71712,
     "resources": [
       {
         "bytes": 18369,
@@ -1712,7 +1712,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "33bc281079f313e88ce7e50006d575e77587bb839207f20b067d12b80ce705e6",
+    "sha256": "9d6a9b18aea2ed6d377c5628d756428eca5d7e8fdf7353d21de4df9450958189",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2123,7 +2123,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_crusher_module.glb"
   },
-  "runtimeHash": "05f1828c9836fc6fc914f03e7eceabba57617b1cc8e0e55a4738f78bce84e4c1",
+  "runtimeHash": "56f4a65242bb9ba610766295a65c6ef99b725aba81909e53151650dd0158f500",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

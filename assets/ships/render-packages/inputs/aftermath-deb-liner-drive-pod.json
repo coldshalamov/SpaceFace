@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-liner-drive-pod/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-deb-liner-drive-pod",
     "releaseAssetId": "place_aftermath_deb_liner_drive_pod",
-    "releaseBytes": 196024,
-    "releaseSha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "releaseBytes": 225484,
+    "releaseSha256": "ce678f435ffdf8f54c6036a78f453729e7c77b7ff323c9f7a460b259b229ad60",
     "rootNode": "deb_liner_drive_pod",
     "runtimeAssetId": "place_aftermath_deb_liner_drive_pod",
     "sharedKtx2Hashes": [
@@ -53,10 +53,10 @@
     "id": "place_aftermath_deb_liner_drive_pod",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 96,
+    "meshoptBufferViews": 103,
     "release": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb",
-    "releaseBytes": 196024,
-    "releaseSha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "releaseBytes": 225484,
+    "releaseSha256": "ce678f435ffdf8f54c6036a78f453729e7c77b7ff323c9f7a460b259b229ad60",
     "source": "assets/incubator/wreck_aftermath_pack/source/deb_liner_drive_pod.glb",
     "sourceBytes": 318372,
     "sourceSha256": "8cfa7ac6e8358017cea4f2fcc0a157a776a427a1a69b0afe809a829875d557f1",
@@ -431,8 +431,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 196024,
-    "sha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "bytes": 225484,
+    "sha256": "ce678f435ffdf8f54c6036a78f453729e7c77b7ff323c9f7a460b259b229ad60",
     "uri": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb"
   }
 }

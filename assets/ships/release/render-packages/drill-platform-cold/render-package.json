@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "052b0570862ed14bb5ff6004e6ee323032634f482bae49b583e9022bcc99f6d9",
+  "contentHash": "210b6752b2a2709bc822c31b6815636999e43a1509ff6a65f5c069385c4bce11",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -93,21 +93,21 @@
         ],
         "min": [
           -5.3374860246475375,
-          -0.000260015248080947,
+          -0.35226051274132353,
           -5.3374860246475375
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e87383773444274d274877287586e3ea0ab73debd35be59de56886131e0b1340",
+      "geometryHash": "790862872203e132bcc042ef63a2125477e22bbbc9996bb33caf36b6d84eae3b",
       "id": "sf.render.drill-platform-cold.mesh.bit-clamp.primitive.3",
-      "indexCount": 4884,
+      "indexCount": 6240,
       "indexed": true,
       "materialHash": "848900c12fd3132eb04594715966f16ea364b3795e3670cb3dff07007525b98d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.drill-platform-cold.static-opaque-lane.1",
       "nodeId": "sf.render.drill-platform-cold.mesh.bit-clamp",
       "primitiveIndex": 3,
-      "vertexCount": 3200
+      "vertexCount": 4056
     },
     {
       "bounds": {
@@ -1222,18 +1222,18 @@
       "sha256": "d1214c94efcc8e5ed0d8a1775ac2c4a646dde0ba9bf68cf28cade622727d2f09"
     },
     "sourceGlb": {
-      "bytes": 480436,
-      "sha256": "9cd15d1360dd3f77ccc52f392dcf2083e003b42046a7a7ba2dd0ae2374b5fa11",
+      "bytes": 491996,
+      "sha256": "b23a09738f9830ee0399b794f0b6f9d774938921ef779470a47a8dcaa8de07b6",
       "uri": "place_drill_platform_cold.glb"
     },
     "sourceManifest": {
       "bytes": 12570,
-      "sha256": "3ed755772fca5b28d549b1f1811158c2a8ec3c5cd1d3b6be780dd1fe928fee0e",
+      "sha256": "31b3ecf234ff84247f689987db0a184534250cb277e1d91ddf253a345143b690",
       "uri": "assets/ships/render-packages/inputs/drill-platform-cold.json"
     }
   },
   "render": {
-    "bytes": 109260,
+    "bytes": 120760,
     "resources": [
       {
         "bytes": 161643,
@@ -1248,7 +1248,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "045f0efd3280d6cbb91ed1e69be34defa1c7b86a6c0d34061649a0d6b29c6f4b",
+    "sha256": "2c80d95470fe5b6347da6b614f1da7154230e2a17fcaca5f7e9bb8ca2c667efc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1484,7 +1484,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   },
-  "runtimeHash": "238196d6f75128b7b22f27796d076417ca31a41bf42b5a8de6b2e54e118f3f3b",
+  "runtimeHash": "91dfae3d3ecf9e884f83360e26e3ee4a12b38b9be79a7dfa6fa3b642603e449f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

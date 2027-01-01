@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-ring-span/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-ring-span",
     "releaseAssetId": "place_aftermath_deb_ore_freighter_ring_span",
-    "releaseBytes": 403436,
-    "releaseSha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "releaseBytes": 447508,
+    "releaseSha256": "f0924cdef925e1bfeaa177af1eaad17552cc3ae38848f83bf1f8737b3a98b9f7",
     "rootNode": "deb_ore_freighter_ring_span",
     "runtimeAssetId": "place_aftermath_deb_ore_freighter_ring_span",
     "sharedKtx2Hashes": [
@@ -53,10 +53,10 @@
     "id": "place_aftermath_deb_ore_freighter_ring_span",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 25,
+    "meshoptBufferViews": 29,
     "release": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb",
-    "releaseBytes": 403436,
-    "releaseSha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "releaseBytes": 447508,
+    "releaseSha256": "f0924cdef925e1bfeaa177af1eaad17552cc3ae38848f83bf1f8737b3a98b9f7",
     "source": "assets/incubator/wreck_aftermath_pack/source/deb_ore_freighter_ring_span.glb",
     "sourceBytes": 589440,
     "sourceSha256": "c9f1334bcedfb88d3c10bd32f2a535d88076a801f955c23d267d7bfeb8e86e4a",
@@ -210,8 +210,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 403436,
-    "sha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+    "bytes": 447508,
+    "sha256": "f0924cdef925e1bfeaa177af1eaad17552cc3ae38848f83bf1f8737b3a98b9f7",
     "uri": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
   }
 }

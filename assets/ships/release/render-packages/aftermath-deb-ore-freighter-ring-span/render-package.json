@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f4bfc9ef46d57fc4eabf9837bdcb2ec3b07f49bb6cabe5bceaf64c1820db7128",
+  "contentHash": "8fa896f3b065f233506d58a39d9fa08517eefbadd4836d0e847f04a645eb69aa",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          4.069542808048412,
-          25.92490731917837,
-          23.09681830890928
+          4.855739608029114,
+          25.92768260992948,
+          26.499998092651367
         ],
         "min": [
-          -0.8411291612676405,
-          4.021789903996115,
-          1.4298531030551354
+          -1.5236050056014896,
+          3.173770248811704,
+          3.244666656932807
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3c2a78a4adf0a98e21eaaa96d2a43d19fdefa9bd8dbb6c276a89fb37807666a0",
+      "geometryHash": "11c3321cfdf1575ecf66cd20020af8c2efab5ee3a73d1d701fbe721eb930c056",
       "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming.primitive.0",
-      "indexCount": 36,
+      "indexCount": 672,
       "indexed": true,
       "materialHash": "26127603b853d7f44c27cfbb18001cf394fdad4b6ac571d37f44acd9d603024c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-ring-span.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 384
     },
     {
       "bounds": {
         "max": [
-          5.06914599547836,
-          25.4978923653248,
-          26.499998092651367
+          5.069247084955899,
+          25.69153040060137,
+          26.00504894159382
         ],
         "min": [
-          -5.069224196772305,
-          -25.92344247542837,
+          -5.069123107294766,
+          -25.927137108220496,
           -26.499998092651367
         ]
       },
       "drawMode": 4,
-      "geometryHash": "894aa8a2cfff0ec4a85dff4144c71f819a91a0a5db03f0769831dae8df53fc33",
+      "geometryHash": "052f11c1a54658fac8c8f394b7e8d915d6b5e91ba57eb3dbd6e7b0d71ee8baa8",
       "id": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming.primitive.1",
-      "indexCount": 876,
+      "indexCount": 4356,
       "indexed": true,
       "materialHash": "de5c77edaa32f52a0137ba9bcf62fae1250abfb89c0fad219e764477006ddff9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-ring-span.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-ring-span.mesh.coaming",
       "primitiveIndex": 1,
-      "vertexCount": 400
+      "vertexCount": 2364
     }
   ],
   "hlods": [],
@@ -145,8 +145,8 @@
         0,
         26.499998092651367,
         0,
-        -0.00003910064697265625,
-        0.000732421875,
+        0.00006198883056640625,
+        0.0002727508544921875,
         0,
         1
       ],
@@ -173,8 +173,8 @@
         0,
         26.499998092651367,
         0,
-        -0.00003910064697265625,
-        0.000732421875,
+        0.00006198883056640625,
+        0.0002727508544921875,
         0,
         1
       ]
@@ -576,18 +576,18 @@
       "sha256": "4559b1f8479b2fcb33d13bc17028fd7248334187e4ae9eac95fd83be0d0d89ca"
     },
     "sourceGlb": {
-      "bytes": 403436,
-      "sha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
+      "bytes": 447508,
+      "sha256": "f0924cdef925e1bfeaa177af1eaad17552cc3ae38848f83bf1f8737b3a98b9f7",
       "uri": "place_aftermath_deb_ore_freighter_ring_span.glb"
     },
     "sourceManifest": {
       "bytes": 9239,
-      "sha256": "80891d0bec16b411e8f425be95e6fd0e552505b1d9228e5369880840f056840c",
+      "sha256": "15ef4632cf3f5041e5140e6ddd6129107d575994fe9bfb43150a20253d935ec1",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-ring-span.json"
     }
   },
   "render": {
-    "bytes": 17968,
+    "bytes": 50752,
     "resources": [
       {
         "bytes": 29332,
@@ -626,29 +626,29 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+    "sha256": "71265772a3e988f3bc4bdfa24a7e7f394d5f1787673b2a9a069fe141e2cd3e75",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.00003910064697265625,
-        0.000732421875,
+        0.00006198883056640625,
+        0.0002727508544921875,
         0
       ],
       "max": [
-        5.06914599547836,
-        25.92490731917837,
+        5.069247084955899,
+        25.92768260992948,
         26.499998092651367
       ],
       "min": [
-        -5.069224196772305,
-        -25.92344247542837,
+        -5.069123107294766,
+        -25.927137108220496,
         -26.499998092651367
       ],
       "size": [
         10.138370192250665,
-        51.84834979460674,
+        51.854819718149976,
         52.999996185302734
       ]
     },
@@ -687,8 +687,8 @@
           0,
           26.499998092651367,
           0,
-          -0.00003910064697265625,
-          0.000732421875,
+          0.00006198883056640625,
+          0.0002727508544921875,
           0,
           1
         ],
@@ -714,8 +714,8 @@
           0,
           26.499998092651367,
           0,
-          -0.00003910064697265625,
-          0.000732421875,
+          0.00006198883056640625,
+          0.0002727508544921875,
           0,
           1
         ],
@@ -731,19 +731,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
   },
-  "runtimeHash": "65a6e6055937262db8a2ca20e1ae7d50a10954ea209202611b47ddd8d7ad9d96",
+  "runtimeHash": "0255559f24e40406537f3401a72507a667423732efacf034c7980c3238d53eb6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          5.06914599547836,
-          25.92490731917837,
+          5.069247084955899,
+          25.92768260992948,
           26.499998092651367
         ],
         "min": [
-          -5.069224196772305,
-          -25.92344247542837,
+          -5.069123107294766,
+          -25.927137108220496,
           -26.499998092651367
         ]
       },

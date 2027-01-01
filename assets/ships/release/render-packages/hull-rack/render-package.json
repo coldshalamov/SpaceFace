@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "184238c6d36b289f134b1e8d9fdeb524158eff5511931ba692b5859b736e29df",
+  "contentHash": "e7509b67c729e9291eab6bb4440506b3700640250ba3754a5516de43796b4252",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -109,27 +109,27 @@
     {
       "bounds": {
         "max": [
-          8.370242173843367,
+          8.539533254359316,
           6.914954022371173,
-          3.3202474417858037
+          3.5449238758038843
         ],
         "min": [
-          -8.000309812715923,
-          4.508042410035615,
-          -3.3192024351159524
+          -8.539533254359316,
+          4.506997403365763,
+          -3.5449238758038843
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6173494f242c0b08326c770de795bfd9f959d1e548bebffd1e0caa2db4e72518",
+      "geometryHash": "9d1a27d46bb2ad34e3f71672abe90fa48070e440067f3489b358ad7b5fb827bd",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.2",
-      "indexCount": 1020,
+      "indexCount": 1200,
       "indexed": true,
       "materialHash": "278427ef2e1f1010144df969ceee459a539f871ef46e8b15c388d2cca6ac6915",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 2,
-      "vertexCount": 656
+      "vertexCount": 776
     },
     {
       "bounds": {
@@ -1814,18 +1814,18 @@
       "sha256": "0372ce078ce86f8af011ec4354385af81e2d7ddbdce177dadb10f188bddd37ca"
     },
     "sourceGlb": {
-      "bytes": 493656,
-      "sha256": "7fc63a051f7f2ff617750706c4c9985f0cdc7425966e421602487f753aad94a9",
+      "bytes": 495148,
+      "sha256": "7556ab972c4bb7ce3436175109eae07ddbbcdfb6588f59c7ea64c5dc0d17ef8b",
       "uri": "place_hull_rack.glb"
     },
     "sourceManifest": {
       "bytes": 16934,
-      "sha256": "bb8f05576d896c7f549d007e318f1602daa76c84bd4aeccf8fd0b5078400d20c",
+      "sha256": "e5473dab72c69922da6437024e47b8d82fe1f8d7214c39ae69c4467aa7c1b03b",
       "uri": "assets/ships/render-packages/inputs/hull-rack.json"
     }
   },
   "render": {
-    "bytes": 108080,
+    "bytes": 109520,
     "resources": [
       {
         "bytes": 161643,
@@ -1840,7 +1840,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "db6f6323563193935d6d46ce1991977e796c4c3f1e24ebc1d9b5fbe148829578",
+    "sha256": "0d549f79e7ec5d993b03c75c122fa683c766f58e4a094f72049db9a87bc2884e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2115,7 +2115,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hull_rack.glb"
   },
-  "runtimeHash": "6df69268c2a2902293abc0c1cfa8ac7507f367e159cd0f25215ae76e856c164c",
+  "runtimeHash": "46f22887bf6b64a1e813541045d8bacabfb9321f9e948d144419cf4a4a4deb69",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

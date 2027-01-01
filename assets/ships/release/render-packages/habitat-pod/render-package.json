@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a32795d162a6b19b6ad70f8f44b993cb18a10ac26515ec4147f75c43b3d4bd71",
+  "contentHash": "d88b3164dfef7ab9b5109ace64efa65ffba3295251c82f8d5fed10d3bc5ea9ef",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -115,21 +115,21 @@
         ],
         "min": [
           -5.570209856272275,
-          -2.4930802998218415,
+          -2.8201590341400697,
           -2.4931666380202118
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5c12b604b437e5eddbf6663b54b3dfe39fc96f641c85599bab42d1d7a8414b76",
+      "geometryHash": "57e3f0adeff6669c335a6c18966aae8a374543c8908ab9e7b25d7165fd380795",
       "id": "sf.render.habitat-pod.mesh.collar.primitive.2",
-      "indexCount": 3612,
+      "indexCount": 3684,
       "indexed": true,
       "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.habitat-pod.static-opaque-lane.1",
       "nodeId": "sf.render.habitat-pod.mesh.collar",
       "primitiveIndex": 2,
-      "vertexCount": 1952
+      "vertexCount": 2000
     },
     {
       "bounds": {
@@ -1352,18 +1352,18 @@
       "sha256": "2ee5220faef29c8dc14677f16500d05ddf763c4022dac7a4b02a88f1a980a87c"
     },
     "sourceGlb": {
-      "bytes": 487008,
-      "sha256": "9bc64d2aad92874d24c69a90cc661bf53b4bda1bfebca704f1218f034fccf04f",
+      "bytes": 487576,
+      "sha256": "19157547d69dd21d35b14dc050211a60511d13fbef4237856f7d9117e2557ee0",
       "uri": "place_habitat_pod.glb"
     },
     "sourceManifest": {
       "bytes": 11878,
-      "sha256": "0d22bb31502eaf3525b79091d000f36594e150d9f5f2a427083104604e7a87c8",
+      "sha256": "4d95227d04cac5a371a365503674a43f3da7680b352736a6ac7cfdd31eccb567",
       "uri": "assets/ships/render-packages/inputs/habitat-pod.json"
     }
   },
   "render": {
-    "bytes": 146128,
+    "bytes": 146704,
     "resources": [
       {
         "bytes": 161643,
@@ -1372,7 +1372,7 @@
         "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
       }
     ],
-    "sha256": "155581abc35415eb163cf77dde6719bd61a82a94900909113b48fcac73d90480",
+    "sha256": "598044349490925153a802076a8f80e7b14cf5eb4f0c99722aef93a0d1a94610",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1741,7 +1741,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_habitat_pod.glb"
   },
-  "runtimeHash": "e3e6110ccaa96e6e936a3bb8ce1f12dc3085936d6cf8df75c74d7bfa0753d60e",
+  "runtimeHash": "281bed3e8bf88e9bcf7da9e87dca39fd99c7474487033f6f544f116204495398",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

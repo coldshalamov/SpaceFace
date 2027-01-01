@@ -31,8 +31,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-grating-sheet-authored-down/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-frag-grating-sheet-authored-down",
     "releaseAssetId": "place_aftermath_frag_grating_sheet_authored_down",
-    "releaseBytes": 679148,
-    "releaseSha256": "89276e8b1e4902eafcab3932a20d068232375b28d9ae11c9c9b9005ce665319c",
+    "releaseBytes": 681640,
+    "releaseSha256": "d10bfa9c18637ac0abecb8908d31e7c7c98b9c9fdaffd139d81bfcee235d5d11",
     "runtimeAssetId": "place_aftermath_frag_grating_sheet_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -49,10 +49,10 @@
     "id": "place_aftermath_frag_grating_sheet_authored_down",
     "kind": "part:places",
     "ktx2Textures": 9,
-    "meshoptBufferViews": 28,
+    "meshoptBufferViews": 25,
     "release": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb",
-    "releaseBytes": 679148,
-    "releaseSha256": "89276e8b1e4902eafcab3932a20d068232375b28d9ae11c9c9b9005ce665319c",
+    "releaseBytes": 681640,
+    "releaseSha256": "d10bfa9c18637ac0abecb8908d31e7c7c98b9c9fdaffd139d81bfcee235d5d11",
     "source": "assets/incubator/wreck_aftermath_pack/authored_down/frag_grating_sheet.glb",
     "sourceBytes": 1790928,
     "sourceSha256": "c6e8bc41ee3de5d66c6c6632d22f7952bae381c6311ede7d360176654fd60b70",
@@ -252,8 +252,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 679148,
-    "sha256": "89276e8b1e4902eafcab3932a20d068232375b28d9ae11c9c9b9005ce665319c",
+    "bytes": 681640,
+    "sha256": "d10bfa9c18637ac0abecb8908d31e7c7c98b9c9fdaffd139d81bfcee235d5d11",
     "uri": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb"
   }
 }

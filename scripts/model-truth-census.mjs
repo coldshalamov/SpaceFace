@@ -305,6 +305,13 @@ async function measureGlb(absPath, { excludeHelpers = false, physicalSource = fa
 // Rebuilding contact from the newer plate seams would change the sampled
 // flight-plane outline even when all six sides of the envelope match.
 const releasedSolids = {
+  place_aftermath_deb_liner_drive_pod: '592c92e16a3d8ab7f3917fce175ee0d5ba57ab2277c0d90d664c9d59c2e63d7d',
+  place_aftermath_deb_ore_freighter_hopper_lid_authored_down: '35b1c310ffe18a5450f4f476d266bbe52132eb30619395674a981d375a9e2c3c',
+  place_aftermath_frag_grating_sheet_authored_down: 'ff37c4affe0f7f5d0d47bf741991683a474d807d377a860f63719688ee8ff411',
+  place_aftermath_aft_armor_slab_authored_down: '0024176b8575b5da95623b96596f3233ddf74fb504d727518453df067e009f89',
+  place_aftermath_aft_dock_collar: 'b31a5547336c899f0143fcf27b97179d6d47fd94548123808c5b2af6441f541d',
+  place_aftermath_deb_corvette_armor_belt: '8b7d78cc12ccb96252d957548e65fb16f8fa0539f4be370667464b1edaab6f1c',
+  place_aftermath_deb_ore_freighter_ring_span: '9a92eb075ecdbda4f63d9f4e9116c20bbc004573d345731b4d0537d58bd4b19b',
   place_aftermath_aft_cargo_module: '778c5e6d08f013b6ad33319ae7041b714bad040a94350ab1e222b8c44efc5ea8',
   place_aftermath_aft_cockpit_section: '8a4ac8c30afec32ef5730fad5e47032a5da8452f90a61f2b5562068604ea56ac',
   place_aftermath_aft_engine_section: 'fae4c453c6ab5c818ddf3bc8c06c13c3cb8bc7665fd9fc4021ecfc07ec4e4776',

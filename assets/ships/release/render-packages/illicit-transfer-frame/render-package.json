@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2d04ebb05583bd112f809a06dcfc9b48e4c52ae7b3bc5c4f9cd63928309d4be3",
+  "contentHash": "b603f5c3449c0336dc66f91cbef1cd0ba8d92caba91e95d6fa3d476a193bdf60",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -130,27 +130,27 @@
     {
       "bounds": {
         "max": [
-          6.599740512110866,
+          7.429870373658762,
           3.6997419657538626,
           6
         ],
         "min": [
-          -1.100563285899569,
+          -1.0998247362006826,
           -0.7001678653596417,
           -6.0040175308440356
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d8597ac40b8b1d02b9f7a9f85a7851ceed62164cdd1fad61b82c3c158a3dfb7",
+      "geometryHash": "7e75a0245213821ebd414ca755ce443eb745a3b30b21613cb41a554c68c22262",
       "id": "sf.render.illicit-transfer-frame.mesh.bertha-a.primitive.1",
-      "indexCount": 1452,
+      "indexCount": 1704,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.illicit-transfer-frame.static-opaque-lane.1",
       "nodeId": "sf.render.illicit-transfer-frame.mesh.bertha-a",
       "primitiveIndex": 1,
-      "vertexCount": 948
+      "vertexCount": 1116
     },
     {
       "bounds": {
@@ -1780,18 +1780,18 @@
       "sha256": "42fc2c22ed6b628f22957df618dc5c9eace0f2bc9819c3cdbc8d1c16a4d4d6eb"
     },
     "sourceGlb": {
-      "bytes": 452892,
-      "sha256": "6f3d37097b8a53b2af904ae563dec1035307ac2264a3d1404cb98a7a2e759584",
+      "bytes": 454836,
+      "sha256": "c157c29acfc26e9cf6512bb9c25bb4fc64700fe5491f79d01a17af25a978e461",
       "uri": "place_illicit_transfer_frame.glb"
     },
     "sourceManifest": {
       "bytes": 17089,
-      "sha256": "f3f7db63263381e6b2b07854bb216f1ef875682451d1b69bb9d0e9cf04d3d59d",
+      "sha256": "94ebc85f36ad33cbb432c9388d0c7b3a6bef9feabbd736a6b8c440d000606aeb",
       "uri": "assets/ships/render-packages/inputs/illicit-transfer-frame.json"
     }
   },
   "render": {
-    "bytes": 61104,
+    "bytes": 63020,
     "resources": [
       {
         "bytes": 161643,
@@ -1806,7 +1806,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "125b9c64396b9e1d61cac2ce6daa8defe34cae57062f6a6ec8b77a85b5761bfd",
+    "sha256": "66de9496832683ba1562ad0d02125e49c88b3fe226943e1171f261627d1fcefd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2215,7 +2215,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   },
-  "runtimeHash": "03091c90246410615ec23f891f792285cb3c3e1575e645b253173a275ae35469",
+  "runtimeHash": "f58b9dc7490d76c88ed524a4c1d60587cfb747a72e73b1185e7158e30c2ac3c6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "44dacceaf815ff203a544a338f9b870a2afbcd0626966961ba9286b0e4730ef3",
+  "contentHash": "27872bc2520909a88fe8b26cbd3cbb4c1b1fd76033ff9510d3b1e895768d2e81",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -37,27 +37,27 @@
     {
       "bounds": {
         "max": [
-          1.2709307455291106,
+          1.972714844390886,
           3.6337401906313356,
           1.2236353195295324
         ],
         "min": [
           -5.804598513443222,
           -1.2239356588523491,
-          -1.4391905429121898
+          -2.165236063885704
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2e78639ee82249c947e41454e108cc7bd56fbbb3d8c373373087311d57097079",
+      "geometryHash": "154f96e2dd946ed80233fcba18f0ef4bbc78d2a1be99905574ea86c0fdc11c20",
       "id": "sf.render.habitat-pod-derelict.mesh.breach-patch.primitive.1",
-      "indexCount": 708,
+      "indexCount": 804,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.habitat-pod-derelict.static-opaque-lane.1",
       "nodeId": "sf.render.habitat-pod-derelict.mesh.breach-patch",
       "primitiveIndex": 1,
-      "vertexCount": 436
+      "vertexCount": 496
     },
     {
       "bounds": {
@@ -1175,18 +1175,18 @@
       "sha256": "6cf633caaa971d7fe1bcd6d7953a12d1e51b7989ed8f7a3145a64482fa565e4d"
     },
     "sourceGlb": {
-      "bytes": 483684,
-      "sha256": "19ae82210d7a8883decded0db87a0666cdfc7e9002f5e050e774e674ac0df725",
+      "bytes": 484556,
+      "sha256": "5fe6db3cd96fcad4196f3c1ccd0820863716d232724ef7f8fdef5527590d3cd8",
       "uri": "place_habitat_pod_derelict.glb"
     },
     "sourceManifest": {
       "bytes": 11884,
-      "sha256": "cd6c388bead6cf2457e78a4a4500e7f5ac61e3bbb07c7ba1814b6f9c004eb9ec",
+      "sha256": "03b6445df015c1b8cf32d661232265a2054e811e76138a58593064b4d8cd5f5f",
       "uri": "assets/ships/render-packages/inputs/habitat-pod-derelict.json"
     }
   },
   "render": {
-    "bytes": 63728,
+    "bytes": 64528,
     "resources": [
       {
         "bytes": 161643,
@@ -1207,7 +1207,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "0e602489b39c163ab84540e856cca2f420ea75795679b3d681ec09a7a4c891cd",
+    "sha256": "bb7051d29bacaaa4c13bd4204c4834c24b146a6192c4a5e46b6ac13582908939",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1508,7 +1508,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb"
   },
-  "runtimeHash": "f130952e6217b56a64aeb5b75be4237f9fcec48c6fb61be3928b79a16b84dece",
+  "runtimeHash": "08cf21bf98b17e15c7046cf6a4cf20d6434edd8010db571691297e64b13aa742",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

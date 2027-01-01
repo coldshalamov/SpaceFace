@@ -6,208 +6,208 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "be9364c8e92af2a4eab9ec4e1643169dde2ccb498674b9ebd629f23225a36f81",
+  "contentHash": "99ed57e8d9dce2916d9b50e4fe45b54824feea497c47b1e3d947b4cf180167b8",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -2.411901883233196,
-          3.2951750236518444,
-          8.967040009765922
+          -1.663439729868789,
+          3.238044373912778,
+          8.990112002929777
         ],
         "min": [
-          -4.3125946533983015,
-          -2.8216498306222726,
-          -8.989013336588641
+          -4.184054983019825,
+          -2.7777031769768366,
+          -8.990112002929777
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05b18fa150d2398d9076b06c08e6ed4a159c6b3cc44a9231a8bfdc454c65c365",
+      "geometryHash": "22fd65f876937f6e188f36b918fddda2361b23d662ed535d50d3eff74ba3d1bc",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.0",
-      "indexCount": 1998,
+      "indexCount": 2556,
       "indexed": true,
-      "materialHash": "8ae036dd411f7e5445fda0a3843c7efdfec1aad89973c7dba55d76524fb7e1a5",
+      "materialHash": "57f24f07f9ebeb06d9da7133363d1c2379bc5ab83141d2fc1e68c806c2b2266d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 0,
-      "vertexCount": 612
+      "vertexCount": 1632
     },
     {
       "bounds": {
         "max": [
-          -0.5318091069643893,
-          6.311288796655171,
-          8.820917386394848
+          0.7668102167238194,
+          3.4094363231299782,
+          8.773674733726006
         ],
         "min": [
-          -4.3125946533983015,
-          -6.355235450300608,
-          -8.843989379558703
+          -4.312598944932725,
+          -3.4094363231299782,
+          -8.773674733726006
         ]
       },
       "drawMode": 4,
-      "geometryHash": "42321270bbdc3e3854f0e4d6d1785f4014105bfec19af802a8b49a480de65eff",
+      "geometryHash": "e14feca465f6290f11f97a3f3cb3bb5045d6270f7bf4ac10389bb6308cabdb32",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.1",
-      "indexCount": 1968,
+      "indexCount": 2160,
       "indexed": true,
       "materialHash": "4910b1e96e545ef824c3f2f7776e9609845fe81a76de9d2e6a1f64c54814cf5b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 1,
-      "vertexCount": 688
+      "vertexCount": 1312
     },
     {
       "bounds": {
         "max": [
-          -3.4413522448775336,
-          1.7534714804528948,
-          7.743125705740532
+          -2.8304980507403976,
+          1.7040314951017792,
+          7.762901699880978
         ],
         "min": [
-          -3.4413522448775336,
-          -1.2799462874233223,
-          -7.76509903256325
+          -3.008481998004413,
+          -1.2425916318247017,
+          -7.762901699880978
         ]
       },
       "drawMode": 4,
-      "geometryHash": "83d73ac15d96bf2b975e1f2bee5b463d971063a3d70593413a7528c6342b74fc",
+      "geometryHash": "311a6dd3b1d570369277a671e9e60b937d4a93c96bdfdaa2904555f22bba3ec8",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.2",
-      "indexCount": 270,
+      "indexCount": 612,
       "indexed": true,
-      "materialHash": "107b3b40aa7340bab3d64f33c838b650c0e1fe760558989064c350edd9dc0512",
+      "materialHash": "132bd861ffe544a8a640701d55f355c9ba5ad2806d86ac827d86ecabece31f08",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 2,
-      "vertexCount": 96
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          0.040596056767414,
+          0.18341838958065704,
           6.537614062929166,
-          8.439680166020691
+          6.563982055116428
         ],
         "min": [
-          -0.5867424240211844,
-          -5.0928678243354595,
-          -8.459456160161139
+          -1.0119305895752009,
+          -6.537614062929166,
+          -6.563982055116428
         ]
       },
       "drawMode": 4,
-      "geometryHash": "91ad1100fe6dd78827a1ec608475b25ae618357d8b08e7fe26e0432338609b1d",
+      "geometryHash": "6e5c5170a990cced45f88db68dc5ee505c2e663b2b87619310a6229b43b897de",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.3",
-      "indexCount": 699,
+      "indexCount": 852,
       "indexed": true,
-      "materialHash": "abdafa9a3562195c30af8a2110302d9df76377f0de80a5d5177e6e150b5fae7b",
+      "materialHash": "95d97192c5d95221342dd643db1828f1b5ecc2f18a60187d9f104da62395d700",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 3,
-      "vertexCount": 330
+      "vertexCount": 480
     },
     {
       "bounds": {
         "max": [
-          0.0460893884730935,
-          4.872035889767144,
-          8.913205359050265
-        ],
-        "min": [
-          -2.9876030459884073,
-          -6.537614062929166,
-          -8.935178685872982
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "49cdd92dae6b111c5db97cb4bf16ac751099bdfcabd21985406a4ed6fa921977",
-      "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.4",
-      "indexCount": 585,
-      "indexed": true,
-      "materialHash": "e0b1798dca5a9551b4088d53e07b133c2ce56e41ecf5d127302c89182a672d70",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
-      "primitiveIndex": 4,
-      "vertexCount": 240
-    },
-    {
-      "bounds": {
-        "max": [
-          0.17353468404485778,
-          5.991576891384624,
+          0.3218503485637803,
+          4.712729270302439,
           9
         ],
         "min": [
-          -3.1677843259346945,
-          -5.8102969450972015,
+          -2.494306150352813,
+          -4.712729270302439,
           -9
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e49f2d04a43c9052c082fa8952c1c41c27dfc89cd6a42182d9c10bd798f68f9b",
+      "geometryHash": "d215f638100c97a8af1627383028cfec4c8ed61ca7f3a414f9213ff1beaf190d",
+      "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.4",
+      "indexCount": 744,
+      "indexed": true,
+      "materialHash": "3234ffeff8eafb2c30a89b3263373bd8bca06b91672dd63b3bc974dee4ed3107",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
+      "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
+      "primitiveIndex": 4,
+      "vertexCount": 416
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.16046417519487932,
+          5.258766441846981,
+          7.701376384777367
+        ],
+        "min": [
+          -1.7359517083837586,
+          -5.258766441846981,
+          -7.701376384777367
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "9d45f9e90eafd3e1e67e68cd31d95a3ec2c555d19f73d76f2fb88da613192309",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.5",
-      "indexCount": 192,
+      "indexCount": 216,
       "indexed": true,
       "materialHash": "0c898285a1af648404c69513c4b70ecd986e0fef947b5ebc6210b0b5fbde614c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 5,
-      "vertexCount": 120
+      "vertexCount": 144
     },
     {
       "bounds": {
         "max": [
-          0.7305585190007585,
-          5.353251747184667,
-          8.419904171880244
+          0.7338502264897424,
+          6.166264839625232,
+          6.101443525498215
         ],
         "min": [
-          -0.47138245820191493,
-          -5.158787804803613,
-          -8.306741538743248
+          -0.2879094707666436,
+          -5.853144932401501,
+          -6.101443525498215
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f76ec6eccb131cbbbef5fbcc5a2115909be8434e8d934375a5771ba24ca88a9",
+      "geometryHash": "bc8d08821851b9473624238c6f7cb91c61cf6ae241a65a887eddfd6743e5ba36",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.6",
-      "indexCount": 432,
+      "indexCount": 324,
       "indexed": true,
       "materialHash": "493b666725c99e1410b46985d40e139266129bdfc79317dc042e026a93a503aa",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 6,
-      "vertexCount": 270
+      "vertexCount": 216
     },
     {
       "bounds": {
         "max": [
-          4.312485457689073,
-          5.444441053498947,
-          8.377056184575945
+          4.312481166154649,
+          6.445326090273751,
+          6.380504776146733
         ],
         "min": [
-          -0.5757557606098253,
-          -4.9313638721884825,
-          -8.240821558275094
+          -0.1901281664055486,
+          -6.086062196722312,
+          -5.669667653431806
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1deb2a7079f46fe38435cff252007ea18453be6b8ca498d2c2317364fa9d2c2d",
+      "geometryHash": "9a8ded30dd482ae98e90ab088ecc777b2d724cd409f1740b0914cd10e794aeaa",
       "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55.primitive.7",
-      "indexCount": 252,
+      "indexCount": 504,
       "indexed": true,
       "materialHash": "fba950ac866373efa7ab367823cbe96e9d5e7781be6a0ae3abcb4a8eccfcbffa",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
       "primitiveIndex": 7,
-      "vertexCount": 168
+      "vertexCount": 336
     }
   ],
   "hlods": [],
@@ -247,11 +247,43 @@
       ]
     },
     {
-      "hash": "107b3b40aa7340bab3d64f33c838b650c0e1fe760558989064c350edd9dc0512",
-      "id": "material:107b3b40aa7340bab3d64f33",
+      "hash": "132bd861ffe544a8a640701d55f355c9ba5ad2806d86ac827d86ecabece31f08",
+      "id": "material:132bd861ffe544a8a640701d",
       "name": "Forge_massline_express_liner_glow_drive__dead",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "3234ffeff8eafb2c30a89b3263373bd8bca06b91672dd63b3bc974dee4ed3107",
+      "id": "material:3234ffeff8eafb2c30a89b32",
+      "name": "Forge_massline_express_liner_paint2.frame__dead",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "4910b1e96e545ef824c3f2f7776e9609845fe81a76de9d2e6a1f64c54814cf5b",
@@ -318,10 +350,10 @@
       ]
     },
     {
-      "hash": "8ae036dd411f7e5445fda0a3843c7efdfec1aad89973c7dba55d76524fb7e1a5",
-      "id": "material:8ae036dd411f7e5445fda0a3",
+      "hash": "57f24f07f9ebeb06d9da7133363d1c2379bc5ab83141d2fc1e68c806c2b2266d",
+      "id": "material:57f24f07f9ebeb06d9da7133",
       "name": "Forge_massline_express_liner_gunmetal__dead",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -350,42 +382,10 @@
       ]
     },
     {
-      "hash": "abdafa9a3562195c30af8a2110302d9df76377f0de80a5d5177e6e150b5fae7b",
-      "id": "material:abdafa9a3562195c30af8a21",
+      "hash": "95d97192c5d95221342dd643db1828f1b5ecc2f18a60187d9f104da62395d700",
+      "id": "material:95d97192c5d95221342dd643",
       "name": "Forge_massline_express_liner_paint__dead",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "e0b1798dca5a9551b4088d53e07b133c2ce56e41ecf5d127302c89182a672d70",
-      "id": "material:e0b1798dca5a9551b4088d53",
-      "name": "Forge_massline_express_liner_paint2.frame__dead",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -462,7 +462,7 @@
         0,
         9,
         0,
-        -0.00005459785461425781,
+        -0.00005888938903808594,
         0,
         0,
         1
@@ -490,7 +490,7 @@
         0,
         9,
         0,
-        -0.00005459785461425781,
+        -0.00005888938903808594,
         0,
         0,
         1
@@ -1726,18 +1726,18 @@
       "sha256": "f141294c6d269660e9e14f7a22519fdbb8722a8133ee305aee4567adf1f10897"
     },
     "sourceGlb": {
-      "bytes": 196024,
-      "sha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+      "bytes": 225484,
+      "sha256": "ce678f435ffdf8f54c6036a78f453729e7c77b7ff323c9f7a460b259b229ad60",
       "uri": "place_aftermath_deb_liner_drive_pod.glb"
     },
     "sourceManifest": {
-      "bytes": 18242,
-      "sha256": "a0b38edcc0577cf7f0cfdce9cd0805012582f3bd6a2d00b7b95d1f184e9a52f8",
+      "bytes": 18243,
+      "sha256": "1ebff8ab72a8c9e3f79664ca3cd93b64e7c5d92e7f731ea6ecf1f1da740ff5c0",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-liner-drive-pod.json"
     }
   },
   "render": {
-    "bytes": 63028,
+    "bytes": 95416,
     "resources": [
       {
         "bytes": 29332,
@@ -1776,23 +1776,23 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "444b41fec63b5da77324c3bb59ed969a76660f324f86fb5cfe84e557aac227b2",
+    "sha256": "50656982020d2321d3067f8fffb36faf1b3f005eacd5404ad6efd842b61701dc",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.00005459785461425781,
+        -0.00005888938903808594,
         0,
         0
       ],
       "max": [
-        4.312485457689073,
+        4.312481166154649,
         6.537614062929166,
         9
       ],
       "min": [
-        -4.3125946533983015,
+        -4.312598944932725,
         -6.537614062929166,
         -9
       ],
@@ -1869,7 +1869,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -1896,7 +1896,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -1923,7 +1923,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -1950,7 +1950,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -1977,7 +1977,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -2004,7 +2004,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -2031,7 +2031,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -2058,7 +2058,7 @@
           0,
           9,
           0,
-          -0.00005459785461425781,
+          -0.00005888938903808594,
           0,
           0,
           1
@@ -2075,18 +2075,18 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb"
   },
-  "runtimeHash": "f5ed103a246a4299e0172ea4cfe281a597d0ceb780e265b12f242df95ac550f8",
+  "runtimeHash": "c14ef8244affd70e4e082d99337565b476f70e24c88f1f0293f549cdf8680d6d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          4.312485457689073,
+          4.312481166154649,
           6.537614062929166,
           9
         ],
         "min": [
-          -4.3125946533983015,
+          -4.312598944932725,
           -6.537614062929166,
           -9
         ]

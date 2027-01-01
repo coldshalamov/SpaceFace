@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9dc48e1606f374436473e6a1597731afe962f0f9bd59af0e78e107b5269e5aaf",
+  "contentHash": "1f22f389fe270c49b5ee166a907d455ed1b85cdf2afad9feba8741d7b6a14bc0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bde97b3bcbb45f0314af4596cc5e6c401fddcfe8d2f0175f5fd8ddfc4e8cc5ab",
+      "geometryHash": "403793a1f63429e896d947d966bcadb70f627b5411af7a03b2c2100a7b4f78fc",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod0-deb-ore-freighter-hopper-lid-material-insulation.primitive.0",
-      "indexCount": 12702,
+      "indexCount": 5220,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deb_ore_freighter_hopper_lid_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod0-deb-ore-freighter-hopper-lid-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 6026
+      "vertexCount": 3392
     },
     {
       "bounds": {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21ac42e5b6e059dda980a3b881c4dd33d5782afd44e5b69ac4bc15a2a6d6e7ed",
+      "geometryHash": "14d3c7e786c81b688b53b22ea5bd3fd3937610264d93a8032b6c25e09bd1a611",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod1-deb-ore-freighter-hopper-lid-material-insulation.primitive.0",
-      "indexCount": 6120,
+      "indexCount": 3996,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deb_ore_freighter_hopper_lid_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod1-deb-ore-freighter-hopper-lid-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 4243
+      "vertexCount": 2576
     },
     {
       "bounds": {
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "77d9abba51949fd5da10a4f39cd4b91ba213322541804a58f90bdb83834a891d",
+      "geometryHash": "6642dde0034efe5c5895d090660fd1a8b3ce6be852bd3f330cc509f6e9cf86bc",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod2-deb-ore-freighter-hopper-lid-material-insulation.primitive.0",
-      "indexCount": 2550,
+      "indexCount": 2076,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deb_ore_freighter_hopper_lid_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod2-deb-ore-freighter-hopper-lid-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 1999
+      "vertexCount": 1336
     }
   ],
   "hlods": [],
@@ -90,10 +90,10 @@
   "lods": [],
   "materials": [
     {
-      "hash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "id": "material:d405a7105bef6f7b733d5dbb",
+      "hash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
+      "id": "material:35b85f4e71e79d43154f62ec",
       "name": "Material_Insulation",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -522,18 +522,18 @@
       "sha256": "33868d2e0c15ede093b538e229c10390ab809583d420914964eaf558430702b5"
     },
     "sourceGlb": {
-      "bytes": 318664,
-      "sha256": "3cf8e771f5fd04c261e5d122f4d14693def01f6177bdcba90c2463e465e8e102",
+      "bytes": 231004,
+      "sha256": "0b6dcbfad557ffa6dab37504e4c1af57039af2d590def09cacaa31cd0a36fe17",
       "uri": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
     },
     "sourceManifest": {
       "bytes": 8640,
-      "sha256": "786a8bc971b493206c639986c1d7885d6b4ca967b5f8d0389f2da05e9c5e768d",
+      "sha256": "f3413b16586190013aa739fc2d6d4b67b32148d5404841be353d12fdf37ba193",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-hopper-lid-authored-down.json"
     }
   },
   "render": {
-    "bytes": 227384,
+    "bytes": 154508,
     "resources": [
       {
         "bytes": 78754,
@@ -542,7 +542,7 @@
         "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
       }
     ],
-    "sha256": "564557941a6fabc33bb2242206ddf62ab3fe51f08bf49577205b4d11200c0312",
+    "sha256": "fdc5501af68fb8d1e99388cce3af0512b619437eab84b13c609208e3eaee73da",
     "uri": "render.glb"
   },
   "runtime": {
@@ -679,7 +679,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
   },
-  "runtimeHash": "a48eb4e7d980c6bfb927f20f71a48e2c8992aef490d5859942cb9956769604b1",
+  "runtimeHash": "f5459be358dbd581d7f5fa3d9c5ecdf336fc653d3c2cd3edf5bf99d94ef63b12",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

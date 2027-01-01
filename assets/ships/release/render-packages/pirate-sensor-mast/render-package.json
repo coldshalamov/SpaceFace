@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ec5ea84b39a592e0e4bcf3438b154acb0e75b3c4011f0564b63ac8cb013e434d",
+  "contentHash": "aa9277bdd0ee3ba826ceda99ca24240b0323bc1079a47988aeb1ac746aac111f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -245,16 +245,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2538a0b3045dfe06b74c88d182961a4e72b51f1b361eef24ef9d114ff8803fd6",
+      "geometryHash": "3883e25040ccf7d44d50932abccb64ace8660cc6a2502cb439b2167bfe91784e",
       "id": "sf.render.pirate-sensor-mast.mesh.col-hi.primitive.7",
-      "indexCount": 720,
+      "indexCount": 828,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.pirate-sensor-mast.static-opaque-lane.1",
       "nodeId": "sf.render.pirate-sensor-mast.mesh.col-hi",
       "primitiveIndex": 7,
-      "vertexCount": 460
+      "vertexCount": 532
     },
     {
       "bounds": {
@@ -1496,18 +1496,18 @@
       "sha256": "f1e21dd4fb94b63132f805803340e928f1a214ac82359a346bf7529853560c60"
     },
     "sourceGlb": {
-      "bytes": 437604,
-      "sha256": "a121d88e2476224b96de61ee2184320ca60adf52968f483f12a25808267a49d2",
+      "bytes": 438440,
+      "sha256": "2f885255a194825fabd124b37022280a95bab9dd666254d8f2e5471a8487b2bb",
       "uri": "place_pirate_sensor_mast.glb"
     },
     "sourceManifest": {
       "bytes": 13838,
-      "sha256": "e6f2ca621ce36bd7d8981b3335a4b61de528cba38ed643bdb0f50b18998423ac",
+      "sha256": "48ea622544fd982ed70daee8b86edc6504facdd6798d7ec1714e5d5fafdd4edc",
       "uri": "assets/ships/render-packages/inputs/pirate-sensor-mast.json"
     }
   },
   "render": {
-    "bytes": 69244,
+    "bytes": 70032,
     "resources": [
       {
         "bytes": 161643,
@@ -1522,7 +1522,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "5bcbdfb1f334167219b6198be48c6935bf44b1f8493c964a40dd7dac7a7c0d7a",
+    "sha256": "3441e95a980a020335340a39acd0ca677c1f4b0a3ed7edcde1a3d5735621a293",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1925,7 +1925,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
   },
-  "runtimeHash": "cdaa819f90b94a210804d56e10257908381980281e26dfc5b81751788d530ff6",
+  "runtimeHash": "3bd16fab56da93dea02ea9cb760094ba3c4ce875ef0bd52851b339fcd30cf914",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

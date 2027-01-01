@@ -295,8 +295,8 @@ async function stageReleaseAsset(asset, { root, buildRoot, io }) {
   assertCatalogSourceIdentity(asset, sourcePayload, sourceSha256);
 
   const document = await io.read(sourceAbs);
-  if (asset.family === 'wreck_aftermath_pack' && asset.sourceClass === 'source') {
-    finishSalvage(document, asset.donorId);
+  if (asset.family === 'wreck_aftermath_pack') {
+    finishSalvage(document, asset.donorId, asset.sourceClass);
   }
   if (asset.family === 'everyday_space_kit') {
     finishPressureShells(document, asset.donorId);

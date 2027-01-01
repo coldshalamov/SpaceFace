@@ -53,99 +53,99 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d7b2bfc2dd4b7756f1ec422d077070a3e28d5e02c5587df3c35e5fdc0ca128f7",
+  "contentHash": "c41ce55904a508a2d8d793feb243ad9ffc78c163490728494ccf5fb033a6d7c6",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.4602912028657253,
-          1.1269708338224604,
-          6.734351628794495
+          3.4603240705589298,
+          1.2109452224386787,
+          1.9678195289767002
         ],
         "min": [
-          0.7265734266535562,
-          -1.249071087950946,
-          5.653999645250792
+          0.8848096264122819,
+          -1.2490873436075465,
+          0.12108607030523873
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6af1afcf449e0f60459d7d75027069dc4cfb3e2ce2afe8001234ee78f56ead40",
+      "geometryHash": "ead8d1ed5007842ce8c803a8001a386b41d9885f8526064065d97e233987cf48",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.0",
-      "indexCount": 216,
+      "indexCount": 432,
       "indexed": true,
       "materialHash": "fba950ac866373efa7ab367823cbe96e9d5e7781be6a0ae3abcb4a8eccfcbffa",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          3.110672210677119,
-          1.0214991825476853,
-          7.854499628907153
+          3.245474064790701,
+          1.1738347668968936,
+          7.799776446914987
         ],
         "min": [
-          0.9609548739308342,
-          -1.1279740068576856,
-          6.833963743887339
+          0.8584416711589082,
+          -1.2119768880657613,
+          4.0103594701778436
         ]
       },
       "drawMode": 4,
-      "geometryHash": "25a7683a6b1973293a36744724ce59c4c056b31f4b1f9ec11f49959ffdc64550",
+      "geometryHash": "98c68283c844a12cf1cb7858181d58770de6bfd98e314f6702dc4f4320eb30f9",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.1",
-      "indexCount": 576,
+      "indexCount": 1044,
       "indexed": true,
-      "materialHash": "8ae036dd411f7e5445fda0a3843c7efdfec1aad89973c7dba55d76524fb7e1a5",
+      "materialHash": "57f24f07f9ebeb06d9da7133363d1c2379bc5ab83141d2fc1e68c806c2b2266d",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 1,
-      "vertexCount": 216
+      "vertexCount": 640
     },
     {
       "bounds": {
         "max": [
-          3.1096956213134637,
-          1.02052259318403,
-          7.861335754452741
+          3.1292597434887948,
+          1.0576204455949878,
+          4.334587660700808
         ],
         "min": [
-          0.9619314632944895,
-          -1.1269974174940303,
-          6.828104207705406
+          0.9746559924608141,
+          -1.0957625667638555,
+          1.5596045180170648
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7be5852861fbc3d7cbe5375b4adfe203839c5a1e17628bbbdd7bae440614548",
+      "geometryHash": "b7ea63d826b2d009f70839bcba36638d1bc26f78708fbd88491de273fa747521",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.2",
-      "indexCount": 948,
+      "indexCount": 1140,
       "indexed": true,
-      "materialHash": "4910b1e96e545ef824c3f2f7776e9609845fe81a76de9d2e6a1f64c54814cf5b",
+      "materialHash": "76e6a8e22b2ad417572c79a3ca83f025e8eeae39b3e88f6c9749613560260f42",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 2,
-      "vertexCount": 284
+      "vertexCount": 744
     },
     {
       "bounds": {
         "max": [
-          2.1135744703850317,
-          1.249044504279376,
-          7.421870540807844
+          2.1985685821382384,
+          1.249032268915774,
+          7.540003258122492
         ],
         "min": [
-          1.9580526142229213,
-          1.140643084913635,
-          7.267569421350303
+          1.9043705628760608,
+          1.118169083584216,
+          7.280230069329996
         ]
       },
       "drawMode": 4,
-      "geometryHash": "74228caba8f0811394d2105015634ffd89098ba7ff7981f2cc1007440832e7e8",
+      "geometryHash": "268b17e293d8f4512299fe08e1c9097255671ac3c86a294bf64ec14c118e75b5",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.3",
       "indexCount": 36,
       "indexed": true,
@@ -159,115 +159,83 @@
     {
       "bounds": {
         "max": [
-          3.146806017132366,
-          1.0576329890029323,
-          7.891610024726056
+          3.275748383785315,
+          1.2041090858915078,
+          7.9999775886535645
         ],
         "min": [
-          0.9248210674755872,
-          -1.1641078133129326,
-          7.744145030814102
+          0.828167352164294,
+          -1.2422512070603755,
+          7.065380063561767
         ]
       },
       "drawMode": 4,
-      "geometryHash": "27e38b71777fa118b15231496b7cf2d8482f90496d66057301a4a3888ce931fe",
+      "geometryHash": "29126ed346cc11584a1465ce90585bfd96f6f8665f529bac9715395613f6abd9",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.4",
-      "indexCount": 1194,
+      "indexCount": 408,
       "indexed": true,
-      "materialHash": "08c471bcdf32e0149f82198e244e26c493516b652cdc590b792b984c189703aa",
+      "materialHash": "6b1c76726f6d13b86bdd7eba46c6ac4b4bf92b908fb3e3c8c7e89580ff202f9c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 4,
-      "vertexCount": 313
+      "vertexCount": 248
     },
     {
       "bounds": {
         "max": [
-          2.9260968209462623,
-          0.7910240927250286,
-          8.000011444091797
+          3.145861789389067,
+          0.9814463526407974,
+          6.730409372750391
         ],
         "min": [
-          -3.460309322677737,
-          -0.8984755063986841,
-          -7.999940395355225
+          -3.388996454238688,
+          -1.0781839299282732,
+          -7.868160223733132
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec67b50193b72ff0d5fd32e74e655d13543f08bc4ae47a3fc6e30233d3d052c4",
+      "geometryHash": "bbcfc87f5541f8dbcb16bb549dcb948f541b87bb6455b2a5e3fce2825e6344e8",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.5",
-      "indexCount": 192,
+      "indexCount": 1008,
       "indexed": true,
       "materialHash": "0c898285a1af648404c69513c4b70ecd986e0fef947b5ebc6210b0b5fbde614c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 5,
-      "vertexCount": 120
+      "vertexCount": 644
     },
     {
       "bounds": {
         "max": [
-          -1.4951673756623087,
-          0.7216862479055005,
-          -7.74407398207753
+          -1.0527467892430222,
+          1.0830118099130515,
+          -4.720363491494746
         ],
         "min": [
-          -3.3899948884945537,
-          -0.8281610722155007,
-          -7.916930299444521
+          -3.4602875925163272,
+          -1.121153931081919,
+          -8
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84a6ddae689ac52ea7811bbad8a20ca520e7123403bdd170085755945ab5fe37",
+      "geometryHash": "07c94c51b6d694dffcfe1d4c44162d6fca5e53eef04a97447d53ca5c7ef8d14e",
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0.primitive.6",
-      "indexCount": 192,
+      "indexCount": 324,
       "indexed": true,
-      "materialHash": "e0b1798dca5a9551b4088d53e07b133c2ce56e41ecf5d127302c89182a672d70",
+      "materialHash": "3234ffeff8eafb2c30a89b3263373bd8bca06b91672dd63b3bc974dee4ed3107",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "primitiveIndex": 6,
-      "vertexCount": 75
+      "vertexCount": 208
     }
   ],
   "hlods": [],
   "kind": "place",
   "lods": [],
   "materials": [
-    {
-      "hash": "08c471bcdf32e0149f82198e244e26c493516b652cdc590b792b984c189703aa",
-      "id": "material:08c471bcdf32e0149f82198e",
-      "name": "Forge_massline_express_liner_hazard__dead",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "0c898285a1af648404c69513c4b70ecd986e0fef947b5ebc6210b0b5fbde614c",
       "id": "material:0c898285a1af648404c69513",
@@ -301,81 +269,10 @@
       ]
     },
     {
-      "hash": "4910b1e96e545ef824c3f2f7776e9609845fe81a76de9d2e6a1f64c54814cf5b",
-      "id": "material:4910b1e96e545ef824c3f2f7",
-      "name": "Forge_massline_express_liner_dark__dead",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6f0fc3368dc854c20665c292deca821a0d783fa5053e2b3ad8023d869fa30d9a",
-      "id": "material:6f0fc3368dc854c20665c292",
-      "name": "Forge_massline_express_liner_glow_amber__dead",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "8ae036dd411f7e5445fda0a3843c7efdfec1aad89973c7dba55d76524fb7e1a5",
-      "id": "material:8ae036dd411f7e5445fda0a3",
-      "name": "Forge_massline_express_liner_gunmetal__dead",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "e0b1798dca5a9551b4088d53e07b133c2ce56e41ecf5d127302c89182a672d70",
-      "id": "material:e0b1798dca5a9551b4088d53",
+      "hash": "3234ffeff8eafb2c30a89b3263373bd8bca06b91672dd63b3bc974dee4ed3107",
+      "id": "material:3234ffeff8eafb2c30a89b32",
       "name": "Forge_massline_express_liner_paint2.frame__dead",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -398,6 +295,109 @@
         {
           "colorSpace": "linear",
           "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "57f24f07f9ebeb06d9da7133363d1c2379bc5ab83141d2fc1e68c806c2b2266d",
+      "id": "material:57f24f07f9ebeb06d9da7133",
+      "name": "Forge_massline_express_liner_gunmetal__dead",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6b1c76726f6d13b86bdd7eba46c6ac4b4bf92b908fb3e3c8c7e89580ff202f9c",
+      "id": "material:6b1c76726f6d13b86bdd7eba",
+      "name": "Forge_massline_express_liner_hazard__dead",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6f0fc3368dc854c20665c292deca821a0d783fa5053e2b3ad8023d869fa30d9a",
+      "id": "material:6f0fc3368dc854c20665c292",
+      "name": "Forge_massline_express_liner_glow_amber__dead",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "76e6a8e22b2ad417572c79a3ca83f025e8eeae39b3e88f6c9749613560260f42",
+      "id": "material:76e6a8e22b2ad417572c79a3",
+      "name": "Forge_massline_express_liner_dark__dead",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -440,21 +440,21 @@
     {
       "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
       "localTransform": [
-        7.999975919723511,
+        7.999988794326782,
         0,
         0,
         0,
         0,
-        7.999975919723511,
+        7.999988794326782,
         0,
         0,
         0,
         0,
-        7.999975919723511,
+        7.999988794326782,
         0,
-        -0.000009059906005859375,
-        -0.00001329183578491211,
-        0.00003552436828613281,
+        0.00001823902130126953,
+        -0.00002753734588623047,
+        -0.000011205673217773438,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -468,21 +468,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
       "worldTransform": [
-        7.999975919723511,
+        7.999988794326782,
         0,
         0,
         0,
         0,
-        7.999975919723511,
+        7.999988794326782,
         0,
         0,
         0,
         0,
-        7.999975919723511,
+        7.999988794326782,
         0,
-        -0.000009059906005859375,
-        -0.00001329183578491211,
-        0.00003552436828613281,
+        0.00001823902130126953,
+        -0.00002753734588623047,
+        -0.000011205673217773438,
         1
       ]
     },
@@ -1177,18 +1177,18 @@
       "sha256": "1860ad1701a5a16a57573d206bfd526467048c35b41aab8acdd3d56eace59624"
     },
     "sourceGlb": {
-      "bytes": 152964,
-      "sha256": "e89eb53f1f0d9f8eba1f461add8ba31da65ff052e0936a87a50b7ae46b67f1c8",
+      "bytes": 178492,
+      "sha256": "bf530d2eb9e2835bbd32781482d2dad9198bc2e221a273f4dcc237053227fc84",
       "uri": "place_aftermath_aft_dock_collar.glb"
     },
     "sourceManifest": {
       "bytes": 12206,
-      "sha256": "262565d33fb9a713ff14592763674ee2d2087eb73ae13637b49f446ff75d9090",
+      "sha256": "41cdc372d4f579fbf2c5c8987c02d7e8eef1b7023a9d5802832f1fafa1e218ff",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-dock-collar.json"
     }
   },
   "render": {
-    "bytes": 38924,
+    "bytes": 62748,
     "resources": [
       {
         "bytes": 29332,
@@ -1227,30 +1227,30 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "22429d11d3c1026be65f8ebeb47dd54bb2e3f068daea3b60e75a88de7e0f3813",
+    "sha256": "a3b5e480230e33149599b39d249fdc6ff8e2f9717ad5f152c0cdfec144a769cd",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.000009059906005859375,
-        -0.00001329183578491211,
-        0.00003552436828613281
+        0.00001823902130126953,
+        -0.00002753734588623047,
+        -0.000011205673217773438
       ],
       "max": [
-        3.4602912028657253,
-        1.249044504279376,
-        8.000011444091797
+        3.4603240705589298,
+        1.249032268915774,
+        7.9999775886535645
       ],
       "min": [
-        -3.460309322677737,
-        -1.249071087950946,
-        -7.999940395355225
+        -3.4602875925163272,
+        -1.2490873436075465,
+        -8
       ],
       "size": [
-        6.920600525543462,
-        2.498115592230322,
-        15.999951839447021
+        6.920611663075257,
+        2.4981196125233205,
+        15.999977588653564
       ]
     },
     "hidden": [],
@@ -1342,21 +1342,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1",
@@ -1369,21 +1369,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_1",
@@ -1396,21 +1396,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_2",
@@ -1423,21 +1423,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_3",
@@ -1450,21 +1450,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_4",
@@ -1477,21 +1477,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_5",
@@ -1504,21 +1504,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
           0,
           0,
           0,
-          7.999975919723511,
+          7.999988794326782,
           0,
-          -0.000009059906005859375,
-          -0.00001329183578491211,
-          0.00003552436828613281,
+          0.00001823902130126953,
+          -0.00002753734588623047,
+          -0.000011205673217773438,
           1
         ],
         "name": "rendersfrenderaftermath-aft-dock-collarstatic-opaque-lane1_6",
@@ -1533,20 +1533,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb"
   },
-  "runtimeHash": "4d4c1bd57b64f494da4063c1cc7fe85de4d9852a461149dcdd0aafd52a7fbab0",
+  "runtimeHash": "1f86987efcc5fe64cacb5d87472c129952d8be1a5727430d9c6ab4434da4d757",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.4602912028657253,
-          1.249044504279376,
-          8.000011444091797
+          3.4603240705589298,
+          1.249032268915774,
+          7.9999775886535645
         ],
         "min": [
-          -3.460309322677737,
-          -1.249071087950946,
-          -7.999940395355225
+          -3.4602875925163272,
+          -1.2490873436075465,
+          -8
         ]
       },
       "id": "sf.render.aftermath-aft-dock-collar.body",

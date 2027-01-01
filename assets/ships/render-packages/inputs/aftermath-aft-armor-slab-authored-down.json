@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-armor-slab-authored-down/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-aft-armor-slab-authored-down",
     "releaseAssetId": "place_aftermath_aft_armor_slab_authored_down",
-    "releaseBytes": 585056,
-    "releaseSha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "releaseBytes": 581720,
+    "releaseSha256": "0f5293edfb3d4cbe3d6f992ec3e93634af34613ae5d692dcdcdba8ac578b07e8",
     "runtimeAssetId": "place_aftermath_aft_armor_slab_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -47,10 +47,10 @@
     "id": "place_aftermath_aft_armor_slab_authored_down",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 19,
+    "meshoptBufferViews": 25,
     "release": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb",
-    "releaseBytes": 585056,
-    "releaseSha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "releaseBytes": 581720,
+    "releaseSha256": "0f5293edfb3d4cbe3d6f992ec3e93634af34613ae5d692dcdcdba8ac578b07e8",
     "source": "assets/incubator/wreck_aftermath_pack/authored_down/aft_armor_slab.glb",
     "sourceBytes": 1488268,
     "sourceSha256": "e2dc54c93e897c91864b1d99a4c3e44fae19fe42931f5541826f45a649af1676",
@@ -214,8 +214,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 585056,
-    "sha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "bytes": 581720,
+    "sha256": "0f5293edfb3d4cbe3d6f992ec3e93634af34613ae5d692dcdcdba8ac578b07e8",
     "uri": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
   }
 }

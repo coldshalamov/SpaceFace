@@ -163,6 +163,8 @@ function observatory(doc) {
   // remains visible through eight windows around the gallery.
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4;
+    crown.beam([2.69 * Math.cos(a), 4.26, 2.69 * Math.sin(a)],
+      [3.09 * Math.cos(a), 4.46, 3.09 * Math.sin(a)], .067, steel, 4);
     // A folded bead with a bright leading facet and a dark return against
     // the glass. Keep the underside visible through the gap over the pane.
     const sash = profile.map(([y, r]) => {

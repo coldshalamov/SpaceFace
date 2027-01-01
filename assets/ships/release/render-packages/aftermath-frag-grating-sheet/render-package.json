@@ -6,108 +6,108 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ebdf99d9fb30baea7006e5cad08c5c3655a0fb5fab3df06edd441954cbb027ff",
+  "contentHash": "700408bd033e6e1a203c427dbeed7e2ca18e141174a30315579cd78b23ac4166",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.5712808747678224,
-          2.121411141777481,
-          1.973324044337878
+          3.570874519626386,
+          2.1214244181168223,
+          1.953256907590989
         ],
         "min": [
-          -3.5712808747678224,
-          -1.019191936846746,
-          -4.000010967254639
+          -3.570874519626386,
+          -1.033411663066887,
+          -4.000194549560547
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40b50a370bb6fc25444bad01a2bf27c4b62737161f2ddefad48237029492f34a",
+      "geometryHash": "4310de4518c772bebbed4eb591338880576bec1bbb9b92e3eba7b36ce497afe8",
       "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0.primitive.0",
-      "indexCount": 468,
+      "indexCount": 576,
       "indexed": true,
       "materialHash": "203cc84c70ad17be35f60b4e7416632e43a1605add5bc4460c54b5859e2c8279",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-grating-sheet.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
       "primitiveIndex": 0,
-      "vertexCount": 294
+      "vertexCount": 384
     },
     {
       "bounds": {
         "max": [
-          1.1671514764537736,
-          1.9811478799381979,
-          1.874688086490932
+          1.1544822512771096,
+          1.9430699114957102,
+          1.869756235086649
         ],
         "min": [
-          0.5171063334649288,
-          -0.7915235440440802,
-          -3.902351603049742
+          0.2036244469842676,
+          -0.8072029698643406,
+          -3.83856459284162
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4262f3f6dc10f1494071db0fc878e78fb8a20de0c439762ec9d521c0440788d4",
+      "geometryHash": "3d80b530e627d8a7bd18497992379a37791419e2798105bd44efb437d65ba260",
       "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0.primitive.1",
-      "indexCount": 96,
+      "indexCount": 72,
       "indexed": true,
       "materialHash": "317a877634df11ab20826062e21b6d49b6fdd47296c5a12541637ebcc3397515",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-grating-sheet.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
       "primitiveIndex": 1,
-      "vertexCount": 60
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          1.875181866939276,
-          -0.8032426677486678,
+          1.9050116877634866,
+          -0.36772574615728815,
           4
         ],
         "min": [
-          -1.8312351530470723,
-          -2.1213999361042633,
-          1.8639455564283935
+          -2.0418600121455994,
+          -2.1214840227615976,
+          1.5367301611219717
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c992c6a17e2ef5c164e6b769a8b6d95d05e6d5ff79a5f6d484ccf7e84f67ec4b",
+      "geometryHash": "750411a3bfc72b7d8277589d9da7bcab34abbe1fe4da02cd0a83b5a34a25c9d7",
       "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0.primitive.2",
-      "indexCount": 96,
+      "indexCount": 144,
       "indexed": true,
       "materialHash": "f3c61f3fcace5021bc3900327b183ff78bde4a80de494fe9d79d0439a9ddddf6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-grating-sheet.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
       "primitiveIndex": 2,
-      "vertexCount": 60
+      "vertexCount": 96
     },
     {
       "bounds": {
         "max": [
-          3.5580968606001613,
-          -0.14794833393380988,
-          2.383615448203701
+          3.570874519626386,
+          0.1796675513711626,
+          2.645311457923011
         ],
         "min": [
-          1.621267520006544,
-          -1.951838865003511,
-          1.2945914631138447
+          1.2580035528614373,
+          -1.206272704391661,
+          0.1600677578596301
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a062dd3518d0d4caa12688a484ca0f11717358e87ea0736c2fa7a5664b54a7e8",
+      "geometryHash": "4b0ca9e3213ac15d6b5d6e7be8f456c4ac156201441c660b55072795af9b7c0c",
       "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0.primitive.3",
-      "indexCount": 36,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "edf55240cfd35c4f717eb63acff8997999c9aafcbc90bef9d5f1f06a332a3c23",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-grating-sheet.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
       "primitiveIndex": 3,
-      "vertexCount": 24
+      "vertexCount": 80
     }
   ],
   "hlods": [],
@@ -247,21 +247,21 @@
     {
       "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
       "localTransform": [
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
         0,
         0,
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
         0,
         0,
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
-        0.000005602836608886719,
-        -0.0000054836273193359375,
+        -0.000029802322387695312,
+        -0.0000972747802734375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -275,21 +275,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
       "worldTransform": [
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
         0,
         0,
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
         0,
         0,
-        4.000005483627319,
+        4.000097274780273,
         0,
         0,
-        0.000005602836608886719,
-        -0.0000054836273193359375,
+        -0.000029802322387695312,
+        -0.0000972747802734375,
         1
       ]
     },
@@ -1033,18 +1033,18 @@
       "sha256": "3382d51912c7a30c450cfddb4913bbed35431db406aa078c44afe18724d8af72"
     },
     "sourceGlb": {
-      "bytes": 153696,
-      "sha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+      "bytes": 151592,
+      "sha256": "445fec16e8b547cb7249556d623447aa41c30c21a41c67db30ba1d0330fba7b5",
       "uri": "place_aftermath_frag_grating_sheet.glb"
     },
     "sourceManifest": {
       "bytes": 12434,
-      "sha256": "3f8ef63b0753b372bc8ba418293946d4dcd14c3db41e96aa7f8c4debeba33f2b",
+      "sha256": "a14b0915ae0f97c924cfd02e325566dcf40a2f5853645a55f4323adc6a85dbcb",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-grating-sheet.json"
     }
   },
   "render": {
-    "bytes": 23388,
+    "bytes": 26860,
     "resources": [
       {
         "bytes": 10835,
@@ -1083,30 +1083,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "f86ee89c2032ae69d66b1e795185879191103dac7651ae70e707cd977d3e7534",
+    "sha256": "5696cd1fba60e95c43c512bd9827f5308032256197f5efbc68d67566095e985f",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.000005602836608886719,
-        -0.0000054836273193359375
+        -0.000029802322387695312,
+        -0.0000972747802734375
       ],
       "max": [
-        3.5712808747678224,
-        2.121411141777481,
+        3.570874519626386,
+        2.1214244181168223,
         4
       ],
       "min": [
-        -3.5712808747678224,
-        -2.1213999361042633,
-        -4.000010967254639
+        -3.570874519626386,
+        -2.1214840227615976,
+        -4.000194549560547
       ],
       "size": [
-        7.142561749535645,
-        4.242811077881744,
-        8.000010967254639
+        7.141749039252772,
+        4.24290844087842,
+        8.000194549560547
       ]
     },
     "hidden": [],
@@ -1143,21 +1143,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
-          0,
-          0,
+          -0.000029802322387695312,
+          -0.0000972747802734375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-grating-sheetstatic-opaque-lane1",
@@ -1170,21 +1170,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
-          0,
-          0,
+          -0.000029802322387695312,
+          -0.0000972747802734375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-grating-sheetstatic-opaque-lane1_1",
@@ -1197,21 +1197,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
-          0,
-          0,
+          -0.000029802322387695312,
+          -0.0000972747802734375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-grating-sheetstatic-opaque-lane1_2",
@@ -1224,21 +1224,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
           0,
           0,
-          4.000005483627319,
+          4.000097274780273,
           0,
           0,
-          0,
-          0,
+          -0.000029802322387695312,
+          -0.0000972747802734375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-grating-sheetstatic-opaque-lane1_3",
@@ -1253,20 +1253,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb"
   },
-  "runtimeHash": "a107a7b60b909a716ad1f2b4de1b418192a2b5a93d262f275206945ddcf50711",
+  "runtimeHash": "b7dabcc225421eff3560966b04134c74a3a039cb8f246f69e9df61683f8131ec",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.5712808747678224,
-          2.121411141777481,
+          3.570874519626386,
+          2.1214244181168223,
           4
         ],
         "min": [
-          -3.5712808747678224,
-          -2.1213999361042633,
-          -4.000010967254639
+          -3.570874519626386,
+          -2.1214840227615976,
+          -4.000194549560547
         ]
       },
       "id": "sf.render.aftermath-frag-grating-sheet.body",

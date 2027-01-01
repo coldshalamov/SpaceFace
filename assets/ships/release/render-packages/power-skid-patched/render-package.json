@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9d50cd783dedf5a3cd4ebc52305944fdee2d12a004593eeea14fa268ee65935f",
+  "contentHash": "6fb2be2f6d05f9870759e04dbd0136349208b5426a0fa4ae3590d2b72f7db66f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -84,9 +84,9 @@
     {
       "bounds": {
         "max": [
-          2.7697921798493126,
+          4.7799449533357805,
           2.3759475830305385,
-          1.5000692419210948
+          1.6788054309223963
         ],
         "min": [
           -2.5001562434651174,
@@ -95,16 +95,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "297010aee59836bb201e801b0fa34cac59e43ea66dba30a34532ecae9c745b53",
+      "geometryHash": "c079b34f3214277a58ed80ce1b6b2eba47ecf98f32a4efe21530b66d41f8fdb5",
       "id": "sf.render.power-skid-patched.mesh.cab-patch.primitive.1",
-      "indexCount": 1008,
+      "indexCount": 1140,
       "indexed": true,
       "materialHash": "278427ef2e1f1010144df969ceee459a539f871ef46e8b15c388d2cca6ac6915",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid-patched.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid-patched.mesh.cab-patch",
       "primitiveIndex": 1,
-      "vertexCount": 656
+      "vertexCount": 736
     },
     {
       "bounds": {
@@ -1286,18 +1286,18 @@
       "sha256": "62846583a3a5b20597b712863160cf6da6185944e87d30bbacffa8ef1b5c0cc5"
     },
     "sourceGlb": {
-      "bytes": 409564,
-      "sha256": "f7089c4cbc0df1dd47ff555d28eb13629a2a1dcbc58d614c1407448513a944a1",
+      "bytes": 410624,
+      "sha256": "df1890d9e861a6a7ab642753a123bb5ccd57fe41708e2093c9ba40dff201a77d",
       "uri": "place_power_skid_patched.glb"
     },
     "sourceManifest": {
       "bytes": 12356,
-      "sha256": "76b5d1cec6bd1c4a8b1f6f6db48a54047867e4651a1caa4e4afefc086bccded1",
+      "sha256": "5f8f547f7871ab30a033e18d183dcf1be47da030f29530afb58f2af4be9c244d",
       "uri": "assets/ships/render-packages/inputs/power-skid-patched.json"
     }
   },
   "render": {
-    "bytes": 65740,
+    "bytes": 66728,
     "resources": [
       {
         "bytes": 161643,
@@ -1312,7 +1312,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "f7104477a7a8659a62c8881ec3537fa35c69639144f199b2c89b85515dd4f374",
+    "sha256": "fc1a2a25983a17f949a5f8a1b3cdab10577ea11d5c82f4e09bbf29dbe61f1091",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1651,7 +1651,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid_patched.glb"
   },
-  "runtimeHash": "2aa69a5da79394161cfc66714869f3fb7d8817ded5b7ac40239e7f2a8b1feb01",
+  "runtimeHash": "eb69513a03d2d6648143048a17e99dead94c7d3ac5de26bd9f4ec61302b73ede",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

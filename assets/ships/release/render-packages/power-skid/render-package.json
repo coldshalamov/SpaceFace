@@ -99,33 +99,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1a6134f66e7c502cbe605bb41ebc4239fc86f5e418142740aee24df0f796449b",
+  "contentHash": "9c942c014fbd21ed622f301b3148a560420fc29ba09de694af11b7fb65797446",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.6988138984956436,
-          2.376181968332299,
-          1.1999087745383634
+          4.779943228837542,
+          4.676828024942268,
+          1.6787170467423422
         ],
         "min": [
-          1.1998318496846074,
-          0.39990208350720224,
+          -1.7049886828925271,
+          0.17119687041713139,
           -1.199922591876215
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6cd9b5b0a93023f6c9920c209989f030e3ecbdb204067ff6ac43e71261594440",
+      "geometryHash": "6a2664129410aed2e8edd14e9c050da41892295fa462b66d77ef131a9a6b2257",
       "id": "sf.render.power-skid.mesh.skid-static-00.primitive.0",
-      "indexCount": 792,
+      "indexCount": 960,
       "indexed": true,
       "materialHash": "0e0c0c8ddaf2a073f95bc56c4f63362a21c9f4250822e57fc9afc8e080c82d83",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.power-skid.static-opaque-lane.1",
       "nodeId": "sf.render.power-skid.mesh.skid-static-00",
       "primitiveIndex": 0,
-      "vertexCount": 520
+      "vertexCount": 624
     },
     {
       "bounds": {
@@ -1088,18 +1088,18 @@
       "sha256": "3b5f2285d177906c40661327737a38d7f674ca12b87c2dc2446d1b4cc3fff4f0"
     },
     "sourceGlb": {
-      "bytes": 412176,
-      "sha256": "c4a53088fecd7ab9e81844ab2197caffc155a10bb125099091ca2230529613e3",
+      "bytes": 413304,
+      "sha256": "849e47d47e496bd3afcdd868f44a9d4be68e18214c28b053e51fdd82ca6dfd02",
       "uri": "place_power_skid.glb"
     },
     "sourceManifest": {
       "bytes": 8754,
-      "sha256": "138c2a781646a6802b8098ae9ed8ffdfb2a6c2741cffa8b68370bc76f383f5d0",
+      "sha256": "d89e4e26bec61ccff08fa62e2973fb5e5af8fe5bec79fb82e32ca794f97b813d",
       "uri": "assets/ships/render-packages/inputs/power-skid.json"
     }
   },
   "render": {
-    "bytes": 69696,
+    "bytes": 70920,
     "resources": [
       {
         "bytes": 161643,
@@ -1114,7 +1114,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "2a1b40c38d0731a6b54e8c2ed4a833fe90c60de4cb463d403e8e72cbc7dd18c7",
+    "sha256": "e67a2f1a6f63d4d44c8e94a98d5993b274a7d9c070b83e73751ab2dbfb269280",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1555,7 +1555,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid.glb"
   },
-  "runtimeHash": "2be09e3bdb47deb284d38ce3fbe8cfce4d0279b5102e1ac2e5feb1c1b4db5b83",
+  "runtimeHash": "c0c708b8d6ab65ed18a8242432b855f6bc0076fdd25b2cdb671f8a6b11782bb8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

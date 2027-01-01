@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "95a572e02a1486bf3b70d35b97787b75cec14923fb0688d5f5c0c024bee648de",
+  "contentHash": "8205da023fde4074707a82995f14d7216899752c1a7116996c7c2df11dcfc51c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -145,16 +145,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6dd6ac01e622f7aca2d1b5dc56e937ed129468f5317a78e53bb9d92ff502de7f",
+      "geometryHash": "85fd7be900d8dded70d49fcc8e3d377d1ebae6613b2d50cb7fb903d474a6ba90",
       "id": "sf.render.customs-pylon.mesh.aperture.primitive.3",
-      "indexCount": 2040,
+      "indexCount": 2076,
       "indexed": true,
       "materialHash": "bc3e43febe41d9a32bdb0fff289882732dba0edb5c4a41f98d846dee85a8e8db",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.customs-pylon.static-opaque-lane.1",
       "nodeId": "sf.render.customs-pylon.mesh.aperture",
       "primitiveIndex": 3,
-      "vertexCount": 1284
+      "vertexCount": 1308
     },
     {
       "bounds": {
@@ -806,18 +806,18 @@
       "sha256": "32253fa961cbc488a4f4fa6c324f38615b461f809857082c58f56768b0a8628b"
     },
     "sourceGlb": {
-      "bytes": 427036,
-      "sha256": "90687e660793175d0db303537c286140b16c2a732f9c3110c064b04f4e081bb5",
+      "bytes": 427332,
+      "sha256": "944174dfb562156c8008db4570f4a65163ec686449da1980ff865b2f3d50c0ad",
       "uri": "place_customs_pylon.glb"
     },
     "sourceManifest": {
       "bytes": 8492,
-      "sha256": "4c45b174f3e7c2e0f24916110e4b6a64175711d52ccc9bb8e73ab7789ed1083b",
+      "sha256": "43ebd20329ade268f0cbac17609157c609173307bc0591a3f132c08189c59d34",
       "uri": "assets/ships/render-packages/inputs/customs-pylon.json"
     }
   },
   "render": {
-    "bytes": 37548,
+    "bytes": 37816,
     "resources": [
       {
         "bytes": 161643,
@@ -832,7 +832,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "853fde77f975505e90b1370bf33a75c40bbaf9edfb27387bd46fb379a7dc13a9",
+    "sha256": "f063eab36d99f608b522d4d1bc49eb8794bbc1a2712503fed0460e46695e8a26",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1074,7 +1074,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_customs_pylon.glb"
   },
-  "runtimeHash": "ea373d8446cd58155e5638fd828bf2e650c11bc248f27329ea58893fd3eb8e3c",
+  "runtimeHash": "f5ef0fdf42f1ce23780129096ebbac9c05889e2a2978c9277a5fae521206987d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

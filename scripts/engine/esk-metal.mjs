@@ -2,11 +2,11 @@
 // metres, +Y up. Reuse each original primitive, its material and its pivot.
 import { Matrix3, Matrix4, Vector3 } from 'three';
 
-function target(doc, name) {
+function target(doc, name, index) {
   const node = doc.getRoot().listNodes().find(n => n.getName() === name);
   const primitives = node?.getMesh()?.listPrimitives();
-  if (primitives?.length !== 1) throw new Error('Expected one metal primitive at ' + name);
-  return { node, prim: primitives[0] };
+  if (index === undefined ? primitives?.length !== 1 : !primitives?.[index]) throw new Error('Expected one metal primitive at ' + name);
+  return { node, prim: primitives[index ?? 0] };
 }
 
 function pigment(tone) {
@@ -127,8 +127,8 @@ export class Metal {
     return this.writeTo(doc, name);
   }
 
-  writeTo(doc, name) {
-    const { node, prim } = target(doc, name);
+  writeTo(doc, name, index) {
+    const { node, prim } = target(doc, name, index);
     const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
     const normal = new Matrix3().getNormalMatrix(local);
     const pos = new Float32Array(this.positions), nor = new Float32Array(this.normals);

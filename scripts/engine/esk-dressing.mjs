@@ -25,6 +25,7 @@ function deckFrame(doc, half) {
     }
     m.box([0, .255, side * 4.83], [half * 2 - .2, .09, .32], carbon);
   }
+  if (half === 8) m.box([-8.08, .22, 0], [.3, .94, 2.14], carbon);
   m.replace(doc, 'deck_frame');
 }
 
@@ -111,7 +112,9 @@ function passenger(doc) {
     deck.box([x, 2.233, 0], [1.96, .034, 3.29], edge)
       .box([x, 1.93, 1.95], [1.62, .2, .1], steel);
   }
-  deck.box([0, 2.255, 1.53], [15.74, .025, .105], brass)
+  deck.box([0, 2.235, 1.85], [15.68, .06, .21], carbon)
+    .box([0, 2.235, -1.9], [15.78, .06, .17], carbon)
+    .box([0, 2.255, 1.53], [15.74, .025, .105], brass)
     .box([8.13, 2.12, 0], [.62, .26, 3.28], steel).replace(doc, 'deck');
   // Slender translucent roof bays sit in a continuous alloy fascia.
   const roof = new Metal();
@@ -254,7 +257,7 @@ function customs(doc) {
       .box([1.04, 5.6, s * .32], [.22, 5.57, .13], edge);
   }
   for (let j = 0; j < 5; j++) post.box([-.91, 3 + j * 1.13, 0], [.24, .51, 1.41], steel);
-  post.replace(doc, 'column');
+  post.box([1, 9.4, 0], [.053, 1.33, 1.33], carbon).replace(doc, 'column');
   const head = new Metal().section(1, [0, 0, 0], [[11.08, 1.06, 1.05, .26, steel],
     [11.46, 1.39, 1.34, .34, carbon], [11.68, 1.39, 1.34, .34, dark],
     [13.21, 1.24, 1.22, .24, edge], [13.36, 1.47, 1.49, .34, steel],
@@ -336,7 +339,7 @@ function oreSkip(doc) {
     for (const z of [-1.31, 1.31]) {
       iron.beam([s * 4.619, -1.71, z], [s * 4.9, 1.965, z], .172, steel, 6);
     }
-    iron.box([s * 4.986, 1.163, 0], [.129, .519, 1.411], carbon);
+    iron.box([s * 4.925, 1.163, 0], [.251, .519, 1.411], carbon);
     for (const z of [-.42, -.14, .14]) iron.box([s * 5.06, 1.16, z], [.025, .297, .12], brass);
   }
   iron.replace(doc, 'LOD0_Mechanical');
@@ -411,6 +414,10 @@ function bunkhouse(doc, abandoned) {
       if (hull.positions[i] < -2.462) hull.positions[i] = -2.462;
     }
   }
+  if (!abandoned) {
+    hull.box([-1.6, -2.55, 0], [1.56, .54, .33], carbon)
+      .box([2.2, -.6, 2.38], [1.29, .71, .21], steel);
+  }
   hull.replace(doc, 'hull_shell');
   new Metal().radial(0, [0, 0, 0], [
     [-5.58, .698, dark], [-5.805, .804, carbon], [-5.795, 1.032, edge], [-5.6, 1.224, steel], [-5.31, 1.203, carbon],
@@ -419,7 +426,9 @@ function bunkhouse(doc, abandoned) {
     [2.237, .471, carbon], [2.629, .471, edge], [2.74, .219, steel], [3.496, .166, carbon],
   ], 8);
   if (abandoned) {
-    mast.beam([.79, 3.55, .64], [.82, 3.55, -1.438], .097, .77, 6);
+    mast.beam([.79, 3.55, .64], [.82, 3.55, -1.438], .097, .77, 6)
+      .beam([.82, 3.55, -1.4], [.81, 2.61, -1.67], .073, carbon)
+      .beam([1.26, 3.56, -1.46], [1.93, 2.41, -2.13], .048, steel);
     new Metal().section(2, [1.64, -.35, 0], [
       [2.139, .788, .705, .13, carbon], [2.412, .848, .666, .11, steel],
       [2.516, .771, .617, .114, .76],
@@ -518,7 +527,10 @@ function wiretap(doc) {
     cap.beam([1.15, 10.81, .19 * d], [1.15, 11.42, .34 * d], .06, carbon, 4)
       .beam([.72, 7.4, .51 * d], [1.19, 9.84, .16 * d], .085, steel);
   }
-  cap.replace(doc, 'hood_shade');
+  cap.box([1.15, 10.91, 0], [.53, .19, .78], steel)
+    .box([1.15, 11.29, 0], [.21, .075, .21], carbon)
+    .box([1.15, 11.39, 0], [.26, .08, .26], dark)
+    .replace(doc, 'hood_shade');
   for (const [i, x, z] of [[0, -2, -3.4], [1, -2.6, 2.6], [2, 2.2, 3.8]]) {
     new Metal().section(1, [x, 0, z], [
       [-.05, .35, .35, .09, carbon], [.12, .35, .35, .09, steel],
@@ -560,6 +572,9 @@ function scaffold(doc, bent) {
       for (const z of [-.52, .52]) jaw.box([3.25 * d, -1.17, z], [.96, .48, .15], carbon);
       jaw.replace(doc, d > 0 ? 'clampjaw0' : 'clampjaw1');
     }
+    if (bent && d < 0) {
+      leg.beam([-2.8, 2.39, 1.09], [-3.27, 2.24, 1.12], .16, steel, 4);
+    }
     if (bent && d > 0) {
       leg.beam([-2.8, 5.75, -1.39], [3.01, 5.07, -1.53], .116, steel, 4)
         .beam([-2.25, 4.96, 1.12], [3.09, 4.3, .73], .115, carbon, 4)
@@ -586,7 +601,7 @@ function scaffold(doc, bent) {
       for (const e of sides) cage.box([1.6 + .68 * d, 5.85, -1.05 + .43 * e], [.09, .44, .09], steel);
     }
     cage.box([1.6, 7.47, -1.37], [.62, .33, .34], carbon)
-      .box([1.6, 5.91, -1.05], [.16, .24, .95], steel)
+      .box([1.6, 5.91, -1.05], [.16, .33, .95], steel)
       .replace(doc, 'basket');
   }
 }
@@ -667,12 +682,14 @@ function hullRack(doc) {
       rail.box([x, 6.48, d * 3], [.42, .58, .64], carbon)
         .beam([x, 6.22, d * 3], [hook, 4.53, d * 2.59], .073, steel);
     }
+    for (const x of [-7.96, 7.96]) rail.box([x, 6.44, d * 3], [1.16, .32, 1.09], carbon);
     rail.replace(doc, d > 0 ? 'spine_s' : 'spine_p');
   }
   new Metal().section(1, [8, 0, 0], [
     [6.765, .43, .37, .14, steel], [6.85, .43, .37, .14, edge], [6.915, .32, .26, .11],
   ]).box([8, 6.43, 0], [.37, .31, 6], carbon)
-    .box([8, 6.57, 0], [.48, .15, .59], steel)
+    .box([8, 6.58, 0], [.48, .2, .59], steel)
+    .box([8, 6.76, 0], [.36, .065, .36], dark)
     .replace(doc, 'hood_shade');
 
   for (let i = 0; i < 3; ++i) {

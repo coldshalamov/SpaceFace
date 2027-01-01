@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-hopper-lid/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-hopper-lid",
     "releaseAssetId": "place_aftermath_deb_ore_freighter_hopper_lid",
-    "releaseBytes": 283888,
-    "releaseSha256": "a3e3c11ccc72c24050c6fe1a0a09901e22514d2980b1275d2d0c28f11d05e117",
+    "releaseBytes": 249072,
+    "releaseSha256": "95a100d53da689a969b47141c0eee1aee7f9d74e26dcaf57a882fcfbd2a18451",
     "rootNode": "deb_ore_freighter_hopper_lid",
     "runtimeAssetId": "place_aftermath_deb_ore_freighter_hopper_lid",
     "sharedKtx2Hashes": [
@@ -53,10 +53,10 @@
     "id": "place_aftermath_deb_ore_freighter_hopper_lid",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 174,
+    "meshoptBufferViews": 184,
     "release": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid.glb",
-    "releaseBytes": 283888,
-    "releaseSha256": "a3e3c11ccc72c24050c6fe1a0a09901e22514d2980b1275d2d0c28f11d05e117",
+    "releaseBytes": 249072,
+    "releaseSha256": "95a100d53da689a969b47141c0eee1aee7f9d74e26dcaf57a882fcfbd2a18451",
     "source": "assets/incubator/wreck_aftermath_pack/source/deb_ore_freighter_hopper_lid.glb",
     "sourceBytes": 459016,
     "sourceSha256": "b23be11b613007b6ad75bfdfc3b23919e297325c41356ca294deb2d0dc626117",
@@ -613,8 +613,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 283888,
-    "sha256": "a3e3c11ccc72c24050c6fe1a0a09901e22514d2980b1275d2d0c28f11d05e117",
+    "bytes": 249072,
+    "sha256": "95a100d53da689a969b47141c0eee1aee7f9d74e26dcaf57a882fcfbd2a18451",
     "uri": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid.glb"
   }
 }

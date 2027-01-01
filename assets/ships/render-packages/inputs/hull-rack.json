@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-rack/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-rack",
     "releaseAssetId": "place_hull_rack",
-    "releaseBytes": 493656,
-    "releaseSha256": "7fc63a051f7f2ff617750706c4c9985f0cdc7425966e421602487f753aad94a9",
+    "releaseBytes": 495148,
+    "releaseSha256": "7556ab972c4bb7ce3436175109eae07ddbbcdfb6588f59c7ea64c5dc0d17ef8b",
     "rootNode": "hull_rack",
     "runtimeAssetId": "place_hull_rack",
     "sharedKtx2Hashes": [
@@ -47,8 +47,8 @@
     "ktx2Textures": 2,
     "meshoptBufferViews": 75,
     "release": "assets/ships/release/parts/places/place_hull_rack.glb",
-    "releaseBytes": 493656,
-    "releaseSha256": "7fc63a051f7f2ff617750706c4c9985f0cdc7425966e421602487f753aad94a9",
+    "releaseBytes": 495148,
+    "releaseSha256": "7556ab972c4bb7ce3436175109eae07ddbbcdfb6588f59c7ea64c5dc0d17ef8b",
     "source": "assets/incubator/everyday_space_kit/source/hull_rack.glb",
     "sourceBytes": 1621288,
     "sourceSha256": "942f3785b8c2f30115d33d5534fe2dc248735b2ab877c699339313cfd5bc3ad1",
@@ -482,8 +482,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 493656,
-    "sha256": "7fc63a051f7f2ff617750706c4c9985f0cdc7425966e421602487f753aad94a9",
+    "bytes": 495148,
+    "sha256": "7556ab972c4bb7ce3436175109eae07ddbbcdfb6588f59c7ea64c5dc0d17ef8b",
     "uri": "assets/ships/release/parts/places/place_hull_rack.glb"
   }
 }

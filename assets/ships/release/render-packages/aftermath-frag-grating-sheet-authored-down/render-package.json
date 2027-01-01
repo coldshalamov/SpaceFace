@@ -6,233 +6,233 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dffc8773238d104966056070396607e175b4e49a3027df0de54b1d1197016669",
+  "contentHash": "b0302842b3b7e313b710fd1ed93ca78a654b9942ce0ed957c9b9e871731be821",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.5579404830932617,
-          -0.14783228408402804,
-          2.3971660483904667
+          3.571061421432781,
+          0.17981107770772697,
+          2.654350757598877
         ],
         "min": [
-          1.6210970878601074,
-          -1.9515609197705328,
-          1.3080130468777829
+          1.2579358329388621,
+          -1.2063139253792357,
+          0.16071081161499023
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e650057a24bc7ca71b99bf4989f8a37c6d278bf3812f2324c8edaeecbac5d79c",
+      "geometryHash": "22da42b2fe0c9bcd9cc4c6eb7444f69fe77cb4f85291cb72f70d4b3c881366f2",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-heat.primitive.0",
-      "indexCount": 36,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
+      "materialHash": "13ad3b2a75af6f212673762db718d8b5d468a1798952944c5821a5ef2715500e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_frag_grating_sheet_Material_Heat_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-heat",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          1.1671802882643663,
-          1.9814678223640891,
-          1.888246774673462
+          1.1544819995281146,
+          1.9433003249847483,
+          1.8759808540344238
         ],
         "min": [
-          0.5169612284211196,
-          -0.7916600497276756,
-          -3.888794422149658
+          0.20361844455033096,
+          -0.8073871317588877,
+          -3.8513989448547363
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a6b5c558ab279b12cfae30bce4af05a9e3166eca13d361ab5c98c09e50631f9c",
+      "geometryHash": "e62891d75d02f1fa8a7753e8104d0981f19746afab04323d16fb2f15b35902e9",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-insulation.primitive.0",
-      "indexCount": 96,
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_frag_grating_sheet_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 60
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          3.5712759788811916,
-          2.121509323009665,
+          3.571014341929101,
+          2.1216638094993163,
           4.013425350189209
         ],
         "min": [
-          -3.5712759788811916,
-          -2.121295938381369,
-          -3.986574649810791
+          -3.571014103510522,
+          -2.1216638094993163,
+          -4.013425827026367
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a99548a377af125367079570b0df3170edd91cce68fb9efda8da0b8ab59e615e",
+      "geometryHash": "c301514de4726c9ce6e76a9323fc6ee0da09684e0b565676d6226623a481709f",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-structural.primitive.0",
-      "indexCount": 564,
+      "indexCount": 720,
       "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
+      "materialHash": "24f30cbfe23e02dc19ae4afc4a12f0af7c902539c0d0880101af35f233c173e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_frag_grating_sheet_Material_Structural_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-structural",
       "primitiveIndex": 0,
-      "vertexCount": 354
+      "vertexCount": 480
     },
     {
       "bounds": {
         "max": [
-          3.5579404830932617,
-          -0.14783228408402804,
-          2.3971660483904667
+          3.5709688915856956,
+          0.2256469062185904,
+          2.650333881378174
         ],
         "min": [
-          1.6210970878601074,
-          -1.9515609197705328,
-          1.3080130468777829
+          1.2580283627859472,
+          -1.188083895168366,
+          0.14932334423065186
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e70cf313626f854903ad97ca263c593fc7d6e5dafc11456ea7d09577f6b1098f",
+      "geometryHash": "66e93d134e4559ffec2504d4f4bf87d464e1fdd8bf71183eee217124681ea85c",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-heat.primitive.0",
-      "indexCount": 15,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
+      "materialHash": "13ad3b2a75af6f212673762db718d8b5d468a1798952944c5821a5ef2715500e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_frag_grating_sheet_Material_Heat_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-heat",
       "primitiveIndex": 0,
-      "vertexCount": 11
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          1.1532832183678035,
-          1.9644825570088635,
-          1.888246774673462
+          1.1544847580155946,
+          2.024426878858363,
+          1.8696632385253906
         ],
         "min": [
-          0.5169090829055426,
-          -0.791433703134657,
-          -3.8911521434783936
+          0.2036156562605284,
+          -0.7813732637651316,
+          -3.8746449947357178
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3f2edca955f777a7dee8f1dc1e07d25fea9a98661ba8295db6ee534248fe16ef",
+      "geometryHash": "4a897b53ba613eb39befb4c9469f247fee55e9ae23c0e9e9d2c9d0a56e199f61",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-insulation.primitive.0",
-      "indexCount": 45,
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_frag_grating_sheet_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 43
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          3.571014010582793,
-          2.121280440737156,
+          3.571014341929101,
+          2.1216638094993163,
           4.013425350189209
         ],
         "min": [
-          -3.571014010582793,
-          -2.1210670561088603,
-          -4.013425350189209
+          -3.571014103510522,
+          -2.1216638094993163,
+          -4.013425827026367
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6f7847edd8e805f896ae1a97af6cdb72694f671dec16205697cc4b7eaf43bfea",
+      "geometryHash": "1c8676baad50a5f732ff1561e30f6dc6102d855f54dc9c3f9377dfd79fc9dbbc",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-structural.primitive.0",
-      "indexCount": 270,
+      "indexCount": 432,
       "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
+      "materialHash": "24f30cbfe23e02dc19ae4afc4a12f0af7c902539c0d0880101af35f233c173e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_frag_grating_sheet_Material_Structural_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-structural",
       "primitiveIndex": 0,
-      "vertexCount": 220
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          3.5579404830932617,
-          -0.22148296914085874,
-          2.2731246679823918
+          3.5709688915856956,
+          0.2256469062185904,
+          2.650333881378174
         ],
         "min": [
-          1.6210970878601074,
-          -1.8779105476380873,
-          1.432054546495147
+          1.2580283627859472,
+          -1.188083895168366,
+          0.14932334423065186
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db15adb6b589a773cc59e49f752a2bdfa57ec69938523db6f8d2ea8b7ad70eae",
+      "geometryHash": "66e93d134e4559ffec2504d4f4bf87d464e1fdd8bf71183eee217124681ea85c",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-heat.primitive.0",
-      "indexCount": 6,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
+      "materialHash": "13ad3b2a75af6f212673762db718d8b5d468a1798952944c5821a5ef2715500e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_frag_grating_sheet_Material_Heat_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-heat",
       "primitiveIndex": 0,
-      "vertexCount": 6
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          1.1323652035364113,
-          1.9645170417165803,
-          1.888246774673462
+          1.1544847580155946,
+          2.024426878858363,
+          1.8696632385253906
         ],
         "min": [
-          0.517156504952053,
-          -0.8076260533666657,
-          -3.8911521434783936
+          0.2036156562605284,
+          -0.7813732637651316,
+          -3.8746449947357178
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f816d4b36e4d47287681b953a7ca800b36225754c4738450c4c48bd9b4915a91",
+      "geometryHash": "4a897b53ba613eb39befb4c9469f247fee55e9ae23c0e9e9d2c9d0a56e199f61",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-insulation.primitive.0",
-      "indexCount": 18,
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_frag_grating_sheet_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 18
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          3.570770942841399,
-          2.1216636834613323,
+          3.571014341929101,
+          2.1216638094993163,
           4.013425350189209
         ],
         "min": [
-          -3.5712570783241873,
-          -2.1216636834613323,
-          -4.013425350189209
+          -3.571014103510522,
+          -2.1216638094993163,
+          -4.013425827026367
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eea8ab81ba2ef8a921a55050b9d17c4177b906c6e6a230531d7b376b6dfe0fb5",
+      "geometryHash": "40df4c7b7a4e46644ab630b657650c1eae75bdc6b4537fbedb603c1b12265e4a",
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-structural.primitive.0",
-      "indexCount": 111,
+      "indexCount": 288,
       "indexed": true,
-      "materialHash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
+      "materialHash": "24f30cbfe23e02dc19ae4afc4a12f0af7c902539c0d0880101af35f233c173e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_frag_grating_sheet_Material_Structural_mesh",
       "nodeId": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-structural",
       "primitiveIndex": 0,
-      "vertexCount": 109
+      "vertexCount": 192
     }
   ],
   "hlods": [],
@@ -240,42 +240,10 @@
   "lods": [],
   "materials": [
     {
-      "hash": "124d57494b8cd5aee7fba8233886d53d6e078c6e1c0b8e0d84a05fefaab9792d",
-      "id": "material:124d57494b8cd5aee7fba823",
-      "name": "Material_Structural",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_structural_alloy_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_structural_alloy_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_structural_alloy_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
-      "id": "material:8ef9abc48d34d6bb9186e0d0",
+      "hash": "13ad3b2a75af6f212673762db718d8b5d468a1798952944c5821a5ef2715500e",
+      "id": "material:13ad3b2a75af6f212673762d",
       "name": "Material_Heat",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -304,10 +272,42 @@
       ]
     },
     {
-      "hash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "id": "material:d405a7105bef6f7b733d5dbb",
+      "hash": "24f30cbfe23e02dc19ae4afc4a12f0af7c902539c0d0880101af35f233c173e9",
+      "id": "material:24f30cbfe23e02dc19ae4afc",
+      "name": "Material_Structural",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "wreck_structural_alloy_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_structural_alloy_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_structural_alloy_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_structural_alloy_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
+      "id": "material:35b85f4e71e79d43154f62ec",
       "name": "Material_Insulation",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -485,21 +485,21 @@
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-heat",
       "localTransform": [
-        0.9684216976165771,
+        1.2468199729919434,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.2468199729919434,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.2468199729919434,
         0,
-        2.5895187854766846,
-        -1.0498032942414284,
-        1.8391641974449158,
+        2.4144986271858215,
+        -0.5133581161499023,
+        1.3941054344177246,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -514,42 +514,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        0.9684216976165771,
+        1.2468199729919434,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.2468199729919434,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.2468199729919434,
         0,
-        2.5895187854766846,
-        -1.0496966019272804,
-        1.8525895476341248,
+        2.4144986271858215,
+        -0.5132514238357544,
+        1.4075307846069336,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-insulation",
       "localTransform": [
-        2.88852059841156,
+        2.86368989944458,
         0,
         0,
         0,
         0,
-        2.88852059841156,
+        2.86368989944458,
         0,
         0,
         0,
         0,
-        2.88852059841156,
+        2.86368989944458,
         0,
-        0.8420707583427429,
-        0.5947971940040588,
-        -1.0136991739273071,
+        0.6790502220392227,
+        0.5678499042987823,
+        -1.0011343955993652,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -564,42 +564,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        2.88852059841156,
+        2.86368989944458,
         0,
         0,
         0,
         0,
-        2.88852059841156,
+        2.86368989944458,
         0,
         0,
         0,
         0,
-        2.88852059841156,
+        2.86368989944458,
         0,
-        0.8420707583427429,
-        0.5949038863182068,
-        -1.0002738237380981,
+        0.6790502220392227,
+        0.5679565966129303,
+        -0.9877090454101562,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod0-frag-grating-sheet-material-structural",
       "localTransform": [
-        4,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4,
+        4.013425588607788,
         0,
-        0,
-        0,
-        0,
+        1.1920928955078125e-7,
+        -0.00010669231414794922,
+        -0.013425588607788086,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -614,21 +614,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        4,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4,
+        4.013425588607788,
         0,
+        1.1920928955078125e-7,
         0,
-        0.00010669231414794922,
-        0.013425350189208984,
+        -2.384185791015625e-7,
         1
       ]
     },
@@ -684,21 +684,21 @@
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-heat",
       "localTransform": [
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
-        2.5895187854766846,
-        -1.0498032942414284,
-        1.8391641974449158,
+        2.4144986271858215,
+        -0.4813251867890358,
+        1.3864032626152039,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -713,42 +713,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
-        2.5895187854766846,
-        -1.0496966019272804,
-        1.8525895476341248,
+        2.4144986271858215,
+        -0.48121849447488785,
+        1.3998286128044128,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-insulation",
       "localTransform": [
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
-        0.835096150636673,
-        0.5864177346229553,
-        -1.0148780345916748,
+        0.6790502071380615,
+        0.6214201152324677,
+        -1.0159162282943726,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -763,42 +763,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
-        0.835096150636673,
-        0.5865244269371033,
-        -1.0014526844024658,
+        0.6790502071380615,
+        0.6215268075466156,
+        -1.0024908781051636,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod1-frag-grating-sheet-material-structural",
       "localTransform": [
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
-        0,
-        0,
-        -0.013425350189208984,
+        1.1920928955078125e-7,
+        -0.00010669231414794922,
+        -0.013425588607788086,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -813,21 +813,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
+        1.1920928955078125e-7,
         0,
-        0.00010669231414794922,
-        0,
+        -2.384185791015625e-7,
         1
       ]
     },
@@ -883,21 +883,21 @@
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-heat",
       "localTransform": [
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
-        2.5895187854766846,
-        -1.049803450703621,
-        1.8391642570495605,
+        2.4144986271858215,
+        -0.4813251867890358,
+        1.3864032626152039,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -912,42 +912,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
         0,
         0,
         0,
-        0.9684216976165771,
+        1.250505268573761,
         0,
-        2.5895187854766846,
-        -1.049696758389473,
-        1.8525896072387695,
+        2.4144986271858215,
+        -0.48121849447488785,
+        1.3998286128044128,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-insulation",
       "localTransform": [
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
-        0.8247608542442322,
-        0.5783388018608093,
-        -1.0148780345916748,
+        0.6790502071380615,
+        0.6214201152324677,
+        -1.0159162282943726,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -962,42 +962,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
         0,
         0,
         0,
-        2.8896994590759277,
+        2.872154116630554,
         0,
-        0.8247608542442322,
-        0.5784454941749573,
-        -1.0014526844024658,
+        0.6790502071380615,
+        0.6215268075466156,
+        -1.0024908781051636,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.node.lod2-frag-grating-sheet-material-structural",
       "localTransform": [
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
-        -0.00024306774139404297,
+        1.1920928955078125e-7,
         -0.00010669231414794922,
-        -0.013425350189208984,
+        -0.013425588607788086,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1012,21 +1012,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-grating-sheet-authored-down.body",
       "worldTransform": [
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
         0,
         0,
         0,
-        4.013425350189209,
+        4.013425588607788,
         0,
-        -0.00024306774139404297,
+        1.1920928955078125e-7,
         0,
-        0,
+        -2.384185791015625e-7,
         1
       ]
     }
@@ -1036,18 +1036,18 @@
       "sha256": "378ec8633f03c6233dd014e357a659cc7d4d7f1c32dffad769d0c31039c7a648"
     },
     "sourceGlb": {
-      "bytes": 679148,
-      "sha256": "89276e8b1e4902eafcab3932a20d068232375b28d9ae11c9c9b9005ce665319c",
+      "bytes": 681640,
+      "sha256": "d10bfa9c18637ac0abecb8908d31e7c7c98b9c9fdaffd139d81bfcee235d5d11",
       "uri": "place_aftermath_frag_grating_sheet_authored_down.glb"
     },
     "sourceManifest": {
       "bytes": 12148,
-      "sha256": "0179662cb09d03a8aa86f5494df611b84daad41f5b94e8cd4d100e328806463e",
+      "sha256": "facd9e90cd2f1fbd77cc5a219d530a8a0112b5b5e8271beebc89fd71e0a90381",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-grating-sheet-authored-down.json"
     }
   },
   "render": {
-    "bytes": 127764,
+    "bytes": 130352,
     "resources": [
       {
         "bytes": 77276,
@@ -1074,30 +1074,30 @@
         "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
       }
     ],
-    "sha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+    "sha256": "ee2cb484b4987ad931142055b6913375fda6eba1f9ce346d8c3f7ac25cc38086",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
+        0.000023658961129546796,
         0,
-        0,
-        0
+        -2.384185791015625e-7
       ],
       "max": [
-        3.5712759788811916,
-        2.1216636834613323,
+        3.571061421432781,
+        2.1216638094993163,
         4.013425350189209
       ],
       "min": [
-        -3.5712759788811916,
-        -2.1216636834613323,
-        -4.013425350189209
+        -3.571014103510522,
+        -2.1216638094993163,
+        -4.013425827026367
       ],
       "size": [
-        7.142551957762383,
-        4.2433273669226645,
-        8.026850700378418
+        7.142075524943303,
+        4.243327618998633,
+        8.026851177215576
       ]
     },
     "hidden": [],
@@ -1159,21 +1159,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.9684216976165771,
+          1.2468199729919434,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.2468199729919434,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.2468199729919434,
           0,
-          2.5895187854766846,
-          -1.0496966019272804,
-          1.8525895476341248,
+          2.4144986271858215,
+          -0.5132514238357544,
+          1.4075307846069336,
           1
         ],
         "name": "LOD0_frag_grating_sheet_Material_Heat",
@@ -1186,21 +1186,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.88852059841156,
+          2.86368989944458,
           0,
           0,
           0,
           0,
-          2.88852059841156,
+          2.86368989944458,
           0,
           0,
           0,
           0,
-          2.88852059841156,
+          2.86368989944458,
           0,
-          0.8420707583427429,
-          0.5949038863182068,
-          -1.0002738237380981,
+          0.6790502220392227,
+          0.5679565966129303,
+          -0.9877090454101562,
           1
         ],
         "name": "LOD0_frag_grating_sheet_Material_Insulation",
@@ -1213,21 +1213,21 @@
       {
         "canopy": false,
         "matrix": [
-          4,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4,
+          4.013425588607788,
           0,
+          1.1920928955078125e-7,
           0,
-          0.00010669231414794922,
-          0.013425350189208984,
+          -2.384185791015625e-7,
           1
         ],
         "name": "LOD0_frag_grating_sheet_Material_Structural",
@@ -1240,21 +1240,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.9684216976165771,
+          1.250505268573761,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.250505268573761,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.250505268573761,
           0,
-          2.5895187854766846,
-          -1.0496966019272804,
-          1.8525895476341248,
+          2.4144986271858215,
+          -0.48121849447488785,
+          1.3998286128044128,
           1
         ],
         "name": "LOD1_frag_grating_sheet_Material_Heat",
@@ -1267,21 +1267,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.8896994590759277,
+          2.872154116630554,
           0,
           0,
           0,
           0,
-          2.8896994590759277,
+          2.872154116630554,
           0,
           0,
           0,
           0,
-          2.8896994590759277,
+          2.872154116630554,
           0,
-          0.835096150636673,
-          0.5865244269371033,
-          -1.0014526844024658,
+          0.6790502071380615,
+          0.6215268075466156,
+          -1.0024908781051636,
           1
         ],
         "name": "LOD1_frag_grating_sheet_Material_Insulation",
@@ -1294,21 +1294,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.013425350189209,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4.013425350189209,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4.013425350189209,
+          4.013425588607788,
           0,
+          1.1920928955078125e-7,
           0,
-          0.00010669231414794922,
-          0,
+          -2.384185791015625e-7,
           1
         ],
         "name": "LOD1_frag_grating_sheet_Material_Structural",
@@ -1321,21 +1321,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.9684216976165771,
+          1.250505268573761,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.250505268573761,
           0,
           0,
           0,
           0,
-          0.9684216976165771,
+          1.250505268573761,
           0,
-          2.5895187854766846,
-          -1.049696758389473,
-          1.8525896072387695,
+          2.4144986271858215,
+          -0.48121849447488785,
+          1.3998286128044128,
           1
         ],
         "name": "LOD2_frag_grating_sheet_Material_Heat",
@@ -1348,21 +1348,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.8896994590759277,
+          2.872154116630554,
           0,
           0,
           0,
           0,
-          2.8896994590759277,
+          2.872154116630554,
           0,
           0,
           0,
           0,
-          2.8896994590759277,
+          2.872154116630554,
           0,
-          0.8247608542442322,
-          0.5784454941749573,
-          -1.0014526844024658,
+          0.6790502071380615,
+          0.6215268075466156,
+          -1.0024908781051636,
           1
         ],
         "name": "LOD2_frag_grating_sheet_Material_Insulation",
@@ -1375,21 +1375,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.013425350189209,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4.013425350189209,
+          4.013425588607788,
           0,
           0,
           0,
           0,
-          4.013425350189209,
+          4.013425588607788,
           0,
-          -0.00024306774139404297,
+          1.1920928955078125e-7,
           0,
-          0,
+          -2.384185791015625e-7,
           1
         ],
         "name": "LOD2_frag_grating_sheet_Material_Structural",
@@ -1404,20 +1404,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb"
   },
-  "runtimeHash": "9f788dae486d798774da74e0e6d548684dd6a23a284369915bbc413763fd4d1b",
+  "runtimeHash": "106a761b5ea6b4ee28e6d12d93d7c949786299a6e18224128a757126186168cc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.5712759788811916,
-          2.1216636834613323,
+          3.571061421432781,
+          2.1216638094993163,
           4.013425350189209
         ],
         "min": [
-          -3.5712759788811916,
-          -2.1216636834613323,
-          -4.013425350189209
+          -3.571014103510522,
+          -2.1216638094993163,
+          -4.013425827026367
         ]
       },
       "id": "sf.render.aftermath-frag-grating-sheet-authored-down.body",

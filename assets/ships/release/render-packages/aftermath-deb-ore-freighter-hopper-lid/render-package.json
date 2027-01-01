@@ -6,308 +6,308 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f5a4c4d49427132351e372478272b1e5508e76283eb28097bed42c0f36610416",
+  "contentHash": "adc010839b16b48bb6c0b65a9753611052a23b9bb2d54c3a843defc057a9651f",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          12.428205746350248,
-          0.23401873948558277,
-          10.083426671312344
+          12.21396465358559,
+          -0.04326477781891783,
+          11.523389110582066
         ],
         "min": [
-          -5.025121450649756,
-          -3.6322619669146436,
-          -8.886127598238307
+          -4.572769140154528,
+          -2.654884093433594,
+          -9.379398318385096
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd0bed4cd300de8fb3e14ceafe99a1a9ca3faa349951d9a3d697d254621c6d15",
+      "geometryHash": "c0009e8c50bc2a5707bb100437f363146fdbe5045df1dd2ce9647a04d8f35177",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.0",
-      "indexCount": 336,
+      "indexCount": 132,
       "indexed": true,
-      "materialHash": "52e7c3b89b958bcfd4dc7ba4897f35d98044be414b8663f652e61e0cc96627b9",
+      "materialHash": "aeb1605410a1ab377bf47950ab15e25dbd0e29932485bb4eb7a9db96008ccbee",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 0,
-      "vertexCount": 112
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          12.469503759999487,
-          2.709932986361414,
-          16.109495162963867
+          11.977483311189003,
+          2.5860537650853153,
+          16.109947204589844
         ],
         "min": [
-          -5.196213221482319,
-          -3.667660264328277,
-          -16.109838485717773
+          -4.492139326946545,
+          -5.520683978734412,
+          -13.965956412392874
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c29563994d5d310783498b0826f4ca167229709d5a7855d8e30e2e16033fe16e",
+      "geometryHash": "59019dd2300f89b30ab72709f8383200e285c2e3a3d09eb5b14dd7615effe711",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.1",
-      "indexCount": 3789,
+      "indexCount": 936,
       "indexed": true,
-      "materialHash": "c36a4bf93ab869729a357a6a98da82157199acc4c36601de8c66450ca2c3bc76",
+      "materialHash": "e9f7bd582170738d03ca89c5cd88893b17d0cc9a530b5069ca26183315ab58f1",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 1,
-      "vertexCount": 1834
+      "vertexCount": 624
     },
     {
       "bounds": {
         "max": [
-          12.284645984617176,
-          2.4503454719947664,
-          16.109495162963867
+          12.099902966608441,
+          3.911529230992162,
+          15.960487063033582
         ],
         "min": [
-          -5.017255162335615,
-          -3.663727120171207,
-          -16.109838485717773
+          -4.498039069376397,
+          -2.749279972311233,
+          -13.816496270836614
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63a4a5597883111e092af16d2babf4d9f3b79c8617bcd21eb334192341e72247",
+      "geometryHash": "5502d6f7a9d6ad53657222a5b7b1353104dd4b22358539a190fe8770219522fa",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.10",
-      "indexCount": 1719,
+      "indexCount": 504,
       "indexed": true,
-      "materialHash": "0dac9b269e88e4a2a6e51b7bf6248debd278b25fee1792292551028b9097783c",
+      "materialHash": "1ebadaa97cbcbe08a1b9931ff2ff1db227b4c22b6a6a4ff6977fd8d9b23c97b1",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 10,
-      "vertexCount": 598
+      "vertexCount": 336
     },
     {
       "bounds": {
         "max": [
-          12.367242011915657,
-          2.709932986361414,
-          12.705358895019415
+          12.351625310282145,
+          3.54377861953136,
+          12.428507928361926
         ],
         "min": [
-          -5.113617194183841,
-          1.575220897046597,
-          -12.369418392343801
+          -4.769427221149609,
+          1.803354602724893,
+          -10.284025490962469
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29618bf81ee45fca59c9cd79c93c292ed2bf07c02ab796064e0dc47125e7a148",
+      "geometryHash": "92c887c64f89784538bf29f5b129ff81c77243689eda3a4ac098f2a1a17ed3fb",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.11",
-      "indexCount": 2457,
+      "indexCount": 552,
       "indexed": true,
-      "materialHash": "fbc5f02020d77dd509e51dc4a45f23cab6f5273733301dbffc94ccbf173e77a0",
+      "materialHash": "63a3d0b696d261b1ddb060ae9b209272f1acb14e0f8b437d685cff2789e375e9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 11,
-      "vertexCount": 944
-    },
-    {
-      "bounds": {
-        "max": [
-          12.469503759999487,
-          1.7168140867011323,
-          8.45510499028519
-        ],
-        "min": [
-          -5.038887455199502,
-          -3.508367925966925,
-          -8.482980322138589
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "335e001598bfd11a2bed10fbf5629be14960159190f9a0ae5251f517a321f4e8",
-      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.2",
-      "indexCount": 468,
-      "indexed": true,
-      "materialHash": "7dd3fb3f9465afd5a291a3708854c38af8b4b2a738995f2ba7eb1e1175c0d5f4",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
-      "primitiveIndex": 2,
-      "vertexCount": 354
-    },
-    {
-      "bounds": {
-        "max": [
-          12.465570615842417,
-          1.6283183431670478,
-          8.258447782431668
-        ],
-        "min": [
-          -4.848129963581587,
-          -3.667660264328277,
-          -9.615725839374871
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "95b83455221c4def27178bea6c6120628ebf7d5d1a7c2e52c2a4817db794df0e",
-      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.3",
-      "indexCount": 699,
-      "indexed": true,
-      "materialHash": "a17fb6c5071e74649d0bfddf643dce73846a9fa7b6659804c0914d7ab5e197b7",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
-      "primitiveIndex": 3,
-      "vertexCount": 553
-    },
-    {
-      "bounds": {
-        "max": [
-          12.241381398889404,
-          2.38741516548164,
-          15.293367750371754
-        ],
-        "min": [
-          -5.182447216932573,
-          -3.3667747363123897,
-          -14.701772877486562
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b44012f223d82cf07c0892336cd367e9070411501b0794f228bf225d7a6777e1",
-      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.4",
-      "indexCount": 1182,
-      "indexed": true,
-      "materialHash": "b7b0be5052ab4f1138a547dbaf6e6c56dd50226bde0061c42d8958e0f9ff4ae0",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
-      "primitiveIndex": 4,
-      "vertexCount": 481
-    },
-    {
-      "bounds": {
-        "max": [
-          12.359375723601515,
-          1.9665687406751042,
-          14.597201234570289
-        ],
-        "min": [
-          -5.032987738963897,
-          0.14355642387296302,
-          -14.27109359228735
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f2e1dcbf7733957ee088b6889e642cbf9c22cbce9f01e8a9de0c1c39afbddef9",
-      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.5",
-      "indexCount": 954,
-      "indexed": true,
-      "materialHash": "9e925530abc8aa063cee7e347eb47c4d67b6c1de375e4fa2da9a057c7b8de817",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
-      "primitiveIndex": 5,
       "vertexCount": 352
     },
     {
       "bounds": {
         "max": [
-          11.938037655775346,
-          2.3834820213245695,
-          11.499358567857698
+          11.57826740676899,
+          2.47592523972807,
+          9.918659169662206
         ],
         "min": [
-          -4.336821223162432,
-          -2.829900558872277,
-          -10.49478355848011
+          -3.8466091760801917,
+          -1.836786476494057,
+          -7.286464691394947
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a51d5a45785aba17e5f38e688f9fe10702682bf57e6174001c97d4c4ae585880",
-      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.6",
-      "indexCount": 201,
+      "geometryHash": "9c6fead92cef0c2ea7c52c8e8df0cd59bc2c16e11ab1f0254da3a2b7c5d47f97",
+      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.2",
+      "indexCount": 546,
       "indexed": true,
-      "materialHash": "998e0169135cb83ed523b293ba43c23d12e1949c4e75727b8428d97ed993fa3b",
+      "materialHash": "ca142ec609a6b610451053e39d35f08c0724c16cebe13ace9c98ce621082f7c0",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
+      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
+      "primitiveIndex": 2,
+      "vertexCount": 350
+    },
+    {
+      "bounds": {
+        "max": [
+          11.883087432311365,
+          2.414961234619595,
+          10.815420018999776
+        ],
+        "min": [
+          -4.262049372182299,
+          -1.836786476494057,
+          -7.605050782606979
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "25b965625081dcee50ce358cb75c4a6760487b17c21c488c159b437bc03c235a",
+      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.3",
+      "indexCount": 1014,
+      "indexed": true,
+      "materialHash": "b209365c35c2cf4cc866faac008a40018b201b8b15125296bc133c95b9d81fd1",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
+      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
+      "primitiveIndex": 3,
+      "vertexCount": 650
+    },
+    {
+      "bounds": {
+        "max": [
+          12.469620158879195,
+          -2.114074370697121,
+          14.198430657317656
+        ],
+        "min": [
+          -4.651432372552561,
+          -4.800915402292416,
+          -12.0539482199182
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1a8a25e2d5d74b2e135a39c00ef403c87a13b3f80718c6ee86bf9434c2119845",
+      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.4",
+      "indexCount": 132,
+      "indexed": true,
+      "materialHash": "397c84337693b9ae0d150b09ea1bc1d5d92f96726257bb048aad97a72359b4ac",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
+      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
+      "primitiveIndex": 4,
+      "vertexCount": 80
+    },
+    {
+      "bounds": {
+        "max": [
+          12.469620158879195,
+          3.0462336746138052,
+          15.256451133071192
+        ],
+        "min": [
+          -4.897254973796412,
+          -3.400218220404951,
+          -13.112460340874222
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1095625df29f8a6afef82cad75d9b1543d1741deb10c9dc6e84fdb50e3718da8",
+      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.5",
+      "indexCount": 360,
+      "indexed": true,
+      "materialHash": "76a34975aef2636126d9d00df54071bc80d0b9af5625f924a5876c44292728d8",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
+      "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
+      "primitiveIndex": 5,
+      "vertexCount": 224
+    },
+    {
+      "bounds": {
+        "max": [
+          11.21641653773804,
+          3.3766192506855415,
+          16.094214558110238
+        ],
+        "min": [
+          -4.110622649816088,
+          -5.412522034187118,
+          -13.950223765913268
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "2342550100cff3b2242678a04be0e4302175f763b32f7b60b76f7d45c52d856a",
+      "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.6",
+      "indexCount": 432,
+      "indexed": true,
+      "materialHash": "6311c755701d04320a39950ac53d38dc97bedebd68dff83158e12d756122a2da",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 6,
-      "vertexCount": 83
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          12.152885655355318,
-          0.06686011281008977,
-          14.915785911292994
+          10.866365153566797,
+          3.1386629726814936,
+          13.555358732463741
         ],
         "min": [
-          -4.710469918084122,
-          -1.1425817154890654,
-          -14.9161292340469
+          -3.227136220945686,
+          2.9734701846456253,
+          -11.410876295064284
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd37bf689b5d2001a8e6e60bd98e0a768d7fa77e443e9a0f4408fb40d4432e10",
+      "geometryHash": "91b678e96f0745beeb2b15a2bdcebde0805ff64be90686443ff01899e007c216",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.7",
-      "indexCount": 429,
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "82b7377d75c8e24eb65947a25b571ac6de1e2e087f1b592921c54430db9301a9",
+      "materialHash": "71485908e53a595401651182f6b8f81e139c32fcbdf84207dfa318fa2b188cbf",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 7,
-      "vertexCount": 171
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          -3.258648081105502,
-          15.287636357652994,
-          15.020014231455361
+          -0.45819044053494506,
+          12.198209118922389,
+          14.93786504185916
         ],
         "min": [
-          -6.041839215252461,
-          -15.28764303337321,
-          -14.77256947231383
+          -11.287167670529081,
+          -12.607257927392157,
+          -13.698501422239564
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3abbbf7e712099d29799a10386a3728480ea8030629e42655f31b1782242f8bc",
+      "geometryHash": "0deb10a4220b6e689345678dfd145038c6c2f7754f7b53198caa7f999f829d0c",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.8",
-      "indexCount": 288,
+      "indexCount": 396,
       "indexed": true,
       "materialHash": "cd333b2cda5928c0c354680090b7bd00921bcc04d8583b5cc997d28ae451e830",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 8,
-      "vertexCount": 180
+      "vertexCount": 264
     },
     {
       "bounds": {
         "max": [
-          -3.465138149351699,
-          14.22568743524398,
-          13.407425127056486
+          -2.664694109299754,
+          15.287707571355112,
+          14.701875344665064
         ],
         "min": [
-          -12.4695800539448,
-          -14.255192692142224,
-          -15.6142623219269
+          -12.469574382512008,
+          -15.287707571355112,
+          -16.109529495239258
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7908ac2fd7e912d92c701f48da980da8e6816d72be338198910fb9523e457f08",
+      "geometryHash": "ec5b7da7579b262c49d17c12346b5d6390cb91dd15a1073896c8e69ac876d493",
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap.primitive.9",
-      "indexCount": 180,
+      "indexCount": 540,
       "indexed": true,
       "materialHash": "26127603b853d7f44c27cfbb18001cf394fdad4b6ac571d37f44acd9d603024c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-ore-freighter-hopper-lid.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "primitiveIndex": 9,
-      "vertexCount": 120
+      "vertexCount": 360
     }
   ],
   "hlods": [],
@@ -315,10 +315,10 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0dac9b269e88e4a2a6e51b7bf6248debd278b25fee1792292551028b9097783c",
-      "id": "material:0dac9b269e88e4a2a6e51b7b",
+      "hash": "1ebadaa97cbcbe08a1b9931ff2ff1db227b4c22b6a6a4ff6977fd8d9b23c97b1",
+      "id": "material:1ebadaa97cbcbe08a1b9931f",
       "name": "Forge_ore_barge_gunmetal",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -379,202 +379,10 @@
       ]
     },
     {
-      "hash": "52e7c3b89b958bcfd4dc7ba4897f35d98044be414b8663f652e61e0cc96627b9",
-      "id": "material:52e7c3b89b958bcfd4dc7ba4",
-      "name": "Forge_ore_barge_dark.ore",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "7dd3fb3f9465afd5a291a3708854c38af8b4b2a738995f2ba7eb1e1175c0d5f4",
-      "id": "material:7dd3fb3f9465afd5a291a370",
-      "name": "Forge_ore_barge_ceramic.ore2",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "82b7377d75c8e24eb65947a25b571ac6de1e2e087f1b592921c54430db9301a9",
-      "id": "material:82b7377d75c8e24eb65947a2",
-      "name": "Forge_ore_barge_hazard",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "998e0169135cb83ed523b293ba43c23d12e1949c4e75727b8428d97ed993fa3b",
-      "id": "material:998e0169135cb83ed523b293",
-      "name": "Forge_ore_barge_dark",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "9e925530abc8aa063cee7e347eb47c4d67b6c1de375e4fa2da9a057c7b8de817",
-      "id": "material:9e925530abc8aa063cee7e34",
-      "name": "Forge_ore_barge_paint2",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a17fb6c5071e74649d0bfddf643dce73846a9fa7b6659804c0914d7ab5e197b7",
-      "id": "material:a17fb6c5071e74649d0bfddf",
-      "name": "Forge_ore_barge_ceramic.ore",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b7b0be5052ab4f1138a547dbaf6e6c56dd50226bde0061c42d8958e0f9ff4ae0",
-      "id": "material:b7b0be5052ab4f1138a547db",
+      "hash": "397c84337693b9ae0d150b09ea1bc1d5d92f96726257bb048aad97a72359b4ac",
+      "id": "material:397c84337693b9ae0d150b09",
       "name": "Forge_ore_barge_paint",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -603,10 +411,202 @@
       ]
     },
     {
-      "hash": "c36a4bf93ab869729a357a6a98da82157199acc4c36601de8c66450ca2c3bc76",
-      "id": "material:c36a4bf93ab869729a357a6a",
-      "name": "Forge_ore_barge_wk_scorch",
-      "pipelineKey": "opaque:double",
+      "hash": "6311c755701d04320a39950ac53d38dc97bedebd68dff83158e12d756122a2da",
+      "id": "material:6311c755701d04320a39950a",
+      "name": "Forge_ore_barge_dark",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "63a3d0b696d261b1ddb060ae9b209272f1acb14e0f8b437d685cff2789e375e9",
+      "id": "material:63a3d0b696d261b1ddb060ae",
+      "name": "Forge_ore_barge_bare",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "71485908e53a595401651182f6b8f81e139c32fcbdf84207dfa318fa2b188cbf",
+      "id": "material:71485908e53a595401651182",
+      "name": "Forge_ore_barge_hazard",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "76a34975aef2636126d9d00df54071bc80d0b9af5625f924a5876c44292728d8",
+      "id": "material:76a34975aef2636126d9d00d",
+      "name": "Forge_ore_barge_paint2",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "aeb1605410a1ab377bf47950ab15e25dbd0e29932485bb4eb7a9db96008ccbee",
+      "id": "material:aeb1605410a1ab377bf47950",
+      "name": "Forge_ore_barge_dark.ore",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b209365c35c2cf4cc866faac008a40018b201b8b15125296bc133c95b9d81fd1",
+      "id": "material:b209365c35c2cf4cc866faac",
+      "name": "Forge_ore_barge_ceramic.ore",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "ca142ec609a6b610451053e39d35f08c0724c16cebe13ace9c98ce621082f7c0",
+      "id": "material:ca142ec609a6b610451053e3",
+      "name": "Forge_ore_barge_ceramic.ore2",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -667,32 +667,32 @@
       ]
     },
     {
-      "hash": "fbc5f02020d77dd509e51dc4a45f23cab6f5273733301dbffc94ccbf173e77a0",
-      "id": "material:fbc5f02020d77dd509e51dc4",
-      "name": "Forge_ore_barge_bare",
-      "pipelineKey": "opaque:double",
+      "hash": "e9f7bd582170738d03ca89c5cd88893b17d0cc9a530b5069ca26183315ab58f1",
+      "id": "material:e9f7bd582170738d03ca89c5",
+      "name": "Forge_ore_barge_wk_scorch",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "forge_machinery_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "forge_machinery_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "forge_machinery_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -703,21 +703,21 @@
     {
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.mesh.h0heap",
       "localTransform": [
-        16.10966682434082,
+        16.10973834991455,
         0,
         0,
         0,
         0,
-        16.10966682434082,
+        16.10973834991455,
         0,
         0,
         0,
         0,
-        16.10966682434082,
+        16.10973834991455,
         0,
-        -0.00003814697265625,
-        -0.000003337860107421875,
-        -0.000171661376953125,
+        0.00002288818359375,
+        0,
+        0.00020885467529296875,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -731,21 +731,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid.body",
       "worldTransform": [
-        16.10966682434082,
+        16.10973834991455,
         0,
         0,
         0,
         0,
-        16.10966682434082,
+        16.10973834991455,
         0,
         0,
         0,
         0,
-        16.10966682434082,
+        16.10973834991455,
         0,
-        -0.00003814697265625,
-        -0.000003337860107421875,
-        -0.000171661376953125,
+        0.00002288818359375,
+        0,
+        0.00020885467529296875,
         1
       ]
     },
@@ -2665,18 +2665,18 @@
       "sha256": "ced9a50e301727e050016a68892d26cde69dcc88ad19f81902074bb86da4f3c4"
     },
     "sourceGlb": {
-      "bytes": 283888,
-      "sha256": "a3e3c11ccc72c24050c6fe1a0a09901e22514d2980b1275d2d0c28f11d05e117",
+      "bytes": 249072,
+      "sha256": "95a100d53da689a969b47141c0eee1aee7f9d74e26dcaf57a882fcfbd2a18451",
       "uri": "place_aftermath_deb_ore_freighter_hopper_lid.glb"
     },
     "sourceManifest": {
       "bytes": 27011,
-      "sha256": "58d2642305a95e9841e3effc4d30608f90a9515e12abfc97549a56e431830040",
+      "sha256": "6afd77146cd6258b9ef614338d79f50d0846847741459f89cf17cdbc69fecf5e",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-hopper-lid.json"
     }
   },
   "render": {
-    "bytes": 119112,
+    "bytes": 92100,
     "resources": [
       {
         "bytes": 29332,
@@ -2715,30 +2715,30 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "e827c3b38dd380212bc5c22b8efdf5835cd38ffdbab6adf5c9bcec0121c40055",
+    "sha256": "02bf4c219e4ac0c2561e74ed1ab1414d633e315dd35135bb50e195f6f203945a",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -0.00003814697265625,
-        -0.000003337860107421875,
-        -0.000171661376953125
+        0.00002288818359375,
+        0,
+        0.00020885467529296875
       ],
       "max": [
-        12.469503759999487,
-        15.287636357652994,
-        16.109495162963867
+        12.469620158879195,
+        15.287707571355112,
+        16.109947204589844
       ],
       "min": [
-        -12.4695800539448,
-        -15.28764303337321,
-        -16.109838485717773
+        -12.469574382512008,
+        -15.287707571355112,
+        -16.109529495239258
       ],
       "size": [
-        24.939083813944286,
-        30.575279391026204,
-        32.21933364868164
+        24.939194541391203,
+        30.575415142710224,
+        32.2194766998291
       ]
     },
     "hidden": [],
@@ -2817,21 +2817,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1",
@@ -2844,21 +2844,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_1",
@@ -2871,21 +2871,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_2",
@@ -2898,21 +2898,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_3",
@@ -2925,21 +2925,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_4",
@@ -2952,21 +2952,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_5",
@@ -2979,21 +2979,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_6",
@@ -3006,21 +3006,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_7",
@@ -3033,21 +3033,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_8",
@@ -3060,21 +3060,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_9",
@@ -3087,21 +3087,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_10",
@@ -3114,21 +3114,21 @@
       {
         "canopy": false,
         "matrix": [
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
           0,
           0,
           0,
-          16.10966682434082,
+          16.10973834991455,
           0,
-          -0.00003814697265625,
-          -0.000003337860107421875,
-          -0.000171661376953125,
+          0.00002288818359375,
+          0,
+          0.00020885467529296875,
           1
         ],
         "name": "rendersfrenderaftermath-deb-ore-freighter-hopper-lidstatic-opaque-lane1_11",
@@ -3143,20 +3143,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid.glb"
   },
-  "runtimeHash": "fd972f1c18459e198abccb3420821a00a11b955df0d9c14fcaac115528ffc7af",
+  "runtimeHash": "d2f1a01110e284ae0382566810a9489fdbb810fc4fa17fa8b5cb00bf8c0f89e9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          12.469503759999487,
-          15.287636357652994,
-          16.109495162963867
+          12.469620158879195,
+          15.287707571355112,
+          16.109947204589844
         ],
         "min": [
-          -12.4695800539448,
-          -15.28764303337321,
-          -16.109838485717773
+          -12.469574382512008,
+          -15.287707571355112,
+          -16.109529495239258
         ]
       },
       "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid.body",

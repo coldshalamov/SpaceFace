@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "39d202a4af48fe80c63ee719ba57fbcacd0d2bfcdfc8dfcbc87ae06765990fe0",
+  "contentHash": "e74c7e940a511099d015909642ee903329b936dcc079741a492b7d55fb3399fc",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -70,7 +70,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ceceb5354e6a8bc2a6abc9227993b2e65ea789fc4b89042a0068f1076556399e",
+      "geometryHash": "97b3e1bd3c8e28da0ff6b23d39f4f13ee836dcef0e1700229d5869344adacea0",
       "id": "sf.render.repair-scaffold.mesh.basket.primitive.0",
       "indexCount": 1140,
       "indexed": true,
@@ -1013,18 +1013,18 @@
       "sha256": "f20d902a1fa9ab89479ff55ff924d60eb86b9274e45fb8a579128acc252447f1"
     },
     "sourceGlb": {
-      "bytes": 497880,
-      "sha256": "1a33fb8ecde7fccee76a1872b6fe07e6ab6bd489a6f69406086683362728f66b",
+      "bytes": 497876,
+      "sha256": "32a007da55a300b4a9ec78fde52967170eb7aad7fbb0251841e6b0e9b47910da",
       "uri": "place_repair_scaffold.glb"
     },
     "sourceManifest": {
       "bytes": 11172,
-      "sha256": "dfe38fd2816525b886348a964f3633acfee4f24266e9aedec939e69ccbae7b3d",
+      "sha256": "0189d543b4a80eff5955ae21b9e558531326f044e66fb8fe14cba1099c462394",
       "uri": "assets/ships/render-packages/inputs/repair-scaffold.json"
     }
   },
   "render": {
-    "bytes": 48512,
+    "bytes": 48516,
     "resources": [
       {
         "bytes": 161643,
@@ -1045,7 +1045,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "78590453d674387e543a57d2a96903ce168296a9da03351b13fadbb6a5c62e98",
+    "sha256": "2826e6c2d4a16dc781ef5c0b977bbfa77c4fbcd52dcf44b15e8c05beaeec1157",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1254,7 +1254,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold.glb"
   },
-  "runtimeHash": "8f5673fbe55030c1fa845166571b9f0ee4745cf6f12bcf646661babea49ec3a9",
+  "runtimeHash": "48e2f630740e831ea34b57e3ab3158adedb0111ae68c6dd32dcfcb75f2be7b5c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -6,114 +6,146 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fa425ba3adfc5a1dde8bd554870f5733df07c3f78e1bbbaa0c43ce7e33098004",
+  "contentHash": "b7d932e34a6a09a618c324ea84f3ef288304202a437728113ea1744e6c7ff0f0",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          11.497049331665039,
-          1.6308334510923832,
-          6.465182378162786
+          10.977820959686959,
+          1.9298058919417367,
+          6.465200611803352
         ],
         "min": [
-          -8.076390316973354,
-          -0.19791562928232861,
-          -6.465182378162786
+          -8.479183790466697,
+          -0.7017475970697225,
+          -6.465200611803352
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e9d9e85e09c823faba0eec39ba4019935865e3fbc06e309f9300b2738cc1809",
+      "geometryHash": "986414b6037a870ed8dcf7875a6c1da78a78743a8d7b7c356015fd92d6866e39",
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.0",
-      "indexCount": 10800,
+      "indexCount": 3384,
       "indexed": true,
-      "materialHash": "1556bacc4bb884c0b8e238702df0eda1007a99950fedcede501229cf0488fa4a",
+      "materialHash": "c258640c99f7d5ab535633c21bb8ed09a9af2545fc1b63e6d4cdb82fce9bdf42",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "primitiveIndex": 0,
-      "vertexCount": 3195
+      "vertexCount": 2208
     },
     {
       "bounds": {
         "max": [
-          8.3542815816811,
-          1.6518858196308488,
-          6.448340483332014
+          8.968015841679275,
+          1.9803317189307565,
+          6.455376145444377
         ],
         "min": [
-          -5.502036517527984,
-          -0.21195054164130567,
-          -6.448340483332014
+          -5.42903785980315,
+          -0.7522734240587424,
+          -6.455376145444377
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8344967d8f45dbd350a7a835f73b8be2ff760ef00e9d25bf25e8c8b25cefbe21",
+      "geometryHash": "4b4cd38327497ba70385ef99233765c9c8e039788a6599cd50556674fcb1b744",
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.1",
-      "indexCount": 8556,
+      "indexCount": 1080,
       "indexed": true,
-      "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
+      "materialHash": "07115d06a7338be88fb1ba2e752ba571e131d6ad0ff44173d3191e5194a84d8c",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "primitiveIndex": 1,
-      "vertexCount": 2850
+      "vertexCount": 672
     },
     {
       "bounds": {
         "max": [
-          -7.836393315634845,
-          5.701308908004707,
-          5.304144253266408
+          -5.245179989370882,
+          5.70134835239296,
+          5.580647765696968
         ],
         "min": [
           -11.497049331665039,
-          -5.701355638046211,
-          -6.305184377270447
+          -5.70134835239296,
+          -6.265904294235552
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f43ea46dd2a8f32551caa4fc38d6bd329895972c5fe8d86dc5f7bd91da790158",
+      "geometryHash": "e17fcf1a6d17d214f5a89e232549f9bc79b283cf910068fed179d7ef93d2a622",
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.2",
-      "indexCount": 180,
+      "indexCount": 540,
       "indexed": true,
       "materialHash": "a0b9525a2334f9c031ad55fd0646183c63e2899a199e5c84a2d07d6294452789",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "primitiveIndex": 2,
-      "vertexCount": 120
+      "vertexCount": 360
     },
     {
       "bounds": {
         "max": [
-          8.369719985275973,
-          0.40558560215368533,
-          6.084836253234507
+          11.497114181518555,
+          3.394002253227712,
+          5.704155342781238
         ],
         "min": [
-          -3.617147787717365,
-          -0.14317947108231804,
-          -6.084836253234507
+          -9.039529246726872,
+          -2.0392785170846133,
+          -5.704155342781238
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee53250f5f1e920d63279a863d98e8883c048536dd6c4c2338b181816e773de3",
+      "geometryHash": "6074f5767110860487611819f2bde45af7137be3f240eb2bfb371434702d94f4",
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0.primitive.3",
-      "indexCount": 144,
+      "indexCount": 1044,
       "indexed": true,
       "materialHash": "11ed44a130019ebcdc096ccdf7af531aa846f64c515c24f6b3854060e8455ff2",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-deb-corvette-armor-belt.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "primitiveIndex": 3,
-      "vertexCount": 90
+      "vertexCount": 696
     }
   ],
   "hlods": [],
   "kind": "place",
   "lods": [],
   "materials": [
+    {
+      "hash": "07115d06a7338be88fb1ba2e752ba571e131d6ad0ff44173d3191e5194a84d8c",
+      "id": "material:07115d06a7338be88fb1ba2e",
+      "name": "Forge_bastion_stripe",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "11ed44a130019ebcdc096ccdf7af531aa846f64c515c24f6b3854060e8455ff2",
       "id": "material:11ed44a130019ebcdc096ccd",
@@ -141,70 +173,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "1556bacc4bb884c0b8e238702df0eda1007a99950fedcede501229cf0488fa4a",
-      "id": "material:1556bacc4bb884c0b8e23870",
-      "name": "Forge_bastion_paint",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "liner_damaged_bulkhead",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "relief_c52bdfa1c0",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
-      "id": "material:37885cdf4e6b5e498b4175dd",
-      "name": "Forge_bastion_stripe",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -241,26 +209,58 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "c258640c99f7d5ab535633c21bb8ed09a9af2545fc1b63e6d4cdb82fce9bdf42",
+      "id": "material:c258640c99f7d5ab535633c2",
+      "name": "Forge_bastion_paint",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "liner_damaged_bulkhead",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c52bdfa1c0",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
     {
       "id": "sf.render.aftermath-deb-corvette-armor-belt.mesh.belt0",
       "localTransform": [
-        11.497049331665039,
+        11.497081756591797,
         0,
         0,
         0,
         0,
-        11.497049331665039,
+        11.497081756591797,
         0,
         0,
         0,
         0,
-        11.497049331665039,
+        11.497081756591797,
         0,
+        0.0000324249267578125,
         0,
-        -0.000023365020751953125,
         0,
         1
       ],
@@ -275,20 +275,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-deb-corvette-armor-belt.body",
       "worldTransform": [
-        11.497049331665039,
+        11.497081756591797,
         0,
         0,
         0,
         0,
-        11.497049331665039,
+        11.497081756591797,
         0,
         0,
         0,
         0,
-        11.497049331665039,
+        11.497081756591797,
         0,
+        0.0000324249267578125,
         0,
-        -0.000023365020751953125,
         0,
         1
       ]
@@ -984,18 +984,18 @@
       "sha256": "f0f70cb1a8f7a714c2f22fb3a3cfb94ea92f83aaea1b90c897b3270c7de81e94"
     },
     "sourceGlb": {
-      "bytes": 500748,
-      "sha256": "98fbd45fcd1a4a5ae55d154cfa2e39d1b0778168516d5e01041f926d059fc2ce",
+      "bytes": 451560,
+      "sha256": "4f1fe8ad588487fdf2dcfdad31ff72d9425810a58a25c7681a923bfbc5ec49b6",
       "uri": "place_aftermath_deb_corvette_armor_belt.glb"
     },
     "sourceManifest": {
       "bytes": 12675,
-      "sha256": "e246ff276c38cc9e5bd4d76dcc5cdb3e5a413317612fb6d4ebc133240a59fb85",
+      "sha256": "adde05410c21beb6744daef7b954a2f6220ec409156ded306e31e5f153420b3f",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-corvette-armor-belt.json"
     }
   },
   "render": {
-    "bytes": 98780,
+    "bytes": 69172,
     "resources": [
       {
         "bytes": 29332,
@@ -1046,30 +1046,30 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "5fab359f2fe05869f6a3830df5cf79b4ed96b46baaf38818f1bd4493200b53c0",
+    "sha256": "e9550cb71064ebf5db03cd34a0ddb3ca9322c35fb43aaebaa8fddbfb8e0aee07",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
+        0.0000324249267578125,
         0,
-        -0.000023365020751953125,
         0
       ],
       "max": [
-        11.497049331665039,
-        5.701308908004707,
-        6.465182378162786
+        11.497114181518555,
+        5.70134835239296,
+        6.465200611803352
       ],
       "min": [
         -11.497049331665039,
-        -5.701355638046211,
-        -6.465182378162786
+        -5.70134835239296,
+        -6.465200611803352
       ],
       "size": [
-        22.994098663330078,
-        11.402664546050918,
-        12.930364756325572
+        22.994163513183594,
+        11.40269670478592,
+        12.930401223606705
       ]
     },
     "hidden": [],
@@ -1107,20 +1107,20 @@
       {
         "canopy": false,
         "matrix": [
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
+          0.0000324249267578125,
           0,
-          -0.000023365020751953125,
           0,
           1
         ],
@@ -1134,20 +1134,20 @@
       {
         "canopy": false,
         "matrix": [
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
+          0.0000324249267578125,
           0,
-          -0.000023365020751953125,
           0,
           1
         ],
@@ -1161,20 +1161,20 @@
       {
         "canopy": false,
         "matrix": [
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
+          0.0000324249267578125,
           0,
-          -0.000023365020751953125,
           0,
           1
         ],
@@ -1188,20 +1188,20 @@
       {
         "canopy": false,
         "matrix": [
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
           0,
           0,
           0,
-          11.497049331665039,
+          11.497081756591797,
           0,
+          0.0000324249267578125,
           0,
-          -0.000023365020751953125,
           0,
           1
         ],
@@ -1217,20 +1217,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
   },
-  "runtimeHash": "ac016f8c07fb62ff1d27ab575793f411fbcb2fa1ebf6b361f9ef644270c23101",
+  "runtimeHash": "a690b5ffc82f5b32be44db04eecd5f55c62c0648ff8ef4c77ac55235c4b2595a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          11.497049331665039,
-          5.701308908004707,
-          6.465182378162786
+          11.497114181518555,
+          5.70134835239296,
+          6.465200611803352
         ],
         "min": [
           -11.497049331665039,
-          -5.701355638046211,
-          -6.465182378162786
+          -5.70134835239296,
+          -6.465200611803352
         ]
       },
       "id": "sf.render.aftermath-deb-corvette-armor-belt.body",

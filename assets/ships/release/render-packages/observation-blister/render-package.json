@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "36192df57807e51970ef7b22fc63b75a4f6a7277c0fd48b989c497a82a1fd0c1",
+  "contentHash": "5bddfda5dde48f574e411fcf1553d3596046db099e1d18f634ebe171c0e45fe1",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -184,27 +184,27 @@
     {
       "bounds": {
         "max": [
-          2.900013135922171,
+          3.119811304208506,
           7.47024210515041,
-          2.9000130167128813
+          3.1198111849992163
         ],
         "min": [
-          -2.9000128975035917,
+          -3.1198110657899267,
           0.779921287983437,
-          -2.9000130167128813
+          -3.1198111849992163
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d678b3b73292d7f8e581c4df50183f250597dd0f9e20eb1db0383a7c0ff3aa29",
+      "geometryHash": "a60b3132b4e07a2cd4ab13b99850b110ea499af9a558f54ce850b0310c1ceea3",
       "id": "sf.render.observation-blister.mesh.balcony.primitive.5",
-      "indexCount": 1596,
+      "indexCount": 1884,
       "indexed": true,
       "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.observation-blister.static-opaque-lane.1",
       "nodeId": "sf.render.observation-blister.mesh.balcony",
       "primitiveIndex": 5,
-      "vertexCount": 1024
+      "vertexCount": 1216
     }
   ],
   "hlods": [],
@@ -740,18 +740,18 @@
       "sha256": "5be7375fa1dcf1c39e58c2c6388bb1d01e7dd9ceeaf40bed8d2488ac07d82068"
     },
     "sourceGlb": {
-      "bytes": 439508,
-      "sha256": "e5c3f2b9dc9d432ed79931d7b9b5062180f5936a734a3cde00cde6794eb138bc",
+      "bytes": 442308,
+      "sha256": "f7b1cffa71d4f56c4b0419171000758696b58d369cd4d4a1808aeef30fc924a6",
       "uri": "place_observation_blister.glb"
     },
     "sourceManifest": {
       "bytes": 7873,
-      "sha256": "494ebb57fdca3dc76a13899d0523e72aa81fe449f2d75b6dd926187b4ec393d6",
+      "sha256": "44582c720e513c2b654f132976bfbbb2b08b339316f8d65aba9f93b1c9f4b313",
       "uri": "assets/ships/render-packages/inputs/observation-blister.json"
     }
   },
   "render": {
-    "bytes": 52040,
+    "bytes": 54740,
     "resources": [
       {
         "bytes": 161643,
@@ -766,7 +766,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "911b28e53477d96a451ff6e2a149d77aba819918348a253e24f5865f55d1f276",
+    "sha256": "af95a3f08f28fba07011bcb320aef46589e5169ee2941e457c5afcefa131f4ec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1040,7 +1040,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_observation_blister.glb"
   },
-  "runtimeHash": "3fd892c2fdcde8e20191d86f4735f270fdf6ec60112cc28cec75eade9162e665",
+  "runtimeHash": "fef37afa9db66c2d16fda051d73d92c3f9739681b6524f6c60ffa6fdd291b7eb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

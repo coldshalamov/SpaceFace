@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c25ef3f5e825ddaca65ed093053302d3d25dd74d4ca520d25e4e31e5f9b72430",
+  "contentHash": "2104811356d5c0b8cfdc93287cd80f64357172b794a4d0a4d04bb18ed20979ca",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5aef2a8ca006d9bc88fca855a973f7c25f639676014acbc70355e0eea3465bab",
+      "geometryHash": "1e1372b457cf11178d0a0184c6a06545aeb0675d94659bcd4f6fe0a7f91afb9f",
       "id": "sf.render.parts-rack.mesh.aleg0-a.primitive.1",
-      "indexCount": 240,
+      "indexCount": 1248,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.parts-rack.static-opaque-lane.1",
       "nodeId": "sf.render.parts-rack.mesh.aleg0-a",
       "primitiveIndex": 1,
-      "vertexCount": 156
+      "vertexCount": 796
     },
     {
       "bounds": {
@@ -1050,18 +1050,18 @@
       "sha256": "25d8a8ae4503d48debca1f1937868fe7dfb03640c026d297387e4a299989e675"
     },
     "sourceGlb": {
-      "bytes": 446116,
-      "sha256": "7b4c4e597aa78cb00dc7d85673ce3a04e7e93e43c590fa095a82c1ace90958bd",
+      "bytes": 455076,
+      "sha256": "cdd237b8f622fa77f54917c70b123522ed2a46390e03a4d3e5d77e7399b95f4b",
       "uri": "place_parts_rack.glb"
     },
     "sourceManifest": {
       "bytes": 9036,
-      "sha256": "b038dbcd814aaeccb9dea3f7c72dd91df1cc8592eb9e38aeddf8a01887d96e5f",
+      "sha256": "f3c189fc28a883b5d5f97822b6d093618f0393738a28aa753d51851a165b9a44",
       "uri": "assets/ships/render-packages/inputs/parts-rack.json"
     }
   },
   "render": {
-    "bytes": 55360,
+    "bytes": 63748,
     "resources": [
       {
         "bytes": 161643,
@@ -1076,7 +1076,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "3b7b428a831a6b038e1206fdc12436c10612d673b5ee7baf61a3db58324cb011",
+    "sha256": "499f002a38d40c7cb5e03ec181a3ed2bdd39179e0ed00a7c705f443173a20699",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1409,7 +1409,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_parts_rack.glb"
   },
-  "runtimeHash": "b87f663c3cddf272704593140b7313ca8a3297592a120863d775da5475b21159",
+  "runtimeHash": "b8f34898a064e0fe1600d02e6a3c6659496f62f629f1c56889be3a4e55c9e6bb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

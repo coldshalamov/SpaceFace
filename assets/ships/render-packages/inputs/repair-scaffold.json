@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/repair-scaffold/render-package.json",
     "outputDir": "assets/ships/release/render-packages/repair-scaffold",
     "releaseAssetId": "place_repair_scaffold",
-    "releaseBytes": 497880,
-    "releaseSha256": "1a33fb8ecde7fccee76a1872b6fe07e6ab6bd489a6f69406086683362728f66b",
+    "releaseBytes": 497876,
+    "releaseSha256": "32a007da55a300b4a9ec78fde52967170eb7aad7fbb0251841e6b0e9b47910da",
     "rootNode": "repair_scaffold",
     "runtimeAssetId": "place_repair_scaffold",
     "sharedKtx2Hashes": [
@@ -49,8 +49,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 38,
     "release": "assets/ships/release/parts/places/place_repair_scaffold.glb",
-    "releaseBytes": 497880,
-    "releaseSha256": "1a33fb8ecde7fccee76a1872b6fe07e6ab6bd489a6f69406086683362728f66b",
+    "releaseBytes": 497876,
+    "releaseSha256": "32a007da55a300b4a9ec78fde52967170eb7aad7fbb0251841e6b0e9b47910da",
     "source": "assets/incubator/everyday_space_kit/source/repair_scaffold.glb",
     "sourceBytes": 1888248,
     "sourceSha256": "7b3207bd8359d4f142bff34e2697c1adba1f42a34aba597ff091e29854eb2d9c",
@@ -302,8 +302,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 497880,
-    "sha256": "1a33fb8ecde7fccee76a1872b6fe07e6ab6bd489a6f69406086683362728f66b",
+    "bytes": 497876,
+    "sha256": "32a007da55a300b4a9ec78fde52967170eb7aad7fbb0251841e6b0e9b47910da",
     "uri": "assets/ships/release/parts/places/place_repair_scaffold.glb"
   }
 }

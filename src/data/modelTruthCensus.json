@@ -5772,12 +5772,12 @@
       "bounds": {
         "center": [
           0.417187,
-          0.015,
+          0.014999,
           0
         ],
         "max": [
           1.445,
-          0.430003,
+          0.430001,
           0.541101
         ],
         "min": [
@@ -5787,11 +5787,11 @@
         ],
         "size": [
           2.055626,
-          0.830007,
+          0.830005,
           1.082203
         ]
       },
-      "bytes": 448852,
+      "bytes": 448848,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -5918,7 +5918,7 @@
       "opening": null,
       "pivot": [
         0.417187,
-        0.015,
+        0.014999,
         0
       ],
       "proposedSkin": {
@@ -6105,7 +6105,7 @@
       "url": "assets/ships/release/parts/places/place_welding_drone.glb",
       "worldSize": [
         2.055626,
-        0.830007,
+        0.830005,
         1.082203
       ]
     },
@@ -45219,7 +45219,7 @@
       "bounds": {
         "center": [
           0.852713,
-          3.79494,
+          3.795,
           0.300032
         ],
         "max": [
@@ -45229,16 +45229,16 @@
         ],
         "min": [
           -2.707305,
-          -0.000119,
+          0,
           -3
         ],
         "size": [
           7.120037,
-          7.590119,
+          7.59,
           6.600064
         ]
       },
-      "bytes": 444792,
+      "bytes": 446244,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -45373,7 +45373,7 @@
       "opening": null,
       "pivot": [
         0.852713,
-        3.79494,
+        3.795,
         0.300032
       ],
       "proposedSkin": {
@@ -45573,7 +45573,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.439236,
+        "inwardFaceFraction": 0.439407,
         "silhouetteRadius": 4.629803,
         "sliceY": 0
       },
@@ -45591,12 +45591,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 2304,
+      "triangles": 2360,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_comms_array.glb",
       "worldSize": [
         7.120037,
-        7.590119,
+        7.59,
         6.600064
       ]
     },
@@ -46734,7 +46734,7 @@
           7.150064
         ]
       },
-      "bytes": 689048,
+      "bytes": 689264,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -47013,7 +47013,7 @@
       ],
       "shell": {
         "boundaryEdges": 16,
-        "inwardFaceFraction": 0.390695,
+        "inwardFaceFraction": 0.391425,
         "silhouetteRadius": 6.150533,
         "sliceY": 0
       },
@@ -47039,7 +47039,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1784,
+      "triangles": 1796,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_crusher_module.glb",
       "worldSize": [
@@ -47071,7 +47071,7 @@
           3.4
         ]
       },
-      "bytes": 427036,
+      "bytes": 427332,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -47246,7 +47246,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.336283,
+        "inwardFaceFraction": 0.336245,
         "silhouetteRadius": 2.404163,
         "sliceY": 0
       },
@@ -47264,7 +47264,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 904,
+      "triangles": 916,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_customs_pylon.glb",
       "worldSize": [
@@ -47922,7 +47922,7 @@
           14.6
         ]
       },
-      "bytes": 480436,
+      "bytes": 491996,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -48240,7 +48240,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.436524,
+        "inwardFaceFraction": 0.439,
         "silhouetteRadius": 7.017592,
         "sliceY": 0
       },
@@ -48249,7 +48249,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 3844,
+      "triangles": 4296,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb",
       "worldSize": [
@@ -50309,7 +50309,7 @@
           7.140123
         ]
       },
-      "bytes": 493656,
+      "bytes": 495148,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -50672,7 +50672,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.426748,
+        "inwardFaceFraction": 0.427402,
         "silhouetteRadius": 9.261509,
         "sliceY": 0
       },
@@ -50690,7 +50690,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 3604,
+      "triangles": 3664,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_hull_rack.glb",
       "worldSize": [
@@ -50722,7 +50722,7 @@
           12.100029
         ]
       },
-      "bytes": 452892,
+      "bytes": 454836,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -51064,7 +51064,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.42623,
+        "inwardFaceFraction": 0.428941,
         "silhouetteRadius": 7.59604,
         "sliceY": 0
       },
@@ -51090,7 +51090,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1464,
+      "triangles": 1548,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb",
       "worldSize": [
@@ -54803,7 +54803,7 @@
           6.3
         ]
       },
-      "bytes": 439508,
+      "bytes": 442308,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -55094,7 +55094,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.274854,
+        "inwardFaceFraction": 0.289617,
         "silhouetteRadius": 1.600016,
         "sliceY": 0
       },
@@ -55112,7 +55112,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1368,
+      "triangles": 1464,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_observation_blister.glb",
       "worldSize": [
@@ -55144,7 +55144,7 @@
           4.500072
         ]
       },
-      "bytes": 704776,
+      "bytes": 704792,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -55538,7 +55538,7 @@
           4.000275
         ]
       },
-      "bytes": 446116,
+      "bytes": 455076,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -55817,7 +55817,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.33913,
+        "inwardFaceFraction": 0.358974,
         "silhouetteRadius": 4.751489,
         "sliceY": 0
       },
@@ -55826,7 +55826,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1380,
+      "triangles": 1716,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_parts_rack.glb",
       "worldSize": [
@@ -55858,7 +55858,7 @@
           3.999746
         ]
       },
-      "bytes": 464244,
+      "bytes": 464740,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -56103,7 +56103,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.416822,
+        "inwardFaceFraction": 0.415896,
         "silhouetteRadius": 8.490964,
         "sliceY": 0
       },
@@ -56129,7 +56129,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 2140,
+      "triangles": 2164,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_passenger_platform.glb",
       "worldSize": [
@@ -56161,7 +56161,7 @@
           7.9
         ]
       },
-      "bytes": 437604,
+      "bytes": 438440,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -56423,7 +56423,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.431452,
+        "inwardFaceFraction": 0.431683,
         "silhouetteRadius": 4.683006,
         "sliceY": 0
       },
@@ -56441,7 +56441,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1984,
+      "triangles": 2020,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb",
       "worldSize": [
@@ -56473,7 +56473,7 @@
           3.250059
         ]
       },
-      "bytes": 412176,
+      "bytes": 413304,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -56868,7 +56868,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.266234,
+        "inwardFaceFraction": 0.272059,
         "silhouetteRadius": 4.432963,
         "sliceY": 0
       },
@@ -56894,7 +56894,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1848,
+      "triangles": 1904,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_power_skid.glb",
       "worldSize": [
@@ -56926,7 +56926,7 @@
           3.250141
         ]
       },
-      "bytes": 409564,
+      "bytes": 410624,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -57296,7 +57296,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.296117,
+        "inwardFaceFraction": 0.300236,
         "silhouetteRadius": 4.433002,
         "sliceY": 0
       },
@@ -57314,7 +57314,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1648,
+      "triangles": 1692,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_power_skid_patched.glb",
       "worldSize": [
@@ -59142,7 +59142,7 @@
           3.040026
         ]
       },
-      "bytes": 497880,
+      "bytes": 497876,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -59395,7 +59395,7 @@
           3.769631
         ]
       },
-      "bytes": 488792,
+      "bytes": 489088,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -59589,7 +59589,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.407955,
+        "inwardFaceFraction": 0.409193,
         "silhouetteRadius": 3.674046,
         "sliceY": 0
       },
@@ -59598,7 +59598,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 880,
+      "triangles": 892,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb",
       "worldSize": [
@@ -60679,26 +60679,26 @@
       "bounds": {
         "center": [
           0,
-          3.737549,
+          3.737492,
           0
         ],
         "max": [
-          2.8,
+          2.799937,
           7.474984,
-          1.800128
+          1.800144
         ],
         "min": [
-          -2.8,
-          0.000114,
-          -1.800128
+          -2.799937,
+          0,
+          -1.800144
         ],
         "size": [
-          5.6,
-          7.474871,
-          3.600256
+          5.599873,
+          7.474984,
+          3.600288
         ]
       },
-      "bytes": 417524,
+      "bytes": 418092,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -60817,7 +60817,7 @@
       "opening": null,
       "pivot": [
         0,
-        3.737549,
+        3.737492,
         0
       ],
       "proposedSkin": {
@@ -60945,7 +60945,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.402263,
+        "inwardFaceFraction": 0.402439,
         "silhouetteRadius": 3.328733,
         "sliceY": 0.000139
       },
@@ -60963,13 +60963,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1944,
+      "triangles": 1968,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_salvage_clamp.glb",
       "worldSize": [
-        5.6,
-        7.474871,
-        3.600256
+        5.599873,
+        7.474984,
+        3.600288
       ]
     },
     {
@@ -61729,26 +61729,26 @@
       "bounds": {
         "center": [
           5.426803,
-          3.479546,
+          3.479245,
           0
         ],
         "max": [
           19.123636,
           7.80867,
-          5.199731
+          5.200217
         ],
         "min": [
           -8.27003,
-          -0.849578,
-          -5.199731
+          -0.85018,
+          -5.200217
         ],
         "size": [
           27.393666,
-          8.658248,
-          10.399463
+          8.65885,
+          10.400435
         ]
       },
-      "bytes": 543540,
+      "bytes": 543820,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -61923,7 +61923,7 @@
       "opening": null,
       "pivot": [
         5.426803,
-        3.479546,
+        3.479245,
         0
       ],
       "proposedSkin": {
@@ -62069,7 +62069,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.461407,
+        "inwardFaceFraction": 0.460973,
         "silhouetteRadius": 14.585163,
         "sliceY": 0
       },
@@ -62095,13 +62095,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 3524,
+      "triangles": 3536,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_shuttle_dock.glb",
       "worldSize": [
         27.393666,
-        8.658248,
-        10.399463
+        8.65885,
+        10.400435
       ]
     },
     {
@@ -84269,7 +84269,7 @@
           7.6
         ]
       },
-      "bytes": 487008,
+      "bytes": 487576,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -84594,7 +84594,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.213348,
+        "inwardFaceFraction": 0.215983,
         "silhouetteRadius": 5.913875,
         "sliceY": 0
       },
@@ -84612,7 +84612,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1828,
+      "triangles": 1852,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_habitat_pod.glb",
       "worldSize": [
@@ -84644,7 +84644,7 @@
           7.414253
         ]
       },
-      "bytes": 483684,
+      "bytes": 484556,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -84979,7 +84979,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.19843,
+        "inwardFaceFraction": 0.202093,
         "silhouetteRadius": 5.92316,
         "sliceY": 0
       },
@@ -84988,7 +84988,7 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1784,
+      "triangles": 1816,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb",
       "worldSize": [
@@ -85020,7 +85020,7 @@
           5.059377
         ]
       },
-      "bytes": 863024,
+      "bytes": 863032,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -117976,21 +117976,21 @@
         ],
         "max": [
           8.995904,
-          7.315018,
-          5.443986
+          7.315389,
+          5.444813
         ],
         "min": [
           -8.995904,
-          -7.315018,
-          -5.443986
+          -7.315389,
+          -5.444813
         ],
         "size": [
           17.991808,
-          14.630036,
-          10.887971
+          14.630778,
+          10.889627
         ]
       },
-      "bytes": 585056,
+      "bytes": 581720,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -118023,6 +118023,10 @@
           8.468656
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_aft_armor_slab_authored_down.glb",
+          "sha256": "0024176b8575b5da95623b96596f3233ddf74fb504d727518453df067e009f89"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -118190,8 +118194,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 580,
-        "inwardFaceFraction": 0.263697,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.380342,
         "silhouetteRadius": 9.032456,
         "sliceY": 0
       },
@@ -118200,13 +118204,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1953,
+      "triangles": 936,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb",
       "worldSize": [
         17.991808,
-        14.630036,
-        10.887971
+        14.630778,
+        10.889627
       ]
     },
     {
@@ -118944,27 +118948,27 @@
     {
       "bounds": {
         "center": [
-          -0.000009,
-          -0.000013,
-          0.000036
+          0.000018,
+          -0.000028,
+          -0.000011
         ],
         "max": [
-          3.460292,
-          1.249601,
-          8.000011
+          3.460322,
+          1.249589,
+          7.999978
         ],
         "min": [
-          -3.46031,
-          -1.249628,
-          -7.99994
+          -3.460285,
+          -1.249645,
+          -8
         ],
         "size": [
-          6.920602,
-          2.499229,
-          15.999952
+          6.920607,
+          2.499234,
+          15.999978
         ]
       },
-      "bytes": 152964,
+      "bytes": 178492,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -118997,6 +119001,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_aft_dock_collar.glb",
+          "sha256": "b31a5547336c899f0143fcf27b97179d6d47fd94548123808c5b2af6441f541d"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -119094,9 +119102,9 @@
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000009,
-        -0.000013,
-        0.000036
+        0.000018,
+        -0.000028,
+        -0.000011
       ],
       "proposedSkin": {
         "adopted": true,
@@ -119150,8 +119158,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 98,
-        "inwardFaceFraction": 0.399821,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.442623,
         "silhouetteRadius": 8.603756,
         "sliceY": 0
       },
@@ -119169,13 +119177,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 1118,
+      "triangles": 1464,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb",
       "worldSize": [
-        6.920602,
-        2.499229,
-        15.999952
+        6.920607,
+        2.499234,
+        15.999978
       ]
     },
     {
@@ -120281,27 +120289,27 @@
     {
       "bounds": {
         "center": [
+          0.000032,
           0,
-          -0.000023,
           0
         ],
         "max": [
-          11.497049,
-          5.700802,
-          6.464417
+          11.497114,
+          5.700878,
+          6.464509
         ],
         "min": [
           -11.497049,
-          -5.700849,
-          -6.464417
+          -5.700878,
+          -6.464509
         ],
         "size": [
-          22.994099,
-          11.40165,
-          12.928834
+          22.994164,
+          11.401756,
+          12.929017
         ]
       },
-      "bytes": 500748,
+      "bytes": 451560,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -120334,6 +120342,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_deb_corvette_armor_belt.glb",
+          "sha256": "8b7d78cc12ccb96252d957548e65fb16f8fa0539f4be370667464b1edaab6f1c"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -120407,8 +120419,8 @@
       "note": null,
       "opening": null,
       "pivot": [
+        0.000032,
         0,
-        -0.000023,
         0
       ],
       "proposedSkin": {
@@ -120607,8 +120619,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 552,
-        "inwardFaceFraction": 0.4065,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.39881,
         "silhouetteRadius": 12.65059,
         "sliceY": 0
       },
@@ -120617,13 +120629,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 6804,
+      "triangles": 2016,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb",
       "worldSize": [
-        22.994099,
-        11.40165,
-        12.928834
+        22.994164,
+        11.401756,
+        12.929017
       ]
     },
     {
@@ -121021,27 +121033,27 @@
     {
       "bounds": {
         "center": [
-          -0.000055,
+          -0.000059,
           0,
           0
         ],
         "max": [
           4.312452,
-          6.537235,
+          6.537316,
           9
         ],
         "min": [
-          -4.312562,
-          -6.537235,
+          -4.31257,
+          -6.537316,
           -9
         ],
         "size": [
-          8.625014,
-          13.07447,
-          17.999999
+          8.625022,
+          13.074632,
+          18
         ]
       },
-      "bytes": 196024,
+      "bytes": 225484,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -121074,6 +121086,10 @@
           4.192546
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_deb_liner_drive_pod.glb",
+          "sha256": "592c92e16a3d8ab7f3917fce175ee0d5ba57ab2277c0d90d664c9d59c2e63d7d"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -121179,7 +121195,7 @@
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000055,
+        -0.000059,
         0,
         0
       ],
@@ -121343,8 +121359,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 336,
-        "inwardFaceFraction": 0.193246,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.300452,
         "silhouetteRadius": 9.957884,
         "sliceY": 0
       },
@@ -121353,13 +121369,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 2132,
+      "triangles": 2656,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb",
       "worldSize": [
-        8.625014,
-        13.07447,
-        17.999999
+        8.625022,
+        13.074632,
+        18
       ]
     },
     {
@@ -121958,22 +121974,22 @@
           0
         ],
         "max": [
-          12.469458,
-          15.287538,
-          16.109559
+          12.469457,
+          15.287536,
+          16.109558
         ],
         "min": [
-          -12.469458,
-          -15.287538,
-          -16.109559
+          -12.469457,
+          -15.287536,
+          -16.109558
         ],
         "size": [
-          24.938916,
-          30.575075,
-          32.219118
+          24.938914,
+          30.575072,
+          32.219115
         ]
       },
-      "bytes": 318664,
+      "bytes": 231004,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -122006,6 +122022,10 @@
           4.689419
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb",
+          "sha256": "35b1c310ffe18a5450f4f476d266bbe52132eb30619395674a981d375a9e2c3c"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2.382363,
@@ -122291,8 +122311,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 1557,
-        "inwardFaceFraction": 0.391,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.354942,
         "silhouetteRadius": 19.853025,
         "sliceY": 0
       },
@@ -122301,39 +122321,39 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 7140,
+      "triangles": 3764,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb",
       "worldSize": [
-        24.938916,
-        30.575075,
-        32.219118
+        24.938914,
+        30.575072,
+        32.219115
       ]
     },
     {
       "bounds": {
         "center": [
-          -0.000039,
-          0.000732,
+          0.000062,
+          0.000273,
           0
         ],
         "max": [
-          5.068372,
-          25.926131,
+          5.068633,
+          25.926678,
           26.499998
         ],
         "min": [
-          -5.06845,
-          -25.924668,
+          -5.06851,
+          -25.926133,
           -26.499998
         ],
         "size": [
-          10.136822,
-          51.850799,
+          10.137143,
+          51.852812,
           52.999996
         ]
       },
-      "bytes": 403436,
+      "bytes": 447508,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -122366,6 +122386,10 @@
           0
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_deb_ore_freighter_ring_span.glb",
+          "sha256": "9a92eb075ecdbda4f63d9f4e9116c20bbc004573d345731b4d0537d58bd4b19b"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 3.186672,
@@ -122423,8 +122447,8 @@
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000039,
-        0.000732,
+        0.000062,
+        0.000273,
         0
       ],
       "proposedSkin": {
@@ -122480,7 +122504,7 @@
       ],
       "shell": {
         "boundaryEdges": 0,
-        "inwardFaceFraction": 0.322368,
+        "inwardFaceFraction": 0.428401,
         "silhouetteRadius": 26.555596,
         "sliceY": 0
       },
@@ -122489,12 +122513,12 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 304,
+      "triangles": 1676,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb",
       "worldSize": [
-        10.136822,
-        51.850799,
+        10.137143,
+        51.852812,
         52.999996
       ]
     },
@@ -122747,27 +122771,27 @@
     {
       "bounds": {
         "center": [
-          0,
+          0.000024,
           0,
           0
         ],
         "max": [
-          3.571276,
+          3.571061,
           2.121664,
           4.013425
         ],
         "min": [
-          -3.571276,
+          -3.571014,
           -2.121664,
           -4.013426
         ],
         "size": [
-          7.142552,
+          7.142076,
           4.243328,
           8.026851
         ]
       },
-      "bytes": 679148,
+      "bytes": 681640,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -122800,6 +122824,10 @@
           3.431275
         ],
         "overTolerance": false,
+        "physicalSource": {
+          "path": "assets/incubator/flight_structure/place_aftermath_frag_grating_sheet_authored_down.glb",
+          "sha256": "ff37c4affe0f7f5d0d47bf741991683a474d807d377a860f63719688ee8ff411"
+        },
         "stickWu": 0,
         "throatSealed": false,
         "toleranceWu": 2,
@@ -122865,7 +122893,7 @@
       "note": null,
       "opening": null,
       "pivot": [
-        0,
+        0.000024,
         0,
         0
       ],
@@ -123065,8 +123093,8 @@
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 248,
-        "inwardFaceFraction": 0.392765,
+        "boundaryEdges": 0,
+        "inwardFaceFraction": 0.400585,
         "silhouetteRadius": 5.368219,
         "sliceY": 0
       },
@@ -123075,11 +123103,11 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 387,
+      "triangles": 684,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb",
       "worldSize": [
-        7.142552,
+        7.142076,
         4.243328,
         8.026851
       ]

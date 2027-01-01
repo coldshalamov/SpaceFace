@@ -28,6 +28,8 @@ function salvage(part) {
     skid.box([0, .51, s * 1.41], [4.94, .08, .26], iron);
     for (const x of [-2.16, .9, 2.19]) skid.radial(1, [x, .55, 1.41 * s], [[0, .117], [.073, .111]], 6, steel);
   }
+  skid.box([.4, 7.2, 0], [.29, .095, .29], iron)
+    .box([.4, 7.32, 0], [.34, .087, .34], steel);
   // Traverse winch, dark winding grooves and cheek drums on either side.
   const drum = part('winch');
   const rings = [[-1.4, .56, steel], [-1.29, .56, iron], [-1.27, 1.07, .8],
@@ -80,7 +82,7 @@ function sorter(part) {
     for (const sign of sides) {
       hopper.beam([x, -.72, sign * .53], [x, 1.18, sign * 1.64], .08, .38, 4);
       hopper.beam([x, 1.41, sign * 1.69], [x, 3.31 - (x - .6) * .353, sign * 1.77], .087, iron, 5);
-      hopper.box([x, 1.45, sign * 1.89], [.53, .31, .33], .25);
+      hopper.box([x, 1.45, sign * 1.89], [.53, .31, .65], .25);
     }
     const pile = part('feed_' + i, new Matrix4().makeRotationZ(-.34).setPosition(.6, 3.4, 0));
     const r = [.61, .42, .32][i];
@@ -92,6 +94,15 @@ function sorter(part) {
 }
 
 function rack(part) {
+  const frame = part('foot0');
+  for (const s of sides) {
+    frame.box([s * 2.32, .18, 0], [.46, .21, 3.47], iron);
+    stock(frame, [0, .15, s * 1.7], 8.2, .5, .6, .12);
+    stock(frame, [s * 3.4, .42, 0], .8, .56, 3.97, .16, iron);
+    for (const x of [-2.46, -1.16, 0, 1.16, 2.46]) {
+      frame.box([x, .43, s * 1.64], [.33, .29, .42], bronze);
+    }
+  }
   // Removable hull blanks lean against the original A-frame in five slots.
   // Shallow pressed swages, masked lifting points and a small tally stripe
   // break up the two exposed faces without changing the loading clearance.
@@ -150,7 +161,7 @@ function drone(part) {
     .beam([1.34, .05, .34 + s * .055], [1.43, .05, .34 + s * .036], .015, steel, 4);
   part('torch').radial(0, [0, .05, -.34], [[1.29, .042], [1.37, .039], [1.445, .013]], 8);
   const loop = part('hook');
-  for (const x of [-.072, .072]) loop.box([x, .35, 0], [.033, .14, .05], iron);
+  for (const x of [-.072, .072]) loop.box([x, .34, 0], [.033, .16, .05], iron);
   loop.box([0, .408, 0], [.18, .044, .06], bronze);
 }
 
@@ -172,6 +183,7 @@ function crusher(part) {
     [1.62, .97, .64], [1.62, .84, .22], [2.99, .84, iron], [3.02, 1, .59], [3.24, 1, .87],
     [3.5, .77, .19], [3.5, .56, .54], [3.412, .53, soot]], 12);
   const casing = part('hopper_shell');
+  casing.box([0, 3.22, -.63], [2.76, .138, .26], iron);
   // Hollow continuous wall. Keep the throat asset exposed inside.
   const square = (y, r) => [[-r, y, -r], [-r, y, r], [r, y, r], [r, y, -r]];
   const a = square(2.1, .847), b = square(5.4, 2.722);
@@ -190,6 +202,9 @@ function crusher(part) {
 
 function drill(part) {
   const cab = stock(part('house'), [0, 2.2, 0], 4.2, 3, 4.2, .66, .56);
+  // A thrust bearing under the cabin and four diagonal saddles. The
+  // truss heads end well inside the square rails on the idle platform.
+  cab.radial(1, [0, 0, 0], [[.41, .83, iron], [.54, .99, steel], [.78, .99]], 12);
   for (const s of sides) {
     cab.box([s * 2.066, 2.25, 0], [.193, 1.32, 2.67], iron);
     for (const y of [1.79, 2.1, 2.41, 2.72]) cab.box([s * 2.16, y, 0], [.15, .14, 2.42], .83);
@@ -201,6 +216,11 @@ function drill(part) {
   }
   for (let i = 0; i < 4; i++) {
     const s = i % 2 ? 1 : -1, x = i < 2 ? 6.3 : -6.3;
+    const d = Math.sign(x);
+    cab.beam([d * 1.54, .98, s * 1.54], [d * 4.56, .28, s * 4.56], .41, iron, 4)
+      .beam([d * 2.58, -.13, s * 3.24], [d * 2.58, .39, s * 4.37], .245, steel, 4)
+      .beam([d * 3.24, -.13, s * 2.58], [d * 4.37, .39, s * 2.58], .245, steel, 4);
+    stock(cab, [d * 2.64, .14, s * 2.64], 1.19, .96, 1.19, .2, .83);
     const pad = stock(part('foot' + i), [x, -5.9, 6.3 * s], 2, .6, 2, .32, .39);
     pad.radial(1, [x, -5.6, 6.3 * s], [[-.06, .79, .87], [.12, .71, iron], [.4, .48]], 8);
     const m = part('ring' + i, new Matrix4().makeRotationY(i < 2 ? 0 : Math.PI / 2).setPosition(
@@ -224,6 +244,8 @@ function power(part, patched) {
     cab.box([2.64, 1.32, z], [.075, 1.39, .87], .6);
     for (let j = 0; j < 4; j++) cab.box([2.683, .9 + j * .119, z], [.032, .069, .62], soot);
   }
+  cab.radial(0, [0, .35, 1.5], [[4.39, .159, iron], [4.63, .179, bronze], [4.78, .16]], 8);
+  if (!patched) cab.box([-.6, 4.63, 0], [2.21, .094, .22], iron);
   cab.box([1.86, 2.307, 0], [.68, .065, 1.37], iron);
   for (let i = -2; i <= 2; i++) cab.box([1.86, 2.349, i * .24], [.52, .054, .133], .76);
   // Bands around the existing tank. Keep both original end domes, pipe
@@ -267,6 +289,12 @@ function transfer(part) {
     spine.beam([.91, .033, s * 2.31], [3.55, .17, s * 3.93], .145, iron, 5);
     spine.beam([.91, .13, s * 5.59], [3.55, .19, s * 3.93], .145, steel, 5);
   }
+  spine.box([6.82, 1.8, -2.57], [1.22, .71, .16], iron);
+  for (const [y, z] of [[3.62, -3.9], [2.87, 3.9]]) {
+    spine.box([5, y, z - .32], [.16, .12, .55], iron)
+      .box([5, y - .09, z], [.46, .087, .46], steel)
+      .box([5, y - .27, z], [.14, .42, .14], iron);
+  }
   const body = part('held_pod_body', 'local');
   body.section(0, [0, 0, 0], [[-3, 1.48, 1.48, .33, .65], [-2.69, 1.48, 1.48, .33, .28],
     [-2.56, 1.34, 1.36, .33, .53], [2.56, 1.34, 1.36, .33, .28],
@@ -297,6 +325,9 @@ function comms(part) {
     .box([2.72, 2.112, 2.57], [1.49, .13, 1.04], iron)
     .box([2.74, 1.05, 3.54], [1.65, 1.04, .12], .18);
   const base = stock(part('pedestal'), [0, .8, 0], 3.4, 1.6, 3.4, .56, .39);
+  base.beam([1.26, .55, 1.04], [2.4, .55, 2.1], .37, iron, 4)
+    .beam([-.78, 7.47, 0], [-1.22, 6.94, 0], .076, steel)
+    .radial(1, [0, 0, 0], [[4.12, .2, iron], [4.28, .15]], 8);
   base.radial(1, [0, 0, 0], [[1.4, 1.49, iron], [1.65, 1.4, steel], [1.71, 1.09, iron], [1.89, 1.09]], 12);
   for (const s of sides) base.beam([s * 1.21, 1.36, 0], [s * .53, 2.94, 0], .19, iron, 6);
   part('yoke').radial(1, [0, 0, 0], [[1.6, .79, .33], [2.21, .79, iron], [2.31, .59, .62],

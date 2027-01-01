@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/illicit-transfer-frame/render-package.json",
     "outputDir": "assets/ships/release/render-packages/illicit-transfer-frame",
     "releaseAssetId": "place_illicit_transfer_frame",
-    "releaseBytes": 452892,
-    "releaseSha256": "6f3d37097b8a53b2af904ae563dec1035307ac2264a3d1404cb98a7a2e759584",
+    "releaseBytes": 454836,
+    "releaseSha256": "c157c29acfc26e9cf6512bb9c25bb4fc64700fe5491f79d01a17af25a978e461",
     "rootNode": "illicit_transfer_frame",
     "runtimeAssetId": "place_illicit_transfer_frame",
     "sharedKtx2Hashes": [
@@ -47,8 +47,8 @@
     "ktx2Textures": 2,
     "meshoptBufferViews": 53,
     "release": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb",
-    "releaseBytes": 452892,
-    "releaseSha256": "6f3d37097b8a53b2af904ae563dec1035307ac2264a3d1404cb98a7a2e759584",
+    "releaseBytes": 454836,
+    "releaseSha256": "c157c29acfc26e9cf6512bb9c25bb4fc64700fe5491f79d01a17af25a978e461",
     "source": "assets/incubator/everyday_space_kit/source/illicit_transfer_frame.glb",
     "sourceBytes": 1433184,
     "sourceSha256": "26284c80cf20e91b6d25ff8674316a1fb56bccf9a6cd9dc51b78f135f063624e",
@@ -436,8 +436,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 452892,
-    "sha256": "6f3d37097b8a53b2af904ae563dec1035307ac2264a3d1404cb98a7a2e759584",
+    "bytes": 454836,
+    "sha256": "c157c29acfc26e9cf6512bb9c25bb4fc64700fe5491f79d01a17af25a978e461",
     "uri": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   }
 }

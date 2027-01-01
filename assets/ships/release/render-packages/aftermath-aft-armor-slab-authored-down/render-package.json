@@ -6,158 +6,158 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "df6711721b689ffe9859f18b084ccbf3d3666d1571308ce0610d8290489eee57",
+  "contentHash": "022c0f2d1e94dbbc7bb8032bc51a9a5336af92aef8e1c76f7ef6c9a70c05a646",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          8.994230270385742,
-          2.025013034188446,
-          -0.7354117993438312
+          8.774337768554688,
+          3.3525571683890423,
+          4.791997418622056
         ],
         "min": [
-          -0.8469457626342773,
-          -1.091594641053375,
-          -3.2633569475090436
+          -6.11995792388916,
+          -5.304834590340336,
+          -4.659950719098131
         ]
       },
       "drawMode": 4,
-      "geometryHash": "514f5f12027bf2377c419ec7c2db8bcccf94c4ce7390e7adf96c23dd5d347725",
+      "geometryHash": "cb72b4930972fee2854e07fb2ed434962c8fe0b7be85a7c170e9de6da042aef0",
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-hull.primitive.0",
-      "indexCount": 3264,
+      "indexCount": 1404,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "d999803161e25ecce4ad46f8d0deb6a71d01e4538e0bb3695b817626d5794b10",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_aft_armor_slab_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-hull",
       "primitiveIndex": 0,
-      "vertexCount": 930
+      "vertexCount": 832
     },
     {
       "bounds": {
         "max": [
-          7.872472763061523,
-          7.315018133229869,
-          5.44398583756683
+          8.995903968811035,
+          7.314611568141545,
+          5.444159541658462
         ],
         "min": [
           -8.995903968811035,
-          -7.315018133229869,
-          -5.44398583756683
+          -7.3146110913043865,
+          -5.444159541658462
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3f0ce2f4f6ba5d2fe14f436fe0c74dcab7134fc365aab3745fe4d3a9b01d8bda",
+      "geometryHash": "d6f8ea22ccbcee7a674a675bae7e3ffcd38c6cd30f794632d16d638818fe7601",
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-insulation.primitive.0",
-      "indexCount": 144,
+      "indexCount": 432,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_aft_armor_slab_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 96
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          8.995903968811035,
-          2.027760874300265,
-          -0.7335166960093347
+          8.479011535644531,
+          3.3522706124097654,
+          4.791853271856566
         ],
         "min": [
-          -0.8469457626342773,
-          -1.0917799582770102,
-          -3.2666979999211465
+          -6.11995792388916,
+          -5.304548034361059,
+          -4.6598065723326405
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d7cce4d9af813f763f8c31f30e7769a2f790d0e921f7951bd989694e0f05d457",
+      "geometryHash": "9131d7e7e4b7db8e855b1413edc01386d5c55fb8b70f6c33d59895e27611db28",
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-hull.primitive.0",
-      "indexCount": 1596,
+      "indexCount": 420,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "d999803161e25ecce4ad46f8d0deb6a71d01e4538e0bb3695b817626d5794b10",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_aft_armor_slab_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-hull",
       "primitiveIndex": 0,
-      "vertexCount": 711
-    },
-    {
-      "bounds": {
-        "max": [
-          7.872472763061523,
-          7.315018133229869,
-          5.44398583756683
-        ],
-        "min": [
-          -8.995903968811035,
-          -7.315018133229869,
-          -5.44398583756683
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b8e0b0b71f71d8cc9eb126a8d9a8dc51e915f6c68e4a94fb0ffc937541e76cd6",
-      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation.primitive.0",
-      "indexCount": 69,
-      "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_aft_armor_slab_Material_Insulation_mesh",
-      "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation",
-      "primitiveIndex": 0,
-      "vertexCount": 51
+      "vertexCount": 248
     },
     {
       "bounds": {
         "max": [
           8.995903968811035,
-          2.02788828178514,
-          -0.6902645625180639
+          7.314611568141545,
+          5.444159541658462
         ],
         "min": [
-          -0.8469457626342773,
-          -1.0964587764369342,
-          -3.266701897233065
+          -8.995903968811035,
+          -7.3146110913043865,
+          -5.444159541658462
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84820a6ceca7d906c4f2d6f743cda8661b4235670f5b40efb7a6c4e4d1e6b06a",
-      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull.primitive.0",
-      "indexCount": 657,
+      "geometryHash": "7bbd113387fef69561a8f8d5067960a49b4a7d993c9441edf130f83f1a1ae9d6",
+      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation.primitive.0",
+      "indexCount": 288,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD2_aft_armor_slab_Material_Hull_mesh",
-      "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull",
+      "meshName": "LOD1_aft_armor_slab_Material_Insulation_mesh",
+      "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 413
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
-          0.20974133473837675,
-          7.314996719360352,
-          4.972625603626218
+          8.995903968811035,
+          3.3240641891368776,
+          4.685757207249098
         ],
         "min": [
-          -8.995898629846218,
-          -7.314996719360352,
-          -5.443883290241208
+          -4.873330116271973,
+          -4.879723006428137,
+          -4.528794812534742
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8826473adb4a95255f8e4f43b310805559103418bea301c4c30dc97a03cfe444",
-      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-insulation.primitive.0",
-      "indexCount": 27,
+      "geometryHash": "27b5406e5c7e82d15bf0c97080038eea8dc710ee5dfe3134a973496773906b9e",
+      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull.primitive.0",
+      "indexCount": 120,
       "indexed": true,
-      "materialHash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
+      "materialHash": "d999803161e25ecce4ad46f8d0deb6a71d01e4538e0bb3695b817626d5794b10",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_aft_armor_slab_Material_Hull_mesh",
+      "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 76
+    },
+    {
+      "bounds": {
+        "max": [
+          8.965457916259766,
+          7.315389350550064,
+          5.44481361138976
+        ],
+        "min": [
+          -8.995903968811035,
+          -7.315388873712906,
+          -5.44481361138976
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f58cda1d1adf38be714eb48ad9ff23b9a427a68ac446dbacf5146b6b88e8d383",
+      "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-insulation.primitive.0",
+      "indexCount": 144,
+      "indexed": true,
+      "materialHash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_aft_armor_slab_Material_Insulation_mesh",
       "nodeId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-insulation",
       "primitiveIndex": 0,
-      "vertexCount": 19
+      "vertexCount": 96
     }
   ],
   "hlods": [],
@@ -165,42 +165,10 @@
   "lods": [],
   "materials": [
     {
-      "hash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "id": "material:ac4380c2740998f988624d23",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_painted_hull_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "d405a7105bef6f7b733d5dbba53823ce84e3b7a471e4092062c883ca3b104f54",
-      "id": "material:d405a7105bef6f7b733d5dbb",
+      "hash": "35b85f4e71e79d43154f62ec015f32f4525b71a7b1e63f77f8bf7da06a6e055b",
+      "id": "material:35b85f4e71e79d43154f62ec",
       "name": "Material_Insulation",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -223,6 +191,38 @@
         {
           "colorSpace": "linear",
           "name": "wreck_rupture_insulation_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d999803161e25ecce4ad46f8d0deb6a71d01e4538e0bb3695b817626d5794b10",
+      "id": "material:d999803161e25ecce4ad46f8",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "wreck_painted_hull_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -378,21 +378,21 @@
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-hull",
       "localTransform": [
-        4.92058801651001,
+        7.447147846221924,
         0,
         0,
         0,
         0,
-        4.92058801651001,
+        7.447147846221924,
         0,
         0,
         0,
         0,
-        4.92058801651001,
+        7.447147846221924,
         0,
-        4.074478626251221,
-        0.4667091965675354,
-        -1.9993843734264374,
+        1.328026294708252,
+        -0.976138710975647,
+        0.06602334976196289,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -407,41 +407,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        4.92058801651001,
+        7.447147846221924,
         0,
         0,
         0,
         0,
-        4.92058801651001,
+        7.447147846221924,
         0,
         0,
         0,
         0,
-        4.92058801651001,
+        7.447147846221924,
         0,
-        4.073642253875732,
-        0.4667091965675354,
-        -1.9993843734264374,
+        1.3271899223327637,
+        -0.976138710975647,
+        0.06602334976196289,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-insulation",
       "localTransform": [
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
-        -0.5608792304992676,
-        0,
+        0.0008363723754882812,
+        2.384185791015625e-7,
         0,
         1
       ],
@@ -457,20 +457,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
-        -0.5617156028747559,
         0,
+        2.384185791015625e-7,
         0,
         1
       ]
@@ -527,21 +527,21 @@
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-hull",
       "localTransform": [
-        4.921424865722656,
+        7.299484729766846,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        7.299484729766846,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        7.299484729766846,
         0,
-        4.075315475463867,
-        0.4679904580116272,
-        -2.0001073479652405,
+        1.1803631782531738,
+        -0.976138710975647,
+        0.06602334976196289,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -556,41 +556,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        4.921424865722656,
+        7.299484729766846,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        7.299484729766846,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        7.299484729766846,
         0,
-        4.074479103088379,
-        0.4679904580116272,
-        -2.0001073479652405,
+        1.1795268058776855,
+        -0.976138710975647,
+        0.06602334976196289,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation",
       "localTransform": [
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
-        -0.5608792304992676,
-        0,
+        0.0008363723754882812,
+        2.384185791015625e-7,
         0,
         1
       ],
@@ -606,20 +606,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
         0,
         0,
         0,
-        8.43418836593628,
+        8.995903968811035,
         0,
-        -0.5617156028747559,
         0,
+        2.384185791015625e-7,
         0,
         1
       ]
@@ -676,21 +676,21 @@
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull",
       "localTransform": [
-        4.921424865722656,
+        6.934617042541504,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        6.934617042541504,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        6.934617042541504,
         0,
-        4.075315475463867,
-        0.4657147526741028,
-        -1.9784832298755646,
+        2.0621232986450195,
+        -0.7778294086456299,
+        0.07848119735717773,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -705,42 +705,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        4.921424865722656,
+        6.934617042541504,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        6.934617042541504,
         0,
         0,
         0,
         0,
-        4.921424865722656,
+        6.934617042541504,
         0,
-        4.074479103088379,
-        0.4657147526741028,
-        -1.9784832298755646,
+        2.0612869262695312,
+        -0.7778294086456299,
+        0.07848119735717773,
         1
       ]
     },
     {
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-insulation",
       "localTransform": [
-        7.314996719360352,
+        8.9806809425354,
         0,
         0,
         0,
         0,
-        7.314996719360352,
+        8.9806809425354,
         0,
         0,
         0,
         0,
-        7.314996719360352,
+        8.9806809425354,
         0,
-        -4.3922422751784325,
+        -0.014386653900146484,
+        2.384185791015625e-7,
         0,
-        -0.23562884330749512,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -755,21 +755,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
       "worldTransform": [
-        7.314996719360352,
+        8.9806809425354,
         0,
         0,
         0,
         0,
-        7.314996719360352,
+        8.9806809425354,
         0,
         0,
         0,
         0,
-        7.314996719360352,
+        8.9806809425354,
         0,
-        -4.393078647553921,
+        -0.015223026275634766,
+        2.384185791015625e-7,
         0,
-        -0.23562884330749512,
         1
       ]
     }
@@ -779,18 +779,18 @@
       "sha256": "dbb3a8c886fb0ecbc7a4a5937729c00c9232122d1bf1f9a26c240dc72e1b7a61"
     },
     "sourceGlb": {
-      "bytes": 585056,
-      "sha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+      "bytes": 581720,
+      "sha256": "0f5293edfb3d4cbe3d6f992ec3e93634af34613ae5d692dcdcdba8ac578b07e8",
       "uri": "place_aftermath_aft_armor_slab_authored_down.glb"
     },
     "sourceManifest": {
       "bytes": 9754,
-      "sha256": "afebc36a1bf5f0dea8b9e4a2fe5c69ad390872e3fc8e4a7065501fa219f95440",
+      "sha256": "95beb460ef88fa08190d20da555573a0f53750478ffd246b6add5d9e3fa77010",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-armor-slab-authored-down.json"
     }
   },
   "render": {
-    "bytes": 115676,
+    "bytes": 112128,
     "resources": [
       {
         "bytes": 305838,
@@ -811,30 +811,30 @@
         "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
       }
     ],
-    "sha256": "15dbddf2e4adb2b2454d794020c067c395f2f3b116384b03c47a0adf0fefd0de",
+    "sha256": "2f9c8c1ffef0c9bc05d491f987976480c172e3b28c9cd1174e6f1c5f18bdd984",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0,
+        2.384185791015625e-7,
         0
       ],
       "max": [
         8.995903968811035,
-        7.315018133229869,
-        5.44398583756683
+        7.315389350550064,
+        5.44481361138976
       ],
       "min": [
         -8.995903968811035,
-        -7.315018133229869,
-        -5.44398583756683
+        -7.315388873712906,
+        -5.44481361138976
       ],
       "size": [
         17.99180793762207,
-        14.630036266459738,
-        10.88797167513366
+        14.63077822426297,
+        10.88962722277952
       ]
     },
     "hidden": [],
@@ -881,21 +881,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.92058801651001,
+          7.447147846221924,
           0,
           0,
           0,
           0,
-          4.92058801651001,
+          7.447147846221924,
           0,
           0,
           0,
           0,
-          4.92058801651001,
+          7.447147846221924,
           0,
-          4.073642253875732,
-          0.4667091965675354,
-          -1.9993843734264374,
+          1.3271899223327637,
+          -0.976138710975647,
+          0.06602334976196289,
           1
         ],
         "name": "LOD0_aft_armor_slab_Material_Hull",
@@ -908,20 +908,20 @@
       {
         "canopy": false,
         "matrix": [
-          8.43418836593628,
+          8.995903968811035,
           0,
           0,
           0,
           0,
-          8.43418836593628,
+          8.995903968811035,
           0,
           0,
           0,
           0,
-          8.43418836593628,
+          8.995903968811035,
           0,
-          -0.5617156028747559,
           0,
+          2.384185791015625e-7,
           0,
           1
         ],
@@ -935,21 +935,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.921424865722656,
+          7.299484729766846,
           0,
           0,
           0,
           0,
-          4.921424865722656,
+          7.299484729766846,
           0,
           0,
           0,
           0,
-          4.921424865722656,
+          7.299484729766846,
           0,
-          4.074479103088379,
-          0.4679904580116272,
-          -2.0001073479652405,
+          1.1795268058776855,
+          -0.976138710975647,
+          0.06602334976196289,
           1
         ],
         "name": "LOD1_aft_armor_slab_Material_Hull",
@@ -962,20 +962,20 @@
       {
         "canopy": false,
         "matrix": [
-          8.43418836593628,
+          8.995903968811035,
           0,
           0,
           0,
           0,
-          8.43418836593628,
+          8.995903968811035,
           0,
           0,
           0,
           0,
-          8.43418836593628,
+          8.995903968811035,
           0,
-          -0.5617156028747559,
           0,
+          2.384185791015625e-7,
           0,
           1
         ],
@@ -989,21 +989,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.921424865722656,
+          6.934617042541504,
           0,
           0,
           0,
           0,
-          4.921424865722656,
+          6.934617042541504,
           0,
           0,
           0,
           0,
-          4.921424865722656,
+          6.934617042541504,
           0,
-          4.074479103088379,
-          0.4657147526741028,
-          -1.9784832298755646,
+          2.0612869262695312,
+          -0.7778294086456299,
+          0.07848119735717773,
           1
         ],
         "name": "LOD2_aft_armor_slab_Material_Hull",
@@ -1016,21 +1016,21 @@
       {
         "canopy": false,
         "matrix": [
-          7.314996719360352,
+          8.9806809425354,
           0,
           0,
           0,
           0,
-          7.314996719360352,
+          8.9806809425354,
           0,
           0,
           0,
           0,
-          7.314996719360352,
+          8.9806809425354,
           0,
-          -4.393078647553921,
+          -0.015223026275634766,
+          2.384185791015625e-7,
           0,
-          -0.23562884330749512,
           1
         ],
         "name": "LOD2_aft_armor_slab_Material_Insulation",
@@ -1045,20 +1045,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
   },
-  "runtimeHash": "a417f87cc70271ec7795e285331591a038cdcc59ade7b0a0dcb0604aebb1b492",
+  "runtimeHash": "dd5746d452732f72c057b8e7fcac6c53e7b36e6798974b4222c5fa4b284157db",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           8.995903968811035,
-          7.315018133229869,
-          5.44398583756683
+          7.315389350550064,
+          5.44481361138976
         ],
         "min": [
           -8.995903968811035,
-          -7.315018133229869,
-          -5.44398583756683
+          -7.315388873712906,
+          -5.44481361138976
         ]
       },
       "id": "sf.render.aftermath-aft-armor-slab-authored-down.body",

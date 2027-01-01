@@ -6,83 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "97c262747406a66126e9e6dc2993c75269051ced49b81aac2fb3313cc587fbd8",
+  "contentHash": "678df66197cb1ff2e6c697b3df072819e096f6ea35a840b582ed46558004d35b",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          8.99506664276123,
-          1.9896680572615242,
-          -0.759828369920224
+          8.773297242003284,
+          3.1143585188721272,
+          4.791420802251643
         ],
         "min": [
-          -0.8455057102399769,
-          -1.0673412802847544,
-          -3.2636881191802463
+          -6.118956630018285,
+          -5.304243658002755,
+          -4.659638504020521
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dbf99af8efc947ccfa24fdceda20dc011e28f4d75465afae0271ba4bfb12fc84",
+      "geometryHash": "14537e67691a7f8d036044586c6681356f45703c03bd34260e49cefaccd259b3",
       "id": "sf.render.aftermath-aft-armor-slab.node.belt1.primitive.0",
-      "indexCount": 1800,
+      "indexCount": 1248,
       "indexed": true,
-      "materialHash": "3d1023cd8461bb28bfdf77f86108da452586d9ec92879587a46f45e34450e3bd",
+      "materialHash": "61d0ca05af818757eddae2f5048c1ec20fcb022017271982133849cc38d6a050",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-armor-slab.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-armor-slab.node.belt1",
       "primitiveIndex": 0,
-      "vertexCount": 531
+      "vertexCount": 748
     },
     {
       "bounds": {
         "max": [
-          4.533359318485039,
-          2.024806095624125,
-          -0.7356709685459359
+          4.353030106253477,
+          3.35263897309091,
+          4.791420802251643
         ],
         "min": [
-          3.618397741433877,
-          -1.0914986816590426,
-          -3.236236526709464
+          3.251669297122423,
+          -4.157587601237947,
+          -4.659638504020521
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab913c82e54eb6a3458b231187ef3d981fd4af055f32fe043fa6aeb9d1295e32",
+      "geometryHash": "37b7b42e7a4bcfc15c25fa7799ef731c19ad83c65df0dcd1a45461881ee57676",
       "id": "sf.render.aftermath-aft-armor-slab.node.belt1.primitive.1",
-      "indexCount": 1449,
+      "indexCount": 156,
       "indexed": true,
-      "materialHash": "636e704c58087f65b4fa220c29eb106370ef5a8ec0c4b4293ad2a98da3b97be7",
+      "materialHash": "405518394b10d4b37702247debfdf340e466d414af1e8f001ff15c01613d6706",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-armor-slab.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-armor-slab.node.belt1",
       "primitiveIndex": 1,
-      "vertexCount": 474
+      "vertexCount": 84
     },
     {
       "bounds": {
         "max": [
-          7.873943606254495,
-          7.315002480668515,
-          5.444780560325913
+          8.99510669708252,
+          7.315012332761306,
+          5.443672368177712
         ],
         "min": [
-          -8.995059967041016,
-          -7.315049210710019,
-          -5.444717140983872
+          -8.995067596435547,
+          -7.315078136289138,
+          -5.443658063062966
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a7673390b4513ffffcfa2867ead3af18de8f18097217b8a5523d18da18b2ca41",
+      "geometryHash": "43dcef9626817614005610c836e71ddfee43d3575b21acda306a504f418a7cba",
       "id": "sf.render.aftermath-aft-armor-slab.node.belt1.primitive.2",
-      "indexCount": 144,
+      "indexCount": 432,
       "indexed": true,
       "materialHash": "0eb149d5928a914ec68a878d746cb7159716f0880b731dcebcebed7657e37b7a",
       "materialPipelineKey": "flight-static:opaque:lodalways",
       "meshName": "render:sf.render.aftermath-aft-armor-slab.flight-static-lane.1",
       "nodeId": "sf.render.aftermath-aft-armor-slab.node.belt1",
       "primitiveIndex": 2,
-      "vertexCount": 96
+      "vertexCount": 288
     }
   ],
   "hlods": [],
@@ -122,42 +122,10 @@
       ]
     },
     {
-      "hash": "3d1023cd8461bb28bfdf77f86108da452586d9ec92879587a46f45e34450e3bd",
-      "id": "material:3d1023cd8461bb28bfdf77f8",
-      "name": "Forge_bastion_paint__dead",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "liner_damaged_bulkhead",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "relief_c52bdfa1c0",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "636e704c58087f65b4fa220c29eb106370ef5a8ec0c4b4293ad2a98da3b97be7",
-      "id": "material:636e704c58087f65b4fa220c",
+      "hash": "405518394b10d4b37702247debfdf340e466d414af1e8f001ff15c01613d6706",
+      "id": "material:405518394b10d4b37702247d",
       "name": "Forge_bastion_stripe__dead",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -174,6 +142,38 @@
         {
           "colorSpace": "linear",
           "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "61d0ca05af818757eddae2f5048c1ec20fcb022017271982133849cc38d6a050",
+      "id": "material:61d0ca05af818757eddae2f5",
+      "name": "Forge_bastion_paint__dead",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "liner_damaged_bulkhead",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_c52bdfa1c0",
           "slot": "normal",
           "uri": null
         },
@@ -238,21 +238,21 @@
     {
       "id": "sf.render.aftermath-aft-armor-slab.node.belt1",
       "localTransform": [
-        8.995063304901123,
+        8.995087146759033,
         0,
         0,
         0,
         0,
-        8.995063304901123,
+        8.995087146759033,
         0,
         0,
         0,
         0,
-        8.995063304901123,
+        8.995087146759033,
         0,
-        0.000003337860107421875,
-        -0.000023365020751953125,
-        0.00003170967102050781,
+        0.000019550323486328125,
+        -0.000032901763916015625,
+        0.000007152557373046875,
         1
       ],
       "materialPipelineKey": "flight-static:opaque:lodalways",
@@ -266,21 +266,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
       "worldTransform": [
-        8.995063304901123,
+        8.995087146759033,
         0,
         0,
         0,
         0,
-        8.995063304901123,
+        8.995087146759033,
         0,
         0,
         0,
         0,
-        8.995063304901123,
+        8.995087146759033,
         0,
-        0.000003337860107421875,
-        -0.000023365020751953125,
-        0.00003170967102050781,
+        0.000019550323486328125,
+        -0.000032901763916015625,
+        0.000007152557373046875,
         1
       ]
     },
@@ -486,18 +486,18 @@
       "sha256": "209f238695a1897ffb9ec2e82f1e2a9f8974b50c4dc5a17981e1167f9e50a838"
     },
     "sourceGlb": {
-      "bytes": 385124,
-      "sha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
+      "bytes": 388136,
+      "sha256": "c65a6e5c65e8ff0064c2c0d9d68dd74bf671c4939ca90fea9b67e43ca00225fc",
       "uri": "place_aftermath_aft_armor_slab.glb"
     },
     "sourceManifest": {
       "bytes": 7208,
-      "sha256": "9486fc3750b3ba74d9ca65d92fa35c5abdcc79ef39b4fd764fbda2b6e6b2bc08",
+      "sha256": "d25f692bcf1f9db507d1b3970368110a8ed074e12713a35bd37e1e1e90cadcf7",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-armor-slab.json"
     }
   },
   "render": {
-    "bytes": 27248,
+    "bytes": 29220,
     "resources": [
       {
         "bytes": 29332,
@@ -530,30 +530,30 @@
         "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
       }
     ],
-    "sha256": "65afee2e67adef2bfebf26b27c0a5d5934ceb71ff82c51033090ac66da73675e",
+    "sha256": "883dc7bee264f1fdcd31eb3a4c9cd33a4390f0a2597568a48e1570f14989bd03",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.000003337860107421875,
-        -0.000023365020751953125,
-        0.00003170967102050781
+        0.000019550323486328125,
+        -0.000032901763916015625,
+        0.000007152557373046875
       ],
       "max": [
-        8.99506664276123,
-        7.315002480668515,
-        5.444780560325913
+        8.99510669708252,
+        7.315012332761306,
+        5.443672368177712
       ],
       "min": [
-        -8.995059967041016,
-        -7.315049210710019,
-        -5.444717140983872
+        -8.995067596435547,
+        -7.315078136289138,
+        -5.443658063062966
       ],
       "size": [
-        17.990126609802246,
-        14.630051691378535,
-        10.889497701309786
+        17.990174293518066,
+        14.630090469050444,
+        10.887330431240677
       ]
     },
     "hidden": [],
@@ -586,21 +586,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
-          0.000003337860107421875,
-          -0.000023365020751953125,
-          0.00003170967102050781,
+          0.000019550323486328125,
+          -0.000032901763916015625,
+          0.000007152557373046875,
           1
         ],
         "name": "rendersfrenderaftermath-aft-armor-slabflight-static-lane1",
@@ -613,21 +613,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
-          0.000003337860107421875,
-          -0.000023365020751953125,
-          0.00003170967102050781,
+          0.000019550323486328125,
+          -0.000032901763916015625,
+          0.000007152557373046875,
           1
         ],
         "name": "rendersfrenderaftermath-aft-armor-slabflight-static-lane1_1",
@@ -640,21 +640,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
           0,
           0,
           0,
-          8.995063304901123,
+          8.995087146759033,
           0,
-          0.000003337860107421875,
-          -0.000023365020751953125,
-          0.00003170967102050781,
+          0.000019550323486328125,
+          -0.000032901763916015625,
+          0.000007152557373046875,
           1
         ],
         "name": "rendersfrenderaftermath-aft-armor-slabflight-static-lane1_2",
@@ -669,20 +669,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
   },
-  "runtimeHash": "d5d1b7d95ae761979ff90476151b01b5e6aa6430495142d3121f9dd986809736",
+  "runtimeHash": "9086c1d79efaede761e7cd7069dc983f07cefe97f50932fdf320532224df30d5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          8.99506664276123,
-          7.315002480668515,
-          5.444780560325913
+          8.99510669708252,
+          7.315012332761306,
+          5.443672368177712
         ],
         "min": [
-          -8.995059967041016,
-          -7.315049210710019,
-          -5.444717140983872
+          -8.995067596435547,
+          -7.315078136289138,
+          -5.443658063062966
         ]
       },
       "id": "sf.render.aftermath-aft-armor-slab.body",

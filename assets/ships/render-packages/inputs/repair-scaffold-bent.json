@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/repair-scaffold-bent/render-package.json",
     "outputDir": "assets/ships/release/render-packages/repair-scaffold-bent",
     "releaseAssetId": "place_repair_scaffold_bent",
-    "releaseBytes": 488792,
-    "releaseSha256": "d8a078d482ef41334852fcf09189510744e361c9100411792bc94d0115fdcc3b",
+    "releaseBytes": 489088,
+    "releaseSha256": "b30d41aa2a64f9ce3c6431abbb0ae5b2234f4b9e225a41b22d42a1bd45045b33",
     "rootNode": "repair_scaffold_bent",
     "runtimeAssetId": "place_repair_scaffold_bent",
     "sharedKtx2Hashes": [
@@ -49,8 +49,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 41,
     "release": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb",
-    "releaseBytes": 488792,
-    "releaseSha256": "d8a078d482ef41334852fcf09189510744e361c9100411792bc94d0115fdcc3b",
+    "releaseBytes": 489088,
+    "releaseSha256": "b30d41aa2a64f9ce3c6431abbb0ae5b2234f4b9e225a41b22d42a1bd45045b33",
     "source": "assets/incubator/everyday_space_kit/source/repair_scaffold_bent.glb",
     "sourceBytes": 1874092,
     "sourceSha256": "e499acb1f392d1d1def477914512770146cd2f7d6b1a1ab02a264a687e754e48",
@@ -256,8 +256,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 488792,
-    "sha256": "d8a078d482ef41334852fcf09189510744e361c9100411792bc94d0115fdcc3b",
+    "bytes": 489088,
+    "sha256": "b30d41aa2a64f9ce3c6431abbb0ae5b2234f4b9e225a41b22d42a1bd45045b33",
     "uri": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
   }
 }

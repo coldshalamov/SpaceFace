@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-grating-sheet/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-frag-grating-sheet",
     "releaseAssetId": "place_aftermath_frag_grating_sheet",
-    "releaseBytes": 153696,
-    "releaseSha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "releaseBytes": 151592,
+    "releaseSha256": "445fec16e8b547cb7249556d623447aa41c30c21a41c67db30ba1d0330fba7b5",
     "rootNode": "frag_grating_sheet",
     "runtimeAssetId": "place_aftermath_frag_grating_sheet",
     "sharedKtx2Hashes": [
@@ -53,10 +53,10 @@
     "id": "place_aftermath_frag_grating_sheet",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 41,
+    "meshoptBufferViews": 36,
     "release": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb",
-    "releaseBytes": 153696,
-    "releaseSha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "releaseBytes": 151592,
+    "releaseSha256": "445fec16e8b547cb7249556d623447aa41c30c21a41c67db30ba1d0330fba7b5",
     "source": "assets/incubator/wreck_aftermath_pack/source/frag_grating_sheet.glb",
     "sourceBytes": 250248,
     "sourceSha256": "80a946be67b7d9528e71e7ad8c012d429aae360d54e0a018d0caa7940578a87f",
@@ -301,8 +301,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 153696,
-    "sha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "bytes": 151592,
+    "sha256": "445fec16e8b547cb7249556d623447aa41c30c21a41c67db30ba1d0330fba7b5",
     "uri": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb"
   }
 }
