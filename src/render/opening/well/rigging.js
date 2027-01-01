@@ -5,8 +5,15 @@ import { at } from './kit.js';
 
 export function restraints(root) {
   const steel = new T.MeshStandardMaterial({ metalness: .64, roughness: .43 });
-  function pool(g, m, count) {
+  function pool(g, m, count, coloured = true) {
     const batch = at(root, new T.InstancedMesh(g, m, count));
+    // Rehearse the same instance-colour variant used by the first catch.
+    if (coloured) {
+      batch.setColorAt(0,new T.Color());
+      batch.instanceColor.setUsage(T.DynamicDrawUsage);
+    }
+    batch.count = 0;
+    batch.visible = false;
     batch.frustumCulled = false;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
     return batch;
@@ -20,7 +27,7 @@ export function restraints(root) {
   ]);
   const clamp = pool(casting, steel, 14);
   const collar = pool(new T.CylinderGeometry(.76, .76, .29, 9), new T.MeshBasicMaterial(), 64);
-  const flakes = pool(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: 0xbf6131 }), 180);
+  const flakes = pool(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: 0xbf6131 }), 180, false);
   const batches = [wire, clamp, collar, flakes];
   const pose = new T.Object3D(), up = new T.Vector3(0,1,0), axis = new T.Vector3();
   const from = new T.Vector3(), to = new T.Vector3(), tint = new T.Color();
@@ -128,7 +135,11 @@ export function restraints(root) {
       batch.instanceMatrix.clearUpdateRanges();
       batch.instanceMatrix.addUpdateRange(0,batch.count*16);
       batch.instanceMatrix.needsUpdate = true;
-      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+      if (batch.instanceColor) {
+        batch.instanceColor.clearUpdateRanges();
+        batch.instanceColor.addUpdateRange(0,batch.count*3);
+        batch.instanceColor.needsUpdate = true;
+      }
     }
   };
 }
