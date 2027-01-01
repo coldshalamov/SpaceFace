@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d6331fc78e2e52aea38bac4ee1b538cbc1bd1e681b2b7f66f9ad9ad7243bdc4e",
+  "contentHash": "f4f8a45d5a97fa0b3de09d7f3c64ff20596c2213535ae19cbfff63f2bca081c7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -183,26 +183,26 @@
       "bounds": {
         "max": [
           17.64237403869629,
-          5.629849379058815,
-          4.150487203038775
+          8.536799868720838,
+          5.955030516316144
         ],
         "min": [
           -18.649999618530273,
-          0.3001303923168419,
-          -3.2304868883262507
+          0.30076695404641907,
+          -5.950445250202863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1c9369dcfb07ad0b70e62dd1c8fcb7bbfd814762416d45b5b26eb3635e10938d",
+      "geometryHash": "0ef679da3c65aed94061baf5ddab3642de02150ee039e2bf540f7c0a63e9cd5f",
       "id": "sf.render.proteus-funnel.mesh.lod0-brushedmetal.primitive.0",
-      "indexCount": 972,
+      "indexCount": 1452,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 648
+      "vertexCount": 960
     },
     {
       "bounds": {
@@ -243,41 +243,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1b34a1c724d041159a1b044d97fd364b051c6e441b9db5df505e48ba2a505718",
+      "geometryHash": "54d340b4965a1a8b6fe060180cb2badcd677a524b7addf4126e51f149e2c2789",
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal-deep.primitive.0",
-      "indexCount": 1842,
+      "indexCount": 2130,
       "indexed": true,
       "materialHash": "217a33aaf1ae89643cc6a3c0f368c9843ec26e4be843ba9fef11b4acf6ac8414",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_deep",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-deadmetal-deep",
       "primitiveIndex": 0,
-      "vertexCount": 564
+      "vertexCount": 756
     },
     {
       "bounds": {
         "max": [
           14.75,
-          8.69244876436003,
+          8.692224650895675,
           6.53464995269631
         ],
         "min": [
           -26,
-          -2.098522334611496,
+          -2.0987464480758513,
           -6.53464995269631
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e6fa0220236f8138deb2c14c80e807d4333775b21d7081be1a6381afa10398ef",
+      "geometryHash": "5ae0ea84a309e648456bf636aa0a570fee302dc740104cf0be0228d77073be40",
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal-faded.primitive.0",
-      "indexCount": 2994,
+      "indexCount": 2370,
       "indexed": true,
       "materialHash": "6ddd2cd60ccce7a8d696bc0597567b2af51076259b6dfb12e1cd9bc1cd39b0f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_faded",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-deadmetal-faded",
       "primitiveIndex": 0,
-      "vertexCount": 908
+      "vertexCount": 846
     },
     {
       "bounds": {
@@ -307,52 +307,52 @@
     {
       "bounds": {
         "max": [
-          15.199999809265137,
-          3.742609685142436,
-          4.200149182452272
+          15.94167709350586,
+          5.120520014391902,
+          4.199808659426776
         ],
         "min": [
-          -12.98766803741455,
-          -0.5999101454810285,
-          -4.200149182452272
+          -16.804338455200195,
+          -0.5998142548666032,
+          -4.199808659426776
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b18f79290bb81dacf38610441347714704254dc2824aa3112fd8ba8494182067",
+      "geometryHash": "6e7d15c3fb20dc61d71eee4f0b9ba7d140619bb5532c8aba5f4921a8f9260b15",
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal-rust.primitive.0",
-      "indexCount": 948,
+      "indexCount": 1584,
       "indexed": true,
       "materialHash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_rust",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-deadmetal-rust",
       "primitiveIndex": 0,
-      "vertexCount": 442
+      "vertexCount": 838
     },
     {
       "bounds": {
         "max": [
           15,
-          5.4987254539494925,
-          3.798821985534227
+          5.497451353095676,
+          3.7974792120967265
         ],
         "min": [
-          -19.5,
-          -3.199187080002349,
-          -3.798821985534227
+          -20.350000381469727,
+          -3.1979129791485326,
+          -3.7974792120967265
         ]
       },
       "drawMode": 4,
-      "geometryHash": "509538c74e988fb4656237b1968039fe8a90892e33a82c34e055198b8a31b3e1",
+      "geometryHash": "e58a882fd1332bfddcbc3221ffebd863909d5efe4699cf3d7d0f8b28fd79b4a1",
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal.primitive.0",
-      "indexCount": 4236,
+      "indexCount": 4320,
       "indexed": true,
       "materialHash": "5ca51a37e258b69abbfdc43d24e322c714fd8135c7e0670646950622a9e6e658",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal",
       "nodeId": "sf.render.proteus-funnel.mesh.lod0-deadmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1328
+      "vertexCount": 1376
     },
     {
       "bounds": {
@@ -483,26 +483,26 @@
       "bounds": {
         "max": [
           17.64237403869629,
-          5.629849379058815,
-          4.150487203038775
+          8.536799868720838,
+          5.955030516316144
         ],
         "min": [
           -18.649999618530273,
-          0.3001303923168419,
-          -3.2304868883262507
+          0.30076695404641907,
+          -5.950445250202863
         ]
       },
       "drawMode": 4,
-      "geometryHash": "76fbc149b9b62bd37540ce42839c9370a1dc4dfa8316999292e0515101eaaf30",
+      "geometryHash": "f59bef4fd828a22c66853a2e8bdb157db10046d70663deeab3e28cee0de8c026",
       "id": "sf.render.proteus-funnel.mesh.lod1-brushedmetal.primitive.0",
-      "indexCount": 972,
+      "indexCount": 1308,
       "indexed": true,
       "materialHash": "4fde330edaca6a54f3f7322a71d31a52f8f4307debbecff6fb90bd20219a5a5d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 648
+      "vertexCount": 864
     },
     {
       "bounds": {
@@ -543,41 +543,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "221d39f18cd65c554135b7442d013dc3112cee0db0db58a48ee6b56c95b269c7",
+      "geometryHash": "cc5f3841d03503f7406ee53ec208b75dfb5ba75f347a324fd8b9b532a8300a94",
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal-deep.primitive.0",
-      "indexCount": 165,
+      "indexCount": 453,
       "indexed": true,
       "materialHash": "217a33aaf1ae89643cc6a3c0f368c9843ec26e4be843ba9fef11b4acf6ac8414",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_deep",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-deadmetal-deep",
       "primitiveIndex": 0,
-      "vertexCount": 81
+      "vertexCount": 273
     },
     {
       "bounds": {
         "max": [
-          14.730988502502441,
-          8.689563637461273,
-          6.533502720206113
+          14.750000953674316,
+          8.69329813104286,
+          6.534066148602748
         ],
         "min": [
           -25.996356964111328,
-          -2.0904365832467953,
-          -6.533503197043271
+          -2.091734438949965,
+          -6.53406567176559
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5f674e51d8b0569aed8d75c279d8ffb543dde3e04691475b43c11bed902ee3df",
+      "geometryHash": "87a56ff793624cc764d46f45846fc99f9c33e82a646b0797690b29727e5a1cc6",
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal-faded.primitive.0",
-      "indexCount": 465,
+      "indexCount": 897,
       "indexed": true,
       "materialHash": "6ddd2cd60ccce7a8d696bc0597567b2af51076259b6dfb12e1cd9bc1cd39b0f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_faded",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-deadmetal-faded",
       "primitiveIndex": 0,
-      "vertexCount": 168
+      "vertexCount": 410
     },
     {
       "bounds": {
@@ -607,52 +607,52 @@
     {
       "bounds": {
         "max": [
-          15.191903114318848,
-          3.742506533103528,
-          4.192062733210988
+          15.941678047180176,
+          5.120534630518763,
+          4.19181366066044
         ],
         "min": [
-          -12.98766803741455,
-          -0.5918859533839846,
-          -4.192062733210988
+          -16.804336547851562,
+          -0.5918045956905766,
+          -4.19181366066044
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3a4d402dab5de511398991e8f82835acf966a8815a77545d03d6d9c527436081",
+      "geometryHash": "6b4a9c70c7af935ba5e55850a4cfd8103760f0a1731450335d278716a7855378",
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal-rust.primitive.0",
-      "indexCount": 420,
+      "indexCount": 864,
       "indexed": true,
       "materialHash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_rust",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-deadmetal-rust",
       "primitiveIndex": 0,
-      "vertexCount": 268
+      "vertexCount": 544
     },
     {
       "bounds": {
         "max": [
           14.996133804321289,
-          5.492064347061089,
-          3.7937009903197647
+          5.4909804474937465,
+          3.7926021742639566
         ],
         "min": [
-          -19.496932983398438,
-          -3.1872573993529594,
-          -3.793994722009218
+          -20.350000381469727,
+          -3.1861734997856166,
+          -3.7928959059534098
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c69776b67423161dc5b95b9b5bf47ed57707d6e599778704b437acb6fcf0142f",
+      "geometryHash": "9f70b3b8c3b12f0746511f78cabf0444fe47ba4b36e712510075ac0dd7040af5",
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal.primitive.0",
-      "indexCount": 816,
+      "indexCount": 900,
       "indexed": true,
       "materialHash": "5ca51a37e258b69abbfdc43d24e322c714fd8135c7e0670646950622a9e6e658",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal",
       "nodeId": "sf.render.proteus-funnel.mesh.lod1-deadmetal",
       "primitiveIndex": 0,
-      "vertexCount": 382
+      "vertexCount": 430
     },
     {
       "bounds": {
@@ -818,41 +818,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "572f48fc2553baca74012e31ea450c07affffdde0c7d6250531eaab27c7d8526",
+      "geometryHash": "eb65590d7b997faa74ca4f5ed562a39fe93e0424921ee87b916dac6933fab4a4",
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal-deep.primitive.0",
-      "indexCount": 117,
+      "indexCount": 405,
       "indexed": true,
       "materialHash": "217a33aaf1ae89643cc6a3c0f368c9843ec26e4be843ba9fef11b4acf6ac8414",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_deep",
       "nodeId": "sf.render.proteus-funnel.mesh.lod2-deadmetal-deep",
       "primitiveIndex": 0,
-      "vertexCount": 65
+      "vertexCount": 257
     },
     {
       "bounds": {
         "max": [
-          14.730988502502441,
-          8.688809511113416,
-          6.533980045741495
+          14.75,
+          8.692913617406573,
+          6.534542901175363
         ],
         "min": [
           -25.999332427978516,
-          -2.062145587849865,
-          -6.533980522578653
+          -2.063059653554644,
+          -6.534542901175363
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6523c6c51cb37c5eabe6939638285f4ebd2a82125cc7de660494b54125649aac",
+      "geometryHash": "eece614fb7a7d552d125e28495cdea4e566b6b9ffb472ea0bbad5eb85c9fbac1",
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal-faded.primitive.0",
-      "indexCount": 279,
+      "indexCount": 711,
       "indexed": true,
       "materialHash": "6ddd2cd60ccce7a8d696bc0597567b2af51076259b6dfb12e1cd9bc1cd39b0f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_faded",
       "nodeId": "sf.render.proteus-funnel.mesh.lod2-deadmetal-faded",
       "primitiveIndex": 0,
-      "vertexCount": 117
+      "vertexCount": 359
     },
     {
       "bounds": {
@@ -908,26 +908,26 @@
       "bounds": {
         "max": [
           14.995162963867188,
-          5.491862108776042,
-          3.7942865192790123
+          5.491404274874481,
+          3.793572207873409
         ],
         "min": [
-          -19.494882583618164,
-          -3.216171791622111,
-          -3.805375605811605
+          -20.349998474121094,
+          -3.21571395772055,
+          -3.8046612944060016
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8a5324a056158c38540535b5538463461dd4fb339e20c40a1a82d5752d11cc1f",
+      "geometryHash": "164f813b1ae51ab5b91882ac547f49d8a2bc7c871f59183ee226cb3ca6387fba",
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal.primitive.0",
-      "indexCount": 480,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "5ca51a37e258b69abbfdc43d24e322c714fd8135c7e0670646950622a9e6e658",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal",
       "nodeId": "sf.render.proteus-funnel.mesh.lod2-deadmetal",
       "primitiveIndex": 0,
-      "vertexCount": 271
+      "vertexCount": 319
     },
     {
       "bounds": {
@@ -1485,8 +1485,8 @@
         18.14618682861328,
         0,
         -0.5038127899169922,
-        2.964989885687828,
-        0.4600001573562622,
+        4.418783411383629,
+        0.002292633056640625,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1513,8 +1513,8 @@
         18.14618682861328,
         0,
         -0.5038127899169922,
-        2.964989885687828,
-        0.4600001573562622,
+        4.418783411383629,
+        0.002292633056640625,
         1
       ]
     },
@@ -1570,19 +1570,19 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal",
       "localTransform": [
-        17.25,
+        17.675000190734863,
         0,
         0,
         0,
         0,
-        17.25,
+        17.675000190734863,
         0,
         0,
         0,
         0,
-        17.25,
+        17.675000190734863,
         0,
-        -2.25,
+        -2.6750001907348633,
         1.1497691869735718,
         0,
         1
@@ -1598,19 +1598,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        17.25,
+        17.675000190734863,
         0,
         0,
         0,
         0,
-        17.25,
+        17.675000190734863,
         0,
         0,
         0,
         0,
-        17.25,
+        17.675000190734863,
         0,
-        -2.25,
+        -2.6750001907348633,
         1.1497691869735718,
         0,
         1
@@ -1681,7 +1681,7 @@
         20.375,
         0,
         -5.625,
-        3.2969632148742676,
+        3.296739101409912,
         0,
         1
       ],
@@ -1709,7 +1709,7 @@
         20.375,
         0,
         -5.625,
-        3.2969632148742676,
+        3.296739101409912,
         0,
         1
       ]
@@ -1766,20 +1766,20 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod0-deadmetal-rust",
       "localTransform": [
-        14.093833923339844,
+        16.373007774353027,
         0,
         0,
         0,
         0,
-        14.093833923339844,
+        16.373007774353027,
         0,
         0,
         0,
         0,
-        14.093833923339844,
+        16.373007774353027,
         0,
-        1.106165885925293,
-        1.5713497698307037,
+        -0.43133068084716797,
+        2.2603528797626495,
         0,
         1
       ],
@@ -1794,20 +1794,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        14.093833923339844,
+        16.373007774353027,
         0,
         0,
         0,
         0,
-        14.093833923339844,
+        16.373007774353027,
         0,
         0,
         0,
         0,
-        14.093833923339844,
+        16.373007774353027,
         0,
-        1.106165885925293,
-        1.5713497698307037,
+        -0.43133068084716797,
+        2.2603528797626495,
         0,
         1
       ]
@@ -2073,8 +2073,8 @@
         18.14618682861328,
         0,
         -0.5038127899169922,
-        2.964989885687828,
-        0.4600001573562622,
+        4.418783411383629,
+        0.002292633056640625,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2101,8 +2101,8 @@
         18.14618682861328,
         0,
         -0.5038127899169922,
-        2.964989885687828,
-        0.4600001573562622,
+        4.418783411383629,
+        0.002292633056640625,
         1
       ]
     },
@@ -2158,19 +2158,19 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal",
       "localTransform": [
-        17.246533393859863,
+        17.673067092895508,
         0,
         0,
         0,
         0,
-        17.246533393859863,
+        17.673067092895508,
         0,
         0,
         0,
         0,
-        17.246533393859863,
+        17.673067092895508,
         0,
-        -2.250399589538574,
+        -2.6769332885742188,
         1.152403473854065,
         -0.0001468658447265625,
         1
@@ -2186,19 +2186,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        17.246533393859863,
+        17.673067092895508,
         0,
         0,
         0,
         0,
-        17.246533393859863,
+        17.673067092895508,
         0,
         0,
         0,
         0,
-        17.246533393859863,
+        17.673067092895508,
         0,
-        -2.250399589538574,
+        -2.6769332885742188,
         1.152403473854065,
         -0.0001468658447265625,
         1
@@ -2256,21 +2256,21 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal-faded",
       "localTransform": [
-        20.363672733306885,
+        20.373178958892822,
         0,
         0,
         0,
         0,
-        20.363672733306885,
+        20.373178958892822,
         0,
         0,
         0,
         0,
-        20.363672733306885,
+        20.373178958892822,
         0,
-        -5.632684230804443,
-        3.2995635271072388,
-        -2.384185791015625e-7,
+        -5.623178005218506,
+        3.3007818460464478,
+        2.384185791015625e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2284,21 +2284,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        20.363672733306885,
+        20.373178958892822,
         0,
         0,
         0,
         0,
-        20.363672733306885,
+        20.373178958892822,
         0,
         0,
         0,
         0,
-        20.363672733306885,
+        20.373178958892822,
         0,
-        -5.632684230804443,
-        3.2995635271072388,
-        -2.384185791015625e-7,
+        -5.623178005218506,
+        3.3007818460464478,
+        2.384185791015625e-7,
         1
       ]
     },
@@ -2354,20 +2354,20 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod1-deadmetal-rust",
       "localTransform": [
-        14.0897855758667,
+        16.37300729751587,
         0,
         0,
         0,
         0,
-        14.0897855758667,
+        16.37300729751587,
         0,
         0,
         0,
         0,
-        14.0897855758667,
+        16.37300729751587,
         0,
-        1.1021175384521484,
-        1.5753102898597717,
+        -0.43132925033569336,
+        2.264365017414093,
         0,
         1
       ],
@@ -2382,20 +2382,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        14.0897855758667,
+        16.37300729751587,
         0,
         0,
         0,
         0,
-        14.0897855758667,
+        16.37300729751587,
         0,
         0,
         0,
         0,
-        14.0897855758667,
+        16.37300729751587,
         0,
-        1.1021175384521484,
-        1.5753102898597717,
+        -0.43132925033569336,
+        2.264365017414093,
         0,
         1
       ]
@@ -2697,19 +2697,19 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal",
       "localTransform": [
-        17.245022773742676,
+        17.67258071899414,
         0,
         0,
         0,
         0,
-        17.245022773742676,
+        17.67258071899414,
         0,
         0,
         0,
         0,
-        17.245022773742676,
+        17.67258071899414,
         0,
-        -2.2498598098754883,
+        -2.677417755126953,
         1.1378451585769653,
         -0.005544543266296387,
         1
@@ -2725,19 +2725,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        17.245022773742676,
+        17.67258071899414,
         0,
         0,
         0,
         0,
-        17.245022773742676,
+        17.67258071899414,
         0,
         0,
         0,
         0,
-        17.245022773742676,
+        17.67258071899414,
         0,
-        -2.2498598098754883,
+        -2.677417755126953,
         1.1378451585769653,
         -0.005544543266296387,
         1
@@ -2795,21 +2795,21 @@
     {
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal-faded",
       "localTransform": [
-        20.36516046524048,
+        20.374666213989258,
         0,
         0,
         0,
         0,
-        20.36516046524048,
+        20.374666213989258,
         0,
         0,
         0,
         0,
-        20.36516046524048,
+        20.374666213989258,
         0,
-        -5.634171962738037,
-        3.313331961631775,
-        -2.384185791015625e-7,
+        -5.624666213989258,
+        3.3149269819259644,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2823,21 +2823,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.proteus-funnel.body",
       "worldTransform": [
-        20.36516046524048,
+        20.374666213989258,
         0,
         0,
         0,
         0,
-        20.36516046524048,
+        20.374666213989258,
         0,
         0,
         0,
         0,
-        20.36516046524048,
+        20.374666213989258,
         0,
-        -5.634171962738037,
-        3.313331961631775,
-        -2.384185791015625e-7,
+        -5.624666213989258,
+        3.3149269819259644,
+        0,
         1
       ]
     },
@@ -3249,7 +3249,7 @@
     }
   },
   "render": {
-    "bytes": 242624,
+    "bytes": 271516,
     "resources": [
       {
         "bytes": 18369,
@@ -3306,19 +3306,19 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
+    "sha256": "bfe94c09b61c746767698fa49de0958832b052762a0806b068d7a6e7a116a045",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -4.139317512512207,
-        2.420750856399536,
+        2.4211604245654845,
         0
       ],
       "max": [
         17.87136459350586,
-        8.692478994710964,
+        8.69329813104286,
         6.535037277244498
       ],
       "min": [
@@ -3328,7 +3328,7 @@
       ],
       "size": [
         44.02136421203613,
-        12.543456276622855,
+        12.544275412954752,
         13.070074554488995
       ]
     },
@@ -3699,8 +3699,8 @@
           18.14618682861328,
           0,
           -0.5038127899169922,
-          2.964989885687828,
-          0.4600001573562622,
+          4.418783411383629,
+          0.002292633056640625,
           1
         ],
         "name": "LOD0_BrushedMetal",
@@ -3740,19 +3740,19 @@
       {
         "canopy": false,
         "matrix": [
-          17.25,
+          17.675000190734863,
           0,
           0,
           0,
           0,
-          17.25,
+          17.675000190734863,
           0,
           0,
           0,
           0,
-          17.25,
+          17.675000190734863,
           0,
-          -2.25,
+          -2.6750001907348633,
           1.1497691869735718,
           0,
           1
@@ -3807,7 +3807,7 @@
           20.375,
           0,
           -5.625,
-          3.2969632148742676,
+          3.296739101409912,
           0,
           1
         ],
@@ -3848,20 +3848,20 @@
       {
         "canopy": false,
         "matrix": [
-          14.093833923339844,
+          16.373007774353027,
           0,
           0,
           0,
           0,
-          14.093833923339844,
+          16.373007774353027,
           0,
           0,
           0,
           0,
-          14.093833923339844,
+          16.373007774353027,
           0,
-          1.106165885925293,
-          1.5713497698307037,
+          -0.43133068084716797,
+          2.2603528797626495,
           0,
           1
         ],
@@ -4023,8 +4023,8 @@
           18.14618682861328,
           0,
           -0.5038127899169922,
-          2.964989885687828,
-          0.4600001573562622,
+          4.418783411383629,
+          0.002292633056640625,
           1
         ],
         "name": "LOD1_BrushedMetal",
@@ -4064,19 +4064,19 @@
       {
         "canopy": false,
         "matrix": [
-          17.246533393859863,
+          17.673067092895508,
           0,
           0,
           0,
           0,
-          17.246533393859863,
+          17.673067092895508,
           0,
           0,
           0,
           0,
-          17.246533393859863,
+          17.673067092895508,
           0,
-          -2.250399589538574,
+          -2.6769332885742188,
           1.152403473854065,
           -0.0001468658447265625,
           1
@@ -4118,21 +4118,21 @@
       {
         "canopy": false,
         "matrix": [
-          20.363672733306885,
+          20.373178958892822,
           0,
           0,
           0,
           0,
-          20.363672733306885,
+          20.373178958892822,
           0,
           0,
           0,
           0,
-          20.363672733306885,
+          20.373178958892822,
           0,
-          -5.632684230804443,
-          3.2995635271072388,
-          -2.384185791015625e-7,
+          -5.623178005218506,
+          3.3007818460464478,
+          2.384185791015625e-7,
           1
         ],
         "name": "LOD1_deadmetal_faded",
@@ -4172,20 +4172,20 @@
       {
         "canopy": false,
         "matrix": [
-          14.0897855758667,
+          16.37300729751587,
           0,
           0,
           0,
           0,
-          14.0897855758667,
+          16.37300729751587,
           0,
           0,
           0,
           0,
-          14.0897855758667,
+          16.37300729751587,
           0,
-          1.1021175384521484,
-          1.5753102898597717,
+          -0.43132925033569336,
+          2.264365017414093,
           0,
           1
         ],
@@ -4361,19 +4361,19 @@
       {
         "canopy": false,
         "matrix": [
-          17.245022773742676,
+          17.67258071899414,
           0,
           0,
           0,
           0,
-          17.245022773742676,
+          17.67258071899414,
           0,
           0,
           0,
           0,
-          17.245022773742676,
+          17.67258071899414,
           0,
-          -2.2498598098754883,
+          -2.677417755126953,
           1.1378451585769653,
           -0.005544543266296387,
           1
@@ -4415,21 +4415,21 @@
       {
         "canopy": false,
         "matrix": [
-          20.36516046524048,
+          20.374666213989258,
           0,
           0,
           0,
           0,
-          20.36516046524048,
+          20.374666213989258,
           0,
           0,
           0,
           0,
-          20.36516046524048,
+          20.374666213989258,
           0,
-          -5.634171962738037,
-          3.313331961631775,
-          -2.384185791015625e-7,
+          -5.624666213989258,
+          3.3149269819259644,
+          0,
           1
         ],
         "name": "LOD2_deadmetal_faded",
@@ -4633,14 +4633,14 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_proteus_funnel.glb"
   },
-  "runtimeHash": "ee4d7b4bca2de479e3d78a99e0ba8b19c52463a294eeb6aca4b6a222dc8a4e36",
+  "runtimeHash": "625e6d35edb68d5c7acf29454a19e771af7f920547d9b58ee6cac8b8050af3bd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           17.87136459350586,
-          8.692478994710964,
+          8.69329813104286,
           6.535037277244498
         ],
         "min": [

@@ -94,3 +94,19 @@ test('crew windows face out on all six claim wheels, including the two armoured 
     }
   }
 });
+
+test('transponder strips face the lane and the scanner heads leave its centre open', async () => {
+  const cast = await sightline('transponder-gate');
+  for (const level of [0, 1, 2]) {
+    for (const z of [-3, 0, 3]) {
+      assert.equal(cast(level, new Vector3(3, 6.4, z), new Vector3(-3, 6.4, z)), null);
+    }
+    if (level === 2) continue; // The distant export omits the small side lamps.
+    for (const side of [-1, 1]) {
+      for (const y of [2.4, 4.4, 6.4, 8.4, 10.4]) {
+        const hit = cast(level, new Vector3(0, y, side * 6), new Vector3(0, y, side * 10));
+        assert.match(hit ?? '', /Emissive_Cyan/);
+      }
+    }
+  }
+});

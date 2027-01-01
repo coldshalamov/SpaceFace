@@ -7,6 +7,7 @@ import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
 import { modularKeels } from './modularKeels.mjs';
 import { flightSurfaces } from './flightSurfaces.mjs';
+import { salvageYard } from './salvageYard.mjs';
 import { claimWheels } from './claimWheels.mjs';
 import { heavyCradles } from './heavyCradles.mjs';
 import { laneHardware } from './laneHardware.mjs';
@@ -605,6 +606,7 @@ const fittings = new Map([
   ...arenaHardware,
   ...mountedOrdnance,
   ...deckFittings,
+  ...salvageYard,
   ...claimWheels,
   ...heavyCradles,
   ...laneHardware,
@@ -647,7 +649,8 @@ export function fitWorkingShips(document, assetId) {
   if (!build) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.
-  const tierSurface = heavyCradles.some(([id]) => id === assetId) ? 'Hull' : 'Armor';
+  const tierSurface = assetId === 'SF_PLACE_PROTEUS_FUNNEL' ? 'deadmetal'
+    : heavyCradles.some(([id]) => id === assetId) ? 'Hull' : 'Armor';
   const levels = nodes.has('LOD0_' + tierSurface) && nodes.has('LOD2_' + tierSurface) ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];
   for (const level of levels) {
     // Older standalone Forge exports call their sole level LOD0.
