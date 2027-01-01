@@ -6712,7 +6712,7 @@ function buildSurvivorPod(e) {
 }
 
 function buildPayload(e) {
-  if (e.data?.scriptedTrain) return buildWorksTrain(e, slagMaterial, foundryEmberMaterial);
+  if (e.data?.scriptedTrain) return buildWorksTrain(e, slagMaterial, foundryEmberMaterial, getTexture);
   const moduleKind = frontierModuleKind(e);
   if (moduleKind) {
     const delivery = buildFrontierModule(e, yardEnamel(), workshopGlass());
