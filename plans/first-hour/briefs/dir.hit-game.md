@@ -13,6 +13,12 @@ This is one fight to compare against. The [owner's direction](../../../design/ov
 
 The checks linked here prove outcomes in the simulation. The open question is whether a new pilot sees the opportunity in time and tries it again without a prompt.
 
+### Where the next comparison starts
+
+After the [starting press](../../../test/foundry-machine-kills.test.mjs) took the shape of its lit bed, the [round nine Hornet](../../../test/helpers/swarmRaiderFight.mjs) on `15df71c00ad` bowled a Bruiser and cleared 32 kills in 80.6 seconds. It peaked at four bodies on the line and came home with 260 hull and 45 Scrap. At 37.6 seconds it went 9.8 seconds and 39 shots without a paid kill. At the end of that stretch the nearest surviving enemy ship was a Bruiser, 83 WU away. Look there first. Was the pilot dodging, firing into cover or waiting for a way back into the fight?
+
+This is a new starting point. Other systems changed since the earlier Raider runs below. To judge the press alone, compare the same approach along both edges on one build. To judge the fight, compare a pilot who never turns with one who cuts across the Bruiser's lane. A faster clear can still feel worse if the pilot never had to choose.
+
 ## The short list
 
 On 31 December the [first-hour board](../fh2-jobs.json) exposed 101 open assignments in its default view. These ten comparisons pick the parts with the most leverage across that list. Several rows share work. Track completion against the individual briefs.
