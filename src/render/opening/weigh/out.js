@@ -48,6 +48,40 @@ export async function returnNine(scene,kit,site,drawer) {
   }
   const patrol=[s.patrol,s.patrol.clone(),s.patrol.clone()];
   root.add(...patrol);
+  // A projecting cab on the starboard flank carries the enamel plate.
+  const cab=at(patrol[0],new T.Group(),2,0,4.35);
+  const fittings=[];
+  function part(g,color,x,y,z,sx,sy,sz){
+    const mesh=new T.Mesh(g,new T.MeshBasicMaterial({color}));
+    mesh.position.set(x,y,z);
+    mesh.scale.set(sx,sy,sz);
+    fittings.push(mesh);
+    return mesh;
+  }
+  const round=new T.SphereGeometry(1,12,9);
+  const box=new T.BoxGeometry();
+  part(box,0x453d2e,0,0,0,8,4.9,2.3);
+  part(box,0x191b17,0,.5,1.15,7.45,3.3,.19);
+  part(box,0xd8ae61,-1.95,.42,1.32,3.1,2.66,.16);
+  part(round,0x785136,1,.18,1.59,1.13,.94,.6);
+  part(round,0xe5b478,1,1.19,1.61,.71,.74,.66);
+  part(round,0x191712,1,1.1,1.86,.68,.41,.58);
+  part(box,0x907853,1,-.79,1.98,5.1,.21,.65);
+  part(new T.CylinderGeometry(.4,.27,.72,12),0xf8c998,2.9,-.36,2,1,1,1);
+  for(let j=-1;j<=1;j++)part(round,0x96b540,2.9+j*.29,.37,2,.19,.57,.14).rotation.z=-j*.72;
+  for(const m of fittings){
+    if(m.geometry.index)m.geometry=m.geometry.toNonIndexed();
+    m.geometry=m.geometry.clone();
+    const color=new T.BufferAttribute(new Float32Array(m.geometry.attributes.position.count*3),3);
+    for(let i=0;i<color.count;i++)color.setXYZ(i,...m.material.color.toArray());
+    m.geometry.setAttribute('color',color);
+  }
+  at(cab,new T.Mesh(join(fittings),new T.MeshStandardMaterial({vertexColors:true})));
+  const number=punches(cab,32,0x231709);
+  number.stamp('04',-1.95,.42,1.42,2.75,2.15);
+  number.finish();
+  const search=at(root,new T.PointLight(0xffbb65,0,26));
+  const lens=new T.Vector3();
   const ink=punches(root,160,0xffe6bd);
   const brass=batch(new T.CylinderGeometry(.55,.34,1,10),kit.iron,32);
   const letters='HELLODORIS';
@@ -109,14 +143,29 @@ export async function returnNine(scene,kit,site,drawer) {
     if(n.yard.events.some(e=>e.make==='basalt'&&e.z<-40)) {
       for(let i=0;i<8;i++)if(i!==2&&i!==6)put(workers,-67,0,-43-i*8,0x605952,1,0,i);
     }
+    search.intensity=0;
     ink.reset();
     for (const [i,ship] of patrol.entries()) {
       const q=n.patrol[i];
       ship.visible=t>=12 && q.joint.at===null;
       if(!ship.visible)continue;
       ship.position.set(q.x,q.high ? 6 : 3,q.z);
-      ship.rotation.set(0,-Math.PI/2+(q.turn||0),q===n.held ? Math.PI : 0,'YXZ');
-      ink.stamp(String(q.id).padStart(2,'0'),0,0,0,3,2,die.makeRotationY(0).setPosition(q.x,4.6,q.z+6));
+      const caught=q===n.held;
+      const turn=smoothstep(t,14.15,15);
+      ship.rotation.set(0,-Math.PI/2+(i===0?turn*Math.PI/2:0)+(q.turn||0),caught?.12*Math.sin(5*t):0,'YXZ');
+      if(!i){
+        ship.position.y+=turn*1.1;
+        lens.set(2,-1.76,6).applyQuaternion(ship.quaternion).add(ship.position);
+        put(light,lens.x,lens.y,lens.z,0xfff1ac,1.7);
+        beams.cast(lens.x,lens.y,lens.z,x+10*Math.sin(4*t),-2,z,4,32);
+        search.position.copy(lens);
+        search.position.z+=2;
+        search.intensity=310;
+        if(caught){
+          rim.position.set(x+2,4,q.z+11);
+          rim.intensity=1110+180*breath;
+        }
+      }
       if(t<15){
         const u=(t*1.37+i*.37)%1;
         const x=q.x+(p.pos.x-q.x)*u,z=q.z+(p.pos.z-q.z)*u;
