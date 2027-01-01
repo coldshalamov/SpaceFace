@@ -34,6 +34,7 @@ export function workLight(road) {
   })));
   haze.frustumCulled=false;
   haze.material.forceSinglePass=true;
+  uniforms.cage = { value: [new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)] };
   const geometry = new T.PlaneGeometry(1, 2).translate(.5, 0, 0);
   const beam = at(road, new T.Mesh(geometry, new T.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
@@ -81,6 +82,7 @@ export function workLight(road) {
 
 export const passage = `
   uniform vec3 pilot, aim;
+  uniform vec4 cage[2];
   uniform bool returning;
   uniform vec3 axis;
   uniform vec4 engine;
@@ -135,7 +137,13 @@ export const passage = `
     float rake = max(0.,dot(n,-normalize(v)));
     float flood = front*(.032+beam*(.34+rake))*3900./(65.+dot(v,v))
       *(1.-shadow)*(1.-min(1.,1.21*shade));
-    float windows = wake*(.14+gaps*3.8)/(1.+abs(v.x)*.085);
+    float windows = wake*(.04+gaps*.65)/(1.+abs(v.x)*.085);
+    for(int i=0;i<2;i++){
+      vec3 delta=p-cage[i].xyz;
+      float bar=abs(sin(delta.z*1.83+delta.y*.29));
+      float slats=.16+.84*smoothstep(.15,.44,bar);
+      windows+=cage[i].w*slats*155./(9.+dot(delta,delta))*exp(-.027*delta.z*delta.z);
+    }
     vec3 lit = color*(flood*vec3(1.,.91,.72)+windows*vec3(1.,.56,.21));
     // Roll off the highlights except for the twelve metres at the nose.
     float glare = 1.-smoothstep(0.,12.,abs(v.z));

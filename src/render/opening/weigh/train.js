@@ -53,11 +53,13 @@ function runningGear(car, index) {
   };
 }
 
-export function freight(road, fleet, site, engine, axis) {
+export function freight(road, fleet, site, engine, axis, cage) {
   const cars = Array.from({ length: 6 }, (_, i) => at(road, fleet.car(i)));
   // Rehearsal draws all three levels once. Automatic LOD selection would
   // hide the near and middle buffers before the first upload.
   for (const car of cars) car.autoUpdate = false;
+  const cages = cars.filter(car => car.name === 'hookCar');
+  for (const car of cages) at(car,new T.PointLight(0xffad54,182,12),2.65,3.21,0);
   const gear = cars.map(runningGear);
   const nose = at(cars[0], new T.PointLight(0xffe5b8, 105, 14), -2, 1.3, 13);
   at(cars[0], new T.Mesh(new T.CircleGeometry(.71, 24),
@@ -89,6 +91,10 @@ export function freight(road, fleet, site, engine, axis) {
       for (let k = 0; k < car.levels.length; k++) car.levels[k].object.visible = k === level;
       car.rotation.set(0, Math.PI/2 - body.rot, 0);
     }
+    cages.forEach((car,i) => {
+      const p = car.position;
+      cage[i].set(p.x,3.21,p.z,car.visible ? 1 : 0);
+    });
     nose.intensity = 105 + 11 * Math.sin(now * 22);
     return now >= ride.called && head < 220;
   };
