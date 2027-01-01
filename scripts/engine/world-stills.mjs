@@ -113,6 +113,12 @@ export const STILLS = [
     ['missiles', 'The missile rack into three hulls: casing, flame, hit', [{ slotIndex: 0, defId: 'wpn_missile_rack_m' }]]].flatMap(([stage, covers, loadout]) =>
     ['', '-chase'].map((view) => ({ id: `motion-${stage}${view}`, replay: 'swarm-r1', hull: loadout ? { hullId: 'ship_hornet', loadout } : {}, tick: 60, stage,
       ...(view ? { look: { steeringView: 'racing' } } : {}), covers }))),
+  // In open space, from the flight camera: what boost, and what a heavy ship at full boost, does to the picture.
+  ...[['kick', 'D and Shift at cruise: the blast out of the side jets, then behind the ship'],
+    ['kick-dry', 'The same press on the last of the tank'],
+    ['kick-back', 'S and Shift at cruise: the blast out of the nose'],
+    ['ram-row', 'An Atlas at full boost through three raiders in a row']].map(([stage, covers]) =>
+    ({ id: `motion-${stage}`, replay: 'adv-sector-traffic', hull: {}, tick: 60, stage, covers })),
   { id: 'motion-to-chase', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'to-chase', covers: 'The view key in mid flight: overhead to chase' },
   { id: 'motion-to-overhead', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'to-overhead', look: { steeringView: 'racing' }, covers: 'The view key in mid flight: chase to overhead' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },

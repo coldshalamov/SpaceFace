@@ -13,13 +13,13 @@ export function ramWeight(mass, speed, stopped = false) {
 
 /** Reads both receipts a ram can arrive as, a blade's and a bare bow's, and answers each hit once: a shared row, or null. */
 export function createRamReader() {
-  const hit = { weight: 0, later: false, stopped: false, side: 0, pos: null, dx: 1, dz: 0 };
+  const hit = { targetId: null, weight: 0, later: false, stopped: false, side: 0, pos: null, dx: 1, dz: 0 };
   let target = null, at = -Infinity, wasStop = false;
   const take = (p, tick, stopped) => {
     const near = tick >= at && tick - at;
     if (near !== false && near < SAME_HIT_TICKS && target === p.targetId && !(stopped && !wasStop)) return false;
     hit.later = p.count > 1 || (near !== false && near < ROW_TICKS);
-    target = p.targetId; at = tick; wasStop = stopped;
+    hit.targetId = target = p.targetId; at = tick; wasStop = stopped;
     return true;
   };
   return {

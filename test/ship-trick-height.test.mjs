@@ -10,23 +10,20 @@ function fixture() {
   return { owner, ship, view: { ship, opacity: 1 }, lines };
 }
 
-test('plate, keel marks and pilot tricks follow the drawn height and preserve reduced motion', () => {
+test('keel marks and pilot tricks follow the drawn height and preserve reduced motion', () => {
   const { owner, ship, view, lines } = fixture();
-  fx.presentPlate(owner, view, ship, true);
   fx.presentMark(owner, view, ship, false);
-  assert.equal(lines.length, 16);
+  assert.equal(lines.length, 8);
   assert.ok(lines.every(a => a[13] === 9));
   fx.presentBurn(owner, view, ship, 0);
   fx.presentFling(owner, view, ship, 25, 0, 20);
   fx.presentCatch(owner, view, ship, { pos: { x: 56, z: 0 } }, 60);
-  assert.equal(lines.length, 55);
+  assert.equal(lines.length, 47);
   assert.ok(lines.every(a => a[1] === -9.5));
   view.still = true;
   lines.length = 0;
-  fx.presentPlate(owner, view, ship, false);
-  assert.equal(lines.length, 0);
-  fx.presentPlate(owner, view, ship, true);
-  assert.equal(lines.length, 8);
+  fx.presentMark(owner, view, ship, false);
+  assert.ok(lines.length > 0);
   assert.ok(lines.every(a => a[3] === .4 && !a[8] && !a[9] && !a[13]));
 });
 
@@ -41,8 +38,8 @@ test('impact and pickup heights take precedence over the pilot, and deck scrapes
   owner._leanEffects = { spawnSpark: (x, y) => at.push(y - 3), fragments: {
     spawnPlating: (x, y) => at.push(y - 3), spawnShearedMetal: (x, z, axis, seed, heavy, y) => at.push(y - 2) } };
   fx.presentRam(owner, view, { pos: p, dx: -1, dz: 0, side: 1, stopped: false, weight: .4 });
-  // Three flashes that make one flare, the light, the plates, the sheared metal and fourteen sparks.
-  assert.equal(at.length, 3 + 1 + 1 + 1 + 14);
+  // The light, the plates, the sheared metal and fourteen sparks.
+  assert.equal(at.length, 1 + 1 + 1 + 14);
   assert.ok(at.every(y => y === 0), String(at));
   assert.equal(lines.length, 0);
   fx.presentBroadside(owner, view, ship, p);

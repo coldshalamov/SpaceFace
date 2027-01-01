@@ -330,9 +330,7 @@ import { noteRankUpFlash } from './hullHitFlash.js';
 
 
 import { NearestEmitters, dashStillPushing, recoveryDriveOnline, tumblePlumeStutterOn } from './vfx/shipManeuverVfx.js';
-import {
-  presentAnchor, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
-} from './vfx/shipTrickVfx.js';
+import { stepBowHeat, foldKillPicture, stepKillFolds } from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
 import { hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
 export { MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
@@ -533,7 +531,7 @@ function createKillBeatSlot(index) {
   const pos = { x: 0, y: 0, z: 0 };
   return {
     at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0,
-    first: null, showShot: false,
+    first: null, showShot: false, fold: 0, foldAt: 0, foldX: 0, foldZ: 0, // a rammed hull goes on folding while it is held
     shot: { type: 'projectile', alive: true, terminal: true, id: -2 - index,
       pos, latestPos: pos, sweepFrom: {}, vel: {} },
   };
@@ -3845,6 +3843,7 @@ export const vfx = {
     const list = this._pendingDetonations ??= [];
     const rec = list[count] ??= createKillBeatSlot(count);
     if (craft && !slammed) holdKillPicture(this, rec, p);
+    foldKillPicture(this, rec, craft && cause === 'ship_collision' ? p.destructionInput : null, now);
     // The ship can have left the page before its kill is told. Its wreck does not wait for a copy that is not there.
     if (craft) globalShipMicroMotion.noteKillStill(p.id, contact, rec.first ? at : now);
     this._detonationCount = count + 1;
@@ -3876,7 +3875,7 @@ export const vfx = {
   _emitKillFlash(...a) { return emitKillFlash(this, ...a); },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
-  _updatePendingDetonations(...a) { return updatePendingDetonations(this, ...a); },
+  _updatePendingDetonations(...a) { stepKillFolds(this); return updatePendingDetonations(this, ...a); },
 
   /**
    * The sim says a decisive kill's successor hull is failing for `windowS`: start the smoke/vent
@@ -4494,6 +4493,7 @@ export const vfx = {
     return { ship, still: !policy.animateMotion, opacity: policy.opacityScale };
   },
 
+  _updateBowHeat(dt) { return stepBowHeat(this, dt); },
   _onRopeCatch(...a) { return onRopeCatch(this, ...a); },
 
   _onBladeStruck(...a) { return onBladeStruck(this, ...a); },

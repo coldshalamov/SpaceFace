@@ -140,7 +140,53 @@ const viewSwing = (to) => (c) => {
   return { events: [], holdFrames: 72, strip: 9 };
 };
 
+/** The pilot alone in open space at `speed` along `rot`, with the whole flight camera behind it. */
+function openSpace({ state }, speed, rot = -Math.PI / 2) {
+  const pl = state.entities.get(state.playerId);
+  for (const e of state.entityList) if (e.id !== pl.id && Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z) < 1500) e.alive = false;
+  Object.assign(pl.vel, { x: Math.cos(rot) * speed, z: Math.sin(rot) * speed });
+  pl.rot = pl.prevRot = rot;
+  return pl;
+}
+
+/** Cruising, then the kick: sideways with forward held, or at `power` under a half with the tank nearly dry. */
+const kick = (codes, tank = 1) => (c) => {
+  const pl = openSpace(c, 130), at = 30;
+  c.pilot((tick) => {
+    if (pl.boost && tick <= at) pl.boost.energy = pl.boost.max * (tick === at ? tank : 1);
+    return { aim: aimAhead(pl), keys: tick < at ? keys('KeyW') : keys(...codes) };
+  });
+  c.step(at);
+  return { events: [], holdFrames: 27, strip: 9 };
+};
+
+/** An Atlas at the top of its run goes through three raiders in a row. */
+function ramRow(c) {
+  const pl = openSpace(c, 130);
+  c.system('ships').buyShip({ defId: 'ship_atlas', setActive: true, grant: true });
+  let row = false;
+  c.pilot((tick) => {
+    if (pl.boost) pl.boost.energy = pl.boost.max;
+    if (tick >= 260 && !row) {
+      row = true;
+      const v = Math.hypot(pl.vel.x, pl.vel.z) || 1, dx = pl.vel.x / v, dz = pl.vel.z / v;
+      for (const i of [0, 1, 2]) {
+        const ahead = pl.radius + 70 + i * 55, off = i % 2 ? 4 : -4;
+        const spec = makeEnemySpawnSpec('reaver_pirate', 1, { x: pl.pos.x + dx * ahead - dz * off, z: pl.pos.z + dz * ahead + dx * off });
+        spec.rot = Math.atan2(-dz, -dx);
+        Object.assign(spec.data, { ai: null, weapons: [] });
+        c.spawn(spec);
+      }
+    }
+    return { aim: aimAhead(pl), keys: keys('KeyW', 'ShiftLeft') };
+  });
+  c.step(261);
+  return { events: [], holdFrames: 36, strip: 9 };
+}
+
 export const MOTION_STAGES = {
   blood: (c) => bloodMotion(c, clearDeck(c, 0, 60).pl),
-  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow, swing, minigun, missiles, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
+  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow,
+  kick: kick(['KeyW', 'KeyD', 'ShiftLeft']), 'kick-dry': kick(['KeyW', 'KeyD', 'ShiftLeft'], 0.08), 'kick-back': kick(['KeyS', 'ShiftLeft']), 'ram-row': ramRow,
+  swing, minigun, missiles, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
 };

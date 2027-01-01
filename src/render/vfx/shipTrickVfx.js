@@ -1,11 +1,15 @@
 // Every ship's trick draws one mark of its own, on the frame it happens: cut brass and neon laid in
 // the world where the force went, never a glow round the ship. All of it is short streaks from the
-// shared pool. With reduced motion the marks stand still and fade together. The sling and the ram are not marks:
-// they are the drive's own burn, a light, and solid pieces.
-import { Color } from 'three';
+// shared pool. With reduced motion the marks stand still and fade together. The kick, the sling, the ram and an armed
+// bow are not marks: they are the drive's own burn, light, hot plating and solid pieces. No bars, no arrowheads.
 import { clamp01 } from '../../core/math.js';
 import { hash32 } from '../../core/rng.js';
+import { Matrix4 } from 'three';
+import { hullHitFlashBook, unflashedMaterial } from '../hullHitFlash.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
+import { worldNowFor } from '../worldFrame.js';
+import { worldSizeForPixels } from '../weapons/pixelFloor.js';
+import { HIT_TONE_ARMOR } from './bodyHitRead.js';
 import { getEngineProfileBase } from '../vfxProfiles.js';
 import { spawnImpactSparks } from './combatContactVfx.js';
 import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR as MATTERS, SPR_FLASH } from './handlers/shared.js';
@@ -14,8 +18,6 @@ const fromPose = { x: 0, y: 0, z: 0, rot: 0 };
 const toPose = { ...fromPose }, shedAt = { x: 0, z: 0 }, shedMotion = { vx: 0, vz: 0 };
 const CYAN = '#74e4ff', BRASS = '#ffc24a', HOT = '#fff3d6', MAGENTA = '#ff5fd2', RED = '#ff5a3c';
 const PRIORITY = 1;
-// The same inks driven past white, so that they burn: for the instant of a kick.
-const WHITE_HOT = new Color(HOT).multiplyScalar(3.2), jetInk = new Color();
 
 /** One cut mark centred on x,z, lying along `a`, drifting along the unit vector dx,dz. */
 function mark(owner, view, y, x, z, a, length, width, life, color, drift = 0, dx = 0, dz = 0, vy = 0, axisY = 0) {
@@ -79,7 +81,7 @@ export function presentFling(owner, view, ship, vx, vz, launchDv) {
  *  Late it only lets go. */
 export function presentSling(owner, view, p, load) {
   const ship = view.ship, grade = p.grade, onTime = grade > 0.95;
-  const profile = getEngineProfileBase(owner._profileIdForRow?.(ship)), core = profile.plumeCore || CYAN, halo = profile.plumeHalo || core;
+  const { plumeCore: core = CYAN, plumeHalo: halo = core } = getEngineProfileBase(owner._profileIdForRow?.(ship));
   owner._wakeVfx?.('slingWake');
   owner._slingWake?.ship.light(ship, grade, p.shipDv, core, halo);
   if (onTime) owner._plumeDashPending = true; // the main jet goes with it, as it does for a kick
@@ -104,80 +106,148 @@ export function presentSling(owner, view, p, load) {
   spawnImpactSparks(pool, local.x, y, local.z, back, onTime ? 1.1 : 0.7, 40, 70 + 190 * heat * still, 3 + 17 * heat, seed, 0.6 + 0.9 * heat);
 }
 
-/** The kick: hot bars slammed out of the side opposite the way the ship is thrown, and the cut across the hull they came
- *  from. They stay where it was hit from while it leaves. The last of the tank gives two thin ones.
- *  They burn in the drive's own colour. */
-export function presentKick(owner, view, ship, heading, power, drive = CYAN) {
-  const { x, y, z } = readPresentedPose(ship, owner.state, fromPose);
-  const p = Math.max(0, Math.min(1, power)), r = ship.radius || 10, bars = p < 0.5 ? 2 : 5, long = r * (0.9 + 2.6 * p);
-  jetInk.set(drive).multiplyScalar(0.6 + 1.6 * p);
-  for (let i = 0; i < bars; i++) {
-    const off = i - (bars - 1) / 2, a = heading + Math.PI + off * 0.07, dx = Math.cos(a), dz = Math.sin(a);
-    const reach = long * (1 - Math.abs(off) * 0.24), from = r * 0.8, slide = off * r * 0.2;
-    mark(owner, view, y, x + dx * (from + reach / 2) - dz * slide, z + dz * (from + reach / 2) + dx * slide, a, reach,
-      1.2 + (off === 0 ? 3.4 : 1.6) * p, 0.1 + 0.12 * p, off === 0 ? WHITE_HOT : jetInk, 70 * p, dx, dz);
-  }
-  if (p >= 0.5) {
-    mark(owner, view, y, x - Math.cos(heading) * r, z - Math.sin(heading) * r, heading + Math.PI / 2, r * 1.7, 2.6, 0.08, WHITE_HOT);
-  }
+/** The kick: the jets that threw the ship blow one short burst straight away from the push (slingWake.js), which lights
+ *  the plating it left and stays in space where it was fired while the ship goes. All of it is as big as the kick was:
+ *  the last of the tank is a cough. */
+export function presentKick(owner, view, ship, heading, angle, power) {
+  const p = clamp01(power), { plumeCore: core = CYAN, plumeHalo: halo = core } = getEngineProfileBase(owner._profileIdForRow?.(ship));
+  owner._wakeVfx?.('slingWake');
+  owner._slingWake?.kick.blow(ship, heading, angle, p, core, halo, view.opacity);
+  const { x, y, z } = readPresentedPose(ship, owner.state, fromPose), r = ship.radius || 10;
+  const dx = -Math.cos(heading), dz = -Math.sin(heading), mx = x + dx * r, mz = z + dz * r;
+  owner._eventLight?.({ x: mx, y, z: mz }, 'collision', { color: core, peak: 8 * p * p, decay: 8, distance: 40 + r * 7 * p, height: 9 });
+  const pool = owner._leanEffects;
+  if (!pool || view.still || p < 0.2) return;
+  const at = owner._toLocalXZ(mx, mz, shedAt), seed = hash32(ship.id | 0, Math.round(mx * 8), Math.round(mz * 8));
+  spawnImpactSparks(pool, at.x, y + 1, at.z, heading + Math.PI, 0.55, 60, 110 + 190 * p, 1 + 11 * p * p, seed, 0.5 + 0.7 * p);
 }
 
-/** A ram: metal meets metal. The contact goes white and lights both hulls, plating and sparks leave the way of the
- *  blow, ahead of the bow. What stops it throws it all back.
- *  Everything is as big as what was hit (ramPicture.js, 0 to 1). */
+// How much faster than the ship the metal leaves: under this it drops behind at once and is only litter in the wake.
+const CARRIED = 1.24;
+const PLATE_PX = 15, PLATE_MOST = 1.15; // a torn plate on screen, and the most of the struck hull's radius it may be
+
+/** A ram: metal meets metal. The struck hull folds where it was hit (bodyImpactCompression.js), its plating goes on ahead
+ *  of the bow the way of the blow, both faces glow and one light falls on both hulls. The ship loses nothing.
+ *  What stops it throws it all back. Everything is as big as what was hit (ramPicture.js, 0 to 1). */
 export function presentRam(owner, view, hit) {
-  const w = hit.weight, ship = view.ship, { pos, dx, dz, stopped } = hit;
-  const base = Number.isFinite(pos.y) ? pos.y : readPresentedPose(ship, owner.state, fromPose).y, top = base + (ship.radius || 10) * 0.9;
-  // Drawn over the hulls, not between them, and off the face of whatever stopped the ship.
-  const off = stopped ? -14 : 6, fx = pos.x + dx * off, fz = pos.z + dz * off;
-  // Hot in the middle and out along the face that was hit, so that it is a flare across the bow and not a ball on it.
-  for (const side of [0, -1, 1]) {
-    const out = side * (3 + 8 * w), part = side ? 0.6 : 1; // smaller and dimmer, so the one flare tapers
-    owner._spawnSprite(SPR_FLASH, fx - dz * out, top, fz + dx * out, 0.07 + 0.09 * w, (12 + 40 * w) * part, (22 + 70 * w) * part,
-      view.opacity * part * part, 0, HOT, 0, 0, 1, 0, MATTERS);
-  }
-  owner._eventLight({ x: fx, y: top, z: fz }, 'collision', { color: '#ffe2b8', peak: 3.5 + 4.5 * w, decay: 8, distance: 90 + 130 * w, priority: 0.9, height: 16 });
+  const w = hit.weight, ship = view.ship, { pos, dx, dz, stopped } = hit, { state } = owner;
+  const body = hit.targetId == null ? null : owner._ent?.(hit.targetId), size = body?.radius || 18;
+  const base = Number.isFinite(pos.y) ? pos.y : readPresentedPose(ship, state, fromPose).y, top = base + (ship.radius || 10) * 0.9;
+  // Between the two hulls, and off the face of whatever stopped the ship. No flash sprite: from the play camera that is a
+  // white ball on top of the hull that is folding.
+  const off = stopped ? -14 : 6;
+  owner._eventLight({ x: pos.x + dx * off, y: top, z: pos.z + dz * off }, 'collision', { color: '#ffc98a', peak: 3 + 3.5 * w, decay: 7, distance: 90 + 130 * w, priority: 0.9, height: 16 });
+  if (!stopped && body) state.render?.bodyImpactCompression?.record?.(hit.targetId, 'rammed', hit, state, view.still, pos);
+  heatBow(owner, ship, 0.35 + 0.45 * w, Math.atan2(dz, dx));
   const pool = owner._leanEffects, solids = pool?.fragments;
   if (!solids || view.still) return;
   const at = owner._toLocalXZ(pos.x, pos.z, shedAt), way = Math.atan2(dz, dx) + (hit.side || 0) * 0.3, out = stopped ? way + Math.PI : way;
-  const seed = hash32(Math.round(pos.x * 8), Math.round(pos.z * 8)), carry = stopped ? 0 : 1;
+  const seed = hash32(Math.round(pos.x * 8), Math.round(pos.z * 8)), carry = stopped ? 0 : CARRIED;
   shedMotion.vx = (ship.vel?.x || 0) * carry; shedMotion.vz = (ship.vel?.z || 0) * carry;
-  solids.spawnPlating(at.x, base + 3, at.z, out, seed, w, shedMotion);
+  const camera = state.render?.camera, shown = state.render?.viewport?.height;
+  const least = camera?.position && shown > 0
+    ? worldSizeForPixels(Math.hypot(camera.position.x - at.x, camera.position.y - base, camera.position.z - at.z), PLATE_PX * (0.55 + 0.45 * w) * shown / 1080, camera.fov, shown) : 0;
+  solids.spawnPlating(at.x, base + 3, at.z, out, seed, w, shedMotion, least, size * PLATE_MOST);
   solids.spawnShearedMetal(at.x, at.z, way, seed, w > 0.5, base + 2);
   // The ship comes on behind all this at its own speed. Anything slower only ever shows up as litter in its wake.
   const pace = Math.hypot(shedMotion.vx, shedMotion.vz);
   spawnImpactSparks(pool, at.x, base + 3, at.z, out, stopped ? 2.2 : 0.9, pace + 60, pace * 1.3 + 200 + 240 * w, 7 + 17 * w, seed, 1.2);
 }
 
-/** Swarm's Plating 3: the plough held out off the bow for as long as boost is, toothed, riding with the ship. */
+// A ship that dies by being run into is held in the picture for a moment like any other (vfx.js, holdKillPicture), but it
+// has been hit by tons of metal: the held copy goes with the blow and folds along it. Standing still it would be a
+// picture of a ship that is no longer there, and lit it would be a white ghost.
+const FOLD = 0.5, FOLD_S = 0.07;       // how short it gets, and how fast
+const folding = new Matrix4();
+
+/** `input` is the kill's own frozen account (explosionPresentationVfx.js), or null for a kill that was no collision. */
+export function foldKillPicture(owner, rec, input, now) {
+  const v = input?.targetVelocity, way = v && Math.hypot(v.x, v.z) > 1 ? v : input?.normal;
+  const len = way ? Math.hypot(way.x, way.z) : 0;
+  rec.fold = 0; rec.foldAt = now;
+  if (!(len > 0)) return;
+  rec.fold = 1;
+  rec.foldX = way.x / len; rec.foldZ = way.z / len;
+  for (let part = rec.first; part; part = part.nextHeld) part.material = unflashedMaterial(part.material);
+}
+
+/** One drawn frame of every held hull that is folding, on the world's clock: a hold slows it with everything else. */
+export function stepKillFolds(owner) {
+  const list = owner._pendingDetonations, now = worldNowFor(owner.state) || 0;
+  for (let i = 0; i < owner._detonationCount; i++) {
+    const rec = list[i], dt = now - rec.foldAt;
+    if (!rec.fold || !rec.first || !(dt > 0)) continue;
+    rec.foldAt = now;
+    const v = rec.p?.destructionInput?.targetVelocity, { foldX: ax, foldZ: az } = rec;
+    const least = 1 - FOLD * (owner._isReduced?.() ? 0.5 : 1), next = Math.max(least, rec.fold - dt / FOLD_S * (1 - least));
+    const k = next / rec.fold - 1;
+    rec.fold = next;
+    // The middle of what is drawn is what it folds about.
+    let cx = 0, cz = 0, n = 0;
+    for (let part = rec.first; part; part = part.nextHeld) { cx += part.matrix.elements[12]; cz += part.matrix.elements[14]; n++; }
+    cx /= n; cz /= n;
+    const along = (cx * ax + cz * az) * k;
+    folding.set(
+      1 + k * ax * ax, 0, k * ax * az, (v?.x || 0) * dt - along * ax,
+      0, 1, 0, 0,
+      k * ax * az, 0, 1 + k * az * az, (v?.z || 0) * dt - along * az,
+      0, 0, 0, 1);
+    for (let part = rec.first; part; part = part.nextHeld) { part.matrix.premultiply(folding); part.matrixWorldNeedsUpdate = true; }
+  }
+}
+
+// An armed bow is hot metal. The plating that leads comes up the moment it arms, holds while the simulation goes on
+// saying so, and cools when it stops. It is painted on the hull itself, so it turns and banks with the ship.
+const HEAT_HOLD_S = 0.13;    // the receipts come every five or six steps
+const HEAT_COOL_S = 0.4;
+const heatSpot = { x: 0, z: 0, r: 0, tone: HIT_TONE_ARMOR };
+
+const heatOf = (owner) => owner._bowHeat ??= { ship: null, life: 0, level: 0, rest: 0, until: -1, way: 0 };
+function heatShip(owner, ship) {
+  const heat = heatOf(owner);
+  if (heat.ship !== ship || heat.life !== ship.occupantGeneration) { heat.level = 0; heat.until = -1; }
+  heat.ship = ship; heat.life = ship.occupantGeneration;
+  owner._wakeVfx?.('bowHeat');
+  return heat;
+}
+
+/** A blow taken on the plating: hot where it met, then cooling. `heading` is the way the blow went. */
+function heatBow(owner, ship, level, heading) {
+  const heat = heatShip(owner, ship);
+  heat.level = Math.max(heat.level, level);
+  heat.way = heading - (ship.rot || 0);
+}
+
+/** The bow is armed: a starter bow on boost or a launch (`bow`, whichever side leads), the Mule's plow at the end of its
+ *  run-up, or Plating 3 for as long as boost is held. A plate glows hotter than a bare bow. */
 export function presentPlate(owner, view, ship, fresh, bow = false) {
-  if (view.still && !fresh) return;
-  const { x, y, z, rot } = readPresentedPose(ship, owner.state, fromPose);
-  const vx = ship.vel?.x || 0, vz = ship.vel?.z || 0, speed = Math.hypot(vx, vz) || 1;
-  const heading = bow && (vx || vz) ? Math.atan2(vz, vx) : rot;
-  const dx = Math.cos(heading), dz = Math.sin(heading);
-  const r = ship.radius || 14, tip = bow ? r * 1.12 : r + 13, wing = bow ? r : r * 1.25;
-  if (bow) {
-    // Two thin cyan edges and a white leading point, advected with the hull.
-    // Share the short-lived streak pool and the existing reduced-motion path.
-    for (const half of [-1, 1]) {
-      const a = heading + half * 2.17;
-      mark(owner, view, y, x + dx * tip + Math.cos(a) * wing / 2, z + dz * tip + Math.sin(a) * wing / 2,
-        a, wing, fresh ? 4 : 2.5, 0.11, CYAN, speed, vx / speed, vz / speed, ship.vel?.y || 0);
-    }
-    mark(owner, view, y, x + dx * tip, z + dz * tip, heading, 4, 3, 0.1, HOT, speed, vx / speed, vz / speed, ship.vel?.y || 0);
-    return;
+  const heat = heatShip(owner, ship), vx = ship.vel?.x || 0, vz = ship.vel?.z || 0;
+  heat.way = bow && (vx || vz) ? Math.atan2(vz, vx) - (ship.rot || 0) : 0;
+  heat.rest = bow ? 0.14 : 0.45;
+  // The first receipt is the instant it arms, and for the Mule the only one.
+  heat.level = Math.max(heat.level, fresh && !view.still ? (bow ? 0.4 : 0.8) : heat.rest);
+  heat.until = (worldNowFor(owner.state) || 0) + HEAT_HOLD_S;
+  if (fresh && !bow) {
+    const { x, y, z, rot } = readPresentedPose(ship, owner.state, fromPose), r = (ship.radius || 14) * 1.1;
+    owner._eventLight?.({ x: x + Math.cos(rot) * r, y, z: z + Math.sin(rot) * r }, 'collision', { color: '#ffb060', peak: 3, decay: 6, distance: 90, height: 10 });
   }
-  for (const half of [-1, 1]) {
-    const a = heading + half * 2.05, ax = Math.cos(a), az = Math.sin(a);
-    mark(owner, view, y, x + dx * tip + ax * wing * 0.5, z + dz * tip + az * wing * 0.5, a,
-      wing * (fresh ? 1.35 : 1.1), 5.5, 0.15, HOT, speed, vx / speed, vz / speed, ship.vel?.y || 0);
-    for (let i = 0; i < 3; i++) {
-      const at = wing * (0.2 + i * 0.33);
-      mark(owner, view, y, x + dx * (tip + 5) + ax * at, z + dz * (tip + 5) + az * at, heading,
-        9, 5, 0.15, BRASS, speed, vx / speed, vz / speed, ship.vel?.y || 0);
-    }
-  }
+}
+
+/** One drawn frame of that heat. False when the metal is cold. */
+export function stepBowHeat(owner, dt) {
+  const heat = owner._bowHeat, ship = heat?.ship;
+  if (!ship) return false;
+  const now = worldNowFor(owner.state) || 0, held = now <= heat.until;
+  heat.level -= dt / HEAT_COOL_S;
+  if (held && heat.level < heat.rest) heat.level = heat.rest;
+  // An `until` far ahead is another world's: its clock went back.
+  if (!(heat.level > 0.02) || ship.alive === false || ship.occupantGeneration !== heat.life || now < heat.until - 1) { heat.ship = null; heat.level = 0; return false; }
+  // A real hit is brighter, so it keeps the hull until it has faded.
+  if (hullHitFlashBook.level(ship.id, now, false, heat.life) > heat.level * 0.13) return true;
+  const r = ship.radius || 12, way = readPresentedPose(ship, owner.state, fromPose).rot + heat.way;
+  heatSpot.x = Math.cos(way) * r * 0.75; heatSpot.z = Math.sin(way) * r * 0.75; heatSpot.r = r * 0.65;
+  hullHitFlashBook.noteHit(ship.id, now, heat.level, heat.life, heatSpot);
+  return true;
 }
 
 /** Hawser: the trawl. Two barbs either side of what the line has picked up, dragged along with it. */

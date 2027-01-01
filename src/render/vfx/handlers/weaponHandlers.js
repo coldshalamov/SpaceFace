@@ -91,7 +91,8 @@ export function onDamage(vfx, p) {
         // A slender hull is a third as wide as its radius: far enough in, and wide enough, to reach its plates.
         _struckSpot.x = onPlate ? pos.x - cx : nx * r * .5;
         _struckSpot.z = onPlate ? pos.z - cz : nz * r * .5;
-        _struckSpot.r = r * (.7 + .6 * bite);
+        // A body that was run into folds there. Lit from end to end it is a white ghost, and the hold of a hard blow keeps it.
+        _struckSpot.r = p.impactorId != null ? r * .55 : r * (.7 + .6 * bite);
         _struckSpot.tone = p.attackerId === vfx.state.playerId ? HIT_TONE_PLAYER
           : layer === 'armor' ? HIT_TONE_ARMOR : HIT_TONE_HULL;
         hullHitFlashBook.noteHit(tgt.id, worldNowFor(vfx.state), .7 + .3 * bite,
@@ -113,7 +114,13 @@ export function onDamage(vfx, p) {
     } else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m') {
       const share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7;
       const sizeScale = tgt.radius > 40 ? Math.max(.25, 40 / tgt.radius) : 1;
-      hullHitFlashBook.noteHit(tgt.id, worldNowFor(vfx.state), share * sizeScale, tgt.occupantGeneration);
+      // Wreckage that is run into is hot where it was hit, like a ship. The whole of it lit would be the same white ghost.
+      const spot = tgt.type === 'wreck' && p.impactorId != null && tgt.pos ? _struckSpot : null;
+      if (spot) {
+        spot.x = pos.x - tgt.pos.x; spot.z = pos.z - tgt.pos.z;
+        spot.r = (tgt.radius || 8) * .55; spot.tone = HIT_TONE_ARMOR;
+      }
+      hullHitFlashBook.noteHit(tgt.id, worldNowFor(vfx.state), share * sizeScale, tgt.occupantGeneration, spot);
     }
     if (impactProfile.family === 'beam') {
       if (vfx._combatBeams && p.weaponId !== 'wpn_incinerator_m') vfx._combatBeams.retarget(p, vfx._t);

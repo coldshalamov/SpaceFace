@@ -239,17 +239,19 @@ export class FragmentBursts {
 
   /** Plating off a hull that was run down: torn plates and hot splinters, all gone the way of the blow. Few and big:
    *  many small ones read as crumbs at play size. */
-  spawnPlating(x, y, z, axis, seed, weight, motion) {
+  // `least` and `most` size the plates to the camera and to the ship they came off, so a far view still shows pieces.
+  spawnPlating(x, y, z, axis, seed, weight, motion, least = 0, most = Infinity) {
     const count = this._count(5 + 10 * weight), plates = Math.ceil(count * 0.45);
     for (let i = 0; i < count; i++) {
       const key = hash32(seed, i), plate = i < plates, off = (range(key, 0) - 0.5) * (plate ? 1.1 : 1.5);
       const a = axis + off, speed = ((plate ? 35 : 90) + (plate ? 75 : 190) * range(key, 8)) * (0.6 + 0.6 * weight);
-      const size = (plate ? 4.5 + 6 * range(key, 16) : 2 + 2.4 * range(key, 16)) * (0.6 + 0.7 * weight);
+      const own = (plate ? 4.5 + 6 * range(key, 16) : 2 + 2.4 * range(key, 16)) * (0.6 + 0.7 * weight);
+      const size = Math.max(own, Math.min(most, least * (plate ? 0.75 + 0.6 * range(key, 16) : 0.3)));
       const roll = (plate ? 5 : 13) + 8 * range(key, 24), side = i % 2 ? -1 : 1;
       this.pool.spawnFragment(this.pool.families.metal, plate ? METAL : HOT_EDGE, x, y, z,
         motion.vx + Math.cos(a) * speed, 6 + 18 * range(key, 16), motion.vz + Math.sin(a) * speed,
         size, (plate ? 0.6 : 0.3) + 0.4 * range(key, 24), -a, side * roll * 0.6,
-        (plate ? 2 : 1) + range(key, 8) * 0.99, -side * roll);
+        (plate ? (i % 2 ? 3 : 0) : 1) + range(key, 8) * 0.99, -side * roll);
     }
   }
 

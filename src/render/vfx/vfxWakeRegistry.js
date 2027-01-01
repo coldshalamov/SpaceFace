@@ -436,6 +436,12 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live,
     },
     {
+      id: 'bowHeat',
+      wakeOn: ['hull:trick'],
+      run: (host, dt) => host._updateBowHeat(dt),
+      idle: (host, live) => !live,
+    },
+    {
       id: 'tumbleBodyLanguage',
       wakeOn: ['combat:tumbled', 'massline:recovering', 'massline:recovered'],
       wakeOnChange: ['tumbleEpoch', 'mode'],

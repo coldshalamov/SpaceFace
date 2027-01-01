@@ -1,15 +1,16 @@
-// What a kick, a sling and a ram look like: which side the bars come from, that they are there on the first frame,
-// and that both the flash and the hold grow with what was hit.
+// What a kick, a sling and a ram look like: which jets the burst comes out of, that it is there on the first frame and
+// stays behind, that nothing is a drawn bar or arrowhead, and that the picture and the hold grow with what was hit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { ramWeight } from '../src/presentation/ramPicture.js';
 import { registerTimeBeats } from '../src/render/timeBeats.js';
-import { presentRam, presentSling } from '../src/render/vfx/shipTrickVfx.js';
+import { foldKillPicture, presentPlate, presentRam, presentSling, stepBowHeat, stepKillFolds } from '../src/render/vfx/shipTrickVfx.js';
 import { presentShipDash } from '../src/render/vfx/shipManeuverVfx.js';
 import { engineCoughs, enginesDark } from '../src/render/vfx/effectsCause.js';
 import { integrateRetroSpool, PlayerRetroJets, applyPlayerRetroVolume, RETRO_MIN_VISIBLE_WU } from '../src/render/thruster/systems/playerRetroVolume.js';
 import { SlingWake } from '../src/render/vfx/slingWake.js';
+import { BODY_SOCKET_ROLES as JETS } from '../src/render/thruster/bodySockets.js';
 import * as THREE from 'three';
 
 function rig() {
@@ -20,18 +21,6 @@ function rig() {
   const dash = (heading, power = 1) => { lines.length = 0; presentShipDash(owner, { shipId: 1, heading, angle: heading, power }, { resolveEntity: () => ship }); return lines; };
   return { owner, view, ship, lines, dash };
 }
-const area = (lines) => lines.reduce((sum, l) => sum + l.area, 0);
-
-test('a kick is drawn on the side opposite the way it throws the ship, whichever way that is', () => {
-  const g = rig();
-  for (const heading of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI]) {
-    const lines = g.dash(heading);
-    assert.ok(lines.length >= 5);
-    for (const l of lines) assert.ok(l.x * Math.cos(heading) + l.z * Math.sin(heading) < -5, `heading ${heading}: ${l.x},${l.z}`);
-  }
-  assert.ok(area(g.dash(0, 0.3)) < area(g.dash(0, 1)) / 4, 'the last of the tank looks weak');
-});
-
 test('the jet on that side is asked for at once: side jets for a side kick, bow jets for S and Shift', () => {
   const asked = (heading, power) => { const g = rig(); g.dash(heading, power); return [g.owner._plumeDashPending, g.owner._energy.sideJets.slam > 0, g.owner._energy.retroVolume.slam > 0]; };
   assert.deepEqual(asked(0), [true, false, false]);
@@ -52,8 +41,8 @@ test('a slammed jet is at full on its first frame, even if its command lands a f
   assert.ok(integrateRetroSpool(late, 1.4, 1 / 60) < 0.2, 'a slam nobody used runs out');
 });
 
-// A rig that weighs the real burn, light and solid pieces. Nothing in a sling or a ram is a drawn bar any more, so
-// the area of bars that these two tests used to add up is nought by design, and is held at nought.
+// A rig that weighs the real burn, light and solid pieces. Nothing in a kick, a sling or a ram is a drawn bar, so the
+// count of those is held at nought.
 function matterRig() {
   const g = rig(), seen = { flash: 0, light: 0, solids: [], sparks: 0 };
   const scene = new THREE.Scene(), at = (x, z, out) => { out.x = x; out.z = z; return out; };
@@ -67,6 +56,49 @@ function matterRig() {
   });
   return { ...g, seen, wake: g.owner._slingWake };
 }
+
+// The drawn mouths of a ship's jets: two on each flank, two in the nose, the main drive astern.
+const MOUTHS = { [JETS.RCS_BOW_PORT]: [6, -7], [JETS.RCS_STERN_PORT]: [-6, -7], [JETS.RCS_BOW_STARBOARD]: [6, 7], [JETS.RCS_STERN_STARBOARD]: [-6, 7],
+  [JETS.RETRO_PORT]: [10, -3], [JETS.RETRO_STARBOARD]: [10, 3] };
+function kicked(heading, power = 1) {
+  const g = matterRig();
+  g.owner._slingWake.rowOf = () => ({ wake: { present: true, x: -12, y: 2, z: 0 }, controlPose: (role) => ({ present: true, x: MOUTHS[role][0], y: 2, z: MOUTHS[role][1] }) });
+  g.dash(heading, power);
+  g.wake.update(1 / 60, g.owner.state, null);
+  return { ...g, blast: g.wake.kick };
+}
+
+test('a kick blows out of the jets that fired, straight away from the push, on the first frame', () => {
+  for (const [heading, x, z] of [[0, -12, 0], [Math.PI / 4, 0, -7], [Math.PI / 2, 0, -7], [-Math.PI / 2, 0, 7], [Math.PI, 10, 0]]) {
+    const { lines, blast } = kicked(heading), points = blast.trail.samplePositions();
+    assert.equal(lines.length, 0, 'no drawn bars');
+    assert.ok(points.length >= 5, String(points.length));
+    for (const p of points) {
+      const ox = p.x - x, oz = p.z - z;
+      assert.ok(ox * Math.cos(heading) + oz * Math.sin(heading) < 0.01, `heading ${heading}: ${p.x},${p.z}`);
+      assert.ok(Math.abs(ox * Math.sin(heading) - oz * Math.cos(heading)) < 0.01);
+    }
+  }
+});
+
+test('the burst stays where it was fired while the ship goes, and is gone in half a second', () => {
+  const g = kicked(Math.PI / 2), before = Math.min(...g.blast.trail.samplePositions().map(p => p.z));
+  let frames = 0;
+  g.owner._slingWake.rowOf = () => null;
+  while (g.wake.update(1 / 60, g.owner.state, null) && frames < 90) {
+    frames++; g.ship.pos.z += 5;
+    const points = g.blast.trail.samplePositions();
+    if (frames < 10) assert.ok(Math.abs(Math.min(...points.map(p => p.z)) - before) < 0.01, 'the far end has not moved');
+  }
+  assert.ok(frames > 12 && frames < 32, String(frames));
+});
+
+test('the last of the tank is a cough', () => {
+  const size = (power) => { const { blast, seen } = kicked(0, power); return [blast.reach * blast.throat * blast.env.trailRadiance, seen.light, seen.sparks]; };
+  const full = size(1), weak = size(0.3);
+  for (let i = 0; i < 3; i++) assert.ok(weak[i] < full[i] / 2.5, `${i}: ${weak[i]} ${full[i]}`);
+  assert.ok(weak[0] < full[0] / 5);
+});
 
 const LOAD = { id: 2, type: 'asteroid', alive: true, radius: 20, pos: { x: 90, y: 0, z: 0 }, vel: { x: 0, z: 200 }, data: { materialId: 'ice' } };
 function sling(grade) {
@@ -112,7 +144,7 @@ test('a sling burn goes out by itself', () => {
   assert.equal(g.wake.active, false);
 });
 
-test('the flash at the bow grows with what was hit, and the metal leaves the way of the blow', () => {
+test('a ram grows with what was hit, its metal leaves the way of the blow and there is no white ball on it', () => {
   const drawn = (weight, stopped = false) => { const g = matterRig();
     presentRam(g.owner, g.view, { pos: { x: 0, z: 0 }, dx: 1, dz: 0, side: 0, stopped, weight });
     assert.equal(g.lines.length, 0, 'no drawn bars');
@@ -120,11 +152,11 @@ test('the flash at the bow grows with what was hit, and the metal leaves the way
     return g.seen; };
   const wasp = ramWeight(16, 380), reaver = ramWeight(60, 390);
   assert.ok(wasp < reaver && reaver < 1);
-  for (const of of ['flash', 'light', 'sparks']) {
+  assert.equal(drawn(1).flash, 0);
+  for (const of of ['light', 'sparks']) {
     assert.ok(drawn(reaver)[of] > drawn(wasp)[of] * 1.3, of);
     assert.ok(drawn(1, true)[of] > drawn(reaver, true)[of], of);
   }
-  assert.ok(drawn(reaver).flash > drawn(wasp).flash * 1.5);
 });
 
 test('the metal of a ram flies on ahead of the ship that hit it', () => {
@@ -134,6 +166,63 @@ test('the metal of a ram flies on ahead of the ship that hit it', () => {
   g.owner._leanEffects.fragments.spawnPlating = (x, y, z, axis, seed, w, motion) => ahead.push(motion.vx + 1);
   presentRam(g.owner, g.view, { pos: { x: 0, z: 0 }, dx: 1, dz: 0, side: 0, stopped: false, weight: 0.6 });
   assert.ok(ahead.length > 10 && ahead.every(v => v > 300), String(ahead));
+});
+
+test('from a far camera the torn plates are big enough to see, and never bigger than what they came off', () => {
+  const size = (height, mass = 1) => { const g = matterRig(); let out;
+    g.owner.state.render = { camera: { position: { x: 0, y: height, z: 0 }, fov: 50 }, viewport: { height: 1080 } };
+    g.owner._ent = () => ({ radius: 18 });
+    g.owner._leanEffects.fragments.spawnPlating = (x, y, z, axis, seed, w, motion, least, most) => { out = Math.min(least, most); };
+    presentRam(g.owner, g.view, { targetId: 2, pos: { x: 0, z: 0 }, dx: 1, dz: 0, side: 0, stopped: false, weight: mass });
+    return out; };
+  assert.ok(size(300) < size(900));
+  assert.ok(size(4000) <= 18 * 1.2);
+});
+
+test('the struck hull folds where it was hit, and the one that hit it only glows at the bow', () => {
+  const g = matterRig(), folds = [];
+  g.owner.state.render.bodyImpactCompression = { record: (...a) => folds.push(a) };
+  g.owner._ent = (id) => ({ id, radius: 18 });
+  presentRam(g.owner, g.view, { targetId: 2, pos: { x: 12, z: 0 }, dx: 1, dz: 0, side: 0, stopped: false, weight: 0.8 });
+  assert.deepEqual(folds.map(a => a.slice(0, 2)), [[2, 'rammed']]);
+  assert.equal(stepBowHeat(g.owner, 1 / 60), true);
+  let frames = 0; while (stepBowHeat(g.owner, 1 / 60) && frames < 200) frames++;
+  assert.ok(frames > 8 && frames < 30, String(frames));
+});
+
+test('a ship killed by the blow is not a still picture: what is held of it goes with the blow, folding', () => {
+  const part = (x) => { const m = new THREE.Mesh(); m.matrix.makeTranslation(x, 0, 0); return m; };
+  const front = part(10), back = part(-10), owner = { state: { simTime: 1 }, _detonationCount: 1 };
+  front.nextHeld = back;
+  const rec = { first: front, p: { destructionInput: { targetVelocity: { x: 300, z: 0 } } } };
+  owner._pendingDetonations = [rec];
+  foldKillPicture(owner, rec, rec.p.destructionInput, 1);
+  const x = (m) => m.matrix.elements[12];
+  for (let i = 1; i <= 6; i++) { owner.state.simTime = 1 + i / 60; stepKillFolds(owner); }
+  assert.ok(Math.abs((x(front) + x(back)) / 2 - 30) < 1e-6, 'six steps at 300');
+  assert.ok(Math.abs(x(front) - x(back) - 10) < 1e-6, 'half as long');
+  const still = { first: part(5), p: {} };
+  owner._pendingDetonations = [still];
+  foldKillPicture(owner, still, null, 1);
+  stepKillFolds(owner);
+  assert.equal(x(still.first), 5, 'a ship that was shot keeps its held picture');
+});
+
+test('an armed bow is hot plating: no arrowhead, and it cools when the pilot lets go', () => {
+  const g = matterRig();
+  g.ship.vel = { x: 300, z: 0 };
+  for (const [fresh, bow] of [[true, true], [true, false], [false, false]]) {
+    presentPlate(g.owner, g.view, g.ship, fresh, bow);
+    assert.equal(stepBowHeat(g.owner, 1 / 60), true);
+  }
+  assert.equal(g.lines.length, 0);
+  g.owner.state.simTime = 0.1;
+  const held = g.owner._bowHeat.rest;
+  for (let i = 0; i < 60; i++) stepBowHeat(g.owner, 1 / 60);
+  assert.equal(g.owner._bowHeat.level, held, 'steady while the receipts come');
+  g.owner.state.simTime = 0.3;
+  let frames = 0; while (stepBowHeat(g.owner, 1 / 60) && frames < 200) frames++;
+  assert.ok(frames > 5 && frames < 30, String(frames));
 });
 
 test('a soft side jet held on lights and stays lit, and goes out when let go', () => {

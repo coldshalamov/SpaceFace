@@ -1158,7 +1158,7 @@ export function initPools(vfx) {
     vfx._initFreightLane();
     vfx._initStormZones();
     vfx._initApexFlare();
-    if (vfx._scene) vfx._slingWake = new SlingWake(vfx._scene, (x, z, out) => vfx._toLocalXZ(x, z, out));
+    if (vfx._scene) vfx._slingWake = new SlingWake(vfx._scene, (x, z, out) => vfx._toLocalXZ(x, z, out), (ship) => vfx._presentedRowFor?.(ship));
     vfx._gateAperture = new GateAperture(vfx._scene);
     vfx._initSeamMarkers();
     vfx._initCombatBeams();

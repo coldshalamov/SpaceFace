@@ -33,6 +33,11 @@ export function isDirectHullFlash(material, source) {
   return !!source && directSources.get(material) === source;
 }
 
+/** What a hull part wears when it is not flashing. A copy of a dead hull keeps its material, and nobody puts that flash out. */
+export function unflashedMaterial(material) {
+  return directSources.get(material) || material;
+}
+
 // ---- the rank-up flare (fh2-feel-verbs-rank-up-moment) -----------------------------------------
 
 export const RANK_UP_FLARE_S = 0.25;

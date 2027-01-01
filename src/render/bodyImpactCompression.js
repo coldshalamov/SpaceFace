@@ -16,6 +16,8 @@ export const BODY_IMPACT_COMPRESSION_TIERS = Object.freeze({
   solid: Object.freeze({ comp: 0.08, brace: 0.032, inS: 0.060, outS: 0.140, overshoot: 0.03 }),
   contact: Object.freeze({ comp: 0.12, brace: 0.048, inS: 0.060, outS: 0.160, overshoot: 0.04 }),
   crushing: Object.freeze({ comp: 0.16, brace: 0.064, inS: 0.060, outS: 0.180, overshoot: 0.05 }),
+  // A hull the pilot drove a boosting ship through. It folds and does not spring back: it is on its way to pieces.
+  rammed: Object.freeze({ comp: 0.42, brace: 0.15, inS: 0.070, outS: 0.500, overshoot: 0 }),
 });
 
 

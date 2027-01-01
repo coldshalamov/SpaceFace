@@ -183,12 +183,19 @@ Boost and dash (`flightV3`):
   closing speed, engines out for a second, tank empty (`CRASH`). The throw is topped up after contact, not added twice.
 - `_flightFrame.buildUp` is how far up it is, 0 to 1, or minus the seconds the engines are still out. The flame, the
   pitch and the view read it, in the page too.
-- The picture of all this, first frame and no camera shake: `shipManeuverVfx.js` throws the bars and jets out of the side
-  opposite the kick (S+Shift: the bow jets). A sling is two burns of the main drive's own wake (`slingWake.js`), one
-  behind the ship and one behind the load, with light and torn matter where the line parted only when dead on time. A ram
-  is a light on both hulls, plating and sparks the way of the blow (`presentRam`), no drawn marks. `ramPicture.js` turns what
-  was hit into one weight for both that and the hold (`timeBeats.js`, 20 to 75 ms). Dead engines cough
-  twice and catch (`engineCoughs`). `test/boost-picture.test.mjs` holds these.
+- The picture of all this, first frame and no camera shake, and nothing in it is a drawn mark. Owner: fans of bars,
+  arrowheads, white balls and confetti are out; it is fire, light and metal from the ship itself.
+  - Kick: `shipManeuverVfx.js` slams the jets that do the work, and the group that pushed hardest (flank, main drive, or
+    the bow jets for S+Shift) blows one short thick burst from its drawn mouths, straight away from the push. It stays in
+    space where it was fired and is cold in a third of a second. All of it scales with the kick's `power`: a dry tank coughs.
+  - Sling: two burns of the main drive's own wake, one behind the ship and one behind the load, with light and torn
+    matter where the line parted only when dead on time. Kick and sling are both `slingWake.js`.
+  - Armed bow (`hull:trick` `bow` and `plate`): the plating that leads is hot while it is armed and cools when it is not
+    (`presentPlate`, painted through `hullHitFlash.js`). It replaced a chevron and a toothed line drawn ahead of the nose.
+  - Ram (`presentRam`): the struck hull folds (`rammed` in `bodyImpactCompression.js`), its plates go on ahead of the bow,
+    sized in screen pixels at the real camera but never bigger than what they came off, one light falls on both hulls and
+    the bow that hit glows. `ramPicture.js` turns what was hit into one weight for that and the hold (`timeBeats.js`, 20 to 75 ms).
+  - Dead engines cough twice and catch (`engineCoughs`). `test/boost-picture.test.mjs` holds these.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A real
   swing makes lent speed the pilot's: none under .7 radians, all of it from half a lap, never past 2.5 times cruise. X refuses boost.

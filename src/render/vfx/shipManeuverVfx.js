@@ -7,22 +7,21 @@ import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
 import { BOLT_HUE_WARM, boltHueFamily } from '../weapons/boltHue.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { worldNowFor } from '../worldFrame.js';
-import { getEngineProfileBase } from '../vfxProfiles.js';
 import { presentKick } from './shipTrickVfx.js';
 import { BOOST_GROW_S } from '../thruster/ribbon/driveEnvelope.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
 // this module only arms the dash and emits the RCS pictures through explicit callbacks.
 
 // A kick answers on the first frame, from the side opposite the way it throws the ship: the main jet flares when that
-// is astern, the side and bow jets come on full instead of spooling up, and the cut bars show which way it went. Under
-// half a kick, the last of the tank, gets thin bars and nothing else.
+// is astern, the side and bow jets come on full instead of spooling up, and the ones that did the work blow a burst that
+// stays behind in space. Under half a kick, the last of the tank, gets a cough of it and no slam.
 const JET_SLAM_S = 0.12; // the jet's own command can land a frame or two after the receipt
 export function presentShipDash(owner, payload, helpers) {
   const entity = helpers.resolveEntity(owner, payload?.shipId);
   if (!entity || !owner._scene || entity.id !== owner.state?.playerId) return;
   const angle = payload.angle || 0, power = payload.power ?? 1, view = owner._trickView?.();
   if (view && Number.isFinite(payload.heading)) {
-    presentKick(owner, view, entity, payload.heading, power, getEngineProfileBase(owner._profileIdForRow?.(entity)).plumeCore);
+    presentKick(owner, view, entity, payload.heading, angle, power);
   }
   if (power < 0.5) return;
   if (Math.abs(angle) <= 1.2) owner._plumeDashPending = true;
