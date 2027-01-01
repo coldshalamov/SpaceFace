@@ -62,7 +62,8 @@ def hardware():
             for i in ids:
                 x,z,y=verts[i]
                 if tile==15:uv[i]=(.5+(x+.136)*12,.5+(y-.337)*12)
-                else:uv[i]=(.5+1.35*x+.21*z,.41+.58*y-.19*z)
+                else:uv[i]=(.5+1.24*x+.16*z,.5+.44*y-.13*z)
+                assert all(0<=value<=1 for value in uv[i]),(joint,uv[i])
             face(*ids)
 
 def suit():
@@ -78,8 +79,11 @@ def suit():
         band(0,0,0,rows,fold=.011 if R>=2 else 0)
         cuff(3,0,0,.508,.159,.141,.082)
         cuff(4,0,0,.544,.161,.144,.025)
-        number(.163,.306,1)
+        number(.164,.306,1)
         number(-.308 if near else -.29,.356,-1)
+        if R>=5:
+            for x in [-.207,.207]:
+                band(0,x,0,[(.346,.072,.1),(.449,.097,.121),(.495,.062,.082)],8)
     if near:hardware()
     else:
         joint='chest'
@@ -91,12 +95,17 @@ def suit():
     if not far:
         for t,k in [(3,.012),(5,0)]:
             band(t,0,.029 if t==5 else .02,[(.623-k,.138*size,.15*size),(.724,.155*size,.17*size),(.785+k,.15*size,.153*size)],14 if near else 6,arc=1.19+k*6)
+    if far and R>=5:
+        band(5,0,.041,[(.625,.151,.173),(.773,.154,.167)],4,arc=1.15)
     if near and R>=3:
         for y in [.572,.594]:cuff(3,0,.018,y,.142,.15,.012)
     for s,side in [(1,'L'),(-1,'R')]:
         x=s*.276
         joint='arm'+side
         sleeve(0,x,0,.078,.413,.092,.102)
+        if far and s>0 and R>=5:
+            # Paint the upper sleeve in the existing distant silhouette.
+            for i in range(len(tags)-sides-2,len(tags)):tags[i]=(joint,8)
         if not far:
             cuff(8 if s>0 else 1,x,.007,.367,.101,.106,.091)
             cuff(3,x,0,.124,.087,.098,.044)
@@ -182,7 +191,7 @@ def pack(level):
             indices.append(lookup[row])
         layout[name]=[first,len(indices)-first]
     print('CUT',R,level,len(indices)//3,len(rows),flush=True)
-    if R==4:
+    if R>=5:
         with (out/f'shift{level}.bin').open('wb') as f:
             head=json.dumps([len(rows),layout]).encode()
             head+=b' '*(-len(head)%4)
@@ -232,7 +241,7 @@ edge.rotation_euler=(-edge.location).to_track_quat('-Z','Y').to_euler()
 edge.data.energy=46
 for arg in sys.argv[sys.argv.index('--')+1:]:
     R=int(arg)
-    if R==4:
+    if R>=5:
         pack(2)
         pack(1)
     mesh=pack(0)
@@ -255,7 +264,7 @@ for arg in sys.argv[sys.argv.index('--')+1:]:
         lamp.data.size=.13 if sun else 2.1
         lamp.data.energy=485 if sun else 335
         # Crop to the centre of a 1280 wide shot.
-        for d in ([38,19,4,2] if R==4 else [4,2]):
+        for d in ([38,19,4,2] if R>=4 else [4,2]):
             cam.location=(0,-d,0)
             scene.render.resolution_x=scene.render.resolution_y=1280 if d>4 else 640
             scene.render.use_border=scene.render.use_crop_to_border=True

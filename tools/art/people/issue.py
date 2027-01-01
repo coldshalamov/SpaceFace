@@ -1,4 +1,4 @@
-"""Run python tools/art/people/issue.py 1 2 3 4. Stage 4 writes all three tiers."""
+"""Run python tools/art/people/issue.py -2 -1 1 2 3 4 5. Stage 5 writes all tiers."""
 from pathlib import Path
 import sys,os,subprocess
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'weigh'))
@@ -30,6 +30,24 @@ def fittings(r):
             pin(3,x,.451-.012*i,.18+i*.005,.003,.004,6)
         for x in [-.11,.11]:
             for y in [.173,.443]:pin(6,x,y,-.307,.013,.025,6)
+    if r>=5:
+        plate(12,0,.306,.148,.16,.096,.029,.004,.011)
+        plate(12,0,.356,-.297,.185,.102,.019,.003,.009)
+        for side,s in [('L',1),('R',-1)]:
+            mark('foot'+side)
+            for i in range(3):
+                y=-.842+.027*i
+                tube(12,.006,(-.053+s*.112,y,.195-.022*i),
+                     (.112*s,y+.005,.224-.022*i),(.053+s*.112,y,.195-.022*i))
+            plate(4,.112*s,-.874,.223,.134,.046,.029,.005,.012)
+            mark('shin'+side)
+            plate(12,s*.112,-.462,.133,.121,.123,.036,.007,.028)
+            for x in [-.037,.037]:
+                pin(4,.112*s+x,-.449,.152,.008,.012,6)
+            mark('arm'+side)
+            plate(12,s*.281,.132,-.08,.104,.108,.025,.004,.019)
+            mark('hand'+side)
+            plate(12,s*.276,-.159,-.011,.087,.066,.016,.003,.009)
     mark('head')
     plate(3,0,.831,.109,.115,.069,.063,b,.012)
     pin(6,0,.831,.148,.033,.044,12)
