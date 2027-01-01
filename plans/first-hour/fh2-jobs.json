@@ -9582,7 +9582,7 @@
   "id": "LIFE-W8",
   "title": "Play Again answers the press, and the lift brings your next ship up as fast as it is really loading",
   "phase": "session",
-  "design": "Run Over already stands in a painted service lift with your dead ship in it. Today the press takes the plate away and a general loading picture with a bar replaces it. Keep the lift on screen instead and let it be the loading bar.\n1. Again is one intent. claimRunOver and startRunOverAgain in src/ui/screens/crucible.js already take one press and drop the rest. Keep both guards: RUN_OVER_LOCKOUT_MS 280 after a defeat, RUN_OVER_LOCKOUT_COLD_MS 700 on plates that open cold. Held keys, repeats and Space never launch. A press on the \"Reading the run back\" plate stays queued (this._againQueued), and the lift starts to move at that press too.\n2. In src/ui/loadingPresenter.js add again: 'service-lift' to LAUNCH_ROOMS and choose it when the launch is an Again (againLaunch is already known there). The room, its lamps and its centre (76% across, 46% down) are in PLACES of src/ui/placeBackdrop.js.\n3. Seat two hull pictures at that centre with hullPosterUrl(hullId, 'top'), the picture runOverHullStage uses. paintBar(fraction) already holds the true share done and never runs backward. Write the same fraction to one CSS variable. The old hull sinks and darkens in the first 200 ms of the press; the new one grows from 82% size and near black to full size and full light as the fraction goes to 1.\n4. Back or a failed launch returns to the Run Over plate with its buttons alive. Nothing is bought, counted or lost.",
+  "design": "Run Over already stands in a painted service lift with your dead ship in it. Today the press takes the plate away and a general loading picture with a bar replaces it. Keep the lift on screen instead and let it be the loading bar.\n1. Again is one intent. claimRunOver and startRunOverAgain in src/ui/screens/crucible.js already take one press and drop the rest. Keep both guards: RUN_OVER_LOCKOUT_MS 280 after a defeat, RUN_OVER_LOCKOUT_COLD_MS 700 on plates that open cold. Held keys, repeats and Space never launch. A press on the \"Reading the run back\" plate stays queued (this._againQueued), and the lift starts to move at that press too.\n2. In styles/intro.css the .boot-progress-row is the bar and launch-approach zooms the picture slowly: neither shows in this room. In src/ui/loadingPresenter.js several places set or ask scene === 'swarm' (search for it); the lift must survive all of them, or the first progress event brings the old room back. Add again: 'service-lift' to LAUNCH_ROOMS and choose it when the launch is an Again (againLaunch is already known there). The room, its lamps and its centre (76% across, 46% down) are in PLACES of src/ui/placeBackdrop.js.\n3. Seat two hull pictures at that centre with hullPosterUrl(hullId, 'top'), the picture runOverHullStage uses, with the same fallback it has. The plate that is still reading the run back has no hull on it: take the hull of the last setup. paintBar(fraction) already holds the true share done and never runs backward. Write the same fraction to one CSS variable. The old hull sinks and darkens in the first 200 ms of the press; the new one grows from 82% size and near black to full size and full light as the fraction goes to 1. The scene's own share stops at 0.97 until the veil lifts: treat 0.97 as full.\n4. Back, or a launch refused before loading starts, returns to the Run Over plate with its buttons alive. A failure in the middle of loading goes where it goes today. Nothing is bought, counted or lost.",
   "deletes": [],
   "check": "npm test -- test/run-over-again.test.mjs, with cases for a duplicate click, a held Enter, Back and a refused launch: one launch for each honest press. Then a bench picture of the lift at 0, 0.5 and 1. One short game run later, shared with other Swarm work.",
   "dependsOn": [],
@@ -9613,7 +9613,8 @@
     "test/run-over-again.test.mjs",
     "test/fh2-run-over-enter-share.test.mjs",
     "test/swarm-run-over-early-feats.test.mjs",
-    "src/ui/placeBackdrop.js"
+    "src/ui/placeBackdrop.js",
+    "styles/intro.css"
   ],
   "serialOn": [
     "src/ui/screens/crucible.js",
@@ -9644,13 +9645,13 @@
     ],
     "technique": [
       "The bar stays in the page for screen readers (role progressbar) and is not drawn in this room.",
-      "Move the hull with transform and opacity only. Brightness through a dark sheet over it, not a CSS filter on a large picture.",
-      "A small sway, 3 units side to side over 1.4 s, runs the whole time so a long wait never looks frozen. With reduced motion there is no sway and no sinking, only the light.",
+      "Move the hull with transform and opacity only. Brightness through a dark sheet over it, cut to the hull with mask-image set to the same picture (a plain sheet would be a black box), not a CSS filter on a large picture.",
+      "A small sway, 3 px side to side over 1.4 s, runs the whole time so a long wait never looks frozen. With reduced motion there is no sway, no sinking and no growing, only the light.",
       "The room is already decoded, because Run Over just showed it. Do not load a second copy."
     ],
     "bar": [
       "Something moves on the next drawn frame after the press.",
-      "Press to control in 3 seconds on this laptop, the number in PERFORMANCE-PLAN.md.",
+      "Press to control in 3 seconds on this laptop, the number in plans/first-hour/PERFORMANCE-PLAN.md.",
       "From Run Over to the lift there is no black frame and no jump in the picture."
     ],
     "traps": [
@@ -43877,7 +43878,10 @@
         "src/systems/runSession.js",
         "src/systems/foundryHallRuntime.js",
         "test/foundry-parts.test.mjs",
-        "src/systems/survivalWavePlanner.js"
+        "src/systems/survivalWavePlanner.js",
+        "src/systems/survivalArena.js",
+        "src/systems/swarmDares.js",
+        "src/systems/survivalRewards.js"
       ],
       "tests": [
         "test/foundry-stages.test.mjs",
@@ -43903,10 +43907,10 @@
         ],
         "technique": [
           "The stages of a round come from foundryStagesOfRound(level, round) in src/data/foundryStages.js. Keep the live part as a whole number on run.telemetry.foundryLevel.part, 1 when the round is planned. Its one writer is runSession, asked by an event from the wave owner.",
-          "In survivalWave.js, where a round with every ship dead would clear, ask first whether stage.part < stage.parts. If so: raise the part, plan the next stage's ships into the same round with their times counted from now, and tell foundryLevel to begin that stage (the comment over its begin function already says a later part is the planner's to begin).",
+          "In survivalWave.js, where a round with every ship dead would clear, ask first whether stage.part < stage.parts. If so: raise the part, plan the next stage's ships into the same round with their times counted from now, and send an event that survivalArena.js answers with this.foundryLevel.startStage(round, part): it owns foundryLevel, and the comment over startStage already leaves later parts to you.",
           "Pay, cards, save and the clear line belong to the round. They happen once, after the last part.",
-          "Everything that asks \"is this round 5 or 10\" to start boss things must ask whether the live stage has a boss. Find them with a search for isBossWave and iron_maw in survivalAnnounce.js and the HUD file.",
-          "For a resume, write { part, walls } into the same telemetry field. foundryHallRuntime lays the hall out from it, and the pilot starts at the mouth of the area he was in."
+          "Everything that asks \"is this round 5 or 10\" to start boss things must ask whether the live stage has a boss. They are: wave % 5 === 0 and _tryBossArrival in survivalAnnounce.js, SWARM_BOSS_FIRST in runSession.js, wave === 5 in swarmDares.js. The HUD asks the living boss and needs no change.",
+          "For a resume, write part and walls beside through in the same telemetry field; never replace the object, or through is lost and the level switches off. foundryHallRuntime lays the hall out from it. A run is only saved in the break between rounds, so it always resumes at part 1. Where the pilot starts stays as it is."
         ],
         "bar": [
           "No freeze and no banner between parts.",
@@ -43915,9 +43919,10 @@
         "traps": [
           "Do not plan the same round twice to get a second part. Many systems remember \"round N is done\" and would pay nothing or never start.",
           "The drawing side makes ships ready from the same plan. Give it every part of the round at once, or the first Maw stutters in.",
-          "The save version is 43. Telemetry needs no migration, so write none.",
+          "A paused Swarm run is saved whole with its telemetry (normalizeSwarmResume in crucibleProfile.js). It needs no migration, so write none.",
           "The planner refuses a round of more than 24 ships (src/systems/survivalWavePlanner.js, \"swarm opening burst\"). Long Shots has 28 and Tug of War 32, spread over 40 seconds. Let a staged round (plan.swarm.foundryStage) pass there; the ceiling of 40 at once stays.",
-          "stagedCourse in src/data/swarmCourse.js takes the room and the twistId of the old round with that number. So stage Long Shots would get today's drifting plates, Lights Out the mines and shutters, and The Charge the boss room. A stage has the room idle, as rounds 1 to 4 have, and twistId null, unless its own row says otherwise."
+          "stagedCourse in src/data/swarmCourse.js takes the room and the twistId of the old round with that number. So stage Long Shots would get today's drifting plates, Lights Out the mines and shutters, and The Charge the boss room. A stage has the room idle, as rounds 1 to 4 have, and twistId null, unless its own row says otherwise.",
+          "survivalRewards.js remembers the ships of a round from the one run:wavePlanned. Hand it each later part's ships too, or the clear pays for part 1 only."
         ],
         "level": "claude"
       }
@@ -44935,7 +44940,8 @@
       "files": [
         "src/render/vfx/explosionPresentationVfx.js",
         "src/render/vfx/shipTrickVfx.js",
-        "src/render/vfx/slingWake.js"
+        "src/render/vfx/slingWake.js",
+        "src/render/vfx/fragmentBursts.js"
       ],
       "tests": [
         "test/sling.test.mjs",
@@ -44944,7 +44950,7 @@
         "test/vfx-clouds-readability.test.mjs"
       ],
       "player": "You let go on the beat. The load leaves like something broke its chain, and for one frame you see exactly where the Rope had hold of it.",
-      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a huge electric blue circle, more than a third of the screen wide, round the rock that was thrown. It is the biggest thing in the frame and it says nothing about the throw.\nWHY: _emitHeroPressure(beat) in src/render/vfx/explosionPresentationVfx.js. Every release graded razor sends hero:beat with cause 'razorRelease'. The branch called release then draws SPR_PRESSURE, a ready made ring picture (the bottom right quarter of assets/fx/sprites/rupture.webp), up to 168 WU across, a round flash of the same kind, and 24 needles in every direction. So this is on every perfect let go, not only on the sling.\n1. FX-PERFECT-RELEASE-NO-RING has taken the ring away. Check that it is gone. On 1 January somebody had an open edit in src/render/vfx/slingWake.js: if it is still open, work in shipTrickVfx.js only.\n2. presentSling in src/render/vfx/shipTrickVfx.js, branch if (onTime): take out the second SPR_FLASH (36 + 36 * size, tinted with the engine colour). A blue flash of that size turns into forked lightning. Keep the light, the two burning wakes, the plating that is shed and the sparks.\n3. In their place show the grip failing, at the point (x, y, z) already worked out in presentSling, where the Rope pulled on the load. Put it in one function, presentGripBreak(owner, view, load, x, y, z, strength), so a perfect release without the kick can call it too:\n   a. one warm white core no wider than 5, for 0.05 s: a contact, not a burst;\n   b. sparks as now, in a narrow fan back along the Rope toward the ship, 0.5 rad wide, the fastest in the middle;\n   c. four to six bent pieces of clamp: the largest shards that solids.spawnShed can make, slower than the sparks and turning, which go on with half the speed of the load.\n4. The face that was held stays hot: a small orange light at that point that travels with the load and cools over 0.6 s.\n5. A sling with a grade under 0.95 gets a third of everything and no hot patch. A bad one gets only the wakes. The difference between good and perfect must be plain.\n6. The same function still draws an orange ring for haulBurst. Look at a burst without it. Real ships already fly out in every direction there, so if nothing is missed, drop that front as well and say so in the receipt.",
+      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a huge electric blue circle, more than a third of the screen wide, round the rock that was thrown. It is the biggest thing in the frame and it says nothing about the throw.\nWHY: _emitHeroPressure(beat) in src/render/vfx/explosionPresentationVfx.js. Every release graded razor sends hero:beat with cause 'razorRelease'. The branch called release then draws SPR_PRESSURE, a ready made ring picture (the bottom right quarter of assets/fx/sprites/rupture.webp), up to 168 WU across, a round flash of the same kind, and 24 needles in every direction. So this is on every perfect let go, not only on the sling.\n1. FX-PERFECT-RELEASE-NO-RING has taken the ring away. Check that it is gone. On 1 January somebody had an open edit in src/render/vfx/slingWake.js: if it is still open, work in shipTrickVfx.js only.\n2. presentSling in src/render/vfx/shipTrickVfx.js, branch if (onTime): take out the second SPR_FLASH (36 + 36 * size, tinted with the engine colour). The first one, just above the branch, grows to 44 and would bury everything below: on a perfect release it is not drawn either, step 3a stands in its place. A blue flash of that size turns into forked lightning. Keep the light, the two burning wakes, the plating that is shed and the sparks.\n3. In their place show the grip failing, at the point (x, y, z) already worked out in presentSling, where the Rope pulled on the load. Put it in one function, presentGripBreak(owner, view, load, x, y, z, strength), so a perfect release without the kick can call it too:\n   a. one warm white core no wider than 5, for 0.05 s: a contact, not a burst;\n   b. sparks as now, in a narrow fan back along the Rope toward the ship, 0.5 rad wide, the fastest in the middle. spawnImpactSparks (combatContactVfx.js) cannot do that: it draws speeds by chance and takes no starting speed. Call the pool's spawnSpark yourself, add 0.45 of the load's velocity, and aim from the grip to the ship;\n   c. four to six bent pieces of clamp: solids.spawnPlating (src/render/vfx/fragmentBursts.js) with a small weight, its axis back along the Rope and a motion of half the load's velocity. It is always metal. spawnShed is not for this: off a rock it sheds stone.\n4. The face that was held stays hot: a small orange light at that point that travels with the load and cools over 0.6 s. _eventLight stands still in space, so hang it on the load's sling wake (slingWake.js), which already follows the load every frame.\n5. A sling with a grade under 0.95 gets a third of everything and no hot patch. A bad one, under 0.5, gets only the wakes. The difference between good and perfect must be plain.\n6. The same function still draws an orange ring for haulBurst. Look at a burst without it. Real ships already fly out in every direction there, so if nothing is missed, drop that front as well and say so in the receipt.",
       "check": "npm test -- test/sling.test.mjs test/ship-trick-height.test.mjs\nThen look at sling-1 to sling-3 of the next GitHub picture run, or take one boot through the game lock that covers all trick pictures at once. Open sling-1 at full size. There is no closed circle anywhere, and with the HUD covered a stranger can point to the place the Rope was holding.",
       "deletes": [],
       "firmness": "direct",
@@ -44962,7 +44968,7 @@
         ],
         "technique": [
           "Draw it on paper first as three sizes: one tiny white point (the contact), a handful of middle sized dark things with one lit edge (the clamp), and many thin fast bright things (the sparks). One big, soft, even shape is what looks cheap. The eye reads direction, so nothing here may be the same on all sides.",
-          "Order in time sells it: point on frame 1, sparks on frame 1 to 4, clamp pieces from frame 2 on and slow, heat last and longest. If all four peak together it is a puff.",
+          "Order in time sells it. These pools have no delay, so start everything together and let speed and life make the order: the point lasts 0.05 s, the sparks are fast and gone in 0.25, the clamp pieces are slow and turn for about a second, the heat is last to go. If all four peak together it is a puff.",
           "Sparks inherit speed. Add the load's own velocity times 0.45, as shedMotion does here already, or they hang in space while the load has gone.",
           "Additive light on black blooms into a blob. Keep the white core tiny, and let the bloom make it big."
         ],
@@ -44970,8 +44976,8 @@
         "traps": [
           "Do not replace the ring with a thinner ring, an arc, lightning or a lens flare.",
           "Crushing kills use the same function (throwKillHeavy, ploughKill, caromKill). Leave their picture alone.",
-          "The friend plan (.devshots/companion-1231/PLAN.md, Shift+F) will later add its arms to this moment. Leave the line between ship and load free of new marks.",
-          "Keep the reduced flash setting: view.still and view.opacity already carry it."
+          "The friend plan (.devshots/companion-1231/PLAN.md, Shift+F) will later add its arms to this moment. So nothing that stays may lie on the line between ship and load: sparks that are gone in a quarter of a second are fine.",
+          "Keep both settings: view.still is reduced motion, view.opacity is reduced flash."
         ],
         "level": "claude"
       }
@@ -45056,8 +45062,8 @@
         "test/look-moods.test.mjs"
       ],
       "player": "You build up your run from a mile away. Just before you hit, the picture comes in close, and you see the plates fold.",
-      "design": "SEEN on 1 January 2027 in the GitHub pictures adventure-ram-1 to 3: an Atlas goes through three ships at 558, the best moment that ship has, and each of them is about 25 pixels long. The fold, the torn plating and the hot bow are all there and nobody can see them.\nWHY: src/render/camera.js, follow(), line with _speedZoomFactor = Math.max(1 + RUNWAY_VIEW * builtUp, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1)). Going fast opens the view, up to 2.5 times. That is right for the run-up, when you need to see what you are aiming at. It is wrong for the last half second.\n1. In src/render/cameraFraming.js export a pure function ramApproach(player, bodies, out): looks along the ship's velocity for the first hostile ship, drone or wreck whose path crosses a lane as wide as the two hulls together, and answers how many seconds until they touch, or Infinity. Only for a ship whose runway share (p._flightFrame.buildUp) is 0.3 or more, or that is going 1.6 times its cruise or faster.\n2. In camera.js: lean is 0 when that time is over 0.9 s, rises smoothly to 1 at 0.35 s, and stays 1 until 0.45 s after the last ram (the ship's own hit, the same event presentRam is drawn from). Then it falls back over 0.8 s. _speedZoomFactor becomes its present value with lean pulling it toward 1.05.\n3. Move it with the spring the framing already uses. Never cut. Never past the ordinary resting distance: this only takes back what speed gave away.\n4. With motion reduced, lean is always 0.\n5. Swarm has its own close band and keeps it. This is for Adventure.",
-      "check": "npm test -- test/camera-ram-approach.test.mjs test/cx-019-camera-framing.test.mjs test/camera-haul-throw.test.mjs\nThe test: a ship at 558 aimed at a ship 900 WU ahead. Lean is 0 until 0.9 s before contact, 1 at contact, and no drawn frame moves the view by more than 3 percent of its distance. Aimed to miss by two hull widths: lean stays 0. Three ships in a row 200 WU apart: it leans in once and comes back once.\nThen look at the three ram pictures of the next GitHub run. The ship that is hit is at least 70 pixels long at 1280 wide.",
+      "design": "SEEN on 1 January 2027 in the GitHub pictures adventure-ram-1 to 3: an Atlas goes through three ships at 558, the best moment that ship has, and each of them is about 25 pixels long. The fold, the torn plating and the hot bow are all there and nobody can see them.\nWHY: src/render/camera.js, follow(), line with _speedZoomFactor = Math.max(1 + RUNWAY_VIEW * builtUp, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1)). Going fast opens the view, up to 2.5 times. That is right for the run-up, when you need to see what you are aiming at. It is wrong for the last half second.\n1. In src/render/cameraFraming.js export a pure function ramApproach(player, bodies, state, cruiseSpeed): looks along the ship's velocity for the first hostile ship, drone or wreck whose path crosses a lane as wide as the two hulls together, and returns the seconds until they touch, or Infinity. state is there for isHostileToPlayer (src/systems/scannerReadModel.js); a wreck counts whoever owned it. Only for a ship whose runway share (p._flightFrame.buildUp) is 0.3 or more, or that is going 1.6 times its cruise or faster.\n2. In camera.js: lean is 0 when that time is over 0.9 s, rises smoothly to 1 at 0.35 s, and stays 1 until 0.45 s after the last ram (the ship's own hit: presentRam is drawn from two events, blade:struck and combat:collisionConsequence, which src/presentation/ramPicture.js already sorts; listen through its reader). Then it falls back over 0.8 s. _speedZoomFactor becomes its present value with lean pulling it toward 1.05, and only while it is above 1.05: otherwise this would zoom out.\n3. Move it with the spring the framing already uses, but with its own settle times while lean is at work: 0.25 s in, 0.8 s out (the ordinary ones in src/data/cameraFraming.js are slower in than out). The cap of 330 WU a second stays. When the fight framing asks for more room than this, it wins. Never cut. Never past the ordinary resting distance: this only takes back what speed gave away.\n4. With motion reduced, lean is always 0.\n5. Swarm has its own close band and keeps it. This is for Adventure.",
+      "check": "npm test -- test/camera-ram-approach.test.mjs test/cx-019-camera-framing.test.mjs test/camera-haul-throw.test.mjs\nThe test: a ship at 558 aimed at a ship 900 WU ahead. Lean is 0 until 0.9 s before contact, 1 at contact, and no drawn frame moves the view by more than 6 WU. Aimed to miss by two hull widths: lean stays 0. Three ships in a row 200 WU apart: it leans in once and comes back once.\nThen look at the three ram pictures of the next GitHub run. The ship that is hit is at least 70 pixels long at 1280 wide.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -45074,7 +45080,7 @@
         ],
         "technique": [
           "Time to touch, not distance, is what drives it. At 200 WU/s and at 600 the lean then takes the same third of a second on screen and always feels like the same gesture.",
-          "The view may answer the pilot and never the hit. This starts before contact and depends only on where the pilot aimed, so it is not a shake. Do not add a jolt at contact: the world already holds still for a moment there.",
+          "The view may answer the pilot and never the hit. This starts before contact and depends only on where the pilot aimed, so it is not a shake. The 0.45 s after the hit only holds what is there; nothing moves because of it. Do not add a jolt at contact: the world already holds still for a moment there.",
           "Two speeds are needed: fast in (the approach is short), slow out (so the pieces are seen flying)."
         ],
         "bar": "Good: in a silent clip you can tell a hit is coming a beat before it lands. Generic: zoom on impact, or a slow motion close up.",
