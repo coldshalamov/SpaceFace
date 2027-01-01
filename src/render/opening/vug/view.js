@@ -34,6 +34,18 @@ export async function vugView(site, canvas, flight) {
   const [stage,player,pell,stall] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
     box612(), box612({far:true,twin:true,side:true,numbered:false}),
     new GLTFLoader().loadAsync('./assets/opening/face/stall.glb')]);
+  // Only the local 612 catches the cold wash from the room. Keep Pell's
+  // materials and the other rooms' copies of the machine independent.
+  const hull=player.root.getObjectByName('Hull').material;
+  const wash=hull.uniforms.vugWash={value:0};
+  hull.fragmentShader='uniform float vugWash;\n'+hull.fragmentShader.replace('#include <opaque_fragment>',`
+    float roof=smoothstep(.12,.68,casting.y);
+    float aft=1.-smoothstep(-2.2,-1.23,casting.x);
+    float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
+    outgoingLight+=vec3(.16,.48,.88)*vugWash*max(roof,aft)*wear.r*
+      (.062+.105*rim+.37*grazing);
+    #include <opaque_fragment>
+  `);
   const {scene} = stage;
   scene.background.setHex(0);
   scene.environmentIntensity = .018;
@@ -109,6 +121,7 @@ export async function vugView(site, canvas, flight) {
     player.root.visible = now>5.25;
     player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
+    wash.value=ease(now,6.5,8)*(1-ease(now,45,49));
     player.update(now,0);
     const silent=v.phase==='roll'||v.phase==='out';
     warm.distance=5.15;

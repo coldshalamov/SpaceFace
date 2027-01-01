@@ -25,7 +25,10 @@ export async function lastShift(rock,cast,lamp) {
         float cloud=texture2D(grain,st*vec2(1.6,3.7)+time*vec2(.008,-.003)).g;
         vec2 fade=smoothstep(vec2(0.),vec2(.21),min(st,1.-st));
         float beam=power*(1.-smoothstep(0.,7.,distance(pool,p)));
-        gl_FragColor=vec4(vec3(.072,.093,.109)+vec3(.85,.58,.23)*beam,fade.x*fade.y*(.055+cloud*.36));
+        float nearDeck=(1.-smoothstep(14.,24.,distance(cameraPosition,p)))*(1.-smoothstep(45.,49.,time));
+        float grit=texture2D(grain,p.xz*.125).r;
+        vec3 bounce=vec3(.09,.14,.2)*nearDeck*(.18+grit*2.8);
+        gl_FragColor=vec4(vec3(.072,.093,.109)+bounce+vec3(.85,.58,.23)*beam,fade.x*fade.y*(.055+cloud*.36));
       }`
   }));
   haze.position.set(6,.87,30);
