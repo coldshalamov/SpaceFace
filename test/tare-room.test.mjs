@@ -110,6 +110,26 @@ test('off-centre pointer rays meet the flight plane through the reveal, chase an
   }
 });
 
+test('the machine stays inside the middle 60 percent through a wall reversal and pullback', () => {
+  for (const aspect of [16/9, 9/16]) {
+    const camera = new T.PerspectiveCamera(50, aspect, 2, 780);
+    const pilot = { pos: new T.Vector3(0, 0, -143), vel: new T.Vector3() };
+    const site = { beat: { id: 'well' }, fist: {}, lines: [], pilot, well: {} };
+    const chase = followDrawer(camera, site);
+    site.well.southClosed = true;
+    site.fist.start = 2;
+    for (const [x,z] of [[-185,-325], [135,-219], [0,-170], [20,-482]]) {
+      pilot.pos.set(x, 0, z);
+      for (const v of [350, -350]) {
+        pilot.vel.set(v, 0, -v);
+        chase.follow(1/60, 4);
+        const p = pilot.pos.clone().project(camera);
+        assert.ok(Math.max(Math.abs(p.x), Math.abs(p.y)) < .6 && p.z < 1);
+      }
+    }
+  }
+});
+
 test('the return grille closes behind the pilot and releases when the fires go out', () => {
   const pilot = { pos: { x: 0, z: -166 }, prevPos: { z: -170 }, radius: 4, mass: 10, vel: { x: 0, z: 20 } };
   const site = { pilot, doors: [], well: { strike() {} } };

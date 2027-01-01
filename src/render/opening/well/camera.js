@@ -5,7 +5,7 @@ export function followDrawer(camera, site) {
   const project = createFlightPlaneProjection();
   const { pos, vel } = site.pilot;
   const focus = new T.Vector3(pos.x, 0, pos.z);
-  let swing = 0;
+  let swing = 0, cleared = 0;
   function follow(dt, now) {
     if (site.hall?.title && camera.position.z < -1335) return camera.position.distanceTo(pos);
     if (site.hall) {
@@ -29,12 +29,24 @@ export function followDrawer(camera, site) {
     swing = T.MathUtils.damp(swing, swinging ? 1 : 0, 4, dt);
     // North stays fixed. Start just over the sill, then lift clear of
     // the throat with the drawer in the lower half of the frame.
-    const tilt = T.MathUtils.degToRad(34 - 22 * intro);
-    const distance = T.MathUtils.lerp(75, 130, swing) - 6 * hit;
+    // Lift inside the gallery lip before the chase arm passes into rock.
+    // Keep the low opening shot all the way through the chain curtain.
+    const rim = Math.hypot(pos.x / 190, Math.max(0, pos.z + 325) / 160);
+    if (site.well?.southClosed || Math.abs(pos.x) > 15) cleared = Math.min(1, cleared + dt * 1.65);
+    const lift = T.MathUtils.smoothstep(cleared, 0, 1) * T.MathUtils.smoothstep(rim, .49, .94);
+    const tilt = T.MathUtils.degToRad(T.MathUtils.lerp(34 - 22 * intro, 88, lift));
+    const distance = T.MathUtils.lerp(75 + 55 * swing, 72, lift) - 6 * hit;
     const gain = dt ? 1 - Math.exp(-16 * dt) : 1;
     const ahead = Math.min(12, Math.max(-12, vel.z * .12));
-    focus.x += (pos.x + vel.x * .06 - focus.x) * gain;
-    focus.z += (pos.z - distance * .22 + ahead - focus.z) * gain;
+    focus.x += (pos.x + vel.x * .06 * (1-lift) - lift * pos.x * .074 - focus.x) * gain;
+    focus.z += (pos.z - distance * .22 + ahead * (1-lift) - focus.z) * gain;
+    // At forward offset u the depth is distance - u*cos(tilt). Bound
+    // both axes in projected space, including the frame after a reversal.
+    const span = .55 * Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+    const limit = distance * span / (Math.sin(tilt) + span * Math.cos(tilt));
+    focus.z = T.MathUtils.clamp(focus.z, pos.z - limit, pos.z + limit);
+    const width = span * camera.aspect * (distance - (pos.z-focus.z) * Math.cos(tilt));
+    focus.x = T.MathUtils.clamp(focus.x, pos.x - width, pos.x + width);
     const z = focus.z;
     camera.position.set(focus.x, distance * Math.sin(tilt), z + distance * Math.cos(tilt));
     camera.lookAt(focus.x, 0, z);
