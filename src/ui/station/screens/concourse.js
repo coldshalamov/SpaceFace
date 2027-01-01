@@ -2,7 +2,6 @@
 // Calm landing view over the 3D berth: station identity + character line, one news line,
 // one combined service bar with itemised Repair/Refuel/Rearm, and large numbered doors.
 
-import { ensureStyle } from '../../kit/style.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { renderKeepingFocus } from '../../restoreFocus.js';
 import { stationDoorGlyphSvg } from '../dock.js';
@@ -16,17 +15,7 @@ import {
 import { journalStripHtml, ensureJournalStripStyle } from '../../kit/journalStrip.js';
 import { formatCount } from '../../numberFormat.js';
 import { escapeHtml } from '../../views/identity.js';
-
-// The service keys hug their words on one row (the shared station sheet stretches each key to
-// fill the strip). This screen's own sheet out-specifies the station standard's rule for the
-// same keys, so the hub keeps its row without editing that file.
-const SERVICE_ROW_STYLE_ID = 'sf-concourse-service-row';
-const SERVICE_ROW_CSS =
-  'html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-concourse .sx-cc-svc__items .sx-cc-svc__item { flex: 0 1 auto; }';
-
-function ensureServiceRowStyle() {
-  ensureStyle(globalThis.document, SERVICE_ROW_STYLE_ID, SERVICE_ROW_CSS);
-}
+import { injectOrreryStationHub } from '../../orrery/station-hubLayouts.js';
 
 function playerEntity(state) {
   return state && state.entities && typeof state.entities.get === 'function' && state.playerId != null
@@ -41,7 +30,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
   el.className = 'sx-concourse';
   el.setAttribute('aria-label', 'Station concourse');
   ensureJournalStripStyle();
-  ensureServiceRowStyle();
+  injectOrreryStationHub(document);
 
   let lastSignature = '';
   let lastPurse = '';

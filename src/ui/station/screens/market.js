@@ -1,31 +1,27 @@
 import { localPortraitForContact } from '../../../data/localPortraits.js';
 import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../../data/pilotWork.js';
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
-import { bestKnownSell } from '../../marketIntelligence.js';
+import { renderAdBoardNotice } from '../adBoard.js';
+import { bestKnownSell, bestKnownSellAtStations } from '../../marketIntelligence.js';
 import { inShipStores } from '../../../systems/shipStores.js';
 import { maxAffordableQuantity, fullQuantityQuote } from '../../../economy/tradePlanning.js';
-import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness } from '../../views/marketPresentation.js';
+import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTermsHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
 // src/ui/station/screens/market.js — "Market": the dense register (Frontend Task C §1.3).
-// Left half: the commodity table — name, buy, sell, stock, held — twelve rows visible with hairlines,
-// the selected row marked by a gold rule on its left edge. Right half: the selected commodity's name
-// at screen-title size and its price at hero size, one sentence of why, and Buy and Sell as two
-// words with a quantity beside them. Emits ui:buy / ui:sell {commodityId, qty}; the trade math, the
-// quotes and the route logic are untouched. Field Hardware chrome (kit plates, keys, quiet type)
-// is pinned from this module; buy/sell stay the same verbs.
+// Left: the goods this dock trades, one line each, with what each costs against its usual price. Right: the
+// good you picked, its price, and the ticket: where it sells, what you earn, what the hold looks like after,
+// how many, Buy or Sell. Emits ui:buy / ui:sell {commodityId, qty}; prices, quotes and routes are owned elsewhere.
+// Every rule that dresses it is in orrery/station-marketLayouts.js.
 import { COMMODITIES, commodityPresentationFor , COMMODITY_BY_ID as CMDTY_BY_ID } from '../../../data/commodities.js';
 import { createLaunderService, requestLaunderQuote } from '../launderService.js';
 import { canLaunderSalvageAtStation } from '../../../data/salvageLegality.js';
 import { FACTION_LABELS } from '../../../data/encounters.js';
 import { volatileClassOf } from '../../../data/commodityVolatileClasses.js';
 import { fragileCargoGlyphFor } from '../../../systems/fragileCargo.js';
-import { injectOrreryMarket, qtyFromDialPoint, setQtyDial } from '../../orrery/marketLayouts.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { injectStationMarketLayouts } from '../../orrery/station-marketLayouts.js';
 import { injectItemThumbnailStyles } from '../../icons/itemThumbnails.js';
-import { isPhoneLayout } from '../../phoneLayout.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
-import { arcD, polar } from '../../orrery/svg.js';
 import { SECTORS, SECTOR_BY_ID } from '../../../data/sectors.js';
 import { contaminationSurveyOffer } from '../../../data/alienEcology.js';
 import { stationInfo } from '../../../economy/stationMarketProfile.js';
@@ -42,7 +38,6 @@ import { entitySpanHtml } from '../../entityResolver.js';
 import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import { focusNamedStationControl } from '../../outfittingSpendConfirm.js';
 import { mountDataState } from '../../uiPrimitives.js';
-import { renderAdBoardNotice } from '../adBoard.js';
 import { lastMoveCause, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
 import { latestTradeReceipt } from '../../sim/tradeTruth.js';
 import { clearTradeExpectation, takeRepeatRemainder, MARKET_REPEAT_REMAINDER_KEY, TRADE_EXPECTATION_KEY } from '../tradeReceipt.js';
@@ -53,20 +48,6 @@ import { starvedNeedLine } from '../../worldNewsBeats.js';
 import { counterLine } from '../../../data/counterLines.js';
 import { computeBestTrades, applyTradeNavigation, formatRouteCard, routeIsActionable, marketLimitingFactor } from '../../market/tradeLogic.js';
 import { chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
-import {
-  dressState,
-  ensureInteriorStyle,
-  paintHero,
-  paintInput,
-  paintKey,
-  paintLegend,
-  paintMarking,
-  paintPlate,
-  paintRow,
-  paintSelectedTableRow,
-  pinKeyrack,
-  syncKeys,
-} from './fhChrome.js';
 import { bindStationMarkup, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { laneCommandSink, laneRpc, nextLaneToken } from '../../../core/simLaneCommands.js';
 // DUST P5: the register's category glyphs (one distinct silhouette per catalogue category)
@@ -534,56 +515,6 @@ function holdFree(state) {
   return Math.max(0, c.capVolume - (c.usedVolume || 0));
 }
 function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
-
-/** The quote's price impact as a 0..1 fraction (economy.quote reports percent points). */
-function impact01Of(quote) {
-  if (!quote || !quote.ok) return 0;
-  return Math.max(0, Math.min(1, Math.abs(Number(quote.priceImpactPct) || 0) / 100));
-}
-
-/** Demand as an arc: a 120-degree track with a needle at low, normal or high. Pure markup. */
-function demandArcHtml(level, word) {
-  const cx = 32, cy = 38, r = 26;
-  const ang = level >= 3 ? 50 : level <= 1 ? -50 : 0;
-  const track = arcD(cx, cy, r, -60, 60);
-  let stops = '';
-  for (const a of [-50, 0, 50]) {
-    const [x0, y0] = polar(cx, cy, r - 4, a);
-    const [x1, y1] = polar(cx, cy, r + 3, a);
-    stops += `M ${r2(x0)} ${r2(y0)} L ${r2(x1)} ${r2(y1)} `;
-  }
-  const [nx, ny] = polar(cx, cy, r - 6, ang);
-  const safeWord = word === 'high' || word === 'low' ? word : 'normal';
-  return `<span class="orr-mkt-demand"><svg viewBox="0 0 64 40" aria-hidden="true" focusable="false">`
-    + `<path d="${track}" fill="none" stroke="rgb(236 230 216 / .27)" stroke-width="5" stroke-linecap="round"/>`
-    + `<path d="${track}" fill="none" stroke="rgb(236 230 216 / .6)" stroke-width="1.5"/>`
-    + `<path d="${stops}" fill="none" stroke="rgb(236 230 216 / .55)" stroke-width="1.5"/>`
-    + `<path d="M ${cx} ${cy} L ${r2(nx)} ${r2(ny)}" fill="none" stroke="rgb(248 244 234)" stroke-width="2" stroke-linecap="round"/>`
-    + `<circle cx="${r2(nx)}" cy="${r2(ny)}" r="2.6" fill="rgb(248 244 234)"/>`
-    + `</svg><span class="orr-mkt-demand__w">${safeWord}</span></span>`;
-}
-
-/** The hold after this trade as an arc: used over capacity, the fill to the contemplated level. */
-function holdArcHtml(used, cap, unitWord = 'units') {
-  if (!(cap > 0)) return '';
-  const frac = Math.max(0, Math.min(1, used / cap));
-  const cx = 52, cy = 56, r = 44;
-  const track = arcD(cx, cy, r, -90, 90);
-  const end = -90 + 180 * frac;
-  const fill = frac > 0.001 ? arcD(cx, cy, r, -90, end) : '';
-  const [bx, by] = polar(cx, cy, r, end);
-  const unit = unitWord === 'slots' ? 'slots' : 'units';
-  return `<svg viewBox="0 0 104 62" aria-hidden="true" focusable="false">`
-    + `<path d="${track}" fill="none" stroke="rgb(236 230 216 / .27)" stroke-width="5" stroke-linecap="round"/>`
-    + `<path d="${track}" fill="none" stroke="rgb(236 230 216 / .6)" stroke-width="1.5"/>`
-    + (fill
-      ? `<path d="${fill}" fill="none" stroke="rgb(248 244 234 / .2)" stroke-width="8" stroke-linecap="round"/>`
-        + `<path d="${fill}" fill="none" stroke="rgb(248 244 234)" stroke-width="2.5" stroke-linecap="round"/>`
-      : '')
-    + `<circle cx="${r2(bx)}" cy="${r2(by)}" r="3" fill="rgb(248 244 234)"/>`
-    + `</svg><span class="orr-mkt-holdarc__t">Hold after<b>${fmt(used)} / ${fmt(cap)} ${unit}</b></span>`;
-}
 
 /**
  * Ask the dock to wash papers at a black-market berth.
@@ -612,8 +543,8 @@ export function marketLaunderLedgerHtml(state) {
     return def ? def.name : 'Cargo';
   }))];
   return `<section data-launder-ledger aria-label="Laundering ledger">` +
-    `<p class="k-caps">Laundering ledger · last wash here</p>` +
-    `<ul class="k-rows sx-mkt-stats">` +
+    `<p class="sx-mkt-ledger__k">Laundering ledger · last wash here</p>` +
+    `<ul class="sx-mkt-stats">` +
       rowKV('Papers washed', `${fmt(units)} units · ${names.join(', ')}`) +
       rowKV(`Cut paid (${fmt((Number(receipt.cutFrac) || 0) * 100)}%)`, `${fmt(receipt.cut)} cr`, 'loss') +
     `</ul></section>`;
@@ -1005,22 +936,70 @@ function plainStationTypes(roles) {
   return `${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}`;
 }
 
-function sellerHtml(state, sid, def, buy, sell, stock, mode) {
+function dealerHtml(sid, def, buy, sell, stock, mode) {
   const face = localPortraitForContact({ id: `contact_${sid}_6`, role: 'merchant' });
-  const best = bestKnownSell(state.player?.marketMemory || {}, def.id, state.simTime);
-  const buyers = plainStationTypes(def.consumedBy).toLowerCase();
-  const remote = best && best.stationId !== sid && STATION_NAME_BY_ID.get(best.stationId);
-  const lead = remote && Number.isFinite(best.sell)
-    ? `${remote} offered ${fmt(best.sell)} cr each${best.ageLabel === 'fresh' ? '.' : ' · ' + best.ageLabel + ' ago.'}`
-    : buyers ? `${buyers[0].toUpperCase() + buyers.slice(1)} buy these.` : '';
-  const price = buy && def.basePrice ? Math.round(def.basePrice - buy) : 0;
-  const terms = mode === 'sell' && sell != null ? `I’ll pay ${fmt(sell)} cr each.`
-    : buy == null ? (sell != null ? `I’ll pay ${fmt(sell)} cr each.` : 'No offers today.')
-    : price > 0 ? `${price} cr below the usual price.`
-    : price < 0 ? `${-price} cr above the usual price.` : 'Usual price.';
-  return `<div class="sx-seller"><img alt="" src="${escapeHtml(face)}">
-    <div><b>Dock trader${stock != null ? ' · ' + fmt(stock) + ' in stock' : ''}</b>
-    <p>${escapeHtml(terms)} ${escapeHtml(lead)}</p></div></div>`;
+  const price = mode === 'sell' ? sell : buy;
+  const off = price && def.basePrice ? Math.round(def.basePrice - price) : 0;
+  const terms = price == null ? (sell != null ? `None to sell. I’ll pay ${fmt(sell)} cr each.` : 'No offers today.')
+    : off > 0 ? `${fmt(off)} cr below the usual price.`
+    : off < 0 ? `${fmt(-off)} cr above the usual price.` : 'The usual price.';
+  return `<img alt="" src="${escapeHtml(face)}"><div><b>Dock trader${stock != null ? ' · ' + fmt(stock) + ' in stock' : ''}</b><p>${escapeHtml(terms)}</p></div>`;
+}
+
+/** What this pilot paid for the units a sale would hand over, oldest lot first; null when any has no purchase. */
+export function paidForUnits(state, commodityId, qty) {
+  const lots = state?.player?.tradeLots?.[commodityId];
+  let left = Math.max(0, Math.floor(Number(qty) || 0));
+  if (!Array.isArray(lots) || !left) return null;
+  let paid = 0;
+  for (const lot of lots) {
+    const take = Math.min(left, Math.max(0, Math.floor(Number(lot?.qty) || 0)));
+    paid += take * (Number(lot?.unit) || 0);
+    left -= take;
+    if (!left) return Math.round(paid);
+  }
+  return null;
+}
+
+/** The hold after this trade, in the stacks the commit itself would fill or drain. */
+export function holdAfterTrade(state, def, mode, qty) {
+  const cargo = state?.player?.cargo;
+  const slotted = !!(cargo && (Array.isArray(cargo.slots) || Number.isFinite(cargo.slotCount)));
+  const cap = Math.max(0, Number(slotted ? cargo.slotCount : cargo?.capVolume) || 0);
+  if (!(cap > 0) || !def) return null;
+  const now = slotted ? Math.min(cargo.slots?.length || 0, cap) : Math.max(0, Number(cargo.usedVolume) || 0);
+  const amount = Math.max(0, Math.floor(Number(qty) || 0));
+  const unit = slotted ? 'slots' : 'units';
+  // Magazine and rack trades leave the freight reading alone.
+  if (!amount || inShipStores(def.id)) return { now, after: now, cap, unit };
+  if (!slotted) {
+    const vol = (Number(def.volPerU) > 0 ? Number(def.volPerU) : 1) * amount;
+    return { now, after: mode === 'buy' ? now + vol : Math.max(0, now - vol), cap, unit };
+  }
+  const shadow = (cargo.slots || []).map((s) => ({ ...s }));
+  if (mode === 'buy') fillSlots(shadow, cargo.slotCount || 0, def.id, amount, unitsPerSlotFor(state, def.id));
+  else {
+    let left = amount;
+    for (let i = shadow.length - 1; i >= 0 && left > 0; i--) {
+      const s = shadow[i];
+      if (!s || s.commodityId !== def.id) continue;
+      const take = Math.min(left, s.qty);
+      s.qty -= take;
+      left -= take;
+      if (s.qty <= 0) shadow.splice(i, 1);
+    }
+  }
+  return { now, after: Math.min(shadow.length, cap), cap, unit };
+}
+
+/** Where else this good sells: the best price seen at another station, or the kinds of station that use it. */
+function elsewhere(state, sid, def) {
+  const memory = state?.player?.marketMemory || {};
+  const seen = bestKnownSellAtStations(memory, Object.keys(memory).filter((id) => id !== sid), def.id, state.simTime);
+  const buyers = plainStationTypes(def.consumedBy);
+  if (!seen || !Number.isFinite(Number(seen.sell))) return { best: null, buyers };
+  const name = STATION_NAME_BY_ID.get(seen.stationId) || String(seen.stationId).replace(/^station_/, '').replace(/_/g, ' ');
+  return { best: { name, sell: Number(seen.sell), age: seen.ageLabel === 'fresh' ? 'just now' : `${seen.ageLabel} ago` }, buyers };
 }
 
 function marketDecisionHtml(state, stationId) {
@@ -1043,14 +1022,10 @@ function marketDecisionHtml(state, stationId) {
 
 export function createMarketScreen(ctx) {
   const el = document.createElement('div');
-  el.className = 'k-panel k-panel--split sx-mkt orr-market';
-  // ORRERY: the Ladder, the trace as light, the quantity dial (src/ui/orrery/marketLayouts.js)
-  // plus this screen's own layout home (receipt lane, arrival — station-marketLayouts.js).
-  injectOrreryMarket(document);
+  el.className = 'k-panel sx-mkt orr-market';
   injectStationMarketLayouts(document);
   injectItemThumbnailStyles(document);
   el.innerHTML = marketFrameHtml();
-  const adBoardEl = el.querySelector('[data-ad-board]');
   const listEl = el.querySelector('.sx-mkt__list');
   const stageEl = el.querySelector('.sx-mkt__stage');
   const quoteEl = el.querySelector('.sx-mkt__quote');
@@ -1058,7 +1033,9 @@ export function createMarketScreen(ctx) {
   const tradeEl = el.querySelector('.sx-mkt__trade');
   const routesEl = el.querySelector('.sx-mkt__routes');
   const pulseEl = el.querySelector('.sx-mkt__pulse');
+  const adBoardEl = el.querySelector('[data-ad-board]');
   const decisionEl = el.querySelector('.sx-mkt__decision');
+  const dealerEl = el.querySelector('.sx-mkt__dealer');
   const surveysEl = document.createElement('section');
   surveysEl.className = 'sx-mkt__surveys';
   quoteEl.parentNode.insertBefore(surveysEl, quoteEl);
@@ -1402,47 +1379,12 @@ export function createMarketScreen(ctx) {
   let marketFilter = 'all';
   let marketQuery = '';
   let listRenderSignature = '';
-  // The verb's last side: the Lamp Key morphs its word only when buy becomes sell or back.
-  let lastVerbMode = null;
   // The register's chrome (filters, search, table) is built once and updated in place.
   let modeEl = null;
   let searchEl = null;
   let filterEls = null;
   let pressedFilterEl = null;
   let tbodyEl = null;
-
-  function dressBrowser() {
-    ensureInteriorStyle();
-    pinKeyrack(listEl.querySelector('.sx-mkt-browser__filters'));
-    for (const btn of listEl.querySelectorAll('[data-market-filter]')) paintKey(btn, 'legend');
-    paintInput(searchEl);
-    paintLegend(modeEl);
-    for (const th of listEl.querySelectorAll('th')) paintLegend(th);
-    dressRows();
-  }
-
-  function dressRows() {
-    for (const row of rowEls()) {
-      paintSelectedTableRow(row, row.classList.contains('is-active') || row.getAttribute('aria-selected') === 'true');
-    }
-    syncKeys(listEl);
-  }
-
-  function dressStage() {
-    ensureInteriorStyle();
-    if (quoteEl.querySelector('.sf-state')) { dressState(quoteEl); return; }
-    paintLegend(quoteEl.querySelector('.sx-mkt-cat-inline'), true);
-    paintMarking(quoteEl.querySelector('.sx-mkt-title'));
-    paintHero(quoteEl.querySelector('.k-hero__n'));
-    paintLegend(quoteEl.querySelector('.k-hero__w'));
-    const chart = quoteEl.querySelector('.sx-mkt-chart');
-    // The chart wears NO window. ONE_PHOTOGRAPH.md section 4.5: an instrument shows real data
-    // as light, or it is not on the screen. A bezel around a price line is a picture of an
-    // instrument; the line itself is the instrument, and the darkening it used to sit on is
-    // the berth veil's job now. This is also where the smudge came from: the glass render's
-    // centre specular, stretched by border-image-slice:fill across a 440px-wide chart.
-    for (const row of quoteEl.querySelectorAll('.k-row')) paintRow(row, false);
-  }
 
   // W4: owned trading skills print on the quote they are already bending — the pilot sees
   // House Terms and Soft Hands working at the exact moment the numbers move.
@@ -1451,8 +1393,8 @@ export function createMarketScreen(ctx) {
     const sectorId = state && state.world && state.world.currentSectorId;
     const tip = goldenRouteTipForCommodity(state, commodityId, sectorId);
     if (!badges.length && !tip) return;
-    const rows = badges.map((b) => `<div class="k-row sx-mkt-skill"><span class="k-good">${escapeHtml(b)}</span></div>`);
-    if (tip) rows.push(`<div class="k-row sx-mkt-skill"><span>${escapeHtml(tip)}</span></div>`);
+    const rows = badges.map((b) => `<div class="sx-mkt-skill is-good">${escapeHtml(b)}</div>`);
+    if (tip) rows.push(`<div class="sx-mkt-skill">${escapeHtml(tip)}</div>`);
     quoteEl.insertAdjacentHTML('beforeend',
       `<section class="sx-mkt-skills" aria-label="Trading skills at work">` + rows.join('') + `</section>`);
   }
@@ -1461,39 +1403,6 @@ export function createMarketScreen(ctx) {
     const html = marketLaunderLedgerHtml(state);
     if (!html) return;
     quoteEl.insertAdjacentHTML('beforeend', html);
-    const ledger = quoteEl.querySelector('[data-launder-ledger]');
-    paintLegend(ledger.querySelector('.k-caps'), true);
-    for (const row of ledger.querySelectorAll('.k-row')) paintRow(row, false);
-  }
-
-  function dressConsole() {
-    ensureInteriorStyle();
-    const trade = tradeEl.querySelector('.sx-trade') || tradeEl;
-    paintPlate(trade, 'sunk');
-    paintLegend(tradeEl.querySelector('.sx-qty__k'));
-    paintInput(tradeEl.querySelector('.sx-qty__in'));
-    pinKeyrack(tradeEl.querySelector('.sx-qty__words'));
-    pinKeyrack(tradeEl.querySelector('.sx-trade__words, .sx-seg'));
-    for (const btn of tradeEl.querySelectorAll('[data-q]')) paintKey(btn, 'small');
-    const buy = tradeEl.querySelector('.sx-trade__go--buy, [data-mode="buy"]');
-    const sell = tradeEl.querySelector('.sx-trade__go--sell, [data-mode="sell"]');
-    // A DISABLED VERB IS NOT THE HEAVIEST THING ON THE SCREEN. ONE_PHOTOGRAPH.md section 4.4 asks
-    // whether the most consequential control is the heaviest object; with no credits, BUY wore the
-    // full amber cap while SELL -- the only trade the player could actually make -- was a bare
-    // word beside it. The live side earns mass only while it can be pressed.
-    const heavy = (btn) => btn.hasAttribute('data-go') && !btn.disabled ? 'primary' : 'legend';
-    if (buy) paintKey(buy, heavy(buy));
-    if (sell) paintKey(sell, heavy(sell));
-    for (const row of tradeEl.querySelectorAll('.k-row')) paintRow(row, false);
-    dressState(tradeEl);
-    syncKeys(tradeEl);
-  }
-
-  function dressRoutes() {
-    ensureInteriorStyle();
-    paintLegend(routesEl.querySelector('.sx-mkt__routes-head'), true);
-    for (const row of routesEl.querySelectorAll('.sx-route-row')) paintRow(row, false);
-    for (const btn of routesEl.querySelectorAll('[data-course]')) paintKey(btn, 'small');
   }
 
   // ARRIVAL. Marks a region `.is-arriving` for one settle so a rebuilt reading plays the
@@ -1789,11 +1698,10 @@ export function createMarketScreen(ctx) {
       buy, sell, stock, held, demandWord: demandWord(demand),
       ...marketStockStatus(state, sid, r.id),
       profitPct: heldProfitPct(state, r.id, sell, r.def),
-      // The same average the instrument's avg line and the brief's Average cell read: the side the
-      // pilot is trading against it, so a bargain or a fat sale shows without opening the row.
+      // The side the pilot is trading, against the usual price: a bargain or a fat sale shows in the list.
       vsAvg: marketVsAvg(mode === 'sell' ? sell : buy, Number(r.def.basePrice) || null),
       driversSummary: drivers.accessibleSummary, selected, tracked: r.id === tracked_,
-      order,
+      order, side: mode,
       presentation: commodityPresentationFor(r.def) }), r.def);
   }
 
@@ -1807,24 +1715,11 @@ export function createMarketScreen(ctx) {
     listEl.innerHTML = bindStationMarkup(marketBrowserHtml());
     modeEl = listEl.querySelector('.sx-mkt-browser__mode');
     searchEl = listEl.querySelector('[data-market-search]');
-    // The find is a scale line with a cursor: the input keeps its hooks, the span carries the rule.
-    if (searchEl && typeof searchEl.replaceWith === 'function' && typeof document !== 'undefined'
-      && typeof document.createElement === 'function') {
-      const wrap = document.createElement('span');
-      wrap.className = 'orr-mkt-find';
-      searchEl.replaceWith(wrap);
-      wrap.appendChild(searchEl);
-      const cursor = document.createElement('span');
-      cursor.className = 'orr-mkt-find__cursor';
-      cursor.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(cursor);
-    }
     tbodyEl = listEl.querySelector('tbody');
     filterEls = new Map();
     for (const btn of listEl.querySelectorAll('[data-market-filter]')) {
       filterEls.set(btn.getAttribute('data-market-filter'), btn);
     }
-    dressBrowser();
   }
 
   // The register's rows (the fake DOM in tests has no HTMLTableSectionElement.rows).
@@ -1847,7 +1742,6 @@ export function createMarketScreen(ctx) {
       row.setAttribute('tabindex', '0');
       if (on && focus) { try { row.focus({ preventScroll: false }); } catch (_) {} }
     }
-    dressRows();
     if (!changed) return;
     qty = mode === 'sell' ? marketSellQuantity(ctx.state || {}, id) : 1;
     pinSealedSellQuantity(ctx.state || {}, id);
@@ -1959,7 +1853,7 @@ export function createMarketScreen(ctx) {
     // `tracked_` is rendered into every row (the ◆ flag), so it belongs in the signature; the
     // selection is applied in place by selectCommodity and stays out of it.
     const signature = JSON.stringify({
-      marketFilter, marketQuery, cargoOnly, tracked: tracked_,
+      marketFilter, marketQuery, cargoOnly, mode, tracked: tracked_,
       rows: visible.map((r) => [r.id, unitBuy(r.entry, r.def), unitSell(r.entry, r.def), r.entry && r.entry.stock,
         heldQty(state, r.id), r.entry && r.entry.demandMult, priceHistory(laneHistoryPoints(sid, r.id, r.entry), r.entry, r.def, state.simTime).at(-1),
         // The badge moves with the cost basis, not only the price — include it so a fresh buy
@@ -1986,7 +1880,6 @@ export function createMarketScreen(ctx) {
       const emptyEl = listEl.querySelector('.sx-mkt-browser__empty');
       emptyEl.hidden = visible.length > 0;
       emptyEl.textContent = visible.length ? '' : `No commodities match ${emptyFilterLabel()}.`;
-      dressRows();
       const listed = rowEls();
       const priorGone = !!(priorCmdty && !listed.some((row) => row.getAttribute('data-cmdty') === priorCmdty));
       if (priorGone) {
@@ -2020,6 +1913,7 @@ export function createMarketScreen(ctx) {
       stageEl.removeAttribute('aria-describedby');
       consoleEl.hidden = true;
       if (decisionEl) setMarkup(decisionEl, '');
+      if (dealerEl) setMarkup(dealerEl, '');
       const next = rows[0] || null;
       const lotGone = !!selectedId && !!next;
       mountDataState(quoteEl, 'empty', {
@@ -2048,7 +1942,6 @@ export function createMarketScreen(ctx) {
               onActivate: () => openGalaxyMap(ctx, { focus: MAP_FOCUS.SYSTEM, source: 'market-empty' }),
             }),
       });
-      dressStage();
       renderLaunderLedger(state);
       return;
     }
@@ -2082,7 +1975,7 @@ export function createMarketScreen(ctx) {
     const demandLabel = demandWord(demand);
     const historyOpen = quoteEl.querySelector('.sx-market-history')?.open;
     quoteEl.innerHTML = (dispositionText
-      ? `<p class="k-sentence sx-mkt-disposition" data-disposition="sell">${escapeHtml(dispositionText)}</p>`
+      ? `<p class="sx-mkt-disposition" data-disposition="sell">${escapeHtml(dispositionText)}</p>`
       : '') + marketQuoteHtml({ id: r.id, name: def.name, category: def.category, legal,
       titleHtml: entitySpanHtml('commodity:' + r.id, escapeHtml(def.name)), mode, buy, sell, avg,
       demandWord: demandLabel, driversSummary: drivers.accessibleSummary, drivers: drivers.primary, hist, trackedGuidance,
@@ -2097,294 +1990,26 @@ export function createMarketScreen(ctx) {
     const history = quoteEl.querySelector('.sx-market-history');
     if (history && historyOpen) history.open = true;
     marketHistoryNotice(sid, r.id, entry);
-    if (decisionEl) {
-      const offer = sellerHtml(state, sid, def, buy, sell, entry?.stock, mode) + marketDecisionHtml(state, sid);
-      setMarkup(decisionEl, offer);
-    }
-    dressStage();
+    if (dealerEl) setMarkup(dealerEl, dealerHtml(sid, def, buy, sell, entry?.stock, mode));
+    if (decisionEl) setMarkup(decisionEl, marketDecisionHtml(state, sid));
     renderLaunderLedger(state);
     renderTradingSkillReceipts(state, r.id);
-    instrumentStage(state, r, { buy, sell, demandLevel: demand, demandWord: demandWord(demand) });
   }
 
-  // THE INSTRUMENT DRESSING. The quote's grids dissolve onto the trace: the hero numeral moves to
-  // the price scale's right end, the driver words join the foot key, spread brackets the scale,
-  // demand becomes an arc, the trace gains its band and the trade's price-impact ghost. Cosmetic
-  // only — every reading it moves stays in the DOM for assistive technology and the checks.
-  function instrumentStage(state, r, info) {
-    dissolveDrivers(quoteEl);
-    const demandVal = quoteEl.querySelector('.sx-mkt-readouts__item--demand dd');
-    if (demandVal) demandVal.innerHTML = demandArcHtml(info.demandLevel, info.demandWord);
-    syncDemandKey(info);
-    const plot = quoteEl.querySelector('.sx-mkt-instrument__plot');
-    if (plot) {
-      syncTraceBand(plot);
-      syncSpreadBracket(plot, info.buy, info.sell);
-      syncGhost(plot, impact01Of(selectedTradeQuote(state, r)), mode);
-    }
-  }
-
-  // THE DEMAND READING RIDES THE TRACE'S KEY. The readouts grid that owns the arc is the quote's
-  // last row: below the analysis fold at rest on tall screens, its label sliced by the scroll
-  // fade — an instrument the player never sees. The key line under the trace has the room, and
-  // the readings were always the trace's key (marketPresentation readoutsHtml) — so the arc joins
-  // it, aria-hidden like the dissolved driver words; the readouts grid stays in the DOM for
-  // assistive technology and the tests (station-marketLayouts lifts it out of the scroll flow).
-  function syncDemandKey(info) {
-    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-    const key = quoteEl.querySelector('.sx-mkt-chart-key');
-    if (!key) return;
-    let host = key.querySelector('.orr-mkt-demand-key');
-    if (!host) {
-      host = document.createElement('span');
-      host.className = 'orr-mkt-demand-key';
-      host.setAttribute('aria-hidden', 'true');
-      key.appendChild(host);
-    }
-    const html = `<span class="orr-mkt-demand-key__k">Demand</span>`
-      + demandArcHtml(info.demandLevel, info.demandWord);
-    if (host.innerHTML !== html) host.innerHTML = html;
-  }
-
-  // The driver grid dissolves: its words join the instrument's foot key while the spread's
-  // value brackets the price scale.
-  function dissolveDrivers(quoteRoot) {
-    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-    const items = quoteRoot.querySelectorAll ? [...quoteRoot.querySelectorAll('.sx-mkt-drivers__item')] : [];
-    const bits = [];
-    for (const it of items) {
-      const k = it.querySelector('.sx-mkt-drivers__k');
-      const v = it.querySelector('.sx-mkt-drivers__v');
-      const kind = k ? k.textContent.trim() : '';
-      const value = v ? v.textContent.trim() : '';
-      if (!value) continue;
-      bits.push({ kind, value, dir: it.getAttribute('data-dir') || 'flat', tip: it.getAttribute('title') || '' });
-    }
-    const key = quoteRoot.querySelector('.sx-mkt-chart-key');
-    if (key && bits.length && key.parentNode) {
-      const p = document.createElement('p');
-      p.className = 'orr-mkt-subkey';
-      p.setAttribute('aria-hidden', 'true');
-      for (const bit of bits) {
-        const s = document.createElement('span');
-        s.className = 'orr-mkt-subkey__bit';
-        s.setAttribute('data-dir', bit.dir);
-        if (bit.tip) s.setAttribute('title', bit.tip);
-        const kk = document.createElement('span');
-        kk.textContent = bit.kind;
-        const b = document.createElement('b');
-        b.textContent = bit.value;
-        s.appendChild(kk);
-        s.appendChild(document.createTextNode(' '));
-        s.appendChild(b);
-        p.appendChild(s);
-      }
-      key.parentNode.insertBefore(p, key.nextSibling);
-    }
-  }
-
-  // The trace's band: the history line drawn again beneath itself, wide and faint, so the trace
-  // is a body of light and not a wire.
-  function syncTraceBand(plot) {
-    if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
-    const svg = plot.querySelector('svg.sx-mkt-chart');
-    const line = svg ? svg.querySelector('.sx-mkt-line[data-history-line]') : null;
-    const d = line ? line.getAttribute('d') : '';
-    if (!svg || !line || !d || svg.querySelector('.sx-mkt-band')) return;
-    const band = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    band.setAttribute('class', 'sx-mkt-band');
-    band.setAttribute('d', d);
-    band.setAttribute('fill', 'none');
-    band.setAttribute('vector-effect', 'non-scaling-stroke');
-    band.setAttribute('stroke-linejoin', 'round');
-    band.setAttribute('stroke-linecap', 'round');
-    band.setAttribute('aria-hidden', 'true');
-    svg.insertBefore(band, line);
-  }
-
-  // The spread bracket on the scale between the BUY and SELL beads, labelled with the margin.
-  function syncSpreadBracket(plot, buy, sell) {
-    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-    if (plot.querySelector('.orr-mkt-spread')) return;
-    const readTop = (sel) => {
-      const tick = plot.querySelector(sel);
-      const raw = tick && tick.style ? String(tick.style.top || '') : '';
-      const v = raw ? Number(raw.replace('%', '')) : NaN;
-      return Number.isFinite(v) ? v : null;
-    };
-    const a = readTop('.sx-mkt-instrument__tick--buy');
-    const b = readTop('.sx-mkt-instrument__tick--sell');
-    if (a == null || b == null) return;
-    const el = document.createElement('div');
-    el.className = 'orr-mkt-spread';
-    el.setAttribute('aria-hidden', 'true');
-    const h = Number(plot.clientHeight) || 0;
-    if (h > 0) {
-      const topPx = (Math.min(a, b) / 100) * h;
-      const botPx = (Math.max(a, b) / 100) * h;
-      const height = Math.max(40, botPx - topPx);
-      const top = Math.max(0, Math.min(h - height, ((topPx + botPx) / 2) - (height / 2)));
-      el.style.top = `${Math.round(top)}px`;
-      el.style.height = `${Math.round(height)}px`;
-    } else {
-      el.style.top = `${Math.min(a, b)}%`;
-      el.style.height = `${Math.max(2, Math.abs(b - a))}%`;
-    }
-    const margin = Math.max(0, Math.round((Number(buy) || 0) - (Number(sell) || 0)));
-    const v = document.createElement('span');
-    v.className = 'orr-mkt-spread__v';
-    v.appendChild(document.createTextNode(fmt(margin)));
-    const k = document.createElement('span');
-    k.className = 'orr-mkt-spread__k';
-    k.textContent = 'spread';
-    v.appendChild(k);
-    el.appendChild(v);
-    plot.appendChild(el);
-  }
-
-  // The price-impact ghost: the contemplated trade's own segment on the trace, from the live end
-  // toward where the trade would move the price — up when buying, down when selling. Updates in
-  // place while the dial turns; removed when there is no live impact.
-  function syncGhost(plot, impact01, tradeMode) {
-    if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
-    const svg = plot.querySelector('svg.sx-mkt-chart');
-    const line = svg ? svg.querySelector('.sx-mkt-line[data-history-line]') : null;
-    const d = line ? line.getAttribute('d') : '';
-    const m = d ? /([\d.]+),([\d.]+)\s*$/.exec(d) : null;
-    const ghost = svg ? svg.querySelector('.sx-mkt-ghost') : null;
-    const bead = svg ? svg.querySelector('.sx-mkt-ghostbead') : null;
-    if (!svg || !m || !(impact01 > 0)) {
-      if (ghost) ghost.remove();
-      if (bead) bead.remove();
-      return;
-    }
-    const x1 = Number(m[1]);
-    const y1 = Number(m[2]);
-    const dy = Math.max(6, Math.min(110, impact01 * 140));
-    const x2 = Math.min(996, x1 + 64);
-    const y2 = Math.max(6, Math.min(234, tradeMode === 'sell' ? y1 + dy : y1 - dy));
-    const NS = 'http://www.w3.org/2000/svg';
-    let g = ghost;
-    if (!g) {
-      g = document.createElementNS(NS, 'path');
-      g.setAttribute('class', 'sx-mkt-ghost');
-      g.setAttribute('fill', 'none');
-      g.setAttribute('vector-effect', 'non-scaling-stroke');
-      g.setAttribute('aria-hidden', 'true');
-      svg.appendChild(g);
-    }
-    g.setAttribute('d', `M ${r2(x1)} ${r2(y1)} L ${r2(x2)} ${r2(y2)}`);
-    let dot = bead;
-    if (!dot) {
-      dot = document.createElementNS(NS, 'ellipse');
-      dot.setAttribute('class', 'sx-mkt-ghostbead');
-      dot.setAttribute('rx', '4');
-      dot.setAttribute('ry', '6.5');
-      dot.setAttribute('aria-hidden', 'true');
-      svg.appendChild(dot);
-    }
-    dot.setAttribute('cx', String(r2(x2)));
-    dot.setAttribute('cy', String(r2(y2)));
-  }
-
-  function refreshGhost() {
-    const plot = quoteEl.querySelector('.sx-mkt-instrument__plot');
-    if (!plot) return;
-    const state = ctx.state || {};
-    const row = tradedList(state).find((x) => x.id === selectedId);
-    if (!row) return;
-    syncGhost(plot, impact01Of(selectedTradeQuote(state, row)), mode);
-  }
-
-  // The total as a rolling counter: the digits roll, the unit suffix stands beside them.
+  // The total: the figure and its unit are two parts, so each keeps its own size. It never rolls: a total on
+  // its way to the quote disagreed with the live key beside it.
   function setTradeTotal(el, text) {
-    const str = String(text == null ? '' : text);
-    const m = /^([\d,]+)(.*)$/.exec(str);
-    if (!el || !m || typeof document === 'undefined' || typeof document.createElement !== 'function') {
-      if (el) el.textContent = str;
-      return;
-    }
-    const kids = el.children ? [...el.children] : [];
-    const has = (cls) => kids.find((k) => k.classList && typeof k.classList.contains === 'function' && k.classList.contains(cls)) || null;
-    let num = has('orr-mkt-totalnum');
-    if (!num) {
-      el.textContent = '';
-      num = document.createElement('span');
-      num.className = 'orr-mkt-totalnum';
-      el.appendChild(num);
-    }
-    // A live trade total must match the executable quote while Buy/Sell are enabled. Rolling
-    // these digits through intermediate amounts made the visible price disagree with the action.
-    num.classList.remove('orr-counter');
-    num.textContent = m[1];
-    el.setAttribute('aria-label', `${m[1]}${m[2] || ''}`.trim());
-    const sufText = m[2] || '';
-    const suf = has('orr-mkt-totalsuf');
-    if (sufText) {
-      if (!suf) {
-        const s = document.createElement('span');
-        s.className = 'orr-mkt-totalsuf';
-        s.textContent = sufText;
-        el.appendChild(s);
-      } else if (suf.textContent !== sufText) suf.textContent = sufText;
-    } else if (suf) suf.remove();
+    if (!el) return;
+    const [, figure, unit] = /^([\d,]*)(.*)$/s.exec(String(text ?? ''));
+    el.innerHTML = figure
+      ? `<span class="orr-mkt-totalnum">${escapeHtml(figure)}</span><span class="orr-mkt-totalsuf">${escapeHtml(unit)}</span>` : escapeHtml(unit);
+    el.setAttribute('aria-label', `${figure}${unit}`.trim());
   }
 
-  // The hold arc under the total: what the hold looks like after this trade fills.
-  function syncHoldArc(state, def, commodityId) {
-    const total = tradeEl.querySelector('.so-trade-total');
-    if (!total || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-    const cargo = state && state.player && state.player.cargo;
-    // Slot law: the arc draws stacks-aboard against the hull's slot count. A buy shadows the
-    // same fillSlots pass the commit runs; a sell drains the commodity's own stacks. A hold
-    // without slot data keeps the volume arc it shipped with.
-    const slotted = !!(cargo && (Array.isArray(cargo.slots) || Number.isFinite(cargo.slotCount)));
-    const cap = slotted
-      ? Math.max(0, Number(cargo.slotCount) || 0)
-      : Math.max(0, Number(cargo && cargo.capVolume) || 0);
-    const kids = total.children ? [...total.children] : [];
-    const host = kids.find((k) => k.classList && typeof k.classList.contains === 'function' && k.classList.contains('orr-mkt-holdarc')) || null;
-    if (!(cap > 0)) {
-      if (host) host.hidden = true;
-      return;
-    }
-    let box = host;
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'orr-mkt-holdarc';
-      box.setAttribute('aria-hidden', 'true');
-      total.appendChild(box);
-    }
-    box.hidden = false;
-    let after;
-    if (inShipStores(commodityId)) {
-      // Magazine and rack trades leave both freight readouts unchanged.
-      after = slotted ? Math.min(cargo.slots?.length || 0, cap) : Math.max(0, Number(cargo.usedVolume) || 0);
-    } else if (slotted) {
-      const shadow = (cargo.slots || []).map((s) => ({ ...s }));
-      const amount = Math.max(0, Math.floor(Number(qty) || 0));
-      if (mode === 'buy' && amount > 0) {
-        fillSlots(shadow, cargo.slotCount || 0, commodityId, amount, unitsPerSlotFor(state, commodityId));
-      } else if (amount > 0) {
-        let left = amount;
-        for (let i = shadow.length - 1; i >= 0 && left > 0; i--) {
-          const s = shadow[i];
-          if (!s || s.commodityId !== commodityId) continue;
-          const take = Math.min(left, s.qty);
-          s.qty -= take;
-          left -= take;
-          if (s.qty <= 0) shadow.splice(i, 1);
-        }
-      }
-      after = Math.min(shadow.length, cap);
-    } else {
-      const used = Math.max(0, Number(cargo && cargo.usedVolume) || 0);
-      const vol = Number(def && def.volPerU) > 0 ? Number(def.volPerU) : 1;
-      const amount = Math.max(0, qty);
-      after = mode === 'buy' ? used + amount * vol : Math.max(0, used - amount * vol);
-    }
-    const html = holdArcHtml(after, cap, slotted ? 'slots' : 'units');
-    if (box.innerHTML !== html) box.innerHTML = html;
+  // The ticket's answers for the amount on it now.
+  function termsNow(state, def, sell, total) {
+    return marketTermsHtml({ mode, qty, total, sell, ...elsewhere(state, stationId(state), def),
+      paid: mode === 'sell' ? paidForUnits(state, def.id, qty) : null, hold: holdAfterTrade(state, def, mode, qty) });
   }
 
   function renderConsole(state, opts) { return withQuoteBook(() => renderConsoleBody(state, opts)); }
@@ -2413,20 +2038,16 @@ export function createMarketScreen(ctx) {
         : (mode === 'sell' ? 'Nothing in the hold. Switch to Buy to load cargo.' : 'Nothing is listed at this berth.');
       tradeEl.innerHTML =
         `<div class="sx-trade sx-trade--empty">` +
-          `<ul class="k-words k-words--row sx-seg" role="tablist">` +
-            `<li><button type="button" ${stationControlAttrs('buy')} class="k-word k-word--emph sx-seg__btn${mode === 'buy' ? ' is-on' : ''}" data-mode="buy" aria-pressed="${mode === 'buy'}">${stationControlLabel('buy')}</button></li>` +
-            `<li><button type="button" ${stationControlAttrs('sell')} class="k-word k-word--emph sx-seg__btn${mode === 'sell' ? ' is-on' : ''}" data-mode="sell" aria-pressed="${mode === 'sell'}">${stationControlLabel('sell')}</button></li>` +
+          `<ul class="sx-trade__words" role="tablist">` +
+            `<li><button type="button" ${stationControlAttrs('buy')} class="sx-seg__btn sx-trade__go${mode === 'buy' ? ' is-on' : ''}" data-mode="buy" aria-pressed="${mode === 'buy'}">${stationControlLabel('buy')}</button></li>` +
+            `<li><button type="button" ${stationControlAttrs('sell')} class="sx-seg__btn sx-trade__go${mode === 'sell' ? ' is-on' : ''}" data-mode="sell" aria-pressed="${mode === 'sell'}">${stationControlLabel('sell')}</button></li>` +
           `</ul>` +
-          `<p class="k-empty sx-trade-empty">${emptyLine}</p>` +
+          `<p class="sx-trade-empty">${emptyLine}</p>` +
         `</div>`;
-      dressConsole();
       return;
     }
     const def = r.def, entry = r.entry;
     const buy = unitBuy(entry, def), sell = unitSell(entry, def);
-    // The ticket's head names the dock's two prices for this lot, in the brief's own words and figures.
-    const buyText = buy != null && Number.isFinite(Number(buy)) ? `${fmt(buy)} cr` : 'Not sold';
-    const sellText = sell != null && Number.isFinite(Number(sell)) ? `${fmt(sell)} cr` : '—';
     const unit = mode === 'buy' ? buy : sell;
     const held = heldQty(state, r.id);
     const cr = credits(state);
@@ -2493,6 +2114,7 @@ export function createMarketScreen(ctx) {
     const goLabel = (side) => retryPending ? 'Try again'
       : pendingTrade ? (pendingTrade.status === 'pending' ? 'Waiting for result' : 'Return to original station')
         : `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}`;
+    const termsHtml = termsNow(state, def, sell, quoteReady ? total : null);
     if (receiptOnly && tradeEl.querySelector('[data-market-intel]')) {
       // Keep the focused numeric input alive while each keystroke updates its actual quote.
       const typed = tradeEl.querySelector('.sx-qty__in');
@@ -2501,13 +2123,7 @@ export function createMarketScreen(ctx) {
         if (sealedHold || aboveSealedLimit) typed.value = String(qty);
       }
       tradeEl.querySelector('[data-market-intel]').innerHTML = receiptHtml;
-      setQtyDial(tradeEl, qty, maxQty);
-      // the ticket's head: the two prices, the side being traded marked
-      for (const cell of tradeEl.querySelectorAll('[data-trade-price]')) {
-        const side = cell.getAttribute('data-trade-price');
-        cell.textContent = side === 'buy' ? buyText : sellText;
-        cell.parentElement.classList.toggle('is-live', side === mode);
-      }
+      setMarkup(tradeEl.querySelector('[data-mkt-terms]'), termsHtml);
       const totalEl = tradeEl.querySelector('[data-trade-total]');
       if (totalEl) setTradeTotal(totalEl, quoteReady ? fmt(total) + ' cr' : '—');
       tradeEl.querySelector('[data-trade-total-label]').textContent = mode === 'buy' ? 'Total cost' : 'Sale proceeds';
@@ -2519,9 +2135,6 @@ export function createMarketScreen(ctx) {
       const noteEl = tradeEl.querySelector('.sx-trade__note');
       noteEl.innerHTML = marketTradeNoteHtml({ note, qty, limit: maxQty, limitFactor: limiting ? limiting.factor : '' });
       noteEl.hidden = !note;
-      syncHoldArc(state, r.def, r.id);
-      for (const row of tradeEl.querySelectorAll('.k-row')) paintRow(row, false);
-      syncKeys(tradeEl);
       return;
     }
 
@@ -2530,9 +2143,8 @@ export function createMarketScreen(ctx) {
       state && state.ui ? state.ui[MARKET_REPEAT_REMAINDER_KEY] : null,
       { selectedId: r.id, mode, stationId: stationId(state), pending: !!pendingTrade },
     );
-    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer, buyText, sellText }));
-    dressConsole();
-    // The commit is the tab's one Lamp Key; its word morphs between BUY and SELL.
+    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer, termsHtml }));
+    // The commit is the tab's one Lamp Key.
     const goBtn = tradeEl.querySelector('[data-go]');
     if (goBtn && goBtn.ownerDocument) {
       dressLampKey(goBtn);
@@ -2543,15 +2155,9 @@ export function createMarketScreen(ctx) {
       if (goWord) goWord.textContent = actionLabel;
       else goBtn.textContent = actionLabel;
       goBtn.setAttribute('aria-label', actionLabel);
-      if (mode !== lastVerbMode) {
-        const word = goBtn.querySelector('.orr-lampkey__word');
-        if (word) word.classList.add('orr-mkt-morph');
-      }
     }
-    lastVerbMode = mode;
     const tradeTotal = tradeEl.querySelector('[data-trade-total]');
     if (tradeTotal) setTradeTotal(tradeTotal, quoteReady ? fmt(total) + ' cr' : '—');
-    syncHoldArc(state, def, r.id);
   }
 
   // Best trade runs from here + one-click course plotting (canonical logic, same nav contract).
@@ -2573,19 +2179,19 @@ export function createMarketScreen(ctx) {
         } catch (_) { comparison = ''; }
       }
       return (
-        `<li class="k-row k-row--static sx-route-row">` +
-          `<span class="sx-route-row__body"><span class="k-row__name sx-route-row__t">${entitySpanHtml('commodity:' + t.cmdtyId, escapeHtml(t.cmdtyName || t.cmdtyId))} → ${entitySpanHtml('station:' + t.destStation, escapeHtml(dest))}</span>` +
-            `<span class="k-row__sub">${escapeHtml(card.sub + comparison)}</span>` +
-            `<button type="button" ${stationControlAttrs('review-load')} class="k-word k-word--fine" data-review-load="${escapeHtml(t.cmdtyId)}" aria-label="${escapeHtml(reviewLoadLabel(t.loadUnits, t.cmdtyName))}">${stationControlLabel('review-load')}</button></span>` +
-          `<span class="k-row__num sx-route-row__s${t.loadProfit > 0 ? ' k-good' : ''}">${escapeHtml(card.profitText)}</span>` +
-          `<button type="button" ${stationControlAttrs('set-course')} class="k-word k-word--fine sx-lead__go" data-course="${escapeHtml(t.cmdtyId)}" data-dest="${escapeHtml(t.destStation)}">${stationControlLabel('set-course')}</button>` +
+        `<li class="sx-route-row">` +
+          `<span class="sx-route-row__body"><span class="sx-route-row__t">${entitySpanHtml('commodity:' + t.cmdtyId, escapeHtml(t.cmdtyName || t.cmdtyId))} → ${entitySpanHtml('station:' + t.destStation, escapeHtml(dest))}</span>` +
+            `<span class="sx-route-row__sub">${escapeHtml(card.sub + comparison)}</span>` +
+            `<button type="button" ${stationControlAttrs('review-load')} class="sx-route-row__key" data-review-load="${escapeHtml(t.cmdtyId)}" aria-label="${escapeHtml(reviewLoadLabel(t.loadUnits, t.cmdtyName))}">${stationControlLabel('review-load')}</button></span>` +
+          `<span class="sx-route-row__s${t.loadProfit > 0 ? ' is-gain' : ''}">${escapeHtml(card.profitText)}</span>` +
+          `<button type="button" ${stationControlAttrs('set-course')} class="sx-route-row__key sx-lead__go" data-course="${escapeHtml(t.cmdtyId)}" data-dest="${escapeHtml(t.destStation)}">${stationControlLabel('set-course')}</button>` +
         `</li>`
       );
     }).join('');
     // A clean exchange (08_INTERFACE §7): the best runs from here are one short list under a plain
     // title, with no analyst prose; with no run worth taking the box is not shown at all.
     routesEl.innerHTML = rows
-      ? `<ul class="k-rows" style="--k-row-cols: minmax(0,1fr) auto auto">${rows}</ul>`
+      ? `<ul>${rows}</ul>`
       : '';
     const disclosure = routesEl.closest('.so-route-disclosure');
     if (disclosure) {
@@ -2593,10 +2199,7 @@ export function createMarketScreen(ctx) {
       // Open on arrival: the runs are the detail's one useful reading after the price, and a
       // closed box left the panel an empty plate. The player's own toggle is kept after that.
       if (rows && !disclosure.dataset.sfSeen) { disclosure.dataset.sfSeen = '1'; disclosure.open = true; }
-      const summary = disclosure.querySelector(':scope > summary');
-      if (summary && summary.textContent !== 'Best runs from here') summary.textContent = 'Best runs from here';
     }
-    dressRoutes();
   }
 
   // WF-06 — the berth's own pulse, read. The economy already bins twelve hours of observed
@@ -2617,11 +2220,12 @@ export function createMarketScreen(ctx) {
 
   function renderAll(state) { return withQuoteBook(() => renderAllBody(state)); }
   function renderAllBody(state) {
+    // also paints the berth's bay screen, its news crawl and its lamps
     renderAdBoardNotice(adBoardEl, state);
     const info = stationInfo(state, stationId(state));
     const offers = info?.services?.includes('trade') ? Object.keys(state.world?.alienEcology?.mapKnowledge || {})
       .map((id) => contaminationSurveyOffer(state, id, info.factionId)).filter(Boolean) : [];
-    surveysEl.innerHTML = offers.map((offer) => `<button type="button" ${stationControlAttrs('sell-contamination')} class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
+    surveysEl.innerHTML = offers.map((offer) => `<button type="button" ${stationControlAttrs('sell-contamination')} class="sx-mkt-survey" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const editingQuantity = !!(active && tradeEl.contains(active) && active.classList.contains('sx-qty__in'));
     renderList(state); renderStage(state);
@@ -3052,43 +2656,6 @@ export function createMarketScreen(ctx) {
     const rows = tradedList(state); const r = rows.find((x) => x.id === selectedId);
     return r ? tradeQuantityLimit(state, { id: selectedId, entry: r.entry, def: r.def }) : 0;
   }
-  // THE DIAL. Press on the ring and turn: the amount is where the pointer points, from 0 at the
-  // foot's left end to all you can move at its right, the total rolling live (one quote a frame).
-  let turn = null;
-  consoleEl.addEventListener('pointerdown', (ev) => {
-    const dial = ev.target.closest && ev.target.closest('.orr-qdial');
-    if (!dial || ev.button !== 0) return;
-    const limit = scrubLimit();
-    if (limit < 1) return;
-    ev.preventDefault();
-    turn = { id: ev.pointerId, dial, limit, host: dial.closest('.sx-qty') };
-    try { dial.setPointerCapture(ev.pointerId); } catch (_) {}
-    if (turn.host) turn.host.classList.add('is-turning');
-    turnTo(ev);
-  });
-  function turnTo(ev) {
-    const next = qtyFromDialPoint(turn.dial, ev.clientX, ev.clientY, turn.limit);
-    if (next == null || next === qty) return;
-    qty = next;
-    const input = tradeEl.querySelector('.sx-qty__in');
-    if (input) input.value = String(qty);
-    if (!scrubFrame) scrubFrame = requestUiFrame(flushScrub);
-  }
-  consoleEl.addEventListener('pointermove', (ev) => {
-    if (!turn || ev.pointerId !== turn.id) return;
-    ev.preventDefault();
-    turnTo(ev);
-  });
-  function endTurn(ev) {
-    if (!turn || (ev && ev.pointerId !== turn.id)) return;
-    if (turn.host) turn.host.classList.remove('is-turning');
-    turn = null;
-    if (scrubFrame) { cancelUiFrame(scrubFrame); scrubFrame = 0; }
-    renderStage(ctx.state || {}); renderConsole(ctx.state || {});
-  }
-  consoleEl.addEventListener('pointerup', endTurn);
-  consoleEl.addEventListener('pointercancel', endTurn);
-
   consoleEl.addEventListener('pointerdown', (ev) => {
     const input = ev.target.closest && ev.target.closest('.sx-qty__in');
     if (!input || ev.button !== 0) return;
@@ -3129,7 +2696,6 @@ export function createMarketScreen(ctx) {
     scrubFrame = 0;
     renderConsole(ctx.state || {}, { receiptOnly: true });
     refreshSaleLine();
-    refreshGhost();
     if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tick' });
   }
   consoleEl.addEventListener('selectstart', (ev) => { if (scrub && scrub.moved) ev.preventDefault(); });
@@ -3221,9 +2787,8 @@ export function createMarketScreen(ctx) {
       pinSealedSellQuantity(st, selectedId);
       renderAll(st);
       const active = tbodyEl && tbodyEl.querySelector('.is-active');
-      // A phone's market shares the berth's page scroll. Opening the tab must preserve the
-      // station header; only the desktop's independent commodity rail scrolls to its selection.
-      if (!isPhoneLayout() && active) revealMarketRowInRail(listEl.querySelector('.sx-mkt-browser__rail'), active);
+      // only the list's own rail scrolls to the selection, never the page: the station's head stays
+      if (active) revealMarketRowInRail(listEl.querySelector('.sx-mkt-browser__rail'), active);
     },
     refresh(c) { if (visible && !disposed) renderAll((c || ctx).state || {}); },
     onHide() {

@@ -547,7 +547,7 @@ ${T} .sx-fab-foot .orr-lampkey:disabled::after { display:none !important; }
 }
 
 /* After a trade, the TRADE CLEARED line (~480px) stood over the comms words, ~340px from the right edge,
-   so on every tab but the Market (which #446 handles in marketLayouts.js) it ran off the right edge, and at
+   so on every tab but the Market (which has its own line for it) it ran off the right edge, and at
    651–1100 wide it pushed the whole berth sideways: the page scrolled and "HELIOS STATION" lost its first
    letters. It now ends just left of COMMS, above the destination words, on a solid strip so it reads over a scrolled list.
    The destination words also fit: at 801–900 × 461–800 the rail takes the row's free width (it was capped
@@ -648,16 +648,6 @@ ${T} .sx-fab-foot .orr-lampkey:disabled::after { display:none !important; }
   ${D} .orr-ind-chain .orr-chain__reason-leader { display:none !important; }
 }
 
-/* ===================== craft-critic journey2 — appended last to win ties ===================== */
-/* F2 — a missing market quote is a state, not a numeral. The em dash at display weight painted
-   a solid slab beside "YOU PAY · ONE UNIT NOW"; the slot now carries "SOLD OUT" at label size
-   (or a thin dim dash for a sell-side no-quote), and the caption dims with it. */
-html body #screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt__hero .k-hero__n .sx-mkt__hero-na {
-  display: inline-block; font: 650 15px/1.15 var(--dp-face-label, "Archivo") !important;
-  font-variation-settings: "wdth" 100, "wght" 650 !important; letter-spacing: .22em !important;
-  text-transform: uppercase !important; color: rgb(${BONE} / .62) !important; text-shadow: none !important;
-}
-html body #screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt__hero.sx-mkt__hero--na .k-hero__w { color: rgb(${BONE} / .42) !important; }
 `;
 
 export function injectOrreryStationTabs(doc = globalThis.document) {

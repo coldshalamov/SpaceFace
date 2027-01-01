@@ -2,8 +2,8 @@
 //
 // Owner 2026-10-30: the ORRERY station read as sloppy -- borderless, monochrome buttons, dials for
 // every quantity, tiny tracked caps, clipped names, and a credits figure that did not look like money.
-// This sheet is injected AFTER the older composition sheets (stationLayouts / marketLayouts /
-// stationTabsLayouts) and out-specifies them, so it can be read as one page: head, market, bar.
+// This sheet is injected AFTER the older composition sheets (stationLayouts /
+// stationTabsLayouts) and out-specifies them, so it can be read as one page: head and foot.
 // It is a bridge. The right end state is deleting the superseded rules in those sheets; until then do
 // NOT add new `!important` stacks for these concerns elsewhere -- change this file.
 //
@@ -53,8 +53,8 @@ const CSS = `
 ${P} { --dp-face-num: var(--sf-readable, "Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif); font-variant-numeric: tabular-nums; }
 
 /* ---- shared: one label voice, one button voice -------------------------------------------- */
-${P} :is(.sxb-berth__ident, .sxb-vital__label, .sxb-event__badge, .sxb-event__title, .sxb-next__t, .so-command-trigger,
-  .sx-mkt-browser__mode, .sx-mkt-cat-inline, .sx-mkt-drivers__k, .sx-mkt-table th, .sx-dock *, .of-facility-rail *) {
+/* the b in the last name only adds weight: without it the next rules down would win some of these sizes back */
+${P} :is(.sxb-berth__ident, .sxb-vital__label, .sxb-event__badge, .sxb-event__title, .sxb-next__t, .so-command-trigger, .sx-dock *, .of-facility-rail :is(*, b)) {
   font-family:${UI} !important; font-stretch:100% !important; font-variation-settings:normal !important;
   font-weight:600 !important; font-size:13px !important; letter-spacing:.03em !important; }
 
@@ -767,345 +767,9 @@ ${P} .sxb-launch__state { font-family:${NUM} !important; font-size:12px !importa
 }
 
 /* ==== SHARED RECESSED VISOR GLASS BAYS (Left-Hand Rails & Right-Hand Workspaces) ============ */
-${P} :is(.sx-mkt__list, .sx-mkt__stage, .sx-mkt__book, .sx-ind__chamber, .sx-ldg-main, .sx-sw__inspect) {
+${P} :is(.sx-ind__chamber, .sx-ldg-main, .sx-sw__inspect) {
   box-sizing:border-box; border:${VISOR_BAY_BORDER} !important; border-radius:2px !important;
   background:${VISOR_BAY_BG} !important; box-shadow:${VISOR_BAY_SHADOW} !important; }
-
-/* ==== MARKET ================================================================================ */
-/* Both left commodity register and right order/telemetry stage sit in recessed visor glass bays */
-${P} .sx-mkt__list { padding:12px 14px 8px !important; }
-${P} .sx-mkt__stage { padding:14px 18px !important; }
-/* the register hides the ladder's cursor marker (the Standard's own hover/selection carries it) —
-   but only the cursor: the MORE foot cue (scrollExtent.js) is the overflow affordance and stays */
-${P} .sx-mkt .orr-extent:not(.orr-extent--foot) { display:none !important; }
-${P} .sx-mkt :is(.k-caps, .fh-legend, .sx-mkt-drivers__k) { font-family:${UI} !important; font-stretch:100% !important;
-  font-variation-settings:normal !important; font-weight:700 !important; font-size:12px !important; letter-spacing:.06em !important;
-  text-transform:uppercase !important; color:${ICE} !important; }
-${P} .sx-mkt .sx-mkt-browser { position:relative; }
-${P} .sx-mkt .sx-mkt-browser__mode { display:flex; align-items:baseline; gap:8px; margin:0 0 10px !important; padding:4px 0 8px !important;
-  border-bottom:1px solid rgb(158 220 233 / .24); }
-
-/* filters: machined metallic filter switches, gold-amber when active */
-${P} .sx-mkt .sx-mkt-browser__filters { display:flex !important; flex-wrap:wrap !important; gap:6px !important; margin:0 0 10px !important; padding:0 !important; background:none !important; }
-${P} .sx-mkt .sx-mkt-browser__filters > li { padding:0 !important; margin:0 !important; background:none !important; background-image:none !important; }
-${P} .sx-mkt .sx-mkt-browser__filters > li::before, ${P} .sx-mkt .sx-mkt-browser__filters > li::after { content:none !important; display:none !important; }
-${P} .sx-mkt .sx-mkt-filter { display:inline-flex !important; align-items:center; justify-content:center; min-height:28px !important; height:auto !important;
-  width:auto !important; padding:0 10px !important; border:1px solid rgb(154 198 218 / .30) !important; border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(22 36 48 / .92), rgb(12 21 30 / .96)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .12) !important;
-  clip-path:none !important; font-family:${UI} !important; font-size:12px !important; font-weight:700 !important; letter-spacing:.05em !important;
-  text-transform:uppercase !important; color:rgb(${BONE} / .88) !important; cursor:pointer; }
-${P} .sx-mkt .sx-mkt-filter::before, ${P} .sx-mkt .sx-mkt-filter::after { content:none !important; display:none !important; }
-${P} .sx-mkt .sx-mkt-filter:is(:hover, :focus-visible) { border-color:rgb(158 220 233 / .68) !important; background:rgb(28 48 64 / .95) !important; color:#fff !important; outline:none !important; }
-${P} .sx-mkt .sx-mkt-filter:is([aria-pressed="true"], [aria-selected="true"], [aria-current], .is-active, .is-on, .is-selected, .on) {
-  border-color:rgb(230 202 143 / .82) !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .26) 0%, rgb(224 181 94 / .10) 100%) !important;
-  box-shadow:inset 0 2px 0 ${GOLD} !important; color:#fff1cf !important; }
-${P} .sx-mkt .orr-mkt-find { position:static !important; display:block !important; width:100% !important; margin:0 0 10px !important; padding:0 !important;
-  background:none !important; background-image:none !important; }
-${P} .sx-mkt .sx-mkt-search { box-sizing:border-box !important; width:100% !important; height:32px !important; padding:0 10px !important;
-  border:1px solid rgb(154 198 218 / .34) !important; border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(6 14 21 / .92), rgb(10 21 31 / .95)) !important;
-  box-shadow:inset 0 1px 3px rgb(0 0 0 / .65) !important;
-  font-family:${UI} !important; font-size:13px !important; letter-spacing:0 !important; color:rgb(${BONE}) !important; }
-${P} .sx-mkt .sx-mkt-search:focus { border-color:${GOLD} !important; box-shadow:inset 0 1px 3px rgb(0 0 0 / .65), 0 0 8px rgb(224 181 94 / .24) !important; outline:none !important; }
-${P} .sx-mkt .orr-mkt-find__cursor { display:none !important; }
-
-/* the commodity table: high-contrast data register with tabular figures */
-${P} .sx-mkt .k-table-wrap, ${P} .sx-mkt .sx-mkt-browser__rail { margin:0 !important; padding:0 !important; max-width:100% !important;
-  box-sizing:border-box !important; border:0 !important; background:none !important; background-image:none !important; overflow-x:hidden !important; }
-${P} .sx-mkt .sx-mkt-browser__rail[data-overflow="1"] { padding-bottom:28px !important; }
-${P} .sx-mkt .sx-mkt-table { display:table !important; width:100% !important; table-layout:fixed; border-collapse:collapse !important; border-spacing:0 !important;
-  background:none !important; background-image:none !important; }
-${P} .sx-mkt .sx-mkt-table thead { display:table-header-group !important; background:none !important; }
-${P} .sx-mkt .sx-mkt-table tbody { display:table-row-group !important; background:none !important; background-image:none !important; }
-${P} .sx-mkt .sx-mkt-table tr { display:table-row !important; background:none !important; }
-${P} .sx-mkt .sx-mkt-table :is(th, td) { display:table-cell !important; vertical-align:middle; box-sizing:border-box; }
-${P} .sx-mkt .sx-mkt-table :is(th, td):nth-child(5) { display:none !important; }
-${P} .sx-mkt .sx-mkt-table th { padding:7px 8px !important; border:0 !important;
-  border-bottom:1px solid rgb(158 220 233 / .38) !important;
-  background:linear-gradient(180deg, rgb(18 35 49 / .88), rgb(11 23 34 / .94)) !important;
-  text-align:left; text-transform:uppercase !important; font-size:12px !important; font-weight:700 !important;
-  letter-spacing:.07em !important; color:${ICE} !important; white-space:nowrap; }
-${P} .sx-mkt .sx-mkt-table th:first-child { padding-left:10px !important; width:auto; }
-${P} .sx-mkt .sx-mkt-table th:nth-child(2) { width:78px; }
-${P} .sx-mkt .sx-mkt-table th:nth-child(3) { width:78px; }
-${P} .sx-mkt .sx-mkt-table th:nth-child(4) { width:64px; }
-${P} .sx-mkt .sx-mkt-table :is(th, td).k-num { text-align:right !important; }
-${P} .sx-mkt .sx-mkt-row td { height:30px !important; padding:0 8px !important; border:0 !important;
-  border-bottom:1px solid rgb(154 198 218 / .14) !important; background:none !important;
-  font-family:${NUM} !important; font-size:13px !important; letter-spacing:0 !important; font-variant-numeric:tabular-nums; color:rgb(${BONE} / .92) !important;
-  box-shadow:none !important; white-space:nowrap; }
-${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name { padding-left:10px !important; font-family:${UI} !important; font-size:14px !important; font-weight:600; text-align:left;
-  white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
-${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__price { color:#e8f6fb !important; font-weight:600; }
-${P} .sx-mkt .sx-mkt-row__tr { display:inline-block; margin-left:6px; font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
-${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
-${P} .sx-mkt .sx-mkt-row:hover td { background:rgb(158 220 233 / .08) !important; }
-
-/* the stage: telemetry readouts & order console */
-${P} .sx-mkt__stage :is(span, label, p, summary, small, li, button, div, strong, b) { text-transform:none !important; letter-spacing:.01em !important; }
-${P} .sx-mkt__stage :is(span, label, summary, small, button) { font-family:${UI} !important; font-stretch:100% !important; font-variation-settings:normal !important; }
-${P} .sx-mkt__stage :is(.k-hero__n, .orr-counter, .orr-counter *, .orr-mkt-totalsuf, .sx-qty__in, .orr-mkt-holdarc__t b, .sx-mkt-instrument__y, .sx-mkt-instrument__avg, .k-row__num) {
-  font-family:${NUM} !important; font-variation-settings:normal !important; letter-spacing:0 !important; }
-${P} .sx-mkt .sx-mkt-cat-inline { text-transform:uppercase !important; letter-spacing:.06em !important; color:${ICE} !important; font-weight:700 !important; }
-${P} .sx-mkt .sx-mkt__hero .k-hero__n { font-family:${NUM} !important; font-variation-settings:normal !important; font-weight:600 !important;
-  font-size:46px !important; letter-spacing:0 !important; line-height:1 !important; color:#f3d178 !important;
-  text-shadow:0 0 18px rgb(224 181 94 / .22); }
-${P} .sx-mkt .sx-mkt__hero .k-hero__w { font-family:${UI} !important; font-size:13px !important; letter-spacing:.04em !important; text-transform:uppercase !important; color:${ICE} !important; }
-${P} .sx-mkt .sx-mkt-drivers__v { font-family:${UI} !important; font-size:14px !important; font-weight:600 !important; }
-${P} .sx-mkt .sx-mkt-instrument :is(.sx-mkt-instrument__y, .sx-mkt-instrument__avg) { font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
-${P} .sx-mkt .orr-mkt-demand svg { display:none !important; }
-${P} .sx-mkt__stage :is(.so-trade-total > span:first-child, .sx-qty__k, .sx-mkt-readouts__item > span:first-child) {
-  color:${ICE} !important; font-size:12px !important; font-weight:700 !important; text-transform:uppercase !important; letter-spacing:.06em !important; }
-
-/* trade console & quantity stepper: machined stepper controls & chamfered execution keys */
-${P} .sx-mkt .sx-trade { grid-template-columns:max-content minmax(0, 1fr) !important; align-items:start !important; column-gap:28px !important; }
-${P} .sx-mkt .sx-qty { display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:6px !important; width:276px !important; height:auto !important;
-  min-height:0 !important; padding:0 !important; position:relative !important; }
-${P} .sx-mkt .sx-qty .orr-qdial { display:none !important; }
-${P} .sx-mkt .sx-qty__k { flex:0 0 100% !important; position:static !important; transform:none !important; margin:0 0 4px !important; text-align:left !important; width:auto !important; }
-${P} .sx-mkt .sx-qty__in { order:2; position:static !important; transform:none !important; width:68px !important; height:36px !important; box-sizing:border-box !important;
-  text-align:center !important; font-size:20px !important; font-weight:600 !important; line-height:36px !important; padding:0 !important;
-  border:1px solid rgb(158 220 233 / .42) !important; border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(6 14 21 / .95), rgb(11 23 34 / .95)) !important;
-  box-shadow:inset 0 1px 4px rgb(0 0 0 / .7) !important; color:#fff1cf !important; }
-${P} .sx-mkt .sx-qty__in:focus { border-color:${GOLD} !important; outline:none !important; }
-${P} .sx-mkt .sx-qty__words { display:contents !important; }
-${P} .sx-mkt .sx-qty__words > li { display:contents !important; }
-${P} .sx-mkt .sx-qty__words > li:nth-child(1) > button { order:1; }
-${P} .sx-mkt .sx-qty__words > li:nth-child(2) > button { order:3; }
-${P} .sx-mkt .sx-qty__words > li:nth-child(3) > button { order:4; }
-${P} .sx-mkt :is(.sx-qty__b, .sx-qty__max) { display:inline-flex !important; align-items:center; justify-content:center;
-  min-height:36px !important; height:36px !important; padding:0 11px !important;
-  border:${KEYCAP_BORDER} !important; border-radius:2px !important; background:${KEYCAP_BG} !important;
-  box-shadow:${KEYCAP_SHADOW} !important; clip-path:none !important;
-  font-family:${UI} !important; font-size:13px !important; font-weight:600 !important; letter-spacing:.02em !important; text-transform:none !important;
-  color:rgb(${BONE} / .95) !important; cursor:pointer; width:auto !important; }
-${P} .sx-mkt :is(.sx-qty__b, .sx-qty__max):is(:hover, :focus-visible) {
-  border-color:${GOLD} !important; background:linear-gradient(180deg, rgb(38 56 72 / .96), rgb(20 34 46 / .98)) !important; color:#fff1cf !important; outline:none !important; }
-${P} .sx-mkt .sx-trade__words > li > .sx-trade__go,
-${P} .sx-mkt .sx-trade__go.orr-lampkey {
-  position:relative !important; isolation:isolate;
-  display:inline-flex !important; align-items:center; justify-content:center;
-  min-height:38px !important; height:38px !important; padding:0 20px !important;
-  clip-path:polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)) !important;
-  border:1px solid ${GOLD} !important; border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .34) 0%, rgb(224 181 94 / .16) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(255 241 207 / .28), 0 4px 12px rgb(0 0 0 / .48) !important;
-  font-family:${UI} !important; font-size:15px !important; font-weight:700 !important; letter-spacing:.02em !important;
-  text-transform:none !important; color:#fff1cf !important; text-shadow:none !important; cursor:pointer; }
-${P} .sx-mkt .sx-trade__go.orr-lampkey::before,
-${P} .sx-mkt .sx-trade__go.orr-lampkey::after {
-  content:none !important; display:none !important; }
-${P} .sx-mkt .sx-trade__words > li > .sx-trade__go:not([data-go]),
-${P} .sx-mkt .sx-trade__words > li:not(:first-child) > .sx-trade__go:not(.orr-lampkey) {
-  clip-path:none !important;
-  border:1px solid rgb(158 220 233 / .55) !important;
-  background:linear-gradient(180deg, rgb(32 58 76 / .88) 0%, rgb(16 32 45 / .94) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .16) !important;
-  color:#e8f6fb !important; }
-${P} .sx-mkt .sx-trade__words > li > .sx-trade__go:not([data-go])::after {
-  content:none !important; display:none !important; }
-${P} .sx-mkt .sx-trade__go.orr-lampkey:not(:disabled):is(:hover, :focus-visible, :active),
-${P} .sx-mkt .sx-trade__words > li > .sx-trade__go:not(:disabled):is(:hover, :focus-visible) {
-  border-color:#fff1cf !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .48) 0%, rgb(224 181 94 / .24) 100%) !important;
-  color:#fff !important; outline:none !important; }
-${P} .sx-mkt :is(.sx-qty__b, .sx-qty__max, .sx-trade__go):focus-visible { outline:2px solid rgb(${AMBER}) !important; outline-offset:2px !important; }
-${P} .sx-mkt :is(.sx-qty__b, .sx-qty__max, .sx-trade__go):disabled,
-${P} .sx-mkt .sx-trade__go.orr-lampkey:disabled {
-  opacity:.46 !important; cursor:not-allowed !important;
-  border-color:rgb(154 198 218 / .26) !important;
-  background:linear-gradient(180deg, rgb(22 35 46 / .78), rgb(12 20 29 / .86)) !important;
-  color:rgb(${BONE} / .62) !important; }
-${P} .sx-mkt .so-trade-breakdown > summary { border:0 !important; background:none !important; min-height:24px !important; padding:2px 0 !important; font-size:13px !important;
-  font-weight:600 !important; text-decoration:underline; text-underline-offset:3px; color:${ICE} !important; cursor:pointer; }
-${P} .sx-mkt .orr-mkt-holdarc svg { display:none !important; }
-${P} .sx-mkt .sx-trade__words { display:flex !important; align-items:center !important; gap:10px !important; list-style:none; margin:8px 0 0 !important; padding:0 !important; }
-${P} .sx-mkt .sx-trade__words > li { display:block !important; }
-
-/* the decision options (repair / fly damaged): machined action cards with consequence underneath */
-${P} .sx-mkt .sx-decision__opt { display:block !important; width:100%; box-sizing:border-box; text-align:left !important; margin:0 0 8px !important; padding:9px 12px !important;
-  border:1px solid rgb(154 198 218 / .30) !important; border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(18 33 46 / .90), rgb(11 21 31 / .95)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .12) !important;
-  clip-path:none !important; height:auto !important; min-height:0 !important; cursor:pointer; }
-${P} .sx-mkt .sx-decision__opt::before, ${P} .sx-mkt .sx-decision__opt::after { content:none !important; display:none !important; }
-${P} .sx-mkt .sx-decision__opt:is(:hover, :focus-visible) { border-color:${GOLD} !important; background:rgb(224 181 94 / .14) !important; outline:none !important; }
-${P} .sx-mkt .sx-decision__opt .k-row__name { display:block !important; font-family:${UI} !important; font-size:14px !important; font-weight:600 !important; letter-spacing:.01em !important;
-  text-transform:none !important; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
-${P} .sx-mkt .sx-decision__opt .k-row__sub { display:block !important; margin:2px 0 0 !important; font-family:${UI} !important; font-size:13px !important; line-height:1.35 !important;
-  white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE} / .78) !important; }
-
-/* ui-polish-498: the stepper row was a fixed 276px, but at 1280x720 the trade plate is only ~216px wide, so Max
-   ran past the plate's right edge onto its border. The row now shrinks to the plate (max 276px): Max rides the
-   Quantity caption's line at the right, and Fewer / input / More share the row under it. Phones and the
-   901-1100 short band keep their own stepper grids. */
-@media (min-width:1101px) and (min-height:641px) {
-  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0, max-content) minmax(0, 1fr) !important; }
-  ${P} .sx-mkt .sx-qty { width:auto !important; max-width:276px !important; min-width:0 !important; row-gap:4px !important; }
-  ${P} .sx-mkt .sx-qty > .sx-qty__k { flex:1 1 auto !important; order:0; margin:0 !important; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(3) > .sx-qty__max { order:0; flex:none !important; height:24px !important; min-height:24px !important; padding:0 10px !important; font-size:12px !important; }
-  ${P} .sx-mkt .sx-qty__words > li:not(:nth-child(3)) > .sx-qty__b { flex:1 1 0 !important; min-width:0 !important; padding:0 8px !important; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(1) > .sx-qty__b { order:2; }
-  ${P} .sx-mkt .sx-qty > .sx-qty__in { flex:0 0 68px !important; order:3; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(2) > .sx-qty__b { order:4; }
-  /* the caption line ends at Max, so the input row starts on a fresh line */
-  ${P} .sx-mkt .sx-qty::after { content:""; order:1; flex:0 0 100%; height:0; }
-}
-
-/* Narrow portrait berths keep the register and selected trade side-by-side. Keep the stage as its
-   single scroll surface, and size the dial/action strip to the shallow body above the fixed tabs. */
-@media (max-width:650px) and (min-height:601px), (min-width:651px) and (max-width:900px) and (min-height:461px) and (max-height:800px) {
-  ${P} .sx-mkt .sx-mkt-browser { display:grid !important; height:100% !important; min-height:0 !important; grid-template-columns:minmax(0, 1fr) !important;
-    grid-template-rows:auto auto auto minmax(0, 1fr) !important; row-gap:2px !important; }
-  ${P} .sx-mkt .sx-mkt-browser__mode { grid-column:1 !important; grid-row:1 !important; min-height:16px !important;
-    margin:0 !important; padding:0 !important; line-height:16px !important; }
-  ${P} .sx-mkt .orr-mkt-find { grid-column:1 !important; grid-row:2 !important; width:100% !important; margin:0 !important; }
-  ${P} .sx-mkt .sx-mkt-browser__filters { grid-column:1 !important; grid-row:3 !important;
-    flex-direction:row !important; flex-wrap:nowrap !important; align-items:center !important;
-    width:100% !important; min-width:0 !important; max-width:100% !important; overflow-x:auto !important; overflow-y:hidden !important;
-    gap:0 10px !important; padding:0 0 2px !important; margin:0 !important; background:none !important; scrollbar-width:thin; }
-  ${P} .sx-mkt .sx-mkt-browser__filters > li { flex:none !important; max-width:100% !important; }
-  ${P} .sx-mkt .sx-mkt-filter { min-width:max-content !important; max-width:none !important; white-space:nowrap !important; }
-  ${P} .sx-mkt .sx-mkt-browser__rail, ${P} .sx-mkt .sx-mkt-browser__empty { grid-column:1 !important; grid-row:4 !important;
-    min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important; }
-}
-@media (max-width:650px) and (min-height:601px) {
-  ${P} .sx-mkt__stage.dp-work__stage { grid-template-columns:minmax(0, 1fr) !important;
-    grid-template-rows:max-content max-content max-content !important; align-content:start !important;
-    row-gap:8px !important; padding:4px !important; overflow-x:hidden !important; overflow-y:auto !important; }
-  ${P} .sx-mkt__stage.dp-work__stage > .sx-mkt__console { grid-column:1 !important; grid-row:1 !important;
-    width:100% !important; min-width:0 !important; max-width:100% !important; max-height:none !important;
-    overflow:visible !important; }
-  ${P} .sx-mkt__stage.dp-work__stage > .sx-mkt__decision:not(:empty) { grid-column:1 !important; grid-row:2 !important;
-    min-width:0 !important; max-height:none !important; }
-  ${P} .sx-mkt__stage.dp-work__stage > .sx-mkt__analysis { grid-column:1 !important; grid-row:3 !important;
-    min-width:0 !important; overflow:visible !important; }
-  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0, 1fr) !important;
-    grid-template-rows:auto auto auto auto auto !important;
-    grid-template-areas:"dial" "total" "verb" "note" "breakdown" !important;
-    justify-items:stretch !important; align-items:start !important; column-gap:0 !important; row-gap:6px !important; }
-  /* One compact grid owns every quantity control. The older absolute-positioned dial
-     put three words in a 108px row; font and viewport changes made them collide. */
-  ${P} .sx-mkt .sx-trade > .sx-qty { display:grid !important; position:relative !important;
-    grid-template-columns:repeat(2, minmax(0, 1fr)) !important;
-    grid-template-areas:"label label" "value max" "fewer more" !important;
-    width:100% !important; max-width:100% !important; height:auto !important; gap:4px !important; box-sizing:border-box !important; }
-  ${P} .sx-mkt .sx-qty .sx-qty__k { grid-area:label !important; position:static !important;
-    width:auto !important; margin:0 !important; text-align:left !important; line-height:16px !important; }
-  ${P} .sx-mkt .sx-qty .sx-qty__in { grid-area:value !important; position:static !important;
-    width:100% !important; min-width:0 !important; height:40px !important; line-height:40px !important; font-size:20px !important; }
-  ${P} .sx-mkt .sx-qty .sx-qty__words, ${P} .sx-mkt .sx-qty .sx-qty__words > li { display:contents !important; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(1) > button { grid-area:fewer !important; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(2) > button { grid-area:more !important; }
-  ${P} .sx-mkt .sx-qty__words > li:nth-child(3) > button { grid-area:max !important; }
-  ${P} .sx-mkt .sx-qty :is(.sx-qty__b, .sx-qty__max) { width:100% !important; min-width:0 !important;
-    min-height:40px !important; height:40px !important; box-sizing:border-box !important;
-    padding:0 4px !important; font-size:12px !important; letter-spacing:0 !important; white-space:nowrap !important; }
-  ${P} .sx-mkt .sx-qty :is(.sx-qty__b, .sx-qty__max)::before,
-  ${P} .sx-mkt .sx-qty :is(.sx-qty__b, .sx-qty__max)::after { content:none !important; display:none !important; }
-  ${P} .sx-mkt .so-trade-total { height:17px !important; min-height:17px !important; line-height:16px !important; }
-  ${P} .sx-mkt .sx-trade__words { width:100% !important; flex-wrap:nowrap !important; justify-content:space-between !important;
-    gap:0 6px !important; margin:0 !important; }
-}
-
-/* At phone widths the list has the screen's width (it stands over the trade, see CLEAN EXCHANGE),
-   so each commodity is one line: name, buy, sell. Stock and held yield (held shows in the bag). */
-@media (max-width:480px) and (min-height:601px) {
-  ${P} .sx-mkt .sx-mkt-table, ${P} .sx-mkt .sx-mkt-table > :is(thead, tbody) {
-    display:block !important; width:100% !important; table-layout:auto !important; }
-  ${P} .sx-mkt .sx-mkt-table tr { display:grid !important; width:100% !important;
-    grid-template-columns:minmax(0, 1fr) 52px 52px !important; column-gap:8px !important; row-gap:0 !important;
-    align-items:center !important; padding:0 !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td) { display:block !important; width:auto !important; min-width:0 !important;
-    height:auto !important; block-size:auto !important; box-sizing:border-box !important; padding:0 2px !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):nth-child(1) { grid-column:1 !important; text-align:left !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):nth-child(2) { grid-column:2 !important; text-align:right !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):nth-child(3) { grid-column:3 !important; text-align:right !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):nth-child(n+4) { display:none !important; }
-  ${P} .sx-mkt .sx-mkt-table thead th { font-size:12px !important; line-height:14px !important; letter-spacing:.04em !important;
-    white-space:nowrap !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row > .sx-mkt-row__name:first-child { grid-column:1 !important;
-    padding-left:4px !important; padding-right:0 !important; font-size:14px !important; line-height:18px !important;
-    white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row { padding:6px 0 !important; align-content:center !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row td { line-height:18px !important; white-space:nowrap !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row td:is(.sx-mkt-row__price, .sx-mkt-row__sell) {
-    overflow:visible !important; text-overflow:clip !important; font-variant-numeric:tabular-nums !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row__tr { margin-left:2px !important; }
-  /* the thumbnail squeezed to a sliver at this width read as a stray bracket: the name stands alone */
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row :is(.sx-mkt-row__commodity, .sx-mkt-row__thumb) { display:none !important; }
-}
-
-/* Market in the short desktop berth (901–1100 x 461–640): after the rules above so it wins at equal weight. */
-@media (min-width:901px) and (max-width:1100px) and (min-height:461px) and (max-height:640px) {
-  /* the exchange reads as one column: title and finder on one line, the filters one scrolling row,
-     the table under them (the old side column of chips cannot hold the ruled chips); the price,
-     sell and stock columns size to their figures so the trend and STOCK read whole */
-  ${P} .sx-mkt .sx-mkt-browser { display:grid !important; grid-template-columns:minmax(0, 1fr) minmax(0, 200px) !important;
-    grid-template-rows:auto auto minmax(0, 1fr) !important; column-gap:12px !important; row-gap:6px !important; height:100%; }
-  ${P} .sx-mkt .sx-mkt-browser__mode { grid-column:1 !important; grid-row:1 !important; margin:0 !important; padding:6px 0 !important; align-self:center; }
-  ${P} .sx-mkt .orr-mkt-find { grid-column:2 !important; grid-row:1 !important; margin:0 !important; align-self:center; }
-  ${P} .sx-mkt .sx-mkt-browser__filters { grid-column:1 / -1 !important; grid-row:2 !important; flex-direction:row !important; flex-wrap:nowrap !important;
-    width:auto !important; min-width:0 !important; height:auto !important; margin:0 !important; overflow-x:auto !important; overflow-y:hidden !important;
-    scrollbar-width:none; padding-right:24px !important;
-    -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 40px), transparent calc(100% - 10px)) !important;
-    mask-image:linear-gradient(90deg, #000 calc(100% - 40px), transparent calc(100% - 10px)) !important; }
-  /* the row holds five of the eight families; the fifth stopped on a hard cut that read as a broken
-     chip. It fades at the right edge instead, like the narrow bands' family strip, and the last
-     family scrolls clear of the fade (ui-polish-429) */
-  ${P} .sx-mkt .sx-mkt-browser__filters > li { flex:none !important; }
-  ${P} .sx-mkt .sx-mkt-browser__rail { grid-column:1 / -1 !important; grid-row:3 !important; min-height:0 !important; overflow-y:auto !important; }
-  ${P} .sx-mkt .sx-mkt-table { table-layout:auto !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td) { padding-left:6px !important; padding-right:6px !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) { width:1% !important; }
-  /* The short berth gives the trade console a 244px column. Keep its quantity controls within
-     that column and flow the quote/actions vertically instead of letting the fixed desktop dial
-     track push BUY/SELL past the stage edge. The console remains the stage's own scroll surface. */
-  ${P} .sx-mkt__console { min-width:0 !important; max-width:100% !important; overflow-x:hidden !important; overflow-y:auto !important; }
-  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto auto auto auto !important;
-    grid-template-areas:"dial" "total" "note" "verb" "breakdown" !important; column-gap:0 !important; row-gap:4px !important; }
-  ${P} .sx-mkt .sx-qty { width:100% !important; max-width:100% !important; box-sizing:border-box !important; }
-  ${P} .sx-mkt .sx-qty__words, ${P} .sx-mkt .sx-trade__words { flex-wrap:wrap !important; justify-content:flex-start !important; gap:6px !important; }
-}
-
-/* Numeric columns size to their actual readings in the narrow register; a fixed 44px
-   stock cell clipped both the heading and three-digit amounts. */
-@media (min-width:481px) and (max-width:650px) and (min-height:601px), (min-width:651px) and (max-width:900px) and (min-height:461px) and (max-height:800px) {
-  ${P} .sx-mkt .sx-mkt-table { table-layout:auto !important; width:100% !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td) { padding-left:4px !important; padding-right:4px !important; }
-  ${P} .sx-mkt .sx-mkt-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) { width:1% !important; white-space:nowrap !important; }
-  ${P} .sx-mkt .sx-mkt-table .sx-mkt-row__name { min-width:0 !important; max-width:none !important; white-space:normal !important; }
-}
-
-/* Market at 651–900 × 461–800: the Standard 276px Fewer/qty/More/Max strip is wider than the
-   compact berth's ~146px console column beside the analysis (marketLayouts), so Max hung ~57px
-   past the glass and BUY/SELL clipped the right edge once the densified head left a real body.
-   Same fix as 901–1100 × 461–640: keep the stepper inside the console and stack quote/actions. */
-@media (min-width:651px) and (max-width:900px) and (min-height:461px) and (max-height:800px) {
-  ${P} .sx-mkt__console { min-width:0 !important; max-width:100% !important; overflow-x:hidden !important; overflow-y:auto !important; }
-  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto auto auto auto !important;
-    grid-template-areas:"dial" "total" "note" "verb" "breakdown" !important; column-gap:0 !important; row-gap:4px !important; }
-  ${P} .sx-mkt .sx-qty { width:100% !important; max-width:100% !important; box-sizing:border-box !important; }
-  ${P} .sx-mkt .sx-qty__words, ${P} .sx-mkt .sx-trade__words { flex-wrap:wrap !important; justify-content:flex-start !important; gap:6px !important; }
-}
-
-/* The portrait Market shares one compact console through 650px. On short phones its
-   trade controls remain inside a local scrollport; action and quote labels keep whole words. */
-@media (max-width:650px) and (min-height:601px) {
-  ${P} .sx-mkt__console { box-sizing:border-box !important; min-width:0 !important; min-height:0 !important;
-    max-width:100% !important; max-height:100% !important; overflow-x:hidden !important; overflow-y:auto !important; }
-  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0, 1fr) !important; column-gap:0 !important; min-width:0 !important; }
-  ${P} .sx-mkt .sx-trade__words { width:100% !important; gap:6px !important; }
-  ${P} .sx-mkt .sx-trade__words > li { flex:1 1 0 !important; min-width:0 !important; }
-  ${P} .sx-mkt .sx-trade__words > li > .sx-trade__go { width:100% !important; height:36px !important; min-height:36px !important;
-    box-sizing:border-box !important; padding:0 6px !important; justify-content:center !important; white-space:nowrap !important;
-    word-break:normal !important; overflow-wrap:normal !important; hyphens:none !important; }
-  ${P} .sx-mkt .so-trade-breakdown, ${P} .sx-mkt .so-trade-breakdown *,
-  ${P} .sx-mkt__console :is(.k-row__name, .k-row__sub) { word-break:normal !important; overflow-wrap:normal !important; hyphens:none !important; }
-}
 
 /* Short portrait windows keep the transaction above the fold. Seven facilities fit
    two rows once decorative glyphs and the repeated tab gloss yield their space. */
@@ -1216,37 +880,6 @@ ${P} .sx-mkt .sx-decision__opt .k-row__sub { display:block !important; margin:2p
     margin-top:1px !important; gap:1px 3px !important; line-height:14px !important; }
   ${P}:has(.sx-mkt.orr-market) .sxb-crown .sxb-vital__acts > button { box-sizing:border-box !important; flex:0 1 auto !important;
     min-width:0 !important; max-width:100% !important; min-height:22px !important; height:auto !important; padding:1px 3px !important; font-size:12px !important; line-height:16px !important; }
-  /* The general Standard console reserves a 276px stepper and 28px gap. This stage has ~193px:
-     keep the real dial/quantity controls in an 80px rail, with quote and Buy/Sell in the adjacent
-     column. The stage itself scrolls when the breakdown or note needs more height. */
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt__stage { box-sizing:border-box !important; min-width:0 !important; min-height:0 !important;
-    overflow-x:hidden !important; overflow-y:auto !important; padding:4px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt__stage > .sx-mkt__console { box-sizing:border-box !important; min-width:0 !important;
-    max-width:100% !important; width:100% !important; overflow-x:hidden !important; overflow-y:visible !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-trade { box-sizing:border-box !important; min-width:0 !important; width:100% !important;
-    grid-template-columns:80px minmax(0,1fr) !important; grid-template-rows:max-content max-content max-content max-content !important;
-    grid-template-areas:"dial total" "dial verb" "dial note" "dial breakdown" !important;
-    column-gap:4px !important; row-gap:4px !important; align-items:start !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty { box-sizing:border-box !important; display:block !important; position:relative !important;
-    grid-area:dial !important; width:80px !important; max-width:80px !important; min-width:0 !important; height:110px !important; padding:0 !important; overflow:visible !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty .orr-qdial { display:block !important; position:absolute !important;
-    left:0 !important; top:0 !important; width:80px !important; height:80px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty__in { position:absolute !important; left:20px !important; top:18px !important;
-    width:40px !important; height:26px !important; line-height:26px !important; padding:0 !important; font-size:18px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty__k { position:absolute !important; left:0 !important; top:46px !important;
-    width:80px !important; margin:0 !important; text-align:center !important; font-size:12px !important; line-height:16px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty__words { position:absolute !important; display:flex !important; flex-wrap:wrap !important;
-    align-content:start !important; justify-content:space-between !important; gap:2px !important; left:0 !important; right:0 !important;
-    top:82px !important; width:80px !important; margin:0 !important; padding:0 !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty__words > li { display:block !important; flex:1 1 34px !important; min-width:0 !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-qty__words button { box-sizing:border-box !important; width:100% !important; min-width:0 !important;
-    min-height:24px !important; height:auto !important; padding:2px !important; font-size:12px !important; line-height:16px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-trade__words { box-sizing:border-box !important; display:flex !important; flex-wrap:wrap !important;
-    width:100% !important; min-width:0 !important; gap:3px !important; margin:0 !important; padding:0 !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-trade__words > li { display:block !important; flex:1 1 46px !important; min-width:0 !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .sx-trade__words .sx-trade__go { box-sizing:border-box !important; width:100% !important;
-    min-width:0 !important; min-height:28px !important; height:auto !important; padding:3px 2px !important; font-size:12px !important; }
-  ${P}:has(.sx-mkt.orr-market) .sx-mkt .so-trade-total, ${P}:has(.sx-mkt.orr-market) .sx-mkt .so-trade-breakdown { min-width:0 !important; max-width:100% !important; }
 }
 
 /* ==== CONCOURSE (SCREENS-1-STATION Part A) ================================================== */
@@ -1272,319 +905,7 @@ ${PA}[data-operation="concourse"] .sxb-ops {
   justify-content:space-between !important;
   background:linear-gradient(180deg, rgb(14 23 32 / .82), rgb(8 14 21 / .92)) !important;
 }
-${PA} .sx-concourse {
-  box-sizing:border-box;
-  display:flex; flex-direction:column; gap:10px;
-  height:100%; min-height:0;
-  padding:4px 0 2px;
-  font-family:${UI}; color:rgb(${BONE});
-}
-${PA} .sx-cc__hero {
-  display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:14px 24px;
-  padding:14px 20px;
-  border:${VISOR_BAY_BORDER}; border-left:3px solid #f2b950; border-radius:2px;
-  background:
-    linear-gradient(90deg, #f2b950 0 36px, rgb(158 220 233 / .45) 36px 180px, rgb(158 220 233 / .12) 180px 100%) top left / 100% 2px no-repeat,
-    linear-gradient(155deg, rgb(10 22 33 / .88) 0%, rgb(6 14 22 / .82) 100%);
-  box-shadow:${VISOR_BAY_SHADOW};
-}
-${PA} .sx-cc__identity { flex:1 1 420px; min-width:0; }
-${PA} .sx-cc__eyebrow {
-  margin:0 0 4px;
-  font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
-  color:${ICE};
-}
-${PA} .sx-cc__eyebrow .sf-entity-link { color:${ICE}; text-decoration:none; border-bottom:1px dotted rgb(158 220 233 / .45); }
-${PA} .sx-cc__eyebrow .sf-entity-link:is(:hover, :focus-visible) { color:#fff1cf; border-bottom-color:${GOLD}; }
-${PA} .sx-cc__name {
-  /* the focus ring (below) is the doors' gold outline: the walk reads the 2px band just outside it,
-     so the title keeps ~9px clear of the eyebrow's descenders and dotted underline above and ~7px of
-     the note below — they sat so tight that the band crossed their bright glyphs and the gold ring
-     measured 1.6:1 however bright it was (FH1-YOURS-ROUTE-1) */
-  margin:9px 0 7px;
-  /* fh2 stencil station names: the concourse hero carries the name a player meets first. */
-  font-family:${STENCIL}; font-size:clamp(26px, 2.8vw, 38px); font-weight:800; line-height:1.08;
-  letter-spacing:.02em; color:#f4f7f5;
-}
-${PA} .sx-cc__name .sf-entity-link { color:inherit; text-decoration:none; border-bottom:0; }
-/* the title's link takes the doors' own gold ring where keyboard focus lands: the faint field the
-   shared link sheet lays under a focused link (styles/ui.css) measures 1.6:1 on the hero backdrop,
-   and a keyboard player could not see where focus was (FH1-YOURS-ROUTE-1). !important because the
-   shared sheet zeroes the outline on every entity link. */
-${PA} .sx-cc__name .sf-entity-link:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
-${PA} .sx-cc__note {
-  margin:6px 0 0; max-width:68ch;
-  font-family:${UI}; font-size:14px; font-weight:500; line-height:1.4;
-  text-transform:none !important; letter-spacing:.01em !important;
-  color:rgb(${BONE} / .86);
-}
-${PA} .sx-cc__purse {
-  flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:6px;
-  padding:8px 14px;
-  border:1px solid rgb(230 202 143 / .38); border-radius:2px;
-  background:linear-gradient(135deg, rgb(224 181 94 / .14) 0%, rgb(10 21 31 / .90) 60%);
-}
-${PA} .sx-cc__credits { display:flex; align-items:baseline; gap:10px; }
-${PA} .sx-cc__credits-k {
-  font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
-  color:${GOLD};
-}
-${PA} .sx-cc__credits-v {
-  font-family:${NUM}; font-size:24px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums;
-  color:#fff1cf;
-}
-${PA} .sx-cc__credits-unit {
-  font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.06em; color:${ICE}; margin-right:6px;
-}
-${PA} .sx-cc__vitals {
-  display:flex; flex-wrap:wrap; gap:6px 14px;
-  font-family:${NUM}; font-size:12.5px; color:rgb(${BONE} / .78);
-}
-${PA} .sx-cc__vital b { color:#edf2ef; font-weight:600; }
-${PA} .sx-cc__vital.is-warn b { color:#f2b950; }
 
-/* Let the artwork give up space first. A wrapped job or its action must fit inside the paper. */
-${PA} .sx-cc__hero, ${PA} .sx-cc__news, ${PA} .sx-cc__news > button { flex:none; }
-${PA} .sx-cc__news [data-cc-handoff] { white-space:nowrap; }
-@media (max-width:700px) {
-  ${PA} .sx-cc__news { flex-wrap:wrap; gap:8px; }
-  ${PA} .sx-cc__news-text { flex-basis:100%; }
-}
-@media (max-height:540px) {
-  ${PA} .sx-concourse { overflow-y:auto; gap:7px; }
-  ${PA} .sx-cc__spacer { display:none; }
-}
-${PA} .sx-cc__news {
-  display:flex; align-items:center; gap:12px; min-height:36px; padding:7px 14px;
-  border:1px solid rgb(154 198 218 / .24); border-left:3px solid ${ICE}; border-radius:2px;
-  background:linear-gradient(90deg, rgb(12 24 35 / .86), rgb(7 16 24 / .80));
-}
-${PA} .sx-cc__news[data-priority="ambient"] {
-  border-color:rgb(154 198 218 / .16); border-left-color:rgb(158 220 233 / .40);
-  background:linear-gradient(90deg, rgb(10 20 29 / .72), rgb(7 15 22 / .66));
-}
-${PA} .sx-cc__news[data-priority="urgent"] {
-  border-color:rgb(255 113 89 / .55); border-left-color:#ff7159;
-  background:linear-gradient(90deg, rgb(52 18 18 / .88), rgb(18 14 20 / .86));
-}
-${PA} .sx-cc__news[data-priority="high"] {
-  border-color:rgb(230 202 143 / .45); border-left-color:#f2b950;
-}
-${PA} .sx-cc__news-tag {
-  flex:none; font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
-  color:${ICE}; white-space:nowrap;
-}
-${PA} .sx-cc__news[data-priority="ambient"] .sx-cc__news-tag { color:rgb(158 220 233 / .70); }
-${PA} .sx-cc__news[data-priority="urgent"] .sx-cc__news-tag { color:#ff9d8a; }
-${PA} .sx-cc__news[data-priority="high"] .sx-cc__news-tag { color:#f3d178; }
-${PA} .sx-cc__news-text {
-  flex:1 1 auto; min-width:0; margin:0;
-  font-family:${UI}; font-size:13px; line-height:1.35; color:rgb(${BONE} / .90);
-}
-${PA} .sx-cc__news[data-priority="ambient"] .sx-cc__news-text { color:rgb(${BONE} / .72); }
-${PA} .sx-cc__news-go {
-  flex:none; min-height:28px; padding:0 12px;
-  border:${KEYCAP_BORDER}; border-radius:2px; background:${KEYCAP_BG};
-  font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
-  color:#fff1cf; cursor:pointer;
-}
-${PA} .sx-cc__news-go:is(:hover, :focus-visible) { border-color:${GOLD}; outline:none; }
-
-/* Open middle window over the 3D berth art */
-${PA} .sx-cc__spacer { flex:1 1 24px; min-height:12px; }
-
-/* Lower concourse deck: optional 1-card teaching, service strip, and the 5 doors */
-${PA} .sx-cc__lower {
-  flex:none; display:flex; flex-direction:column; gap:10px;
-}
-
-/* First-visit teaching: one card at a time, in flow, never covering a door */
-${PA} .sx-cc__teach {
-  display:flex; align-items:center; gap:12px; padding:8px 14px;
-  max-width:720px;
-  border:1px solid rgb(158 220 233 / .38); border-left:3px solid ${ICE}; border-radius:2px;
-  background:linear-gradient(90deg, rgb(14 31 44 / .92), rgb(9 19 29 / .90));
-  box-shadow:0 6px 18px rgb(0 0 0 / .44);
-}
-${PA} .sx-cc__teach-go {
-  flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px;
-  padding:0; border:0; background:none; text-align:left; cursor:pointer; color:rgb(${BONE});
-}
-${PA} .sx-cc__teach-step {
-  font-family:${NUM}; font-size:12px; font-weight:600; color:${ICE}; white-space:nowrap;
-}
-${PA} .sx-cc__teach-title {
-  font-family:${UI}; font-size:13.5px; font-weight:700; color:#fff1cf;
-}
-${PA} .sx-cc__teach-text {
-  flex:1 0 100%; font-family:${UI}; font-size:13px; line-height:1.35; color:rgb(${BONE} / .84);
-}
-${PA} .sx-cc__teach-x {
-  flex:none; min-height:28px; padding:0 10px;
-  border:${LINE}; border-radius:2px; background:${KEYCAP_BG};
-  font-family:${UI}; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase;
-  color:${ICE}; cursor:pointer;
-}
-${PA} .sx-cc__teach-x:is(:hover, :focus-visible),
-${PA} .sx-cc__teach-go:is(:hover, :focus-visible) { color:#fff1cf; border-color:${GOLD}; outline:none; }
-
-/* One Service Card: primary "Service ship · N cr" button + 3 itemised controls beneath */
-${PA} .sx-cc__service {
-  display:flex; flex-direction:column; gap:8px; padding:12px 16px;
-  border:${VISOR_BAY_BORDER}; border-radius:2px;
-  background:linear-gradient(160deg, rgb(12 25 36 / .92), rgb(7 15 23 / .94));
-  box-shadow:${VISOR_BAY_SHADOW};
-}
-${PA} .sx-cc-svc__top {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 18px;
-}
-${PA} .sx-cc-svc__primary {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px;
-  min-height:42px; padding:8px 22px;
-  clip-path:polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
-  border:1px solid ${GOLD}; border-radius:2px;
-  background:linear-gradient(180deg, rgb(224 181 94 / .34) 0%, rgb(224 181 94 / .16) 100%);
-  box-shadow:inset 0 1px 0 rgb(255 241 207 / .28), 0 4px 12px rgb(0 0 0 / .44);
-  font-family:${TITLE}; font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-  color:#fff1cf; cursor:pointer; transition:border-color 120ms ease, background 120ms ease;
-}
-${PA} .sx-cc-svc__primary:not([aria-disabled="true"]):is(:hover, :focus-visible) {
-  border-color:#fff1cf;
-  background:linear-gradient(180deg, rgb(224 181 94 / .48) 0%, rgb(224 181 94 / .24) 100%);
-  color:#fff; outline:none;
-}
-${PA} .sx-cc-svc__primary:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${PA} .sx-cc-svc__primary.is-ready {
-  clip-path:none;
-  border-color:rgb(146 217 180 / .42);
-  background:linear-gradient(180deg, rgb(24 44 40 / .72), rgb(12 26 24 / .86));
-  color:#c8f0d8; cursor:default;
-}
-${PA} .sx-cc-svc__primary.is-blocked {
-  clip-path:none;
-  border-color:rgb(154 198 218 / .26);
-  background:linear-gradient(180deg, rgb(22 33 43 / .76), rgb(12 20 28 / .88));
-  color:rgb(${BONE} / .66); cursor:not-allowed;
-}
-${PA} .sx-cc-svc__status {
-  font-family:${NUM}; font-size:13px; color:rgb(${BONE} / .80);
-}
-${PA} .sx-cc-svc__items {
-  display:flex; flex-wrap:wrap; align-items:stretch; gap:8px;
-}
-${PA} .sx-cc-svc__item {
-  flex:1 1 160px; display:flex; align-items:center; justify-content:space-between; gap:10px;
-  min-height:36px; padding:6px 12px;
-  border:1px solid rgb(154 198 218 / .26); border-radius:2px;
-  background:linear-gradient(180deg, rgb(20 33 45 / .90), rgb(11 20 29 / .95));
-  font-family:${UI}; font-size:13px; font-weight:600; text-transform:none !important; letter-spacing:.01em !important;
-  color:rgb(${BONE} / .92);
-  cursor:pointer; text-align:left;
-}
-${PA} .sx-cc-svc__item:not([aria-disabled="true"]):is(:hover, :focus-visible) {
-  border-color:${GOLD}; background:linear-gradient(180deg, rgb(224 181 94 / .22), rgb(16 28 39 / .96));
-  color:#fff1cf; outline:none;
-}
-${PA} .sx-cc-svc__item:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${PA} .sx-cc-svc__item.is-done {
-  border-color:rgb(154 198 218 / .16); background:rgb(10 20 29 / .62);
-  color:rgb(${BONE} / .64); cursor:default;
-}
-${PA} .sx-cc-svc__item.is-blocked {
-  border-color:rgb(255 113 89 / .30); background:rgb(24 18 22 / .72);
-  color:rgb(${BONE} / .72); cursor:not-allowed;
-}
-${PA} .sx-cc-svc__item-price {
-  font-family:${NUM}; font-size:12.5px; font-weight:600; color:${GOLD}; white-space:nowrap;
-}
-${PA} .sx-cc-svc__item.is-done .sx-cc-svc__item-price { color:#9edce9; opacity:.8; }
-${PA} .sx-cc-svc__item.is-blocked .sx-cc-svc__item-price { color:#ff9d8a; }
-${PA} .sx-cc-svc__note {
-  margin:0; font-family:${UI}; font-size:12.5px; color:${ICE};
-}
-${PA} .sx-cc-svc__note.is-warn { color:#ffb088; }
-
-/* The Five Doors: large, calm, informative cards */
-${PA} .sx-cc__doors {
-  display:grid; gap:10px;
-  grid-template-columns:repeat(4, minmax(0, 1fr));
-}
-${PA} .sx-cc__doors[data-count="5"] {
-  grid-template-columns:repeat(5, minmax(0, 1fr));
-}
-${PA} .sx-cc-door {
-  box-sizing:border-box;
-  display:flex; flex-direction:column; justify-content:space-between; gap:10px;
-  min-height:102px; padding:14px 16px;
-  border:1px solid rgb(154 198 218 / .34); border-top:2px solid rgb(158 220 233 / .45); border-radius:2px;
-  background:
-    radial-gradient(120% 80% at 15% 0%, rgb(26 56 76 / .36), transparent 64%),
-    linear-gradient(165deg, rgb(14 28 40 / .94) 0%, rgb(8 17 26 / .97) 100%);
-  box-shadow:inset 0 1px 0 rgb(215 240 250 / .14), 0 10px 24px rgb(0 0 0 / .50);
-  text-align:left; cursor:pointer;
-  transition:border-color 140ms ease, transform 140ms ease, background 140ms ease;
-}
-${PA} .sx-cc-door:is(:hover, :focus-visible):not([data-sx-quiet-focus]) {
-  border-color:${GOLD}; border-top-color:#f2b950;
-  background:
-    radial-gradient(120% 90% at 15% 0%, rgb(224 181 94 / .22), transparent 65%),
-    linear-gradient(165deg, rgb(22 38 52 / .96) 0%, rgb(11 21 31 / .98) 100%);
-  transform:translateY(-2px); outline:none;
-}
-${PA} .sx-cc-door:focus-visible:not([data-sx-quiet-focus]) { outline:2px solid #f2b950; outline-offset:2px; }
-${PA} .sx-cc-door[data-sx-quiet-focus]:focus { outline:none !important; box-shadow:inset 0 1px 0 rgb(215 240 250 / .14), 0 10px 24px rgb(0 0 0 / .50) !important; }
-${PA} .sx-cc-door.is-urgent {
-  border-color:rgb(255 113 89 / .62); border-top-color:#ff7159;
-}
-${PA} .sx-cc-door.is-attention, ${PA} .sx-cc-door.is-next {
-  border-top-color:#f2b950;
-}
-${PA} .sx-cc-door__head {
-  display:flex; align-items:center; gap:9px; min-width:0;
-}
-${PA} .sx-cc-door__key {
-  flex:none; display:inline-grid; place-items:center;
-  min-width:24px; height:24px; padding:0 5px;
-  border:${KEYCAP_BORDER}; border-radius:2px; background:${KEYCAP_BG}; box-shadow:${KEYCAP_SHADOW};
-  font-family:${NUM}; font-size:12px; font-weight:700; color:${ICE};
-}
-${PA} .sx-cc-door:is(:hover, :focus-visible) .sx-cc-door__key {
-  border-color:${GOLD}; color:#f3d178;
-}
-${PA} .sx-cc-door__title {
-  flex:1 1 auto; min-width:0; display:inline-flex; align-items:center;
-  font-family:${TITLE}; font-size:17px; font-weight:700; letter-spacing:.03em; text-transform:uppercase;
-  color:#f4f7f5;
-}
-${PA} .sx-cc-door:is(:hover, :focus-visible) .sx-cc-door__title { color:#fff1cf; }
-${PA} .sx-cc-door__badge {
-  flex:none; padding:2px 7px; border-radius:2px;
-  font-family:${NUM}; font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
-  background:rgb(224 181 94 / .22); border:1px solid rgb(230 202 143 / .62); color:#fff1cf;
-}
-${PA} .sx-cc-door__badge.is-urgent {
-  background:rgb(255 80 56 / .24); border-color:rgb(255 113 89 / .75); color:#ffd2c8;
-}
-${PA} .sx-cc-door__summary {
-  font-family:${UI}; font-size:13px; font-weight:500; line-height:1.4;
-  text-transform:none !important; letter-spacing:.01em !important;
-  color:rgb(${BONE} / .84);
-}
-${PA} .sx-cc__teach-text, ${PA} .sx-cc__news-text {
-  text-transform:none !important; letter-spacing:.01em !important;
-}
-@media (max-width:1180px) {
-  ${PA} .sx-cc__doors[data-count="5"] { grid-template-columns:repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width:980px) {
-  ${PA} .sx-cc__doors, ${PA} .sx-cc__doors[data-count="5"] { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-  ${PA} .sx-concourse { overflow-y:auto; }
-}
-@media (max-width:600px) {
-  ${PA} .sx-cc__doors, ${PA} .sx-cc__doors[data-count="5"] { grid-template-columns:1fr; }
-  ${PA} .sx-cc__hero { padding:12px 14px; }
-  ${PA} .sx-cc__purse { align-items:flex-start; width:100%; }
-}
 
 /* ==== FOUR PLACES (08_INTERFACE §7, 2026-11-23) ==============================================
    The station is four places plus Undock, everywhere. Inside a door the head is one slim plate in
@@ -1597,11 +918,9 @@ ${PA} {
   --dp-face-num: var(--sf-readable, "Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
 }
-${PA} :is(kbd, .dp-kbd, .sx-cc-door__key, .sx-tile__key, .sx-dock__back-key) {
+${PA} :is(kbd, .dp-kbd, .sx-tile__key, .sx-dock__back-key) {
   font-family:var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace) !important; font-variant-numeric:normal;
 }
-${PA} .sx-cc__vitals { font-family:${UI}; font-size:13px; }
-${PA} .sx-cc__credits-v { font-family:${UI}; font-weight:700; letter-spacing:.01em; }
 
 /* -- the door head ------------------------------------------------------------------------ */
 ${PA}:not([data-operation="concourse"]):not([data-operation=""]) .sxb-berth.sxb-berth.dp-frame__head.dp-frame__head {
@@ -1637,11 +956,11 @@ ${PA} .sx-dh__station {
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 /* Station names wear a 1px dark inset on the steel. */
-${STEEL} :is(.sxb-berth__name, .sx-dh__station, .sx-cc__name) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
+${STEEL} :is(.sxb-berth__name, .sx-dh__station) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
 /* forced colours: deckplate drops .dp-title__name's shadow in HC, but the berth spray and the
    yard inset above are !important and would blur a double glyph for HC players at every dock.
    Matched-reach removals (round-titles parity): flat system-palette names under forced colours. */
-@media (forced-colors:active){ ${P} .sxb-berth__name{text-shadow:none !important} ${PA} :is(.sx-cc__name,.sx-dh__station){text-shadow:none !important} ${STEEL} :is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important} }
+@media (forced-colors:active){ ${P} .sxb-berth__name{text-shadow:none !important} ${PA} .sx-dh__station{text-shadow:none !important} ${STEEL} :is(.sxb-berth__name,.sx-dh__station){text-shadow:none !important} }
 ${PA} .sx-dh__door {
   margin:0; font-family:${TITLE}; font-size:28px; font-weight:700; line-height:1.05; letter-spacing:.01em; color:#f4f7f5;
 }
@@ -1744,50 +1063,6 @@ ${PA} .sx-dock__back-key {
   ${PA} .sx-dock__back-key { display:none; }
 }
 
-/* ==== CLEAN EXCHANGE (08_INTERFACE §7, 2026-11-23) ===========================================
-   The market is a list, a detail and a trade: what it costs, what it pays, how many, Buy or Sell.
-   What has no data is not shown, and the analyst furniture leaves the detail: the chart's key
-   words (estimated/observed/forecast), the driver words (Local/Spread/Sector), the spread
-   bracket, the regime/age readout, the market-pulse ledger, the dockside notice, the quote
-   breakdown and the "Price history unavailable" placeholder. The price line itself stays. */
-${PA} .sx-mkt.orr-market :is(.sx-mkt-chart-key, .orr-mkt-subkey, .orr-mkt-spread, .sx-mkt-cone-read, .so-trade-breakdown, [data-ad-board], .orr-mkt-demand-key) {
-  display:none !important;
-}
-${PA} .sx-mkt.orr-market .sx-mkt__quote > p.k-empty { display:none !important; }
-${PA} .sx-mkt.orr-market .so-route-disclosure:has(> .sx-mkt__pulse) { display:none !important; }
-${PA} .sx-mkt.orr-market .sx-mkt-cause { font-family:${UI} !important; font-size:13px !important; color:rgb(${BONE} / .78) !important; }
-/* Phone (<=600 wide): one column. The list takes the screen's height with each good on one line
-   (name, buy, sell), and the chosen good's price and the trade sit side by side under it. Two
-   squeezed columns (204px list, 150px console) wrapped every row onto two lines. */
-@media (max-width:600px) {
-  ${PA} .k-panel.sx-mkt.orr-market {
-    grid-template-columns:minmax(0, 1fr) !important; grid-template-rows:minmax(0, 1fr) auto !important; row-gap:8px !important;
-  }
-  ${PA} .k-panel.sx-mkt.orr-market > .sx-mkt__list { grid-row:1 !important; grid-column:1 !important; min-height:0 !important; width:auto !important; }
-  ${PA} .k-panel.sx-mkt.orr-market > .sx-mkt__stage {
-    grid-row:2 !important; grid-column:1 !important; width:auto !important; min-height:0 !important; height:auto !important;
-    grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows:auto !important; align-items:start !important;
-    column-gap:12px !important; overflow:visible !important;
-  }
-  ${PA} .k-panel.sx-mkt.orr-market > .sx-mkt__stage > .sx-mkt__analysis { grid-column:1 !important; grid-row:1 !important; min-width:0 !important; }
-  ${PA} .k-panel.sx-mkt.orr-market > .sx-mkt__stage > .sx-mkt__console { grid-column:2 !important; grid-row:1 !important; min-width:0 !important; }
-  ${PA} .k-panel.sx-mkt.orr-market > .sx-mkt__stage > .sx-mkt__decision { grid-column:1 / -1 !important; }
-  ${PA} .sx-mkt.orr-market .sx-mkt-browser { grid-template-columns:minmax(0, 1fr) !important; width:auto !important; }
-  /* the list's MORE pill hung over the trade's first line; the list's own fade says there is more */
-  ${PA} .sx-mkt.orr-market .sx-mkt__list .orr-extent--foot { display:none !important; }
-}
-/* No column of zeros: when no row has stock to show, STOCK yields (its cells would all read a dash). */
-/* 601-719 tall desktops (1366x650) set the quantity beside the total, and the stepper's width
-   pushed TOTAL COST off the right of the glass. The slim door head leaves the height, so the
-   console stacks as it does at 720+: quantity, total, Buy / Sell. */
-@media (min-width:1101px) and (min-height:461px) and (max-height:719px) {
-  ${PA} .sx-mkt.orr-market .sx-trade {
-    grid-template-columns:minmax(0, 1fr) !important; grid-template-rows:none !important;
-    grid-template-areas:"dial" "total" "note" "verb" "breakdown" !important;
-    justify-content:stretch !important; justify-items:start !important; row-gap:6px !important;
-  }
-}
-
 /* ==== THE BAY IS THE PICTURE (hub) ===========================================================
    On the hub every reading sits on its own plate (hero, Service strip, doors), so the berth does
    not need the work-column veil the doors use: that grade sat at 54-90% black over the bay and
@@ -1821,7 +1096,6 @@ ${PM}:not([data-operation="concourse"]) .sxb-crown > :is(.sxb-purse, .sxb-vitals
 ${PM}:not([data-operation="concourse"]) .sxb-crown:not(:has(> .sxb-law-fine:not([hidden]))) { display:none !important; }
 ${PM}:not([data-operation="concourse"]) header.sxb-berth > .sx-dh { flex:1 1 100% !important; width:100% !important; }
 ${PM} .sxb-ops .sx-comms__toggle, ${PM} .sxb-ops .sxb-help, ${PM} .so-berth-status { display:none !important; }
-${PM} .sx-mkt.orr-market :is(.so-trade-breakdown, .sx-mkt-chart-key, .orr-mkt-subkey, .orr-mkt-spread, .sx-mkt-cone-read, [data-ad-board], .orr-mkt-demand-key, .orr-mkt-tape) { display:none !important; }
 ${PM} .sxb-ops.sxb-ops .sxb-launch-seat > .sxb-launch {
   justify-content:center !important; gap:12px !important;
   border:1px solid ${GOLD} !important; border-radius:2px !important;
@@ -1929,7 +1203,6 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
       rows were tried here and measured inert on the identical rerun (their tight edge is
       vertical centering in fixed-height keys, or a grid track edge), so they are not kept. */
 ${PS} .sx-sw__stats .sx-sw-band--presets { position:relative !important; inset:auto !important; z-index:auto !important; }
-${PS} .sx-cc__purse { padding:12px 20px !important; }
 /* Dark ink on the badge's orange pill. */
 ${PS8} .sx-tile .sx-tile__badge { color:rgb(16 17 20) !important; }
 
@@ -1937,37 +1210,13 @@ ${PS8} .sx-tile .sx-tile__badge { color:rgb(16 17 20) !important; }
    Every station strip outside the painted desks (stationPlaceLayouts.js) is soot-stained steel, the
    Foundry wall ramp (--dp-metal-1..4), with an amber hazard rule on the top edge and bone text:
    phones, tablets and short windows wear the same plate and the same amber key as the desks. */
-${STEEL} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) {
+${STEEL} :is(.sx-dh, .sxb-signs, .sxb-wire, .sx-receipt) {
   border:1px solid var(--dp-metal-4) !important; border-radius:2px !important;
   background:
     repeating-linear-gradient(45deg, var(--dp-lamp) 0 8px, var(--dp-metal-0) 8px 16px) top left / 100% 6px no-repeat,
     linear-gradient(180deg, var(--dp-metal-3) 0%, var(--dp-metal-2) 45%, var(--dp-metal-1) 100%) !important;
   box-shadow:inset 0 1px 0 var(--dp-metal-hi), inset 0 -1px 0 var(--dp-metal-0), 0 6px 18px rgb(0 0 0 / .45) !important;
   color:var(--dp-ink) !important;
-}
-${STEEL} .sx-cc-door {
-  border:1px solid var(--dp-metal-4) !important; border-radius:2px !important;
-  background:
-    repeating-linear-gradient(45deg, var(--dp-lamp) 0 8px, var(--dp-metal-0) 8px 16px) top left / 100% 6px no-repeat,
-    linear-gradient(180deg, var(--dp-metal-3) 0%, var(--dp-metal-2) 45%, var(--dp-metal-1) 100%) !important;
-  box-shadow:inset 0 1px 0 var(--dp-metal-hi), inset 0 -1px 0 var(--dp-metal-0), 0 6px 18px rgb(0 0 0 / .45) !important;
-  color:var(--dp-ink) !important;
-}
-${STEEL} .sx-cc-door.is-urgent {
-  border-color:var(--dp-danger) !important;
-  background:
-    repeating-linear-gradient(45deg, var(--dp-danger) 0 8px, var(--dp-metal-0) 8px 16px) top left / 100% 6px no-repeat,
-    linear-gradient(180deg, var(--dp-metal-3) 0%, var(--dp-metal-2) 45%, var(--dp-metal-1) 100%) !important;
-}
-${STEEL} .sx-cc-door:is(:hover, :focus-visible) {
-  background:
-    repeating-linear-gradient(45deg, var(--dp-lamp) 0 8px, var(--dp-metal-0) 8px 16px) top left / 100% 6px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--dp-metal-3) 84%, var(--dp-lamp) 16%) 0 0) !important;
-}
-${STEEL} .sx-cc-door.is-urgent:is(:hover, :focus-visible) {
-  background:
-    repeating-linear-gradient(45deg, var(--dp-danger) 0 8px, var(--dp-metal-0) 8px 16px) top left / 100% 6px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--dp-metal-3) 84%, var(--dp-danger) 16%) 0 0) !important;
 }
 ${STEEL}:not([data-operation="concourse"]) .sxb-ops {
   border:1px solid var(--dp-metal-4) !important; border-radius:2px !important;
@@ -1978,32 +1227,7 @@ ${STEEL}:not([data-operation="concourse"]) .sxb-ops {
   color:var(--dp-ink) !important;
   padding-top:12px !important;
 }
-/* the hazard rule needs headroom above the first line of text */
-${STEEL} :is(.sx-cc__news, .sx-cc__teach, .sf-journal-strip) { padding-top:12px !important; }
 ${STEEL} .sx-receipt { padding-top:14px !important; }
-/* nested plates inside a plate step down to a machined edge, never a second dark box */
-${STEEL} .sx-cc__purse { border:1px solid var(--dp-metal-4) !important; background:none !important; box-shadow:none !important; }
-${STEEL} .sx-cc-svc__item { border:1px solid var(--dp-metal-4) !important; background:none !important; box-shadow:none !important; }
-${STEEL} .sx-cc-svc__item:not(.is-done):not(.is-blocked):is(:hover, :focus-visible) {
-  background:linear-gradient(color-mix(in srgb, var(--dp-metal-3) 80%, transparent) 0 0) !important; }
-${STEEL} .sx-cc-svc__item.is-done { color:color-mix(in srgb, var(--dp-ink) 76%, transparent) !important; }
-${STEEL} .sx-cc-svc__item.is-blocked { border-color:var(--dp-danger) !important; color:color-mix(in srgb, var(--dp-ink) 76%, transparent) !important; }
-${STEEL} :is(.sx-cc-svc__item.is-done, .sx-cc-svc__item.is-blocked) .sx-cc-svc__item-price { color:color-mix(in srgb, var(--dp-ink) 76%, transparent) !important; }
-/* the one primary word on a plate is struck in lamp amber, so it still leads */
-${STEEL} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked),
-${STEEL} .sx-cc__news .sx-cc__news-go {
-  border:1px solid var(--dp-lamp) !important;
-  background:linear-gradient(color-mix(in srgb, var(--dp-lamp) 22%, transparent) 0 0) !important;
-  box-shadow:none !important; color:var(--dp-ink) !important;
-}
-${STEEL} .sx-cc__service .sx-cc-svc__primary.is-ready {
-  border:1px solid var(--dp-lamp) !important; background:none !important;
-  box-shadow:none !important; color:var(--dp-ink) !important;
-}
-${STEEL} .sx-cc__service .sx-cc-svc__primary.is-blocked {
-  border:1px solid var(--dp-metal-4) !important; background:none !important;
-  box-shadow:none !important; color:color-mix(in srgb, var(--dp-ink) 68%, transparent) !important;
-}
 /* the foot inside a door: tiles are machined keys on the steel; the open door stays lamp-lit */
 ${STEEL}:not([data-operation="concourse"]) .sxb-ops :is(.sx-tile, .sx-dock__back) {
   border:1px solid var(--dp-metal-4) !important;
@@ -2019,21 +1243,16 @@ ${STEEL} .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) { background:v
 ${STEEL} .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) :is(*, .sx-tile__label) { color:var(--dp-sheet) !important; }
 ${STEEL} .sxb-launch.sxb-launch { background:var(--dp-ink) !important; border-color:var(--dp-ink) !important; box-shadow:none !important; }
 ${STEEL} .sxb-launch.sxb-launch, ${STEEL} .sxb-launch.sxb-launch * { color:var(--dp-sheet) !important; }
-${STEEL} :is(.sx-tile__key, .sx-cc-door__key, .sx-dock__back-key) {
+${STEEL} :is(.sx-tile__key, .sx-dock__back-key) {
   border:1px solid var(--dp-metal-4) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-ink-dim) !important;
 }
 ${STEEL} .sx-tile.is-active .sx-tile__key { border-color:var(--dp-sheet) !important; color:var(--dp-sheet) !important; }
 /* focus on steel is the lamp ring: it reads on the plate and on the dark screen edge */
-${STEEL} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-cc-door, .sx-dh, .sxb-signs) :focus-visible,
+${STEEL} :is(.sx-dh, .sxb-signs) :focus-visible,
 ${STEEL}:not([data-operation="concourse"]) .sxb-ops :focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:2px !important; }
 ${STEEL} #sx-panel:focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:9px !important; }
 ${STEEL}[data-operation="concourse"] #sx-panel:focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:-2px !important; }
-${STEEL} .sx-cc__teach-x {
-  border:1px solid var(--dp-metal-4) !important;
-  background:linear-gradient(var(--dp-metal-2) 0 0) !important;
-  box-shadow:none !important; color:var(--dp-ink) !important;
-}
 `;
 
 export function injectStationStandard(doc = globalThis.document) {

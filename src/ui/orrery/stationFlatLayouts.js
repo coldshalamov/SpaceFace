@@ -47,18 +47,16 @@ const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
 // a tab that is dressed by its own one sheet draws its rows, labels and panels there (station-factionsLayouts.js,
-// station-ledgerLayouts.js, station-contractsLayouts.js, station-barLayouts.js)
-const OWN = ':where(:is(.sx-bar, .sx-ct, .sx-fac, .sx-ledger) *)';
+// station-ledgerLayouts.js, station-contractsLayouts.js, station-barLayouts.js, station-marketLayouts.js)
+const OWN = ':where(:is(.sx-bar, .sx-ct, .sx-fac, .sx-ledger, .sx-mkt) *)';
 // the one filled key of a pane (Undock is the shell's own verb and stays a dark key with a gold label)
-const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary, .sx-trade__go--buy):not(.sxb-launch)';
+const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-primary, .sx-cc-svc__primary):not(.sxb-launch)';
 // a key drawn as a box
-const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, .sx-cc-svc__item)';
+const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb)';
 // the plates the tabs draw inside the shell (cards, reading panels, side columns, the verbs strip)
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
-const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node,'
-  + ' .sx-mkt__specimen, .sx-trade,'
-  + ' .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
+const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';
 const INDEX_EDGE = `border:0 !important; border-right:1px solid ${LINE_SOFT} !important;`;
@@ -67,12 +65,13 @@ const RACK = '.dp-work__index.dp-frame__scroll.sx-ind__list';
 const buildStyles = () => `
 /* ==== shared finish vocabulary (--dp-fin-*) across the whole station ========================== */
 ${S} { font-synthesis:none; font-variant-numeric:tabular-nums; }
-${S} :where(*) { text-shadow:none !important; }
+${S} :where(:not(.sx-cc__name)) { text-shadow:none !important; }
 ${S} ${CTRL},
 ${S} ${CTRL}::before,
 ${S} ${CTRL}::after { clip-path:none !important; filter:none !important; }
-${S} ${CTRL}::before,
-${S} ${CTRL}::after { background-image:none !important; }
+/* the front page's doors are painted on theirs */
+${S} ${CTRL}:not(:where(.sx-cc-door))::before,
+${S} ${CTRL}:not(:where(.sx-cc-door))::after { background-image:none !important; }
 
 /* ==== keys ==================================================================================== */
 /* a dark key: outdented keycap face, crisp top bevel, 2px step down, subtle hover lift & press */
@@ -89,7 +88,7 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:not(:di
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row)${BOXED}:is(:disabled, [aria-disabled="true"]) {
   background:#141519 !important; box-shadow:var(--dp-fin-well) !important; transform:none !important; }
 /* switched on: a 1px gold edge on a top-lit gold tint with crisp bevel */
-${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):not(:where(.sx-bar *)):is(${ON}) {
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):not(:where(:is(.sx-bar, .sx-mkt) *)):is(${ON}) {
   background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:2px !important;
   color:${GOLD_TEXT} !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
@@ -113,7 +112,7 @@ ${S} :is(button, .k-word)${PRIMARY} kbd {
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(20 20 20 / .35) !important; }
 ${S} :is(button, .k-word).k-word--danger { color:#ff7b6e !important; }
 /* a keycap: shared outdented HUD keycap finish */
-${S} kbd {
+${S} kbd:not(:where(.sx-cc-door *)) {
   font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
   background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
   border-radius:4px !important; color:#e6e8ee !important; box-shadow:var(--dp-fin-key) !important; }
@@ -121,9 +120,7 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd {
   border-color:${GOLD} !important; color:${GOLD_TEXT} !important;
   background:rgb(0 0 0 / .35) !important; box-shadow:var(--dp-fin-well) !important; }
 /* a guest's row and a job's slip fill their plate edge to edge, so their own sheets draw the ring inside the row */
-${S} :is(button, .k-word):not(:where(.sx-bar-row, .sx-ct-row)):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
-/* a market filter word rings inside itself: its row sits 12 px under the one above, and the ring must not rest on what is outside it */
-${S} .sx-mkt-filter:focus-visible { outline-offset:-2px !important; }
+${S} :is(button, .k-word):not(:where(.sx-bar-row, .sx-ct-row, .sx-cc-door)):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
 
 /* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
@@ -182,17 +179,11 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
 /* ==== words =================================================================================== */
 /* keys, legends and labels read in sentence case, untracked (STATION_STANDARD §2): the tracked caps were the
    station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
-${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
-  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span):not(:where(:is(.sx-bar, .sx-ct) *)) {
+${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-dh__station, .sx-dh__credits-k, .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state):not(:where(:is(.sx-bar, .sx-ct, .sx-mkt, .sx-concourse) *)) {
   text-transform:none !important; letter-spacing:0 !important; }
-/* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
-   own label (the lit one goes warm with its edge), so they stand outside this rule */
-${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt):not(${OWN}) {
+/* a label is one muted tone; the old ice cyan was a third accent */
+${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(${OWN}) {
   color:${MUTE} !important; }
-${S} .sx-trade__prices dt { color:${MUTE} !important; }
-${S} .sx-trade__prices dd { color:${INK} !important; }
-${S} .sx-trade__prices > .is-live dt { color:${GOLD_TEXT} !important; }
-${S} .sx-trade__prices > .is-live dd { color:#fff1d6 !important; }
 
 /* ==== the plates the tabs draw inside the shell ================================================ */
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
@@ -200,7 +191,7 @@ ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
 
 /* a thumb: recessed dark well with crisp edge */
-${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
+${S} .sf-thumb:not(:where(.sx-mkt *)) { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sf-thumb__img { filter:none !important; }
 ${S} img.sx-sw__poster { filter:none !important; }
@@ -211,46 +202,13 @@ ${S} input.k-input:not(.sx-sw__nameEdit) { background:#0c0d10 !important; backgr
   box-shadow:var(--dp-fin-well) !important; }
 ${S} input.k-input:not(.sx-sw__nameEdit):focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
 
-/* ==== jobs ==================================================================================== */
-
-/* ==== market ================================================================================== */
-${S} .sx-mkt-table th { background:transparent !important; background-image:none !important; box-shadow:none !important; border-bottom:1px solid ${LINE} !important; }
-${S} .sx-mkt-row td { background:transparent !important; background-image:none !important; box-shadow:none !important; }
-${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
-${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
-${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
-  box-shadow:var(--dp-fin-well) !important; }
-/* the trade ticket's two price cells: the side being traded wears the chosen mark (a 1px gold edge on a flat
-   gold tint), so the price the key acts on is the lit one */
-${S} .sx-trade__prices > .is-live { background:${GOLD_TINT} !important; border-color:${GOLD} !important; box-shadow:none !important; }
-/* the price tape is a ticker: its items dissolve at the rim instead of being cut mid-word */
-${S} .orr-mkt-tape { background-image:none !important;
-  -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
-  mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
-${S} .orr-mkt-tape__it { letter-spacing:.03em !important; }
-
 /* ==== industry ================================================================================ */
 /* the "needs a refinery" notice sat 22px above the chain, across the head's last line: it stands inside the chain */
 ${S} .orr-ind-chain > .orr-chain__label:has(.orr-chain__wayout) { top:8px !important; }
 
-/* ==== concourse =============================================================================== */
-${S} .sx-cc__hero { border-radius:2px !important; }
-${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:2px !important;
-  box-shadow:var(--dp-fin-well) !important; }
-${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:2px !important; }
-/* the service plate is as wide as its three keys: a full-width slab with three chips at one end read as an empty band */
-${S} .sx-cc__lower > .sx-cc__service { align-self:flex-start !important; width:max-content !important; max-width:100% !important; box-sizing:border-box !important; }
-${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:2px !important;
-  transition:border-color ${D_KEY} ${E_KEY}, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
-${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
-${S} .sx-cc-door:active { transform:translateY(1px); }
-${S} .sx-cc-door.is-attention { border-top:2px solid ${GOLD} !important; }
-${S} .sx-cc-door__key { border-radius:4px !important; }
-${S} .sx-cc__eyebrow .sf-entity-link { text-decoration:none !important; color:inherit !important; }
-html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door, .k-row) { transition:none !important; }
-html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door):is(:hover, :focus-visible, :active) { transform:none !important; }
-
-/* ==== people ================================================================================== */
+/* ==== less motion ============================================================================= */
+html.sf-reduce-motion ${S} :is(button, .k-word, .k-row) { transition:none !important; }
+html.sf-reduce-motion ${S} :is(button, .k-word):is(:hover, :focus-visible, :active) { transform:none !important; }
 
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }

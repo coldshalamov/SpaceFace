@@ -16,7 +16,9 @@ import { injectConsoleStandard } from '../src/ui/orrery/consoleStandard.js';
 import { injectOrreryStationBar } from '../src/ui/orrery/station-barLayouts.js';
 import { injectOrreryStationContracts } from '../src/ui/orrery/station-contractsLayouts.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
+import { injectOrreryStationHub } from '../src/ui/orrery/station-hubLayouts.js';
 import { injectOrreryStationLedger } from '../src/ui/orrery/station-ledgerLayouts.js';
+import { injectStationMarketLayouts } from '../src/ui/orrery/station-marketLayouts.js';
 
 const TABS = [
   { name: 'People', id: 'sf-orrery-station-bar', inject: injectOrreryStationBar,
@@ -25,6 +27,12 @@ const TABS = [
     scope: '#screens #sx-panel .k-panel.sx-ct', only: /\.(?:sx-ct(?![a-z])|sx-dossier|orr-ct-|sx-job(?![a-z])|sx-episode|sx-term|sx-nobr)/ },
   { name: 'Factions', id: 'sf-orrery-station-factions', inject: injectOrreryStationFactions,
     scope: '#screens #sx-panel .k-panel.sx-fac', only: /\.(?:sx-fac(?![a-z])|orr-fac-orbit|sx-ladder)/ },
+  // its one filled key is the house's lit key, so the shared sheets still draw that key's metal
+  { name: 'front page', id: 'sf-orrery-station-hub', inject: injectOrreryStationHub,
+    scope: '#screens #sx-panel .sx-concourse', only: /\.(?:sx-cc(?!-svc__primary)(?![a-z])|sx-concourse)/ },
+  // the receipt's stroke is drawn over the whole station, outside the tab
+  { name: 'Market', id: 'sf-orrery-station-market', inject: injectStationMarketLayouts, card: /\.orr-mkt-stroke/,
+    scope: '#screens #sx-panel .k-panel.sx-mkt', only: /\.(?:sx-mkt(?![a-z])|sx-trade|sx-qty|sx-market-history|so-trade|orr-mkt-)/ },
   // the entry list is the Codex's too, so the house sheet still dresses two of its parts for both screens; and the
   // page before the first receipt is one card with the house's one key, so it sits on the house layer
   { name: 'Ledger', id: 'sf-orrery-station-ledger', inject: injectOrreryStationLedger, card: /\.sx-ledger-(?:first|progress)/, both: 'sf-house-finish',

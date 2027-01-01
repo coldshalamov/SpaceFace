@@ -175,65 +175,8 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
 #screens .sxb-launch.k-word { display: flex; align-items: center; gap: 25px; min-height: 46px; padding: 9px 25px; font-size: 18px; }
 #screens .sxb-launch .sxb-launch__state { color: #293820; margin: 0; font-size: 12px; }
 #screens .sx-pop { padding: 22px; background: #1b2721; border: 1px solid #708164; box-shadow: 0 16px 50px #0009; color: var(--of-ink); }
-#screens :is(.sx-clear-corner,.sx-mkt__quote,.sx-ct__dossier,.sx-fab,.sx-fac-overview,.sx-ledger .st-ledger-detail,.sx-ledger__read) { padding-right: 0; }
+#screens :is(.sx-clear-corner, .sx-ct__dossier, .sx-fab, .sx-fac-overview, .sx-ledger .st-ledger-detail, .sx-ledger__read) { padding-right: 0; }
 
-/* Market: price, amount, consequence, confirmation in that order. */
-#screens #sx-panel .sx-mkt { grid-template-columns: minmax(420px, 1.32fr) minmax(290px, 1fr); }
-#screens .sx-mkt-browser__filters { gap: 4px; }
-#screens .sx-mkt-browser__filters .k-word { font-size: 12px; min-height: 28px; padding: 5px 8px; }
-#screens .sx-mkt-browser > * + * { margin-top: 14px; }
-#screens .sx-mkt-table { width: 100%; font-size: 13px; }
-#screens .sx-mkt-table th { position: sticky; top: 0; z-index: 1; background: #18211c; font-size: 12px; letter-spacing: .07em; padding: 13px 7px; color: var(--of-muted); }
-#screens .sx-mkt-table td { padding: 13px 7px; vertical-align: middle; font-variant-numeric: tabular-nums; }
-#screens .sx-mkt-table tbody tr { background: #171f1b; }
-#screens .sx-mkt-table tbody tr:nth-child(2n) { background: #1c2520; }
-#screens .sx-mkt-table tr[aria-selected='true'] { background: #343c2d; box-shadow: none; }
-#screens .sx-mkt-row__price { color: var(--of-accent); white-space: nowrap; }
-#screens .sx-mkt-row__tr { font-size: 12px; }
-#screens .sx-mkt-row__name { font-weight: 600; }
-#screens .sx-mkt__stage { padding: 0; }
-#screens .sx-mkt__quote { position: relative; padding: 16px 20px; background: #202d25; border-top: 3px solid var(--of-accent); }
-#screens .sx-mkt__quote .sx-mkt-cat-inline { margin: 0; padding-right: 92px; }
-#screens .sx-mkt__quote .k-t-title { font-size: clamp(26px,2vw,38px); padding-right: 105px; margin: 7px 0 14px; }
-#screens .sx-mkt__hero { position: absolute; right: 20px; top: 13px; margin: 0; text-align: right; }
-#screens .sx-mkt__hero .k-hero__n { font-size: 42px; line-height: 1; }
-#screens .sx-mkt__hero .k-hero__w { font-size: 12px; max-width: 96px; }
-#screens #sx-market-driver-summary { font-size: 13px; line-height: 1.5; margin: 0; }
-#screens .sx-mkt-chain { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--of-ink); }
-#screens .sx-mkt-chain__dock { display: block; margin-top: 3px; }
-#screens .sx-mkt-chain[data-dock-role='consume'] .sx-mkt-chain__dock,
-#screens .sx-mkt-chain[data-dock-role='produce'] .sx-mkt-chain__dock,
-#screens .sx-mkt-chain[data-dock-role='both'] .sx-mkt-chain__dock { color: var(--of-accent); }
-#screens .sx-mkt-chain[data-dock-role='neither'] .sx-mkt-chain__dock { color: var(--of-muted); }
-#screens .sx-mkt-chart { width: 100%; max-width: none; height: 56px; margin-top: 9px; display: block; }
-#screens .sx-mkt-chart .sx-mkt-line { stroke: var(--of-accent) !important; stroke-width: 1.6; }
-#screens .sx-mkt-chart .sx-mkt-avg { stroke: #738371; }
-#screens .sx-mkt-chart circle { fill: var(--of-accent); }
-#screens .sx-mkt-chart .of-chart-area { fill: #e6b4780d; }
-#screens .sx-mkt-chart .sx-mkt-cone { fill: #8aa3c233; }
-#screens .sx-mkt-chart .sx-mkt-forecast { stroke: var(--of-muted); }
-#screens .sx-mkt-chart .sx-mkt-now { stroke: var(--of-line); stroke-dasharray: 2 3; }
-#screens .sx-mkt-cone-read { margin: 8px 0 0; font-size: 13px; }
-#screens .sx-mkt-chart-key { display: flex; gap: 14px; margin: 4px 0 0; color: var(--of-muted); }
-#screens .sx-mkt-chart-key [data-history-key] { color: var(--of-accent); }
-#screens .sx-mkt-sale { margin: 6px 0 0; font-size: 13px; }
-#screens .sx-mkt-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin: 8px 0 0; }
-#screens .sx-mkt-stats .sx-stat { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; min-height: 0; padding: 8px 0 0; font-size: 12px; }
-#screens .sx-mkt-stats .sx-stat__v { font-size: 14px; }
-#screens .sx-mkt-stats .k-row__sub { display: none; }
-#screens .sx-mkt__console { margin-top: 12px; }
-#screens .sx-trade { padding: 12px 20px; background: #1b241e; border: 1px solid var(--of-line); }
-#screens .sx-trade__rows { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20px; margin: 10px 0; }
-#screens .sx-trade__rows .sx-kv { min-height: 28px; padding: 5px 0; font-size: 12px; gap: 8px; }
-#screens .sx-trade__rows .k-row__num { font-size: 13px; }
-#screens .sx-trade__words { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#screens .sx-trade__words .k-word { display: block; width: 100%; text-align: center; min-height: 42px; }
-#screens .sx-qty { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
-#screens .sx-qty__in { width: 64px; font-size: 18px; padding: 6px 8px; }
-#screens .sx-qty__words { margin: 0; }
-#screens .sx-qty__words .k-word { min-height: 32px; padding: 6px 8px; font-size: 12px; }
-#screens .sx-trade__note { font-size: 13px; padding: 8px 0 0; }
-#screens .sx-mkt__routes { margin-top: 12px; }
 #screens .sx-adboard { padding: 14px; border-left: 2px solid #546349; background: #202920; font-size: 12px; }
 .of-commodity-icon { position: static; display: inline-block; width: 18px; height: 18px; margin-right: 7px; vertical-align: -4px; color: var(--of-muted); }
 
@@ -380,9 +323,6 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
   #screens .k-screen > .k-title { padding-bottom: 14px; }
   #screens .sxb-berth { min-height: 120px; padding-top: 22px; padding-bottom: 18px; }
   #screens #sx-panel { padding: 22px 25px; }
-  #screens .sx-mkt-table td { padding: 10px 7px; }
-  #screens .sx-mkt__quote { padding: 16px 20px; }
-  #screens .sx-mkt__hero .k-hero__n { font-size: 43px; }
   #screens .sf-settings-pane .k-row { min-height: 52px; }
 }
 @media (min-width: 2200px) {
@@ -399,7 +339,6 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
   #screens .sx-tile.k-word { padding: 10px 7px; gap: 8px; font-size: 12px; }
   #screens .sx-tile__seat .of-icon { width: 20px; height: 20px; }
   #screens #sx-panel { padding: 20px; }
-  #screens #sx-panel .sx-mkt { grid-template-columns: minmax(300px,1fr) minmax(260px,.85fr); }
   #screens #sx-panel .k-hang { padding-right: 16px; }
   #screens #sx-panel > .k-panel { gap: 18px; }
   #screens #sx-panel .sx-sw { grid-template-columns: 150px minmax(0,1fr); grid-template-areas:'hang stage' 'aside stage'; grid-template-rows: auto minmax(0,1fr); }
@@ -430,7 +369,6 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
   #screens .sxb-vitals .k-row { column-gap: 6px; }
   #screens .sxb-vital__acts { min-width: 0; }
   #screens #sx-panel .k-panel { grid-template-columns: minmax(220px,.8fr) minmax(0,1fr); }
-  #screens #sx-panel .sx-mkt { grid-template-columns: minmax(300px,1fr) minmax(240px,.9fr); }
   #screens .sxb-ops { padding: 9px 18px; min-height: 65px; }
   #screens .sf-settings-pane { padding: 10px 16px; }
   #screens .sf-settings-pane .k-row { --k-row-cols: 1fr; gap: 14px; padding-block: 14px; }
@@ -463,10 +401,6 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
   #screens #sx-panel > .k-panel { display: flex; flex-direction: column; height: auto; min-height: 100%; gap: 20px; }
   #screens #sx-panel .k-hang { max-height: 290px; flex: none; overflow: auto; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--of-line); }
   #screens #sx-panel .k-stage { flex: none; overflow: visible; }
-  #screens #sx-panel .sx-mkt__list { max-height: 340px; }
-  #screens .sx-mkt-table { min-width: 390px; }
-  #screens .sx-mkt-table td { padding-block: 10px; }
-  #screens .sx-mkt__quote .k-t-title { font-size: 30px; }
   #screens .sx-sw__side { position: static; width: auto; max-height: none; margin: 14px; }
   #screens .sx-sw__main > .sx-sw__stage { min-height: 380px; }
   #screens .sx-sw-bands { gap: 22px; }
@@ -501,15 +435,6 @@ html.sf-high-contrast { --of-muted: #e0e7db; --of-dim: #d2decd; --of-line: #91a1
   .of-title-art, .of-brand-mark, .of-port-mark { display: none; }
 }
 
-/* Transaction priority at laptop height: every receipt stays available; the quote yields first. */
-@media (max-height: 850px) and (min-width: 900px) {
-  #screens .sx-mkt__stage { display: flex; flex-direction: column; overflow: hidden; }
-  #screens .sx-mkt__quote { min-height: 120px; overflow-y: auto; flex: 1 1 auto; }
-  #screens .sx-mkt__console { flex: 0 0 auto; max-height: 58%; overflow: auto; }
-  #screens .sx-mkt-table td { padding-block: 10px; }
-  #screens .sx-mkt-stats { gap: 8px; }
-  #screens .sx-mkt-stats .sx-stat { padding-top: 5px; }
-}
 
 /* Chart: an instrument well, not transparent labels competing with the survey itself.
    The native canvas stays full-frame; projection and hit-testing keep their original coordinates. */

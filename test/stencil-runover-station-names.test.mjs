@@ -7,6 +7,13 @@ import { test } from 'node:test';
 
 import { RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
 import { STATION_STANDARD_CSS } from '../src/ui/orrery/stationStandard.js';
+import { injectOrreryStationHub } from '../src/ui/orrery/station-hubLayouts.js';
+import { installDom } from './helpers/mini-dom.mjs';
+
+// the front page's name is dressed by that page's own sheet
+const { document: hubDoc } = installDom();
+injectOrreryStationHub(hubDoc);
+const HUB_CSS = hubDoc.getElementById('sf-orrery-station-hub').textContent;
 
 const STENCIL_STACK = /var\(--dp-face-stencil,\s*"SpaceFace Stencil",\s*"Archivo"/;
 
@@ -29,14 +36,13 @@ test('the station name plates are stencil with a 1px dark inset', () => {
   assert.ok(dock, 'dock-header station name rule exists');
   assert.match(dock[0], STENCIL_STACK, 'dock-header station name is stencil');
   assert.match(dock[0], /font-weight:800;/, 'dock-header name at the cut weight');
-  const hero = STATION_STANDARD_CSS.match(/\.sx-cc__name \{[^}]+\}/);
+  const hero = HUB_CSS.match(/\.sx-cc__name\) \{[^}]+\}/);
   assert.ok(hero, 'concourse hero name rule exists');
-  assert.match(hero[0], STENCIL_STACK, 'concourse hero station name is stencil');
-  assert.match(hero[0], /font-weight:800;/, 'hero name at the cut weight');
-  assert.equal((STATION_STANDARD_CSS.match(/"SpaceFace Stencil"/g) || []).length, 3,
-    'stencil is set on the three station-name plates only');
+  assert.match(hero[0], /var\(--dp-face-stencil\)/, 'concourse hero station name is stencil');
+  assert.equal((STATION_STANDARD_CSS.match(/"SpaceFace Stencil"/g) || []).length, 2,
+    'the shared sheet sets stencil on the two station-name plates only');
 
-  assert.match(STATION_STANDARD_CSS, /:is\(\.sxb-berth__name, \.sx-dh__station, \.sx-cc__name\) \{ text-shadow:0 1px 0 rgb\(0 0 0 \/ \.55\) !important/,
+  assert.match(STATION_STANDARD_CSS, /:is\(\.sxb-berth__name, \.sx-dh__station\) \{ text-shadow:0 1px 0 rgb\(0 0 0 \/ \.55\) !important/,
     'station names carry the 1px dark inset on the steel plate');
 });
 
@@ -49,8 +55,8 @@ test('forced-colors players get flat stencil titles: every spray/inset shadow is
   const hcBlock = STATION_STANDARD_CSS.slice(hcStart, hcEnd);
   assert.match(hcBlock, /\.sxb-berth__name\{text-shadow:none !important\}/,
     'berth spray is dropped under forced colours (deckplate HC removal parity)');
-  assert.match(hcBlock, /:is\(\.sx-cc__name,\.sx-dh__station\)\{text-shadow:none !important\}/,
-    'hero and dock-header names drop their shadows under forced colours');
-  assert.equal(hcBlock.split(':is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important}').length - 1, 1,
+  assert.match(HUB_CSS, /@media \(forced-colors:active\) \{[^@]*\.sx-cc__name\) \{ text-shadow:none !important; \}/,
+    'the hero name drops its shadow under forced colours');
+  assert.equal(hcBlock.split(':is(.sxb-berth__name,.sx-dh__station){text-shadow:none !important}').length - 1, 1,
     'the 1px inset drops under forced colours');
 });

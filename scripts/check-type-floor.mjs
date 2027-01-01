@@ -82,7 +82,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/ledgerTape.js',
   'src/ui/orrery/logbookLayouts.js',
   'src/ui/orrery/manifestLayouts.js',
-  'src/ui/orrery/marketLayouts.js',
   'src/ui/orrery/mission-logLayouts.js',
   'src/ui/orrery/mobileScreenLayouts.js',
   'src/ui/orrery/newGameLayouts.js',
@@ -101,7 +100,9 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/shipworksLayouts.js',
   'src/ui/orrery/slotJig.js',
   'src/ui/orrery/station-factionsLayouts.js', // its sizes were stationTabsLayouts.js's until the tab got one sheet
+  'src/ui/orrery/station-hubLayouts.js', // the same move
   'src/ui/orrery/station-ledgerLayouts.js', // the same move: its sizes came from the same shared sheet
+  'src/ui/orrery/station-marketLayouts.js', // the same move
   'src/ui/orrery/station-shipworksLayouts.js',
   'src/ui/orrery/stationFlatLayouts.js',
   'src/ui/orrery/stationLayouts.js',

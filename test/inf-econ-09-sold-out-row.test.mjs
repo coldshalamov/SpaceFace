@@ -21,11 +21,11 @@ test('ECON-09 seed 4242: a bought-out and zero-stock row names restock, then sho
     leave(3);
     assert.equal(h.econ.execute(STATION, GOOD, 'buy', 2).ok, true);
     assert.equal(h.market[GOOD].stock, 1, 'the existing market reserves its final unit');
-    assert.match(row(), /SOLD OUT/);
+    assert.match(row(), /Sold out/);
     leave(0);
     const before = row();
     assert.match(before, /data-cmdty="cmdty_ore_iron"/);
-    assert.match(before, /SOLD OUT/);
+    assert.match(before, /Sold out/);
     assert.match(before, /Restock ~10s/);
     h.state.simTime += 5;
     h.econ.econTick(5, h.state);
@@ -34,6 +34,6 @@ test('ECON-09 seed 4242: a bought-out and zero-stock row names restock, then sho
     const after = row();
     assert.ok(h.market[GOOD].stock >= 2, 'ordinary stock recovery makes a unit buyable');
     assert.match(after, /data-cmdty="cmdty_ore_iron"/);
-    assert.doesNotMatch(after, /SOLD OUT|Restock/);
+    assert.doesNotMatch(after, /Sold out|Restock/);
   } finally { h.sim.dispose(); }
 });

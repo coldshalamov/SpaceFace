@@ -70,7 +70,6 @@ export const HOUSE_FINISH_CSS = `
      keeps the display face: a stencil is for a word, not a line of prose. */
   #screens > .k-screen:not(.of-title) .k-title > h1:is(.k-t-title, .k-t-name, .manifest-title):not(.sf-range__rule),
   #screens .sf-sandbox-name,
-  #screens .sx-cc__name,
   #screens .sxb-berth__name,
   #screens .sx-dh__door,
   #screens .sx-sw__name,
@@ -82,7 +81,7 @@ export const HOUSE_FINISH_CSS = `
     letter-spacing:.01em !important; line-height:1 !important; text-shadow:none !important; }
 
   /* a linked name inside a title is still the title */
-  #screens :is(.k-title h1, .sx-cc__name, .sx-dh__door, .sx-sw__name) .sf-entity-link { text-transform:inherit !important; }
+  #screens :is(.k-title h1, .sx-dh__door, .sx-sw__name) .sf-entity-link { text-transform:inherit !important; }
 
   /* ── keys ── a quiet key answers with a bar of paint along its leading edge; a lit key's hatch
      widens. Both are one registered length, so the browser interpolates the paint itself. */
@@ -109,20 +108,10 @@ export const HOUSE_FINISH_CSS = `
   #screens :is(.sf-crucible-results, .sx-ind) :is(.sf-runover__again, .k-word--primary, .orr-lampkey),
   #screens :is(.sf-crucible-results, .sx-ind) .orr-lampkey::before { border-radius:0 !important; }
 
-  /* ── the market brief ── its two figures stand side by side: stacked, the card outgrew its row and
-     pushed the price reading above it under the trade panel */
-  @media (min-width:1101px) {
-    #screens .orr-market .sx-mkt-brief__grid { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)) !important; gap:8px !important; }
-    #screens .orr-market .sx-mkt-brief__cell { width:auto !important; min-width:0 !important; }
-  }
-
   /* the Settings Back key's cap: it was squeezed to the row and its letters ran out of the frame */
   #screens > .k-screen.of-settings > .k-foot .sf-back::after {
     box-sizing:border-box !important; flex:none !important; height:24px !important; padding:0 7px !important; font-size:14px !important; line-height:22px !important; }
 
-  /* the trade key and the price brief are one bench: both start on the same line */
-  @media (min-width:1101px) { #screens .orr-market .sx-mkt__decision { align-self:start !important; padding-top:11px !important; }
-    #screens .orr-market .sx-mkt__decision > .sx-mkt-brief { margin-top:0 !important; } }
 
   /* ── the empty ledger ── its board and its first line share one left edge and one ruled plate */
   #screens .st-ledger-board-head { background:none !important; border:0 !important; box-shadow:none !important; padding:0 !important; }

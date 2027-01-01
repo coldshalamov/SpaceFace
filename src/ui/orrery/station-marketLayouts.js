@@ -1,219 +1,340 @@
-// Station Market tab — the screen's own layout home for market-scoped placement and arrival
-// rules the shared sheets do not carry (design/frontend/ORRERY.md §6 Market; screens compose
-// through `*Layouts.js`). Scoped to the market screen only — `.orr-market` under the berth —
-// so the shared station chrome and the other six tabs are untouched.
+// The station's Market tab: the one stylesheet that dresses it, on a desktop, in a small window and on a phone.
 //
-// Three rules live here today:
-//   1. THE BERTH RECEIPT'S LANE ON TALL WIDE SCREENS. The shared sheet's default lane
-//      (src/ui/orrery/stationLayouts.js: "left:calc(100% + 40px)", nowrap, beside COMMS)
-//      runs the receipt straight through the UNDOCK key once the viewport is ≥1501 px wide
-//      and ≥801 px tall — measured 1920×1080: receipt x1418–1792 vs UNDOCK x1714–1888, and
-//      ui-bench --walk reports UNDOCK "UNREACHABLE … centre hit reaches span.sx-receipt__delta".
-//      The ≤1500-wide and ≤800-tall bands already have their own lanes (stationLayouts.js,
-//      marketLayouts.js); this is the band nothing handled. The line lifts one row above the
-//      comms row — clear of UNDOCK's top edge, still in the empty floor beside the trade —
-//      and wraps instead of overrunning the frame edge.
-//   2. ARRIVAL. Rows and the reading settle in on the choreography's terms instead of just
-//      appearing when the register rebuilds (a filter, a search, a mode change, a selection).
-//      The controller marks the reading `.is-arriving` only when the lot actually changed;
-//      price ticks patch the same row nodes and re-write the quote bare, so quiet ticks
-//      replay nothing. Both obey the game's reduce-motion setting the way the library sheets
-//      do (html.sf-reduce-motion), never a hand-rolled query.
-//   3. THE READING AT THE FOLD. The analysis (station.css) is a scroll region whose last 26 px
-//      fade — and at rest on tall screens the fade used to slice the readouts grid's DEMAND
-//      label mid-glyph (the arc below it never showed) while at ≤880-tall heights it cut the
-//      ticker tape's glyphs in half. The controller now draws the demand arc on the trace's key
-//      line (market.js syncDemandKey, aria-hidden twin of the grid), so here the grid stands
-//      down above 880 px and the tape — pure motion, the register already carries the prices —
-//      stands down at and below 880 px: nothing readable straddles the fade at rest.
+// On the left the goods, one line each, with what each costs against its usual price. On the right the good you
+// picked, in the order a trader asks: what is it, what does it cost, where does it sell, what will I earn, does it
+// fit, how many, Buy or Sell.
+//
+// Every Market rule is written here and nowhere else, and every one weighs the same: the scope below plus a
+// :where(), so a later rule wins over an earlier one and nothing is repeated or forced. The !important left here
+// each answer an !important of the lamp key's own drawing or of the house keys.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
+import { fitUnits } from './houseParts.js';
 
 const STYLE_ID = 'sf-orrery-station-market';
+const M = '#screens #sx-panel .k-panel.sx-mkt';
+// a touch phone scrolls the whole tab in the shell's own body
+const P = `:where(html[data-sf-mobile="1"]) ${M}`;
+const D = `:where(html:not([data-sf-mobile="1"])) ${M}`;
+const PHONE = '@media (max-width:960px), (max-height:540px) and (pointer:coarse)';
 
-/* desktop only — phones carry data-sf-mobile and their own sheet (mobileScreenLayouts.js) */
-const DESKTOP = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station';
-const M = `${DESKTOP} .sx-mkt.orr-market`;
+const buildStyles = () => fitUnits(`
+/* ==== the tab: the list of goods and the good you picked ==== */
+${M} {
+  --mk-plate:rgb(8 10 13 / .87); --mk-ink:#f6f1e4; --mk-dim:rgb(243 234 214 / .74); --mk-rule:rgb(243 234 214 / .14);
+  --mk-lamp:#f7b83d; --mk-dark:#110f0a; --mk-good:#a8e0b0; --mk-bad:var(--dp-danger-hot, #ff8a70);
+  --mk-read:var(--dp-face-read, "Instrument Sans"), sans-serif; --mk-pad:clamp(14px, 1.6vw, 26px); --mk-row:clamp(40px, 5.4vh, 60px); --mk-head:32px;
+  display:grid; grid-template-columns:minmax(0, 40fr) minmax(0, 60fr); grid-template-rows:minmax(0, 1fr); grid-template-areas:none;
+  gap:clamp(14px, 1.4vw, 28px); height:100%; min-height:0; padding:0; background:none; font-family:var(--mk-read); font-variant-numeric:tabular-nums; color:var(--mk-ink);
+}
+${M} :where(ul) { list-style:none; margin:0; padding:0; }
+${M} :where(p, h2) { margin:0; }
 
-const buildStyles = () => `
-/* ---- the selected commodity's specimen portrait sits beside its title & clears the sale line -- */
-@media (min-width:901px) {
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) {
-    grid-template-columns:76px minmax(0, 1fr) auto !important;
-    column-gap:18px !important;
-  }
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > * {
-    grid-column:1 / -1 !important;
-  }
-  ${M} .sx-mkt__quote > .sx-mkt__specimen {
-    grid-column:1 !important;
-    grid-row:1 / span 2 !important;
-    align-self:center !important;
-  }
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > .sx-mkt-cat-inline {
-    grid-column:2 !important;
-    grid-row:1 !important;
-    align-self:end !important;
-  }
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > .sx-mkt-title {
-    grid-column:2 !important;
-    grid-row:2 !important;
-    align-self:start !important;
-  }
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > .sx-mkt__hero {
-    grid-column:3 !important;
-    grid-row:1 / span 2 !important;
-  }
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > .sx-mkt-instrument {
-    grid-column:1 / -1 !important;
-  }
+/* ==== the goods ==== */
+${M} :where(.sx-mkt__list) {
+  grid-area:auto; min-width:0; min-height:0; height:auto; box-sizing:border-box; overflow:hidden; padding:16px 0 12px;
+  background:var(--mk-plate); border:0; border-radius:0; box-shadow:0 18px 40px rgb(0 0 0 / .45);
 }
-${M} .sx-mkt__quote > .sx-mkt-instrument { margin-top:8px !important; }
-${M} .sx-mkt-instrument__plot { height:clamp(84px, 10.5vh, 142px) !important; }
-${M} .sx-mkt__analysis { padding-bottom:10px !important; }
-${M} .sx-mkt__quote > .sx-mkt-sale { margin-top:6px !important; margin-bottom:2px !important; }
-@media (max-width:900px) {
-  ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) > .sx-mkt__specimen { display:none !important; }
+${M} :where(.sx-mkt-browser) { display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:auto auto minmax(0, 1fr) auto; gap:10px; height:100%; min-height:0; }
+${M} :where(.sx-mkt-browser > *) { min-width:0; }
+${M} :where(.sx-mkt-browser__mode) { display:none; }
+${M} :where(.sx-mkt-browser__filters) { display:flex; flex-flow:row wrap; gap:2px 16px; padding:0 20px; }
+${M} :where(.sx-mkt-filter) {
+  min-height:32px; margin:0; padding:0; background:none; border:0; border-bottom:3px solid transparent; border-radius:0; box-shadow:none;
+  font:700 15px/1.2 var(--mk-read); letter-spacing:0; text-transform:none; white-space:nowrap; color:var(--mk-dim); cursor:pointer;
 }
+${M} :where(.sx-mkt-filter:is(:hover, :focus-visible)) { color:#fff; }
+${M} :where(.sx-mkt-filter[aria-pressed="true"]) { color:var(--mk-lamp); border-bottom-color:var(--mk-lamp); }
+${M} :where(.sx-mkt-search) {
+  box-sizing:border-box; justify-self:stretch; height:38px; margin:0 20px; padding:0 10px; background:rgb(243 234 214 / .07); border:0;
+  border-bottom:2px solid rgb(243 234 214 / .3); border-radius:0; box-shadow:none; font:500 15px/1 var(--mk-read); letter-spacing:0; color:var(--mk-ink);
+}
+${M} :where(.sx-mkt-search)::placeholder { color:var(--mk-dim); opacity:1; }
+${M} :where(.sx-mkt-search:focus) { border-bottom-color:var(--mk-lamp); outline:none; }
 
-/* ---- the berth receipt clears the UNDOCK key on tall wide screens ----------------------------- */
-@media (min-width:1501px) and (min-height:801px) {
-  ${DESKTOP}:has(.sx-mkt.orr-market) .sxb-ops .sx-receipt {
-    top:auto !important; bottom:calc(100% + 22px) !important;
-    left:calc(100% + 40px) !important; right:auto !important;
-    white-space:normal !important; flex-wrap:wrap !important;
-    max-width:min(560px, 36vw) !important;
-  }
+/* the list ends on a whole row; what it leaves is said under it */
+${M} :where(.sx-mkt-browser__rail) {
+  align-self:start; max-height:100%; max-height:calc(var(--mk-head) + round(down, 100% - var(--mk-head), var(--mk-row)));
+  overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; scroll-padding-top:var(--mk-head);
 }
-/* ---- arrival: the register and the reading settle in, nothing just appears -------------------- */
+${M} :where(.sx-mkt-table) { width:100%; table-layout:fixed; border-collapse:collapse; border-spacing:0; }
+${M} :where(.sx-mkt-table th) {
+  position:sticky; top:0; z-index:2; box-sizing:border-box; height:var(--mk-head); padding:0 0 0 8px; background:rgb(10 12 15); border:0; box-shadow:inset 0 -1px 0 var(--mk-rule);
+  font:600 14px/1.2 var(--mk-read); letter-spacing:0; text-align:right; text-transform:none; white-space:nowrap; color:var(--mk-dim);
+}
+${M} :where(.sx-mkt-table th:nth-child(1)) { padding-left:20px; text-align:left; }
+${M} :where(.sx-mkt-table th:is(:nth-child(2), :nth-child(3))) { width:clamp(56px, 4.6vw, 88px); }
+${M} :where(.sx-mkt-table th:nth-child(4)) { width:clamp(84px, 6.4vw, 112px); padding-right:20px; }
+${M} :where(.sx-mkt-unit) { opacity:.72; }
+${M} :where(.sx-mkt-row) { height:var(--mk-row); cursor:pointer; }
+${M} :where(.sx-mkt-row td) {
+  box-sizing:border-box; height:var(--mk-row); padding:0 0 0 8px; background:none; border:0; border-bottom:1px solid var(--mk-rule);
+  font:500 15px/1.2 var(--mk-read); letter-spacing:0; text-align:right; white-space:nowrap; vertical-align:middle; color:var(--mk-dim);
+}
+${M} :where(.sx-mkt-row td:last-child) { padding-right:20px; }
+${M} :where(.sx-mkt-row > .sx-mkt-row__price) { font-weight:700; color:var(--mk-ink); }
+${M} :where(.sx-mkt-row > .is-good) { font-weight:700; color:var(--mk-good); }
+${M} :where(.sx-mkt-row > .is-bad) { font-weight:700; color:var(--mk-bad); }
+${M} :where(.sx-mkt-row > .sx-mkt-row__name) { position:relative; padding-left:20px; overflow:hidden; text-align:left; }
+${M} :where(.sx-mkt-row__name > *) { vertical-align:middle; }
+${M} :where(.sx-mkt-row__commodity) { display:inline-block; }
+${M} :where(.sx-mkt-row__thumb) { --sf-thumb-size:24px; width:24px; height:24px; vertical-align:middle; }
+${M} :where(.sx-mkt-row__name svg) { width:24px; height:24px; }
+${M} :where(.sx-mkt-row__text) { display:inline-block; box-sizing:border-box; width:calc(100% - 24px); padding-left:9px; }
+${M} :where(.sx-mkt-row__text > *) { display:block; overflow:hidden; text-overflow:ellipsis; }
+${M} :where(.sx-mkt-row__title) { font:600 15px/1.2 var(--mk-read); color:var(--mk-ink); }
+${M} :where(.sx-mkt-row__flag) { color:var(--mk-lamp); }
+${M} :where(.sx-mkt-row__under) { font:500 14px/1.15 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt-row__under > * + *) { margin-left:8px; }
+${M} :where(.sx-mkt-row__profit) { color:var(--mk-good); }
+${M} :where(.sx-mkt-row:hover td) { background:rgb(243 234 214 / .08); }
+/* the good you picked is lit, and so is everything printed on it */
+${M} :where(.sx-mkt-row[aria-selected="true"] td) { background:var(--mk-lamp); border-bottom-color:transparent; color:var(--mk-dark); }
+${M} :where(.sx-mkt-row[aria-selected="true"] td *) { color:var(--mk-dark); }
+/* the row the keys or the pad stand on: a frame inside its own edge, never cut by the list's */
+${M} :where(.sx-mkt-row:focus-visible) { outline:3px solid #fff6dc; outline-offset:-3px; }
+${M} :where(.sx-mkt-row[aria-selected="true"]:focus-visible) { outline-color:var(--mk-dark) !important; outline-offset:-6px; }
+${M} :where(.sx-mkt-browser__empty) { padding:14px 20px; font:500 15px/1.4 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.orr-extent:not(.orr-extent--foot), .sx-mkt__stage > .orr-extent) { display:none; }
+${M} :where(.sx-mkt-browser__rail + .orr-extent--foot) { position:static; justify-self:end; margin:0 20px 0 0; }
+${M} :where(.sx-mkt-browser__rail:not([data-overflow="1"]) + .orr-extent--foot) { display:none; }
+
+/* ==== the good you picked: the words, the ticket and its two keys share one column of the plate ==== */
+${M} :where(.sx-mkt__stage) {
+  grid-area:auto; position:relative; box-sizing:border-box; display:grid; align-content:start; align-items:start; min-width:0; min-height:0; height:auto;
+  grid-template-columns:minmax(0, 1.22fr) minmax(236px, 1fr); grid-template-rows:none;
+  grid-template-areas:"dealer dealer" "lot lot" "terms qty" "terms total" "note note" "keys keys" "offer offer" "more more";
+  gap:clamp(9px, 1.5vh, 20px) clamp(18px, 2.2vw, 40px); margin:0; padding:clamp(14px, 2vh, 26px) var(--mk-pad) 0; overflow:hidden auto; scrollbar-width:thin;
+  background:var(--mk-plate); border:0; border-radius:0; box-shadow:0 18px 40px rgb(0 0 0 / .45);
+}
+${M} :where(.sx-mkt__console, .sx-mkt__trade, .sx-trade) { display:contents; }
+${M} :where(.sx-mkt__dealer:empty, .sx-mkt__decision:empty, .sx-mkt__surveys:empty, .sx-mkt__more:not(:has(.sx-route-row))) { display:none; }
+
+${M} :where(.sx-mkt__dealer) { grid-area:dealer; display:flex; align-items:center; gap:16px; min-width:0; }
+${M} :where(.sx-mkt__dealer img) { flex:none; width:clamp(64px, 6.6vw, 124px); aspect-ratio:1; object-fit:cover; border-left:3px solid var(--mk-lamp); }
+${M} :where(.sx-mkt__dealer b) { display:block; font:400 15px/1.2 var(--dp-face-stencil); text-transform:uppercase; color:var(--mk-lamp); }
+${M} :where(.sx-mkt__dealer p) { margin-top:5px; font:600 clamp(16px, 1.5vw, 24px)/1.25 var(--mk-read); color:var(--mk-ink); }
+
+${M} :where(.sx-mkt__analysis) { grid-area:lot; display:block; min-width:0; min-height:0; padding:0; overflow:visible; }
+${M} :where(.sx-mkt__quote) { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:6px 20px; min-width:0; }
+${M} :where(.sx-mkt__quote > *) { grid-column:1 / -1; min-width:0; }
+${M} :where(.sx-mkt__quote > .sx-mkt__specimen) { grid-area:1 / 1 / 3 / 2; width:clamp(76px, 7.4vw, 128px); aspect-ratio:1; background:none; border:0; box-shadow:none; }
+${M} :where(.sx-mkt__specimen .sf-thumb) {
+  --sf-thumb-size:100%; display:grid; place-items:center; box-sizing:border-box; width:100%; height:100%; border:0; border-radius:0; box-shadow:none;
+  background:radial-gradient(circle at 50% 38%, rgb(247 184 61 / .24), rgb(243 234 214 / .05) 70%);
+}
+${M} :where(.sx-mkt__specimen .sf-thumb__img) { width:88%; height:88%; }
+${M} :where(.sx-mkt__quote > .sx-mkt-cat-inline) { grid-area:1 / 2; align-self:end; font:600 15px/1.2 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt__quote > .sx-mkt-title) {
+  grid-area:2 / 2; align-self:start; font:400 clamp(28px, 3.3vw, 56px)/.94 var(--dp-face-stencil); font-variation-settings:normal; letter-spacing:0;
+  text-transform:uppercase; overflow-wrap:break-word; color:var(--mk-ink);
+}
+${M} :where(.sx-mkt-title .sf-entity-link) { padding:0; font:inherit; text-transform:inherit; text-decoration:none; color:inherit; }
+${M} :where(.sx-mkt-title .sf-entity-link:hover) { text-decoration:underline 2px var(--mk-lamp); text-underline-offset:6px; }
+/* the price is the biggest thing on the plate, and it says what it is a price for */
+${M} :where(.sx-mkt__quote > .sx-mkt__hero) { grid-area:1 / 3 / 3 / 4; text-align:right; }
+${M} :where(.sx-mkt__price) { font:400 clamp(42px, 5vw, 88px)/.9 var(--dp-face-stencil); color:var(--mk-lamp); white-space:nowrap; }
+${M} :where(.sx-mkt__unit) { margin-top:4px; font:600 15px/1.2 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt__hero--na .sx-mkt__price) { font-size:clamp(20px, 1.8vw, 30px); color:var(--mk-dim); }
+${M} :where(.is-bad) { color:var(--mk-bad); }
+${M} :where(.is-lit) { color:var(--mk-lamp); }
+${M} :where(.is-good, .is-gain) { color:var(--mk-good); }
+${M} :where(.is-loss) { color:var(--mk-bad); }
+${M} :where(.sx-mkt-tracked, .sx-mkt-disposition) { padding:8px 12px; background:rgb(247 184 61 / .1); box-shadow:inset 4px 0 0 var(--mk-lamp); font:500 15px/1.4 var(--mk-read); color:var(--mk-ink); }
+
+/* what this dock's price has done: opened by the pilot who wants it */
+${M} :where(summary) { width:max-content; max-width:100%; padding:6px 0; font:700 15px/1.2 var(--mk-read); letter-spacing:0; text-transform:none; color:var(--mk-dim); cursor:pointer; }
+${M} :where(summary:is(:hover, :focus-visible)) { color:#fff; }
+${M} :where(details:not([open]) > :not(summary)) { display:none; }
+${M} :where(.sx-market-history p) { margin:0 0 6px; font:500 15px/1.4 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-market-history .sx-mkt-cause) { color:var(--mk-ink); }
+/* the analyst's words left the screen; the pages that check the figures still read them */
+${M} :where(.sx-mkt-drivers, .sx-market-history .sx-mkt-essay, .sx-market-history .sx-mkt-cone-read, .sx-market-history .sx-mkt-chart-key, .sx-mkt-readouts, .so-trade-breakdown, .so-route-disclosure:has(> .sx-mkt__pulse), .sx-adboard) { display:none; }
+${M} :where(.sx-mkt-chain__flow)::after { content:". "; }
+${M} :where(.sx-mkt-instrument) { margin:10px 0 14px; padding:0 74px 0 44px; }
+${M} :where(.sx-mkt-instrument__plot) { position:relative; height:clamp(88px, 13vh, 170px); background:rgb(243 234 214 / .045); border-bottom:2px solid rgb(243 234 214 / .24); }
+${M} :where(.sx-mkt-instrument__plot:focus-visible) { outline:2px solid var(--mk-lamp); outline-offset:3px; }
+${M} :where(.sx-mkt-chart) { position:absolute; inset:0; display:block; width:100%; height:100%; overflow:visible; }
+${M} :where(.sx-mkt-avg) { stroke:rgb(243 234 214 / .42); stroke-width:1; }
+${M} :where(.of-chart-area) { fill:rgb(247 184 61 / .1); stroke:none; }
+${M} :where(.sx-mkt-line) { fill:none; stroke:var(--mk-lamp); stroke-width:2; }
+${M} :where(.sx-mkt-now) { stroke:rgb(243 234 214 / .3); stroke-width:1; }
+${M} :where(.sx-mkt-cone) { fill:rgb(243 234 214 / .09); stroke:none; }
+${M} :where(.sx-mkt-forecast) { stroke:rgb(243 234 214 / .6); stroke-width:1.5; }
+${M} :where(.sx-mkt-instrument__y, .sx-mkt-instrument__avg, .sx-mkt-instrument__tick) { position:absolute; font:500 14px/1 var(--mk-read); white-space:nowrap; color:var(--mk-dim); transform:translateY(-50%); }
+${M} :where(.sx-mkt-instrument__y) { right:calc(100% + 8px); }
+${M} :where(.sx-mkt-instrument__y--max) { top:7px; }
+${M} :where(.sx-mkt-instrument__y--min) { top:calc(100% - 7px); }
+${M} :where(.sx-mkt-instrument__avg) { left:8px; margin-top:-10px; }
+${M} :where(.sx-mkt-instrument__tick) { left:calc(100% + 8px); color:var(--mk-ink); }
+${M} :where(.sx-mkt-instrument__tick--buy) { margin-top:-8px; }
+${M} :where(.sx-mkt-instrument__tick--sell) { margin-top:8px; }
+${M} :where(.sx-mkt-instrument__dot) { position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:#fff; }
+${M} :where(.sx-mkt-instrument__cursor) { position:absolute; inset:0; pointer-events:none; }
+${M} :where(.sx-mkt-instrument__cursor > i) { position:absolute; top:0; bottom:0; left:var(--cx, 0%); width:1px; background:rgb(255 255 255 / .5); }
+${M} :where(.sx-mkt-instrument__cursor > b) { position:absolute; left:calc(var(--cx, 0%) + 10px); top:4px; padding:4px 8px; background:rgb(8 10 13); font:600 14px/1.2 var(--mk-read); white-space:nowrap; }
+${M} :where(.sx-mkt-instrument__cursor.is-left > b) { left:auto; right:calc(100% - var(--cx, 0%) + 10px); }
+${M} :where(.sx-mkt-instrument__live) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+/* the wash's receipt, the pilot's trading skills, and a survey this dock will buy */
+${M} :where(.sx-mkt__surveys) { display:grid; gap:8px; margin-bottom:10px; }
+${M} :where(.sx-mkt-survey) { padding:9px 14px; background:none; border:2px solid rgb(243 234 214 / .4); border-radius:0; font:700 15px/1.3 var(--mk-read); text-align:left; text-transform:none; color:var(--mk-ink); cursor:pointer; }
+${M} :where(.sx-mkt-survey:is(:hover, :focus-visible)) { background:var(--mk-ink); color:var(--mk-dark); }
+${M} :where(.sx-mkt-skill) { font:600 14px/1.5 var(--mk-read); }
+${M} :where(.sx-mkt-ledger__k) { margin:6px 0 2px; font:600 14px/1.3 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-kv) { display:flex; justify-content:space-between; gap:6px 16px; padding:5px 0; border-top:1px solid var(--mk-rule); font:500 15px/1.35 var(--mk-read); }
+
+/* ==== the ticket ==== */
+${M} :where(.sx-mkt-terms) { grid-area:terms; min-width:0; border-bottom:1px solid var(--mk-rule); }
+${M} :where(.sx-mkt-term) { display:grid; grid-template-columns:clamp(78px, 6.6vw, 112px) minmax(0, 1fr); align-items:baseline; gap:0 12px; padding:clamp(6px, 1vh, 12px) 0; border-top:1px solid var(--mk-rule); }
+${M} :where(.sx-mkt-term__k) { font:500 15px/1.3 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt-term__v) { display:block; min-width:0; font:650 clamp(15px, 1.15vw, 20px)/1.3 var(--mk-read); color:var(--mk-ink); }
+${M} :where(.sx-mkt-term__v b) { font-weight:700; color:var(--mk-lamp); white-space:nowrap; }
+${M} :where(.sx-mkt-term__sub) { font:500 14px/1.3 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt-term.is-gain .sx-mkt-term__v) { color:var(--mk-good); }
+${M} :where(.sx-mkt-term.is-loss .sx-mkt-term__v) { color:var(--mk-bad); }
+${M} :where(.sx-mkt-term__n) { white-space:nowrap; }
+/* the hold, a tooth to a slot: full, taken by this trade, freed by it */
+${M} :where(.sx-mkt-pips) { display:inline-flex; gap:2px; margin-right:9px; vertical-align:-1px; }
+${M} :where(.sx-mkt-pips i) { width:8px; height:14px; background:rgb(243 234 214 / .16); }
+${M} :where(.sx-mkt-pips i.is-full) { background:rgb(243 234 214 / .72); }
+${M} :where(.sx-mkt-pips i.is-new) { background:var(--mk-lamp); }
+${M} :where(.sx-mkt-pips i.is-freed) { background:none; box-shadow:inset 0 0 0 1px var(--mk-good); }
+
+${M} :where(.sx-qty) { grid-area:qty; display:grid; grid-template-columns:42px minmax(48px, 1fr) 42px minmax(58px, auto); gap:6px; min-width:0; }
+${M} :where(.sx-qty__k) { grid-column:1 / -1; font:500 15px/1.2 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-qty__b, .sx-qty__max) {
+  height:42px; min-height:0; margin:0; padding:0 10px; background:rgb(243 234 214 / .08); border:2px solid rgb(243 234 214 / .34); border-radius:0; box-shadow:none;
+  font:700 15px/1 var(--mk-read); letter-spacing:0; text-transform:none; white-space:nowrap; color:var(--mk-ink); cursor:pointer;
+}
+${M} :where(.sx-qty__b) { padding:0; font-size:22px; }
+${M} :where(:is(.sx-qty__b, .sx-qty__max):is(:hover, :focus-visible)) { background:var(--mk-ink); color:var(--mk-dark); }
+${M} :where(.sx-trade__repeat) { grid-column:1 / -1; }
+${M} :where(.sx-qty__in) {
+  box-sizing:border-box; width:100%; height:42px; padding:0 6px; background:rgb(243 234 214 / .05); border:2px solid rgb(243 234 214 / .34); border-radius:0; box-shadow:none;
+  font:400 21px/1 var(--dp-face-stencil); text-align:center; color:var(--mk-ink); cursor:ew-resize;
+}
+${M} :where(.sx-qty__in:focus) { border-color:var(--mk-lamp); outline:none; }
+
+${M} :where(.so-trade-total) { grid-area:total; align-self:end; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 14px; padding-bottom:clamp(2px, .8vh, 10px); }
+${M} :where(.so-trade-total > span) { font:500 15px/1.2 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.so-trade-total > strong) { font:400 clamp(26px, 2.3vw, 38px)/1.05 var(--dp-face-stencil); white-space:nowrap; color:var(--mk-ink); }
+
+${M} :where(.sx-trade__note) { grid-area:note; padding:8px 12px; background:rgb(247 184 61 / .1); box-shadow:inset 4px 0 0 var(--mk-lamp); font:600 15px/1.4 var(--mk-read); color:var(--mk-ink); }
+${M} :where(.sx-trade__usemax) { margin-left:6px; padding:0; background:none; border:0; border-bottom:2px solid var(--mk-lamp); font:700 15px/1.2 var(--mk-read); text-transform:none; color:var(--mk-lamp); cursor:pointer; }
+
+/* Buy and Sell stand at the plate's foot, whatever scrolls behind them */
+${M} :where(.sx-trade__words) {
+  grid-area:keys; position:sticky; bottom:0; z-index:3; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px;
+  margin:0 calc(var(--mk-pad) * -1); padding:2px var(--mk-pad) clamp(12px, 1.8vh, 22px); background:rgb(9 11 14);
+}
+${M} :where(.sx-trade__words > li) { display:block; min-width:0; }
+${M} :where(.sx-trade__go) {
+  box-sizing:border-box; justify-content:center; width:100%; height:clamp(48px, 6.7vh, 74px) !important; min-height:0 !important; margin:0; padding:0 16px; border-radius:2px;
+  background:none; border:2px solid rgb(243 234 214 / .4); box-shadow:none; font:400 22px/1 var(--dp-face-stencil); font-size:clamp(20px, 1.9vw, 32px) !important;
+  letter-spacing:0; text-transform:uppercase !important; text-align:center; color:var(--mk-ink); cursor:pointer;
+}
+${M} :where(.sx-trade__go.orr-lampkey) { font-family:var(--dp-face-stencil) !important; font-variation-settings:normal !important; font-stretch:normal !important; }
+${M} :where(.sx-trade__go .orr-lampkey__rim) { display:none; }
+${M} :where(.sx-trade__go:disabled) { cursor:not-allowed; }
+${M} :where(.sx-trade__go:not(.orr-lampkey):is(:hover, :focus-visible)) { background:var(--mk-ink); color:var(--mk-dark); }
+${M} :where(.sx-trade-empty) { grid-area:note; font:500 15px/1.4 var(--mk-read); color:var(--mk-dim); }
+
+/* a choice the dock puts to you, and the runs worth taking from here */
+${M} :where(.sx-mkt__decision) { grid-area:offer; display:grid; gap:12px; padding-bottom:12px; }
+${M} :where(.sx-decision > p) { margin:0 0 8px; font:500 15px/1.4 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-decision__opt) { display:block; box-sizing:border-box; width:100%; min-height:0; margin:0 0 8px; padding:9px 14px; background:none; border:2px solid rgb(243 234 214 / .34); border-radius:0; box-shadow:none; text-align:left; text-transform:none; color:var(--mk-ink); cursor:pointer; }
+${M} :where(.sx-decision__opt:is(:hover, :focus-visible)) { background:rgb(243 234 214 / .1); border-color:var(--mk-ink); }
+${M} :where(.sx-decision__opt .k-row__name) { display:block; font:650 15px/1.3 var(--mk-read); color:var(--mk-ink); }
+${M} :where(.sx-decision__opt .k-row__sub) { display:block; font:500 14px/1.4 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-mkt__more) { grid-area:more; min-width:0; padding-bottom:14px; }
+${M} :where(.sx-route-row) { display:grid; grid-template-columns:minmax(0, 1fr) max-content max-content; align-items:center; gap:4px 14px; padding:9px 0; border-top:1px solid var(--mk-rule); }
+${M} :where(.sx-route-row__body) { display:grid; justify-items:start; gap:3px; min-width:0; }
+${M} :where(.sx-route-row__t) { font:650 15px/1.3 var(--mk-read); }
+${M} :where(.sx-route-row__t .sf-entity-link) { padding:0; font:inherit; text-decoration:none; color:inherit; }
+${M} :where(.sx-route-row__sub) { font:500 14px/1.4 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sx-route-row__s) { font:400 20px/1 var(--dp-face-stencil); white-space:nowrap; }
+${M} :where(.sx-route-row__key) { min-height:34px; padding:0 12px; background:none; border:2px solid rgb(243 234 214 / .34); border-radius:0; font:700 14px/1 var(--mk-read); letter-spacing:0; text-transform:none; white-space:nowrap; color:var(--mk-ink); cursor:pointer; }
+${M} :where(.sx-route-row__key:is(:hover, :focus-visible)) { background:var(--mk-ink); color:var(--mk-dark); }
+
+/* nothing here to trade, or the lot has gone */
+${M} :where(.sf-state) { grid-column:1 / -1; display:block; padding:0; background:none; border:0; }
+${M} :where(.sf-state__glyph, .sf-state__word) { display:none; }
+${M} :where(.sf-state__head) { margin:0 0 8px; font:400 clamp(20px, 1.7vw, 30px)/1.1 var(--dp-face-stencil); letter-spacing:0; text-transform:uppercase; color:var(--mk-ink); }
+${M} :where(.sf-state__fills) { margin:0 0 14px; max-width:52ch; font:500 15px/1.5 var(--mk-read); color:var(--mk-dim); }
+${M} :where(.sf-state__verb) { min-height:44px; padding:0 20px; background:none; border:2px solid rgb(243 234 214 / .42); border-radius:0; font:700 15px/1 var(--mk-read); text-transform:none; color:var(--mk-ink); cursor:pointer; }
+${M} :where(.sf-state__verb:is(:hover, :focus-visible)) { background:var(--mk-ink); color:var(--mk-dark); }
+
+/* ==== arrival: the list and the good settle in; a price tick replays nothing ==== */
 @keyframes sf-mkt-row-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes sf-mkt-quote-in { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
-${M} .sx-mkt-row { animation:sf-mkt-row-in .3s var(--dp-ease-out, ease-out) backwards;
-  animation-delay:calc(min(var(--sf-i, 0), 12) * 20ms); }
-${M} .sx-mkt__quote.is-arriving > *, ${M} .sx-mkt__decision.is-arriving > * {
-  animation:sf-mkt-quote-in .34s var(--dp-ease-out, ease-out) backwards; }
-${M} .sx-mkt__quote.is-arriving > :nth-child(2) { animation-delay:36ms; }
-${M} .sx-mkt__quote.is-arriving > :nth-child(3) { animation-delay:60ms; }
-${M} .sx-mkt__quote.is-arriving > :nth-child(n+4) { animation-delay:84ms; }
-html.sf-reduce-motion ${M} .sx-mkt-row,
-html.sf-reduce-motion ${M} .sx-mkt__quote.is-arriving > *,
-html.sf-reduce-motion ${M} .sx-mkt__decision.is-arriving > * { animation:none; }
+${M} :where(.sx-mkt-row) { animation:sf-mkt-row-in .3s var(--dp-ease-out, ease-out) backwards; animation-delay:calc(min(var(--sf-i, 0), 12) * 20ms); }
+${M} :where(.sx-mkt__quote.is-arriving > *, .sx-mkt__decision.is-arriving > *) { animation:sf-mkt-quote-in .34s var(--dp-ease-out, ease-out) backwards; }
+:where(html.sf-reduce-motion) ${M} :where(.sx-mkt-row, .sx-mkt__quote > *, .sx-mkt__decision > *) { animation:none; }
 
-/* ---- the demand arc rides the trace's key line (market.js syncDemandKey draws the twin) ------- */
-/* The key spans set the case; the label inherits their colour, so only the composition lives here. */
-${M} .orr-mkt-demand-key { display:inline-flex; align-items:center; gap:10px; margin-left:24px; }
-${M} .orr-mkt-demand-key .orr-mkt-demand svg { width:56px; height:34px; }
-/* Above 880 px the readouts grid stood at the scroll fold — its DEMAND label sliced by the
-   analysis fade, its arc out of sight. The key now carries the reading; the grid keeps it for
-   assistive technology and the checks, off the scroll flow. (Below 880 the shared sheet already
-   hides it.) */
-@media (min-height:881px) {
-  ${M} .sx-mkt__quote > .sx-mkt-readouts { display:none !important; }
+/* ==== a short window: the trader steps back so the ticket stands above the keys ==== */
+@media (max-height:639px) {
+  ${D} :where(.sx-mkt__dealer) { display:none; }
+  ${D} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:62px; }
+  ${D} :where(.sx-mkt__price) { font-size:42px; }
 }
-/* At and below 880 px the tape foots the analysis in the fade's own band: its 12px caps cut in
-   half mid-glyph. The ≤1100-wide band already stands it down; the register 300px away carries
-   the same prices. */
-/* The tape repeated the register's prices and clipped names at the ends ("I ORE"), so it is gone at every size. */
-${M} .orr-mkt-tape { display:none !important; }
-
-/* ==== RUGGEDIZED METAL-AND-GLASS MARKET EXCHANGE TELEMETRY ================================= */
-/* Active commodity row in register: gold-amber command highlight */
-${M} .sx-mkt-browser__rail[data-overflow="1"] {
-  padding-bottom:28px !important;
+/* ==== a small window: the ticket's answers run the width, the amount and the total share a line ==== */
+@media (max-width:1099px) {
+  ${D} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas:"dealer dealer" "lot lot" "terms terms" "qty total" "note note" "keys keys" "offer offer" "more more"; }
+  ${D} :where(.so-trade-total) { flex-direction:column; align-items:flex-end; }
+  ${D} :where(.sx-mkt__quote) { column-gap:14px; }
 }
-${M} .sx-mkt-row .sx-mkt-row__thumb {
-  width:24px !important;
-  height:24px !important;
-  --sf-thumb-size:24px;
-}
-${M} .sx-mkt-row:is(.is-active, .is-selected, [aria-selected="true"]) {
-  background:linear-gradient(90deg, rgb(224 181 94 / .22) 0%, rgb(224 181 94 / .07) 65%, rgb(14 29 42 / .92) 100%) !important;
-  box-shadow:inset 3px 0 0 #e6ca8f, inset 0 1px 0 rgb(255 241 207 / .20) !important;
-}
-${M} .sx-mkt-row:is(.is-active, .is-selected, [aria-selected="true"]) td.sx-mkt-row__name {
-  color:#fff1cf !important;
-}
-${M} .sx-mkt-row:is(.is-active, .is-selected, [aria-selected="true"]) td.sx-mkt-row__price {
-  color:#f3d178 !important;
+/* ==== a narrow window: the list over the ticket, one scroll ==== */
+@media (max-width:760px) {
+  ${D} { display:block; overflow:hidden auto; }
+  ${D} :where(.sx-mkt__list) { margin-bottom:14px; }
+  ${D} :where(.sx-mkt-browser) { height:auto; }
+  ${D} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 4 * var(--mk-row)); }
+  ${D} :where(.sx-mkt__stage) { overflow:visible; }
 }
 
-/* Primary Buy / Sell commit key: chamfered gold-amber hardware command key (replaces solid pastel pill) */
-${M} .sx-trade__go.orr-lampkey {
-  position:relative !important;
-  isolation:isolate;
-  display:inline-flex !important;
-  align-items:center !important;
-  justify-content:center !important;
-  min-height:38px !important;
-  height:38px !important;
-  padding:0 20px !important;
-  clip-path:polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)) !important;
-  border:1px solid #e6ca8f !important;
-  border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .34) 0%, rgb(224 181 94 / .16) 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(255 241 207 / .28), 0 4px 12px rgb(0 0 0 / .48) !important;
-  color:#fff1cf !important;
-  font-weight:700 !important;
-  letter-spacing:.08em !important;
-  text-transform:uppercase !important;
-  text-shadow:none !important;
+/* ==== a phone: the shell's body is the one scroll, a list of a few rows stands over the ticket, the keys ride its foot ==== */
+${PHONE} {
+  ${P} { --mk-row:46px; --mk-pad:14px; display:flex; flex-direction:column; gap:10px; height:auto; overflow:visible; }
+  ${P} :where(.sx-mkt__list, .sx-mkt__stage) { flex:none; align-self:stretch; height:auto; max-height:none; overflow:visible; box-shadow:none; }
+  ${P} :where(.sx-mkt__list) { padding:8px 0; }
+  ${P} :where(.sx-mkt-browser) { height:auto; gap:6px; }
+  ${P} :where(.sx-mkt-browser__filters) { flex-wrap:nowrap; gap:0 18px; padding:0 14px; overflow:auto hidden; scrollbar-width:none; }
+  ${P} :where(.sx-mkt-filter) { min-height:44px; }
+  ${P} :where(.sx-mkt-search) { height:44px; margin:0 14px; font-size:16px; }
+  ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 5 * var(--mk-row)); }
+  ${P} :where(.sx-mkt-table th:nth-child(1), .sx-mkt-row > .sx-mkt-row__name) { padding-left:14px; }
+  ${P} :where(.sx-mkt-table th:nth-child(4), .sx-mkt-row td:last-child) { padding-right:14px; }
+  ${P} :where(.sx-mkt-table th:is(:nth-child(2), :nth-child(3))) { width:52px; }
+  ${P} :where(.sx-mkt-table th:nth-child(4)) { width:80px; }
+  ${P} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1fr); grid-template-areas:"dealer" "lot" "terms" "qty" "total" "note" "keys" "offer" "more"; gap:10px; }
+  ${P} :where(.sx-mkt__dealer) { display:none; }
+  ${P} :where(.sx-mkt__quote) { column-gap:12px; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:60px; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:26px; }
+  ${P} :where(.sx-mkt__price) { font-size:42px; }
+  ${P} :where(.sx-qty) { grid-template-columns:48px minmax(56px, 1fr) 48px minmax(72px, auto); }
+  ${P} :where(.sx-qty__k) { display:none; }
+  ${P} :where(.sx-qty__b, .sx-qty__max, .sx-qty__in) { height:46px; }
+  ${P} :where(.sx-trade__words) { gap:10px; padding-block:6px 10px; }
+  ${P} :where(.sx-trade__go) { height:48px !important; }
+  ${P} :where(summary, .sx-route-row__key, .sx-trade__usemax) { min-height:44px; }
+  ${P} :where(summary) { display:flex; align-items:center; box-sizing:border-box; }
 }
-${M} .sx-trade__go.orr-lampkey::before,
-${M} .sx-trade__go.orr-lampkey::after {
-  content:none !important;
-  display:none !important;
+/* on its side the phone sets them beside each other: the list waits while the ticket scrolls */
+@media (orientation:landscape) and (min-width:700px) and (max-height:540px) {
+  ${P} { display:grid; grid-template-columns:minmax(280px, 42%) minmax(0, 1fr); grid-template-rows:auto; align-items:start; }
+  ${P} :where(.sx-mkt__list) { position:sticky; top:0; }
+  ${P} :where(.sx-mkt-search) { display:none; }
+  ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 3 * var(--mk-row)); }
+  ${P} :where(.sx-mkt__stage) { padding-top:10px; gap:6px; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:22px; }
+  ${P} :where(.sx-mkt__price) { font-size:36px; }
+  ${P} :where(.sx-mkt-term) { padding-block:4px; }
 }
-${M} .sx-trade__go.orr-lampkey:not(:disabled):is(:hover, :focus-visible, :active) {
-  border-color:#fff1cf !important;
-  background:linear-gradient(180deg, rgb(224 181 94 / .48) 0%, rgb(224 181 94 / .24) 100%) !important;
-  color:#ffffff !important;
-}
-${M} .sx-trade__go.orr-lampkey:disabled {
-  border-color:rgb(154 198 218 / .26) !important;
-  background:linear-gradient(180deg, rgb(22 35 46 / .78), rgb(12 20 29 / .86)) !important;
-  color:rgb(236 230 216 / .62) !important;
-  opacity:.55; cursor:not-allowed !important;
-}
-
-/* Specimen housing, price trace oscilloscope bay, and route intelligence diagnostic cards */
-${M} .sx-mkt__specimen {
-  border:1px solid rgb(154 198 218 / .34) !important;
-  border-radius:2px !important;
-  background:linear-gradient(160deg, rgb(15 31 44 / .94), rgb(8 17 26 / .98)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .16), 0 4px 12px rgb(0 0 0 / .48) !important;
-}
-${M} .sx-mkt-title {
-  color:#f4f9fc !important;
-  letter-spacing:.02em !important;
-}
-${M} .sx-mkt-instrument__plot {
-  box-sizing:border-box !important;
-  border:1px solid rgb(154 198 218 / .26) !important;
-  border-radius:2px !important;
-  background:
-    repeating-linear-gradient(0deg, rgb(158 220 233 / .028) 0 1px, transparent 1px 18px),
-    repeating-linear-gradient(90deg, rgb(158 220 233 / .028) 0 1px, transparent 1px 36px),
-    linear-gradient(180deg, rgb(6 14 22 / .92), rgb(10 21 31 / .96)) !important;
-  box-shadow:inset 0 1px 5px rgb(0 0 0 / .68) !important;
-  padding:6px 10px !important;
-}
-${M} .so-route-disclosure {
-  box-sizing:border-box !important;
-  border:1px solid rgb(154 198 218 / .24) !important;
-  border-radius:2px !important;
-  background:linear-gradient(180deg, rgb(14 28 40 / .88), rgb(9 18 27 / .94)) !important;
-  box-shadow:inset 0 1px 0 rgb(208 238 250 / .08) !important;
-  padding:6px 10px !important;
-  margin-top:6px !important;
-}
-${M} .so-route-disclosure > summary {
-  color:#9edce9 !important;
-  font-weight:700 !important;
-}
-${M} .sx-mkt__console {
-  border-top:1px solid rgb(158 220 233 / .26) !important;
-  padding-top:10px !important;
-}
+`) + `
+/* one stroke from the traded row to the count that changed; it is drawn over the whole station (stationApp.js) */
+#screens .orr-mkt-stroke { position:absolute; z-index:5; height:2px; margin:0; background:#ffd98c; transform-origin:0 50%; pointer-events:none; }
 `;
 
 export function injectStationMarketLayouts(doc = globalThis.document) {

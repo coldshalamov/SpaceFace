@@ -306,11 +306,12 @@ test('bus fallback ignores unrelated trade receipts and settles only the submitt
 
 test('unavailable quotes display no invented zero-price spread', () => {
   const html = marketQuoteHtml({id: IRON, name: 'Iron', buy: null, sell: null, avg: 30});
-  // bbeed25a37 replaced the hero unit line ("one unit now") with "cr each".
-  assert.match(html, /cr each/);
+  // with no price there is a dash and no unit beside it
+  assert.match(html, /sx-mkt__hero--na/);
+  assert.doesNotMatch(html, /cr each/);
   assert.match(html, /Local spread/);
   assert.match(html, /sx-mkt-readouts__item--margin[^]*?<dd>— cr<\/dd>/);
-  assert.doesNotMatch(html, /class="k-hero__n">0</);
+  assert.doesNotMatch(html, /class="sx-mkt__price">0</);
   // An unavailable sell quote must not invent a zero-price sale line either.
   assert.doesNotMatch(html, /data-sale-line/, 'no sale line is quoted for an unavailable price');
 });

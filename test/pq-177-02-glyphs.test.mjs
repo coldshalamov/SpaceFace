@@ -145,8 +145,8 @@ test('the Orbital market screen paints that leftover inspector from COMMODITIES 
     'renderStage hands catalog roles and the live dock type to the leftover inspector',
   );
   assert.match(marketSrc, /data\.stationTypeId/, 'live entity type is stationTypeId, as world.js stamps');
-  const css = readFileSync(join(ROOT, 'styles/orbital.css'), 'utf8');
-  assert.match(css, /#screens \.sx-mkt-chain/, 'Orbital owns the leftover chain line');
+  const css = readFileSync(join(ROOT, 'src/ui/orrery/station-marketLayouts.js'), 'utf8');
+  assert.match(css, /\.sx-mkt-chain__flow/, 'the Market sheet owns the leftover chain line');
   assert.doesNotMatch(css, /kit\.css/);
 });
 

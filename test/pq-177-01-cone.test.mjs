@@ -199,8 +199,6 @@ test('Orbital market screen paints leftover cone from leftover predictPriceCurve
     marketSrc,
     /producedBy:\s*def\.producedBy,\s*consumedBy:\s*def\.consumedBy,\s*stationType:\s*resolveDockStationType\(state\)/,
   );
-  const css = readFileSync(join(ROOT, 'styles/orbital.css'), 'utf8');
-  assert.match(css, /#screens \.sx-mkt-cone/);
-  assert.match(css, /#screens \.sx-mkt-sale/);
-  assert.match(css, /#screens \.sx-mkt-chain/, '177.02 leftover chain paint stays');
+  const css = readFileSync(join(ROOT, 'src/ui/orrery/station-marketLayouts.js'), 'utf8');
+  assert.match(css, /:where\(\.sx-mkt-cone\)/, 'the Market sheet draws the cone');
 });

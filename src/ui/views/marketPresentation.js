@@ -1,6 +1,5 @@
 // Market display only. Prices, affordability, selection and transaction ownership remain in market.js.
 // An explicit read model keeps the rendered register testable without importing game simulation.
-import { qtyDialSvg } from '../orrery/marketLayouts.js';
 import { counted } from '../numberFormat.js';
 import { commodityGlyphHtml } from './commodityGlyphs.js';
 import { itemThumbHtml } from '../icons/itemThumbnails.js';
@@ -25,13 +24,13 @@ export function marketFamily(category) {
 }
 export function marketBrowserHtml() {
   return `<div class="sx-mkt-browser">
-    <p class="k-caps sx-mkt-browser__mode">Station exchange<b class="sx-mkt-browser__count"></b></p>
-    <ul class="k-words k-words--row sx-mkt-browser__filters" aria-label="Commodity families">${MARKET_FILTERS.map(f =>
-      `<li><button type="button" class="k-word k-word--body sx-mkt-filter" data-market-filter="${f.id}" aria-pressed="false">${f.label}</button></li>`).join('')}</ul>
-    <input class="k-input sx-mkt-search" type="search" data-market-search placeholder="Find goods" aria-label="Find goods" autocomplete="off" spellcheck="false"/>
-    <div class="k-table-wrap sx-mkt-browser__rail"><table class="k-table sx-mkt-table">
-      <thead><tr><th class="k-caps" scope="col">Commodity</th><th class="k-caps k-num" scope="col">Buy <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Sell <span class="sx-mkt-unit">cr</span></th></tr></thead>
-      <tbody role="tablist" aria-label="Commodities"></tbody></table><p class="k-empty sx-mkt-browser__empty" hidden></p>
+    <p class="sx-mkt-browser__mode">Station exchange<b class="sx-mkt-browser__count"></b></p>
+    <ul class="sx-mkt-browser__filters" aria-label="Commodity families">${MARKET_FILTERS.map(f =>
+      `<li><button type="button" class="sx-mkt-filter" data-market-filter="${f.id}" aria-pressed="false">${f.label}</button></li>`).join('')}</ul>
+    <input class="sx-mkt-search" type="search" data-market-search placeholder="Find goods" aria-label="Find goods" autocomplete="off" spellcheck="false"/>
+    <div class="sx-mkt-browser__rail"><table class="sx-mkt-table">
+      <thead><tr><th scope="col">Commodity</th><th scope="col">Buy <span class="sx-mkt-unit">cr</span></th><th scope="col">Sell <span class="sx-mkt-unit">cr</span></th><th scope="col">vs usual</th></tr></thead>
+      <tbody role="tablist" aria-label="Commodities"></tbody></table><p class="sx-mkt-browser__empty" hidden></p>
     </div></div>`;
 }
 // The specimen line reads "Raw ore · Legal": the station rules un-cap k-caps, so a raw category id
@@ -258,7 +257,7 @@ export function buildChart(history, average, gradientId, label, extras = {}) {
 </figure>`;
 }
 /**
- * The register's "vs avg" reading: this dock's price against the good's typical price, whole
+ * The register's "vs usual" reading: this dock's price against the good's typical price, whole
  * percent, a true minus sign, and the direction as a word for the colour hook. Null when either
  * price is unknown, so the cell prints a dash rather than a made-up figure.
  */
@@ -272,7 +271,7 @@ export function marketVsAvg(price, avg) {
   const spoken = pct > 0 ? `${pct} percent above average` : pct < 0 ? `${Math.abs(pct)} percent below average` : 'at the average price';
   return { pct, dir, text, spoken };
 }
-export function marketRowHtml({ id, name, category = '', buy, sell, stock, held = 0, hist = [], demandWord = 'normal', driversSummary = '', selected = false, tracked = false, profitPct = null, presentation = null, soldOut = false, restockSeconds = null, order = 0, vsAvg = null }) {
+export function marketRowHtml({ id, name, category = '', buy, sell, stock, held = 0, hist = [], demandWord = 'normal', driversSummary = '', selected = false, tracked = false, profitPct = null, presentation = null, soldOut = false, restockSeconds = null, order = 0, vsAvg = null, side = 'buy' }) {
   const family = marketFamily(category);
   const presentationId = presentation && typeof presentation.id === 'string' ? presentation.id.trim() : '';
   const presentationColor = presentation && typeof presentation.color === 'string'
@@ -281,10 +280,7 @@ export function marketRowHtml({ id, name, category = '', buy, sell, stock, held 
   const icon = presentationId && presentationColor
     ? `<span class="sx-mkt-row__commodity" data-commodity-presentation="${escapeHtml(presentationId)}" style="color:${escapeHtml(presentationColor)}">${thumb}</span>`
     : thumb;
-  // The badge is an atomic inline chip after the name on a nowrap, ellipsizing cell: when the
-  // full "N% PROFIT" chip did not fit (held cargo at a fat margin), the ellipsis replaced the
-  // whole chip — the row read as a truncated name with no mark at all. The bare percentage
-  // fits every register width; the title and the row's aria-label keep the words.
+  // The bare percentage fits every register width; the title and the row's aria-label keep the words.
   const profitBadge = Number.isFinite(profitPct) && profitPct >= 15 && held > 0
     ? `<span class="sx-mkt-row__profit" title="Local sell price beats your cost basis by ${Math.round(profitPct)}%">+${Math.round(profitPct)}%</span>`
     : '';
@@ -293,16 +289,20 @@ export function marketRowHtml({ id, name, category = '', buy, sell, stock, held 
   const restockAbout = restockAfter === null ? null : (restockAfter > 120 ? Math.ceil(restockAfter / 60) + 'm' : restockAfter + 's');
   const restock = soldOut ? (restockAbout ? `Restock ~${restockAbout}` : 'Restock pending') : '';
   const restockSpoken = soldOut ? (restockAbout ? `restock in about ${restockAbout}` : 'restock pending') : '';
-  // --sf-i is the rung's place on the ladder, read by station-marketLayouts.js to stagger the
-  // row's arrival (reduced motion skips it); the attribute stays inert for AT and the tests.
+  // what the hold and the dock have to say about this good stands under its name
+  const under = [held ? `<span class="sx-mkt-row__held">${fmt(held)} units</span>` : '', profitBadge,
+    soldOut ? `<span class="sx-mkt-row__none">Sold out · ${escapeHtml(restock)}</span>` : ''].filter(Boolean).join('');
+  // cheap is good news to a buyer and bad news to a seller
+  const news = !vsAvg || vsAvg.dir === 'flat' ? '' : (vsAvg.dir === 'down') === (side === 'buy') ? ' is-good' : ' is-bad';
+  // --sf-i is the row's place in the list, read by station-marketLayouts.js to stagger its arrival.
   const stagger = ` style="--sf-i:${Math.max(0, Math.floor(Number(order) || 0))}"`;
   // Every register row is a stop of its own (mission-log's contract): a roving -1 is invisible to
   // the pad's spatial focus, so a controller could not walk the register. Rows keep tabindex="0"
   // from birth; the row keydown still owns the arrows.
   return `<tr id="sx-market-tab-${escapeHtml(id)}" class="sx-mkt-row${selected ? ' is-active' : ''}${tracked ? ' is-tracked' : ''}" data-cmdty="${escapeHtml(id)}" role="tab" aria-selected="${!!selected}" tabindex="0" aria-controls="sx-market-instrument" data-family="${family}"${stagger}
     aria-label="${escapeHtml(name)}, ${quoteFmt(buy)} credits, ${escapeHtml(demandWord)} demand${soldOut ? `, sold out, ${restockSpoken}` : ''}${held ? `, ${fmt(held)} units held` : ''}${profitBadge ? `, ${Math.round(profitPct)} percent over your cost basis` : ''}${vsAvg ? `, ${vsAvg.spoken}` : ''}${tracked ? ', tracked for your active contract' : ''}. ${escapeHtml(driversSummary)}">
-    <td class="k-name sx-mkt-row__name">${icon}${tracked ? '<span class="sx-mkt-row__flag k-t-fine k-signal" aria-hidden="true">◆ </span>' : ''}${escapeHtml(name)}${profitBadge}${held ? ` <span class="sx-mkt-row__held">${fmt(held)} units</span>` : ''}${soldOut ? `<br><span class="sx-mkt-row__none" style="white-space:normal">SOLD OUT · ${escapeHtml(restock)}</span>` : ''}</td>
-    <td class="k-num sx-mkt-row__price">${quoteFmt(buy)}</td><td class="k-num sx-mkt-row__sell">${quoteFmt(sell)}</td></tr>`;
+    <td class="sx-mkt-row__name">${icon}<span class="sx-mkt-row__text"><span class="sx-mkt-row__title">${tracked ? '<span class="sx-mkt-row__flag" aria-hidden="true">◆ </span>' : ''}${escapeHtml(name)}</span>${under ? `<span class="sx-mkt-row__under">${under}</span>` : ''}</span></td>
+    <td class="sx-mkt-row__price">${quoteFmt(buy)}</td><td class="sx-mkt-row__sell">${quoteFmt(sell)}</td><td class="sx-mkt-row__vs${news}">${vsAvg ? vsAvg.text : '—'}</td></tr>`;
 }
 export function statRow(k, v, sub) {
   return `<li class="k-row k-row--static sx-stat"><span class="sx-stat__k">${escapeHtml(k)}${sub ? ` <span class="k-row__sub">${escapeHtml(sub)}</span>` : ''}</span><span class="k-row__num sx-stat__v">${escapeHtml(v)}</span></li>`;
@@ -368,7 +368,7 @@ export function supplyChainHtml(view) {
   const dock = view.dock
     ? `<span class="sx-mkt-chain__dock">${escapeHtml(view.dock)}</span>`
     : '';
-  return `<p class="k-sentence sx-mkt-chain" data-supply-chain data-dock-role="${escapeHtml(role)}">${flow}${dock}</p>`;
+  return `<p class="sx-mkt-chain" data-supply-chain data-dock-role="${escapeHtml(role)}">${flow}${dock}</p>`;
 }
 
 function coneReadoutHtml({ regime, quoteAge, quoteSource, survey }) {
@@ -382,7 +382,7 @@ function coneReadoutHtml({ regime, quoteAge, quoteSource, survey }) {
     bits.push(`<span data-survey-age="${escapeHtml(survey.age)}" data-quote-source="survey">${escapeHtml(survey.text)}</span>`);
   }
   if (!bits.length) return '';
-  return `<p class="k-sentence sx-mkt-cone-read">${bits.join(' · ')}</p>`;
+  return `<p class="sx-mkt-cone-read">${bits.join(' · ')}</p>`;
 }
 
 function quoteReadLabel(quoteAge, quoteSource) {
@@ -423,7 +423,7 @@ export function rememberedSurveyFreshness(state, commodityId) {
 export function saleLineHtml({ sell, saleQty, saleQuote }) {
   // no amount on the dial yet: the line says what a unit fetches instead of inventing a sale of one
   if (Number(saleQty) === 0 && sell != null && Number.isFinite(Number(sell))) {
-    return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="0" data-sale-credits="0">A unit sells here for ${fmt(Number(sell))} cr</p>`;
+    return `<p class="sx-mkt-sale" data-sale-line data-sale-qty="0" data-sale-credits="0">A unit sells here for ${fmt(Number(sell))} cr</p>`;
   }
   const qty = Math.max(1, Math.floor(Number(saleQty) || 1));
   // INF-083: a contemplated batch is quoted through the economy owner for the FULL
@@ -443,17 +443,17 @@ export function saleLineHtml({ sell, saleQty, saleQuote }) {
       const attrs = `data-sale-line data-sale-qty="${q}" data-sale-credits="${net}" data-sale-gross="${gross}" data-sale-travel="${travel}" data-sale-operating="${operating}" data-sale-net="${net}"`;
       // A cost that is zero is not a cost: the line only itemises what actually comes off the sale.
       if (!travel && !operating) {
-        return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr${partial}</p>`;
+        return `<p class="sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr${partial}</p>`;
       }
       const costs = (travel ? ` − ${fmt(travel)} cr travel` : '') + (operating ? ` − ${fmt(operating)} cr operating` : '');
-      return `<p class="k-sentence sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr after slippage${costs} = ${fmt(net)} cr net${partial}</p>`;
+      return `<p class="sx-mkt-sale" ${attrs}>If sold: ${counted(q, 'unit')} → ${fmt(gross)} cr after slippage${costs} = ${fmt(net)} cr net${partial}</p>`;
     }
-    return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="${q}" data-sale-credits="${gross}">If sold: ${fmt(q)} × ${fmt(avg)} cr = ${fmt(gross)} cr${partial}</p>`;
+    return `<p class="sx-mkt-sale" data-sale-line data-sale-qty="${q}" data-sale-credits="${gross}">If sold: ${fmt(q)} × ${fmt(avg)} cr = ${fmt(gross)} cr${partial}</p>`;
   }
   const unit = sell == null ? NaN : Number(sell); // Number(null) is 0, and nobody pays 0
   if (!Number.isFinite(unit)) return '';
   const credits = Math.round(unit * qty);
-  return `<p class="k-sentence sx-mkt-sale" data-sale-line data-sale-qty="${qty}" data-sale-credits="${credits}">If sold: ${fmt(qty)} × ${fmt(unit)} cr = ${fmt(credits)} cr</p>`;
+  return `<p class="sx-mkt-sale" data-sale-line data-sale-qty="${qty}" data-sale-credits="${credits}">If sold: ${fmt(qty)} × ${fmt(unit)} cr = ${fmt(credits)} cr</p>`;
 }
 
 function chartKeyHtml(hasForecast, origins, statedRate, historyWord = 'Last ten minutes') {
@@ -462,7 +462,7 @@ function chartKeyHtml(hasForecast, origins, statedRate, historyWord = 'Last ten 
   const rate = Number.isFinite(statedRate)
     ? `<span data-stated-rate="${statedRate}">${Math.round(statedRate * 100)}%</span>`
     : '';
-  return `<p class="k-t-fine sx-mkt-chart-key"><span data-history-key>${historyWord}</span>${modelled}${observed}<span class="sx-mkt-chart-key__now">now</span>${hasForecast ? '<span data-forecast-key>Forecast</span>' : ''}${rate}</p>`;
+  return `<p class="sx-mkt-chart-key"><span data-history-key>${historyWord}</span>${modelled}${observed}<span class="sx-mkt-chart-key__now">now</span>${hasForecast ? '<span data-forecast-key>Forecast</span>' : ''}${rate}</p>`;
 }
 
 // What each price driver is ABOUT, so its short word can stand alone on the reading line.
@@ -510,53 +510,79 @@ export function marketQuoteHtml({ id, name, category, legal = 'legal', titleHtml
     ? `<span class="sx-mkt__hero-na">${mode === 'buy' ? 'SOLD OUT' : '—'}</span>`
     : quoteFmt(heroQuote);
   // titleHtml is a trusted entityResolver fragment generated by the production controller, never user input.
-  return (trackedGuidance ? `<p class="k-sentence k-signal sx-mkt-tracked" data-tracked-state="${escapeHtml(trackedGuidance.state)}"><b>Tracked contract</b> — ${escapeHtml(trackedGuidance.text)}</p>` : '') +
+  return (trackedGuidance ? `<p class="sx-mkt-tracked" data-tracked-state="${escapeHtml(trackedGuidance.state)}"><b>Tracked contract</b> — ${escapeHtml(trackedGuidance.text)}</p>` : '') +
     `<div class="sx-mkt__specimen" aria-hidden="true">${itemThumbHtml({ id, category, legality: legal }, { size: 'hero', showPips: false })}</div>
-    <p class="k-caps sx-mkt-cat-inline">${escapeHtml(sentenceStart(category || 'goods'))} · <span class="${legal === 'contraband' ? 'k-bad' : legal === 'restricted' ? 'k-signal' : ''}">${escapeHtml(legalText)}</span></p>
-    <h2 class="k-display k-t-title sx-mkt-title">${titleHtml || escapeHtml(name)}</h2>
-    <div class="k-hero k-hero--hero k-hero--signal sx-mkt__hero${heroNa ? ' sx-mkt__hero--na' : ''}"><div class="k-hero__n">${heroNumHtml}</div><div class="k-hero__w">cr each</div></div>
+    <p class="sx-mkt-cat-inline">${escapeHtml(sentenceStart(category || 'goods'))} · <span class="${legal === 'contraband' ? 'is-bad' : legal === 'restricted' ? 'is-lit' : ''}">${escapeHtml(legalText)}</span></p>
+    <h2 class="sx-mkt-title">${titleHtml || escapeHtml(name)}</h2>
+    <div class="sx-mkt__hero${heroNa ? ' sx-mkt__hero--na' : ''}"><div class="sx-mkt__price">${heroNumHtml}</div>${heroNa ? '' : '<div class="sx-mkt__unit">cr each</div>'}</div>
     <details class="sx-market-history"><summary>Price history</summary>
     ${driverLineHtml(drivers)}
-    <p class="k-sentence sx-mkt-essay" id="sx-market-driver-summary">${escapeHtml(driversSummary)}</p>
+    <p class="sx-mkt-essay" id="sx-market-driver-summary">${escapeHtml(driversSummary)}</p>
     ${chainHtml}
     ${coneReadoutHtml({ regime, quoteAge, quoteSource, survey })}
-    ${cause && cause.text ? `<p class="k-sentence sx-mkt-cause"${cause.eventId ? ` data-cause-event="${escapeHtml(cause.eventId)}"` : ''}>${escapeHtml(cause.text)}</p>` : ''}
+    ${cause && cause.text ? `<p class="sx-mkt-cause"${cause.eventId ? ` data-cause-event="${escapeHtml(cause.eventId)}"` : ''}>${escapeHtml(cause.text)}</p>` : ''}
     ${buildChart(hist, avg, `sxmkt-${String(id).replace(/[^a-zA-Z0-9_-]/g, '_')}`, name, { forecast: forecastPts, now, buy, sell })}
     ${chartKeyHtml(forecastPts.length > 0, origins, statedRate, historyWord)}
     ${readoutsHtml({ buy, sell, avg, demandWord })}
     ${saleLineHtml({ sell, saleQty, saleQuote })}</details>`;
 }
 export function marketReceiptRow(k, v, tone) {
-  const cls = tone === 'gain' ? ' k-good' : tone === 'loss' ? ' k-bad' : '';
-  return `<li class="k-row k-row--static sx-kv"><span>${escapeHtml(k)}</span><b class="k-row__num${cls}">${escapeHtml(v)}</b></li>`;
+  const cls = tone === 'gain' ? 'is-gain' : tone === 'loss' ? 'is-loss' : '';
+  return `<li class="sx-kv"><span>${escapeHtml(k)}</span><b class="${cls}">${escapeHtml(v)}</b></li>`;
 }
-// Inline Max uses the dial’s live, re-quoted quantity handler.
+// Inline Max uses the quantity's live, re-quoted handler.
 export function marketTradeNoteHtml({ note = '', qty = 0, limit = 0, limitFactor = '' } = {}) {
   const max = Math.max(0, Math.floor(Number(limit) || 0));
   const named = Math.floor(Number(qty) || 0);
   const offer = limitFactor && max >= 1 && named > max
-    ? ` <button type="button" class="k-word k-word--body sx-trade__usemax" data-q="max"${limitFactor ? ` data-limit-factor="${escapeHtml(String(limitFactor))}"` : ''} aria-label="Use maximum affordable quantity, ${fmt(max)}">Use ${fmt(max)}</button>`
+    ? ` <button type="button" class="sx-trade__usemax" data-q="max"${limitFactor ? ` data-limit-factor="${escapeHtml(String(limitFactor))}"` : ''} aria-label="Use maximum affordable quantity, ${fmt(max)}">Use ${fmt(max)}</button>`
     : '';
   return `${escapeHtml(note)}${offer}`;
 }
-export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '', repeatRemainder = null, buyText = '', sellText = '' }) {
+/** One line of the ticket: the word, its answer, and what qualifies it. */
+const termHtml = (id, word, answer, cls = '') => `<li class="sx-mkt-term sx-mkt-term--${id}${cls ? ' ' + cls : ''}"><span class="sx-mkt-term__k">${word}</span><span class="sx-mkt-term__v">${answer}</span></li>`;
+const termSub = text => text ? ` <span class="sx-mkt-term__sub">${escapeHtml(text)}</span>` : '';
+const signedCr = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmt(Math.abs(n))} cr`;
+/**
+ * What a trader asks before the key: where does it sell, what will I earn, does it fit.
+ * `best` is the best price remembered at another station ({ name, sell, age }); `buyers` names the kinds of
+ * station that use the good when no price has been seen. `total` is the live quote for the whole amount.
+ */
+export function marketTermsHtml({ mode = 'buy', qty = 0, total = null, sell = null, best = null, buyers = '', paid = null, hold = null } = {}) {
+  const out = [];
+  if (best) {
+    const less = mode === 'sell' && sell != null && best.sell <= sell;
+    out.push(termHtml('where', mode === 'sell' ? 'Elsewhere' : 'Sells at', `${escapeHtml(best.name)} <b>${fmt(best.sell)} cr</b>${termSub(less ? 'less than here' : best.age)}`));
+  } else if (buyers) out.push(termHtml('where', 'Sells at', escapeHtml(buyers)));
+  let earn = '<span class="sx-mkt-term__sub">No price seen elsewhere yet</span>';
+  let tone = '';
+  if (mode === 'sell') {
+    if (total != null && qty > 0 && paid != null) { earn = signedCr(total - paid) + termSub(`you paid ${fmt(paid)}`); tone = total >= paid ? 'is-gain' : 'is-loss'; }
+    else if (total != null && qty > 0) { earn = `${fmt(total)} cr${termSub('no purchase on record')}`; tone = 'is-gain'; }
+    else earn = '—';
+  } else if (best && total != null && qty > 0) {
+    const gain = Math.round(best.sell * qty - total);
+    earn = signedCr(gain) + termSub('if the price holds');
+    tone = gain > 0 ? 'is-gain' : 'is-loss';
+  } else if (best) earn = '—';
+  out.push(termHtml('earn', 'You earn', earn, tone));
+  if (hold && hold.cap > 0) {
+    const pips = hold.unit === 'slots' && hold.cap <= 24
+      ? `<span class="sx-mkt-pips" aria-hidden="true">${Array.from({ length: hold.cap }, (_, i) => `<i class="${i < Math.min(hold.now, hold.after) ? 'is-full' : i < hold.after ? 'is-new' : i < hold.now ? 'is-freed' : ''}"></i>`).join('')}</span>` : '';
+    out.push(termHtml('hold', 'Hold after', `${pips}<span class="sx-mkt-term__n">${fmt(hold.after)} / ${fmt(hold.cap)} ${hold.unit}</span>`, 'orr-mkt-holdarc'));
+  }
+  return out.join('');
+}
+export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '', repeatRemainder = null, termsHtml = '' }) {
   const noteHtml = marketTradeNoteHtml({ note, qty, limit, limitFactor });
-  // The two prices this ticket trades at stand at its head (they were the brief's cells, away from the
-  // control that acts on them): the side being traded wears the chosen mark.
-  const prices = buyText || sellText
-    ? `<dl class="sx-trade__prices"><div class="sx-mkt-brief__cell${mode === 'buy' ? ' is-live' : ''}"><dt>Buy here</dt><dd data-trade-price="buy">${escapeHtml(buyText || '—')}</dd></div>` +
-      `<div class="sx-mkt-brief__cell${mode === 'sell' ? ' is-live' : ''}"><dt>Sell here</dt><dd data-trade-price="sell">${escapeHtml(sellText || '—')}</dd></div></dl>`
-    : '';
   const word = side => {
     const live = side === mode;
-    return `<li><button type="button" class="k-word k-word--emph sx-seg__btn sx-trade__go sx-trade__go--${side}${live ? ' is-on k-word--primary' : ''}" data-mode="${side}" aria-pressed="${live}"${live ? ` data-go${canAct ? '' : ' disabled'} aria-describedby="sx-trade-note"` : ''}>${live ? `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}` : side === 'buy' ? 'Buy' : 'Sell'}</button></li>`;
+    return `<li><button type="button" class="sx-seg__btn sx-trade__go sx-trade__go--${side}${live ? ' is-on' : ''}" data-mode="${side}" aria-pressed="${live}"${live ? ` data-go${canAct ? '' : ' disabled'} aria-describedby="sx-trade-note"` : ''}>${live ? `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}` : side === 'buy' ? 'Buy' : 'Sell'}</button></li>`;
   };
-  // ORRERY: the amount stands inside a dial of light (its arc against what can be moved; drag round it)
-  return `<div class="sx-trade"><div class="sx-qty">${qtyDialSvg({ qty, limit })}
-    <label class="k-caps sx-qty__k" for="sx-market-qty">Quantity</label><input id="sx-market-qty" class="k-input k-input--num sx-qty__in" type="text" inputmode="numeric" value="${escapeHtml(qty)}" aria-label="Quantity"/>
-    <ul class="k-words k-words--row sx-qty__words"><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="-1">Fewer</button></li><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="1">More</button></li><li><button type="button" class="k-word k-word--body sx-qty__max" data-q="max">Max</button></li>${repeatRemainder && Math.floor(Number(repeatRemainder.qty) || 0) > 0 ? `<li><button type="button" class="k-word k-word--body sx-qty__b sx-trade__repeat" data-repeat-remainder="1" aria-label="Repeat remainder, ${fmt(repeatRemainder.qty)} units unfilled from the partial fill">Repeat remainder (${fmt(repeatRemainder.qty)})</button></li>` : ''}</ul></div>
-    <div class="so-trade-total">${prices}<span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
-    <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="k-rows sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
-    <ul class="k-words k-words--row sx-seg sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
-    <p class="k-t-fine k-38 sx-trade__note" id="sx-trade-note" tabindex="0" ${noteHtml ? '' : 'hidden'}>${noteHtml}</p></div>`;
+  return `<div class="sx-trade"><ul class="sx-mkt-terms" data-mkt-terms>${termsHtml}</ul>
+    <div class="sx-qty"><label class="sx-qty__k" for="sx-market-qty">Quantity</label><button type="button" class="sx-qty__b" data-q="-1" aria-label="Fewer">−</button><input id="sx-market-qty" class="sx-qty__in" type="text" inputmode="numeric" value="${escapeHtml(qty)}" aria-label="Quantity"/><button type="button" class="sx-qty__b" data-q="1" aria-label="More">+</button><button type="button" class="sx-qty__max" data-q="max">Max</button>${repeatRemainder && Math.floor(Number(repeatRemainder.qty) || 0) > 0 ? `<button type="button" class="sx-qty__max sx-trade__repeat" data-repeat-remainder="1" aria-label="Repeat remainder, ${fmt(repeatRemainder.qty)} units unfilled from the partial fill">Repeat remainder (${fmt(repeatRemainder.qty)})</button>` : ''}</div>
+    <div class="so-trade-total"><span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
+    <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
+    <p class="sx-trade__note" id="sx-trade-note" tabindex="0" ${noteHtml ? '' : 'hidden'}>${noteHtml}</p>
+    <ul class="sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul></div>`;
 }

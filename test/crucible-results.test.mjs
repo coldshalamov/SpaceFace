@@ -58,6 +58,7 @@ import { ORRERY_SCREEN_CSS } from '../src/ui/orrery/screenLayouts.js';
 import { injectOrreryStationIndustry } from '../src/ui/orrery/station-industryLayouts.js';
 import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
 import { injectOrreryStationFlat } from '../src/ui/orrery/stationFlatLayouts.js';
+import { injectStationMarketLayouts } from '../src/ui/orrery/station-marketLayouts.js';
 import { marketTradeHtml } from '../src/ui/views/marketPresentation.js';
 import { industryFrameHtml } from '../src/ui/views/stationFrames.js';
 import { injectOrreryStationTabs } from '../src/ui/orrery/stationTabsLayouts.js';
@@ -2128,7 +2129,7 @@ test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and 
   const factions = plateRules(doc.getElementById('sf-orrery-station-factions').textContent);
   const flat = plateRules(doc.getElementById('sf-orrery-station-flat').textContent);
   const selected = flat.filter(([, selector, body]) =>
-    /\.k-row:is\([^)]*\.is-active[^)]*\)(?::not\(:where\(:is\(\.sx-bar, \.sx-ct, \.sx-fac, \.sx-ledger\) \*\)\))?$/.test(selector.trim()) && body.includes('border-radius:'));
+    /\.k-row:is\([^)]*\.is-active[^)]*\)(?::not\(:where\(:is\(\.sx-bar, \.sx-ct, \.sx-fac, \.sx-ledger, \.sx-mkt\) \*\)\))?$/.test(selector.trim()) && body.includes('border-radius:'));
   assert.equal(selected.length, 2, 'shared selected corners and one Industry override');
   const [, sharedScope, sharedBody] = selected[0];
   assert.match(sharedScope, /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) \.k-row:is\([^)]*\[aria-selected="true"\]/,
@@ -2229,14 +2230,18 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
   const radius = body => body.match(/border-radius:\s*([^;]+)!important;/)?.[1].trim();
   const ticket = marketTradeHtml({ mode: 'sell', qty: 1, canAct: true, receiptHtml: '' });
   const buy = ticket.match(/class="([^"]+)" data-mode="buy" aria-pressed="false"/)?.[1];
-  assert.ok(buy?.includes('sx-trade__go--buy') && !buy.includes('k-word--primary'), 'inactive Buy relies on the flat finish');
+  assert.ok(buy?.includes('sx-trade__go--buy') && !buy.includes('k-word--primary'), 'inactive Buy is no lamp key');
+  // the Market is dressed by its own sheet, which cuts the idle key's corners as the flat sheet cuts the lit one's
+  injectStationMarketLayouts(doc);
+  const [, idle] = doc.getElementById('sf-orrery-station-market').textContent.match(/ :where\(\.sx-trade__go\) \{([^}]*)\}/);
+  assert.equal(idle.match(/border-radius:\s*([^;]+);/)?.[1], '2px', 'idle Market key corners');
   const primaryKeys = flat.filter(([, selector]) =>
     /:is\(button, \.k-word\):is\([^)]*\.k-word--primary[^)]*\):not\(.sxb-launch\)$/.test(selector.trim()));
   assert.equal(primaryKeys.length, 2);
   const [stationKey, industryKey] = primaryKeys;
-  assert.match(stationKey[1], /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) :is\(button, \.k-word\):is\([^)]*\.sx-trade__go--buy/);
+  assert.match(stationKey[1], /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) :is\(button, \.k-word\):is\([^)]*\.sx-cc-svc__primary/);
   assert.match(industryKey[1], /#screens > \.sx-berth\.orr-station \.sx-ind :is\(button,/);
-  for (const [key, label, expected] of [[stationKey, 'Market Buy', '2px'], [industryKey, 'Industry Fabricate/Refine', '0']]) {
+  for (const [key, label, expected] of [[stationKey, 'station', '2px'], [industryKey, 'Industry Fabricate/Refine', '0']]) {
     for (const [state, matches] of [['enabled', /^:enabled|^:not\(:disabled\)/], ['disabled', /^:disabled|^:is\(:disabled/]]) {
       let winning = radius(key[2]);
       const base = key[1].trim();

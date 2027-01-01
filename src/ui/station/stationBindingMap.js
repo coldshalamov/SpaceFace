@@ -199,7 +199,7 @@ export function bindStationMarkup(html) {
     if (!id || !STATION_CONTROLS[id]) {
       throw new Error(`station control has no binding-map label: ${String(attrs).replace(/\s+/g, ' ').slice(0, 180)}`);
     }
-    const primary = /\b(?:k-word--primary|fh-key--primary|sx-btn-primary|dp-key--primary)\b/.test(attrs);
+    const primary = /\b(?:k-word--primary|fh-key--primary|sx-btn-primary|dp-key--primary)\b|\sdata-go(?![\w-])/.test(attrs);
     const gap = /^\s/.test(attrs) ? '' : ' ';
     return `<button ${stationControlAttrs(id, { primary })}${gap}${attrs}>`;
   });
