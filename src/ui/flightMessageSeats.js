@@ -38,11 +38,13 @@ function landscapePhone(w, h, { swarm, lefty, card }) {
   // Between the objective (or the round) and BOOST, which starts at 48% of the height.
   const above = h / 2 - PHONE_SHIP_ROOM;
   const cardMax = Math.min(PHONE_CARD_MAX, above - PHONE_TOP);
+  // MINE stands further in for the left hand.
+  const caption = Math.max(200, w - (lefty ? 600 : 580));
   const aside = seat(here, 8, 'top', Math.min(swarm ? 146 : 104, h * .48 - 40), 236, 38, lefty ? 'flex-end' : 'flex-start');
   return {
     alert: card ? aside : seat(here, inner, 'top', PHONE_TOP, top, swarm ? 56 : 74),
     feed: swarm ? aside : seat(here, inner, 'top', 84, column, Math.min(72, above - 84)),
-    caption: seat('left', (w - Math.max(200, w - 580)) / 2, 'bottom', 52, Math.max(200, w - 580), 100),
+    caption: seat('left', (w - caption) / 2, 'bottom', 52, caption, 100),
     dock: null,
     decision: seat(here, inner, 'top', PHONE_TOP, column, cardMax),
     speaker: seat(here, inner, 'top', PHONE_TOP, column, cardMax),

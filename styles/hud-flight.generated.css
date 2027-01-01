@@ -2459,7 +2459,6 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-stage__flow { width:100%; min-width:0; align-items:stretch; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast { box-sizing:border-box; width:100%; max-width:100%; font:inherit; min-width:0; padding:3px 0; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast__text { min-width:0; flex:1; white-space:normal; overflow-wrap:anywhere; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast:not(.sf-toast--info) .sf-toast__text { white-space:normal; overflow:visible; text-overflow:clip; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts .sf-alert--floor.sf-alert--info .sf-alert__text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 
   /* The diamond stays on its body. Its words belong above the touch actions, not on top of
@@ -2534,6 +2533,12 @@
   }
 }
 @media (orientation:landscape) and (max-height:620px) {
+  /* Receipts fill their seat and no more: the newest in two lines, the one before it in one. Swarm's
+     seat is the 38 px between the round and BOOST, so it holds the newest alone. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast { padding:2px 0; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast ~ .sf-toast .sf-toast__text { -webkit-line-clamp:1; line-clamp:1; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-flight #toasts .sf-toast { padding:0; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-flight #toasts .sf-toast ~ .sf-toast { display:none; }
   /* One card at a time holds the centre column. Short answers share a line, so it ends above the ship. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck,
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__flow,
@@ -2550,7 +2555,8 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__item, :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-contact-hail__panel { width:100%; box-sizing:border-box; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt { padding:6px 12px 4px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt-chip { min-height:44px; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__head { margin-bottom:2px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__head { flex-wrap:nowrap; margin-bottom:2px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__sender { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__detail { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display:flex; flex-wrap:wrap; margin-top:4px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__headline { font-size:15px; line-height:1.15; }

@@ -230,7 +230,6 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   ${FLIGHT} #toasts .sf-stage__flow { width:100%; min-width:0; align-items:stretch; }
   ${FLIGHT} #toasts .sf-toast { box-sizing:border-box; width:100%; max-width:100%; font:inherit; min-width:0; padding:3px 0; }
   ${FLIGHT} #toasts .sf-toast__text { min-width:0; flex:1; white-space:normal; overflow-wrap:anywhere; }
-  ${FLIGHT} #toasts .sf-toast:not(.sf-toast--info) .sf-toast__text { white-space:normal; overflow:visible; text-overflow:clip; }
   ${FLIGHT} #alerts .sf-alert--floor.sf-alert--info .sf-alert__text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 
   /* The diamond stays on its body. Its words belong above the touch actions, not on top of
@@ -305,6 +304,12 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   }
 }
 @media (orientation:landscape) and (max-height:620px) {
+  /* Receipts fill their seat and no more: the newest in two lines, the one before it in one. Swarm's
+     seat is the 38 px between the round and BOOST, so it holds the newest alone. */
+  ${FLIGHT} #toasts .sf-toast { padding:2px 0; }
+  ${FLIGHT} #toasts .sf-toast ~ .sf-toast .sf-toast__text { -webkit-line-clamp:1; line-clamp:1; }
+  ${FLIGHT} body.sf-swarm-flight #toasts .sf-toast { padding:0; }
+  ${FLIGHT} body.sf-swarm-flight #toasts .sf-toast ~ .sf-toast { display:none; }
   /* One card at a time holds the centre column. Short answers share a line, so it ends above the ship. */
   ${FLIGHT} #sf-prompt-deck,
   ${FLIGHT} #sf-stage-prompt .sf-stage__flow,
@@ -321,7 +326,8 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38;
   ${FLIGHT} #sf-stage-prompt .sf-stage__item, ${FLIGHT} .sf-contact-hail__panel { width:100%; box-sizing:border-box; }
   ${FLIGHT} #sf-prompt-deck .sf-prompt { padding:6px 12px 4px; }
   ${FLIGHT} #sf-prompt-deck .sf-prompt-chip { min-height:44px; }
-  ${FLIGHT} #sf-prompt-deck .sf-prompt__head { margin-bottom:2px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__head { flex-wrap:nowrap; margin-bottom:2px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__sender { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   ${FLIGHT} #sf-prompt-deck .sf-prompt__detail { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
   ${FLIGHT} #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display:flex; flex-wrap:wrap; margin-top:4px; }
   ${FLIGHT} #sf-prompt-deck .sf-prompt__headline { font-size:15px; line-height:1.15; }

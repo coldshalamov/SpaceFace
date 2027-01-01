@@ -260,6 +260,8 @@ body[data-sf-flight-card] .sf-killfeed { visibility:hidden; }
   :root[data-sf-mobile-flight="1"] .sf-killfeed { top:calc(108px + var(--sf-safe-top, 0px)); right:calc(8px + var(--sf-safe-right, 0px)); max-width:236px; }
   :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] .sf-killfeed { right:auto; left:calc(8px + var(--sf-safe-left, 0px)); }
   :root[data-sf-mobile-flight="1"] .sf-killfeed__row:nth-last-child(n+4) { display:none; }
+  :root[data-sf-mobile-flight="1"] .sf-killfeed__row { box-sizing:border-box; max-width:100%; padding-block:1px; white-space:nowrap; }
+  :root[data-sf-mobile-flight="1"] .sf-killfeed__row > * { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 }
 .sf-killfeed__row { display:flex; align-items:baseline; gap:7px; padding:3px 9px;
   background:linear-gradient(90deg,transparent,#060e19db 18%); padding-left:24px;
