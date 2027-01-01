@@ -63,6 +63,13 @@ export function describe(slot, sample, attempt = 1) {
       const missing = (door.shots || []).filter(s => !data.pictures.includes(s.file)).map(s => s.stage);
       if (missing.length) door.missingShots = [...(door.missingShots || []), ...missing];
     }
+    if (slot.only) {
+      // A topic of its own inside a door that takes other pictures too.
+      const mine = stage => slot.shots.includes(slot.part + '-' + stage);
+      data.pictures = data.pictures.filter(file => mine(file.slice(slot.part.length + 1, -4)));
+      data.doors = data.doors.map(door => ({ ...door, shots: (door.shots || []).filter(s => mine(s.stage)),
+        missingShots: (door.missingShots || []).filter(mine) }));
+    }
     if (slot.picture) data.pictures = data.pictures.filter(file => file === slot.picture + '.png');
   } else if (['screens', 'pilots', 'scenes'].includes(slot.kind)) {
     if (!manifest || manifest.lane !== slot.kind || !Array.isArray(manifest.entries)) throw Error('Missing or mismatched game capture manifest.');

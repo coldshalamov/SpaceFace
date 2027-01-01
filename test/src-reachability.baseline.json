@@ -145,6 +145,8 @@
   "computedImports": {
     "scripts/ci/evidence/live-moments.mjs :: self.location.href": [],
     "scripts/ci/evidence/live-moments.mjs :: new URL('/scripts/ci/evidence/live-stage.mjs', self.location.origin).href": ["scripts/ci/evidence/live-stage.mjs"],
+    "scripts/ci/evidence/live-powers.mjs :: self.location.href": [],
+    "scripts/ci/evidence/live-powers.mjs :: new URL('/scripts/ci/evidence/power-stage.mjs', self.location.origin).href": ["scripts/ci/evidence/power-stage.mjs"],
     "scripts/bench-sim-fight.mjs :: specifier": [],
     "scripts/build-encounter-index.mjs :: pathToFileURL(join(ROOT, 'src/data/encounterIdentity.js')).href": ["src/data/encounterIdentity.js"],
     "scripts/build-encounter-index.mjs :: url": [],

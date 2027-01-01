@@ -4,10 +4,12 @@
 // The stages are in live-stage.mjs. test/live-moments-stage.test.mjs runs them without a browser.
 import { withPlaywrightDeadline } from '../../lib/playwrightCspPolling.mjs';
 import { takeFirstSwarmPerk } from '../../lib/titleRoute.mjs';
+import { livePowers } from './live-powers.mjs';
 
-/** All the time a door may spend on its extra pictures: about three minutes for both, of the job's thirty. Room for
+/** All the time a door may spend on its extra pictures: under five minutes for both, of the job's thirty. Room for
  * every moment to run to its own limit, so that a slow one never takes the time of the next. */
-export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 25_000 });
+export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 112_000 });
+const POWERS_MS = 75_000;
 const CLOCK = 'evidence-moment';
 
 /** In the simulation worker. */
@@ -98,7 +100,7 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
     try { await take(async (stage, facts) => { taken.add(stage); await shot(stage, facts); }); }
     catch (error) {
       for (const stage of stages) if (!taken.has(stage)) evidence.missing(stage);
-      console.warn(`  ${mode}: ${stages[0]} stopped: ${String(error?.message || error).slice(0, 200)}`);
+      console.warn(`  ${mode}: ${stages[0] ?? 'this part'} stopped: ${String(error?.message || error).slice(0, 200)}`);
     }
   };
 
@@ -186,28 +188,36 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
     });
   }
 
+  // Swarm only: the first ram and kills, timed in the worker before anything else is staged and printed under the
+  // opening picture of Run Over. A failure here costs nothing but the reading.
+  const cards = async () => {
+    // The round may have been won meanwhile, and a hand of cards holds the clock.
+    if (await onPage(() => document.body.dataset.kScreen || '') === 'pilotCards') await takeFirstSwarmPerk(page, Date.now() + 8_000);
+  };
+  let timed;
+  if (mode === 'swarm') {
+    await moment([], 12_000, async () => {
+      await onPage(setClock, [CLOCK, null]);
+      await cards();
+      timed = await inWorker('timeKills');
+      console.log(`  swarm: simulation step times, ms: ${JSON.stringify(timed)}`);
+    });
+    await moment([], POWERS_MS, async () => {
+      await livePowers(page, { within, onPage, cards, now, missing: stage => evidence.missing(stage),
+        shot: (stage, facts, png) => evidence.moment(page, stage, facts, Math.max(1, end - now()), png) });
+    });
+  }
+
   // The screen as it opens, which was once black, then as it is read. Slow time would hold the blast before it.
   const [opening, settled, screen] = mode === 'swarm'
     ? ['run-over-opening', 'run-over', 'crucibleResults'] : ['ship-lost-opening', 'ship-lost', 'gameOver'];
   await moment([opening, settled], 25_000, async take => {
     await onPage(setClock, [CLOCK, null]);
-    const showing = await onPage(() => document.body.dataset.kScreen || '');
-    // The round may have been won meanwhile, and a hand of cards holds the clock. A run may even be over already.
-    if (showing === 'pilotCards') await takeFirstSwarmPerk(page, Date.now() + 8_000);
-    // Swarm only: the first ram and kills, timed in the worker and printed under the opening picture. A failure
-    // here costs nothing but the reading, so the run-over picture is taken either way.
-    let facts;
-    if (mode === 'swarm' && showing !== screen) {
-      try {
-        facts = await inWorker('timeKills');
-        console.log(`  swarm: simulation step times, ms: ${JSON.stringify(facts)}`);
-      } catch (error) {
-        console.warn(`  swarm: timeKills stopped: ${String(error?.message || error).slice(0, 200)}`);
-      }
-    }
-    if (showing !== screen) await inWorker('killPilot');
+    await cards();
+    // A run may even be over already.
+    if (await onPage(() => document.body.dataset.kScreen || '') !== screen) await inWorker('killPilot');
     if (!await until(name => document.body.dataset.kScreen === name, screen, 15_000)) throw Error(screen + ' never opened');
-    await take(opening, facts);
+    await take(opening, timed);
     await wait(3_000);
     await take(settled);
   });

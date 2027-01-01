@@ -1,3 +1,5 @@
+import { POWER_SHOTS } from './live-powers.mjs';
+
 // This is both the question index for look.mjs and the allowlist for game-evidence.yml.
 // Give each repeatable question one name. Only checked-in recipes run on the worker.
 export const viewports = ['1280x720', '844x390'];
@@ -111,6 +113,8 @@ export const catalog = [
   slot('doors', 'Live title → Adventure, Swarm and saved Continue, input and flight', 'boot', 'title-to-flight-1', 'boot'),
   ...doors.map(id => slot(id, moments[id]?.question || 'Reload and return to control',
     'boot', 'title-to-flight-1', 'boot', { part: id, shots: moments[id]?.shots })),
+  slot('powers', 'Every power in the running game, just after the press, at its height and after: Rope catch, Pull, Shove, Pin, Bomb, telekinesis and Plow. Then the swarm at the pointer idle, sweeping, locked on an enemy and holding a load, from overhead and in third person',
+    'boot', 'title-to-flight-1', 'boot', { part: 'swarm', only: true, shots: POWER_SHOTS.map(s => 'swarm-' + s) }),
   ...lane('pilots', 'All worker flights, outcomes and controller inputs', pilots),
   ...lane('screens', 'Layout at desk and phone sizes using UI bench fixtures', screens),
   ...lane('scenes', 'World replays and shop views on integration, master or request', scenes),
