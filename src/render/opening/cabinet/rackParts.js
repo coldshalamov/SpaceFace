@@ -40,3 +40,31 @@ export async function rackSteel(underTubes) {
 export function cellFront(steel, variant = 0, far = false) {
   return steel.part(far ? 'cellFar' + variant : variant ? 'cell' + variant : 'cell');
 }
+
+async function assembly(steel, names) {
+  return Object.fromEntries(await Promise.all(names.map(async name => [name, await steel.part(name)])));
+}
+
+// Place all parts at the trolley centre (home.x + .65, 0, rowZ).
+// Cage includes its +4 offset. Skip it on the last trolley. Keep the director's luminous core.
+export function suspension(steel) {
+  return assembly(steel, ['rail', 'rack', 'jawL', 'jawR', 'hose', 'cage']);
+}
+
+// Local transform for each moving batch. Pass 0 for closed and 1 for released.
+export function releaseMatrix(out, part, release) {
+  const t = T.MathUtils.smoothstep(release, 0, 1);
+  const hose = part === 'hose';
+  const side = part === 'jawL' ? -1 : 1;
+  const x = hose ? .33 : side, y = hose ? 4.58 : 4.54, z = hose ? -.31 : 0;
+  if (hose) out.makeRotationX(1.14 * t);
+  else out.makeRotationZ(side * .68 * t);
+  const e = out.elements;
+  return out.setPosition(x - e[0]*x - e[4]*y - e[8]*z,
+    y - e[1]*x - e[5]*y - e[9]*z, z - e[2]*x - e[6]*y - e[10]*z);
+}
+
+// Long axis +X. Place with rotation.y = -Math.PI/2 for a Z run and a cabin facing -X.
+export function crossingGirder(steel) {
+  return assembly(steel, ['crossing', 'cabin']);
+}

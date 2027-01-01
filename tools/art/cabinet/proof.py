@@ -76,23 +76,24 @@ if name=='cell':
     s.inputs['Emission Strength'].default_value=.84
     b.context.object.data.materials.append(glass)
 scene.world=b.data.worlds.new('Shaft')
-scene.world.color=(.025,.021,.018)
+scene.world.use_nodes=True
+scene.world.node_tree.nodes.get('Background').inputs[0].default_value=(.013,.009,.007,1)
 scene.render.engine='CYCLES'
-scene.cycles.samples=3
-scene.cycles.max_bounces=2
+scene.cycles.samples=2
+scene.cycles.max_bounces=1
 scene.cycles.use_denoising=True
 scene.render.resolution_percentage=100
-scene.render.resolution_x=720
-scene.render.resolution_y=405
+scene.render.resolution_x=512
+scene.render.resolution_y=288
 scene.render.image_settings.file_format='JPEG'
 scene.render.image_settings.quality=93
 b.ops.object.camera_add()
 cam=scene.camera=b.context.object
-cam.data.angle=math.radians(77)
+cam.data.angle=math.radians(86 if name=='rack' else 77)
 dist,center,direction,span={
     'cell':(15,(0,-1,2.45),(.33,-1,.15),12),
-    'rack':(6,(0,0,3.47),(.27,-1,-.31),8),
-    'crossing':(43,(0,0,0),(.42,-1,-.38),60),
+    'rack':(6,(.38,0,2.94),(.34,-1,-.21),8),
+    'crossing':(22,(0,0,0),(.42,-1,-.24),60),
     'drawer':(8,(0,0,0),(.54,-1,.21),8),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]
