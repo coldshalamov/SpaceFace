@@ -1,0 +1,131 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { stallParts } from '../stallParts.js';
+import { stalls, STALL, TUB } from '../../../features/tare/face.js';
+import { at } from '../well/kit.js';
+
+const floor = -2.2;
+const cuts = [6,2,5,1];
+
+// Keep the local cut in separate pieces. The other shifts can share a
+// single casting per material while their machines work independently.
+function copies(root, parts, places) {
+  const pieces = parts.map(m => {
+    m.updateMatrix();
+    return m.geometry.clone().applyMatrix4(m.matrix);
+  });
+  const batch = at(root,new T.InstancedMesh(mergeGeometries(pieces),parts[0].material,places.length));
+  for (const g of pieces) g.dispose();
+  const pose = new T.Matrix4().makeRotationY(Math.PI);
+  batch.frustumCulled = false;
+  return z => {
+    batch.count = 0;
+    for (const s of places) {
+      if (z > -s.y+1 || z < -s.y-86) continue;
+      batch.setMatrixAt(batch.count++,pose.setPosition(s.x,floor,6.5-s.y));
+    }
+    batch.instanceMatrix.needsUpdate = true;
+  };
+}
+
+export async function nine(room, kit, site) {
+  const s = await stallParts(kit);
+  const root = at(room,new T.Group());
+  const face = at(root,new T.Group(),0,floor,-STALL.seam);
+  face.rotation.y = Math.PI;
+  s.post.position.set(6,0,12);
+  s.tub.position.set(-TUB.x,0,TUB.y-STALL.seam);
+  s.rail.position.set(-4.5,0,3);
+  s.bits.forEach(bit => bit.position.add(s.rail.position));
+  s.carpet.position.set(-5,floor+.03,-57);
+  const others = stalls.filter(a => a.who !== 612 && a.who !== 588);
+  const rock = copies(root,s.lumps,others);
+  const iron = copies(root,[s.post,s.rail,s.tub,s.chalk,...s.bits],others);
+  s.post.add(s.flap);
+  s.tub.add(s.needle);
+  face.add(...s.lumps,s.post,s.tub,s.chalk,s.rail,...s.bits);
+  root.add(s.carpet,s.patrol);
+  const deck = at(root,new T.Mesh(new T.PlaneGeometry(150,111),kit.deck),0,floor-.025,-70);
+  deck.rotation.x = -Math.PI/2;
+  const lamps = stalls.filter(a => a.who !== 588).map(a =>
+    at(root,new T.PointLight(0xffc278,96,10),a.x,4,-a.y));
+  const pools = at(root,new T.InstancedMesh(new T.PlaneGeometry(13,14),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec2 atLamp;
+      void main(){
+        atLamp=2.*uv-1.;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 atLamp;
+      void main(){
+        float light=max(0.,1.-dot(atLamp,atLamp));
+        gl_FragColor=vec4(1.,.53,.17,.21*light*light);
+      }`,
+  }),lamps.length));
+  const pool = new T.Matrix4().makeRotationX(-Math.PI/2);
+  lamps.forEach((lamp,i)=>pools.setMatrixAt(i,pool.setPosition(lamp.position.x,floor+.04,lamp.position.z)));
+  const chips = at(root,new T.InstancedMesh(new T.DodecahedronGeometry(1),kit.rock,96));
+  chips.frustumCulled=false;
+  const pose = new T.Object3D();
+  const cables = at(root,new T.InstancedMesh(new T.CylinderGeometry(.065,.065,1,8),kit.iron,3));
+  cables.frustumCulled=false;
+  const up = new T.Vector3(0,1,0), dir = new T.Vector3();
+  function tow(a,b) {
+    if (!b || b.gone) return;
+    dir.subVectors(b.pos,a.pos);
+    pose.position.lerpVectors(a.pos,b.pos,.5);
+    pose.scale.set(1,dir.length(),1);
+    pose.quaternion.setFromUnitVectors(up,dir.normalize());
+    pose.updateMatrix();
+    cables.setMatrixAt(cables.count++,pose.matrix);
+  }
+  function step(now) {
+    const f = site.face, p = site.pilot;
+    root.visible = !!f || (!!site.ride && p.pos.z>-160);
+    if (!root.visible) return;
+    rock(p.pos.z);
+    iron(p.pos.z);
+    s.patrol.visible=!!f?.patrol;
+    if (!f) return;
+    s.setReadings(f.present || f.freed>0,f.dial);
+    const g=f.patrol;
+    if (g) {
+      s.patrol.position.copy(g.pos);
+      s.patrol.position.y=4.8;
+      s.patrol.rotation.y=-Math.atan2(g.vel.z,g.vel.x);
+      s.clawL.rotation.x= g.load ? .22 : -.55;
+      s.clawR.rotation.x=-s.clawL.rotation.x;
+    }
+    cables.count=0;
+    tow(p,f.held);
+    tow(g,g?.load);
+    tow(f.wick,f.wick.line);
+    cables.instanceMatrix.needsUpdate=true;
+    for (const [i,l] of f.lumps.entries()) {
+      const m=s.lumps[cuts[i]];
+      m.visible=!l.gone;
+      if (!m.visible) continue;
+      const x=l.inTub ? TUB.x+(i-1)*.64 : l.pos.x;
+      const z=l.inTub ? -TUB.y : l.pos.z;
+      m.position.set(-x,l.inTub ? 2.1 : 1.95,-z-STALL.seam);
+      m.scale.setScalar(l.inTub ? .39 : .69);
+      m.rotation.z=.18*l.vel.x;
+    }
+    chips.count=0;
+    for (const d of [p,...f.miners]) {
+      if (!(d===p ? f.shaking : d.shaking) || Math.abs(d.pos.z-p.pos.z)>38) continue;
+      for (let i=0;i<(d===p ? 23 : 4);i++) {
+        const t=(now*1.61+i*.379+d.id*.07)%1;
+        pose.position.set(d.pos.x+Math.sin(41*i)*t*2.3,.35+t*2.1-t*t*4.6,d.pos.z+2.7-3*t);
+        pose.scale.setScalar(.035+.13*(1-t));
+        pose.rotation.set(t*15,i,t*9);
+        pose.updateMatrix();
+        chips.setMatrixAt(chips.count++,pose.matrix);
+      }
+    }
+    chips.instanceMatrix.needsUpdate=true;
+  }
+  return {step,dispose:s.dispose};
+}

@@ -5,6 +5,7 @@ import { stone } from '../well/chamber.js';
 import { lamps } from './lamps.js';
 import { machines, bus } from './machines.js';
 import { depthFirst } from '../depthFirst.js';
+import { nine } from '../weigh/nine.js';
 import { weighhouse } from '../weigh/house.js';
 import { rack, underTubes } from './rack.js';
 import { beams } from './beams.js';
@@ -34,6 +35,7 @@ export async function morning(scene, camera, kit, site, drawer) {
   depthFirst(inside.root);
   const next = at(room, new T.Group()), weigh = await weighhouse(next, inside.root, site, camera, rock, drawer, kit);
   for (const m of cans.materials) underTubes(m);
+  const shift = await nine(room,kit,site);
   const lampsNear = lampPool(room, scene);
   const shoot = shots(camera, site), ray = new T.Vector3(), hand = new T.Vector3(), gains = new Array(6).fill(0);
   const p = site.pilot.pos;
@@ -70,15 +72,24 @@ export async function morning(scene, camera, kit, site, drawer) {
       burn?.(site, now, camera);
       if (hearth) hearth.target.position.copy(p);
     }
+    shift.step(now);
+    if (site.face) {
+      for (const o of rock) o.visible = o.name === 'Tare nine' || o.name === 'Tare siding';
+      next.visible = false;
+    }
     lampsNear(now, camera);
     // Day comes in low, from the gate.
     key.position.set(-4, 5, -6).lerp(ray.set(-7, 1.6, -9), day);
     key.color.copy(SODIUM).lerp(DAY, day);
     key.intensity = (0.15 + 1.89 * lit) * (1 - 0.93 * hall) + day * 2.2;
     bounce.intensity = (0.12 + 0.66 * lit) * (1 - 0.8 * hall);
+    if (site.face) {
+      key.intensity = .21;
+      bounce.intensity = .12;
+    }
     cans(now);
     teague(c?.bus);
   }
   frame(0, 0, innerWidth * 0.85, innerHeight * 0.89);
-  return Object.assign(frame, { dispose: inside.dispose, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
+  return Object.assign(frame, { dispose() { shift.dispose(); inside.dispose(); }, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
 }

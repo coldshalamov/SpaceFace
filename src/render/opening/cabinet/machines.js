@@ -141,7 +141,8 @@ export function machines(scene, kit, site, drawer) {
         poses.set(611,{ drone: ride.wick });
         poses.set(577,{ drone: ride.third });
       }
-      const s = !ride && site.scale;
+      if (site.face) for (const drone of site.face.miners) poses.set(drone.number,{ drone });
+      const s = !ride && !site.face && site.scale;
       if (s) for (const [id, drone] of [[610, s.lead], [611, s.wick], [140, s.sump]]) {
         if (drone && !drone.gone) poses.set(id, { drone });
       }
@@ -155,6 +156,10 @@ export function machines(scene, kit, site, drawer) {
       pose.position.y -= drop * (id === YOU ? 0.6 : 0.4);
       let lean = id === YOU ? -0.12 - drop * 0.21 : 0.035 * Math.sin(id + now * (1 + id % 5 * 0.15));
       if (id === 594 && now > 14 && now < 16) lean += Math.sin((now - 14) * Math.PI / 2) * 0.42;
+      if (site.face && (drone.shaking || (id === YOU && site.face.shaking))) {
+        pose.position.z += .14*Math.sin(now*64+id);
+        lean += .083*Math.sin(now*49+id);
+      }
       const yaw = T.MathUtils.lerp(-drone.rot, -Math.PI, racked) + Math.sin(id * 73) * 0.037;
       pose.rotation.set(lean, yaw + (id === YOU ? drop * 0.21 : 0), drop * 0.1, 'YXZ');
       if (site.ride && drone.caught) {
@@ -167,7 +172,7 @@ export function machines(scene, kit, site, drawer) {
       }
       // Hold the tier through the whole move to avoid a pop during roll call.
       const home = c && place(id);
-      const range = site.ride && camera ? pose.position.distanceTo(camera.position) : home ? Math.hypot(118 - home.x, home.y - 1115.5) : 0;
+      const range = (site.ride || site.face) && camera ? pose.position.distanceTo(camera.position) : home ? Math.hypot(118 - home.x, home.y - 1115.5) : 0;
       const tier = id === YOU || range < 20 ? 0 : range < 30 ? 1 : range < 60 ? 2 : 3;
       bounds.center.copy(pose.position);
       const visible = !camera || view.intersectsSphere(bounds);
