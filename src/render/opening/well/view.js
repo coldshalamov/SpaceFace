@@ -66,6 +66,7 @@ export async function createWellView(site, canvas, flight) {
       drone.update(now, thing.body.grade, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93, now);
+        play.highlight(renderer, camera);
         renderer.render(thing.mesh, camera);
       });
     },

@@ -91,5 +91,5 @@ export function actors(scene, k, site) {
     ropes(now, camera);
     fx.draw(dt, now, lights.spots);
   }
-  return { draw, dispose: fx.dispose };
+  return { draw, highlight: ropes.highlight, dispose: fx.dispose };
 }

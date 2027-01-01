@@ -11,6 +11,7 @@ export function prisonRopes(root, site) {
   strand.frustumCulled = false;
   const u = material.uniforms;
   let count, time;
+  let live = false;
   function add(a, b, load, of, rest = 0) {
     const dx = b.x - a.x, dz = b.z - a.z;
     const d = Math.hypot(dx, dz);
@@ -19,16 +20,43 @@ export function prisonRopes(root, site) {
     writeMasslineCenterline(line, { ax: a.x, az: a.z, ay: 2, by: 2, dx, dz, segments: 32,
       px: -dz / d, pz: dx / d, slackBow: Math.min(.16 * d, .64 * Math.sqrt(slack * d)) * (1 - load) });
     const pilot = of === ROPE_OF.PILOT;
-    addRope(line, { of, halfWidth: pilot ? .62 : .58, load, fray: Math.max(0, load * 4 - 3),
+    const bell = pilot && !site.hall;
+    if (bell && load && !site.state.settings.accessibility?.motionReduce) {
+      for (let i = 1; i < line.segments; i++) {
+        const t = i / line.segments;
+        const wave = .24 * load * Math.sin(Math.PI * t) * Math.sin(2 * Math.PI * t - time * 46);
+        line.x[i] -= dz / d * wave;
+        line.z[i] += dx / d * wave;
+      }
+    }
+    live ||= bell && load > .08;
+    addRope(line, { of, plain: bell, halfWidth: bell ? .48 : pilot ? .62 : .58, load,
+      fray: bell ? 0 : Math.max(0, load * 4 - 3),
       drift: time, travel: time * .33 }, count);
     u.uRopeColor.value[count].setHex(pilot ? 0x2f8dff : 0xb34a18);
     u.uRopeCore.value[count].setHex(pilot ? 0xd6f4ff : 0xffefcf);
+    if (bell) {
+      u.uRopeColor.value[count].setRGB(.36 - .22 * load, .35 + .27 * load, .32 + 1.5 * load);
+      u.uRopeCore.value[count].setRGB(.94, .92 + .36 * load, .87 + .81 * load);
+    }
     u.uRopeOf.value[count] = of;
     u.uRopeSpan.value[count] = line.length;
     u.uRopePull.value[count] = load;
     u.uRopeLight.value[count++] = .62 + load * .66;
   }
-  return (now, camera) => {
+  // Warm steel is graded before the bell. Put just the loaded line's
+  // blue highlight back with the bell, reusing the submitted strip.
+  function highlight(renderer, camera) {
+    if (!live) return;
+    const cover = u.uRopeCover.value;
+    for (let i = 0; i < count; i++) {
+      cover[i] = u.uRopeOf.value[i] === ROPE_OF.PILOT ? .66 * u.uRopePull.value[i] : 0;
+    }
+    renderer.render(strand, camera);
+    cover.fill(1);
+  }
+  function draw(now, camera) {
+    live = false;
     count = 0;
     time = site.state.settings.accessibility?.motionReduce ? 0 : now;
     beginRopes(surface, camera.matrixWorld.elements);
@@ -44,5 +72,7 @@ export function prisonRopes(root, site) {
     }
     endRopes(surface);
     strand.visible = count > 0;
-  };
+  }
+  draw.highlight = highlight;
+  return draw;
 }
