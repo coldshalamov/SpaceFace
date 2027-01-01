@@ -7,6 +7,7 @@ import { buildVug, stepVug } from './vug.js';
 import { buildWell, machines, contacts } from './well.js';
 
 import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
+import { burstNine, stepNine } from './nineOut.js';
 import { buildFace, stepFace } from './face.js';
 import { buildRide, stepRide } from './ridein.js';
 import { buildScale, scaleDone, stepScale } from './scale.js';
@@ -32,6 +33,7 @@ export const beats = [
       Object.assign(site.pilot, { mass: 1.9, radius: 2.4, rot: Math.PI/2 });
       buildFace(site);
     } },
+  { id: 'nine-out', start: [6,21], camera: 54, controls: ['flight','rope'], build: burstNine, done: () => false },
   { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
   { id: 'haulway', start: [0, 510], goal: 'cabinet-out', done: s => s.pilot.pos.z < -1005,
@@ -137,6 +139,7 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
+  if (site.nine) return stepNine(site,dt,input);
   if (site.vug) {
     if (state.simTime < site.vug.from) return;
     stepVug(site, dt, input);

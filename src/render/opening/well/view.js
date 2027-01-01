@@ -59,6 +59,7 @@ export async function createWellView(site, canvas, flight) {
   const yard = !inbound && await climbView(scene, kit, site, hall, drone);
   if (hall) hall.room.visible = !!site.hall;
   const p = site.pilot;
+  const nine = site.nine && await (await import('../weigh/out.js')).returnNine(scene,kit,site,drone);
   const chase = !inbound && followDrawer(camera, site);
   function resize() {
     stage.resize();
@@ -79,6 +80,10 @@ export async function createWellView(site, canvas, flight) {
     cast.visible=false;
     yard.root.visible=true;
   }
+  if (nine) {
+    well.visible=cast.visible=false;
+    nine.step(camera);
+  }
   await stage.rehearse(camera);
   scene.background = background;
   return {
@@ -93,11 +98,13 @@ export async function createWellView(site, canvas, flight) {
         stage.draw(camera);
         return;
       }
-      chase.follow(dt, now);
-      if (well) well.visible = !site.hall;
-      cast.visible = !site.climb;
+      if (nine) nine.root.visible=!!site.nine;
+      if (site.nine) nine.step(camera);
+      else chase.follow(dt, now);
+      if (well) well.visible = !site.hall && !site.nine;
+      cast.visible = !site.climb && !site.nine;
       if (site.climb) yard(now, camera);
-      else {
+      else if (!site.nine) {
         if (site.hall) hall(now);
         else lights(now, camera);
         play.draw(now, dt, camera);
@@ -123,7 +130,7 @@ export async function createWellView(site, canvas, flight) {
         : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;
       thing.update({ t: now, tight, work, strength, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: tow ? [] : site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
-        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: tight ? hullRadius*scale*(.6+.4*strength)*(1.13+(tow ? -.38 : .12)*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.nine ? 18 : tight ? hullRadius*scale*(.6+.4*strength)*(1.13+(tow ? -.38 : .12)*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
       thing.light.position.y = -4 + darkness*3;
       thing.light.intensity *= 1+darkness*6;
@@ -138,12 +145,13 @@ export async function createWellView(site, canvas, flight) {
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.73, now);
-        if (!site.climb) play.highlight(renderer, camera);
+        if (!site.climb && !site.nine) play.highlight(renderer, camera);
         renderer.render(thing.mesh, camera);
       });
     },
     dispose() {
       const resources = new Set();
+      nine?.dispose();
       yard?.dispose?.();
       if (play) play.dispose();
       if (hall) hall.dispose();
