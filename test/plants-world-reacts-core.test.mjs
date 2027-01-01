@@ -887,6 +887,9 @@ test('PL-198 the ownerless wreck drifts in; traffic files around it; three owner
   assert.equal(claimed, true, 'the filing beat claims the hull for the tick');
   assert.equal(fileEvents.length, 1);
   assert.ok(Number.isFinite(filer.data.intent.aimAngle), 'the hull steers around the wreck');
+  const cutter = makeShip('m1', { x: wreck.pos.x + 100, z: wreck.pos.z, data: { trafficRole: 'miner' } });
+  state.entities.set('m1', cutter);
+  assert.equal(host._reactOrphanWreck(cutter, { role: 'miner' }, [], state, player), false, 'a miner stays on its seam');
 
   // The nearest town argues about it on open radio.
   state.simTime = 90;

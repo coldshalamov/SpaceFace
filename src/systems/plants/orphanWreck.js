@@ -19,7 +19,7 @@
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
 import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
-import { reactionHull } from '../trafficReactionRole.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
@@ -66,9 +66,10 @@ function nearestTo(bodies, pos) {
 
 /**
  * Eligibility: an ambient civilian hull that will file around the orphan (not the player).
+ * A miner is on its seam, not in the lane: the wreck drifting by chased the Helios cutter off its ore six times.
  */
 export function isOrphanFiler(entity, rec = null, state = null) {
-  return reactionHull(entity, state) && !entity.data?.orphanWreck;
+  return reactionHull(entity, state) && !entity.data?.orphanWreck && !reactionRole(entity.data, rec, true).miner;
 }
 
 const freshOrphanRow = (now) => ({ lastFileAt: -Infinity, files: 0, lastAt: now });

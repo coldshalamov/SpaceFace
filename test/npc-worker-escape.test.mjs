@@ -7,6 +7,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { advance, NPC_JOB_KIND, NPC_JOB_PHASE } from '../src/systems/npcJobs.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { requestTrafficReaction } from '../src/systems/trafficReactionLease.js';
 
 const DT = 1 / 60;
 
@@ -126,4 +127,39 @@ test('boost hysteresis uses restored V3 state and loaded work hulls keep their c
   assert.equal(ship.data.intent.boost, false);
   assert.equal(ship.data.intent.moveZ, 1, 'loaded workers still make an aligned unboosted escape');
   assert.equal(ship.data.cargoManifest.totalQty, 12);
+});
+
+test('a hull hurrying out of the way goes round the rock its momentum is taking it into', async () => {
+  const seamRocks = [{ x: 150, z: 20 }, { x: 190, z: 150 }];
+  const fly = async rocks => {
+    const sim = createSimulation({ seed: 7, systems: [flightV3], updateOrder: [] }), { state } = sim;
+    state.mode = 'flight'; state.playerId = -1;
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    const ship = sim.spawn(makeShipEntitySpec('ship_pelican', { team: 2, pos: { x: 0, z: 0 } }));
+    ship.rot = 0.6; ship.vel.x = 90; ship.vel.z = 0;
+    const solid = rocks.map(pos => sim.spawn({ type: 'asteroid', pos, vel: { x: 0, z: 0 }, radius: 22,
+      mass: 900, hull: 100, hullMax: 100, collides: true }));
+    const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+    const host = { state, helpers: {} };
+    let gap = Infinity;
+    try {
+      owner.syncFromEntities([ship, ...solid]);
+      for (let tick = 0; tick < 180; tick++) {
+        state.tick = tick; state.simTime = tick * DT;
+        assert.equal(requestTrafficReaction(host, ship, { moveX: 0, moveZ: 1, boost: false, fire: false,
+          fireGroup: null, aimAngle: 0.6, brake: false }, 2), true);
+        sim.registry.get(flightV3.name).update(DT, state);
+        owner.step(DT);
+        for (const rock of seamRocks) gap = Math.min(gap,
+          Math.hypot(rock.x - ship.pos.x, rock.z - ship.pos.z) - 22 - ship.radius);
+      }
+      return { gap, along: ship.pos.x * Math.cos(0.6) + ship.pos.z * Math.sin(0.6), aim: ship.data.intent.aimAngle };
+    } finally { owner.dispose?.(); sim.dispose(); }
+  };
+  const open = await fly([]);
+  assert.equal(open.aim, 0.6, 'nothing in the way: the course is the one it was given');
+  assert.ok(open.gap < 0, 'that course runs through where the rocks will be');
+  const seam = await fly(seamRocks);
+  assert.ok(seam.gap > 0, `it missed both rocks by ${seam.gap.toFixed(1)}`);
+  assert.ok(seam.along > open.along * 0.4, 'and still got away');
 });

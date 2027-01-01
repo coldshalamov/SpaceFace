@@ -22,6 +22,7 @@ import { clamp, numberOr as finite } from '../core/math.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { routeIntentSlot } from './aiPorts.js';
 import { clearAITrigger } from './aiFireIntent.js';
+import { clearHeading } from './workerCourse.js';
 
 export const TRAFFIC_REACTION_HOLDER = 'traffic:reaction';
 
@@ -103,6 +104,13 @@ export function rideInWake(host, ship, lead, offsetWu, leaseS, threat = null) {
 function writeTrafficReactionIntent(host, entity, fields = {}) {
   const intent = routeIntentSlot(host.state, host.helpers, entity, 'traffic');
   if (!intent) return false;
+  // Most of these are short bursts away from something, straight down one heading. Round the Helios seam one ran the
+  // cutter into its own rocks at 170 a second, so a burst bends to stay clear of them, and brakes if nothing does.
+  if (fields.moveZ > 0.5 && !fields.moveX && fields.brake === false && fields.aimAngle != null && entity.pos) {
+    const clear = clearHeading(host.state, entity, fields.aimAngle);
+    if (clear.brake) fields = { ...fields, moveZ: 0, boost: false, brake: true };
+    else if (clear.turned) fields = { ...fields, aimAngle: clear.aim, boost: false };
+  }
   intent.moveX ??= 0;
   intent.moveZ ??= 0;
   intent.boost ??= false;
