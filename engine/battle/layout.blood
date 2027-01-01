@@ -397,7 +397,7 @@ pub const Z_CONEZ: u64 = 11
 pub const Z_CONEC: u64 = 12     // cosine of the half angle
 pub const Z_POW: u64 = 13       // falloff exponent on (1 - r/R), the kernel's field.falloff; 0 = 1
 pub const Z_DAMP: u64 = 14      // viscosity (field.damping), same falloff: a = -v * damp * fall
-pub const Z_SOFT: u64 = 15      // cos(half) - cos(half + edgeSoftRad): width of the cone's soft edge; 0 = hard
+pub const Z_SOFT: u64 = 15      // cos(half) - cos(half + edgeSoftRad): width of the cone's soft edge; 0 = hard. A ring: see SHAPE_RING
 pub const Z_SHAPE: u64 = 16   // 0 a disc (or cone), else one of SHAPE_* below; CONEX,CONEZ is then its axis
 pub const Z_HALF: u64 = 17    // half width of a sheet or lane, which starts at Z_X,Z_Z and runs Z_R along the axis
 pub const Z_REPORT: u64 = 18  // 1 = tell JavaScript what this zone pushed (F_TOLD)
@@ -405,6 +405,7 @@ pub const SHAPE_SHEET: u32 = 1  // gathers onto its middle line (the kernel's SH
 pub const SHAPE_LANE: u32 = 2   // carries along its axis (LANE)
 pub const SHAPE_PLANE: u32 = 3  // a disc that stops speed into its face (PLANE), strength Z_DAMP
 pub const SHAPE_SHIP_CONE: u32 = 4 // Plow's bow moves hulls. Its loose cargo has a separate capture rule.
+pub const SHAPE_RING: u32 = 5   // a disc with a hole Z_HALF wide (innerRadius) that does nothing; the field eases in over the next Z_SOFT (innerSoft)
 // With a cone set, the force runs along the axis (the kernel's CONE): negative Z_PULL pushes toward +CONE.
 
 // ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.

@@ -68,12 +68,13 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
     let half = z[at + Z_HALF]
     let strip = shape == SHAPE_SHEET || shape == SHAPE_LANE
     let ships = shape == SHAPE_SHIP_CONE
+    let ring = shape == SHAPE_RING
     let cone = (shape == 0 || ships) && (ax0 != 0.0 || az0 != 0.0)
     let conec = z[at + Z_CONEC]
     let soft = z[at + Z_SOFT]
     let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
     let tells = z[at + Z_REPORT] > 0.0
-    let grips = owned && pull > 0.0 && shape == 0 && !cone
+    let grips = owned && pull > 0.0 && (shape == 0 || ring) && !cone
     let zone = (at / Z_W).to_f32()
     // A whole cell of slack: the grid is from the start of the step and a latched body has ridden on since.
     let reach = if strip { radius + half + CELL } else { radius + CELL }
@@ -119,6 +120,9 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
                 if along < conec {
                     gate = if soft > 0.0 { ((along - (conec - soft)) / soft).max(0.0) } else { 0.0 }
                 }
+            } else if ring {
+                // fieldContainsPoint leaves the hole out, so a body in it is not pulled, slowed, held or claimed.
+                gate = if r <= half { 0.0 } else if soft > 0.0 { ((r - half) / soft).min(1.0) } else { 1.0 }
             }
             if !(gate > 0.0) { continue }
             // The player's zone claims what it acts on, as the brood's fields do today.
@@ -154,7 +158,8 @@ priv fn z1_one(mut h: [u32], mut f: [f32], mut b: [f32], mut u: [u32], k: [f32],
                 if grips && class == ENEMY && (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 {
                     let away = b[AX * n + i] * ux + b[AZ * n + i] * uz
                     let inward = away.min(0.0)
-                    let free = 1.0 - ((1.0 - r / radius) * GRIP).min(1.0)
+                    // A ring's hold eases in with its pull. Everywhere else here the gate is 1.
+                    let free = 1.0 - ((1.0 - r / radius) * GRIP).min(1.0) * gate
                     b[AX * n + i] = ux * inward + (b[AX * n + i] - ux * inward) * free
                     b[AZ * n + i] = uz * inward + (b[AZ * n + i] - uz * inward) * free
                 }

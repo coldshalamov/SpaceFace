@@ -51,7 +51,7 @@ import { HAUL } from '../data/haul.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { resolveArenaFloorLaw } from './foundryHallRuntime.js';
-import { couplingScale, fieldAffectsBody, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
+import { fieldAffectsBody } from '../core/fields/fieldKernel.js';
 import { FIELD_COUPLING, FIELD_KINDS, FIELD_MAX_ACCEL } from '../data/fields.js';
 import { BURNING_SPREAD, FLAME_RANK } from '../combat/statuses.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
@@ -863,7 +863,7 @@ export const battle = {
       z[at + L.Z_REPORT] = a.report ? 1 : 0;
       z[at + L.Z_SHAPE] = a.shape || 0;
       z[at + L.Z_HALF] = a.half || 0;
-      if (a.cone || a.shape) { z[at + L.Z_CONEX] = a.dir.x; z[at + L.Z_CONEZ] = a.dir.z; }
+      if (a.cone || (a.shape && a.shape !== L.SHAPE_RING)) { z[at + L.Z_CONEX] = a.dir.x; z[at + L.Z_CONEZ] = a.dir.z; }
       z[at + L.Z_CONEC] = a.cone ? Math.cos(a.halfAngleRad) : 0;
     };
     const putField = (field, credit = field.ownerId === state.playerId) => {
@@ -873,7 +873,7 @@ export const battle = {
           cone: !!field.dir && field.halfAngleRad > 0, hurt: field.thermal.damagePerSecond, credit });
         return;
       }
-      const row = zoneOf(field, state.simTime || 0);
+      const row = zoneOf(field);
       // The pilot is told what his own wells and repulsors did to the Brood (_fieldReport).
       const report = field.ownerId === state.playerId
         && (field.kind === FIELD_KINDS.WELL || field.kind === FIELD_KINDS.REPULSOR || cast?.pending.has(field.id)) ? field : null;
@@ -1307,11 +1307,10 @@ function roomOf(state) {
 
 const ZONE_BODY = Object.freeze({ mass: 16, type: 'drone', team: 1, fieldResponseMult: 1, id: null, dynamic: true });
 const ZONE_SHIP = Object.freeze({ ...ZONE_BODY, type: 'ship' });
-const STILL = Object.freeze({ x: 0, z: 0 });
 
-/** The zone row that stands for a field: exact for wells, repulsors, curls and cones (test/battle-core/fields.test.mjs).
- *  A ring-shaped well has no row of its own and is sampled near its core and rim. */
-export function zoneOf(field, simTime) {
+/** The zone row that stands for a field: exact for wells, repulsors, curls and cones (test/battle-core/fields.test.mjs)
+ *  and for ring-shaped wells and repulsors (annular-fields.test.mjs there). */
+export function zoneOf(field) {
   if (!field?.center || !(field.radius > 0)) return null;
   const shipsOnly = field.kind === FIELD_KINDS.CONE && field.dir && field.filters?.types?.length === 1
     && field.filters.types[0] === 'ship';
@@ -1326,14 +1325,11 @@ export function zoneOf(field, simTime) {
   if (field.kind === FIELD_KINDS.LANE) return { ...row, pull: field.strength, damp: 0, shape: L.SHAPE_LANE, half: field.halfWidth };
   if (field.kind === FIELD_KINDS.PLANE) return { ...row, shape: L.SHAPE_PLANE };
   if (field.kind === FIELD_KINDS.CURL) return { ...row, swirl: field.strength, pow: 1, damp: 0 };
-  if (field.kind === FIELD_KINDS.REPULSOR) return { ...row, pull: -field.strength };
-  if (field.kind !== FIELD_KINDS.WELL) return null;
-  if (!(field.innerRadius > 0)) return { ...row, pull: field.strength };
-  const core = Math.max(field.innerRadius + (field.innerSoft || 0), field.radius * 0.25);
-  const at = (r) => -sampleFieldAcceleration({ x: field.center.x + r, z: field.center.z }, STILL, [field], simTime, ZONE_BODY).ax;
-  const near = at(core);
-  if (Math.abs(near) < 1e-3) return null;
-  // The table applies a body's own share (its mass), so the sample is taken back to the bare field.
-  return { ...row, pull: near / couplingScale(ZONE_BODY), pow: 1, damp: 0,
-    fall: Math.min(1, Math.max(0, at(Math.max(core, field.radius * 0.9)) / near)) };
+  if (field.kind !== FIELD_KINDS.WELL && field.kind !== FIELD_KINDS.REPULSOR) return null;
+  const pull = field.kind === FIELD_KINDS.REPULSOR ? -field.strength : field.strength;
+  if (!(field.innerRadius > 0)) return { ...row, pull };
+  // An anchor still spinning up has no strength, and the kernel does not let it drag either.
+  if (!(field.strength > 0)) return null;
+  // The hole is empty: innerDamping never reaches a full hull there (fieldContainsPoint), so it has no column.
+  return { ...row, pull, shape: L.SHAPE_RING, half: field.innerRadius, soft: field.innerSoft || 0 };
 }
