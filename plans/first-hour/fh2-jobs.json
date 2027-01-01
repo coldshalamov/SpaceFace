@@ -16292,7 +16292,9 @@
         "test/gap-build-round-trip.test.mjs",
         "src/ui/orrery/crucibleResultsLayouts.js",
         "src/ui/orrery/runOverSheetLayouts.js",
-        "src/systems/survivalResults.js"
+        "src/systems/survivalResults.js",
+        "src/ui/survivalHud.js",
+        "src/ui/pilotCards.js"
       ],
       "tests": [
         "test/swarm-build-name.test.mjs",
@@ -16302,7 +16304,7 @@
         "test/crucible-results.test.mjs"
       ],
       "player": "Under your charges it says 'Also known as: the Puppeteer.' You know what you were, and what to try to be next.",
-      "design": "Brief Part E, last paragraph, is the table. The five names are Gunline, Tow Truck, Puppeteer, Minefield and Battering Ram. A Rope build was Kite and a hull build was Wrecking Ball in older notes: in this game everybody has a wrecking ball. The card called Wrecking Ball keeps its name.\n1. src/data/swarmRanks.js: SWARM_BUILD_FAMILY_ORDER becomes ['gun', 'line', 'mind', 'power', 'body']. SWARM_BUILD_NAMES.single = { gun: 'Gunline', line: 'Tow Truck', mind: 'Puppeteer', power: 'Minefield', body: 'Battering Ram' }; SWARM_BUILD_NAMES.pair keys are the two families in that order joined by '+', with the ten values from Part E ('gun+line': 'Tow Truck', 'gun+mind': 'Puppeteer', 'gun+power': 'Minefield', 'gun+body': 'Gunline', 'line+mind': 'Puppeteer', 'line+power': 'Minefield', 'line+body': 'Battering Ram', 'mind+power': 'Minefield', 'mind+body': 'Puppeteer', 'power+body': 'Minefield'). bare stays 'Bare Hull'.\n2. pickBuildName(runOrPilot): first, an evolution held decides. nodes = (runOrPilot.pilot ?? runOrPilot).nodes; the first id in nodes order found in { evolution_freight_train, evolution_wrecking_ball, evolution_pile_driver: 'Battering Ram', evolution_hedgehog: 'Gunline', evolution_turncoat: 'Puppeteer', evolution_black_hole: 'Minefield', evolution_orbital_saw: 'Tow Truck' } names the build. Otherwise the top two families by summed capped rank (totals gains power: 0), ties broken in SWARM_BUILD_FAMILY_ORDER. No ranked card: 'Bare Hull'. Update the block comment above it to the new table. An evolution that does not exist yet is never held, so its row here does no harm.\n3. Rewrite test/swarm-build-name.test.mjs and the old names in test/gap-build-round-trip.test.mjs to the new table; each assertion message names this row.\n4. src/ui/screens/crucible.js, _mountRunOver, all four endings: one line on the charge sheet, straight after Known associates: \"Also known as: the Puppeteer.\", 16 px, the name in var(--dp-face-stencil). The name is pickBuildName(result.swarmBuild ? { pilot: result.swarmBuild } : ctx?.state?.run): _mountRunOver has no \"run\", and a plate can outlive the pilot's record. No line when it is Bare Hull. In src/systems/survivalResults.js, _publish, let result.swarmBuild.nodes keep ids that begin with \"evolution_\" beside the ranked ones it keeps today, or the evolution in step 2 never decides anything here. The two cards at the right do not change. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls.",
+      "design": "Brief Part E, last paragraph, is the table. The five names are Gunline, Tow Truck, Puppeteer, Minefield and Battering Ram. A Rope build was Kite and a hull build was Wrecking Ball in older notes: in this game everybody has a wrecking ball. The card called Wrecking Ball keeps its name.\n1. src/data/swarmRanks.js: SWARM_BUILD_FAMILY_ORDER becomes ['gun', 'line', 'mind', 'power', 'body']. SWARM_BUILD_NAMES.single = { gun: 'Gunline', line: 'Tow Truck', mind: 'Puppeteer', power: 'Minefield', body: 'Battering Ram' }; SWARM_BUILD_NAMES.pair keys are the two families in that order joined by '+', with the ten values from Part E ('gun+line': 'Tow Truck', 'gun+mind': 'Puppeteer', 'gun+power': 'Minefield', 'gun+body': 'Gunline', 'line+mind': 'Puppeteer', 'line+power': 'Minefield', 'line+body': 'Battering Ram', 'mind+power': 'Minefield', 'mind+body': 'Puppeteer', 'power+body': 'Minefield'). bare stays 'Bare Hull'.\n2. pickBuildName(runOrPilot): first, an evolution held decides. nodes = (runOrPilot.pilot ?? runOrPilot).nodes; the first id in nodes order found in { evolution_freight_train, evolution_wrecking_ball, evolution_pile_driver: 'Battering Ram', evolution_hedgehog: 'Gunline', evolution_turncoat: 'Puppeteer', evolution_black_hole: 'Minefield', evolution_orbital_saw: 'Tow Truck' } names the build. Otherwise the top two families by summed capped rank (totals gains power: 0), ties broken in SWARM_BUILD_FAMILY_ORDER. No ranked card: 'Bare Hull'. Update the block comment above it to the new table. An evolution that does not exist yet is never held, so its row here does no harm.\n3. Rewrite test/swarm-build-name.test.mjs and the old names in test/gap-build-round-trip.test.mjs to the new table; each assertion message names this row.\n4. src/ui/screens/crucible.js, _mountRunOver, all four endings: one line on the charge sheet, straight after Known associates: \"Also known as: the Puppeteer.\", 16 px, the name in var(--dp-face-stencil). The name is pickBuildName(result.swarmBuild ? { pilot: result.swarmBuild } : ctx?.state?.run): _mountRunOver has no \"run\", and a plate can outlive the pilot's record. No line when it is Bare Hull. In src/systems/survivalResults.js, _publish, let result.swarmBuild.nodes keep ids that begin with \"evolution_\" beside the ranked ones it keeps today, or the evolution in step 2 never decides anything here. The two cards at the right do not change. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins. One step was missing, and without it nobody ever earns the name Minefield. Before step 2, in SWARM_RANK_META (src/data/swarmRanks.js, near line 249), change family from \"mind\" to \"power\" on four rows: SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, SWARM_RANK_PIN_ID and SWARM_RANK_BOMB_ID. SWARM_RANK_MIND_ID and SWARM_RANK_WIDE_ID stay \"mind\". Leave every branch as it is. In the list of evolutions, leave out evolution_hedgehog, which is gone, and add evolution_meteor_shower: \"Battering Ram\". src/ui/survivalHud.js near line 391 and src/ui/pilotCards.js read the same families: look at both and give them the fifth one. Add a test: Pull and Bomb held gives \"Minefield\", Mind held gives \"Puppeteer\". This changes names only. What the powers do is settled in .devshots/companion-1231/PLAN.md.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmRanks.js,src/ui/screens/crucible.js,src/ui/orrery/crucibleResultsLayouts.js,src/ui/orrery/runOverSheetLayouts.js,test/swarm-build-name.test.mjs,test/gap-build-round-trip.test.mjs -- node --test test/swarm-build-name.test.mjs test/gap-build-round-trip.test.mjs test/deal-reply.test.mjs test/swarm-hand.test.mjs test/crucible-results.test.mjs. Add to test/swarm-build-name.test.mjs a mounted Run Over for a run holding three Rope cards: the sheet reads \"Also known as: the Tow Truck.\" after a death, after a win and after walking out; with no ranked card there is no such line. Then node scripts/ui-bench.mjs --shot=run-over --walk at 1280x720 and look: the line sits under Known associates and nothing scrolls.",
       "deletes": [],
       "firmness": "direct",
@@ -25202,7 +25204,7 @@
           "WEIGH ALL CLERKS is in the weighbridge, where you rest. You have time to read it, and it is the first laugh of the night."
         ],
         "technique": [
-          "answeredPair in src/render/punkDecals.js makes both rows. Give it place, size and way.",
+          "answeredPair makes both rows. It comes with FX-PUNK-DECAL-KIT, in src/render/punkDecals.js. Give it place, size and way.",
           "The answer leans 3 to 5 degrees and crosses the edge of the official plate.",
           "Take one still at each of the three places from play height."
         ],
@@ -36421,7 +36423,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 14,
+      "priority": 12,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -39704,7 +39706,7 @@
         ],
         "technique": [
           "First make the promise true (the part that was FX-R-RECAP-REPLAY): only a whole clip reaches result.highlight, and a win waits a good second for its last blow.",
-          "Then the tape: killcamAftermathSamples in src/sim/killcamTape.js gives 36 samples for a haul. Count the ring: 282 of 300 ticks.",
+          "Then the tape: write the small new function killcamAftermathSamples(relay) in src/sim/killcamTape.js, 36 samples for a haul and the 12 of today for a relay. Count the ring: 282 of 300 ticks.",
           "Then the camera in src/render/killcamStage.js. For a haul it does not circle. It uses the same tilt and lens as flight, holds the middle of pilot and load, then stays on the burst point.",
           "Then the room in src/render/replayEnvironment.js: one floor plane and the solids near the burst as dark boxes, cut off at flight height so that none hides the hit.",
           "Light it from behind the burst with one warm light, so wrecks are outlines with a bright rim."
