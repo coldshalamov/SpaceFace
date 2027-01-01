@@ -139,13 +139,12 @@ test('everything it does at once is the same crew: the hand always keeps some, a
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
   Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
-  F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 60; F.hands.r[i] = 7; }
   run(1);
   assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.body);
   for (let i = 0; i < GRAINS; i++) if (i < SEATS.arms[1] || (i >= SEATS.tail[0] && i < SEATS.winch[1])) assert.equal(p.grain(i).role, ROLE.LOOSE, 'the arms and the tail are never lent out');
   assert.equal(p.count(ROLE.MARK), 72, 'the mark is served first');
   assert.ok(p.geometry.instanceCount + p.body.geometry.instanceCount <= GRAINS + 4);
-  F.mark.on = F.grip.on = false; F.hands.n = 0;
+  F.mark.on = F.grip.on = false;
   run(1);
   assert.equal(p.count(ROLE.LOOSE), GRAINS, 'and they all come home');
   p.dispose();
@@ -165,10 +164,9 @@ test('the claw sits on the Rope, never over the ball', () => {
     run(0.6);
     for (const g of held()) assert.ok(g.x > -68 && g.x < -12 && Math.abs(g.z) < 9, `a grain at ${g.x.toFixed(1)}, ${g.z.toFixed(1)}`);
   }
-  F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 120; F.hands.r[i] = 7; }
+  p.lift.aim(); p.lift.seat(0, 0, 100, 60, 150); p.lift.hold(9, null, 20, 0, 120, 7, false, 40); p.lift.sealed(1);
   run(1);
   assert.equal(held().length, bare, 'busy hands never cost it a finger');
-  assert.ok(p.count(ROLE.HAND) >= 6, 'and nothing lifted is without a hand');
   p.dispose();
 });
 
@@ -225,17 +223,15 @@ test('the claw and its braces redden with the Rope, by degrees', () => {
 test('telekinetic hands and returning visitors ride the actual flight height', () => {
   const { p, F, run } = rig();
   F.ship.y = 34;
-  F.hands.n = 1;
-  F.hands.r[0] = 10;
-  F.hands.y[0] = -13;
-  run(.5);
+  const body = () => p.body.geometry.attributes.aAt, n = () => p.body.geometry.instanceCount;
+  const bare = (run(.5), n());
+  p.lift.aim(); p.lift.seat(0, 30, 30, 90, 90); p.lift.hold(9, null, 60, -13, 60, 10, false, 40); p.lift.sealed(1);
+  run(.3);
   let fingers = 0;
-  for (let i = 0; i < GRAINS; i++) {
-    const g = p.grain(i);
-    if (g.role === ROLE.HAND) { assert.equal(g.y, -13); fingers++; }
-  }
-  assert.equal(fingers, 24);
-  F.hands.n = 0;
+  for (let i = 0; i < n(); i++) if (Math.hypot(body().getX(i) - 60, body().getZ(i) - 60) < 12 && body().getW(i) === 0) { if (Math.abs(body().getY(i) + 7) < 8) fingers++; }
+  assert.ok(fingers >= 20, `${fingers}`);
+  assert.ok(bare > 0);
+  p.lift.end();
   p.visit();
   run(.94);
   let visitors = 0;
@@ -530,5 +526,23 @@ test('the living iris sits inside the claw, tightens with the cable, and sleeps 
   F.asleep = true; run(0.25);
   assert.equal(iris(), -1);
   assert.equal(p.count(ROLE.GRIP), 8, 'the plain clasp remains');
+  p.dispose();
+});
+
+test('Telekinesis: the eye is bare while its arms are out, and the light comes back to it as the power does', () => {
+  const { p, F, run } = rig();
+  const near = () => { const { aAt, aTint } = p.body.geometry.attributes, px = F.body.wpp; let sum = 0; for (let i = 0; i < p.body.geometry.instanceCount; i++) if (Math.hypot(aAt.getX(i) - F.body.x, aAt.getZ(i) - F.body.z) < 90 * px) sum += aTint.getW(i); return sum; };
+  run(1);
+  const whole = near();
+  const box = () => { p.lift.aim(); p.lift.seat(0, F.body.x + 200, 200, F.body.x + 260, 260); p.lift.sealed(1); };
+  box(); run(0.3);
+  assert.ok(near() < whole * 0.5, `${near()} of ${whole}`);
+  p.lift.release(false); F.charge = 0; run(1.5);
+  const spent = near();
+  assert.ok(spent < whole * 0.85, `${spent} of ${whole}`);
+  F.charge = 0.5; run(0.1); const half = near();
+  F.charge = 1; run(0.1);
+  assert.ok(half > spent && near() > half, `${spent} ${half} ${near()}`);
+  assert.equal(p.lift.on, false);
   p.dispose();
 });

@@ -114,7 +114,7 @@ test('worker box selects light and heavy bodies, moves the aim and releases only
       await idle(); paint();
       await mouse('mousedown', 2, 145, -70); paint();
       await mouse('mouseup', 2, 265, 70); paint();
-      const { bodies, streaks } = view._debug;
+      const { bodies } = view._debug;
       assert.equal(bodies.n, 2);
       const li = bodies.ids.indexOf(light.id), hi = bodies.ids.indexOf(heavy.id);
       assert.ok(li >= 0 && hi >= 0);
@@ -130,11 +130,11 @@ test('worker box selects light and heavy bodies, moves the aim and releases only
       for (const body of [light, heavy]) {
         assert.ok(cast.ids.includes(body.id));
         const impulse = consumePhysicsCommand(body).impulses.at(-1);
-        const edge = streaks.find(s => s.id === body.id);
-        assert.ok(impulse.x > 0 && edge.dirX > 0);
-        assert.ok(Math.abs(impulse.z * edge.dirX - impulse.x * edge.dirZ) < 0.001);
+        const { cast: told } = view.held(), { dir } = told; // what the friend throws by
+        assert.ok(told.ids.includes(body.id) && impulse.x > 0 && dir.x > 0);
+        assert.ok(Math.abs(impulse.z * dir.x - impulse.x * dir.z) < 0.001);
       }
-      assert.ok(!streaks.some(s => s.id === miss.id));
+      assert.ok(!cast.ids.includes(miss.id));
       assert.equal(bodies.n, 0);
     } finally { view.dispose(); }
   });

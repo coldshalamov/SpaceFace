@@ -28,6 +28,7 @@ import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { isSwarmRun } from '../core/runState.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { clamp01 } from '../core/math.js';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
@@ -282,23 +283,48 @@ export function createTargetReticle({
   }
 
   // ---- the hands: whatever Telekinesis has hold of ----
-  let handsCast = null;
-  function readHands(held) {
-    const h = F.hands;
-    const n = held && held.n > 0 ? Math.min(held.n, h.x.length) : 0;
-    let kept = 0;
-    for (let i = 0; i < n; i++) {
-      if (!held.free(i)) continue;
-      toLocal(held.x[i], held.z[i], tl);
-      h.x[kept] = tl.x; h.y[kept] = held.y?.[i] ?? 0; h.z[kept] = tl.z; h.r[kept] = held.r[i]; h.heavy[kept] = held.heavy(i) ? 1 : 0;
-      kept++;
+  /** Telekinesis: the boxes as drawn, who is really in them, and how the throw went. */
+  let liftCast = null, liftReady = 0, liftFull = 1;
+  function readLift(state, held) {
+    const v = swarm.lift, tk = state.player?.telekinesis, cast = held ? held.cast : null;
+    const now = worldNowFor(state), left = Math.max(0, (Number(tk?.readyAt) || 0) - now);
+    if (tk?.readyAt !== liftReady) { liftReady = tk?.readyAt; liftFull = Math.max(0.001, left); }
+    F.charge = left > 0 ? clamp01(1 - left / liftFull) : 1;
+    if (!held) { if (v.on) v.end(); return; }
+    if (held.aiming) {
+      const { boxes, clip } = held;
+      v.aim();
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        toLocal(b.x0, b.z0, tl); const x0 = tl.x, z0 = tl.z;
+        toLocal(b.x1, b.z1, tl); v.seat(i, x0, z0, tl.x, tl.z);
+      }
+      v.drawing = held.drawing; v.clip.ok = clip.ok;
+      if (clip.ok) {
+        toLocal(clip.x0, clip.z0, tl); v.clip.x0 = tl.x; v.clip.z0 = tl.z;
+        toLocal(clip.x1, clip.z1, tl); v.clip.x1 = tl.x; v.clip.z1 = tl.z;
+      }
+      v.aimed = held.aimed; if (held.aimed) { v.ux = held.way.x; v.uz = held.way.z; }
+      if (held.windup.on) { toLocal(held.windup.x, held.windup.z, tl); v.windup.on = true; v.windup.x = tl.x; v.windup.z = tl.z; }
+      for (let i = 0; i < held.n; i++) if (held.free(i)) {
+        toLocal(held.x[i], held.z[i], tl);
+        v.hold(held.ids[i], held.life(i), tl.x, held.y[i], tl.z, held.r[i], held.heavy(i), held.reach(i));
+      }
+      v.sealed(boxes.length);
+    } else if (v.aiming) v.release(false);
+    const tick = cast ? cast.tick : -1;
+    if (liftCast !== null && cast && tick !== liftCast && v.on && v.since < 0.15) {
+      const n = cast.dir && cast.ids ? cast.ids.length : 0;
+      v.release(n > 0, cast.dir?.x, cast.dir?.z);
+      for (let i = 0; i < n; i++) v.went(v.slot(cast.ids[i]));
     }
-    h.n = kept;
-    const cast = held ? held.cast : null;
-    if (cast && handsCast !== null && cast.tick !== handsCast && cast.dir) {
-      h.thrown = true; h.ux = cast.dir.x; h.uz = cast.dir.z;
+    liftCast = tick;
+    // Gone with the load: the hands stay on it, wherever it has got to.
+    if (v.flung) for (let i = 0; i < v.used.length; i++) if (v.used[i] && v.thrown[i] && v.let[i] < 0) {
+      const body = hitBody(v.id[i], v.gen[i]);
+      if (!body) { v.let[i] = 0; continue; }
+      toLocal(body.pos.x, body.pos.z, tl); v.x[i] = tl.x; v.y[i] = body.pos.y || 0; v.z[i] = tl.z;
     }
-    if (held) handsCast = cast ? cast.tick : -1;
   }
 
   // ---- the grip ----
@@ -625,7 +651,7 @@ export function createTargetReticle({
     const render = state && state.render;
     if (!state || !state.player) {
       if (mesh.visible) mesh.visible = false;
-      F.mark.on = F.grip.on = false; F.hands.n = 0; F.glyph.on = false; F.tick.alpha = 0;
+      F.mark.on = F.grip.on = false; swarm.lift.end(); F.glyph.on = false; F.tick.alpha = 0;
       F.load.on = F.reach.on = false;
       swarm.body.visible = false; works.clear();
       swarm.settle(); freeNow();
@@ -725,7 +751,7 @@ export function createTargetReticle({
 
     // ---- everything else it is doing ----
     readLine(state, opts?.cable || null, camera);
-    readHands(opts?.held || null);
+    readLift(state, opts?.held || null);
     readReach(state, camera, toolAim);
     if (render && (render.friendFinger ?? null) !== F.reach.id) render.friendFinger = F.reach.id;
     readArms(state, opts?.preview || null);
@@ -767,7 +793,7 @@ export function createTargetReticle({
     s.on = mode === 'locked' && !!sub && !toolAim && !F.asleep && pull > 0.35 * cursor.wpp;
     if (s.on) { s.x = F.glyph.x; s.y = F.glyph.y; s.z = F.glyph.z; s.dx = leanX; s.dz = leanZ; s.load = Math.min(1, pull / (6 * cursor.wpp + 1e-6)); }
 
-    F.effort = F.arms.work >= 0 || toolAim || F.hands.n > 0 ? 1 : s.on ? s.load : 0;
+    F.effort = F.arms.work >= 0 || toolAim || swarm.lift.aiming ? 1 : s.on ? s.load : 0;
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
     works.draw(F);

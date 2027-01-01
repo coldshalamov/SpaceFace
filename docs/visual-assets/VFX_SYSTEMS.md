@@ -21,7 +21,7 @@ A player should see what moved, what moved it and what resisted. Let torn metal,
 | Coherent energy | A narrow core transports packets into a hard work face | Hot cut and cooling seam |
 | Electricity and induction | Forks join actual conductors and flicker at junctions | A fading overloaded junction |
 | Gravity and space | Unequal curved paths converge around a refracting throat or diverge at a pressure front | Collapsing light and transported matter |
-| Telekinesis and constraint | Gripping vanes and filaments stretch against the controlled body | Unloading jaws and a short recoil |
+| Telekinesis and constraint | The pointer's arms run round the box and close a hand on each body inside | The arms trail the thrown body, then swim home |
 | Massline and tension | A bite at both sockets, a travelling load, a taut swing | The freed body keeps moving as the cable unloads |
 | Shields | Local indentation and a travelling surface wave | Stress cracks close as charge returns |
 | Chemistry and biology | Adhesion, spreading fronts, pulsing tissue and venting | Residue on the affected surface |
@@ -53,9 +53,9 @@ Read the picture in this order. Preserve danger and player decisions first, then
 
 ## Power kit
 
-[PowerFx](../../src/render/vfx/kit/powerFx.js) orchestrates the kit. `powerPinBomb.js` and `powerPlow.js` compose the shots. `powerPull.js` and `powerShove.js` keep only the light each throws. `forceSheets.js` provides open pressure walls, bowed curtains, cables, vanes, heat shimmer, throats and plumes. Use the sustained prefix for geometry resubmitted while a source lives and GPU-timed transients for detached beats. `sparkField.js` transports streaks, chips and motes. Reuse the spec scratch objects. `powerVisualShared.js` resolves displayed bodies and emits common strokes. The cable and grip have their own owners in `masslinePresentation.js` and `telekinesisVfx.js`.
+[PowerFx](../../src/render/vfx/kit/powerFx.js) orchestrates the kit. `powerPinBomb.js` and `powerPlow.js` compose the shots. `powerPull.js` and `powerShove.js` keep only the light each throws. `forceSheets.js` provides open pressure walls, bowed curtains, cables, vanes, heat shimmer, throats and plumes. Use the sustained prefix for geometry resubmitted while a source lives and GPU-timed transients for detached beats. `sparkField.js` transports streaks, chips and motes. Reuse the spec scratch objects. `powerVisualShared.js` resolves displayed bodies and emits common strokes. The cable and grip have their own owners in `masslinePresentation.js` and `friendGrip.js`; `telekinesisVfx.js` reads the boxes and bodies and greys the scene.
 
-For a moving constraint, start from the actual load. Pin seats its pawls in sequence and strains along the anchor offset. Plow raises the face as cargo gathers. Telekinesis stretches grip brackets in the direction of the predicted velocity change. Massline keeps its own endpoint history and tension travel. Reuse the profile for identity and leave these distinct geometry owners in charge of motion.
+For a moving constraint, start from the actual load. Pin seats its pawls in sequence and strains along the anchor offset. Plow raises the face as cargo gathers. Telekinesis ([friendGrip.js](../../src/render/friendGrip.js)) leans its hands along the predicted velocity change, as far as the body would really go. Massline keeps its own endpoint history and tension travel. Reuse the profile for identity and leave these distinct geometry owners in charge of motion.
 
 ## Four worked examples
 

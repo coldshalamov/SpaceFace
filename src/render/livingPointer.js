@@ -12,7 +12,6 @@
 //   CREW    everyone else, drifting out along one arm and back along the next. They do all the jobs:
 //
 //   MARK    two halves of a faceted rosette bite a hostile, square clasps hold cargo, blue arcs greet a friend.
-//   HAND    the corners of whatever Telekinesis has hold of.
 //   GRIP    the claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
 //   BRACE   paired spines backing up that claw when the pilot takes on something heavy.
@@ -21,6 +20,8 @@
 //   POUR    the swarm running up the Rope into your ship, the once it is found.
 //   SHOVE   strokes of the same specks, out of your hull at everything in reach (friendShove.js).
 //   PULL    an arm to a knot of light, and from the knot a hand on every body the force has (friendPull.js).
+//   GRIP ON Telekinesis: all the arms out of the eye, round every box you draw and on to what is in it (friendGrip.js).
+//           The eye is bare until the throw, and the crew's light comes back to it as the power does.
 //
 // Every place a grain can be is worked out live each frame. Only the distance still to go eases, so a
 // mark never lags the ship it is on. Nothing here reads game state: the caller (targetReticle.js) fills
@@ -36,11 +37,12 @@ import {
 } from './friendShape.js';
 import { createVolley, SHOVE, VOLLEY_GRAINS } from './friendShove.js';
 import { createHaul, HAUL_GRAINS } from './friendPull.js';
+import { createGrip, GRIP_GRAINS } from './friendGrip.js';
 
 export const GRAINS = 320;
-const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, VISIT = 4, STRAND = 5, POUR = 6, BRACE = 7;
-const ROLES = 8;
-export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, VISIT, STRAND, POUR, BRACE });
+const LOOSE = 0, MARK = 1, GRIP = 2, VISIT = 3, STRAND = 4, POUR = 5, BRACE = 6;
+const ROLES = 7;
+export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, GRIP, VISIT, STRAND, POUR, BRACE });
 
 // Whose place a grain keeps while it has no job. The arms and the tail are never lent out.
 const ARM_GRAINS = 16;
@@ -64,7 +66,6 @@ export const LIVING_POINTER = Object.freeze({
   visitors: 6,
   visitS: 1.7,
   visitEveryS: 7,
-  handsMax: 32,
   pourS: 1.3,         // waking: up the Rope and into the hull
   hushS: 2.1,         // then nothing, until here
 });
@@ -328,8 +329,7 @@ export function createPointerFrame() {
     glyph: { on: false, x: 0, y: 0, z: 0, clear: false }, // clear: off the hull
     tick: { alpha: 0, x: 0, y: 0, z: 0, color: null },
     strand: { on: false, x: 0, y: 0, z: 0, dx: 0, dz: 0, load: 0 },
-    hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), y: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
-      r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
+    charge: 1,                                     // Telekinesis: 0 just thrown, 1 ready
     // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot. px, py: from the eye.
     grip: { on: false, id: null, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, wpp: 0.5, reach: 100,
       load: 0, hot: 0, heavy: 0, px: 0, py: 0 },
@@ -374,7 +374,7 @@ export function createLivingPointer() {
     mesh.onBeforeRender = onBeforeRender;
     return { geometry, mesh, data, buffer, range: { start: 0, count: 0 }, used: 0 };
   }
-  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body', VOLLEYS * VOLLEY_GRAINS + HAULS * HAUL_GRAINS);
+  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body', VOLLEYS * VOLLEY_GRAINS + HAULS * HAUL_GRAINS + GRIP_GRAINS);
   const { geometry, mesh } = top;
   function commit(layer) {
     layer.geometry.instanceCount = layer.used;
@@ -534,6 +534,8 @@ export function createLivingPointer() {
     fold = Math.max(near, small, 0.8 * tucked);
     dim = 1 - 0.38 * small;
     const asked = Math.max(F.effort, striking() || hauling() ? 1 : 0, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
+    const gone = lift.aiming ? (lift.boxes ? 1 : 0.6) : lift.since >= 0 && lift.since < 0.3 ? 1 : 0;
+    lent = still || F.snap ? gone : gone > lent ? Math.min(gone, lent + dt / 0.11) : Math.max(gone, lent - dt / 0.4);
     for (let j = 0; j < FRIEND.arms; j++) if (sent[j] > 0) { sent[j] = Math.max(0, sent[j] - dt); }
     order = still ? asked : asked > order ? Math.min(asked, order + dt / FRIEND.snapS) : Math.max(asked, order - dt / FRIEND.loosenS);
 
@@ -730,6 +732,7 @@ export function createLivingPointer() {
     DZ = 0;
     if (i >= TAIL_0 + TAIL_GRAINS / 2 && i < CREW_0) { placeWinchEnd(i - TAIL_0 - TAIL_GRAINS / 2); return; }
     if (i < FINGER_0) placeArm(i); else if (i < TAIL_0) placeFinger(i - FINGER_0); else if (i < CREW_0) placeTail(i - TAIL_0); else placeCrew(i);
+    if ((i < FINGER_0 || i >= CREW_0) && (lent > 0 || F.charge < 1)) absent(i);
     const { right: r, up: u, into: f, body: b } = F, px = b.wpp;
     DEEP = true;
     X = b.x + (r.x * DX + u.x * DY - f.x * DZ) * px; Y = b.y + (r.y * DX + u.y * DY - f.y * DZ) * px; Z = b.z + (r.z * DX + u.z * DY - f.z * DZ) * px;
@@ -820,10 +823,37 @@ export function createLivingPointer() {
   const hauls = Array.from({ length: HAULS }, createHaul);
   const hauling = () => { for (const v of hauls) if (v.on && !v.free && v.letGo < 0) return true; return false; };
   const holding = { hand: null, arm: true, ship: null, wpp: 0.3, scale: 1, still: false };
+  // ---- Telekinesis -------------------------------------------------------------------------------------------
+  const lift = createGrip();
+  let lent = 0; // how much of it is out of the eye
+  const rank = Float32Array.from({ length: GRAINS }, (_, i) => hash(i, 23)); // who of the crew is back first
+  /** A speck of the body, as much of it as is home. */
+  function absent(i) {
+    let here = 1 - lent, out = 1;
+    if (i >= CREW_0) {
+      const back = smooth((F.charge * 1.14 - rank[i]) / 0.14);
+      out = 1 + 2.8 * (1 - back); // it drifts in from all round, head first
+      if (back < 1) {
+        const l = Math.hypot(DX, DY) || 1, long = 3.2 * scale;
+        A = Math.max(A, 0.75 * (1 - back)) * smooth(back * 6); HEAT = Math.max(HEAT, 0.7 * (1 - back)); W = Math.min(W, -1.3 * scale);
+        SX = -DX / l * long; SY = -DY / l * long;
+      }
+    }
+    A *= here; out *= 1 - 0.85 * lent;
+    DX *= out; DY *= out; DZ *= out;
+  }
+  function liftUp(dt) {
+    if (!lift.on) return;
+    hold();
+    lift.draw(holding, dt, speck, lash, F.lens, F.into, F.sparse);
+  }
   function haulIn() {
+    hold();
+    for (const v of hauls) if (v.on) v.draw(holding, speck, lash, F.lens, F.into, F.sparse);
+  }
+  function hold() {
     const e = holding;
     e.hand = F.body; e.arm = F.core.on && !F.asleep; e.ship = F.ship; e.scale = Math.max(0.9, scale); e.still = F.reduced; e.wpp = F.ship.on ? F.ship.wpp : F.body.wpp;
-    for (const v of hauls) if (v.on) v.draw(e, speck, lash, F.lens, F.into, F.sparse);
   }
   function lash(o, lens, into) {
     let a = o.a * F.fade;
@@ -1004,29 +1034,6 @@ export function createLivingPointer() {
     if (m.ready && !F.calm) HEAT = Math.min(0.95, HEAT + 0.35);
   }
 
-  let perHand = 24;
-  function knuckle(mid, finger, u, rad, flex) { // u 0 at the wrist, 1 at the fingertip
-    const ang = mid + finger * (0.05 + (0.44 + flex) * Math.sin(u * 2.1)), out = rad * (1.55 - 0.16 * u - 0.5 * u * u * (1 + flex));
-    HX = Math.cos(ang) * out; HY = Math.sin(ang) * out;
-  }
-  function placeHand(j) {
-    const h = F.hands, b = (j / perHand) | 0, g = j % perHand;
-    const corner = perHand < 4 ? g * 2 : g & 3, n = g >> 2; // with few to spare, opposite corners
-    const flex = F.reduced || F.asleep ? 0 : 0.07 * Math.sin(F.t * 5 + b * 1.9 + corner * 1.3);
-    const heavy = h.heavy[b] === 1, rad = h.r[b] + 2;
-    DEEP = false; INK = 7;
-    // A hand at each corner: two fingers from one wrist, hooked round and in over the thing it holds.
-    const joints = Math.max(1, perHand >> 3), finger = n < joints ? 1 : -1, k = n % joints;
-    const mid = (corner + 0.5) * TAU / 4;
-    knuckle(mid, finger, k / joints, rad, flex); const ax = HX, ay = HY;
-    knuckle(mid, finger, (k + 0.66) / joints, rad, flex);
-    const bx = HX, by = HY;
-    plane(h.x[b], h.y[b], h.z[b], (ax + bx) / 2, (ay + by) / 2, 0);
-    lay((bx - ax) / 2, (by - ay) / 2, 0);
-    W = 2.1 - 0.9 * (k + 1) / joints + (joints === 1 ? 0.4 : 0);
-    tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
-  }
-
   // A pair of hook-shaped glass blades. The heel grows out of the cable;
   // the serrated shoulder sticks out behind the closing, tapered fingertip.
   const talonAlong = [0.90, 0.20, 0.44, -0.46, -0.88];
@@ -1201,7 +1208,6 @@ export function createLivingPointer() {
     HX = HY = HZ = 0; W = 1; DEEP = false; INK = 5;
     switch (role[i]) {
       case MARK: placeMark(slot[i]); break;
-      case HAND: placeHand(slot[i]); break;
       case GRIP: placeGrip(slot[i]); break;
       case BRACE: placeBrace(slot[i]); break;
       case VISIT: placeVisit(i, slot[i]); break;
@@ -1226,10 +1232,6 @@ export function createLivingPointer() {
     owner[was][slot[i]] = -1;
     role[i] = LOOSE;
     set(i, was === VISIT || was === STRAND || was === POUR ? 0 : P.homeS, was === GRIP || was === BRACE ? 0 : odd[i] * 0.09, (shoal[i] ? -1 : 1) * 0.16);
-    if (was === HAND && F.hands.thrown && !F.reduced) {
-      // Thrown: the hands go forward with it before they turn back.
-      push[i * 2] = F.hands.ux * (16 + 14 * odd[i]); push[i * 2 + 1] = F.hands.uz * (16 + 14 * odd[i]);
-    }
   }
   let search = CREW_0 - 1;
   function borrow(r) {
@@ -1241,27 +1243,20 @@ export function createLivingPointer() {
     }
     return -1;
   }
-  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0, 0.06, 0, 0.23];
+  const HOW_LONG = [0, P.markS, 0.17, 0, 0.06, 0, 0.23];
 
   function assign() {
-    const m = F.mark, h = F.hands, g = F.grip, claw = g.on || runT >= 0;
+    const m = F.mark, g = F.grip, claw = g.on || runT >= 0;
     want.fill(0);
     let free = CREW + (claw ? FINGER_GRAINS : 0);
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
     if (claw) { alignGrip(g); take(GRIP, F.asleep ? CLAW : CLAW + 1); }
-    if (h.n > 0) {
-      const each = free / h.n;
-      perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
-      take(HAND, h.n * perHand);
-    }
     if (claw && !F.asleep) take(BRACE, 2 * Math.min(free >> 1, Math.floor(4 * g.heavy + 0.5)));
     if (pourT >= 0 && pourT < P.pourS) take(POUR, POURING);
     else if (pourT < 0 && F.nest.on) take(POUR, 40);
     if (visitT >= 0) take(VISIT, P.visitors);
-    // The number of places per thing changes what each place means.
-    seat[HAND] = perHand;
 
     for (let i = 0; i < GRAINS; i++) if (role[i] !== LOOSE && slot[i] >= want[role[i]]) sendHome(i);
     for (let r = MARK; r < ROLES; r++) {
@@ -1354,7 +1349,7 @@ export function createLivingPointer() {
     if (visitT >= 0) { visitT += dt; if (visitT > P.visitS + 0.35 || F.crowd || !c.on || !s.on) visitT = -1; }
     else if (c.on && s.on && !F.crowd && lively && !F.pilotView && pourT < 0 && openT > P.openS) {
       const over = Math.hypot(c.x - s.x, c.z - s.z) < s.r + P.radiusPx * c.wpp;
-      quiet += F.mark.on || F.hands.n || g.on ? 0 : dt * (over ? 4 : 1);
+      quiet += F.mark.on || lift.on || g.on ? 0 : dt * (over ? 4 : 1);
       if (quiet > P.visitEveryS) visit();
     }
     // Waking.
@@ -1433,11 +1428,10 @@ export function createLivingPointer() {
         for (let k = 8; k < 11; k++) recs[i * FLOATS + k] += (1 - recs[i * FLOATS + k]) * bite * 0.8;
       } else record(i, free || role[i] === VISIT ? (NEAR > 0 ? 2 : 1) : 3, 0, 0, DEEP ? IN_WORLD : OVER);
     }
-    F.hands.thrown = false;
     claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
     under.used = top.used = 0;
-    strike(); haulIn();
+    strike(); haulIn(); liftUp(dt);
     copy(under, 1); copy(under, 2);
     const m = F.mark;
     if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
@@ -1466,6 +1460,7 @@ export function createLivingPointer() {
     gripWasOn = false; gripAge = 0; diveT = runT = biteT = -1;
     for (const v of volleys) v.end();
     for (const v of hauls) v.end();
+    lift.end(); lent = 0;
     for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } }
     moved = false; visitT = -1;
   }
@@ -1497,6 +1492,7 @@ export function createLivingPointer() {
       volleys[latest].begin(cast);
       return volleys[latest];
     },
+    lift,
     hauls,
     /** Pull has been cast. Answers its haul, for the caller to say who the force has. */
     pull(cast) {
@@ -1530,6 +1526,7 @@ export function createLivingPointer() {
         if (!fromShip[i]) { from[i * 3] += dx; from[i * 3 + 2] += dz; }
       }
       pourX += dx; pourZ += dz; diveX += dx; diveZ += dz; CX += dx; CZ += dz; claw.x += dx; claw.z += dz;
+      lift.reproject(dx, dz);
       if (F) for (let j = 0; j < FRIEND.arms; j++) { F.arms.x[j] += dx; F.arms.z[j] += dz; }
     },
     count(r) { let n = 0; for (let i = 0; i < GRAINS; i++) if (role[i] === r) n++; return n; },

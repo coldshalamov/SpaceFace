@@ -54,6 +54,10 @@ function drawn(reticle, shape) {
   return out;
 }
 const centre = (reticle) => drawn(reticle, 1)[0];
+/** What telekinesisVfx.js says while one body is in one box. */
+const lifting = ({ x, z, y = 0, r }) => ({ n: 1, x: [x], y: [y], z: [z], r: [r], ids: [9], aiming: true, drawing: false, aimed: false, cast: null,
+  boxes: [{ x0: x - 20, z0: z - 20, x1: x + 20, z1: z + 20 }], clip: { ok: false }, windup: { on: false }, way: { x: 1, z: 0 },
+  free: () => true, heavy: () => false, life: () => null, reach: () => 40 });
 const hostile = (id = 7, x = 40, z = -20) => ({ id, x, z, radius: 10, klass: SIGIL_CLASS.HOSTILE });
 
 test('Swarm holds aim and the cable while the selected Wasp waits for its own visible hull', () => {
@@ -229,6 +233,37 @@ test('Shove: strokes leave your hull in the same frame for everyone named, ride 
   reticle.dispose();
 });
 
+test('Telekinesis: held, thrown, ridden and home; the eye never moves', () => {
+  flight = true;
+  const { reticle, state, move, run } = rig(), lift = reticle.swarm.lift;
+  state.playerId = 1; state.simTime = 10;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: -60, z: 0 }, radius: 10 });
+  const rock = { id: 9, type: 'asteroid', alive: true, pos: { x: 20, z: 10 }, vel: { x: 0, z: 0 }, radius: 8, rot: 0 };
+  state.entities.set(9, rock);
+  state.player.telekinesis = { readyAt: 0, lastCast: null };
+  move(760, 400); run(0.8);
+  const eye = centre(reticle), held = lifting({ x: 20, z: 10, r: 8 });
+  run(STEP, { held });
+  assert.ok(lift.on && lift.holds(9), 'in the very first frame');
+  assert.deepEqual([lift.x0[0], lift.z0[0], lift.x1[0], lift.z1[0]], [0, -10, 40, 30]);
+  run(0.3, { held });
+  Object.assign(held, { aiming: false, n: 0, boxes: [], cast: { tick: 77, dir: { x: 1, z: 0 }, ids: [9], boxes: [] } });
+  state.player.telekinesis.readyAt = 18;
+  rock.pos.x = 30; run(STEP, { held });
+  assert.ok(lift.flung && lift.thrown[0]);
+  rock.pos.x = 60; run(STEP, { held });
+  assert.equal(lift.x[0], 60, 'its hands ride with it');
+  assert.equal(reticle._debug.frame.charge, 0);
+  rock.alive = false; run(STEP, { held });
+  assert.ok(lift.let[0] >= 0, 'nothing is held that is gone');
+  run(1, { held });
+  assert.equal(lift.on, false);
+  state.simTime = 14; run(STEP, { held });
+  assert.ok(Math.abs(reticle._debug.frame.charge - 0.5) < 1e-6);
+  assert.deepEqual([centre(reticle).nx, centre(reticle).ny], [eye.nx, eye.ny]);
+  reticle.dispose();
+});
+
 test('Pull: a hand on everyone the force has, for as long as it has them', () => {
   flight = true;
   const { reticle, state, move, run } = rig(), ship = (id, x, z, more) => {
@@ -293,11 +328,11 @@ test('in third person the body stays, out at the depth of what is pointed at, an
   assert.ok(body.every((p) => (p.x * away.x + p.y * away.y) / l < 45), 'and hang toward your ship, off the middle of the view');
   state.entities.set(2, { id: 2, alive: true, pos: { x: 220, z: 10 }, radius: 9 });
   lock({ ...hostile(2, 220, 10), y: 0 });
-  const held = { n: 1, x: [12], z: [15], r: [6], free: () => true, heavy: () => false };
+  const held = lifting({ x: 12, z: 15, r: 6 });
   run(0.6, { held });
   assert.ok(Math.abs(depth(f.body) - depth({ x: 220, y: 0, z: 10 })) < 6, 'or with what is marked');
   assert.equal(reticle.mark.inspect().landed, 1);
-  assert.ok(reticle.swarm.count(POINTER_ROLE.HAND) > 0, 'power still reaches the held object');
+  assert.ok(reticle.swarm.lift.on && reticle.swarm.lift.holds(9), 'power still reaches the held object');
   assert.deepEqual([centre(reticle).nx, centre(reticle).ny], [at.nx, at.ny]);
   assert.equal(state.render.worldPointerLive, true);
   reticle.dispose();
@@ -322,13 +357,13 @@ test('the swarm knows the drawn ship above the arena and grips the steep cable a
   run(.25);
   const point = centre(reticle);
   state.camera.viewMix = .5;
-  const held = { n: 1, free: () => true, heavy: () => false, x: [35], z: [2], y: [30], r: [8] };
+  const held = lifting({ x: 35, z: 2, y: 30, r: 8 });
   const cable = { wasActive: true, lastTargetId: 2, sourcePose: pilot };
   run(STEP, { held, cable });
   const f = reticle._debug.frame;
   const sight = pilot.clone().project(camera);
   assert.ok(Math.abs(f.home.y - (sight.y - f.core.ny) * 400) < 1e-3, 'its tail points at the hull that is drawn');
-  assert.equal(f.hands.y[0], 30);
+  assert.equal(reticle.swarm.lift.y[0], 30);
   const grip = f.grip;
   assert.ok(grip.on && Math.abs(grip.reach - 52) < 1e-6);
   assert.ok(Math.abs(grip.y) < 1e-5 && Math.abs(grip.x + 5) < 1e-5);
