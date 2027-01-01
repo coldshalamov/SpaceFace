@@ -1,7 +1,7 @@
 // One rippling surface shared by the grains and their translucent skirt.
 // x travels round the rim. Depth 0 is the lip, positive is behind it.
 export const surface = /* glsl */`
-  uniform highp sampler2D dents;
+  uniform highp sampler2D dents, loops;
   float pressure(float lane,float u) {
     return texture(dents,vec2(u,(lane-.5)/3.)).r;
   }
@@ -41,10 +41,18 @@ export const surface = /* glsl */`
     } else if (D.w == 5.) {
       // A soft loop cups the corners. During the drag one lobe chases the hand.
       vec2 dir = vec2(cos(a),sin(a));
-      vec2 oval = sign(dir)*pow(abs(dir),vec2(.68))*A.xy;
+      vec2 oval = dir*A.xy;
       vec2 toward = A.zw/max(1.,length(A.zw));
       float catchUp = pow(max(0.,dot(dir,toward)),6.);
       p = mix(oval,A.zw,.78*catchUp)*r/S.z;
+      if (D.x > 0.) {
+        float index = fract(a/6.2831853)*96.;
+        int i = int(index), row = int(D.x)-1;
+        vec2 h = texelFetch(loops,ivec2(i,row),0).xy;
+        vec2 next = texelFetch(loops,ivec2((i+1)%96,row),0).xy;
+        vec2 tangent = (next-h)/max(.001,length(next-h));
+        p = (mix(h,next,fract(index))+vec2(tangent.y,-tangent.x)*(wave*33.-depth*19.))/S.z;
+      }
       lightness *= 1.+catchUp*.55;
     } else if (D.w == 6.) {
       float across = sin(a), belly = 1.-across*across;

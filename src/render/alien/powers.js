@@ -167,6 +167,45 @@ export function createPowers(rings, wants, crew) {
         { sx:j.dx*lean, sy:-j.dz*lean, hole:.94, arrive:.06 });
     }
   }
+  // Roll a line around the selected hulls. Long tangents between
+  // neighbours bow inward. Resample by length so both currents flow evenly.
+  const loops = Array.from({length:GRIP.boxes},()=>new Float32Array(192));
+  function band(g,i,x,z,a,b,hand) {
+    const discs = [];
+    for (let j=0;j<g.used.length;j++) {
+      if (!g.used[j] || g.let[j]>=0 || Math.abs(g.x[j]-x)>a || Math.abs(g.z[j]-z)>b) continue;
+      discs.push({x:g.x[j]-x,y:z-g.z[j],r:1.52*g.r[j]+3});
+    }
+    if (!discs.length) return null;
+    if (g.drawing && i===g.boxes-1) discs.push({x:hand.x-x,y:z-hand.z,r:4});
+    const path = [];
+    let length = 0;
+    for (let k=0;k<=48;k++) {
+      const u = Math.cos(k*Math.PI/24), v = Math.sin(k*Math.PI/24);
+      let best = -Infinity, h;
+      for (const d of discs) {
+        const reach = u*d.x+v*d.y+d.r;
+        if (reach>best) { best=reach; h=d; }
+      }
+      const p = {x:h.x+h.r*u,y:h.y+h.r*v,u,v};
+      const last = path[k-1];
+      if (last) length += Math.hypot(p.x-last.x,p.y-last.y);
+      p.at=length;
+      path.push(p);
+    }
+    const out = loops[i];
+    for (let k=0,j=1;k<96;k++) {
+      const at = length*k/96;
+      while (path[j].at<at) j++;
+      const q = path[j], p = path[j-1], span = q.at-p.at;
+      const t = (at-p.at)/Math.max(.001,span);
+      let px=p.x+t*(q.x-p.x), py=p.y+t*(q.y-p.y);
+      let sag = Math.min(12,span*.16)*Math.sin(t*Math.PI);
+      for (const d of discs) sag=Math.min(sag,Math.max(0,Math.hypot(px-d.x,py-d.y)-d.r));
+      out[2*k]=px-sag*q.u; out[2*k+1]=py-sag*q.v;
+    }
+    return out;
+  }
   const drift = { x:0,z:0 };
   function lift(g,F) {
     const hand = F.core;
@@ -180,7 +219,7 @@ export function createPowers(rings, wants, crew) {
       const x = (g.x0[i]+g.x1[i])/2, z = (g.z0[i]+g.z1[i])/2;
       const a = g.x1[i]-x, b = g.z1[i]-z;
       if (a>.05 && b>.05) put('box'+i, Math.min(19,4+Math.round((a+b)/10)), { x,z,y:GRIP.y }, a, 1,
-        { mode:5, a,b, c:g.drawing ? hand.x-x : 0, d:g.drawing ? z-hand.z : 0, rise:5, arrive:.053 });
+        { mode:5, band:band(g,i,x,z,a,b,hand), lane:i+1, a,b, c:g.drawing ? hand.x-x : 0, d:g.drawing ? z-hand.z : 0, rise:5, arrive:.053 });
     }
     for (let i=0;i<g.used.length;i++) {
       if (!g.used[i] || g.let[i]>=0 || (!g.aiming && (!g.thrown[i] || g.since>GRIP.runS))) continue;

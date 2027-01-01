@@ -309,6 +309,9 @@ export function createBell(flight = false) {
     dents.minFilter = dents.magFilter = T.LinearFilter;
     dents.needsUpdate = true;
     u.dents = { value:dents };
+    const loops = new T.DataTexture(new Float32Array(96*7*2),96,7,T.RGFormat,T.FloatType);
+    loops.needsUpdate = true;
+    u.loops = { value:loops };
   }
   u.grow = { value: new Float32Array(SLOTS) };
   u.rise = { value: new Float32Array(SLOTS) };
@@ -395,7 +398,11 @@ export function createBell(flight = false) {
             u.dents.value.image.data.set(q.profile,(q.lane-1)*128);
             u.dents.value.needsUpdate = true;
           }
-          data[j+12] = q.lane || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
+          if (q.band && wants[i]) {
+            u.loops.value.image.data.set(q.band,(q.lane-1)*192);
+            u.loops.value.needsUpdate = true;
+          }
+          data[j+12] = q.mode===5 && !q.band ? 0 : q.lane || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
           data[j+16] = q.a || 0; data[j+17] = q.b || 0; data[j+18] = q.c || 0; data[j+19] = q.d || 0;
           if (i >= SLOTS) {
             if (wants[i] && q.mode !== 4) plates.attributes.slot.setX(plates.instanceCount++,i);
@@ -443,7 +450,7 @@ export function createBell(flight = false) {
       if (flight) { u.book.value.needsUpdate = true; plates.attributes.slot.needsUpdate = true; }
       fresh = false;
     },
-    dispose() { u.book?.value.dispose(); u.dents?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
+    dispose() { u.book?.value.dispose(); u.dents?.value.dispose(); u.loops?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
   };
 }
 
