@@ -13,6 +13,32 @@ import { resolveLookPost } from '../../../data/lookMoods.js';
 const everyLamp = T.ShaderChunk.lights_fragment_begin;
 const lampsInReach = everyLamp.replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
 
+// The hall and climb each replace the Well's ambient rig and local
+// lights. Only the two shadow casters have no successor. Keep their
+// shader slots and shadow flags through the cut, at zero power.
+export function keepShadowSlots(scene) {
+  const slots = [];
+  scene.traverseVisible(light => {
+    if (light.isLight && light.castShadow && light.parent !== scene) {
+      slots.push({ light, owner: light.parent, power: null });
+    }
+  });
+  for (const { light } of slots) scene.attach(light);
+  return () => {
+    for (const slot of slots) {
+      let shown = true;
+      for (let o = slot.owner; o && o !== scene; o = o.parent) shown &&= o.visible;
+      if (!shown) {
+        slot.power ??= slot.light.intensity;
+        slot.light.intensity = 0;
+      } else if (slot.power !== null) {
+        slot.light.intensity = slot.power;
+        slot.power = null;
+      }
+    }
+  };
+}
+
 // The dev shortcut runs before title startup. The title can instead lend its
 // live surface while it is parked, keeping its last frame until first paint.
 export async function roomStage(state, canvas, flight, inbound) {
@@ -48,7 +74,7 @@ export async function roomStage(state, canvas, flight, inbound) {
     colorSpace: T.SRGBColorSpace, depthBuffer: false,
   });
   const stats = state.render.roomStats = {};
-  let sample = 0;
+  let sample = 0, keepSlots;
   function resize() {
     const extent = frameExtent(window, state);
     if (!extent) return;
@@ -66,6 +92,7 @@ export async function roomStage(state, canvas, flight, inbound) {
     resize,
     /** Draw everything there is once, before anybody looks: a material that first appears in play stops the picture for a second. */
     async rehearse(camera, overlay) {
+      if (!inbound) keepSlots ??= keepShadowSlots(scene);
       const undo = [];
       const lit = new Set();
       scene.traverseVisible(o => { if (o.isLight) lit.add(o); });
@@ -93,6 +120,7 @@ export async function roomStage(state, canvas, flight, inbound) {
       for (const put of undo) put();
     },
     draw(camera, overlay) {
+      keepSlots?.();
       post._syncPostOptions();
       renderer.shadowMap.enabled = !!state.settings.video.shadows;
       renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;

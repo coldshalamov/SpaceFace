@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { confine } from '../src/features/tare/rock.js';
 import { rooms } from '../src/features/tare/rooms.js';
+import { keepShadowSlots } from '../src/render/opening/well/stage.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
 import { works } from '../src/render/opening/well/works.js';
 import { fallingIron } from '../src/render/opening/well/fallingIron.js';
@@ -73,6 +74,30 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   for (let i = -5; i < 8; i++) assert.ok(ids.has('gallery/0/landing/' + i));
   for (let i = 0; i < 200; i++) assert.ok(ids.has('cell/' + i + '/frame'));
   for (let i = 0; i < 11; i++) assert.ok(ids.has('hearth/grate/' + i));
+});
+
+test('the escape keeps the same nine light and shadow slots across the hall cut', () => {
+  const scene = new T.Scene(), well = new T.Group(), hall = new T.Group(), actors = new T.Group();
+  scene.add(well,hall,actors,new T.PointLight());
+  actors.add(new T.SpotLight(),new T.SpotLight(),new T.PointLight());
+  for (const room of [well,hall]) room.add(new T.DirectionalLight(),new T.HemisphereLight(),new T.PointLight());
+  const key = new T.DirectionalLight(), thrower = new T.SpotLight();
+  key.castShadow = thrower.castShadow = true;
+  well.add(key,thrower);
+  hall.visible = false;
+  const update = keepShadowSlots(scene);
+  function slots() {
+    update();
+    const lights = [];
+    scene.traverseVisible(o => { if (o.isLight) lights.push(o.type + o.castShadow); });
+    return lights.sort();
+  }
+  const first = slots();
+  assert.equal(first.length,9);
+  well.visible = false;
+  hall.visible = true;
+  assert.deepEqual(slots(),first);
+  assert.equal(key.intensity + thrower.intensity,0);
 });
 
 test('an intervening wall bank fades over 200 ms and returns clear of the sightline', () => {
