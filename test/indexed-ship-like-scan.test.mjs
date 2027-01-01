@@ -45,9 +45,12 @@ test('tactical AI cheap-cohort stamp walks shipLike, not the fat rock list', () 
   const player = ship(1, { team: 0 });
   player.isPlayer = true;
   const fodder = ship(2, { cohort: true, x: 40 });
+  fodder.data.runCohort = 'survival';
+  // Nothing outside the Swarm pack flies a stamped hull, so an Adventure wing keeps its own orders.
+  const wing = ship(3, { cohort: true, x: 60 });
   const rocks = [];
   for (let i = 0; i < 80; i++) rocks.push(rock(100 + i));
-  const list = [player, fodder, ...rocks];
+  const list = [player, fodder, wing, ...rocks];
   let fatReads = 0;
   const state = {
     tick: 4,
@@ -62,7 +65,7 @@ test('tactical AI cheap-cohort stamp walks shipLike, not the fat rock list', () 
     entityIndex: {
       __spacefaceEntityIndexV1: true,
       ready: true,
-      shipLike: [player, fodder],
+      shipLike: [player, fodder, wing],
       asteroids: rocks,
     },
     combat: { trace: { events: [] } },
@@ -78,7 +81,8 @@ test('tactical AI cheap-cohort stamp walks shipLike, not the fat rock list', () 
   assert.equal(fodder.data.ai.passive, true);
   assert.equal(fodder.data.ai.allowPassiveManeuver, false);
   assert.equal(groups.length, 1);
-  assert.equal(groups[0].members[0], fodder);
+  assert.deepEqual(groups[0].members, [fodder, wing]);
+  assert.equal(wing.data.ai.passive, false);
   assert.equal(fatReads, before, 'tactical AI must not reread entityList when shipLike is ready');
 });
 

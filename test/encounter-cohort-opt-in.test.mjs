@@ -20,7 +20,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
-import { gatherCohorts } from '../src/systems/tacticalAI.js';
+import { createTacticalAISystem, gatherCohorts } from '../src/systems/tacticalAI.js';
 import { encounterDirector, planEncounterShape } from '../src/systems/encounterDirector.js';
 import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
@@ -208,4 +208,23 @@ test('swarm-screen reinforcements stamp the crescent; the fixture package stays 
     assert.equal(entity.data.ai.cohortRecipe, undefined,
       'the undeclared fixture package stays off the cohort director');
   }
+});
+
+test('a called swarm screen is flown after it arrives', t => {
+  const sim = createSimulation({ seed: 87, systems: [aiEncounter, createTacticalAISystem(), aiPorts] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'adventure' };
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 12, mass: 38 });
+  state.playerId = pilot.id;
+  sim.helpers.aiEncounter.issue({ tick: 0, type: 'request_reinforcement', packageId: 'reaver_swarm_screen' });
+  const screen = () => state.entityList.filter(e => e.data?.ai?.encounterRole === 'reinforcement');
+  for (let i = 0; i < 150 && !screen().length; i++) sim.runTicks(1);
+  const wing = screen();
+  assert.ok(wing.length, 'the screen arrived');
+  sim.runTicks(60);
+  const flown = new Set(sim.helpers.aiRoster.listSquads(state.tick).flatMap(squad => squad.members.map(m => m.id)));
+  for (const ship of wing) assert.ok(flown.has(ship.id), 'a second later the hull still has a pilot');
 });

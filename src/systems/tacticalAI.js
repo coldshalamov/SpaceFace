@@ -1357,6 +1357,9 @@ export function markCheapCohortMembers(state, shipLikeList = indexedShipLikeScan
     const entity = list[i];
     const ai = entity.data && entity.data.ai;
     if (!ai) continue;
+    // Only a Swarm pack takes a stamped hull back and flies it. Elsewhere the stamp took called
+    // reinforcements and authored fodder off the roster, and they drifted beside the pilot unflown.
+    if (entity.data.runCohort !== 'survival') continue;
     // A role-problem hull (support screen, anchor, disruptor, elite ace) and a specialist's
     // verb (warden guard link, anchor snare, jackal wake) run on the tactical brain. The
     // cheap-cohort stamp is the passive lane and would take the hull out of it, so a role
