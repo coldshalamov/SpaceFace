@@ -245,6 +245,27 @@ test('Corsair Wing: heavy wreckage keeps the original throw credit without resta
 // round 15 · Mirrorjaw Foreman
 // ---------------------------------------------------------------------------------------------
 
+test('Mirrorjaw warns once when a gun reaches the hull, even after a shield or armor hit', () => {
+  const h = createBoot(15);
+  startWave(h, 15);
+  step(h, 260);
+  const boss = capitalBody(h), fight = fightOf(h, 15);
+  const pulse = 'wpn_pulse_laser_s';
+  const hit = (weaponId, damage) => h.bus.emit('combat:damage', {
+    targetId: boss.id, attackerId: h.state.playerId, weaponId,
+    origin: { kind: 'weapon', id: weaponId, weaponId }, hullDamage: 0, ...damage,
+  });
+  hit(pulse, { shieldDamage: 4 });
+  hit(pulse, { armorDamage: 3 });
+  hit('unknown_gun', { hullDamage: 2 });
+  assert.equal(fight.mirrorEcho, undefined);
+  assert.equal(named(h, 'swarmBoss:mirrorCopied').length, 0);
+  hit(pulse, { hullDamage: 1 });
+  hit(pulse, { hullDamage: 1 });
+  assert.equal(fight.mirrorEcho.weaponId, pulse);
+  assert.deepEqual(named(h, 'swarmBoss:mirrorCopied').map(e => e.payload.weaponId), [pulse]);
+});
+
 test('Mirrorjaw Foreman: copies the last gun that hit it, never a rock, and the next echo is that gun', () => {
   const h = createBoot(15);
   startWave(h, 15);

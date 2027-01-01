@@ -937,16 +937,18 @@ export const swarmBossTricks = {
     if (!this._trick || this._trick.kind !== 'mirror') return;
     const boss = this._boss;
     if (!boss || !payload || payload.targetId !== boss.id) return;
-    if (!payload.origin || payload.origin.kind !== 'weapon') return;
+    // Only announce a burst the Foreman's score can actually copy. A shield
+    // hit must not consume the first warning for that gun's later hull hit.
+    if (!(payload.hullDamage > 0) || payload.origin?.kind !== 'weapon') return;
     const weaponId = payload.weaponId || payload.origin.weaponId || payload.origin.id;
     if (typeof weaponId !== 'string' || !weaponId || weaponId === this._lastMirrorWeapon) return;
-    this._lastMirrorWeapon = weaponId;
     const burst = weaponBurst(weaponId);
+    if (!(burst?.damage > 0)) return;
+    this._lastMirrorWeapon = weaponId;
     this._emit('swarmBoss:mirrorCopied', {
-      bossId: this._trick.id, wave: this._wave, weaponId,
-      name: burst ? burst.name : weaponId,
+      bossId: this._trick.id, wave: this._wave, weaponId, name: burst.name,
     });
-    if (burst) this._say(`The Foreman mirrors your ${burst.name}.`, 'warn');
+    this._say(`The Foreman mirrors your ${burst.name}.`, 'warn');
   },
 
   _onActChanged(payload) {
