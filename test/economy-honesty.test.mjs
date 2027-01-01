@@ -378,14 +378,14 @@ test('the manifested convoy is an eligible ambient-predation victim on an uncove
     assert.ok(hull && hull.data.claimConvoy, 'convoy manifested');
     assert.equal(convoy.destStationId, 'station_expanse', 'the leg ships to the sector berth');
 
-    // Park the carrier on the ambush lane where no lawful station or gate reaches —
-    // discovered against the LIVE sector, since lawful cover includes gate proxies.
+    // Park the carrier on the ambush lane where no lawful station reaches, discovered against the
+    // LIVE sector. The Vesta gate stands beside this lane since gates moved closer; a gate is no cover.
     const lane = zonesForSector(PREDATION_SECTOR).find((z) => z.id === 'zone_charon_ambush');
     assert.ok(lane, 'charon_expanse ships an ambush lane');
     const reach = (Number(lane.radius) || 0) + 500; // laneMarginWu
     const lawful = [];
     for (const e of state.entities.values()) {
-      if (e && e.type === 'station' && e.alive !== false
+      if (e && e.type === 'station' && e.alive !== false && !e.data?.isGate
         && LAWFUL_STATION_FACTIONS.has(e.factionId || (e.data && e.data.factionId))) {
         lawful.push(e);
       }
