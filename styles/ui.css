@@ -219,6 +219,15 @@ body.sf-flight-cursor, body.sf-flight-cursor * { cursor: none !important; }
   #sf-stage-prompt .sf-stage__flow { justify-content: flex-start; align-items: flex-end; padding-top: 112px; padding-right: 12px; padding-bottom: 0; padding-left: 0; }
   #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 350px)); }
 }
+/* The roster returns at 960 × 600, before the short landscape layout ends.
+   Leave the right dock and the centre warning free for the final approach. */
+@media (min-width: 960px) and (min-height: 600px) and (max-height: 620px) {
+  html:not([data-sf-mobile-flight="1"]) #sf-stage-prompt .sf-stage__flow {
+    padding-top: 32px;
+    padding-right: calc(100vw - var(--sf-rightdock-left, calc(100vw - 300px)) + 14px);
+  }
+  html:not([data-sf-mobile-flight="1"]) #sf-stage-prompt .sf-stage__item { width: 328px; }
+}
 /* A sideways phone in flight: src/ui/orrery/mobileFlightLayouts.js. */
 body.ui-modal-open #hud { opacity: 0; pointer-events: none; }
 /* Flight HUD and comms chrome belong to live/paused flight only — never expose a blank 0 M/S /
