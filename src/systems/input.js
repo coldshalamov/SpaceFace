@@ -1297,7 +1297,9 @@ export function domMouseDownEvent(host, d = {}) {
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || d.uiCommand === true || d.modalBlocked === true) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
-    host._tkRightHeld = false; host._tkLeftDown = false;
+    // A HUD press takes this drag away from flight. End its slow aim too,
+    // since the button release will no longer have a matching press.
+    if (host._tkRightHeld || host._tkLeftDown) abandonTelekinesisGesture(host);
     if (d.button === 0) host._launchMouseHold = true;
     return;
   }

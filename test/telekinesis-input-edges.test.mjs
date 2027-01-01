@@ -236,6 +236,27 @@ test('cancel owns the queued box, the next click owns the gun, and a new box can
   }
 });
 
+test('an interrupted right drag cancels its box even before the first slow tick', () => {
+  for (const flag of ['uiCommand', 'offCanvas', 'modalBlocked']) {
+    for (const live of [true, false]) {
+      const state = makeState();
+      const host = makeHost(state);
+      try {
+        down(host, state, 2);
+        if (live) {
+          tick(host, state);
+          state.player.telekinesis = { phase: 'aim', readyAt: 0 };
+        }
+        host.ingestLaneDomEvent({ type: 'mousedown', button: 0, [flag]: true });
+        up(host, 0);
+        up(host, 2);
+        assert.deepEqual(tick(host, state).map(e => e.kind), live ? ['cancel'] : ['right', 'cancel'], flag);
+        assert.equal(state.input.fire, false);
+      } finally { host.destroy(); }
+    }
+  }
+});
+
 test('a finished drag survives a blur on this hull but never crosses a death or respawn', () => {
   for (const reason of ['window-blur', 'player-death', 'player-respawn']) {
     const state = makeState(), host = makeHost(state);
