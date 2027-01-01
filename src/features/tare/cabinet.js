@@ -32,7 +32,7 @@ const to = (c, phase, now) => { c.phase = phase; c.at = now; };
 /** input.pointer: pixels on the glass. input.aimWorld: the same spot on the flight plane. */
 export function stepCabinet(site, dt, input) {
   const c = site.cabinet, now = site.state.simTime, t = now - c.at;
-  const was = c.hand, hand = c.hand = { ...input.pointer };
+  const was = c.hand, hand = c.hand = input.pointer ? { ...input.pointer } : was;
   const travel = was ? Math.hypot(hand.x - was.x, hand.y - was.y) : 0;
   if (c.phase === 'dark') {
     c.travel = (c.travel || 0) + travel;
@@ -198,7 +198,8 @@ export function flyDrawer(site, dt, input) {
   const c = site.cabinet;
   const p = site.pilot, live = !['dark', 'lamps'].includes(c?.phase) && c?.bus?.carries !== 'home';
   if (!live) return;
-  if (p.shoved && site.state.simTime - p.shoved < 0.9 && !input.moveX && !input.moveZ && !input.brake) return;
+  // At four metres a second the dent carries twelve metres unless the pilot corrects.
+  if (p.shoved && site.state.simTime - p.shoved < 2.55 && !input.moveX && !input.moveZ && !input.brake) return;
   const x = input.moveX, z = input.moveZ, n = Math.max(1, Math.hypot(x, z)), v = speed(p);
   const turn = SMALL.left * dt * (v > 2 ? 1 : 0), vx = p.vel.x, vz = p.vel.z;
   push(p, p.mass * (vx * (Math.cos(turn) - 1) + vz * Math.sin(turn)),

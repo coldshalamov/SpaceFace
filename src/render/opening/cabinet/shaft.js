@@ -61,7 +61,7 @@ export function shaft(root, k, site) {
     block(row, k.iron, 0, 0, 0, 79, 0.9, 0.75);
     const strip = lit(0xffa53a);
     for (let j = 0; j < 9; j++) {
-      block(row, j === 8 ? off : strip, j * 8 - 29, 0.5, 0, 4.75, 0.14, 0.2);
+      block(row, j === 8 ? off : strip, j * 8 - 28.35, 0.5, 0, 1.45, 0.14, 0.2);
     }
     const pool = k.pool(row, 0xff922c, -1, 0.7, 0, 100);
     pool.scale.y = 0.17;
@@ -76,7 +76,7 @@ export function shaft(root, k, site) {
   block(slot, k.iron, 1, 0, 0, 5.1, 1, 6.4);
   block(slot, lit(0x050809), 1, 0.6, 0, 4.4, 0.2, 5.6);
   lettering(slot, '613', 0, 0.83, -1.9, 2.3, 1, '#958777').rotation.z = 0.09;
-  ring(slot, k.wall, -0.9, 0.9, 1.5, 0.4, 0.08);
+  ring(slot, k.wall, -0.45, 0.9, 1.5, 0.4, 0.08);
   ring(slot, k.yellow, 0.6, 0.8, 1.3, 0.34, 0.044);
   lettering(slot, 'CARRY', 0.65, 0.91, 1.8, 1.8, 0.53, '#24201e', '#948065').rotation.z = -0.13;
   const leaves = [];
@@ -99,6 +99,9 @@ export function shaft(root, k, site) {
   const spill = k.pool(crack, 0xcce9ff, 0, 1.8, 4, 116);
   spill.scale.y = 0.61;
   lettering(root, 'NEAREST RING 19 DAY', 0, -15, -1231, 51, 4, '#9c9a8c');
+  // The light lands on the bottom, passing behind the gallery.
+  const daylight = k.pool(root, 0xd6ebff, 0, -83, -1210, 320);
+  daylight.scale.x = 0.28;
   const guard = at(root, new T.Group(), -69, 1, -1214);
   k.hull(guard, 'guard');
   block(guard, k.white, 6, 3, 0, 1.2, 0.4, 1.2);
@@ -119,6 +122,7 @@ export function shaft(root, k, site) {
     guard.rotation.y = -0.7 - Math.min(18, now) * 0.005;
     crack.visible = c.lid > 0;
     spill.material.opacity = c.lid * 2;
+    daylight.material.opacity = c.lid * 1.28;
     for (const { sign, leaf } of leaves) leaf.position.x = sign * (40 + 12 * c.lid);
     rows.forEach(({ row, strip, pool }, i) => {
       const t = c.phase === 'lamps' ? now - c.at - i * 0.15 : 2;

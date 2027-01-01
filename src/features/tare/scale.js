@@ -82,7 +82,7 @@ export function stepScale(site, dt, input = {}) {
     const b = wick ? s.wick : p;
     if (wick && !s.wickGo) go(b, 0, 1035, 8, dt * 4);
     if (wick && s.raised === b && s.bar > 0.85) s.wickGo = true;
-    if (!s.wickGo && wick || !wick && !s.stamped) {
+    if (wick ? !s.wickGo : !s.stamped) {
       if (on(b)) {
         s.first ??= now;
         s.still = on(b, 1.7, 3.1) && speed(b) < 1 ? s.still + dt : 0;
@@ -95,15 +95,15 @@ export function stepScale(site, dt, input = {}) {
         }
       } else s.still = 0;
     } else if (wick && !on(b)) callNext(s, 'pilot', now);
-    else if (!wick && p.pos.z > -1031) {
+    else if (!wick && p.pos.z > -1028) {
       callNext(s, 'empty', now);
       s.ghost = true;
       s.ghostAt = now;
       read(s, 0.3, null, 0.3);
     }
   }
-  if (s.leadGo) go(s.lead, -4, s.exitOpen ? 980 : 1012, 10, dt * 4);
-  if (s.wickGo) go(s.wick, -3, s.exitOpen ? 989 : 1018, 10, dt * 4);
+  if (s.leadGo) go(s.lead, 5, s.exitOpen ? 980 : 1012, 10, dt * 4);
+  if (s.wickGo) go(s.wick, -6, s.exitOpen ? 989 : 1013, 10, dt * 4);
 
   // The queue holds you back. The polished bend in the bar sends you back onto the outline.
   const waiting = s.phase === 'lead' || s.phase === 'wick';
@@ -120,13 +120,16 @@ export function stepScale(site, dt, input = {}) {
   const leave = s.stamped && (s.phase === 'pilot' ? now - s.stamped > 3 : t > 6);
   const broom = s.sump;
   s.sweeping = help || !!leave;
-  if (s.sweeping) {
+  if (s.waved && now - s.waved < 1.5) {
+    drive(broom, 0, 0, dt * 8);
+  } else if (s.sweeping) {
     go(broom, p.pos.x, -p.pos.z + 5, 16, dt * 5);
     if (distance(broom.pos, p.pos) < 7) go(p, 0, help ? 1035 : 990, 8, dt * 12);
   } else if (s.phase === 'empty' && !s.ghost) {
     go(broom, -6 + Math.sin(t * 6), 1035 + 4 * Math.sin(t * 3), 9, dt * 5);
   } else go(broom, -11 + Math.sin(now), 1035 + 3 * Math.sin(now * 1.8), 3, dt * 4);
-  broom.rot = s.sweeping ? Math.PI / 2 : s.waved ? Math.sin((now - s.waved) * 6) * 0.68 : 0;
+  broom.rot = s.sweeping ? Math.PI / 2 : s.waved && now - s.waved > 1.5 && now - s.waved < 4.6
+    ? Math.sin((now - s.waved - 1.5) * 6) * 0.68 : 0;
   if (input.rope && input.aimWorld && s.phase === 'wick' && !s.figure
     && distance(input.aimWorld, { x: CAGE.x, z: -CAGE.y }) < 3) s.figure = now;
   s.lampOut = !!s.figure && now - s.figure < 2;

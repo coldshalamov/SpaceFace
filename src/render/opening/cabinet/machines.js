@@ -38,13 +38,17 @@ export function machines(scene, kit, site, drawer) {
   const broom = detail(140);
   block(broom, kit.iron, 3, 0, 0, 6, 0.12, 0.12);
   block(broom, kit.yellow, 6, 0, 0, 0.4, 0.2, 2.4);
+  // A rubbed edge, a fresh strap, or a patch, never in the same place twice.
+  const repairs = at(scene, new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), paint(0xffffff), 54));
+  repairs.frustumCulled = false;
+  const patch = new T.Object3D();
   const tray = new T.Group();
-  block(tray, paint(0x65432b), 0, -1.56, 0, 4.85, 0.54, 6.7);
-  block(tray, kit.wall, 0, -1.23, 0, 4.24, 0.15, 6.52);
+  block(tray, paint(0x65432b), 0, -1.56, 0, 5.75, 0.54, 7.25);
+  block(tray, kit.wall, 0, -1.23, 0, 5.2, 0.15, 7.1);
   for (const side of [-1, 1]) {
-    block(tray, kit.iron, side * 2.2, -1.17, 0, 0.23, 0.43, 6.5);
+    block(tray, kit.iron, side * 2.7, -1.17, 0, 0.23, 0.43, 6.5);
     block(tray, kit.dark, side * 1.7, -1.13, 0, 0.13, 0.1, 6);
-    block(tray, kit.yellow, side * 2.17, -0.92, 2.75, 0.26, 0.1, 0.52);
+    block(tray, kit.yellow, side * 2.67, -0.92, 2.75, 0.26, 0.1, 0.52);
   }
   const trays = tray.children.map(m => {
     m.updateMatrix();
@@ -68,6 +72,7 @@ export function machines(scene, kit, site, drawer) {
     for (const { batch } of all) batch.count = 0;
     for (const root of details.values()) root.visible = false;
     poses.clear();
+    repairs.count = 0;
     if (c) {
       for (const { id, drone } of c.people.values()) {
         if (id > YOU || drone?.gone) continue;
@@ -78,10 +83,10 @@ export function machines(scene, kit, site, drawer) {
         const fold = c.phase === 'lamps' ? 0 : smooth(fall, 0.05, 0.9);
         if (fold < 1) {
           const home = place(id);
-          pose.position.set(home.x, -fold * 5, -home.y - fold * 3);
-          pose.rotation.set(-fold * 1.45, 0, 0);
+          pose.position.set(home.x + 0.65, -fold * 5, -home.y - fold * 3);
+          pose.rotation.set(-fold * 1.45, Math.PI / 2, 0, 'ZXY');
           pose.scale.set(1, 1, 1 - fold * 0.96);
-          stamp(trays, id, light);
+          stamp(trays, id, light * 0.44);
         }
         if (drone) poses.set(id, { drone, light: light * ((id - 558) % 9 ? 1 : 0.55), fall });
       }
@@ -95,12 +100,21 @@ export function machines(scene, kit, site, drawer) {
     pose.scale.setScalar(1);
     for (const [id, { drone, light = 1, fall = 2 }] of poses) {
       const drop = Math.sin(Math.PI * smooth(fall, 0, 0.72));
+      const racked = 1 - smooth(fall, 0.1, 0.85);
       pose.position.copy(drone.pos);
+      pose.position.x += 0.65 * racked;
       pose.position.y -= drop * (id === YOU ? 0.6 : 0.4);
       let lean = id === YOU ? -0.12 - drop * 0.21 : 0.035 * Math.sin(id + now * (1 + id % 5 * 0.15));
       if (id === 594 && now > 14 && now < 16) lean += Math.sin((now - 14) * Math.PI / 2) * 0.42;
-      pose.rotation.set(lean, -drone.rot + (id === YOU ? drop * 0.21 : 0), drop * 0.1, 'YXZ');
+      const yaw = T.MathUtils.lerp(-drone.rot, -Math.PI, racked) + Math.sin(id * 73) * 0.037;
+      pose.rotation.set(lean, yaw + (id === YOU ? drop * 0.21 : 0), drop * 0.1, 'YXZ');
       stamp(batches, id, light);
+      patch.position.set(-1.45 + (id * 13 % 11) / 9, 0.62, id % 2 ? 0.64 : -0.64);
+      patch.scale.set(0.25 + (id * 19 % 9) / 10, 0.045, id % 3 ? 0.075 : 0.32);
+      patch.rotation.y = 0.18 * Math.sin(id * 29);
+      patch.updateMatrix();
+      repairs.setMatrixAt(repairs.count, matrix.multiplyMatrices(pose.matrix, patch.matrix));
+      repairs.setColorAt(repairs.count++, shade.setHex(id % 4 ? 0x9c876b : 0x33302b).multiplyScalar(light));
       const root = details.get(id);
       if (root) {
         root.visible = true;
@@ -108,6 +122,8 @@ export function machines(scene, kit, site, drawer) {
         root.quaternion.copy(pose.quaternion);
       }
     }
+    repairs.instanceMatrix.needsUpdate = true;
+    if (repairs.instanceColor) repairs.instanceColor.needsUpdate = true;
     for (const { batch } of all) {
       batch.instanceMatrix.needsUpdate = true;
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true;

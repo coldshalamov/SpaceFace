@@ -9,10 +9,29 @@ import { weighhouse } from './scale.js';
 
 const { lerp, smoothstep, clamp } = T.MathUtils;
 
+export function frameMorning(camera, target, p, c, age, lift, dt) {
+  const track = !c ? 1 : c.phase === 'file' ? smoothstep(age, 0, 4) : 0;
+  const span = 2 * Math.tan(camera.fov * Math.PI / 360);
+  const base = Math.max(CAMERA.distance, 94 / (span * camera.aspect));
+  const distance = lerp(base, Math.max(base, 143), lift);
+  const w = distance * span * camera.aspect, h = distance * span;
+  const homeX = 112 - 0.35 * base * span * camera.aspect;
+  const homeZ = -1125 - 0.39 * base * span;
+  const ahead = c ? 5 : Math.max(8, -1041 - p.z);
+  const tx = lerp(lerp(homeX, 24, lift), p.x, track);
+  const tz = lerp(lerp(homeZ, -1184, lift), p.z + ahead, track);
+  target.set(clamp(tx, p.x - w * 0.42, p.x + w * 0.42), distance,
+    clamp(tz, p.z - h * 0.416, p.z + h * 0.416));
+  camera.position.lerp(target, !dt || c?.phase === 'dark' ? 1 : 1 - Math.exp(-dt * 10));
+  camera.updateMatrixWorld();
+  return span;
+}
+
 export async function morning(scene, camera, kit, site, drawer) {
   const room = at(scene, new T.Group());
   const spots = lamps();
   at(scene, spots.dots);
+  kit.deck.color.multiplyScalar(0.09);
   stone(room, kit, site);
   const cans = machines(room, kit, site, drawer);
   const teague = bus(room, kit, await hull('wholeships/mule_production_v1_lod1', 17));
@@ -36,20 +55,7 @@ export async function morning(scene, camera, kit, site, drawer) {
     scene.background.setHex(dark ? 0 : 0x07090c);
     room.visible = !dark;
     const lift = c && c.phase === 'lid' ? smoothstep(age, 0, 1.2) * (1 - smoothstep(age, 7.7, 9)) : 0;
-    const track = !c ? 1 : c.phase === 'file' ? smoothstep(age, 0, 4) : 0;
-    const span = 2 * Math.tan(camera.fov * Math.PI / 360);
-    const base = Math.max(CAMERA.distance, 94 / (span * camera.aspect));
-    const distance = lerp(base, Math.max(base, 143), lift);
-    const w = distance * span * camera.aspect, h = distance * span;
-    const homeX = 112 - 0.35 * base * span * camera.aspect;
-    const homeZ = -1125 - 0.39 * base * span;
-    const ahead = c ? 5 : Math.max(8, -1041 - p.z);
-    const tx = lerp(lerp(homeX, 24, lift), p.x, track);
-    const tz = lerp(lerp(homeZ, -1184, lift), p.z + ahead, track);
-    target.set(clamp(tx, p.x - w * 0.42, p.x + w * 0.42), distance,
-      clamp(tz, p.z - h * 0.416, p.z + h * 0.416));
-    camera.position.lerp(target, !dt || dark ? 1 : 1 - Math.exp(-dt * 10));
-    camera.updateMatrixWorld();
+    const span = frameMorning(camera, target, p, c, age, lift, dt);
     spots.draw(site, camera, x, y, now);
     if (dark) return;
     cabinet.visible = !!c;
