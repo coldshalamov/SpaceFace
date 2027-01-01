@@ -208,24 +208,10 @@ test('Extractor hierarchy preserves flattened world poses, isolates lamp and bel
   const lampHousingA1 = group.getObjectByName('LOD1_lamp').material;
   const beltMaterialA = group.getObjectByName('LOD0_belt').material;
   const beltMaterialB = second.getObjectByName('LOD0_belt').material;
-  const beltSamplersA = [
-    beltMaterialA.map,
-    beltMaterialA.normalMap,
-    beltMaterialA.aoMap,
-    beltMaterialA.roughnessMap,
-    beltMaterialA.metalnessMap,
-  ];
-  const beltSamplersB = [
-    beltMaterialB.map,
-    beltMaterialB.normalMap,
-    beltMaterialB.aoMap,
-    beltMaterialB.roughnessMap,
-    beltMaterialB.metalnessMap,
-  ];
+  const beltA = group.getObjectByName('belt'), beltB = second.getObjectByName('belt');
+  const restA = beltA.position.x, restB = beltB.position.x;
+  assert.equal(beltMaterialA, beltMaterialB, 'the two machines share an immutable belt material');
   assert.notEqual(lampLensA0, lampLensB, 'each Extractor owns its lamp lens shell');
-  for (let index = 0; index < beltSamplersA.length; index += 1) {
-    assert.notEqual(beltSamplersA[index], beltSamplersB[index], `belt sampler ${index} is instance-owned`);
-  }
   const bodyColor = body.color.clone();
   const lampHousingA0Color = lampHousingA0.color.clone();
   const lampHousingA0Emission = lampHousingA0.emissive.clone();
@@ -242,16 +228,14 @@ test('Extractor hierarchy preserves flattened world poses, isolates lamp and bel
   assert.ok(lampHousingA1.emissive.equals(lampHousingA1Emission), 'LOD1 lamp housing keeps authored emission');
   assert.ok(lampLensB.emissive.equals(lampLensBEmission), 'lamp status cannot repaint another Extractor');
   built.dyn.setBeltPhase(0.625, true);
-  for (const sampler of beltSamplersA) {
-    assert.ok(Math.abs(sampler.offset.x - 0.625) < 1e-8, 'running belt advances every sampler');
-  }
+  assert.ok(Math.abs(beltA.position.x - (restA - 0.625 * 0.112)) < 1e-8);
+  const running = beltA.position.x;
   built.dyn.setBeltPhase(0.9, false);
-  for (const sampler of beltSamplersA) {
-    assert.ok(Math.abs(sampler.offset.x - 0.625) < 1e-8, 'reduced/stopped belt holds every sampler phase');
-  }
-  for (const sampler of beltSamplersB) {
-    assert.equal(sampler.offset.x, 0, 'belt phase cannot leak across instances');
-  }
+  assert.equal(beltA.position.x, running, 'reduced motion holds the belt');
+  assert.equal(beltB.position.x, restB, 'the other machine is still');
+  built.dyn.setBeltPhase(1, true);
+  assert.equal(beltA.position.x, restA, 'the next slat starts at the same phase');
+  assert.equal(beltMaterialA.map.offset.x, 0, 'paint and lighting stay on their own atlas patches');
   const headBase = built.dyn.pistonBase;
   built.dyn.piston.position.x = headBase - 0.12;
   assert.ok(Math.abs(built.dyn.piston.position.x - (headBase - 0.12)) < 1e-8,

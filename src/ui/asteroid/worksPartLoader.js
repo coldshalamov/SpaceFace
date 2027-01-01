@@ -560,10 +560,10 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
   // powered/flow hook shells per connected component; cloning every body here would defeat atlas
   // sharing and makes it too easy for a live network update to drift into static surfacing.
   if (/^works-conduit-(power|lane)$/u.test(binding || '')) return material;
-  // Core spin and Extractor piston are transform-only. The Core lamp and Extractor lamp lens
-  // and scrolling belt retain instance materials. Ghosts clone their own shells before tinting.
+  // The core ring, piston and conveyor move on independent pivots.
+  // Only status lights need per-instance material shells.
   if (binding === 'massline-core' && !/^LOD[01]_massline_core_lamp$/u.test(primitiveName || '')) return material;
-  if (binding === 'works-extractor' && !/^LOD[01]_(?:belt|lamp_lens)$/u.test(primitiveName || '')) return material;
+  if (binding === 'works-extractor' && !/^LOD[01]_lamp_lens$/u.test(primitiveName || '')) return material;
   // The Derrick's authored atlas is permanent structural surfacing. Only its two hooded-lamp
   // lenses carry live status; giving frame, drum, cable, or hood shells per-instance would both
   // waste residency and invite accidental palette mutation.
@@ -612,10 +612,8 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
     if (clone.emissive) clone.emissive.setHex(0);
     clone.emissiveIntensity = 0;
   }
-  // The extractor's belt scrolls its atlas sampler. Keep that sampler per instance
-  // just as the Rover keeps its track sampler, so no live machine changes a cached
-  // blueprint or another Extractor's belt phase.
-  if (!/(?:track|belt)/i.test(primitiveName || '')) return clone;
+  // Only the rover's tracks still animate a texture offset.
+  if (!/track/i.test(primitiveName || '')) return clone;
   for (const key of Object.keys(clone)) {
     const texture = clone[key];
     if (!texture || texture.isTexture !== true || typeof texture.clone !== 'function') continue;

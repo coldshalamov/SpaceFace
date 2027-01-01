@@ -60,6 +60,7 @@ import {
   makeCrateStackGeo, makeFlowDotGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
 import { makeWorksClamps, makeWorksFooting } from '../../render/worksHardware.js';
+import { EXTRACTOR_PITCH } from '../../render/worksConveyor.js';
 import {
   centeredWorksConduitPorts,
   createWorksPartLoader,
@@ -497,8 +498,7 @@ export function worksMachinePartFor(defId) {
 }
 
 // The loader restores these authored pivots from the flattened render package before this runs.
-// All mutable state stays on the returned instance: lamps are material shells, and belt textures
-// are sampler clones, never cached blueprint resources.
+// Only the lens changes colour. Both belt meshes move on the same local hook.
 export function bindAuthoredExtractor(group) {
   const hooks = group?.userData?.worksExtractorHooks;
   if (!hooks?.head_face || !hooks?.belt || !hooks?.lamp) {
@@ -514,21 +514,7 @@ export function bindAuthoredExtractor(group) {
   });
   if (!lampMaterials.length) throw new Error('Extractor lamp hook owns no lens status materials');
 
-  const beltMaps = [];
-  hooks.belt.traverse((node) => {
-    if (!node.isMesh) return;
-    const rows = Array.isArray(node.material) ? node.material : [node.material];
-    for (const material of rows) {
-      if (!material) continue;
-      for (const key of Object.keys(material)) {
-        const texture = material[key];
-        if (!texture?.isTexture || !texture.offset || texture.userData?.worksInstanceOwned !== true) continue;
-        if (!beltMaps.includes(texture)) beltMaps.push(texture);
-      }
-    }
-  });
-  if (!beltMaps.length) throw new Error('Extractor belt hook owns no instance-owned scrollable sampler');
-
+  const beltBase = hooks.belt.position.x;
   const pistonBase = hooks.head_face.position.x;
   group.rotation.x = Math.PI / 2;
   group.position.set(0, 0, 0);
@@ -550,7 +536,9 @@ export function bindAuthoredExtractor(group) {
       setBeltPhase(phase, running) {
         if (!running) return;
         const offset = ((phase % 1) + 1) % 1;
-        for (const map of beltMaps) map.offset.x = offset;
+        // This atlas includes the hopper and warning paint. Sliding its UVs
+        // made the belt flicker through both. Advance the steel slats instead.
+        hooks.belt.position.x = beltBase - offset * EXTRACTOR_PITCH;
       },
     },
     pulses: [],

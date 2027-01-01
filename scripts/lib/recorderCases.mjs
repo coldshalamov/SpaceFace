@@ -93,12 +93,14 @@ function receiver(get, model) {
 
 function thimble(get) {
   const black = get('MechanicalDark', true), cap = get('Armor', true), silver = get('BrushedMetal');
-  // The recessed waist protects the label notches and status window.
+  // The outer bumpers keep the original projected corner radius after
+  // centering the asymmetric spindle. Only the waist recedes.
+  const corner = .1009;
   black.section(1, [0, 0, 0], [
     [-.578, .469, .77, .205], [-.505, .63, .957, .257],
-    [-.36, .675, 1, .226], [-.275, .654, .932, .199],
-    [.274, .675, .932, .217], [.361, .675, 1, .226],
-    [.503, .675, 1, .226], [.602, .548, .863, .163],
+    [-.36, .675, 1, corner], [-.275, .654, .932, .199],
+    [.274, .675, .932, .217], [.361, .675, 1, corner],
+    [.503, .675, 1, corner], [.602, .548, .863, .163],
   ]);
   cap.section(1, [-.05, 0, 0], [
     [.555, .561, .836, .165], [.632, .53, .804, .148], [.655, .488, .762, .12],
