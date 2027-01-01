@@ -3,7 +3,7 @@ import { scaleParts } from '../cabinet/scaleParts.js';
 import { at } from '../well/kit.js';
 import { stock } from './stock.js';
 
-export async function balance(hall, steel, cast, site) {
+export async function balance(hall, steel, cast, site, falloff) {
   const kit = await scaleParts(steel);
   function mount(name, x, y, z, turn = Math.PI) {
     const part = kit.part(name);
@@ -45,6 +45,10 @@ export async function balance(hall, steel, cast, site) {
   const staff = ['clerk0', 'clerk1', 'clerk2'].map(booth);
   const fan = mount('fan', 9.4, 3.45, -1044, -Math.PI / 2);
   const lamp = at(hall, new T.PointLight(0xffd491, 65, 7), 10, 2, -1047);
+  const shade = at(hall, new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map: falloff, color: 0x0a0805, transparent: true, opacity: .94, depthWrite: false }), 4));
+  const patch = new T.Matrix4();
+  shade.frustumCulled = false;
   const prints = at(hall, new T.InstancedMesh(new T.SphereGeometry(1, 12, 7),
     new T.MeshStandardMaterial({ color: 0x423725, roughness: .74 }), 9));
   for (let i = 0; i < 9; i++) {
@@ -67,6 +71,15 @@ export async function balance(hall, steel, cast, site) {
     beam.rotation.z = .055 * travel;
     for (const part of hoist) part.position.y = 12 + .88 * travel;
     for (const part of deck) part.position.y = -1.45 - .49 * travel;
+    shade.count = 0;
+    for (const body of [site.pilot, s?.lead, s?.wick, s?.sump]) {
+      if (!body || body.gone) continue;
+      const { x, z } = body.pos;
+      const onPan = Math.abs(x) < 6 && Math.abs(z + 1035) < 4;
+      patch.makeScale(6.8, 1, 9.7).setPosition(x + .18, onPan ? deck[0].position.y + .066 : -1.62, z + .35);
+      shade.setMatrixAt(shade.count++, patch);
+    }
+    shade.instanceMatrix.needsUpdate = true;
     const since = now - contact;
     const kick = Math.sin(7.9 * since) * Math.exp(-2.3 * since) * 2.52;
     needle.rotation.z = -T.MathUtils.clamp(reading + (loaded ? kick : 0), 0, 6) * Math.PI / 8;

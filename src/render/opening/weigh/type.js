@@ -19,7 +19,6 @@ const dies = {
 export function punches(root, capacity, color) {
   const material = new T.MeshStandardMaterial({ color, roughness: .61, metalness: .18 });
   const batch = at(root, new T.InstancedMesh(new T.BoxGeometry(), material, capacity));
-  batch.frustumCulled = false;
   const pose = new T.Object3D(), matrix = new T.Matrix4();
   batch.count = 0;
   function stamp(text, x, y, z, w, h, transform, half = 0) {
@@ -54,6 +53,7 @@ export function punches(root, capacity, color) {
     finish() {
       if (batch.count > capacity) throw new Error('Weighhouse punch capacity');
       batch.instanceMatrix.needsUpdate = true;
+      batch.computeBoundingSphere();
     },
   };
 }

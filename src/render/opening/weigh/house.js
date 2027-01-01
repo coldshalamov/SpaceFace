@@ -18,7 +18,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
   const steam = vapour(root, kit.smoke);
   const wet = coldStore(hall, cast);
   const details = contents(hall, steel, cast, site);
-  const instrument = await balance(hall, steel, cast, site);
+  const instrument = await balance(hall, steel, cast, site, kit.map);
   const throat = intake(hall, steel, drawer);
   const amber = [], white = [];
   for (let i = 2; i < 12; i++) {
@@ -123,6 +123,6 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
       wet(now);
       details(now);
     }
-    road(now, open && z < -470);
+    road(now, open && z < -470, z);
   };
 }

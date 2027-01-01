@@ -64,6 +64,25 @@ function runoff(road) {
   return time;
 }
 
+// Ribs and track are ordered along the road. Skip those behind the eye and beyond
+// the second bend without paying another draw for every ten metres of hardware.
+function lengths(mesh, poses) {
+  const stock = mesh.instanceMatrix.array.slice();
+  mesh.frustumCulled = false;
+  let first = -1, end = -1;
+  return z => {
+    let a = 0, b = poses.length;
+    while (a < b && poses[a][2] < z - 11) a++;
+    while (b > a && poses[b - 1][2] > z + 255) b--;
+    if (a === first && b === end) return;
+    first = a;
+    end = b;
+    mesh.count = b - a;
+    mesh.instanceMatrix.array.set(stock.subarray(16 * a, 16 * b));
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+
 export function tunnel(root, steel, cast, site, rock) {
   const road = at(root, new T.Group());
   const stone = excavate(road, steel, rock);
@@ -100,8 +119,8 @@ export function tunnel(root, steel, cast, site, rock) {
     const yaw = Math.atan2(b.x - a.x, a.y - b.y);
     rails.push([(a.x + b.x) / 2, -2.53, -(a.y + b.y) / 2, yaw, .017 + Math.hypot(b.x-a.x,b.y-a.y)/10]);
   }
-  cast.repeat(road, 'track', rails, stone);
-  cast.repeat(road, 'rib', ribs, stone);
+  const sleepers = lengths(cast.repeat(road, 'track', rails, stone), rails);
+  const arches = lengths(cast.repeat(road, 'rib', ribs, stone), ribs);
   cast.repeat(road, 'refuge', bays, stone);
   cast.place(road, 'signal', -11, 8.82, -956);
   finish();
@@ -110,9 +129,11 @@ export function tunnel(root, steel, cast, site, rock) {
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
   const water = runoff(road);
   const train = freight(road, steel, cast, site);
-  return (now, visible) => {
+  return (now, visible, z) => {
     road.visible = visible;
     if (!visible) return;
+    sleepers(z);
+    arches(z);
     water.value = now;
     signal.material.emissiveIntensity = train(now) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
   };

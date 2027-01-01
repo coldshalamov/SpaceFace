@@ -19,7 +19,7 @@ export function ledger(hall, cast) {
   const ink = punches(board, 1800, 0xded1af);
   const tin = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .64, metalness: .29 });
   const leaves = at(board, new T.InstancedMesh(new T.BoxGeometry(.642, .574, .046), tin, 216));
-  leaves.frustumCulled = false;
+  leaves.boundingSphere = new T.Sphere(new T.Vector3(0, 0, .7), 9);
   const pivot = new T.Object3D(), centre = new T.Matrix4(), color = new T.Color();
   const cells = Array.from({ length: 72 }, () => ({ old: ' ', next: ' ', start: -1 }));
   let previous = '', busy = false;
