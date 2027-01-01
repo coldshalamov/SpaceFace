@@ -8,6 +8,9 @@ import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import {getHeapStatistics as heapStatistics} from 'node:v8';
 import {realPathProof} from '../scripts/lib/bench/realPath.mjs';
 const DT=1/60;
+// GitHub stops a slow test file at 600 s and says only that it timed out. Stop just before, so the failure
+// names the tick and phase the run had reached.
+const outOfTime=()=>!!process.env.GITHUB_ACTIONS&&process.uptime()>585;
 async function prepareNative(runtime){const result=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true,'production construction captures contact consequences');assert.ok(runtime.getSystem('physics')._sg02._eventQueue,'native event queue must exist before stepping');assert.equal(typeof runtime.getSystem('physics')._sg02._eventQueue.drainContactForceEvents,'function');return result;}
 
 function productionSourceClosure() {
@@ -92,7 +95,7 @@ test('complete production factory secures the original plate through the full am
       if(state.tick%6000===0)diagnostic('progress');
       if(state.tick%6000===0)console.log('CERES_FULL_CYCLE_PROGRESS',state.tick,phase,state.npcJobs?.ceresWorkfleet?.blockedReason,JSON.stringify(original.pos));
       if(phase!==lastPhase){phases.push({tick:state.tick,phase});lastPhase=phase;console.log('CERES_FULL_CYCLE_PHASE',state.tick,phase);}
-      if(nativeFailure||['secured','player-retained','section-destroyed','worker-disabled','head-disabled'].includes(phase)||state.mode!=='flight')break;
+      if(nativeFailure||['secured','player-retained','section-destroyed','worker-disabled','head-disabled'].includes(phase)||state.mode!=='flight'||outOfTime())break;
     }
     const job=state.npcJobs?.ceresWorkfleet,payload=sites.getWorldSite(C.siteId)?.payloads.long_plate;
     const bodies=state.entityList.filter(e=>e.alive&&e.data?.ceresWorkfleetRole);
@@ -109,7 +112,7 @@ test('complete production factory secures the original plate through the full am
     console.log('CERES_FULL_CYCLE_RESULT',JSON.stringify({tick:receipt.tick,mode:receipt.mode,phase:job?.phase,sourceHash:sources.hash,sourceCount:Object.keys(sources.files).length,sourceUnchanged:receipt.sourceUnchanged,retained:payload?.retained}));
     assert.equal(receipt.nativeFailure,null,JSON.stringify(receipt.nativeFailure));
     assert.equal(receipt.sourceUnchanged,true,'all simulation import owners remain pinned during the independent full cycle');
-    assert.equal(job.phase,'secured',JSON.stringify({phases,job,payload,hardware:receipt.hardware}));
+    assert.equal(job.phase,'secured',`${outOfTime()?'out of time ':''}at tick ${state.tick}: `+JSON.stringify({phases,job,payload,hardware:receipt.hardware}));
     assert.equal(receipt.originalBodyRetained,true);assert.equal(original.mass,1800);assert.equal(bodies.length,3);
     assert.equal(payload.retained.receiverWorldRecordId,C.identities.cradle);assert.equal(payload.status,'released');
     assert.deepEqual(original.data.salvagePool,{});assert.equal(original.data.salvageAction,undefined);
