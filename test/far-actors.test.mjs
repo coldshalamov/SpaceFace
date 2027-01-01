@@ -16,6 +16,7 @@ import { getDressingRow, insertDressingRow } from '../src/world/dressingTable.js
 import { BORROWED_SUN } from '../src/data/borrowedSun.js';
 import { resolveFarEncounters } from '../src/world/farEncounterOutcomes.js';
 import { world } from '../src/systems/world.js';
+import { CERES_SLING_RING, travelLanes } from '../src/systems/travelLanes.js';
 import {
   FAR_ACTOR_SCHEMA,
   farActorCensus,
@@ -198,6 +199,28 @@ test('the carrier owns its transient parts instead of shelving anonymous far NPC
     'Continue drops only unrecoverable carrier part shells, whose owner re-derives the cohort');
   assert.equal(table.byId.has(shell.id), false);
   assert.equal([...table.grid.values()].flat().includes(shell), false);
+});
+
+// The ring saw its shelved hauler as lost and made another every half second, for as long as the pilot stayed
+// within 4200 WU of it. Each came back later as a nameless Mule: a nine-minute Ceres stay went from 31 ships to 275.
+test('a pilot waiting some way off the Ceres sling ring leaves it with one hauler', () => {
+  const { state, bus, helpers, player } = boot();
+  const { globalPos } = CERES_SLING_RING;
+  player.pos.x = globalPos.x + 3500; player.pos.z = globalPos.z;
+  const ring = Object.create(travelLanes);
+  ring.init({ state, bus, helpers, registry: { get: () => null } });
+  let made = 0;
+  bus.on('entity:spawned', () => { made++; });
+  for (let i = 0; i < 20; i++) {
+    ring._updateSlingHauler(1 / 60, state, player);
+    for (const body of state.entityList) {
+      if (body.data?.parentType === 'sling_ring_traffic') body.activity = { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false };
+    }
+    state.tick += 30; state.simTime += 0.5;
+    tickFarActors(state, helpers, bus);
+  }
+  assert.equal(made, 1, 'the ring keeps the hauler it made');
+  assert.equal(state.world.farActors?.rows.length || 0, 0, 'none is left on the far shelf');
 });
 
 test('a live encounter keeps its cast resident beyond the far radius', () => {

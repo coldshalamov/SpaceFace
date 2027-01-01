@@ -446,6 +446,7 @@ export function shouldVirtualizeFarActor(entity, state) {
     || data.sceneBody === true || data.onboarding === true || data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck
     || data.worldEvent || data.markerId || data.hullEchoLossId != null || data.worldOneOff === true || data.berthConsign
     || data.persistenceOwner === BORROWED_SUN.owner || data.worldSiteStructural === true
+    || data.parentType === 'sling_ring_traffic'
     || data.activityActorSlotId || data.wingman || data.role === 'wingman' || data.nestEncounterId != null) return false;
   if (flags?.tethered || data.tethered || (state.player?.tether && state.player.tether.targetId === entity.id)) return false;
   if (state.encounterDirector?.squadMembership?.[entity.id] != null) return false;
