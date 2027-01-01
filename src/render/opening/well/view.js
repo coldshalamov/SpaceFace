@@ -10,6 +10,7 @@ import { followDrawer } from './camera.js';
 import { mill } from './mill.js';
 import { climbView } from '../climb/view.js';
 import { actors } from './actors.js';
+import { depthFirst } from '../depthFirst.js';
 
 export async function createWellView(site, canvas, flight) {
   const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(site.beat.inbound),
@@ -69,6 +70,7 @@ export async function createWellView(site, canvas, flight) {
     scene.fog = hall.haze;
     scene.background = hall.space;
   }
+  if (well) depthFirst(well);
   await stage.rehearse(camera);
   scene.background = background;
   return {
