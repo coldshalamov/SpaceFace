@@ -9,6 +9,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { init, parse } from 'es-module-lexer';
 import { BatchReader } from '../lib/gitCatFileBatch.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -72,9 +73,28 @@ function folderReader(cwd) {
   return { has: (path) => existsSync(join(cwd, path)), read: async (path) => readFileSync(join(cwd, path), 'utf8'), close() {} };
 }
 
+// Only what a module asks for and what it offers, on the lines it stands on. Handing esbuild the whole
+// game cost 3.5 GB after every commit, on a laptop where six builders commit.
+function doors(source, path) {
+  let imports, exports;
+  try { [imports, exports] = parse(source, path); } catch { return source; }
+  let text = '', at = 0;
+  const skip = to => { text += source.slice(at, to).replace(/[^\n]+/g, ''); };
+  for (const i of imports) {
+    if (!i.specifier || i.importStart < at) continue;
+    skip(i.importStart);
+    text += (i.type === 'dynamic' ? `import(${JSON.stringify(i.specifier)})` : source.slice(i.importStart, i.importEnd)) + ';';
+    at = i.importEnd;
+  }
+  skip(source.length);
+  const own = exports.filter(e => !imports.some(i => i.importStart === e.exportStart)).map(e => `export { own$ as ${JSON.stringify(e.name)} };`);
+  return `${text}\nconst own$ = 0;${own.join('')}`;
+}
+
 /** @returns {Promise<string[]>} one line for each import that finds nothing; empty when the game links. */
 export async function brokenLinks({ rev = 'HEAD', folder = false, cwd = ROOT, entries = ENTRIES } = {}) {
   const { build } = await import('esbuild');
+  await init();
   const files = folder ? folderReader(cwd) : commitReader(rev, cwd);
   const plugin = { name: 'commit', setup(b) {
     b.onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
@@ -85,7 +105,7 @@ export async function brokenLinks({ rev = 'HEAD', folder = false, cwd = ROOT, en
       return files.has(at) ? { path: at, namespace: 'tree' } : { errors: [{ text: `${path} is not there` }] };
     });
     b.onLoad({ filter: /.*/, namespace: 'tree' }, async ({ path }) => (
-      { contents: await files.read(path), loader: path.endsWith('.json') ? 'json' : 'js' }));
+      path.endsWith('.json') ? { contents: '{}', loader: 'json' } : { contents: doors(await files.read(path), path), loader: 'js' }));
   } };
   try {
     // The unbundled game prefetches these strings. A moved file no longer

@@ -61,3 +61,16 @@ test('a landing that calls a helper it left behind is named; the unsaved helper 
   r.write('src/gone.js', '');
   assert.match((await brokenLinks({ cwd: r.cwd, rev: fileless })).join('\n'), /src\/main\.js:2 .*\.\/gone\.js is not there/);
 });
+
+test('names passed on through another module are found, and a missing one is still named', async (t) => {
+  const r = repo(t);
+  r.write('src/main.js', "import { own, kept, direct, all } from './door.js';\nconst late = () => import('./late.js');\n");
+  r.write('src/door.js', "import { kept } from './a.js';\nexport { kept };\nexport { direct } from './a.js';\nexport * from './b.js';\nexport const own = 1;\n");
+  r.write('src/a.js', 'export const kept = 1, direct = 2;\n');
+  r.write('src/b.js', 'export function all() {}\n');
+  r.write('src/late.js', "import { lost } from './b.js';\n");
+  const rev = r.commit('through a door');
+  const broken = await brokenLinks({ cwd: r.cwd, rev });
+  assert.equal(broken.length, 1, broken.join('\n'));
+  assert.match(broken[0], /src\/late\.js:1 .*"lost"/);
+});
