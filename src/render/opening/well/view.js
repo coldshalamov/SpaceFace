@@ -136,8 +136,9 @@ export async function createWellView(site, canvas, flight) {
         lines: tow ? [] : site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
         wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.nine ? 18 : tight ? hullRadius*scale*(.6+.4*strength)*(1.13+(tow ? -.38 : .12)*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
-      thing.light.position.y = -4 + darkness*3;
+      thing.light.position.y = site.nine ? 1.4 : -4 + darkness*3;
       thing.light.intensity *= 1+darkness*6;
+      if (site.nine) thing.light.intensity=420+75*Math.sin(now*3.8);
       if(isolating) thing.light.intensity=240+160*Math.sin(now*21);
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(scale);

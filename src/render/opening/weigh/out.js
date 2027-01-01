@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { quarry, floor, join } from './quarry.js';
 import { punches } from './type.js';
 import { at } from '../well/kit.js';
 import { morningTin } from '../cabinet/rackDrones.js';
@@ -50,33 +51,29 @@ export async function returnNine(scene,kit,site,drawer) {
   const die=new T.Matrix4();
   const film=at(root,new T.Mesh(new T.PlaneGeometry(1.43,.88,6,3),
     new T.MeshStandardMaterial({color:0xf8f5e4,side:T.DoubleSide,transparent:true,opacity:.67})));
-  const ground=new T.Shape();
-  ground.moveTo(-76,-57);
-  ground.lineTo(-76,57);
-  ground.lineTo(76,57);
-  ground.lineTo(76,-57);
-  ground.closePath();
-  const hole=new T.Path();
-  for(let j=0;j<36;j++){
-    const u=j*Math.PI/18,r=6.2+Math.sin(j*21)*.79;
-    const x=6+Math.cos(u)*r,y=-49+Math.sin(u)*r;
-    if(!j)hole.moveTo(x,y);
-    else hole.lineTo(x,y);
-  }
-  hole.closePath();
-  ground.holes.push(hole);
-  const deck=at(root,new T.Mesh(new T.ShapeGeometry(ground),kit.deck),0,-3,-70);
-  deck.rotation.x=-Math.PI/2;
-  const under=at(root,new T.PointLight(0x238bff,2300,62),6,-2,-21);
+  quarry(root,kit,s,true);
+  const benches=batch(join(s.lumps.slice(4,8)),s.lumps[0].material,18);
+  const marks=batch(s.chalk.geometry,s.chalk.material,20);
+  const rim=at(root,new T.PointLight(0x388eff,550,31));
+  const red=at(root,new T.PointLight(0xff3414,670,29),9,4,-21);
+  let lean=0, last=0;
   const fill=at(root,new T.HemisphereLight(0xffe1b9,0x4d4c47,.81));
   const sun=at(root,new T.DirectionalLight(0xffba79,1.34),12,38,22);
   function step(camera) {
-    const t=n.time||0, lift=1-smoothstep(t,.45,3);
-    const z=Math.max(-107,p.pos.z);
-    camera.position.set(p.pos.x*.84,23+15*lift,z+46);
-    camera.lookAt(p.pos.x,0,z-16);
+    const t=n.time||0, lift=1-smoothstep(t,.25,2.35);
+    const dt=clamp(t-last,0,.1);
+    last=t;
+    const target=site.state.input?.aimWorld;
+    const x=p.pos.x,z=Math.max(-107,p.pos.z);
+    lean=T.MathUtils.damp(lean,clamp(((target?.x??x)-x)/28,-1,1),4,dt);
+    const far=n.flight ? Math.sin(Math.PI*clamp((t-n.flight)/1.4,0,1)) : 0;
+    camera.position.set(x-lean*2.3,5.35+7*lift+6*far,z+16+6*lift+4*far);
+    camera.lookAt(x+lean*6,.35+lift,z-13);
     camera.updateMatrixWorld();
-    under.intensity=2800*lift+170;
+    const breath=Math.sin(3.8*t)+.23*Math.sin(9*t);
+    rim.position.set(x+3*Math.sin(t),2.8,z-6+breath);
+    rim.intensity=565+98*breath;
+    red.intensity=110+590*lift;
     sun.intensity=1.14-.53*smoothstep(t,3,7);
     fill.intensity=.68;
     for(const m of batches)m.count=0;
@@ -138,12 +135,13 @@ export async function returnNine(scene,kit,site,drawer) {
       const x=d.x+shake;
       put(workers,x,0,d.z,d.lit?0xffffff:0x757575,1,0,wick?-p.rot:Math.atan2(x-p.pos.x,d.z-p.pos.z));
       if(d.lit) put(light,x,.69,d.z+.98,0xffdf99,1.15);
+      put(marks,d.x,floor,d.z+6.5,0xb0a496,1,0,Math.PI);
       if(d.post.joint.at===null){
-      put(posts,d.post.x,-3,d.post.z);
-      put(flaps,d.post.x,.65,d.post.z+.32,0xffffff,1,0,Math.PI*(1-smoothstep(t,3+i*.176,3.26+i*.176)+smoothstep(d.returning||0,.72,1)));
+      put(posts,d.post.x,floor,d.post.z);
+      put(flaps,d.post.x,floor+3.65,d.post.z+.32,0xffffff,1,0,Math.PI*(1-smoothstep(t,3+i*.176,3.26+i*.176)+smoothstep(d.returning||0,.72,1)));
       }
-      if(d.tub.joint.at===null)put(tubs,d.tub.x,-3,d.tub.z);
-      if(d.wall.joint.at===null)put(crags,d.wall.x,-3,d.wall.z,0x777675,2.1,0,i);
+      if(d.tub.joint.at===null)put(tubs,d.tub.x,floor,d.tub.z);
+      if(d.wall.joint.at===null)put(benches,d.wall.x,floor,d.wall.z,0xc8bda8,1,0,Math.PI);
       for(const q of d.rocks)if(q.joint.at===null){
         put(crags,q.x,q===n.held?2:-1,q.z,0x999999,1.32,0,q.id);
         if(q.id<10)ink.stamp(letters[q.id],0,0,0,1.44,1.87,die.makeRotationY(0).setPosition(q.x,-.12,q.z+2.5));

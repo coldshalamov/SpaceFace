@@ -1,23 +1,18 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { quarry, floor, join } from './quarry.js';
 import { lampShapes } from '../vugLamps.js';
 import { punches } from './type.js';
 import { stallParts } from '../stallParts.js';
 import { stalls, STALL, TUB } from '../../../features/tare/face.js';
 import { at } from '../well/kit.js';
 
-const floor = -2.2;
+
 const cuts = [6,2,5,1];
 
 // Keep the local cut in separate pieces. The other shifts can share a
 // single casting per material while their machines work independently.
 function copies(root, parts, places) {
-  const pieces = parts.map(m => {
-    m.updateMatrix();
-    return m.geometry.clone().applyMatrix4(m.matrix);
-  });
-  const batch = at(root,new T.InstancedMesh(mergeGeometries(pieces),parts[0].material,places.length));
-  for (const g of pieces) g.dispose();
+  const batch = at(root,new T.InstancedMesh(join(parts),parts[0].material,places.length));
   const pose = new T.Matrix4().makeRotationY(Math.PI);
   batch.frustumCulled = false;
   return z => {
@@ -47,8 +42,7 @@ export async function nine(room, kit, site) {
   s.tub.add(s.needle);
   face.add(...s.lumps,s.post,s.tub,s.chalk,s.rail,...s.bits);
   root.add(s.carpet,s.patrol);
-  const deck = at(root,new T.Mesh(new T.PlaneGeometry(150,111),kit.deck),0,floor-.025,-70);
-  deck.rotation.x = -Math.PI/2;
+  quarry(root,kit,s,false);
   const find = at(root,new T.Group(),1.5,-.41,-17.96);
   const glass = new T.MeshStandardMaterial({ color:0x353630, roughness:.17 });
   at(find,new T.Mesh(shapes[0][0].stone,kit.rock));

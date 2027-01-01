@@ -187,6 +187,7 @@ function handle(n,p,t,aim,cast,rescued) {
   const speed=105+Math.hypot(p.vel.x,p.vel.z);
   const scale=speed/(Math.hypot(x,z)||1);
   // A throw at a lamp flies over the tubs on the terrace below it.
+  if(Math.hypot(x,z)>30)n.flight=t;
   q.high=n.target?.kind==='guard';
   Object.assign(q,{thrown:t,vx:x*scale,vz:z*scale});
   n.held=null;
