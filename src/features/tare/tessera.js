@@ -55,7 +55,7 @@ export function shoveHome(site,s,input,dt) {
       if(dz>=-.1 && Math.abs(dx)<1.65) {
         s.docked=now;
         s.runner=w.add({make:'runner',x:s.portX+11,y:1,z:s.portZ-32,half:[1,1,9],quarter:1,internal:true});
-        s.tap=now+2.6;
+        s.rudder=0;
         drive(p,0,0);
         p.pos.x=s.portX+4.35;
         p.pos.z=s.portZ-1.5;
@@ -70,13 +70,22 @@ export function shoveHome(site,s,input,dt) {
     advance(p,dt);
     return;
   }
-  s.back=clamp((s.tap-now)*4,0,8);
+  const seated=now-s.docked;
+  s.back=clamp(seated*3,0,8);
+  // The rudder is live against the stops. The drive cannot pull yet.
+  const helm=input.moveX || clamp(((input.aimWorld?.x??p.pos.x)-p.pos.x)/12,-1,1);
+  s.rudder+=(helm-s.rudder)*Math.min(1,dt*5);
+  p.rot=-Math.PI/2+.085*s.rudder;
   s.drill=input.fire || s.misses>=2;
-  if(!s.cough && now>=s.tap) {
-    if(s.drill) s.cough=now;
-    else { s.misses++; s.tap=now+3; }
+  if(!s.cough && seated>=3) {
+    s.cough=now;
+    if(!input.fire) s.misses++;
   }
-  if(s.cough && now-s.cough>=1.65) {
+  if(s.cough && !s.shake && now-s.cough>=(input.fire?1:2.45)) {
+    s.shake=now;
+    if(!input.fire) s.misses++;
+  }
+  if(s.shake && now-s.shake>=(input.fire?1.35:2.5)) {
     s.ignition=s.horn=now;
     s.engine=createPropulsionRuntime(profile);
     drive(p,-3,-20);

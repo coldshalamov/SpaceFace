@@ -30,7 +30,14 @@ export async function tessera(root,kit) {
   axle.rotation.x=Math.PI/2;
   const lights=at(ship,new T.InstancedMesh(new T.SphereGeometry(.29,8,5),kit.amber,5));
   const pose=new T.Matrix4();
-  for(let i=0;i<5;i++) lights.setMatrixAt(i,pose.makeTranslation(6,3.15,(i-2)*.79));
+  for(let i=0;i<5;i++) lights.setMatrixAt(i,pose.makeTranslation(-1.5+i*2.1,3.15,-4.45+i*.78));
+  const clamps=[-1,1].map(side=>{
+    const arm=at(port,new T.Group(),side*1.45,1.31,-1.42);
+    box(arm,kit.yellow,.37,.42,1.55,0,.06,.61);
+    box(arm,kit.trim,.49,.53,.43,0,-.18,1.29);
+    return arm;
+  });
+  const blades=[-1,1].map(side=>box(ship,green,2.9,.32,1.14,-11.8,1.94,side*3.2));
   const nose=at(ship,new T.Group());
   for(const side of [-1,1]) box(nose,kit.white,.58,.44,.88,12,1.2,side*1.4);
   const motes=at(port,new T.InstancedMesh(new T.IcosahedronGeometry(.15,1),
@@ -59,6 +66,13 @@ export async function tessera(root,kit) {
     if(s.docked) ship.position.copy(p.pos);
     if(s.ignition) ship.rotation.x=.18*Math.sin((now-s.ignition)*4)+(s.graze ? .28:0);
     const age=now-(s.docked??now);
+    const shake=Math.max(0,now-(s.shake??now));
+    if(!s.ignition) ship.rotation.x=.095*Math.sin(32*shake)*Math.exp(-shake*2.7);
+    for(const blade of blades) blade.rotation.y=.62*(s.rudder??0);
+    clamps.forEach((arm,i)=>{
+      arm.visible=!!s.docked;
+      arm.rotation.x=-1.38*(1-T.MathUtils.smoothstep(age,.26+.67*i,.51+.67*i));
+    });
     const crush=s.docked ? T.MathUtils.smoothstep(age,0,.17) : 0;
     door.rotation.z=.84*(1-crush);
     door.position.y=1.24+crush*.55;
@@ -67,10 +81,10 @@ export async function tessera(root,kit) {
     frost.visible=!!s.docked && age<.13;
     frost.material.opacity=.8*(1-crush);
     model.pose(!!s.ignition,.53*Math.sin(age*4)*Math.exp(-age*.12)+.09*Math.sin(now));
-    for(const m of plugs) m.visible=!!s.docked;
+    for(const m of plugs) m.visible=!!s.docked && (!m.name.endsWith('_lamp') || age<2.18);
     door.visible=!s.docked || age<.2;
     axle.rotation.y=s.drill ? age*14 : 0;
-    lights.count=s.cough ? Math.min(5,1+Math.floor((now-s.cough)*5)) : 0;
+    lights.count=Math.min(5,Math.max(0,Math.floor((age-2.15)*2.6)));
     nose.visible=now-s.horn<.48;
     motes.visible=!!s.docked;
     for(let i=0;i<12;i++) {
@@ -78,8 +92,9 @@ export async function tessera(root,kit) {
       const lean=s.misses>=2 ? .75 : 1.3;
       motes.setMatrixAt(i,pose.makeTranslation(2.3+lean*Math.sin(a),1+lean*Math.cos(a),i*.19-1));
     }
+    motes.instanceMatrix.needsUpdate=true;
     rings.forEach((ring,i)=>{
-      const t=now-s.cough-.64*i;
+      const t=now-(i?s.shake:s.cough);
       ring.visible=t>=0 && t<1.8;
       if(!ring.visible) return;
       ring.rotation.y=Math.PI/2;

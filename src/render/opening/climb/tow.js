@@ -181,7 +181,13 @@ export async function towView(root,kit) {
     hook.z+=1.1;
     const strike=now-(s.ring??-10);
     const ring=2*Math.exp(-strike*5)*Math.sin(48*strike);
-    winch(eye,hook,ring+6*(1-T.MathUtils.smoothstep(age,2.9,3.85))+.14,s.parted ? 0 : T.MathUtils.smoothstep(age,1.1,3.5));
+    const seated=now-s.stand?.docked;
+    if(seated>=0) {
+      hook.set(p.x-6,2.4,p.z+2);
+      eye.set(bus.position.x,1.6,bus.position.z-8);
+      const reel=T.MathUtils.smoothstep(seated,1.45,2.22);
+      winch(eye,hook,.16+Math.sin(reel*Math.PI)*1.7,1-reel);
+    } else winch(eye,hook,ring+6*(1-T.MathUtils.smoothstep(age,2.9,3.85))+.14,s.parted ? 0 : T.MathUtils.smoothstep(age,1.1,3.5));
     leash(hook,alder.position,.55,s.parted ? 0 : 1);
     tug.point(-.35,.21,age>3.6 && age<3.85);
     lamp.set(-3,5.87,2.51).applyQuaternion(bus.quaternion).add(bus.position);
