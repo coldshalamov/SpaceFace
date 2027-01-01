@@ -132,5 +132,5 @@ export async function hollow(root, v) {
   }));
   shade.position.set(v.pell.pos.x,.19,v.pell.pos.z-4);
   cave.add(bench,shade);
-  return { cave,passage,lump,shade };
+  return { cave,passage,lump,shade,deck };
 }

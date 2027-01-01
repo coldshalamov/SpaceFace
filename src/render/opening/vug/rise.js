@@ -1,10 +1,8 @@
 import * as T from 'three';
 import { collar } from './collar.js';
 import { strata } from './strata.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export async function rise(root,rock,v) {
-  const {scene}=await new GLTFLoader().loadAsync('./assets/opening/face/stall.glb');
+export function rise(root,rock,v,scene) {
   const shaft=new T.Group(), floor=new T.Group();
   shaft.visible=false;
   root.add(shaft);

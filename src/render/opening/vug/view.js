@@ -7,6 +7,7 @@ import { towWire } from './towWire.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
 import { crystal, shaft, lampDust } from './crystal.js';
+import { lastShift } from './shift.js';
 import { rise } from './rise.js';
 import { answer } from './answer.js';
 import { windows } from './rows.js';
@@ -51,8 +52,9 @@ export function strike(origin, ray, out) {
 
 export async function vugView(site, canvas, flight) {
   const v = site.vug, pilot = site.pilot;
-  const [stage,asset] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
-    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
+  const [stage,asset,stall] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
+    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb'),
+    new GLTFLoader().loadAsync('./assets/opening/face/stall.glb')]);
   const {scene} = stage;
   scene.background.setHex(0);
   scene.environmentIntensity = .018;
@@ -66,7 +68,8 @@ export async function vugView(site, canvas, flight) {
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
-  const ascend=await rise(root,rock,v);
+  const shift=await lastShift(rock,stall.scene,warm);
+  const ascend=rise(root,rock,v,stall.scene);
   const birth=answer(stage.renderer);
   const rows=await windows(rock.cave,v,rock);
   const facets = crystal(rock.cave,warm,rock.lump.material), beam = shaft(root);
@@ -220,6 +223,7 @@ export async function vugView(site, canvas, flight) {
           blue.intensity=58*ease(t,7.38,8.24);
         }
       }
+      shift(now);
       ascend(pilot.pos,t,warm,camera);
       motes(now);
       facets(dt);
