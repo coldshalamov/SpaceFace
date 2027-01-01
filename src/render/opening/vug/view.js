@@ -6,6 +6,7 @@ import { roomStage } from '../well/stage.js';
 import { prisonRopes } from '../well/ropes.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
+import { crystal, shaft } from './crystal.js';
 import { hollow } from './rock.js';
 
 const ease = T.MathUtils.smoothstep, pi = Math.PI;
@@ -54,6 +55,7 @@ export async function vugView(site, canvas, flight) {
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v)]);
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
+  const facets = crystal(rock.cave,warm), beam = shaft(root);
   const blue = new T.PointLight(0x479dff,25,5);
   const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));
   const axis = new T.Vector3(0,0,1).applyQuaternion(rock.passage.quaternion);
@@ -114,6 +116,7 @@ export async function vugView(site, canvas, flight) {
     player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
     player.update(now,0);
+    beam(player.lamp,spot,now);
     pell.root.visible = v.phase === 'pell';
     if (pell.root.visible) {
       const age = now-v.at;
@@ -143,6 +146,7 @@ export async function vugView(site, canvas, flight) {
     resize, aim,
     draw(dt,now,x,y) {
       pose(now,x,y);
+      facets(dt);
       stage.draw(camera);
     },
     dispose() {

@@ -54,7 +54,7 @@ export async function hollow(root, v) {
   floor.computeVertexNormals();
   const deck = new T.Mesh(floor,black);
   deck.position.set(VUG.x,0,-VUG.y);
-  cave.add(deck,new T.Mesh(bore(false),black));
+  cave.add(deck);
   const passage = new T.Mesh(bore(true),black);
   passage.position.set(6,2.5,26);
   passage.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(-.866,.5,0).normalize());
