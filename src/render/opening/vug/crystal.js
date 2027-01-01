@@ -1,14 +1,15 @@
 import * as T from 'three';
 
 // Split columns taper into a vault. Each triangle carries its own cleavage plane.
-export function crystal(root, lamp) {
+export function crystal(root, lamp, stone) {
   const pos=[], uv=[], index=[];
+  const sinTilt=j=>Math.sin(j*1.7);
   const n=76, rand=i=>Math.abs(Math.sin(i*73.43)*4971%1);
   for(let j=0;j<=8;j++) for(let i=0;i<=n;i++) {
     const id=i%n+j*n;
-    const a=(i+.6*rand(id)+.38*j)*2*Math.PI/n;
+    const a=(i+.6*rand(id)+.32*sinTilt(j))*2*Math.PI/n;
     const r=[1,1,1,1,1,1,.88,.55,0][j];
-    const cut=rand(id+300)*1.9;
+    const cut=rand(id+300)*2.25;
     pos.push(6+(35.3-cut)*r*Math.cos(a),[-1,3,7,11,16,20,22,24,26][j]+2*rand(id+100),40+(25.3-cut)*r*Math.sin(a));
     uv.push(i/n,j/8);
     const k=pos.length/3-1;
@@ -20,38 +21,46 @@ export function crystal(root, lamp) {
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   const slabs=g.toNonIndexed();
   slabs.computeVertexNormals();
-  const edges=new Float32Array(index.length*3);
-  for(let i=0;i<index.length;i++) edges[3*i+i%3]=1;
-  slabs.setAttribute('edge',new T.BufferAttribute(edges,3));
   const aim=new T.Vector3(), lead=new T.Vector3();
   const m=new T.ShaderMaterial({
-    uniforms:{ pool:{value:lamp.position}, flash:{value:lead} },
+    uniforms:{ pool:{value:lamp.position}, flash:{value:lead}, power:{value:1},
+      pigment:{value:stone.map}, relief:{value:stone.normalMap} },
     vertexShader: `
-      attribute vec3 edge;
-      varying vec3 p,N,rim;
+      varying vec3 p,N;
+      varying vec2 st;
       void main(){
-        p=position; N=normal; rim=edge;
+        p=position; N=normal; st=uv*vec2(24.,4.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
-      varying vec3 p,N,rim;
+      varying vec3 p,N;
+      varying vec2 st;
+      uniform sampler2D pigment,relief;
       uniform vec3 pool,flash;
+      uniform float power;
       void main(){
         vec3 eye=normalize(cameraPosition-p);
-        float edge=min(rim.x,min(rim.y,rim.z));
-        float seam=1.-smoothstep(.0,.012+fwidth(edge),edge);
-        float grain=.72+.28*sin(dot(p,vec3(27.,9.,-21.))+sin(5.*p.y));
-        float cut=pow(1.-abs(dot(eye,N)),3.);
-        float d=length(pool-p);
-        float reflected=pow(max(0.,dot(reflect(normalize(p-pool),N),eye)),20.);
-        float skip=1.-smoothstep(0.,12.,length(p-flash));
-        vec3 cold=vec3(.51,.67,.79)*(.006+.024*abs(N.y)+cut*.09+seam*.053);
-        vec3 gold=vec3(1.,.71,.35)*((.53+reflected*4.)*(1.-smoothstep(0.,6.,d))+skip*(seam*.35+cut*.22));
-        gl_FragColor=vec4((cold+gold)*grain,1.);
+        vec3 plane=normalize(N);
+        vec3 vein=texture2D(relief,st).xyz*2.-1.;
+        vec3 n=normalize(plane+.16*vein.xzy);
+        float layer=texture2D(pigment,st+.042*eye.xy).g;
+        float fleck=texture2D(pigment,st).r;
+        float glaze=fract(dot(plane,vec3(23.,31.,13.)));
+        float face=.13+.87*max(0.,dot(n,normalize(vec3(.6,.8,-.35))));
+        vec3 fog=vec3(.008,.011,.014)*smoothstep(9.,62.,distance(cameraPosition,p));
+        vec3 dark=vec3(.044,.05,.056)*face*(.22+layer*2.);
+        float d=distance(pool,p);
+        vec3 L=normalize(pool-p);
+        float gloss=pow(max(0.,dot(reflect(-L,n),eye)),8.+76.*glaze);
+        float reflection=(.12+fleck*2.8+layer*.7)*(.15+abs(dot(n,L)))+2.7*gloss;
+        float skip=step(.875,glaze)*(1.-smoothstep(1.,14.,distance(flash,p)));
+        vec3 light=vec3(1.,.68,.32)*power*(reflection*(1.-smoothstep(0.,9.,d))+skip*(.23+layer));
+        gl_FragColor=vec4(dark+fog+light,1.);
       }`
   });
   root.add(new T.Mesh(slabs,m));
   return dt=>{
+    m.uniforms.power.value=Math.min(1,lamp.intensity/55);
     lead.copy(lamp.position).sub(aim).clampLength(0,6).add(lamp.position);
     aim.lerp(lamp.position,1-Math.exp(-dt*9));
   };

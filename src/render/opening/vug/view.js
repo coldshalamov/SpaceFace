@@ -74,7 +74,7 @@ export async function vugView(site, canvas, flight) {
   const ascend=await rise(root,rock,v);
   const birth=answer(stage.renderer);
   const rows=windows(rock.cave,v);
-  const facets = crystal(rock.cave,warm), beam = shaft(root);
+  const facets = crystal(rock.cave,warm,rock.lump.material), beam = shaft(root);
   const blue = new T.PointLight(0x479dff,25,5);
   const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));
   const axis = new T.Vector3(0,0,1).applyQuaternion(rock.passage.quaternion);
