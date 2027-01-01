@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { enterTare, tickTare } from '../src/features/tare/runtime.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
 import { loadKit } from '../src/render/opening/well/kit.js';
+import { hallLod } from '../src/render/opening/cabinet/hallLod.js';
 import { climbView } from '../src/render/opening/climb/view.js';
 
 test('the yard is built before flight, with constant lights and finite batches', async t => {
@@ -26,7 +27,9 @@ test('the yard is built before flight, with constant lights and finite batches',
   const kit=await loadKit();
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,16/9,2,780);
   const site=enterTare('climb'), chase=followDrawer(camera,site);
-  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans:[]},{root:new T.Group()});
+  const cans=Object.entries(await hallLod()).filter(([name])=>name.startsWith('LOD2_'))
+    .map(([,geometry])=>({geometry,material:kit.iron}));
+  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans},{root:new T.Group()});
   const initial=new Set();
   scene.traverse(o=>initial.add(o));
   let peak=0, batches=0;
@@ -54,10 +57,10 @@ test('the yard is built before flight, with constant lights and finite batches',
     peak=Math.max(peak,tris);
     batches=Math.max(batches,calls);
   }
-  console.log('yard excluding Cabinet hulls, actor and post',peak,batches);
+  console.log('yard including fleet, excluding actor and post',peak,batches);
   const { cutters, barges } = site.climb;
   assert.ok(cutters.some(b=>b.at>20 && b.at<30));
   assert.ok(cutters.some(b=>b.at>35 && barges.some(h=>h.at===b.at)));
   assert.ok(barges.filter(b=>b.at!==null).length>=2);
-  assert.ok(peak<1400000 && batches<160);
+  assert.ok(peak<=300000 && batches<=60);
 });
