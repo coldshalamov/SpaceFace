@@ -165,7 +165,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const [ship,scrap,tow,parts,rock]=await Promise.all([
     tessera(root,kit),seam.then(({fragment})=>spoil(root,kit,{fragment})),towView(root,kit),yard(kit),seam
   ]);
-  const glass=lastBreath(root,kit);
+  const glass=lastBreath(drone);
   const count=await countView(root,kit,parts);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
@@ -205,7 +205,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       sun.intensity=4.4-cold*1.4;
       scene.environmentIntensity=.12;
     }
-    glass(b?.stand,p,now);
+    glass(b?.stand,now);
     count(b?.stand,now);
     rock(b?.stand,p);
     scrap(b,now,camera);
