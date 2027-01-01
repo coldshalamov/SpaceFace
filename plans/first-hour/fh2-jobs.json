@@ -10497,7 +10497,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Chain ties a pinned ship to its stake, so you can swing it round like a flail. Sinker makes the Bomb drag the pack in before it blows."
+      "outcome": "Chain ties a pinned ship to its stake, so you can swing it round like a flail. Sinker makes the Bomb drag the pack in before it blows.",
+      "closed": "Cut on 1 January 2027: it gave out the powers in an order the friend plan replaces. Starting Adventure without them is waiting for the owner."
     },
     {"id":"PLAY-BETWEEN-RUNS","title":"Dying sells the next run","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"PLAY-ENEMY-TELLS","title":"Five fighters stop sharing one move and one name","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -10799,7 +10800,7 @@
       ],
       "dependsOn": [
         "PLAY-BREAK-ROLL",
-        "PLAY-CHASE-SIGHT-GRAB"
+        "PLAY-CHASE-SIGHT-AIM"
       ],
       "files": [
         "src/story/campaign47a/embodiedMissions.js",
@@ -11040,7 +11041,6 @@
       ],
       "dependsOn": [
         "CONTENT-RELIC-SPINE",
-        "CONTENT-POWERS-WHOLE",
         "SIM-RELIC-TABLE"
       ],
       "files": [
@@ -11484,7 +11484,8 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Player text promises pad and touch, but the design defers them to PLAY-FLY-TO-SIGHT; until it lands, vertical flight is keyboard-only (AGENTS input-reach rule)."
       ],
-      "outcome": "I can dip below a crossing, look down the work lane and resume overhead flight on the far side without losing my load."
+      "outcome": "I can dip below a crossing, look down the work lane and resume overhead flight on the far side without losing my load.",
+      "supersededBy": "SIM-ADVENTURE-HEIGHT"
     },
     {
       "id": "SIM-HEIGHT-COMBAT",
@@ -11504,7 +11505,7 @@
         "replays"
       ],
       "dependsOn": [
-        "PLAY-RISE-DESCEND"
+        "SIM-ADVENTURE-HEIGHT"
       ],
       "files": [
         "src/systems/weapons.js",
@@ -11548,8 +11549,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-RISE-DESCEND",
-        "PLAY-CHASE-SIGHT-GRAB"
+        "SIM-ADVENTURE-HEIGHT",
+        "PLAY-CHASE-SIGHT-AIM"
       ],
       "files": [
         "src/ui/bindings.js",
@@ -12593,7 +12594,7 @@
         "replays"
       ],
       "dependsOn": [
-        "PLAY-SALVAGE-BY-HAND-REAL-MASS"
+        "PLAY-SALVAGE-BY-HAND-CRACK"
       ],
       "files": [
         "src/systems/mining.js",
@@ -14012,7 +14013,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Teach the little ship to orbit its wages"
+      "outcome": "Teach the little ship to orbit its wages",
+      "closed": "Cut on 1 January 2027: done. A claim boulder lost on the first Rope job comes back once and the job still pays (missionObjectiveOps.js, test/passage-boulder.test.mjs)."
     },
     {
       "id": "CONTENT-R-IDENTITY-PROSPECTOR",
@@ -15742,7 +15744,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-UNDERDECK-SHELL-HATCH",
-        "PLAY-RISE-DESCEND",
+        "SIM-ADVENTURE-HEIGHT",
         "SIM-HEIGHT-STATE"
       ],
       "files": [
@@ -17819,7 +17821,8 @@
         "DIRECT-RELIC-CANON (2026-12-20): one of the eight relics. Read plans/first-hour/briefs/dir.relic-sites.md for the hour, the site, the verb and the line."
       ],
       "outcome": "With the Eye, letting go of a thrown rock leaves the Rope strung for four seconds from where the ship let go to the flying rock, and a raider that flies into it bounces off and spins. The ship is free the instant it lets go.",
-      "brief": "plans/first-hour/briefs/dir.relic-sites.md"
+      "brief": "plans/first-hour/briefs/dir.relic-sites.md",
+      "supersededBy": "SIM-ROPE-TRIPWIRE"
     },
     {"id":"PLAY-RELIC-COUNTERWEIGHT","title":"The Counterweight: telekinesis throws a cruiser like a rock","domain":"PLAY","fullRowAt":"c0196beddb"},
     {
@@ -17964,7 +17967,7 @@
       "serialOn": [],
       "dependsOn": [
         "FX-LIVE-WIRE",
-        "PLAY-RELIC-EYE",
+        "SIM-ROPE-TRIPWIRE",
         "PLAY-RELIC-SEAL",
         "FX-BENDS-ROPE"
       ],
@@ -18039,7 +18042,8 @@
         "DIRECT-RELIC-CANON (2026-12-20): one of the eight relics. Read plans/first-hour/briefs/dir.relic-sites.md for the hour, the site, the verb and the line."
       ],
       "outcome": "At the dead scale deck on Dione Lane the beam hangs tilted over a dark pit. Towing the derelict barge onto the plate swings the beam, the Counterweight rises out of the pit, and TARE weighs the pilot's own ship: VHL-4471-T. CORE MASS: NOT OF THIS LANE.",
-      "brief": "plans/first-hour/briefs/dir.relic-sites.md"
+      "brief": "plans/first-hour/briefs/dir.relic-sites.md",
+      "closed": "Cut on 1 January 2027: done. The dead barge, the scale and the rising counterweight are all in src/data/tare.js and src/systems/tare.js."
     },
     {
       "id": "CONTENT-RELIC-SITE-SEAL",
@@ -18058,7 +18062,7 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND",
+        "SIM-ADVENTURE-HEIGHT",
         "PLAY-RELIC-SEAL"
       ],
       "files": [
@@ -18101,7 +18105,7 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND"
+        "SIM-ADVENTURE-HEIGHT"
       ],
       "files": [
         "src/data/precursorMachines.js",
@@ -18145,7 +18149,7 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND",
+        "SIM-ADVENTURE-HEIGHT",
         "CONTENT-RELIC-SITE-EQUATION"
       ],
       "files": [
@@ -18190,7 +18194,7 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND",
+        "SIM-ADVENTURE-HEIGHT",
         "PLAY-RELIC-CROOK"
       ],
       "files": [
@@ -18233,8 +18237,8 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND",
-        "PLAY-RELIC-EYE",
+        "SIM-ADVENTURE-HEIGHT",
+        "SIM-ROPE-TRIPWIRE",
         "FX-RELIC-BENDS"
       ],
       "files": [
@@ -18318,7 +18322,6 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-RELIC-SITE-EYE",
-        "CONTENT-RELIC-SITE-COUNTERWEIGHT",
         "CONTENT-RELIC-SITE-SEAL"
       ],
       "files": [
@@ -20106,7 +20109,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Nothing changes on screen yet: the six bends that exist read the same. Every later bend job adds one row to its own tool file and one executor, a bend granted by a Swarm card and by an Adventure relic is the same code, and a relic runs beside the bend the pilot chose, never instead of it.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "PLAY-BEND-SLOT",
@@ -20152,7 +20156,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "After rounds 6, 10, 14, 18 and 22 the hand holds one bend card for a tool that has none yet, most often the tool the pilot has ranked up. A run bends at most five of seven tools, so every run is a different five, and no bend arrives before the round-5 boss.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: it dressed the special power rules that are cut with it. The friend plan draws every power as the friend at work."
     },
     {
       "id": "SIM-ROPE-HEAD-BEND",
@@ -20169,7 +20174,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "STRUCT-BEND-TABLE",
         "DIRECT-OWNER-FLIES-THE-HAUL"
       ],
       "files": [
@@ -20214,8 +20218,7 @@
       ],
       "dependsOn": [
         "SIM-ROPE-HEAD-BEND",
-        "STRUCT-ONE-NAME",
-        "PLAY-RELIC-EYE"
+        "STRUCT-ONE-NAME"
       ],
       "files": [
         "src/systems/tetherGameplay.js",
@@ -20339,7 +20342,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "With Orbit, a Pull no longer piles bodies in the well: at the end of the yank they swing round the pilot's ship at 110 WU as a ring of rocks and hulls, armour that one right-mouse throw sends back out.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PULL-IMPLODE-LEASH",
@@ -20388,7 +20392,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Implode: the bodies in a Pull crash into each other at the centre, then fly apart. Leash: the catch hangs on a spring 140 WU behind the ship for four seconds, and turning swings that ball through anything in the way.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-SHOVE-PISTON",
@@ -20437,7 +20442,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Piston fires Shove as a 560 WU rod from the ship toward the cursor that punts one lane hard; the held-key preview draws the same wedge.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-SHOVE-BERM",
@@ -20480,7 +20486,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Berm leaves Shove's ring standing for three seconds after the punch: bodies that hit it bounce back, so a pack can be penned or a chase wall dropped.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-SHOVE-KNOCKON-SKITTLES",
@@ -20526,7 +20533,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Knock-On: a quarter second after a Shove, a second smaller shove goes off from the first body it hit, bowling the ones behind. Skittles: every enemy the Shove moves tumbles for a second and a half, and knocks the next one it hits tumbling.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-TK-JUGGLE-CURVE",
@@ -20570,7 +20578,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Juggle: a rock that kills what it was thrown at swings back into the ring round the ship, ready to throw again. Curve: for a second after the throw, the bodies bend toward wherever the cursor goes, so a dodge does not save the target.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-TK-BARRICADE",
@@ -20616,7 +20625,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "With Barricade, the boxed bodies fly to the end of the arrow and hang there for five seconds as a wall that enemy shots hit, then drop. Cover goes where the pilot draws it.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PIN-RIVET-FETCH",
@@ -20660,7 +20670,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Rivet nails a Corsair to the rock behind it and stakes both. Fetch reels a staked ship up to the pilot's nose for a Rope latch or a ram; a ship three times heavier drags the pilot to it instead.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PIN-BUMPER",
@@ -20703,7 +20714,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "With Bumper, Pin posts become pinball bumpers: rocks and ships that hit one fly off faster than they came, for the post's thirty seconds. A Bruiser breaks one in three hits.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-BOMB-FLYPAPER-ROCKET",
@@ -20750,7 +20762,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Flypaper: anything that bumps the bombed ship sticks to it and goes up with it. Rocket: a stuck bomb fires like a thruster, driving its ship the way the pilot threw, into its own pack.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-BOMB-BLAST-JUMP",
@@ -20794,7 +20807,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "With Blast Jump, a bomb set off next to the ship costs no hull and flings the pilot away at up to 260 WU/s: an escape from a pinch, or a dash through the pack.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PAIR-AVALANCHE",
@@ -20836,7 +20850,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Any pilot with Shove and Plow can scoop a pack and Shove it: the whole load leaves at one and a half times launch speed, away from the Shove. No card: two tools doing what they do.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PLOW-SNOWBALL-HOPPER",
@@ -20884,7 +20899,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Snowball: the Plow's launched load rolls on as one ball for four seconds, picking up loose rock as it goes. Hopper: the launch press turns the load into a stream, eight rocks a second along the nose.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-PLOW-WAKE-PLASTER",
@@ -20929,7 +20945,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Wake: the launch press sets the load down behind the ship as a live minefield for the chasers. Plaster: rock fired into enemy ships sticks to them, and the extra weight slows them for the Rope.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "SIM-TOOL-PAIRINGS",
@@ -20979,7 +20996,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Pull a pack in and Shove it out, and the kill shows \"Accordion\" in the stunt callout and on Run Over; rope a Pin post and swing into them, \"Maypole\". Any pilot finds these; nothing teaches them.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: a special rule for one power. The friend plan wants six simple cards and no special pairs. Nothing was built, so no power is lost; the row is in git if that plan is turned down."
     },
     {
       "id": "FX-BEND-CARDS",
@@ -21032,7 +21050,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Orbit, Leash and Implode never look alike in a hand: each bend is its own printed poster. In flight the power rail reads \"Pull: Orbit\", so you always know what the key does now.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: it dressed the special power rules that are cut with it. The friend plan draws every power as the friend at work."
     },
     {
       "id": "FX-BENDS-ROPE",
@@ -21115,7 +21134,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "A juggled rock trails a violet return ribbon; a curving throw draws a bent arrow; Barricade bodies wear clamp brackets while they hold.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: it dressed the special power rules that are cut with it. The friend plan draws every power as the friend at work."
     },
     {
       "id": "FX-BENDS-PULL-SHOVE",
@@ -21163,7 +21183,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Pull's teal light rides the leading body of an Orbit ring; Implode snaps a clockwork iris shut and pops; Leash hangs five tick-links from the stern to the well. Shove's amber draws Piston as a ringed rod, Berm as a standing riveted ring, Knock-On as a second smaller ring, and spray-paint dots spiral off skittled hulls.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: it dressed the special power rules that are cut with it. The friend plan draws every power as the friend at work."
     },
     {
       "id": "FX-BENDS-PIN-BOMB-PLOW",
@@ -21213,7 +21234,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Riveted posts join with a rivet line; bumper posts wear a neon ring and pop on a bounce; a fetched ship's line ratchets taut. Flypaper bodies get a tar-gold rim, a Rocket charge shoots an exhaust jet, a Blast Jump flashes a white ring on the hull. A Snowball keeps the plow rim; Hopper flashes per rock; Wake rocks pulse amber; Plaster rocks sit where they hit.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027: it dressed the special power rules that are cut with it. The friend plan draws every power as the friend at work."
     },
     {
       "id": "FX-BEND-SOUNDS-A",
@@ -21231,8 +21253,6 @@
       "serialOn": [],
       "dependsOn": [
         "SIM-ROPE-HARPOON",
-        "SIM-TK-BARRICADE",
-        "SIM-SHOVE-KNOCKON-SKITTLES",
         "FX-VERB-SOUNDS-WHOLE"
       ],
       "files": [
@@ -21275,10 +21295,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-BEND-SOUNDS-A",
-        "SIM-PIN-BUMPER",
-        "SIM-BOMB-BLAST-JUMP",
-        "SIM-PLOW-WAKE-PLASTER"
+        "FX-BEND-SOUNDS-A"
       ],
       "files": [
         "src/data/audioRecipes.js",
@@ -21323,7 +21340,6 @@
       ],
       "dependsOn": [
         "DIRECT-POWER-BENDS",
-        "STRUCT-BEND-TABLE",
         "SIM-RELIC-TABLE",
         "CONTENT-RELIC-BENDS"
       ],
@@ -21374,7 +21390,6 @@
       ],
       "dependsOn": [
         "DIRECT-POWER-BENDS",
-        "PLAY-RELIC-EYE",
         "SIM-ROPE-TRIPWIRE",
         "FX-BENDS-ROPE",
         "FX-BEND-SOUNDS-A",
@@ -21827,7 +21842,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "An Ironback pilot rams a big rock at speed and a chunk of it flies out of the far side as a thrown body: a rock field is an ammunition belt, and the chunk is also ore to haul.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-SPIKE",
@@ -21916,7 +21932,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Ranger swings wide enough to hit the ships waiting at your side, and its Rope still catches from farther off.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-HAUL",
@@ -21959,7 +21976,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "An Atlas pilot ropes a wreck four times their weight and it does not slow them: the drive scales with what is on the line, so they haul a whole derelict across a lane at cruise.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-DIG-IN",
@@ -21999,7 +22017,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Bastion pilot stops in the lane and after a second every gun fires 1.6 times as fast; they hear the rhythm jump. Moving off unplants it at once.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-SEIZE",
@@ -22039,7 +22058,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Bailiff pilot ropes an enemy gunship and its guns go quiet for as long as the line holds: a seized ship is a silent shield and a club.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-FEED",
@@ -22082,7 +22102,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Colossus pilot reels a rock into the bow until it locks in the breech; the next pull of the trigger fires the rock out of the spinal bore at 900 as a thrown body and the whole ship kicks back.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {
       "id": "PLAY-HULL-GATHER",
@@ -22123,7 +22144,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Leviathan pilot pulls and the whole room drifts toward the flagship: the Pull well reaches twice as far as any other hull's.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "closed": "Cut on 1 January 2027: one more hull rule of its own. Each hull already has a feel card, a kick and a trick; a new one waits until those are known and liked."
     },
     {"id":"FX-HULL-ENGINE-NOTES","title":"Every hull has its own engine note inside its drive family","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -22707,8 +22729,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-LOOM-HULL",
-        "PLAY-HULL-FEED"
+        "CONTENT-LOOM-HULL"
       ],
       "files": [
         "src/systems/tetherGameplay.js",
@@ -22888,8 +22909,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-ANVIL-HULL",
-        "PLAY-LOOM-TIES",
-        "PLAY-HULL-REACH"
+        "PLAY-LOOM-TIES"
       ],
       "files": [
         "src/systems/tetherGameplay.js",
@@ -25368,7 +25388,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-RISE-DESCEND"
+        "SIM-ADVENTURE-HEIGHT"
       ],
       "files": [
         "src/core/physics/floorLaw.js",
@@ -27880,8 +27900,7 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-PEK-SELLS-EXIT",
-        "PLAY-HULL-DIG-IN"
+        "SIM-PEK-SELLS-EXIT"
       ],
       "files": [
         "src/systems/warrantRivals.js",
@@ -29618,7 +29637,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-DARE-STAMP",
         "FX-CARD-FACE",
         "FX-R-PITCH-TEMPO"
       ],
@@ -29748,7 +29766,6 @@
       "serialOn": [],
       "dependsOn": [
         "FX-MARK-CARD",
-        "SIM-DARE-STAMP",
         "SIM-ROOM-RULE"
       ],
       "files": [
@@ -29795,8 +29812,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-NIGHTLY",
-        "SIM-DARE-STAMP"
+        "PLAY-NIGHTLY"
       ],
       "files": [
         "src/systems/survivalRecords.js",
@@ -30135,7 +30151,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Behind the ship, holding telekinesis stops time and takes the single body nearest the sight; the throw then works exactly as it does today. The box that takes a crowd stays in the overhead view."
+      "outcome": "Behind the ship, holding telekinesis stops time and takes the single body nearest the sight; the throw then works exactly as it does today. The box that takes a crowd stays in the overhead view.",
+      "supersededBy": "PLAY-CHASE-SIGHT-AIM"
     },
     {"id":"FX-THROW-READS-AIM","title":"A faint dotted path shows where the thing on your Rope will fly if you let go now","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-THROW-READS-TAIL","title":"A thrown rock drags the same bright tail a thrown ship does, until it stops being dangerous, then the tail snaps off with a puff","domain":"FX","fullRowAt":"c0196beddb"},
@@ -30526,7 +30543,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Beaming a whole wreck still pays, but only half of what cracking it open gives: hands are the fast, rich way, the beam is the slow way."
+      "outcome": "Beaming a whole wreck still pays, but only half of what cracking it open gives: hands are the fast, rich way, the beam is the slow way.",
+      "supersededBy": "PLAY-SALVAGE-BY-HAND-CRACK"
     },
     {
       "id": "PLAY-SALVAGE-BY-HAND-REAL-MASS",
@@ -30569,7 +30587,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "A small pod of parts is light enough to flick away with the Rope or carry with telekinesis; a full one is heavy. You feel what you are hauling."
+      "outcome": "A small pod of parts is light enough to flick away with the Rope or carry with telekinesis; a full one is heavy. You feel what you are hauling.",
+      "supersededBy": "PLAY-SALVAGE-BY-HAND-CRACK"
     },
     {"id":"STRUCT-CUT-DOORLESS-MODES-DOOR","title":"The dev Physics challenges door and the venue HUD are removed","domain":"STRUCT","deletes":["src/ui/physicsVenues.js","src/ui/screens/physicsVenues.js","test/rc-41-venue-launch-confirm.test.mjs","test/physics-venue-result-text.test.mjs","test/physical-venues-live.test.mjs"],"fullRowAt":"c0196beddb"},
     {"id":"STRUCT-CUT-DOORLESS-MODES-SYSTEMS","title":"The kinetic league and the orbital gallery stop running and leave the game","domain":"STRUCT","deletes":["src/gallery/orbital/ADAPTER.md","src/gallery/orbital/assets.js","src/gallery/orbital/catalog.js","src/gallery/orbital/judge.js","src/gallery/orbital/live.js","src/gallery/orbital/score.js","src/gallery/orbital/system.js","src/gallery/orbital/validate.js","src/gallery/orbital/venue.js","src/sports/kineticLeague/ADAPTER.md","src/sports/kineticLeague/arenas.js","src/sports/kineticLeague/circuit.js","src/sports/kineticLeague/discover.js","src/sports/kineticLeague/gallery/bracket-yard.png","src/sports/kineticLeague/gallery/cushion-hall.png","src/sports/kineticLeague/gallery/field-dock.png","src/sports/kineticLeague/gallery/long-ice.png","src/sports/kineticLeague/geometry.js","src/sports/kineticLeague/live.js","src/sports/kineticLeague/memory.js","src/sports/kineticLeague/rivals.js","src/sports/kineticLeague/session.js","src/sports/kineticLeague/stepper.js","src/sports/kineticLeague/system.js","test/kinetic-league-keeper-post.test.mjs","test/kinetic-league-pen-marker.test.mjs","test/physics-venue-new-game-boot.test.mjs"],"fullRowAt":"c0196beddb"},
@@ -32501,8 +32520,8 @@
         "replays"
       ],
       "dependsOn": [
-        "PLAY-RISE-DESCEND",
-        "PLAY-CHASE-SIGHT-GRAB"
+        "SIM-ADVENTURE-HEIGHT",
+        "PLAY-CHASE-SIGHT-AIM"
       ],
       "files": [
         "src/systems/weapons.js",
@@ -32635,7 +32654,7 @@
       ],
       "dependsOn": [
         "PLAY-BREAK-ROLL",
-        "PLAY-CHASE-SIGHT-GRAB"
+        "PLAY-CHASE-SIGHT-AIM"
       ],
       "files": [
         "src/systems/plants/ceresSweep.js",
@@ -32757,7 +32776,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height."
+      "outcome": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height.",
+      "closed": "Cut on 1 January 2027: a key that flies the ship to the sight fights the 23 December ruling that the pilot flies and chooses the view, and its key already belongs to Pull."
     },
     {
       "id": "PLAY-FLY-TO-SIGHT-TICKS",
@@ -32797,7 +32817,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once."
+      "outcome": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once.",
+      "closed": "Cut on 1 January 2027: a key that flies the ship to the sight fights the 23 December ruling that the pilot flies and chooses the view, and its key already belongs to Pull."
     },
     {
       "id": "FX-UNDERDECK-LOOK-DECK",
@@ -36718,7 +36739,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The press comes down, sparks fly, the word BALED stamps once, and a square block of flattened hulls slides out with orange edges.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "SIM-HAUL-BALE"
     },
     {"id":"SIM-ROPE-ONE-CATCH","title":"The old chain of wrecks behind the Rope is gone","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"SIM-HAUL-ADVENTURE","title":"The haul works in Adventure","domain":"SIM","fullRowAt":"c0196beddb"},
