@@ -51,7 +51,7 @@ function fight(t, mode = 'swarm') {
     return record().actIndex === want;
   };
   tick(5);
-  return { state, bus, helpers, player, boss, record, tick, hit, actWithin, wingRequested };
+  return { sim, state, bus, helpers, player, boss, record, tick, hit, actWithin, wingRequested };
 }
 
 test('a 2,000 blow finishes the part it is in: 680 to 462 to 204 to dead, acts following at once', t => {
@@ -117,4 +117,18 @@ test('an Adventure Maw takes full damage across acts and still calls its wing', 
   h.tick(5);
   assert.ok(h.wingRequested.some(p => p.wing?.id === 'maw_screen') || h.record().wings.maw_screen,
     'Adventure still calls the Maw screen wing');
+});
+
+test('floating scraps never cost the player the two halves and the jaw', t => {
+  const h = fight(t);
+  const spots = [];
+  for (let x = -260; x <= 260; x += 26) for (let z = -260; z <= 260; z += 26) spots.push({ x, z });
+  for (const [i, pos] of spots.entries()) h.sim.spawn({ type: 'wreck', team: 2, hull: 1, hullMax: 1, radius: 4,
+    mass: [1, 6, 13][i % 3], collides: true, pos, vel: { x: 0, z: 0 }, data: { kind: 'scrap' } });
+  const deaths = [];
+  h.bus.on('capitalBoss:mawDeath', p => deaths.push(p));
+  for (let i = 0; i < 4 && h.boss.alive; i++) { h.hit(2000, 'collision'); h.tick(1); }
+  assert.equal(h.boss.alive, false);
+  assert.equal(deaths.length, 1);
+  assert.equal(deaths[0].halves.length, 2, 'both halves, whatever was drifting there');
 });

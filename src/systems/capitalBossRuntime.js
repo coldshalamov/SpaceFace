@@ -292,6 +292,14 @@ function roomwardOf(boss, slabs) {
   return { x: boss.pos.x + away.x * out, z: boss.pos.z + away.z * out };
 }
 
+const LIGHT_LITTER_T = 13;
+/** A loose body a falling half just pushes out of its way. Never a ship, a drone or a fixed piece. */
+function isLightLitter(e) {
+  const mass = e.physicsBody?.mass || e.mass;
+  return e.type !== 'ship' && e.type !== 'drone' && e.type !== 'station'
+    && mass > 0 && mass <= LIGHT_LITTER_T && e.physicsBody?.dynamic !== false;
+}
+
 // Search in the completed group's frame. Spread the whole pattern outward
 // and rotate the loose scatter first. Keep the keel square to the hull when it fits.
 // Test after balancing so no later recoil or translation invalidates a seat.
@@ -301,6 +309,8 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
   const field = { entityList: queryPlacementObstacles(state, [], 'map',
     () => state.entities.values()).filter((e) => {
     if (e === boss) return false;
+    // Chips, cans and scraps fly aside. Floating litter must never cost the player the split.
+    if (isLightLitter(e)) return false;
     const box = hall && e.data?.foundryHallBox;
     // A breached or parted slab stays with the rest, where the placement test ignores it.
     if (!(box && box.hx > 0 && box.hz > 0) || e.alive === false || e.collides === false) return true;
