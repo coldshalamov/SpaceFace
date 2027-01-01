@@ -37,8 +37,11 @@ export function chaseBounds(state, entity) {
     floorY = Math.min(0, deck.floorTopY + halfHeight + 1);
   }
   for (const box of state?.depthBoxes || []) {
+    // A pit below the Line is not a roof over a ship crossing above it.
+    const y = finite(entity.pos.y);
     if (!box?.at || Math.abs(entity.pos.x - box.at.x) > box.halfX
-      || Math.abs(entity.pos.z - box.at.z) > box.halfZ || box.floorY > 0 || box.ceilingY < 0) continue;
+      || Math.abs(entity.pos.z - box.at.z) > box.halfZ || box.floorY > 0 || box.ceilingY < 0
+      || y > box.ceilingY || y < box.floorY) continue;
     floorY = Math.max(floorY, box.floorY);
     ceilingY = Math.min(ceilingY, box.ceilingY);
   }

@@ -9,6 +9,7 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { applyLaneCameraFrame, laneCameraFramePayload } from '../src/core/simLaneCommands.js';
 import { chaseBounds, isChaseFlight, levelChaseFlight, stepChaseFlight } from '../src/core/flight/chaseFlight.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { TARE } from '../src/data/tare.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
@@ -449,6 +450,17 @@ test('authored depth boxes still narrow the chase lane on each side independentl
   stepChaseFlight(ship, state, { turn: 0 }, 1, dt, 1);
   assert.equal(ship.pitch, 0);
   assert.equal(ship.vel.y, 0);
+});
+
+test('holding climb across the Dione scale pit never pitches the ship down into it', () => {
+  const { ship, state } = rig();
+  const pit = TARE.counterweight.box;
+  state.depthBoxes = [pit];
+  Object.assign(ship.pos, pit.at, { y: 40 });
+  stepChaseFlight(ship, state, { turn: 0 }, 1, dt, 1);
+  assert.ok(ship.pitch > 0 && ship.vel.y > 0);
+  ship.pos.y = -20;
+  assert.equal(chaseBounds(state, ship).ceilingY, pit.ceilingY);
 });
 
 test('an empty capacitor cannot start chase cruise', () => {
