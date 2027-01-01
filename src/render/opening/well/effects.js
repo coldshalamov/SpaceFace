@@ -96,6 +96,20 @@ export function effects(scene, site, smokeSheet) {
         pool.spawnPuff(pos.x - 5, pos.y, pos.z - 6, vel.x * .45, vel.z * .45, .64,
           2, 6, .88, 0, 2.1, .35, .03, tick, tick, 1.4, .8, -12);
       }
+      if (tick !== last && site.out && !site.hall && now-site.out < 1.4) {
+        const a = tick * 2.4;
+        const x = Math.cos(a), z = Math.sin(a);
+        if (site.method === 'boil') {
+          pool.spawnPuff(70+x*11, -9, -300+z*11, 7*x, 7*z, 2.2, 5, 34,
+            .82, 0, 1.45, 1.31, 1.19, tick, tick, 1.7, .6, 31);
+        } else if (site.method === 'drain') {
+          for (let i=0; i<9; i++) pool.spawnSpark(70+22*x, -8+i, -300+22*z,
+            -31*x-16*z, -18-i, -31*z+16*x, tick+i, 1.4);
+        } else if (site.method === 'bury') {
+          pool.spawnPuff(70+24*x, -6, -300+24*z, 18*x, 18*z, 1.7, 4, 19,
+            .77, 0, .46, .31, .19, tick, tick, 1.6, .5, 7);
+        }
+      }
       if (tick !== last && !site.out) {
         const draft = Math.sin(now * .79) * 5;
         const x = 70 + Math.sin(tick * 2.4) * 17;

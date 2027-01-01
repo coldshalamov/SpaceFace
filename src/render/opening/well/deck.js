@@ -134,6 +134,17 @@ function ladle(root, k) {
 
 function furnace(root, k, w) {
   const pour = ladle(root, k);
+  const plug = at(root, new T.InstancedMesh(new T.DodecahedronGeometry(1), k.rock, 34));
+  const chunk = new T.Object3D();
+  for (let i=0; i<plug.count; i++) {
+    const r = 24*Math.sqrt(i/plug.count), a = i*2.4;
+    chunk.position.set(r*Math.cos(a), 7-r*.38, r*Math.sin(a));
+    chunk.scale.set(5+i%5, 4+i%4, 6);
+    chunk.rotation.set(i, a, i*.25);
+    chunk.updateMatrix();
+    plug.setMatrixAt(i,chunk.matrix);
+  }
+  plug.visible = false;
   const { x, z, radius } = hearth;
   const slices = Array.from({ length: 16 }, (_, i) => ({
     ...heatFan(i * Math.PI / 8, Math.PI / 8, 0, radius, 0), melt: true,
@@ -176,7 +187,11 @@ function furnace(root, k, w) {
     const boil = site.method === 'boil';
     clock.x = t;
     bed.visible = gain > 0;
-    bed.position.y = -14 - age * 14;
+    plug.visible = site.method === 'bury';
+    if (plug.visible) plug.position.set(x, -10 + Math.max(0, 1-age*2)**2*19, z);
+    const drain = site.method === 'drain';
+    bed.rotation.y = drain ? age*5 : 0;
+    bed.position.y = -14 - age * (drain ? 32 : 14);
     bed.scale.set(site.method === 'bury' ? gain : 1, 1, site.method === 'drain' ? gain : 1);
     if (site.breaker) thrower.target.position.copy(site.breaker.pos);
     lamp.color.setHex(boil ? 0xffddb1 : 0xff661c);
