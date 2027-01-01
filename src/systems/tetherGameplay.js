@@ -549,14 +549,15 @@ export const tetherGameplay = {
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
     const captured = retry ? retry.receipt : wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
-    if (marked && !marked.pointerPick && def) {
+    const aimedCatch = captured?.displayed === true && marked?.status === 'ready';
+    if (marked && !aimedCatch && !marked.pointerPick && def) {
       const reach = effectiveTetherMaxLength(def, player, state);
       if (state.player?.targetKind === 'object') {
         const lock = lockedBody(state);
         if (lock && marked.targetId !== lock.id && withinLatchReach(player.pos, ledgerAwarePos(lock, state), lock, reach)) marked = null;
       }
     }
-    if (marked && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
+    if (marked && !aimedCatch && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
     // A provisional mesh-only preview can miss a row under the pointer. The
     // submitted mark already includes the drawn rows and owns this press.
     if (marked?.pointerPick && !captured.submittedPicture) {
@@ -610,10 +611,11 @@ export const tetherGameplay = {
     }
     let latch = nearestOnly ? commandLatch : cooling ? null
       : this._consumeAcquisitionReceipt(player, def, state, now, null, selectionReceipt);
-    // Only a free player cast can change targets. Scripted and rover requests
-    // keep their exact identity. Recheck if the preview went stale before F.
+    // A ready mark in the submitted picture is a promise about one body.
+    // An empty patch of sky can still borrow the nearest reachable surface.
     if (playerPress) {
-      if (cooling) this._lastLatchDenial = { reason: 'cooldown' };
+      if (cooling) this._lastLatchDenial = aimedCatch
+        ? { reason: 'cooldown', targetId: marked.targetId } : { reason: 'cooldown' };
       if (latch && attachments.targetSocketBlocker?.(def.id, latch.entity.id)) {
         this._lastLatchDenial = { reason: 'target_socket_unavailable', targetId: latch.entity.id };
         latch = null;
@@ -631,7 +633,7 @@ export const tetherGameplay = {
         this._pendingCast = retry;
         return;
       }
-      if (!latch && !retry) {
+      if (!latch && !retry && !aimedCatch) {
         latch = this._acquireCommandTarget(player, def, state, {
           aim, attachments, now, lostId: this._lastLatchDenial?.reason === 'target-lost'
             ? selectionReceipt?.selected?.targetId ?? aim?.pickId : null,

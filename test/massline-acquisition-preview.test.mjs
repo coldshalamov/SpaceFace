@@ -790,6 +790,42 @@ test('F latches the marked life when another body crosses onto the captured poin
   assert.equal(h.latched[0]?.previewMatched, true);
 });
 
+test('a real F command never trades a ready mark for the neighbour after the picture was drawn', () => {
+  for (const reason of ['target-lost', 'blocked', 'out-of-range', 'cooldown']) {
+    const h = createSteppedHarness();
+    h.right.occupantGeneration = 13;
+    const aim = { ...h.right.pos, active: true };
+    stepRuntime(h, state => {
+      state.input.aimIntentActive = true;
+      state.input.aimWorld = aim;
+    });
+    const receipt = h.state.masslineAcquisition;
+    const mark = { ...receipt, displayed: true, submittedPicture: true, sourceId: h.state.playerId,
+      selected: { ...receipt.selected, pointerPick: true } };
+    assert.equal(mark.selected.status, 'ready');
+    h.state.render = { ...h.state.render, getSubmittedLineMark: () => mark };
+    const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' }, aim);
+    assert.equal(tetherPreview, mark);
+    if (reason === 'target-lost') h.right.occupantGeneration++;
+    if (reason === 'out-of-range') h.right.pos = { x: 600, z: 0 };
+    if (reason === 'blocked') {
+      const wall = target(4, 'station', 60, 75, { radius: 25 });
+      h.state.entities.set(wall.id, wall);
+      h.state.entityList.push(wall);
+    }
+    if (reason === 'cooldown') {
+      h.system._noRelatchTargetId = h.right.id;
+      h.system._noRelatchUntil = h.state.simTime + 1;
+    }
+    stepRuntime(h, state => {
+      state.input.actions = { ...state.input.actions, massline: { latch: true }, tetherFire: true, tetherPreview };
+    });
+    assert.equal(h.created.length, 0, reason);
+    assert.equal(h.denied[0]?.reason, reason);
+    assert.equal(h.denied[0]?.targetId, h.right.id);
+  }
+});
+
 test('a marked F edge explicitly refuses an expired, recycled or obstructed life', () => {
   for (const reason of ['preview-stale', 'target-lost', 'blocked']) {
     const h = createSteppedHarness();
