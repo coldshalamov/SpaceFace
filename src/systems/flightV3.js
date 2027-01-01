@@ -535,6 +535,8 @@ export const flightV3 = {
         this._clearAngularIntent();
         this._endSwing();
         this._endBurn(this.state.entities.get(this.state.playerId), 0);
+        // The course was the lost ship's. Left armed, it flies the recovered one back to the wreck.
+        stopAutopilot(this, this.state, 'ship-lost');
       });
       // A hull whose signature pays for the let-go (the Hornet): a loaded swing puts boost back in
       // the tank. A full launch pays in full, a lazy one its share, a slack drop nothing.

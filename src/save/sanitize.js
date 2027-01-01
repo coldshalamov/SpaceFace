@@ -602,6 +602,8 @@ export function sanitizeNavRoute(route) {
   if (Number.isFinite(route.totalHops)) out.totalHops = Math.max(0, Math.floor(route.totalHops));
   if (Number.isFinite(route.totalToll)) out.totalToll = Math.max(0, route.totalToll);
   if (route.mode === 'gate' || route.mode === 'dark' || route.mode === 'spine') out.mode = route.mode;
+  const missionId = navString(route.missionId);
+  if (missionId) out.missionId = missionId;
   return out;
 }
 
@@ -633,7 +635,8 @@ export function sanitizeNavWaypoint(waypoint, opts) {
   for (const field of [
     'kind', 'missionId', 'missionType', 'stationId', 'sectorId', 'sectorName',
     'label', 'reason', 'mapLabel', 'markerId', 'markerKind', 'commodityId',
-    'targetSectorId',
+    // Whose job plotted this course. Without it, dropping the job after a load leaves the course up.
+    'targetSectorId', 'courseMissionId',
   ]) {
     const value = navString(waypoint[field]);
     if (value) out[field] = value;
@@ -686,6 +689,8 @@ export function sanitizeNavAutopilot(autopilot, opts) {
   };
   // Anvil's approach routes around the sling band. A fixed destination alone would cut through it.
   if (target && source.planetaryApproach === PLANET_SITE.id) out.planetaryApproach = PLANET_SITE.id;
+  const courseMissionId = navString(source.courseMissionId);
+  if (target && courseMissionId) out.courseMissionId = courseMissionId;
   const targetWorldRecordId = navString(source.targetWorldRecordId);
   if (targetWorldRecordId) {
     out.targetWorldRecordId = targetWorldRecordId;

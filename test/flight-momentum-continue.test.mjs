@@ -102,3 +102,11 @@ test('old saves, invalid deadlines, other ships and a new pilot have ordinary as
     assert.deepEqual(f.force(), ordinary, event);
   }
 });
+
+test('a lost ship takes its autopilot course with it', () => {
+  const { state, bus } = rig();
+  state.nav.autopilot = { active: true, target: { x: 900, z: 0 }, arrivalRadius: 36, label: 'Far rock', status: 'acquiring' };
+  bus.emit('player:death', { recoverable: true });
+  bus.emit('player:respawn', {});
+  assert.equal(state.nav.autopilot.active, false, 'the recovered ship waits for its pilot');
+});

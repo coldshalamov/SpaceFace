@@ -821,7 +821,7 @@ export const routeFollower = {
     // The player took the stick, or the leg endpoint evaporated. flightV3's stopAutopilot does not
     // know this system exists, so this observation is the ONLY thing standing between us and a
     // re-arm fight for control of the ship.
-    if (status === 'manual' || status === 'lost-target') {
+    if (status === 'manual' || status === 'lost-target' || status === 'ship-lost') {
       this.interrupt(status);
     }
   },

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { missions as missionOwner, CONTRACT_47A_B1_TAG } from '../src/systems/missions.js';
+import { sanitizeNavState } from '../src/save/sanitize.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { emitGalaxyMapPrimaryAction, getSearchTargets, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
@@ -344,4 +345,29 @@ test('M4-C: a stale plotted-position command for departed A cannot resurrect A c
   assert.equal(state.ui.trackedMissionId, b.id);
   assert.equal(state.nav.waypoint.missionId, b.id, 'A course must not resurrect over B marker');
   assert.notDeepEqual(state.nav.autopilot?.target, aPos);
+});
+
+test('a job dropped after a load takes its course and burn with it, like before the load', () => {
+  const { state, bus, owner, mission } = fixture();
+  bus.emit('ui:setCourse', { type: 'waypoint', waypointKind: 'mission', missionId: mission.id,
+    pos: { x: 400, z: 90 }, label: 'Sealed alloys', autopilot: true });
+  assert.equal(state.nav.autopilot.active, true);
+  state.nav = sanitizeNavState(JSON.parse(JSON.stringify(sanitizeNavState(state.nav))), { forRestore: true });
+  assert.equal(state.nav.autopilot.active, true, 'Continue keeps the burn');
+  owner._clearMissionNav(mission.id);
+  assert.equal(state.nav.waypoint, null);
+  assert.equal(state.nav.autopilot.active, false);
+});
+
+test('the route one job plotted still gives way to the next job after a load', () => {
+  const { state, owner, mission } = fixture();
+  const next = { ...mission, id: 'forge-run', destStationId: 'station_forge', destSectorId: 'sector_vesta_forge' };
+  state.missions.active.push(next);
+  owner._refreshNavigation({ silent: true });
+  state.nav = sanitizeNavState(JSON.parse(JSON.stringify(sanitizeNavState(state.nav))), { forRestore: true });
+  mission.status = 'failed';
+  owner._clearMissionNav(mission.id);
+  owner._lastWaypointRouteKey = null;
+  owner._refreshNavigation({ silent: true });
+  assert.equal(state.nav.route.legs.at(-1).to, 'sector_vesta_forge');
 });
