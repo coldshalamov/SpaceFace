@@ -231,7 +231,13 @@ const BILATERAL_FRAG = /* glsl */`
   }
 `;
 
-const COMPOSITE_FRAG = /* glsl */`
+// The prison reserves cold light for the creature, composited afterwards.
+// The normal display path must keep the original shader byte for byte.
+const warmSteel = /* glsl */`
+    float cold = smoothstep(0., .055, color.b - min(color.r, color.g));
+    color = mix(color, vec3(dot(color, vec3(.23,.68,.09))) * vec3(1.08,1.,.89), cold);
+    `;
+const compositeFragment = options => /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tScene;
@@ -300,7 +306,7 @@ const COMPOSITE_FRAG = /* glsl */`
       float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
       color = mix(vec3(luma), color, uFilterSaturation);
     }
-    gl_FragColor = vec4(color, 1.0);
+    ${options.warmSteel ? warmSteel : ''}gl_FragColor = vec4(color, 1.0);${options.linearOutput ? 'gl_FragColor = sRGBTransferEOTF(gl_FragColor);' : ''}
   }
 `;
 
@@ -458,7 +464,7 @@ export class SpaceRenderGraph {
     this.bloomUpsampleMaterial.blendSrcAlpha = THREE.ZeroFactor;
     this.bloomUpsampleMaterial.blendDstAlpha = THREE.OneFactor;
     this.bloomUpsampleMaterial.transparent = true;
-    this.compositeMaterial = shaderMaterial(COMPOSITE_FRAG, {
+    this.compositeMaterial = shaderMaterial(compositeFragment(options), {
       uSceneUvRect: new THREE.Vector4(0, 0, 1, 1),
       uScenePixelMatched: false,
       tScene:null, tAo:null, tBloom0:null,

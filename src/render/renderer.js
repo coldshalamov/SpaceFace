@@ -101,7 +101,7 @@ import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { createOpeningCapture } from './openingPlanCapture.js';
 import { buildScenePlan, stampOpeningReceipt } from './openingScenePlan.js';
 import { createFlightCook } from './flightCook.js';
-import { flightProgramFactory, FLIGHT_PROGRAM_BUDGET } from './programTable.js';
+import { createFlightRenderer } from './flightRenderer.js';
 import { installShaderLinkReporter, rebindShaderLinkReporter, reportLinkFailure } from './shaderLinkReporter.js';
 import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
@@ -7221,30 +7221,7 @@ export const render = {
       video: state.settings && state.settings.video,
       preserveDrawingBuffer: devShot,
     });
-    // three r184 hardcodes alpha:true in the contextAttributes it requests from getContext
-    // itself, so the opaque canvas only takes effect when the context is created here. A
-    // null or attribute-less result (headless/mock canvas, unsupported GL) falls back to
-    // three's own creation path, which keeps its original context-error semantics.
-    let glContext = null;
-    try {
-      const candidate = canvas && typeof canvas.getContext === 'function'
-        ? canvas.getContext('webgl2', resolveWebGlContextAttributes(glFlags))
-        : null;
-      if (candidate && typeof candidate.getContextAttributes === 'function') glContext = candidate;
-    } catch (_) {
-      glContext = null;
-    }
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      context: glContext || undefined,
-      // Retain dormant opening variants until live materials take their references.
-      idleProgramLimit: FLIGHT_PROGRAM_BUDGET,
-      antialias: glFlags.antialias,
-      alpha: glFlags.alpha === true,
-      powerPreference: glFlags.powerPreference,
-      preserveDrawingBuffer: glFlags.preserveDrawingBuffer,
-    });
-    renderer.spacefaceProgramFactory = flightProgramFactory;
+    const renderer = createFlightRenderer(canvas, glFlags);
     // Read the real adapter and finish loading the profile before sizing the scene or building
     // the backdrop. Building with a guessed tier would make the renderer build it twice.
     const gpu = detectGpu(renderer);

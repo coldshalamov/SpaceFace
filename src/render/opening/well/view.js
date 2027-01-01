@@ -5,33 +5,25 @@ import { createTaking } from '../thing/taking.js';
 import { fitDrawer } from '../thing/drone.js';
 import { at, loadKit } from './kit.js';
 import { chamber } from './chamber.js';
+import { roomStage } from './stage.js';
 import { actors } from './actors.js';
 
-export async function createWellView(site, canvas) {
-  const [kit, asset] = await Promise.all([loadKit(),
+export async function createWellView(site, canvas, flight) {
+  const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(),
     new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
   const thing = createThing(), grade = createTaking();
-  const pilot = new T.Scene();
+  const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
-  at(pilot, drone.root);
-  at(pilot, new T.HemisphereLight(0xfff4df, 0x766254, 2));
-  at(pilot, new T.DirectionalLight(0xfff4df, 2.4), -6, 5, 2);
-  const target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace });
-  const samples = [];
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-  renderer.autoClear = false;
-  const scene = new T.Scene();
-  scene.background = new T.Color(0x030609);
+  if (!site.beat.inbound) at(scene, drone.root);
   const camera = new T.PerspectiveCamera(61, 1, 2, 780);
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
-  const lights = !inbound && chamber(scene, kit, site, pilot);
+  const lights = !inbound && chamber(scene, kit, site, scene);
   const play = !inbound && actors(scene, kit, site);
   const p = site.pilot;
   if (!inbound) camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
   function resize() {
-    renderer.setSize(innerWidth, innerHeight);
-    target.setSize(innerWidth, innerHeight);
+    stage.resize();
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
@@ -46,8 +38,7 @@ export async function createWellView(site, canvas) {
     draw(dt, now, x, y) {
       if (inbound) {
         inbound(dt, now, x, y);
-        renderer.clear();
-        renderer.render(scene, camera);
+        stage.draw(camera);
         return;
       }
       const intro = site.beat.id === 'well' ? 1 - T.MathUtils.smoothstep(now, 2, 4) : 0;
@@ -79,22 +70,18 @@ export async function createWellView(site, canvas) {
       const pxPerM = innerHeight / (2 * camera.position.y * Math.tan(camera.fov * Math.PI / 360));
       thing.update({ hand, hull: { x: p.pos.x, y: -p.pos.z }, grains: 9216, arms: 9,
         time: now, pxPerM, mood: 'whole', unfold: 1 - darkness, reach }, camera, innerWidth, innerHeight);
-      renderer.setRenderTarget(target);
-      renderer.clear();
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.clear();
-      grade.draw(renderer, camera, target.texture, thing.body, 1 - darkness * 0.93);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
       drone.update(now, thing.body.grade, 0.25, true);
-      renderer.render(pilot, camera);
-      renderer.render(thing.mesh, camera);
+      stage.draw(camera, texture => {
+        grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93);
+        renderer.render(thing.mesh, camera);
+      });
     },
     dispose() {
       const resources = new Set();
       drone.dispose();
-      for (const layer of [scene, pilot]) layer.traverse(o => {
+      scene.traverse(o => {
         if (o.geometry) resources.add(o.geometry);
         if (o.material) {
           resources.add(o.material);
@@ -105,8 +92,7 @@ export async function createWellView(site, canvas) {
       for (const resource of resources) resource.dispose();
       grade.dispose();
       thing.dispose();
-      target.dispose();
-      renderer.dispose();
+      stage.dispose();
     },
   };
 }

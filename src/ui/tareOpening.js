@@ -3,21 +3,25 @@ import { enterTare, leaveTare, tickTare } from '../features/tare/runtime.js';
 import { createWellView } from '../render/opening/well/view.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 
-export async function startTare(beat) {
+export async function startTare(beat, flight = null) {
   const site = enterTare(beat || 'cabinet');
-  const canvas = document.createElement('canvas');
-  const view = await createWellView(site, canvas);
+  const canvas = flight?.renderer.domElement ?? document.createElement('canvas');
+  const view = await createWellView(site, canvas, flight);
   const hud = document.createElement('div');
 
   const caption = document.createElement('div');
   const mass = document.createElement('div');
   hud.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:none;color:#f4f7ff;user-select:none';
 
-  caption.style.cssText = 'position:absolute;bottom:9%;width:100%;text-align:center;font:600 18px monospace;text-shadow:0 1px 4px black';
-  mass.style.cssText = 'position:absolute;right:3%;bottom:5%;text-align:right;white-space:pre;color:#a9e4ff;font:16px monospace;text-shadow:0 1px 4px black';
+  caption.style.cssText = 'position:absolute;bottom:9%;width:100%;text-align:center;font:600 18px "Spline Sans Mono",monospace;text-shadow:0 1px 4px black';
+  mass.style.cssText = 'position:absolute;right:3%;bottom:5%;text-align:right;white-space:pre;color:#ffe4b9;font:16px "Spline Sans Mono",monospace;text-shadow:0 1px 4px black';
   mass.textContent = '1,899.0 t\n1.9 t';
-  hud.append(canvas, caption, mass);
-  document.body.replaceChildren(hud);
+  hud.append(caption, mass);
+  if (flight) document.body.append(hud);
+  else {
+    hud.prepend(canvas);
+    document.body.replaceChildren(hud);
+  }
   document.body.classList.remove('sf-boot-open');
   const events = new AbortController();
   const listen = (type, fn) => window.addEventListener(type, fn, { signal: events.signal });
