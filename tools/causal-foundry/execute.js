@@ -18,8 +18,9 @@ export async function executeScenario(doc) {
       this.off = ctx.bus.on('physics:impact', (impact) => {
         const a = ctx.state.entities.get(impact.aId);
         const b = ctx.state.entities.get(impact.bId);
-        const aAlias = a?.data?.scenarioAlias;
-        const bAlias = b?.data?.scenarioAlias;
+        const playerId = ctx.state.playerId;
+        const aAlias = a?.data?.scenarioAlias || (a?.id === playerId ? 'player' : null);
+        const bAlias = b?.data?.scenarioAlias || (b?.id === playerId ? 'player' : null);
         if (!aAlias || !bAlias || a.type === 'projectile' || b.type === 'projectile') return;
         if (!(impact.impulse > 0)) return;
         contacts.push({
