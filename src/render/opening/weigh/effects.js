@@ -74,19 +74,29 @@ export function contents(hall, steel, cast, site) {
     box(i % 3 === 0 ? 6 : 2, 8.96, -.196, -1051.6 + i * .071, .18 + i * .009, .048, .052);
   }
   for (const s of [-1, 1]) {
-    box(0, s * 11, 2.5, -1013, 4.52, 8.24, 12);
-    cast.place(hall, 'cage', s * 10.6, 1.26, -1013, -s * Math.PI / 2);
+    // Recess the stock behind the bars, flush with the old jambs.
+    box(3, s * 11.75, 2.5, -1013, .45, 8.24, 12);
+    box(0, s * 10.2, 5.04, -1013, 2.97, 3.16, 12);
+    box(0, s * 10.2, -1.27, -1013, 2.97, .75, 12);
+    for (const end of [-1, 1]) {
+      box(0, s * 10.2, 1.26, -1013 + end * 4.99, 2.97, 4.4, 2.02);
+      box(1, s * 8.77, 1.26, -1013 + end * 3.87, .28, 4.74, .32);
+    }
+    cast.place(hall, 'cage', s * 10.09, 1.26, -1013, -s * Math.PI / 2);
+    box(1, s * 8.65, 3.63, -1013, .88, .14, 7.81);
+    box(0, s * 8.24, 3.48, -1013, .08, .27, 7.81);
+    for (let k = -3; k <= 3; k++) box(1, s * 8.55, 3.37, -1013 + k, .69, .09, .064);
     box(6, s * 9, 4.29, -1013, .74, 1.19, 8.84);
     const panel = at(hall, new T.Group(), s * 8.6, 4.3, -1013);
     panel.rotation.y = -s * Math.PI / 2;
     const letters = punches(panel, 130, 0xffeacc);
     letters.stamp(s > 0 ? 'PAID IN FULL  0' : 'TOOL ISSUE', 0, 0, 0, 7.83, .78);
     letters.finish();
-    at(hall, new T.PointLight(0xffc994, 145, 16), s * 7, 4, -1016);
+    at(hall, new T.PointLight(0xffc994, 56, 13), s * 7.3, 3.28, -1014.5);
   }
   finish();
   lights(hall, 0xffcf84, [[-9,3.5,-1041,.23,.13,6.61],[14,3.9,-1041,3,.16,.24],
-    [8.54,3.44,-1013,.27,.18,7.6],[-8.54,3.44,-1013,.27,.18,7.6]]);
+    [8.59,3.46,-1013,.19,.115,7.6],[-8.59,3.46,-1013,.19,.115,7.6]]);
   return now => {
     man.visible = site.scale?.figure == null;
     card.rotation.z = -.12 + .046 * Math.sin(now * 1.57);

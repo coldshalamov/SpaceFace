@@ -84,6 +84,10 @@ function cutFace(steel, rock, lamp) {
       vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
       if (floorSlab) light = steel*(.75+.23*passage)+sodium*falloff*.4;
       light += spill(tubeAt,n,steel+.076);
+      if (floorSlab) {
+        vec2 under = (tubeAt.xz-pilot.xz+aim.xz*1.86)/vec2(2.7,3.6);
+        light *= 1.-.78*exp(-dot(under,under));
+      }
       gl_FragColor = vec4(light*exp(-.008*dist),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
