@@ -205,6 +205,7 @@ ${P} :where(.sx-cc__spacer) { min-height:8px; }
 ${P} :where(.sx-cc__lower) { gap:8px; }
 ${P} :where(.sx-cc-svc__items) { gap:8px; }
 ${P} :where(.sx-cc-svc__item, .sx-cc-svc__primary) { min-height:44px; padding:0 13px; font-size:15px; }
+${P} :where(.sx-cc__news .sx-cc-svc__primary) { padding-inline:23px 13px; }
 ${P} :where(.sx-cc__doors) { grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:minmax(112px, auto); gap:8px; }
 ${P} :where(.sx-cc-door) { padding:10px 12px; gap:4px; }
 ${P} :where(.sx-cc-door__key) { display:none; }
@@ -219,7 +220,36 @@ ${P} :where(.sx-cc-door__summary) { min-height:0; font-size:14px; }
 @media (orientation:landscape) and (max-height:540px) {
   ${P} :where(.sf-journal-strip) { display:none; }
   ${P} :where(.sx-cc__lower) { flex-direction:column-reverse; }
-  ${P} :where(.sx-cc__doors) { grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); grid-auto-rows:minmax(108px, auto); }
+  ${P} :where(.sx-cc__news) { gap:12px; margin-top:5px; padding-block:4px; }
+  ${P} :where(.sx-cc__news > button.orr-lampkey) { padding-inline:24px 14px !important; }
+  ${P} :where(.sx-cc__news-text) { font-size:14px; }
+  ${P} :where(.sx-cc__name) { line-height:1.03; }
+  /* Keep both destinations usable. Padding around two stacked inline
+     links used to put the station hit box on top of its authority. */
+  ${P} :where(.sx-cc__identity:has(.sx-cc__eyebrow .sf-entity-link)) {
+    display:grid; grid-template-columns:1fr 1fr; align-items:center; column-gap:10px;
+  }
+  ${P} :where(.sx-cc__identity:has(.sx-cc__eyebrow .sf-entity-link) .sx-cc__name) {
+    grid-area:1 / 1; margin:0; font-size:clamp(20px,3.25vw,32px); line-height:1; text-wrap:balance;
+  }
+  ${P} :where(.sx-cc__eyebrow:has(.sf-entity-link)) {
+    grid-area:1 / 2; font-size:13px; line-height:1.14; text-wrap:balance;
+  }
+  ${P} :where(.sx-cc__identity:has(.sx-cc__eyebrow .sf-entity-link) .sf-entity-link) {
+    /* Each has a real 44px box. Cancel the workbench's negative margins. */
+    --sx-hit-grow:0px !important;
+    display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box;
+    margin:0; padding:0; white-space:normal; text-align:left;
+  }
+  ${P} :where(.sx-cc__eyebrow:has(.sf-entity-link) .sx-cc__sep) { display:none; }
+  ${P} :where(.sx-cc__identity .sx-cc__eyebrow .sf-entity-link) {
+    display:flex; color:#f0e5cb; text-wrap:balance;
+  }
+  ${P} :where(.sx-cc__spacer) { min-height:6px; }
+  ${P} :where(.sx-cc-door) { padding:8px 10px; }
+  ${P} :where(.sx-cc__hero) { background:linear-gradient(90deg,#080d11d9,transparent 66%,#080d11c9); }
+
+  ${P} :where(.sx-cc__doors) { grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); grid-auto-rows:minmax(92px, auto); }
   ${P} :where(.sx-cc-door__title) { font-size:20px; }
   ${P} :where(.sx-cc-door__summary) { min-height:2.7em; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 }

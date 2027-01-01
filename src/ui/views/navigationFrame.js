@@ -36,8 +36,8 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
         <button class="gm-close k-word k-word--fine" type="button" aria-label="Close Map">Close</button>
         <div class="gm-hints" hidden>
           <div class="gm-hints-title k-caps">Chart controls</div>
-          <p class="gm-hints-note">Drag to move, scroll to zoom, click a place to inspect or plot a course.</p>${hintRowsHtml}
-          <div class="gm-hints-note k-t-fine k-38">Edge ticks mark stations, gates, claims and hostiles that fall outside the current view. Click a tick to inspect it.</div>
+          ${hintRowsHtml}
+          <div class="gm-hints-note k-t-fine k-38">Select an edge marker to inspect a station, gate, claim or hostile beyond the chart.</div>
         </div>
       </div>
       <div class="gm-body-container">

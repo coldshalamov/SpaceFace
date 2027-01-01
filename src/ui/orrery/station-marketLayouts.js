@@ -19,6 +19,11 @@ const D = `:where(html:not([data-sf-mobile="1"])) ${M}`;
 const PHONE = '@media (max-width:960px), (max-height:540px) and (pointer:coarse)';
 
 const buildStyles = () => fitUnits(`
+@layer sf-finish {
+  ${M} :where(.sx-mkt-row:focus-visible) { outline:2px solid #ffefd0 !important; outline-offset:-4px !important; box-shadow:inset 0 0 0 5px #090e14 !important; }
+  ${M} :where(.sx-mkt-row[aria-selected="true"]:focus-visible) { outline-color:#17130c !important; outline-offset:-5px !important; box-shadow:none !important; }
+}
+
 /* ==== the tab: the list of goods and the good you picked ==== */
 ${M} {
   --mk-plate:rgb(8 10 13 / .87); --mk-ink:#f6f1e4; --mk-dim:rgb(243 234 214 / .74); --mk-rule:rgb(243 234 214 / .14);
@@ -343,10 +348,23 @@ ${PHONE} {
   ${P} :where(summary) { display:flex; align-items:center; box-sizing:border-box; }
 }
 /* on its side the phone sets them beside each other: the list waits while the ticket scrolls */
-@media (orientation:landscape) and (min-width:700px) and (max-height:540px) {
+@media (orientation:landscape) and (min-width:640px) and (max-height:540px) {
   ${P} { display:grid; grid-template-columns:minmax(280px, 42%) minmax(0, 1fr); grid-template-rows:auto; align-items:start; }
   ${P} :where(.sx-mkt__list) { position:sticky; top:0; padding:0 0 4px; }
   ${P} :where(.sx-mkt-browser) { gap:2px; }
+  /* Keep the quote's full illustration. In the order book those 32px belong to the name. */
+  ${P} :where(.sx-mkt-row__name > :not(.sx-mkt-row__text)) { display:none; }
+  ${P} :where(.sx-mkt-row__text) { width:100%; padding-left:0; }
+  ${P} :where(.sx-mkt-row__text > *) {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal;
+    line-height:1.14; font-size:14px;
+  }
+  ${P} :where(.sx-mkt-table th:nth-child(1), .sx-mkt-row > .sx-mkt-row__name) { padding-left:9px; }
+  ${P} :where(.sx-mkt-table th:nth-child(4), .sx-mkt-row td:last-child) { padding-right:8px; }
+  ${P} :where(.sx-mkt-table th:nth-child(4)) { width:72px; }
+  ${P} :where(.sx-mkt-table th:is(:nth-child(2), :nth-child(3))) { width:48px; }
+  ${P} :where(.sx-mkt-table th) { padding-left:3px; font-size:13px; }
+
   ${P} :where(.sx-mkt-search) { display:none; }
   ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 3 * var(--mk-row)); }
   /* how many to trade comes before the small print, above the keys; the price history waits for the phone upright */
@@ -359,8 +377,23 @@ ${PHONE} {
   ${P} :where(.sx-mkt-term) { padding-block:4px; }
 }
 `) + `
+@media (orientation:landscape) and (min-width:640px) and (max-width:759px) and (max-height:540px) {
+  ${P} { column-gap:12px; }
+  ${P} :where(.sx-mkt__stage) { column-gap:6px; padding-inline:6px; }
+  ${P} :where(.sx-mkt__quote) { column-gap:6px; row-gap:3px; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:44px; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:18px; line-height:1.04; }
+  ${P} :where(.sx-mkt__quote > .sx-mkt-cat-inline) { font-size:13px; }
+  ${P} :where(.sx-mkt__price) { font-size:28px; }
+  ${P} :where(.sx-qty) { grid-template-columns:44px minmax(44px,1fr) 44px 50px; gap:4px; }
+  ${P} :where(.sx-qty > *) { min-width:0; }
+  ${P} :where(.so-trade-total > strong) { font-size:18px; }
+  ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 2 * var(--mk-row)); }
+  ${P} :where(.sx-qty__b, .sx-qty__max) { padding-inline:4px; }
+  ${P} :where(.sx-mkt-table th:nth-child(4)) { width:65px; }
+}
 /* On a shallow ticket put the order beside its total before scrolling into trade notes. */
-@media (orientation:landscape) and (max-height:490px) and (min-width:700px) {
+@media (orientation:landscape) and (max-height:490px) and (min-width:640px) {
   ${M} :where(.sx-mkt__stage) {
     grid-template-areas:"lot lot" "qty total" "note note" "keys keys" "terms terms" "offer offer" "more more";
     row-gap:4px; padding-top:5px; scroll-padding-bottom:60px;

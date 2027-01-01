@@ -2097,8 +2097,16 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
   color: #9edce9 !important;
 }
 @media (min-width: 1101px) and (min-height: 641px) and (max-height: 800px) {
+  #screens .sx-sw:not(.sx-sw--buying):has(.sx-sw-row ~ .sx-sw-row) {
+    --fleet-picker-height: 146px;
+  }
+  #screens .sx-sw:not(.sx-sw--buying) .sx-sw__rail .sx-sw__list:has(.sx-sw-row ~ .sx-sw-row) {
+    max-height: 98px !important;
+    overflow-y: auto !important;
+  }
   html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-sw:not(.sx-sw--buying) .sx-sw__rail {
-    max-height: 102px !important;
+    /* Leave the second hull's class and active flag above Ship stats. */
+    max-height: var(--fleet-picker-height, 102px) !important;
     padding: 5px 10px 6px !important;
   }
   html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-sw:not(.sx-sw--buying) .sx-sw__rail .orr-extent--foot {
@@ -2114,7 +2122,7 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
     margin-top: 2px !important;
   }
   html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-sw.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats:not(.sx-sw__stats--unseated) {
-    top: 108px !important;
+    top: calc(var(--fleet-picker-height, 102px) + 6px) !important;
     bottom: 0 !important;
     max-height: none !important;
     height: auto !important;

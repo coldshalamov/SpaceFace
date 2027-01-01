@@ -433,6 +433,16 @@ export const MOBILE_SCREEN_CSS = `
   @media (max-height:560px) {
     ${B} { overflow:hidden !important; padding-bottom:0 !important; scroll-padding-bottom:0 !important; }
     ${B} header.sxb-berth { flex:0 0 auto !important; }
+    @media (min-width:640px) and (max-width:699px) {
+      ${B} header.sxb-berth > .sx-dh { padding-inline:8px !important; gap:8px !important; }
+      ${B} .sx-dh__purse.sx-dh__purse { gap:8px !important; }
+      ${B} .sx-dh__where .sx-dh__station { max-width:94px; white-space:normal; }
+      ${B} .sx-dh__where .sx-dh__title { font-size:22px !important; }
+      ${B} .sxb-ops .sxb-launch { padding-inline:8px !important; gap:4px !important; }
+      ${B} .sxb-ops .sx-dock .sx-tile .dust-tab-glyph { display:none !important; }
+      ${B} .sxb-ops .of-facility-rail { mask-image:none !important; }
+      ${B} .sxb-ops .sx-dock .sx-tile { padding-inline:7px !important; gap:4px !important; }
+    }
     /* the head is one line on a phone on its side: place and tab left, purse and vitals right */
     ${B} header.sxb-berth > .sx-dh { padding-block:6px !important; align-items:center !important; }
     ${B} .sx-dh__where { flex-direction:row !important; align-items:baseline !important; gap:0 10px !important; }
@@ -686,12 +696,29 @@ export const MOBILE_SCREEN_CSS = `
   ${V} .sf-save-stage .k-stage__poster:not([hidden]) { display:block !important; opacity:1 !important; visibility:visible !important; z-index:1; inset:0 !important; width:100% !important; height:100% !important; transform:none !important; object-fit:contain; }
   ${V} > .sf-save-ledger { grid-area:page !important; margin:0 !important; width:100% !important; max-width:none !important;
     align-self:stretch !important; height:auto !important; min-height:0 !important; overflow:auto !important; padding:6px !important; }
-  ${V} .sf-save-ledger > div { gap:4px !important; }
+  ${V} .sf-save-ledger > div { gap:4px !important; height:auto !important; flex:none !important; }
+  ${V} .sf-save-ledger > div > * { flex-shrink:0 !important; }
+  /* In a short landscape frame the slot labels and the three actions
+     need their own rows. Keep the hull visible beside them. */
+  @media (orientation:landscape) and (max-height:410px) {
+    ${V} { grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) !important;
+      grid-template-rows:minmax(0,1fr) 86px 44px !important; gap:6px !important;
+      padding:8px 16px !important; }
+    ${V} .sf-save-ledger > div { gap:2px !important; }
+    ${V} .sf-save-ledger .sf-slot-card-title { font-size:25px !important; line-height:1.05 !important; }
+    ${V} .sf-save-ledger .sf-save-actions { margin:0 !important; padding:0 !important; }
+    ${V} .sf-save-ledger .sf-save-actions .k-words { gap:8px !important; margin:0 !important; }
+    ${V} .sf-save-ledger .sf-save-actions .k-word { padding-inline:12px !important; min-height:44px !important; }
+    ${V} .sf-save-ledger .sf-save-actions .orr-lampkey { padding-inline:21px 15px !important; }
+    ${V} .sf-save-ledger .sf-slot-label { margin:0 !important; }
+    ${V} .orr-film .orr-film__list > .k-row { height:78px !important; }
+    ${V} .orr-film .orr-film__list .sf-slot-frame { height:36px !important; }
+  }
   ${V} .sf-slot-card-title { font-size:30px !important; }
   ${V} .sf-ledger-facts { display:flex !important; align-items:center; gap:18px; margin:0 !important; padding:0 !important; }
   ${V} .sf-ledger-fact:not(.sf-ledger-fact--figure,.sf-ledger-fact--sector), ${V} .sf-ledger-fact dt, ${V} .sf-slot-label span { display:none !important; }
   ${V} .sf-slot-label { height:44px; }
-  ${V} .sf-slot-label input { width:100%; padding:2px !important; font-size:16px !important; }
+  ${V} .sf-slot-label input { width:100%; padding:2px 7px !important; font-size:16px !important; border-left:2px solid #b19965 !important; background:#182029 !important; }
   ${V} .sf-fact-n { font-size:23px !important; }
   ${V} .sf-fact-u { padding:0 !important; }
   ${V} .sf-ledger-fact dd { margin:0 !important; }
@@ -710,6 +737,16 @@ export const MOBILE_SCREEN_CSS = `
   ${V} .sf-slot-frame > img { height:100%; }
   ${V} .sf-slot-name { display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px !important; line-height:1.1 !important; white-space:normal !important; }
   ${V} .k-row__num { display:none !important; }
+  ${V} > .k-foot .sf-back, ${N} > .sf-ng-footer .sf-back {
+    display:inline-flex !important; align-items:center; min-height:44px !important; padding-block:0 !important; box-sizing:border-box;
+  }
+  ${P}.orr-gameover .sf-go-recovery {
+    font-size:15px !important; font-weight:600; max-width:47ch; line-height:1.4;
+    text-shadow:0 1px 3px #000,0 1px 10px #000,0 0 18px #000;
+  }
+  ${P}.orr-gameover .sf-go-foot .sf-go-verb { min-height:44px !important; }
+  ${P}.orr-gameover .sf-go-foot .sf-go-retry:focus-visible { outline:2px solid #17140e !important; outline-offset:-5px !important; }
+  ${P}.orr-gameover .sf-entity-link { --sx-hit-grow:14px; }
   ${V} > .k-foot { grid-area:foot !important; position:static !important; display:flex !important; justify-content:space-between; margin:0 !important; padding:0 !important; }
   @media (orientation:portrait) {
     ${V} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"ship" "page" "slots" "foot" !important;
@@ -856,46 +893,58 @@ export const MOBILE_SCREEN_CSS = `
   ${TS} > .dp-frame__foot { position:relative !important; right:auto !important; bottom:auto !important;
     align-self:center !important; }
 }
-/* Phone on its side (compact chart, <=540 tall): the four-row phone head took 188 of 390px, and the
-   lens band, sky and inspector shared the 41px left, so the map sat under every word and ENGAGE ROUTE
-   was out of reach. Head in three rows (the tracked line owns the last, as in portrait), then the sky
-   as a real window, then the inspector, then the foot: the page scrolls past the sky, as in portrait. */
-@media (max-height:540px) and (pointer:coarse) {
-  ${C}[data-layout="compact"] { grid-template-rows:repeat(3, max-content) !important; align-content:start !important;
-    row-gap:10px !important; background-attachment:local !important; }
-  ${C}[data-layout="compact"] .gm-head { grid-template-columns:auto minmax(max-content,1fr) auto auto !important; grid-template-rows:auto auto auto !important;
-    column-gap:24px !important; row-gap:4px !important; align-items:center; }
-  ${C}[data-layout="compact"] .gm-title-lockup { grid-column:1 !important; grid-row:1 !important; }
-  ${C}[data-layout="compact"] .gm-rail { grid-column:2 !important; grid-row:1 !important; justify-self:center; }
-  ${C}[data-layout="compact"] .gm-stamp { display:none !important; }
-  ${C}[data-layout="compact"] .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
-  ${C}[data-layout="compact"] .gm-close { grid-column:4 !important; grid-row:1 !important; }
+/* The gesture names are live input labels, even where keyboard prompts are suppressed. */
+${C} .gm-hints { box-sizing:border-box; max-height:65dvh; overflow-y:auto; overscroll-behavior:contain;
+  padding:12px 16px !important; background:#0d1722 !important; border:1px solid #516171 !important; }
+${C} .gm-hints-title { font-family:inherit; font-size:15px; font-weight:700; color:#ffc05a; }
+${C} .gm-hint-row:not([hidden]) { display:flex !important; justify-content:space-between; align-items:center; gap:10px; min-height:26px; padding:0; }
+${C} .gm-hint-row kbd { display:inline !important; height:auto !important; background:none !important; border:0 !important; padding:0 !important; box-shadow:none !important; font:inherit; font-weight:700; color:#ffc05a; text-align:right; }
+${C} .gm-hints-note { margin-top:8px; line-height:1.35; }
+/* Keep the five closed controls alongside the sky on a 360px landscape phone. */
+@media (min-width:640px) and (max-height:540px) and (orientation:landscape) {
+  ${C} .gm-hints { max-height:calc(100dvh - 136px); }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) { grid-template-rows:repeat(3, max-content) !important; align-content:start !important;
+    padding-top:max(10px, env(safe-area-inset-top)) !important; row-gap:6px !important; background-attachment:local !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-head { grid-template-columns:minmax(0,1fr) auto auto auto !important; grid-template-rows:auto auto auto !important;
+    column-gap:clamp(6px, 1.6vw, 18px) !important; row-gap:4px !important; align-items:center; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-title-lockup { grid-column:1 !important; grid-row:1 !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-rail { grid-column:2 !important; grid-row:1 !important; justify-self:center; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-stamp { display:none !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-close { grid-column:4 !important; grid-row:1 !important; }
   /* the two head keys size to their words (never a fixed square), and the Esc chip is a keyboard hint a phone has no use for */
-  ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
-    padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
-  ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
+    padding:0 9px !important; white-space:nowrap !important; box-sizing:border-box !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C} .gm-search-container { position:relative; min-height:44px; }
   ${C} .gm-search-container .gm-search-input { height:44px !important; padding-right:86px !important; }
   ${C} .gm-search-container .gm-places-btn { top:0 !important; right:0 !important; bottom:auto !important;
     height:44px !important; padding-inline:12px !important; margin:0 !important; }
-  ${C}[data-layout="compact"] .gm-head { row-gap:4px !important; padding:5px 9px !important; }
-  ${C}[data-layout="compact"] .gm-scale-buttons { gap:3px !important; }
-  ${C}[data-layout="compact"] .gm-scale-btn { padding-inline:9px !important; }
-  ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
-  ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-head { row-gap:4px !important; padding:5px 9px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-scale-buttons { gap:3px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-scale-btn { padding-inline:7px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
     grid-template-areas:"hang stage" "inspector inspector" !important; gap:8px !important; }
-  ${C}[data-layout="compact"] .gm-left-rail { position:relative; z-index:1; max-height:60dvh !important; }
-  ${C}[data-layout="compact"] .gm-left-rail > * { flex-basis:100%; }
-  ${C}[data-layout="compact"] .gm-left-rail:has(details[open]) { width:300px !important; }
-  ${C}[data-layout="compact"] .gm-left-rail > details[open] { order:-1; }
-  ${C}[data-layout="compact"]:has(.gm-left-rail details[open]) .gmh-tools { margin-left:190px !important; }
-  ${C}[data-layout="compact"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
-    grid-area:stage; height:clamp(220px, 60dvh, 340px); margin:0 -14px 0 0;
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail { position:relative; z-index:1; max-height:clamp(216px, calc(100dvh - 132px), 384px) !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:not(:has(details[open])) { gap:0 !important; align-content:start !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail > * { flex-basis:100%; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:has(details[open]) { width:300px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail > details[open] { order:-1; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]):has(.gm-left-rail details[open]) .gmh-tools { margin-left:190px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
+    grid-area:stage; height:clamp(216px, calc(100dvh - 132px), 384px); margin:0 -14px 0 0;
     -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
-  ${C}[data-layout="compact"] .gm-right-inspector { grid-area:inspector; max-height:none !important; overflow:visible !important; position:relative; z-index:1; }
-  ${C}[data-layout="compact"] .gm-apron { max-height:none !important; }
-  ${C}[data-layout="compact"] .gmh-tools { left:136px !important; right:auto; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 78px); }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-right-inspector { grid-area:inspector; max-height:none !important; overflow:visible !important; position:relative; z-index:1; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-apron { max-height:none !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gmh-tools { left:136px !important; right:auto; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 63px) !important; }
+  ${C}[data-layout="narrow"] .gm-head { align-items:center; }
+  ${C}[data-layout="narrow"] .gm-title { font-size:clamp(16px,2.4vw,20px) !important; }
+  ${C}[data-layout="narrow"] .gm-scale-btn { min-height:44px; }
+  ${C}[data-layout="narrow"] .gm-left-rail { align-content:start; }
+  ${C}[data-layout="narrow"] .gm-left-rail > * { flex-shrink:0; }
+  ${C}[data-layout="narrow"] .gm-viewport { margin-left:0 !important; }
 }
 /* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
    own cap rule outranked it. */

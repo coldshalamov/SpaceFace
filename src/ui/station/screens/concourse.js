@@ -202,7 +202,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
     const html =
       `<header class="sx-cc__hero">` +
         `<div class="sx-cc__identity">` +
-          `<p class="sx-cc__eyebrow">${eyebrowParts.join(' · ')}</p>` +
+          `<p class="sx-cc__eyebrow">${eyebrowParts.join('<span class="sx-cc__sep" aria-hidden="true"> · </span>')}</p>` +
           `<h1 class="sx-cc__name">${nameHtml}</h1>` +
           `<p class="sx-cc__note">${escapeHtml(identity.chartNote)}</p>` +
         `</div>` +

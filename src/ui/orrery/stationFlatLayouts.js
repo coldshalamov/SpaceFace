@@ -42,7 +42,7 @@ const D_ROW = '120ms';
 const E_KEY = 'ease-out';
 
 // everything that can be a key, a cap, a field or a row
-const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot)';
+const CTRL = ':is(button, .k-word, .k-row, kbd, input, select)';
 // a key that is switched on: a tab, a filter, a segment
 const ON = ':is(.is-on, .is-active, [aria-selected="true"], [aria-pressed="true"], [aria-current="true"])';
 const SELECTED_ROW = '.k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"])';
@@ -63,6 +63,15 @@ const INDEX_EDGE = `border:0 !important; border-right:1px solid ${LINE_SOFT} !im
 const RACK = '.dp-work__index.dp-frame__scroll.sx-ind__list';
 
 const buildStyles = () => `
+/* Keep People clear of Undock when the number keys, Jobs counter and
+   launch status are all present at once on a small laptop. */
+@media (min-width:961px) and (max-width:1200px) {
+  ${D} .sxb-ops .sx-dock__group--nav { gap:6px !important; }
+  ${D} .sxb-ops .sx-dock .sx-tile { gap:6px !important; padding-inline:10px !important; }
+  ${D} .sxb-ops .sx-dock .sx-tile__key { margin-right:0 !important; }
+  ${D} .sxb-ops .sxb-launch { padding-inline:18px !important; }
+}
+
 /* ==== shared finish vocabulary (--dp-fin-*) across the whole station ========================== */
 ${S} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${S} :where(:not(.sx-cc__name)) { text-shadow:none !important; }
@@ -120,7 +129,7 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd {
   border-color:${GOLD} !important; color:${GOLD_TEXT} !important;
   background:rgb(0 0 0 / .35) !important; box-shadow:var(--dp-fin-well) !important; }
 /* a guest's row and a job's slip fill their plate edge to edge, so their own sheets draw the ring inside the row */
-${S} :is(button, .k-word):not(:where(.sx-bar-row, .sx-ct-row, .sx-cc-door)):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
+${S} :is(button, .k-word):not(:where(.sx-bar-row, .sx-ct-row, .sx-cc-door)):focus-visible { outline:2px solid #fff6d9 !important; outline-offset:2px !important; box-shadow:0 0 0 6px #080b10 !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
 
 /* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
@@ -135,11 +144,6 @@ ${S} .k-row:not(${OWN}) { background-image:none !important; transition:backgroun
 ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
   background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
   box-shadow:var(--dp-fin-key) !important; }
-
-/* the rim cue over a list that continues */
-${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:0; color:${INK};
-  background:var(--dp-fin-key-face), ${KEY}; border:1px solid ${LINE}; border-radius:2px; padding:3px 9px;
-  box-shadow:var(--dp-fin-key); }
 
 /* ==== the shell =============================================================================== */
 ${S}:not([data-operation="concourse"]) .dp-veil.sxb-veil { background:rgb(6 7 10 / .84) !important; }
@@ -165,7 +169,25 @@ ${S} .sx-dh__vital { color:${MUTE} !important; }
 ${S} .sx-dh__vital b { color:${INK} !important; }
 ${S} .sx-dh__vital--hold { text-decoration:none !important; }
 /* the hold readout and the Track key wear the station's one solid ring (the tab sheets set outline:none on them and swap the colour) */
-${S} :is(.sx-dh__vital--hold):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:-2px !important; }
+${S} :is(.sx-dh__vital--hold):focus-visible {
+  outline:2px solid #fff6d9 !important; outline-offset:1px !important; background:#080b10 !important;
+  box-shadow:0 0 0 6px #080b10 !important;
+}
+${S} button.orr-crest:focus-visible {
+  outline:2px solid #fff6d9 !important; outline-offset:2px !important; border-radius:50% !important;
+  box-shadow:0 0 0 7px #071119 !important;
+}
+
+/* Selection persists while the cursor moves between the board and its
+   actions. Keep focus distinct on both the brass strip and the dark stock. */
+@layer sf-finish {
+  #screens .sx-berth .sx-tile.is-active:focus-visible {
+    outline:2px solid #17130c !important; outline-offset:-5px !important;
+  }
+  #screens .sx-berth .sx-screen__body:focus-visible {
+    outline:2px solid #fff4da !important; outline-offset:1px !important; box-shadow:0 0 0 6px #090e14 !important;
+  }
+}
 
 /* the foot's keys */
 ${S} .sx-tile::before, ${S} .sx-tile::after, ${S} .sx-dock__back::after { content:none !important; display:none !important; }

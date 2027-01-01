@@ -20,6 +20,11 @@ const PHONE = '@media (max-width:960px), (max-height:540px) and (pointer:coarse)
 const TALL = '@media (min-width:900px) and (min-height:640px)';
 
 const buildStyles = () => fitUnits(`
+@layer sf-finish {
+  ${J} :where(.sx-ct-row:focus-visible) { outline:2px solid #ffefd0 !important; outline-offset:-4px !important; box-shadow:inset 0 0 0 5px #090e14 !important; }
+  ${J} :where(.sx-ct-row[aria-selected="true"]:focus-visible) { outline-color:#17130c !important; outline-offset:-5px !important; box-shadow:none !important; }
+}
+
 /* ==== the tab: the rack of slips and the job sheet ==== */
 ${J} {
   --jb-plate:rgb(8 10 13 / .9); --jb-ink:var(--dp-flat-ink, #f2f0ea); --jb-dim:rgb(242 240 234 / .74); --jb-rule:rgb(242 240 234 / .16);
