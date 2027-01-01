@@ -4,6 +4,7 @@ import { createPointerFrame } from '../src/render/livingPointer.js';
 import { createEverywhere } from '../src/render/alien/everywhere.js';
 import { oneFeelPhaseTable } from '../src/data/swarmFeelProfile.js';
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
+import { MASS_SEED_DEF } from '../src/data/massSeed.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 
 const q = new URLSearchParams(location.search), canvas = document.querySelector('canvas');
@@ -94,15 +95,16 @@ function frame(t) {
     swarm.volleys = [{on:true,fieldId:'demo',centre:origin,age:t,reach,impacts}];
   }
   if (power==='pin' && t>=0) {
-    const flight = .18, struggle = Math.max(0,t-flight);
+    const flight = (Math.hypot(foe.x,foe.z)-foe.r)/MASS_SEED_DEF.boltSpeed, struggle = Math.max(0,t-flight);
     foe.x += 11*Math.sin(struggle*7);
     foe.z += 3*Math.sin(struggle*14);
     works.pins = [{on:true,age:t,id:1,from:origin,at:foe,fix:{x:64,z:-32,y:0},flight,land:t<flight?-1:flight,
-      cut:-1,end:2.6,r:foe.r,fight:.33}];
+      cut:-1,end:flight+4,r:foe.r,fight:.33}];
   }
   if (power==='bomb' && t>=0) {
-    const c = {id:1,on:true,x:Math.min(56,120*t),z:-Math.min(28,60*t),r:10,age:t,
-      stuck:56/120,held:t>=56/120,armed:t>=56/120,reach:IMPULSE_CHARGES.charge_standard.radius,gone:-1,boom:t<1.6?-1:1.6};
+    const land = Math.hypot(56,28)/IMPULSE_CHARGES.charge_standard.throwSpeed;
+    const c = {id:1,on:true,x:56*Math.min(1,t/land),z:-28*Math.min(1,t/land),r:10,age:t,
+      stuck:land,held:t>=land,armed:t>=land,reach:IMPULSE_CHARGES.charge_standard.radius,gone:-1,boom:t<1.6?-1:1.6};
     works.charges = [c];
     works.edges = [];
     if (c.armed) for (const h of ships) {
@@ -117,7 +119,7 @@ function frame(t) {
     works.edgeN = works.edges.length;
     if (t>=1.6) works.bursts = [{...c,age:t-1.6}];
   }
-  if (power==='pull' && t>=0 && t<2.6) {
+  if (power==='pull' && t>=0 && t<3.2) {
     const centre = {x:33,z:17}, v = { on:true, centre, fieldId:'demo', age:t, letGo:-1, reach:FIELD_DEFS.well.radius,
       used:[],id:[],x:[],z:[],y:[],r:[],heavy:[],closing:[],taut:[],let:[] };
     for (const h of ships.slice(1)) {
@@ -181,7 +183,7 @@ function play(now) {
   remainder += Math.min(.1,(now-last)/1000)*Number(speed.value)*60;
   last = now;
   if (tick<0 || remainder>=1) {
-    if (tick>=210) reset();
+    if (tick>=(power==='pin' ? 280 : 210)) reset();
     at((tick+Math.floor(remainder))/60);
     remainder %= 1;
   }

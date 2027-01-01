@@ -31,10 +31,17 @@ export function createPowers(rings, wants, crew) {
     press = Math.max(press, Math.min(age / .1, unit(1 - (age - .1) / .12)));
     if (age < span + .08) {
       const k = unit(age / span);
-      put(key, 12 + Math.round(22*k), v.centre, Math.max(.01, v.reach*k), (.55 + .84*k)*unit(1 - (age-span)/.08),
+      put(key, 2 + Math.round(32*k), v.centre, Math.max(.01, v.reach*k), (.55 + .84*k)*unit(1 - (age-span)/.08),
         { mode: 1, high: ship.y, hole: .96, ripple: .3, arrive: .001 });
     }
     for (const h of v.impacts?.values() || []) {
+      // Continuous-force samples can arrive at cast time. Keep them until
+      // the pressure front actually reaches the moving hull.
+      if (h.at == null && age <= span + 1/60) {
+        const distance = Math.hypot(h.x-v.centre.x,h.z-v.centre.z);
+        if (distance <= v.reach*unit(age/span)) h.at = age;
+      }
+      if (h.at == null) continue;
       const k = (age - h.at) / SHOVE.clingS;
       if (k < 0 || k >= 1 || h.gone) continue;
       put(key + '/' + h.id, 2, h, h.r*(1.18 - .21*k), 1.65 - .75*k,
@@ -46,7 +53,8 @@ export function createPowers(rings, wants, crew) {
     const key = 'pin' + p.id + '/' + p.born, { from, at, fix } = p;
     const angle = Math.atan2(from.z - fix.z, fix.x - from.x);
     if (p.land < 0) {
-      const k = unit(p.age / p.flight);
+      const distance = Math.hypot(fix.x-from.x, fix.z-from.z);
+      const k = unit(p.age / p.flight) * (p.post ? 1 : unit(1-p.r/Math.max(.01,distance)));
       const head = { x: from.x + k*(fix.x-from.x), z: from.z + k*(fix.z-from.z), y: from.y + k*(fix.y-from.y) };
       put(key, 7, head, 5, 1.12, { mode: 3, a: angle + Math.PI/2, b: .58, hole: .74, arrive: .001 });
       return;
@@ -166,7 +174,7 @@ export function createPowers(rings, wants, crew) {
       lift(swarm?.lift);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
-      for (let n = 30; spare < 0 && n >= 0; n--) {
+      for (let n = 33; spare < 0 && n >= 0; n--) {
         for (let i = first; i < wants.length && spare < 0; i++) if (wants[i] > n) { wants[i]--; spare++; }
       }
       return { press, spare };

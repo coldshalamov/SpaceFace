@@ -6,8 +6,7 @@ import { createPowers } from './powers.js';
 import { AT_HAND, AT_HULL, createBell, FLIGHT_SLOTS } from './bell.js';
 import { roundOnGlass } from './aboard.js';
 
-const HAND = 0, HULL = 1, MARK = 2, LOAD = 3, WAVE = 4, REACH = 5, ASLEEP = 6, MARK_2 = 7;
-const WAVE_S = 0.8;
+const HAND = 0, HULL = 1, MARK = 2, LOAD = 3, REACH = 5, ASLEEP = 6, MARK_2 = 7;
 const near = (v, to, k, dt) => v + (to - v) * (1 - Math.exp(-k * dt));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -16,15 +15,15 @@ export function createEverywhere() {
   const rings = Array.from({ length: 8 }, () => ({ x: 0, y: 0, r: 1, hole: 0.85, at: 0, light: 0, draw: 0, ripple: 1, sx: 0, sy: 0, whole: 1, spin: 0.2, grow: 0, rise: 0, high: 0 }));
   const wants = new Array(FLIGHT_SLOTS).fill(0), hand = { x: 0, y: 0, nx: 0, ny: 0 }, hull = { x: 0, y: 0 };
   const powers = createPowers(rings, wants, bell.crew);
-  const lens = { x: 0, z: 0, on: false }, wave = { x: 0, y: 0, r: 100, age: 9 };
+  const lens = { x: 0, z: 0, on: false }, wave = { on: false, centre: {x:0,z:0}, fieldId:'demo', age:9 };
   let fatigue = 0, beat = 0, cooling = false;
   let marked = null, seat = MARK, closing = 1, grip = 0, left = 1, hurt = 0, touch = 0, t = 0;
   const groups = px => clamp(Math.round(px / 9), 2, 9);
   return {
     mesh: bell.mesh, rings, wants,
     rest() { bell.mesh.visible = false; lens.on = false; },
-    wave(x, z, r) { wave.x = x; wave.y = -z; wave.r = r; wave.age = 0; },
-    reproject(dx, dz) { powers.shift(dx,dz); bell.shift(dx, -dz); lens.x += dx; lens.z += dz; wave.x += dx; wave.y -= dz; },
+    wave(x, z, r) { wave.on = true; wave.centre.x = x; wave.centre.z = z; wave.reach = r; wave.age = 0; },
+    reproject(dx, dz) { powers.shift(dx,dz); bell.shift(dx, -dz); lens.x += dx; lens.z += dz; wave.centre.x += dx; wave.centre.z += dz; },
     update(F, camera, swarm, works) {
       const dt = F.dt, c = F.core, m = F.mark, s = F.ship, q = F.load, on = c.on && !F.asleep;
       bell.mesh.visible = F.fade > 0.003 && !F.asleep && !!camera;
@@ -80,21 +79,13 @@ export function createEverywhere() {
       if (F.reach.on) { R.x = F.reach.x; R.y = -F.reach.z; R.high = F.reach.y; }
       R.r = 6 * px; R.hole = 0.5; R.spin = 0.8; R.light = near(R.light, ask ? F.fade * 0.8 : 0, 14, dt);
 
-      // The ring it throws.
-      const W = rings[WAVE];
-      wave.age += dt;
-      const k = clamp(wave.age / WAVE_S, 0, 1), flying = k < 1 && !F.calm;
-      W.x = wave.x; W.y = wave.y; W.high = s.y; W.hole = 0.92; W.spin = 0.4; W.ripple = 0.35;
-      W.r = s.r + (wave.r - s.r) * (1 - (1 - k) ** 2.4); W.grow = flying ? 2.4 * wave.r / WAVE_S * (1 - k) ** 1.4 * 0.3 : 0;
-      W.light = flying ? F.fade * 1.4 * (1 - k * k) : 0;
-
       wants[HAND] = 10;
       wants[HULL] = s.on ? 12 : 0;
       wants[MARK] = wants[MARK_2] = 0;
       wants[seat] = m.on && !m.scout ? 3 * groups(markPx) : 0;
       wants[LOAD] = grip > 0.3 && q.on ? 3 * groups(L.r / px) : 0;
       wants[REACH] = ask ? 3 : 0;
-      wants[WAVE] = flying ? 48 : 0;
+      if (!swarm && wave.on) { wave.age += dt; swarm = { volleys:[wave] }; }
       wants[ASLEEP] = 0;
       const Z = rings[ASLEEP];
       Z.x = hull.x; Z.y = hull.y; Z.high = s.y; Z.r = s.r; Z.light = 0;
@@ -122,7 +113,7 @@ export function createEverywhere() {
       H.light *= 1 + beat*.32 + uneven;
       B.light *= 1 + beat*.55 + uneven;
 
-      bell.update({ t, dt, hand, hull, rings, wants, ppm: 1 / Math.max(0.01, s.wpp), size: 1.05, heart: on ? F.fade : 0, swim: F.snap ? 0.01 : flying ? 0.09 : 0.28 }, F.width, F.height);
+      bell.update({ t, dt, hand, hull, rings, wants, ppm: 1 / Math.max(0.01, s.wpp), size: 1.05, heart: on ? F.fade : 0, swim: F.snap ? 0.01 : 0.28 }, F.width, F.height);
     },
     dispose() { bell.mesh.removeFromParent(); bell.dispose(); },
   };

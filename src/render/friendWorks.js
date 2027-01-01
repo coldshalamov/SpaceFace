@@ -139,6 +139,7 @@ export function createFriendWorks(material = null, blue = false) {
     } else if (name === 'massSeed:staked') {
       const p = pinOf(false, e.targetId);
       if (!p || !e.pos) return;
+      if (blue) p.age = now - p.born;
       land(p, e.pos);
       if (Number.isFinite(e.endAt)) p.end = e.endAt - p.born;
     } else if (name === 'massSeed:stakeReleased') cut(pinOf(false, e.targetId));

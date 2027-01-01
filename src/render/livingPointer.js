@@ -1367,12 +1367,15 @@ export function createLivingPointer(blue = false) {
         }
       }
     }
-    assign();
-    if (F.snap) run.fill(1); // nothing is still on its way in a picture the player comes back to
+    // The Rope still asks for its attachment point. Otherwise blue needs
+    // only the sight and hit ticks below, with no legacy grain positions.
+    const poseGrains = !F.bare || g.on || runT >= 0;
+    if (poseGrains) assign();
+    if (poseGrains && F.snap) run.fill(1); // nothing is still on its way in a picture the player comes back to
 
     const bodyShown = c.on && !F.asleep && !hush && pourT < 0;
     const wrist = g.on || runT >= 0;
-    for (let i = 0; i < GRAINS; i++) {
+    if (poseGrains) for (let i = 0; i < GRAINS; i++) {
       const o = i * 3;
       const free = role[i] === LOOSE;
       if (run[i] < 1) run[i] = F.pilotView === 1 && role[i] === MARK ? 1 : Math.min(1, run[i] + dt * pace[i]);

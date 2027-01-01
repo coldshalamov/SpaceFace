@@ -227,6 +227,9 @@ const grain = batch => /* glsl */`
     }
     gl_Position = p;
     vec3 deep = vec3(.15,.16,.92), blue = vec3(.07,.50,1.), pale = vec3(.55,.94,1.);
+    #ifdef FLIGHT
+    deep = vec3(.035,.24,.95);
+    #endif
     vec3 c = mix(blue, deep, a.w*.85);
     c = mix(c, pale, smoothstep(.55, 1.2, a.z));
     tint = vec4(c, clamp(a.z*.85, 0., 1.25)/(1. + .05*len));
@@ -318,6 +321,10 @@ export function createBell(flight = false) {
   const group = new T.Group();
   const parts = [[plates, skinAt, skin], [grains, (flight ? '#define FLIGHT\n' : '') + grain(batch), light], [quad, heartAt, heartOf]].map(([g, v, f], i) => {
     const m = new T.Mesh(g, make(v, f));
+    if (flight) {
+      m.userData.presentationRole = 'target-instrument';
+      m.userData.spacefaceOpeningImmediateFirstUse = true;
+    }
     m.frustumCulled = false; m.renderOrder = 900 + i;
     group.add(m);
     return m;
@@ -350,7 +357,7 @@ export function createBell(flight = false) {
     /** The ground moved under the hand, or under the hull: where they have been moves with it. */
     shift(hx, hy, ux = hx, uy = hy) { for (const p of u.trail.value) { p.x += hx; p.y += hy; p.z += ux; p.w += uy; } },
     /**
-     * rings: up to eight of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow, rise, high } in metres.
+     * rings: eight skin slots plus flight grain slots of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow, rise, high } in metres.
      * parts: how many groups each ring wants, in the order of the rings. Whoever has to move swims there.
      */
     update({ t, dt, hand, hull, rings, wants, ppm, size = 1.25, swim = 0.34, heart = 1 }, width, height) {

@@ -533,6 +533,7 @@ export function createTargetReticle({
       toLocal(v.centre.gx, v.centre.gz, tl); v.centre.x = tl.x; v.centre.z = tl.z;
       if (blue) {
         for (const h of v.impacts.values()) {
+          if (h.gone || (h.at != null && v.age-h.at > SHOVE.clingS)) continue;
           const row = hitBody(h.id, h.gen);
           if (!row) { h.gone = true; continue; }
           toLocal(row.pos.x, row.pos.z, tl);
@@ -831,7 +832,15 @@ export function createTargetReticle({
       // What the cast hit, nearest first. A thrown knot says "launched" and has no front of its own.
       if (receipt?.power === 'shove' && receipt.result !== 'launched' && receipt.contacts?.length && stateRef) {
         const v = swarm.volleys.find((one) => one.on && !one.free && one.tick === receipt.tick);
-        if (v && !v.struck()) v.aim(receipt.contacts.map((c) => hitRow(c.targetId, c.targetGeneration, c.x, c.z, c.y, hitBody(c.targetId, c.targetGeneration))));
+        if (v && blue) {
+          for (const c of receipt.contacts) {
+            const row = hitBody(c.targetId,c.targetGeneration);
+            if (row && !v.impacts.has(c.targetId)) v.impacts.set(c.targetId, {
+              id:c.targetId, gen:c.targetGeneration, r:row.radius || 5, at:null,
+              side:Math.atan2(c.dz || row.pos.z-v.centre.gz, -(c.dx || row.pos.x-v.centre.gx)),
+            });
+          }
+        } else if (v && !v.struck()) v.aim(receipt.contacts.map((c) => hitRow(c.targetId, c.targetGeneration, c.x, c.z, c.y, hitBody(c.targetId, c.targetGeneration))));
       }
       if (receipt?.power === 'pull' && receipt.contacts?.length && stateRef) {
         const v = swarm.hauls.find((one) => one.on && one.letGo < 0 && one.tick === receipt.tick);
@@ -874,7 +883,7 @@ export function createTargetReticle({
         const v = castOf(c.fieldId), body = v && hitBody(c.targetId, c.generation);
         if (body && blue && !v.impacts.has(c.targetId)) {
           v.impacts.set(c.targetId, { id: c.targetId, gen: c.generation, r: body.radius || 5,
-            at: worldNowFor(stateRef) - v.born, side: Math.atan2(c.dz, -c.dx) });
+            at: null, side: Math.atan2(c.dz, -c.dx) });
         }
         if (body && !blue) v.adopt(hitRow(c.targetId, c.generation, 0, 0, 0, body));
       }
