@@ -119,6 +119,7 @@ const grain = batch => /* glsl */`
       p = mantle(angle,depth,S,M,P,D,A,up,weight);
       lit *= weight*(1.26-.82*loose);
       run = vec2(-dir.y,dir.x)*(.55+seed.y*1.5)/ppm;
+      if (D.w == 7.) run -= dir*(.6 + 2.4*A.x)*seed.w/ppm;
       if (D.w == 1.) run += dir*loose*seed.z*2.4/ppm;
     } else if (D.w == 4.) {
       float f = fract(n + t*.28), wave = sin(f*3.14159);

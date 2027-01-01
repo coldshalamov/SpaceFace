@@ -118,21 +118,23 @@ export function createPowers(rings, wants, crew) {
   function pull(v, F) {
     if (!v.on || v.letGo>=0) return;
     const key = 'well'+v.fieldId+'/', c = v.centre;
-    const grow = unit(v.age/.24), rim = Math.min(52,v.reach*.52);
-    for (let j=0;j<3;j++) {
-      const k = (v.age*.59+j/3)%1;
-      const radius = 15*F.core.wpp*(1-grow) + grow*(6+rim*(1-k)**1.6);
-      put(key+j, 6, c, radius, (.65+.48*k)*Math.sin(k*Math.PI)**.5,
-        { spin: 2.6, ripple:1.18, hole:.88, arrive:.072 });
+    const grow = unit(v.age/.24), rim = Math.min(108,v.reach*.67);
+    const mouth = 15*F.core.wpp;
+    put(key+'mouth', 7, c, mouth*(1+.48*grow), 1.2, { hole:.62, rise:7, spin:-2.1, lamp:2.2 });
+    for (let j=0;j<4;j++) {
+      const k = (v.age*.57+j/4)%1;
+      const radius = mouth + grow*rim*(1-k*k);
+      put(key+j, 9, c, radius, (.76+.46*k)*Math.sqrt(Math.max(0,Math.sin(k*Math.PI))),
+        { spin: 1.6+3*k, ripple:1.35, hole:.79, high:6-13*k, rise:11, arrive:.072, mode:7, a:k });
     }
     for (let i=0;i<v.used.length;i++) {
       if (!v.used[i] || v.let[i]>=0) continue;
       const h = { x:v.x[i],y:v.y[i],z:v.z[i] }, dx = c.x-h.x, dy = h.z-c.z, d = Math.hypot(dx,dy);
       const strain = unit(v.taut[i]), heavy = v.heavy[i]*(1-unit(v.closing[i]/24));
-      const name = key+'held'+v.id[i], r = v.r[i]*1.22;
+      const name = key+'held'+v.id[i], r = v.r[i]*1.33;
       put(name, 3, h, r, 1.12-.32*heavy, { whole:1-.41*heavy, ripple:.5+heavy*1.5,
         sx:strain*.24*dx/(d+r), sy:strain*.24*dy/(d+r) });
-      if (d>r) put(name+'thread', 2, h, r, .82, { mode:4, a:dx, b:dy, c:.24*(1-strain), d:(c.y||0)-h.y });
+      if (d>r) put(name+'thread', 2, h, r, .68, { mode:4, a:dx, b:dy, c:.24*(1-strain), d:(c.y||0)-h.y });
     }
   }
   function plow(w) {

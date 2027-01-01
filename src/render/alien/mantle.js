@@ -28,6 +28,10 @@ export const surface = /* glsl */`
       vec2 axis = vec2(cos(A.x),sin(A.x));
       p = axis*p.x + vec2(-axis.y,axis.x)*p.y*A.y;
       lightness *= .82 + .32*sin(a);
+    } else if (D.w == 7.) {
+      float spiral = a + depth*1.2 + A.x*1.7;
+      p = vec2(cos(spiral),sin(spiral))*(1. + wave + depth*.84);
+      up += 14.*depth;
     } else if (D.w == 5.) {
       // A soft loop cups the corners. During the drag one lobe chases the hand.
       vec2 dir = vec2(cos(a),sin(a));
