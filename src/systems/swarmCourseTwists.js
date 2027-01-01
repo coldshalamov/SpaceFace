@@ -1056,7 +1056,7 @@ export const swarmCourseTwists = {
     });
     on('swarmBoss:anvilHit', p => {
       const ledger = activeLedger();
-      if (ledger?.wave === 25 && p?.wave === 25 && p.bossId === 'the_anvil'
+      if (ledger && p?.wave === ledger.wave && p.bossId === 'the_anvil'
           && p.playerThrown && p.seam && p.applied > 0) ledger.fact('anvilSeam', true);
     });
     on('swarm:returnToSender', (p) => { if (this._ledger) this._ledger.onReturnToSender(p); });

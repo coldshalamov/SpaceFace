@@ -213,7 +213,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         if (target && target.data && target.data.freightString != null) facts.freightStruck += 1;
         // Only the admitted, pilot-assisted crown impact sets this origin.
         // Count the accepted hit, so an ordinary feed or a blocked packet cannot pay.
-        if (wave === 30 && payload.applied > 0 && payload.origin?.kind === 'thrown_mass'
+        if (payload.applied > 0 && payload.origin?.kind === 'thrown_mass'
             && payload.origin.crownReturn === true && target?.data?.swarmBossTrick === 'forge_regent'
             && target.data.boss?.kind === 'swarm' && target.data.boss.wave === wave
             && (payload.targetGeneration == null || payload.targetGeneration === target.occupantGeneration)) {
