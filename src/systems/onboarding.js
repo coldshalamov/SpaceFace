@@ -199,7 +199,7 @@ import {
 } from '../onboarding/verbSpeech.js';
 import { isHostileToPlayer, scannerProfileForState } from './scanner.js';
 import { fittedCloakModule } from './cloak.js';
-import { isPlayerWanted } from './heat.js';
+import { isPlayerWanted, WANTED_TIER, WANTED_TIER_INFO } from './heat.js';
 import { lawfulPatrolOnGlass } from './lawSecurity.js';
 import {
   ActivityKind,
@@ -3987,10 +3987,16 @@ export const onboarding = {
     }
   },
 
-  // TEACH-10 — the first wanted escalation teaches the stand-down path.
+  // TEACH-10 — wanted teaches the way out that works at this heat. A patrol takes a surrender only
+  // at the nets and impound tiers; below them, leaving the search ring is what clears it.
   _onWantedStandDownLesson(payload) {
-    if (!payload || payload.wanted !== true || payload.wantedCrossed !== true) return;
-    if (!lawfulPatrolOnGlass(this.state)) return;
+    if (!payload || payload.wanted !== true || !lawfulPatrolOnGlass(this.state)) return;
+    if (payload.escape === WANTED_TIER_INFO[WANTED_TIER.SCAN].escape) {
+      if (payload.wantedCrossed !== true) return;
+      this._showHint('firstWantedSearchRing',
+        'WANTED — fly out of the search ring and stay out until it clears.', payload);
+      return;
+    }
     this._showHint('firstWantedStandDown',
       'WANTED — cut engines inside a patrol cone to surrender.',
       payload);

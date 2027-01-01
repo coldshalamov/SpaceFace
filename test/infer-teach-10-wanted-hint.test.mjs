@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { onboarding } from '../src/systems/onboarding.js';
 import { lawfulPatrolOnGlass } from '../src/systems/lawSecurity.js';
+import { heatLevelFor, wantedTierInfo } from '../src/systems/heat.js';
 import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 // TEACH-10 — the first wanted escalation teaches the stand-down path. The first
@@ -150,5 +151,23 @@ test('TEACH-10: a profile that already learned never relearns', () => {
     h.state.player.hints.firstWantedStandDown = true; // learned on a previous save
     h.heatChanged(crossing());
     assert.equal(h.hints().length, 0);
+  } finally { h.restore(); }
+});
+
+// Cutting the engines does nothing below the nets tier, and the line used to be spent there.
+test('TEACH-10: a small offence is told to leave the ring, and surrender waits until it works', () => {
+  const h = drive({ patrols: 'near' });
+  const heat = (value, previousValue) => h.heatChanged({ value, previousValue, level: heatLevelFor(value),
+    tier: wantedTierInfo(value).id, escape: wantedTierInfo(value).escape,
+    wanted: value >= 0.15, wantedCrossed: (value >= 0.15) !== (previousValue >= 0.15) });
+  try {
+    heat(0.2, 0);
+    assert.deepEqual(h.hints().map((e) => e.payload.verbId), ['firstWantedSearchRing']);
+    assert.doesNotMatch(h.hints()[0].payload.text, /surrender|engines/i);
+    h.state.simTime += 60;
+    heat(0.35, 0.2);
+    assert.equal(h.hints().length, 1, 'the bounty tier is still the ring');
+    heat(0.6, 0.35);
+    assert.deepEqual(h.hints().map((e) => e.payload.verbId), ['firstWantedSearchRing', 'firstWantedStandDown']);
   } finally { h.restore(); }
 });
