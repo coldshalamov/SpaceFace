@@ -1,4 +1,5 @@
 // The player's machines in words: the crest chip's count and the Site drawer's first list.
+import { machineMark } from './machineMark.js';
 import { pluralWord } from '../numberFormat.js';
 import { industryReadout } from '../screens/industryReadout.js';
 import { commodityName, machineLensModel } from './inspector.js';
@@ -39,6 +40,7 @@ export function siteRoster(machines) {
     const rates = Object.entries(m.status?.ratePerMin || {}).filter(([, n]) => Number(n) > 0);
     return {
       id: m.id,
+      defId: m.defId,
       name: card.name,
       tone: card.lamp,
       stopped,
@@ -55,7 +57,7 @@ export function siteRoster(machines) {
 /** Draw the list into ui.roster. Rebuilt only when a row changes, so the drawer's twice-a-second
  *  refresh never drops the focus. */
 export function renderRoster(ui, roster, onPick) {
-  const sig = roster.map((m) => `${m.id}|${m.tone}|${m.makes}|${m.note}`).join('\n');
+  const sig = roster.map((m) => `${m.id}|${m.defId}|${m.tone}|${m.makes}|${m.note}`).join('\n');
   if (ui.rosterSig === sig) return;
   ui.rosterSig = sig;
   const host = ui.roster;
@@ -85,7 +87,12 @@ export function renderRoster(ui, roster, onPick) {
     const note = document.createElement('span');
     note.className = 'aw-roster-note';
     note.textContent = m.note;
-    btn.append(dot, name, makes, note);
+    // Only local, fixed SVG paths enter the icon. Machine text stays text.
+    const mark = document.createElement('span');
+    mark.className = 'aw-roster-icon';
+    mark.innerHTML = machineMark(m.defId);
+    mark.appendChild(dot);
+    btn.append(mark, name, makes, note);
     btn.addEventListener('click', () => onPick(m));
     host.appendChild(btn);
     if (m.id === focused) btn.focus({ preventScroll: true });

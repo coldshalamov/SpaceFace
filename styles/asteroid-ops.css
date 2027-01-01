@@ -1398,14 +1398,14 @@ html.sf-reduce-motion .ast-summary-box .sf-btn:hover { transform: none; }
   box-sizing: border-box;
   border-radius: 10px 10px 0 0;
   background: var(--aw-surface);
-  background: #141416;
-  border-top: 1px solid rgb(255 255 255 / .13);
+  background: linear-gradient(108deg, #17232b, #0b1117 46%, #0e161e);
   color: var(--orr-bone-dim);
   transform: translateY(102%);
   opacity: 0;
   transition: transform 200ms var(--k-ease), opacity 200ms var(--k-ease);
   overflow: hidden;
   border: 0;
+  border-top: 2px solid #d59a3c;
   box-shadow: 0 -14px 44px rgb(0 0 0 / .55);
 }
 .aw-drawer[hidden] { display: none !important; }
@@ -2039,10 +2039,53 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
 .ast-screen .aw-chip.bad { color: var(--orr-danger); }
 .ast-screen .aw-drawer-tab.on { color: #ffd98c; }
 .ast-screen .aw-drawer-tab.on::after { background: #f2b950; box-shadow: none; }
+.ast-screen .aw-site-grid { gap: 14px; }
 .ast-screen .aw-site-block {
-  background: #1a1a1d;
-  border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 2px;
+  background: linear-gradient(114deg, #18242d, #101921 70%);
+  border: 1px solid #34434d;
+  border-top: 2px solid #60747d;
+  border-radius: 0;
+  padding: 10px 14px 12px;
+  gap: 3px;
+  min-width: 0;
+}
+.ast-screen .aw-site-block.aw-site-own { border-top-color: #efaf46; }
+.ast-screen .aw-site-title {
+  font: 800 15px/1.16 var(--dp-face-display, var(--aw-font));
+  text-transform: uppercase;
+  color: #f7f1e2;
+  letter-spacing: .035em;
+  padding: 1px 0 6px;
+}
+.ast-screen .aw-site-stat { font-size: 14px; gap: 8px; }
+.ast-screen .aw-site-stat-val { font-size: 13px; }
+.ast-screen .aw-site-stat-label { color: #c0ccd1; }
+.ast-screen .aw-site-stat-val.bad, .ast-screen .stopped > .aw-roster-note { color: #ff9b79; }
+.ast-screen .aw-verb-step.fh-key {
+  width: 44px; min-height: 44px; background: #223039; color: #ffcc75;
+  border: 1px solid #586b73; border-radius: 2px; font-size: 22px;
+}
+.ast-screen .aw-verb-step.fh-key:not(:disabled):is(:hover,:focus-visible) {
+  background: #ffc157; color: #10161c;
+}
+.ast-screen .aw-verb-num { font-size: 20px; font-weight: 700; color: #f4eee0; }
+.aw-roster-icon {
+  grid-row: 1 / 3; position: relative; display: grid; place-items: center;
+  width: 44px; height: 44px; background: #070d14; border: 1px solid #43535c;
+}
+.aw-roster-icon .aw-dot { position: absolute; bottom: -2px; right: -2px; box-shadow: 0 0 0 2px #0b1015; }
+.ast-screen .aw-roster-row .aw-roster-icon { transition: border-color 110ms ease; }
+.ast-screen .aw-roster-row:is(:hover,:focus-visible) .aw-roster-icon { border-color: #ffc157; }
+.ast-screen .aw-roster-row:focus-visible { outline: 2px solid #fff2ca; outline-offset: -2px; }
+.ast-screen .aw-roster-row > b { font-size: 15px; color: #fff3df; }
+.ast-screen .aw-roster-row > :is(b, .aw-roster-makes) { align-self: end; overflow-wrap:anywhere; }
+.ast-screen .aw-roster-row:has(.aw-roster-note:empty) > :is(b,.aw-roster-makes) { grid-row:1 / 3; align-self:center; }
+.ast-screen .aw-roster-row > .aw-roster-note { align-self: start; font-size:14px; }
+@media (forced-colors:active) {
+  .ast-screen .aw-drawer, .ast-screen .aw-site-block, .ast-screen .aw-verb-step.fh-key {
+    background: Canvas; color: CanvasText; border-color: CanvasText;
+  }
+  .aw-machine-mark path { fill: CanvasText; }
 }
 .ast-screen :is(.aw-site-block, .aw-site-stat)[hidden] { display: none; }
 .aw-site-title { font-size: 15px; }
@@ -2051,7 +2094,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
 .aw-roster { display: flex; flex-direction: column; }
 .ast-screen .aw-roster-row {
   display: grid;
-  grid-template-columns: 10px minmax(96px, auto) 1fr;
+  grid-template-columns: 46px minmax(76px, auto) minmax(0, 1fr);
   align-items: center;
   column-gap: 10px;
   width: 100%;
@@ -2071,8 +2114,23 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
 .aw-roster-makes { justify-self: end; text-align: right; color: rgb(242 240 234 / .8); }
 .aw-roster-note { grid-column: 2 / -1; color: #ffd98c; }
 .aw-roster-note:empty { display: none; }
+/* Keep the drill heads in sight above Site. Fit the first three machines
+   and their power balance by using the space between the readings. */
+@media (min-width:980px) and (min-height:640px) {
+  .ast-screen .aw-drawer:has(.aw-sitepanel:not([hidden])) {
+    max-height:clamp(265px,36.5vh,330px); gap:5px; padding-block:7px 10px;
+  }
+  .ast-screen .aw-site-block { padding-block:8px 9px; gap:2px; }
+  .ast-screen .aw-site-stat, .ast-screen .aw-site-stat-val { line-height:1.24; }
+  .ast-screen .aw-roster-row { padding-block:3px; min-height:46px; }
+  .ast-screen .aw-roster-icon { width:40px; height:40px; box-sizing:border-box; }
+}
 .stopped > .aw-roster-note { color: var(--orr-danger); }
-@media (max-width: 700px) { .ast-screen .aw-site-own { grid-column: auto; } }
+@media (max-width: 700px) {
+  .ast-screen .aw-site-own { grid-column: auto; }
+  .ast-screen .aw-site-grid { grid-template-columns: minmax(0,1fr); }
+  .ast-screen .aw-roster-row { padding-inline: 0; }
+}
 
 /* A phone on its side has about 245px of rock. The crest keeps one row, the guide is its title and
    its key, and the machine tray waits for the Build key instead of covering the machines. */
