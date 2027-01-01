@@ -441,6 +441,16 @@ test('mounted gameOver mounts the Retry act verb only with a live offer and send
     assert.ok(req, 'click emits the existing recovery intent');
     assert.equal(req.payload.plan, 'boss_staging');
     assert.equal(req.payload.fightId, 'contract:capital_boss_tollman');
+    state.missions.active[0].status = 'completed';
+    gameOverScreen.refresh(ctx);
+    assert.equal(button.hidden, true, 'the checkpoint stops being offered when its mission settles');
+    assert.equal(button._kItem.hidden, true);
+    assert.equal(gameOverScreen._retryButton.hidden, false, 'the ordinary berth is still available');
+    state.missions.active[0].status = 'active';
+    state.combat.lastPlayerDefeat.capitalBossActTitle = 'Second act';
+    gameOverScreen.refresh(ctx);
+    assert.equal(button.hidden, false);
+    assert.match(button.title, /Second act/);
   } finally {
     globalThis.document = previous;
   }

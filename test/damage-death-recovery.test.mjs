@@ -737,6 +737,24 @@ test('after-action DOM locks focus, emits retry intent, and only closes on succe
     assert.equal(root.getAttribute('role'), 'dialog');
     assert.equal(root.getAttribute('aria-modal'), 'true');
     assert.equal(document.activeElement, gameOverScreen._retryButton);
+    // Five ore plus one protected sample. The tow leaves three ore as well as the sample.
+    assert.match(gameOverScreen._recoveryEl.innerHTML, /Up to 2 units of cargo lost on return\. 1 unit protected\./);
+    assert.doesNotMatch(gameOverScreen._recoveryEl.innerHTML, /1 unit kept/);
+
+    state.ui = { readEverythingFired: true };
+    gameOverScreen.refresh(ctx);
+    assert.equal(gameOverScreen._channelEl.hidden, false);
+    assert.match(gameOverScreen._channelEl.textContent, /The channel noticed/);
+    const receipt = state.combat.lastPlayerDefeat;
+    const quote = receipt.recovery;
+    delete receipt.recovery;
+    gameOverScreen.refresh(ctx);
+    assert.match(gameOverScreen._recoveryEl.innerHTML, /Cargo loss calculated on return/);
+    receipt.recovery = { ...quote, cargoLostQty: 0, cargoLosses: [] };
+    gameOverScreen.refresh(ctx);
+    assert.match(gameOverScreen._recoveryEl.innerHTML, /No cargo lost/);
+    receipt.recovery = quote;
+    gameOverScreen.refresh(ctx);
 
     gameOverScreen._retryButton.click();
     assert.equal(events.filter((entry) => entry.event === 'player:recoveryRequested').length, 1);
@@ -749,7 +767,7 @@ test('after-action DOM locks focus, emits retry intent, and only closes on succe
     gameOverScreen._loadButton.click();
     assert.deepEqual(pushed, ['saveLoad']);
 
-    // Main Menu / Load must use the same authoritative exit intent as Pause.
+    // Main Menu uses the same authoritative exit intent as Pause.
     // This publishes the worker's menu edge before the modal stack is closed.
     gameOverScreen._menuButton.click();
     const menuExit = events.filter((entry) => entry.event === 'game:exitToMenu');

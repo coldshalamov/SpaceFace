@@ -242,11 +242,8 @@ export function deathRangeOfferText(receipt) {
   return String(offer.line);
 }
 
-/**
- * Ironman is permadeath (src/systems/combat.js): death ends the run and the save is final. Offering
- * "Load latest" on an Ironman death would hand the player a way to undo the one promise that
- * difficulty makes, so the verb is withdrawn rather than disabled-and-grayed.
- */
+// Ironman ends the current run. Never recommend a rollback, but keep the
+// save browser available for the pilot's other adventures.
 export function isIronmanDeath(ctx = {}) {
   const state = ctx.state || {};
   const difficulty = state.settings && state.settings.gameplay && state.settings.gameplay.difficulty;
@@ -512,10 +509,8 @@ export const gameOverScreen = {
     });
     this._newButton = bNew;
 
-    // The label is what check-gameover-recovery-copy asserts in the source (and probes read in the DOM).
-    const bMenu = wordItem(list, 'Main Menu / Load');
-    bMenu.title = 'Return to title screen to continue or load another save';
-    bMenu.setAttribute('aria-label', 'Return to title screen to continue or load another save');
+    const bMenu = wordItem(list, 'Main Menu');
+    bMenu.title = 'Return to the title screen';
     bMenu.addEventListener('click', () => {
       cue('confirm');
       // Let main.js publish the authoritative mode edge before this modal stack
@@ -798,10 +793,11 @@ export const gameOverScreen = {
   async _refreshSaveHint(ctx) {
     const button = this._loadButton;
     const read = this._saveRead = {};
-    const label = 'Load an earlier save. Browse saved games, newest first';
+    const ironman = isIronmanDeath(ctx);
+    const label = ironman ? 'Browse saved games' : 'Load an earlier save. Browse saved games, newest first';
     button.title = label;
     button.setAttribute('aria-label', label);
-    if (isIronmanDeath(ctx)) return;
+    if (ironman) return;
     let cards;
     try { cards = await ctx.registry?.get?.('save')?.listSlots(); }
     catch { return; } // Leave the browser available to retry or recover a backup.
@@ -847,14 +843,15 @@ export const gameOverScreen = {
     // The shell repaints the open screen ~3x/sec as refresh(ctx, { periodic: true }), and the
     // screen-import check pins refresh() to a bare `this._refreshSummary(ctx)` call, so the
     // periodic skip lives here as a content signature — the same gate footprint/mainMenu use.
-    // Everything on this surface is static after death; the one live update
-    // (player:recoveryFailed) lands in the receipt fields the signature covers. An unchanged
-    // signature means the DOM already says it: no 14-node recap rebuild, no recovery innerHTML
-    // re-parse.
+    // The mission and channel can settle after the report first appears.
+    const ironman = difficulty === 'ironman';
+    const recoverable = !ironman && !!receipt;
+    const bossOffer = recoverable ? capitalBossRetryOffer(ctx) : null;
+    const fired = !!state.ui?.readEverythingFired;
     const admission = state.render?.admissionRunGeneration ?? 0;
     const operation = afterActionOperationId(ctx);
     const sig = [
-      admission, operation,
+      admission, operation, fired, bossOffer?.fightId, bossOffer?.caption,
       difficulty, death.cause, death.lifespan, state.meta && state.meta.playtimeS,
       stats.missionsDone, stats.kills, stats.tradesCount,
       stats.lifetimeProfit, stats.biggestSingleProfit,
@@ -875,14 +872,18 @@ export const gameOverScreen = {
     this._reportAdmission = admission;
     this._recoveryOperation = operation;
     this._refreshRecap(ctx);
-    const ironman = difficulty === 'ironman';
-    const recoverable = !ironman && !!receipt;
-    const cargoLost = Math.max(0, Number(recovery.cargoLostQty) || 0);
+    const cargoLost = recovery.cargoLostQty == null ? NaN : Number(recovery.cargoLostQty);
     const protectedQty = Math.max(0, Number(recovery.persistentCargoProtected) || 0);
     const units = (n) => n + (n === 1 ? ' unit' : ' units');
-    const cargoText = cargoLost > 0
-      ? `${units(cargoLost)} of cargo lost${protectedQty > 0 ? `, ${units(protectedQty)} kept` : ''}.`
-      : 'No cargo lost.';
+    // Combat charges only after a successful tow, capped at free stock.
+    // Protected cargo is a subset of what stays aboard.
+    // A legacy receipt can lack a quote. Combat rebuilds it on return.
+    let cargoText = 'Cargo loss calculated on return.';
+    if (cargoLost === 0) cargoText = 'No cargo lost.';
+    if (Number.isFinite(cargoLost) && cargoLost > 0) {
+      cargoText = `Up to ${units(cargoLost)} of cargo lost on return.`;
+      if (protectedQty > 0) cargoText += ` ${units(protectedQty)} protected.`;
+    }
     const charged = Math.max(0, Number(recovery.costCr) || 0);
     const values = {
       cause: afterActionCause(receipt, death.cause),
@@ -923,12 +924,10 @@ export const gameOverScreen = {
         const price = recovery.costCr == null ? '' : charged > 0 ? `: ${formatCredits(charged)}` : ': free';
         this._recoveryEl.innerHTML = `Tow to ${dock}${escapeHtml(price)}. ${escapeHtml(cargoText)}`;
       } else {
-        this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No tow back to dock.';
+        this._recoveryEl.textContent = ironman ? 'Ironman. This run ends here.' : 'No tow back to dock.';
       }
     }
     if (this._channelEl) {
-      const ui = ctx && ctx.state && ctx.state.ui;
-      const fired = !!(ui && ui.readEverythingFired);
       this._channelEl.textContent = fired
         ? 'You read everything. The channel noticed.'
         : '';
@@ -937,12 +936,15 @@ export const gameOverScreen = {
     setWordHidden(this._retryButton, !recoverable);
     // Row 463: the retry-act verb rides with recoverable but adds its own gates — the receipt's
     // fight must still map to a live mission and the run must not be Ironman.
-    const bossOffer = recoverable ? capitalBossRetryOffer(ctx) : null;
     if (this._bossRetryButton) {
       setWordHidden(this._bossRetryButton, !bossOffer);
       this._bossRetryButton.title = bossOffer ? bossOffer.caption : '';
     }
-    setWordHidden(this._loadButton, false);
+    if (this._loadButton) {
+      const word = this._loadButton.querySelector?.('.orr-lampkey__word') || this._loadButton;
+      const label = ironman ? 'Browse saves' : 'Load earlier save';
+      if (word.textContent !== label) word.textContent = label;
+    }
     setWordHidden(this._newButton, recoverable);
     setWordHidden(this._menuButton, recoverable);
     this._defaultButton = recoverable ? this._retryButton : ironman ? this._newButton : this._loadButton;
