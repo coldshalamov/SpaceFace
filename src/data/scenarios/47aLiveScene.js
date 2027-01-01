@@ -137,6 +137,9 @@ export function makeEvidenceSpindleSpec({ pos, rot = 0 } = {}) {
       schemaVersion: 1,
       radius: 10,
       mass: 960,
+      // A field moves loose freight by its size, as if it weighed nothing, so two scavengers' plows threw these
+      // 960 tons at 220 a second. This leaves the share a 960-ton ship feels. It drifts, and a tug can hold it.
+      fieldResponseMult: 0.04,
       inertiaY: 1200,
       dynamic: true,
       ccd: true,
