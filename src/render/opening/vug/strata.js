@@ -17,7 +17,9 @@ export function strata(material){
     const value=fresh?2.45:lip?.36:.87+.21*Math.sin(bed*17);
     rgb.push(value,value*.95,value*.89);
     const k=j*(n+1)+i;
-    if(i&&j)idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+    // The chase camera rides outside the bore on the -Z side. Leave
+    // that sector open so the backs of overhanging beds cannot cross it.
+    if(i&&j&&Math.sin((i-.5)*2*Math.PI/n)>-.42)idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
   }
   const g=new T.BufferGeometry();
   g.setIndex(idx);
