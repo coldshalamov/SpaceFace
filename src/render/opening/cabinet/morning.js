@@ -26,7 +26,7 @@ export async function morning(scene, camera, kit, site, drawer) {
   const people = await new T.TextureLoader().loadAsync('./assets/background/tare-people.webp');
   people.colorSpace = T.SRGBColorSpace;
   const inside = await rack(room, kit, people, camera), looks = beams(scene);
-  const weigh = await weighhouse(at(room, new T.Group()), inside.root, site, camera, rock, drawer);
+  const weigh = await weighhouse(at(room, new T.Group()), inside.root, site, camera, rock, drawer, kit.rock);
   for (const m of cans.materials) underTubes(m);
   const shoot = shots(camera, site), ray = new T.Vector3(), hand = new T.Vector3(), gains = new Array(6).fill(0);
   const p = site.pilot.pos;

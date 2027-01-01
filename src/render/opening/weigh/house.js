@@ -9,7 +9,7 @@ import { stock, lights } from './stock.js';
 import { intake } from './queue.js';
 import { tunnel } from './tunnel.js';
 
-export async function weighhouse(root, inside, site, camera, rock, drawer) {
+export async function weighhouse(root, inside, site, camera, rock, drawer, quarry) {
   const steel = inside.children.find(o => o.material?.defines?.CABINET_TRIMS).material;
   const hall = at(root, new T.Group());
   const { box, finish } = stock(hall, steel);
@@ -82,7 +82,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
   for (let i = 0; i < 9; i++) gate.box(0, 0, i - 1.15, 0, 46, .97, .48);
   gate.finish();
 
-  const road = tunnel(root, steel);
+  const road = tunnel(root, steel, cast, site, quarry);
   let openAt;
   return now => {
     const z = camera.position.z;
@@ -100,6 +100,6 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
       wet(now);
       details(now);
     }
-    road.visible = open && z < -470;
+    road(now, open && z < -470);
   };
 }

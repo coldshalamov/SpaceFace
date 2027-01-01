@@ -5,9 +5,10 @@ export const centre = z => 30 * Math.max(0, 1 - Math.abs(z + 745) / 85);
 export const alcove = i => i % 4 === 1 && i < 48;
 export const verge = i => i % 8 === 1 ? -1 : 1;
 
-function cutFace(steel) {
+function cutFace(steel, rock) {
   return new T.ShaderMaterial({
     uniforms: {
+      rockColor: { value: rock.map }, rockHeight: { value: rock.normalMap }, rockWear: { value: rock.roughnessMap },
       mill: { value: steel.map }, relief: { value: steel.normalMap }, orm: { value: steel.roughnessMap },
     },
     vertexShader: `
@@ -28,7 +29,7 @@ function cutFace(steel) {
     fragmentShader: `
       varying vec3 tubeAt, face;
       varying vec2 roll;
-      uniform sampler2D mill, relief, orm;
+      uniform sampler2D mill, relief, orm, rockColor, rockHeight, rockWear;
       void main(){
       float tile = floor(roll.x/128.);
       vec2 span = vec2(.49,.245);
@@ -37,7 +38,17 @@ function cutFace(steel) {
       vec3 steel = textureGrad(mill,st,dx,dy).rgb;
       vec3 wear = textureGrad(orm,st,dx,dy).rgb;
       vec3 tooth = textureGrad(relief,st,dx,dy).rgb*2.-1.;
-      vec3 n = normalize(face + vec3(tooth.xy,0.)*.35);
+      bool stone = tile == 4.;
+      if (stone) {
+        vec2 p = fract(roll);
+        vec2 a = dFdx(roll), b = dFdy(roll);
+        vec3 ore = textureGrad(rockColor,p,a,b).rgb;
+        steel = vec3(.76,.82,.84)*dot(ore,vec3(.32,.5,.18));
+        tooth = textureGrad(rockHeight,p,a,b).xyz*2.-1.;
+        wear = textureGrad(rockWear,p,a,b).rgb;
+      }
+      vec3 tangent = normalize(cross(face,abs(face.z)<.93?vec3(0,0,1):vec3(0,1,0)));
+      vec3 n = normalize(face + (tangent*tooth.x+cross(face,tangent)*tooth.y)*.69);
       vec3 eye = normalize(cameraPosition-tubeAt);
       float boreX = tubeAt.x - 30.*max(0.,1.-abs(tubeAt.z+745.)/85.);
       vec2 left = vec2(boreX+22., mod(tubeAt.z+1030.,80.)-40.);
@@ -49,9 +60,11 @@ function cutFace(steel) {
       float damp = 1. - .6*smoothstep(0.,1.,(-tubeAt.y-1.5)*.55);
       vec3 bulb = normalize(vec3(-sign(boreX)*18.-boreX, 4.-tubeAt.y, 6.));
       float shine = pow(max(0.,dot(reflect(-eye,n),bulb)),mix(64.,4.,wear.g));
-      vec3 base = steel*wear.r*(.46-.32*crown)*damp*(.55+.45*n.y);
+      vec3 grazing = normalize(vec3(-sign(boreX)*.32,.51,.93));
+      float passage = .12+.63*max(0.,dot(n,grazing))*(.54+.46*cos(tubeAt.z*.6283));
+      vec3 base = steel*wear.r*(1.15-.73*crown)*damp*passage*vec3(.72,.84,.94);
       vec3 sodium = vec3(1.,.46,.13)*(steel + .16*shine);
-      vec3 light = base + sodium*(falloff+.39) + vec3(.36,.29,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
+      vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
       gl_FragColor = vec4(light*exp(-.008*dist),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -59,8 +72,8 @@ function cutFace(steel) {
   });
 }
 
-export function excavate(root, steel) {
-  const material = cutFace(steel);
+export function excavate(root, steel, rock) {
+  const material = cutFace(steel, rock);
   const pos = [], uv = [], indices = [];
   const profile = [[24,-4],[24,0],[24,4],[24,7],[22,10],[19,13],[15,15],[10,16],[5,16.6],[0,17]];
   const noise = (i, j) => .5 + .5 * Math.sin(i * 731.96 + j * 19.21 + Math.sin(i * 31 + j) * 7);
@@ -80,7 +93,7 @@ export function excavate(root, steel) {
         if (!row || !j) continue;
         // The recess is a real cut in the wall. Keep a sill under the lantern.
         const i = Math.floor((row - 1) / 4);
-        if (j <= 3 && alcove(i) && verge(i) === side && (row % 4 === 2 || row % 4 === 3)) continue;
+        if (j <= 2 && alcove(i) && verge(i) === side && (row % 4 === 2 || row % 4 === 3)) continue;
         if (side > 0) indices.push(a - 1, k - 1, k, a - 1, k, a);
         else indices.push(a - 1, k, k - 1, a - 1, a, k);
       }

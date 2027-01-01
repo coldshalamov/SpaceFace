@@ -1,44 +1,119 @@
-// Stand-in for the first lighting pass.
 import * as T from 'three';
 import { at } from '../well/kit.js';
 import { stock, lights } from './stock.js';
 import { centre, excavate, alcove, verge } from './bore.js';
 import { railAt, WELL } from '../../../features/tare/ridein.js';
+import { freight } from './train.js';
 
-export function tunnel(root, steel) {
+function services(box, side, z, pitch) {
+  // Sag between the same clips as the air main, with a long loop at every splice.
+  const start = centre(z), end = centre(z + 10);
+  const yaw = Math.atan2(end - start, 10);
+  const x = (start + end) / 2 + side * 20.44;
+  box(0, x, 7.7, z + 5, .81, .84, 10.05 / Math.cos(yaw), 0, yaw);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 3.33;
+    box(i === 2 && pitch % 7 === 2 ? 7 : 1, centre(z + a) + side * 20.44, 7.7, z + a,
+      .99, 1.04, .29, 0, yaw);
+  }
+  for (let cable = 0; cable < 3; cable++) {
+    const depth = pitch % 7 === 2 && cable === 2 ? 3.6 : .9 + cable * .41;
+    const height = t => 7.02 - depth * Math.sin(Math.PI * t / 8);
+    for (let j = 0; j < 8; j++) {
+      const y = height(j), dy = height(j + 1) - y;
+      const len = 1.25 / Math.cos(yaw);
+      const zz = z + 1.25 * (j + .5);
+      box(cable === 1 ? 6 : 3, centre(zz) + side * (20.36 - cable * .29), y + dy / 2, zz,
+        .143, .143, .07 + Math.hypot(len, dy), 0, yaw, -Math.atan2(dy, len));
+    }
+  }
+}
+
+function runoff(road) {
+  const g = new T.PlaneGeometry(3.71, 520, 2, 104).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i) - 745;
+    p.setXYZ(i, p.getX(i) + centre(z) + 16.4 + .43 * Math.sin(i), -3.36, z);
+  }
+  const time = { value: 0 };
+  const mat = new T.ShaderMaterial({
+    uniforms: { time },
+    vertexShader: `
+      varying vec3 stream;
+      void main(){
+        stream = position;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform float time;
+      varying vec3 stream;
+      void main(){
+        vec3 v = normalize(cameraPosition-stream);
+        float ripples = sin(stream.z*16.+time*1.3)+sin(stream.x*22.-stream.z*8.+time);
+        vec3 ray = reflect(-v, normalize(vec3(.061*ripples,1.,.028*ripples)));
+        vec3 ceiling = stream + ray*min(60.,10./max(.02,ray.y));
+        float light = pow(max(0.,cos((ceiling.z+5.)*.314159)),18.);
+        vec3 c = vec3(.028,.036,.037)+vec3(.71,.37,.105)*light + .028*ripples;
+        gl_FragColor = vec4(c*exp(-.018*length(cameraPosition-stream)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  road.add(new T.Mesh(g, mat));
+  return time;
+}
+
+export function tunnel(root, steel, cast, site, rock) {
   const road = at(root, new T.Group());
-  const stone = excavate(road, steel);
+  const stone = excavate(road, steel, rock);
   const { box, finish } = stock(road, stone);
-  const amber = [];
+  const amber = [], pale = [], ribs = [], bays = [], rails = [];
   for (let i = 0; i < 52; i++) {
     const z = -1000 + i * 10;
     const x = centre(z);
     box(4, x, -4, z, 54, 1, 10);
-    for (const s of [-1, 1]) {
-      box(0, x + s * 22.8, 2, z - 4, .7, 13, .6);
-      box(0, x + s * 18.4, 11.2, z - 4, .7, 12, .6, s * .86);
+    ribs.push([centre(z - 5), 0, z - 5, Math.PI]);
+    if (!alcove(i)) ribs.push([x, 0, z, Math.PI]);
+    for (const side of [-1, 1]) {
+      services(box, side, z - 5, i);
+      for (const u of [6, 12, 16]) {
+        const y = u < 12 ? 15.63 : u === 12 ? 14.93 : 13.96;
+        box(1, x + side * u, y, z, .84, .23, 1.24, -.19 * side);
+        box(3, x + side * u, y, z, .23, 1.12, .23);
+      }
+      if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
+        const px = centre(z - 5) + side * 19.7;
+        box(0, px, 7.21, z - 5, 1.74, .82, .86);
+        pale.push([px - side * .31, 6.95, z - 5.46, 1.12, .31, .18]);
+      }
     }
     if (alcove(i)) {
       const s = verge(i);
-      box(4, x + s * 28, 1, z, 1, 14, 12);
-      for (const dz of [-1, 1]) {
-        box(0, x + s * 25, 1, z + 3 * dz, 6, 10, .6);
-        box(0, x + s * 25, 1 + dz * 4.5, z, 6, 1, 6);
-      }
-      amber.push([x + s * 22, 3, z, .5, .5, 2]);
+      bays.push([x + s * 24.41, .05, z, -s * Math.PI / 2]);
+      box(4, x + s * 25, 5.37, z, 6, 3.53, 10);
+      amber.push([x + s * 22.66, 2.36, z, .52, .16, 3.2]);
     }
-    box(0, x, 14.8, z - 4, 29, .6, .6);
   }
-  for (let i = 0; i < WELL; i += 2) {
-    const a = railAt(i), b = railAt(i + 2);
+  for (let i = 0; i < WELL; i += 10) {
+    const a = railAt(i), b = railAt(i + 10);
     const yaw = Math.atan2(b.x - a.x, a.y - b.y);
-    const x = (a.x + b.x) / 2, z = -(a.y + b.y) / 2;
-    for (const dx of [-3, 0, 3]) {
-      box(1, x + dx * Math.cos(yaw), -2.3, z - dx * Math.sin(yaw), .32, .52, 2.2, 0, yaw);
-    }
-    box(0, x, -2.95, z, 9, .72, .55, 0, yaw);
+    rails.push([(a.x + b.x) / 2, -2.53, -(a.y + b.y) / 2, yaw, .017 + Math.hypot(b.x-a.x,b.y-a.y)/10]);
   }
+  cast.repeat(road, 'track', rails, stone);
+  cast.repeat(road, 'rib', ribs, stone);
+  cast.repeat(road, 'refuge', bays, stone);
+  cast.place(road, 'signal', -11, 8.82, -956);
   finish();
   lights(road, 0xffb353, amber);
-  return road;
+  lights(road, 0xffe9c3, pale);
+  const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
+  const water = runoff(road);
+  const train = freight(road, steel, cast, site);
+  return (now, visible) => {
+    road.visible = visible;
+    if (!visible) return;
+    water.value = now;
+    signal.material.emissiveIntensity = train(now) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+  };
 }
