@@ -4,6 +4,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { machineGeometry } from '../../holdMachinery.js';
 import { WRECK_VAULTS } from '../../../data/wreckVaults.js';
 
+import { finishQuarriedStone, ROCK_SURFACE_ASSETS } from '../../rockSurfaceLibrary.js';
+import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH } from '../../arenaSets/foundryStencils.js';
+
 const models = {
   breaker: ['wholeships/ceres_breaker', 90],
   head: ['places/place_ceres_breaker_cutter_head', 20],
@@ -38,7 +42,7 @@ export function mesh(parent, geometry, material, ...xyz) {
   return at(parent, new T.Mesh(geometry, material), ...xyz);
 }
 export function block(parent, mat, x, y, z, w, h, d) {
-  return mesh(parent, new T.BoxGeometry(w, h, d), mat, x, y, z);
+  return mesh(parent, mat.userData.sheet ? layBoxOnSheet(new T.BoxGeometry(w, h, d), STEEL.flange, STEEL.rail) : new T.BoxGeometry(w, h, d), mat, x, y, z);
 }
 export function drum(parent, mat, x, y, z, r, h, n = 32) {
   return mesh(parent, new T.CylinderGeometry(r, r, h, n), mat, x, y, z);
@@ -56,17 +60,21 @@ export function span(m, a, b) {
   m.scale.x = Math.hypot(x, z);
 }
 
-async function sheet(name) {
-  const tex = await new T.TextureLoader().loadAsync('./assets/background/foundry-' + name + '.webp');
-  tex.colorSpace = T.SRGBColorSpace;
+async function texture(url, data = false) {
+  const tex = await new T.TextureLoader().loadAsync(url);
+  if (!data) tex.colorSpace = T.SRGBColorSpace;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.anisotropy = 4;
   return tex;
 }
 
+const sheet = name => texture('./assets/background/foundry-' + name + '.webp');
+
 export async function loadKit() {
-  const [deck, trim, steel, ...parts] = await Promise.all([
+  const [deck, trim, steel, hatch, sinter, stencil, baseColor, normal, orm, ...parts] = await Promise.all([
     sheet('deck-x3'), sheet('machine-trim'), sheet('cold-rolled-v3'),
+    sheet('hatch'), sheet('sinter'), texture(FOUNDRY_STENCIL_TEXTURE_PATH),
+    texture(ROCK_SURFACE_ASSETS.baseColor), texture(ROCK_SURFACE_ASSETS.normal, true), texture(ROCK_SURFACE_ASSETS.orm, true),
     ...Object.values(models).map(([path, size]) => hull(path, size)),
   ]);
   const library = Object.fromEntries(Object.keys(models).map((key, i) => [key, parts[i]]));
@@ -77,17 +85,26 @@ export async function loadKit() {
   }
   const map = new T.DataTexture(glow, 128, 128);
   map.needsUpdate = true;
+  const rock = paint(0xffffff);
+  rock.name = 'Material_Stone_quarry';
+  finishQuarriedStone(rock, { baseColor, normal, orm }, false);
+  rock.color.multiplyScalar(0.19);
   const kit = {
+    rock, sinter, stencil, map, hatch: paint(0xe3d8c7, hatch),
+    trim: paint(0xffffff, trim),
     hull(parent, kind) { parent.add(library[kind].clone()); },
-    deck: paint(0x98a5b4, deck), wall: paint(0xb2c3cc, steel), iron: paint(0xc2d0d6, trim),
-    yellow: paint(0xffac31, trim), dark: paint(0x303840, steel),
-    white: lit(0xf4f7ff), blue: lit(0xa9e4ff), amber: lit(0xffa53a),
+    deck: paint(0x958e80, deck), wall: paint(0xb6ae9e, steel), iron: paint(0xc6bdaa, trim),
+    yellow: paint(0xffac31, trim), dark: paint(0x35322e, steel),
+    white: lit(0xffe8bc), blue: lit(0xffdfa0), amber: lit(0xffa53a),
     pool(parent, color, x, y, z, size, opacity = 1) {
       const m = new T.Mesh(new T.PlaneGeometry(size, size), glowMaterial(color, opacity, { map, toneMapped: false }));
       m.rotation.x = -Math.PI / 2;
       return at(parent, m, x, y, z);
     },
   };
+  kit.iron.userData.sheet = kit.yellow.userData.sheet = true;
+  kit.white.color.multiplyScalar(3);
+  kit.amber.color.multiplyScalar(2);
   kit.deck.map.repeat.setScalar(1 / 115);
   const machines = {};
   kit.machine = (parent, kind, x, y, z, w, h, d) => {

@@ -1,0 +1,52 @@
+import * as T from 'three';
+import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { at } from './kit.js';
+
+// One draw per finish and section. Dimensions live in the instance, so
+// a long rail and a drawer lip can share the same worn edge and bevel.
+export function works(parent, k) {
+  const batches = new Map();
+  const pose = new T.Object3D();
+  const frame = new T.Matrix4();
+  const pipe = new T.CylinderGeometry(.5, .5, 1, 9).rotateZ(Math.PI / 2);
+  const stone = new T.IcosahedronGeometry(.5, 0);
+  const box = new T.BoxGeometry();
+  const sheets = new Map();
+  function steel(island) {
+    if (!sheets.has(island)) sheets.set(island, layBoxOnSheet(box.clone(), island, STEEL.rail));
+    return sheets.get(island);
+  }
+  function piece(geometry, material, color, x, y, z, w, h, d, yaw = 0, tilt = 0) {
+    const key = geometry.id + '/' + material.id;
+    if (!batches.has(key)) batches.set(key, { geometry, material, rows: [] });
+    pose.position.set(x, y, z);
+    pose.rotation.set(0, yaw, tilt, 'YXZ');
+    pose.scale.set(w, h, d);
+    pose.updateMatrix();
+    batches.get(key).rows.push([pose.matrix.clone().premultiply(frame), new T.Color(color)]);
+  }
+  return {
+    origin(x, y, z, yaw = 0) { frame.makeRotationY(yaw).setPosition(x, y, z); },
+    beam(color, x, y, z, w, h, d, yaw = 0, island = STEEL.flange, tilt = 0) {
+      piece(steel(island), k.trim, color, x, y, z, w, h, d, yaw, tilt);
+    },
+    pipe(color, x, y, z, length, diameter, tilt = 0, yaw = 0) {
+      piece(pipe, k.wall, color, x, y, z, length, diameter, diameter, yaw, tilt);
+    },
+    rubble(x, y, z, r, seed) {
+      piece(stone, k.rock, 0xffffff, x, y, z, r, r * .72, r * .87, seed * 3, seed);
+    },
+    slab(mat, color, ...args) { piece(box, mat, color, ...args); },
+    finish() {
+      for (const { geometry, material, rows } of batches.values()) {
+        const group = at(parent, new T.InstancedMesh(geometry, material, rows.length));
+        group.castShadow = group.receiveShadow = !material.isMeshBasicMaterial;
+        for (let i = 0; i < rows.length; i++) {
+          group.setMatrixAt(i, rows[i][0]);
+          group.setColorAt(i, rows[i][1]);
+        }
+      }
+      batches.clear();
+    },
+  };
+}

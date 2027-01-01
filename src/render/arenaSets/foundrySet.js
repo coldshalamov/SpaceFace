@@ -413,7 +413,7 @@ const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
 // fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
 const CRANE_RUN = FOUNDRY_CRANE.railLength;
 const CRANE_HOUSE_Z = FOUNDRY_CRANE.stockZ;
-const CRANE_FIXED_ROWS = [
+export const CRANE_FIXED_ROWS = [
   // The runway: two rails the length of the run and an amber stop tie at the near end.
   [-46, 34, 0, 10, 12, CRANE_RUN, 0x586376], [46, 34, 0, 10, 12, CRANE_RUN, 0x586376],
   [0, 34, -CRANE_RUN / 2 - 5, 106, 14, 10, WORKS_AMBER],
@@ -435,7 +435,7 @@ const CRANE_BILLET_HALF_Y = 0.8 * FOUNDRY_BILLET.radius;
 const CRANE_BILLET_Y = FOUNDRY_FLOOR_TOP_Y + CRANE_BILLET_HALF_Y + FOUNDRY_CRANE.clearance;
 const CRANE_SPREADER_Y = CRANE_BILLET_Y + CRANE_BILLET_HALF_Y + 6;
 const CRANE_JAW_X = 0.78 * FOUNDRY_BILLET.radius + 3;
-const CRANE_TROLLEY_ROWS = [
+export const CRANE_TROLLEY_ROWS = [
   [0, 112, 0, 106, 13, 34, WORKS_AMBER],
   [-46, 44, 0, 16, 8, 40, 0x39404b], [46, 44, 0, 16, 8, 40, 0x39404b],
   [0, 120, 0, 36, 14, 30, 0x39404b],
@@ -463,7 +463,7 @@ export function isFoundrySetEntry(event, arenaId, runKind = null) {
  * The hall's lamp set reads one tint cell (fh2-look-world-boss-arena-entry-look): every lens material
  * shares the cell, so one write moves them all and no lamp object changes.
  */
-function useLampTint(material, tint, sinter) {
+export function useLampTint(material, tint, sinter) {
   material.vertexColors = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.foundryLampTint = tint;
