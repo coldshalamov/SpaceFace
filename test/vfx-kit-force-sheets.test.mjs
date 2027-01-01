@@ -43,20 +43,21 @@ test('a power lifecycle reset retires old sheets and keeps a cast received befor
     mode: 'flight', simTime: 10, entities: new Map(), entityList: [],
     fields: { active: [] }, settings: { video: {} },
   };
-  const cast = (fieldId, x) => fx.onFieldDeployed({
-    fieldId, kind: 'repulsor', center: { x, z: 0 }, radius: 100,
-  }, state);
+  const cast = (fieldId, x) => {
+    fx.onFieldDeployed({ fieldId, kind: 'well', center: { x, z: 0 }, radius: 100 }, state);
+    state.fields.active = [{ id: fieldId, kind: 'well', center: { x, z: 0 }, radius: 100 }];
+  };
   const { root, material, transient } = fx.sheets;
   const { geometry } = transient;
-  // FX-30 (178656e576): a repulsor cast publishes through the sustained slice
-  // (sustainShovePower), not the transient ring the old three-beat reader used.
-  const anchors = () => Array.from({ length: fx.sheets.geometry.instanceCount }, (_, i) => fx.sheets.attrs[0].getX(i));
+  // A Pull publishes through the sustained slice: every sheet of one cast stands at its throat.
+  const anchors = () => [...new Set(Array.from({ length: fx.sheets.geometry.instanceCount }, (_, i) => fx.sheets.attrs[0].getX(i)))];
 
   cast('old', 200);
   fx.update(0, state);
-  assert.deepEqual(anchors(), [200, 200, 200]);
+  assert.deepEqual(anchors(), [200]);
   fx.update(1 / 60, state);
-  assert.deepEqual(anchors(), [200, 200, 200], 'a pinned world clock leaves active sheets alone');
+  assert.deepEqual(anchors(), [200], 'a pinned world clock leaves active sheets alone');
+  state.fields.active = [];
 
   fx.resetLifecycle();
   assert.deepEqual(anchors(), []);
@@ -71,10 +72,11 @@ test('a power lifecycle reset retires old sheets and keeps a cast received befor
   state.simTime = 0;
   cast('new', 400);
   fx.update(0, state);
-  assert.deepEqual(anchors(), [400, 400, 400], 'the first new-world frame publishes the early receipt');
+  assert.deepEqual(anchors(), [400], 'the first new-world frame publishes the early receipt');
 
   state.simTime = 0.05;
   fx.update(0, state);
+  state.fields.active = [];
   state.simTime = 0;
   fx.update(0, state);
   assert.deepEqual(anchors(), [], 'unannounced clock rewinds still clear existing sheets');
@@ -339,13 +341,11 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
     },
     massSeedStakes: { list: [{ targetId: 5, pos: { x: 120, z: 45 }, started: true }] },
   };
-  const shoveFrontDelay = (d, R) => 0.34 * (1 - Math.pow(1 - Math.max(0, Math.min(1, d / R)), 1 / 2.6));
 
   // 1. Shove
-  emitShovePower(fx, 0, 0, 170, 's1', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 101 });
-  // FX-30 (178656e576): emit registers the echo; sustainShovePower writes the fronts.
+  emitShovePower(fx, 0, 0, 170, 's1');
   sustainShovePower(fx, state);
-  assert.equal(fx.stats.sheets, 3, 'Shove emits three separated thin pressure-front ridges');
+  assert.equal(fx.stats.sheets || 0, 0, 'Shove is drawn by the swarm (friendShove.js), not by sheets');
   // 2. Pull + release afterglow
   emitPullPower(fx, 90, 20, 190, 'w1', state, { seed: 202 });
   emitPullReleaseAfterglow(fx, { x: 90, z: 20, R: 190, seed: 202 }, fx.time + 1.0);
@@ -505,27 +505,6 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
     fields: { active: [] },
     massSeedStakes: { list: [{ targetId: 5, pos: { x: 112, z: 24 }, started: true }] },
   };
-  const shoveFrontDelay = (d, R) => 0.34 * (1 - Math.pow(1 - Math.max(0, Math.min(1, d / R)), 1 / 2.6));
-
-  // Radial Shove uses three thin separated pressure-front segments; no closed circumference.
-  const fxShove = makeMockFx(scene);
-  emitShovePower(fxShove, 0, 0, 170, 's2', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 707 });
-  sustainShovePower(fxShove, state);
-  let shoveBowWalls = 0;
-  let shovePlumes = 0;
-  const [, sB, , sD] = fxShove.sheets.arrays;
-  for (let slot = 0; slot < fxShove.sheets.capacity; slot++) {
-    const o = slot * 4;
-    if (sB[o + 3] === 0) continue;
-    if (sD[o + 3] === SHEET_KIND.BOW_WALL) shoveBowWalls++;
-    if (sD[o + 3] === SHEET_KIND.PLUME_SHEET) shovePlumes++;
-  }
-  assert.equal(shoveBowWalls, 3, 'three separated open fronts follow the radial force');
-  assert.equal(shovePlumes, 0, 'outward deck matter is pooled particles, with no fabricated forward cone');
-  assert.equal(fxShove.distortions.length, 3);
-  assert.ok(fxShove.distortions.every(front => front.mode === 2 && front.arcSpan < Math.PI));
-  fxShove.sparks.dispose();
-  fxShove.sheets.dispose();
 
   // Bomb: zero BOW_WALL ring segments, volumetric boiling fireball + dark smoke plumes
   const fxBomb = makeMockFx(scene);

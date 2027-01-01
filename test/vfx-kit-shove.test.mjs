@@ -56,47 +56,21 @@ test('kit energy adds light: sparks are premultiplied (ONE, ONE_MINUS_SRC_ALPHA)
   sparks.dispose();
 });
 
-test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, sparks, kicked dust and one light (no rings around things, owner 2026-11-23)', () => {
+test('Shove throws one violet-white light and no matter of its own: the strokes are the swarm (friendShove.js)', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
-  const s = state();
+  const body = { id: 7, type: 'ship', alive: true, occupantGeneration: 3, pos: { x: 100, z: 0 }, vel: { x: 90, z: 0 }, radius: 10 };
+  const s = state({ entityList: [body], entities: new Map([[7, body]]) });
   fx.update(0, s);
   fx.onFieldDeployed({ fieldId: 'f1', kind: 'repulsor', center: { x: 50, z: -20 }, radius: 170 }, s);
   assert.equal(fx.stats.casts, 1);
-  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
-  assert.equal(fx.stats.particles, 0, 'FX-30: an empty cast sheds no speculative deck dust — material comes only from accepted contact packets');
-  assert.equal(h.calls.light.length, 1, 'one HeroLight per cast');
-  assert.ok(h.calls.light[0].peak >= 8, 'the cast spike is a real flash, not a glow');
-  assert.equal(h.calls.distortion.length, 3);
-  assert.ok(h.calls.distortion.every(front => front.mode === 2 && front.arcSpan < Math.PI));
-  assert.equal(h.calls.light[0].color, '#ffd9a0');
-  for (let i = 0; i < fx.sparks.highWater; i++) assert.notEqual(fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW);
-  fx.dispose();
-});
-
-test('a body streaks on an accepted Shove sample — never on a bare velocity change — with the front on the 0.35 s force clock', () => {
-  const fx = new PowerFx(new THREE.Scene(), host());
-  const rock = { id: 7, type: 'asteroid', alive: true, occupantGeneration: 3, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
-  const s = state({ entityList: [rock], entities: new Map([[7, rock]]) });
-  fx.update(0, s);
-  fx.onFieldDeployed({ fieldId: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, s);
-  s.fields.active = [{ id: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }];
-  const before = fx.stats.particles;
-  s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
-  assert.equal(fx.stats.particles, before, 'a stationary body does not receive a fabricated hit');
-  // FX-30 clause 1 retires velocity inference: the old rule drew streaks from the body's
-  // velocity change alone. Material now follows only accepted samples, so the bare change
-  // below must draw nothing.
-  rock.vel.x = 90;
-  s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
-  assert.equal(fx.stats.particles, before, 'FX-30 clause 1: a mere velocity change with no accepted sample draws no streak');
-  const at = fx.stats.particles;
-  accepted(fx, s, 'f2', 'repulsor', rock, 90, 0);
-  assert.equal(fx.stats.particles - at, 2, 'both surface streaks follow the accepted outward sample');
-  const V = fx.sparks.attrs[1];
-  assert.ok(V.getX(at) > 0 && V.getZ(at) === 0, 'the streaks travel along the accepted impulse');
-  accepted(fx, s, 'f2', 'repulsor', rock, 90, 0);
-  assert.equal(fx.stats.particles - at, 2, 'replaying the same sample step cannot strike twice');
+  assert.equal(h.calls.light.length, 1, 'one light per cast');
+  assert.ok(h.calls.light[0].peak >= 8, 'a real flash, not a glow');
+  assert.equal(h.calls.light[0].color, '#cfc0ff');
+  accepted(fx, s, 'f1', 'repulsor', body, 90, 0);
+  assert.equal(fx.stats.particles, 0);
+  assert.equal(fx.sheets.sustainedCursor, 0);
+  assert.equal(h.calls.distortion.length, 0);
   assert.equal(shoveFrontDelay(85, 170), 0.175);
   assert.equal(shoveFrontDelay(170, 170), SHOVE_FRONT_S);
   fx.dispose();
@@ -132,9 +106,8 @@ test('origin rebase moves live particles and echoes together', () => {
   const body = { id: 11, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 20, z: 10 }, vel: { x: 0, z: 0 }, radius: 8 };
   const s = state({ entityList: [body], entities: new Map([[11, body]]) });
   fx.onFieldDeployed({ fieldId: 'f3', kind: 'repulsor', center: { x: 10, z: 10 }, radius: 120 }, s);
-  // FX-30: live particles exist only from accepted samples now (the speculative deck
-  // births that used to seed this fixture are deleted), so strike one first.
-  accepted(fx, s, 'f3', 'repulsor', body, 40, 0);
+  fx.onFieldDeployed({ fieldId: 'w3', kind: 'well', center: { x: 60, z: 10 }, radius: 120 }, s);
+  accepted(fx, s, 'w3', 'well', body, 40, 0);
   assert.equal(fx.stats.particles, 2, 'one accepted sample, one stroke pair live in the pool');
   const x0 = fx.sparks.attrs[0].getX(0);
   fx.reproject(-500, 250);
@@ -143,29 +116,20 @@ test('origin rebase moves live particles and echoes together', () => {
   fx.dispose();
 });
 
-test('reduced motion drops the refraction punch and stills accepted streaks (FX-30: no speculative matter left to halve)', () => {
-  // The old rule halved the speculative deck dust (64 births full, 16 reduced). FX-30
-  // clause 3 deletes those births, so both arms now receive the same accepted sample and
-  // reduced motion shows as stillness in the streaks, not as a smaller count.
-  const fullBody = { id: 21, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
-  const fullState = state({ entityList: [fullBody], entities: new Map([[21, fullBody]]) });
-  const full = new PowerFx(new THREE.Scene(), host());
-  full.onFieldDeployed({ fieldId: 'a', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, fullState);
-  accepted(full, fullState, 'a', 'repulsor', fullBody, 60, 0);
-  const h = host();
-  const calmBody = { id: 22, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
-  const calmState = state({ entityList: [calmBody], entities: new Map([[22, calmBody]]),
-    settings: { video: { motionReduce: true }, accessibility: {} } });
-  const calm = new PowerFx(new THREE.Scene(), h);
-  calm.onFieldDeployed({ fieldId: 'b', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, calmState);
-  accepted(calm, calmState, 'b', 'repulsor', calmBody, 60, 0);
-  assert.equal(full.stats.particles, 2, 'one accepted sample, one stroke pair');
-  assert.equal(calm.stats.particles, full.stats.particles,
-    'FX-30: accepted matter is receipt-driven, so reduced motion no longer halves a count');
-  assert.ok(full.sparks.attrs[1].getX(0) > 0, 'full motion: the accepted streaks travel');
-  assert.equal(calm.sparks.attrs[1].getX(0), 0, 'reduced motion: the same accepted streaks are still');
-  assert.equal(calm.sparks.attrs[1].getZ(0), 0);
-  assert.equal(h.calls.distortion.length, 0, 'reduced motion still drops the refraction punch');
+test('reduced motion stills the strokes of a Pull without thinning them', () => {
+  const cast = (settings) => {
+    const body = { id: 21, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
+    const s = state({ entityList: [body], entities: new Map([[21, body]]), settings });
+    const h = host(), fx = new PowerFx(new THREE.Scene(), h);
+    fx.onFieldDeployed({ fieldId: 'a', kind: 'well', center: { x: 200, z: 0 }, radius: 170 }, s);
+    accepted(fx, s, 'a', 'well', body, 60, 0);
+    return fx;
+  };
+  const full = cast({ video: {}, accessibility: {} }), calm = cast({ video: { motionReduce: true }, accessibility: {} });
+  assert.equal(full.stats.particles, 2);
+  assert.equal(calm.stats.particles, 2);
+  assert.ok(full.sparks.attrs[1].getX(0) > 0);
+  assert.deepEqual([calm.sparks.attrs[1].getX(0), calm.sparks.attrs[1].getZ(0)], [0, 0]);
   full.dispose(); calm.dispose();
 });
 

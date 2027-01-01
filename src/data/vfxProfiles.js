@@ -831,9 +831,9 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'shove',
     aliases: Object.freeze(['repulsor']),
     delivery: 'field',
-    picture: Object.freeze({ family: 'repulsor', variant: 'shove-wave', physical: 'kinetic',
-      source: 'pressure-front', receiver: 'accepted-impulse', hot: Object.freeze([3, 1.9, 0.8]),
-      cool: Object.freeze([0.7, 0.38, 0.1]), reducedGain: EFFECT_DEFAULTS.reduced.flash }),
+    // The friend's own strokes land on whoever is hit (render/friendShove.js), so no spark pair is drawn for it.
+    picture: Object.freeze({ family: 'repulsor', variant: 'friend-strokes', physical: 'kinetic',
+      source: 'hull', receiver: 'friend-stroke', color: '#cfc0ff' }),
     voice: Object.freeze({ cast: 'sfx_field_deploy_repulsor', loop: 'sfx_field_loop_repulsor', finish: null }),
     icon: 'thumb:fortify_pylon',
     iconTone: 'hand',

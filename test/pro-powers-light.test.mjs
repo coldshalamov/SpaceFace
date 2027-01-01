@@ -43,7 +43,7 @@ test('production Pull and Shove each occupy one real pooled point at one and fif
     const leased = h.system.effectSources().filter(slot => slot.effectRole?.startsWith('power:'));
     assert.equal(leased.length, 1); assert.equal(points(h.scene, true), 1);
     assert.equal(points(h.scene), physicalBefore, 'a cast never mounts another GPU light or material variant');
-    assert.equal(leased[0].color.getHex(), kind === 'well' ? 0xd9c8ff : 0xffd9a0);
+    assert.equal(leased[0].color.getHex(), kind === 'well' ? 0xd9c8ff : 0xcfc0ff);
     const first = leased[0]; h.system._setPowerLight(first.effectRole.slice(6), fx._powerLights.values().next().value);
     assert.equal(h.system.activeEffectLights(), 1);
     assert.equal(h.system.effectSources()[0], first);

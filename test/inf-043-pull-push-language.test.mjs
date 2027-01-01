@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
+import { createVolley, SHOVE } from '../src/render/friendShove.js';
 
 // INF-043 — pull and push distinguishable without reading. Since the 2026-11-20 VFX rebuild the
 // powers are drawn by the VFX kit, and the verb is carried by MOTION, never tint: Pull's currents
-// run in from the field's true reach; Shove's front runs out to it. Neither draws a ring (no rings
+// run in from the field's true reach; Shove's strokes, the pointer's swarm, run out to it. Neither draws a ring (no rings
 // around things, owner 2026-11-23). The legacy folded-cloth strips for both are gone (they were the
 // "blurry blanket").
 
@@ -21,9 +22,6 @@ const cast = (kind) => {
   fx.onFieldDeployed({ ...field, fieldId: kind }, state);
   state.fields.active.push(field); state.simTime += 1 / 60; state.tick++;
   fx.update(1 / 60, state);
-  fx.run = (seconds) => {
-    for (let t = 0; t < seconds; t += 1 / 60) { state.simTime += 1 / 60; state.tick++; fx.update(1 / 60, state); }
-  };
   return fx;
 };
 // Since 06e4238cdd the verbs are carried by sheets, and matter is shed only by something the field
@@ -33,7 +31,7 @@ const sheets = (fx) => {
   return Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => ({ reach: B[i * 4 + 1], kind: D[i * 4 + 3] }));
 };
 
-test('INF-043: Pull is a current drawn from the true reach and Shove a front thrown out to it, with no ring (owner 2026-11-23)', () => {
+test('INF-043: Pull is a current drawn from the true reach and Shove strokes thrown out to it, with no ring (owner 2026-11-23)', () => {
   const pull = cast('well'), shove = cast('repulsor');
   try {
     for (const fx of [pull, shove]) {
@@ -44,13 +42,18 @@ test('INF-043: Pull is a current drawn from the true reach and Shove a front thr
     assert.ok(intake.length > 0, 'Pull is drawn as inward currents');
     assert.equal(Math.max(...intake.map((s) => s.reach)), RADIUS, 'the longest current starts at the live edge');
     assert.equal(sheets(pull).some((s) => s.kind === SHEET_KIND.BOW_WALL), false);
-    const front = () => sheets(shove).filter((s) => s.kind === SHEET_KIND.BOW_WALL);
-    assert.ok(front().length > 0, 'Shove is drawn as an outward front');
-    const early = front()[0].reach;
-    assert.ok(early < RADIUS, 'it starts inside the field');
-    shove.run(1);
-    assert.ok(front().length > 0 && front().every((s) => s.reach === RADIUS), 'and it runs out to the live edge');
-    assert.equal(sheets(shove).some((s) => s.kind === SHEET_KIND.ACCRETION), false);
+    assert.equal(sheets(shove).length, 0, 'Shove has no sheet');
+    const volley = createVolley(), env = { ship: { x: 0, y: 0, z: 0, r: 15 }, winch: { x: 0, y: 0, z: 0 }, wpp: 0.3, scale: 1, still: false };
+    volley.begin({ gx: 0, gz: 0, reach: RADIUS });
+    const reach = (age) => {
+      let far = 0;
+      volley.age = age;
+      for (let i = 0; i < volley.n; i++) if (volley.stroke(i, env)) { const o = volley.speck({}, 0); far = Math.max(far, Math.hypot(o.x, o.z)); }
+      return far;
+    };
+    let last = 0;
+    for (let f = 0; f / 60 < SHOVE.frontS; f++) { const r = reach(f / 60); assert.ok(r > last, 'always outward'); last = r; }
+    assert.ok(last > RADIUS * 0.9 && last < RADIUS * 1.1, 'to the live edge');
   } finally { pull.dispose(); shove.dispose(); }
 });
 

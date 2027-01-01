@@ -23,7 +23,6 @@ import { spawnCollisionTearOff, reserveFracture } from '../src/systems/hullFract
 import { WEAPON_BY_ID } from '../src/data/weapons.js';
 import { HULL_FRACTURE_SEAMS } from '../src/data/hullFractureSeams.js';
 import { wreckPackagedFile } from '../src/render/visualFactory.js';
-import { showFieldContacts } from '../src/render/vfx/kit/powerVisualShared.js';
 
 function setup(t, native = false) {
   const owners = [collisionConsequences, combat, aftermathWrecks, mining, dyingHull, tetherGameplay,
@@ -163,20 +162,6 @@ test('all ten offcuts draw a matching component independent of entity id', () =>
     assert.ok(file.endsWith(({canopy:'cockpit_section',spar:'weapon_spar',prow:'cockpit_section',
       outrigger:'weapon_spar',cleave:'armor_slab',sponson:'corvette_turret',engines:'engine_section'})[role]+'.glb'),file);
   }
-});
-
-test('two sparks catch the turning slab edge and retire before the lane fills', () => {
-  const e = {id:2,occupantGeneration:7,pos:{x:110,z:0},radius:4,rot:Math.PI/2,data:{collisionTearOff:true}};
-  const state = {entities:new Map([[2,e]])}, strokes = [];
-  const fx = {echoes:new Map([['a',{heading:0,frontPieces:3}]]),time:0,host:{},reduced:{},
-    _toLocal:(x,z)=>({x,z}), _spark:(...args)=>strokes.push(args)};
-  const hit = {fieldId:'a',kind:'repulsor',targetId:2,generation:7,dx:5,dz:0};
-  showFieldContacts(fx,state,{tick:5,contacts:[hit,hit]});
-  e.rot *= -1;
-  showFieldContacts(fx,state,{tick:6,contacts:[hit]});
-  assert.equal(strokes.length,4);
-  assert.ok(strokes.every(([x,y,z,vx,vy,vz,time,life])=>x < 110 && Math.abs(Math.hypot(x-110,z)-4)<1e-6 && life<0.1));
-  assert.ok(strokes[0][2]<0 && strokes[2][2]>0);
 });
 
 test('a fast, free remainder can be caught with F and thrown into a real second contact', async t => {

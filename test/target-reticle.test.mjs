@@ -178,6 +178,57 @@ test('a power answers with its own arm in the same frame, and the wait on the ba
   reticle.dispose();
 });
 
+test('Shove: strokes leave your hull in the same frame for everyone named, ride them, and go home', () => {
+  flight = true;
+  const { reticle, state, move, run } = rig(), ship = (id, x, z, more) => {
+    const e = { id, type: 'ship', alive: true, occupantGeneration: 1, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 6, rot: 0, ...more };
+    state.entities.set(id, e); return e;
+  };
+  state.playerId = 1; state.simTime = 10; state.tick = 600;
+  ship(1, 0, 0, { radius: 10 });
+  const a = ship(2, 60, 0), b = ship(3, 0, -50, { mass: 400, radius: 20 });
+  move(760, 260); run(0.8);
+  const rest = reticle.swarm.body.geometry.instanceCount, live = () => reticle.swarm.volleys.filter((v) => v.on);
+  const cast = (fieldId) => reticle.noteField({ fieldId, kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 });
+  reticle.noteField({ fieldId: 'field_repulsor_600_1', kind: 'well', center: { x: 0, z: 0 }, radius: 170 });
+  reticle.noteField({ fieldId: 'arena_7', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170, planted: true });
+  assert.equal(live().length, 0, 'only your own Shove');
+  const press = (tick, contacts, result = 'hit') => { cast(`field_repulsor_${tick}_1`); reticle.notePower({ power: 'shove', accepted: contacts.length > 0, result, tick, contacts }); };
+  press(600, [{ targetId: 3, targetGeneration: 1, x: 0, z: -50 }, { targetId: 2, targetGeneration: 1, x: 60, z: 0 }, { targetId: 'brood:44', x: -70, z: 0 }]);
+  run(STEP);
+  const [v] = live();
+  assert.deepEqual([v.id[0], v.id[1], v.id[2], [...v.hit].slice(0, 4).join()], [3, 2, null, '1,1,1,0']);
+  assert.ok(v.heavy[0] > 0.9 && v.heavy[1] === 0);
+  assert.ok(reticle.swarm.body.geometry.instanceCount > rest + 400, 'in this very frame');
+  assert.ok(reticle.swarm.trip(1) > 0, 'its arm has gone down the tail');
+  // The Brood it could not name is known when the force arrives, by where it is.
+  state.render.rowBody = (id) => id === 'light:4:9' ? { pos: { x: -72, z: 0 }, generation: 9, radius: 3, vel: { x: 0, z: 0 } } : null;
+  reticle.noteContacts({ tick: 608, contacts: [{ fieldId: 'field_repulsor_600_1', kind: 'repulsor', targetId: 'light:4:9', generation: 9, dx: -1, dz: 0 }] });
+  assert.equal(v.id[2], 'light:4:9');
+  const go = (seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) { state.simTime += STEP; run(STEP); } };
+  go(0.05);
+  assert.ok(v.land[0] >= 0 && v.land[1] < 0, 'the nearest first');
+  a.pos.x = 75; go(0.2);
+  assert.ok(v.land[1] >= 0);
+  assert.equal(v.x[1], 75, 'hands on it while it flies');
+  b.alive = false; go(0.05);
+  assert.ok(v.gone[0] && v.let[0] >= 0, 'nothing is held that is gone');
+  run(0.5);
+  assert.equal(live().length, 1, 'the world stood still, so it did');
+  go(1.1);
+  assert.equal(live().length, 0);
+  // Nobody near: twenty strokes, evenly. A thrown knot is not a front. A card's own Shove stands by itself.
+  press(900, [], 'miss'); run(STEP);
+  assert.deepEqual([live()[0].n, live()[0].struck()], [20, false]);
+  reticle.notePower({ power: 'shove', accepted: true, result: 'launched', tick: 900, contacts: [{ targetId: 2, targetGeneration: 1, x: 75, z: 0 }] });
+  assert.equal(live()[0].struck(), false);
+  cast('field_repulsor_oneoff_905_9'); run(STEP);
+  assert.equal(live().length, 2);
+  reticle.noteContacts({ tick: 906, contacts: [{ fieldId: 'field_repulsor_oneoff_905_9', kind: 'repulsor', targetId: 2, generation: 1, dx: 1, dz: 0 }] });
+  assert.ok(live().some((one) => one.free && one.struck()), 'it learns who it hits as it hits them');
+  reticle.dispose();
+});
+
 test('in third person the body stays, out at the depth of what is pointed at, and the eye does not move', () => {
   flight = true;
   const { reticle, state, move, run, lock } = rig();

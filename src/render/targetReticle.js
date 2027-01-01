@@ -34,6 +34,8 @@ import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
+import { SHOVE } from './friendShove.js';
+import { powerBody } from './vfx/kit/powerVisualShared.js';
 import { pilotViewMix, pointerAsleep } from '../presentation/flightOptics.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
 import { acquisitionDisplayTarget, latchTargetWithinReach, lineAcquisition } from '../ui/line/model.js';
@@ -472,6 +474,33 @@ export function createTargetReticle({
     a.work = arm === undefined ? -1 : arm;
   }
 
+  // ---- Shove: the force goes out of your hull, and so does the friend ----
+  const struck = { pos: {} };
+  const castOf = (fieldId) => { for (const v of swarm.volleys) if (v.on && v.fieldId === fieldId) return v; return null; };
+  /** Where somebody is drawn now, if that is still the one who was hit. */
+  function hitBody(id, gen) {
+    const body = id == null ? null : powerBody(stateRef, id, struck);
+    return body && (gen == null || body.generation == null || body.generation === gen) ? body : null;
+  }
+  const hitRow = (id, gen, x, z, y, body) => ({ id: body ? id : null, gen, gx: body ? body.pos.x : x, gz: body ? body.pos.z : z,
+    y: (body ? body.pos.y : y) || 0, r: body?.radius || 5, mass: Number(body?.source.mass) || 0 });
+  function readVolleys(state) {
+    const now = worldNowFor(state);
+    for (const v of swarm.volleys) {
+      if (!v.on) continue;
+      v.age = now - v.born;
+      if (v.age < -0.05 || v.age > (F.reduced ? SHOVE.restS : SHOVE.total)) { v.end(); continue; }
+      toLocal(v.centre.gx, v.centre.gz, tl); v.centre.x = tl.x; v.centre.z = tl.z;
+      for (let i = 0; i < v.n; i++) {
+        if (!v.hit[i]) continue;
+        const body = v.gone[i] || v.let[i] >= 0 ? null : hitBody(v.id[i], v.gen[i]);
+        if (body) { v.gx[i] = body.pos.x; v.gz[i] = body.pos.z; v.y[i] = body.pos.y || 0; v.r[i] = body.radius || 5; }
+        else if (v.id[i] != null && v.land[i] >= 0 && v.let[i] < 0) v.gone[i] = 1; // it broke: nothing left to hold
+        toLocal(v.gx[i], v.gz[i], tl); v.x[i] = tl.x; v.z[i] = tl.z;
+      }
+    }
+  }
+
   // ---- being born: the opening of a run, and the find ----
   let armed = true, wasAsleep = null, scoutT = -1, scoutId = null;
   function readLife(state, marks) {
@@ -495,6 +524,7 @@ export function createTargetReticle({
     if (!m) return;
     F.right.x = m[0]; F.right.y = m[1]; F.right.z = m[2];
     F.up.x = m[4]; F.up.y = m[5]; F.up.z = m[6];
+    F.lens.x = m[12]; F.lens.y = m[13]; F.lens.z = m[14];
     F.into.x = -m[8]; F.into.y = -m[9]; F.into.z = -m[10];
   }
 
@@ -581,6 +611,7 @@ export function createTargetReticle({
     if (F.ship.on) {
       F.ship.gx = at.x; F.ship.gz = at.z; toLocal(at.x, at.z, tl);
       F.ship.x = tl.x; F.ship.y = at.y; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
+      F.ship.wpp = camera ? wppAt(camera, F.ship.x, F.ship.z, F.ship.y) : cursor.wpp;
     }
     const coil = F.asleep ? state.entities?.get?.(state.player.pointerBond.coilId) : null;
     F.nest.on = !!(coil && coil.alive !== false && presentedXZ(state, coil, at));
@@ -655,6 +686,7 @@ export function createTargetReticle({
     readReach(state, camera, toolAim);
     if (render && (render.friendFinger ?? null) !== F.reach.id) render.friendFinger = F.reach.id;
     readArms(state, opts?.preview || null);
+    readVolleys(state);
     look(state, step);
     F.crowd = near >= RETICLE.crowd;
     setMark(sub, camera);
@@ -703,6 +735,11 @@ export function createTargetReticle({
     update, noteDamage, noteKilled,
     /** A power answered: in this very frame its arm is on its way, to the spot or to your ship. */
     notePower(receipt) {
+      // What the cast hit, nearest first. A thrown knot says "launched" and has no front of its own.
+      if (receipt?.power === 'shove' && receipt.result !== 'launched' && receipt.contacts?.length && stateRef) {
+        const v = swarm.volleys.find((one) => one.on && !one.free && one.tick === receipt.tick);
+        if (v && !v.struck()) v.aim(receipt.contacts.map((c) => hitRow(c.targetId, c.targetGeneration, c.x, c.z, c.y, hitBody(c.targetId, c.targetGeneration))));
+      }
       const arm = receipt?.accepted ? ARM_OF[receipt.power] : undefined;
       if (arm === undefined || !toLocal) return;
       const p = receipt.pos, far = arm === 0 || arm === 2 || arm === 3;
@@ -710,6 +747,23 @@ export function createTargetReticle({
         toLocal(p.x, p.z, tl);
         swarm.send(arm, false, tl.x, Number.isFinite(p.y) ? p.y : 0, tl.z);
       } else swarm.send(arm, true);
+    },
+    /** One of your own Shoves has gone off: strokes leave your hull in this very frame, whoever is there. */
+    noteField(p) {
+      if (p?.kind !== 'repulsor' || p.planted || !(p.radius > 0) || !p.center || !toLocal || !String(p.fieldId).startsWith('field_repulsor_')) return;
+      const free = String(p.fieldId).includes('oneoff'), hx = F.core.x - F.ship.x, hz = F.core.z - F.ship.z;
+      const v = swarm.shove({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId, free,
+        axis: Math.hypot(hx, hz) > 1 ? Math.atan2(hz, hx) : 0 });
+      v.tick = Number(String(p.fieldId).split('_').at(-2));
+      if (!free) swarm.send(ARM_OF.shove, true);
+    },
+    /** The force as it arrives: small Brood the cast could not name, and all who are hit by a Shove nobody pressed. */
+    noteContacts(packet) {
+      for (const c of packet?.contacts || []) {
+        if (c.kind !== 'repulsor') continue;
+        const v = castOf(c.fieldId), body = v && hitBody(c.targetId, c.generation);
+        if (body) v.adopt(hitRow(c.targetId, c.generation, 0, 0, 0, body));
+      }
     },
     /** What stands under the target this frame. */
     mark: {

@@ -5,7 +5,6 @@ import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { SHOVE_LOOK, shoveFrontRadius } from '../src/render/vfx/kit/powerShove.js';
 import { DistortionField } from '../src/render/weapons/distortionField.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
-import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 
 function fixture(count=1,foundry=true){
   const scene=new THREE.Scene(),lights=new Map(),distortion=new DistortionField();
@@ -23,58 +22,32 @@ function fixture(count=1,foundry=true){
   return{scene,lights,distortion,bodies,field,state,fx,step,dispose(){fx.dispose();distortion.dispose();}};
 }
 
-test('P5: Shove builds without a GPU, preserves radial geometry, and has one source',()=>{
-  const f=fixture(),before=JSON.stringify(f.state.entityList);
-  const mockRenderer={compile(scene){let draws=0;scene.traverse(node=>{
-    if(!node.isMesh)return;assert.ok(node.geometry);assert.ok(node.material);draws++;
-  });return draws;}};
-  f.step(1);assert.ok(mockRenderer.compile(f.scene)>=3);
+test('Shove leaves its picture to the swarm: one violet-white lamp, no sheets, no bent air, no sparks',()=>{
+  const f=fixture(50),before=JSON.stringify(f.state.entityList);
+  f.step(1);
   assert.equal(JSON.stringify(f.state.entityList),before);assert.equal(f.lights.size,1);
-  assert.equal([...f.lights.values()][0].color.getHex(),0xffd9a0);
-  assert.equal(f.distortion.material.side,THREE.DoubleSide,'the world-XZ front faces the elevated camera');
-  assert.equal(f.distortion.material.forceSinglePass,true,'two-sided refraction still submits one draw');
-  const slots=f.distortion.slots.filter(s=>s.alive);
-  assert.equal(slots.length,3);
-  for(const s of slots){assert.equal(s.mode,2);assert.equal(s.radius,170);assert.ok(s.arcSpan<Math.PI);}
-  assert.ok(slots.some(s=>s.arcStart>Math.PI),'radial fronts also appear behind the source');
+  assert.equal([...f.lights.values()][0].color.getHex(),0xcfc0ff);
+  for(let tick=2;tick<=25;tick++){
+    f.step(tick);
+    assert.equal(f.fx.sheets.sustainedCursor,0);
+    assert.equal(f.distortion.slots.filter(s=>s.alive).length,0);
+  }
+  assert.equal(f.fx.sparks.emitted,0);
   f.dispose();
 });
 
-test('P5: one warm lamp travels with the leading crest after its .12 s ignition',()=>{
+test('the lamp flashes at your hull, then reaches out as far as the force has',()=>{
   const f=fixture();
   assert.equal(shoveFrontRadius(170,0),0);assert.equal(shoveFrontRadius(170,.175),85);
   assert.equal(shoveFrontRadius(170,.35),170);assert.equal(SHOVE_LOOK.pulseS,.12);
-  f.step(1);const peak=[...f.lights.values()][0].intensity;assert.ok(peak>0);
-  for(let tick=2;tick<=8;tick++)f.step(tick);
-  const lamp = [...f.lights.values()][0];
-  assert.ok(lamp.intensity > 0 && lamp.intensity < peak);
-  const heading = f.fx.echoes.get(f.field.id).heading;
-  const radius = shoveFrontRadius(170, 8/60);
-  assert.ok(Math.abs(lamp.position.x - Math.cos(heading) * radius) < 1e-5);
-  assert.ok(Math.abs(lamp.position.z - Math.sin(heading) * radius) < 1e-5);
-  assert.equal(f.lights.size,1);
-  assert.ok(Math.abs(f.distortion.slots[0].speed-170/.35)<1e-9);
-  for(let tick=9;tick<=22;tick++)f.step(tick);
+  f.step(1);
+  const lamp=[...f.lights.values()][0],peak=lamp.intensity,near=lamp.distance;assert.ok(peak>10);
+  for(let tick=2;tick<=18;tick++)f.step(tick);
+  assert.ok(lamp.intensity>0&&lamp.intensity<peak);assert.ok(lamp.distance>near*1.5);
+  assert.deepEqual([lamp.position.x,lamp.position.z],[0,0]);
+  for(let tick=19;tick<=22;tick++)f.step(tick);
   assert.equal(lamp.intensity,0);
   f.state.fields.active=[];f.step(23);assert.equal(f.lights.size,0);f.dispose();
-});
-
-test('P5: an empty cast over plating and unrelated movement shed no matter',()=>{
-  const f=fixture(50),initial=f.fx.sparks.emitted;
-  for(const body of f.bodies){body.vel.x=body.pos.x*2;body.vel.z=body.pos.z*2;}
-  f.step(1);assert.equal(f.fx.sparks.emitted-initial,0);
-  assert.equal(initial,0,'no speculative deck births at deploy');
-  f.step(25);
-  assert.equal(f.fx.sparks.emitted,0);
-  assert.equal(f.fx.sheets.sustainedCursor,SHOVE_LOOK.frontPieces);
-  assert.equal(f.fx.sheets.arrays[3][3],SHEET_KIND.BOW_WALL);
-  assert.equal(f.fx.sheets.arrays[1][1],f.field.radius);
-  f.state.fields.active.length=0;f.step(26);
-  assert.equal(f.fx.sheets.sustainedCursor,0);
-  assert.equal(f.fx.sparks.mesh.isInstancedMesh,undefined,'one instanced geometry pool, not a mesh per particle');
-  assert.equal(f.fx.sparks.geometry.isInstancedBufferGeometry,true);
-  assert.equal(f.fx.sparks.material.depthTest,true);
-  f.dispose();
 });
 
 test('P5: empty space sheds no deck dust, and pause does not advance the effect',()=>{

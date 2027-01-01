@@ -28,7 +28,6 @@ import {
   emitPullPower,
   sustainPullPower,
   emitPullReleaseAfterglow,
-  emitShoveEcho,
   emitShovePower,
   sustainShovePower,
   sustainEnergisedTrails,
@@ -66,9 +65,8 @@ const BRANCH_HEX = Object.freeze({ gunner: 0xf2b950, bruiser: 0xff6f4a, rigger: 
 // Reach cards (Wide Bore) grow a power well past any fixed size, so size never decides this.
 export const POWER_FIELD_MAX_RADIUS = 220; // legacy export: the boundary-line weight for unknown fields
 
-// Shove's pressure front follows the same linear 0.35 s sweep as its simulation punch.
+// Shove's front follows the same linear 0.35 s sweep as its simulation punch.
 export const SHOVE_FRONT_S = 0.35;
-const SHOVE_EASE = 1;
 /** Seconds after the cast at which the Shove front reaches distance d of a field of radius R. */
 export function shoveFrontDelay(d, R) {
   const e = Math.max(0, Math.min(1, d / Math.max(1, R)));
@@ -284,7 +282,7 @@ export class PowerFx {
     this.local = { x: 0, z: 0 };
     this.time = 0;
     this.lastSim = null;
-    this.echoes = new Map(); // fieldId -> { x, z, R, next, seed } (local coords)
+    this.echoes = new Map(); // fieldId -> Shove's lamp (powerShove.js)
     this.wells = new Map(); // fieldId -> live Pull state (local coords)
     this.pin = null;
     this.plow = null;
@@ -412,17 +410,14 @@ export class PowerFx {
     if (this.castFields.size > 64) this.castFields.clear();
     if (payload.fieldId != null) this.castFields.add(String(payload.fieldId));
     if (payload.kind === 'repulsor' && R > 0) {
-      this.shove(payload.center.x, payload.center.z, R, payload.fieldId, state);
+      this.shove(payload.center.x, payload.center.z, R, payload.fieldId);
     } else if (payload.kind === 'well' && R > 0) {
       this.pull(payload.center.x, payload.center.z, R, payload.fieldId, state);
     }
   }
 
-  /** Radial Shove: three open pressure fronts sweep the real footprint in 0.35 s. */
-  shove(gx, gz, R, fieldId, state) {
-    const seed = hashString(`${fieldId}:${Math.round(this.time * 1000)}`);
-    emitShovePower(this, gx, gz, R, fieldId, state, { shoveFrontDelay, SHOVE_FRONT_S, SHOVE_EASE, seed });
-  }
+  /** Shove's light. The strokes themselves are the friend's (render/friendShove.js). */
+  shove(gx, gz, R, fieldId) { emitShovePower(this, gx, gz, R, fieldId); }
 
   pull(gx, gz, R, fieldId, state) {
     const seed = hashString(String(fieldId) + ':' + Math.round(this.time * 1000));
@@ -1148,8 +1143,6 @@ export class PowerFx {
           const r2 = f.radius * f.radius;
           overlap += Math.max(0, Math.min(1, (1 - (dx * dx + dz * dz) / r2) * 3));
         }
-        const echo = this.echoes.get(id);
-        if (echo) { echo.x = x; echo.z = z; echo.alive = true; }
         // Arena-planted wells and repulsors read through subtle directional flow streaks inside
         // their zone rather than giant circles across the arena floor.
         const planted = !this.castFields.has(id) && f.kind !== 'seed';
@@ -1178,14 +1171,6 @@ export class PowerFx {
     }
     this.sheets.setTraffic(Math.max(overlap - 1, state?.render?.incomingBoltPressure || 0));
     this.stats.boundaries = 0;
-    for (const [id, echo] of this.echoes) {
-      if (!echo.alive) { if (this.time - echo.born > 0.5) this.echoes.delete(id); continue; }
-      echo.alive = false;
-      if (this.reduced.motion || this.time < echo.next) continue;
-      echo.next = this.time + 0.7;
-      echo.n++;
-      emitShoveEcho(this, echo, this.time, SHOVE_EASE);
-    }
   }
 
   clear() {
@@ -1324,7 +1309,7 @@ export function createPowerFxPrecompileGroup() {
   const fx = new PowerFx(group, {});
   fx.time = 0.0625;
   fx.warm();
-  fx.shove(0, 0, 60, 'precompile', null);
+  fx.shove(0, 0, 60, 'precompile');
   // Exercise the retained grid on both sides of the linear cable draw, and touch
   // the real ribbon geometry as well as its shared shader behind the loading veil.
   const cable = Object.assign(sheetSpec(), {

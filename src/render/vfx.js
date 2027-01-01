@@ -463,11 +463,6 @@ export { activeWeaponRenderGraph, weaponPresenterDepthTexture } from './vfx/fram
 
 // Authored flow masks must retain their linear bytes when sampled by the thruster shader.
 
-
-
-
-
-
 // A01-02 freight lane lights: runway dashes along the Foundry's haul lane.
 
 
@@ -478,9 +473,6 @@ export { activeWeaponRenderGraph, weaponPresenterDepthTexture } from './vfx/fram
 
 const CONTACT_SPARK_COOLDOWN_TICKS = 6;
 const COLLISION_PRESENTATION_CACHE_CAP = 128;
-
-
-
 
 
 // Sprite "kinds" — drive how a pooled sprite ages (scale/opacity curve).
@@ -2289,13 +2281,19 @@ export const vfx = {
     add('swarm:smartBomb', (p) => this._onCallinStrike('bomb', p));
     add('swarm:callinTelegraph', (p) => this._onCallinStrike('paint', p));
     add('swarm:callinStrike', (p) => this._onCallinStrike('strike', p));
-    add('fields:contacts', p => showFieldContacts(this._powerFx, this.state, p));
+    add('fields:contacts', (p) => {
+      showFieldContacts(this._powerFx, this.state, p);
+      this._targetReticle?.noteContacts(p);
+    });
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
     add('presentation:powerOutcome', (p) => {
       this._ensurePowerFx()?.onOutcome(p, this.state);
       if (p?.ownerId === this.state?.playerId) this._targetReticle?.notePower(p);
     });
-    add('fields:deployed', (p) => this._ensurePowerFx()?.onFieldDeployed(p, this.state));
+    add('fields:deployed', (p) => {
+      this._ensurePowerFx()?.onFieldDeployed(p, this.state);
+      this._targetReticle?.noteField(p);
+    });
     add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));
     add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p, this.state));
     add('massSeed:stakeCast', (p) => this._ensurePowerFx()?.stakeCast(p, this.state));

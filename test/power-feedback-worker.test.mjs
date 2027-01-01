@@ -54,7 +54,7 @@ test('one worker outcome strokes the chosen life along the accepted impulse, eve
   const before = fx.sparks.emitted;
   deliver('presentation:powerOutcome', receipt);
   deliver('presentation:powerOutcome', { ...receipt, power: 'shove' });
-  assert.equal(fx.sparks.emitted, before + 2, 'the existing field contact owner alone draws Shove');
+  assert.equal(fx.sparks.emitted, before + 2, 'Shove is drawn by the swarm alone');
   const velocity = fx.sparks.attrs[1];
   assert.ok(Math.abs(velocity.getX(before) / velocity.getZ(before) - 0.75) < 1e-5);
   actor.occupantGeneration++;
@@ -64,23 +64,23 @@ test('one worker outcome strokes the chosen life along the accepted impulse, eve
   assert.equal(fx.activeStakes.size, 0);
 });
 
-test('Shove follows the Swarm packet once at the visible hull, across a stale structural mirror', t => {
+test('Pull follows the Swarm packet once at the visible hull, across a stale structural mirror', t => {
   const { state, fx, actor, deploy, step, deliver } = fixture(t);
   const mirror = { ...actor, pos: { x: 1020, z: 500 }, vel: { x: 0, z: 0 } };
   state.entityList.push(mirror); state.entities.set(mirror.id, mirror);
-  deploy('repulsor');
+  deploy('well');
   const before = fx.sparks.emitted;
   actor.vel.x = 20; mirror.vel.x = 70; step(61);
   assert.equal(fx.sparks.emitted, before);
-  const packet = { tick: 61, contacts: [{ fieldId: 'repulsor', kind: 'repulsor',
-    targetId: actor.id, generation: actor.occupantGeneration, dx: 20, dz: 0 }] };
+  const packet = { tick: 61, contacts: [{ fieldId: 'well', kind: 'well',
+    targetId: actor.id, generation: actor.occupantGeneration, dx: -20, dz: 0 }] };
   deliver('fields:contacts', packet);
   assert.equal(fx.sparks.emitted - before, 2);
   const [position, velocity, size] = fx.sparks.attrs;
   for (const i of [before, before + 1]) {
-    assert.ok(position.getX(i) < 40, 'pressure enters on the trailing face');
+    assert.ok(position.getX(i) < 40, 'on the leading face');
     assert.ok(Math.abs(Math.hypot(position.getX(i) - 40, position.getZ(i)) - actor.radius) < 1e-4, 'on the drawn hull');
-    assert.ok(velocity.getX(i) > 0 && velocity.getZ(i) === 0, 'pressure points outwards despite lateral drift');
+    assert.ok(velocity.getX(i) < 0 && velocity.getZ(i) === 0, 'inwards, despite lateral drift');
     assert.ok(size.getX(i) >= 3.5);
   }
   actor.occupantGeneration++; actor.vel.x = 100; step(68);
@@ -139,8 +139,8 @@ test('Pull burns with nobody in it; each field then answers once for each life i
   deploy('repulsor');
   const both = fx.sparks.emitted;
   deliver('fields:contacts', { tick: 67, contacts: [row('well', actor, -2), row('repulsor', actor, 3)] });
-  assert.equal(fx.sparks.emitted - both, 4, 'two fields on one life stay two reactions');
-  assert.ok(velocity.getX(both) < 0 && velocity.getX(both + 2) > 0, 'each keeps its own direction');
+  assert.equal(fx.sparks.emitted - both, 2, 'a Shove on the same life adds none here: its strokes are the swarm');
+  assert.ok(velocity.getX(both) < 0);
 });
 
 test('a released Pull drains, and a new cast on its id owes nothing to the old receipt', t => {

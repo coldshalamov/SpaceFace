@@ -19,6 +19,7 @@
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
 //   POUR    the swarm running up the Rope into your ship, the once it is found.
+//   SHOVE   strokes of the same specks, out of your hull at everything in reach (friendShove.js).
 //
 // Every place a grain can be is worked out live each frame. Only the distance still to go eases, so a
 // mark never lags the ship it is on. Nothing here reads game state: the caller (targetReticle.js) fills
@@ -32,6 +33,7 @@ import { clamp01 } from '../core/math.js';
 import {
   armPoint, createLimbs, FINGER, foldNear, FRIEND, JOINTS, onLimb, smoothstep, stepTrip, swoopPoint, SWOOP, TAIL, tick,
 } from './friendShape.js';
+import { createVolley, SHOVE, VOLLEY_GRAINS } from './friendShove.js';
 
 export const GRAINS = 320;
 const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, VISIT = 4, STRAND = 5, POUR = 6, BRACE = 7;
@@ -78,6 +80,8 @@ const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * ARC_
 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
+const VOLLEYS = 2; // a card fires Shove again half a second later
+const SHOVE_ARM = 1;
 const EXTRA = 4; // lead glyph, hit tick, the eye and the light between the seated facets
 const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4, SHAPE_IRIS = 5;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
@@ -302,6 +306,7 @@ export function createPointerFrame() {
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
     core: { on: false, nx: 0, ny: 0, x: 0, y: 0, z: 0, wpp: 0.5 },
+    lens: { x: 0, y: 400, z: 0 },                  // where the camera is
     // Where the body hangs, right behind the eye: on the flight plane, or in third person at the depth of what is pointed at.
     body: { x: 0, y: 0, z: 0, wpp: 0.5 },
     home: { x: -200, y: 0, hull: 50 },             // from the eye to your ship on the glass, px, y up, and the hull's half length
@@ -313,7 +318,7 @@ export function createPointerFrame() {
       x: new Float32Array(FRIEND.arms), y: new Float32Array(FRIEND.arms), z: new Float32Array(FRIEND.arms),
       atShip: new Uint8Array(FRIEND.arms).fill(1), work: -1 },
     effort: 0,                                     // something is being asked of it: it pulls into order
-    ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8 },
+    ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8, wpp: 0.3 },
     mark: { on: false, id: null, x: 0, y: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, y: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
@@ -345,12 +350,12 @@ export function createLivingPointer() {
     renderer.getCurrentViewport(viewport);
     uniforms.uDpr.value = Math.max(0.5, viewport.z / Math.max(1, uniforms.uRes.value.x));
   };
-  function createLayer(name) {
+  function createLayer(name, more = 0) {
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     geometry.instanceCount = 0;
-    const data = new Float32Array((GRAINS + EXTRA) * FLOATS);
+    const data = new Float32Array((GRAINS + EXTRA + more) * FLOATS);
     const buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aAt', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
     geometry.setAttribute('aGlass', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
@@ -366,7 +371,7 @@ export function createLivingPointer() {
     mesh.onBeforeRender = onBeforeRender;
     return { geometry, mesh, data, buffer, range: { start: 0, count: 0 }, used: 0 };
   }
-  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body');
+  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body', VOLLEYS * VOLLEY_GRAINS);
   const { geometry, mesh } = top;
   function commit(layer) {
     layer.geometry.instanceCount = layer.used;
@@ -525,7 +530,7 @@ export function createLivingPointer() {
     const dist = Math.hypot(F.home.x, F.home.y), near = F.ship.on ? foldNear(dist / ui) : 0;
     fold = Math.max(near, small, 0.8 * tucked);
     dim = 1 - 0.38 * small;
-    const asked = Math.max(F.effort, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
+    const asked = Math.max(F.effort, striking() ? 1 : 0, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
     for (let j = 0; j < FRIEND.arms; j++) if (sent[j] > 0) { sent[j] = Math.max(0, sent[j] - dt); }
     order = still ? asked : asked > order ? Math.min(asked, order + dt / FRIEND.snapS) : Math.max(asked, order - dt / FRIEND.loosenS);
 
@@ -541,7 +546,7 @@ export function createLivingPointer() {
       grown[j] = still || F.snap ? +shown : shown ? Math.min(1, grown[j] + dt / 0.5) : Math.max(0, grown[j] - dt / 0.25);
       const was = trip[j];
       const away = F.arms.away[j] === 1 || sent[j] > 0, left = sent[j] > 0 && !(F.arms.left[j] > 0) ? sent[j] + 1 : F.arms.left[j];
-      trip[j] = still || F.snap ? (away || left > 0 ? 1 : 0) : stepTrip(was, { away: away || left > 0, left }, dt);
+      trip[j] = still || F.snap ? (away || left > 0 ? 1 : 0) : stepTrip(was, { away: away || left > 0, left }, j === SHOVE_ARM && away && left > 0.6 ? dt * 2 : dt);
       greet[j] = was > 0 && trip[j] === 0 ? 1 : Math.max(0, greet[j] - dt / 0.35);
     }
 
@@ -768,6 +773,58 @@ export function createLivingPointer() {
     HX = HX * (1 - swift) + dx * h; HY = HY * (1 - swift) + dy * h; HZ = HZ * (1 - swift) + dz * h;
     toward(VIOLET, 0.6 * Math.min(1, q * 4)); HEAT = Math.max(HEAT, 0.5 * swift);
     A *= 1 - smooth((q - 0.72) / 0.28);
+    if (j === SHOVE_ARM && home && q > 0.72) rest(i % ARM_GRAINS, smooth((q - 0.72) / 0.28));
+  }
+
+  /** Between the blow and the swim home that arm hangs at the winch, wound round the end of the tail, and cools from violet. */
+  function rest(k, there) {
+    const v = volleys[latest], u = (k + 0.5) / ARM_GRAINS, t = F.reduced ? 0 : F.t, px = F.ship.wpp * scale, w = F.winch, b = F.body;
+    const back = v.on ? smooth((v.age - 0.7) / 0.35) : 1;
+    const dx = b.x - w.x, dy = b.y - w.y, dz = b.z - w.z, d = Math.hypot(dx, dy, dz) || 1, { right: r, up: q } = F;
+    const ax = (r.x * dx + r.y * dy + r.z * dz) / d, ay = (q.x * dx + q.y * dy + q.z * dz) / d;
+    const long = Math.min(F.ship.r * 1.5, d * 0.4), cross = (Math.sin(u * 7 - t * 3 + (k & 1) * Math.PI) * 4.5 * Math.sin(Math.PI * Math.min(1, 0.15 + u)) + 9 * u * u * Math.sin(t * 1.5 - u * 3)) * px;
+    X = w.x + dx / d * long * u + (-ay * r.x + ax * q.x) * cross; Y = w.y + 2 + dy / d * long * u + (-ay * r.y + ax * q.y) * cross; Z = w.z + dz / d * long * u + (-ay * r.z + ax * q.z) * cross;
+    const h = (1.6 + 1.4 * u) * px / d;
+    HX = dx * h; HY = dy * h; HZ = dz * h;
+    W = (2 - 1.1 * u) * Math.max(0.9, scale); INK = 4; NEAR = 1;
+    glide(BLUE, CYAN, 1 - u); toward(VIOLET, 0.7 * Math.min(1, F.arms.left[SHOVE_ARM] / 4));
+    A = there * back * (1 - 0.7 * u) * 0.85 * dim; HEAT = 0.25;
+  }
+
+  // ---- Shove -------------------------------------------------------------------------------------------------
+  const volleys = Array.from({ length: VOLLEYS }, createVolley);
+  let latest = 0;
+  const speck = { x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, w: 1, a: 0, heat: 0, violet: 0, cyan: 0, white: 0 };
+  const throwing = { ship: null, winch: null, wpp: 0.3, scale: 1, still: false };
+  const striking = () => { for (const v of volleys) if (v.on && !v.free && v.age < SHOVE.orderS) return true; return false; };
+  /** The strokes go out with the body, in the room: hulls hide them, and shots and warnings cross over them. */
+  function strike() {
+    const e = throwing, { lens, into } = F;
+    e.ship = F.ship; e.winch = F.winch; e.wpp = F.ship.wpp; e.scale = Math.max(0.9, scale); e.still = F.reduced;
+    for (const v of volleys) {
+      if (!v.on || !F.ship.on) continue;
+      if (!F.reduced && !v.free && v.age < SHOVE.tailS && F.core.on && !F.asleep) for (let k = 0; k < SHOVE.tail; k++) lash(v.tail(speck, k, F.body, e), lens, into);
+      for (let i = 0; i < v.n; i++) {
+        if (!v.stroke(i, e)) continue;
+        for (let k = F.sparse ? i & 1 : 0; k < SHOVE.grains; k += F.sparse && k > 1 ? 2 : 1) lash(v.speck(speck, k), lens, into);
+      }
+    }
+  }
+  function lash(o, lens, into) {
+    let a = o.a * F.fade;
+    if (a <= 0.004) return;
+    // One that comes at the lens thins out before it is in the pilot's eye.
+    a *= smooth(((o.x - lens.x) * into.x + (o.y - lens.y) * into.y + (o.z - lens.z) * into.z - 24) / 46);
+    if (a <= 0.004) return;
+    glide(BLUE, CYAN, o.cyan); toward(VIOLET, o.violet);
+    let heat = o.heat;
+    if (o.white) { if (F.calm) { heat = 0.2; a *= 0.6; } else toward(WHITE, 0.85); }
+    const { data } = under;
+    let d = under.used++ * FLOATS;
+    data[d++] = o.x; data[d++] = o.y; data[d++] = o.z; data[d++] = SHAPE_GRAIN;
+    data[d++] = 0; data[d++] = 0; data[d++] = IN_WORLD; data[d++] = 4 + Math.min(0.98, F.calm ? heat * 0.6 : heat);
+    data[d++] = R; data[d++] = G; data[d++] = B; data[d++] = a;
+    data[d++] = o.hx; data[d++] = o.hy; data[d++] = o.hz; data[d] = o.w;
   }
 
   /** The bite: everyone with no job goes after the claw, round the catch, and home. Only the eye and the tail stay. */
@@ -1365,6 +1422,7 @@ export function createLivingPointer() {
     claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
     under.used = top.used = 0;
+    strike();
     copy(under, 1); copy(under, 2);
     const m = F.mark;
     if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
@@ -1391,6 +1449,7 @@ export function createLivingPointer() {
   /** Put every loose grain straight in its place. */
   function settle() {
     gripWasOn = false; gripAge = 0; diveT = runT = biteT = -1;
+    for (const v of volleys) v.end();
     for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } }
     moved = false; visitT = -1;
   }
@@ -1414,6 +1473,13 @@ export function createLivingPointer() {
       sent[j] = 0.35;
       const a = F.arms;
       a.atShip[j] = atShip ? 1 : 0; a.x[j] = x; a.y[j] = y; a.z[j] = z;
+    },
+    volleys,
+    /** Shove has gone off. Answers its volley, for the caller to say who was hit and how old it is. */
+    shove(cast) {
+      latest = (latest + 1) % VOLLEYS;
+      volleys[latest].begin(cast);
+      return volleys[latest];
     },
     /** A run opens: out of the hull and on to the cursor, spiralling, in about a second. */
     open(frame) {
