@@ -20,6 +20,7 @@ export async function createWellView(site, canvas, flight) {
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
   const lights = !inbound && chamber(scene, kit, site);
   const play = !inbound && actors(scene, kit, site);
+  const samples = [];
   const p = site.pilot;
   if (!inbound) camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
   function resize() {
