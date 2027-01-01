@@ -587,7 +587,8 @@ export function createFreightLaneDirector(ctx) {
     // The body speed limit below still holds the whole car near cruise.
     const catchUp = (gap) => Math.max(-60, Math.min(60, 4 * gap));
     let fx = ax + 12 * (vx + catchUp(x - car.pos.x) - finite(car.vel?.x));
-    let fz = 12 * (catchUp(z - car.pos.z) - finite(car.vel?.z));
+    // Across the rails the bogies have much less play than the couplings.
+    let fz = 28 * (catchUp(2 * (z - car.pos.z)) - finite(car.vel?.z));
     const mass = positiveMass(car);
     fx *= mass; fz *= mass;
     const over = Math.hypot(fx, fz) / FREIGHT_SERVO_MAX_FORCE;
