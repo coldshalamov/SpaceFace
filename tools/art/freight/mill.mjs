@@ -54,6 +54,9 @@ function proof(a,key,close){
   const center=new V(0,1.6,0);
   const view=new V(1,.24,.53);
   let distance=19;
+  if(family==='flight'){
+    view.set(.62,.28,1);center.y=.19;distance=9;
+  }
   if(tractor){view.set(.43,.19,1);center.z=6;distance=15;}
   if(yard){
     center.y=0;
