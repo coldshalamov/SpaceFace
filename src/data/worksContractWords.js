@@ -94,10 +94,10 @@ export function worksNextStep(mission) {
   if (!works) return 'Next: follow the tracked marker.';
   switch (works.goal && works.goal.kind) {
     case 'cut':
-      return `Next: fly up to ${works.rockName ? withArticle(works.rockName) : 'a rock'}, press B to set the rover down, and dig to the ${works.goodName || 'ore'}.`;
-    case 'blast': return 'Next: land the rover. Arm a bore charge with R and get clear.';
+      return `Next: fly up to ${works.rockName ? withArticle(works.rockName) : 'a rock'}, set the rover down, and dig to the ${works.goodName || 'ore'}.`;
+    case 'blast': return 'Next: land the rover. Arm a bore charge and get clear.';
     case 'installSet':
-    case 'install': return 'Next: set the rover down in a rock, dig a bay, press B to build, and pick the machine.';
+    case 'install': return 'Next: set the rover down in a rock, dig a bay, open Build and pick the machine.';
     case 'stake': return works.crate ? 'Next: rope the crate to your rock and let go gently.' : works.siteId ? 'Next: the first load flies itself to Helios.' : `Next: fly to the marked rock. ${works.goal.feeCr} cr buys it.`;
     case 'deliver': return 'Next: on one of your claims, power a Cargo Port and set a good to Ship.';
     case 'link':

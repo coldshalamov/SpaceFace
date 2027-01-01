@@ -6852,7 +6852,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // One line at a time in the caption seat. The others keep their own clocks and come back if
   // they still have something to say when the seat clears.
   function seatCaptionSpeaker() {
-    let first = caption && !caption.hidden && caption.classList.contains('show') ? caption : null;
+    let first = caption && !caption.hidden ? caption : null;
     for (const el of externalFlightCaptions) {
       if (!el.isConnected || el.hidden || el.style?.display === 'none' || el.style?.opacity === '0') continue;
       if (!first || captionRank(el) > captionRank(first)) first = el;

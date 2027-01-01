@@ -298,3 +298,33 @@ test('a yard line is readable and a repeat dock does not stack the same scratch'
     restore();
   }
 });
+
+test('a wall line that waits behind a spoken caption is read in full once the seat frees', () => {
+  const restore = installDocument();
+  const state = createGameState(4242);
+  const clock = holdClock();
+  const bus = createBus();
+  const graffiti = mountPlaceGraffiti(bus, state, makeElement());
+  const shown = () => graffiti.airlock.classList.contains('sf-airlock--visible');
+  try {
+    graffiti.airlock.style.visibility = 'hidden';
+    bus.emit('graffiti:show', { line: GRAFFITI.THEY_KNEW_THE_MASS, where: 'airlock', beat: 0 });
+    for (let i = 0; i < 20; i++) clock.fire();
+    assert.equal(shown(), true, 'ten seconds unseen cost it nothing');
+    graffiti.airlock.style.visibility = '';
+    clock.fire();
+    assert.equal(shown(), true, 'its reading time starts when it can be read');
+    clock.fire();
+    assert.equal(shown(), false);
+
+    graffiti.airlock.style.visibility = 'hidden';
+    bus.emit('graffiti:show', { line: GRAFFITI.HELIOS_NOT_NEEDED, where: 'airlock', beat: 0 });
+    for (let i = 0; i < 60; i++) clock.fire();
+    assert.equal(shown(), false, 'and it does not wait for ever');
+  } finally {
+    graffiti.destroy();
+    bus.clear();
+    clock.restore();
+    restore();
+  }
+});

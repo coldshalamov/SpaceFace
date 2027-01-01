@@ -85,6 +85,19 @@ export function placeGraffitiDisplay(visible, docked) {
  * the flight overlay otherwise, and are remembered on state.ui.graffiti for a later reader.
  * The two surfaces never share a node.
  */
+/** Writing on a wall shares its seat with spoken words and waits behind them (hud.js seatCaptionSpeaker).
+    Its reading time runs only while it can be read; after this long behind others it is let go. */
+const PLACE_GRAFFITI_PATIENCE_MS = 24000;
+function readFor(el, arm, done) {
+  let polls = PLACE_GRAFFITI_PATIENCE_MS / 500;
+  const waits = () => el.style?.visibility === 'hidden' && polls > 0;
+  const read = () => {
+    if (waits()) { polls -= 1; arm(setTimeout(read, 500)); }
+    else arm(setTimeout(() => (waits() ? read() : done()), PLACE_GRAFFITI_HOLD_MS));
+  };
+  read();
+}
+
 export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
   const homeParent = parent;
   const ownerDocument = parent && parent.ownerDocument ? parent.ownerDocument : globalThis.document;
@@ -211,7 +224,7 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
     airlock.setAttribute('aria-hidden', 'false');
     airlock.setAttribute('aria-label', next.where + ' graffiti: ' + next.line);
     syncAirlockPlacement(true);
-    hideTimer = setTimeout(() => {
+    readFor(airlock, (timer) => { hideTimer = timer; }, () => {
       hideTimer = 0;
       if (!alive) return;
       showing = null;
@@ -230,7 +243,7 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
         fadingOut = false;
         syncAirlockPlacement();
       }, PLACE_GRAFFITI_FADE_MS);
-    }, PLACE_GRAFFITI_HOLD_MS);
+    });
   }
 
   function showPlace(p) {
@@ -249,9 +262,9 @@ export function mountPlaceGraffiti(bus, state, parent, resolveHud = null) {
       bulkhead.setAttribute('aria-label', 'Bulkhead graffiti: ' + p.line);
       bulkhead.setAttribute('aria-hidden', 'false');
       clearTimeout(bulkheadTimer);
-      bulkheadTimer = setTimeout(clearBulkhead, PLACE_GRAFFITI_HOLD_MS);
       bulkheadHud = typeof resolveHud === 'function' ? resolveHud() : null;
       bulkheadHud?.registerExternalFlightCaption?.(bulkhead);
+      readFor(bulkhead, (timer) => { bulkheadTimer = timer; }, clearBulkhead);
       return;
     }
     showPlace(p);

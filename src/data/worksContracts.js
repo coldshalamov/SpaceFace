@@ -60,7 +60,7 @@ export const WORKS_CONTRACTS = Object.freeze([
   job({
     id: 'works_helios_first_cut', rung: 'rover', stationId: 'station_helios', reward_cr: 450,
     title: 'First Cut', client: 'Helios Assay Office',
-    brief: 'The assay office wants iron that came out of one seam, not swept up by a beam. Fly up to a rock, press B to set the rover down, and dig to the iron yourself.',
+    brief: 'The assay office wants iron that came out of one seam, not swept up by a beam. Fly up to a rock, set the rover down, and dig to the iron yourself.',
     summary: 'Rover job. Cut 4 iron ore by hand from any Helios rock. The laser does not count.',
     goal: { kind: 'cut', ore: 'cmdty_ore_iron', qty: 4 },
   }),
@@ -131,7 +131,7 @@ export const WORKS_CONTRACTS = Object.freeze([
   job({
     id: 'works_beltout_first_claim', rung: 'build', stationId: 'station_beltout', reward_cr: 800, repeat: false,
     title: 'Stake Your First Claim', client: 'Belt Outpost Claims Desk',
-    brief: 'The outpost fronts the parts for one working claim. Dig a short tunnel, press B to build, seat the Claim Spike in a side bay and a Drill beside it against rock you have not dug.',
+    brief: 'The outpost fronts the parts for one working claim. Dig a short tunnel, open Build, seat the Claim Spike in a side bay and a Drill beside it against rock you have not dug.',
     summary: 'Building job. The parts are loaded when you accept. Install a Claim Spike and a Drill inside any Ceres rock. The rock is yours afterwards.',
     goal: { kind: 'installSet', defs: ['sm_massline_core', 'sm_extractor'] },
     kit: { cmdty_regocrete: 4, cmdty_control_unit: 2, cmdty_refined_metals: 1 },

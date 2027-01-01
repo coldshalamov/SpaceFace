@@ -130,7 +130,7 @@ export function dockPromptText(state, stationId, keyLabel) {
       && state.entityIndex.byStationId.get(stationId)));
   const raw = known ? String(stationName(state, stationId) || '').trim() : '';
   const name = raw.length > DOCK_PROMPT_NAME_MAX ? `${raw.slice(0, DOCK_PROMPT_NAME_MAX - 1)}…` : raw;
-  return `${keyLabel} dock at ${name || 'station'}`;
+  return keyLabel ? `${keyLabel} dock at ${name || 'station'}` : `Dock at ${name || 'station'}`;
 }
 
 export function createAlerts(ctx) {
@@ -611,10 +611,11 @@ export function createAlerts(ctx) {
     return bestId;
   }
 
-  bus.on('dock:range', ({ inRange, stationId }) => {
-    if (!inRange) { clear('dock'); return; }
-    const resolvedStationId = stationId != null ? stationId : nearestLiveStationId(ctx.state);
-    const key = promptText('dock');
+  let dockStationId = null;
+  function raiseDock() {
+    const resolvedStationId = dockStationId;
+    // The touch button's own word is Dock, so there the verb alone names it.
+    const key = getPromptDevice() === 'touch' ? '' : promptText('dock');
     const keyLabel = key && `[ ${key} ]`;
     const rec = raise({ key: 'dock', sev: 'dock', text: dockPromptText(ctx.state, resolvedStationId, keyLabel), ttl: Infinity });
     if (rec?.el) {
@@ -634,6 +635,11 @@ export function createAlerts(ctx) {
       }
       rec._dockKey.textContent = key;
     }
+  }
+  bus.on('dock:range', ({ inRange, stationId }) => {
+    if (!inRange) { clear('dock'); return; }
+    dockStationId = stationId != null ? stationId : nearestLiveStationId(ctx.state);
+    raiseDock();
   });
   // A dock attempt can be stale or belong to another ship. Only the UI owner's accepted
   // transition is entitled to remove the player's still-live range affordance.
@@ -652,8 +658,9 @@ export function createAlerts(ctx) {
     rec.gateName = name;
     rec.invite = text;
   });
-  // The invitation stays up for as long as the ship is at the gate, so it follows a change of hands.
+  // Both invitations stay up for as long as the ship is there, so they follow a change of hands.
   onPromptControlsChanged(() => {
+    if (map.get('dock')) raiseDock();
     const gate = map.get('gate');
     if (!gate?.invite) return;
     const showing = gate.text === gate.invite;

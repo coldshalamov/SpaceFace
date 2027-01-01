@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createAlerts, dockPromptText } from '../src/ui/alerts.js';
+import { setPromptDevice } from '../src/ui/bindings.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
@@ -76,6 +77,22 @@ test('dock:range raises the named prompt and docking clears it', () => {
   assert.ok(!h.texts().some((t) => /dock at/.test(t)), 'leaving range clears it');
   h.bus.emit('dock:range', { stationId: 'station_ghost', inRange: true });
   assert.ok(h.texts().some((t) => /dock at station$/.test(t)), 'an unknown id keeps the old words');
+});
+
+test('the prompt in range follows a change of hands', (t) => {
+  t.after(() => setPromptDevice('kbm'));
+  const h = harness();
+  h.bus.emit('dock:range', { stationId: 'station_helios', inRange: true });
+  const prompt = () => h.texts().filter((text) => /dock at/i.test(text));
+  assert.deepEqual(prompt(), ['[ E ] dock at Helios Station']);
+  setPromptDevice('gamepad');
+  assert.equal(prompt().length, 1);
+  assert.match(prompt()[0], /^\[ (?!E ).+ \] dock at Helios Station$/);
+  setPromptDevice('touch');
+  assert.deepEqual(prompt(), ['Dock at Helios Station']);
+  h.bus.emit('dock:range', { stationId: 'station_helios', inRange: false });
+  setPromptDevice('kbm');
+  assert.deepEqual(prompt(), [], 'a change of hands does not bring back a prompt that has gone');
 });
 
 test('only a committed player dock clears an in-range prompt', () => {
