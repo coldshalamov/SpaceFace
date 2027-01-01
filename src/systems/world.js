@@ -189,6 +189,8 @@ import {
 } from '../world/worldRecords.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
+import { isAnchoredPhysicalBody, isEnvironmentalBody } from '../core/physicalResponse.js';
+import { isFixedPhysicsEntity } from '../core/physicsAuthority.js';
 import { queryLane, setEntityType } from '../core/entityQuery.js';
 
 const worldAsteroidScratch = [];
@@ -1498,6 +1500,8 @@ export const world = {
       this.bus.emit('sector:exit', { sectorId: prevSectorId, continuous, noTeleport });
       if (superseded() || state.world.currentSectorId !== prevSectorId) return null;
     }
+    const towed = placePlayer && prevSectorId && prevSectorId !== sectorId
+      ? this._settleLinesForMove(opts.via === 'tow' ? null : sectorId) : [];
     // Discovery overlay bookkeeping (§3.8) — entering reveals the sector + one hop.
     // Free-flight membership jitter must not inflate visitedCount — and neither must a save
     // restore: the session you continue was already in this sector, it never left.
@@ -1556,7 +1560,7 @@ export const world = {
     this._hazardSet.clear();
     this._hazardNextSet.clear();
 
-    if (placePlayer) this._placePlayer(entryPoint);
+    if (placePlayer && this._placePlayer(entryPoint)) this._placeTowed(towed);
     this._resolveShipModules();
     if (arenaOnly) {
       // The sky has a sector identity, but entering it cannot activate campaign listeners.
@@ -5742,6 +5746,46 @@ export const world = {
     return applySameSectorPlayerRelocation(this.state, entryPoint);
   },
 
+  /** Before the ship is moved across the map: what its own line is towing comes along to `sectorId`,
+   *  and every other line lets go. A live line between two places hauls the ship straight back. */
+  _settleLinesForMove(sectorId) {
+    const state = this.state;
+    const attachments = this.registry?.get?.('combat')?.kernel?.attachments;
+    const player = state.entities.get(state.playerId);
+    if (!player?.pos || typeof attachments?.listForEntity !== 'function') return [];
+    const towed = [];
+    for (const line of attachments.listForEntity(player.id)) {
+      const load = line.ownerId === player.id ? state.entities.get(line.targetId) : null;
+      if (sectorId && load?.pos && load.alive !== false && isEnvironmentalBody(load)
+        && !isAnchoredPhysicalBody(load) && !isFixedPhysicsEntity(load)) {
+        for (const other of attachments.listForEntity(load.id)) {
+          if (other.id !== line.id) attachments.breakAttachment(other, 'endpoint_lost', player.id);
+        }
+        // It belongs to the arrival now, so the sector left behind cannot clear it away.
+        this._stampHomeSector(load, sectorId);
+        towed.push({ load, dx: load.pos.x - player.pos.x, dz: load.pos.z - player.pos.z });
+      } else {
+        attachments.breakAttachment(line, 'endpoint_lost', player.id);
+      }
+    }
+    return towed;
+  },
+
+  /** Seat each towed load beside the arrived ship, at the same offset and at rest like the ship. */
+  _placeTowed(towed) {
+    const player = this.state.entities.get(this.state.playerId);
+    for (const { load, dx, dz } of towed) {
+      if (this.state.entities.get(load.id) !== load || load.alive === false) continue;
+      setVecXZTow(load.pos, player.pos.x + dx, player.pos.z + dz);
+      if (load.prevPos) setVecXZTow(load.prevPos, load.pos.x, load.pos.z);
+      if (load.vel) setVecXZTow(load.vel, 0, 0);
+      load.angVel = 0;
+      load.flags = load.flags || {};
+      load.flags.noInterp = true;
+      if (load.data?.worldRecordId) this.upsertWorldRecord(load);
+    }
+  },
+
   /** Public same-sector relocation seam for authored incidents; never changes sector membership. */
   relocatePlayerInSector(entryPoint, { reason = 'system' } = {}) {
     const moved = applySameSectorPlayerRelocation(this.state, entryPoint);
@@ -8341,6 +8385,7 @@ export const world = {
       ? active.stations.find((st) => st && (st.stationId || st.id) === station.id)
       : null;
     const base = record && record.pos ? record.pos : { x: 0, z: 0 };
+    this._settleLinesForMove(null);
     const px = (Number(base.x) || 0) + TOW_BERTH_CLEARANCE_WU;
     const pz = Number(base.z) || 0;
     setVecXZTow(player.pos, px, pz);

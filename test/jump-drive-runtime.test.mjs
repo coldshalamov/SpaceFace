@@ -210,3 +210,31 @@ for (const [event, replacementSectorId] of [
   assert.equal(h.state.jump.targetSectorId, null);
   assert.equal(h.state.fuel.current, heldFuel - fuel, 'already-spent fuel is not charged again or refunded');
 });
+
+test('a jump brings the towed load along and lets every other line go', () => {
+  const h = buildHarness({ fitted: true });
+  const spawn = (type, x, extra = {}) => h.world.helpers.spawnEntity({
+    type, pos: { x, z: 40 }, vel: { x: 9, z: 0 }, radius: 6, mass: 40, hull: 50, hullMax: 50,
+    homeSectorId: 'sector_helios_prime', data: {}, ...extra,
+  });
+  const load = spawn('payload', 60), anchor = spawn('payload', 90), raider = spawn('ship', -60);
+  const lines = [
+    { id: 'tow', ownerId: h.player.id, targetId: load.id },
+    { id: 'couple', ownerId: anchor.id, targetId: load.id },
+    { id: 'hook', ownerId: raider.id, targetId: h.player.id },
+  ];
+  const cut = [];
+  const attachments = {
+    listForEntity: (id) => lines.filter((l) => !cut.includes(l.id) && (l.ownerId === id || l.targetId === id)),
+    breakAttachment: (line) => { cut.push(line.id); return { ok: true }; },
+  };
+  h.world.registry = { get: (name) => (name === 'ships' ? h.ships : name === 'combat' ? { kernel: { attachments } } : null) };
+  h.state.player.tether = { ...h.state.player.tether, active: true, targetId: load.id };
+  const gap = { x: load.pos.x - h.player.pos.x, z: load.pos.z - h.player.pos.z };
+  completeJump(h, 'drive');
+  assert.equal(h.state.world.currentSectorId, 'sector_ceres_belt');
+  const after = { x: load.pos.x - h.player.pos.x, z: load.pos.z - h.player.pos.z };
+  assert.deepEqual([after.x, after.z].map(Math.round), [gap.x, gap.z].map(Math.round), 'the load arrives on the line, where it hung');
+  assert.equal(load.homeSectorId, 'sector_ceres_belt', 'the sector left behind no longer owns it');
+  assert.deepEqual(cut.sort(), ['couple', 'hook'], 'only the tow crosses');
+});
