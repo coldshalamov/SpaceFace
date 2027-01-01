@@ -5,6 +5,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { loadModelTruthCensus } from '../src/data/modelTruth.js';
 import { createFilmPayload } from '../src/render/combat/filmPayload.js';
 
 const quietErrors = (t) => t.mock.method(console, 'error', () => {});
@@ -79,6 +80,7 @@ test('with both film downloads lost, every other effect still exists and draws',
   working();
   assert.equal(errors.mock.callCount(), 2, 'each lost film is reported once');
 
+  await loadModelTruthCensus(); // main.js has the hull measurements before it starts any effect
   effects.update(1 / 60);
   assert.ok(effects._spawnSprite(0, 5, 0, 5, 1, 1, 2, 1, 0, '#ffffff', 0, 0), 'sprites spawn');
   effects.update(1 / 60);
