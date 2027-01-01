@@ -64,7 +64,7 @@ function key(root, name, extra = {}) {
   return ev;
 }
 
-async function mountTitle(registered) {
+async function mountTitle(registered, overrides = {}) {
   const dom = installDom();
   giveLayout(dom.document);
   const savedWindow = globalThis.window;
@@ -75,6 +75,7 @@ async function mountTitle(registered) {
   const root = dom.document.createElement('div');
   dom.document.body.appendChild(root);
   const { ctx, manager } = makeCtx(registered);
+  Object.assign(ctx, overrides);
   mainMenuScreen.mount(root, ctx);
   mainMenuScreen.onShow(ctx);
   return {
@@ -85,6 +86,48 @@ async function mountTitle(registered) {
 }
 
 const ALL = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'crucible'];
+
+test('an empty Adventure list explains a refused old flight once, without a Load door or a modal', async t => {
+  const h = await mountTitle(new Set(ALL), { legacyImportIssue: 'older_version' });
+  t.after(() => h.done());
+  const status = h.root.querySelector('[data-role="title-status"]');
+  await new Promise(setImmediate);
+  assert.match(status.textContent, /older save/i);
+  assert.match(status.textContent, /kept a copy/i);
+  assert.equal(status.getAttribute('aria-live'), 'polite');
+  assert.equal(h.door('load').parentNode.hasAttribute('hidden'), true);
+  assert.equal(h.dom.document.activeElement, h.door('swarm'));
+  assert.deepEqual(h.manager.pushed, []);
+  h.screen.refresh(h.ctx);
+  assert.match(status.textContent, /older save/i);
+  h.screen.onHide();
+  h.screen.onShow(h.ctx);
+  await new Promise(setImmediate);
+  assert.equal(status.textContent, '');
+});
+
+test('an unreadable copy does not blame the version or survive a successful load', async t => {
+  const h = await mountTitle(new Set(ALL), { legacyImportIssue: 'bad_format' });
+  t.after(() => h.done());
+  await new Promise(setImmediate);
+  const status = h.root.querySelector('[data-role="title-status"]');
+  assert.match(status.textContent, /couldn’t be imported/i);
+  assert.doesNotMatch(status.textContent, /version/i);
+  h.ctx.bus.emit('save:loaded', { slot: 'quick' });
+  assert.equal(status.textContent, '');
+  assert.equal(status.getAttribute('aria-live'), null);
+});
+
+test('an unrelated playable save takes precedence over a refused legacy copy', async t => {
+  const cards = { quick: { savedAt: '2026-12-13T10:00:00Z', playtimeS: 20 } };
+  const h = await mountTitle(new Set(ALL), { legacyImportIssue: 'older_version',
+    registry: { get: name => name === 'save' ? { listSlots: async () => cards } : null } });
+  t.after(() => h.done());
+  await new Promise(setImmediate);
+  assert.equal(h.root.querySelector('[data-role="title-status"]').textContent, '');
+  assert.equal(h.door('load').parentNode.hasAttribute('hidden'), false);
+  assert.equal(h.door('load').disabled, false);
+});
 
 test('on show the first live door has focus, with no Tab press', async (t) => {
   const h = await mountTitle(new Set(ALL));

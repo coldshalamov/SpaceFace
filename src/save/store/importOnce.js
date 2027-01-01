@@ -117,6 +117,7 @@ async function importFlights(store, rows, deleted, seen, prepare) {
     prepare = getPageSaveHost().prepareLegacyFlight;
   }
   const flights = [];
+  let issue;
   for (const [key, raw] of rows) {
     let prepared;
     try { prepared = await prepare(raw); }
@@ -124,15 +125,18 @@ async function importFlights(store, rows, deleted, seen, prepare) {
       if (!(error instanceof RangeError)) throw error;
       prepared = { reason: 'bad_format' };
     }
+    const name = key === 'recovered' ? prepared.card?.slot : key === KEYS.olderAutosaveKey ? 'auto'
+      : key.slice(key.startsWith(KEYS.savePrefix) ? KEYS.savePrefix.length : KEYS.recoveryPrefix.length);
     if (prepared.reason) {
       const id = await digest(encoder.encode(raw));
       await insert(store.quarantine(), id, 'quarantine', raw, 0, { key, reason: prepared.reason });
+      // A rejected envelope has no trusted date to outrank a deletion. Keep
+      // the copy, but don't announce a stale mirror of a deleted slot.
+      if (key === 'recovered' || (!deleted.has(key) && !deleted.has(KEYS.savePrefix + name))) issue ??= prepared.reason;
       continue;
     }
     const { identity, card, text } = prepared;
     const campaignId = 'legacy-' + (await digest(encoder.encode(JSON.stringify(identity)))).slice(0, 32);
-    const name = key === 'recovered' ? card.slot : key === KEYS.olderAutosaveKey ? 'auto'
-      : key.slice(key.startsWith(KEYS.savePrefix) ? KEYS.savePrefix.length : KEYS.recoveryPrefix.length);
     if (key !== 'recovered' && Math.max(deleted.get(key) || 0, deleted.get(KEYS.savePrefix + name) || 0)
       >= Date.parse(card.savedAt)) continue;
     const hash = await digest(encoder.encode(text));
@@ -150,6 +154,7 @@ async function importFlights(store, rows, deleted, seen, prepare) {
         card.savedAt, { ...card, slot: target }, campaignId)) break;
     }
   }
+  return issue;
 }
 
 export async function importOnce(store, browser = globalThis, prepareFlight) {
@@ -190,7 +195,7 @@ export async function importOnce(store, browser = globalThis, prepareFlight) {
       deleted.set(target, Math.max(deleted.get(target) || 0, Date.parse(parse(raw)?.deletedAt) || 0));
     } else flights.push([key, raw]);
   }
-  await importFlights(store, flights, deleted, seen, prepareFlight);
+  const issue = await importFlights(store, flights, deleted, seen, prepareFlight);
   if (seen.has('resume')) {
     records.delete('resume');
     const meta = records.get('crucible');
@@ -205,4 +210,5 @@ export async function importOnce(store, browser = globalThis, prepareFlight) {
     encoder.encode(receipt), generation);
   }
   if (failure) throw failure;
+  return issue;
 }

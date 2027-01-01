@@ -900,10 +900,11 @@ export const mainMenuScreen = {
     refs = {
       lightTitle, root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, bFullscreen, saveSummary, status,
       bNew, bContinue, bSwarm, bSwarmSetup, bLoad, bSettings, bSandbox, bQuit, bArchive, bCircuits, bHelp,
-      titleContinueFailure: null,
+      titleContinueFailure: null, legacyImportIssue: ctx.legacyImportIssue,
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bSettings, bSandbox, bQuit].filter(Boolean),
     };
 
+    if (refs.legacyImportIssue) ctx.legacyImportIssue = null; // only the first title mount owns it
     void offerCrashNote(refs, this);
 
     // data-k-ready is owned by the screen manager once `stage` is declared: live, plate, or
@@ -930,6 +931,7 @@ export const mainMenuScreen = {
       if (typeof offLaunch === 'function') this._offBus.push(offLaunch);
       const offLoaded = ctx.bus.on('save:loaded', () => {
         if (!refs) return;
+        refs.legacyImportIssue = null;
         clearTitleContinueLoadFailureState(refs);
         this._render(ctx);
       });
@@ -949,6 +951,7 @@ export const mainMenuScreen = {
       view.read = null;
       view.cards = cards ?? {};
       view.readFailed = !cards;
+      if (!cards || Object.keys(cards).length) view.legacyImportIssue = null;
       this._render(ctx);
     });
   },
@@ -1254,6 +1257,13 @@ export const mainMenuScreen = {
    *  presented Continue failure owns it until cleared. */
   _titleStatusRest() {
     if (!refs || refs.titleContinueFailure) return null;
+    // A quarantined copy isn't a failed Continue or a slot the player can load.
+    if (refs.cards && refs.legacyImportIssue) {
+      refs.status.setAttribute('aria-live', 'polite');
+      return refs.legacyImportIssue === 'older_version'
+        ? 'This version can’t open an older save. We kept a copy.'
+        : 'An earlier save couldn’t be imported. We kept a copy.';
+    }
     return this._statusDefault;
   },
 
@@ -1339,6 +1349,7 @@ export const mainMenuScreen = {
     if (this._visibility) document.removeEventListener('visibilitychange', this._visibility);
     this._visibility = null;
     clearTitleContinueLoadFailureState(refs);
+    if (refs) refs.legacyImportIssue = null;
     if (refs && refs.status) refs.status.textContent = this._statusDefault || '';
   },
   refresh(ctx, options = {}) {

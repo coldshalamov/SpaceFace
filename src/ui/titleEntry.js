@@ -208,7 +208,8 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const state = createTitleState();
   const files = createSaveFileStore();
   // The very first settings read and Continue list must see the imported files.
-  try { await importOnce(files); }
+  let legacyImportIssue;
+  try { legacyImportIssue = await importOnce(files); }
   catch (error) { console.warn('[save] Legacy import incomplete, will retry on launch', error); }
   let legacyStorage = null;
   try { legacyStorage = win.localStorage ?? null; } catch { /* private window */ }
@@ -234,7 +235,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const save = { listSlots: () => listCampaignSlots(files) };
   const registry = { get: name => name === 'save' ? save : null };
   const ctx = { state, bus, three: null, registry, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
-    pageProfile,
+    pageProfile, legacyImportIssue,
     // The doors are live from the first frame; a press on a screen that is not registered yet waits for it
     // behind the loading veil. uiRoot clears this once the game's screens are registered.
     gameStreaming: true };

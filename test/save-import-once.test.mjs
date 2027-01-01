@@ -72,6 +72,28 @@ test('the copied disk and browser saves both restore through the simulation, new
     assert.equal(await files.swarm().read('resume'), null);
   });
 
+test('an incompatible legacy flight leaves one first-launch notice and an intact copy', async t => {
+  const { store } = await campaignStore(t);
+  const raw = flight('sf.save.3');
+  const browser = { localStorage: storage({ 'sf.save.3': raw, 'sf.recovery.3': raw }) };
+  assert.equal(await importOnce(store, browser), 'older_version');
+  assert.deepEqual(await listCampaignSlots(store), {});
+  const rows = await store.quarantine().list();
+  assert.equal(rows.length, 1);
+  assert.equal(new TextDecoder().decode((await store.quarantine().read(rows[0].slot)).payload), raw);
+  assert.equal(await importOnce(store, browser), undefined);
+});
+
+test('a rejected mirror of a deleted slot stays quarantined without a title notice', async t => {
+  const { store } = await campaignStore(t);
+  const localStorage = storage({
+    'sf.recovery.3': flight('sf.save.3'),
+    'sf.save.deleted.3': JSON.stringify({ deletedAt: owner[auto].savedAt }),
+  });
+  assert.equal(await importOnce(store, { localStorage }), undefined);
+  assert.equal((await store.quarantine().list()).length, 1);
+});
+
 test('Documents recovery, duplicate mirror, two rotations and a pre-window slot import once', async t => {
   const { root } = await campaignStore(t);
   const recoveredDir = join(root, 'Documents', 'SpaceFace');
