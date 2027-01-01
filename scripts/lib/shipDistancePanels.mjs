@@ -66,15 +66,17 @@ function reducePanel(primitive, fraction, error, importance, keepBounds = false)
 export async function fitShipDistancePanels(document, assetId) {
   await fitSeparateShipTier(document, assetId, reducePanel);
   await fitSwarmTierSurfaces(document, assetId, reducePanel);
-  if (assetId === 'SF_WHOLESHIP_MANIFOLD_WARDEN' || /^SF_SHIP_TOWLINE_(MARA|ODO|KIT)$/.test(assetId)) {
+  const evidence = assetId === 'SF_POD_47A_EVIDENCE_SPINDLE';
+  if (evidence || assetId === 'SF_WHOLESHIP_MANIFOLD_WARDEN' || /^SF_SHIP_TOWLINE_(MARA|ODO|KIT)$/.test(assetId)) {
     // Spend the cut on small edge loops under the fixed casing, before
     // installing new fittings. Exclude the hot rings, paint, drive and
     // every moving part; those are the tells in a fight.
     const root = document.getRoot();
     const level = Number(root.getDefaultScene().getExtras().spacefaceAsset.lod[3]);
     await MeshoptSimplifier.ready;
+    const casing = evidence ? /^LOD0_(Hull|Mechanical)$/ : /^LOD[012]_(Mechanical|MechanicalDark|Ceramic_frost|Armor)$/;
     for (const node of root.listNodes()) {
-      if (!/^LOD[012]_(Mechanical|MechanicalDark|Ceramic_frost|Armor)$/.test(node.getName())) continue;
+      if (!casing.test(node.getName())) continue;
       for (const p of node.getMesh().listPrimitives()) {
         reducePanel(p, [.81, .65, .55][level], [.001, .0035, .007][level], .42, true);
       }

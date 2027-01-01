@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "759ce4f02baef1b2bb1fbc1cd4a818414455a868038dd157be35ba604c857d33",
+  "contentHash": "59817ee5ad30b7d4854e531399c323b43aca4ba251d6c752ab4a667a405e0298",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.843500852584839,
-          0.2300697116995675,
-          -1.158399069613379
+          3.997267007827759,
+          0.2299768023008022,
+          0.5949724144206098
         ],
         "min": [
-          0.04880698770284653,
-          0.14993029843322211,
-          -1.575309312039453
+          1.2009999752044678,
+          0.1255232103353825,
+          -1.327007812903886
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be7c57a2e6a4f454f78f00a9f49b3c9114cdb91a5c1d7e9672791fbe8a16ff7c",
+      "geometryHash": "b4ce685d9b9827ff61a30b5ea40d0301992fe4f00c9ef2ee392ed7bb35442932",
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-accent-merged.primitive.0",
-      "indexCount": 4800,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "materialPipelineKey": "opaque",
       "meshName": "pod_repair_patch_Material_Accent_Merged",
       "nodeId": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1128
+      "vertexCount": 300
     },
     {
       "bounds": {
         "max": [
-          4.403451442718506,
-          0.22995388449349355,
-          1.470769975347935
+          4.520480155944824,
+          0.23011720721052042,
+          1.4932658516367854
         ],
         "min": [
-          0.04654828459024429,
-          0.08847785799584437,
-          -1.5728261210159649
+          -0.1867680549621582,
+          -0.06811721418426386,
+          -1.5749859653910578
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6701c9718c25131a19ab2987264c8dd401369bceac17e9be94aee059f8ee1d14",
+      "geometryHash": "9fcaccd85e8b14aa4f3bb1ce6e4bf7f16d4d259fb3f052f3795f6e2c4041874d",
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged.primitive.0",
-      "indexCount": 20304,
+      "indexCount": 2424,
       "indexed": true,
       "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
       "materialPipelineKey": "opaque",
       "meshName": "pod_repair_patch_Material_Mechanical_Merged",
       "nodeId": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 4746
+      "vertexCount": 1508
     },
     {
       "bounds": {
@@ -159,21 +159,21 @@
     {
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-accent-merged",
       "localTransform": [
-        1.8973469324409962,
+        1.3981335163116455,
         0,
         0,
         0,
         0,
-        1.8973469324409962,
+        1.3981335163116455,
         0,
         0,
         0,
         0,
-        1.8973469324409962,
+        1.3981335163116455,
         0,
-        1.9461539201438427,
-        0.1900000050663948,
-        -1.366854190826416,
+        2.5991334915161133,
+        0.17775000631809235,
+        -0.3660176992416382,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -187,42 +187,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pod-repair-patch.body",
       "worldTransform": [
-        1.8973469324409962,
+        1.3981335163116455,
         0,
         0,
         0,
         0,
-        1.8973469324409962,
+        1.3981335163116455,
         0,
         0,
         0,
         0,
-        1.8973469324409962,
+        1.3981335163116455,
         0,
-        1.9461539201438427,
-        0.1900000050663948,
-        -1.366854190826416,
+        2.5991334915161133,
+        0.17775000631809235,
+        -0.3660176992416382,
         1
       ]
     },
     {
       "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged",
       "localTransform": [
-        2.178451579064131,
+        2.353624105453491,
         0,
         0,
         0,
         0,
-        2.178451579064131,
+        2.353624105453491,
         0,
         0,
         0,
         0,
-        2.178451579064131,
+        2.353624105453491,
         0,
-        2.224999863654375,
-        0.15921587124466896,
-        -0.05102807283401489,
+        2.166856050491333,
+        0.08099999651312828,
+        -0.04086005687713623,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -236,21 +236,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pod-repair-patch.body",
       "worldTransform": [
-        2.178451579064131,
+        2.353624105453491,
         0,
         0,
         0,
         0,
-        2.178451579064131,
+        2.353624105453491,
         0,
         0,
         0,
         0,
-        2.178451579064131,
+        2.353624105453491,
         0,
-        2.224999863654375,
-        0.15921587124466896,
-        -0.05102807283401489,
+        2.166856050491333,
+        0.08099999651312828,
+        -0.04086005687713623,
         1
       ]
     },
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 296380,
+    "bytes": 236764,
     "resources": [
       {
         "bytes": 5381,
@@ -389,30 +389,30 @@
         "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "c1cb8f759f6cdf4a97e470aceaf143bbccd1d119dae5e597e759f3d08d523291",
+    "sha256": "8cce00646bc6ef4760fb1e5adbb5799849daf7cab7b17e8c9dab15ea47a1c6f0",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         2.1750722229480743,
-        0.07609453090260582,
-        -0.003359911636768187
+        0.07611827865808227,
+        -0.0031982383125706004
       ],
       "max": [
         4.619626522064209,
-        0.2300697116995675,
+        0.23011720721052042,
         1.5685894887659166
       ],
       "min": [
         -0.2694820761680603,
         -0.07788064989435588,
-        -1.575309312039453
+        -1.5749859653910578
       ],
       "size": [
         4.889108598232269,
-        0.30795036159392336,
-        3.1438988008053697
+        0.3079978571048763,
+        3.1435754541569745
       ]
     },
     "hidden": [],
@@ -445,21 +445,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.8973469324409962,
+          1.3981335163116455,
           0,
           0,
           0,
           0,
-          1.8973469324409962,
+          1.3981335163116455,
           0,
           0,
           0,
           0,
-          1.8973469324409962,
+          1.3981335163116455,
           0,
-          1.9461539201438427,
-          0.1900000050663948,
-          -1.366854190826416,
+          2.5991334915161133,
+          0.17775000631809235,
+          -0.3660176992416382,
           1
         ],
         "name": "pod_repair_patch_Material_Accent_Merged",
@@ -471,21 +471,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.178451579064131,
+          2.353624105453491,
           0,
           0,
           0,
           0,
-          2.178451579064131,
+          2.353624105453491,
           0,
           0,
           0,
           0,
-          2.178451579064131,
+          2.353624105453491,
           0,
-          2.224999863654375,
-          0.15921587124466896,
-          -0.05102807283401489,
+          2.166856050491333,
+          0.08099999651312828,
+          -0.04086005687713623,
           1
         ],
         "name": "pod_repair_patch_Material_Mechanical_Merged",
@@ -525,20 +525,20 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_repair_patch.glb"
   },
-  "runtimeHash": "924dd23592b6b09d4d6aff04d829688fc76a79f71729dda94016de1de21ae211",
+  "runtimeHash": "be176ccacf981d5ac7e79b8767b159d5fdb27bc618b9ff4ea4e3e4d791d9891c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.619626522064209,
-          0.2300697116995675,
+          0.23011720721052042,
           1.5685894887659166
         ],
         "min": [
           -0.2694820761680603,
           -0.07788064989435588,
-          -1.575309312039453
+          -1.5749859653910578
         ]
       },
       "id": "sf.render.pod-repair-patch.body",

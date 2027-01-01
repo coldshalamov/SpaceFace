@@ -2,6 +2,7 @@
 // existing rigid surface at packaging time. No extra material slots, scene
 // nodes or runtime traversal. Each rig keeps its detachable hardware.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { shipEquipment } from './shipEquipment.mjs';
 import { recorderCases } from './recorderCases.mjs';
 import { Metal } from '../engine/esk-metal.mjs';
 import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
@@ -26,6 +27,9 @@ function attach(node, metal, replace) {
   const rows = [], indices = replace ? [] : Array.from(p.getIndices().getArray());
   const pos = new Vector3(), normal = new Vector3(), tangent = new Vector3();
   const colorSize = p.getAttribute('COLOR_0')?.getElementSize();
+  const secondUv = p.getAttribute('TEXCOORD_1');
+  const span = replace ? metal.uvs.reduce((r, v) => Math.max(r, Math.abs(v)), .01) : 1;
+  const scale = Math.min(.63, .47 / span);
   for (let i = 0; i < metal.positions.length; i += 3) {
     pos.fromArray(metal.positions, i).applyMatrix4(local);
     normal.fromArray(metal.normals, i).applyMatrix3(normals).normalize();
@@ -40,11 +44,12 @@ function attach(node, metal, replace) {
     const sign = Math.sign(yFace ? -y : xFace ? -x : z);
     // New cases use the full panel grain. Narrow fittings need only a
     // continuous strip, to keep the grain from breaking up small edges.
-    const uv = replace ? [.5 + metal.uvs[u] * .63, .5 + metal.uvs[u + 1] * .63]
+    const uv = replace ? [.5 + metal.uvs[u] * scale, .5 + metal.uvs[u + 1] * scale]
       : [.25 + metal.uvs[u] * .003, .93 + metal.uvs[u + 1] * .003];
     const row = {
       POSITION: pos.toArray(), NORMAL: normal.toArray(), TANGENT: [...tangent, sign], TEXCOORD_0: uv,
     };
+    if (secondUv) row.TEXCOORD_1 = uv;
     if (colorSize) {
       row.COLOR_0 = metal.colors.slice(i, i + 3).map(byte => byte / 255);
       if (colorSize === 4) row.COLOR_0.push(1);
@@ -541,6 +546,7 @@ const fittings = new Map([
   ['SF_SWARM_PICKET', picket],
   ['SF_WHOLESHIP_MANIFOLD_WARDEN', manifold],
   ...recorderCases,
+  ...shipEquipment,
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
   ['SF_SWARM_WARDEN', warden],
@@ -560,11 +566,12 @@ export function fitWorkingShips(document, assetId) {
   if (asset?.assetId !== assetId) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.
-  const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod[3])];
+  const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];
   for (const level of levels) {
     // Older standalone Forge exports call their sole level LOD0.
     const tier = nodes.has('LOD0_Hull') && levels.length === 1 ? 0 : level;
-    const nodeAt = name => nodes.get('LOD' + tier + '_' + name);
+    const prefix = asset.lod ? 'LOD' + tier + '_' : '';
+    const nodeAt = name => nodes.get(prefix + name);
     const pieces = new Map();
     const shells = new Set();
     build((name, replace = false) => {

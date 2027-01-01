@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1cd1e0520a8c7490ae78f6f5b4123e0663d3ffda5e9c031f1746ef3bc3367467",
+  "contentHash": "89c6f3211c8c1f56c52696faaf20a45b3c4c49b4d1e3ddd2a8edbf6b90fada22",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -79,91 +79,91 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6da7ddea449ca636579c78c7ab30071a441e1fd1df939d2acb1b99557a2721d6",
+      "geometryHash": "6c932d4a0bbcc53aea15cf3473f190e6900fce96fae2229d0e677c4850df42a1",
       "id": "sf.render.pod-47a-evidence-spindle.node.lod0-hull.primitive.0",
-      "indexCount": 11280,
+      "indexCount": 9132,
       "indexed": true,
       "materialHash": "b31c1ee9d9f0c07204f44645a85d315f4b91cfb747dc3137c2358f49ce0373fb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.pod-47a-evidence-spindle.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3422
+      "vertexCount": 2884
     },
     {
       "bounds": {
         "max": [
           1.350000023841858,
-          1.2001041866117907,
+          1.3270000623118492,
           1.5551679730415344
         ],
         "min": [
           -2.7750000953674316,
-          -1.060104320126195,
+          -1.0601044104945274,
           -1.5551679730415344
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4f9f851fa716f6f7d524b50f93e5591c9fec2dd5062dd2d55204b0869261fb69",
+      "geometryHash": "4e039096c457bd7d845701629ff601a2a1844b2b8ab1b1e61e7ee774a03e9a9a",
       "id": "sf.render.pod-47a-evidence-spindle.node.lod0-livery-seal.primitive.0",
-      "indexCount": 4512,
+      "indexCount": 5064,
       "indexed": true,
       "materialHash": "b0ff6a27f51395f6468a7e8f740086b1b0bd967c7040a85e5d027b3872648aaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery_seal",
       "nodeId": "sf.render.pod-47a-evidence-spindle.node.lod0-livery-seal",
       "primitiveIndex": 0,
-      "vertexCount": 1372
+      "vertexCount": 1708
     },
     {
       "bounds": {
         "max": [
           2.5999999046325684,
           2.600096741843406,
-          1.499889860410193
+          1.5520315091796297
         ],
         "min": [
           -2.809999942779541,
           -1.080096641707603,
-          -1.624889860410193
+          -1.6249214332290072
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aa7a88c56f04eaf7d16d623f97220037a053e889838d17194ad776ecaa708c39",
+      "geometryHash": "768f026a45869318526487cf2c4e6cd7420b6578a97920cdfa13c5333e23eba7",
       "id": "sf.render.pod-47a-evidence-spindle.node.lod0-mechanical.primitive.0",
-      "indexCount": 12708,
+      "indexCount": 11178,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.pod-47a-evidence-spindle.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4046
+      "vertexCount": 3966
     },
     {
       "bounds": {
         "max": [
           2.3499999046325684,
-          1.1900441808123032,
+          1.2864669152480728,
           1.530042358636165
         ],
         "min": [
           -2.3499999046325684,
-          -0.21004426604694537,
+          -0.21001118802849117,
           -1.530042358636165
         ]
       },
       "drawMode": 4,
-      "geometryHash": "24f47881cca35f1f78c85c40efd4c23ae1b9d8bda51b31bb4a80c284023f0df2",
+      "geometryHash": "56d5fe974a995a8f0fb14e067bdef7ca8433a40d046ec1a25d46db5f13e693b3",
       "id": "sf.render.pod-47a-evidence-spindle.node.lod0-warning.primitive.0",
-      "indexCount": 2256,
+      "indexCount": 2400,
       "indexed": true,
       "materialHash": "fb1c86837da0ab7fdf78c34d5dab9529d3eaf781d0d225ca568b0acb1f1fd9e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.pod-47a-evidence-spindle.node.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 720
+      "vertexCount": 816
     }
   ],
   "hlods": [],
@@ -470,7 +470,7 @@
         2.0625000596046448,
         0,
         -0.7125000357627869,
-        0.06999993324279785,
+        0.1334478259086609,
         0,
         1
       ],
@@ -498,7 +498,7 @@
         2.0625000596046448,
         0,
         -0.7125000357627869,
-        0.06999993324279785,
+        0.1334478259086609,
         0,
         1
       ]
@@ -520,7 +520,7 @@
         0,
         -0.10500001907348633,
         0.7600000500679016,
-        -0.0625,
+        -0.03644496202468872,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -548,7 +548,7 @@
         0,
         -0.10500001907348633,
         0.7600000500679016,
-        -0.0625,
+        -0.03644496202468872,
         1
       ]
     },
@@ -568,7 +568,7 @@
         2.3499999046325684,
         0,
         0,
-        0.489999957382679,
+        0.5382278636097908,
         0,
         1
       ],
@@ -596,7 +596,7 @@
         2.3499999046325684,
         0,
         0,
-        0.489999957382679,
+        0.5382278636097908,
         0,
         1
       ]
@@ -666,7 +666,7 @@
     }
   },
   "render": {
-    "bytes": 190484,
+    "bytes": 186236,
     "resources": [
       {
         "bytes": 5381,
@@ -699,7 +699,7 @@
         "uri": "../_shared/images/e5ab332c6d49e4bc2f4015b3595cac854f962477c764be63537393a8a6788cfb.ktx2"
       }
     ],
-    "sha256": "a8f064ec727d1707cfd982691f83c757ac950c7a98009ca8fc28a5e02704b035",
+    "sha256": "add5dc1dca411e3f1e95bdc8cce035c0ea98f84b3af77088a11cdadcc4e9e134",
     "uri": "render.glb"
   },
   "runtime": {
@@ -841,7 +841,7 @@
           2.0625000596046448,
           0,
           -0.7125000357627869,
-          0.06999993324279785,
+          0.1334478259086609,
           0,
           1
         ],
@@ -869,7 +869,7 @@
           0,
           -0.10500001907348633,
           0.7600000500679016,
-          -0.0625,
+          -0.03644496202468872,
           1
         ],
         "name": "LOD0_Mechanical",
@@ -895,7 +895,7 @@
           2.3499999046325684,
           0,
           0,
-          0.489999957382679,
+          0.5382278636097908,
           0,
           1
         ],
@@ -911,7 +911,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb"
   },
-  "runtimeHash": "1894194895b0238f584822dfc28de452f78e3166a78898f99ef84b25233be243",
+  "runtimeHash": "98c069bd2bc5509fcf092e99c4992d907b5ffe3e6d5bb9ddf677bc35fa00827c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
