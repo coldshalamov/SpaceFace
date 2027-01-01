@@ -156,6 +156,45 @@ test('a fused yard draw lights the gantry-side lens and keeps its local seat thr
   }
 });
 
+test('47-A emergency lamps separate during streaming, then track the visible hulk lenses', async t => {
+  const { light47aOpeningLandmarks } = await import('../src/core/newGameBoot.js');
+  const r = rig();
+  const carrier = { ...station(), type: 'wreck', radius: 92, data: { scenarioActorId: 'carrier_wreck_bourse' } };
+  const spindle = { ...station(3), type: 'payload', radius: 10, data: { scenarioActorId: 'evidence_spindle_47a' } };
+  light47aOpeningLandmarks({ carrier, spindle });
+  const root = r.add(carrier, []), can = r.add(spindle, []);
+  const lens = new SphereGeometry(.2, 6, 4);
+  const glass = new MeshStandardMaterial({ emissive: 0xffa538 });
+  t.after(() => { r.content.dispose(); lens.dispose(); glass.dispose(); });
+  const fore = () => r.registry.get('nocturne:entity:2:warning_fore');
+  const aft = () => r.registry.get('nocturne:entity:2:warning_aft');
+  const mark = () => r.registry.get('nocturne:entity:3:mark');
+  r.update();
+  assert.ok(fore().position.distanceTo(aft().position) > 100);
+  assert.equal(mark().color.getHex(), 0xffc27a);
+  function bulb(parent, name, x) {
+    const node = new Mesh(lens, glass);
+    node.name = name; node.position.x = x;
+    parent.add(node);
+    return node;
+  }
+  const red = bulb(root, 'LOD0_HOOK_NAV_PORT', 8);
+  bulb(root, 'LOD0_Beacon_Amber', -76);
+  const low = bulb(root, 'LOD1_HOOK_NAV_PORT', 6);
+  low.visible = false;
+  bulb(can, 'LOD0_Beacon_Amber', 4);
+  root.rotation.y = Math.PI / 2;
+  r.update();
+  assert.ok(fore().position.distanceTo(red.getWorldPosition(new Vector3())) < 1e-5);
+  assert.equal(aft().position.z, 76);
+  assert.equal(mark().position.x, 44);
+  assert.equal(mark().color.getHex(), 0xffc27a);
+  red.visible = false; low.visible = true;
+  r.update();
+  assert.ok(fore().position.distanceTo(low.getWorldPosition(new Vector3())) < 1e-5);
+  assert.equal(r.registry.size, 3);
+});
+
 test('a gate collar wraps an empty lane and the two lamps follow opposing tips', t => {
   const r = rig(), root = r.add({ ...station(), type: 'gate', data: {} }, []);
   const geometry = new BufferGeometry();

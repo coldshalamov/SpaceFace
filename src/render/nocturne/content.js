@@ -281,6 +281,20 @@ function profileFor(archetype) {
   return null;
 }
 
+// The opening descriptors predate the remastered GLBs. Existing saves
+// carry the same two fractional wreck offsets and the spindle's warm mark.
+// Bind the visible LOD without changing those saved gameplay descriptors.
+function openingLens(actor, id, emitters) {
+  const name = actor === 'carrier_wreck_bourse'
+    ? id === 'warning_fore' ? 'HOOK_NAV_PORT' : id === 'warning_aft' ? 'Beacon_Amber' : null
+    : actor === 'evidence_spindle_47a' && id === 'mark' ? 'Beacon_Amber' : null;
+  if (!name) return null;
+  for (const emitter of emitters) {
+    if (emitter.node.name === name || emitter.node.name.endsWith('_' + name)) return emitter;
+  }
+  return null;
+}
+
 export class NocturneContent {
   constructor(registry, options = EMPTY) {
     if (!registry?.register || !registry?.unregister) throw new TypeError('NocturneContent requires a source registry');
@@ -365,6 +379,17 @@ export class NocturneContent {
       // A declared named socket must resolve exactly. Never place it silently at the hull origin.
       if (definition.socket && !socket) { this.diagnostics.missingEmitters++; continue; }
       let emitter = null, fallbackMast = false;
+      if (explicit && !socket && !definition.sockets && data.scenarioActorId) {
+        emitter = openingLens(data.scenarioActorId, definition.id, inspected.emitters);
+        if (emitter) {
+          socket = emitter.node;
+          if (definition.offset) seatFixture(record, emitter, definition.offset);
+        } else if (data.scenarioActorId === 'carrier_wreck_bourse' && definition.condition === 'emergency') {
+          // While the package streams, use the stock layout in radius
+          // units. Two sub-unit offsets would pulse inside the same rib.
+          fallbackMast = true;
+        }
+      }
       if (socket && !explicit) {
         // A named socket can be the actual lamp mesh. Reserve it so a later fallback cannot
         // duplicate that same bulb, and observe its authored material power/color changes.
@@ -446,7 +471,7 @@ export class NocturneContent {
       const entry = { id, source, definition, profile, socket, emitter, explicit, fallbackMast,
         lampPhase: emitter?.side && emitter.material.userData?.spacefaceLampChannel === emitter.side
           ? lampPhaseForKey(emitter.material.uuid) : null,
-        baseColor: emitter ? emitter.color.clone() : new Color(profile.color), hotColor: new Color(0xff5a23),
+        baseColor: source.color.clone(), hotColor: new Color(0xff5a23),
         intensity: finite(definition.intensity, profile.intensity), range: finite(definition.range, profile.range) };
       record.lights.push(entry);
       this.sourceCount++;
@@ -562,7 +587,8 @@ export class NocturneContent {
         if (entry.fallbackMast) this._sourcePosition.multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
         else lampToWorld(root, this._sourcePosition, batch);
       } else {
-        atBody(this._sourcePosition, record.entity.pos, membrane, this._local, offset);
+        atBody(this._sourcePosition, record.entity.pos, membrane, this._local, entry.fallbackMast ? ZERO3 : offset);
+        if (entry.fallbackMast) this._sourcePosition.addScaledVector(this._direction.fromArray(offset), record.radius);
       }
     }
     source.position.copy(this._sourcePosition);
@@ -667,7 +693,11 @@ export class NocturneContent {
         }
         source.intensity = entry.intensity * level;
         source.range = entry.range;
-        source.color.copy(entry.emitter?.material?.emissive || entry.baseColor);
+        // Registration resolves both color and colorHex. Preserve that
+        // authored tint through heat changes and subsequent frames.
+        const tinted = entry.explicit && (definition.color != null || definition.colorHex != null);
+        source.color.copy(!tinted && entry.emitter
+          ? entry.emitter.material.emissive || entry.emitter.color : entry.baseColor);
         if (heat > 0.7 && response !== 'growth' && profile.rhythm !== 'navigation') source.color.lerp(entry.hotColor, (heat - 0.7) * 0.75);
       }
       const composition = record.composition;
