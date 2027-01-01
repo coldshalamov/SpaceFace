@@ -395,9 +395,9 @@ export function createTargetReticle({
   let bitten = false, bodyDepth = NaN, lift = BODY_LIFT;
 
   function readReach(state, camera, toolAim) {
-    const r = F.reach, was = r.id;
+    const r = F.reach;
     r.on = false; r.id = null;
-    const receipt = F.core.on && !F.asleep && !toolAim && !F.grip.on ? lineAcquisition(state) : null;
+    const receipt = F.core.on && !F.asleep && !swarm.waking && !toolAim && !F.grip.on ? lineAcquisition(state) : null;
     const pick = receipt?.selected;
     if (!pick || pick.status !== 'ready' || pick.targetId === state.playerId) return;
     const body = acquisitionDisplayTarget(state, pick);
@@ -422,15 +422,14 @@ export function createTargetReticle({
     r.z = tl.z + (right.z * ux + up.z * uy) * side - into.z * near;
     if (!fromEye(camera, r.x, r.y, r.z, seen)) return;
     r.px = seen.x; r.py = seen.y; r.on = true; r.id = pick.targetId; r.r = size;
-    r.fresh = was !== r.id;
   }
 
   function readBody(state, camera, winch, step) {
     const c = F.core, b = F.body, s = F.ship, h = F.home, view = F.pilotView;
     // Your ship on the glass. In third person it can be behind the lens: then home is down and toward you.
-    if (s.on && fromEye(camera, s.x, s.y, s.z, seen)) { h.x = seen.x; h.y = seen.y; h.hull = s.r / wppAt(camera, s.x, s.z, s.y); }
+    const ahead = s.on && fromEye(camera, s.x, s.y, s.z, seen), shipDepth = ahead ? seen.depth : 0;
+    if (ahead) { h.x = seen.x; h.y = seen.y; h.hull = s.r / wppAt(camera, s.x, s.z, s.y); }
     else { h.x = 0; h.y = -0.5 * F.height; h.hull = 50; }
-    const shipDepth = s.on ? seen.depth : 0;
     F.winch.on = s.on;
     if (s.on) {
       const ok = winch && Number.isFinite(winch.ax) && Number.isFinite(winch.az);
