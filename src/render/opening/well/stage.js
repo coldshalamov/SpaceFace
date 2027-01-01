@@ -9,6 +9,10 @@ import { bootstrapProfileSettingsBeforeRegistry, applyFirstRunGraphicsPreset } f
 import { detectGpu } from '../../../core/videoSettingsDefaults.js';
 import { resolveLookPost } from '../../../data/lookMoods.js';
 
+// Three works out the whole gloss of a lamp for every pixel, also where its light does not reach. Here it stops there.
+const everyLamp = T.ShaderChunk.lights_fragment_begin;
+const lampsInReach = everyLamp.replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
+
 // The dev shortcut runs before title startup. The title can instead lend its
 // live surface while it is parked, keeping its last frame until first paint.
 export async function roomStage(state, canvas, flight, inbound) {
@@ -25,6 +29,7 @@ export async function roomStage(state, canvas, flight, inbound) {
     toneMappingExposure: renderer.toneMappingExposure,
   };
   const reset = renderer.info.autoReset;
+  T.ShaderChunk.lights_fragment_begin = lampsInReach;
   const shadows = renderer.shadowMap.enabled;
   state.render.gpu = detectGpu(renderer);
   if (!flight) applyFirstRunGraphicsPreset(state, state.render.gpu);
@@ -59,6 +64,34 @@ export async function roomStage(state, canvas, flight, inbound) {
   return {
     scene, renderer,
     resize,
+    /** Draw everything there is once, before anybody looks: a material that first appears in play stops the picture for a second. */
+    async rehearse(camera, overlay) {
+      const undo = [];
+      const lit = new Set();
+      scene.traverseVisible(o => { if (o.isLight) lit.add(o); });
+      scene.traverse(o => {
+        if (o.isLight) {
+          // Materials are built for a number of lamps: rehearse with the number that will burn.
+          if (lit.has(o) || !o.visible) return;
+          o.visible = false;
+          undo.push(() => { o.visible = true; });
+          return;
+        }
+        const { visible, frustumCulled, count } = o;
+        undo.push(() => Object.assign(o, { visible, frustumCulled }, o.isInstancedMesh ? { count } : null));
+        o.visible = true;
+        o.frustumCulled = false;
+        if (o.isInstancedMesh) o.count = Math.max(1, count);
+      });
+      // Side by side first: one after another they take four times as long.
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(graph.sceneTarget);
+      const built = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(target);
+      await built;
+      this.draw(camera, overlay);
+      for (const put of undo) put();
+    },
     draw(camera, overlay) {
       post._syncPostOptions();
       renderer.shadowMap.enabled = !!state.settings.video.shadows;
@@ -81,6 +114,7 @@ export async function roomStage(state, canvas, flight, inbound) {
       canvas.dataset.roomFrame = JSON.stringify(stats);
     },
     dispose() {
+      T.ShaderChunk.lights_fragment_begin = everyLamp;
       target?.dispose();
       graph.dispose();
       scene.environment?.dispose();

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { at } from '../well/kit.js';
+import { lampPool } from '../lampPool.js';
 import { stone } from '../well/chamber.js';
 import { lamps } from './lamps.js';
 import { machines, bus } from './machines.js';
@@ -20,14 +21,16 @@ export async function morning(scene, camera, kit, site, drawer) {
   const rock = [...room.children];
   const cans = machines(room, kit, site, drawer);
   const teague = bus(room, kit);
-  const key = at(room, new T.DirectionalLight(0xffca8b, 0.3));
-  const bounce = at(room, new T.HemisphereLight(0x99a3ad, 0x543b24, 0.2));
+  // Lamps hang in the scene, so their number is the same with the room dark: a new number rebuilds every material.
+  const key = at(scene, new T.DirectionalLight(0xffca8b, 0.3));
+  const bounce = at(scene, new T.HemisphereLight(0x99a3ad, 0x543b24, 0.2));
   const plate = at(room, new T.PointLight(0xffcb88, 215, 27), 0, 7, -1035);
   const people = await new T.TextureLoader().loadAsync('./assets/background/tare-people.webp');
   people.colorSpace = T.SRGBColorSpace;
   const inside = await rack(room, kit, people, camera), looks = beams(scene);
-  const weigh = await weighhouse(at(room, new T.Group()), inside.root, site, camera, rock, drawer, kit);
+  const next = at(room, new T.Group()), weigh = await weighhouse(next, inside.root, site, camera, rock, drawer, kit);
   for (const m of cans.materials) underTubes(m);
+  const lampsNear = lampPool(room, scene);
   const shoot = shots(camera, site), ray = new T.Vector3(), hand = new T.Vector3(), gains = new Array(6).fill(0);
   const p = site.pilot.pos;
   let hall = 1;
@@ -55,7 +58,10 @@ export async function morning(scene, camera, kit, site, drawer) {
     }
     const day = c ? c.lid : 0, lit = c?.phase === 'lamps' ? smoothstep(age, 0, 0.88) : 1;
     if (inside.root.visible) inside.step(now, gains, innerHeight, day);
+    // The next room is a third of a million triangles. Nobody sees it before its door opens.
+    next.visible = !c || c.phase === 'file';
     weigh(now);
+    lampsNear(now, camera);
     // Day comes in low, from the gate.
     key.position.set(-4, 5, -6).lerp(ray.set(-7, 1.6, -9), day);
     key.color.copy(SODIUM).lerp(DAY, day);

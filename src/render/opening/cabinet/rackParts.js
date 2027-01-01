@@ -40,14 +40,21 @@ export async function rackSteel(underTubes, escape = false) {
       }`);
     for (const key of ['map_fragment', 'aomap_fragment', 'roughnessmap_fragment',
       'metalnessmap_fragment', 'normal_fragment_maps']) {
-      let source = T.ShaderChunk[key].replaceAll('texture2D(', 'cabinetRoll(');
+      // Occlusion, roughness and metalness live in one sheet: read it once.
+      let source = T.ShaderChunk[key].replace(/texture2D\( (?:aoMap|roughnessMap|metalnessMap), \w+ \)/, 'orm')
+        .replaceAll('texture2D(', 'cabinetRoll(');
       if (key === 'map_fragment') source += `
+        vec4 orm = cabinetRoll(roughnessMap, vMapUv);
+        // Past this nobody can see grain, and the chip reads half as much.
+        bool close = vViewPosition.z < 42.;
         if (vMapUv.x >= 1024.) diffuseColor.rgb = vec3(1.,.89,.72) * (vMapUv.x < 1152. ? .91 : .008);
         float kind = floor(vMapUv.x/128.), steel = kind < 8. && kind != 3. && kind != 4. ? 1. : 0., old = kind < 8. ? 1. : 0.;
         vec3 an = normalize(ageN), aw = abs(an);
         vec2 face = aw.y > .7 ? ageAt.xz : aw.x > aw.z ? ageAt.zy : ageAt.xy;
         vec2 f1 = face/16., f2 = mat2(.8,.6,-.6,.8)*face/5.3;
-        vec3 g1 = textureGrad(grime, f1 + ageOf, dFdx(f1), dFdy(f1)).rgb, g2 = textureGrad(grime, f2 + ageOf.yx, dFdx(f2), dFdy(f2)).rgb;
+        vec2 f1x = dFdx(f1), f1y = dFdy(f1), f2x = dFdx(f2), f2y = dFdy(f2);
+        vec3 g1 = textureGrad(grime, f1 + ageOf, f1x, f1y).rgb, g2 = vec3(.45);
+        if (close) g2 = mix(g2, textureGrad(grime, f2 + ageOf.yx, f2x, f2y).rgb, smoothstep(42.,30.,vViewPosition.z));
         float wall = 1. - smoothstep(.5,.8,aw.y), water = wall*smoothstep(.55,1.,g1.g*.7 + g1.r*.3);
         float soot = old*min(.93, .8*smoothstep(.2,1.,g1.r*.65 + g2.r*.35) + .45*water + .5*smoothstep(.3,.9,-an.y));
         float rust = steel*smoothstep(.56,.95, g1.b*.5 + g2.b*.32 + .18*g1.g*wall)*(kind == 1. || kind == 5. ? .45 : 1.);
@@ -75,7 +82,9 @@ export async function rackSteel(underTubes, escape = false) {
         if (vMapUv.x >= 1024.) metalnessFactor = 0.;
         metalnessFactor = mix(metalnessFactor*(1. - .9*rust)*(1. - dust)*(1. - .5*soot), 1., worn);`;
       if (key === 'roughnessmap_fragment') source += `
-        vec3 tooth = texture2D(millScale, vMapUv*vec2(8.,4.)).rgb - .5;
+        vec2 grain = vMapUv*vec2(8.,4.), grainX = dFdx(grain), grainY = dFdy(grain);
+        vec3 tooth = vec3(0.);
+        if (close) tooth = (textureGrad(millScale, grain, grainX, grainY).rgb - .5)*smoothstep(42.,30.,vViewPosition.z);
         roughnessFactor = clamp(mix((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z + .3*rust + .22*soot + .3*dust - .12*water*(1. - rust), .30, worn), .18, .97);`;
       if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
       if (escape && key === 'normal_fragment_maps') source = source.replace('mapN.xy *=',

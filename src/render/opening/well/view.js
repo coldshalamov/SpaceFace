@@ -48,6 +48,7 @@ export async function createWellView(site, canvas, flight) {
     camera.updateProjectionMatrix();
   }
   resize();
+  await stage.rehearse(camera);
   return {
     resize,
     aim(x, y) {
