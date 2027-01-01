@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "15a8fa53c7732823cee6d058dedb6cdc3938e437c6edaa2e2303c374ba1929a8",
+  "contentHash": "71d3a94484f663e62bcb754d6d843df6801dd2a7889d0d8f394b5cb00577c6b5",
   "dynamicGroups": [
     {
       "id": "sf.render.transponder-gate.mesh.lod0-hook-nav-port.dynamic",
@@ -556,27 +556,27 @@
     {
       "bounds": {
         "max": [
-          0.9793146073865502,
-          12.720215826821901,
-          11.220000267028809
+          0.9304824849125609,
+          12.719713879451254,
+          11.15999984741211
         ],
         "min": [
-          -0.9793145477819054,
-          0.8136681024307233,
-          -11.220000267028809
+          -0.9304824849125609,
+          0.8141700498013709,
+          -11.15999984741211
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e6715e2732893283213af6da9ab678d9c8f934211196d7a9a3b24e0695e74fe",
+      "geometryHash": "64f1e89b37eecb3d37e6dda0008533ad8dcb941ede4be6fe2607e1ecdcd1775d",
       "id": "sf.render.transponder-gate.mesh.lod2-armor-navy.primitive.0",
-      "indexCount": 648,
+      "indexCount": 456,
       "indexed": true,
       "materialHash": "f7434cf84a3d8dfec6b3dbbbbe72e20aa15b40696f7b003b3c831859626b64e1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor_navy",
       "nodeId": "sf.render.transponder-gate.mesh.lod2-armor-navy",
       "primitiveIndex": 0,
-      "vertexCount": 344
+      "vertexCount": 232
     },
     {
       "bounds": {
@@ -592,16 +592,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f887166d28772dd1e455e891891d580b572cf79b1dc1ba3f406dd40b24761bcb",
+      "geometryHash": "c3a194e2908cb493a7eb9c0b61fa9fe7373e05d7404884f35388ab8cbefc7255",
       "id": "sf.render.transponder-gate.mesh.lod2-armor.primitive.0",
-      "indexCount": 750,
+      "indexCount": 414,
       "indexed": true,
       "materialHash": "0dc5f9a11553a15653de7f102ca2e503ea68cc420d398dd765898e141d0910a3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.transponder-gate.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 465
+      "vertexCount": 273
     },
     {
       "bounds": {
@@ -717,16 +717,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "20c2e4755cf563f9295b38aa18aeae3cd544a64e2750014693d1e0c84a8f61c0",
+      "geometryHash": "37c3f7d5d27b6aaaa257e2b85ba008817c4a2bad714ca8034c8e96535d19c80c",
       "id": "sf.render.transponder-gate.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 1011,
+      "indexCount": 819,
       "indexed": true,
       "materialHash": "d88bd160b126df2b719960c20503b01e41eea2f31201a61c4aed632f8b5266f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.transponder-gate.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 613
+      "vertexCount": 501
     },
     {
       "bounds": {
@@ -1956,19 +1956,19 @@
     {
       "id": "sf.render.transponder-gate.mesh.lod2-armor-navy",
       "localTransform": [
-        11.220000267028809,
+        11.15999984741211,
         0,
         0,
         0,
         0,
-        11.220000267028809,
+        11.15999984741211,
         0,
         0,
         0,
         0,
-        11.220000267028809,
+        11.15999984741211,
         0,
-        2.9802322387695312e-8,
+        0,
         6.766941964626312,
         0,
         1
@@ -1984,19 +1984,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.transponder-gate.body",
       "worldTransform": [
-        11.220000267028809,
+        11.15999984741211,
         0,
         0,
         0,
         0,
-        11.220000267028809,
+        11.15999984741211,
         0,
         0,
         0,
         0,
-        11.220000267028809,
+        11.15999984741211,
         0,
-        2.9802322387695312e-8,
+        0,
         6.766941964626312,
         0,
         1
@@ -2410,7 +2410,7 @@
     }
   },
   "render": {
-    "bytes": 329112,
+    "bytes": 324104,
     "resources": [
       {
         "bytes": 10835,
@@ -2449,7 +2449,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3b1c445ad632d21e483d646a3dc4635690fb5f2da6a2c83e59262cab425b320d",
+    "sha256": "bf306cc4e5f925c4d880781a0e200bfae79f5f7a8224cbcd0c565aec4fd6177d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3298,19 +3298,19 @@
       {
         "canopy": false,
         "matrix": [
-          11.220000267028809,
+          11.15999984741211,
           0,
           0,
           0,
           0,
-          11.220000267028809,
+          11.15999984741211,
           0,
           0,
           0,
           0,
-          11.220000267028809,
+          11.15999984741211,
           0,
-          2.9802322387695312e-8,
+          0,
           6.766941964626312,
           0,
           1
@@ -3517,7 +3517,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_transponder_gate.glb"
   },
-  "runtimeHash": "f135eed3cd3600973db9635f8f8b35915aa15a7131acc7e3ab0bad3914e18b1e",
+  "runtimeHash": "2ccf96026003a5bc18e0312b31466b1575de9a1545699176963730f2a1351381",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

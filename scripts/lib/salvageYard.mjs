@@ -80,14 +80,20 @@ function transponderGate(get, level, nodeAt) {
   }
   for (const s of [-1, 1]) {
     const pylon = [0, 0, 9.94 * s], post = [0, 0, 4.5 * s];
+    if (!near) {
+      // Two broad tapers keep the feet and crown, one slim stem under
+      // each detector. Retain both dark cheeks framing the scanner.
+      shoe.section(1, pylon, [[.34, 1.22, .89, 0], [3.12, .78, .69, 0]]);
+      navy.section(1, pylon, [[9.4, .82, .69, 0], [12.72, 1.22, .93, 0]]);
+      rail.section(1, post, [[.62, .81, .42, 0], [5.93, .31, .26, 0]]);
+      shoe.section(1, post, [[5.22, .5, .32, 0], [5.91, .89, .8, 0], [7.04, .83, .81, 0]]);
+      for (const d of [-1, 1]) rail.box([d * .995, 6.4, 4.5 * s], [.086, .97, 1.59]);
+      continue;
+    }
     shoe.section(1, pylon, [[.34, 1.22, .89, .24], [1.34, 1.15, .85, .28], [3.12, .78, .69, .2]]);
     navy.section(1, pylon, [[9.4, .82, .69, .18], [11.9, 1.28, .98, .26], [12.72, 1.18, .88, .26]]);
     rail.section(1, post, [[.62, .84, .42, .16], [1.66, .63, .38, .12], [5.93, .31, .26, .09]]);
     shoe.section(1, post, [[5.22, .5, .32, .11], [5.91, .89, .8, .18], [7.04, .83, .81, .14]]);
-    if (!near) {
-      for (const d of [-1, 1]) rail.box([d * .995, 6.4, 4.5 * s], [.086, .97, 1.59]);
-      continue;
-    }
     // Return the leading edge of the crown to the crossbeam.
     shoe.section(2, [0, 12.42, s * 3.39], [[-1.76, .22, .69, .14], [1.76, .22, .69, .14]]);
     band.section(1, post, [[1.54, .7, .42, .14], [1.82, .68, .42, .14]]);
@@ -199,7 +205,9 @@ function funnel(get, level, nodeAt) {
         [5, .99], [5.6, .38], [8.9, .7], [13.3, .34], [14.75, .52]];
     const root = x => 5.15 - .017 * (x + 18.75);
     const edge = (x, h) => [x, root(x) + (8.692 - root(x)) * h, (3.03 + 3.205 * h) * side];
-    skin.sweep(0, [0, 0, 0], rows.map(([x, h]) => {
+    // Keep the uneven stern and both major notches visible in silhouette.
+    const outline = near ? rows : (side > 0 ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 10] : [0, 1, 2, 3, 6, 7, 8, 10]).map(i => rows[i]);
+    skin.sweep(0, [0, 0, 0], outline.map(([x, h]) => {
       const [, y, z] = edge(x, h);
       const ring = [[root(x), 3.03 * side], [y, z], [y - .24, z + .3 * side], [root(x) - .38, 3.4 * side]];
       return [x, side > 0 ? ring : ring.reverse()];

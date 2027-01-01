@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4bd845319f23d531fc5b7a954522e3e0602be6a6eedb3ee4e502977fde77e9ea",
+  "contentHash": "e5e5efe50bc9a6113713290e0b47a3040a683be306d48db18411aaf5d4d16e3c",
   "dynamicGroups": [
     {
       "id": "sf.render.freight-platform.mesh.lod0-hook-nav-starboard.dynamic",
@@ -978,26 +978,26 @@
       "bounds": {
         "max": [
           11.40000057220459,
-          6.499319374235701,
-          3.8998718613922225
+          6.499366976749356,
+          3.8902128075616176
         ],
         "min": [
-          -9.800000190734863,
-          4.700680435029436,
-          -4.899872099810802
+          -9.710000038146973,
+          4.7006328325157805,
+          -4.8902125691430385
         ]
       },
       "drawMode": 4,
-      "geometryHash": "536c917a677d825c1fc8f0799ec6858607347af594a890aa0c45eeb8697cd0c8",
+      "geometryHash": "6cc4ed4389edf3542d356427e4b401aada73c07d81b4f049e7eb0d5fa66195fa",
       "id": "sf.render.freight-platform.mesh.lod2-hull-aged.primitive.0",
-      "indexCount": 1428,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "eb6bbae95702790bb530b9a9b183b944e44e4379df1d81330fc0fd136fd9a95f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_aged",
       "nodeId": "sf.render.freight-platform.mesh.lod2-hull-aged",
       "primitiveIndex": 0,
-      "vertexCount": 880
+      "vertexCount": 336
     },
     {
       "bounds": {
@@ -3264,21 +3264,21 @@
     {
       "id": "sf.render.freight-platform.mesh.lod2-hull-aged",
       "localTransform": [
-        10.600000381469727,
+        10.555000305175781,
         0,
         0,
         0,
         0,
-        10.600000381469727,
+        10.555000305175781,
         0,
         0,
         0,
         0,
-        10.600000381469727,
+        10.555000305175781,
         0,
-        0.8000001907348633,
+        0.8450002670288086,
         5.599999904632568,
-        -0.5000001192092896,
+        -0.49999988079071045,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3292,21 +3292,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.freight-platform.body",
       "worldTransform": [
-        10.600000381469727,
+        10.555000305175781,
         0,
         0,
         0,
         0,
-        10.600000381469727,
+        10.555000305175781,
         0,
         0,
         0,
         0,
-        10.600000381469727,
+        10.555000305175781,
         0,
-        0.8000001907348633,
+        0.8450002670288086,
         5.599999904632568,
-        -0.5000001192092896,
+        -0.49999988079071045,
         1
       ]
     },
@@ -4025,7 +4025,7 @@
     }
   },
   "render": {
-    "bytes": 393924,
+    "bytes": 398788,
     "resources": [
       {
         "bytes": 10835,
@@ -4064,7 +4064,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "45d3862928515af6b0d1dd37b291763be0bec4c457e1260a6a7e58ce6fb8abba",
+    "sha256": "8789f36430514a34b0bccbc1d0eecfb66571bdfe1e7956a4914f9a0d67faad0d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5382,21 +5382,21 @@
       {
         "canopy": false,
         "matrix": [
-          10.600000381469727,
+          10.555000305175781,
           0,
           0,
           0,
           0,
-          10.600000381469727,
+          10.555000305175781,
           0,
           0,
           0,
           0,
-          10.600000381469727,
+          10.555000305175781,
           0,
-          0.8000001907348633,
+          0.8450002670288086,
           5.599999904632568,
-          -0.5000001192092896,
+          -0.49999988079071045,
           1
         ],
         "name": "LOD2_Hull_aged",
@@ -5966,7 +5966,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_freight_platform.glb"
   },
-  "runtimeHash": "4f036bad40db1a435ec4588eaf9b3922a3908317241efd83a0efe7a4892e8368",
+  "runtimeHash": "e394d9404924d74588e43d45e6205400bb60bebe6286902e37662c575b3fdbc0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

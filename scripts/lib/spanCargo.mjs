@@ -11,8 +11,10 @@ function reefer(get, level) {
   const line = get(core('Hull')), blue = get(core('Livery'));
   for (const x of [-4.7, 0, 4.7]) for (const s of sides) {
     const z = 2.15 * s, end = x + 1.51 * s;
+    // Keep the slope at distance. The four small corner cuts disappear first.
+    const bevel = level < 2;
     casework.section(1, [x,0,z], [
-      [1.42,1.09,1.87,.31], [1.78,.81,1.62,.23],
+      [1.42,1.09,1.87,bevel ? .31 : 0], [1.78,.81,1.62,bevel ? .23 : 0],
     ]);
     if (level === 2) continue;
     slats.box([x,1.78,z],[2.44,.055,1.17]);
@@ -40,6 +42,13 @@ function quarry(get, level) {
     }
     for (const x of [-4.7,4.7]) {
       const z = 2.15*s;
+      if (level === 2) {
+        // At lane distance the two turns of a hoop occupy the same pixel.
+        // Keep the paired ochre bars and the gap over the open centre bays.
+        paint.box([x,1.21,z],[3.94,.74,2.84],rust);
+        for (const i of sides) paint.box([x+i*1.15,1.62,z],[.4,.35,2.83],ochre);
+        continue;
+      }
       paint.section(0,[x,1.21,z],[
         [-1.97,.37,1.42,.21,rust], [1.97,.37,1.42,.21,rust],
       ]);
@@ -47,9 +56,9 @@ function quarry(get, level) {
         const at = x+i*1.15;
         paint.beam([at,1.65,.85*s],[at,1.65,3.25*s],.215,ochre,5);
         paint.beam([at,1.65,3.24*s],[at,1.09,3.78*s],.215,ochre,5);
-        if (level < 2) steel.box([at,.10,3.78*s],[.41,2.08,.33],.81);
+        steel.box([at,.10,3.78*s],[.41,2.08,.33],.81);
       }
-      if (level < 2) steel.box([x,1.58,z],[1.67,.08,2.11],.45);
+      steel.box([x,1.58,z],[1.67,.08,2.11],.45);
       if (level === 0) for (let j=-2;j<=2;j++) {
         steel.box([x+j*.3,1.63,z],[.09,.05,2.04],1);
       }
@@ -63,8 +72,9 @@ function bonded(get,level) {
   const steel = get(core('Mechanical')), paint = get(core('Hull'));
   for (const s of sides) {
     const z = 2.12*s;
-    steel.radial(1,[0,0,z],[[1.42,1.49],[1.71,1.32]],level === 0 ? 12 : 8,.38);
-    paint.radial(1,[0,0,z],[[1.68,1.13],[1.87,1.03]],level === 0 ? 12 : 8,[1,.61,.09]);
+    const sidesAround = [12,8,6][level];
+    steel.radial(1,[0,0,z],[[1.42,1.49],[1.71,1.32]],sidesAround,.38);
+    paint.radial(1,[0,0,z],[[1.68,1.13],[1.87,1.03]],sidesAround,[1,.61,.09]);
     if (level === 2) continue;
     steel.radial(1,[0,0,z],[[1.84,.84],[1.92,.77]],8,.24);
     paint.radial(1,[0,0,z],[[1.89,.32],[2.06,.28]],6,.84);
@@ -88,9 +98,9 @@ function breach(get,level) {
     const red = [.42,.09,.105], oxide = [.26,.085,.12];
     const heel = [x-1.72,1.55,.87*s], toe = [x+1.35,1.56,3.44*s];
     const winch = [x+.46,1.61,2.65*s];
-    paint.beam(heel,toe,.152,red,5);
-    iron.beam(winch,[x-.93,1.54,3.6*s],.14,.79,5);
+    paint.beam(heel,toe,.152,red,level === 2 ? 4 : 5);
     if (level === 2) continue;
+    iron.beam(winch,[x-.93,1.54,3.6*s],.14,.79,5);
     iron.beam([x-.94,1.51,3.57*s],[x-1.48,-1.12,3.76*s],.18,.72,5);
     paint.beam(toe,[x+1.93,-.62,3.82*s],.19,oxide,5);
     iron.radial(1,[x+.46,0,2.65*s],[[1.44,.49],[1.79,.44]],7,.66);

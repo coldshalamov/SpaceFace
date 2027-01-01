@@ -29,6 +29,17 @@ function apron(get, level) {
     for (let i = 0; i < (row === 1 ? 4 : 5); i++) {
       const x = -8 + 4.4 * i + (row === 1 ? 2 : 0);
       const kind = (i + row) % 3;
+      if (level === 2) {
+        // Keep the octagonal pressure banks and sloped cases. Skip the
+        // end caps and lip once the whole berth fits under a reticle.
+        if (kind === 1) lots.section(0, [x, 5.6, z], [
+          [-1.8, .89, 1.29, .56], [1.8, .89, 1.29, .56],
+        ]);
+        if (kind === 2) lots.section(1, [x, 0, z], [
+          [4.7, 1.21, 1.71, 0], [6.5, 1.16, 1.68, 0],
+        ]);
+        continue;
+      }
       if (kind === 1) {
         lots.section(0, [x, 5.6, z], [
           [-1.8, .73, 1.07, .43], [-1.47, .9, 1.3, .56],
@@ -45,7 +56,7 @@ function apron(get, level) {
         if (!kind) night.box([x, 6.491, z], [2.79, .04, 1.72]);
         for (const dx of [-1.19, 1.19]) steel.box([x + dx, 6.491, z], [.152, .094, 1.99]);
       }
-      if (level < 2 && kind === 1) {
+      if (kind === 1) {
         for (const dx of [-.98, .98]) trim.section(0, [x + dx, 5.6, z],
           [[-.099, .938, 1.337, .58], [.099, .938, 1.337, .58]]);
       }

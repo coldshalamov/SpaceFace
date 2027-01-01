@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f4f8a45d5a97fa0b3de09d7f3c64ff20596c2213535ae19cbfff63f2bca081c7",
+  "contentHash": "3618d2ed4ce0e937552282771b5894efe3d53c61d07de4c5b2689b1d51b80e4b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -843,16 +843,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eece614fb7a7d552d125e28495cdea4e566b6b9ffb472ea0bbad5eb85c9fbac1",
+      "geometryHash": "5d46d3315009b66465ea8360dae79d9e39c3209395bddc5c3d2399977707942a",
       "id": "sf.render.proteus-funnel.mesh.lod2-deadmetal-faded.primitive.0",
-      "indexCount": 711,
+      "indexCount": 615,
       "indexed": true,
       "materialHash": "6ddd2cd60ccce7a8d696bc0597567b2af51076259b6dfb12e1cd9bc1cd39b0f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_faded",
       "nodeId": "sf.render.proteus-funnel.mesh.lod2-deadmetal-faded",
       "primitiveIndex": 0,
-      "vertexCount": 359
+      "vertexCount": 305
     },
     {
       "bounds": {
@@ -3249,7 +3249,7 @@
     }
   },
   "render": {
-    "bytes": 271516,
+    "bytes": 270748,
     "resources": [
       {
         "bytes": 18369,
@@ -3306,7 +3306,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "bfe94c09b61c746767698fa49de0958832b052762a0806b068d7a6e7a116a045",
+    "sha256": "d7b1ad2586b37a1286d6930f8be5c82ab8b647a7e96218695c11f5c1708a03ef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4633,7 +4633,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_proteus_funnel.glb"
   },
-  "runtimeHash": "625e6d35edb68d5c7acf29454a19e771af7f920547d9b58ee6cac8b8050af3bd",
+  "runtimeHash": "343fe914df7311b23afa933924c6a327d103ee5c9ede08c3c88f5d36f9dac646",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

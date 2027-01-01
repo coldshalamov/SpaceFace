@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "53a7ee204ac1abc4b017c689054239689ba066f146d65e378e9f91e0c17c206f",
+  "contentHash": "80aee517c388aaa09d6b6bb783f86947b5d5c812a8e5f96ebe25f778ad62eaaf",
   "dynamicGroups": [
     {
       "id": "sf.render.whistle.node.lod0-hook-nav-port.dynamic",
@@ -495,16 +495,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c86995d804f457fe0b449a1a1294eb44377409f567de410959872eacf80a4665",
+      "geometryHash": "5b745b9c0012129d34089f1dae54a87b1d55d899773de759d3e62417147c2514",
       "id": "sf.render.whistle.node.lod2-hull.primitive.0",
-      "indexCount": 432,
+      "indexCount": 336,
       "indexed": true,
       "materialHash": "8729fccf11ff3672aaf095e47ba836a72681b7278acd9086c2e7556a41f1d233",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.whistle.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 192
     },
     {
       "bounds": {
@@ -570,16 +570,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f11f54da4d173af2ea3fe7fbc7b6a638cb5247ba773ddca9d2c82e32975b343e",
+      "geometryHash": "1b18212802d6bd699d2b87b35e2842b47b9c42d4b35f0b317242db79ae643e92",
       "id": "sf.render.whistle.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 276,
+      "indexCount": 228,
       "indexed": true,
       "materialHash": "d356d71a87b8817251cfdb3352bc67ca586a9d0f3617ad633e17b6772f460e25",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.whistle.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 160
+      "vertexCount": 128
     }
   ],
   "hlods": [],
@@ -1905,7 +1905,7 @@
     }
   },
   "render": {
-    "bytes": 170808,
+    "bytes": 169776,
     "resources": [
       {
         "bytes": 5378,
@@ -1944,7 +1944,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "2bc74fdbdbcc608fc3ac5035aaf17fcf036426f36312c596272e9dee0df38739",
+    "sha256": "2554e82a897db8f4891a35e70a6c413d4cbbf351504d1153b7d8863bc9124d4e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2779,7 +2779,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_whistle.glb"
   },
-  "runtimeHash": "fd2d8a8808f00c23d3503ab0b886598fedb9467c0589ead29706a84db9587af6",
+  "runtimeHash": "c899e6756b53c1bdc3a47eacafa4e90f44d5db17a9a5ed1807385a2fa7b766d4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

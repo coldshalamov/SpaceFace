@@ -129,18 +129,25 @@ function tally(get, level) {
     [7.742, 4.7, 1.3, .326], [8.4, 4.518, 1.087, .263]]);
   for (const s of [-1, 1]) {
     const at = [0, 0, s * 3.6];
+    if (level === 2) {
+      // Preserve the waist under the dial. No fine chamfers at lane scale.
+      shell.section(1, at, [
+        [-.6, 1.101, 1.101, 0], [1.866, .819, .696, 0],
+        [5.291, .819, .696, 0], [6.496, 1.099, 1.099, 0],
+        [8.174, 1.096, 1.096, 0], [9, .633, .813, 0],
+      ]);
+      continue;
+    }
     shell.section(1, at, [
       [-.6, 1.101, 1.101, .37], [1.056, 1.067, 1.09, .29],
       [1.866, .819, .696, .247], [5.291, .819, .696, .247],
       [6.496, 1.099, 1.099, .327], [8.174, 1.096, 1.096, .328],
       [9, .633, .813, .216],
     ]);
-    if (level < 2) {
-      // Counterweight rods either side of a single inspection spine.
-      for (const side of [-1, 1]) {
-        metal.beam([side * .875, .929, s * 3.6], [side * .875, 6.381, s * 3.6], .109, 6);
-        shade.box([side * .702, 3.513, s * 3.6], [.148, 3.91, .633]);
-      }
+    // Counterweight rods either side of a single inspection spine.
+    for (const side of [-1, 1]) {
+      metal.beam([side * .875, .929, s * 3.6], [side * .875, 6.381, s * 3.6], .109, 6);
+      shade.box([side * .702, 3.513, s * 3.6], [.148, 3.91, .633]);
     }
   }
   // The booth is offset to keep the lane open. A high sloped front
@@ -252,12 +259,19 @@ function whistle(get, level) {
   // rolled mouth and shaded return inside the original yellow rim.
   const at = [1.7, 6.9, 0];
   const segments = [14, 10, 8][level];
-  duct(get('Hull', true), at, [
+  // The last tier needs the open mouth and a dark throat, without
+  // the concentric return folds concealed by the outer casting.
+  duct(get('Hull', true), at, level === 2 ? [
+    [-3.9, 1.344], [-3.691, 1.216], [-3.01, .715], [-1.8, .318],
+    [-1.8, .223], [-3.168, .714], [-3.9, 1.221],
+  ] : [
     [-3.9, 1.344], [-3.691, 1.216], [-3.01, .715],
     [-2.31, .392], [-1.8, .318], [-1.8, .223],
     [-2.462, .301], [-3.168, .714], [-3.9, 1.221],
   ], segments, 0, Math.PI * 2, 2);
-  get('MechanicalDark', true).radial(2, at, [
+  get('MechanicalDark', true).radial(2, at, level === 2 ? [
+    [-2.181, .129], [-3.69, 1.107], [-3.69, 1.181], [-2.882, .583], [-2.091, .327],
+  ] : [
     [-2.181, .129], [-2.882, .45], [-3.69, 1.107], [-3.69, 1.181],
     [-2.882, .583], [-2.091, .327],
   ], segments);
