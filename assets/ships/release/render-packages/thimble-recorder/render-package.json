@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6b2a143f9e2a8c87a350df270ef33acba9915014fd0644002bc3e2aa8fca5be4",
+  "contentHash": "116ea30a255c088e0305bbcd51d31093edac5b77ea6eb851d5a95d7c41626841",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -136,52 +136,52 @@
     {
       "bounds": {
         "max": [
-          0.75,
-          0.6550209201549696,
-          0.5300454804774123
+          0.7859999537467957,
+          0.6549699943735852,
+          0.6725096314900831
         ],
         "min": [
-          -0.8500000238418579,
-          0.5649791084552599,
-          -0.5300454804774123
+          -0.8859999775886536,
+          -0.46997005159404415,
+          -0.6725096314900831
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b416406ac90de45a006b4fd0efaa8f74bc41edab357ad3a4713b92468d3663aa",
+      "geometryHash": "f1bdc42ae924a87e3e6db66530beb7c97fed519f669fd46ca8b3ccb2fd10d157",
       "id": "sf.render.thimble-recorder.node.lod0-armor.primitive.0",
-      "indexCount": 468,
+      "indexCount": 204,
       "indexed": true,
       "materialHash": "58e79f0e2e32e266bd69166b5b8ead75d41cd07d584d15aad5710e46484dc82d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.thimble-recorder.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 190
+      "vertexCount": 128
     },
     {
       "bounds": {
         "max": [
           1.5250000953674316,
-          0.6874925871900517,
-          0.7055245288650696
+          0.6874838097753547,
+          0.7055860361503348
         ],
         "min": [
-          -0.6949999928474426,
-          -0.2049925705007512,
-          -0.44502454483911436
+          -0.7700000405311584,
+          -0.59999116498852,
+          -0.6740615567611441
         ]
       },
       "drawMode": 4,
-      "geometryHash": "31886a818ea42f8f8fe0a6a72bd147265a8e5b9e9278a58bc290de348d6b418f",
+      "geometryHash": "70ba20292870ff89bd6f74a9504d1e85578000d3bd1e3a32a8d824e20c1c42c5",
       "id": "sf.render.thimble-recorder.node.lod0-brushedmetal.primitive.0",
-      "indexCount": 6228,
+      "indexCount": 7008,
       "indexed": true,
       "materialHash": "04b6686662dbe675d78109256ff5d6a54ffdc1609d28a7b03e816dec1d83ddf3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.thimble-recorder.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1843
+      "vertexCount": 2331
     },
     {
       "bounds": {
@@ -212,26 +212,26 @@
       "bounds": {
         "max": [
           1,
-          0.6000549333170568,
-          0.6750083925901059
+          0.6870266111870544,
+          0.6850134233757978
         ],
         "min": [
           -1,
-          -0.6000549333170568,
-          -0.6750083925901059
+          -0.5780266436119812,
+          -0.675013432912541
         ]
       },
       "drawMode": 4,
-      "geometryHash": "605408c589f26ad11ee240e48fbb942c23c910f84c84845b8d378ad963cea80a",
+      "geometryHash": "015bdb4a2b0ff793a68f15f1308772718dc3c13830d2f4fc157eacb0be94046c",
       "id": "sf.render.thimble-recorder.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 564,
+      "indexCount": 780,
       "indexed": true,
       "materialHash": "987f9f0abb228d870a0c7916e3a4830836438660b983b1a4a73fd280ff52b18e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.thimble-recorder.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 168
+      "vertexCount": 464
     }
   ],
   "hlods": [],
@@ -395,20 +395,20 @@
     {
       "id": "sf.render.thimble-recorder.node.lod0-armor",
       "localTransform": [
-        0.800000011920929,
+        0.8359999656677246,
         0,
         0,
         0,
         0,
-        0.800000011920929,
+        0.8359999656677246,
         0,
         0,
         0,
         0,
-        0.800000011920929,
+        0.8359999656677246,
         0,
         -0.050000011920928955,
-        0.6100000143051147,
+        0.09249997138977051,
         0,
         1
       ],
@@ -423,20 +423,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.thimble-recorder.body",
       "worldTransform": [
-        0.800000011920929,
+        0.8359999656677246,
         0,
         0,
         0,
         0,
-        0.800000011920929,
+        0.8359999656677246,
         0,
         0,
         0,
         0,
-        0.800000011920929,
+        0.8359999656677246,
         0,
         -0.050000011920928955,
-        0.6100000143051147,
+        0.09249997138977051,
         0,
         1
       ]
@@ -444,21 +444,21 @@
     {
       "id": "sf.render.thimble-recorder.node.lod0-brushedmetal",
       "localTransform": [
-        1.1100000441074371,
+        1.147500067949295,
         0,
         0,
         0,
         0,
-        1.1100000441074371,
+        1.147500067949295,
         0,
         0,
         0,
         0,
-        1.1100000441074371,
+        1.147500067949295,
         0,
-        0.4150000512599945,
-        0.24125000834465027,
-        0.1302499920129776,
+        0.3775000274181366,
+        0.04374632239341736,
+        0.015762239694595337,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -472,21 +472,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.thimble-recorder.body",
       "worldTransform": [
-        1.1100000441074371,
+        1.147500067949295,
         0,
         0,
         0,
         0,
-        1.1100000441074371,
+        1.147500067949295,
         0,
         0,
         0,
         0,
-        1.1100000441074371,
+        1.147500067949295,
         0,
-        0.4150000512599945,
-        0.24125000834465027,
-        0.1302499920129776,
+        0.3775000274181366,
+        0.04374632239341736,
+        0.015762239694595337,
         1
       ]
     },
@@ -555,8 +555,8 @@
         1,
         0,
         0,
-        0,
-        0,
+        0.05449998378753662,
+        0.004999995231628418,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -583,8 +583,8 @@
         1,
         0,
         0,
-        0,
-        0,
+        0.05449998378753662,
+        0.004999995231628418,
         1
       ]
     },
@@ -751,7 +751,7 @@
     }
   },
   "render": {
-    "bytes": 48532,
+    "bytes": 54600,
     "resources": [
       {
         "bytes": 5381,
@@ -790,30 +790,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "21ea4f397ce036639cf2a6bb63ec654ab94662dd58688a38903f041b522013f7",
+    "sha256": "2f2f5697fad951374661855f0400c7cba55efefd49f1c27d60c051bc1f951e7a",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.2625000476837158,
-        0.043718826936497424,
-        0.015258068137481817
+        0.043714438229148944,
+        0.01528630161889688
       ],
       "max": [
         1.5250000953674316,
-        0.6874925871900517,
-        0.7055245288650696
+        0.6874838097753547,
+        0.7055860361503348
       ],
       "min": [
         -1,
         -0.6000549333170568,
-        -0.6750083925901059
+        -0.675013432912541
       ],
       "size": [
         2.5250000953674316,
-        1.2875475205071085,
-        1.3805329214551754
+        1.2875387430924117,
+        1.3805994690628758
       ]
     },
     "hidden": [
@@ -958,20 +958,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.800000011920929,
+          0.8359999656677246,
           0,
           0,
           0,
           0,
-          0.800000011920929,
+          0.8359999656677246,
           0,
           0,
           0,
           0,
-          0.800000011920929,
+          0.8359999656677246,
           0,
           -0.050000011920928955,
-          0.6100000143051147,
+          0.09249997138977051,
           0,
           1
         ],
@@ -985,21 +985,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.1100000441074371,
+          1.147500067949295,
           0,
           0,
           0,
           0,
-          1.1100000441074371,
+          1.147500067949295,
           0,
           0,
           0,
           0,
-          1.1100000441074371,
+          1.147500067949295,
           0,
-          0.4150000512599945,
-          0.24125000834465027,
-          0.1302499920129776,
+          0.3775000274181366,
+          0.04374632239341736,
+          0.015762239694595337,
           1
         ],
         "name": "LOD0_BrushedMetal",
@@ -1052,8 +1052,8 @@
           1,
           0,
           0,
-          0,
-          0,
+          0.05449998378753662,
+          0.004999995231628418,
           1
         ],
         "name": "LOD0_MechanicalDark",
@@ -1068,20 +1068,20 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/thimble_recorder.glb"
   },
-  "runtimeHash": "82b9e048dc238fe3dcde9ff7cc7c02ca3ce84e0f4a29e92a8bf8b9ac1a673fe8",
+  "runtimeHash": "68a321a267c81f600a20ae65a99ed31e38118c57d7598570470cd5f16c19d0d2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.5250000953674316,
-          0.6874925871900517,
-          0.7055245288650696
+          0.6874838097753547,
+          0.7055860361503348
         ],
         "min": [
           -1,
           -0.6000549333170568,
-          -0.6750083925901059
+          -0.675013432912541
         ]
       },
       "id": "sf.render.thimble-recorder.body",

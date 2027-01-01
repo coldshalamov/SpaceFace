@@ -207,3 +207,26 @@ test('working hulls retain their fittings and keep changes off the drives and ar
     assert.ok(top?.y > min, file + ' missing ' + key + ' at ' + [x, z] + ', height ' + top?.y);
   }
 });
+
+test('the recorder refit leaves the moving organs, actual status notches and tow sockets intact', async () => {
+  for (const name of ['borrowed_voice_a', 'borrowed_voice_b', 'borrowed_voice_c', 'thimble_recorder']) {
+    const doc = await read(name), root = doc.getRoot(), nodes = root.listNodes();
+    const parts = nodes.filter(n => /MOTION_|SOCKET_|Lights_Cyan/.test(n.getName())).map(node => ({
+      node, matrix: node.getWorldMatrix(), p: node.getMesh()?.listPrimitives()[0],
+    })).map(part => ({ ...part, pos: part.p?.getAttribute('POSITION') }));
+    const shell = nodes.find(n => n.getName() === (name.startsWith('thimble') ? 'LOD0_MechanicalDark' : 'LOD0_Hull'));
+    const [skin] = shell.getMesh().listPrimitives(), before = skin.getAttribute('POSITION');
+    await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
+    assert.equal(root.listNodes().length, nodes.length);
+    assert.notEqual(skin.getAttribute('POSITION'), before);
+    assert.ok(parts.some(({ pos }) => pos));
+    for (const { node, matrix, p, pos } of parts) {
+      assert.deepEqual(node.getWorldMatrix(), matrix, node.getName());
+      assert.equal(p?.getAttribute('POSITION'), pos, node.getName());
+    }
+    for (const attr of skin.listAttributes()) {
+      assert.equal(attr.getCount(), skin.getAttribute('POSITION').getCount());
+      assert.ok(attr.getArray().every(Number.isFinite));
+    }
+  }
+});

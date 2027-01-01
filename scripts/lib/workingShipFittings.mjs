@@ -2,19 +2,28 @@
 // existing rigid surface at packaging time. No extra material slots, scene
 // nodes or runtime traversal. Each rig keeps its detachable hardware.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { recorderCases } from './recorderCases.mjs';
 import { Metal } from '../engine/esk-metal.mjs';
 import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
 
 const sides = [-1, 1];
 const iron = [.09, .12, .16], enamel = [.49, .65, .68], copper = [1, .52, .23], black = .055;
 
-function attach(node, metal) {
+function attach(node, metal, replace) {
   if (!metal.positions.length) return;
   const [p] = node.getMesh().listPrimitives();
   const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
   const normals = new Matrix3().getNormalMatrix(local);
+  // A replacement is a complete shell. Clear only this primitive's local
+  // streams; another mechanism may still use the same source accessors.
+  if (replace) {
+    for (const key of p.listSemantics()) {
+      const attr = p.getAttribute(key);
+      p.setAttribute(key, attr.clone().setArray(attr.getArray().slice(0, 0)));
+    }
+  }
   const start = p.getAttribute('POSITION').getCount();
-  const rows = [], indices = Array.from(p.getIndices().getArray());
+  const rows = [], indices = replace ? [] : Array.from(p.getIndices().getArray());
   const pos = new Vector3(), normal = new Vector3(), tangent = new Vector3();
   const colorSize = p.getAttribute('COLOR_0')?.getElementSize();
   for (let i = 0; i < metal.positions.length; i += 3) {
@@ -29,8 +38,10 @@ function attach(node, metal) {
     tangent.set(xFace ? 0 : 1, 0, xFace ? 1 : 0).transformDirection(local);
     tangent.addScaledVector(normal, -tangent.dot(normal)).normalize();
     const sign = Math.sign(yFace ? -y : xFace ? -x : z);
-    // Stay on a small continuous patch of the material's working swatch.
-    const uv = [.25 + metal.uvs[u] * .003, .93 + metal.uvs[u + 1] * .003];
+    // New cases use the full panel grain. Narrow fittings need only a
+    // continuous strip, to keep the grain from breaking up small edges.
+    const uv = replace ? [.5 + metal.uvs[u] * .63, .5 + metal.uvs[u + 1] * .63]
+      : [.25 + metal.uvs[u] * .003, .93 + metal.uvs[u + 1] * .003];
     const row = {
       POSITION: pos.toArray(), NORMAL: normal.toArray(), TANGENT: [...tangent, sign], TEXCOORD_0: uv,
     };
@@ -389,6 +400,7 @@ function warden(get, level) {
 }
 
 const fittings = new Map([
+  ...recorderCases,
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
   ['SF_SWARM_WARDEN', warden],
@@ -412,10 +424,12 @@ export function fitWorkingShips(document, assetId) {
   for (const level of levels) {
     const nodeAt = name => nodes.get('LOD' + level + '_' + name);
     const pieces = new Map();
-    build(name => {
+    const shells = new Set();
+    build((name, replace = false) => {
+      if (replace) shells.add(name);
       if (!pieces.has(name)) pieces.set(name, new Metal());
       return pieces.get(name);
     }, level, nodeAt);
-    for (const [name, metal] of pieces) attach(nodeAt(name), metal);
+    for (const [name, metal] of pieces) attach(nodeAt(name), metal, shells.has(name));
   }
 }
