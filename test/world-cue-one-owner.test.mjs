@@ -10,6 +10,8 @@ import { PRESENTATION_RECIPES } from '../src/presentation/cueRecipes.js';
 import { TRAVEL_PRESENTATION_CUE_IDS } from '../src/presentation/travelChoreography.js';
 import { WORLD_CUE_ACTION_RECIPE } from '../src/render/vfx/worldCueRecipes.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
+import { presentationAdapters } from '../src/systems/presentationAdapters.js';
+import { AUDIO_CUE_TO_RECIPE } from '../src/data/audioCueRecipes.js';
 
 const SHIP = 1;
 const ROCK = 2;
@@ -59,26 +61,30 @@ function makeWorld({ motionReduce = false } = {}) {
 }
 
 test('cruise charge, engage and drop are each one picture riding the hull', () => {
-  for (const [name, payload, kind] of [
-    ['cruise:charging', { playerId: SHIP }, 'travel.cruise.charging'],
-    ['cruise:engaged', { playerId: SHIP }, 'travel.cruise.engaged'],
-    ['cruise:dropped', { playerId: SHIP, reason: 'manual' }, 'travel.cruise.cancelled'],
-    ['cruise:dropped', { playerId: SHIP, reason: 'damage' }, 'travel.cruise.interrupted'],
+  for (const [name, payload, kind, voice] of [
+    ['cruise:charging', { playerId: SHIP }, 'travel.cruise.charging', 'presentation.travel.cruise_charge'],
+    ['cruise:engaged', { playerId: SHIP }, 'travel.cruise.engaged', 'presentation.travel.lane_lock'],
+    ['cruise:dropped', { playerId: SHIP, reason: 'manual' }, 'travel.cruise.cancelled', 'presentation.travel.cancel'],
+    ['cruise:dropped', { playerId: SHIP, reason: 'damage' }, 'travel.cruise.interrupted', 'presentation.travel.fail'],
   ]) {
     const w = makeWorld();
+    // The sound comes from the adapters, as in the game. The picture itself asks for none.
+    const adapters = Object.create(presentationAdapters);
+    adapters.init({ state: w.state, bus: w.bus });
     try {
       const heard = [];
-      w.bus.on('audio:cue', (p) => heard.push(p.id ?? p.cueId));
+      w.bus.on('audio:cue', (p) => heard.push(p.id));
       w.fire([name, payload]);
       assert.deepEqual(w.pictures().map((slot) => slot.kind), [kind]);
       assert.deepEqual([w.loose.sprites.length, w.loose.shards.length], [0, 0], `${name} has no second picture`);
-      assert.ok(heard.length > 0, `${name} is still heard`);
+      assert.deepEqual(heard, [voice], `${name} is heard once, in its own voice`);
+      assert.ok(AUDIO_CUE_TO_RECIPE[voice], `${voice} is a sound that exists`);
       // A climb carries the picture with it.
       w.ship.pos.y = 70;
       w.state.simTime += 0.1;
       w.system._actionVfx.update(w.state);
       assert.equal(w.pictures()[0].y, 70);
-    } finally { w.dispose(); }
+    } finally { adapters.dispose(); w.dispose(); }
   }
 });
 
