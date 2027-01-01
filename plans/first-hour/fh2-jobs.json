@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"feel-1-january","scope":"foundation","direction":"The throw, the ram and the quiet after them: three things seen in the pictures of 1 January, and one enemy that wants your haul.","parts":["FX-SLING-LEAVES-METAL","PLAY-BERTH-OFFER-WAITS","PLAY-RAM-FILLS-THE-GLASS","SIM-LANCER-AIMS-AT-THE-HAUL"]},
     {"id":"own-metal-pays","scope":"foundation","direction":"Enemies become metal and metal becomes your next ship.","parts":["PLAY-OWN-METAL-PAYS"]},
     {"id":"area6-handheld-fit","scope":"foundation","direction":"The Swarm screens look made for a small handheld.","parts":["PLAY-HANDHELD-FIT"]},
     {"id":"adventure-first-docks","scope":"foundation","direction":"The first three docks: a pod you could steal, one job that asks for three, and one voice each time.","parts":["CONTENT-ORLA-POD-PAYS","CONTENT-BRING-THREE-FIELD","PLAY-FIRST-BOARD-ONE-JOB"]},
@@ -36200,7 +36201,7 @@
     {
       "id": "SIM-ENEMIES-CONTEST-THE-HAUL",
       "board": "engine",
-      "title": "Darts and Lancers go for your haul",
+      "title": "A lit Dart blows three ships off your haul",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -36224,26 +36225,16 @@
       "files": [
         "src/systems/haul.js",
         "src/data/haul.js",
-        "src/combat/haulState.js",
-        "src/systems/aiPorts.js",
-        "src/ai/contracts.js",
-        "src/ai/combatDoctrine.js",
-        "src/systems/aiFireIntent.js",
-        "src/render/vfx/combatContactVfx.js",
-        "src/render/vfx.js",
-        "test/haul-contested.test.mjs"
+        "test/haul-dart.test.mjs"
       ],
       "tests": [
+        "test/haul.test.mjs",
         "test/detonator-dart.test.mjs",
-        "test/combat-doctrines.test.mjs",
-        "test/combat-doctrine-pure-step.test.mjs",
-        "test/doctrine-fire-phases.test.mjs",
-        "test/ai-committed-lane-vfx.test.mjs",
-        "test/combat-contact-vfx.test.mjs"
+        "test/combat-doctrines.test.mjs"
       ],
-      "player": "Swing into a lit Dart and it blows three ships off your pile; from round 7 a Lancer takes aim at the outermost one, and its amber light tells you which.",
-      "design": "Two enemies answer the haul, no more. Only src/systems/haul.js ever changes what is aboard: the enemies aim and blow up as they do today. Do not touch the Tether Raider or any other enemy. Swarm only.\nA. THE LIT DART, from round 3.\n1. src/data/haul.js, add to HAUL: dartFromRound 3, lancerFromRound 7, lancerNeeds 3, lancerWaitTicks 30, threatBlinkTicks 12.\n2. src/systems/haul.js keeps this._litDarts, a Map from entity id to a tick. On ai:telegraph with kind \"detonator_fuse\" set it to state.tick + durationTicks. On ai:doctrinePhase for that id with a phase that is neither \"fuse_cue\" nor \"commit\", delete it. A Dart is lit while the map holds a tick that has not passed. Clear the map on run:started and run:ended.\n3. On entity:killed for a lit Dart, when readHaulHit (src/combat/haulState.js) names the core of the HELD haul, keep its id in this._dartBlast. The blast itself is already built: src/systems/impulseCharges.js _onDetonatorDeath sets it off one tick later and emits detonator:detonated { entityId, pos, ... }. When that event names an id in _dartBlast, and the round number is 3 or more, ask for a knock at pos: the same knock as a wall in SIM-HAUL-KNOCKS, three outermost ships, the same 30-tick wait, one haul:shed with cause \"dart\". They are lost for good, as from a wall (SIM-HAUL-KNOCKS, 3b). The knock is done in the next haul.update, after the blast has been worked out, so the blast never touches the ships that come off.\n4. A flying haul takes a lit Dart safely: the Dart breaks and goes off, and nothing comes off the haul. An unlit Dart shakes nothing off either way. The answer to a lit Dart is to let go.\nB. THE LANCER, from round 7.\n5. src/combat/haulState.js, haulAimFor(state, shooter): null unless the run is Swarm, the round is 7 or more, state.haul has 3 or more ships aboard, and its core is nearer to the shooter than the pilot is. Otherwise a frozen { x, z, vx, vz, memberId } for the ship aboard whose centre lies farthest from the core (ties: lowest id), with the speed haul.js wrote on it.\n6. src/systems/aiPorts.js, where self.mothlightGunCadence is added: for an entity whose data.lootTableId is \"lancer_sniper\", add self.haulAim = haulAimFor(state, entity) when it is not null. src/ai/contracts.js, beside the same mothlight line: copy haulAim across when its four numbers are finite and memberId is an integer.\n7. src/ai/combatDoctrine.js, updateRanged, at enter(record, \"charge_cue\", ...) where record.aimCommitBearing = corridorBearing(self, target): when self.haulAim is set use corridorBearing(self, { pos: { x, z }, vel: { x: vx, z: vz } }) and store record.aimCommitMember = memberId; otherwise store null. Clear it wherever aimCommitBearing is cleared. Where out.aimCommit is built, when a member is stored: capRad 0, plus fixed: true and memberId; put both in the comparison that decides whether to build a new object. The painted lane and the nose follow the bearing by themselves.\n8. src/systems/aiFireIntent.js, committedCorridorAim: when commit.fixed is true, set combat.aimCommit = { bearing: commit.bearing, anchor: commit.bearing } and return commit.bearing. Without this the gun swings back to the pilot: it anchors on his lead angle, not on the lane.\n9. The warning. On ai:telegraph with kind \"weapon_charge\" whose aimCommit.memberId is aboard the held haul, haul.js remembers { memberId, until: state.tick + 120 } in a Map under the shooter's id, so a second Lancer does not wipe the first one's warning, and emits haul:threatened { memberId, coreId, x, z, blink } now, 12 and 24 ticks later: blink 0, 1, 2, at that ship's place at that moment. It stops when the ship is no longer aboard. The charge lasts 36 ticks, so the last blink ends as the shot leaves.\n10. The shot. A hostile bolt already stops on the haul. On projectile:hit whose targetId is the held core and whose ownerId is a remembered shooter, while the round is 7 or more, 3 or more ships are aboard and 30 ticks have passed since the last one shot off: let ONE ship go through _letShipGo in update, the remembered one if it is still aboard, else the ship aboard nearest to the event's pos; call stampPlayerThrow on it and emit haul:shed { count: 1, cause: \"shot\", x, z }. It is lost for good like a knocked one. No other enemy's shot takes anything off.\n11. The blink. A dead ship's own lamps are all off, so the light is drawn. src/render/vfx/combatContactVfx.js, beside emitHaulShed: emitHaulThreatened, one amber flash, 0xffb020, 14 WU wide, 110 ms, at height 3 over (x, z), through the same flash closure the haul effects use, and no sparks. src/render/vfx.js _subscribe: add haul:threatened the same way as haul:shed. No ring, no marker, no text.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/data/haul.js,src/combat/haulState.js,src/systems/aiPorts.js,src/ai/contracts.js,src/ai/combatDoctrine.js,src/systems/aiFireIntent.js,src/render/vfx/combatContactVfx.js,src/render/vfx.js,test/haul-contested.test.mjs -- node --test test/haul-contested.test.mjs test/haul.test.mjs test/detonator-dart.test.mjs test/combat-doctrines.test.mjs test/combat-doctrine-pure-step.test.mjs test/doctrine-fire-phases.test.mjs test/ai-committed-lane-vfx.test.mjs test/combat-contact-vfx.test.mjs\ntest/haul-contested.test.mjs, in the Foundry harness with tacticalAI, impulseCharges and weapons in the systems list. A real Dart driven to its fuse by its own doctrine and broken by a held haul of five in round 3: one detonator:detonated, one haul:shed with count 3, two left; the same in round 2 sheds none; the same haul let go first sheds none and flies on; an unlit Dart sheds none. A real Lancer in round 7, haul of three nearer than the pilot: its telegraph carries a memberId and a bearing on that ship, three haul:threatened follow 12 ticks apart, the bolt flies along the painted lane within 0.02 rad while the pilot moves 100 WU aside, stops on the haul and gives one haul:shed with count 1. With two aboard, or the pilot nearer, or round 6, it aims at the pilot exactly as before. Two Lancers 10 ticks apart take one ship. In test/combat-contact-vfx.test.mjs style, one haul:threatened asks one flash and no spark.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Rounds 1 to 6 without a Dart on the haul must not move.",
+      "player": "Swing your pile into a Dart whose fuse is burning and it takes three ships off you. They are still yours, and they are already flying at somebody.",
+      "design": "From round 3, in Swarm only. The Dart lights and blows up exactly as it does today. Only src/systems/haul.js changes what is aboard. The Lancer half of this idea is its own row, SIM-LANCER-AIMS-AT-THE-HAUL.\n1. src/data/haul.js, in HAUL: dartFromRound: 3, dartPush: 120.\n2. src/systems/haul.js keeps this._litDarts, a Map from entity id to a tick, made in _clear(). On ai:telegraph with kind 'detonator_fuse' set it to state.tick + durationTicks. On ai:doctrinePhase for that id with a phase that is neither 'fuse_cue' nor 'commit', delete it. A Dart is lit while the map holds a tick that has not passed.\n3. In _onKilled, for a lit Dart, when readHaulHit(state, id, generation) names the core of the HELD haul, put the id in this._dartBlast, a Set.\n4. On detonator:detonated { entityId, pos } for an id in that set, in round 3 or later: this._remember('dart', pos.x, pos.z). That is the knock a wall already asks for, with the same 30 tick wait, and _shed() takes the three ships hanging furthest out on the next update, after the blast is finished.\n5. In _shed(), for cause 'dart' only: each ship that comes off also gets dartPush WU/s straight away from the blast, added to its velocity. It is stamped as the pilot's throw there already. These ships are not lost: lost stays true for a wall or a machine only. They may climb on again after the usual wait.\n6. A haul in the air takes a lit Dart safely: the Dart breaks, goes off, and nothing comes off. An unlit Dart shakes nothing.",
+      "check": "npm test -- test/haul-dart.test.mjs test/haul.test.mjs test/detonator-dart.test.mjs\ntest/haul-dart.test.mjs, in the Foundry harness of test/haul.test.mjs with tacticalAI and impulseCharges in the systems list. A real Dart driven to its fuse by its own doctrine and broken by a held haul of five in round 3: one detonator:detonated, one haul:shed with count 3 and cause dart, two left aboard, and each of the three moves away from the blast faster than 100. A Wasp in the way of one of them dies as the pilot's kill. In round 2: none comes off. Let go first: none comes off and the haul flies on. An unlit Dart: none.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. Rounds without a Dart on the haul must not move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36253,7 +36244,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Swing into a lit Dart and it blows three ships off your pile; from round 7 a Lancer takes aim at the outermost one, and its amber light tells you which.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Seven aboard and the circle is beautiful. Something small comes in blinking. You see it, you know what it is, and you take the last quarter turn anyway. The flash goes off in the middle of your pile and three ships leave at once, tumbling outward like teeth. One of them goes straight through a Wasp that was minding its own business. You swear, and then you laugh, and then you go and get them back.",
+        "sparks": [
+          "Even the thing that robs you is throwing ammunition for you. A clever player swings into a Dart on purpose, with the pack on the far side.",
+          "The fuse light is the only warning, and it is already drawn. The answer is in the hand already: let go before it touches. No new mark, no new word."
+        ],
+        "technique": [
+          "You are joining two things that exist: the knock that a wall gives a haul, and the blast of a dead Dart. Follow the path of cause wall through _onImpact, _remember and _shed before you write a line.",
+          "The blast is worked out one tick after the death. Waiting for detonator:detonated keeps the blast from reaching ships that have only just come off."
+        ],
+        "bar": "Good: a player who has lost three ships this way starts watching for the blink. Generic: the haul takes damage.",
+        "traps": [
+          "Ids are reused. Delete an id from both collections when it has done its work, and empty them on run:started and run:ended.",
+          "Do not touch the Dart's own numbers, or the Tether Raider, or any other enemy."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-HAUL-GROWS",
@@ -36322,7 +36330,7 @@
     {
       "id": "SIM-HAUL-OLD-CARDS",
       "board": "engine",
-      "title": "Your old cards know what a haul is",
+      "title": "Cards never touch what is on your Rope, and always touch what you threw",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -36355,9 +36363,9 @@
         "test/ovh-01c2-rope-power-effects.test.mjs",
         "test/ovh-01c1-body-effects.test.mjs"
       ],
-      "player": "Crane makes your pile hit twice as hard, on the Rope and let go, and no card of yours ever blows your own haul apart.",
-      "design": "One table, eight rules. \"Held\" is on the Rope, \"flying\" is let go and still one lump, \"burst\" is a dead ship that has just left a haul. Five rules need code; the other three are true today and get a test each.\n- Crane: your haul is twice as strong, on the Rope and let go. New.\n- Volatile Hulls: a held or flying haul never sets it off. After the burst each ship blows once, on its first hit, and the blast spares the others. New.\n- Domino: its shove passes over held and flying hauls. New.\n- Billiards, Pass It On, Newton's Cradle: they work on burst ships, and never on a held or flying haul. New.\n- Wall Splat: never on a wreck, so your burst ships do not vanish on the wall. New.\n- Hummingbird: works with a haul on the Rope as it does without. No change.\n- The Hawser's second line: only the body on the pilot's own Rope (state.player.tether) is a core. A second towed body grows nothing. No change.\n- Freight Train: the haul breaks a ship of any size. Built by SIM-HAUL-HITS. No change.\n1. src/combat/haulState.js: export HAUL_CARD_RULES, a frozen object with the eight lines above as { held, flying, burst } words, for the next reader. Export hauled(body): true when body._haul is \"core\" or \"aboard\".\n2. Crane. src/data/haul.js, haulStrength gains strengthMult = 1 and multiplies the finished sum by it. src/combat/haulState.js, readHaul: in a Swarm run with pilotHas(state, \"rigger_crane\") the answer carries strengthMult 2, held or flying, otherwise 1. Pass it on wherever the argument of haulStrength is built from that answer: the haul rule in _pilotContactEffects (src/systems/collisionConsequences.js), and the obstacle test and the pile in src/systems/haul.js. Miss one and the pile breaks a ship and still loses three to it. A bare crate then counts 48; a crate and six Wasps 144 on the Rope and 240 let go. The card's old rule, boss damage from a towed body (towedMassMult in src/systems/masslineImpacts.js), stays as it is.\n3. The stamp. Volatile Hulls and the knock cards read the last push on a body, and a burst ship has none: stampPlayerThrow writes only who threw it. In src/systems/haul.js, wherever a ship leaves by a burst or a pile, also call recordImpulseProvenance(ship, { actorId: state.playerId, by: state.playerId, weaponId: null, tag: \"massline_haul\", appliedTick: state.tick, at: state.simTime, impulse: { x, z }, magnitude: its length, kickHops: 0 }) (src/combat/impulseKernel.js). The impulse is the ship's own mass x 90 the way it leaves: 1440 for a Wasp, and the knock cards ask for 140. Volatile Hulls already takes any tag that starts with massline. A ship knocked off or dropped gets no stamp.\n4. Volatile Hulls. src/systems/swarmLegendaries.js, _onCollisionConsequence, in the condition that chooses the exploding body (receipt.otherId): skip a hauled() one. In _volatileHulls, onBody returns at once for a hauled() body and for a wreck whose data.thrownByPlayerUntil is later than state.simTime. A wreck has 1 hull, so without this one blast deletes the rest of your burst. _volatileSeen already lets each body blow once.\n5. Domino. The same file, the loop over queryPhysicalBodies with DOMINO_RADIUS_WU: skip hauled bodies, so a kill beside your haul does not push it.\n6. The knock cards. src/systems/collisionConsequences.js, _resolveContact, where stampA and stampB are read (readKickStamp): null for a hauled() body. _pilotContactEffects, wall_splat: add target.type !== \"wreck\" to its condition.\nHaymaker and the other card pairs do not exist yet: CONTENT-PAIR-ROPE writes its own rule. Do not mention it in the table.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/combat/haulState.js,src/data/haul.js,src/systems/haul.js,src/systems/swarmLegendaries.js,src/systems/collisionConsequences.js,test/haul-old-cards.test.mjs -- node --test test/haul-old-cards.test.mjs test/haul.test.mjs test/night-x21.test.mjs test/power-interaction-outcomes.test.mjs test/ovh-01c2-rope-power-effects.test.mjs test/ovh-01c1-body-effects.test.mjs\ntest/haul-old-cards.test.mjs, five Wasps taken aboard by real breaks, one real contact each. The branch cards are held through run.pilot.nodes, Domino and Volatile Hulls as run legendaries, the way test/power-interaction-outcomes.test.mjs gives Domino. Crane: a bare crate on the Rope breaks a Corsair of 36 closing at 60, and one Wasp aboard and let go breaks a Reaver of 60; without the card neither does. Volatile Hulls: ten hits with the held haul set nothing off and all five are aboard; burst on a wall beside three living Wasps, each ship blows once, on its first hit, and none of the five is deleted by another's blast. Domino: a kill 40 WU from the haul leaves its speed unchanged. Billiards: a burst ship kills the next light ship it meets; a held one gives no collision_bruiser_billiards. Wall Splat and Billiards held together: five burst on a wall and all five are still there 60 ticks later. Hummingbird and a second line: the count aboard stays the pilot's own.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Only recorded flights that hold one of these cards may move.",
+      "player": "No card of yours ever blows your own haul apart. Crane makes the whole pile hit twice as hard, on the Rope and let go.",
+      "design": "One rule a player can say aloud: while it is on your Rope it is safe, and once it leaves your hand every card you own works on it. Four places in the code break that rule today, and Crane ignores hauls altogether.\n1. src/combat/haulState.js: export function hauled(body) { return body?._haul === 'core' || body?._haul === 'aboard'; } Both values are already set by src/systems/haul.js, on the Rope and in the air.\n2. Crane. src/data/haul.js, haulStrength takes strengthMult = 1 and multiplies the finished sum by it. src/combat/haulState.js, weighHaul: in a Swarm run with pilotHas(state, 'rigger_crane') the answer carries strengthMult: 2, otherwise 1. haulStrengthNow passes it on, so the break rule and haulObstacle both see it. A bare crate then counts 48. A crate and six Wasps count 144 on the Rope and 240 let go. The old rule of the card (towedMassMult in src/systems/masslineImpacts.js) stays.\n3. Volatile Hulls. src/systems/swarmLegendaries.js, _onCollisionConsequence: skip a hauled() body where the exploding one is chosen (receipt.otherId). In _volatileHulls, the onBody callback returns at once for a hauled() body, and for a wreck whose data.thrownByPlayerUntil is later than state.simTime. A wreck has one point of hull, so without this one blast deletes the rest of your own burst.\n4. Domino. The same file, the loop over queryPhysicalBodies with DOMINO_RADIUS_WU: skip hauled() bodies.\n5. The knock cards (Billiards, Pass It On, Newton's Cradle). src/systems/collisionConsequences.js, where stampA and stampB are read with readKickStamp: null for a hauled() body.\n6. Wall Splat. The same file, the wall_splat condition in _pilotContactEffects: add target.type !== 'wreck', so burst ships do not vanish on the wall.\n7. What a burst ship carries. _throw in src/systems/haul.js already records who threw it. Give that record impulse: { x, z } as well, the body's mass times 90 along the way it leaves, and kickHops: 0. The knock cards ask for an impulse of 140 and a Wasp then brings 1440.",
+      "check": "npm test -- test/haul-old-cards.test.mjs test/haul.test.mjs test/night-x21.test.mjs test/power-interaction-outcomes.test.mjs test/ovh-01c2-rope-power-effects.test.mjs\ntest/haul-old-cards.test.mjs, five Wasps taken aboard by real breaks. Cards are held the way test/power-interaction-outcomes.test.mjs holds Domino. Crane: a bare crate on the Rope breaks a Corsair of 36 closing at 60; without the card it does not. Volatile Hulls: ten hits with the held haul set nothing off and all five stay aboard; burst beside three living Wasps, each ship blows once and none of the five is deleted by another's blast. Domino: a kill 40 WU from the haul leaves its speed unchanged. Billiards: a burst ship kills the next light ship it meets, a held one does not. Wall Splat: five burst on a wall and all five are there 60 ticks later.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. Only flights that hold one of these cards may move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36367,7 +36375,25 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Crane makes your pile hit twice as hard, on the Rope and let go, and no card of yours ever blows your own haul apart.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You take Volatile Hulls because it sounds like fun, and for a second you hesitate: you are about to drag nine of them round the room on a string. Nothing happens. They hang there, ticking, for two whole laps. Then you let go, and every single one of them goes off.",
+        "sparks": [
+          "The Rope becomes the safety catch for every card in the game, old and new. Nobody has to write that down, because every card a player ever picks will teach it again.",
+          "Crane finally looks like its name: a crate that used to bounce off a Corsair goes through him, and the first time it happens the player checks their hand to see what changed."
+        ],
+        "technique": [
+          "hauled() is the whole feature. Put it in the four places and nowhere else. If you find a fifth card that reaches into a haul, use the same function and say so in the receipt.",
+          "Do steps 1 and 2 first and run test/haul.test.mjs. The rest cannot break a player who holds no card."
+        ],
+        "bar": "Good: one sentence explains every card. Generic: a table of card by card exceptions.",
+        "traps": [
+          "Crane must reach both haulBreaks and haulObstacle. Miss one and the pile breaks a ship and still loses three to it.",
+          "Do not write a table of rules as data. Nothing would read it.",
+          "Haymaker and other pair cards do not exist yet. Do not add them."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-HOUSE-BALL",
@@ -36557,7 +36583,7 @@
     {
       "id": "CONTENT-LIVE-CORES",
       "board": "design",
-      "title": "Rope a lightning coil and your haul is live",
+      "title": "Build your haul on a lightning coil and the whole pile is live",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -36572,28 +36598,25 @@
       ],
       "dependsOn": [
         "DIRECT-OWNER-FLIES-THE-HAUL",
-        "SIM-HAUL-PAYS",
-        "CONTENT-HAUL-CARDS",
-        "SIM-HAUL-KNOCKS",
-        "SIM-HAUL-LET-GO",
-        "SIM-ARC-COIL-ROUND-SIX"
+        "SIM-HAUL-PAYS"
       ],
       "files": [
         "src/data/hazardTotems.js",
         "src/systems/hazardTotems.js",
-        "src/combat/haulState.js",
+        "src/systems/haul.js",
         "test/live-cores.test.mjs"
       ],
       "tests": [
+        "test/haul.test.mjs",
+        "test/gravity-haul.test.mjs",
         "test/hazard-tow-1.test.mjs",
         "test/hazard-heat-core.test.mjs",
         "test/u-shield-bell.test.mjs",
-        "test/u-totem-combos.test.mjs",
-        "test/hazard-totem-floor-law.test.mjs"
+        "test/u-totem-combos.test.mjs"
       ],
-      "player": "Build your haul on a hazard and it does what the hazard does: it shocks what it hits, sets things alight, pulls wrecks in, or stops every shot.",
-      "design": "Hazard totems can already be roped. This job says what one does when it is the core of a haul: the body on the Rope with one or more wrecks aboard. src/systems/hazardTotems.js owns the four behaviours and asks haulState for facts; src/systems/haul.js owns what is aboard. Swarm only. \"Live\" below means readHaul(state, coil) answers a count of 1 or more.\n1. src/data/hazardTotems.js, one frozen table LIVE_CORES, with the line each one teaches:\n   arc: \"It jumps to what your haul hits.\"\n   fire: \"Let go. What it scatters burns.\"\n   heat: \"Let go. What it scatters burns.\"\n   gravity: \"Loose wrecks climb on from further off.\"\n   shield_bell: \"Nothing shoots through it.\"\n   The Radiation Source is not in the table: it stays exactly as it is.\n2. The line. In src/systems/hazardTotems.js, on haul:grew whose coreId is one of its totems with a row in the table: once for each kind and pilot, emit swarm:teach { id: \"swarm:teach:live_\" + kind, mechanic: \"hazardTow\", kicker: \"Live haul\", title: the kind's label, line, entityId, atSim }, remembered in state.player.hints as maybeHint does.\n3. Shock (arc). While live the coil's own timed discharge stops: at 280 WU it kills small ships before the haul can touch them, and nothing would stick. Instead it strikes what the haul hits. Listen to physics:impact and leave at once unless one body is a live coil; when the other is a living hostile ship, drone or boss, remember it, and in update strike it, at most once each charged period (0.5 s). Use discharge() with a new last argument { victim, x, z }: the walk starts on that victim (reach its radius, one strike) and keeps its hops (2, 170 WU each) and its charged damage (110, the boss share for a boss) and ionised status. Put two segments in front of the list: from the coil to the ship aboard nearest to the contact, and from there to the victim. So the bolt is seen to run through the pile. With nothing aboard the coil works as today.\n4. Heat (fire and heat). haul:burst carries shipIds (SIM-HAUL-PAYS). In src/systems/hazardTotems.js, on a haul:burst whose coreId is a fire or heat totem: for 180 ticks each of those ships is hot. The first hostile ship each one touches (physics:impact) gets one status_burning, through kernel.statuses.schedule with attackerId the pilot, exactly as paintFire does; then that ship is cool. On a boss the same single burn. The Crucible's trail and the Heat Core's warm bubble go on as they are.\n5. Gravity. src/combat/haulState.js, haulClimbRange(state): CONTENT-HAUL-CARDS made it answer 160 with Magnet Load; now it answers 160 as well when the held core's data.hazardTotem is \"gravity\". One function, one number, and the two do not add up. The core's own pull on living ships goes on.\n6. Shield (shield_bell). In tickBell: while the bell is on the pilot's Rope in Swarm, with or without wrecks aboard, skip the hull stop (step 3 there). Otherwise its bubble pushes away the very ships the haul has to hit, and wrecks could never climb on. With one or more aboard, also set surface.energy = surface.capacity after the debit, so shots always stop on it and it never overloads. (The argument named live in that file means \"the fight is on\"; do not use it for either.) It still sends shieldPylon:contact for each one, so every stopped shot is seen and heard. Off the Rope the bell is what it was.\n7. Nothing new is drawn: the bolt, the burn, the bubble and the wrecks moving are pictures the game has. No ring, no tint on the haul.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/hazardTotems.js,src/systems/hazardTotems.js,src/combat/haulState.js,test/live-cores.test.mjs -- node --test test/live-cores.test.mjs test/haul.test.mjs test/haul-cards.test.mjs test/hazard-tow-1.test.mjs test/hazard-heat-core.test.mjs test/u-shield-bell.test.mjs test/u-totem-combos.test.mjs test/hazard-totem-floor-law.test.mjs\ntest/live-cores.test.mjs, on the harness of test/hazard-tow-1.test.mjs with haul, mining and aftermathWrecks added; each totem is roped with F and gets its wrecks from real breaks. Coil: with one aboard no hazard:arcDischarge in two seconds beside three Wasps 200 WU off; swung into a Bruiser one discharge whose first two segments run coil to wreck to Bruiser, 110 damage before armour, a second hit within 0.5 s gives none. Crucible and Heat Core: four aboard, let go into a wall, and each hostile ship one of them hits burns once; ships it never touched do not. Gravity Core: a still wreck 150 WU off climbs on, one at 170 stays, and Magnet Load on top changes nothing. Bell: three Wasps break on it while it is roped (before this job they never touched it); 200 shots into a live bell all stop and it never overloads; off the Rope the old test numbers hold. Each line is taught once.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Only flights with a roped totem may move.",
+      "player": "Build your haul on a hazard and it does what the hazard does: it shocks what it hits, what it scatters burns, or nothing can shoot through it.",
+      "design": "Swarm only. A hazard is live when it is the body on the Rope and one or more wrecks are stuck to it: readHaul(state, totem)?.count >= 1. The Gravity Core is already done (it gathers loose wrecks) and is the model to follow. Three kinds are left. src/systems/hazardTotems.js owns what they do. src/systems/haul.js owns what is aboard. The Radiation Source stays exactly as it is.\n1. Shock (arc). While live, the coil's own timed discharge stops: at 280 WU it kills small ships before the haul can touch them, and nothing would stick. Instead it strikes what the haul hits. Listen to physics:impact and leave at once unless one body is a live coil. When the other is a living hostile ship, drone or boss, remember it, and in update strike it, at most once each charged period (0.5 s). Use discharge() with a new last argument { victim, x, z }: the walk starts on that victim and keeps its hops (2, 170 WU each), its charged damage (110, or the boss share) and its ionised status. Put two segments in front of the list: from the coil to the ship aboard nearest to the contact, and from there to the victim. With nothing aboard the coil works as today.\n2. Heat (fire and heat). In src/systems/haul.js, _burst, add shipIds (the ids of the living ships that left) to what haul:burst sends. In hazardTotems.js, on a haul:burst whose coreId is a fire or heat totem: for 180 ticks each of those ships is hot. The first hostile ship each one touches gets one status_burning through kernel.statuses.schedule with the pilot as attackerId, exactly as paintFire does, and then that ship is cool. A boss gets the same single burn.\n3. Shield (shield_bell). In tickBell, while the bell is on the pilot's Rope in Swarm, with or without wrecks aboard, skip the hull stop (step 3 there). Otherwise its bubble pushes away the very ships the haul has to hit. With one or more aboard also set surface.energy = surface.capacity after the debit, so shots always stop on it and it never overloads. Every stopped shot still sends shieldPylon:contact. Off the Rope the bell is what it was.\n4. One line, once for each kind and pilot, on haul:grew whose coreId is such a totem: emit swarm:teach { id: 'swarm:teach:live_' + kind, mechanic: 'hazardTow', kicker: 'Live haul', title: the kind's label, line, entityId, atSim }, remembered in state.player.hints as maybeHint does. arc: \"It jumps to what your haul hits.\" fire and heat: \"Let go. What it scatters burns.\" shield_bell: \"Nothing shoots through it.\"",
+      "check": "npm test -- test/live-cores.test.mjs test/haul.test.mjs test/gravity-haul.test.mjs test/hazard-tow-1.test.mjs test/hazard-heat-core.test.mjs test/u-shield-bell.test.mjs test/u-totem-combos.test.mjs\ntest/live-cores.test.mjs, on the harness of test/hazard-tow-1.test.mjs with haul, mining and aftermathWrecks added; each totem is roped with F and gets its wrecks from real breaks. Coil: with one aboard no hazard:arcDischarge in two seconds beside three Wasps 200 WU off; swung into a Bruiser, one discharge whose first two segments run coil to wreck to Bruiser; a second hit within 0.5 s gives none. Fire and heat: four aboard, let go into a wall, and each hostile ship one of them hits burns once. Bell: three Wasps break on it while it is roped; 200 shots into a live bell all stop; off the Rope the old test numbers hold. Each line is taught once.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. Only flights with a roped totem may move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36603,7 +36626,27 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Build your haul on a hazard and it does what the hazard does: it shocks what it hits, sets things alight, pulls wrecks in, or stops every shot.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The lightning coil has been zapping you all round. You rope it out of spite. Two dead Wasps stick to it, and it goes quiet, like something holding its breath. You swing it at the Bruiser. The bolt does not come from the coil: it comes out through the wrecks, crawls across their hulls and jumps the last gap into him, and then into his friend, and then into his friend's friend.",
+        "sparks": [
+          "The bolt runs through the pile, ship by ship. You made a wire out of dead people's ships.",
+          "The quiet is the tell. A coil that has stopped firing is a coil that is loaded, and a player will learn to love that silence.",
+          "Mix them by hand: a burning haul let go at the pack, then the next one built on the bell to fly straight through what shoots back."
+        ],
+        "technique": [
+          "Build one kind at a time in the order written, with its own test, and commit each. Any one of them is worth having alone.",
+          "For the bolt, reuse the segment list discharge() already hands to the picture. Two extra segments at the front are all the art this needs.",
+          "The argument named live inside tickBell means \"the fight is on\". Do not use it for a live core."
+        ],
+        "bar": "Good: a player can tell which hazard is in the middle of the lump by what happens when it lands. Generic: +electric damage.",
+        "traps": [
+          "No ring, no tint and no glow on the haul. The bolt, the burn and the bubble are pictures the game already has.",
+          "A haul bound to the Gravity Core already gathers. Do not add a second pull.",
+          "Impact messages are reused objects. Copy the ids and numbers you need before you leave the handler."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-HAUL-BALE",
@@ -39377,7 +39420,27 @@
       ],
       "leadNotes": [],
       "outcome": "Every ship you lose is hung on the ball over the Foundry. Bring it down and you are swinging your own wrecks at the Iron Maw.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Fourth run. You look up at the lump of scrap that hangs over the floor, as you have every time, and something about the front of it bothers you. That is your paint. That is the Hitch you lost to the Maw on Tuesday, burnt down one side, with the scratch where you hit the press. You shoot the chain. It drops. You rope it. And you take it to him.",
+        "sparks": [
+          "Losing leaves something behind that you can pick up and use. The more often you have died, the more of you there is on that ball.",
+          "Nobody in the game ever mentions it: not Kiln, not the crowd, not Help. Somebody will find it, scream, and tell a friend. That sentence is the whole advertisement.",
+          "The sentence sheet says only \"Your ship: on the ball.\" A court clerk's line, as if it were evidence."
+        ],
+        "technique": [
+          "Do the record first (the hull of a lost run, step 1 and 2), then the message, then the picture. After the first two, everything is testable without drawing anything.",
+          "For the picture: one InstancedMesh for each mesh of each of at most three ships. Use the pilot's own paint, then darken and roughen it toward soot. Recognition comes from the silhouette and one patch of clean paint, so turn each hull so its clearest side faces the camera and leave that patch unburnt.",
+          "Judge it at play size, in the real room. If you cannot pick out your own ship in two seconds, turn it or move it forward. Do not put a light or a label on it."
+        ],
+        "bar": "Good: you recognise your own ship without being told to look. Generic: a ball of random wreck parts with your name on it.",
+        "traps": [
+          "The ball weighs, hangs, falls and pays the same for everybody. Mass 16 and radius 16 a ship do not change.",
+          "A run with no terms (replays, bots, Practice, shared codes, the Nightly) has the ordinary ball. Never let the picture change a replay.",
+          "Old saves have no hull in their rows. Read that as none and go on. No version bump."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "SIM-HAUL-LONG-ARM",
@@ -39404,8 +39467,8 @@
         "src/data/haul.js",
         "src/systems/tetherGameplay.js",
         "src/render/camera.js",
-        "test/haul-long-arm.test.mjs",
-        "src/render/tabletopPolicy.js"
+        "src/render/tabletopPolicy.js",
+        "test/haul-long-arm.test.mjs"
       ],
       "tests": [
         "test/cx-019-camera-framing.test.mjs",
@@ -39413,9 +39476,9 @@
         "test/rubric.test.mjs",
         "test/look-moods.test.mjs"
       ],
-      "player": "Twelve dead ships do not swing like six. The Rope pays out: the circle is wider, a lap is slower, and the ball stays clear of your own ship.",
-      "design": "Why: the felt weight of a haul stops growing at six ships, on purpose, because more weight would drag the pilot about. So at eighteen it handles like at seven, and built on a wreck it starts to scrape along your own hull. A longer arm at the same speed is how a big thing feels big: at twenty, a lap takes a third longer and sweeps a third wider.\n1. src/data/haul.js: armFrom 8, armPerShip 2.5, armMost 30, and haulSwingLength(base, count) = base + Math.min(armMost, armPerShip * Math.max(0, count - armFrom)). Base is HAUL.swingLength, 90, the length the wind aims at now. (PLAY-HULL-REACH, a later job, makes it 112 for the Ranger. Nothing sets that yet: do not build it here.) Eight aboard is 90, twelve is 100, twenty is 120.\n2. src/systems/tetherGameplay.js: the wind PLAY-ROPE-SWING-LENGTH built (this._autoWind) aims at haulSwingLength for the ships now aboard. When the haul grows past eight, or loses ships, the line pays out or winds in to the new length at the winch's own rate. It never does so once the pilot has touched the reel during this catch: the hand wins until the next one. The record's on goes false when the length is reached as well as when the pilot reels, so on cannot tell you which. Add a second field, hand, set only where the pilot's own lineLengthCommand stops the wind.\n3. src/render/camera.js: with more than ten aboard on the Rope, view.ropeZoomCap is Math.max(what swarmRopeCap gives, SWARM_ZOOM.bigHaul), bigHaul being a new 330 in src/render/tabletopPolicy.js, in place of the same with SWARM_ZOOM.open (300, PLAY-HAUL-THROW-FRAME), and goes back at ten or less. While a haul that was let go with more than ten aboard flies, its shot keeps bigHaul too, or the view would close in at the very moment it leaves. The pilot's own wheel still wins. Use the count PLAY-HAUL-THROW-FRAME already keeps in camera.js (haul:grew carries the total, haul:shed how many came off, haul:launched and haul:dropped make it 0, haul:caught sets it). Do not keep a second one. Add no other number.\nMust not change: the felt weight, the seats, the strength, the burst, and anything about a haul of eight or less.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/haul.js,src/systems/tetherGameplay.js,src/render/camera.js,test/haul-long-arm.test.mjs,src/render/tabletopPolicy.js -- node --test test/haul-long-arm.test.mjs test/haul.test.mjs test/haul-grows.test.mjs test/rope-swing-length.test.mjs test/camera-haul-throw.test.mjs test/cx-019-camera-framing.test.mjs\nIn the Foundry harness eight aboard swing at 90 and twenty at 120. One tick of the reel stops the change for that catch. Twenty aboard, built on a wreck and swung one full turn, never touch the pilot. With the real camera and a lump radius of 57 at twelve and 70 at twenty, over one full lap, the whole lump is on the glass at twelve and at least three quarters of it at twenty, and the pilot always.\nnpm run -s check:sim:quick; only flights past eight aboard may move, and the lead re-records.",
+      "player": "Twelve dead ships do not swing like six. The Rope pays out, the circle gets wider, a lap gets slower, and the ball stays clear of your own ship.",
+      "design": "The weight you feel stops growing at six ships, on purpose, because more would drag the pilot about. So eighteen handles like seven, and scrapes along your own hull. A longer arm at the same speed is how a big thing feels big: at twenty a lap takes a third longer and sweeps a third wider.\n1. src/data/haul.js, in HAUL: armFrom: 8, armPerShip: 2.5, armMost: 30. Export haulSwingLength(count) = HAUL.swingLength + Math.min(HAUL.armMost, HAUL.armPerShip * Math.max(0, count - HAUL.armFrom)). Eight aboard is 90, twelve is 100, twenty is 120.\n2. src/systems/tetherGameplay.js: the automatic wind (this._autoWind) aims at haulSwingLength of the ships now aboard. When the haul grows past eight, or loses ships, the line pays out or winds in to the new length at the winch's own rate. It never does so once the pilot has touched the reel during this catch. The record's on goes false both when the length is reached and when the pilot reels, so add a second field, hand, set only where the pilot's own lineLengthCommand stops the wind.\n3. src/render/tabletopPolicy.js, SWARM_ZOOM: bigHaul: 330. src/render/camera.js: with more than ten aboard on the Rope, view.ropeZoomCap is at least bigHaul, in place of SWARM_ZOOM.open, and goes back at ten or fewer. While a haul let go with more than ten aboard is in the air its shot keeps bigHaul too, or the view would close in at the very moment it leaves. The pilot's own wheel still wins. Use the count noteHaulAboard already keeps. Do not keep a second one.\nNothing changes for a haul of eight or fewer: not the weight, the seats, the strength or the burst.",
+      "check": "npm test -- test/haul-long-arm.test.mjs test/haul.test.mjs test/rope-swing-length.test.mjs test/camera-haul-throw.test.mjs test/cx-019-camera-framing.test.mjs\nIn the Foundry harness eight aboard swing at 90 and twenty at 120. One tick of the reel stops the change for that catch. Twenty aboard, swung one full turn, never touch the pilot. With the real camera and a lump radius of 57 at twelve and 70 at twenty, over one lap the whole lump is on the glass at twelve and at least three quarters of it at twenty, and the pilot always.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. Only flights past eight aboard may move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -39423,7 +39486,24 @@
       ],
       "leadNotes": [],
       "outcome": "Twelve dead ships do not swing like six. The Rope pays out: the circle is wider, a lap is slower, and the ball stays clear of your own ship.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You take the thirteenth and something changes in your hands. The drum on your back starts to pay out. The ball swings wider and slower, like a thing with its own opinion, and the far side of the circle is now over the heads of ships that thought they were safe. You lean the whole tug against it. So does the picture: it opens, once, to let you see what you have made.",
+        "sparks": [
+          "The Rope pays out by itself because it has to. A player reads that as the machine giving way under the load, and it is the closest the game comes to saying \"you have gone too far\" and meaning \"well done\".",
+          "A slower lap leaves time to choose where to let go. The biggest haul in the game is also the easiest to aim, for anybody brave enough to have built it."
+        ],
+        "technique": [
+          "Lap time is 2 x pi x length / speed. The swing keeps its speed, so a third more Rope is a third more time. You do not slow anything down.",
+          "Pay out at the winch's own rate. A length that jumps in one step gives the load a kick, and the pilot will feel a fault."
+        ],
+        "bar": "Good: with your eyes shut you could tell twelve from six by the rhythm. Generic: the same circle with a bigger ball on it.",
+        "traps": [
+          "The hand wins. After one touch of the reel, leave the length alone until the next catch.",
+          "The camera may open once and close once. If the count flickers between ten and eleven, wait half a second before closing."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "CONTENT-PAST-THIRTY-TURNS",
@@ -41358,6 +41438,239 @@
           "Buying a hull in the sandbox or as a draft reward passes grant. Skip the whole quote there.",
           "this._registry is how ships.js reaches another system. Check the name it uses in this file before you write it.",
           "After you change any words, run node scripts/fresh.mjs --write --head --only=localization --own=src/systems/ships.js and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "FX-SLING-LEAVES-METAL",
+      "board": "art",
+      "title": "A perfect release tears loose, with no electric ring round it",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx/explosionPresentationVfx.js",
+        "src/render/vfx/shipTrickVfx.js",
+        "src/render/vfx/slingWake.js"
+      ],
+      "tests": [
+        "test/sling.test.mjs",
+        "test/ship-trick-height.test.mjs",
+        "test/vfx02-wedge-and-smoke.test.mjs",
+        "test/vfx-clouds-readability.test.mjs"
+      ],
+      "player": "You let go on the beat. The load leaves like something broke its chain, and for one frame you see exactly where the Rope had hold of it.",
+      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a huge electric blue circle, more than a third of the screen wide, round the rock that was thrown. It is the biggest thing in the frame and it says nothing about the throw.\nWHY: _emitHeroPressure(beat) in src/render/vfx/explosionPresentationVfx.js. Every release graded razor sends hero:beat with cause 'razorRelease'. The branch called release then draws SPR_PRESSURE, a ready made ring picture (the bottom right quarter of assets/fx/sprites/rupture.webp), up to 168 WU across, a round flash of the same kind, and 24 needles in every direction. So this is on every perfect let go, not only on the sling.\n1. In _emitHeroPressure return at once for razorRelease, and delete the release side of every choice that is left in that function. Nothing else uses it.\n2. presentSling in src/render/vfx/shipTrickVfx.js, branch if (onTime): take out the second SPR_FLASH (36 + 36 * size, tinted with the engine colour). A blue flash of that size turns into forked lightning. Keep the light, the two burning wakes, the plating that is shed and the sparks.\n3. In their place show the grip failing, at the point (x, y, z) already worked out in presentSling, where the Rope pulled on the load. Put it in one function, presentGripBreak(owner, view, load, x, y, z, strength), so a perfect release without the kick can call it too:\n   a. one warm white core no wider than 5, for 0.05 s: a contact, not a burst;\n   b. sparks as now, in a narrow fan back along the Rope toward the ship, 0.5 rad wide, the fastest in the middle;\n   c. four to six bent pieces of clamp: the largest shards that solids.spawnShed can make, slower than the sparks and turning, which go on with half the speed of the load.\n4. The face that was held stays hot: a small orange light at that point that travels with the load and cools over 0.6 s.\n5. A sling with a grade under 0.95 gets a third of everything and no hot patch. A bad one gets only the wakes. The difference between good and perfect must be plain.\n6. The same function still draws an orange ring for haulBurst. Look at a burst without it. Real ships already fly out in every direction there, so if nothing is missed, drop that front as well and say so in the receipt.",
+      "check": "npm test -- test/sling.test.mjs test/ship-trick-height.test.mjs\nThen look at sling-1 to sling-3 of the next GitHub picture run, or take one boot through the game lock that covers all trick pictures at once. Open sling-1 at full size. There is no closed circle anywhere, and with the HUD covered a stranger can point to the place the Rope was holding.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SLING-LEAVES-METAL"
+      ],
+      "leadNotes": [],
+      "outcome": "You let go on the beat. The load leaves like something broke its chain, and for one frame you see exactly where the Rope had hold of it.",
+      "craft": {
+        "moment": "Shift and F land together. For one frame the rock is still yours: there is a white point on its side where the clamp is, bright as a welder. Then it goes, and bits of clamp go with it, turning over slowly, and the patch of rock that was held stays orange as it shrinks away from you into the dark.",
+        "sparks": [
+          "The hot patch lets you follow your own throw. Everything else in space is cold; the thing you threw has your fingerprint on it, glowing, for half a second.",
+          "Perfect timing is the only time the clamp itself breaks. Late, the Rope just opens its hand. The player learns what perfect is by seeing metal.",
+          "The bent pieces of clamp drift on after the rock has gone. Fly back through there and they are still turning."
+        ],
+        "technique": [
+          "Draw it on paper first as three sizes: one tiny white point (the contact), a handful of middle sized dark things with one lit edge (the clamp), and many thin fast bright things (the sparks). One big, soft, even shape is what looks cheap. The eye reads direction, so nothing here may be the same on all sides.",
+          "Order in time sells it: point on frame 1, sparks on frame 1 to 4, clamp pieces from frame 2 on and slow, heat last and longest. If all four peak together it is a puff.",
+          "Sparks inherit speed. Add the load's own velocity times 0.45, as shedMotion does here already, or they hang in space while the load has gone.",
+          "Additive light on black blooms into a blob. Keep the white core tiny, and let the bloom make it big."
+        ],
+        "bar": "Good: freeze any frame and you can say which way the load went and where it was held. Generic: a round shockwave, whatever its colour.",
+        "traps": [
+          "Do not replace the ring with a thinner ring, an arc, lightning or a lens flare.",
+          "Crushing kills use the same function (throwKillHeavy, ploughKill, caromKill). Leave their picture alone.",
+          "The friend plan (.devshots/companion-1231/PLAN.md, Shift+F) will later add its arms to this moment. Leave the line between ship and load free of new marks.",
+          "Keep the reduced flash setting: view.still and view.opacity already carry it."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "PLAY-BERTH-OFFER-WAITS",
+      "board": "ui",
+      "title": "The game stops offering to park your ship while your throw is still flying",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra-high",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/flightHelm.js",
+        "test/berth-offer-waits-for-a-throw.test.mjs"
+      ],
+      "tests": [
+        "test/tidy3-berth-offer-first-place.test.mjs",
+        "test/launch-berth.test.mjs",
+        "test/hud-flight-helm.test.mjs",
+        "test/hud-cluster-bind.test.mjs"
+      ],
+      "player": "You let go of your first rock and get to watch it. Nothing pops up over it.",
+      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: the rock has just left the Rope and the bar \"E FLY TO BERTH, HELIOS STATION\" is lying right across it.\nIn src/ui/flightHelm.js, function resolveBerthOffer(state, ...). The same function already stays quiet for a while after undocking, with the WeakMap undockBerthQuiet and the constant UNDOCK_BERTH_QUIET_S. Do the same for the Rope.\n1. Beside them add: const THROW_BERTH_QUIET_S = 3; and const lineHeldAt = new WeakMap();\n2. In resolveBerthOffer, on the line after if (inSwarmRun(state)) return null; add:\n   const now = Number(state.simTime) || 0;\n   if (state.player?.tether?.active) lineHeldAt.set(state, now);\n   const heldAt = lineHeldAt.get(state);\n   const justThrew = heldAt != null && now > heldAt && now - heldAt < THROW_BERTH_QUIET_S;\n3. On the line after const offer = ...; if (!offer) return null; add: if (justThrew && !offer.chosen) return null;\nA station the pilot picked keeps its prompt. While something is on the Rope the prompt behaves as today, so a pilot who is towing a haul home still gets it.",
+      "check": "npm test -- test/berth-offer-waits-for-a-throw.test.mjs test/tidy3-berth-offer-first-place.test.mjs test/launch-berth.test.mjs\nCopy the state from test/tidy3-berth-offer-first-place.test.mjs. Rope active at simTime 10: the offer is there. Rope off at 10.1 and at 12.9: null. At 13.1: it is back. The same with a station the pilot targeted: never null. A state that never had a Rope: as before.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-BERTH-OFFER-WAITS"
+      ],
+      "leadNotes": [],
+      "outcome": "You let go of your first rock and get to watch it. Nothing pops up over it.",
+      "craft": {
+        "moment": "Your first throw in the game. The rock sails off toward the planet, turning, catching the sun. You watch it all the way. Three seconds later, politely, the game mentions that there is a station over there.",
+        "sparks": [
+          "Three seconds of nobody talking is a present. It tells the player that what they just did was the point.",
+          "If a later row wants silence after a throw for another message, it can read the same small map. Keep the constant where the next person will find it."
+        ],
+        "technique": [
+          "This is a copy of a pattern twelve lines away. Read the undock one first and make yours look like its twin."
+        ],
+        "bar": "Good: nobody notices the change, they only remember the throw. Bad: a fade, an animation or a setting for it.",
+        "traps": [
+          "simTime goes back to a small number on a new game. now > heldAt covers that; do not remove it.",
+          "Do not change what the E key does.",
+          "Do not touch src/ui/worldObjectInteraction.js. Somebody else is editing it."
+        ],
+        "level": "any"
+      }
+    },
+    {
+      "id": "PLAY-RAM-FILLS-THE-GLASS",
+      "board": "engine",
+      "title": "The view leans in as your bow reaches them, so a ram is something you see",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 11,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/camera.js",
+        "src/render/cameraFraming.js",
+        "test/camera-ram-approach.test.mjs"
+      ],
+      "tests": [
+        "test/cx-019-camera-framing.test.mjs",
+        "test/camera-haul-throw.test.mjs",
+        "test/mule-ram-presentation.test.mjs",
+        "test/look-moods.test.mjs"
+      ],
+      "player": "You build up your run from a mile away. Just before you hit, the picture comes in close, and you see the plates fold.",
+      "design": "SEEN on 1 January 2027 in the GitHub pictures adventure-ram-1 to 3: an Atlas goes through three ships at 558, the best moment that ship has, and each of them is about 25 pixels long. The fold, the torn plating and the hot bow are all there and nobody can see them.\nWHY: src/render/camera.js, follow(), line with _speedZoomFactor = Math.max(1 + RUNWAY_VIEW * builtUp, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1)). Going fast opens the view, up to 2.5 times. That is right for the run-up, when you need to see what you are aiming at. It is wrong for the last half second.\n1. In src/render/cameraFraming.js export a pure function ramApproach(player, bodies, out): looks along the ship's velocity for the first hostile ship, drone or wreck whose path crosses a lane as wide as the two hulls together, and answers how many seconds until they touch, or Infinity. Only for a ship whose runway share (p._flightFrame.buildUp) is 0.3 or more, or that is going 1.6 times its cruise or faster.\n2. In camera.js: lean is 0 when that time is over 0.9 s, rises smoothly to 1 at 0.35 s, and stays 1 until 0.45 s after the last ram (the ship's own hit, the same event presentRam is drawn from). Then it falls back over 0.8 s. _speedZoomFactor becomes its present value with lean pulling it toward 1.05.\n3. Move it with the spring the framing already uses. Never cut. Never past the ordinary resting distance: this only takes back what speed gave away.\n4. With motion reduced, lean is always 0.\n5. Swarm has its own close band and keeps it. This is for Adventure.",
+      "check": "npm test -- test/camera-ram-approach.test.mjs test/cx-019-camera-framing.test.mjs test/camera-haul-throw.test.mjs\nThe test: a ship at 558 aimed at a ship 900 WU ahead. Lean is 0 until 0.9 s before contact, 1 at contact, and no drawn frame moves the view by more than 3 percent of its distance. Aimed to miss by two hull widths: lean stays 0. Three ships in a row 200 WU apart: it leans in once and comes back once.\nThen look at the three ram pictures of the next GitHub run. The ship that is hit is at least 70 pixels long at 1280 wide.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-RAM-FILLS-THE-GLASS"
+      ],
+      "leadNotes": [],
+      "outcome": "You build up your run from a mile away. Just before you hit, the picture comes in close, and you see the plates fold.",
+      "craft": {
+        "moment": "You have been holding Shift for four seconds. The whole ship is singing. There are three of them, small and far off, and then they are not small: the picture rushes in over your shoulder like a man leaning into a punch, and the first hull folds round your bow close enough to read its number.",
+        "sparks": [
+          "The lean is a promise made before the hit. It only ever happens when you are going to connect, so after a few runs the player feels in the picture that the aim was good before the metal tells them.",
+          "Miss, and it never leans. The view stays wide and cold and you sail past into nothing. That is the disaster you laugh at.",
+          "A row of three is one long held breath: in once, bang, bang, bang, out once."
+        ],
+        "technique": [
+          "Time to touch, not distance, is what drives it. At 200 WU/s and at 600 the lean then takes the same third of a second on screen and always feels like the same gesture.",
+          "The view may answer the pilot and never the hit. This starts before contact and depends only on where the pilot aimed, so it is not a shake. Do not add a jolt at contact: the world already holds still for a moment there.",
+          "Two speeds are needed: fast in (the approach is short), slow out (so the pieces are seen flying)."
+        ],
+        "bar": "Good: in a silent clip you can tell a hit is coming a beat before it lands. Generic: zoom on impact, or a slow motion close up.",
+        "traps": [
+          "Do not read future positions from the simulation. Work from the positions and speeds of this frame.",
+          "If a target slides out of the lane, let the lean fall at its slow rate. A view that snaps back looks broken.",
+          "Do not widen the run-up view to make the lean look bigger."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "SIM-LANCER-AIMS-AT-THE-HAUL",
+      "board": "engine",
+      "title": "A Lancer takes aim at the best thing on your Rope",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 42,
+      "seat": "astra-high",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "SIM-ENEMIES-CONTEST-THE-HAUL",
+        "SIM-HAUL-GROWS"
+      ],
+      "files": [
+        "src/combat/haulState.js",
+        "src/systems/aiPorts.js",
+        "src/ai/contracts.js",
+        "src/ai/combatDoctrine.js",
+        "src/systems/aiFireIntent.js",
+        "src/systems/haul.js",
+        "src/data/haul.js",
+        "test/haul-lancer.test.mjs"
+      ],
+      "tests": [
+        "test/combat-doctrines.test.mjs",
+        "test/combat-doctrine-pure-step.test.mjs",
+        "test/doctrine-fire-phases.test.mjs",
+        "test/ai-committed-lane-vfx.test.mjs"
+      ],
+      "player": "From round 7 the long thin line of a Lancer's aim is not on you. It is on the ship at the end of your pile.",
+      "design": "Swarm only, round 7 or later. The Lancer's painted aim line already shows where it will shoot. This row only lets it choose the haul.\n1. src/data/haul.js, in HAUL: lancerFromRound: 7, lancerNeeds: 3, lancerWaitTicks: 30.\n2. src/combat/haulState.js, haulAimFor(state, shooter): null unless the run is Swarm, the round is 7 or more, state.haul has 3 or more ships aboard, and its core is nearer to the shooter than the pilot is. Otherwise a frozen { x, z, vx, vz, memberId } for the ship aboard whose centre lies furthest from the core (ties: lowest id).\n3. src/systems/aiPorts.js, beside self.mothlightGunCadence: for an entity whose data.lootTableId is 'lancer_sniper', self.haulAim = haulAimFor(state, entity) when it is not null. src/ai/contracts.js, beside the same line: copy it across when its four numbers are finite and memberId is an integer.\n4. src/ai/combatDoctrine.js, where 'outer_standoff' enters 'charge_cue' and sets record.aimCommitBearing = corridorBearing(self, target): when self.haulAim is set use corridorBearing(self, { pos: { x, z }, vel: { x: vx, z: vz } }) and keep record.aimCommitMember = memberId; otherwise null. Clear it wherever aimCommitBearing is cleared. Where out.aimCommit is built, when a member is kept: capRad 0, fixed: true and memberId, and put both in the comparison that decides whether to build a new object.\n5. src/systems/aiFireIntent.js, committedCorridorAim: when commit.fixed is true, set combat.aimCommit = { bearing: commit.bearing, anchor: commit.bearing } and return commit.bearing. Without this the gun swings back to the pilot.\n6. src/systems/haul.js: on ai:telegraph with kind 'weapon_charge' whose aimCommit.memberId is aboard the held haul, remember { memberId, until: state.tick + 120 } under the shooter's id. On projectile:hit whose targetId is the held core and whose ownerId is a remembered shooter, with 3 or more aboard and 30 ticks since the last one shot off: one ship leaves through _letShipGo in update, the remembered one if it is still aboard, else the one nearest to the hit. _throw marks it as the pilot's, and it takes the bolt's direction at 140 WU/s. Emit haul:shed { count: 1, cause: 'shot', x, z }. It is not lost.\nNo blink, no marker and no text: the aim line on the wreck is the warning.",
+      "check": "npm test -- test/haul-lancer.test.mjs test/haul.test.mjs test/combat-doctrines.test.mjs test/combat-doctrine-pure-step.test.mjs test/doctrine-fire-phases.test.mjs test/ai-committed-lane-vfx.test.mjs\nA real Lancer in round 7, a haul of three nearer than the pilot: its telegraph carries a memberId, the bolt flies along the painted line within 0.02 rad while the pilot moves 100 WU aside, and one ship comes off. With two aboard, or the pilot nearer, or in round 6, it aims at the pilot exactly as before. Two Lancers 10 ticks apart take one ship.\nnpm run -s check:sim:quick, and name every replay that moved. The lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-LANCER-AIMS-AT-THE-HAUL"
+      ],
+      "leadNotes": [],
+      "outcome": "From round 7 the long thin line of a Lancer's aim is not on you. It is on the ship at the end of your pile.",
+      "craft": {
+        "moment": "The thin line comes across the room and you flinch out of habit. It goes past you. It settles on the last Wasp in your pile and stays there, following it round the circle. You have half a second. You can let go now, short, or turn so that your own hull is in the way. You are protecting a dead man's ship with your life, and you never decided to.",
+        "sparks": [
+          "For half a second the most valuable thing in the room is rubbish you are carrying, and the enemy agrees.",
+          "The bolt does you a favour if you are facing right: the ship it knocks off leaves the way the shot was going, as your throw. Put the pack behind it."
+        ],
+        "technique": [
+          "A haul swings at about 300 WU/s. corridorBearing leads a moving thing already, so hand it the speed that haul.js wrote on that ship, not the core's.",
+          "Work from the data outward: haulAimFor with its own test, then the port and the contract, then the doctrine, then the gun. Run the doctrine tests after each."
+        ],
+        "bar": "Good: the player sees the line, understands it and moves, with nobody telling them. Generic: a Lancer that does extra damage to hauls.",
+        "traps": [
+          "Without step 5 everything looks right until it fires, and then the gun turns to the pilot.",
+          "A frozen object that is rebuilt every tick costs time in a full room. Build a new one only when the bearing or the member changes."
         ],
         "level": "strong"
       }
