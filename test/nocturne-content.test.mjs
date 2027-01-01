@@ -250,6 +250,34 @@ test('removed and same-id rematerialized entities release old handles, never lea
   r.content.dispose();
 });
 
+test('nearby traffic does not switch off the wall beside the pilot at a busy yard', t => {
+  const r = rig();
+  t.after(() => r.content.dispose());
+  const yard = { ...station(2, 1210), radius: 200 };
+  r.add(yard);
+  for (let i = 3; i < 48; ++i) {
+    const ship = { ...station(i, 1030 + i), type: 'ship', data: {}, radius: 6 };
+    r.add(ship, ['SOCKET_Engine']);
+  }
+  r.update();
+  assert.equal(r.content.records.size, 32);
+  assert.ok(r.registry.get('nocturne:entity:2:gantry'));
+  assert.equal(r.content.media.length, 1);
+  yard.pos.x += 400;
+  r.update();
+  assert.equal(r.content.records.has(2), false);
+  assert.equal(r.content.media.length, 0);
+  // Once the crowd is unbound, even a more distant visible yard gets
+  // its lights back. A declared offset-only emitter also stays available.
+  for (let i = 3; i < 48; ++i) r.meshes.delete(i);
+  const guide = { ...station(50), data: { nocturne: { lights: [{ id: 'guide', profile: 'work_cyan', offset: [0, 3, 0] }] } } };
+  r.state.entityList.push(guide);
+  r.state.entities.set(guide.id, guide);
+  r.update();
+  assert.ok(r.registry.get('nocturne:entity:50:guide'));
+  assert.ok(r.registry.get('nocturne:entity:2:gantry'));
+});
+
 test('source and media capacities stay bounded when the yard is dense', () => {
   const r = rig();
   for (let i = 2; i < 100; i++) r.add(station(i, 1000 + i * 3));

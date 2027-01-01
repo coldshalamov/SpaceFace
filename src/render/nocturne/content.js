@@ -484,6 +484,10 @@ export class NocturneContent {
       const root = meshes?.get?.(entity.id) || null;
       const rootMeta = root?.userData?.nocturne ?? vigilFor(root, entity.data);
       if (rootMeta === false || rootMeta?.enabled === false || root?.visible === false) continue;
+      // Automatic fixtures need a visible lens or a station mast. A cloud
+      // of still-loading bodies must not evict the yard that surrounds it.
+      // Explicit position-only lamps can still run ahead of their models.
+      if (!root && !Array.isArray(entity.data?.nocturne?.lights)) continue;
       const archetype = typeof rootMeta?.profile === 'string'
         ? NOCTURNE_PROFILE_ALIASES[rootMeta.profile] || (NOCTURNE_LAYOUTS[rootMeta.profile] ? rootMeta.profile : null)
         : resolveNocturneArchetype(entity);
@@ -491,7 +495,14 @@ export class NocturneContent {
       // The player's primary drive is already declared by the live plume's event owner.
       // Nav lights still belong here; filter only its drive descriptor below during update.
       let at = this._candidateCount;
-      const score = d2 * (archetype === 'ship' ? 1.7 : 1);
+      // At a berth or a gate the origin can be hundreds of units behind
+      // the nearest wall. Rank the approach by clearance, keeping a small
+      // distance term inside a ring so the pilot still wins a crowded slot.
+      const landmark = entity.type === 'station' || entity.type === 'gate'
+        || entity.type === 'structure' || entity.type === 'wreck' || entity.type === 'derelict';
+      const score = landmark
+        ? Math.max(d2 * .01, Math.max(0, Math.sqrt(d2) - Math.max(0, finite(entity.radius))) ** 2)
+        : d2 * (archetype === 'ship' ? 1.7 : 1);
       while (at > 0 && this._candidateDistance[at - 1] > score) at--;
       if (at >= this.maxOwners) continue;
       for (let j = Math.min(this._candidateCount, this.maxOwners - 1); j > at; j--) {
