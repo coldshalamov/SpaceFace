@@ -80,7 +80,8 @@ export async function createWellView(site, canvas, flight) {
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(site.hall ? 1.55 : 1.75);
       drone.root.position.copy(p.pos);
-      drone.root.rotation.y = -p.rot;
+      const settled = site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
+      drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93, now);

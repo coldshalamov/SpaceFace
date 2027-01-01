@@ -110,7 +110,8 @@ export async function outbound(scene, kit, site, drone, camera) {
     if (outside) {
       const coast = T.MathUtils.clamp((now - outside) / 1.45, 0, 1);
       drone.root.rotation.z = -5.1 * (1 - coast) ** 2;
-      drone.root.rotation.x = .53 * (1 - coast);
+      drone.root.rotation.x = .53 * (1 - coast) - 1.87 * coast;
+      key.position.set(-85, 42, -22);
     }
     scene.background = outside ? space : background;
     scene.fog = h.open ? null : haze;
@@ -132,7 +133,7 @@ export async function outbound(scene, kit, site, drone, camera) {
     }
     const lit = h.bays.filter(t => !t.failing).length / 54;
     sky.intensity = .58 + .21 * lit;
-    key.intensity = .73 + lit * .25 + lid * 3;
+    key.intensity = outside ? 1.55 : .73 + lit * .25 + lid * 3;
     scene.environmentIntensity = .24 + .08 * lit + lid * .3;
     for (let i = 0; i < 6; i++) {
       let count = 0;

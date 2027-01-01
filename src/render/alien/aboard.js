@@ -52,7 +52,7 @@ export function createCreature() {
         if (q) held[i] = q;
         grip[i] = T.MathUtils.damp(grip[i], q ? 1 : 0, q ? 9 : 5, dt);
         const h = held[i] || hull, load = q?.load || 0;
-        rings.push({ x: h.x, y: h.y, r: (h.r || 3) + 2 + 5 * (1 - grip[i]) - load, hole: 0.87, light: grip[i] * (1 + 0.5 * load), spin: i ? 0.4 : -0.35,
+        rings.push({ x: h.x, y: h.y, r: (h.r || 3) + 2 + 5 * (1 - grip[i]) - load, hole: 0.95, light: grip[i] * (1 + 0.5 * load) / 3, spin: i ? 0.4 : -0.35,
           ripple: 0.7 + 1.6 * load, rise: 0.8 });
         wants.push(q ? 5 : 0);
       }
