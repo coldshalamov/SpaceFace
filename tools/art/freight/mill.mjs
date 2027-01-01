@@ -66,11 +66,23 @@ function proof(a,key,close){
     }
   }
   if(close)distance/=2;
+  if(process.env.DETAIL){
+    if(yard){
+      view.set(.14,.061,key==='bow'?1:-1);
+      center.set(0,-1.63,0);
+      distance=close?11:23;
+      if(close)center.x=6.6;
+    }else{
+      view.set(1,.12,.21);
+      center.set(3.61,key==='tractor'?2.36:2.07,key==='tractor'?6.46:0);
+      distance=close?2:4;
+    }
+  }
   const cam=new T.PerspectiveCamera(48,W/H,.03,300);
   cam.position.copy(center).addScaledVector(view.normalize(),distance);
   cam.lookAt(center);cam.updateMatrixWorld();
   const P=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-  const sun=new V(...(yard?[.78,.54,.21]:[.43,.88,.41])).normalize();
+  const sun=new V(...(yard?[.78,.54,process.env.DETAIL?view.z*.6:.21]:[.43,.88,.41])).normalize();
   const half=sun.clone().add(view).normalize();
   const pts=[new V(),new V(),new V()];
   for(let i=0;i<a.length;i+=24){
@@ -104,11 +116,16 @@ function proof(a,key,close){
       }
     }
   }
-  return sharp(rgba,{raw:{width:W,height:H,channels:3}}).jpeg({quality:93}).toFile(job+'/rounds/'+key+stage+(close?'close':'')+'.jpg');
+  return sharp(rgba,{raw:{width:W,height:H,channels:3}}).jpeg({quality:93}).toFile(job+'/rounds/'+key+stage+(process.env.DETAIL?'detail':'')+(close?'close':'')+'.jpg');
 }
 for(const key of keys){
-  const a=pack(await readFile(job+'/'+key+stage+'.obj','utf8'));
+  let obj=await readFile(job+'/'+key+stage+'.obj','utf8');
+  if(key==='bow'||key==='stern'){
+    const {carrier}=await import('./carrier.mjs');
+    obj=carrier(key==='bow'?-1:1,obj);
+  }
+  const a=pack(obj);
   console.log(key,stage,a.length/24);
-  if(['4','Mid','Far'].includes(stage))await writeFile(base+key+(stage==='4'?'':stage)+'.bin',a);
+  if(!process.env.DETAIL && ['4','Mid','Far'].includes(stage))await writeFile(base+key+(stage==='4'?'':stage)+'.bin',a);
   if(!['Mid','Far'].includes(stage))for(const close of [false,true])await proof(a,key,close);
 }
