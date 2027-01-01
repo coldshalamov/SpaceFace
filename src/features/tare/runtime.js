@@ -1,0 +1,97 @@
+import { createGameState } from '../../core/gameState.js';
+import { rooms, doors } from './rooms.js';
+import { advance, body, damageService, drive, remove } from './bodies.js';
+import { confine } from './rock.js';
+import { rope } from './rope.js';
+import { buildWell, machines, contacts } from './well.js';
+
+export const beats = [
+  { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
+    camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
+  { id: 'haulway', start: [0, 510], goal: 'scale', done: s => s.pilot.pos.z < -1005,
+    camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
+];
+
+export function enterTare(beatId = 'well') {
+  // An isolated Adventure instance. No session profile, sector population,
+  // onboarding quiet window or autosave writer owns anything in this roster.
+  const state = createGameState(612);
+  state.mode = 'flight';
+  state.world.currentSectorId = 'tare';
+  const beat = beats.find(b => b.id === beatId) || beats[0];
+  const site = { state, rooms, doors: doors.map(d => ({ ...d })), beat,
+    damage: damageService(state), lines: [], bursts: [],
+    held(b) { return this.lines.some(l => l.b === b); } };
+  site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
+  state.playerId = site.pilot.id;
+  buildWell(site);
+  if (beat.id === 'haulway') {
+    site.out = site.caught = site.fist.end = -10;
+    site.doors[2].broken = true;
+  }
+  return site;
+}
+
+export function leaveTare(site) {
+  for (const b of site.state.entities.values()) remove(site, b);
+  site.state.playerId = 0;
+  site.lines.length = site.bursts.length = 0;
+  site.state.mode = 'menu';
+}
+
+function fly(site, dt, input) {
+  const p = site.pilot;
+  const aim = input.aimWorld;
+  p.rot = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
+  if (site.returning) {
+    drive(p, -p.pos.x * 3, 140, 0.3);
+    return;
+  }
+  if (site.fist.impulse && site.state.simTime - site.fist.end < 0.4) {
+    drive(p, 0, 0, dt * 12);
+    return;
+  }
+  const moving = Math.hypot(input.moveX, input.moveZ);
+  const rate = (input.boost ? 420 : 170) / Math.max(1, moving);
+  let vx = input.moveX * rate, vz = input.moveZ * rate;
+  if (site.lines.some(l => l.b.fixed)) vx = vz = 0;
+  // Unpowered, brake the pair's drift without damping its orbit.
+  if (!moving && !input.brake) {
+    let m = p.mass, x = 0, z = 0;
+    for (const { b } of site.lines) {
+      if (b.fixed) continue;
+      x += (p.vel.x - b.vel.x) * b.mass;
+      z += (p.vel.z - b.vel.z) * b.mass;
+      m += b.mass;
+    }
+    vx = x / m;
+    vz = z / m;
+  }
+  drive(p, vx, vz, Math.min(1, dt * 23));
+}
+
+export function tickTare(site, input = site.state.input) {
+  const dt = 1 / 60;
+  const { state } = site;
+  if (state.mode !== 'flight') return;
+  state.simTime += dt;
+  state.tick++;
+  fly(site, dt, input);
+  machines(site, dt, input);
+  rope(site, dt, input);
+  for (const b of state.entities.values()) {
+    const steps = b.fixed || b.life != null ? 1 : Math.max(1, Math.ceil(Math.hypot(b.vel.x, b.vel.z) * dt / b.radius));
+    for (let n = 0; n < steps; n++) {
+      advance(b, dt / steps);
+      if (!b.fixed && !b.sunk && b.life == null) confine(site, b);
+    }
+    if (b.life != null) {
+      b.pos.y -= dt * 14;
+      if ((b.life -= dt) <= 0) remove(site, b);
+    }
+  }
+  contacts(site, dt);
+  site.bursts = site.bursts.filter(e => state.simTime - e.at < 1);
+  site.lines = site.lines.filter(l => !l.b.broken);
+  if (site.beat.done(site)) site.beat = beats.find(b => b.id === site.beat.goal) || site.beat;
+}
