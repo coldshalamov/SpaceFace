@@ -175,19 +175,23 @@ function jaws(view, state, p) {
 // tide has ground off, so the eye goes from one piece to the next and all the way round.
 function tideRing({ box, anchor }) {
   const step = 2 * Math.PI / tide.ringPlaces, r = tide.ringRadius;
-  for (let i = 0; i < tide.ringPlaces; ++i) {
-    const a = tide.ringStart + i * step;
-    if (i) {
-      const x = anchor.x + (r - 9) * Math.cos(a), z = anchor.z + (r - 9) * Math.sin(a);
-      box(DARK, x, 5, z, 2.6, 8, 2.6, a);
-      box(EDGE, x, 9.4, z, 3.6, 1.2, 3.6, a);
-      box(LAMP, x, 10.8, z, 1.9, 1.7, 1.9, a);
-    }
-    // The two places beside the way in stay clear.
-    for (let k = i ? 0 : 3; k < (i === tide.ringPlaces - 1 ? 1 : 3); ++k) {
-      const b = a + step * (.38 + .12 * k), d = r + ((i * 5 + k * 3) % 7 - 3) * 1.3;
-      box(k === 1 ? EDGE : STEEL, anchor.x + d * Math.cos(b), ((i * 3 + k * 5) % 5 - 2) * 1.6, anchor.z + d * Math.sin(b),
-        1.6 + (i + k) % 3, .7, .9, b * 3 + k);
+  // Lean the mast out from the wreck to carry the lens over the lane.
+  // The long side of the hood follows the ring. A dark heel remains
+  // visible beneath the lens even when seen from straight above.
+  for (let i = 1; i < tide.ringPlaces; ++i) {
+    const a = tide.ringStart + i * step, c = Math.cos(a), s = Math.sin(a);
+    const x = anchor.x + (r - 9) * c, z = anchor.z + (r - 9) * s;
+    box(DARK, x + c*4, 1.7, z + s*4, 8.9, 2.3, 2.7, a, -.24);
+    box(STEEL, x + c, 5.9, z + s, 1.55, 7.9, 1.9, a, .25);
+    box(DARK, x, 9.35, z, 3, 1.6, 5.25, a);
+    box(EDGE, x + c*.83, 10.15, z + s*.83, 1.14, 1.32, 4.2, a);
+    box(LAMP, x - c*.43, 10.52, z - s*.43, 1.39, 1.47, 2.84, a);
+    // A single torn link occupies each gap except the entrance. The
+    // posts and links together use the old ring's 58 instance slots.
+    if (i < tide.ringPlaces - 2) {
+      const b = a + step*.49, d = r + ((i*5)%7-3)*1.3;
+      box(i%3 ? STEEL : EDGE, anchor.x+d*Math.cos(b), (i%4-2)*1.6, anchor.z+d*Math.sin(b),
+        3.7+i%3, .8, 1.23, b+RAD+.2*(i%3-1), i%2 ? .35 : -.21);
     }
   }
 }
@@ -206,7 +210,13 @@ function tideLamp(renderer, view) {
 
 function shepherd(view, state, p) {
   const { box, anchor } = view;
-  tideRing(view);
+  // The fixed ring is first in the buffer and local to the anchor.
+  // Only the shelter bearing, loads and approach change between frames.
+  if (view.ringCount) view.mesh.count = view.ringCount;
+  else {
+    tideRing(view);
+    view.ringCount = view.mesh.count;
+  }
   const drone = state.entities.get(view.robot);
   if (!drone?.alive || !drone.data?.shepherd12) return;
   const bearing = shepherd12Bearing(drone.pos), r = tide.flockRadius;
@@ -268,17 +278,22 @@ function shepherd(view, state, p) {
   // Three marker floats on the line. They hang at fixed distances from the stray, not from the nose,
   // so a pilot flies past them one after the other. Dark steel vanes with a thin lamp let in on top.
   const first = 43 + ((reach - 43) % 21 + 21) % 21;
-  const vane = (color, d, side, dy, w, h, t) => box(color, p.pos.x + c * d - s * side * 6, y + dy,
-    p.pos.z + s * d + c * side * 6, w, h, t, a - side * .7);
-  const floats = [first, first + 21, first + 42].filter(d => d < reach - 14);
-  for (const d of floats) {
-    box(DARK, p.pos.x + c * (d + 5), y - 2.6, p.pos.z + s * (d + 5), 6, 4.6, 6, a);
+  // A short keel joins the two swept fins. The inner strip is the
+  // signal. Keep it level with the old guidance plane at every depth.
+  const vane = (color, d, side, spread, dy, w, h, t) =>
+    box(color, p.pos.x + c*d - s*side*spread, y+dy,
+      p.pos.z + s*d + c*side*spread, w, h, t, a-side*.69);
+  const limit = Math.min(first + 63, reach - 14);
+  for (let d = first; d < limit; d += 21) {
+    box(0x304963, p.pos.x + c*(d+5.6), y-2.15, p.pos.z + s*(d+5.6), 8.7, 2.3, 3.05, a);
     for (const side of [-1, 1]) {
-      vane(DARK, d, side, -2.4, 13, 3.4, 4.4);
-      vane(STEEL, d, side, -.9, 11.4, 1.5, 2.8);
+      vane(DARK, d, side, 5.4, -2.08, 15.7, 2.58, 4.15);
+      vane(0x355069, d+.36, side, 5.1, -.8, 12.04, 1.32, 2.57);
     }
   }
-  for (const d of floats) for (const side of [-1, 1]) vane(heldLight || (waiting ? GOLD : 0xff8129), d, side, 0, 7.5, .8, .9);
+  for (let d = first; d < limit; d += 21) for (const side of [-1, 1]) {
+    vane(heldLight || (waiting ? GOLD : 0xff8129), d+.64, side, 4.88, 0, 7.5, .8, .9);
+  }
 }
 
 function wave(view, state, now, reduced) {
