@@ -33,3 +33,4 @@ async function measure(options={}){
   tin.dispose();
 }
 await measure();
+await measure({far:true});

@@ -59,10 +59,10 @@ function skin(maps,state,pane=false,lamp=false) {
   return material;
 }
 
-export async function box612() {
+export async function box612({far=false}={}) {
   const loader=new GLTFLoader(),images=new T.TextureLoader();
   const [{scene:root},...maps]=await Promise.all([
-    loader.loadAsync(path+'box.glb'),
+    loader.loadAsync(path+(far?'far.glb':'box.glb')),
     ...['oxide','mill','hammer'].map(name=>images.loadAsync(path+name+'.webp')),
   ]);
   for(const t of maps){
