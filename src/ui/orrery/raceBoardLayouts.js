@@ -104,13 +104,13 @@ ${R} .race-board-course > p.k-sentence:first-child { ${ETCH} font-size:12px !imp
 ${R} .race-board-course > h2.k-t-sub, ${R} .race-board-result > h2.k-t-sub { font-family:var(--dp-face-display, "Archivo"), sans-serif !important;
   font-variation-settings:"wdth" 110, "wght" 800 !important; font-weight:800 !important; letter-spacing:-.005em !important;
   font-size:clamp(19px, 1.5vw, 26px) !important; line-height:1.1 !important; color:var(--dp-ink, #e8e2d4) !important; margin:0 !important; }
-${R} .race-board-course > .race-map { width:100% !important; height:auto !important; max-height:150px !important; margin:10px 0 !important;
+${R} .race-board-course > :is(.race-map,.race-board-plot) { width:100% !important; height:auto !important; max-height:150px !important; margin:10px 0 !important;
   background:linear-gradient(#8dcade10 1px,transparent 1px) center/24px 24px,
     linear-gradient(90deg,#8dcade10 1px,transparent 1px) center/24px 24px,radial-gradient(ellipse,#182c38,#080f16);
   box-shadow:inset 0 1px #61788366,inset 0 -1px #61788366; }
 ${R} .race-board-course > p.k-sentence { ${READ} font-size:13.5px !important; line-height:1.45 !important;
   color:rgb(${BONE} / .78) !important; max-width:none !important; margin:0 0 6px !important; }
-${R} .race-board-course > .race-map + p + p { ${ETCH} font-size:12px !important; letter-spacing:.04em !important; font-stretch:92% !important; font-variation-settings:"wdth" 92, "wght" 600 !important; color:var(--dp-ink-mute, #b0aea6) !important; font-variant-numeric:tabular-nums; }
+${R} .race-board-course > :is(.race-map,.race-board-plot) + p + p { ${ETCH} font-size:12px !important; letter-spacing:.04em !important; font-stretch:92% !important; font-variation-settings:"wdth" 92, "wght" 600 !important; color:var(--dp-ink-mute, #b0aea6) !important; font-variant-numeric:tabular-nums; }
 /* Side by side, the course titles wrapped to one line on some cards and two on others, so each card's
    track map and copy started at a different height and the row read ragged. Off the phone column the
    title holds two lines, and the maps line up across the row. */
@@ -182,10 +182,10 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
    fold, half a button showing. A shorter sketch seats it whole; the fold falls between races, and
    the scroll rail on the left says the board goes on. */
 @media (max-height: 1100px) {
-  ${R} .race-board-course > .race-map { max-height:112px !important; }
+  ${R} .race-board-course > :is(.race-map,.race-board-plot) { max-height:112px !important; }
 }
 @media (max-height: 620px) {
-  ${R} .race-board-course > .race-map { max-height:110px !important; margin:6px 0 !important; }
+  ${R} .race-board-course > :is(.race-map,.race-board-plot) { max-height:110px !important; margin:6px 0 !important; }
 }
 /* Short densify (ui-polish-379): seat START fully above the fold at scrollTop=0.
    At ≤500 tall (651×461 / 700×461) the title + fit rail + blurb pushed the sticky
@@ -222,7 +222,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
 @media (min-width: 1800px) and (max-width: 2199px) and (min-height: 900px), (min-width: 2200px) and (min-height: 1200px) {
   ${R} > * { max-width:none; }
   /* five cards to a row on 1080p: the course reading wraps evenly instead of orphaning ALIGNED */
-  ${R} .race-board-course > .race-map + p + p { text-wrap:balance; }
+  ${R} .race-board-course > :is(.race-map,.race-board-plot) + p + p { text-wrap:balance; }
 }
 @media (max-width: 440px) {
   /* ui-polish-513: Back wrapped onto a row of its own at the foot of the fit rail, a 50px strip
@@ -246,12 +246,12 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
 ${RF} :where(*) { text-shadow:none !important; }
 ${RF} > .k-title > .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
   font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
-${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > .race-map + p + p, .race-board-tools label, .race-board-tools .k-word,
+${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > :is(.race-map,.race-board-plot) + p + p, .race-board-tools label, .race-board-tools .k-word,
   .race-board-event .dp-lit__item, .race-board-result h2) {
   text-transform:none !important; letter-spacing:0 !important; }
-${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > .race-map + p + p, .race-board-tools label) {
+${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > :is(.race-map,.race-board-plot) + p + p, .race-board-tools label) {
   font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 600 !important; font-size:12px !important; }
-${RF} :is(.race-board-course > .race-map + p + p, .race-board-tools label) { color:rgb(242 240 234 / .64) !important; }
+${RF} :is(.race-board-course > :is(.race-map,.race-board-plot) + p + p, .race-board-tools label) { color:rgb(242 240 234 / .64) !important; }
 ${RF} :is(.race-board-tools, .race-board-result) { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
   border-radius:2px !important; box-shadow:none !important; }
 ${RF} .race-board-tools :is(select.k-word, button.k-word) { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
@@ -282,6 +282,82 @@ ${RF} .race-board-event .dp-lit__item:focus-visible { outline:2px solid #f2b950 
 ${RF} .orr-extent--foot, html body #screens > .k-screen.race-board ~ .orr-extent--foot { display:none !important; }
 @media (min-width: 1101px) {
   ${RF} .race-board-course { display:grid !important; grid-row:span 7; grid-template-rows:subgrid; row-gap:6px !important; }
+}
+/* The actual course is the practice selector. Pack the timing panel and
+   controls up top so at least one complete row of maps is visible at 720p. */
+@layer base {
+  ${RF} .race-board-tools[role="group"] {
+    justify-content:flex-start !important; width:auto !important; gap:4px !important;
+    background:transparent !important; padding:0 !important; border:0 !important; align-self:center;
+  }
+  ${RF} .race-board-tools > button[data-board-tab] {
+    margin:0 !important; min-height:44px !important; padding:0 18px !important;
+    font:700 16px/1 var(--dp-face-read) !important;
+  }
+  ${RF} .race-board-tools > button[data-board-tab]::before { display:none !important; }
+  ${RF} .race-board-tools > button[data-board-tab]:focus-visible,
+  ${RF} .race-board-tools > button[aria-pressed="true"]:focus-visible {
+    outline:2px solid #fff3d5 !important; outline-offset:2px !important; box-shadow:0 0 0 6px #070d12 !important;
+  }
+  ${RF} .race-board-tools:not([role]) { align-items:end !important; column-gap:12px !important; background:#080e14e8 !important; }
+  ${RF} .race-board-tools > label.k-sentence { color:#c4d0d4 !important; gap:5px !important; }
+  ${RF} .race-board-tools select.k-word {
+    min-height:42px !important; padding:0 30px 0 12px !important; color:#fff3de !important; line-height:1.3 !important;
+    background:#17242e ${CHEVRON} no-repeat right 12px center/10px 6px !important;
+    border:1px solid #42505c !important; border-bottom:2px solid #76909d !important;
+    transition:border-color 150ms,background-color 150ms;
+  }
+  ${RF} .race-board-tools select.k-word:is(:focus-visible,:hover):not(:disabled) {
+    background-color:#253844 !important; border-color:#e3b65a !important;
+  }
+  ${RF} .race-board-tools:not([role]) > button.k-word { min-height:42px !important; }
+  ${RF} > .race-board-start { padding:11px 18px !important; background:linear-gradient(108deg,#15212b 20%,#080d13fa) !important; }
+  ${RF} > .race-board-start > p.k-sentence { font-size:14px !important; color:#d0dcde !important; }
+  ${RF} > .race-board-grid { gap:12px !important; }
+  ${RF} .race-board-course[data-level-id] {
+    position:relative; border:1px solid #35414a !important; border-top:3px solid #5f7581 !important;
+    padding:14px 16px !important; background:linear-gradient(#101b24f5,#080d12f7) !important;
+    transition:border-color .16s ease;
+  }
+  ${RF} .race-board-course[data-level-id]:has(button[aria-pressed="true"]) {
+    border-top-color:#ffbe49 !important; background:linear-gradient(#253642,#081015f5) !important;
+  }
+  ${RF} .race-board-course[data-level-id] > p:first-child { font-weight:650; margin-bottom:0 !important; }
+  ${RF} .race-board-course[data-level-id] > h2 { margin-block:0 !important; min-height:1.2em !important; }
+  ${RF} .race-board-plot {
+    position:relative; display:block; cursor:pointer; padding:0; border:0; border-radius:0;
+    margin:6px 0 !important; min-height:104px; flex:none; overflow:hidden; color:#b8dfea; box-sizing:border-box;
+    transition:box-shadow .14s ease;
+  }
+  /* Fit the full course inside the plot even when the card's height
+     comes from a max-height. An intrinsic SVG otherwise runs under its foot. */
+  ${RF} .race-board-plot > svg.race-map {
+    display:block; position:absolute; inset:0; width:100% !important; height:100% !important;
+    max-height:none !important; color:inherit !important; pointer-events:none;
+  }
+  ${RF} .race-board-plot:is(:hover,:focus-visible) { box-shadow:inset 0 0 0 2px #9ed2e3; }
+  ${RF} .race-board-plot:focus-visible { outline:2px solid #ffe4ad !important; outline-offset:2px !important; }
+  ${RF} .race-board-plot[aria-pressed="true"] { color:#ffd378; box-shadow:inset 0 0 0 1px #c39240; }
+  ${RF} .race-board-plot > svg > polyline:last-of-type { stroke:#a9deea; stroke-width:3.6; }
+  ${RF} .race-board-plot[aria-pressed="true"] > svg > polyline:last-of-type { stroke:#ffd378; }
+  ${RF} .race-board-plot[aria-pressed="true"] > svg > polyline:nth-of-type(2) { stroke:#a37038; }
+  ${RF} .race-board-plot::after {
+    content:""; position:absolute; width:18px; height:14px; right:10px; top:10px; background:currentColor;
+    clip-path:polygon(0 0,26% 0,56% 50%,26% 100%,0 100%,30% 50%,0 0,44% 0,70% 0,100% 50%,70% 100%,44% 100%,74% 50%,44% 0);
+  }
+  @media (min-width:960px) and (min-height:540px) {
+    ${RF}:has([data-board-tab]) > .k-title { grid-column:1 !important; grid-row:1; }
+    ${RF} > .race-board-tools[role="group"] { grid-column:2 !important; grid-row:1; justify-self:end; }
+    ${RF}:has([data-board-tab]) > p.k-sentence { max-width:100% !important; line-height:1.4 !important; margin-bottom:12px !important; color:#d2d8da !important; }
+  }
+  @media (min-width:1100px) and (min-height:640px) {
+    ${RF}:has([data-board-tab]) > .race-board-grid { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+    ${RF} .race-board-course > .race-board-plot { height:clamp(104px,16vh,180px) !important; max-height:none !important; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    ${RF.replace('html','html:not(.sf-reduce-motion)')} .race-board-plot > svg { transition:transform .2s ease-out; }
+    ${RF.replace('html','html:not(.sf-reduce-motion)')} .race-board-plot:is(:hover,:focus-visible) > svg { transform:scale(1.065); }
+  }
 }
 `;
 

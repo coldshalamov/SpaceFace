@@ -180,12 +180,14 @@ test('seed 4242: every authored contract is a selectable card with its real cour
       assert.equal(svgs.length, 1, `${level.id} carries exactly one course drawing`);
       assert.equal(svgs[0].getAttribute('role'), 'img');
       assert.ok(svgs[0].getAttribute('aria-label'));
-      // ORRERY §3.1: the route is a wide dim bloom under a core stroke — two strokes of ONE path.
+      // Every layer of the inset lane has to follow the same ordered gates.
       const polylines = findAll(svgs[0], (n) => n.tagName === 'polyline');
-      assert.equal(polylines.length, 2, `${level.id} draws one route as bloom + core`);
-      assert.equal(polylines[0].getAttribute('points'), polylines[1].getAttribute('points'),
-        'bloom and core trace the same course');
-      const points = String(polylines[1].getAttribute('points')).trim().split(/\s+/)
+      assert.deepEqual(polylines.map(p => Number(p.getAttribute('stroke-width'))), [12, 9, 6, 2.6],
+        level.id + ' draws one lane with a keyline, rim, bed and trace');
+      for (const layer of polylines.slice(1)) {
+        assert.equal(layer.getAttribute('points'), polylines[0].getAttribute('points'));
+      }
+      const points = String(polylines[0].getAttribute('points')).trim().split(/\s+/)
         .map((pair) => pair.split(',').map(Number));
       assert.ok(points.length >= 2, 'the drawn course is nonempty');
       assert.ok(points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)), 'finite XZ course');
@@ -219,6 +221,12 @@ test('seed 4242: selecting events is reversible, inert and survives a refresh', 
   try {
     const picks = pickButtons(b.root);
     assert.ok(picks.length >= 2);
+    const plots = findAll(b.root, n => n.tagName === 'button' && n.dataset?.plotId);
+    assert.ok(plots.length > 1, 'each course can be picked from its map');
+    plots[1].click();
+    assert.equal(raceBoardScreen._selectedContractId, plots[1].dataset.plotId);
+    assert.equal(plots[1].getAttribute('aria-pressed'), 'true');
+    assert.equal(plots[0].getAttribute('aria-pressed'), 'false');
     picks[1].click();
     assert.equal(raceBoardScreen._selectedContractId, picks[1].dataset.action);
     assert.equal(picks[1].getAttribute('aria-pressed'), 'true');

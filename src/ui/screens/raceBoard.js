@@ -97,6 +97,7 @@ export const raceBoardScreen={
         this._boardTab=tabId;
         if(tabId==='trials'&&this._fit)this._fit.raceMode='time-trial';
         cue('confirm');this.refresh(ctx);
+        rootEl.querySelector?.(`[data-board-tab="${tabId}"]`)?.focus?.({preventScroll:true});
       });
       tabs.appendChild(tab);
     }
@@ -119,7 +120,15 @@ export const raceBoardScreen={
       const label=el('label','k-sentence',`${caption} `),select=el('select','k-word');
       select.setAttribute('aria-label',caption);
       for(const row of rows){const option=el('option','',row.name);option.value=row.id;select.appendChild(option);}
-      select.value=fit[key];select.addEventListener('change',()=>{fit[key]=select.value;if(key==='raceMode')this.refresh(ctx);});
+      select.value=fit[key];
+      select.dataset.fitKey=key;
+      select.addEventListener('change',()=>{
+        fit[key]=select.value;
+        if(key==='raceMode'){
+          this.refresh(ctx);
+          rootEl.querySelector?.('[data-fit-key="raceMode"]')?.focus?.({preventScroll:true});
+        }
+      });
       label.appendChild(select);tools.appendChild(label);
       return select;
     };
@@ -292,9 +301,11 @@ export const raceBoardScreen={
     dressLampKey(start);
     const startWord = start.querySelector('.orr-lampkey__word') || start;
     const selectControls=new Map();
+    const plotControls=new Map();
     const applySelection=()=>{
       const entry=entries.find(e=>e.contractId===this._selectedContractId)||null;
       for(const [id,button] of selectControls)button.setAttribute('aria-pressed',String(!!entry&&id===entry.contractId));
+      for(const [id,plot] of plotControls)plot.setAttribute('aria-pressed',String(entry?.contractId===id));
       const heatIndex=entry?CUP_HEATS.findIndex(heat=>heat.levelId===entry.level.id):-1;
       startTitle.textContent=entry?entry.title:'No event selected';
       const courseName = entry && (entry.trial ? entry.course.courseName : (!entry.contract.practice ? entry.course.courseName : ''));
@@ -338,7 +349,19 @@ export const raceBoardScreen={
         card.appendChild(el('p','k-sentence',trial?`Line Trial ${index+1} · ${course.courseName}`:`Circuit ${index+1}`));
         card.appendChild(el('h2','k-t-sub',trial?trial.name:level.name));
         const map=createRacingMap(course.gates,`${trial?trial.name:level.name} start and finish`);
-        if(map)card.appendChild(map.element);
+        // The map is a second way to select the course's standard event. It
+        // shares the same selection and never arms, charges or launches a race.
+        const primary=levelEntries.find(e=>e.trial||e.contract.practice);
+        if(map && primary){
+          const plot=el('button','race-board-plot');
+          plot.type='button';
+          plot.dataset.plotId=primary.contractId;
+          plot.setAttribute('aria-label',trial ? `Select ${trial.name}` : `Select practice on ${level.name}`);
+          plot.addEventListener('click',()=>select(primary.contractId));
+          plot.appendChild(map.element);
+          plotControls.set(primary.contractId,plot);
+          card.appendChild(plot);
+        }else if(map)card.appendChild(map.element);
         card.append(el('p','k-sentence',trial?trial.blurb:level.blurb),
           el('p','k-sentence',`${formatDistance(course.courseLengthWU)} per lap · ${course.gates.length-1} legs`));
         if(trial)card.appendChild(el('p','k-sentence',`Pin posts inside gates ${trial.anchors.map(anchor=>anchor.gateIndex+1).join(', ')}: plant a Pin just inside each marked turn, swing it on the Line, and let go toward the next gate. A swing keeps the speed that braking for the corner would lose.`));
