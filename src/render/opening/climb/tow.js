@@ -62,6 +62,11 @@ export async function towView(root,kit) {
   const bus=at(scene,tug.root.levels[1].object);
   const alder=at(scene,new T.Group());
   const badge=numberPlate(alder,kit);
+  const tag=numberPlate(scene,kit);
+  mesh(tag,new T.TorusGeometry(.21,.065,8,24),kit.amber,-1.63,0,0);
+  const cast=cable(scene,kit.yellow,.105);
+  const tip=mesh(scene,new T.TorusGeometry(.29,.085,8,24,5),kit.white);
+  const socket=new T.Vector3();
   const casing=at(alder,new T.Group());
   casing.add(drawer);
   casing.rotation.y=1.57;
@@ -114,7 +119,27 @@ export async function towView(root,kit) {
     flare.scale.setScalar(2+5*Math.exp(-((free-.12)**2)/.004));
     alder.scale.setScalar(1+.18*T.MathUtils.smoothstep(s.height,4000,4500));
     bus.visible=free<.29;
+    tag.visible=tip.visible=false;
+    cast(p,p,0,0);
     if(s.stand) {
+      const dt=now-s.stand.reach;
+      const travel=s.stand.travel;
+      tag.visible=travel>0 && !s.stand.arrival;
+      if(tag.visible) {
+        const offset=travel-1.85;
+        const angle=.44*offset;
+        const distance=15+5*offset*offset;
+        tag.rotation.set(-1.05,.35*Math.sin(2*travel),.42*offset);
+        socket.set(p.x+distance*Math.cos(angle),p.y,p.z+distance*Math.sin(angle));
+        tag.position.set(1.63,0,0).applyQuaternion(tag.quaternion).add(socket);
+        tip.visible=dt>=0 && dt<1.16;
+        if(tip.visible) {
+          const f=T.MathUtils.smoothstep(dt,0,.34)*(1-T.MathUtils.smoothstep(dt,.66,1.16));
+          tip.position.lerpVectors(p,socket,14*f/distance);
+          tip.rotation.set(-1.2,0,dt*3);
+          cast(p,tip.position,.66*(1-f));
+        }
+      }
       const h=s.stand;
       alder.visible=h.travel<8;
       if(!h.release) {

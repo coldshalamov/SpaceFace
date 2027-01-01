@@ -38,6 +38,11 @@ export function approach(site,b,input,dt) {
     if((input.rope && turn>1) || a>=2*Math.PI) s.release=now;
   } else if(!s.arrival) {
     drive(p,clamp(dx*2+(input.moveX||0)*12,-28,28),-90,Math.min(1,dt*6));
+    // The loose tag coasts alongside. At full extension one metre of
+    // daylight remains between the hook and the eye.
+    if(input.rope && !s.reach) s.reach=now;
+    const t=now-s.reach;
+    if(t>=0 && t<.38) p.vel.x+=dt*7;
     if(dz>=-36) {
       s.arrival=now;
       s.entryZ=p.pos.z;
