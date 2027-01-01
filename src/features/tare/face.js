@@ -36,6 +36,14 @@ const near = (b, p, d) => Math.hypot(b.pos.x - p.x, b.pos.z + p.y) < d;
 
 export function stepFace(site, dt, input) {
   const f = site.face, p = site.pilot, now = site.state.simTime, aim = { pos: input.aimWorld };
+  if (f.done) {
+    f.over ??= now;
+    const t = Math.min(1,now-f.over);
+    drive(p,(LIP.x-p.pos.x)*6,(-LIP.y-p.pos.z)*6);
+    p.pos.y = -14*t*t;
+    if (f.last) f.last.pos.y = -20*t;
+    return;
+  }
   if (!f.present && near(aim, { x: STALL.x - 6, y: 31 }, 4)) f.present = true;
   p.rot = Math.atan2(input.aimWorld.z - p.pos.z, input.aimWorld.x - p.pos.x);
   drill(site, f, p, now, dt, input);
@@ -99,7 +107,7 @@ function hook(f, p, aim, now) {
     return;
   }
   const can = [...f.lumps.filter(l => !l.gone && (!l.inTub || l === f.patrol?.load)), ...(f.last ? [f.wick] : [])];
-  const pick = can.filter(l => distance(l.pos, p.pos) < 14 && distance(l.pos, aim) < l.radius + 3.5)
+  const pick = can.filter(l => distance(l.pos, p.pos) < 14 && (distance(l.pos, aim) < l.radius + 3.5 || distance(l.pos,p.pos)<4))
     .sort((a, b) => distance(a.pos, aim) - distance(b.pos, aim))[0];
   if (pick) {
     f.held = pick;
@@ -138,7 +146,7 @@ function heavy(site, f, p, now, dt) {
   const home = (l.vel.x * dx + l.vel.z * dz) / d, g = PULL * f.net * (1 - clamp(home / 11, 0, 1)) * dt;
   push(l, dx / d * g, dz / d * g);
   f.wire = clamp((f.net - 2.2) / 5, 0, 1);
-  if (d > 3) return;
+  if (d > 3 || (f.held === l && f.net < 11)) return;
   if (f.held === l || f.held === f.wick) { if (distance(p.pos, l.pos) < TOW + 3) f.done = true; }
   else if (f.wick.line === l) { f.wick.line = null; f.wick.let = now; f.fell = now; l.vel.x = l.vel.z = 0; l.gone = true; }
 }

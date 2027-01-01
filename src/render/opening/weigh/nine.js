@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lampShapes } from '../vugLamps.js';
+import { punches } from './type.js';
 import { stallParts } from '../stallParts.js';
 import { stalls, STALL, TUB } from '../../../features/tare/face.js';
 import { at } from '../well/kit.js';
@@ -29,7 +31,7 @@ function copies(root, parts, places) {
 }
 
 export async function nine(room, kit, site) {
-  const s = await stallParts(kit);
+  const [s, shapes] = await Promise.all([stallParts(kit),lampShapes()]);
   const root = at(room,new T.Group());
   const face = at(root,new T.Group(),0,floor,-STALL.seam);
   face.rotation.y = Math.PI;
@@ -47,6 +49,15 @@ export async function nine(room, kit, site) {
   root.add(s.carpet,s.patrol);
   const deck = at(root,new T.Mesh(new T.PlaneGeometry(150,111),kit.deck),0,floor-.025,-70);
   deck.rotation.x = -Math.PI/2;
+  const find = at(root,new T.Group(),1.5,-.41,-17.96);
+  const glass = new T.MeshStandardMaterial({ color:0x353630, roughness:.17 });
+  at(find,new T.Mesh(shapes[0][0].stone,kit.rock));
+  at(find,new T.Mesh(shapes[0][0].glass,glass));
+  const cold = at(find,new T.PointLight(0x197bff,0,8),0,1.34,-.5);
+  const scale = at(root,new T.Group());
+  const dial = punches(scale,76,0xffdda0);
+  const label = new T.Matrix4().makeRotationY(Math.PI);
+  at(scale,new T.Mesh(new T.BoxGeometry(2.87,1.18,.18),kit.iron));
   const lamps = stalls.filter(a => a.who !== 588).map(a =>
     at(root,new T.PointLight(0xffc278,96,10),a.x,4,-a.y));
   const pools = at(root,new T.InstancedMesh(new T.PlaneGeometry(13,14),new T.ShaderMaterial({
@@ -88,7 +99,21 @@ export async function nine(room, kit, site) {
     rock(p.pos.z);
     iron(p.pos.z);
     s.patrol.visible=!!f?.patrol;
+    find.visible=!!f?.lamp;
+    scale.visible=!!f?.held;
     if (!f) return;
+    glass.emissive.setHex(f.lamp?.on ? 0x148bff : 0);
+    glass.emissiveIntensity=3;
+    cold.intensity=f.lamp?.on ? 52 : 0;
+    if (f.held) {
+      scale.position.copy(p.pos);
+      scale.position.y+=1.48;
+      scale.position.z-=1.2;
+      const weight=f.held===f.last ? f.net : f.held.mass;
+      dial.reset();
+      dial.stamp(weight.toFixed(1),0,0,.106,2.38,.93,label);
+      dial.finish();
+    }
     s.setReadings(f.present || f.freed>0,f.dial);
     const g=f.patrol;
     if (g) {
@@ -109,7 +134,7 @@ export async function nine(room, kit, site) {
       if (!m.visible) continue;
       const x=l.inTub ? TUB.x+(i-1)*.64 : l.pos.x;
       const z=l.inTub ? -TUB.y : l.pos.z;
-      m.position.set(-x,l.inTub ? 2.1 : 1.95,-z-STALL.seam);
+      m.position.set(-x,l.inTub ? 2.1 : 1.95+l.pos.y,-z-STALL.seam);
       m.scale.setScalar(l.inTub ? .39 : .69);
       m.rotation.z=.18*l.vel.x;
     }
@@ -127,5 +152,13 @@ export async function nine(room, kit, site) {
     }
     chips.instanceMatrix.needsUpdate=true;
   }
-  return {step,dispose:s.dispose};
+  return {step,dispose() {
+    s.dispose();
+    glass.dispose();
+    for (const tier of shapes) for (const part of tier) {
+      part.stone.dispose();
+      part.glass.dispose();
+    }
+  }};
+
 }
