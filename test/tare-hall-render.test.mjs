@@ -82,7 +82,7 @@ test('the escape view welds the tin, clears the leaves and holds on a backlit br
     chase.follow(1 / 60, site.state.simTime);
     if (i % 30) continue;
     view(site.state.simTime);
-    if (!site.hall.title) continue;
+    if (!site.hall.drift) continue;
     assert.ok(scene.background?.isTexture);
     hold ??= camera.matrixWorld.clone();
     assert.ok(hold.equals(camera.matrixWorld));

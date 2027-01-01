@@ -7,7 +7,7 @@ export function followDrawer(camera, site) {
   const focus = new T.Vector3(pos.x, 0, pos.z);
   let swing = 0, cleared = 0;
   function follow(dt, now) {
-    if (site.hall?.title && camera.position.z < -1335) return camera.position.distanceTo(pos);
+    if (site.hall?.drift && camera.position.z < -1335) return camera.position.distanceTo(pos);
     if (site.hall) {
       // Cut on the frame filled by the daylight beyond the plate.
       if (site.hall.outside) {

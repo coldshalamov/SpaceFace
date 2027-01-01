@@ -29,6 +29,8 @@ function fly(initial = north, rest = north) {
   assert.ok(h.title && site.pilot.pos.z < -1335);
   assert.ok(h.open < h.white && h.white < h.outside);
   assert.ok(Math.abs(h.outside - h.white - .5) < 1e-8);
+  assert.ok(h.drift - h.outside >= 1.45);
+  assert.ok(h.title - h.drift >= 4 && h.title - h.drift < 4.02);
   assert.equal(h.tins.length, 54);
   assert.ok(h.tins.every(t => t.safe));
   assert.ok(h.fronts.every(b => b.occupant.safe && (!!b.occupant.out === (b.at !== null))));

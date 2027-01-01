@@ -255,7 +255,7 @@ export function flyHall(site, dt, input) {
       if (b.pos.z < -1250 && b !== p) continue;
       const d2 = b.pos.x ** 2 + Math.max(0, b.pos.z + 1249) ** 2;
       const k = dt * 3 / (1 + d2 / 3500);
-      drive(b, -b.pos.x * 2, b === p ? (h.title ? -.65 : -21) : -84, k);
+      drive(b, -b.pos.x * 2, b === p ? (h.drift ? -.65 : -21) : -84, k);
       if (b.piece) b.pos.y *= 1 - k;
     }
     for (const b of w.pieces) {
@@ -274,7 +274,8 @@ export function flyHall(site, dt, input) {
       b.vy -= (b.y * 2 + b.vy) * k;
       b.vz -= (100 + b.vz) * k;
     }
-    if (p.pos.z < -1335) h.title ??= now;
+    if (p.pos.z < -1335 && now - h.outside >= 1.45) h.drift ??= now;
+    if (h.drift && now - h.drift >= 4) h.title ??= now;
   }
 }
 
