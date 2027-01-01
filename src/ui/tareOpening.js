@@ -31,7 +31,7 @@ export async function startTare(beat, flight = null) {
   const listen = (type, fn) => window.addEventListener(type, fn, { signal: events.signal });
   const keys = new Set();
   const morning = site.beat.inbound;
-  const wire = morning && !flight ? tareWire(site) : null;
+  const wire = !flight ? tareWire(site) : null;
   const cue = document.createElement('span');
   cue.hidden = true;
   if (morning) {
@@ -55,7 +55,7 @@ export async function startTare(beat, flight = null) {
   let rope = false, shove = false, fire = false;
   listen('resize', view.resize);
   listen('pointermove', e => { x = e.clientX; y = e.clientY; });
-  listen('pointerdown', e => { if (e.button === 0) fire = true; });
+  listen('pointerdown', e => { wire?.unlock(); if (e.button === 0) fire = true; });
   listen('pointerup', e => { if (e.button === 0) fire = false; });
   listen('keydown', e => {
     if (e.repeat) return;
@@ -95,6 +95,7 @@ export async function startTare(beat, flight = null) {
       }
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       input.brake = keys.has('Space');
+      input.horn = keys.has('KeyH') || keys.has('KeyB');
       input.close = keys.has('Digit5');
       input.hold = keys.has('Digit3');
       input.isolate = keys.has('KeyV');

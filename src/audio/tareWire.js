@@ -1,7 +1,7 @@
 // The isolated opening has no flight mixer. Unlock once on an existing input
 // gesture and run a muted resonator until the first load goes on the wire.
 export function tareWire(site) {
-  let ctx, gain, string, latch, knock, last;
+  let ctx, gain, string, latch, knock, last, sounded;
   function unlock() {
     if (!globalThis.AudioContext || site.state.settings.audio.muted) return;
     if (!ctx) {
@@ -20,10 +20,26 @@ export function tareWire(site) {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
   function draw() {
-    if (!ctx || !site.ride) return;
+    if (!ctx) return;
     const { master, sfx, muted } = site.state.settings.audio;
     const level = muted || document.hidden ? 0 : master*sfx;
     const ride = site.ride, p = site.pilot, now = ctx.currentTime;
+    const horn=site.climb?.tow?.stand?.horn;
+    if(!ride) {
+      if(level && horn && horn!==sounded) {
+        sounded=horn;
+        string.type='sawtooth';
+        string.frequency.setValueAtTime(330,now);
+        latch.frequency.setValueAtTime(415,now);
+        for(const node of [gain,knock]) {
+          node.gain.cancelScheduledValues(now);
+          node.gain.setValueAtTime(0,now);
+          node.gain.linearRampToValueAtTime(.055*level,now+.025);
+          node.gain.setTargetAtTime(0,now+.32,.055);
+        }
+      }
+      return;
+    }
     const hit = ride && Math.max(ride.caught || 0, ride.bitten || 0);
     if (level && hit && hit !== last) {
       last = hit;
