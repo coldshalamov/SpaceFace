@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"area6-loading-ball","scope":"foundation","direction":"The first wait of the day teaches the hand what weight is.","parts":["FX-LOADING-BALL"]},
     {"id":"feel-1-january-ring","scope":"foundation","direction":"The ring goes first. Then the sling gets its own picture.","parts":["FX-PERFECT-RELEASE-NO-RING"]},
     {"id":"a4-gate-throws","scope":"foundation","direction":"A gate is a machine that throws you, and your load.","parts":["FX-GATE-ARMS","SIM-GATE-BRINGS-LOAD"]},
     {"id":"a4-stern-steel","scope":"foundation","direction":"The parts of a ship the player looks at all day.","parts":["FX-STERN-STEEL"]},
@@ -4987,7 +4988,7 @@
       "When you touch the stick, time does not snap on. It winds up from nothing to full in a fifth of a second, like a flywheel taking hold."
     ],
     "technique": [
-      "Ease the release with the time source's own ease if it has one; otherwise step the scale 0.25, 0.5, 0.75, 1 over 12 drawn frames.",
+      "Release with clear('load:hands', { easeMs: 200 }). The time source eases by itself.",
       "Input is read in the simulation, in src/systems/input.js. Clear the hold there, before the step uses the sample, so the first press is not eaten.",
       "The opening of a New Game already has a cousin: openingDriftGraceLive in src/systems/flightV3.js ends on the pilot's first input. Use the same test for \"the pilot touched something\".",
       "Say nothing on the glass. If a player is still for 4 seconds, let the three flight keys glow once where they already are."
@@ -6545,12 +6546,12 @@
 },
 {
   "id": "STRUCT-29",
-  "title": "Range flight drills run on the game simulation",
+  "title": "The practice yard gets a heavy bag: the ship that last killed you, on a chain",
   "wave": 37,
   "phase": "range",
-  "design": "Launch the existing practice yard with its normal simulation, current hull and actual device bindings. Keep the Range UI a guide to that session. Use the supported return path, restore focus and leave the campaign untouched. Replace the imitation flight equations as their callers move.",
+  "design": "Two places teach flying. One is real: src/systems/practiceYard.js, south-east of the Helios seam, with five free stones and crates, drones on courses, a crusher and a record board. The other, src/ui/screens/range.js, is 5,042 lines of its own pretend physics on a flat screen, so what you learn there is not how your ship flies. Make the real one worth going to and point every road at it.\n1. The bag. At the yard centre plus (-20, 230): a gantry arm (a place prop like the crusher, _spawnPlaceProp) and under it one hull on a chain 70 long. The hull is a dynamic body with no helm, no gun, no bounty, no loot; mass 90 for a light ship, 180 for a large one. Past 70 units from the hook pull it back along the chain with combatPhysics.applyImpulse, the call the drones use in _updateTargets, and damp it a little. It cannot die: put its hull back to full when it drops under a quarter, and let it smoke until then.\n2. Whose hull. noteAdventureDeath in src/systems/survivalRecords.js files who killed you by name. Add shipId, the attacker's ship definition, to the note and to normalizeAdventureDeath. The page sends it with the undock (beside practiceTrial in commitUndock, src/ui/station/stationApp.js) and the yard keeps it in state.player.practiceYard.bag. Nobody has killed you yet: a Wasp.\n3. Hits are read out. The board (_readBoard) gains one line: the hardest swing you gave it. The yard already saves best times in state.player.practiceYard.best; keep the record there.\n4. The roads. The Shipyard's \"Take the ... to the range\" at Helios undocks you toward the yard in the ship you fly. F4 in open flight in Helios marks the yard on the chart. At other stations and in other sectors the button is not there. In Swarm F4 does nothing; Swarm has its own Practice on the door.\n5. The offers a defeat makes by drill name (DEFEAT_RUNG_ROWS and SWING_RUNG_ID in src/combat/playerDefeat.js, shown by src/ui/screens/gameOver.js) become one line that points at the yard. Then nothing opens the old screen, and STRUCT-30 deletes it.",
   "deletes": [],
-  "check": "Drive a real practice turn and brake and compare the resulting pose with flight under the same input. Exit during a drill with held input. No inventory, progression or focus leakage.",
+  "check": "npm test -- test/practice-yard-place.test.mjs test/practice-yard-board.test.mjs with cases: a ram moves the bag and it comes back inside 70 within a few seconds; a roped bag can be pulled but not off its chain; it pays nothing; it survives save and load; the killer's ship hangs there after a death. One short flight with the next Adventure batch.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
@@ -6569,13 +6570,17 @@
   "domain": "STRUCT",
   "lane": "struct",
   "seat": "astra-high",
-  "budgetMin": 120,
+  "budgetMin": 150,
   "files": [
-    "src/ui/screens/range.js",
     "src/systems/practiceYard.js",
-    "src/ui/input.js",
-    "src/ui/station/screens/shipworks.js",
     "src/data/heliosPracticeYard.js",
+    "src/systems/survivalRecords.js",
+    "src/systems/crucibleProfile.js",
+    "src/ui/station/stationApp.js",
+    "src/ui/station/screens/shipworks.js",
+    "src/ui/input.js",
+    "src/combat/playerDefeat.js",
+    "src/ui/screens/gameOver.js",
     "test/practice-yard-board.test.mjs",
     "test/practice-yard-place.test.mjs"
   ],
@@ -6586,13 +6591,43 @@
   "tagAliases": [
     "FND:STRUCT-29"
   ],
-  "priority": 92,
+  "priority": 21,
   "tests": [
     "test/practice-yard-board.test.mjs",
     "test/practice-yard-place.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "design"
+  "board": "design",
+  "player": "Out by Helios, on a chain from a gantry, hangs the ship that killed you last. Rope it, ram it, throw rocks at it. It swings back.",
+  "craft": {
+    "moment": "The Reaver that cut you open last night is hanging off the yard crane by its neck. You back up two hundred metres, and boost.",
+    "sparks": [
+      "It gets worse for wear. Every hard hit leaves the hull a little more bent and the yard never fixes it. After a week it is a boxing bag with a name.",
+      "It swings. Hit it once and wait: it comes back at you with your own hit in it, and a good pilot is not there, or is, side on, with the Rope ready.",
+      "The chain is a lesson nobody gives: a body on a line has one place it wants to be. You learn to time your second hit from it, and that is the whole game.",
+      "The yard hands like it. After three hits over your record one of them says \"Lunch. Leave it hanging.\""
+    ],
+    "technique": [
+      "Chain: 9 to 12 heavy links as one instanced mesh, drawn from the hook to the hull, lying in a loose curve when slack and dead straight when taut. Each link turned 90 degrees to the last. Old steel, worn bright inside the links.",
+      "The gantry: two legs, a beam, a winch drum and one work lamp pointing down at the bag. The lamp's pool on the hull is what you find it by from 700 out.",
+      "You see it from above and nothing falls. At the end of the chain the hull bounces back with about 0.6 of its speed, and a weak pull, the winch taking up slack, brings it home to 45 from the hook. A hard ram dies out in about 12 seconds.",
+      "For the drop from full hull to smoking use the damage looks the ship already has. Do not make a second set.",
+      "Read the hardest hit from physics:impact, by the relative speed times the lighter mass, and print it in tonnes."
+    ],
+    "bar": [
+      "You ram it on purpose within ten seconds of arriving.",
+      "The third time you can say where it will be when it comes back.",
+      "It feels exactly like hitting an enemy of that size, because it is one."
+    ],
+    "traps": [
+      "The chain must not pull the pilot's roped ship through the gantry. Collision stays on for hook, legs and hull.",
+      "The sim cannot read the browser's profile. The page hands the ship over at undock.",
+      "The middle of the yard, the crusher's throw and the three drone courses must stay clear. test/practice-yard-place.test.mjs checks the lanes; the bag goes where that test stays green.",
+      "The old ids in src/data/rangeRails.js are written into saves and reports. Do not reorder them while the file lives.",
+      "Flying an unbought ship from the Shipyard would be wonderful and is a different job. Do not fake it here."
+    ],
+    "level": "claude"
+  }
 },
 {
   "id": "LIFE-54",
@@ -6783,12 +6818,15 @@
 },
 {
   "id": "STRUCT-30",
-  "title": "Range rope rungs on the real rope, under the F ruling",
+  "title": "The pretend range is gone",
   "wave": 38,
   "phase": "range",
-  "design": "Teach the installed rope through the physical attachment and release actions at the practice yard. F attaches and detaches only. Teach momentum using flight and release, retaining existing separate power bindings. Use real mass and strain rules.",
-  "deletes": [],
-  "check": "Follow the live drill. Check attach, swing, detach and collision against an enemy and verify F cannot trigger a separate throw.",
+  "design": "After STRUCT-29 nothing opens src/ui/screens/range.js. First prove it: git grep -n \"pushScreen('range')\\|ui:ship:range\\|rangeRungIndex\\|rangeRails\" -- src. If something still opens it, stop and say what.\n1. Three things in range.js are used elsewhere. Move them unchanged before you delete: visibleReadFromLiveCutter, nameThreatFromVisibleRead and the masslineCutter/masslineSpecialist functions (about lines 545 to 640), into src/combat/visibleRead.js, if git grep finds a live user in src; if it finds none, they go too.\n2. Delete src/ui/screens/range.js, src/ui/orrery/rangeLayouts.js and, when playerDefeat.js no longer imports it, src/data/rangeRails.js. Take the range rows out of src/ui/uiRoot.js, UI_ACTIONS and the F4 card in src/data/inputContexts.js, tools/ui-bench.js, scripts/lib/pq16400-gamepad-screens.mjs, scripts/ui-grammar-surfaces.mjs, scripts/check-type-floor.mjs, scripts/check-ui-control-labels.mjs and scripts/engine/ratchets.json.\n3. Tests that only drive the pretend physics are deleted: b118-power-rungs, pq-029-00-tractor-throw, pq-029-01-elastic-whip, pq-029-range-throw, range-door-funnel, range-frame-sync, range-subject-one-shot, sf-015-proving-ground. In the others that name the range (git grep -l \"screens/range.js\\|rangeRails\" -- test) take out only the range case.\n4. npm run generate -- --only=game-graph,modulepreload,ui-css. Never edit those outputs by hand.",
+  "deletes": [
+    "src/ui/screens/range.js",
+    "src/ui/orrery/rangeLayouts.js"
+  ],
+  "check": "git grep -n \"screens/range\\|rangeLayouts\\|rangeRails\" -- src scripts tools test index.html finds nothing. npm test -- <the edited test files>. node scripts/generated.mjs --check --only=game-graph,modulepreload,ui-css passes.",
   "dependsOn": [
     "STRUCT-29"
   ],
@@ -6808,14 +6846,15 @@
   "domain": "STRUCT",
   "lane": "struct",
   "seat": "astra-high",
-  "budgetMin": 90,
+  "budgetMin": 60,
   "files": [
     "src/ui/screens/range.js",
-    "src/systems/practiceYard.js",
-    "src/systems/masslineInputGrammar.js",
-    "test/pq-029-00-tractor-throw.test.mjs",
-    "test/pq-029-01-elastic-whip.test.mjs",
-    "test/pq-029-range-throw.test.mjs"
+    "src/ui/orrery/rangeLayouts.js",
+    "src/data/rangeRails.js",
+    "src/ui/uiRoot.js",
+    "src/data/inputContexts.js",
+    "tools/ui-bench.js",
+    "scripts/engine/ratchets.json"
   ],
   "serialOn": [
     "src/ui/screens/range.js",
@@ -6824,14 +6863,31 @@
   "tagAliases": [
     "FND:STRUCT-30"
   ],
-  "priority": 92,
+  "priority": 52,
   "tests": [
-    "test/pq-029-00-tractor-throw.test.mjs",
-    "test/pq-029-01-elastic-whip.test.mjs",
-    "test/pq-029-range-throw.test.mjs"
+    "test/practice-yard-place.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "design"
+  "board": "design",
+  "player": "There is one place to practise, and it is real.",
+  "craft": {
+    "moment": "You ask where to practise, and there is one answer, and it has a crane.",
+    "sparks": [
+      "Before you delete a drill, read its one line of teaching in rangeRails.js. If one of them says something the yard does not (\"From flat out, stop before the wall line\"), write it in the receipt as an idea for the yard.",
+      "The Slip the Gap drill, two hulls and a narrow slot, is the best of them. Note its numbers in the receipt so somebody can hang a second hull beside the first."
+    ],
+    "technique": [
+      "Work in the order of the steps. After step 2 run node --check on every file you edited before you touch a test."
+    ],
+    "bar": [
+      "About 5,500 lines are gone and the game starts, docks and dies as before."
+    ],
+    "traps": [
+      "A test that checks something real as well (practice-yard-place, teaching-overlay, infer-b-world-teach) keeps its real part.",
+      "Do not touch src/systems/masslineInputGrammar.js. F attaches and lets go, and that is already right."
+    ],
+    "level": "any"
+  }
 },
 {
   "id": "DRAW-22",
@@ -37236,14 +37292,14 @@
     {
       "id": "DIRECT-FRAME-OWNER",
       "board": "director",
-      "title": "Once a batch, one person flies the package with the log on and names the largest cost",
+      "title": "From the press to your hands on the stick: cut the wait in half",
       "domain": "DIRECT",
       "lane": "direct",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 9,
       "seat": "astra-high",
-      "budgetMin": 60,
+      "budgetMin": 120,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -37252,12 +37308,16 @@
         "STRUCT-HALL-ONE-TARGET"
       ],
       "files": [
-        "plans/first-hour/PERFORMANCE-PLAN.md"
+        "plans/first-hour/PERFORMANCE-PLAN.md",
+        "src/render/pipelineReadiness.js",
+        "src/render/precompile.js",
+        "src/render/renderer.js",
+        "src/main.js"
       ],
       "tests": [],
-      "player": "The game gets smoother every batch, because one person owns that number and works on the biggest thing first.",
-      "design": "The director does this alone, once for each landed batch, and writes no other speed row anywhere else. The row closes when the first scoreboard row is written, whatever its numbers say: other rows wait for the flight, not for a good result. The routine then goes on after every batch without a row.\n1. Let the running seats finish. Start none until this is done. Laptop on mains, Windows power mode Balanced, every other program closed, game at 1280 x 720 on its ordinary settings.\n2. In PowerShell: $env:RC_BUILD_LIMIT_MIN=25; npm run release:candidate. It needs about 20 GB free. Then npm run dist:friend -- build/rc-<12 letters>, and unzip the result into a folder with a space in its name.\n3. Start SpaceFace.exe from there. Wait ten seconds on the title, press Swarm, fly the Foundry to the end of round 6, lose on purpose, press Again, fly twenty seconds, quit from the title. One flight. Quitting writes the log to %APPDATA%\\SpaceFace\\player-saves\\hitch-reports\\hitch-*.json.\n4. Read it: node scripts/engine/read-proof.mjs. Against the last batch: node scripts/engine/read-proof.mjs --compare <last.json> <this.json>.\n5. One row in \"Batch scoreboard\" in plans/first-hour/PERFORMANCE-PLAN.md. Add three columns if they are missing: process start to title; longest gap in the first 20 seconds of flight; shaders built after loading. The log gives the frames, the gaps and the shaders. It gives press to control and the first twenty seconds only once GATE-ROOM-BUDGET-LIVE is in the package; until then time the two presses with a phone and write \"by hand\" after them, and leave the twenty seconds blank. Process start to title is always by hand. Never fill a cell by guessing.\n6. The bars, strangers first, then the free edition. Launch to control 20 s, 15 s. Again to control 3 s, 3 s. Round 6, nineteen frames in twenty under 33 ms, under 22 ms. Longest gap during an eight-ship burst 100 ms, 50 ms. It opens from a folder with spaces on a computer that never had it: yes, yes.\n7. For the bar that is missed by the most, take the largest measured part of it. The parts in the log: renderPrepareMs, renderDrawMs, uiMs, vfxMs, feelMs, applyMs, the graphics timers, and the named gaps. Write at most two rows, with fnd-add.mjs, priority 9 until the strangers' column is met. Each says what to build (never \"find out why\"), its files, today's milliseconds and the milliseconds it must reach.\n8. If a cost has no name in the log, one flight of the source build prices it: node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --chromium-hardware --flight-cadence=120 --frame-ledger. The --sfx ablations do not price what their names say, so never write a target from them.\n9. Once GATE-ROOM-CENSUS is in: node scripts/engine/room-census.mjs foundry --write, and commit the file if a number came down.\nNo second flight to be sure. No tuning. If the package will not start, that is the next first job and nothing else waits for it.",
-      "check": "The scoreboard has one new row for the batch. Every number in it is printed by read-proof.mjs or marked \"by hand\". At most two rows were added, each with files, a number now and a number to reach.",
+      "player": "You press Launch and you are flying before you reach for your drink.",
+      "design": "The first thing anyone feels is the wait. The last readings on this laptop are 20.6 to 33.6 seconds for Swarm and 16.9 to 30.9 for Adventure (19 and 20 December, plans/first-hour/PERFORMANCE-PLAN.md), and in the slowest one 27.6 seconds of that were shader work. Much has landed since. Nobody has read the clock again.\n1. Think first on paper. Read the newest GitHub start with node scripts/ci/look.mjs doors. It runs on software graphics, so its seconds are not this laptop's, but what it waits for, and in what order, is the same.\n2. One flight of the packaged game, when memory allows, on mains, Windows power mode Balanced, 1280x720, ordinary settings. $env:RC_BUILD_LIMIT_MIN=25; npm run release:candidate (about 20 GB free), then npm run dist:friend -- build/rc-<12 letters>, unzipped into a folder with a space in its name. Ten seconds on the title, Swarm, the Foundry to the end of round 6, lose, Play Again, twenty seconds, quit from the title. Quitting writes %APPDATA%\\SpaceFace\\player-saves\\hitch-reports\\hitch-*.json.\n3. node scripts/engine/read-proof.mjs prints press to control for the launch and for the Again, the frames and the named gaps. Put one dated row in \"Batch scoreboard\". Process start to title is by hand with a phone; write \"by hand\". Never fill a cell by guessing.\n4. Take the largest measured part of the launch and make it smaller here, in this job. One part, then the next, until the bars below are met or two hours are gone.\n5. The other bars, for the same row: round 6, nineteen frames in twenty under 33 ms (22 for the free edition); the longest gap in an eight-ship burst 100 ms (50). For the worst miss write at most two rows with scripts/fleet/fnd-add.mjs, each with what to build, its files, the milliseconds now and the milliseconds to reach.\nNo second flight to be sure. If the package will not start, that is the next first job.",
+      "check": "The scoreboard has one new dated row printed by read-proof.mjs or marked \"by hand\". The launch it shows is shorter than 20.6 seconds, or the largest remaining part is named with its milliseconds.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -37267,7 +37327,32 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The game gets smoother every batch, because one person owns that number and works on the biggest thing first.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Title. Swarm. Launch. The lift drops and your hand is already on it.",
+        "sparks": [
+          "The cheapest second is one the player spends reading. Everything the first fight needs can be made ready while they choose a ship, because the door already knows the room.",
+          "Draw the first picture with less. A hall with its lamps off needs few shaders, and lamps that come on one by one over the first eight seconds look like a place waking up for you.",
+          "Nothing that is not on the first picture may hold the door. What comes later arrives behind you, out of a tunnel, in the dark."
+        ],
+        "technique": [
+          "Ask of every wait in the launch: is this thing on the first picture? If not, start it after the veil and let it finish before its first round.",
+          "Count programs before you time them. Two materials that differ in one switch are two links. Each link costs about a quarter of a second in the 20 December reading (18.5 s for 69).",
+          "Lamps that wake must be the same lights with their strength at zero. Adding a light later compiles everything again.",
+          "Shader work can only be trusted on the real graphics card. Everything else can be settled by reading and counting."
+        ],
+        "bar": [
+          "Launch to control in 15 seconds cold, 10 if you can. Play Again in 3.",
+          "No freeze longer than 100 ms in the first twenty seconds of flight. A short veil followed by a stutter is a loss.",
+          "The first picture is the same quality as the tenth."
+        ],
+        "traps": [
+          "On 30 December the veil was made to wait for every shader's first draw (a9cb829d37), because the first rock froze the picture. Do not win time by taking that away.",
+          "A laptop with builders on it lies by a factor of two. The numbers above come from such evenings. Fly when it is quiet.",
+          "Never lower quality while the game runs. Robin has ruled that out."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "GATE-EDITION-STAMP",
@@ -43686,6 +43771,69 @@
           "hero:beat is heard by sound, rumble and voices as well. Do not stop the message, only this drawing."
         ],
         "level": "any"
+      }
+    },
+    {
+      "id": "FX-LOADING-BALL",
+      "board": "ui",
+      "title": "While it loads you are already holding the wrecking ball",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 29,
+      "seat": "claude",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-FRAME-OWNER"
+      ],
+      "files": [
+        "src/ui/loadingPresenter.js",
+        "src/ui/loadingBall.js",
+        "src/ui/loadingBallWorker.js"
+      ],
+      "tests": [
+        "test/veil-preroll.test.mjs",
+        "test/run-over-again.test.mjs"
+      ],
+      "player": "The first load of the day is not a wait. Your pointer holds a chain with a steel ball on it, and there are crates.",
+      "design": "The first launch takes long enough to look at your phone. The loading room is the painted Pit bay (pit-bay in src/ui/placeBackdrop.js). Put one toy in it: a chain from the pointer, a steel ball, a stack of six crates on the bay floor. It is the one thing the game is about, and by the time the veil lifts your hand knows it.\n1. First find out if it can run at all. The page is busy compiling shaders, so a toy drawn by the page would stutter. Draw it in its own small worker on an OffscreenCanvas given over with transferControlToOffscreen. Spend at most 30 minutes on a ball that swings by itself and watch it through one real cold launch on this laptop. If it stutters, close this row and say so. A stuttering toy is worse than a still picture.\n2. The toy: a point (the pointer), a line of fixed length, a ball with weight, gravity down the picture, six boxes that tumble. The pointer's position comes as messages; between messages the ball keeps swinging.\n3. It shows only when the launch has really taken more than 2.5 seconds, and never on an Again, where the lift is (LIFE-W8).\n4. It stops and frees its worker the moment the veil starts to lift.",
+      "check": "One cold Swarm launch on this laptop with a screen recording: the ball never stands still for longer than 50 ms, and the launch is not longer than without it (read-proof.mjs, press to control).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-LOADING-BALL"
+      ],
+      "leadNotes": [],
+      "outcome": "The first load of the day is not a wait. Your pointer holds a chain with a steel ball on it, and there are crates.",
+      "craft": {
+        "moment": "The bar is at a third. You have knocked the crates over twice. You are trying to hit the lamp.",
+        "sparks": [
+          "The chain has one honest lesson: move slowly and the ball follows; stop dead and it goes past you. That is the throw.",
+          "Somebody stacks the crates again, one at a time, with a small crane at the edge of the picture. It is never in a hurry and it never gives up.",
+          "Hit the sprayed smiley on the wall and a bit of paint comes off. It is still off the next time you load.",
+          "When the veil lifts the ball swings once out of the picture toward you, and your ship is there."
+        ],
+        "technique": [
+          "Verlet chain: 10 links, 6 passes, 120 steps a second, ball 12 times as heavy as a link. Boxes: position, angle and spin, resting on a floor line, with friction 0.5.",
+          "Ball and links are small pictures cut from a render of the real wrecking ball and chain, dark steel, one warm edge from the furnace on the right, one cool edge from the left.",
+          "A soft dark oval on the floor under the ball, larger and fainter as it rises, does more for weight than any detail on it.",
+          "With reduced motion, or without OffscreenCanvas, there is no toy and nobody misses it."
+        ],
+        "bar": [
+          "People play with it without being told.",
+          "It costs the launch nothing you can measure.",
+          "The ball looks as if it would break your foot."
+        ],
+        "traps": [
+          "No score, no text, no reward. The moment it asks for something it becomes a mini game.",
+          "The three keys the loading card teaches must stay readable. The ball hangs on the right, over the bay floor, and passes behind the words.",
+          "Do not hide a slow launch behind it. DIRECT-FRAME-OWNER comes first."
+        ],
+        "level": "claude"
       }
     }
   ]
