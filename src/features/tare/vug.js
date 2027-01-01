@@ -20,6 +20,11 @@ export function buildVug(site) {
       // If they tracked perfectly they would look like turrets.
       lag: 0.08 + 0.08 * hash(i + 4), error: (hash(i + 6) - 0.5) * 0.16, x0: 0, y0: 0 };
   });
+  // The last little colony has rooted in the gravel under his skids.
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    Object.assign(lamps[280+i], { x: PELL.x + 2*Math.cos(a), y: PELL.y + 1.55*Math.sin(a), h: .52 + .28*hash(i) });
+  }
   const p = site.pilot, now = site.state.simTime;
   Object.assign(p.pos, { x: VUG.x, z: -(VUG.y + 14) });
   p.vel.x = p.vel.z = 0;
@@ -38,7 +43,7 @@ export function stepVug(site, dt, input) {
   v.trail.push({ at: now, ...v.aim });
   while (v.trail.length > 1 && now - v.trail[1].at > 0.2) v.trail.shift();
   if (v.phase === 'dark' || v.phase === 'pell') {
-    wake(v, now);
+    if (now-v.from >= 2) wake(v, now);
     // Leave it alone while anybody is playing with it. In the end a light comes on that does not follow you.
     if (v.phase === 'dark' && (v.woken > HEADS * 0.55 && t > 15 || t > 22)) to(v, 'pell', now);
     if (v.phase === 'pell') pell(v, p, now, dt, input);
@@ -72,12 +77,16 @@ function wake(v, now) {
 
 // Every head turns to your light, each a moment late and a few degrees wrong.
 function look(v, now, dt) {
+  const age = now - v.from;
   const all = v.phase === 'dark' || v.phase === 'pell', late = now - v.at;
   for (const l of v.lamps) {
     const s = v.trail.find(q => now - q.at <= l.lag) || v.trail.at(-1);
     const want = Math.atan2(s.y - l.y, s.x - l.x) + l.error, off = want - l.yaw;
-    if (l.woke !== null || v.answer) l.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt / l.lag);
-    let lit = all && l.woke !== null ? 1 : 0;
+    if (l.woke !== null || age >= 18 || v.answer) l.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt / l.lag);
+    // First you can erase a stroke. Then the whole hollow remembers.
+    const gathered = age > 18 + 1.2 * hash(l.id);
+    const trace = l.woke === null ? 0 : clamp((l.saw + 2 - now) * 3, 0, 1);
+    let lit = all && gathered ? 1 : all ? trace : 0;
     if (v.phase === 'roll') { const at = v.roll.nods.get(l.id); lit = at !== undefined && now - at < 0.42 ? 1 : 0; }
     if (v.phase === 'answer') lit = late < ANSWER.breaks ? 1 : 0;
     l.lit += clamp(lit - l.lit, -dt * 9, dt * 7);

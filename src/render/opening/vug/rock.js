@@ -1,0 +1,104 @@
+import * as T from 'three';
+import { VUG } from '../../../features/tare/vug.js';
+
+const { sin, cos, PI } = Math;
+function stone(x,z) {
+  return .24*sin(1.72*x+.52*z)*cos(.8*z) + .13*sin(8*x+4*z) + .31*sin(.58*x-1.13*z);
+}
+
+// Keep the grain in metres. The long drill flutes end together every 1.4 m.
+function bore(throat) {
+  const n = throat ? 144 : 192, rows = throat ? 100 : 36;
+  const p = [], uv = [], index = [];
+  for (let j=0; j<=rows; j++) {
+    const y = throat ? 28*j/rows : 24*j/rows-1;
+    for (let i=0; i<=n; i++) {
+      const a = 2*PI*i/n;
+      if (throat) {
+        const r = 2 + .11*stone(2*cos(a),y+sin(a)) + (j%5 ? .065*cos(36*a) : -.068);
+        p.push(r*cos(a),r*sin(a),y);
+        uv.push(2*a/3,y/3);
+      } else {
+        const dr = stone(8*cos(a)+y,17*sin(a)-y) + .16*sin(21*a+y*.3);
+        p.push(VUG.x+(VUG.a+dr)*cos(a),y,-VUG.y+(VUG.b+dr)*sin(a));
+        uv.push(4*a,y/7.5);
+      }
+      const k = j*(n+1)+i;
+      if (i && j) index.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setIndex(index);
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.computeVertexNormals();
+  if (throat) { g.scale(-1,1,1); g.computeVertexNormals(); }
+  return g;
+}
+
+export async function hollow(root, v) {
+  const loader = new T.TextureLoader();
+  const [map,normalMap] = await Promise.all(['basecolor.jpg','normal.png'].map(name =>
+    loader.loadAsync('./assets/ships/release/surfaces/rock-candidates/exotic_'+name)));
+  map.colorSpace = T.SRGBColorSpace;
+  for (const tex of [map,normalMap]) tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  const black = new T.MeshStandardMaterial({ map,normalMap,roughness:.71,metalness:.14 });
+  const cave = new T.Group();
+  const floor = new T.PlaneGeometry(74,54,154,108).rotateX(-PI/2);
+  const {position,uv} = floor.attributes;
+  for (let i=0; i<position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i);
+    position.setY(i,.27*stone(x,z));
+    uv.setXY(i,x/8+.045*sin(z),z/8+.06*cos(x));
+  }
+  floor.computeVertexNormals();
+  const deck = new T.Mesh(floor,black);
+  deck.position.set(VUG.x,0,-VUG.y);
+  cave.add(deck,new T.Mesh(bore(false),black));
+  const passage = new T.Mesh(bore(true),black);
+  passage.position.set(6,2.5,26);
+  passage.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(-.866,.5,0).normalize());
+  root.add(cave,passage);
+
+  const rubble = new T.IcosahedronGeometry(1,1);
+  const points = rubble.attributes.position;
+  for (let i=0;i<points.count;i++) {
+    const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
+    const r=1+.15*stone(x*4+y,z*4);
+    points.setXYZ(i,r*x,r*y,r*z);
+  }
+  rubble.computeVertexNormals();
+  const lump = new T.Mesh(rubble,black);
+  lump.scale.set(1.24,.87,1.08);
+  root.add(lump);
+  const stones = new T.InstancedMesh(rubble,black,154);
+  const o = new T.Object3D();
+  for (let i=0; i<stones.count; i++) {
+    const a=i*2.4, r=i<40 ? .23 : .92+.056*sin(i);
+    const size=i<40 ? .13 : .19+1.3*cos(i)**6;
+    o.position.set(VUG.x+VUG.a*r*cos(a),-.06,-VUG.y+VUG.b*r*sin(a));
+    o.rotation.set(i,.61*i,a);
+    o.scale.set(size,size*.67,size*1.35);
+    o.updateMatrix();
+    stones.setMatrixAt(i,o.matrix);
+  }
+  cave.add(stones);
+  // The two broken faces have a common fault running up between them.
+  const seam = new T.Group();
+  seam.position.set(v.pell.pos.x,0,v.pell.pos.z+2.3);
+  for (const sign of [-1,1]) {
+    const g = rubble.clone();
+    const pos = g.attributes.position;
+    for (let i=0;i<pos.count;i++) {
+      const y=pos.getY(i);
+      pos.setX(i,sign*(.036+.14*Math.abs(sin(4*y))+1.83*Math.max(0,pos.getX(i)+.43)));
+    }
+    if (sign<0) g.scale(1,1,-1);
+    g.computeVertexNormals();
+    const faceMesh = new T.Mesh(g,black);
+    faceMesh.scale.set(1,3.9,1.06);
+    seam.add(faceMesh);
+  }
+  cave.add(seam);
+  return { cave,passage,lump };
+}
