@@ -10,6 +10,7 @@ import { flightSurfaces } from './flightSurfaces.mjs';
 import { salvageYard } from './salvageYard.mjs';
 import { claimWheels } from './claimWheels.mjs';
 import { heavyCradles } from './heavyCradles.mjs';
+import { spanCargo } from './spanCargo.mjs';
 import { laneHardware } from './laneHardware.mjs';
 import { quayFittings } from './quayFittings.mjs';
 import { yardPods } from './yardPodFittings.mjs';
@@ -609,6 +610,7 @@ const fittings = new Map([
   ...salvageYard,
   ...claimWheels,
   ...heavyCradles,
+  ...spanCargo,
   ...laneHardware,
   ...quayFittings,
   ...yardPods,
@@ -650,6 +652,7 @@ export function fitWorkingShips(document, assetId) {
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.
   const tierSurface = assetId === 'SF_PLACE_PROTEUS_FUNNEL' ? 'deadmetal'
+    : spanCargo.some(([id]) => id === assetId) ? 'MOTION_HULL_CORE_Hull'
     : heavyCradles.some(([id]) => id === assetId) ? 'Hull' : 'Armor';
   const levels = nodes.has('LOD0_' + tierSurface) && nodes.has('LOD2_' + tierSurface) ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];
   for (const level of levels) {
