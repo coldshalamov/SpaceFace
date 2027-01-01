@@ -116,7 +116,12 @@ export async function towView(root,kit) {
     bus.visible=free<.29;
     if(s.stand) {
       const h=s.stand;
-      alder.visible=!!h.release && h.travel<8;
+      alder.visible=h.travel<8;
+      if(!h.release) {
+        alder.position.copy(s.alder.pos);
+        alder.position.z-=(now-h.start)*60;
+        alder.position.y=4.4;
+      }
       bus.visible=!!h.retry && !h.cast;
       if(bus.visible) bus.position.set(h.x-8,0,p.z+26-(now-h.retry)*7);
       if(h.portX!=null) {
@@ -124,7 +129,7 @@ export async function towView(root,kit) {
         bus.rotation.set(0,Math.PI,0);
         bus.position.set(h.docked?h.portX:p.x,0,(h.docked?h.portZ:p.z)+11+(h.back??8));
       }
-      if(alder.visible) alder.position.set(h.x,0,h.z+Math.max(0,189-90*h.travel)-Math.max(0,h.travel-4.1)*12);
+      if(h.release && alder.visible) alder.position.set(h.x,0,h.z+Math.max(0,189-90*h.travel)-Math.max(0,h.travel-4.1)*12);
     }
     pendant.rotation.x=.18*Math.sin(age*3.1)+.32*Math.sin(5*Math.max(0,(s.end??now)-(s.parted??now)));
     const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);

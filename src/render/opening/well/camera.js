@@ -5,6 +5,7 @@ export function followDrawer(camera, site) {
   const project = createFlightPlaneProjection();
   const { pos, vel } = site.pilot;
   const focus = new T.Vector3(pos.x, 0, pos.z);
+  let gapPitch=0,gapYaw=0;
   let swing = 0, cleared = 0, turnBack = 0;
   function follow(dt, now) {
     if (site.climb?.tow) {
@@ -31,6 +32,10 @@ export function followDrawer(camera, site) {
         const ride=T.MathUtils.smoothstep(now-(h.ignition??now),0,2.5);
         camera.position.lerp(focus.set(pos.x-11*(1-ride),19+ride*36,pos.z+26),depart);
         camera.lookAt(pos.x+4*(1-wide),-13*inspect*(1-depart),pos.z-12*(1-wide)+41*inspect*(1-depart));
+        if(f<1) {
+          camera.rotation.x=T.MathUtils.lerp(gapPitch,camera.rotation.x,f);
+          camera.rotation.y=T.MathUtils.lerp(gapYaw,camera.rotation.y,f);
+        }
       } else if(b.parted) {
         // The painted gap sits just below the sun at (.758,.28) on the glass.
         const lift=T.MathUtils.smoothstep((b.end??now)-b.parted,.08,.84);
@@ -42,6 +47,8 @@ export function followDrawer(camera, site) {
         camera.rotation.set(-T.MathUtils.lerp(Math.atan2(7,Math.hypot(3,37)),
           pitch+Math.atan(.44*tan),lift),T.MathUtils.lerp(Math.atan2(3,37),
           Math.atan(.516*tan*camera.aspect)-Math.atan2(dx,dz),lift),0);
+        gapPitch=camera.rotation.x;
+        gapYaw=camera.rotation.y;
       }
       camera.updateMatrixWorld();
       return camera.position.distanceTo(pos);

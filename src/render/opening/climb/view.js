@@ -120,7 +120,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       uniforms:{sky:{value:hall.space},crop:{value:hall.space.matrix}},
       vertexShader:`varying vec2 screen;
         void main(){
-          screen=vec2(uv.x,1.-404./720.+position.y*.045);
+          screen=vec2(uv.x,uv.y*(1.-404./720.+.045));
           gl_Position=vec4(screen*2.-1.,.999999,1.);
         }`,
       fragmentShader:`uniform sampler2D sky;
@@ -130,6 +130,11 @@ export async function climbView(scene,kit,site,hall,drone) {
         void main(){
           float y=screen.y, mid=1.-404./720.;
           float f=smoothstep(mid-.045,mid+.045,y);
+          if(y<mid-.045){
+            float city=(1.-smoothstep(.2,.65,screen.x))*(1.-smoothstep(.27,.39,y));
+            gl_FragColor=vec4(sampleSky(y)*(1.-.78*city),1.);
+            return;
+          }
           vec3 lo=sampleSky(min(y,mid-.004));
           vec3 hi=sampleSky(max(y,mid+.004));
           gl_FragColor=vec4(mix(lo,hi,f),1.);
