@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"a4-stern-steel","scope":"foundation","direction":"The parts of a ship the player looks at all day.","parts":["FX-STERN-STEEL"]},
     {"id":"feel-1-january","scope":"foundation","direction":"The throw, the ram and the quiet after them: three things seen in the pictures of 1 January, and one enemy that wants your haul.","parts":["FX-SLING-LEAVES-METAL","PLAY-BERTH-OFFER-WAITS","PLAY-RAM-FILLS-THE-GLASS","SIM-LANCER-AIMS-AT-THE-HAUL"]},
     {"id":"own-metal-pays","scope":"foundation","direction":"Enemies become metal and metal becomes your next ship.","parts":["PLAY-OWN-METAL-PAYS"]},
     {"id":"area6-handheld-fit","scope":"foundation","direction":"The Swarm screens look made for a small handheld.","parts":["PLAY-HANDHELD-FIT"]},
@@ -8535,7 +8536,7 @@
 {"id":"LIFE-35B","title":"Give the staged candidate a production caller through the private-renderer contract","domain":"LIFE","fullRowAt":"c0196beddb"},
 {"id":"LOAD-26B","title":"Precompute motion bindings per package; end per-life validate and name-map collect on packaged binds","domain":"LOAD","fullRowAt":"c0196beddb"},
 {"id":"LIFE-40B","title":"Give compost a real-host restore passage, balance tamper refusals, and the shift-wage transport unblock","domain":"LIFE","fullRowAt":"c0196beddb"},
-{"id":"DRAW-11B","title":"Pass the hull portion to the hit-flash share in the VFX damage producer","wave":9,"phase":"effects","design":"Continuation of FND-DRAW-11 (base landed; DRAW11-reviewA.md IMPORTANT-1). In src/render/vfx.js _onDamage (method starts ~line 4602), the non-ship branch `else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m')` (~line 4666) computes `share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7` and passes `share * sizeScale` to hullHitFlashBook.noteHit (~line 4669). p.amount includes what the shield absorbed, so a mostly-shielded mixed receipt flares the plates like a full hit. Build: in that one expression replace `(p.amount || 0)` with the solid portion: `solid = (Number.isFinite(p.hullDamage) || Number.isFinite(p.armorDamage)) ? (p.hullDamage || 0) + (p.armorDamage || 0) : (p.amount || 0)`. Keep .45, the x4 factor, the .7 fallback and sizeScale unchanged. Shield-only receipts already skip this branch through damageLayer (src/render/feel.js:65) returning 'shield'; hull-only receipts (hullDamage === amount) give the same value as today. No consumer-side change.","deletes":[],"check":"own-tree: node --test test/adversarial-combat-feel.test.mjs test/crowd-draw.test.mjs test/instance-appearance.test.mjs. Add one case to test/adversarial-combat-feel.test.mjs using its makeVfxHarness(): drive system._onDamage with a non-ship target (a rock with hullMax 100) three times — {amount: 40, shieldDamage: 36, hullDamage: 4}, {amount: 40, shieldDamage: 40, hullDamage: 0, armorDamage: 0}, {amount: 4, hullDamage: 4} — and assert via hullHitFlashBook (src/render/hullHitFlash.js) that the mixed receipt's flash strength equals the hull-only one and the shield-only receipt notes no hit.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from DRAW11-reviewA.md IMPORTANT-1 (vfx.js outside DRAW-11 write set). Finish through picker; do not re-tag DRAW-11."],"plannedWave":12,"domain":"DRAW","lane":"draw","seat":"astra-high","budgetMin":45,"files":["src/render/vfx.js","test/adversarial-combat-feel.test.mjs"],"serialOn":[],"tagAliases":["FND:DRAW-11B"],"tests":["test/adversarial-combat-feel.test.mjs","test/crowd-draw.test.mjs","test/instance-appearance.test.mjs"],"player":"A hit that mostly splashes off the shield does not make the hull flare like a killing blow.","retire":"Remove shield-inclusive amount from the hull flash share computation.","outcome":"Mixed receipts flash the hull by their hull portion only.","priority":24,"board":"art"},
+{"id":"DRAW-11B","title":"A shot the shield ate does not light up the rock or wreck behind it","wave":9,"phase":"effects","design":"The fault is one expression. The code moved: it is in src/render/vfx/handlers/weaponHandlers.js, about line 115, in the branch that begins \"else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact ...\".\nToday: const share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7;\np.amount still holds what the shield swallowed, so a hit that lost 36 of its 40 points to the shield flares like a full hit.\n1. Directly above that line add: const solid = (Number.isFinite(p.hullDamage) || Number.isFinite(p.armorDamage)) ? (p.hullDamage || 0) + (p.armorDamage || 0) : (p.amount || 0);\n2. In the share line replace (p.amount || 0) with solid. Keep .45, the 4, the .7 and sizeScale as they are.\nNothing else changes. A hit that is all shield never reaches this branch: damageLayer in src/render/feel.js already calls it 'shield'. A hit that is all hull gives the same number as today.","deletes":[],"check":"Add one case to test/adversarial-combat-feel.test.mjs with its own makeVfxHarness({ targetType: 'asteroid' }). Give the target hullMax 100 and send three hits: {amount 40, shieldDamage 36, hullDamage 4}, {amount 40, shieldDamage 40, hullDamage 0, armorDamage 0}, {amount 4, hullDamage 4}. Read hullHitFlashBook (src/render/hullHitFlash.js) after each. The first and third must note the same strength; the second must note nothing. Then: npm test -- src/render/vfx/handlers/weaponHandlers.js test/adversarial-combat-feel.test.mjs. Undo step 2 and see the new case fail before you finish.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from DRAW11-reviewA.md IMPORTANT-1 (vfx.js outside DRAW-11 write set). Finish through picker; do not re-tag DRAW-11."],"plannedWave":12,"domain":"DRAW","lane":"draw","seat":"astra-high","budgetMin":45,"files":["src/render/vfx/handlers/weaponHandlers.js","test/adversarial-combat-feel.test.mjs"],"serialOn":[],"tagAliases":["FND:DRAW-11B"],"tests":["test/adversarial-combat-feel.test.mjs","test/crowd-draw.test.mjs","test/instance-appearance.test.mjs"],"player":"You shoot a shielded rock drone and the shield takes nearly all of it: the body under it gives a small glint, not a flare. When the body flares hard, you really hurt it.","retire":"Remove shield-inclusive amount from the hull flash share computation.","outcome":"Mixed receipts flash the hull by their hull portion only.","priority":24,"board":"art","craft":{"level":"any","moment":"Your shot splashes off a shield and the thing behind it barely blinks. The next one gets through and the plates light up. Without a number on screen you know which shot counted.","sparks":["The flash is a damage meter the player never has to read: a dim glint says \"get the shield down first\", a hard flare says \"again, right there\"."],"technique":["Make the one-line change, then write the test case, then break the line on purpose to see the case go red.","Send the hit through the same call the neighbouring cases in that file use. Do not build a second harness."],"bar":"The same solid damage gives the same flash whether or not a shield took the rest. Ships, bolts and beams look exactly as before.","traps":["Do not touch the ship branch above it. It uses p.applied on purpose.","src/render/vfx.js holds someone else's open edits and is not needed here. Leave it alone.","Finite means \"the number is present\". A hit with hullDamage 0 and armorDamage 0 is a real answer of zero, so do not fall back to p.amount for it."]}},
 {"id":"LOAD-17B","title":"Re-drive the sim-hold release when the submitted path is missed","domain":"LOAD","fullRowAt":"c0196beddb"},
 {"id":"FX-38B","title":"Wire shield break seats and rich hit receipts through the live producers","domain":"FX","fullRowAt":"c0196beddb"},
 {"id":"FX-39B","title":"Retire the centre-smoke fallback and wire drive-fault presentation live","domain":"FX","fullRowAt":"c0196beddb"},
@@ -11232,7 +11233,28 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Disagree with the method: a runtime vertex-colour bake flips `vertexColors` on textured GLB materials (new program variants, against item 5); the A-list answer is a cavity/AO bake at Forge publish for packaged bodies, with the runtime pass only for procedural builders.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Crease, underside and rim amounts and the key-light direction need an art-seat call, and the method (runtime vertex colour on textured GLBs) conflicts with its own \"no new shader programs\" rule; see the lead note."
       ],
-      "outcome": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine."
+      "outcome": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine.",
+      "craft": {
+        "level": "strong",
+        "moment": "The Hitch slides under a dock lamp. The panel gaps, the engine well and the hole round the winch stay black while the plates round them go bright. It stops looking like a painted toy and starts looking like something welded.",
+        "sparks": [
+          "A lamp finally shows you the shape of a thing. Fly a light past a wreck in the dark and its torn edges and open ribs stand out as you pass: looking becomes something you do with the ship.",
+          "The dark seams are where things come apart later. A player who has looked at the seams already half knows where a hull will break."
+        ],
+        "technique": [
+          "Each ship carries a picture whose red channel is dark in the creases and white on open plate. Multiply the paint colour by that value BEFORE any light is added. Then every light obeys it: lamp, sun and fill.",
+          "Edit the three shader texts in the order given in the design. The first is what the player sees; the second keeps a ship from popping when its prepared shader arrives; the third is the rocks.",
+          "The numbers 0.72 and 1.0 mean: deepest crease keeps 72 percent of its paint, open plate keeps all. Start there. If the seams still cannot be seen at play size try 0.62, and no lower.",
+          "Take the before pictures first, from the commands in the check. Put the same crop of before and after side by side and look at the two at play size, not zoomed in."
+        ],
+        "bar": "At 150 pixels long the Hitch shows a dark line round its winch and engine well under full light. Cover the picture with your hand so that one plate shows: its colour has not moved. Nothing looks dirty or sooty all over.",
+        "traps": [
+          "Do not bake light and shade into vertex colours. Ships have none, and a shadow painted on a turning ship turns with it.",
+          "If open plates go darker too, the wrong channel was read. Red is creases, green is roughness, blue is metal.",
+          "Step 2 must stay inside #ifdef USE_METALNESSMAP. Outside it, scripts/engine/flight-programs.mjs can no longer fold the block back and the shader list breaks.",
+          "You do not bake the shader list. test/flight-program-table.test.mjs may stay red until the lead does; say so in the receipt."
+        ]
+      }
     },
     {"id":"FX-SHIP-BODY-LANGUAGE","title":"Ships move like they have mass and a pilot inside","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -12891,7 +12913,7 @@
     {
       "id": "FX-R-BACKBEAT-WICK",
       "board": "art",
-      "title": "A Dart burns its way down to zero",
+      "title": "Three fuse lamps on the Dart's back burn down from tail to nose, and go blue when you hold it",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -12904,20 +12926,18 @@
       "serialOn": [],
       "dependsOn": [],
       "files": [
-        "src/render/vfx/kit/powerFx.js",
-        "src/data/enemyEngineGlow.js",
-        "src/render/vfx.js",
-        "src/render/vfx/combatContactVfx.js"
+        "src/render/hullLamps.js",
+        "src/render/partsLibrary.js",
+        "test/backbeat-wick.test.mjs"
       ],
       "tests": [
         "test/backbeat-wick.test.mjs",
         "test/backbeat-pins.test.mjs",
-        "test/fight-read-490.test.mjs",
-        "test/action-vfx.test.mjs"
+        "test/fight-read-490.test.mjs"
       ],
-      "player": "A Dart burns its way down to zero",
-      "design": "This shipped once (commit tag [fh2:backbeat-wick]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-backbeat-wick.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/vfx/kit/powerFx.js:803. Left to do: Today the Dart gets a generic fuse glow (emitHullTell, burst job) plus lineDartFuse/spendDartFuse (powerFx.js:679-695), no stepped wick. Missed: the three marks need a mark on the Dart GLB itself, so it needs an art pass. Keep the lineFuse tell key through catch. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
+      "player": "A Dart comes at you with three red lamps along its spine. They go out from the tail: three, two, one. Catch it on the Rope and all three turn blue: it is yours. Let go and they light again one, two, three, and now it is a bomb going where you sent it.",
+      "design": "The sparks that step along the Dart already exist (_sustainTells in src/render/vfx/kit/powerFx.js, tested at offsets -0.48, 0 and +0.48 of the radius). What is missing is the same count on the body. Today createDetonatorDartFuse in src/render/hullLamps.js makes ONE lens, on the back of the hull.\n1. Make the function build three lenses, tail, middle and nose, in one group. Each keeps its own cloned material so it can be lit alone. Return { root, materials, update }; fix the one caller, finishComposedShip in src/render/partsLibrary.js (about line 13653), to push all three materials into ownerLocalMaterials.\n2. Places, in hull units (1 = the draw radius): x -0.52, 0 and +0.52. Height: drop a ray straight down from y = 1 at each x with THREE.Raycaster against the hull and seat the lens 0.02 above the hit. Keep the three heights in a module-level cache, because every Dart is the same model. Scales 0.14, 0.12, 0.10 from tail to nose.\n3. Which are lit, in this order of preference:\n   held on the player's Rope: all three cyan 0x39d0ff, steady. The test for \"held\" is already in update().\n   released and re-arming: entity.data.detonatorLineRelease.armAtTick is set; left = armAtTick - state.tick, from 15 down to 0. Red: tail lit at once, middle when left <= 10, nose when left <= 5. From left <= 0 all three red, steady: it is live and bursts on the next thing it touches.\n   diving: the wind-up charge c, 0 to 1. Red: tail goes out at c >= 0.33, middle at 0.66, nose at 1.\n   otherwise: all three red at half brightness.\n4. The charge reaches the hull as hull.userData.setAttackStroke(charge), called each frame in src/render/shipMicroMotion.js. Under reduced motion it arrives multiplied by 0.3, so divide it back. fitHostileHardware may have set that function already: keep the old one and call it inside yours.\n5. Leave the small pulse for the first-Dart lesson (dartLessonUntilTick) as it is, on the nose lens.",
+      "check": "test/backbeat-wick.test.mjs, a new block that builds the fuse with a fake hull and reads the three brightnesses: charge 0.5 gives off, on, on; held gives three cyan; armAtTick 8 ticks away gives on, on, off; armAtTick passed gives three red. npm test -- src/render/hullLamps.js test/backbeat-wick.test.mjs test/backbeat-pins.test.mjs. Then open one picture from node scripts/fleet-look.mjs --file=wholeships/ashline_dart.glb --views=chase,close to see where the three spots fall.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -12926,7 +12946,27 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "A Dart burns its way down to zero"
+      "outcome": "The state of a Dart (diving, held, re-arming, live) can be read from three lamps on its own body.",
+      "craft": {
+        "level": "strong",
+        "moment": "It is two lamps from hitting you. You throw the Rope, it bites, and all three lamps go blue in your hands. You swing it round once. You let go at the crowd, and as it leaves you see red, red, red. You know exactly when it goes live, because it tells you.",
+        "sparks": [
+          "Blue while it is yours. The bomb changes sides in front of you, and the colour of the Rope is the colour of \"mine\".",
+          "The re-lighting count is a skill. Throw it at something closer than three lamps and it bounces off dead; throw it with room and it lands live. The player learns the distance from the lamps, not from a tip."
+        ],
+        "technique": [
+          "Write the choice of lit lamps as one small pure function: dartFuseLamps({ held, leftTicks, charge }) returning three numbers and a colour. Test that function; the drawing then only copies the numbers.",
+          "A lens is dark at 12 percent of its full brightness, not at zero. A black lens vanishes and the player cannot count what is gone.",
+          "Off to on is instant. On to off fades in 3 ticks."
+        ],
+        "bar": "In a crowd picture where the Dart is 40 pixels long you can count the lamps. With the sound off you can say which of three Darts will go off first.",
+        "traps": [
+          "If the three places hit the canopy or a fin the lens floats: look at the close view. Move that x by 0.06 and measure again.",
+          "Darts are reused. When a new one takes an old body the lamps must start fresh, so work only from the values, never from \"last time\".",
+          "powerFx.js and vfx.js hold someone else's open edits. This row does not need them.",
+          "Do not change when the Dart arms or how hard it hits. Those rules are in src/systems/impulseCharges.js."
+        ]
+      }
     },
     {
       "id": "FX-R-MIX-ENEMY-BOMB-ARM",
@@ -24593,12 +24633,12 @@
     {
       "id": "FX-MACHINE-CATCH",
       "board": "art",
-      "title": "Station arms reach in two beats with a catch; the station's second ring ticks like an escapement",
+      "title": "Station arms reach in two beats and catch; the second ring ticks like a clock",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 46,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -24628,7 +24668,28 @@
         "DIRECT-MOTION-LIST (2026-12-21): one motion from the motion list; read plans/first-hour/briefs/dir.motion-list.md section 0 for the words and the table row this job builds."
       ],
       "outcome": "A dock arm swings out, stops dead, then finishes its reach, and comes home the same way. On every station the second ring steps round in 3 degree ticks, about one a second or two, while the first ring turns smoothly. The place reads as a mechanism.",
-      "brief": "plans/first-hour/briefs/dir.motion-list.md"
+      "brief": "plans/first-hour/briefs/dir.motion-list.md",
+      "craft": {
+        "level": "any",
+        "moment": "You wait off Helios. An arm swings out over the dock, stops dead with a clunk you can nearly feel, thinks, and finishes its reach. Behind it the outer ring ticks round one notch. And another. The place is a machine and it is at work whether you dock or not.",
+        "sparks": [
+          "The ring is a clock you can use. One notch every second or two, always the same at one station: a pilot can count it, and a race or a raid can be timed by it later.",
+          "The catch makes the arm look heavy. A thing that stops halfway and holds has weight; a thing that glides has none."
+        ],
+        "technique": [
+          "Work in the order of the design: the arm curve, its two test lines, the ring function, its test, then the two places that turn ring 2. Run the tests after each.",
+          "The code is in resolveStationArmReach (about line 220) and, for ring 2, about lines 560 to 580 of src/render/infrastructureMotion.js. Search for the function name; line numbers drift.",
+          "The arm's elbow already folds with dwells through \"fold\" in resolveStationArmPose. Leave that. You change only the reach curve under it.",
+          "How the ring ticks: count a smooth angle as before, then show that angle rounded to whole 3 degree steps, with a quick 90 ms ease into each new step. The average speed stays the same."
+        ],
+        "bar": "Watch for ten seconds: the ring is still more than half of the time and never jumps more than one notch. The arm is clearly held twice on the way out and back.",
+        "traps": [
+          "Change ring 2 only. If ring 1 ticks too, the station looks broken, not clever.",
+          "The old test compares two frames a tenth of a second apart and will fail on a ring that is resting. Rewrite it as the design says. Do not loosen it.",
+          "escapementAngle must never go backwards. If a picture shows a jitter, print 300 values and look for a smaller one after a larger one.",
+          "Gates use a different path (updateGateMotion). Leave them for FX-GATE-TRANSIT."
+        ]
+      }
     },
     {"id":"FX-RESULTS-PLATE-SKIN","title":"Run Over and the station industry screen are riveted plate, not dark rounded cards","domain":"FX","supersededBy":"STRUCT-LAND-FRONT","fullRowAt":"c0196beddb"},
     {
@@ -30353,12 +30414,12 @@
     {
       "id": "FX-WORLD-EVENT-LAMPS",
       "board": "art",
-      "title": "World-event hulls and loads carry faction lamps you can see across the sector",
+      "title": "You find a passing convoy by its lamps: every faction has its own light and its own rhythm",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 54,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -30369,18 +30430,19 @@
       ],
       "files": [
         "src/render/beaconLampLife.js",
-        "src/render/vfx.js",
+        "src/render/vfx/updates/worldUpdates.js",
+        "src/systems/plants/worldEventsPlant.js",
+        "src/systems/worldEvents/kit.js",
         "test/inf-beacon-lamp.test.mjs"
       ],
       "tests": [
         "test/inf-beacon-lamp.test.mjs",
-        "test/new-feedback-worker.test.mjs",
-        "test/action-vfx.test.mjs",
-        "test/vanquish-1.test.mjs"
+        "test/world-events-kit.test.mjs",
+        "test/world-events-runner.test.mjs"
       ],
-      "player": "The candle barge glows warm white at the head of its procession, the customs line is five blue double-flashes across the black, Reach skiffs flash red only while they carry stolen pods. Helios reads near black in the real frames; these lamps are how the pilot finds an event from 600 wu away.",
-      "design": "Reuse the beacon lamp bead (src/render/beaconLampLife.js, one additive octahedron per lamp riding the entity's view root) for any entity carrying `data.worldEventLamp = { color, pattern }` (set by src/systems/worldEvents/kit.js).\n1. `BEACON_LAMP_CAP` (~:57): 12 becomes 24 (two claim beacons, a few buoys and at most 24 world-event bodies; the scan admits the first 24).\n2. `isLampBeacon` (~:148): `return !!(entity && entity.alive !== false && entity.id != null && entity.pos && (entity.type === 'beacon' || entity.data?.worldEventLamp));`\n3. `resolveBeaconLampPlan` (~:85): in the guard (~:90) change `entity.type !== 'beacon'` to `(entity.type !== 'beacon' && !entity.data?.worldEventLamp)` (the null, alive and pos checks stay as they are). Directly after the `const mul = ...` line (~:94) add: `const lamp = entity.data?.worldEventLamp; if (lamp) { ... return out; }` with, inside: `out.live = true; out.colorHex = lamp.color;` then pattern 'hazard': `out.mode = 'warn'; out.glow01 = clamp01(beaconHazardLampGain(t, phase, mul))`; 'steady': `out.mode = 'working'; out.glow01 = BEACON_SAFE_STEADY_GLOW`; anything else ('slow'): `out.mode = 'running'` and the permanent-buoy breathe of the last branch (~:127-133): `const period = BEACON_RUNNING_PERIOD_S * mul; const c = (((t / period + phase) % 1) + 1) % 1; out.glow01 = BEACON_RUNNING_FLOOR + (1 - BEACON_RUNNING_FLOOR) * (0.5 + 0.5 * Math.sin(c * Math.PI * 2));` (colorHex stays lamp.color in every pattern); return out.\n4. src/render/vfx.js `_updateBeaconLampLife` (~:6982-7003): the scan test `entity && entity.type === 'beacon'` (~:6994) becomes `entity && (entity.type === 'beacon' || entity.data?.worldEventLamp)`; say so in the comment above it. Ships and payloads are in radarContacts (src/core/coreSystem.js:1642-1650); rocks are not and carry no lamp.\n5. test/inf-beacon-lamp.test.mjs, new cases: a ship `{ type: 'ship', id: 7, alive: true, radius: 30, pos: { x: 0, z: 0 }, data: { worldEventLamp: { color: 0x3A78FF, pattern: 'hazard' } } }` is a lamp beacon and its plan is live with colorHex 0x3A78FF; pattern 'steady' gives glow01 === BEACON_SAFE_STEADY_GLOW; a ship without the field is not a lamp beacon; BEACON_LAMP_CAP is 24.\nTradeoff: one bead per body, no light casting; the bead reads in greyscale by pattern (hazard double-flash, steady, slow breathe), so colour is never the only signal.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/beaconLampLife.js,src/render/vfx.js,test/inf-beacon-lamp.test.mjs -- node --test test/inf-beacon-lamp.test.mjs",
+      "player": "Far off in the dark something breathes warm white: the Candle Barge. Five quick blue double flashes in a row: customs, and you are carrying. A single steady copper light: Drift salvors. You learn who is out there before you can see a hull.",
+      "design": "Ships in the timed world events already carry data.worldEventLamp = { color, pattern } (set in src/systems/worldEvents/kit.js). Nothing draws it: the lamp layer looks only at entities of type 'beacon'. The code has changed since this row was first written; these are today's places.\nA. src/render/beaconLampLife.js\n1. BEACON_LAMP_CAP (line 52): 12 becomes 24.\n2. isLampBeacon (about 173): return (hasBeaconMast(entity) || hasEventLamp(entity)) && entity.id != null; with a new function hasEventLamp = entity => !!entity && entity.alive !== false && !!entity.pos && !!entity.data?.worldEventLamp.\n3. resolveBeaconLampPlan (about 84): the guard \"!hasBeaconMast(entity)\" becomes \"!(hasBeaconMast(entity) || hasEventLamp(entity))\". After the line \"const data = entity.data || {};\" add the lamp branch: out.live = true, out.colorHex = lamp.color, then\n   'hazard': out.mode = 'warn'; out.glow01 = clamp01(beaconHazardLampGain(t, phase, mul));\n   'steady': out.mode = 'working'; out.glow01 = BEACON_SAFE_STEADY_GLOW;\n   anything else: out.mode = 'running' and the same slow breathing sum the last branch of the function uses. Then return out.\n4. beaconLampHeight and beaconLampSize are made for a buoy's mast. For an event lamp return instead: height = Math.min(radius * .5, 14) + 3, size = Math.max(1.6, Math.min(3, radius * .08)).\nB. src/render/vfx/updates/worldUpdates.js, updateBeaconLampLife (about 151 to 175): the test \"entity && entity.type === 'beacon'\" becomes \"entity && (entity.type === 'beacon' || entity.data?.worldEventLamp)\".\nC. src/systems/plants/worldEventsPlant.js uses one LAMP and one FACTION for every event. Replace LAMP with this table and pass the right row in pathConvoy, anchorHolders and residentAt:\n   candle barge 0xF2E6C8 slow; customs comb 0x3A78FF hazard; ingot train and Vesta events 0xF2B233 slow; salvors (spine grab) 0xC9772E steady; io wake 0x3A78FF steady; Ceres miners 0x4ECBE0 slow.\n   In a row of ships, offset the phase by the ship's place in the row so the flash runs down the line from front to back: add phase to worldEventLamp (0, 0.08, 0.16 ...) and use it in A3 when it is a number.\nD. kit.payload: let it take the same lamp, and give one to the casket only.",
+      "check": "test/inf-beacon-lamp.test.mjs, new cases: a ship with { worldEventLamp: { color: 0x3A78FF, pattern: 'hazard' } } is a lamp and its plan is live in that colour; 'steady' gives BEACON_SAFE_STEADY_GLOW; a ship without the field is not a lamp; the cap is 24; two ships with phase 0 and 0.08 flash at different times. npm test -- test/inf-beacon-lamp.test.mjs test/world-events-kit.test.mjs test/world-events-runner.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -30389,8 +30451,29 @@
       "leadNotes": [
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
-      "outcome": "The candle barge glows warm white at the head of its procession, the customs line is five blue double-flashes across the black, Reach skiffs flash red only while they carry stolen pods. Helios reads near black in the real frames; these lamps are how the pilot finds an event from 600 wu away.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "outcome": "Event convoys carry faction lamps that can be told apart by rhythm as well as colour from 600 WU away.",
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "craft": {
+        "level": "any",
+        "moment": "You are alone between two stations. Nothing moves. Then, at the edge of the screen, five blue flashes run down a line, front to back, and run again. You look at what is in your hold. You have time to do something about it.",
+        "sparks": [
+          "The flash travels down the convoy from front to back, so at 600 WU you can already see which way it is going and how long it is.",
+          "Rhythm before colour. Customs double-flash, salvors burn steady, pilgrims breathe. A player who cannot tell blue from amber still knows who is coming.",
+          "The casket has a lamp of its own. Cut it from the barge and the one warm light drifts off alone in the dark, which makes what you did very plain."
+        ],
+        "technique": [
+          "Do A, run the test, then B, C and D. Each is a small edit and the game still works after each.",
+          "Everything needed to draw the bead exists. You are only letting more things into the list and giving each a colour and a rhythm.",
+          "Phase is a number from 0 to 1 that shifts where in its cycle a lamp starts. beaconLampPhase gives a random one from the id; the convoy needs a chosen one instead."
+        ],
+        "bar": "At 600 WU each lamp is a clear point of light 3 to 5 pixels wide on black. In a grey picture the customs line and the barge can still be told apart.",
+        "traps": [
+          "A lamp 80 WU above a big hull looks like a star. That is why event lamps have their own height rule.",
+          "Do not add real lights. One glowing bead each is the whole budget.",
+          "The brief mentions src/render/vfx.js. The scan has moved to worldUpdates.js; vfx.js holds someone else's edits.",
+          "Lamps use simTime. Do not use the clock on the wall, or replays differ."
+        ]
+      }
     },
     {
       "id": "FX-WORLD-EVENT-LOADS",
@@ -40219,28 +40302,29 @@
     {
       "id": "FX-STERN-SECOND-FACE",
       "board": "art",
-      "title": "Every ship has a face from behind",
+      "title": "The tail tells you: four ships whose stern moves with their trick",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 39,
+      "priority": 44,
       "seat": "opus",
       "budgetMin": 180,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-STERN-STEEL"
+      ],
       "files": [
-        "tools/blender/forge/ships/hornet.py",
-        "tools/blender/forge/ships/drifter.py",
-        "tools/blender/forge/ships/wasp.py",
-        "tools/blender/forge/ships/kestrel.py"
+        "src/render/ships/sternGear.js",
+        "src/render/partsLibrary.js",
+        "test/stern-gear.test.mjs"
       ],
       "tests": [],
-      "player": "In the behind view you know a ship by its stern: the Hitch is a turning drum and one dirty bell, the Shiv one huge burner between two pinpricks, the Hornet a split launch collar that springs open.",
-      "design": "One exhaust arrangement, real height and one large moving mechanism per stern. Shell apart from machinery: black wells, heat-stained steel, lacquer on chosen plates. Half the small seams and light strips go. Light belongs to the part doing the work. Same triangle and draw budgets.",
-      "check": "Low chase renders of all seven, side by side in flat black: a stranger can tell them apart.",
+      "player": "You look at the back of your own ship all day, and now it talks. Four shutters clamp over the Shiv's burner when it is spent and crack open one by one as it cools. The Hornet's collar snaps open when a swing throws you. The Pelican's tailgate drops as a pod leaves.",
+      "design": "The camera sits behind and above, so the stern is the face the player knows best. Each ship gets one large moving part, driven by a value the game already has. The Hitch (its drum turns with the Rope), Mule (towers and blade), Hawser (winch) and Saucer (field) already do this: leave them alone.\nPut all four in one new file, src/render/ships/sternGear.js, with fitSternGear(root, hull, entity), called in partsLibrary.js beside fitHitchTowRig, fitDrifterHearse and fitHawserTrawl. Player ships only. Each part hangs on MOTION_HULL_CORE (see how muleLift.js finds it and corrects for its scale) and is moved by wrapping root.userData.updateAuthoredMotion, the way windOnPilotRope in hawserTrawl.js does.\n1. Shiv (ship_wasp): four curved shutters hinged round the mouth of the burner can. boost._burnT > 0: wide open, 70 degrees. When the burn ends they slam shut in 0.10 s. While boost._burnCdT runs down from boost.burnCdS (6 s) they open again one at a time, the next at each quarter, each with a 0.12 s snap. All four open means: ready. Under the shut leaves the can glows dull red and dies to black over the same 6 s.\n2. Hornet (ship_hornet): the launch collar on its spine is split in two halves. On the release of a loaded swing (the same message _onRopeLaunch in src/render/vfx/linePresentation.js handles, launchDv > 0) the halves spring 0.25 m apart in 0.06 s, overshoot once, and close over 0.9 s.\n3. Pelican (ship_pelican): the tail plate is a hinged gate. When a pod is dropped it falls to 95 degrees in 0.12 s, holds 0.35 s and comes up in 0.5 s with one bounce.\n4. Drifter (ship_drifter): it has no trick, so it gets a history. One of its bells is a replacement off another ship: bare steel, a size too big, held by three straps. Under thrust the straps let it shake 2 degrees at 11 Hz; at rest it hangs 3 degrees low.\nMeasures are in the Forge metre frame; the ship file names the spot.",
+      "check": "test/stern-gear.test.mjs: build each of the four with a plain THREE hull holding a MOTION_HULL_CORE group; step the values above and read the angles (shut after a burn; one, two, three, four leaves open at a quarter, half, three quarters and all of the cooldown). Then one short game run that covers all four: fly each from behind and save a clip. Look: from the clip alone, say which Shiv is ready to burn.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -40249,7 +40333,29 @@
       "leadNotes": [
         "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
       ],
-      "outcome": "In the behind view you know a ship by its stern: the Hitch is a turning drum and one dirty bell, the Shiv one huge burner between two pinpricks, the Hornet a split launch collar that springs open."
+      "outcome": "The stern of the Shiv, Hornet, Pelican and Drifter moves with what the ship is doing, so the pilot can read the trick from the ship itself.",
+      "craft": {
+        "level": "claude",
+        "moment": "Mid-fight, you want the burner. You do not look at a gauge in the corner. You look at your own tail: three leaves open, one still clamped and glowing. You hold on half a second, the last leaf cracks open, and you go.",
+        "sparks": [
+          "The Shiv's tail IS its cooldown gauge. It is the first gauge in the game you can read without leaving the fight.",
+          "Other pilots can read it too. A Shiv with its shutters clamped is a Shiv that cannot run, and one day an enemy flying one will tell you so the same way.",
+          "The Hornet's collar opens with the throw, so a strong fling looks different from a weak one: the halves travel 0.12 m for a small launchDv and 0.3 m from 90 upward."
+        ],
+        "technique": [
+          "A hinge is a THREE.Group placed at the hinge line with the leaf drawn off-centre inside it. Turn the group, not the leaf.",
+          "A snap is an ease-out: value = 1 - (1 - u)^3 with u going 0 to 1 over the time given. An overshoot adds a small sine after it: + 0.12 * sin(u * 6) * (1 - u).",
+          "Merge each leaf into one mesh with the house material (machineryMaterial in shipKit.js) and share geometry between lives, as muleLift.js does. Budget: 6 draw calls and 900 triangles a ship.",
+          "Read the burn from entity.boost; simFacade.js already carries both numbers over from the worker."
+        ],
+        "bar": "In flat black, from behind, a stranger tells the four apart. With the HUD hidden, a player can say when the Shiv may burn again and is right.",
+        "traps": [
+          "No new glow strips. The only light is the cooling can.",
+          "Do not move the Shiv's nacelles: shivFinish.js lays painted hardware on their measured shape.",
+          "A ship rebuilt after repair or a save must come back in its present pose, not play the animation again. Set the pose from the values on the first frame.",
+          "Reduced motion: keep every pose, drop the shake and the overshoot."
+        ]
+      }
     },
     {"id":"FX-FOUNDRY-NIGHT-SHIFT","title":"The Foundry looks like its own poster","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-ROPE-ONE-TAUT-LINE","title":"The Rope is one thin taut line","domain":"FX","fullRowAt":"c0196beddb"},
@@ -41856,6 +41962,68 @@
           "A frozen object that is rebuilt every tick costs time in a full room. Build a new one only when the bearing or the member changes."
         ],
         "level": "strong"
+      }
+    },
+    {
+      "id": "FX-STERN-STEEL",
+      "board": "ember",
+      "title": "Steel for two sterns: the Shiv's burner can and the Hornet's launch collar",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 39,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "tools/blender/forge/ships/wasp.py",
+        "tools/blender/forge/ships/hornet.py",
+        "src/render/ships/driveIris.js",
+        "src/render/assetIndex.json",
+        "src/data/wholeShipReleases.json",
+        "src/data/modelTruthCensus.json"
+      ],
+      "tests": [
+        "test/drive-iris.test.mjs",
+        "test/whole-ship-lod-policy.test.mjs",
+        "test/live-ship-visual-package-coverage.test.mjs"
+      ],
+      "player": "From behind, the Shiv is one fat striped burner between two small jets. The Hornet has a striped collar bolted to its spine.",
+      "design": "Model edits with every number given. Lengths are metres in the ship's own frame: x forward, y to port, z up. Do one ship at a time, in this order.\nSHIV, tools/blender/forge/ships/wasp.py\n1. Replace the line F.nozzle(s, 'CoreNozzle', (-9.6, 0.0, 0.05), 0.5, 0.8, material='gunmetal') (about 110) with:\nF.cylinder(s, 'BurnerCan', (-10.4, 0.0, 0.05), (-8.2, 0.0, 0.05), 0.82, 0.7, material='gunmetal', segments=40)\nF.cylinder(s, 'BurnerBand', (-10.3, 0.0, 0.05), (-10.0, 0.0, 0.05), 0.86, material='hazard', segments=40, cap=False)\nF.nozzle(s, 'CoreNozzle', (-10.9, 0.0, 0.05), 0.72, 0.6, material='gunmetal')\n2. Change s.hook('HOOK_DRIVE_CORE', (-9.7, 0.0, 0.05)) to s.hook('HOOK_DRIVE_CORE', (-10.9, 0.0, 0.05)).\n3. The glowing disc inside the nozzle has its own table. In src/render/ships/driveIris.js change const wasp = [[-10.295, 0, 4.3, .7], [-9.24, .05, 0, .5]]; to const wasp = [[-10.295, 0, 4.3, .7], [-10.63, .05, 0, .72]]; (the disc sits 45 percent of the way into the nozzle: -10.9 + 0.45 * 0.6 = -10.63).\nHORNET, tools/blender/forge/ships/hornet.py\n4. After the 'SpineVent' line (about 133) add two half collars with a gap between them, so that the next row can spring them open, and one lamp:\nF.box(s, 'LaunchCollarPort', (-1.2, 0.24, 0.84), (0.62, 0.34, 0.34), material='hazard', bevel=0.05)\nF.box(s, 'LaunchCollarStar', (-1.2, -0.24, 0.84), (0.62, 0.34, 0.34), material='hazard', bevel=0.05)\nF.cylinder(s, 'LaunchCollarPin', (-1.2, 0.0, 0.6), (-1.2, 0.0, 1.0), 0.1, material='gunmetal', segments=20)\nFOR EACH SHIP, before the next one\na. blender -b --python tools/blender/forge/ships/<ship>.py\nb. node scripts/fleet-look.mjs --file=assets/ships/forge/preview/<ship>_production_v1.glb --views=chase,inspect,close,top (the pictures land in .devshots/fleet-look/)\nc. Open all four pictures. If you cannot open pictures, stop here, commit the .py edits, and write in the receipt: \"pictures ready, not published\".\nd. A part that floats: lower its z by 0.1. A part that is sunk: raise it by 0.1. Two rounds at most.\ne. node tools/blender/forge/publish.mjs <ship>   (ship is wasp or hornet)\nf. node scripts/test-kit/own-tree.mjs --own=tools/blender/forge/ships/<ship>.py -- npm run generate -- --only=asset-index",
+      "check": "node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/wasp_production_v1.glb lists BurnerCan and BurnerBand; the Hornet file lists LaunchCollarPort. npm test -- test/drive-iris.test.mjs test/whole-ship-lod-policy.test.mjs test/live-ship-visual-package-coverage.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-STERN-STEEL"
+      ],
+      "leadNotes": [
+        "Area 4 plan review, 1 January 2027: split from FX-STERN-SECOND-FACE. Exact parts from FX-SHIV-BURNER and FX-HORNET-COLLAR, checked against the ship files."
+      ],
+      "outcome": "From behind, the Shiv is one fat striped burner between two small jets. The Hornet has a striped collar bolted to its spine.",
+      "craft": {
+        "level": "any",
+        "moment": "You pick the Shiv. The camera drops in behind it and the first thing you see is a striped can as fat as your fist, with a black mouth. You have not pressed anything yet and you already know what this ship is for.",
+        "sparks": [
+          "The burner can is a borrowed part, too big for the ship, wearing its hazard stripe from the machine it came off. The Shiv's owner bolted a runway engine to a knife.",
+          "The collar is in two halves with a dark gap between. At rest it only looks strong; the next row (FX-STERN-SECOND-FACE) makes it spring."
+        ],
+        "technique": [
+          "The model is a Python script, not a hand-made file. You change lines of text, run Blender without a window, and it writes the model.",
+          "F.cylinder takes two end points, then the radius at each end. F.box takes its centre, then its full size along x, y and z. F.nozzle takes the back end, the radius and the length.",
+          "Work from the side view to judge floating parts, and from the chase view to judge whether anybody will notice."
+        ],
+        "bar": "In the chase picture the Shiv's can is the widest thing at the tail. The collar reads as one yellow block on the black spine.",
+        "traps": [
+          "Other people have open edits in the three JSON files. Never restore or revert them; commit with scripts/fleet/own-commit.sh if they are dirty.",
+          "Do not resize or move the Shiv's two side engines. Painted parts in src/render/ships/shivFinish.js are fitted to them.",
+          "Leave the Hitch alone. Its model still has two bright blue drum ends, but in flight src/render/ships/hitchTowRig.js swaps them for a real drum that turns with the Rope; a steel one in the model would poke through it.",
+          "Skip step 3 and the glow hangs in empty space in front of the nozzle.",
+          "Blender prints many warnings and still works. What matters is that the .glb file has a new time."
+        ]
       }
     }
   ]
