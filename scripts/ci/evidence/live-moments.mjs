@@ -5,8 +5,9 @@
 import { withPlaywrightDeadline } from '../../lib/playwrightCspPolling.mjs';
 import { takeFirstSwarmPerk } from '../../lib/titleRoute.mjs';
 
-/** All the time a door may spend on its extra pictures: under a minute and a half for both. */
-export const MOMENTS_MS = Object.freeze({ adventure: 64_000, swarm: 25_000 });
+/** All the time a door may spend on its extra pictures: about three minutes for both, of the job's thirty. Room for
+ * every moment to run to its own limit, so that a slow one never takes the time of the next. */
+export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 25_000 });
 const CLOCK = 'evidence-moment';
 
 /** In the simulation worker. */
@@ -21,6 +22,9 @@ const setClock = ([source, scale]) => {
   if (scale == null) window.SF.timeEffects.clear(source);
   else window.SF.timeEffects.set(source, { scale });
 };
+
+/** In the page: the picture has reached this step of the simulation. */
+const atStep = tick => window.SF.state.tick >= tick;
 
 const readSpeed = () => {
   const s = window.SF.state, p = s.entities.get(s.playerId);
@@ -73,7 +77,7 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
     return withPlaywrightDeadline(left, () => Error('out of time'), operation);
   };
   const onPage = (fn, arg, ms = 8_000) => within(ms, () => page.evaluate(fn, arg));
-  const inWorker = stage => within(12_000, () => {
+  const inWorker = (stage, ms = 12_000) => within(ms, () => {
     const worker = page.workers().find(w => w.url().includes('wholeSimBrowserWorker'));
     if (!worker) throw Error('no simulation worker');
     return worker.evaluate(runStage, stage);
@@ -98,6 +102,28 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
     }
   };
 
+  // One of the pilot's moves as two or three frames a few steps apart. The move itself is flown in the worker on the
+  // pilot's own keys. The clock is slowed first, so that a step lasts longer than a software frame.
+  const burst = async (take, name, act, seen, steps) => {
+    await onPage(setClock, [CLOCK, 0.04]);
+    await wait(600);
+    await inWorker(act);
+    let read = await inWorker('readTrick');
+    const stop = Math.min(end, now() + 12_000);
+    while (!read[seen] && now() < stop) { await wait(150); read = await inWorker('readTrick'); }
+    if (!read[seen]) throw Error(`no ${seen} happened`);
+    const { tick, ...facts } = read[seen];
+    for (const [i, step] of steps.entries()) {
+      await until(atStep, tick + step, 6_000);
+      read = await inWorker('readTrick');
+      await take(`${name}-${i + 1}`, { step: read.tick - tick, speed: read.speed, ...facts });
+    }
+  };
+  const settle = async () => {
+    await inWorker('handsOff').catch(() => {});
+    await onPage(setClock, [CLOCK, null]).catch(() => {});
+  };
+
   if (mode === 'adventure') {
     await moment(['full-speed'], 16_000, async take => {
       await page.keyboard.down('KeyW');
@@ -112,6 +138,20 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
         await wait(3_500);
         await take('full-speed', await onPage(readSpeed));
       } finally { await page.keyboard.up('KeyW').catch(() => {}); }
+    });
+    await moment(['kick-1', 'kick-2', 'kick-3'], 20_000, async take => {
+      try {
+        await onPage(setClock, [CLOCK, null]);
+        await inWorker('readyKick');
+        await wait(700);
+        await burst(take, 'kick', 'kick', 'kick', [1, 4, 9]);
+      } finally { await settle(); }
+    });
+    await moment(['sling-1', 'sling-2', 'sling-3'], 34_000, async take => {
+      try {
+        await inWorker('windSling', 20_000);
+        await burst(take, 'sling', 'letSling', 'sling', [1, 4, 10]);
+      } finally { await settle(); }
     });
     // On 31 December these two were lost: the wait for models alone used fifteen of twenty-four seconds, and both
     // pictures came after it. The wait now always leaves the time that the rest needs. A body still without its
@@ -134,6 +174,15 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
       await onPage(aimAndZoom, [null, 62]);
       await wait(1_200);
       await take('hull-marks', { kills: drawn.kills, scars: drawn.scars });
+    });
+    // After the marks on the pilot's own hull, because this one puts him in another.
+    await moment(['ram-1', 'ram-2', 'ram-3'], 34_000, async take => {
+      try {
+        await onPage(setClock, [CLOCK, null]);
+        await onPage(aimAndZoom, [null, 170]);
+        await inWorker('runUpAtlas', 20_000);
+        await burst(take, 'ram', 'setRow', 'ram', [1, 6, 14]);
+      } finally { await settle(); }
     });
   }
 

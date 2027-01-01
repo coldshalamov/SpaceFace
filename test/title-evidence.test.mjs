@@ -299,6 +299,7 @@ function launched(t, page, { broken = false, blank: black = false, bare = '' } =
     workers: () => (broken ? [] : [{ url: () => 'http://localhost/src/core/wholeSimBrowserWorker.js', async evaluate(_, stage) {
       stages.push(stage);
       if (stage === 'killPilot') screen = page.over;
+      if (stage === 'readTrick') return { tick: 21, speed: 300, kick: { tick: 20 }, sling: { tick: 20, grade: 1 }, ram: { tick: 20 } };
       return stage === 'stageFight' ? { ids: { foe: 9 } } : stage === 'readFight' ? facts : true;
     } }]),
     async evaluate(fn, arg) {
@@ -325,10 +326,13 @@ test('a passed door adds its staged pictures, names a fact the page lost and kee
   await liveMoments(page, 'adventure', visit, page);
   const door = read().doors[0];
   assert.equal(door.status, 'pass');
-  assert.deepEqual(stages, ['stageFight', 'primeBomb', 'readFight', 'killPilot']);
+  assert.deepEqual(stages.filter((s, i) => s !== 'readTrick' && s !== 'handsOff' || s !== stages[i - 1]).filter(s => s !== 'readTrick'),
+    ['readyKick', 'kick', 'handsOff', 'windSling', 'letSling', 'handsOff', 'stageFight', 'primeBomb', 'readFight', 'runUpAtlas', 'setRow', 'handsOff', 'killPilot']);
   assert.deepEqual(door.shots.map(s => s.file), lookup('adventure').shots.map(s => s + '.png'), 'every indexed name, and no other');
   assert.deepEqual(door.shots[0].staged, { speed: 98, top: 100 });
-  assert.equal(door.shots[1].staged.lost, 'scars');
+  const staged = stage => door.shots.find(s => s.stage === stage).staged;
+  assert.equal(staged('ordnance').lost, 'scars');
+  assert.deepEqual(staged('sling-1'), { step: 1, speed: 300, grade: 1 });
   assert.equal(door.shots.at(-1).issue, 'one color');
   assert.equal(door.missingShots, undefined);
 });
@@ -355,7 +359,8 @@ test('Run Over is photographed opening and settled', async t => {
 });
 
 test('a game that stops answering costs its extra pictures, never the door or the job', async t => {
-  assert.ok(MOMENTS_MS.adventure + MOMENTS_MS.swarm < 90_000, 'both doors together stay well under two minutes');
+  // Was 90 s. The kick, the sling and the ram were added on 31 December; the job has thirty minutes.
+  assert.ok(MOMENTS_MS.adventure + MOMENTS_MS.swarm < 200_000, 'both doors together stay under three and a half minutes');
   for (const [mode, broken] of [['adventure', true], ['swarm', true], ['adventure', false]]) {
     const { page, read, visits: [visit] } = fixture(t, [mode]);
     page.over = 'flight'; // the pilot dies and no screen ever opens
@@ -364,7 +369,7 @@ test('a game that stops answering costs its extra pictures, never the door or th
     await liveMoments(page, mode, visit, page);
     const door = read().doors[0];
     assert.equal(door.status, 'pass');
-    assert.deepEqual(door.missingShots, lookup(mode).shots.map(s => s.slice(mode.length + 1)).slice(broken ? 0 : 3));
+    assert.deepEqual(door.missingShots, lookup(mode).shots.map(s => s.slice(mode.length + 1)).slice(broken ? 0 : 12));
     assert.ok(page.now() <= MOMENTS_MS[mode] + 1000);
   }
   const { page, read, visits: [visit] } = fixture(t, ['continue']);

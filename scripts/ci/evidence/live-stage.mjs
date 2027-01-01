@@ -3,6 +3,7 @@
 // draws has crossed from the worker the way a player's would. Nothing here draws, and no saved run is touched:
 // the boot job flies on a throwaway save drawer. `host` is currentWorkerHost(), or any sim host in a test.
 import { Masks } from '../../../src/core/entity.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../../src/core/inputCapture.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { makeShipEntitySpec } from '../../../src/systems/shipSpec.js';
 import { BOMB_DRIFT, bombDef } from '../../../src/data/bombs.js';
@@ -166,4 +167,134 @@ export async function timeKills(host, { wait = ms => new Promise(done => setTime
     kills.push(`${round(call)}+${round(steps(t).completeStepMsMax)}`);
   }
   return { killsBefore, step, quietWorst, ram1, ram2, kill1: kills[0], kill2: kills[1], kill4: kills[3] };
+}
+
+// ── a kick, a sling and a ram, flown on the pilot's own keys ──
+
+const tricks = new WeakMap(); // host -> { down, seen, load }
+const CODES = { W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', shift: 'ShiftLeft' };
+
+function trickOf(host) {
+  let trick = tricks.get(host);
+  if (trick) return trick;
+  const { state, bus } = host;
+  trick = { down: new Set(), seen: {}, load: null };
+  const note = (name, pick) => p => { trick.seen[name] ??= { tick: state.tick, ...pick(p) }; };
+  bus.on('ship:dash', p => { if (p.shipId === state.playerId) note('kick', q => ({ power: q.power }))(p); });
+  bus.on('massline:sling', p => { if (p.shipId === state.playerId) note('sling', q => ({ grade: q.grade, loadDv: Math.round(q.loadDv) }))(p); });
+  bus.on('combat:collisionConsequence', p => { if (p.otherId === state.playerId && p.surface === 'craft') note('ram', q => ({ speed: Math.round(q.feelDeltaV) }))(p); });
+  bus.on('blade:struck', note('ram', q => ({ speed: Math.round(q.speed) })));
+  tricks.set(host, trick);
+  return trick;
+}
+
+/** The same descriptors the page sends for a real key. Only what changed goes down or comes up. */
+function hold(host, ...names) {
+  const { down } = trickOf(host), input = host.registry.get('input');
+  const want = new Set(names.map(name => CODES[name]));
+  for (const code of [...down]) if (!want.has(code)) { input.ingestLaneDomEvent(flightKeyUpDescriptor({ code })); down.delete(code); }
+  for (const code of want) if (!down.has(code)) { input.ingestLaneDomEvent(flightKeyDownDescriptor(host.state, { code }, () => null)); down.add(code); }
+}
+
+/** F on the load, as if the pointer were on it. */
+function tapRope(host) {
+  const { state } = host, load = state.entities.get(trickOf(host).load), input = host.registry.get('input');
+  const aim = { x: load.pos.x, z: load.pos.z, active: true, screenX: 640, screenY: 360 };
+  input.ingestLaneDomEvent({ type: 'cursorProjection', ...aim, tetherPointer: aim });
+  input.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => aim));
+  return () => input.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'KeyF' }));
+}
+
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+async function stepUntil(host, done, { ticks, ms, wait = sleep }) {
+  const { state } = host, from = state.tick, deadline = performance.now() + ms;
+  while (!done()) {
+    if (state.tick - from >= ticks || performance.now() >= deadline) return false;
+    await wait(5);
+  }
+  return true;
+}
+
+/** Straight and level at cruise in open space, tank full. */
+export function readyKick(host) {
+  const { pilot } = bodies(host), trick = trickOf(host), v = (pilot.maxSpeed || 100) * 0.9;
+  trick.seen = {};
+  Object.assign(pilot.vel, { x: Math.cos(pilot.rot) * v, z: Math.sin(pilot.rot) * v });
+  if (pilot.boost) pilot.boost.energy = pilot.boost.max ?? pilot.boost.energy;
+  hold(host, 'W');
+  return true;
+}
+
+/** D and Shift, together. */
+export function kick(host) { hold(host, 'W', 'D', 'shift'); return true; }
+
+/** A heavy load on the line, swung until it is going round properly. The swing goes on while the page gets ready. */
+export async function windSling(host, options) {
+  const { state, pilot, spawnEntity, at } = bodies(host), trick = trickOf(host), mass = 150, radius = 14;
+  trick.seen = {};
+  hold(host);
+  const nose = pilot.rot - Math.PI / 2;
+  pilot.vel.x = pilot.vel.z = 0;
+  trick.load = spawnEntity({ type: 'asteroid', pos: at(Math.cos(nose) * 95, Math.sin(nose) * 95), vel: { x: 0, z: 0 }, radius, mass, hull: 1e5, hullMax: 1e5,
+    collides: true, physicsBody: { schemaVersion: 1, mass, radius, inertiaY: radius * radius * 0.5 * mass, material: 'rock', dynamic: true, ccd: true, revision: 0 },
+    data: { typeId: 'ast_ice', materialId: 'ice' } }).id;
+  const roped = () => state.player.tether?.active === true && state.player.tether.targetId === trick.load;
+  const went = tick => () => state.tick > tick;
+  await stepUntil(host, went(state.tick + 2), { ticks: 6, ms: 3000, ...options });
+  const up = tapRope(host);
+  await stepUntil(host, roped, { ticks: 30, ms: 4000, ...options });
+  up();
+  if (!roped()) throw Error('the line did not take the load');
+  hold(host, 'W', 'D');
+  const load = state.entities.get(trick.load), bearing = () => Math.atan2(pilot.pos.z - load.pos.z, pilot.pos.x - load.pos.x);
+  let last = bearing(), swept = 0, tick = state.tick;
+  const round = () => {
+    if (state.tick === tick) return false;
+    tick = state.tick;
+    const now = bearing();
+    swept += Math.abs(Math.atan2(Math.sin(now - last), Math.cos(now - last)));
+    last = now;
+    return swept > 2.5 * Math.PI;
+  };
+  if (!await stepUntil(host, round, { ticks: 600, ms: 14_000, ...options })) throw Error(`only ${swept.toFixed(1)} rad round`);
+  return { roped: roped() };
+}
+
+/** F and Shift in the same step: dead on time. */
+export function letSling(host) { tapRope(host); hold(host, 'W', 'shift'); return true; }
+
+/** Into an Atlas at the top of its run, with the way ahead clear. */
+export async function runUpAtlas(host, options) {
+  const { state, pilot, system } = bodies(host), trick = trickOf(host);
+  trick.seen = {};
+  hold(host);
+  if (pilot.data.defId !== 'ship_atlas') system('ships').buyShip({ defId: 'ship_atlas', setActive: true, grant: true });
+  if (pilot.data.defId !== 'ship_atlas') throw Error('no Atlas');
+  hold(host, 'W', 'shift');
+  const from = state.tick;
+  // A full tank for the whole run: what is being photographed is the ram, not the fuel.
+  await stepUntil(host, () => { if (pilot.boost) pilot.boost.energy = pilot.boost.max ?? pilot.boost.energy; return state.tick - from >= 260; },
+    { ticks: 260, ms: 14_000, ...options });
+  return { speed: Math.round(Math.hypot(pilot.vel.x, pilot.vel.z)) };
+}
+
+/** Three raiders in a row across its bow, close enough that none has time to move out of the way. */
+export function setRow(host) {
+  const { pilot, spawnEntity, at } = bodies(host), v = Math.hypot(pilot.vel.x, pilot.vel.z) || 1, dx = pilot.vel.x / v, dz = pilot.vel.z / v;
+  const ids = [0, 1, 2].map(i => {
+    const ahead = pilot.radius + 70 + i * 55, off = i % 2 ? 4 : -4;
+    const spec = makeEnemySpawnSpec('reaver_pirate', 1, at(dx * ahead - dz * off, dz * ahead + dx * off));
+    spec.rot = Math.atan2(-dz, -dx);
+    Object.assign(spec.data, { ai: null, weapons: [] });
+    return spawnEntity(spec).id;
+  });
+  return { ids };
+}
+
+export function handsOff(host) { hold(host); return true; }
+
+/** What the worker has seen happen, and how many steps ago. */
+export function readTrick(host) {
+  const { state } = host, pilot = state.entities.get(state.playerId), { seen } = trickOf(host);
+  return { tick: state.tick, speed: Math.round(Math.hypot(pilot?.vel.x || 0, pilot?.vel.z || 0)), ...structuredClone(seen) };
 }
