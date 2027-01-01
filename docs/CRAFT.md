@@ -136,9 +136,9 @@ room with nothing to throw.
 1. Start from a new thing the hand can do or the world will do. The last rank should change how you play.
 2. Say it in one plain sentence. Show a true before and after.
 3. Try it with a card it should combine with.
-4. Draw one huge subject doing it, on one flat colour: a picture of its own in `SUBJECTS` (`src/ui/pilotCardPosters.js`)
-   and a line in `press.prints` of `assets/ui/generated/card-posters/manifest.json`. `test/card-posters-hang.test.mjs` fails for a dealt card that
-   has none.
+4. Draw one huge subject doing it, on one flat colour: a picture of its own in `SUBJECTS`
+   (`src/ui/pilotCardPosters.js`) and a line in `press.prints` of `assets/ui/generated/card-posters/manifest.json`.
+   `test/card-posters-hang.test.mjs` fails for a dealt card that has none.
 
 **Usual mistakes.** "+10% damage". A row no system reads, so the card does nothing: search for the reader. A card that
 plays the fight for you. Powers and the friend follow their own plan, `.devshots/companion-1231/PLAN.md`.
