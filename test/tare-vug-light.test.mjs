@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { strike } from '../src/render/opening/vug/view.js';
+import { advance } from '../src/features/tare/bodies.js';
 import { buildVug, stepVug } from '../src/features/tare/vug.js';
 
 test('the beam can reach the wall, leave a fading stroke, then find Pell from the lip', () => {
@@ -35,4 +36,23 @@ test('the beam can reach the wall, leave a fading stroke, then find Pell from th
   const hit = hold(659,454,1);
   assert.ok(Math.hypot(hit.x-10,hit.z-32.7)<.1);
   assert.ok(v.nodded);
+});
+
+test('the three pulls leave a silence before the hand answers, then rise through the grate', () => {
+  const pilot={pos:new T.Vector3(),prevPos:new T.Vector3(),vel:new T.Vector3(),mass:1.9,rot:0,angVel:0};
+  const site={pilot,state:{simTime:8,entities:new Map(),nextEntityId:1,rng:()=>.5}};
+  buildVug(site);
+  const v=site.vug;
+  for(let tick=480;tick<4900 && !v.done;tick++){
+    const t=site.state.simTime=tick/60;
+    stepVug(site,1/60,{aimWorld:{x:10,z:32.7},moveX:0,moveZ:t>=34&&t<39.85?-1:0,
+      pointer:{x:t>=55?800:659,y:454},rope:tick===2040});
+    advance(pilot,1/60);
+  }
+  assert.equal(v.pulls,3);
+  assert.ok(v.roll.waited<54 && v.answer===55);
+  assert.equal(v.up,34);
+  assert.ok(v.done && v.alone);
+  assert.ok(Math.abs(site.state.simTime-v.answer-25)<.02);
+  assert.ok(v.ceiling.pieces.some(q=>q.name==='grating'));
 });

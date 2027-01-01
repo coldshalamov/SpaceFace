@@ -135,7 +135,7 @@ export async function vugView(site, canvas, flight) {
     player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
     player.update(now,0);
-    player.mist.position.set(0,0,3.2).applyQuaternion(player.root.quaternion.clone().invert());
+    player.mist.position.set(-3.2*Math.sin(player.root.rotation.y),0,3.2*Math.cos(player.root.rotation.y));
     const silent=v.phase==='roll'||v.phase==='out';
     if(silent) warm.intensity=0;
     player.lamp.visible=player.mist.visible=!silent;

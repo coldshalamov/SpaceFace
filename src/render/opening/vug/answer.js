@@ -31,7 +31,10 @@ export function answer(renderer) {
   }));
   const u=iris.material.uniforms;
   const g=new T.InstancedBufferGeometry().copy(plane);
-  g.setAttribute('seed',source.geometry.attributes.seed);
+  const seeds=source.geometry.attributes.seed;
+  const river=new T.InstancedBufferAttribute(new Float32Array(9000*4),4);
+  for(let i=0;i<river.count;i++) river.copyAt(i,seeds,i%seeds.count);
+  g.setAttribute('seed',river);
   const grains=new T.Mesh(g,new T.ShaderMaterial({
     depthTest:false,depthWrite:false,transparent:true,blending:T.AdditiveBlending,
     uniforms:{...u,boat:{value:new T.Vector2()},lead:{value:new T.Vector2()}},
@@ -49,7 +52,8 @@ export function answer(renderer) {
         vec2 dir=vec2(cos(a),sin(a));
         float land=i<.5 ? 4. : 4.3+.9*sqrt(i/59.);
         float flight=smoothstep(land-.26,land,time);
-        float radius=13.+6.*seed.x+10.*smoothstep(5.18,5.49,time);
+        float shaken=smoothstep(.61,1.2,length(lead))*step(.79,seed.w);
+        float radius=shaken*26.+13.+6.*seed.x+10.*smoothstep(5.18,5.49,time);
         vec2 rim=dotAt+dir*radius/size+lead*mix(-.07,.065,smoothstep(5.8,6.6,time));
         vec2 at=mix(.5+dir*.88,rim,flight);
         float run=clamp((time-7.-seed.z*.99)/.31,0.,1.);
@@ -70,13 +74,14 @@ export function answer(renderer) {
   iris.frustumCulled=grains.frustumCulled=false;
   grains.renderOrder=1;
   film.add(iris,grains);
-  const trail=grains.material.uniforms, previous=new T.Vector2(), point=new T.Vector3();
+  const trail=grains.material.uniforms, previous=new T.Vector2(), velocity=new T.Vector2(), point=new T.Vector3();
   function draw(camera,v,p,t,dt,x,y) {
     const w=innerWidth,h=innerHeight;
     u.size.value.set(w,h);
     u.time.value=t;
     u.dotAt.value.set(x/w,1-y/h);
-    trail.lead.value.subVectors(u.dotAt.value,previous).multiplyScalar(1/Math.max(.008,dt)).clampLength(0,1.2);
+    velocity.subVectors(u.dotAt.value,previous).multiplyScalar(1/Math.max(.008,dt)).clampLength(0,1.2);
+    trail.lead.value.lerp(velocity,1-Math.exp(-dt*24));
     previous.copy(u.dotAt.value);
     point.set(p.x,1.2,p.z).project(camera);
     trail.boat.value.set(.5+.5*point.x,.5+.5*point.y);
@@ -84,7 +89,7 @@ export function answer(renderer) {
     renderer.setRenderTarget(null);
     renderer.clearDepth();
     if(t<8.6){
-      g.instanceCount=t<3.74 ? 0 : t<7 ? 60 : source.geometry.attributes.seed.count;
+      g.instanceCount=t<3.74 ? 0 : t<7 ? 60 : river.count;
       renderer.render(film,camera);
     }else{
       const open=ease(t,8.6,9.94)-.79*ease(t,10,10.87)+.79*ease(t,10.91,12.14);
