@@ -109,11 +109,13 @@ function crown(section, k, w) {
 
 export function stone(root, k, site) {
   let burn, field;
+  const beyondGate = [];
   k.lamps = [];
   k.feet = [];
   for (const room of site.rooms) {
     const section = at(root, new T.Group());
     section.name = 'Tare ' + room.id;
+    if (room.outline.every(([, north]) => north >= 485)) beyondGate.push(section);
     const w = works(section, k);
     const update = deck(section, k, room, w);
     if (update) burn = update;
@@ -130,6 +132,8 @@ export function stone(root, k, site) {
   }
   if (!burn) return;
   return (site, now, camera) => {
+    const gate = site.doors?.[2];
+    for (const section of beyondGate) section.visible = !gate || !!(gate.open || gate.broken);
     burn(site, now);
     field(site, now, camera);
   };

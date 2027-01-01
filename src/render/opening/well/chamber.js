@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mountSectorLights } from '../../sectorPaletteRig.js';
 import { carriers } from './carriers.js';
-import { at, block } from './kit.js';
+import { at } from './kit.js';
 import { works } from './works.js';
 import { stone } from './galleries.js';
 
@@ -11,10 +11,14 @@ export function chamber(scene, k, site) {
   const burn = stone(scene, k, site);
   const door = at(scene, new T.Group(), 0, 0, -485);
   k.machine(door, 'wall', 0, 0, 0, 46, 24, 10);
+  const teeth = works(door, k);
   for (let i = -5; i <= 5; i++) {
-    block(door, k.yellow, i * 4, 13, 0, 2.5, 1, 9).rotation.y = -0.4;
+    teeth.fitting('gate/tooth/' + (i + 5));
+    teeth.slab(k.yellow, 0xffffff, i * 4, 13, 0, 2.5, 1, 9, -.4);
   }
-  block(door, k.white, 0, 13, 5, 43, 0.7, 0.7);
+  teeth.fitting('gate/light');
+  teeth.slab(k.white, 0xffffff, 0, 13, 5, 43, .7, .7);
+  teeth.finish();
   const handle = carriers(scene, k, site);
   const rail = at(scene, new T.Group(), 0, 0, -325);
   const track = works(rail, k);
