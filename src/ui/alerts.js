@@ -17,6 +17,7 @@
 import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
 import { getPromptDevice, onPromptControlsChanged, promptText } from './bindings.js';
+import { clearAttr, setAttr, setText } from './kit/bind.js';
 import { stationName } from './sectorLawPresenter.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { inShipStores } from '../systems/shipStores.js';
@@ -189,6 +190,7 @@ export function createAlerts(ctx) {
     if (typeof el.removeAttribute === 'function') el.removeAttribute('style');
     else el.style.animationName = '';
     delete el._sfStyle;
+    delete el._sfAttr;
     // Optional-call: Mini-DOM harnesses may not implement removeAttribute.
     if (typeof el.removeAttribute === 'function') {
       for (const name of Array.from(el.getAttributeNames?.() || [])) {
@@ -612,6 +614,17 @@ export function createAlerts(ctx) {
   }
 
   let dockStationId = null;
+  function buildDockKey(rec) {
+    const chip = document.createElement('span');
+    chip.className = 'sf-alert__dock-chip';
+    chip.setAttribute('aria-hidden', 'true');
+    const verb = document.createElement('span');
+    verb.className = 'sf-alert__dock-verb';
+    verb.textContent = 'Dock';
+    rec._dockKey = document.createElement('kbd');
+    chip.append(rec._dockKey, verb);
+    rec.el.appendChild(chip);
+  }
   function raiseDock() {
     const resolvedStationId = dockStationId;
     // The touch button's own word is Dock, so there the verb alone names it.
@@ -619,21 +632,11 @@ export function createAlerts(ctx) {
     const keyLabel = key && `[ ${key} ]`;
     const rec = raise({ key: 'dock', sev: 'dock', text: dockPromptText(ctx.state, resolvedStationId, keyLabel), ttl: Infinity });
     if (rec?.el) {
-      if (resolvedStationId != null) rec.el.setAttribute('data-dock-station', String(resolvedStationId));
-      else rec.el.removeAttribute('data-dock-station');
-      rec.el.setAttribute('data-dock-key', key);
-      if (!rec._dockKey) {
-        const chip = document.createElement('span');
-        chip.className = 'sf-alert__dock-chip';
-        chip.setAttribute('aria-hidden', 'true');
-        rec._dockKey = document.createElement('kbd');
-        const verb = document.createElement('span');
-        verb.className = 'sf-alert__dock-verb';
-        verb.textContent = 'Dock';
-        chip.append(rec._dockKey, verb);
-        rec.el.appendChild(chip);
-      }
-      rec._dockKey.textContent = key;
+      if (resolvedStationId != null) setAttr(rec.el, 'data-dock-station', resolvedStationId);
+      else clearAttr(rec.el, 'data-dock-station');
+      setAttr(rec.el, 'data-dock-key', key);
+      if (!rec._dockKey) buildDockKey(rec);
+      setText(rec._dockKey, key);
     }
   }
   bus.on('dock:range', ({ inRange, stationId }) => {
