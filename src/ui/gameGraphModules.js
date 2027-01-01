@@ -1183,6 +1183,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/vfx/gateAperture.js",
   "../render/masslineChainReadout.js",
   "../render/vfx/masslineReleaseMatter.js",
+  "../render/vfx/slingWake.js",
   "../render/forceLanguage/emergentPayloadPresentation.js",
   "../render/forceLanguage/emergentPrimitivePools.js",
   "../render/vfx/kit/forceSheets.js",
