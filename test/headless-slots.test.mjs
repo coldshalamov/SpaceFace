@@ -1,4 +1,4 @@
-// Headless runs (replays, the sim check, node --test) share two slots instead of the one-game lock
+// Headless runs (replays, the sim check, node --test) share slots instead of the one-game lock
 // (lead 2026-12-07: one builder waited 3.6 h in the game queue to check one change).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -100,6 +100,58 @@ test('when every slot is held (two here), the next run waits until one is releas
     assert.equal(d.path, a.path, 'the released slot goes to the waiter');
     b.release(); d.release();
     assert.deepEqual(readdirSync(dir), [], 'released slots leave no files behind');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a new arrival cannot take the only vacancy before an older waiter polls', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
+  const waits = [];
+  const take = label => takeHeadlessSlot(dir, label, {
+    slots: 1, pollMs: 10, waitMaxMs: 5000, note: () => waits.push(label),
+  });
+  try {
+    const first = await take('first');
+    const older = take('older');
+    first.release();
+    // No timer has fired yet. A newcomer gets a synchronous look at the free slot.
+    const newer = take('newer');
+    assert.deepEqual(waits, ['older', 'newer']);
+    const a = await older;
+    assert.equal(a.path, first.path);
+    a.release();
+    const b = await newer;
+    b.release();
+    assert.deepEqual(readdirSync(dir), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('two vacancies admit a second job without waiting for the first poll', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
+  const opts = { slots: 2, pollMs: 10, waitMaxMs: 5000, note() {} };
+  try {
+    const a = await takeHeadlessSlot(dir, 'a', opts);
+    const b = await takeHeadlessSlot(dir, 'b', opts);
+    const older = takeHeadlessSlot(dir, 'older', opts);
+    a.release(); b.release();
+    const newer = await takeHeadlessSlot(dir, 'newer', { ...opts, note: () => assert.fail('spare slot idle') });
+    const first = await older;
+    assert.notEqual(first.path, newer.path);
+    first.release(); newer.release();
+    assert.deepEqual(readdirSync(dir), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('dead, unresponsive and abandoned partial tickets cannot strand a vacancy', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
+  try {
+    const old = (Date.now() - 10 * 60_000) / 1000;
+    writeFileSync(join(dir, 'wait-8.json'), JSON.stringify({ pid: 2 ** 31 - 2 }));
+    writeFileSync(join(dir, 'wait-9.json'), JSON.stringify({ pid: process.pid }));
+    writeFileSync(join(dir, 'wait-10.json'), '{');
+    for (const n of [9, 10]) utimesSync(join(dir, `wait-${n}.json`), old, old);
+    const slot = await takeHeadlessSlot(dir, 'next', { slots: 1, note: () => assert.fail('dead waiter') });
+    slot.release();
+    assert.deepEqual(readdirSync(dir), []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

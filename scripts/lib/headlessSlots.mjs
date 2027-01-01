@@ -7,7 +7,8 @@
 // A slot is a file claimed with an exclusive create. The holder rewrites it every 30 s. A slot whose
 // holder is dead, or whose heartbeat is older than 3 min, is free. Heartbeat staleness covers Windows
 // pid reuse, where a dead holder's pid can belong to a new, unrelated process.
-import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Owner 12-10: "there's almost never any reason for agents to queue". Memory admission (game-lock-win.cs) is the real
@@ -136,6 +137,55 @@ export function headlessSlotHolders(dir, slots = HEADLESS_SLOTS) {
   return out;
 }
 
+// Publish each request under its own number, even within the same pid.
+// Exclusive create decides simultaneous arrivals, independently of polling speed.
+function tickets(dir) {
+  return readdirSync(dir).filter(name => /^wait-\d+\.json$/.test(name))
+    .sort((a, b) => a.length - b.length || a.localeCompare(b));
+}
+
+function enqueue(dir, label) {
+  const id = randomUUID();
+  let name, path;
+  for (;;) {
+    const last = tickets(dir).at(-1);
+    const next = last ? BigInt(last.slice(5, -5)) + 1n : BigInt(Date.now());
+    name = `wait-${next}.json`;
+    path = join(dir, name);
+    try {
+      writeFileSync(path, JSON.stringify({ pid: process.pid, label, id }), { flag: 'wx' });
+      break;
+    } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  }
+  const owns = () => readSlot(path)?.holder?.id === id;
+  const beat = setInterval(() => {
+    if (!owns()) return;
+    const now = new Date();
+    try { utimesSync(path, now, now); } catch { /* rejoin on next poll if reaped */ }
+  }, HEARTBEAT_MS);
+  beat.unref?.();
+  return {
+    name, owns,
+    leave() {
+      clearInterval(beat);
+      if (owns()) { try { unlinkSync(path); } catch { /* recoverable by age */ } }
+    },
+  };
+}
+
+function occupied(path) {
+  const before = readSlot(path);
+  if (!before) return false;
+  if (isStale(before, Date.now())) {
+    const again = readSlot(path);
+    if (!again) return false;
+    if (again.mtime === before.mtime && isStale(again, Date.now())) {
+      try { unlinkSync(path); return false; } catch { /* raced */ }
+    }
+  }
+  return true;
+}
+
 // Resolves to { path, release } once a slot is held, or null after waitMaxMs.
 export async function takeHeadlessSlot(dir, label, {
   slots = HEADLESS_SLOTS, waitMaxMs = 240 * 60_000, note = (m) => console.error(m), pollMs = 2_000,
@@ -143,24 +193,35 @@ export async function takeHeadlessSlot(dir, label, {
   mkdirSync(dir, { recursive: true });
   const t0 = Date.now();
   let lastNote = 0;
-  for (;;) {
-    for (let k = 0; k < slots; k++) {
-      const path = join(dir, `slot-${k}.json`);
-      const before = readSlot(path);
-      if (isStale(before, Date.now())) {
-        // Re-read so a claim made since the first read is never removed.
-        const again = readSlot(path);
-        if (again && again.mtime === before.mtime) { try { unlinkSync(path); } catch { /* raced */ } }
+  let ticket = enqueue(dir, label);
+  try {
+    for (;;) {
+      const queue = tickets(dir);
+      if (!ticket.owns()) {
+        ticket.leave();
+        ticket = enqueue(dir, label);
+        continue;
       }
-      if (claim(path, label)) return hold(path, label);
+      let ahead = 0;
+      for (const name of queue) {
+        if (name === ticket.name) break;
+        if (occupied(join(dir, name))) ahead++;
+      }
+      // Reserve one vacancy per older waiter, never a whole polling turn.
+      for (let k = 0; k < slots && ahead < slots; k++) {
+        const path = join(dir, `slot-${k}.json`);
+        if (occupied(path)) continue;
+        if (ahead > 0) { ahead--; continue; }
+        if (claim(path, label)) return hold(path, label);
+      }
+      if (Date.now() - t0 > waitMaxMs) return null;
+      if (Date.now() - lastNote > 60_000) {
+        lastNote = Date.now();
+        note(`[game-lock] the ${slots} headless slots are busy (${headlessSlotHolders(dir, slots).join('; ')}); waiting...`);
+      }
+      await new Promise((r) => setTimeout(r, pollMs + Math.floor(Math.random() * 500)));
     }
-    if (Date.now() - t0 > waitMaxMs) return null;
-    if (Date.now() - lastNote > 60_000) {
-      lastNote = Date.now();
-      note(`[game-lock] the ${slots} headless slots are busy (${headlessSlotHolders(dir, slots).join('; ')}); waiting...`);
-    }
-    await new Promise((r) => setTimeout(r, pollMs + Math.floor(Math.random() * 500)));
-  }
+  } finally { ticket.leave(); }
 }
 
 function hold(path, label) {
