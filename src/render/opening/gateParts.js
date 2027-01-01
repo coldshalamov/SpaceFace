@@ -112,3 +112,12 @@ export async function gateLamps(wheel){
     }
   };
 }
+
+export async function tollPlate(wheel){
+  const {tariff}=await gatePart(wheel,'plate',-37.29,9.44);
+  const {finishData,color}=tariff.geometry.attributes;
+  for(let i=0;i<color.count;i++){
+    if(color.getY(i)>.48)finishData.setXYZ(i,.43,1,.74);
+  }
+  return tariff;
+}

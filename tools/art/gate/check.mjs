@@ -27,3 +27,6 @@ const heat=name=>wheel.getObjectByName(name).geometry.attributes.finishData;
 assert(heat('wicks').getZ(0)>1&&heat('lens').getZ(0)===0);
 light(2,2);
 assert(heat('lens').getZ(0)>0&&heat('lens').getZ(heat('lens').count-1)===0);
+await gate.tollPlate(wheel);
+check(wheel.children[2],3000);
+assert.equal(wheel.getObjectByName('tariff').material,wheel.getObjectByName('lens').material);
