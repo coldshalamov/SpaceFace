@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><base href="/"><meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,"><title>Power bench</title>
+<style>
+body{margin:0;background:#05080c;color:#f2ece0;font:14px system-ui}
+canvas{display:block;width:100%;max-height:100vh;object-fit:contain}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px}
+button,select{font:inherit;background:#151d25;color:inherit;padding:6px 12px;border:1px solid #565958}
+button[aria-pressed=true]{border-color:#ffd599;color:#ffd599}
+output{font-variant-numeric:tabular-nums;min-width:5em}
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/","three-mesh-bvh":"/node_modules/three-mesh-bvh/build/index.module.js"}}</script></head>
+<body><canvas id="view" width="1280" height="720"></canvas>
+<nav aria-label="Power"><select aria-label="Playback speed"><option value="0">Pause</option><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1">Real time</option></select><output></output></nav>
+<script type="module" src="/tools/powers-bench.js"></script></body></html>
