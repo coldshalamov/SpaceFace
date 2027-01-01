@@ -6,6 +6,7 @@ import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { askForNativePose, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { physicalObstacleBody, queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
+import { entityNeedsPhysics } from '../world/activityAdmission.js';
 import { isScrapSweeperJob } from './scrapSweeperOps.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
@@ -120,6 +121,9 @@ function loadedHaulGoal(state, entity, target) {
   for (const e of nearby) {
     if (e === entity || e === target || !e?.collides
         || (e.type !== 'ship' && e.type !== 'drone' && e.type !== 'fx')) continue;
+    // A ship put to sleep out there neither moves nor has a body to hit. Two of them asleep on the refinery
+    // run held a full barge between them for as long as the pilot stayed away.
+    if (e.type !== 'fx' && !entityNeedsPhysics(e)) continue;
     const body = physicalObstacleBody(e, haulBounds, count, entity);
     if (!body) continue;
     if (body !== e) body.collides = true; // Only a detached dressing bound needs this flag.

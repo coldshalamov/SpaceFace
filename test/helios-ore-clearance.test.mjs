@@ -65,3 +65,16 @@ test('a ghost, dead prop or foreign sector leaves the direct freight course open
   state.entityList.push({ id: 42, type: 'ship', alive: true, collides: true, pos: hulk.pos, radius: hulk.radius });
   assert.notEqual(steer(), direct, 'the parked-ship detour remains active');
 });
+
+test('a ship asleep outside the solver leaves the loaded barge its direct course', () => {
+  const { state, barge, hulk, refinery, steer } = route();
+  barge.pos = { x: 260.6082, z: 73.0854 };
+  hulk.alive = false;
+  const direct = Math.atan2(refinery.pos.z - barge.pos.z, refinery.pos.x - barge.pos.x);
+  const ship = { id: 42, type: 'ship', alive: true, collides: true, pos: { ...hulk.pos }, vel: { x: 0, z: 0 },
+    radius: hulk.radius, activity: { simTier: 'S4_AGGREGATE' } };
+  state.entityList.push(ship);
+  assert.equal(steer(), direct, 'nothing is there to hit, and waiting for it to move jams the barge');
+  ship.activity.simTier = 'S0_EXACT';
+  assert.notEqual(steer(), direct, 'an awake ship in the same spot is steered round');
+});
