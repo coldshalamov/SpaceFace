@@ -75,7 +75,7 @@ function furnace(scene, k) {
   };
 }
 
-export function chamber(scene, k, site) {
+export function chamber(scene, k, site, protectedLamps) {
   const lamps = stone(scene, k, site);
   const burn = furnace(scene, k);
   const door = at(scene, new T.Group(), 0, 0, -485);
@@ -106,11 +106,19 @@ export function chamber(scene, k, site) {
   const sky = at(scene, new T.DirectionalLight(0xfff4df, 1.8), 0.5, 1, 0.4);
   const crowd = new T.InstancedMesh(new T.SphereGeometry(0.67, 6, 4), k.blue, 180);
   const mat = new T.Matrix4();
+  // Nine gallery mouths, a file of twenty in each. Draw on the ship's
+  // pass so the creature can drain the iron but never a prisoner's lamp.
+  const lampsByHeight = [];
   for (let i = 0; i < 180; i++) {
-    const a = Math.PI * (0.04 + (i % 60) / 65);
-    crowd.setMatrixAt(i, mat.makeTranslation((172 - Math.floor(i / 60) * 4) * Math.cos(a), 2, -325 + 140 * Math.sin(a)));
+    const file = Math.floor(i / 20);
+    const a = (file - 4.5) * 0.34 + 1.57 + (i % 5 - 2) * 0.025;
+    const inset = Math.floor(i % 20 / 5) * 4.5;
+    lampsByHeight.push({ x: (174 - inset) * Math.cos(a), z: -325 + (147 - inset) * Math.sin(a) });
   }
-  at(scene, crowd);
+  lampsByHeight.sort((a, b) => a.z - b.z).forEach(({ x, z }, i) => {
+    crowd.setMatrixAt(i, mat.makeTranslation(x, 2, z));
+  });
+  at(protectedLamps, crowd);
   return now => {
     burn(site, now);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
@@ -118,7 +126,8 @@ export function chamber(scene, k, site) {
     ambient.intensity = 1.6 * gain;
     sky.intensity = 1.8 * gain;
     flood.intensity = 165000 * gain;
-    crowd.count = site.out && !dark ? 180 : Math.round(Math.max(0, 1 - now / 5) * 180);
+    crowd.count = site.out ? Math.round(180 * T.MathUtils.smoothstep(now - site.out, 3.85, 5.85))
+      : Math.round(Math.max(0, 1 - now / 5) * 180);
     for (const { source, pool, z } of lamps) {
       source.visible = pool.visible = !dark;
       source.material = now > 5 + (485 + z) / 100 ? k.white : k.amber;

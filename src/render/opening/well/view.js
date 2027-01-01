@@ -25,7 +25,7 @@ export async function createWellView(site, canvas) {
   const camera = new T.PerspectiveCamera(61, 1, 2, 780);
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
-  const lights = !inbound && chamber(scene, kit, site);
+  const lights = !inbound && chamber(scene, kit, site, pilot);
   const play = !inbound && actors(scene, kit, site);
   const p = site.pilot;
   if (!inbound) camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
@@ -93,7 +93,8 @@ export async function createWellView(site, canvas) {
     },
     dispose() {
       const resources = new Set();
-      scene.traverse(o => {
+      drone.dispose();
+      for (const layer of [scene, pilot]) layer.traverse(o => {
         if (o.geometry) resources.add(o.geometry);
         if (o.material) {
           resources.add(o.material);
@@ -102,7 +103,6 @@ export async function createWellView(site, canvas) {
         if (o.isInstancedMesh) resources.add(o);
       });
       for (const resource of resources) resource.dispose();
-      drone.dispose();
       grade.dispose();
       thing.dispose();
       target.dispose();
