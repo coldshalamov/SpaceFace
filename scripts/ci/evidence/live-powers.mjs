@@ -19,23 +19,34 @@ async function runPower([stage, args]) {
 }
 
 /**
- * In the page, before it loads: a frame can be told a time other than the real one. Without __sfFilmClock it is told the
- * real one. The game reads how long a frame took from this number.
+ * In the page, before it loads. A frame can be told a time other than the real one, from which the game reads how long it
+ * took, and drawing can be held. Until a film asks for either, everything passes straight through.
  */
 export const installFilmClock = () => {
-  const ask = window.requestAnimationFrame.bind(window);
-  let real, told;
-  window.requestAnimationFrame = draw => ask(at => {
+  const ask = window.requestAnimationFrame.bind(window), drop = window.cancelAnimationFrame.bind(window), kept = new Map();
+  let real, told, held = false;
+  const run = (draw, at) => {
     if (at !== real) { real = at; told = window.__sfFilmClock?.(at) ?? at; }
     return draw(told);
-  });
+  };
+  window.requestAnimationFrame = draw => {
+    const id = ask(at => { if (held) kept.set(id, draw); else run(draw, at); });
+    return id;
+  };
+  window.cancelAnimationFrame = id => { kept.delete(id); drop(id); };
+  window.__sfFilmHold = on => {
+    held = on;
+    if (on) return;
+    for (const draw of kept.values()) ask(at => run(draw, at));
+    kept.clear();
+  };
 };
 
 /**
  * In the page, once: number each frame in the corner, and note when it was drawn, the step of game time it showed and
  * where the pointer was. Answers which way the glass's right edge lies in the world.
  */
-const openLog = frames => {
+export const openLog = frames => {
   const { state, ctx } = window.SF;
   if (!window.__sfFrames) {
     const film = window.__sfFrames = { n: 0, log: [], x: 0 }, drawn = new BroadcastChannel(frames);
@@ -46,7 +57,21 @@ const openLog = frames => {
     // While march() has the clock, a frame lasts as long as the steps it shows. The swarm and the camera move on the time
     // a frame took, and a software frame of a second would let them run a tenth of one ahead of a world that took 3 steps.
     let owed = 0, marching = false, told = 0;
-    drawn.onmessage = ({ data }) => { marching = !data.done; owed += data.steps || 0; };
+    // And one at a time: nothing more is drawn until the recorder has the last frame and the simulation has taken its next
+    // steps. Left to itself the browser handed over half of them, and none of the second after Shove.
+    let wanted = 0, got = 0, late;
+    const draw = () => { clearTimeout(late); window.__sfFilmHold?.(false); };
+    const offer = () => {
+      if (!wanted || got < wanted) return;
+      wanted = 0;
+      drawn.postMessage(film.n); // march() in power-stage.mjs answers with the next few steps
+    };
+    film.seen = n => { got = n; offer(); };
+    drawn.onmessage = ({ data }) => {
+      marching = !data.done;
+      owed += data.steps || 0;
+      setTimeout(draw, 10); // what the steps did comes on another channel
+    };
     window.__sfFilmClock = at => {
       if (!marching) return told = Math.max(told, at);
       told += Math.max(1, owed * 1000 / 60);
@@ -61,7 +86,12 @@ const openLog = frames => {
       film.log.push(open);
       open = null;
       if (film.log.length > 200) film.log.splice(0, 100);
-      drawn.postMessage(film.n); // march() in power-stage.mjs answers with the next few steps
+      if (!marching) return;
+      wanted = film.n;
+      window.__sfFilmHold?.(true);
+      clearTimeout(late);
+      late = setTimeout(() => { got = wanted; offer(); draw(); }, 2500); // never for good
+      offer();
     };
     const note = () => {
       close();
@@ -157,19 +187,25 @@ const join = (frames, options) => new Promise((done, fail) => {
 async function startRecorder(page) {
   const session = await page.context().newCDPSession(page);
   const frames = new Map();
-  let last = 0;
+  let last = 0, quiet = false;
   session.on('Page.screencastFrame', ({ data, sessionId }) => {
-    session.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+    const ack = () => { session.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); };
     const png = Buffer.from(data, 'base64');
     let n;
-    try { n = frameNumber(png); } catch { return; }
-    last = n + Math.round((last - n) / 4096) * 4096;
+    try { n = frameNumber(png); } catch { return ack(); }
+    n += Math.round((last - n) / 4096) * 4096;
+    // The same picture again, while the page waits: no hurry for a third.
+    if (n === last) setTimeout(ack, 100); else ack();
+    if (n !== last && !quiet) session.send('Runtime.evaluate', { expression: `window.__sfFrames?.seen(${n})` }).catch(() => {});
+    last = n;
     frames.set(last, png);
     if (frames.size > 100) frames.delete(frames.keys().next().value);
   });
   await session.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   return {
     get last() { return last; },
+    /** With `quiet` the page waits, and draws only now and then. */
+    rest(on) { quiet = on; },
     get(n) { return frames.get(n); },
     /** This frame, or the nearest one the browser did hand over. */
     at(n) {
@@ -190,6 +226,9 @@ export async function livePowers(page, services) {
   finally { for (const name of [...FILM_SHOTS, ...POWER_SHOTS]) if (!taken.has(name)) services.missing(name); }
 }
 
+// Of the powers' time. What is filmed later than this could not be joined.
+const FILM_MS = 205_000;
+
 async function takePowers(page, { within, onPage, shot, cards, taken, now = Date.now, log = console.log, joined = join }) {
   const started = now();
   const inWorker = (stage, args, ms = 9_000) => within(ms, () => {
@@ -199,7 +238,8 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   });
   const right = await onPage(openLog, FRAMES);
   const reel = await startRecorder(page);
-  let rows = [], frameMs = 1_200, sharp = 1, marching = true, saving = Promise.resolve(), joining = Promise.resolve();
+  let rows = [], frameMs = 1_200, sharp = 1, marching = true, saving = Promise.resolve();
+  const filmed = [];
 
   /** So many steps of the simulation to each frame the browser manages. */
   const pace = steps => marching ? inWorker('march', { per: Math.min(12, Math.max(2, Math.round(steps))) })
@@ -267,6 +307,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
    * took hold on, and each beat is drawn `per` steps to a frame until `to`, counted from the press or from the last `then`.
    */
   const film = (name, { set: laid, spots = () => [], ready, act, beats, stills = {}, crop }) => scene(`the film of ${name}`, async () => {
+    if (now() - started > FILM_MS) throw Error('no time left to join it');
     const end = now() + FILMS[name].seconds * 1000;
     const { set, at } = await lay(laid, spots, { move: true });
     await pace(3);
@@ -288,17 +329,28 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
       while (reel.last < shown.at(-1)?.n && now() < stop) await page.waitForTimeout(40);
       const frames = shown.map(row => ({ png: reel.get(row.n), step: row.step - from })).filter(frame => frame.png);
       if (frames.length < 4) throw Error(`only ${frames.length} frames of ${name}`);
-      joining = joining.then(async () => {
-        const pictures = await joined(frames, { crop });
-        const facts = { frames: frames.length, shows: pictures.steps.join(' '), ...(body.seen['rope:freed'] && { letGo: body.seen['rope:freed'] - from }),
-          alive: `${body.alive}/${body.of}`, ...(body.lightShips && { lightShips: body.lightShips }), hull: body.hull, ...(drawnAt < 1 && { sharpness: drawnAt }) };
-        for (const [part, key] of [['strip', 'strip'], ['strip-grey', 'stripGrey'], ['clip', 'clip'], ['clip-grey', 'clipGrey']]) {
-          taken.add(`film-${name}-${part}`);
-          await shot(`film-${name}-${part}`, facts, Buffer.from(pictures[key]));
-        }
-      }).catch(error => log(`  swarm: the film of ${name} was not joined: ${String(error?.message || error).slice(0, 160)}`));
+      filmed.push({ name, frames, crop, facts: { frames: frames.length, ...(body.seen['rope:freed'] && { letGo: body.seen['rope:freed'] - from }), alive: `${body.alive}/${body.of}`,
+        ...(body.lightShips && { lightShips: body.lightShips }), hull: body.hull, ...(drawnAt < 1 && { sharpness: drawnAt }) } });
     }).catch(error => log(`  swarm: the film of ${name} was not kept: ${String(error?.message || error).slice(0, 160)}`));
   });
+  /** Afterwards, three at a time with the page at rest: joined while the next was filmed, it cost the recorder its frames. */
+  const joinAll = async () => {
+    await saving;
+    reel.rest(true);
+    await Promise.all([1, 2, 3].map(async () => {
+      for (let one; (one = filmed.shift());) {
+        const { name, frames, crop, facts } = one;
+        try {
+          const pictures = await joined(frames, { crop });
+          for (const [part, key] of [['strip', 'strip'], ['strip-grey', 'stripGrey'], ['clip', 'clip'], ['clip-grey', 'clipGrey']]) {
+            taken.add(`film-${name}-${part}`);
+            await shot(`film-${name}-${part}`, { ...facts, shows: pictures.steps.join(' ') }, Buffer.from(pictures[key]));
+          }
+        } catch (error) { log(`  swarm: the film of ${name} was not joined: ${String(error?.message || error).slice(0, 160)}`); }
+      }
+    }));
+    reel.rest(false);
+  };
   /** The swarm at rest away from everything, then flung across the glass to where the next target is. */
   const restAndSweep = async view => {
     point({ x: 400, y: 470 });
@@ -340,7 +392,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     await film(name, { ...swing, ...more });
     for (const key of ['KeyW', 'KeyD']) send(() => page.keyboard.up(key));
   };
-  await fly('rope', { crop: [1120, 630], stills: { 'rope-1': 1, 'rope-2': 8, 'rope-3': 18, 'pointer-load-overhead': 32 } });
+  await fly('rope', { stills: { 'rope-1': 1, 'rope-2': 8, 'rope-3': 18, 'pointer-load-overhead': 32 } });
   await scene('down into third person', async () => { press('Backslash'); await see({ frames: 3 }); });
   await fly('rope-chase', { stills: { 'pointer-load-chase': 14 } });
   await scene('the swarm in third person', async () => {
@@ -378,6 +430,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   await onPage(calmMotion, true).catch(() => {});
   await shove('calm', { set: 'burst', spots: set => [set.foes[1]], beats: [{ to: 24, per: 3 }, { to: 60, per: 9 }] });
   await onPage(calmMotion, false).catch(() => {});
+  await scene('joining the films', joinAll);
 
   const three = (name, steps, from) => keep(Object.fromEntries(steps.map((step, i) => [`${name}-${i + 1}`, { step: from + step }])), from);
   const cast = (name, { event = name, key, spot, steps, perFrame }) => scene(name, async () => {
@@ -389,11 +442,11 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     await see({ step: from + steps.at(-1) });
     await three(name, steps, from);
   });
-  await cast('pull', { key: 'Digit1', spot: [150, -45], steps: [2, 16, 36], perFrame: 13 });
+  await cast('pull', { key: 'Digit1', spot: [150, -45], steps: [2, 16, 36], perFrame: 7 });
   await scene('pin', async () => {
     const { at } = await lay('pin', set => [set.foes[0]]);
     await lockOn('overhead', at[0]);
-    await pace(12);
+    await pace(7);
     press('Digit3');
     const from = await happened('pin:cast');
     await see({ step: from + 38 });
@@ -401,7 +454,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   });
   await scene('bomb', async () => {
     const { at } = await lay('bomb', set => [set.rocks[0]]);
-    await pace(15); // it flies for three quarters of a second
+    await pace(12); // it flies for three quarters of a second
     point(at[0]);
     press('Digit4');
     const stuck = await happened('bomb:stuck');
@@ -448,8 +501,6 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   send(() => page.keyboard.up('KeyW'));
   await inWorker('strikePowers').catch(() => {});
   await saving;
-  // The last of the joining, but never the whole job's time.
-  await Promise.race([joining, new Promise(done => setTimeout(done, 30_000).unref())]);
   if (sharp < 1) await onPage(drawAt, 1).catch(() => {});
   await reel.stop();
   log(`  swarm: the powers took ${Math.round((now() - started) / 1000)} s`);

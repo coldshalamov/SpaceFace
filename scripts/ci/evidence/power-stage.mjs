@@ -20,7 +20,8 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 // What the game announces when a power really happens. The first of each after a stage is the one that counts.
 const WATCH = {
-  'presentation:powerOutcome': p => p.accepted && p.power,
+  // Shove with nobody near is a Shove all the same. The game calls it a miss.
+  'presentation:powerOutcome': p => (p.accepted || (p.power === 'shove' && p.result === 'miss')) && p.power,
   'massSeed:stakeCast': () => 'pin:cast', 'massSeed:staked': () => 'pin:held',
   'charge:stuck': () => 'bomb:stuck', 'charge:detonated': () => 'bomb:blast', 'bombs:detonated': () => 'bomb:blast',
   'fields:plowCaptured': () => 'rig:scooped', 'tether:latched': () => 'rope:latched', 'tether:released': () => 'rope:freed',

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { lookup } from '../scripts/ci/evidence/catalog.mjs';
 import { PNG } from 'pngjs';
 import { animate, joinFrames, pickFrames } from '../scripts/ci/evidence/film-join.mjs';
-import { chooseFrames, filmRows, frameNumber, installFilmClock, spread } from '../scripts/ci/evidence/live-powers.mjs';
+import { chooseFrames, filmRows, frameNumber, installFilmClock, openLog, spread } from '../scripts/ci/evidence/live-powers.mjs';
 import { FILMS, FILM_SHOTS, FRAMES, POWER_SETS, POWER_SHOTS } from '../scripts/ci/evidence/power-sets.mjs';
 import { follow, march, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
@@ -44,12 +44,27 @@ test('a slow machine spreads a film out instead of cutting it short, and a still
   assert.deepEqual(filmRows(log, 2, 5).map(row => row.n), [2, 4, 5]);
 });
 
-test('a frame is told the real time until a film gives it another, and every caller is told the same', t => {
-  const before = globalThis.window, calls = [], told = [];
-  t.after(() => { if (before === undefined) delete globalThis.window; else globalThis.window = before; });
-  globalThis.window = { requestAnimationFrame: draw => calls.push(draw) };
+/** A page with nothing in it but frames: `frame(at)` is one turn of the browser. */
+function emptyPage(t) {
+  const asked = new Map(), kept = {};
+  let id = 0;
+  const page = { asked, requestAnimationFrame: draw => { asked.set(++id, draw); return id; }, cancelAnimationFrame: gone => asked.delete(gone), addEventListener() {} };
+  for (const [name, value] of Object.entries({ window: page, document: { createElement: () => ({ style: {} }), documentElement: { append() {} } } })) {
+    kept[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  }
+  const raf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
   installFilmClock();
-  const frame = at => { window.requestAnimationFrame(now => told.push(now)); window.requestAnimationFrame(now => told.push(now)); calls.splice(0).forEach(draw => draw(at)); };
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { value: page.requestAnimationFrame, configurable: true, writable: true });
+  kept.requestAnimationFrame = raf;
+  t.after(() => { for (const [name, was] of Object.entries(kept)) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name]; });
+  page.frame = at => { const now = [...asked.values()]; asked.clear(); for (const draw of now) draw(at); };
+  return page;
+}
+
+test('a frame is told the real time until a film gives it another, and a held one is drawn later, once', t => {
+  const page = emptyPage(t), told = [], ask = () => window.requestAnimationFrame(now => told.push(now));
+  const frame = at => { ask(); ask(); page.frame(at); };
   frame(100);
   let film = 100;
   window.__sfFilmClock = () => film += 50;
@@ -57,7 +72,56 @@ test('a frame is told the real time until a film gives it another, and every cal
   frame(2_500);
   window.__sfFilmClock = null;
   frame(3_700);
-  assert.deepEqual(told, [100, 100, 150, 150, 200, 200, 3_700, 3_700]);
+  assert.deepEqual(told.splice(0), [100, 100, 150, 150, 200, 200, 3_700, 3_700]);
+  window.__sfFilmHold(true);
+  ask();
+  const gone = ask();
+  page.frame(4_000);
+  assert.deepEqual(told, []);
+  window.cancelAnimationFrame(gone);
+  window.__sfFilmHold(false);
+  page.frame(4_100);
+  page.frame(4_200);
+  assert.deepEqual(told, [4_100]);
+});
+
+test('a film draws one frame at a time: seen by the recorder, then the next steps, then the next frame', async t => {
+  const page = emptyPage(t), own = globalThis.BroadcastChannel, posts = [], game = { simTime: 1, playerId: 1, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]) };
+  let channel, times = [];
+  globalThis.BroadcastChannel = class { constructor() { channel = this; } postMessage(n) { posts.push(n); } };
+  t.after(() => { globalThis.BroadcastChannel = own; });
+  window.SF = { state: game, ctx: { helpers: { worldToScreen: ({ x, z }) => ({ x, y: z }) } } };
+  openLog(FRAMES);
+  const film = window.__sfFrames, turn = () => new Promise(done => setTimeout(done, 25));
+  const look = now => { times.push(now); window.requestAnimationFrame(look); };
+  window.requestAnimationFrame(look);
+  const drawAgain = async at => { page.frame(at); await turn(); };
+  await drawAgain(1_000);
+  await drawAgain(2_000);
+  assert.deepEqual([film.n, posts.length], [2, 0], 'left alone until a march begins');
+  const steps = async count => { game.simTime += count / 60; channel.onmessage({ data: { steps: count } }); await turn(); };
+  await steps(3);
+  await drawAgain(3_000);
+  for (const at of [3_100, 3_200, 3_300]) await drawAgain(at);
+  assert.deepEqual([film.n, posts], [3, []], 'nothing more is drawn, and nothing moves, before the recorder has it');
+  film.seen(2);
+  assert.deepEqual(posts, []);
+  film.seen(3);
+  assert.deepEqual(posts, [3]);
+  await drawAgain(3_400);
+  assert.equal(film.n, 3, 'nor before the next steps are done');
+  await steps(6);
+  await drawAgain(5_000);
+  assert.deepEqual([film.n, film.log.at(-1).step], [4, 69]);
+  assert.deepEqual(times.map(at => Math.round(at)), [1_000, 2_000, 2_050, 2_150], 'and each frame lasts as long as its steps');
+  // A frame that the recorder never gets costs two and a half seconds.
+  await new Promise(done => setTimeout(done, 2_600));
+  assert.deepEqual(posts, [3, 4]);
+  channel.onmessage({ data: { done: true } });
+  await turn();
+  await drawAgain(9_000);
+  await drawAgain(9_100);
+  assert.deepEqual([film.n, times.at(-1)], [6, 9_100], 'and after the march the page is its own again');
 });
 
 test('frames join into twelve numbered pictures and a clip that runs at the speed of the game', () => {
@@ -259,7 +323,8 @@ test('each power reaches the bodies laid for it', async t => {
     assert.ok(read.lightShips + read.alive >= 38, 'forty ships, give or take');
     assert.ok(read.hull > 30, 'and a pilot who lives to be photographed');
     assert.equal(setPower(host, { name: 'empty', right, move: true }).foes.length, 0);
-    await h.step(2);
+    await h.step(300);
+    await play('shove', 2, () => tap('Digit2', { x: pilot().pos.x + 120, z: pilot().pos.z }));
     assert.equal(readPower(host).lightShips, undefined, 'nobody near');
     assert.notEqual(state.run.phase, 'ended');
     assert.equal(strikePowers(host), true);
