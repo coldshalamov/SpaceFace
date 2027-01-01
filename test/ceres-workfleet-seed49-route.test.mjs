@@ -1,5 +1,6 @@
 // The same crew as ceres-workfleet-rendezvous, through the whole production world: about 58,000 steps.
-// It has a file of its own because GitHub allows ten minutes a file and this takes most of them.
+// It has a file of its own because GitHub allows ten minutes a file. That is still too short: on 1 January it
+// reached step 48,071 in that time, so the whole run needs about twelve minutes there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
