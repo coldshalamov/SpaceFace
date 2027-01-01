@@ -1,18 +1,33 @@
-// node tools/art/tessera/tessera.mjs 4. Source Forge GLBs, never the compressed release.
+// node tools/art/tessera/tessera.mjs 5. Source Forge GLBs, never the compressed release.
 import * as T from 'three';
 import {dedup,prune,unpartition} from '@gltf-transform/functions';
 import {foundry,job,V} from './cast.mjs';
+import {paint,reel} from './reel.mjs';
 import {shop} from './shop.mjs';
 import {hull,cork} from './hitch.mjs';
-const r=Number(process.argv[2]||4),f=foundry(),pi=Math.PI,tau=pi*2;
+const r=Number(process.argv[2]||5),f=foundry(),pi=Math.PI,tau=pi*2;
 const olive=0x69702e,iron=0x4b4643,black=0x191818,bare=0xb4a695,orange=0xcc4b19;
 const chalk=0xf6e6c3,gold=0xe49826,red=0x873524;
 const primers=[0x975342,0x79877d,0xb89759,0x495e56];
 
 async function refit(level,label){
   const near=level===0,far=level===2;
-  await hull(f,level,label);
+  await hull(f,level,label,r>=5);
   const s=shop(f),{add,plate,box,pin,wire,text,finish}=s;
+  if(r>=5&&!far){
+    reel(s,near);
+    f.scene.listChildren().at(-1).setName(label+'_reel');
+    paint(s);
+    f.scene.listChildren().at(-1).setName(label+'_paint_cork');
+    for(let k=0;k<4;k++){
+      for(let j=k;j<9;j+=4){
+        const side=j<5?1:-1,u=j<5?-5.76+j*1.56:-6.66+(j-5)*1.15;
+        box(primers[k],u,.786,side*4.47,1.14-.052*k,.113,1.23,.037*Math.sin(j));
+        if(near&&j%3===1)for(let t=-2;t<=2;t++)box(0x867970,u+.51,.848,side*4.47+t*.21,.062,.03,.195,.025*t);
+      }
+      finish(label+'_patch'+k,undefined,undefined,.22,[.26,.52,.74,.91][k]);
+    }
+  }
   const x=-1.54,y=1.43,z=-5.69;
   const detail=near&&r>=2;
   // A pierced door rolled out around the crooked box. The lip alternates
@@ -77,7 +92,7 @@ async function refit(level,label){
     box(olive,x,2.58,-4.54,3.4,.19,2.38);
     finish(label+'_cork');console.log(label,'refit',s.count());return;}
   // A winch with a replaced flange, teeth just visible behind the hatch.
-  const gearY=r===4?y-.38:y;
+  const gearY=r>=4?y-.38:y;
   pin(black,x,gearY,-4.72,1.28,.76,18);
   pin(red,x,gearY,-4.26,1.29,.16,20);
   if(detail){
@@ -90,10 +105,10 @@ async function refit(level,label){
   if(r>=2){
     // Overlapping berth transfers on the deck. Strokes are painted directly
     // onto the plates so they keep the two Forge texture sets.
-    box(0x1e3836,x,2.549,-4.59,3.42,.089,1.42);
-    text(chalk,'DIE.',x,2.604,-4.98,.393,'port');
-    text(chalk,'LAUGHING.',x,2.604,-4.36,.379,'port');
-    if(r===4){
+    if(r<5)box(0x1e3836,x,2.549,-4.59,3.42,.089,1.42);
+    if(r<5)text(chalk,'DIE.',x,2.604,-4.98,.393,'port');
+    if(r<5)text(chalk,'LAUGHING.',x,2.604,-4.36,.379,'port');
+    if(r>=4){
       // Remnant of the missing pod. A hand has chased the tear with short welds.
       for(const d of [-1,1]){
         box(olive,x+1.675*d,2.552,-4.55,.089,.093,1.88);
@@ -117,7 +132,7 @@ async function refit(level,label){
     for(let j=0;j<9;j++){
       const side=j<5?1:-1;
       const u=j<5?-5.76+j*1.56:-6.66+(j-5)*1.15;
-      box(primers[j%4],u,.786,side*4.47,1.09,.113,1.23,.02*Math.sin(j));
+      if(r<5)box(primers[j%4],u,.786,side*4.47,1.09,.113,1.23,.02*Math.sin(j));
       if(near){
         box(0x242321,u-.326,.861,side*4.47,.079,.046,1.15);
         for(const d of [-1,1])pin(bare,u+.397,.863,side*4.47+d*.446,.054,.049,5,'y');
@@ -137,8 +152,9 @@ async function refit(level,label){
   const uv=new Float32Array(pos.getCount()*2);
   for(let j=0;j<pos.getCount();j++){
     const [a,b,c]=pos.getElement(j,[]),[nx,ny,nz]=normal.getElement(j,[]).map(Math.abs);
-    uv[j*2]=(nx>ny&&nx>nz?c:a)*.36;
-    uv[j*2+1]=(ny>nx&&ny>nz?c:b)*.36;
+    const pitch=r<5?.36:nx>.8?.27:ny>.8?.19:.39;
+    uv[j*2]=(nx>ny&&nx>nz?c:a)*pitch;
+    uv[j*2+1]=(ny>nx&&ny>nz?c:b)*pitch;
   }
   p.setAttribute('TEXCOORD_0',f.doc.createAccessor().setBuffer(f.doc.getRoot().listBuffers()[0]).setType('VEC2').setArray(uv));
   p.setMaterial(f.doc.getRoot().listMaterials().find(m=>m.getName()==='Material_Armor').clone()
@@ -185,12 +201,12 @@ async function refit(level,label){
       }
     }
     for(const [j,data] of frost.entries())if(data.length)add(j%2?0x879a98:0xafbfbc,new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(data,3)));
-    box(0xc2c7bd,x,2.641,-4.981,2.46,.04,.57);
+    box(0xc2c7bd,x,2.641,r>=5?-4.285:-4.981,2.46,.04,.57);
     finish(label+'_frost');
   }
   console.log(label,'refit',s.count());
 }
-for(const [i,label] of ['near','mid','far'].entries())if(i===0||r===4)await refit(i,label);
+for(const [i,label] of ['near','mid','far'].entries())if(i===0||r>=4)await refit(i,label);
 await f.doc.transform(prune({keepAttributes:true}),dedup(),unpartition());
 await f.save(job+'rounds/tessera'+r+'.glb');
-if(r===4)await f.save('assets/opening/tessera/tessera.glb');
+if(r>=4)await f.save('assets/opening/tessera/tessera.glb');

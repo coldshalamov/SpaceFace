@@ -1,3 +1,4 @@
+import {stripDrum} from './reel.mjs';
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {copyToDocument} from '@gltf-transform/functions';
@@ -28,7 +29,7 @@ function trim(p,ratio){
   }
   if(dst.length)indices.setArray(new src.constructor(dst));
 }
-export async function hull(f,level,label){
+export async function hull(f,level,label,repair){
   const path='assets/ships/parts/wholeships/kestrel'+(level?'_lod'+level:'')+'.glb';
   const src=await io.read(path);
   const nodes=src.getRoot().listNodes().filter(n=>n.getMesh()&&n.getName().startsWith('LOD'+level+'_')&&!/SECONDARY_POD|POD_ARM|POD_HATCH/.test(n.getName()));
@@ -39,8 +40,18 @@ export async function hull(f,level,label){
     const name=node.getName(),mesh=map.get(node.getMesh());
     for(const p of mesh.listPrimitives()){
       const pos=p.getAttribute('POSITION');
+      if(repair&&level!==2)stripDrum(p,name);
+      if(repair&&level===0&&/MOTION_KESTREL_CANOPY|MOTION_KESTREL_MINING|ARMOR_CAP/.test(name))trim(p,.57);
       if(level===0&&/DISH_STEM|IRIS_|STRUT/.test(name))trim(p,.66);
-      if(level===2||level===1&&p.getIndices().getCount()>700&&!/DISH/.test(name))trim(p,level===2 ? (/Armor|Mechanical/.test(name) ? .36 : .31) : .63);
+      if(level===2||level===1&&p.getIndices().getCount()>700&&!/DISH/.test(name))trim(p,level===2 ? (/Armor|Mechanical/.test(name) ? .36 : .31) : repair&&!/_(Armor|Hull|Mechanical)$/.test(name)?.58:.63);
+      if(repair&&/_(Armor|Hull|MechanicalDark)$/.test(name)){
+        const uv=p.getAttribute('TEXCOORD_0');
+        const pitch=name.endsWith('_Hull')?.87:name.endsWith('_Armor')?1.18:.71;
+        for(let i=0;i<uv.getCount();i++){
+          const [u,v]=uv.getElement(i,[]);
+          uv.setElement(i,[u*pitch,v*pitch]);
+        }
+      }
       total+=p.getIndices().getCount()/3;
       if(/Mechanical|Armor|Hull/.test(name)){
         const colors=new Uint8Array(pos.getCount()*3);
