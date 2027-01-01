@@ -12,6 +12,39 @@ function model(b) {
   return b.kind;
 }
 
+// The operator shades his eyes. Project one resident through the curved
+// Ceres windscreen, keeping the lamp and steel in the hull's own draw.
+function cab(root, people) {
+  const glass = root.getObjectByName('LOD0_CANOPY');
+  if (!glass || !people) return;
+  glass.geometry = glass.geometry.clone();
+  const { position, uv } = glass.geometry.attributes;
+  glass.geometry.computeBoundingBox();
+  const box = glass.geometry.boundingBox;
+  for (let i = 0; i < position.count; i++) {
+    const x = T.MathUtils.inverseLerp(box.min.x, box.max.x, position.getX(i));
+    const y = T.MathUtils.inverseLerp(box.min.y, box.max.y, position.getY(i));
+    const z = T.MathUtils.inverseLerp(box.min.z, box.max.z, position.getZ(i));
+    uv.setXY(i, (2.12 + .76 * (1 - z)) / 4, (1.07 + .86 * (.74 * y + .26 * (1 - x))) / 4);
+  }
+  root.updateMatrixWorld(true);
+  const seat = box.getCenter(new T.Vector3()).applyMatrix4(glass.matrixWorld);
+  const lamp = new T.Vector3();
+  const pane = people.clone();
+  pane.needsUpdate = true;
+  glass.material = new T.MeshBasicMaterial({ map: pane });
+  return (b, pilot, dt, now, matrix, lights) => {
+    lamp.copy(seat).addScalar(1.4).applyMatrix4(matrix);
+    lights.cab(lamp, pilot.pos);
+    const dx = pilot.pos.x - b.pos.x, dz = pilot.pos.z - b.pos.z;
+    const bearing = Math.atan2(dz, dx) - b.rot;
+    pane.offset.x = T.MathUtils.damp(pane.offset.x, -.023 * Math.sin(bearing), 6, dt);
+    pane.offset.y = T.MathUtils.damp(pane.offset.y, .014 * Math.cos(bearing), 6, dt);
+    const light = 2.18 + .08 * Math.sin(12 * now);
+    glass.material.color.setRGB(light, .89 * light, .62 * light);
+  };
+}
+
 function shape(kind, k) {
   const root = new T.Group();
   if (['breaker', 'head', 'guard', 'cutter', 'aft', 'bow'].includes(kind)) {
@@ -46,6 +79,7 @@ function shape(kind, k) {
 
 export function actors(scene, k, site) {
   const views = new Map();
+  let operator;
   const arms = breakerArms(scene, k, site);
   const ropes = prisonRopes(scene, site);
   const fx = effects(scene, site, k.smoke);
@@ -66,7 +100,11 @@ export function actors(scene, k, site) {
       if (!frustum.intersectsSphere(bounds)) continue;
       if (b.kind === 'guard') lights.search(b, now);
       const kind = model(b);
-      if (!views.has(kind)) views.set(kind, moving(scene, shape(kind, k), 48));
+      if (!views.has(kind)) {
+        const template = shape(kind, k);
+        if (kind === 'breaker') operator = cab(template, k.people);
+        views.set(kind, moving(scene, template, 48));
+      }
       pose.position.copy(b.pos);
       pose.rotation.set(0, -b.rot, 0);
       pose.scale.setScalar(['pot', 'tub', 'cage', 'fragment', 'slag'].includes(kind) ? b.radius : 1);
@@ -76,6 +114,7 @@ export function actors(scene, k, site) {
         if (b.fixed && site.heads[0].pulls) pose.position.y += site.tornAt ? -6 : 4;
       }
       pose.updateMatrix();
+      if (kind === 'breaker') operator?.(b, site.pilot, dt, now, pose.matrix, lights);
       views.get(kind).put(pose.matrix);
     }
     for (const view of views.values()) view.publish();

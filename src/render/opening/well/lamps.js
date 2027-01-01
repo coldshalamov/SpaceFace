@@ -54,7 +54,14 @@ export function lightsAndContacts(root, k) {
   }
   return {
     shadow, search, spots,
+    cab(point, pilot) {
+      if (point.distanceToSquared(pilot) > 34 ** 2) return;
+      lamp.position.copy(point);
+      lamp.distance = 13;
+      lamp.intensity = 68;
+    },
     begin(site, now) {
+      lamp.distance = 32;
       for (const batch of batches) batch.count = 0;
       for (const spot of spots) spot.intensity = 0;
       const source = site.hall ? site.pilot : site.pot;
