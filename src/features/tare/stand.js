@@ -13,6 +13,11 @@ export function approach(site,b,input,dt) {
   const age=now-s.start;
   const dx=s.x-p.pos.x, dz=s.z-p.pos.z;
   p.mass=2;
+  const travel=s.release ? now-s.release : 0;
+  // The slow count is already eleven teeth in as we round the stone.
+  s.load=travel<2.1 ? 180 : travel<4.15 ? b.alder.mass : p.mass;
+  s.count=ringCount(s.load,22+travel);
+  s.travel=travel;
   if(!s.cast) {
     // The groove is fourteen metres to starboard of the tangent.
     drive(p,dx*3+6*(input.moveX||0),clamp((dz+345)*3,-24,24),dt*8);
@@ -30,14 +35,12 @@ export function approach(site,b,input,dt) {
     drive(p,(targetX-p.pos.x)/dt,(targetZ-p.pos.z)/dt);
     if((input.rope && turn>1) || a>=2*Math.PI) s.release=now;
   } else if(!s.arrival) {
-    const travel=now-s.release;
     drive(p,clamp(dx*2+(input.moveX||0)*12,-28,28),-90,Math.min(1,dt*6));
     if(dz>=-36) {
       s.arrival=now;
       s.entryZ=p.pos.z;
       s.entryX=p.pos.x;
     }
-    if(travel>=0) s.carrier=ringCount(180,22+travel);
   }
   if(!s.arrival) {
     advance(p,dt);

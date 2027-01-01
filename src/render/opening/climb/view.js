@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { countView } from './count.js';
 import { gap } from './gap.js';
 import { spoil } from './spoil.js';
 import { towView } from './tow.js';
@@ -142,6 +143,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const scrap=await spoil(root,kit);
   const tow=await towView(root,kit);
   const parts=await yard(kit);
+  const count=countView(root,kit,parts);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
   const barges = await bargeView(root,kit,parts);
@@ -170,6 +172,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       sun.intensity=4.4;
       scene.environmentIntensity=.12;
     }
+    count(b?.stand,now);
     rock(b?.stand,p);
     scrap(b,now);
     ground.visible=!b || now-b.start<5;

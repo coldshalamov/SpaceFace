@@ -41,7 +41,7 @@ export function shedding(root) {
   })));
   points.frustumCulled=false;
   return (b,p,now)=>{
-    points.visible=!!b?.spent.close;
+    points.visible=!!b?.spent.close && !b.stand?.arrival;
     if(!points.visible) return;
     const {close,pull,shove}=b.spent;
     points.position.copy(p);
