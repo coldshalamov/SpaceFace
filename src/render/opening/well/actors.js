@@ -105,6 +105,7 @@ export function actors(scene, k, site) {
     if (kind === 'breaker') operator = cab(template, k.people);
     views.set(kind, moving(scene, template, 48));
   }
+  if(site.nine) prepare('breaker');
   for (const kind of ['head','guard','cutter','bow','aft','pod','fragment']) prepare(kind);
   const arms = breakerArms(scene, k, site);
   const ropes = prisonRopes(scene, site);

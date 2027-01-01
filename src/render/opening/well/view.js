@@ -85,6 +85,17 @@ export async function createWellView(site, canvas, flight) {
     nine.step(camera);
   }
   await stage.rehearse(camera);
+  if(nine){
+    // Rehearse the Well with its own light and shadow counts before the clock starts.
+    const haze=scene.fog;
+    nine.root.visible=false;
+    well.visible=cast.visible=true;
+    scene.fog=well.fog;
+    await stage.rehearse(camera);
+    scene.fog=haze;
+    well.visible=cast.visible=false;
+    nine.root.visible=true;
+  }
   scene.background = background;
   return {
     resize,

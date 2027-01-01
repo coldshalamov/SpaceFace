@@ -21,7 +21,11 @@ export async function returnNine(scene,kit,site,drawer) {
     batches.push(mesh);
     return mesh;
   }
+  const frustum=new T.Frustum(), clip=new T.Matrix4(), bounds=new T.Sphere();
   function put(mesh,x,y,z,color=0xffffff,size=1,rx=0,ry=0,rz=0) {
+    bounds.center.set(x,y,z);
+    bounds.radius=(mesh===benches?14:mesh===posts||mesh===tubs?6:3)*size;
+    if(!frustum.intersectsSphere(bounds))return;
     pose.position.set(x,y,z);
     pose.rotation.set(rx,ry,rz,'YXZ');
     pose.scale.setScalar(size);
@@ -46,8 +50,12 @@ export async function returnNine(scene,kit,site,drawer) {
       put(grains,x+Math.cos(u)*r,y+Math.sin(u)*r,z+.12*Math.sin(3*u+a),j%4?0x359bff:0xd2efff,1.1+r*.18);
     }
   }
-  const patrol=[s.patrol,s.patrol.clone(),s.patrol.clone()];
-  root.add(...patrol);
+  const patrol=n.patrol.map(()=>at(root,new T.Group()));
+  const fleet=[];
+  s.patrol.updateMatrixWorld(true);
+  s.patrol.traverseVisible(m=>{
+    if(m.isMesh)fleet.push(batch(m.geometry.clone().applyMatrix4(m.matrixWorld),m.material,3));
+  });
   // A projecting cab on the starboard flank carries the enamel plate.
   const cab=at(patrol[0],new T.Group(),2,0,4.35);
   const fittings=[];
@@ -117,6 +125,7 @@ export async function returnNine(scene,kit,site,drawer) {
       camera.rotateZ(.051*kick*Math.cos(35*age));
     }
     camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const breath=Math.sin(3.8*t)+.23*Math.sin(9*t);
     rim.position.set(x+3*Math.sin(t),2.8,z-6+breath);
     rim.intensity=565+98*breath;
@@ -163,6 +172,8 @@ export async function returnNine(scene,kit,site,drawer) {
       const caught=q===n.held;
       const turn=smoothstep(t,14.15,15);
       ship.rotation.set(0,-Math.PI/2+(i===0?turn*Math.PI/2:0)+(q.turn||0),caught?.12*Math.sin(5*t):0,'YXZ');
+      ship.updateMatrix();
+      for(const part of fleet)part.setMatrixAt(part.count++,ship.matrix);
       if(!i){
         ship.position.y+=turn*1.1;
         lens.set(2,-1.76,6).applyQuaternion(ship.quaternion).add(ship.position);
@@ -245,12 +256,20 @@ export async function returnNine(scene,kit,site,drawer) {
       roll(x,0,z-6,(age-.34)/5,12);
     }
     for(const q of n.yard.pieces){
-      if(q.y < -6)continue;
+      if(q.y < -6 || q.z>camera.position.z+3)continue;
       const tier=q.index%9;
       put(tier<6?gravel:tier<8?crags:boulders,q.x,q.y,q.z,0xffffff,tier<6?.29:tier<8?.76:1.62,q.ax,q.ay,q.az);
     }
     ink.finish();
-    for(const m of batches)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+    for(const m of batches){
+      m.visible=!!m.count;
+      if(!m.visible)continue;
+      for(const attr of [m.instanceMatrix,m.instanceColor]){
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0,m.count*attr.itemSize);
+        attr.needsUpdate=true;
+      }
+    }
   }
   return {root,step,dispose:s.dispose};
 }
