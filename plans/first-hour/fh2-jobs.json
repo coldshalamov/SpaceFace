@@ -21748,7 +21748,7 @@
         "bar": [
           "Somebody who watches one big burst says \"the lamps moved\" without being asked.",
           "A lamp never hides a ship: it is 14 wide and a Wasp is about 24.",
-          "Six seconds after the last kill the hall is perfectly still, and costs nothing."
+          "Eight seconds after the last kill the hall is perfectly still, and costs nothing."
         ],
         "traps": [
           "Small kills come every second. If all lamps always swing, nobody sees any of them. Keep the push of a single Wasp under 0.03 rad.",
@@ -35769,7 +35769,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 19,
+      "priority": 22,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
