@@ -42,6 +42,24 @@ async function sightline(key) {
   };
 }
 
+test('Iron Maw exposes three recessed drives while the liners mask their edges', async () => {
+  const cast = await sightline('iron-maw');
+  for (const level of [0, 1, 2]) {
+    for (const z of [-9, 0, 9]) {
+      const aft = y => cast(level, new Vector3(-50, y, z), new Vector3(0, y, z));
+      assert.equal(aft(.5), 'Material_Thruster');
+      assert.equal(aft(2.01), 'Material_Thruster');
+      assert.equal(aft(2.68), 'Material_Mechanical');
+    }
+    if (level === 2) continue;
+    for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
+      const x = 2 - (i + .5) * 11 / 9;
+      const window = cast(level, new Vector3(x, 2.4, 42 * side), new Vector3(x, 2.4, 0));
+      assert.match(window ?? '', /Emissive_Warm/);
+    }
+  }
+});
+
 test('the ash marker shows its ember through the cage from above and from the lane', async () => {
   const cast = await sightline('ash-pin');
   for (const level of [0, 1, 2]) {
