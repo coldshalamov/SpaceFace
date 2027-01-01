@@ -66,7 +66,62 @@ function melt(parent, k, rows, tint) {
   return { bed, clock };
 }
 
+// The ladle travels with the simulation. Its original cap sits just below
+// the liquid, with three staggered courses of firebrick above it.
+function ladle(root, k) {
+  const bowl = at(root, new T.Group());
+  const lining = works(bowl, k);
+  for (let tier=0; tier<3; tier++) for (let j=0; j<24; j++) {
+    if (tier === 2 && [2,3,11,19].includes(j)) continue;
+    const a = (j + .5*(tier%2))*Math.PI/12;
+    lining.origin(7.87*Math.sin(a), 5.84 + tier*1.68, 7.87*Math.cos(a), a);
+    lining.beam([0xbd7848,0x90432a,0x643c30][tier], 0, 0, 0, 1.99, 1.58, 1.85);
+    if (tier === 2 && j%3) {
+      const h = 1.5 + 1.24*Math.sin(j*5);
+      lining.rubble(.32, .53, 1, 1.37, j);
+      lining.pipe(soot, .32, .34-h/2, 1.04, h, .48, Math.PI/2);
+      lining.pipe(soot, .32, .28-h, 1.04, .71, .25, Math.PI/2);
+    }
+  }
+  lining.finish();
+  const time = { value: 0 };
+  const surface = mesh(bowl, new T.CircleGeometry(7.65, 36), new T.ShaderMaterial({
+    uniforms: { time },
+    vertexShader: `varying vec2 p;
+      void main(){
+        p = uv*2.-1.;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `varying vec2 p;
+      uniform float time;
+      void main(){
+        vec2 q = p + .04*sin(p.yx*21.+time*2.) + .014*sin(p*39.-time*4.);
+        float r = length(q);
+        float streak = sin(19.*r + 3.*sin(q.x*7.+time) - time*1.6);
+        float heat = 1.-smoothstep(.12,.94,r+.067*streak);
+        vec3 iron = mix(vec3(.32,.019,.004),vec3(3.1,.92,.13),heat);
+        gl_FragColor = vec4(iron*(.88+.12*streak),1.);
+      }`,
+  }), 0, 5.08, 0);
+  surface.rotation.x = -Math.PI/2;
+  const spill = mesh(root, new T.PlaneGeometry(52, 36),
+    new T.MeshBasicMaterial({ map:k.map ?? null, color:0xff5715, transparent:true, depthWrite:false, blending:T.AdditiveBlending }));
+  spill.rotation.x = -Math.PI/2;
+  return (site, now) => {
+    const pot = site.pot;
+    bowl.visible = spill.visible = !!pot && !pot.sunk;
+    if (!bowl.visible) return;
+    bowl.position.copy(pot.pos);
+    bowl.rotation.y = -pot.rot;
+    time.value = now;
+    spill.position.set(pot.pos.x, deckY+.23, pot.pos.z);
+    spill.rotation.z = bowl.rotation.y;
+    spill.material.opacity = site.out ? 0 : .53+.11*Math.sin(now*9)+.07*Math.sin(now*23);
+  };
+}
+
 function furnace(root, k, w) {
+  const pour = ladle(root, k);
   const { x, z, radius } = hearth;
   const slices = Array.from({ length: 16 }, (_, i) => ({
     ...heatFan(i * Math.PI / 8, Math.PI / 8, 0, radius, 0), melt: true,
@@ -103,6 +158,7 @@ function furnace(root, k, w) {
   }
   w.fitting();
   return (site, t) => {
+    pour(site, t);
     const age = site.out ? t - site.out : 0;
     const gain = Math.max(0, 1 - age);
     const boil = site.method === 'boil';
