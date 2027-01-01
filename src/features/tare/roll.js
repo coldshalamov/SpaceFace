@@ -50,6 +50,8 @@ export function stepRoll(roll, now, dt, travel = 0) {
       return;
     }
     nod(roll.swaps[id] ?? id);
+    // A neighbour covering the previous place has to get their head back up.
+    if (roll.swaps[id] != null && roll.swaps[id] === roll.order[roll.i]) roll.wait += Math.max(0, NOD_S - roll.step);
   }
   if (roll.i >= roll.order.length) roll.done = true;
 }

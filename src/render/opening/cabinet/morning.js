@@ -43,7 +43,7 @@ export async function morning(scene, camera, kit, site, drawer) {
     const w = distance * span * camera.aspect, h = distance * span;
     const homeX = 112 - 0.35 * base * span * camera.aspect;
     const homeZ = -1125 - 0.39 * base * span;
-    const ahead = c ? 5 : 8;
+    const ahead = c ? 5 : Math.max(8, -1041 - p.z);
     const tx = lerp(lerp(homeX, 24, lift), p.x, track);
     const tz = lerp(lerp(homeZ, -1184, lift), p.z + ahead, track);
     target.set(clamp(tx, p.x - w * 0.42, p.x + w * 0.42), distance,

@@ -59,7 +59,7 @@ export function stepCabinet(site, dt, input) {
     c.lid = Math.min(1, t / 1.2, Math.max(0, (9 - t) / 0.8));
     if (site.pilot.pos.z < -1150) c.washer = true;
     if (!c.bus && t >= 3) {
-      c.bus = body(site, 'bus', 30, 1250, 33, 8, { rot: Math.PI / 2, bumps: [606, 609, YOU] });
+      c.bus = body(site, 'bus', 0, 1250, 33, 8, { rot: Math.PI / 2, bumps: [606, 609, YOU] });
       drive(c.bus, 0, 26);
     }
     if (t >= 9) c.lid = 0;
@@ -69,7 +69,7 @@ export function stepCabinet(site, dt, input) {
     }
   }
   lamps(site, c, now, input);
-  if (c.phase !== 'file' && !['dark', 'lamps'].includes(c.phase)) keep(c, dt);
+  if (c.phase !== 'file' && !['dark', 'lamps'].includes(c.phase)) keep(site, c, dt);
   if (c.bus) bus(site, c);
   flyDrawer(site, dt, input);
   if (c.phase === 'file') file(site, c, now - c.at, dt);
@@ -77,11 +77,16 @@ export function stepCabinet(site, dt, input) {
 }
 
 // Once the trays are gone they hold themselves up, and go back when something big has been past.
-function keep(c, dt) {
+function keep(site, c, dt) {
   for (const { id, drone: d } of c.people.values()) {
     if (!d || id === YOU) continue;
     const p = place(id), b = c.bus;
     drive(d, (p.x - d.pos.x) * 1.5, (-p.y - d.pos.z) * 1.5, dt * 4);
+    if (!c.lid && !b && distance(site.pilot.pos, d.pos) < d.radius + site.pilot.radius
+      && impact(site.pilot, d) && site.state.simTime - (d.warned ?? -1) >= 0.8) {
+      d.warned = site.state.simTime;
+      push(site.pilot, (site.pilot.pos.x - d.pos.x) * 1.6, (site.pilot.pos.z - d.pos.z) * 1.6);
+    }
     if (b && !b.bumps.includes(id) && distance(b.pos, d.pos) < b.radius + d.radius) impact(b, d);
   }
 }
@@ -90,12 +95,13 @@ function keep(c, dt) {
 function lamps(site, c, now, input) {
   c.trail.push({ at: now, x: input.aimWorld.x, y: -input.aimWorld.z });
   while (c.trail.length > 1 && now - c.trail[1].at > 0.6) c.trail.shift();
-  const still = hushed(c.roll), mine = c.trail.at(-1), old = c.trail[0], home = place(YOU);
+  const still = hushed(c.roll) || c.roll?.answered != null && (c.phase === 'roll' || c.phase === 'after');
+  const mine = c.trail.at(-1), old = c.trail[0], home = place(YOU);
   for (const p of c.people.values()) {
     const at = p.drone ? { x: p.drone.pos.x, y: -p.drone.pos.z } : place(p.id);
     if (p.id === YOU) { Object.assign(p.lamp, mine, { dip: dip(c.roll, YOU, now) }); continue; }
     let { x, y } = at;
-    const talk = c.phase !== 'roll';
+    const talk = !still && c.phase !== 'roll';
     const gossip = now - 5 - (p.id - 604) * 0.1;
     const reply = now - 6 - (611 - p.id) * 0.1;
     if (!still && p.id !== CARRY) {
@@ -117,10 +123,14 @@ function lamps(site, c, now, input) {
     else if (p.id === WICK && talk && !c.lid && c.phase !== 'dark' && c.phase !== 'file') {
       x += old.x - home.x;
       y += old.y - home.y;
-    } else if (c.lid > 0 && p.id !== 566 && p.id !== CARRY) y += 3 * c.lid;
+    } else if (c.lid > 0 && p.id !== 566 && p.id !== CARRY) {
+      y += (c.bus?.carries ? -1.5 : 3) * c.lid;
+    }
     p.lamp.x = x;
     p.lamp.y = y;
     p.lamp.dip = dip(c.roll, p.id, now);
+    const warning = now - p.drone?.warned;
+    if (!still && warning < 0.48) p.lamp.dip = Math.abs(Math.sin(warning * Math.PI / 0.24));
   }
 }
 
@@ -144,9 +154,9 @@ function bus(site, c) {
   const id = b.bumps[0];
   if (!id) { go(-30, 1100, 18); return; }
   const at = c.people.get(id).drone;
-  if (!b.low) { if (go(30, 1106, 26) < 4) b.low = true; return; }
+  if (!b.low) { if (go(30, 1106, 33) < 4) b.low = true; return; }
   const beside = Math.abs(at.pos.x - b.pos.x) < 2;
-  go(at.pos.x, beside ? -at.pos.z : 1106, beside ? 9 : 14);
+  go(at.pos.x, beside ? -at.pos.z : 1106, beside ? 10 : 17);
   if (distance(b.pos, at.pos) < b.radius + at.radius && impact(b, at)) {
     drive(at, at.vel.x * 0.2, -4);
     at.shoved = site.state.simTime;
@@ -164,7 +174,7 @@ function file(site, c, t, dt) {
     const d = p.drone;
     if (!d || p.id === YOU) continue;
     const row = 5 - Math.floor((p.id - 559) / 9), turn = row * 9 + (p.id - 559) % 9;
-    if (t < (p.id === INES ? 6 : turn * 0.62) || d.gone) continue;
+    if (t < (p.id === INES ? 4.5 : turn * 0.62) || d.gone) continue;
     const you = site.pilot, slow = p.id === INES && -you.pos.z > 1062;
     let aim = d.through ? { x: 0, y: 1040 } : mouth, v = 19;
     if (slow) {
@@ -172,9 +182,9 @@ function file(site, c, t, dt) {
       const ax = mouth.x - you.pos.x, az = (Math.abs(ax) < 5 ? -1040 : -mouth.y) - you.pos.z;
       const a = Math.hypot(ax, az) || 1;
       aim = { x: you.pos.x - 4.6 * ax / a, y: -(you.pos.z - 4.6 * az / a) };
-      if (distance(d.pos, you.pos) < 7 && speed(you) < 9) drive(you, 9 * ax / a, 9 * az / a, dt * 5);
+      if (distance(d.pos, you.pos) < 7 && speed(you) < 11) drive(you, 12 * ax / a, 12 * az / a, dt * 9);
     }
-    const dx = aim.x - d.pos.x, dz = -aim.y - d.pos.z, k = Math.min(2, v / (Math.hypot(dx, dz) || 1));
+    const dx = aim.x - d.pos.x, dz = -aim.y - d.pos.z, k = Math.min(slow ? 5 : 2, v / (Math.hypot(dx, dz) || 1));
     drive(d, dx * k, dz * k, dt * 5);
     d.rot = Math.atan2(dz, dx);
     if (!slow && Math.hypot(dx, dz) < 5) {

@@ -96,7 +96,12 @@ export function weighhouse(root, k, site) {
   for (let i = -1; i <= 1; i++) block(cage, k.wall, 0, 1, i * 5, 10, 0.4, 0.3);
   lettering(root, 'RELEASES', 18, 1, -1027, 10, 2, '#ecefea', '#1e3f73');
   lettering(root, 'BACK SOON', 18, 1, -1024, 6, 1.3, '#251c17', '#c5ad80').rotation.z = -0.16;
-  const bar = block(root, k.yellow, 0, 0, -1029, 18, 1, 0.85);
+  const figure = at(cage, new T.Group(), -2, 0, 0);
+  drum(figure, brass, 0, 0, -1, 0.35, 0.3);
+  block(figure, brass, 0, 0, 0, 0.21, 0.3, 1.6);
+  block(figure, brass, 0, 0, -0.3, 1.6, 0.3, 0.18);
+  for (const side of [-1, 1]) block(figure, brass, 0.27 * side, 0, 1, 0.2, 0.3, 1).rotation.y = side * 0.44;
+  const bar = block(root, k.yellow, 0, 0, -1027, 18, 1, 0.85);
   const hammer = block(root, k.iron, -8, 2, -1037, 8, 1.4, 1.6);
   const shutter = block(root, k.iron, 0, 0, -1005, 46, 8, 5);
   const shade = k.pool(root, 0x000000, 0, -1.24, -1035, 10);
@@ -107,6 +112,9 @@ export function weighhouse(root, k, site) {
     const count = s?.count ?? 613;
     board([['ROLL', 612], ['COUNT', count], count === 613 ? ['OVER', 1] : ['CORRECT', ''],
       ['GROSS', s ? fmt(s.gross) : '1.9'], ['TARE', s ? fmt(s.tare) : '1.9'], ['NET', s ? fmt(s.net) : '0.0']], now);
+    figure.visible = !s?.figure;
+    window.color.setHex(s?.lampOut ? 0x191612 : 0xfbaa43);
+    silhouette.position.z = s?.bent && now - s.bent < 1 ? -0.6 : 0;
     pencil.rotation.y = -0.6 + Math.sin(now * 19) * 0.18;
     bar.position.x = -18 * (s?.bar || 0);
     shutter.position.y = site.doors[1].open ? -12 : 0;
