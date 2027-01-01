@@ -63,7 +63,7 @@ export function effects(scene, site, smokeSheet) {
         puff(e.x, y, e.z, seed, e.size * 1.8);
         if (e.steam && !scorched) scorched = e;
         if (e.steam) pool.spawnPuff(e.x, y, e.z, -e.x * .08, (-325 - e.z) * .08, 2.4,
-          2, 26, .72, 0, .86, .77, .65, seed, seed, 1.8, .9, 8);
+          2, 26, .72, 0, 1.35, 1.31, 1.24, seed, seed, 1.8, .9, 8);
       }
       const tick = Math.floor(now * 12);
       if (site.hall && tick !== last && !site.hall.open) {

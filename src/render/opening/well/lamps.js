@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { at } from './kit.js';
+import { wellBanks } from '../../../features/tare/wellLayout.js';
 import { deckY } from './deck.js';
 
 export function lightsAndContacts(root, k) {
@@ -28,7 +29,59 @@ export function lightsAndContacts(root, k) {
   });
   const pose = new T.Object3D(), axis = new T.Vector3(0, -1, 0), ray = new T.Vector3();
   const matrix = new T.Matrix4();
-  const batches = [shade, shafts];
+  const pendants = [];
+  const steel = at(root, new T.InstancedMesh(new T.BoxGeometry(), k.iron, 96));
+  const glass = at(root, new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 64));
+  const tint = new T.Color();
+  const batches = [shade, shafts, steel, glass];
+  function gallery(site, now) {
+    const h = site.well;
+    if (!h?.mounts) return;
+    if (!pendants.length) wellBanks((start, cells, place) => {
+      const support = h.mounts.get('gallery/' + start + '/landing/0');
+      if (support) pendants.push({ support, anchor: place(0, 16, -11) });
+    });
+    function put(batch, x, y, z, yaw, roll, width, height, depth) {
+      pose.position.set(x, y, z);
+      pose.rotation.set(0, yaw, roll, 'YXZ');
+      pose.scale.set(width, height, depth);
+      pose.updateMatrix();
+      batch.setMatrixAt(batch.count++, pose.matrix);
+    }
+    const pilot = site.pilot.pos;
+    let best = 65 ** 2;
+    for (const { support: t, anchor: a } of pendants) {
+      const age = t.failing == null ? Infinity : now - h.start - t.failing;
+      const sway = .05 * Math.sin(now * 1.6 + a.x) +
+        (age < 9 ? .91 * Math.sin(age * 3.6) * Math.exp(-age * .45) : 0);
+      const dx = 10 * Math.sin(sway), y = a.y - 10 * Math.cos(sway);
+      const x = a.x + dx * Math.cos(a.yaw), z = a.z - dx * Math.sin(a.yaw);
+      put(steel, (a.x+x)/2, (a.y+y)/2, (a.z+z)/2, a.yaw, sway, .12, 10, .12);
+      put(steel, x, y, z, a.yaw, sway, 4, .65, 1.35);
+      put(glass, x, y-.42, z, a.yaw, sway, 3.45, .32, .96);
+      glass.setColorAt(glass.count-1, tint.setRGB(2, 2.1, 2.1));
+      const turn = now * 4 + a.yaw;
+      const pulse = Math.max(0, Math.cos(turn)) ** 6;
+      put(glass, x, y+.7, z, turn, 0, .94, .67, .41);
+      glass.setColorAt(glass.count-1, tint.setRGB(.65 + 5 * pulse, .022, .009));
+      const d = (pilot.x-x)**2 + (pilot.z-z)**2;
+      if (d >= best) continue;
+      best = d;
+      lamp.position.set(x, y-1, z);
+      lamp.distance = 49;
+      lamp.color.setRGB(1, 1-pulse*.94, 1-pulse*.97);
+      lamp.intensity = 1760 + 1400 * pulse;
+    }
+    if (glass.instanceColor) glass.instanceColor.needsUpdate = true;
+    for (const e of site.bursts ?? []) {
+      const age = now - e.at;
+      if (!e.steam || age > .23 || (pilot.x-e.x)**2 + (pilot.z-e.z)**2 > 55**2) continue;
+      lamp.position.set(e.x, (e.y ?? 0)+2, e.z);
+      lamp.distance = 29;
+      lamp.color.setHex(0xffffff);
+      lamp.intensity = 5200 * (1-age/.23) * (.6+.4*Math.cos(age*93));
+    }
+  }
   for (const batch of batches) batch.frustumCulled = false;
   function shadow(p, r) {
     if (shade.count >= 128) return;
@@ -56,11 +109,13 @@ export function lightsAndContacts(root, k) {
     shadow, search, spots,
     cab(point, pilot) {
       if (point.distanceToSquared(pilot) > 34 ** 2) return;
+      lamp.color.setHex(0xffbb64);
       lamp.position.copy(point);
       lamp.distance = 13;
       lamp.intensity = 68;
     },
     begin(site, now) {
+      lamp.color.setHex(0xffbb64);
       lamp.distance = 32;
       for (const batch of batches) batch.count = 0;
       for (const spot of spots) spot.intensity = 0;
@@ -69,6 +124,7 @@ export function lightsAndContacts(root, k) {
       if (sill) lamp.position.set(5, 2, -165);
       else lamp.position.set(source.pos.x, 9, source.pos.z);
       lamp.intensity = site.hall ? 460 : site.out || site.pot.sunk ? 0 : sill ? 1320 + 120 * Math.sin(now * 2.35) : 630;
+      if (!site.hall && !sill) gallery(site, now);
     },
     finish() {
       for (const batch of batches) {

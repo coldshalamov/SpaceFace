@@ -81,6 +81,7 @@ function gallery(w, k, bay, index, first) {
   w.slab(k.rock, 0xafa79c, 0, 49, 12, span + 7, 98, 20);
   w.beam(iron, -span / 2, 13, -6, 2.7, 111, 6, 0, STEEL.column);
   w.pipe(ochre, span / 2 - 2, 13, -9, 109, 1.5, Math.PI / 2);
+  w.beam(dark, 0, 16, -5, .58, .68, 13);
   const cells = bankLayout(span, first, index);
   drawers(w, k, span, cells, first);
   return cells.length;
