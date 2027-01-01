@@ -116,8 +116,9 @@ def save(im, name, lossless=True):
     part.replace(out/(name+'.webp'))
 
 
-for name, im in zip(["mill", "relief", "orm"], maps):
-    save(im.resize((1024, 1024), Image.Resampling.LANCZOS) if name == 'orm' else im, name, False)
+# What is seen from more than five metres is in grime. Relief keeps the most, since light lives on it: 45 MB in all with the drone.
+for name, im, n in zip(['mill', 'relief', 'orm'], maps, [1024, 1536, 512]):
+    save(im.resize((n, n), Image.Resampling.LANCZOS), name, False)
 
 # One repeat is 25 cm: tooth you can only see with your nose on it. X, Y of the normal, and roughness.
 s = (256, 256)
