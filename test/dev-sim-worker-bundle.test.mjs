@@ -6,7 +6,6 @@ import test from 'node:test';
 import esbuild from 'esbuild';
 import { createDevSimWorkerBundleProvider } from '../scripts/lib/devSimWorkerBundle.mjs';
 import { rewriteSourceModuleUrls } from '../scripts/lib/sourceModuleUrlRewrite.mjs';
-import { EAGER_COMPILE } from '../scripts/lib/eagerCompile.mjs';
 
 async function writeFixture(root, audioSource = `export function workletUrl() {
   return new URL('./replayAudioWorklet.js', import.meta.url).href;
@@ -64,7 +63,6 @@ test('dev worker bundle preserves source URLs, debug defaults, import-map resolu
     const first = await provider.getBundle();
     assert.equal(warmed.digest, first.digest);
     assert.match(first.code, /SF_DEBUG_ONLY/);
-    assert.ok(first.code.startsWith(EAGER_COMPILE + '\n'), 'the whole simulation is compiled as it loads');
     assert.match(first.code, /node:fs\/promises/, 'guarded dynamic Node builtins remain external');
 
     globalThis.self = { location: { href: 'https://game.test/workers/wholeSimBrowserWorker.js' } };

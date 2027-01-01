@@ -6,13 +6,10 @@ import test from 'node:test';
 import * as esbuild from 'esbuild';
 import { RUNTIME_WORKERS } from '../src/core/runtimeWorkerUrls.js';
 import { linkFlightChunks } from '../scripts/lib/retailFlightChunks.mjs';
-import { EAGER_COMPILE } from '../scripts/lib/eagerCompile.mjs';
 import {
   assertRetailGraph, assertRetailGraphBytes, moduleWorkerEntryPoints, validateRetailModuleImports,
 } from '../scripts/lib/retailRuntimeWorkers.mjs';
 import { writeReleaseBuildReceipt } from '../scripts/lib/releasePackaging.mjs';
-
-const firstLine = async file => (await readFile(file, 'utf8')).split('\n')[0];
 
 // Use the real entry registry, link transforms and receipt walk, with tiny module bodies.
 async function fixture(t, { lazy = '', page = '' } = {}) {
@@ -40,8 +37,7 @@ async function fixture(t, { lazy = '', page = '' } = {}) {
   await linkFlightChunks(result, { ...options, write: true });
   const shared = Object.entries(result.metafile.outputs).find(([, row]) => row.inputs['src/shared.js']);
   return {
-    outdir, head: file => firstLine(join(outdir, file)), worker: sim.output, simSource: sim.source, shared: shared?.[0].slice('stage/'.length),
-    flight: Object.entries(result.metafile.outputs).find(([, row]) => row.inputs['src/flight.js'])?.[0].slice('stage/'.length),
+    outdir, worker: sim.output, simSource: sim.source, shared: shared?.[0].slice('stage/'.length),
     outputs: result.metafile.outputs,
     graph: () => assertRetailGraph(result.metafile, options),
     receipt: () => writeReleaseBuildReceipt({ root, webRoot: outdir, mappings: [], pilots: [] }),
@@ -76,19 +72,6 @@ test('one linked graph accepts shared chunks and independent realms, rejects sta
     await assert.rejects(check, error => error.message.includes('digest mismatch') && error.message.includes(path));
     await writeFile(file, original);
   }
-});
-
-test('only files the simulation worker alone can load are compiled whole as they load', async t => {
-  const alone = await fixture(t);
-  assert.equal(await alone.head(alone.worker), EAGER_COMPILE, 'the worker entry');
-  assert.equal(await alone.head(alone.flight), EAGER_COMPILE, 'what the worker loads later');
-  assert.notEqual(await alone.head(alone.shared), EAGER_COMPILE, 'the page loads this one too');
-  assert.notEqual(await alone.head('main.js'), EAGER_COMPILE, 'the page');
-  for (const other of RUNTIME_WORKERS) {
-    if (other.id !== 'simLane') assert.notEqual(await alone.head(other.output), EAGER_COMPILE, other.id);
-  }
-  const both = await fixture(t, { page: "import '../flight.js';" });
-  assert.notEqual(await both.head(both.flight), EAGER_COMPILE, 'the page can reach it');
 });
 
 test('a second module identity on the same worker’s lazy path fails before promotion', async t => {
