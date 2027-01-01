@@ -2,7 +2,7 @@ import * as T from 'three';
 import { countView } from './count.js';
 import { tessera } from './tessera.js';
 import { gap } from './gap.js';
-import { spoil } from './spoil.js';
+import { spoil } from '../spoil.js';
 import { towView } from './tow.js';
 import { freedFleet } from './lamps.js';
 import { bargeView } from './barges.js';
@@ -207,5 +207,5 @@ export async function climbView(scene,kit,site,hall,drone) {
       }
     }
   };
-  return Object.assign(draw,{root,dispose(){parts.dispose();tow.dispose();fleet.dispose();ship.dispose();}});
+  return Object.assign(draw,{root,dispose(){parts.dispose();tow.dispose();fleet.dispose();ship.dispose();scrap.dispose();}});
 }

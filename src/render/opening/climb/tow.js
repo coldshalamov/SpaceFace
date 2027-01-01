@@ -83,13 +83,17 @@ export async function towView(root,kit) {
   const pendant=at(casing,new T.Group(),1,.7,0);
   for(const point of tail.points) point.sub(pendant.position);
   mesh(pendant,new T.TubeGeometry(tail,16,.045,6),wire);
-  const bulb=mesh(pendant,new T.SphereGeometry(.23,8,5),kit.amber,-2.4,-1.1,2.7);
+  const bulb=mesh(pendant,new T.SphereGeometry(.23,32,20),kit.amber,-2.4,-1.1,2.7);
+  mesh(bulb,new T.TorusGeometry(.226,.032,8,36),kit.trim);
   const flare=at(pendant,new T.Sprite(new T.SpriteMaterial({map:kit.map,color:0xffaf52,
     blending:T.AdditiveBlending,transparent:true,depthWrite:false})));
   flare.position.copy(bulb.position);
   at(scene,boot);
   boot.scale.setScalar(2.4);
-  const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
+  const core=mesh(scene,new T.SphereGeometry(.38,36,24),wire);
+  const turns=[];
+  for(let i=-2;i<=2;i++) turns.push(new T.TorusGeometry(.39,.035,8,36).translate(0,0,i*.115));
+  mesh(core,mergeGeometries(turns),kit.amber);
   const shed=shedding(scene);
   const grip=new T.Vector3(), tooth=new T.Vector3();
   const drum=mesh(bus,new T.CylinderGeometry(1,1,4,12),wire,0,1,-7.7);
@@ -167,7 +171,9 @@ export async function towView(root,kit) {
     boot.rotation.set(1+6*pull+8*send,age*(1-send)+bus.rotation.y,.6);
     core.visible=s.height>=2950 && s.height<3400 && (!s.core || now-s.core<.45);
     core.position.copy(alder.position);
-    core.position.y+=2;
+    core.position.y+=1.25;
+    core.position.z-=4;
+    core.rotation.set(now*1.5,.72,now);
     core.position.lerp(p,T.MathUtils.smoothstep(now-(s.core??now),0,.45));
     eye.set(0,1,-8.6).applyQuaternion(bus.quaternion).add(bus.position);
     hook.copy(p);
