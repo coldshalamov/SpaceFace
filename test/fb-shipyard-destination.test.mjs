@@ -133,6 +133,19 @@ test('a double click on Buy pays for one ship', () => {
   assert.match(yard.toasts.at(-1).text, /already own/);
 });
 
+test('a bought ship leaves the yard sound and the old one keeps its damage', () => {
+  const yard = runtime(HELIOS);
+  const me = yard.state.entities.get(1);
+  yard.bus.emit('ui:setActiveShip', { index: 0 });
+  me.hull = 40;
+  yard.bus.emit('ui:buyShip', { defId: 'ship_pelican' });
+  yard.bus.emit('ui:setActiveShip', { index: 1 });
+  assert.equal(me.data.defId, 'ship_pelican');
+  assert.equal(me.hull, me.hullMax, 'nobody has shot at this ship yet');
+  yard.bus.emit('ui:setActiveShip', { index: 0 });
+  assert.equal(me.hull, 40, 'switching is not a free repair');
+});
+
 test('a yard offer sets the price on the chit below catalog', () => {
   const atHelios = runtime(HELIOS);
   const pelicanCatalog = ship('ship_pelican').price;

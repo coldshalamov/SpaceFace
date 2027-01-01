@@ -2020,8 +2020,9 @@ export const ships = {
           e[key] = Math.max(0, Math.min(e[max] || 0, Number.isFinite(parked[key]) ? parked[key] : 0));
         }
         if (parked.subsystems) this.helpers?.restoreShipjackSubsystems?.({ entityId: e.id, subsystems: parked.subsystems });
-      } else if (isTransition && owned.parkedBody) {
-        restoreParkedHullCondition(e, owned.parkedBody);
+      } else if (isTransition) {
+        // Damage stays with the hull that took it. One that has never flown leaves the yard sound.
+        restoreParkedHullCondition(e, owned.parkedBody || { hull: e.hullMax, armorHp: e.armorMax });
       }
     }
     if (isTransition) {
