@@ -28,7 +28,7 @@ export function createCreature() {
   // It is a lamp. What is near it is lit by it, and by nothing else that is blue.
   const light = new T.PointLight(0x3a8cff, 0, 62, 1.6);
   return {
-    mesh: bell.mesh, body, light,
+    mesh: bell.mesh, body, light, learn: bell.learn, write: bell.write,
     /** lines: [{ x, y, r, load }]. span: how wide the bell is, metres from the middle. wave: seconds since it threw a ring. dark: 0..1, the fires are out. */
     update({ t, dt, hand, hull, lines, wave = 99, thrust = 0, dark = 0, span = BELL }, camera, width, height) {
       push = T.MathUtils.damp(push, thrust, 6, dt);

@@ -12,6 +12,9 @@ const grain = /* glsl */`
   precision highp float;
   attribute vec2 seat;   // group, place in the group
   attribute vec4 seed;
+  attribute vec4 word;   // place in the word, which way its edge runs, how near the edge
+  uniform vec4 page;     // the word: middle and half its width on the glass, seconds since it began
+  uniform float hold;
   uniform vec2 res;
   uniform float t, ppm;
   uniform vec4 shape[${SLOTS}]; // centre, radius, hole
@@ -128,6 +131,33 @@ const grain = /* glsl */`
     vec2 o = h*position.x*(len + soft) + vec2(-h.y, h.x)*position.y*soft;
     q = vec2(position.x*(len + soft)/soft, position.y)*2.1;
     p.xy += o*2./res*p.w;
+    // It writes. They leave from the left, fly as a shoal, and then run on along the edges of the letters.
+    float spell = 0.;
+    if (page.w > 0. && word.w >= 0.) {
+      vec2 from = p.xy/p.w, to = page.xy + word.xy*page.z*vec2(1., res.x/res.y);
+      float late = .28*(word.x + 1.) + .35*seed.x, s0 = (page.w - late)/1.05;
+      float off = clamp((page.w - hold - .5*seed.y - .2*abs(word.x))/.8, 0., 1.);
+      float f0 = clamp(s0, 0., 1.), f1 = clamp(s0 + .035, 0., 1.);
+      f0 = f0*f0*(3. - 2.*f0); f1 = f1*f1*(3. - 2.*f1);
+      vec2 way = to - from, bow = vec2(-way.y, way.x)*(.55*(seed.w - .5) + .22) + vec2(.05*sin(seed.z*40.), .06*cos(seed.x*40.));
+      vec2 w0 = mix(from, to, f0) + bow*sin(f0*3.1416), w1 = mix(from, to, f1) + bow*sin(f1*3.1416);
+      off = off*off*(3. - 2.*off);
+      spell = smoothstep(0., .12, f0)*(1. - off);
+      float there = smoothstep(.93, 1., f0), run0 = sin(word.x*9. + word.y*14. - t*2.6);
+      vec2 along = vec2(cos(word.z), sin(word.z));
+      w0 += along*(.9*sin(t*1.3 + seed.w*6.28))*1.6/res*there;
+      vec2 fly = (w1 - w0)*res*.5*(1. - there) + along*(1.4 + 2.2*word.w)*there;
+      float l = min(length(fly), 22.), fat = (1.25 + .8*seed.y)*(1. - .2*word.w)*res.y/1080.;
+      vec2 hh = l > .01 ? normalize(fly) : vec2(1., 0.);
+      float sft = fat*2.1;
+      vec2 oo = hh*position.x*(l + sft) + vec2(-hh.y, hh.x)*position.y*sft;
+      vec2 at = mix(from, w0, 1. - off);
+      if (spell > .5) { q = vec2(position.x*(l + sft)/sft, position.y)*2.1; stretch = l/fat; o = oo; }
+      p = vec4((at + o*2./res)*p.w, p.zw);
+      a.z = mix(a.z, (.42 + .55*seed.x*seed.x)*(1. - word.w) + .74*word.w + .55*pow(.5 + .5*run0, 4.), spell);
+      a.w = mix(a.w, .5*(1. - word.w)*seed.y, spell);
+      len = mix(len, 0., spell);
+    }
     gl_Position = p;
     vec3 deep = vec3(.15,.16,.92), blue = vec3(.07,.50,1.), pale = vec3(.55,.94,1.);
     vec3 c = mix(blue, deep, a.w*.85);
@@ -191,7 +221,7 @@ const heartOf = /* glsl */`
     gl_FragColor = vec4(vec3(.93,.99,1.)*c + vec3(.2,.65,1.)*h*(1.-c), c); }`;
 
 export function createBell() {
-  const u = { res: { value: new T.Vector2() }, t: { value: 0 }, ppm: { value: 1 }, hand: { value: new T.Vector2() }, heart: { value: 1 } };
+  const u = { page: { value: new T.Vector4() }, hold: { value: 1e3 }, res: { value: new T.Vector2() }, t: { value: 0 }, ppm: { value: 1 }, hand: { value: new T.Vector2() }, heart: { value: 1 } };
   for (const [name, n] of [['shape', SLOTS], ['mood', SLOTS], ['pull', SLOTS], ['crew', GROUPS], ['rank', GROUPS], ['trail', TRAIL]])
     u[name] = { value: Array.from({ length: n }, () => new T.Vector4()) };
   u.grow = { value: new Float32Array(SLOTS) };
@@ -208,6 +238,8 @@ export function createBell() {
   }
   grains.setAttribute('seat', new T.InstancedBufferAttribute(seat, 2));
   grains.setAttribute('seed', new T.InstancedBufferAttribute(seed, 4));
+  const word = new T.InstancedBufferAttribute(new Float32Array(GROUPS * GROUP * 4).fill(-1), 4);
+  grains.setAttribute('word', word);
   plates.setAttribute('slot', new T.InstancedBufferAttribute(Float32Array.from({ length: SLOTS }, (_, i) => i), 1));
   plates.instanceCount = SLOTS;
   grains.instanceCount = GROUPS * GROUP;
@@ -222,6 +254,27 @@ export function createBell() {
   let clock = 0, fresh = true;
   return {
     mesh: group, crew,
+    /** What it can write: a picture with a clear ground. One in nine stays behind with you. */
+    learn(image) {
+      const w = 1024, h = Math.round(w * image.naturalHeight / image.naturalWidth), c = document.createElement('canvas');
+      c.width = w; c.height = h + 8;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(image, 0, 4, w, h);
+      const sharp = g.getImageData(0, 0, w, h + 8).data;
+      g.clearRect(0, 0, w, h + 8); g.filter = 'blur(5px)'; g.drawImage(image, 0, 4, w, h);
+      const soft = g.getImageData(0, 0, w, h + 8).data, on = (d, x, y) => d[(y * w + x) * 4 + 3] || 0;
+      const edge = [], body = [];
+      for (let y = 1; y < h + 7; y++) for (let x = 1; x < w - 1; x++) if (on(sharp, x, y) > 127) (on(soft, x, y) < 205 ? edge : body).push(y * w + x);
+      for (let i = 0; i < GROUPS * GROUP; i++) {
+        if (i % 9 === 4) continue;
+        const rim = i % 9 < 3, from = rim ? edge : body, k = from[Math.floor((i * 0.61803399 + 0.1 * seed[i * 4]) % 1 * from.length)];
+        const x = k % w, y = (k - x) / w, dx = on(soft, x + 1, y) - on(soft, x - 1, y), dy = on(soft, x, y + 1) - on(soft, x, y - 1);
+        word.setXYZW(i, (x + seed[i * 4 + 1]) / w * 2 - 1, (h / 2 + 4 - y - seed[i * 4 + 2]) / w * 2, rim ? Math.atan2(dx, dy) : 0, rim ? 1 : 0);
+      }
+      word.needsUpdate = true;
+    },
+    /** On the glass, -1..1: the middle and half the width. since: seconds since it began to write, 0 for not. */
+    write(x, y, half, since, hold = 4) { u.page.value.set(x, y, half, since); u.hold.value = hold; },
     /** The ground moved under the hand, or under the hull: where they have been moves with it. */
     shift(hx, hy, ux = hx, uy = hy) { for (const p of u.trail.value) { p.x += hx; p.y += hy; p.z += ux; p.w += uy; } },
     /**

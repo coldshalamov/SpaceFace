@@ -52,6 +52,8 @@ export function createTaking() {
       void main(){
         vec3 c = texture2D(room,v).rgb;
         vec2 m = texture2D(taken,v).rg * amount;
+        // What it carries and what it holds keep their own colour: you are in there.
+        m.r *= 1. - m.g;
         float grey = dot(c,vec3(.2126,.7152,.0722));
         // Keep even a pink strip in an inherited room outside the reserved gamut.
         float high = max(c.r,c.b);
@@ -62,7 +64,7 @@ export function createTaking() {
         c = mix(c,mix(vec3(grey),grey*vec3(.50,.94,1.9),m.r),max(reserve,(.88 - .5*furnace)*m.r));
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
-        gl_FragColor.rgb = light * mix(gl_FragColor.rgb,vec3(8.,0.,10.)/255.,.65*m.g);
+        gl_FragColor.rgb *= light;
       }`,
   }));
   grade.frustumCulled = false;

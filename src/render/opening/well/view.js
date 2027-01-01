@@ -20,6 +20,11 @@ export async function createWellView(site, canvas, flight) {
     at(scene, drone.root);
     at(scene, thing.light);
   }
+  if (site.hall) {
+    const name = new Image();
+    name.src = './assets/ui/kit/marks/logotype/spaceface-logotype.svg';
+    name.decode().then(() => thing.learn(name), () => {});
+  }
   const camera = new T.PerspectiveCamera(50, innerWidth / innerHeight, 2, 780);
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
@@ -62,10 +67,11 @@ export async function createWellView(site, canvas, flight) {
       thing.update({ t: now, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
         wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 15, dark: darkness }, camera, innerWidth, innerHeight);
+      thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(site.hall ? 1.55 : 1);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
-      drone.update(now, thing.body.grade, 0.25, true);
+      drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93, now);
         play.highlight(renderer, camera);
