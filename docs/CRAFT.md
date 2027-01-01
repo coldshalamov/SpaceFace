@@ -33,6 +33,9 @@ heavy for its size, held by three screwed jaws. You can see where to hook the Ro
 
 **Usual mistakes.** Detail spread evenly: squint, and no shape leads. Fine noise everywhere: steel looks like leather.
 Parts that touch nothing: look from the side.
+In code-built models give edges a bevel or a worn bright line; a bare box reads as unfinished. `mergeGeometries` returns
+null when one part is indexed and another is not, so call `toNonIndexed()` first. When you throw a model away, free its
+materials as well as its shapes.
 **Check:** `node scripts/fleet-look.mjs --file=<preview .glb> --views=chase,close,inspect`. It waits for the game lock
 by itself.
 **Stop** when a stranger could say what it does from the `chase` picture.
@@ -133,7 +136,9 @@ room with nothing to throw.
 1. Start from a new thing the hand can do or the world will do. The last rank should change how you play.
 2. Say it in one plain sentence. Show a true before and after.
 3. Try it with a card it should combine with.
-4. Draw one huge subject doing it, on one flat colour (`src/ui/pilotCardPosters.js`).
+4. Draw one huge subject doing it, on one flat colour: a picture of its own in `SUBJECTS` (`src/ui/pilotCardPosters.js`)
+   and a line in `press.prints` of `assets/ui/generated/card-posters/manifest.json`. `test/card-posters-hang.test.mjs` fails for a dealt card that
+   has none.
 
 **Usual mistakes.** "+10% damage". A row no system reads, so the card does nothing: search for the reader. A card that
 plays the fight for you. Powers and the friend follow their own plan, `.devshots/companion-1231/PLAN.md`.
@@ -199,6 +204,8 @@ map, which changed a far-off wreck and broke nine tests.
 2. Use `state.rng` and `state.simTime`. Never the clock, `Math.random` or anything from the page.
 3. Look only at what is near or awake. A read that fills in defaults is a write.
 4. A changed save format needs a migration.
+5. Heat, how wanted you are, runs from 0 to 1, and a pilot is wanted from 0.15. Adding 1 is the worst crime there is.
+6. What pays once needs a flag that is saved, or a reload pays it again.
 
 **Usual mistakes.** A second writer that wins on some ticks. A fix for the one id in the test. A new recorded
 reference to turn a check green: only Robin approves those.
@@ -239,6 +246,10 @@ opened first: a passing test does not finish the job.
 ## Being creative inside a plan
 
 The plan fixes the purpose and the limits. The rest is yours.
+
+Plans go stale. Search for the name it gives; line numbers drift. If a fact it relies on is missing from the code, leave
+that part out and say so. Never invent a field or a number to fill the gap. When you replace a stand-in, change the old
+tests that named it in the same commit.
 
 1. Write what the hand does and what the eye sees in the first second. Build that second first.
 2. Take one real machine or animal and copy how it works: a log grapple, a railway turntable, an anglerfish. "Sci-fi
