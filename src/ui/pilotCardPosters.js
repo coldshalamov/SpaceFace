@@ -372,6 +372,25 @@ export const SUBJECTS = Object.freeze({
     s.star(113, 170, 47, { tips: 4, inner: 0.19 });
     s.ticks(218, 236, { from: 2.55, to: 3.05, count: 4, r0: 177, r1: 199 });
   },
+  rigger_magnet_load: (s) => {
+    s.field('ne');
+    s.speckle();
+    // A lump low and left: three hull plates over a dark core. Broken Wasps come down a curve
+    // from the upper right, nose to the lump, ticks behind each. Nothing pulls them.
+    s.disc(200, 302, 78, { fill: s.navy });
+    s.poly([[135, 335], [162, 248], [232, 232], [268, 288], [252, 362], [178, 378]]);
+    s.poly([[172, 242], [252, 268], [258, 345], [196, 368], [155, 312]]);
+    s.poly([[148, 298], [216, 280], [244, 332], [192, 372], [152, 348]]);
+    s.rivets([[182, 282], [224, 322], [172, 338]], 7);
+    const wasp = (x, y, size) => {
+      const at = p => s.turned(p.map(([a, b]) => [a * size / 2, b * size / 2]), -45, 0, 0).map(([a, b]) => [x + a, y + b]);
+      s.poly(at([[-1, 0], [-0.15, -0.8], [0.5, -0.35], [0.95, -0.05], [0.55, 0.3], [0.2, 0.5], [-0.05, 0.15]]));
+      s.ticks(x + size * 0.55, y - size * 0.55, { from: -1.1, to: -0.45, count: 2, r0: size * 0.25, r1: size * 0.55, width: 6 });
+    };
+    wasp(336, 136, 32);
+    wasp(308, 180, 48);
+    wasp(275, 225, 66);
+  },
   conjurer_pin_rank: (s) => {
     s.field('sw');
     s.speckle();

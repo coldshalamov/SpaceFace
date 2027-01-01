@@ -21,7 +21,7 @@
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  canBeHauled, clearHaulStamp, haulCarriedBy, haulForSale, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
+  canBeHauled, clearHaulStamp, haulCarriedBy, haulClimbRange, haulForSale, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
   haulVelocityBefore, noteHaulLeft, ownBody, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -602,7 +602,7 @@ export const haul = {
     REACH.closing = apart > 0
       ? Math.max(0, ((wreck.vel.x - hull.vel.x) * x + (wreck.vel.z - hull.vel.z) * z) / apart) : 0;
     REACH.dt = dt;
-    REACH.climbRange = this.law.climbRange;
+    REACH.climbRange = Math.max(this.law.climbRange, haulClimbRange(this.state));
     return haulTouches(REACH);
   },
 
@@ -614,10 +614,22 @@ export const haul = {
     const hitX = wreck.pos.x - core.pos.x, hitZ = wreck.pos.z - core.pos.z;
     const apart = Math.hypot(hitX, hitZ) || 1;
     const x = wreck.pos.x - hitX / apart * wreck.radius, z = wreck.pos.z - hitZ / apart * wreck.radius;
+    const climb = haulClimbRange(state);
+    let gap = apart - core.radius - wreck.radius;
+    if (!broken && climb > 0) {
+      const c = Math.cos(core.rot), s = Math.sin(core.rot);
+      for (const ship of now.ships) {
+        const sx = core.pos.x + ship.x * c - ship.z * s;
+        const sz = core.pos.z + ship.x * s + ship.z * c;
+        gap = Math.min(gap, Math.hypot(wreck.pos.x - sx, wreck.pos.z - sz) - ship.radius - wreck.radius);
+      }
+    }
+    const far = !broken && climb > 0 && gap >= HAUL.magnet.farGap;
     const row = {
       id: wreck.id, gen: lifeOf(wreck), mass, body, ownMass: wreck.mass, collides: wreck.collides,
       despawnLeft: stopClock(state, wreck), radius: wreck.radius,
       x: 0, z: 0, turn: 0, fromX: 0, fromZ: 0, fromTurn: 0, seatedTick: 0,
+      easeTicks: far ? HAUL.magnet.easeTicks : HAUL.seatEaseTicks,
     };
     wreck.physicsBody = false;
     wreck.collides = false;
@@ -663,7 +675,7 @@ export const haul = {
     for (const ship of haul.ships) {
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      const t = Math.min(1, (state.tick - ship.seatedTick) / HAUL.seatEaseTicks);
+      const t = Math.min(1, (state.tick - ship.seatedTick) / (ship.easeTicks || HAUL.seatEaseTicks));
       const x = ship.fromX + (ship.x - ship.fromX) * t, z = ship.fromZ + (ship.z - ship.fromZ) * t;
       const dx = x * c - z * s, dz = x * s + z * c;
       wreck.pos.x = core.pos.x + dx;

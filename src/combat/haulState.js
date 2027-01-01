@@ -7,6 +7,7 @@
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
 import { isHostileForAI } from '../ai/hostility.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { isSwarmRun } from '../core/runState.js';
 import { HAUL, haulStrength } from '../data/haul.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isClaimed } from '../matter/aggregateEligibility.js';
@@ -306,6 +307,11 @@ export function weighHaul(state, id, generation, mass, held = true) {
   // A ship broken a moment ago in this same step already counts.
   if (state.haul) for (const ship of state.haul.waiting) if (ship.coreId === id) { livingMass += ship.mass; count++; }
   return { held, coreMass, livingMass, count };
+}
+
+/** How far past the hulls aboard a loose wreck may climb on. No card, no reach. */
+export function haulClimbRange(state) {
+  return isSwarmRun(state.run) && pilotHas(state, 'rigger_magnet_load') ? HAUL.magnet.range : 0;
 }
 
 /** The heaviest ship that `haul`, as readHaul or weighHaul tells it, breaks right now. */

@@ -16,6 +16,7 @@ export const HAUL = Object.freeze({
   freeShare: 1,
   // The share of its speed the haul keeps when it breaks a ship.
   carrySpeed: 0.85,
+  carryLoss: 0.6,
   // What the Rope catches winds itself in or pays itself out to this length, when it weighs at most this
   // many pilots. From further out a light body crawls round and hits nothing; from closer in it circles the
   // ship and the enemy stays out of its reach. One length every time is one swing to learn.
@@ -53,6 +54,9 @@ export const HAUL = Object.freeze({
   seatTryDegrees: Object.freeze([0, 30, -30, 60, -60]),
   // How long it takes from where it hit to its seat.
   seatEaseTicks: 6,
+  // Magnet Load: how far past the hulls a loose wreck may climb on, how far off counts as coming
+  // from far, and how long such a wreck takes to sit.
+  magnet: Object.freeze({ range: 110, farGap: 30, easeTicks: 14 }),
   // The haul weighs on the Rope like this share of the pilot's ship once `feltFullAt` wrecks are aboard.
   feltPilotShare: 0.75,
   feltFullAt: 6,
@@ -126,6 +130,9 @@ export function haulStrength({ coreMass, livingMass = 0, released = false }) {
 export function haulBreaks({ closing, coreSpeed, targetMass, strength }) {
   return closing >= HAUL.breakSpeed && coreSpeed >= HAUL.breakSpeed && targetMass <= strength;
 }
+
+/** The share of its speed a haul in the air keeps when it breaks a ship: the heavier it is, the less one ship costs it. Pure. */
+export function haulCarry(mass, victimMass) { return Math.max(HAUL.carrySpeed, 1 - HAUL.carryLoss * victimMass / (mass + victimMass)); }
 
 /**
  * May nothing damage this body? A wreck has one point of hull, so a haul made of them stops shots,

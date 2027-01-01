@@ -62,7 +62,7 @@ import {
   askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, isHaulPrey, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
   ownBodyOf,
 } from '../combat/haulState.js';
-import { HAUL, haulBreaks } from '../data/haul.js';
+import { HAUL, haulBreaks, haulCarry } from '../data/haul.js';
 import { pilotLaunching } from '../combat/pilotStrike.js';
 import { BLOW_CLOSING } from '../core/flight/bow.js';
 import { armBlade, BLADE_SPARES, bladeContact, bowArmedNow, glanceOff, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity, slipOff } from '../combat/ramBlade.js';
@@ -1744,7 +1744,7 @@ export const collisionConsequences = {
       victimId: target.id, victimGen: target.occupantGeneration, coreId: other.id, coreGen: other.occupantGeneration,
       tick, x: finite(payload.pos && payload.pos.x), z: finite(payload.pos && payload.pos.z),
     });
-    this._carryHaul(other, before, haul.burns ? 1 : HAUL.carrySpeed, tick);
+    this._carryHaul(other, before, haul.burns ? 1 : haul.held ? HAUL.carrySpeed : haulCarry(other.physicsBody?.mass || other.mass, target.mass), tick);
     if (!haul.held) spendPloughCarry(state, other);
     return haul;
   },

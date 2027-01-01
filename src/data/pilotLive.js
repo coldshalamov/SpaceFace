@@ -41,6 +41,7 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'rigger_crane',
   'rigger_cheese_wire',
   'rigger_lasso',
+  'rigger_magnet_load',
   // Powers
   'conjurer_pull_rank',
   'conjurer_shove_rank',

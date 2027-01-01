@@ -33,7 +33,7 @@ import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js'
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
-import { HAUL, haulBurstAim, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
+import { HAUL, haulBurstAim, haulCarry, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
 import { haulNoHurt, haulStrengthNow, readHaul, readHaulHit, thrownHaulBrokeWith } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
@@ -889,7 +889,7 @@ test('the seat rules', () => {
 
 // The hall's gatehouse wall lies straight across the haul's way, 100 WU past the pilot.
 const BY_THE_WALL = { walls: true, from: { x: -530, z: -190 } };
-const PACK = { 2: [[157, -60], [183, -60]], 3: [[157, -60], [183, -60], [170, -34]], 5: [[157, -60], [183, -60], [157, -34], [183, -34], [170, -8]] };
+const PACK = { 1: [[170, -60]], 2: [[157, -60], [183, -60]], 3: [[157, -60], [183, -60], [170, -34]], 5: [[157, -60], [183, -60], [157, -34], [183, -34], [170, -8]], 7: [[157, -60], [183, -60], [157, -34], [183, -34], [170, -8], [157, 18], [183, 18]] };
 
 /** A swing through `count` Wasps that stand in the crate's way: each one breaks on it and climbs on. */
 async function load(t, count, { wave = 1, ...where } = {}, more = () => ({})) {
@@ -2286,4 +2286,39 @@ test('the pilots aboard talk about what the real haul does to them: caught, knoc
     assert.ok(matches(end, said.at(-1)));
     talk.destroy();
   }
+});
+
+test('haulCarry: the heavier the throw, the less one ship costs it', () => {
+  assert.equal(haulCarry(26, 16), 0.85, 'a crate of 10 and one Wasp of 16 sit on the floor');
+  assert.equal(Math.round(haulCarry(74, 16) * 1000) / 1000, 0.893, 'the crate and four');
+  assert.equal(Math.round(haulCarry(122, 16) * 1000) / 1000, 0.93, 'the crate and seven');
+});
+
+test('let go, a heavier haul plows further through the same five', async t => {
+  const row = ({ enemy }) => ({ foes: [100, 180, 260, 340, 420].map(z => enemy('wasp_swarmer', 170, z)) });
+  const run = async count => {
+    const h = await load(t, count, {}, row);
+    letGo(h, 0, 300);
+    // The pilot keeps pace beside the flight, so the glass goes with him and only the clock ends it.
+    const chase = () => {
+      const m = h.pilot.physicsBody?.mass || h.pilot.mass;
+      queuePhysicsImpulse(h.pilot, { x: (h.core.vel.x - h.pilot.vel.x) * m, y: 0, z: (h.core.vel.z - h.pilot.vel.z) * m });
+    };
+    let after = null;
+    for (let i = 0; i < 160 && after === null; i++) {
+      chase(); h.step();
+      if (h.foes.every(foe => !foe.alive)) { chase(); h.step(); chase(); h.step(); after = speed(h.core); }
+    }
+    assert.ok(after !== null, 'all five break before the flight ends');
+    for (let i = 0; i < 200 && h.bursts.length === 0; i++) { chase(); h.step(); }
+    return { after, launch: h.launched[0].speed, bursts: h.bursts.length, dead: h.foes.filter(foe => !foe.alive).length };
+  };
+  const light = await run(1), heavy = await run(7);
+  t.diagnostic(`one aboard: ${light.launch.toFixed(1)} let go, ${light.after.toFixed(1)} past the fifth; seven aboard: ${heavy.launch.toFixed(1)}, ${heavy.after.toFixed(1)}`);
+  assert.equal(light.dead, 5);
+  assert.equal(heavy.dead, 5);
+  assert.ok(Math.abs(light.launch - heavy.launch) < 0.03 * heavy.launch, 'let go at the same speed');
+  assert.ok(heavy.after > light.after, `the heavier haul is faster past the fifth (${heavy.after} against ${light.after})`);
+  assert.equal(light.bursts, 1, 'one burst for the light one');
+  assert.equal(heavy.bursts, 1, 'one burst for the heavy one');
 });

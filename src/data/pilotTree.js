@@ -126,6 +126,7 @@ const RIGGER = branchNodes('rigger', [
   [2, 'Hummingbird', 'Fly and fire faster while your Rope holds.'],
   [2, 'Crane', 'Whatever you swing on your Rope hits harder.'],
   [2, 'Cheese Wire', SWARM_RANK_STEPS[SWARM_CHEESE_WIRE_ID][0], rankedExtra(SWARM_CHEESE_WIRE_ID, 1)],
+  [1, 'Magnet Load', 'Loose wrecks near your haul climb on.', { id: 'rigger_magnet_load', swarmOnly: true }],
   ['capstone', 'Lasso', 'Swing a full circle to yank ships into your load.', { swarmOnly: true }],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
   // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
