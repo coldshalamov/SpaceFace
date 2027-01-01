@@ -349,8 +349,9 @@ export const survivalRun = {
       // Whether the card screen is closed is local to this break.
       const telemetry = { ...run.telemetry };
       delete telemetry.deferredHandWave;
-      // Quit at the door or the Bench and the run comes back to it, not past it.
-      if (run.phase !== 'wave_intro' && swarmShopsThisWave(run)) telemetry.resumeAtStop = true;
+      // Quit at the door, at the Bench or with a card still to pick and the run comes back to
+      // that break, not past it.
+      if (run.phase !== 'wave_intro' && (swarmShopsThisWave(run) || run.pilot?.banked > 0)) telemetry.resumeAtStop = true;
       return writeSwarmResume({
         wave: (Number.isInteger(run.wave) ? run.wave : 0) + 1,
         seed: run.seed,
@@ -404,11 +405,14 @@ export const survivalRun = {
     }
   },
 
-  _onRunEnded({ reason, outcome } = {}) {
+  _onRunEnded({ reason, outcome, previousPhase } = {}) {
     const run = liveSurvivalRun(this.state);
     if (run && !run.telemetry?.saucerFlight && isSwarmRuleset(run.ruleset)) {
       if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired' || reason === 'extracted') {
         clearSwarmResume();
+      } else if (previousPhase === 'draft' || previousPhase === 'refit') {
+        // Left from Pause during a break: keep the cards picked and parts bought, as closing the window does.
+        this._writeSwarmResume(run);
       } else {
         this._keepCheckpoint(run);
       }

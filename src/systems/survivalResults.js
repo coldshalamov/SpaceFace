@@ -541,7 +541,10 @@ export const survivalResults = {
     this._unsubs.push(this.bus.on('run:started', p => {
       this._reset();
       // A resumed run already cleared the rounds behind it; it may walk out before flying another.
-      if (p?.swarmResumed) this._deepestWave = this.state.run?.wave || 0;
+      if (p?.swarmResumed) {
+        this._deepestWave = this.state.run?.wave || 0;
+        this._adoptClearedBefore(this.state.run?.telemetry?.clearedBefore);
+      }
     }));
     // A card in a deal (even one picked) is not a demonstration. Listen to landed effects.
     const witness = (id, owner) => {
@@ -698,6 +701,8 @@ export const survivalResults = {
     this._zoneChains = {};
     this._zoneDeaths = {};
     this._wavesCleared = 0;
+    this._openedWave = null;
+    this._secondsBefore = 0;
     this._deepestWave = 0;
     this._endlessTwistsBeaten = [];
     this._damageTrail = [];
@@ -1125,6 +1130,30 @@ export const survivalResults = {
     }
     const mult = run.style && Number.isFinite(run.style.multiplier) ? run.style.multiplier : 1;
     if (mult > this._stylePeak) this._stylePeak = mult;
+    // The Resume slot carries the run's telemetry, so the rounds already cleared ride with it.
+    // Without them a run flown in two sittings banks no checkpoint and no milestone reward.
+    if (run.ruleset === SWARM_RULESET && run.telemetry) {
+      run.telemetry.clearedBefore = {
+        openedWave: this._openedWaveOf(run), waves: this._wavesCleared, kills: this._kills,
+        seconds: this._secondsBefore + (this._runStartSimTime == null ? 0 : Math.max(0, this._simNow() - this._runStartSimTime)),
+        bestChain: this._bestChain, zoneChains: { ...this._zoneChains },
+      };
+    }
+  },
+
+  _openedWaveOf(run) {
+    return this._openedWave || (Number.isInteger(run.telemetry?.startWave) ? run.telemetry.startWave : 1);
+  },
+
+  /** A resumed run is the same run: its cleared rounds, kills, chains and clock carry on. */
+  _adoptClearedBefore(before) {
+    if (!before || !(Number.isInteger(before.openedWave) && before.openedWave > 0)) return;
+    this._openedWave = before.openedWave;
+    if (Number.isInteger(before.waves)) this._wavesCleared = before.waves;
+    if (Number.isInteger(before.kills)) this._kills = before.kills;
+    if (Number.isFinite(before.seconds)) this._secondsBefore = before.seconds;
+    if (Number.isInteger(before.bestChain)) this._bestChain = before.bestChain;
+    if (before.zoneChains && typeof before.zoneChains === 'object') this._zoneChains = { ...before.zoneChains };
   },
 
   _onDamage(payload) {
@@ -1609,7 +1638,7 @@ export const survivalResults = {
     // C01-01 — the whole line's sim duration, so a win's record time is measured on the
     // same clock the fight ran on (never wall time).
     result.durationS = this._runStartSimTime != null
-      ? Math.max(0, result.endedAt.simTime - this._runStartSimTime)
+      ? this._secondsBefore + Math.max(0, result.endedAt.simTime - this._runStartSimTime)
       : null;
     const challenge = challengeFromRun(run);
     if (run.telemetry?.dailyDateKey) result.dailyDateKey = run.telemetry.dailyDateKey;
@@ -1645,8 +1674,7 @@ export const survivalResults = {
     }
     // SWARM-04: the facts the ladder settles from — where the run began (a checkpoint start
     // begins mid-ladder), each zone's peak chain, and each zone's defeat count.
-    result.startWave = run.telemetry && Number.isInteger(run.telemetry.startWave)
-      ? run.telemetry.startWave : 1;
+    result.startWave = this._openedWaveOf(run);
     result.zoneChains = { ...this._zoneChains };
     result.zoneDeaths = { ...this._zoneDeaths };
     result.roundThreatBudget=run.threatBudget;

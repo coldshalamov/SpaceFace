@@ -45,6 +45,7 @@ import {
   observeRacingGhost,
 } from '../src/systems/racingGhosts.js';
 import { campaignStore } from './helpers/campaignStore.mjs';
+import { benchStop } from './helpers/bench-stop.mjs';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
@@ -243,6 +244,24 @@ test('a fresh launch retires the old slot — quitting the new run revives nothi
   assert.equal(swarmResumeFor(loadCrucibleMeta(storage)), null,
     'a non-resume checkpoint start clears the old slot');
   dropRig();
+});
+
+test('quitting to the menu from the Bench keeps what was bought there', (t) => {
+  const storage = memoryStorage();
+  useCrucibleMetaStorage(storage);
+  t.after(() => useCrucibleMetaStorage(null));
+  const { state, bus, offers, pick } = benchStop(t, 10);
+  const opened = swarmResumeFor(loadCrucibleMeta(storage));
+  const ship = offers().find((row) => row.kind === 'hull' && row.available && row.price > 0);
+  assert.ok(ship, 'the Bench sells a ship');
+  pick(ship.id);
+  assert.equal(state.run.credits, opened.run.credits - ship.price, 'the ship was paid for');
+  bus.emit('game:exitToMenu', { source: 'pause' });
+  const kept = swarmResumeFor(loadCrucibleMeta(storage));
+  assert.equal(kept.wave, 11);
+  assert.equal(kept.ship.defId, ship.defId);
+  assert.equal(kept.run.credits, opened.run.credits - ship.price);
+  assert.equal(kept.run.telemetry.resumeAtStop, true, 'Resume comes back to the Bench');
 });
 
 test('a non-swarm run writes no slot', () => {

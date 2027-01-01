@@ -452,7 +452,7 @@ export const runSession = {
     // Scope this to the fresh launch. A saved catchUpHands receipt is historical.
     this._openingDraft = false;
     this._checkpointStart = !resume && isSwarmRuleset(ruleset) && startWave > 1 ? startWave : null;
-    this._bossLegendaryPending = false;
+    this._bossLegendaryPending = !!resume && next.telemetry?.bossHandOwed === true;
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
     // arms. The first breath after that round deals them (the transitioned listener above deals the
@@ -649,6 +649,7 @@ export const runSession = {
       tick,
       seed: next.seed,
       phase: next.phase,
+      previousPhase: run.phase,
     });
   },
 
@@ -1000,7 +1001,7 @@ export const runSession = {
       }, ['pilot', 'modifiers']);
       if (committed) {
         // The boss trophy is spent by taking it: no second forced legendary this break.
-        this._bossLegendaryPending = false;
+        this._spendBossHand();
         this._emit('pilot:nodeTaken', {
           door: 'swarm',
           nodeId: legendary.offerId,
@@ -1048,7 +1049,7 @@ export const runSession = {
     // next hand. The flag dies only when the hand carrying it resolves — a pick from a
     // hand with no legendary in it (the carried hand taken before the boss break could
     // inject into it) leaves the trophy armed for the break's deal.
-    if (committed && cards.some((id) => swarmLegendaryByOfferId(id))) this._bossLegendaryPending = false;
+    if (committed && cards.some((id) => swarmLegendaryByOfferId(id))) this._spendBossHand();
     // Only a committed choice can shape the next hand.
     if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < this._handLimit) this._dealPilotHand();
     return committed;
@@ -1549,6 +1550,13 @@ export const runSession = {
     const run = this._writableRun(payload);
     if (!run || run.wave !== payload.wave || !isSwarmRuleset(run.ruleset)) return;
     this._bossLegendaryPending = true;
+    // The trophy is owed to the run, so a quit before the pick does not lose it.
+    if (run.telemetry) run.telemetry.bossHandOwed = true;
+  },
+
+  _spendBossHand() {
+    this._bossLegendaryPending = false;
+    if (this.state.run?.telemetry) delete this.state.run.telemetry.bossHandOwed;
   },
 
   _roundFourTumblerOfferId(run) {

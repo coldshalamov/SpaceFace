@@ -33,7 +33,8 @@ export function isAuthoredCourse(result = {}, run = {}) {
 
 export function isAuthoredCourseVictory(result = {}, run = {}) {
   if (!isAuthoredCourse(result, run) || result.outcome !== 'victory') return false;
-  for (const start of [result.startWave, run.telemetry?.startWave]) {
+  // A resumed run restarts at its saved round, but it opened where its record says.
+  for (const start of [result.startWave, run.telemetry?.clearedBefore?.openedWave ?? run.telemetry?.startWave]) {
     if (start != null && start !== 1) return false;
   }
   // Entering the finale is not clearing it. The clear counter is committed by the
