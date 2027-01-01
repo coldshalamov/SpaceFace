@@ -143,15 +143,20 @@ export function createPowers(rings, wants, crew) {
       // then adds originGap again when measuring the lateral allowance.
       const gap = FIELD_DEFS.cone.originGap, length = j.reach + 2*gap;
       const width = length*Math.tan(j.half), start = unit(j.age/.11);
-      const full = j.full ?? j.load;
-      put('dish', 28, { x:j.ax-j.dx*2*gap, z:j.az-j.dz*2*gap, y:j.y }, width,
-        .91+.24*full, { mode:6, a:j.dx, b:-j.dz, c:length, d:full, arrive:.1 });
+      const full = j.full ?? j.load, profile = dents[2];
+      profile.fill(0);
+      for (const h of w.hands) if (h.on && h.lost<0 && h.thrown<0) {
+        const lateral = (h.x-j.ax)*j.dz - (h.z-j.az)*j.dx;
+        dent(profile,.5+.44*lateral/width,.045+h.r/width,.53+.47*h.press);
+      }
+      put('dish', 41, { x:j.ax-j.dx*2*gap, z:j.az-j.dz*2*gap, y:j.y }, width,
+        1.15+.24*full, { mode:6, lane:3, profile, rise:13, lamp:3, a:j.dx, b:-j.dz, c:length, d:full, arrive:.1 });
       if (start<1) put('bow', 5, j, j.side*(1+start), 1-start, { arrive:.001 });
     }
     for (const h of w.hands) {
       if (!h.on || h.lost>=0 || h.thrown>.3) continue;
       const lean = h.thrown>=0 ? .44 : .08*h.press;
-      put('scoop'+h.id, 2, h, 1.16*h.r, .9 + h.press*.21,
+      put('scoop'+h.id, 3, h, 1.31*h.r, .9 + h.press*.21,
         { sx:j.dx*lean, sy:-j.dz*lean, hole:.94, arrive:.06 });
     }
   }

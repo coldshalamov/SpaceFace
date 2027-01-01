@@ -142,7 +142,10 @@ function frame(t) {
     for (const h of bodies) {
       const age = t-.18-h.id*.065;
       if (age<0) continue;
-      h.x += Math.max(0,thrown)*plow.launchSpeed;
+      const slide = 1-Math.exp(-4*age);
+      const pocket = 62 + 132*(h.z/154)**2;
+      h.x += (ship.x+pocket-h.x)*slide + Math.max(0,thrown)*plow.launchSpeed;
+      h.z += 6*Math.sin(3*age+h.id)*slide;
       works.hands.push({...h,on:true,age,lost:-1,thrown,press:.7});
     }
     works.jaws = {on:t>=0,age:t,shut:thrown,fold:-1,dx:1,dz:0,x:ship.x+12,z:0,side:9,

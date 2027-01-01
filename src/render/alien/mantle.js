@@ -31,9 +31,14 @@ export const surface = /* glsl */`
     } else if (D.w == 5.) {
       p.y *= A.y/A.x;
     } else if (D.w == 6.) {
-      float across = sin(a);
-      p = vec2(-A.y,A.x)*across + A.xy*(A.z/S.z*(1.-(1.-across*across)*(.78+.12*A.w))
-        + cos(a)*(.1+.09*A.w) + wave - depth);
+      float across = sin(a), belly = 1.-across*across;
+      float load = pressure(3.,.5+.44*across);
+      float crest = cos(a)*(.09+.075*A.w);
+      float edge = A.z/S.z*(1.-belly*(.73+.11*A.w));
+      float skirt = depth*(.21+.19*belly);
+      up += (1.+.58*load)*D.y*belly*(.62+.52*cos(a)-depth);
+      p = vec2(-A.y,A.x)*across + A.xy*(edge + crest + .38*wave + .08*load - skirt);
+      lightness *= .88 + .93*load + .35*belly;
     }
     float stretch = length(P.xy);
     if (stretch > .001) {
