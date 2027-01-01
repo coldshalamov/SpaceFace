@@ -1524,6 +1524,12 @@
       "asset_id": "SF_SHIP_SCISSORWAKE",
       "part_id": "wholeship_scissorwake",
       "npc_root": "SF_SHIP_SCISSORWAKE_ROOT",
+      "separate_lods": true,
+      "dynamic_name_includes": [
+        "MOTION_SCISSORWAKE_BLADE_PORT",
+        "MOTION_SCISSORWAKE_BLADE_STARBOARD",
+        "MOTION_SCISSORWAKE_SPOOL"
+      ],
       "note": "Original SF20 source with measured native collision and causal runtime presentation."
     },
     "towline_mara": {

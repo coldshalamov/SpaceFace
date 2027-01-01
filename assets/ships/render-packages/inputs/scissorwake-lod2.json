@@ -37,8 +37,8 @@
     "metadataUrl": "assets/ships/release/render-packages/scissorwake-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/scissorwake-lod2",
     "releaseAssetId": "wholeship_scissorwake_lod2",
-    "releaseBytes": 395156,
-    "releaseSha256": "e9a81fdb6a12c207b43bd22835249e6e6bb5567b1f59ad541496a0c6630038f5",
+    "releaseBytes": 394276,
+    "releaseSha256": "1ac6764e0913383edabd4e5ea719704e9a860ea84772c7d124ebb19d658bed3e",
     "runtimeAssetId": "SF_SHIP_SCISSORWAKE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -53,17 +53,17 @@
     "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake_lod2.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 25,
+    "contractNodeCount": 26,
     "id": "wholeship_scissorwake_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 72,
+    "meshoptBufferViews": 76,
     "release": "assets/ships/release/parts/wholeships/scissorwake_lod2.glb",
-    "releaseBytes": 395156,
-    "releaseSha256": "e9a81fdb6a12c207b43bd22835249e6e6bb5567b1f59ad541496a0c6630038f5",
+    "releaseBytes": 394276,
+    "releaseSha256": "1ac6764e0913383edabd4e5ea719704e9a860ea84772c7d124ebb19d658bed3e",
     "source": "assets/ships/parts/wholeships/scissorwake_lod2.glb",
-    "sourceBytes": 425628,
-    "sourceSha256": "eca37a7a83fe8a48c3ce144767040b58a2cf15e4652e9e65505904d35fee36ea",
+    "sourceBytes": 425120,
+    "sourceSha256": "4acb47e826244dc243dea70e5041a62e0cf6240952aa0f0cca3c9f5e019a7772",
     "textures": 6
   },
   "runtime": {
@@ -71,7 +71,7 @@
     "motionBank": {
       "bytes": 2806,
       "rigId": "scissorwake_controls",
-      "sha256": "2dece442f9cb2c365275d9a5743492cbd30785e3f90f05c36b2148b0c2a55177",
+      "sha256": "92e76c2a55fac620d521c3f92b5b5d7deb578a2f5feec2566609a6c868582071",
       "uri": "assets/ships/motions/scissorwake.motion.json"
     },
     "slot": "hull",
@@ -287,6 +287,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Hull",
         "node": "LOD2_Hull",
+        "parentId": "sf.render.scissorwake-lod2.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod2.node.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
         "parentId": "sf.render.scissorwake-lod2.node.sf-ship-scissorwake-root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -572,8 +584,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 395156,
-    "sha256": "e9a81fdb6a12c207b43bd22835249e6e6bb5567b1f59ad541496a0c6630038f5",
+    "bytes": 394276,
+    "sha256": "1ac6764e0913383edabd4e5ea719704e9a860ea84772c7d124ebb19d658bed3e",
     "uri": "assets/ships/release/parts/wholeships/scissorwake_lod2.glb"
   }
 }

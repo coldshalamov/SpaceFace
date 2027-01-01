@@ -58,10 +58,23 @@ def build():
     core.append(pads)
     # The fixed bearing is mechanically continuous with the hull cheek.
     for side in (-1,1):
+        # A stepped yoke carries the spindle back over the shoulder.
+        # Keep the top strap above the moving ceramic, clear of its sweep.
+        def strap(name, outline, z, h, mat):
+            return F.plate(ship,name+str(side),[(x,y*side) for x,y in outline],
+                    z0=z,thickness=h,material=mat,chamfer=.04,bevel=0)
+        strap('HingeCasting',[(-3.16,1.61),(-1.16,1.32),(-.31,1.96),
+              (-.36,2.89),(-1.51,2.84),(-3.16,2.32)],.0,1.18,'paint')
+        strap('SpindleKeeper',[(-2.38,1.74),(-1.5,1.56),(.26,2.0),
+              (.48,2.51),(.19,2.95),(-1.07,2.73),(-2.38,2.15)],1.12,.21,'bare')
+        strap('KeeperInsert',[(-1.99,1.84),(-1.5,1.72),(-.41,2.04),
+              (-.54,2.46),(-1.17,2.36),(-1.99,2.11)],1.318,.046,'stripe')['forge_detail']=2
         F.cylinder(ship,'FixedBladeBearing'+str(side),(0,side*2.5,.05),(0,side*2.5,.39),
-                   .70,material='bare',segments=36,bevel=.035)
-        F.cylinder(ship,'BladeBearingCap'+str(side),(0,side*2.5,1.02),(0,side*2.5,1.11),
-                   .34,material='dark',segments=28,bevel=.018)
+                   .70,material='bare',segments=18,bevel=.022)
+        F.cylinder(ship,'BladeBearingCap'+str(side),(0,side*2.5,.97),(0,side*2.5,1.42),
+                   .36,material='dark',segments=16,bevel=.018)
+        F.cylinder(ship,'SpindleKey'+str(side),(0,side*2.5,1.4),(0,side*2.5,1.51),
+                   .22,material='stripe',segments=6,bevel=0)['forge_detail']=2
     groups,pivots={},{}
     for side,label in ((1,'port'),(-1,'starboard')):
         angle=side*math.radians(8)
@@ -84,7 +97,12 @@ def build():
         F.beams(ship,'BladeBackbone_'+label,[(point(.8,side*.58,.965),point(7.4,side*.68,.965))],
                 .24,h=.075,material='bare',bevel=.015)
         F.cylinder(ship,'MovingBladeHub_'+label,(0,side*2.5,.34),(0,side*2.5,.95),
-                   .54,material='dark',segments=36,bevel=.022)
+                   .54,material='dark',segments=20,bevel=.022)
+        # Two ferrules retain the blade at its tang and travel with it.
+        for i,x in enumerate((1.26,1.77)):
+            F.beams(ship,'BladeFerrule_'+label+str(i),
+                    [(point(x,-side*.51,1.006),point(x+.29,side*.85,1.006))],
+                    .22,h=.139,material='dark',bevel=0)
         key='scissorwake_blade_'+label
         groups[key]=ship.objects[start:];pivots[key]=ship.motion_group(key,(0,side*2.5,.4),groups[key])
     # A real transverse axle and two seated bearings support the orange dorsal drum.
@@ -93,10 +111,10 @@ def build():
                   offset=side*1.15-.15,thickness=.30,plane='xz',material='dark',chamfer=.055,bevel=.028)
     F.cylinder(ship,'FixedSpoolAxle',(-3,-1.35,2.5),(-3,1.35,2.5),.22,material='bare',segments=28,bevel=.015)
     start=len(ship.objects)
-    F.cylinder(ship,'OrangeDorsalSpool',(-3,-.85,2.5),(-3,.85,2.5),1.02,material='paint2',segments=40,bevel=.035)
+    F.cylinder(ship,'OrangeDorsalSpool',(-3,-.85,2.5),(-3,.85,2.5),1.02,material='paint2',segments=24,bevel=.035)
     for side in (-1,1):
         F.cylinder(ship,'SpoolEndFlange'+str(side),(-3,side*.87-.06,2.5),(-3,side*.87+.06,2.5),
-                   1.13,material='bare',segments=40,bevel=.022)
+                   1.13,material='bare',segments=24,bevel=.022)
     F.boxes(ship,'DarkSpoolWindingRibs',[((-3, y,3.48),(.80,.075,.035)) for y in (-.6,-.3,0,.3,.6)],
             material='dark',bevel=.005)
     key='scissorwake_spool';groups[key]=ship.objects[start:];pivots[key]=ship.motion_group(key,(-3,0,2.5),groups[key])

@@ -6876,8 +6876,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_scissorwake",
       "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake.glb",
-      "releaseSha256": "02c769c72a414d85836104210aa035d6af122f8f5e6e3b0c2aaa39f07bfdae89",
-      "releaseBytes": 535324,
+      "releaseSha256": "c5899e1192f2190cc4a0ea2ba05be3fec259a4e3dfbee2a4dfdfbba4a0abb299",
+      "releaseBytes": 513840,
       "dynamicNameIncludes": [
         "MOTION_SCISSORWAKE_BLADE_PORT",
         "MOTION_SCISSORWAKE_BLADE_STARBOARD",
@@ -6903,8 +6903,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_scissorwake_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb",
-      "releaseSha256": "32617a8188fefca188af705af3552560560b5db3ba2fce655207dcabd1a3f9df",
-      "releaseBytes": 430828,
+      "releaseSha256": "2cf89b3d025a30c2dc7b151b6f8b55e5f8f08e56e54ed8f5db0b482ea10c010f",
+      "releaseBytes": 433616,
       "dynamicNameIncludes": [
         "MOTION_SCISSORWAKE_BLADE_PORT",
         "MOTION_SCISSORWAKE_BLADE_STARBOARD",
@@ -6930,8 +6930,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_scissorwake_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake_lod2.glb",
-      "releaseSha256": "e9a81fdb6a12c207b43bd22835249e6e6bb5567b1f59ad541496a0c6630038f5",
-      "releaseBytes": 395156,
+      "releaseSha256": "1ac6764e0913383edabd4e5ea719704e9a860ea84772c7d124ebb19d658bed3e",
+      "releaseBytes": 394276,
       "dynamicNameIncludes": [
         "MOTION_SCISSORWAKE_BLADE_PORT",
         "MOTION_SCISSORWAKE_BLADE_STARBOARD",

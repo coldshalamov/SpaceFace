@@ -2,33 +2,33 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_SHIP_SCISSORWAKE",
   "renderScale": 1,
-  "recipeSha256": "c44157f65a333e824b24b5cd5ec011317dea1767961772f55335e2e298ef4a20",
+  "recipeSha256": "86fd465efa0c7372e1ce8cfa994398ebd42ee75d7ac9a5b172f462a2a43373f6",
   "lods": {
     "0": {
       "file": "scissorwake.glb",
-      "sha256": "f9527ddefe6b05f341c1e4d02ed8eee89be2f093748f5e42dfb529bd0c4ddc3c",
-      "bytes": 966224,
-      "triangles": 13836,
+      "sha256": "e3c482e9400b07229193b83e1e07df8b38e70153fdea4b56bcceb30c73761a2c",
+      "bytes": 879752,
+      "triangles": 11888,
       "drawPrimitives": 19,
       "materials": 11,
       "sharedImages": 6
     },
     "1": {
       "file": "scissorwake_lod1.glb",
-      "sha256": "270d57f6af807fcc9dd0af0f473292fffce0287e3a02fe16dd3c744e26dde031",
-      "bytes": 553976,
-      "triangles": 5530,
-      "drawPrimitives": 18,
-      "materials": 10,
+      "sha256": "d54b4ace96bd53d2f7ca593812ebe869dd478a45df00eca8a922adeeb9a9f7d4",
+      "bytes": 561788,
+      "triangles": 4712,
+      "drawPrimitives": 19,
+      "materials": 11,
       "sharedImages": 6
     },
     "2": {
       "file": "scissorwake_lod2.glb",
-      "sha256": "eca37a7a83fe8a48c3ce144767040b58a2cf15e4652e9e65505904d35fee36ea",
-      "bytes": 425628,
-      "triangles": 2488,
-      "drawPrimitives": 18,
-      "materials": 10,
+      "sha256": "4acb47e826244dc243dea70e5041a62e0cf6240952aa0f0cca3c9f5e019a7772",
+      "bytes": 425120,
+      "triangles": 2118,
+      "drawPrimitives": 19,
+      "materials": 11,
       "sharedImages": 6
     }
   },
@@ -2485,8 +2485,8 @@
     "idea": "Ceramic jaws commit one crossing",
     "tier": "B",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/TWENTY_CONCEPT_AMENDMENT.md",
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/07_scissorwake.md"
+      "design/program/world-depth-2026-10-02/TWENTY_CONCEPT_AMENDMENT.md",
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/07_scissorwake.md"
     ],
     "supportedViews": [
       "chase-144",

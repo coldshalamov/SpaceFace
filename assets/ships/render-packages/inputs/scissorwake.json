@@ -37,8 +37,8 @@
     "metadataUrl": "assets/ships/release/render-packages/scissorwake/render-package.json",
     "outputDir": "assets/ships/release/render-packages/scissorwake",
     "releaseAssetId": "wholeship_scissorwake",
-    "releaseBytes": 535324,
-    "releaseSha256": "02c769c72a414d85836104210aa035d6af122f8f5e6e3b0c2aaa39f07bfdae89",
+    "releaseBytes": 513840,
+    "releaseSha256": "c5899e1192f2190cc4a0ea2ba05be3fec259a4e3dfbee2a4dfdfbba4a0abb299",
     "runtimeAssetId": "SF_SHIP_SCISSORWAKE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,11 +59,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 76,
     "release": "assets/ships/release/parts/wholeships/scissorwake.glb",
-    "releaseBytes": 535324,
-    "releaseSha256": "02c769c72a414d85836104210aa035d6af122f8f5e6e3b0c2aaa39f07bfdae89",
+    "releaseBytes": 513840,
+    "releaseSha256": "c5899e1192f2190cc4a0ea2ba05be3fec259a4e3dfbee2a4dfdfbba4a0abb299",
     "source": "assets/ships/parts/wholeships/scissorwake.glb",
-    "sourceBytes": 966224,
-    "sourceSha256": "f9527ddefe6b05f341c1e4d02ed8eee89be2f093748f5e42dfb529bd0c4ddc3c",
+    "sourceBytes": 879752,
+    "sourceSha256": "e3c482e9400b07229193b83e1e07df8b38e70153fdea4b56bcceb30c73761a2c",
     "textures": 6
   },
   "runtime": {
@@ -71,7 +71,7 @@
     "motionBank": {
       "bytes": 2806,
       "rigId": "scissorwake_controls",
-      "sha256": "2dece442f9cb2c365275d9a5743492cbd30785e3f90f05c36b2148b0c2a55177",
+      "sha256": "92e76c2a55fac620d521c3f92b5b5d7deb578a2f5feec2566609a6c868582071",
       "uri": "assets/ships/motions/scissorwake.motion.json"
     },
     "slot": "hull",
@@ -584,8 +584,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 535324,
-    "sha256": "02c769c72a414d85836104210aa035d6af122f8f5e6e3b0c2aaa39f07bfdae89",
+    "bytes": 513840,
+    "sha256": "c5899e1192f2190cc4a0ea2ba05be3fec259a4e3dfbee2a4dfdfbba4a0abb299",
     "uri": "assets/ships/release/parts/wholeships/scissorwake.glb"
   }
 }

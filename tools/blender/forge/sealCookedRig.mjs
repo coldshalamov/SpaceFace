@@ -11,6 +11,7 @@ const pivots = new Map([
   ['iron_maw', 2],
   ['salvage_cutter', 4],
   ['pallet_jack', 1],
+  ['scissorwake', 3],
 ]);
 
 export function sealCookedRig(root, entry, files) {
