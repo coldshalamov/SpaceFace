@@ -298,7 +298,8 @@ async function waitForPublicSave(page, { slot, afterAt, timeoutMs = 90000 } = {}
 async function waitForContinueEnabled(page, timeoutMs = 60000) {
   try {
     await page.waitForFunction(() => {
-      const control = document.querySelector('[data-screen="mainMenu"] button[data-action="continue"]');
+      const control = [...document.querySelectorAll('#sf-confirm-root.sf-confirm--in button')]
+        .find(el => /^Continue\b/.test(el.textContent.trim()) && el.getClientRects().length);
       return !!control && !control.disabled && control.getAttribute('aria-disabled') !== 'true';
     }, null, { timeout: timeoutMs });
   } catch (error) {
@@ -529,7 +530,7 @@ try {
       throw new Error(`Handset throttle could not be applied: ${report.throttle.error}`);
     }
   }
-  const tapControl = async selector => {
+  const tapControl = async (selector, destination) => {
     const control = typeof selector === 'string' ? page.locator(selector).first() : selector;
     await control.waitFor({ state: 'visible' });
     try {
@@ -540,6 +541,12 @@ try {
       await control.tap({ timeout: 20000 });
       return;
     } catch (error) {
+      // A slow host can time out after dispatch. Do not tap again when the
+      // requested screen already replaced the button under the finger.
+      if (destination && await visible(page, destination)) {
+        (report.delayedTransitions ??= []).push({ actorStage, destination, error: String(error.message) });
+        return;
+      }
       if (powersPauseFrontier) {
         report.firstControlError = { route: activeRoute, actorStage,
           selector: typeof selector === 'string' ? selector : 'locator',
@@ -861,13 +868,7 @@ try {
   // Screen reveals are CPU/first-paint work; a throttled handset reveals them proportionally
   // later, so the actor's visibility budget follows the emulated device class.
   const revealMs = throttle ? 120000 : 30000;
-  // Adventure asks first: "New adventure" or "Load", then (over an existing save) a confirm.
-  const newAdventure = page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true });
-  await newAdventure.waitFor({ state: 'visible', timeout: revealMs });
-  await tapControl(newAdventure);
-  const overwriteOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
-  await page.locator(`.sf-ng-launch, ${overwriteOk}`).first().waitFor({ state: 'visible', timeout: revealMs });
-  if (await visible(page, overwriteOk)) await tapControl(overwriteOk);
+  // This context starts empty. Only a returning player gets the chooser.
   await page.locator('.sf-ng-launch').waitFor({ state: 'visible', timeout: revealMs });
   report.stages.push({ stage: 'new-game', ...await snapshot(page) });
   console.log(`[mobile:${engine}] launching`);
@@ -908,7 +909,7 @@ try {
       screenshotPath: join(out, '03-flight.png'), screenshotName: '03-flight.png' });
   }
   actorStage = 'new-game-pause';
-  await tapControl('.mf-pause');
+  await tapControl('.mf-pause', '[data-screen="pause"]');
   await page.locator('[data-screen="pause"]').waitFor({ state: 'visible' });
   report.stages.push({ stage: 'pause', ...await snapshot(page) });
   await page.screenshot({ path: join(out, '05-pause.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '05-pause.png', at: new Date().toISOString(), error: String(error?.message || error) }));
@@ -971,10 +972,10 @@ try {
     const continuePageErrorsBefore = report.pageErrors.length;
     activeRoute = 'continue';
     actorStage = 'continue-save-open-pause';
-    await page.locator('.mf-pause').tap();
+    await tapControl('.mf-pause', '[data-screen="pause"]');
     await page.locator('[data-screen="pause"]').waitFor({ state: 'visible' });
     actorStage = 'continue-save-open-menu';
-    await tapControl(page.locator('[data-screen="pause"] button').filter({ hasText: /^Save$/i }).first());
+    await tapControl(page.locator('[data-screen="pause"] button').filter({ hasText: /^Save and load$/i }).first(), '[data-screen="saveLoad"]');
     await page.locator('[data-screen="saveLoad"]').waitFor({ state: 'visible' });
     actorStage = 'continue-save-select-empty';
     const emptyRows = page.locator('[data-screen="saveLoad"] .sf-slot.empty');
@@ -1018,10 +1019,10 @@ try {
     report.stages.push({ stage: 'continue-menu', ...await snapshot(page) });
     await page.screenshot({ path: join(out, '07-continue-menu.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '07-continue-menu.png', at: new Date().toISOString(), error: String(error?.message || error) }));
     actorStage = 'continue-enabled-wait';
+    // The Continue button exists only after opening the Adventure chooser.
+    await tapControl(menu);
     await waitForContinueEnabled(page);
     actorStage = 'continue-launch';
-    // Returning players reach Continue through the Adventure door's chooser.
-    await tapControl(menu);
     await tapControl(page.locator('#sf-confirm-root').getByRole('button', { name: /^Continue\b/ }));
     const continueClick = await boundedBrowserRead(() => page.evaluate(() =>
       window.__SF_MOBILE_STARTUP_OBSERVER__?.snapshot?.()?.lastPublicClick || null));

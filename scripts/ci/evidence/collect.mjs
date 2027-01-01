@@ -125,9 +125,13 @@ export async function collect({ lane, out, sha, env = {}, execute = run, source 
   mkdirSync(out, { recursive: true });
   if (existsSync(join(out, 'manifest.json'))) throw Error('Evidence output is already in use');
   flush();
-  // The world replays can use up the whole job, and then the last group never starts. Every other run begins with it.
+  // On software rendering one group can take most of the job. Rotate all
+  // groups through first place without changing report order or adding boots.
   const order = [...items.entries()];
-  if (lane === 'scenes' && Number(env.GITHUB_RUN_NUMBER) % 2 === 0) order.unshift(order.pop());
+  if (lane === 'scenes') {
+    const turns = (Number(env.GITHUB_RUN_NUMBER || 1) - 1) % order.length;
+    if (turns > 0) order.unshift(...order.splice(-turns));
+  }
   async function capture([i, item]) {
     const entry = data.entries[i];
     const dir = join(out, item.id);

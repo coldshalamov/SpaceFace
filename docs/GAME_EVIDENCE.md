@@ -3,6 +3,8 @@
 
 Run `node scripts/ci/look.mjs overview` for live starts, worker results, UI examples and the latest fully loaded world pictures. The jobs can finish on different commits. Each line names its source. When a flight picture is missing or no world frame finished loading, **Earlier pictures only** points to a previous usable capture cached from that branch. Its date and commit stay separate. For a specific question, skip the other downloads.
 
+For a deployed game, use `gh run list --workflow mobile-deployment.yml --limit 3` and check the URL and date in each artifact's report. A workflow SHA identifies the probe. Match the served bundle to the Vercel deployment separately. Download just one engine with `gh run download RUN_ID -n mobile-deployment-chromium -D OUTPUT` or use `mobile-deployment-webkit`. Compare the last successful picture, the failure picture and the failed stage. A green menu does not establish flight or Continue. [Open deployment case](../plans/first-hour/WASTE-REVIEW.md#remove-startup-and-first-use-stalls).
+
 Run `node scripts/ci/look.mjs` for the index or `node scripts/ci/look.mjs --find=rope` to search it.
 Both work locally without starting a game. Search also maps check names to jobs and finds ordinary test files by name.
 Pass a check name for its output and log path. Pass an exact test path for the result of that file in the full suite.

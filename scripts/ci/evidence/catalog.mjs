@@ -94,7 +94,6 @@ export const scenes = [
     shots: ['adv-helios-traffic', 'boss-iron-maw-t800', 'foundry-r12-t300', 'maw-jaw'] },
   { id: 'press', question: 'Foundry shop passage at rest, last warning and impact',
     shots: ['shop-open', 'shop-warning', 'shop-strike'] },
-  // Last, into spare time.
   { id: 'frontier', question: 'The frontier in the running game: the Bonded Rows at Sker, the Tide at Orcus and the Funnel at Proteus',
     shots: ['hold-bonded-rows', 'orcus-tide', 'proteus-cut'] },
 ];

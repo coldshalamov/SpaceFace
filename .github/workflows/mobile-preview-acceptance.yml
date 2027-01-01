@@ -29,7 +29,9 @@ jobs:
         with:
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            src/core
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,8 +43,8 @@ jobs:
       - name: Wait for candidate workers to become publicly reachable
         run: |
           for attempt in $(seq 1 90); do
-            if curl -fsS --max-time 10 "${MOBILE_PROBE_URL%/}/workers/renderPackageDigestWorker.js" -o /tmp/digest-worker.js; then
-              if grep -q 'postMessage' /tmp/digest-worker.js; then exit 0; fi
+            if curl -fsS --max-time 10 "${MOBILE_PROBE_URL%/}/workers/wholeSimBrowserWorker.js" -o /tmp/sim-worker.js; then
+              if grep -q 'postMessage' /tmp/sim-worker.js; then exit 0; fi
             fi
             sleep 5
           done

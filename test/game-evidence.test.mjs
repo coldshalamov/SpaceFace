@@ -293,8 +293,8 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
   assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });
 
-test('every other scenes run begins with the group that the world replays push out', async t => {
-  for (const [number, first] of [['7', 'world'], ['8', 'frontier']]) {
+test('every group gets first use of the scenes deadline with stable report order', async t => {
+  for (const [number, first] of [['7', 'world'], ['8', 'frontier'], ['9', 'press'], ['10', 'world']]) {
     const ran = [], { entries } = await collect({ lane: 'scenes', source: temporary(t), out: temporary(t), sha,
       env: { ...env, GITHUB_RUN_NUMBER: number }, execute(args, lane, id) { ran.push(id); return { status: 1 }; } });
     assert.equal(ran[0], first);

@@ -115,6 +115,13 @@ Start at [leanTurnPublish.js](../../src/core/leanTurnPublish.js) and [presentati
 
 ### Remove startup and first-use stalls
 
+**Open production case, 1 January.** Director owns hosted acceptance with the LOAD-19 builder on first-picture admission and STRUCT-WASTE-START on cost. The public Vercel bundle from `a48231f4f6` reached the picker in [both engines](https://github.com/coldshalamov/SpaceFace/actions/runs/53142889719). [Repeat](https://github.com/coldshalamov/SpaceFace/actions/runs/53143574017). Keep these observations separate from hardware timings and physical iPhone acceptance.
+
+- WebKit twice reported `LOAD_STALLED` at `authored-visuals` about 35 seconds after Launch. The probe recorded zero critical HTTP failures. Compare the last pending role, player and hub status, queue progress and context epoch in `waitForInitialAuthoredVisualsWithRetry` and `authoredVisualReadiness`. Trace the first missing completion through the active requirement. Compare cold and warm starts. Show real ships, a responsive first turn and a working retry after an injected failure. Do not just extend the timer.
+- Chromium reached Helios in 52.5 and 54.5 seconds on the runners. In the first run the pause picture arrived after the action timeout. In the second the powers button could not be measured in time. Distinguish a long task from a lost gesture using input, next paint and the visible destination. Verify opening and closing powers, pause, resume, rotation and the next command.
+- The first Chromium flight picture also shows an unsaved autosave warning and a keyboard F prompt on touch. The director should trace the actual save error through the browser store and verify a new slot survives a real reload and Continue. Keep the warning until a write is verified. Use the visible Rope control name on touch. Confirm the same instruction still follows a rebound keyboard or pad input.
+
+
 Separate loading, decoding, worker boot, compilation, uploads and reveal. Count redundant admissions and first-use work for each door, with cold and warm results separated. Measure launch to control, first actions, jump and retry. No moved hitch, substitute model or first-use shader stall. Check missing resources and failed loads. A faster loader that reveals an unplayable room fails.
 
 Start at [openingAdmission.js](../../src/render/openingAdmission.js) and [openingEffectWarm.js](../../src/render/openingEffectWarm.js).

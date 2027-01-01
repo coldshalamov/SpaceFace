@@ -26,11 +26,10 @@ jobs:
         with:
           fetch-depth: 1
           filter: blob:none
+          # Cone mode also includes scripts/*.mjs and the root package.json.
           sparse-checkout: |
-            scripts/probe-deployed-mobile.mjs
-            scripts/lib/mobileCameraWitness.mjs
-            scripts/lib/mobileDrawErrorObserver.mjs
-          sparse-checkout-cone-mode: false
+            scripts/lib
+            src/core
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -233,10 +233,16 @@ test('public click receipt survives heartbeat eviction and is removed with obser
 
 test('Continue route makes a public empty-slot save and waits for its completion before reload', () => {
   const routeStart = source.indexOf("  if (checkContinue) {");
-  const routeEnd = source.indexOf("    // Returning players reach Continue through the Adventure door's chooser.", routeStart);
-  assert.ok(routeEnd > routeStart, 'the actor takes the returning player route through the chooser');
+  const routeEnd = source.indexOf('await tapControl(menu)', routeStart);
+  const enabled = source.indexOf('await waitForContinueEnabled(page)', routeEnd);
+  const choice = source.indexOf("await tapControl(page.locator('#sf-confirm-root')", enabled);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart && enabled > routeEnd && choice > enabled,
+    'open Adventure before waiting for Continue in its chooser');
+  const fresh = source.slice(source.indexOf("actorStage = 'new-game-menu'"), source.indexOf("actorStage = 'new-game-launch'"));
+  assert.match(fresh, /await tapControl\(menu\)[\s\S]*?\.sf-ng-launch/);
+  assert.doesNotMatch(fresh, /#sf-confirm-root/, 'a fresh profile opens the ship picker directly');
   const route = source.slice(routeStart, routeEnd);
-  const pause = route.indexOf("await page.locator('.mf-pause').tap()");
+  const pause = route.indexOf("await tapControl('.mf-pause'");
   const saveMenu = route.indexOf("[data-screen=\"pause\"] button");
   const emptySlot = route.indexOf("[data-screen=\"saveLoad\"] .sf-slot.empty");
   const saveAction = route.indexOf("[data-screen=\"saveLoad\"] button[data-action=\"save\"]");
