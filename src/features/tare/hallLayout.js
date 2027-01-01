@@ -1,0 +1,21 @@
+// The same wall sockets in both directions. Angles face into the shaft.
+export function hallCells() {
+  const cells = [], UPTO = 8, DOWN = 9;
+  for (let j = -DOWN; j < UPTO; j++) {
+    for (let i = 0; i < 19; i++) { const x = -114 + i * 12.6; if (Math.abs(x) > 27) cells.push([x, j * 7 + 2, -1249, 0]); }
+    for (let i = 0; i < 15; i++) cells.push([-122, j * 7 + 2, -1242 + i * 12.6, Math.PI / 2]);
+    // South, round the mouth of the Weighhouse.
+    for (let i = 0; i < 20; i++) { const x = -120 + i * 12.6; if (Math.abs(x) > 22 || j > 2 || j < -2) cells.push([x, j * 7 + 2, -1061, Math.PI]); }
+    for (let i = 0; i < 8; i++) cells.push([126, j * 7 + 2, -1242 + i * 12.6, -Math.PI / 2]);
+  }
+  return cells;
+}
+
+// The travelling rack is across the lane on the way out.
+export function hallBays(out) {
+  return Array.from({ length: 54 }, (_, i) => {
+    const row = i % 9, line = Math.floor(i / 9);
+    return out ? { x: 17.5 - line * 7, z: -1097 - row * 8, quarter: 1, row, end: row === 8 }
+      : { x: 48.65 + row * 8, z: -1160 + line * 7, quarter: 0, row, end: row === 8 };
+  });
+}

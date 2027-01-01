@@ -60,12 +60,18 @@ export function gate(scene, steel, welder) {
       gl_FragColor = vec4(vec3(1., .9, .74)*fall*dusty*open*.6, 1.); }` }));
   fan.frustumCulled = false;
   root.add(fan);
-  return (now, open) => {
+  return (now, open, hall) => {
     const k = open * open * (3 - 2 * open);
     u.t.value = now;
     u.open.value = k;
     day.visible = fan.visible = k > 0.002;
     day.scale.x = Math.max(0.01, 24 * k);
-    for (const { s, leaf } of leaves) leaf.position.x = s * 12 * k;
+    const age = hall?.open ? now - hall.open : 0;
+    if (hall) day.scale.x = .35 + 56 * k;
+    for (const { s, leaf } of leaves) {
+      leaf.position.x = s * (hall ? .18 + 28 * k : 12 * k);
+      leaf.position.z = Z - age * 20;
+      leaf.rotation.y = s * (age * .31 - (hall?.dent ? .09 : 0));
+    }
   };
 }

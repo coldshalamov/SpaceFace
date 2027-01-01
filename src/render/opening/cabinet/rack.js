@@ -4,6 +4,8 @@ import * as T from 'three';
 import { at } from '../well/kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { hallCells } from '../../../features/tare/hallLayout.js';
+import { fittings } from './fittings.js';
 import { gate } from './gate.js';
 import { below } from './below.js';
 import { place, CARRY } from '../../../features/tare/cabinet.js';
@@ -92,39 +94,8 @@ function girder(w, along, x, y, z, length, tall, wide) {
   for (let i = 0; i <= n; i += 2) w.bar(at(-length / 2 + i * step, tall / 2, -wide / 2), at(-length / 2 + i * step, tall / 2, wide / 2), 0.15);
 }
 
-function frame() {
+function foundations() {
   const w = welder();
-  for (let i = 0; i < ROWS; i++) {
-    const z = rowZ(i);
-    // The rail they hang from, its cable tray and the housings of the tubes.
-    w.box(78, 5.5, z, 86, 0.22, 0.9);
-    w.box(78, 5.12, z, 86, 0.56, 0.2);
-    w.box(78, 4.8, z, 86, 0.16, 0.74);
-    w.box(78, 5.95, z - 0.75, 86, 0.1, 0.5, STEEL.strap, STEEL.strap);
-    w.pipe([[35, 5.85, z + 0.62], [60, 5.8, z + 0.6], [90, 5.86, z + 0.63], [121, 5.82, z + 0.6]], 0.13);
-    w.pipe([[35, 6.1, z + 0.36], [70, 6.05, z + 0.38], [121, 6.1, z + 0.35]], 0.09);
-    for (let j = 0; j < 9; j++) {
-      const x = 48 + j * 8;
-      // A trolley on the rail, two claws and the hook they are lifted out by.
-      w.box(x + 0.65, 5.2, z, 1.5, 0.5, 1.12, STEEL.hub, STEEL.ring);
-      for (const s of [-1, 1]) {
-        w.bar([x + 0.65 + s * 0.9, 4.9, z], [x + 0.65 + s * 1.55, 3.3, z], 0.2);
-        w.bar([x + 0.65 + s * 1.55, 3.35, z], [x + 0.65 + s * 1.2, 1.7, z], 0.17);
-      }
-      if (j < 8) {
-        w.box(x + 4.65, 4.72, z + 0.02, 3.8, 0.14, 0.62, STEEL.strap, STEEL.strap);
-        for (let k = -2; k <= 2; k++) w.pipe([[x + 4.65 + k * 0.85, 4.66, z - 0.26], [x + 4.65 + k * 0.85, 4.2, z - 0.2], [x + 4.65 + k * 0.85, 4.2, z + 0.2], [x + 4.65 + k * 0.85, 4.66, z + 0.26]], 0.022, 4);
-      }
-    }
-  }
-  // Across them, girders a man could walk in, hung from the roof.
-  for (const x of [36, 60, 84]) {
-    girder(w, 'z', x, 8.3, -1142, 62, 2.6, 1.7);
-    for (const z of [-1166, -1142, -1118]) {
-      w.bar([x - 0.6, 9.6, z], [x - 0.6, 46, z], 0.13);
-      w.bar([x + 0.6, 9.6, z], [x + 0.6, 46, z], 0.13);
-    }
-  }
   // The same rack goes on below, empty, for as far as there is light.
   for (const [k, y] of [-11, -23, -36].entries()) for (let i = 0; i < ROWS; i++) {
     w.box(78 - k * 4, y, rowZ(i) - 3 + k, 92, 0.7, 0.9);
@@ -141,60 +112,31 @@ function frame() {
   return w.done();
 }
 
-// One cell front: a hole in the rock with a window in it, a walkway, a rail, a pipe. People live here.
-function cellFront() {
-  const w = welder();
-  w.box(0, -0.35, 2.6, 12.5, 0.5, 3.4, STEEL.rolled, STEEL.flange);
-  w.box(0, 6.1, 0.9, 12.5, 0.8, 1.4);
-  for (const s of [-1, 1]) {
-    w.box(s * 5.6, 3, 0.7, 1.3, 5.6, 1.6, STEEL.column, STEEL.column);
-    w.box(s * 2.95, 2.7, 0.35, 0.5, 4.5, 0.9, STEEL.column, STEEL.column);
-  }
-  w.box(0, 5, 0.35, 6.4, 0.5, 0.9);
-  w.box(4.3, 2.3, 0.2, 2, 4.2, 0.4, STEEL.cheekSide, STEEL.cheekSide);
-  w.box(-4.3, 2.3, 0.2, 2, 4.2, 0.4, STEEL.shutter, STEEL.shutter);
-  for (const y of [0.55, 1.1]) w.bar([-6.25, y, 4.2], [6.25, y, 4.2], 0.09);
-  for (let i = -3; i <= 3; i++) w.bar([i * 2.08, -0.1, 4.2], [i * 2.08, 1.12, 4.2], 0.08);
-  for (const s of [-1, 1]) w.bar([s * 5.6, -0.6, 4], [s * 5.6, -2.3, 1.2], 0.24);
-  w.pipe([[-6.25, 5.5, 1.9], [0, 5.44, 1.95], [6.25, 5.5, 1.9]], 0.16);
-  w.pipe([[-6.25, 5.15, 1.75], [6.25, 5.15, 1.75]], 0.09);
-  return w.done();
-}
-
-export function rack(scene, kit, people) {
+export async function rack(scene, kit, people, camera, site) {
   const root = new T.Group();
   at(scene, root);
   const steel = underTubes(kit.iron.clone());
   steel.color.set(0xffffff);
   steel.roughness = 0.5;
   steel.metalness = 0.3;
-  const frameMesh = new T.Mesh(frame(), steel);
-  root.add(frameMesh);
+  if (!site) root.add(new T.Mesh(foundations(), steel));
+  const cells = hallCells();
+  const update = await fittings(root, camera, cells, site, underTubes, steel, welder);
   const glass = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const tubeMesh = new T.InstancedMesh(new T.CylinderGeometry(0.1, 0.1, 3.4, 8).rotateZ(Math.PI / 2), glass, ROWS * 8);
   tubeMesh.frustumCulled = false;
   root.add(tubeMesh);
   const pose = new T.Object3D(), tint = new T.Color();
   for (let i = 0; i < ROWS * 8; i++) {
-    pose.position.set(52.65 + (i % 8) * 8, TUBE_Y, rowZ(Math.floor(i / 8)));
+    if (site) {
+      pose.position.set(17.5 - Math.floor(i / 8) * 7, TUBE_Y, -1101 - i % 8 * 8);
+      pose.rotation.y = Math.PI / 2;
+    } else pose.position.set(52.65 + (i % 8) * 8, TUBE_Y, rowZ(Math.floor(i / 8)));
     pose.updateMatrix();
     tubeMesh.setMatrixAt(i, pose.matrix);
     tubeMesh.setColorAt(i, tint.set(0));
   }
 
-  // The walls. North has the gate in the middle, the east wall has the drawers beside you.
-  const cells = [], UPTO = 8, DOWN = 9;
-  for (let j = -DOWN; j < UPTO; j++) {
-    for (let i = 0; i < 19; i++) { const x = -114 + i * 12.6; if (Math.abs(x) > 27) cells.push([x, j * 7 + 2, -1249, 0]); }
-    for (let i = 0; i < 15; i++) cells.push([-122, j * 7 + 2, -1242 + i * 12.6, Math.PI / 2]);
-    // South, round the mouth of the Weighhouse.
-    for (let i = 0; i < 20; i++) { const x = -120 + i * 12.6; if (Math.abs(x) > 22 || j > 2 || j < -2) cells.push([x, j * 7 + 2, -1061, Math.PI]); }
-    for (let i = 0; i < 8; i++) cells.push([126, j * 7 + 2, -1242 + i * 12.6, -Math.PI / 2]);
-  }
-  const wall = underTubes(kit.iron.clone());
-  wall.color.set(0xffffff);
-  wall.roughness = 0.7;
-  const fronts = new T.InstancedMesh(cellFront(), wall, cells.length);
   const window = new T.PlaneGeometry(5.5, 4.3).translate(0, 2.65, 0.25);
   const who = new Float32Array(cells.length * 3);
   const life = new T.ShaderMaterial({ uniforms: { map: { value: people }, t: { value: 0 }, near: { value: new T.Color(0x0c0906) } },
@@ -205,19 +147,17 @@ export function rack(scene, kit, people) {
       void main(){ vec2 cell = vec2(mod(g.x, 4.), 3. - floor(g.x/4.)); vec3 c = texture2D(map, (cell + .06 + q*.88)*.25).rgb;
       c = pow(c, vec3(1.25))*g.y*vec3(1., .86, .68); gl_FragColor = vec4(mix(near, c, exp(-far*.0045)), 1.); }` });
   const lives = new T.InstancedMesh(window, life, cells.length);
-  fronts.frustumCulled = lives.frustumCulled = false;
+  lives.frustumCulled = false;
   cells.forEach(([x, y, z, turn], i) => {
     pose.position.set(x, y, z);
     pose.rotation.set(0, turn, 0);
     pose.updateMatrix();
-    fronts.setMatrixAt(i, pose.matrix);
     lives.setMatrixAt(i, pose.matrix);
     const h = Math.abs(Math.sin(i * 127.1) * 43758.5) % 1, k = Math.abs(Math.sin(i * 311.7) * 1543.5) % 1;
     who.set([Math.floor(h * 16), k < 0.42 ? 0.03 : 0.35 + k * 0.9, h], i * 3);
-    fronts.setColorAt(i, tint.setScalar(0.75 + 0.4 * h));
   });
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
-  root.add(fronts, lives);
+  root.add(lives);
 
   // Six hundred and thirteen. A drawer like the others, shut, with nobody's name on it.
   const slot = new T.Group(), w = welder();
@@ -252,13 +192,14 @@ export function rack(scene, kit, people) {
     root, slot,
     /** gains: how hard each row burns, 0 to 1. */
     step(now, gains, height, lid) {
-      open(now, lid);
+      update(now, lives);
+      open(now, lid, site?.hall);
       deep(now, lid);
       life.uniforms.t.value = now;
       air.step(now, height, gains);
       for (let i = 0; i < ROWS; i++) {
         tubes.tube.value[i].set(rowZ(i), gains[i]);
-        for (let j = 0; j < 8; j++) tubeMesh.setColorAt(i * 8 + j, tint.setRGB(5.2, 2.5, 0.8).multiplyScalar(gains[i] * ((i * 8 + j) % 13 === 4 ? 0.25 + 0.35 * (Math.sin(now * 31) > 0.4) : 1)));
+        for (let j = 0; j < 8; j++) tubeMesh.setColorAt(i * 8 + j, tint.setRGB(5.2, 2.5, 0.8).multiplyScalar((site?.hall.bays[i * 9 + j].failing ? 0 : gains[i]) * ((i * 8 + j) % 13 === 4 ? 0.25 + 0.35 * (Math.sin(now * 31) > 0.4) : 1)));
       }
       tubeMesh.instanceColor.needsUpdate = true;
     },

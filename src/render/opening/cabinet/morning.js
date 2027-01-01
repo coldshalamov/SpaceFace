@@ -26,7 +26,7 @@ export async function morning(scene, camera, kit, site, drawer) {
   const plate = at(room, new T.PointLight(0xffcb88, 215, 27), 0, 7, -1035);
   const people = await new T.TextureLoader().loadAsync('./assets/background/tare-people.webp');
   people.colorSpace = T.SRGBColorSpace;
-  const inside = rack(room, kit, people), looks = beams(scene);
+  const inside = await rack(room, kit, people, camera), looks = beams(scene);
   for (const m of cans.materials) underTubes(m);
   const shoot = shots(camera, site), ray = new T.Vector3(), hand = new T.Vector3(), gains = new Array(6).fill(0);
   const p = site.pilot.pos;
