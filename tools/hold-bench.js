@@ -144,6 +144,8 @@ async function enter(sectorId) {
     const root = await body(entity);
     root.position.set(entity.pos.x - at.x, 0, entity.pos.z - at.z);
     root.rotation.set(0, -entity.rot, 0);
+    // A packed model is parked with its matrices once it is ready. Without this it stays in the middle of the hold.
+    root.updateMatrix();
     return { id: entity.id, root };
   }));
   return vault;

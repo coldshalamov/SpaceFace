@@ -10,6 +10,7 @@ import { fitWorkfleetWreck } from './workfleetWrecks.js';
 import { createKitSurfaceBatch } from './kitSurfaceBatch.js';
 import { finishHabitationPart } from './habitationFinish.js';
 import { mountRockInteriorFinish, finishRockInterior } from './rockInteriorFinish.js';
+import { buildHoldMachine } from './holdMachinery.js';
 
 // ── Sector wreck landmarks (fh2-u-sector-landmarks) ──────────────────────────────────────
 // Four named wreck POIs draw the shape their name promises instead of the shared dead
@@ -504,6 +505,13 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
       radius || sectorLandmark.radius,
     ));
     group.userData.sectorLandmark = sectorLandmark.shape;
+  }
+  // The same kits over a wreck hold are worn steel like the walls below them.
+  const machine = buildHoldMachine(data);
+  if (machine) {
+    group.add(machine);
+    group.userData.holdMachine = placeId;
+    return group;
   }
   let part;
   if (placeId.startsWith('place_hab_')) {

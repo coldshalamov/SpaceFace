@@ -15,9 +15,10 @@ import { FOUNDRY_NIGHT_STEEL_TEXTURE } from './arenaSets/foundrySteelSheet.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { standardMaterial } from './ships/shipKit.js';
+import { finish, lendMachineSheet, reclaimMachineSheet, steelFinish } from './holdSurface.js';
 import { refreshStaticTransform } from './staticChildMatrices.js';
 import { worldNowFor } from './worldFrame.js';
-import { holdLight, holdParts, HOLDS, LIGHT_GAIN, LIGHT_ROWS } from './wreckHoldKit.js';
+import { holdParts, HOLDS } from './wreckHoldKit.js';
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -523,53 +524,17 @@ function signalCharge(batch, traps, state) {
   }
 }
 
-function lightMapOf(strip) {
-  const map = new THREE.DataTexture(holdLight(strip), 2, LIGHT_ROWS);
-  map.channel = 1;
-  map.minFilter = map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-
-/** One finish of a hold. Metal and stone differ in textures and numbers alone, so they share one shader. */
-function finish(strip, rough, metal, gain, relief) {
-  const surface = stampSharedMaterialRole(standardMaterial(0xffffff, rough, metal, {
-    vertexColors: true, lightMap: lightMapOf(strip),
-  }), SHARED_MATERIAL_ROLE.STATION);
-  // Keeps it lit until the real sheet has arrived, or without one.
-  const neutral = new THREE.DataTexture(new Uint8Array([94, 94, 94, 255]), 1, 1);
-  neutral.colorSpace = THREE.SRGBColorSpace;
-  neutral.needsUpdate = true;
-  surface.map = surface.bumpMap = neutral;
-  surface.bumpScale = relief;
-  surface.lightMapIntensity = LIGHT_GAIN;
-  surface.color.setScalar(gain);
-  const owner = new AbortController();
-  /** Take a sheet when it comes. The field rock's belongs to its library and is only lent. */
-  const wear = (coming, own) => coming.then(sheet => {
-    if (!sheet) return;
-    if (owner.signal.aborted) { if (own) sheet.dispose(); return; }
-    surface.map = surface.bumpMap = sheet;
-    surface.userData.lent = !own;
-    neutral.dispose();
-  }, () => {});
-  surface.addEventListener('dispose', () => {
-    owner.abort();
-    if (!surface.userData.lent) surface.map.dispose();
-    surface.lightMap.dispose();
-  });
-  return { surface, wear, signal: owner.signal };
-}
-
 function mountHold(vault, root, { geometry, signs, strip }) {
-  const steel = finish(strip, .58, .3, 7, .8);
+  const steel = steelFinish(strip);
   // The same fittings as the working shipyard.
   if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
     steel.wear(loadOpaqueRaster(runtimeAssetUrl(FOUNDRY_NIGHT_STEEL_TEXTURE, import.meta.url), steel.signal).then(sheet => {
       sheet.colorSpace = THREE.SRGBColorSpace;
       sheet.needsUpdate = true;
       return sheet;
-    }), true);
+    }), true).then(sheet => lendMachineSheet(vault.id, sheet));
+    // The machines over the walls take it off again before it goes.
+    steel.surface.addEventListener('dispose', () => reclaimMachineSheet(vault.id, steel.surface.map));
   }
   const materials = [steel.surface, root.material];
   if (geometry.groups.length > 2) {

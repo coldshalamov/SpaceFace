@@ -24,15 +24,16 @@ export const FRAME_PITCH = 17;
 const FOOT = -84;
 
 // Opaque groups: painted steel that takes the lamp, and live strips that share the running lights.
+// `crane` is the paint of the machines that stand over the walls (holdMachinery.js).
 // `keel`: a ship or a built deck, so broken floor frames cross under the room. A quarry and an ice shoal have none.
 export const HOLDS = {
-  vault_pallas_drift: { paint: 0x594330, lamp: 0xffb446, stripes: true },
-  vault_io_reach: { paint: 0x567080, lamp: 0x84ffdf, keel: true, ward: true },
-  vault_sker_haven: { paint: 0x4d365a, lamp: 0xe290ff, keel: true },
-  vault_orcus_shadow: { paint: 0x343556, lamp: 0xffdc88, keel: true },
-  vault_nereid_shoal: { paint: 0x30517c, lamp: 0x70deff },
-  vault_eunomia_gulf: { paint: 0x693d41, lamp: 0xff8d71, keel: true, stripes: true },
-  vault_veil_nebula: { paint: 0x24666b, lamp: 0x98ffde },
+  vault_pallas_drift: { paint: 0x594330, crane: 0x9c7020, lamp: 0xffb446, stripes: true },
+  vault_io_reach: { paint: 0x567080, crane: 0x3a8a78, lamp: 0x84ffdf, keel: true, ward: true },
+  vault_sker_haven: { paint: 0x4d365a, crane: 0x2a8d96, lamp: 0xe290ff, keel: true },
+  vault_orcus_shadow: { paint: 0x343556, crane: 0x80602f, lamp: 0xffdc88, keel: true },
+  vault_nereid_shoal: { paint: 0x30517c, crane: 0x7c5526, lamp: 0x70deff },
+  vault_eunomia_gulf: { paint: 0x693d41, crane: 0x6d3a2a, lamp: 0xff8d71, keel: true, stripes: true },
+  vault_veil_nebula: { paint: 0x24666b, crane: 0x5f5a3a, lamp: 0x98ffde },
 };
 
 const ROCK = new Set(['ice', 'stone', 'slag']);
@@ -40,12 +41,12 @@ const ROCK = new Set(['ice', 'stone', 'slag']);
 const COVERED = new Set(['hulk', 'bow', 'stern', 'barge', 'drum']);
 
 // Parts of the machine sheet in its own pixels, [x, y, width, height], long side across.
-const PART = {
+export const PART = {
   plate: [1036, 268, 1000, 284], slim: [1036, 10, 1000, 124], louvre: [1036, 148, 1000, 104],
   runner: [1036, 560, 1000, 96], strap: [8, 520, 496, 112], flange: [8, 648, 496, 112], rail: [8, 776, 496, 112],
-  bare: [776, 776, 240, 240],
+  bare: [776, 776, 240, 240], hub: [772, 516, 248, 248],
 };
-const TALL = { panel: [776, 8, 240, 496], door: [520, 8, 240, 496] };
+export const TALL = { panel: [776, 8, 240, 496], door: [520, 8, 240, 496], ochre: [648, 520, 112, 240] };
 
 // The light map: the glow of the safe rail by depth, then a ramp for light that somebody left burning
 // inside the hull. The left column is the hold's own lamp, the right one a sodium work light.
@@ -53,7 +54,7 @@ const TALL = { panel: [776, 8, 240, 496], door: [520, 8, 240, 496] };
 export const RAIL_ROWS = 85, GLOW_ROW = 88, LIGHT_ROWS = 104, LIGHT_GAIN = 5;
 /** The floor hangs below the foot of the walls and must not run on into the ramp. */
 const railLight = (y, far) => [far ? .75 : .25, (.5 - Math.max(FOOT, y)) / LIGHT_ROWS];
-const glow = (level, sodium = false) => [sodium ? .75 : .25, (GLOW_ROW + .5 + 15 * Math.min(1, level)) / LIGHT_ROWS];
+export const glow = (level, sodium = false) => [sodium ? .75 : .25, (GLOW_ROW + .5 + 15 * Math.min(1, level)) / LIGHT_ROWS];
 /** Its two columns of RGBA bytes for one hold. */
 export function holdLight(strip) {
   const pixels = new Uint8Array(2 * LIGHT_ROWS * 4), sodium = { r: 1, g: .42, b: .12 };
@@ -71,27 +72,23 @@ export function holdLight(strip) {
 }
 
 /** The same number every time for the same place on the same wall. The picture has no dice of its own. */
-const chance = (a, b, c = 0) => {
+export const chance = (a, b, c = 0) => {
   const n = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
   return n - Math.floor(n);
 };
 
-export function buildHoldGeometry(vault) {
-  const parts = holdParts(vault);
-  for (;;) {
-    const { done, value } = parts.next();
-    if (done) return value;
-  }
-}
-
-/** The same, one wall at a time, for a hold that is still far off. */
-export function* holdParts(vault) {
-  const { paint, lamp, keel, ward, stripes } = HOLDS[vault.id];
-  const positions = [], colors = [], uv = [], railUv = [], plates = [], filaments = [], stones = [], signs = [];
+/**
+ * The tools that lay worn steel. The walls and the machines over them (holdMachinery.js) are written with the same set,
+ * so that a beam and the plate under it are the same metal at the same scale.
+ */
+export function steelWriter(paint, lamp, offset = 0, coat = .5) {
+  const positions = [], colors = [], uv = [], railUv = [], plates = [], filaments = [], stones = [];
   // Old paint has gone to the same grime everywhere. A hold's own colour is left as a cast over bare steel.
-  const steel = new THREE.Color(0x5b6570), strip = new THREE.Color(lamp), enamel = steel.clone().lerp(new THREE.Color(paint), .5);
+  const steel = new THREE.Color(0x5b6570), strip = new THREE.Color(lamp), enamel = steel.clone().lerp(new THREE.Color(paint), coat);
   const glint = steel.clone().lerp(strip, .2), rust = steel.clone().lerp(new THREE.Color(0x6e4630), .6);
   const bright = new THREE.Color(0x7d848c), neutral = new THREE.Color(0x6d6a65), grime = steel.clone().lerp(new THREE.Color(0x1d1814), .6);
+  /** Colours that are a light and not a paint. */
+  const lamps = new Set([strip]);
 
   // Soot and rust lie over the wreck in patches wider than a plate, so neighbours belong together.
   const stain = new THREE.Color(0x41342c);
@@ -99,8 +96,8 @@ export function* holdParts(vault) {
   const patch = (x, y, z, cell) => Math.max(0, Math.min(1, .5 + .24 * (Math.sin(x / cell + 1.7 * Math.sin(z / cell * .61))
     + Math.sin(z / cell * 1.3 + y / cell) + Math.sin((x - z) / cell * .47 - y / cell * .8 + 2))));
   function vertex([x, y, z], tint, k, light, st) {
-    positions.push(vault.offset + x, y, z);
-    if (tint === strip) colors.push(tint.r * k, tint.g * k, tint.b * k);
+    positions.push(offset + x, y, z);
+    if (lamps.has(tint)) colors.push(tint.r * k, tint.g * k, tint.b * k);
     else {
       const soot = .5 + 1.05 * patch(x, y, z, 9), q = Math.max(0, Math.min(.75, (patch(z, x, y, 14) - .5) * 3)), g = k * soot;
       colors.push((tint.r + (stain.r - tint.r) * q) * g, (tint.g + (stain.g - tint.g) * q) * g, (tint.b + (stain.b - tint.b) * q) * g);
@@ -125,7 +122,7 @@ export function* holdParts(vault) {
     const stood = own[2] > own[3] === h > w;
     const [s0, s1] = crop ?? [0, 1], far = Array.isArray(light) ? light : null, l = p => far ?? railLight(p[1], light === false);
     const at = (s, t) => own[2] > own[3] ? (stood ? [s, s0 + (s1 - s0) * t] : [s0 + (s1 - s0) * s, t]) : [s, t];
-    const list = tint === strip ? filaments : plates;
+    const list = lamps.has(tint) ? filaments : plates;
     const c = [[a, ...at(0, 0), k0, l(a)], [b, ...at(1, 0), k0, l(b)], [d, ...at(1, 1), k1, l(d)]];
     if (e) c.push([e, ...at(0, 1), k1, l(e)]);
     sheet(c, tint, own, own[2] > own[3] && stood, list);
@@ -136,6 +133,22 @@ export function* holdParts(vault) {
     const at = (s, t) => stood ? [s, t * .5] : [s, t];
     sheet([[a, ...at(0, 0), k, glow(low, sodium)], [b, ...at(1, 0), k, glow(low, sodium)], [d, ...at(1, 1), k, glow(high, sodium)], [e, ...at(0, 1), k, glow(high, sodium)]], tint, part, stood);
   }
+  return { positions, colors, uv, railUv, plates, filaments, stones, lamps, steel, strip, enamel, glint, rust, bright, neutral, grime, sheet, quad, shaft };
+}
+
+export function buildHoldGeometry(vault) {
+  const parts = holdParts(vault);
+  for (;;) {
+    const { done, value } = parts.next();
+    if (done) return value;
+  }
+}
+
+/** The same, one wall at a time, for a hold that is still far off. */
+export function* holdParts(vault) {
+  const { paint, lamp, keel, ward, stripes } = HOLDS[vault.id];
+  const { positions, colors, uv, railUv, plates, filaments, stones, steel, strip, enamel, glint, rust, bright, neutral, grime,
+    sheet, quad, shaft } = steelWriter(paint, lamp, vault.offset), signs = [];
 
   for (const [order, bar] of vault.bars.entries()) {
     const [key, x, z, , yaw, low] = bar;

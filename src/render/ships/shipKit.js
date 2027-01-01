@@ -311,7 +311,7 @@ export function shadedSignal(color, intensity = 0.45) {
   }), SHARED_MATERIAL_ROLE.HULL);
 }
 
-export function glowMaterial(color, opacity = 0.55) {
+export function glowMaterial(color, opacity = 0.55, options = {}) {
   return new THREE.MeshBasicMaterial({
     color,
     transparent: true,
@@ -319,6 +319,7 @@ export function glowMaterial(color, opacity = 0.55) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    ...options,
   });
 }
 
