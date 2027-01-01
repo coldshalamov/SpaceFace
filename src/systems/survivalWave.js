@@ -2669,12 +2669,9 @@ export const survivalWave = {
     const taken = this._pending.filter((item) => !stays(item.entry));
     this._pending = this._pending.filter((item) => stays(item.entry));
     if (recipe) this._keepShips(recipe.ships);
-    // Only a full ship can carry stolen Scrap or sing for the Choir.
-    // Keep its first authored entrance and charge the crowd for the rest.
-    const twist = swarmCourseFor(wave, run.arenaId)?.twistId;
-    const actor = twist === 'highway_robbery' ? 'reaver_pirate' : twist === 'choir' ? 'choir_zealot' : null;
-    if (actor && !this._pending.some(item => item.entry.enemyId === actor)) {
-      const at = taken.findIndex(item => item.entry.enemyId === actor && item.entry.count > 0);
+    // The Choir is won by finding its singer, and only a ship can sing: the first zealot stays one.
+    if (swarmCourseFor(wave, run.arenaId)?.twistId === 'choir' && !this._pending.length) {
+      const at = taken.findIndex((item) => item.entry.enemyId === 'choir_zealot');
       if (at >= 0) {
         const { index, entry } = taken[at];
         this._pending.push({ index, entry: { ...entry, count: 1 } });
