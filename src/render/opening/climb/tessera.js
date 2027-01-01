@@ -44,7 +44,7 @@ function navigation(ship,bank) {
   return {tips,horn};
 }
 
-export async function tessera(root,kit) {
+export async function tessera(root,kit,drone) {
   const ship=at(root,new T.Group());
   const gate=at(root,new T.Group());
   const rim=kit.trim.clone();
@@ -59,6 +59,10 @@ export async function tessera(root,kit) {
   ship.traverse(m=>{
     if(m.name.endsWith('_cork') || m.name.endsWith('_lamp') || m.name.endsWith('_pendulum')) plugs.push(m);
   });
+  // Share the flight geometry and state. The Well still owns their disposal.
+  const seated=at(ship,drone.root.clone(),-1.54,1.43,-5.68);
+  seated.rotation.y=-Math.PI/2;
+  seated.visible=false;
   const port=at(ship,new T.Group(),-1.5,1.2,-4.35);
   const box=(parent,material,w,h,d,x,y,z)=>mesh(parent,new T.BoxGeometry(w,h,d),material,x,y,z);
   const buckle=runner(rail,kit);
@@ -121,6 +125,9 @@ export async function tessera(root,kit) {
       arm.rotation.x=-1.38*(1-T.MathUtils.smoothstep(age,.26+.67*i,.51+.67*i));
     });
     const crush=s.docked ? T.MathUtils.smoothstep(age,0,.17) : 0;
+    seated.visible=!!s.docked;
+    seated.position.z=-5.68-.59*(1-crush);
+    if(s.docked) drone.condition(1-T.MathUtils.smoothstep(age,.5,2.18),true);
     door.rotation.z=.84*(1-crush);
     door.position.y=1.24+crush*.55;
     door.scale.x=1-.7*crush;
