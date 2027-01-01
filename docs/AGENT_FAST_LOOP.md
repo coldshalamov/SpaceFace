@@ -99,6 +99,15 @@ Use one retry mechanism per running turn.
 
 ## Parallel measurements
 
+**Finish the experiment.** Start each batch with `node scripts/ci/measure.mjs pending`. Each real submission leaves a local record shared by worktrees. Use `--owner=name --job=ID` to assign it. Unassigned work belongs to the director. Put the QA request SHA and hypothesis on the job too so another machine can recover it. Preview is free of submissions.
+
+1. Read the latest relevant [Actions evidence](GAME_EVIDENCE.md) and its revision. Identify a measurable cost and one behaviour to preserve. Use a published base and one variable. Include the original and a contrasting scene. Preview before spending jobs.
+2. Submit once. Work on independent changes while GitHub runs. At the next commit or handoff read the specific request. Investigate incomplete or divergent results. A failed test needs a fix and recheck.
+3. Run `node scripts/ci/measure.mjs confirm SCAN_SHA --preview` then replace `--preview` with `--owner=name --job=ID` to send at most three leads plus the control. This keeps the original cases and tests. A lead must clear the larger of 5% and that scene's control drift, reduce CPU, and avoid a clear loss elsewhere. No lead ends the sweep. Close the scan as superseded with the confirmation SHA once dispatched.
+4. Confirm across the affected scenes. If the code changed underneath the result, recheck the finalist against the new published default. Stop on a tie, regression or a second inconclusive comparison. Keep the old value then. For feel or graphics, inspect the matched move in play. CPU replay alone cannot choose the art or prove frame pacing.
+5. Land an accepted setting and verify its integrated result. Run `node scripts/ci/measure.mjs close REQUEST_SHA kept|rejected|superseded EVIDENCE` with one verdict and a commit or run link and reason. Keep that decision on the row. Review pending again before leaving. No automatic game edits or unbounded resubmission.
+
+
 Use this when a game system works and two or more settings could plausibly improve worker cost. Skip it when a small deterministic check answers the question. No new test or workflow is required. Ordinary commits launch zero board jobs.
 
 From the repository root with Node 22.15+ and authenticated Git and GitHub CLI, try a short sweep. Substitute a **published** commit or branch for `master`. Include the current setting as a control. The value after `=` must match the original source. Append `--preview` to check the request without sending it.

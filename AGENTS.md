@@ -49,6 +49,12 @@ This laptop can crash under parallel boots or the full suite. GitHub runs the su
 Game and browser runs share `node scripts/fleet/game-lock.mjs run -- <command>`.
 Keep tests away from player saves. `server.js` uses temporary saves by default.
 
+## When the owner names a director
+
+The director owns the whole result. Follow the [director handoff](build_map.md#director-board)
+at the start and close of a batch. Fix failures you find or take them through a named
+builder to a checked result. Protect active work, real saves, memory and disk.
+
 ## Working together
 
 Other builders work from local `master`. Commit only your edits there with

@@ -45,6 +45,9 @@ Use the hours to prioritise follow-up passes. The first 12 count towards these t
 <a id="twelve"></a>
 ## First 12 hours on the game
 
+Reuse the [shared captures](../../../docs/GAME_EVIDENCE.md) before scheduling play. Share the same take with the [Opus or Astra waste review](../WASTE-REVIEW.md) wherever the scenario matches. Log camera, input, ship, load, crowd mode and revision. A brighter rim that recovers the enemy but hides the pickup behind it has failed. Compare both crossing the brightest and darkest pieces of floor. Keep a clean frame and the next moment in motion.
+
+
 **My bet is a better framed load, a moving patch of light on it and one unambiguous impact.** A good version improves mining, hauling, wreck salvage, industrial flight and a crowded fight. The first results can overturn that bet.
 
 | Time into the pass | Work on the real route | Decision before moving on |

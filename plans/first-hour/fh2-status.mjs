@@ -220,7 +220,8 @@ export function formatBrief({ id, job, files, board = job.board, notes = [] }, h
       'Budget: ' + (job.budgetMin || 90) + ' minutes', who && 'Builder: ' + who, head && 'Base ' + head].filter(Boolean).join('\n'),
     direction,
     handoff(notes),
-    'Read docs/CRAFT.md first. It holds the house look, the quality bar and the techniques every job shares. Where a number differs, this plan wins.',
+    'Read docs/CRAFT.md first. Check the current request and build_map.md against live code. Treat tuning numbers as starting points. Try node scripts/ci/look.mjs overview for existing evidence and check its revision.',
+    board === 'director' && 'Read the director handoff in build_map.md. Run node scripts/ci/measure.mjs pending and own unresolved checks through the decision.',
     part('The moment', craft.moment),
     part('Creative directions. Pick one, mix them or beat them', craft.sparks),
     part('The plan', job.design),
@@ -233,7 +234,7 @@ export function formatBrief({ id, job, files, board = job.board, notes = [] }, h
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
     (job.leadNotes?.length || job.brief) && '## Background\n' + [...(job.leadNotes || []), job.brief && !job.leadNotes?.some(n => n.includes(job.brief)) && 'Longer brief: ' + job.brief].filter(Boolean).map(s => '- ' + s).join('\n'),
     '## Check\n' + [job.check && quiet(job.check), job.tests?.length && 'Tests: `npm test -- <every file you changed> ' + job.tests.join(' ') + '`. A changed file you leave out is tested in its old form.',
-      'What small comparison would show the difference? For visuals, try play size. Run the tests yourself. One shared launch can cover a batch, so leave any step that boots the game to whoever checks the batch, and say what you have not seen.']
+      'Run focused tests. Compare the same move before and after, including a miss or cancellation. For visuals use play size. Share one launch per batch. Name the route, expected result and verifier for anything unseen. Report other failures to the director with a reproduction.']
       .filter(Boolean).join('\n'),
     job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
     job.movesReplays && 'Mention intentional simulation changes in the commit.',

@@ -16,9 +16,9 @@ powers that win the fight for you.
 **Pictures.** `node scripts/ci/look.mjs <topic>` downloads the newest ones, for instance `hall`, and prints their
 folder.
 
-**Size on screen.** The camera looks down from 74 degrees. At 1280x720 in Adventure one world unit (WU) is about 5
-pixels, so your 28 WU ship is about 150 pixels long. In a Swarm crowd it is 70 to 110. Nobody sees a detail under 1
-WU.
+**Size on screen.** Judge from the live chase and overhead cameras. A hull that fills the hangar may be
+only 70 to 110 pixels long in a crowd. Can you see which end can hurt you and where to hook it?
+Check over the busiest floor and across a shadow before spending triangles on fine detail.
 
 ## A hull or machine
 
@@ -27,8 +27,9 @@ heavy for its size, held by three screwed jaws. You can see where to hook the Ro
 
 1. Write one sentence: who built it, what it does all day, what went wrong with it.
 2. Get the outline right from above as a black shape: one big mass, two medium, a few small.
-3. Use three values: dark recess, mid paint, bright bare edge. Keep paint near `0x30` to `0x90` per channel, with one
-   identity colour in bands. Glow goes only where the machine is hot or live.
+3. Start with a dark recess, mid paint and a bare catching edge. Let ownership change the shape and finish.
+   A courier can hide its seams. Give a breaker mismatched replacement jaws and one polished bite.
+   Try quieting the floor behind a lost ship before adding light. Save glow for something hot or live.
 4. Put wear where hands and collisions reach. [FORGE](../tools/blender/forge/FORGE.md) has the kit.
 
 **Usual mistakes.** Detail spread evenly: squint, and no shape leads. Fine noise everywhere: steel looks like leather.

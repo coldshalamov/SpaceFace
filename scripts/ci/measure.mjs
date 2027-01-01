@@ -6,13 +6,18 @@ import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import { matrix, suites, scenes, shortlist } from './board/model.mjs';
 import { branch, gh, resolvePublic, submit } from './board/submit.mjs';
+import { confirmation, handoffs } from './board/follow.mjs';
 
 const usage = `node scripts/ci/measure.mjs commands
   tune <published-ref> <src/path.js:CONSTANT=original> <value,value,...> [cases]
   compare <published-base> <published-candidate,...> [cases]
   refine <run-id> <value,value,...> [cases]
   read [run-id or request commit]
+  pending
+  confirm <scan-id> [--preview]
+  close <request-sha> kept|rejected|superseded <receipt>
   list
+Use --owner=name --job=ID to assign a handoff. Unassigned requests return to the director.
 Cases are quick, sweep, replies, blood, or comma-separated scene IDs.
 Flags: --mode=scan|profile|confirm --tests=test/a.test.mjs,test/b.test.mjs --preview
 One job per variant per case, up to 20 total. Default tune case is wave12-ships20.
@@ -86,6 +91,14 @@ function readBoard({req,report}) {
 function main(args) {
   const [op,id]=args;
   if(!op||op==='--help')return console.log(usage);
+  if(op==='pending') {
+    const rows=handoffs().pending();
+    if(!rows.length) console.log('No outstanding local measurement handoffs.');
+    for(const r of rows) console.log(r.created,r.owner,r.job,r.mode,r.axis??'compare',
+      r.cases.join(','),'base',r.base,'\n  node scripts/ci/measure.mjs read '+r.id);
+    return;
+  }
+  if(op==='close') return handoffs().close(id,args[2],args.slice(3).join(' '));
   if(op==='list')return console.log(usage+'\n'+Object.keys(scenes).join(', '));
   if(op==='read'&&!id) return console.log(gh('run','list','--branch',branch,'--limit','8',
     '--json','databaseId,displayTitle,status,conclusion','--jq','.[]|[.databaseId,.displayTitle,.status,.conclusion]|@tsv'));
@@ -95,13 +108,24 @@ function main(args) {
     else process.exitCode=2;
     return;
   }
-  const prior=op==='refine'?getRun(id)?.req:null;
+  const owner=args.find(x=>x.startsWith('--owner='))?.slice(8);
+  const job=args.find(x=>x.startsWith('--job='))?.slice(6);
+  if(owner!==undefined || job!==undefined) {
+    assert([owner,job].every(x=>x && /^[\w.-]{1,80}$/.test(x)), 'Supply both --owner=name and --job=ID');
+    args=args.filter(x=>!/^--(owner|job)=/.test(x));
+  }
+  const prior=['refine','confirm'].includes(op)?getRun(id):null;
   const preview=args.includes('--preview');
-  const req=request(args,ref=>preview&&/^[a-f0-9]{40}$/.test(ref)?ref:resolvePublic(ref),prior);
+  if(op==='confirm') assert(args.length===(preview?3:2) && args[1]===id,usage);
+  const req=op==='confirm'?confirmation(prior??assert.fail('Scan still running')):
+    request(args,ref=>preview&&/^[a-f0-9]{40}$/.test(ref)?ref:resolvePublic(ref),prior?.req);
+  if(!req)return console.log('No clear cross-scene lead. Keep the control. No jobs submitted.');
   console.log(JSON.stringify(req),matrix(req).length+' comparison jobs');
   if(preview)return;
+  if(op==='confirm')assert(owner && job, 'Give the confirmation an --owner=name and --job=ID');
   const sha=submit(req);
   console.log('node scripts/ci/measure.mjs read '+sha);
+  handoffs().record(sha,req,owner??'director',job??req.axis?.name??op);
 }
 if(process.argv[1] && resolve(process.argv[1])===import.meta.filename) {
   try {main(process.argv.slice(2));}

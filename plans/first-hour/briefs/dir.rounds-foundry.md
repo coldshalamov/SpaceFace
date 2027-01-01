@@ -1,6 +1,6 @@
 # Round sheets · the Foundry
 
-Use [the current first fight](../../../build_map.md#swarm-fight) to choose work. This sheet covers the ordinary Foundry. [Big swarm](../BLOOD_FOUNDATION.md#which-fight) replaces many ships with light fighters. The staged level deals its own rooms. Compare those routes separately.
+Use [the current first fight](../../../build_map.md#swarm-fight) to choose work. This sheet covers the ordinary Foundry. [Big swarm](../BLOOD_FOUNDATION.md#which-fight) replaces many ships with light fighters. The [staged level](dir.last-train.md) deals its own rooms. Label evidence with the stage setting, round and cast. Second Helpings puts the Reaver in round two, earlier than the ordinary round-three comparison. Compare those routes separately.
 
 ## The first six decisions
 
