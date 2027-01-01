@@ -72,7 +72,7 @@ function reset() {
     model.scale.multiplyScalar(2*r/Math.max(size.x,size.z));
     model.rotation.y = id ? 2+(seed=seed*16807%2147483647)/2147483647*2 : 0;
     scene.add(model);
-    return {model,id,x,z,r,y:0,x0:x,z0:z};
+    return {model,id,x,z,r,y:0,x0:x,z0:z,turn:model.rotation.y};
   });
   buttons.forEach(b => b.setAttribute('aria-pressed', String(b.textContent.toLowerCase()===power)));
   camera.zoom = power==='pin' ? 2.2 : 1;
@@ -153,10 +153,12 @@ function frame(t) {
   }
   if (power==='telekinesis' && t>=0) {
     const k = Math.min(1,t/.7), aiming = t<1.55, since = aiming ? -1 : t-1.55;
-    const g = {on:true,aiming,boxes:1,x0:[25],x1:[25+122*k],z0:[-63],z1:[-63+149*k],since,
+    const g = {on:true,aiming,drawing:k<1,boxes:1,x0:[25],x1:[25+122*k],z0:[-63],z1:[-63+149*k],since,
       used:[],id:[],x:[],z:[],y:[],r:[],age:[],heavy:[],let:[],thrown:[],aimed:t>.8,ux:.96,uz:-.28};
     for (const h of ships.slice(1)) {
       if (h.x<25 || h.x>g.x1[0] || h.z<-63 || h.z>g.z1[0]) continue;
+      h.y = 5*Math.min(1,t*3);
+      h.model.rotation.y = h.turn+.19*Math.sin(t*2+h.id);
       h.x += Math.max(0,since)*g.ux*260; h.z += Math.max(0,since)*g.uz*260;
       for (const key of ['id','x','z','y','r']) g[key].push(h[key]);
       g.used.push(1); g.let.push(-1); g.heavy.push(0); g.thrown.push(!aiming); g.age.push(t);
@@ -168,7 +170,7 @@ function frame(t) {
   const wpp = 640/canvas.width/camera.zoom;
   Object.assign(F.core,{on:true,x,z,y:0,nx:x/(canvas.width*.5*wpp),ny:-z/(canvas.height*.5*wpp),wpp});
   Object.assign(F.ship,{on:true,x:ship.x,z:ship.z,y:0,r:ship.r,wpp});
-  for (const h of ships) h.model.position.set(h.x,0,h.z);
+  for (const h of ships) h.model.position.set(h.x,h.y,h.z);
   animal.update(F,camera,swarm,works);
 }
 function at(t) {

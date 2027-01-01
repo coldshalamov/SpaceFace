@@ -160,21 +160,30 @@ export function createPowers(rings, wants, crew) {
         { sx:j.dx*lean, sy:-j.dz*lean, hole:.94, arrive:.06 });
     }
   }
-  function lift(g) {
+  const drift = { x:0,z:0 };
+  function lift(g,F) {
+    const hand = F.core;
+    const follow = !g?.aiming || F.reduced ? 1 : 1-Math.exp(-12*F.dt);
+    drift.x += (hand.x-drift.x)*follow;
+    drift.z += (hand.z-drift.z)*follow;
+    const xLag = drift.x-hand.x, zLag = drift.z-hand.z;
+    const lag = 1/Math.max(1,Math.hypot(xLag,zLag));
     if (!g?.on) return;
     if (g.aiming) for (let i=0;i<g.boxes;i++) {
       const x = (g.x0[i]+g.x1[i])/2, z = (g.z0[i]+g.z1[i])/2;
       const a = g.x1[i]-x, b = g.z1[i]-z;
       if (a>.05 && b>.05) put('box'+i, Math.min(19,4+Math.round((a+b)/10)), { x,z,y:GRIP.y }, a, 1,
-        { mode:5, a,b, arrive:.053 });
+        { mode:5, a,b, c:g.drawing ? hand.x-x : 0, d:g.drawing ? z-hand.z : 0, rise:5, arrive:.053 });
     }
     for (let i=0;i<g.used.length;i++) {
       if (!g.used[i] || g.let[i]>=0 || (!g.aiming && (!g.thrown[i] || g.since>GRIP.runS))) continue;
       const r = g.r[i], lean = g.aiming ? (g.aimed ? .24 : 0) : .53;
       const sx = g.ux*lean, sy = -g.uz*lean;
-      const h = { x:g.x[i]+sx*r*.72, y:g.y[i], z:g.z[i]-sy*r*.72 };
-      put('lift'+g.id[i], 3, h, r*(1.24+.38*(1-unit(g.age[i]/GRIP.shutS))), g.heavy[i] ? .68 : 1.18,
-        { sx,sy, whole:g.heavy[i] ? .72 : 1, arrive:.065 });
+      const sway = g.aiming ? .22*r*lag*unit(Math.hypot(xLag,zLag)/12) : 0;
+      const raised = unit(g.age[i]/.21);
+      const h = { x:g.x[i]+sx*r*.72+xLag*sway, y:g.y[i]+raised*r*.4, z:g.z[i]-sy*r*.72+zLag*sway };
+      put('lift'+g.id[i], 6, h, r*(1.39+.38*(1-unit(g.age[i]/GRIP.shutS))), g.heavy[i] ? .68 : 1.18,
+        { sx,sy, rise:r*.55, spin:i%2 ? 1.44 : -1.44, ripple:1.2, whole:g.heavy[i] ? .72 : 1, arrive:.065 });
     }
   }
   return {
@@ -193,7 +202,7 @@ export function createPowers(rings, wants, crew) {
       if (works) bomb(works);
       for (const v of swarm?.hauls || []) pull(v,F);
       if (works) plow(works);
-      lift(swarm?.lift);
+      lift(swarm?.lift,F);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
       for (let n = 33; spare < 0 && n >= 0; n--) {

@@ -29,7 +29,13 @@ export const surface = /* glsl */`
       p = axis*p.x + vec2(-axis.y,axis.x)*p.y*A.y;
       lightness *= .82 + .32*sin(a);
     } else if (D.w == 5.) {
-      p.y *= A.y/A.x;
+      // A soft loop cups the corners. During the drag one lobe chases the hand.
+      vec2 dir = vec2(cos(a),sin(a));
+      vec2 oval = sign(dir)*pow(abs(dir),vec2(.68))*A.xy;
+      vec2 toward = A.zw/max(1.,length(A.zw));
+      float catchUp = pow(max(0.,dot(dir,toward)),6.);
+      p = mix(oval,A.zw,.78*catchUp)*r/S.z;
+      lightness *= 1.+catchUp*.55;
     } else if (D.w == 6.) {
       float across = sin(a), belly = 1.-across*across;
       float load = pressure(3.,.5+.44*across);

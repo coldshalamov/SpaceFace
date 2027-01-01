@@ -113,6 +113,7 @@ const grain = batch => /* glsl */`
     lit *= gap;
     if (s >= 8 && D.w != 4.) {
       float angle = TAU*fract(a/TAU);
+      if (D.w == 5.) angle = TAU*fract(n + (seed.y<.5 ? -1. : 1.)*t*.19);
       float depth = .095*(1.-e) + loose*(.045+.25*seed.w)*(.68+.32*sin(t*3.+seed.x*42.));
       float weight;
       p = mantle(angle,depth,S,M,P,D,A,up,weight);
