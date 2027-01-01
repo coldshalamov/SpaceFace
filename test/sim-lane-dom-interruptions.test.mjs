@@ -342,16 +342,31 @@ test('a queued keyboard latch reports a lost target if the marked id is reused',
   assert.equal(f.denied[0].lineActionReceipt?.phase, 'latch');
 });
 
-// A refused F press catches the nearest other reachable body. The recycled id is still off limits.
-test('a queued keyboard latch on a reused id catches another rock, never the heir', async (t) => {
+// A press on a mark belongs to that one body. The pilot hears that it is gone; the Line never
+// goes to a neighbour they did not mark. The next press, with no mark drawn, is free to catch one.
+test('a queued keyboard latch on a reused id takes neither the heir nor another rock', async (t) => {
   const f = await makeLatchFixture(t);
   const replacement = await pressThenReuseMarkedId(f);
+  const lineTargets = () => Object.values(f.state.combat.attachments.byId).map((line) => line.targetId);
+  assert.deepEqual(f.latched, []);
+  assert.deepEqual(lineTargets(), [], 'no line on the heir or the other rock');
+  assert.deepEqual(f.denied.map(({ reason, targetId }) => ({ reason, targetId })),
+    [{ reason: 'target-lost', targetId: f.marked.id }]);
+
+  f.dom.windowTarget.dispatch('keyup', { code: 'KeyF', target: null });
+  f.mainState.render.linePointerAcquisition = null;
+  f.mainState.render.getSubmittedLineMark = () => null;
+  Object.assign(f.aim, { x: f.alternative.pos.x, z: f.alternative.pos.z });
+  f.pointed.body = null;
+  f.dom.windowTarget.dispatch('mousemove', { clientX: 700, clientY: 460, movementX: 0, movementY: 120 });
+  await f.tick();
+  f.dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
+  await f.tick();
   assert.deepEqual(f.latched.map((event) => event.targetId), [f.alternative.id]);
-  assert.equal(f.latched[0].selectionReceiptId, null, 'the lost mark takes no credit for the other rock');
-  assert.equal(f.latched[0].previewMatched, false);
-  const lines = Object.values(f.state.combat.attachments.byId);
-  assert.equal(lines.some((line) => line.targetId === replacement.id), false, 'no line on the heir');
-  assert.deepEqual(f.denied, []);
+  assert.notEqual(f.latched[0].selectionReceiptId, f.preview.id, 'the lost mark takes no credit for the other rock');
+  assert.equal(f.latched[0].previewMatched, true, 'the worker picked this rock afresh');
+  assert.equal(lineTargets().includes(replacement.id), false, 'no line on the heir');
+  assert.equal(f.denied.length, 1);
 });
 
 test('a sampled CR-FEED pick does not latch a different worker life', async (t) => {
