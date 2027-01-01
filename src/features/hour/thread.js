@@ -103,7 +103,10 @@ function stage(owner) {
   }
   if (h.beat === 'wall') {
     for (const [i, id] of PARTS.entries()) {
-      if (!find(state, id)) wreck(owner, id, MODULE_BY_ID.get(id).name, offset(station.pos, station.radius + 90, (i - 1) * 55), 4, 5);
+      if (find(state, id)) continue;
+      const { x, z, dx, dz } = h.rack;
+      const along = (i - 1) * 55;
+      wreck(owner, id, MODULE_BY_ID.get(id).name, { x: x - dz * along, z: z + dx * along }, 4, 5);
     }
   }
 }
@@ -142,6 +145,11 @@ export function bindHour(owner) {
   on('haul:sold', (h, p) => {
     if (!p.hourLoad) return;
     if (h.note && state.player.debt) registry.get('economy').handleService({ type: 'settle', amount: h.note });
+    const pilot = state.entities.get(state.playerId).pos;
+    const origin = port(state).pos;
+    const angle = Math.atan2(pilot.z - origin.z, pilot.x - origin.x);
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    h.rack = { ...offset(pilot, 95 * dx, 95 * dz), dx, dz };
     h.beat = 'wall';
     stage(owner);
   });

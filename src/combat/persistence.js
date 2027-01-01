@@ -729,11 +729,13 @@ function savedCargoTargetRef(state, line, savedBodies) {
   if (!savedBodies || line.ownerId !== state.playerId
       || !['tether_standard', 'attachment_massline'].includes(line.defId)) return null;
   const target = state.entities?.get(line.targetId);
-  if (target?.type !== 'payload' || !target.alive || typeof target.data?.ownerId !== 'string'
+  const intake = state.onboarding?.hour && target?.type === 'wreck' && target.data?.hourRole === 'load';
+  if ((!intake && (target?.type !== 'payload' || typeof target.data?.ownerId !== 'string')) || !target.alive
       || !Number.isSafeInteger(line.targetGeneration) || line.targetGeneration !== target.occupantGeneration
       || line.ownerGeneration !== state.entities.get(line.ownerId)?.occupantGeneration) return null;
-  return savedBodies.some(row => row.id === target.id && row.type === 'payload'
-    && row.occupantGeneration === line.targetGeneration && row.data?.ownerId === target.data.ownerId)
+  return savedBodies.some(row => row.id === target.id && row.type === target.type
+    && row.occupantGeneration === line.targetGeneration
+    && (intake ? row.data?.hourRole === 'load' : row.data?.ownerId === target.data.ownerId))
     ? { kind: 'persistent', saveId: String(target.id) } : null;
 }
 
