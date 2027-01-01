@@ -94,6 +94,10 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
+  if (site.hall?.dent && state.simTime - site.hall.dent < .5) {
+    site.hall.start += dt;
+    return;
+  }
   if (site.hall) flyHall(site, dt, input);
   else if (site.beat.id === 'cabinet') stepCabinet(site, dt, input);
   else if (site.beat.inbound) {

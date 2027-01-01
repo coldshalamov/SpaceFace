@@ -99,17 +99,7 @@ export async function startTare(beat, flight = null) {
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
       : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
     mass.hidden = !!morning || !!site.out && now - site.out < 4;
-    if (site.hall) {
-      mass.hidden = true;
-      if (site.hall.title) {
-        const title = document.createElement('strong');
-        title.textContent = 'SPACEFACE';
-        title.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;color:#f3ead2;background:#090704;font:900 10vw/1 sans-serif;letter-spacing:-.06em';
-        hud.append(title);
-        title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000 });
-        return;
-      }
-    }
+    if (site.hall) mass.hidden = true;
     host.requestFrame(frame);
   }
   listen('pagehide', () => {

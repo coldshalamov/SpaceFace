@@ -23,17 +23,15 @@ export function buildHall(site) {
   site.heads = [head];
   cast(site, head.pos);
 
-  let salvage = 0;
   const w = createBreakage(state.rng, piece => {
     // Retain accessible wreckage without turning a whole falling wall into ships.
-    if (piece.name !== 'cabin' && salvage >= 24) return false;
-    salvage++;
+    if (piece.name !== 'cabin' && h.salvage >= 24) return false;
+    h.salvage++;
     const b = body(site, 'salvage', piece.x, -piece.z, piece.mass, piece.name === 'cabin' ? 3 : 1.3,
       { hook: true, piece, rot: -piece.turn, angVel: -piece.sy });
     drive(b, piece.vx, piece.vz);
-    b.retire = () => { salvage--; };
   });
-  const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0, vents: [] };
+  const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0, salvage: 0, vents: [] };
   h.mouth = w.add({ make: 'mouth', x: 0, y: 0, z: -1065, half: [11, 7, 1], delay: .05 });
   h.bays = hallBays(true).map(b => w.add({ ...b, make: 'bay', y: 4, half: [4, 2, 1], delay: .06 }));
   h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, safe: true }));
@@ -66,7 +64,12 @@ export function buildHall(site) {
 
 function answer(site, e) {
   const h = site.hall, w = h.breakage, t = w.things[e.id], now = site.state.simTime;
-  if (e.kind === 'dent' && e.make === 'lid') h.dent = now;
+  if (e.kind === 'dent' && e.make === 'lid') {
+    h.dent = now;
+    h.rebound = site.pilot.pos.z + 20;
+    h.pause = 0;
+    drive(site.pilot, 0, 0);
+  }
   if (e.kind === 'break') {
     if (t.occupant) {
       t.occupant.out = now;
@@ -94,12 +97,19 @@ function answer(site, e) {
         const top = h.fronts.find(b => b.x === -122 && b.y === 37 && Math.abs(b.z - t.z) < 7);
         if (top) w.strain(top, .28, 44000, { x: 30, y: 4, z: 8 });
       }
+      if (t.row === 8) {
+        for (const b of h.fronts) {
+          if (b.quarter === 0 && b.x < -28 && b.y === 23) {
+            w.strain(b, Math.abs(b.x + 30) * .024, 460, { x: 6, y: -4, z: 14 });
+          }
+        }
+      }
       if (t.row === 8) for (const pin of h.bridges[2].straps.slice(0, 2)) {
         w.strain(pin, .55, 500, { x: 2, y: -8, z: 0 });
       }
     }
     if (e.make === 'bay') for (const roof of h.roof) {
-      if (roof.row === t.row && !roof.failing) w.hurt(roof, 5000, roof, { x: 0, y: -16, z: 12 });
+      if (roof.row === t.row) w.strain(roof, t.row === 8 ? 3.1 : .01, 5000, { x: 0, y: -16, z: 12 });
     }
     if (e.make === 'bay') for (const b of h.bays) {
       if (t.row === b.row && !b.failing) w.strain(b, Math.abs(b.x - t.x) * .012, 250, { x: b.x - t.x, y: 2, z: -12 });
@@ -139,13 +149,21 @@ export function flyHall(site, dt, input) {
   h.bearing = -Math.PI / 2 + (h.side || 1) * (1.42 + .56 * Math.sin(swing) - .44 * Math.abs(side));
   p.rot = a;
   if (!h.open) rope(site, dt, input);
-  if (h.pause) {
+  if (h.rebound) {
+    const speed = Math.min(48, (h.rebound - p.pos.z) / dt);
+    drive(p, 0, speed);
+    if (speed < 48) {
+      h.rebound = 0;
+      h.kick = 21;
+    }
+  } else if (h.pause) {
     h.pause--;
     drive(p, 0, 0);
   } else if (!h.open) {
-    const rate = (input.boost ? 45 : 9 + h.kick) / Math.max(1, Math.hypot(input.moveX, input.moveZ));
+    const rate = (input.boost ? 45 : h.dent && !h.lid.failing ? 24 : 9 + h.kick) / Math.max(1, Math.hypot(input.moveX, input.moveZ));
     const centre = clamp((-p.pos.z - 1205) / 25, 0, 1);
-    drive(p, input.moveX * rate - centre * p.pos.x * 1.7, input.moveZ * rate, dt * 5);
+    const response = input.boost || input.brake || h.dent ? 8 : 2.75;
+    drive(p, input.moveX * rate - centre * p.pos.x * 1.7, input.moveZ * rate, dt * response);
     h.kick = Math.max(0, h.kick - 21 * dt);
   }
   if (h.open) {
@@ -153,7 +171,8 @@ export function flyHall(site, dt, input) {
     for (const b of state.entities.values()) {
       const d2 = b.pos.x ** 2 + Math.max(0, b.pos.z + 1249) ** 2;
       const k = dt * 3 / (1 + d2 / 3500);
-      drive(b, -b.pos.x * 2, b === p ? -24 : -84, k);
+      drive(b, -b.pos.x * 2, b === p ? -21 : -84, k);
+      if (b.piece) b.pos.y *= 1 - k;
     }
     for (const b of w.pieces) {
       const k = dt * 4 / (1 + (b.x ** 2 + b.y ** 2 + Math.max(0, b.z + 1249) ** 2) / 3500);
@@ -170,10 +189,9 @@ export function hallContact(site, b) {
   if (b.kind === 'pod' || b.kind === 'slug') return;
   const before = w.events.length;
   if (b === site.pilot || b.kind === 'head' || b.thrown || (b.piece && site.held(b))) w.strike(b, push);
-  if ((b === site.pilot || site.held(b)) && w.events.length > before && !h.pause) {
+  if (w.events.length > before && !h.pause && (b === site.pilot || site.held(b))) {
     h.pause = 3;
     h.kick = h.lid.lock ? 0 : 21;
-    if (h.lid.lock && !h.lid.failing) b.pos.z += 2;
     drive(site.pilot, 0, 0);
   }
   if (h.open && b.pos.z < -1240) return;
@@ -197,7 +215,7 @@ export function afterHall(site, dt) {
     if (b.piece.age > 4 && b.piece.name !== 'cabin') {
       b.pos.y -= dt * 14;
       if (b.pos.y < -80) {
-        b.retire();
+        h.salvage--;
         remove(site, b);
       }
     }

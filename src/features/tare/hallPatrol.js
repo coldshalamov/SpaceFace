@@ -11,8 +11,9 @@ export function buildHallPatrol(site) {
 
 function pieceHit(site, g, piece) {
   const long = piece.name === 'length';
-  const hx = g.pos.x - piece.x, hz = g.pos.z - piece.z, hd = Math.hypot(hx, hz);
-  if (hd >= g.radius + (long ? 10 : 1.2) || Math.abs(piece.y) > g.radius + 2) return false;
+  const hx = g.pos.x - piece.x, hz = g.pos.z - piece.z;
+  if (Math.abs(piece.y) > g.radius + 2 || hx * hx + hz * hz >= (g.radius + (long ? 10 : 1.2)) ** 2) return false;
+  const hd = Math.sqrt(hx * hx + hz * hz);
   const a = (g.index || 0) * 2.4, nx = hd ? hx / hd : Math.cos(a), nz = hd ? hz / hd : Math.sin(a);
   const fall = long || piece.y >= 0 ? Math.max(0, -piece.vy) : 0;
   const side = (piece.vx - g.vel.x) * nx + (piece.vz - g.vel.z) * nz;
