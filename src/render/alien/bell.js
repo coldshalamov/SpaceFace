@@ -18,6 +18,7 @@ const grain = /* glsl */`
   uniform vec4 mood[${SLOTS}];  // anchor, light, draw (how far the bell has drawn in), ripple
   uniform vec4 pull[${SLOTS}];  // which way it is stretched, whole (1: no gaps), spin
   uniform float grow[${SLOTS}]; // metres a second it opens with: a thrown ring
+  uniform float rise[${SLOTS}]; // how high the bell stands over its rim
   uniform vec4 crew[${GROUPS}]; // from, to, how far on the way, size
   uniform vec4 rank[${GROUPS}]; // place among those of its ring, and how many they are: before, after
   uniform vec4 trail[${TRAIL}]; // hand, hull: now, and every sixtieth of a second before
@@ -33,7 +34,7 @@ const grain = /* glsl */`
     return who > 1.5 ? p.zw : p.xy;
   }
   // xy where, z light, w how deep the blue
-  vec4 place(int s, float at, float of, out vec2 run, out vec2 c){
+  vec4 place(int s, float at, float of, out vec2 run, out vec2 c, out float up){
     vec4 S = shape[s], M = mood[s], P = pull[s];
     float n = (at + .5)/of;
     float hole = S.w, body = 1. - smoothstep(.45, .8, hole);
@@ -50,6 +51,7 @@ const grain = /* glsl */`
     float R = S.z*(r + bend + lap)*(1. - close);
     vec2 dir = vec2(cos(a), sin(a));
     vec2 p = dir*R;
+    up = rise[s]*(.9 - r*r*(1.05 + .25*M.z) + bend*2. + (.16*seed.w - .08))*(1. + .5*close);
     // Loose ones: a few that never quite keep up.
     float loose = step(body > .5 ? .9 : .72, seed.z);
     p *= 1. + loose*(body > .5 ? 1. : .5 - 1.1*step(.5, seed.x))*(.10 + .25*seed.w)*(.6 + .4*sin(t*2. + seed.x*40.));
@@ -62,11 +64,16 @@ const grain = /* glsl */`
     if (M.x > .5) {
       // The middle is with you now. The rim hears of it a moment later, and the loose ones later still.
       float late = body > .5 ? .02 + .17*e*e + loose*(.12 + .3*seed.y) + .03*seed.x*e : loose*(.05 + .44*seed.y);
-      c = then(late, M.x);
+      // However fast you go, it is never torn off: its tail is as long as it is wide.
+      vec2 home = then(0., M.x);
+      c = then(late, M.x) - home;
+      float behind = length(c), most = S.z*(body > .5 ? .9 : 6.);
+      c = home + c*(most/(most + behind));
       go = (c - then(late + .034, M.x))/.034;
     }
     // Bands of light going out through it, bent as they go.
-    float band = .5 + .5*sin(r*19. - t*2.3 + 1.6*sin(a*3. + t*.37) + 1.2*slow);
+    float calm = rise[s] > 2. ? .38 : 1.;
+    float band = .5 + .5*sin(r*19. - t*2.3 + calm*(1.6*sin(a*3. + t*.37) + 1.2*slow));
     float fine = .5 + .5*sin(r*47. + t*1.7 - a*2.);
     float crest = band*band*band*band;
     // Round a target it is a thin ring, and a light runs round it.
@@ -79,16 +86,17 @@ const grain = /* glsl */`
     if (M.x > .5 && body < .5) lit = mix(lit*(1. - .35*loose), .75*(1. - seed.y), loose*clamp(length(c - S.xy)/(S.z*.8), 0., 1.));
     float gap = P.z >= 1. ? 1. : smoothstep(.0, .03, P.z - fract(.25 - a/TAU));
     lit *= mix(.1, 1., gap)*(1. - .45*loose*body);
-    run = (vec2(-dir.y, dir.x)*.8 + dir*slow*.9)*(body > .5 ? 1.1 : .9)/ppm*(.5 + lit) + go*(body > .5 ? .016 : max(.012*loose, .026*fling));
+    run = (vec2(-dir.y, dir.x)*.8 + dir*slow*.9)*(body > .5 ? 1.1 : .9)/ppm*(.5 + lit) + go*(body > .5 ? .006 : max(.012*loose, .026*fling));
     return vec4(p, M.y*lit, clamp(1. - band + .5*loose, 0., 1.));
   }
   void main(){
     int g = int(seat.x);
     vec4 C = crew[g], K = rank[g];
     vec2 ra, rb, ca, cb;
-    vec4 a = place(int(C.x), seat.y*K.y + K.x, K.y*${GROUP}., ra, ca);
+    float ua, ub;
+    vec4 a = place(int(C.x), seat.y*K.y + K.x, K.y*${GROUP}., ra, ca, ua);
     if (C.z > 0.) {
-      vec4 b = place(int(C.y), seat.y*K.w + K.z, K.w*${GROUP}., rb, cb);
+      vec4 b = place(int(C.y), seat.y*K.w + K.z, K.w*${GROUP}., rb, cb, ub);
       // It turns into the new shape, it does not cut across itself: round the middle the short way, while the middle
       // moves. The side that faces the new place leaves first, so that the ring peels off and closes.
       vec2 way = cb - ca;
@@ -102,11 +110,12 @@ const grain = /* glsl */`
       float R = mix(la, lb, f)*(1. - .35*bow*step(1., far));
       ca += way*f + vec2(-way.y, way.x)*.10*bow;
       ra = mix(ra, rb, f) + bow*(way*.05 + side*turn*R*.05 + d*(lb - la)*.06);
+      ua = mix(ua, ub, f);
       a = vec4(d*R, mix(a.zw, b.zw, f));
       a.z = mix(a.z, .75*max(mood[int(C.y)].y, .5), bow*.6);
     }
     a.xy += ca;
-    vec4 p = projectionMatrix*modelViewMatrix*vec4(a.x, 0., -a.y, 1.);
+    vec4 p = projectionMatrix*modelViewMatrix*vec4(a.x, ua, -a.y, 1.);
     float wide = C.w*(.5 + .7*seed.y*seed.y)*(.7 + .5*a.z);
     vec2 run = ra*ppm;
     float len = min(length(run), 26.);
@@ -140,19 +149,20 @@ const light = /* glsl */`
 const skinAt = /* glsl */`
   attribute float slot;
   uniform vec4 shape[${SLOTS}], mood[${SLOTS}];
-  varying vec2 q; varying vec4 m; varying float hole;
+  uniform float rise[${SLOTS}];
+  varying vec2 q; varying vec4 m; varying float hole, thin;
   void main(){
     int s = int(slot);
     vec4 S = shape[s], M = mood[s];
-    q = position.xy*1.25; m = M; hole = S.w;
+    q = position.xy*1.25; m = M; hole = S.w; thin = rise[s] > 2. ? .42 : 1.;
     if (M.y <= 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
     vec2 p = S.xy + q*S.z*(1. - M.z*.3);
-    gl_Position = projectionMatrix*modelViewMatrix*vec4(p.x, 0., -p.y, 1.);
+    gl_Position = projectionMatrix*modelViewMatrix*vec4(p.x, rise[s]*(.9 - min(1.1, dot(q,q))*(1.05 + .25*M.z)), -p.y, 1.);
   }`;
 const skin = /* glsl */`
   precision highp float;
   uniform float t;
-  varying vec2 q; varying vec4 m; varying float hole;
+  varying vec2 q; varying vec4 m; varying float hole, thin;
   void main(){
     float r = length(q), a = atan(q.y, q.x), body = 1. - smoothstep(.45, .8, hole);
     float slow = sin(3.*a + t*1.1 - r*4.), rim = 1. + (.03*slow + .02*sin(5.*a - t*1.9 + r*7.))*m.w;
@@ -164,7 +174,7 @@ const skin = /* glsl */`
     vec3 c = mix(vec3(.05,.10,.55), vec3(.06,.42,.95), band);
     float glow = in1*hollow*(.04 + .26*band*band*band + .07*ribs*e*e)*body + edge*mix(.16, .30, body)*max(1., m.y*m.y)
       + exp(-7.*max(0., e - 1.))*step(1., e)*.10*(1. - smoothstep(1.1, 1.24, e));
-    float shade = in1*hollow*.5*body;
+    float shade = in1*hollow*.5*body*thin;
     gl_FragColor = vec4(c*glow*m.y, shade*m.y);
   }`;
 
@@ -182,9 +192,10 @@ export function createBell() {
   for (const [name, n] of [['shape', SLOTS], ['mood', SLOTS], ['pull', SLOTS], ['crew', GROUPS], ['rank', GROUPS], ['trail', TRAIL]])
     u[name] = { value: Array.from({ length: n }, () => new T.Vector4()) };
   u.grow = { value: new Float32Array(SLOTS) };
+  u.rise = { value: new Float32Array(SLOTS) };
   const make = (vertexShader, fragmentShader) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: u, transparent: true,
     depthTest: false, depthWrite: false, toneMapped: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
-  const quad = new T.PlaneGeometry(2, 2), grains = new T.InstancedBufferGeometry().copy(quad), plates = new T.InstancedBufferGeometry().copy(quad);
+  const quad = new T.PlaneGeometry(2, 2), sheet = new T.PlaneGeometry(2, 2, 18, 18), grains = new T.InstancedBufferGeometry().copy(quad), plates = new T.InstancedBufferGeometry().copy(sheet);
   const seat = new Float32Array(GROUPS * GROUP * 2), seed = new Float32Array(GROUPS * GROUP * 4);
   const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < GROUPS * GROUP; i++) {
@@ -208,7 +219,7 @@ export function createBell() {
   return {
     mesh: group, crew,
     /**
-     * rings: up to eight of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow } in metres.
+     * rings: up to eight of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow, rise } in metres.
      * parts: how many groups each ring wants, in the order of the rings. Whoever has to move swims there.
      */
     update({ t, dt, hand, hull, rings, wants, ppm, size = 1.25, swim = 0.34, heart = 1 }, width, height) {
@@ -224,6 +235,7 @@ export function createBell() {
       rings.forEach((q, i) => {
         u.shape.value[i].set(q.x, q.y, q.r, q.hole ?? 0.8);
         u.grow.value[i] = q.grow ?? 0;
+        u.rise.value[i] = q.rise ?? 0;
         u.mood.value[i].set(q.at ?? FREE, q.light ?? 1, q.draw ?? 0, q.ripple ?? 1);
         u.pull.value[i].set(q.sx ?? 0, q.sy ?? 0, q.whole ?? 1, q.spin ?? 0.12);
       });

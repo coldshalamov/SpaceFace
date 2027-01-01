@@ -29,12 +29,11 @@ export function createTaking() {
       void main(){
         float d = length(sampleAt.xy);
         float r = sampleAt.z;
-        if (r > 50.) {
+        if (r > 20.) {
           vec2 p = sampleAt.xy;
-          d += 3.8*sin(.31*p.x + tide)*cos(.28*p.y - tide*.6)
-             + 1.6*sin(.71*p.y+.45*p.x+tide) + 2.1*sin(tide);
+          d += 1.6*sin(.45*p.x + tide)*cos(.4*p.y - tide*.6) + .8*sin(.9*p.y+.6*p.x+tide);
         }
-        gl_FragColor = r > 50. ? vec4(1.-smoothstep(14.,43.,d),0.,0.,1.)
+        gl_FragColor = r > 20. ? vec4(1.-smoothstep(r*.4,r-4.,d),0.,0.,1.)
           : vec4(0.,1.-smoothstep(r,r+6.,d),0.,1.);
       }`,
   }));
@@ -59,7 +58,8 @@ export function createTaking() {
         float magenta = min(c.r,c.b) - c.g;
         float reserve = smoothstep(.09,.28,magenta / max(.001,high));
         float furnace = smoothstep(.12,.68,c.r - c.g);
-        c = mix(c,vec3(grey),max(reserve,(.94 - .39*furnace)*m.r));
+        // Everything close to it is one cold blue grey.
+        c = mix(c,mix(vec3(grey),grey*vec3(.50,.94,1.9),m.r),max(reserve,(.88 - .5*furnace)*m.r));
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
         gl_FragColor.rgb = light * mix(gl_FragColor.rgb,vec3(8.,0.,10.)/255.,.65*m.g);
@@ -79,11 +79,11 @@ export function createTaking() {
         mask.setSize(Math.ceil(room.image.width / 4), Math.ceil(room.image.height / 4));
         let n = 0;
         const { centre, spine } = body;
-        circles.setXYZW(n++, centre.x, centre.y, 51, 1);
-        circles.setXYZW(n++, centre.x, centre.y, 9, 6);
+        circles.setXYZW(n++, centre.x, centre.y, 27, 1);
+        circles.setXYZW(n++, centre.x, centre.y, 4, 6);
         for (let j = 0; j < body.tips.length; j++) {
           const mid = (j * 65 + 32) * 4;
-          circles.setXYZW(n++, spine[mid], spine[mid+1], 51, 1);
+          circles.setXYZW(n++, spine[mid], spine[mid+1], 21, 1);
           for (let k = 0; k <= 64; k += 2) {
             const o = (j * 65 + k) * 4;
             circles.setXYZW(n++, spine[o], spine[o+1], 3 - k * .034, 6);
