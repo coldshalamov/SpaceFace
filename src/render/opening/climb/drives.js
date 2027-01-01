@@ -29,17 +29,21 @@ export function drives(parent,kit) {
   haze.frustumCulled=false;
   haze.setColorAt(0,new T.Color());
   const pose=new T.Object3D(), color=new T.Color();
+  const sight=new T.Vector3(), axis=new T.Vector3();
   return {
     begin(){ haze.count=0; },
     put(matrix,camera,x,y,z,size,power) {
-      for(let k=0;k<6;k++) {
-        const r=size*(1.5+k*.24);
+      axis.set(0,0,1).transformDirection(matrix);
+      sight.set(x,y,z).applyMatrix4(matrix).sub(camera.position).normalize();
+      const flare=Math.max(0,-axis.dot(sight))**12;
+      for(let k=0;k<4;k++) {
+        const r=size*(k===0 ? .44 : .58+.19*k);
         pose.position.set(x,y,z+size*k*.31*power).applyMatrix4(matrix);
         pose.quaternion.copy(camera.quaternion);
-        pose.scale.set(r,r,1);
+        pose.scale.set(r*(k===1 ? 1+flare : 1),r,1);
         pose.updateMatrix();
         haze.setMatrixAt(haze.count,pose.matrix);
-        const glow=power/(1+k*k*.5);
+        const glow=power*(k===0 ? .68 : (.025+.29*flare)/k);
         haze.setColorAt(haze.count++,color.setRGB(4*glow,1.75*glow,.56*glow));
       }
     },

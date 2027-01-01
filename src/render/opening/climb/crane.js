@@ -18,7 +18,10 @@ export function craneView(root,kit,parts) {
   customs(template);
   const plume=drives(root,kit), axisDrive=new T.Matrix4().makeRotationY(-Math.PI/2), drive=new T.Matrix4();
   const ships = moving(root,template,6);
-  const pods = moving(root,new T.Mesh(new T.SphereGeometry(.64,8,6),kit.white),6);
+  const capsule=new T.Group();
+  mesh(capsule,new T.CapsuleGeometry(.51,.63,3,8),kit.iron);
+  mesh(capsule,new T.SphereGeometry(.116,6,4),kit.amber,0,.82,0);
+  const pods=moving(root,capsule,6);
   const scrap = moving(root,new T.Mesh(kit.carriers.rack.geometry,kit.carriers.rack.material),160);
   const pose = new T.Object3D();
   return (c,p,now,camera) => {
