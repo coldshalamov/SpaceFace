@@ -70,12 +70,30 @@ function tear(site, line, dt, input, nx, nz) {
   }
 }
 
+function turnSpeeds(site, boost) {
+  const p = site.pilot;
+  const pair = site.lines.length === 2 && site.lines.every(l => l.b.kind === 'head' && !l.b.fixed);
+  const cap = pair ? 80 : boost ? 140 : 90;
+  const angles = site.lines.map(({ b }) => Math.atan2(b.pos.z - p.pos.z, b.pos.x - p.pos.x));
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const speeds = angles.map(a => clamp(wrap(p.rot - a) * 260, -cap, cap));
+  if (pair) {
+    // Spend some of the leading head's speed on opening the angle. At
+    // full turn the trailing head can't go any faster to catch up.
+    const correction = clamp(wrap(angles[1] - angles[0] - Math.PI) * 140, -cap, cap);
+    speeds[1] = clamp(speeds[0] - correction, -cap, cap);
+    speeds[0] = speeds[1] + correction;
+  }
+  return speeds;
+}
+
 // The arm supplies torque, the winch sets radius. Equal opposing impulses
 // leave the centre of mass still when the pilot lets go of the keys.
 export function rope(site, dt, input) {
   if (input.rope) cast(site, input.aimWorld);
   const p = site.pilot;
-  for (const line of site.lines) {
+  const speeds = turnSpeeds(site, input.boost);
+  for (const [i, line] of site.lines.entries()) {
     const { b } = line;
     const d = distance(p.pos, b.pos) || 0.001;
     const nx = (b.pos.x - p.pos.x) / d, nz = (b.pos.z - p.pos.z) / d;
@@ -90,12 +108,8 @@ export function rope(site, dt, input) {
     }
     const { reducedMass } = result.telemetry.massResponse;
     const vx = b.vel.x - p.vel.x, vz = b.vel.z - p.vel.z;
-    const a = Math.atan2(nz, nx);
-    const error = p.rot - a;
-    const cap = site.lines.length === 2 ? 80 : input.boost ? 140 : 90;
     const tangential = vz * nx - vx * nz;
-    const desired = clamp(Math.atan2(Math.sin(error), Math.cos(error)) * 260, -cap, cap);
-    const turn = clamp(desired - tangential, -550 * dt, 550 * dt);
+    const turn = clamp(speeds[i] - tangential, -550 * dt, 550 * dt);
     const length = clamp(line.runtime.restLength, 12, 70);
     const radial = clamp((length - d) * 12, -240, 130) - nx * vx - nz * vz
       - 0.5 * dt * tangential ** 2 / Math.max(12, d);

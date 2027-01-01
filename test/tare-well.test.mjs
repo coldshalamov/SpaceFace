@@ -91,6 +91,23 @@ test('throw a head, cut the pot, or pile 800 tonnes into the mouth', () => {
   assert.ok(fill.buried >= 800);
 });
 
+test('a second knuckle gives two opposed loads and neither line parts during a long swing', () => {
+  const s = tear(), [first, other] = s.heads;
+  run(s, 1, { aimWorld: other.pos, rope: true });
+  for (let n = 0; n < 3; n++) {
+    run(s, 36, { fire: true, brake: true });
+    run(s, 30, { brake: true });
+  }
+  assert.equal(other.fixed, false);
+  for (let i = 0; i < 1800; i++) {
+    const a = 80 * i / (60 * 70);
+    run(s, 1, { brake: true, boost: true,
+      aimWorld: { x: s.pilot.pos.x + Math.cos(a) * 120, z: s.pilot.pos.z + Math.sin(a) * 120 } });
+  }
+  assert.ok(distance(first.pos, other.pos) > 135);
+  assert.equal(s.lines.length, 2);
+});
+
 test('a premature breach pulls you back, a cold Hearth lets you go', () => {
   for (const cold of [false, true]) {
     const { s } = meet();
