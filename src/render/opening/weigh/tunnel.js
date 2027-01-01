@@ -53,10 +53,10 @@ function runoff(road) {
       varying vec3 stream;
       void main(){
         vec3 v = normalize(cameraPosition-stream);
-        float ripples = sin(stream.z*16.+time*1.3)+sin(stream.x*22.-stream.z*8.+time);
-        vec3 ray = reflect(-v, normalize(vec3(.061*ripples,1.,.028*ripples)));
+        float ripples = sin(stream.z*1.4+time*.81)+sin(stream.x*2.-stream.z*.62+time);
+        vec3 ray = reflect(-v, normalize(vec3(.012*ripples,1.,.005*ripples)));
         vec3 ceiling = stream + ray*min(60.,10./max(.02,ray.y));
-        float light = pow(max(0.,cos((ceiling.z+5.)*.314159)),18.);
+        float light = .42*(1.-smoothstep(.1,2.6,abs(mod(ceiling.z+15.,20.)-10.)));
         vec3 c = vec3(.028,.036,.037)+vec3(.71,.37,.105)*light + .028*ripples;
         gl_FragColor = vec4(c*exp(-.018*length(cameraPosition-stream)),1.);
         #include <tonemapping_fragment>
@@ -130,7 +130,19 @@ export function tunnel(root, steel, cast, site, rock) {
   for (let i = 0; i < 52; i++) {
     const z = -1000 + i * 10;
     const x = centre(z);
-    box(4, x, -4, z, 54, 1, 10);
+    if (i === 7) {
+      // A missing inspection cover opens onto a recessed sump.
+      box(4, -11, -4, z, 32, 1, 10);
+      box(4, 17.5, -4, z, 19, 1, 10);
+      box(3, 6.5, -5, z, 3, .17, 3);
+      box(0, 6.1, -3.42, z-3.61, 3.29, .16, 3.31, 0, .13);
+      for (const d of [-1, 1]) {
+        box(4, 6.5, -4, z+3.25*d, 3, 1, 3.5);
+        box(0, 6.5+1.46*d, -4.21, z, .12, 1.58, 3);
+        box(0, 6.5, -4.21, z+1.46*d, 3, 1.58, .12);
+        box(1, 6.1+d, -3.29, z-3.61, .15, .13, 3.05, 0, .13);
+      }
+    } else box(4, x, -4, z, 54, 1, 10);
     ribs.push([centre(z - 5), 0, z - 5, Math.PI]);
     if (!alcove(i)) ribs.push([x, 0, z, Math.PI]);
     for (const side of [-1, 1]) {

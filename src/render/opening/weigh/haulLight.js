@@ -111,24 +111,24 @@ export const passage = `
 `;
 
 export const concrete = `
-  vec3 roadway(vec3 p, float x, vec3 n, vec3 eye, vec3 color) {
+  vec3 roadway(vec3 p, float x, vec2 foot, vec3 eye, vec3 color) {
     float jitter = .24*sin(p.z*.17)+.12*sin(p.z*.039);
     float track = 1.-smoothstep(.48,1.48,abs(abs(x+jitter)-3.7));
     float seam = 1.-smoothstep(.01,.09,abs(mod(p.z+2.5,5.)-2.5));
     float apron = 1.-smoothstep(.07,.15,abs(abs(x)-7.48));
     float grate = 1.-smoothstep(.32,.39,abs(x-9.));
     float slots = smoothstep(.11,.16,abs(mod(p.z,.46)-.23));
-    float ore = texture2D(rockColor,fract(p.xz*vec2(.045,.019))).r;
-    float film = smoothstep(.14,.31,ore+.06*sin(p.z*.36+x*.57));
-    float wet = max(.47*track,film);
-    vec2 cell = mod(p.xz,vec2(4.,7.))-vec2(2.,3.5);
-    float rings = sin(36.*length(cell)-time*18.)*shake(p.z);
-    vec3 mirror = reflect(-eye,normalize(mix(n,vec3(0.,1.,0.),.88)+vec3(.027*rings,0.,.015*rings)));
-    float z = p.z+mirror.z*min(80.,8./max(.025,mirror.y));
-    float band = pow(max(0.,cos((z+5.)*.6283)),17.);
-    vec3 base = mix(vec3(.12,.135,.132),color,.47)*(.76+.34*track-.38*wet);
-    base = mix(base,vec3(.46,.27,.062),apron*clamp(ore*4.,0.,1.));
-    base *= (1.-seam*.73)*(1.-grate*(.9-.53*slots));
-    return base + wet*(vec3(.038,.05,.055)+vec3(.58,.37,.13)*band);
+    float ore = textureGrad(rockColor,fract(p.xz*vec2(.031,.017)),vec2(foot.x,0.),vec2(0.,foot.y)).r;
+    float pool = .44+.31*sin(x*.57+p.z*.16)+.24*sin(p.z*.43-x*.23)+ore*.74;
+    float wet = smoothstep(.71,.94,pool)*(.86-.36*track);
+    float oil = smoothstep(.81,1.,pool)*track;
+    vec3 base = mix(vec3(.092,.104,.102),color,.34)*(.72+.24*track-.39*wet);
+    float crossing = 1.-smoothstep(.22,.35,abs(mod(p.z+17.,50.)-25.));
+    float paint = max(apron,crossing*(1.-.91*track)*step(abs(x),7.5));
+    base = mix(base,vec3(.42,.24,.056),paint*clamp(.27+ore*4.,0.,1.));
+    base *= (1.-seam*.65)*(1.-grate*(.9-.53*slots));
+    float band = 1.-smoothstep(.22,1.9,abs(mod(p.z+eye.z*9./max(.19,eye.y)+10.,20.)-10.));
+    return base + wet*vec3(.039,.048,.045) + oil*vec3(.076,.045,.018)
+      + vec3(.28,.154,.054)*wet*band*(1.-.87*track);
   }
 `;

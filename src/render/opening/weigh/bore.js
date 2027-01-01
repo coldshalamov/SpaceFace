@@ -66,7 +66,8 @@ function cutFace(steel, rock, lamp) {
         n = normalize(face + (tangent*tooth.x+cross(face,tangent)*tooth.y)*(.69*detail));
       }
       vec3 eye = normalize(cameraPosition-tubeAt);
-      if (floorSlab && dist < 40.) steel = mix(roadway(tubeAt,boreX,n,eye,steel),steel, smoothstep(34.,40.,dist));
+      vec2 footprint = max(vec2(.0008),fwidth(tubeAt.xz)*vec2(.031,.017));
+      if (floorSlab && dist < 40.) steel = mix(roadway(tubeAt,boreX,footprint,eye,steel),steel, smoothstep(34.,40.,dist));
       if (tile==6.) {
         float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
         if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
