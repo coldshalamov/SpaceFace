@@ -30,7 +30,7 @@ export function fallingIron(root, k, site) {
     }
   });
   function place(name, p, yaw, pitch, roll, sx = 1, sy = 1, sz = 1) {
-    const part = k.fragments[name] ?? k.carriers[name];
+    const part = fittings[name] ?? k.fragments[name] ?? k.carriers[name];
     if (!part) return;
     let m = batches.get(name);
     if (!m) {
@@ -46,6 +46,14 @@ export function fallingIron(root, k, site) {
     pose.scale.set(sx, sy, sz);
     pose.updateMatrix();
     m.setMatrixAt(m.count++, pose.matrix);
+  }
+  const fittings = {};
+  const escaped = [];
+  // The exposed face is the same quarried stone as the cut below. A
+  // departing hand lamp sweeps across it and down the surviving ledge.
+  if (k.rock) {
+    fittings.cut = { geometry: new T.IcosahedronGeometry(1, 1), material: k.rock };
+    fittings.lamp = { geometry: new T.SphereGeometry(.33, 7, 4), material: k.white };
   }
   const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
   function piece(p, pos = p, yaw = p.turn + p.ay) {
@@ -67,10 +75,14 @@ export function fallingIron(root, k, site) {
       if (t.make === 'landing' || t.occupant) folding.add(t);
     }
     for (const t of folding) {
-      if (t.at !== null) { folding.delete(t); continue; }
+      if (t.at !== null) {
+        if (t.occupant?.out) escaped.push(t);
+        folding.delete(t);
+        continue;
+      }
       const age = Math.max(0, now - h.start - t.failing);
       const angle = Math.min(1.49, age * age * 4.6);
-      const yaw = t.quarter * Math.PI / 2;
+      const yaw = t.yaw;
       const half = t.occupant ? 6 : Math.max(t.hx, t.hz);
       const dx = half * (Math.cos(angle) - 1);
       mid.set(t.x + Math.cos(yaw) * dx, t.y - half * Math.sin(angle), t.z - Math.sin(yaw) * dx);
@@ -83,6 +95,16 @@ export function fallingIron(root, k, site) {
         mid.y += 2.5;
         place('pipe', mid, yaw, age * 4, 0);
       }
+    }
+    for (const t of escaped) {
+      const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+      const age = now - t.occupant.out;
+      mid.set(t.x - s * 2, t.y + 3, t.z - c * 2);
+      place('cut', mid, t.yaw, 0, .09 * Math.sin(t.id), 7.6, 4.4, 1.8);
+      if (age > 4) continue;
+      const step = T.MathUtils.smoothstep(age, .3, 3.7) * (t.id % 2 ? 9 : -9);
+      mid.set(t.x + c * step + s, t.y + 1.7 + .18 * Math.sin(age * 9), t.z - s * step + c);
+      place('lamp', mid, t.yaw, 0, 0);
     }
     for (const p of h.breakage.pieces) piece(p);
     for (const b of site.state.entities.values()) if (b.piece) piece(b.piece, b.pos, -b.rot);

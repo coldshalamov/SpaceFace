@@ -40,7 +40,7 @@ export function effects(scene, site, smokeSheet) {
     shardCapacity: 128, streakCapacity: site.hall ? 512 : 128, fragments: true, fragmentCapacity: 64 });
   pool.setFloorPlane(deckY);
   const spent = new WeakSet();
-  let guns, last = -1;
+  let guns, scorched, last = -1;
   function puff(x, y, z, seed, size) {
     pool.spawnPuff(x, y, z, Math.sin(seed) * 4, -3, 1.9, size * .25, size, .32, 0,
       .34, .26, .19, seed * .7, seed, 1.2, .4, 7);
@@ -61,6 +61,7 @@ export function effects(scene, site, smokeSheet) {
         } else spawnImpactSparks(pool, e.x, y, e.z, seed, Math.PI, 22, 86, e.size, seed, 1.5);
         pool.fragments.spawnCollisionSpall(e.x, y, e.z, 0, 1, 0, 10);
         puff(e.x, y, e.z, seed, e.size * 1.8);
+        if (e.steam && !scorched) scorched = e;
         if (e.steam) pool.spawnPuff(e.x, y, e.z, -e.x * .08, (-325 - e.z) * .08, 2.4,
           2, 26, .72, 0, .86, .77, .65, seed, seed, 1.8, .9, 8);
       }
@@ -71,6 +72,15 @@ export function effects(scene, site, smokeSheet) {
           const speed = 10 + 4 * Math.sin(tick * 2.3);
           pool.spawnPuff(vent.x, vent.y + 5, vent.z, speed * Math.sin(vent.angle), speed * Math.cos(vent.angle),
             1.45, .4, 6, .38, 0, .57, .46, .34, tick, tick, 1.8, .3, 1);
+        }
+      }
+      if (tick !== last && !site.hall && scorched) {
+        const age = now - scorched.at;
+        if (age > 1.25 && age < 11) {
+          const { x, y, z } = scorched;
+          pool.spawnEmber(x, y + 2, z, 2 * Math.cos(tick), 6, 1, tick);
+          if (tick % 2) pool.spawnPuff(x, y + 1, z, 1, 1, .85, 1.1, 4 + Math.sin(tick),
+            .86, 0, 2.6, .47, .052, tick, tick, 1.8, .5, 5);
         }
       }
       if (tick !== last && site.craneDown && !site.pot.sunk && !site.out) {

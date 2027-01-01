@@ -24,7 +24,7 @@ export function wellBanks(visit) {
       const place = (u, y, depth) => ({
         x: x + dx / 2 + (u * dx - depth * dz) / span, y,
         z: z + dz / 2 + (u * dz + depth * dx) / span,
-        quarter: Math.round((yaw + Math.PI) * 2 / Math.PI),
+        yaw: yaw + Math.PI, quarter: Math.round((yaw + Math.PI) * 2 / Math.PI),
       });
       visit(start, cells, place, span);
       start += cells.length;
