@@ -20,7 +20,7 @@ export function moving(root, template, capacity) {
     if (bodies.length > 1) bodies.forEach(g => g.dispose());
     const batch = at(root, new T.InstancedMesh(geometry, mat, capacity));
     batch.count = 0;
-    batch.frustumCulled = false;
+
     batch.castShadow = batch.receiveShadow = !mat.isMeshBasicMaterial;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
     batches.push(batch);
@@ -36,7 +36,10 @@ export function moving(root, template, capacity) {
       for (const batch of batches) {
         batch.visible = count > 0;
         batch.count = count;
-        if (count) batch.instanceMatrix.needsUpdate = true;
+        if (count) {
+          batch.computeBoundingSphere();
+          batch.instanceMatrix.needsUpdate = true;
+        }
       }
       count = 0;
     },

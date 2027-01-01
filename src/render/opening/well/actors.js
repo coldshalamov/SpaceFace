@@ -51,13 +51,19 @@ export function actors(scene, k, site) {
   const fx = effects(scene, site, k.smoke);
   const lights = lightsAndContacts(scene, k);
   const pose = new T.Object3D();
+  const frustum = new T.Frustum(), bounds = new T.Sphere();
+  const vp = new T.Matrix4();
   const oils = Array.from({ length: 4 }, () => block(scene, k.amber, 0, 6, 0, 1, .6, .42));
   function draw(now, dt, camera) {
     lights.begin(site);
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const b of site.state.entities.values()) {
       if (b.sunk || b.kind === 'shutter' || b.type === 'projectile') continue;
       lights.shadow(b.pos, b.radius);
       if (b === site.pilot) continue;
+      bounds.center.copy(b.pos);
+      bounds.radius = b.kind === 'breaker' ? 60 : b.kind === 'guard' ? 58 : Math.max(b.radius * 2, 18);
+      if (!frustum.intersectsSphere(bounds)) continue;
       if (b.kind === 'guard') lights.search(b, now);
       const kind = model(b);
       if (!views.has(kind)) views.set(kind, moving(scene, shape(kind, k), 48));

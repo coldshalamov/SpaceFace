@@ -34,7 +34,7 @@ export function chamber(scene, k, site) {
   const bars = new T.InstancedMesh(new T.BoxGeometry(3.8, 1, 1.4), k.iron, 112);
   at(scene, bars);
   const { key, rim, hemisphere } = mountSectorLights(scene, {
-    fog: 0x1a100b, fogDensity: .00064, key: 0xffe4be, rim: 0xffbf76,
+    fog: 0x0a0806, fogDensity: .00064, key: 0xfff8ec, rim: 0xffd5a4,
     ambient: 0x847a68, fill: 0x644129,
   });
   hemisphere.color.setHex(0xffeddb);
@@ -46,29 +46,29 @@ export function chamber(scene, k, site) {
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.normalBias = .4;
-  const crowd = new T.InstancedMesh(new T.BoxGeometry(1.3, .52, .84), k.white, 180);
+  const crowd = new T.InstancedMesh(new T.BoxGeometry(1.1, .45, .6), k.white, 24);
+  crowd.frustumCulled = false;
   const mat = new T.Matrix4();
-  const lampsByHeight = [];
-  for (let i = 0; i < 180; i++) {
-    const file = Math.floor(i / 20);
-    const a = (file - 4.5) * 0.34 + 1.57 + (i % 5 - 2) * 0.025;
-    const inset = Math.floor(i % 20 / 5) * 4.5;
-    lampsByHeight.push({ x: (174 - inset) * Math.cos(a), z: -325 + (147 - inset) * Math.sin(a) });
-  }
-  lampsByHeight.sort((a, b) => a.z - b.z).forEach(({ x, z }, i) => {
-    crowd.setMatrixAt(i, mat.makeTranslation(x, 2, z));
-  });
   at(scene, crowd);
   return now => {
     burn(site, now);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;
-    key.intensity = 1.35 * gain;
-    rim.intensity = .65 * gain;
-    hemisphere.intensity = .51 * gain;
-    scene.environmentIntensity = .23 * gain;
-    crowd.count = site.out ? Math.round(180 * T.MathUtils.smoothstep(now - site.out, 3.85, 5.85))
-      : Math.round(Math.max(0, 1 - now / 5) * 180);
+    key.intensity = .84 * gain;
+    rim.intensity = .32 * gain;
+    hemisphere.intensity = .22 * gain;
+    scene.environmentIntensity = .115 * gain;
+    const gathering = site.out ? T.MathUtils.smoothstep(now - site.out, 3.85, 5.85)
+      : Math.max(0, 1 - now / 5);
+    crowd.count = Math.round(24 * gathering);
+    for (let i = 0; i < crowd.count; i++) {
+      const a = .24 + (i % 9) * .335 + .07 * Math.sin(i * 5.85);
+      const step = (5 + 11 * gathering) * (.5 + .5 * Math.sin(i * 14.2 + now * .71));
+      mat.makeScale(.6 + .38 * Math.cos(i), 1, .8);
+      mat.setPosition((174 - step) * Math.cos(a), 2, -325 + (147 - step) * Math.sin(a));
+      crowd.setMatrixAt(i, mat);
+    }
+    crowd.instanceMatrix.needsUpdate = true;
     const third = site.doors[2];
     if (third.broken) {
       door.visible = third.panel?.life > 0;

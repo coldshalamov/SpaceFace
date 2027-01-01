@@ -1,3 +1,4 @@
+// Stand-in casting for the opening camera and lighting pass.
 import * as T from 'three';
 import { walls } from '../../../features/tare/rock.js';
 import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
@@ -6,7 +7,7 @@ import { deck } from './deck.js';
 import { at } from './kit.js';
 
 const iron = 0xa39a8b, dark = 0x37302c, ochre = 0xd59846;
-const bulbs = 0xffd09b;
+
 
 // Two banks step back from the lip. Interrupt the run at both gates.
 function drawers(w, k, span, count, start) {
@@ -27,7 +28,7 @@ function drawers(w, k, span, count, start) {
         w.pipe(0xc39865, u, y + 1.9, z - 1.9, 2.8, 1.1);
         w.pipe(0xffcf9c, u + 1.6, y + 2.2, z - 1.9, .85, .84);
       }
-      if (n % 7 === 1 || open) w.slab(k.white, bulbs, u - 1, y + 2.6, z - 3.8, 1.6, .45, .46);
+      if (n % 7 === 1 || open) w.lamp(u - 1, y + 2.6, z - 3.8, 2.1, .65);
     }
   }
   for (const y of [-6, -3.8]) w.pipe(iron, 0, y, -10, span, .47);
@@ -51,7 +52,7 @@ function gallery(w, k, bay, index, first) {
     w.pipe(ochre, u, 5, 18, pitch + 1, 1.2);
     if ((j + index) % 3 === 0) {
       w.beam(ochre, u, 6, 6, 6, 2, 6);
-      w.slab(k.white, bulbs, u, 7.2, 4, 4, .6, 1);
+      w.lamp(u, 7.2, 4, 6, 1.3);
       w.beam(dark, u, 7.6, 4, .45, .5, 1.6);
       for (let n = 0; n < 18; n++) {
         const odd = n % 2;
@@ -73,7 +74,9 @@ function gallery(w, k, bay, index, first) {
 }
 
 export function stone(root, k, site) {
-  let burn;
+  let burn, field;
+  k.lamps = [];
+  k.feet = [];
   for (const room of site.rooms) {
     const section = at(root, new T.Group());
     section.name = 'Tare ' + room.id;
@@ -86,7 +89,12 @@ export function stone(root, k, site) {
       first += gallery(w, k, bay, index++, first);
     }
     section.userData.drawers = first;
-    w.finish();
+    if (room.id === 'well') field = w.finish(true);
+    else w.finish();
   }
-  return burn;
+  if (!burn) return;
+  return (site, now) => {
+    burn(site, now);
+    field(site, now);
+  };
 }

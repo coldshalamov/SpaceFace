@@ -1,3 +1,4 @@
+// Stand-in casting for the opening camera and lighting pass.
 import * as T from 'three';
 import { block, drum, mesh, span } from './kit.js';
 import { moving } from './moving.js';

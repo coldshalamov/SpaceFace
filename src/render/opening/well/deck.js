@@ -1,3 +1,4 @@
+// Stand-in casting for the opening camera and lighting pass.
 import * as T from 'three';
 import { buildFoundryStencilGeometry, STENCIL_CELL } from '../../arenaSets/foundryStencils.js';
 import { createFoundryHeatGeometry, heatFan, heatLane } from '../../arenaSets/foundryHeatGeometry.js';
@@ -23,19 +24,16 @@ function markings(root, k) {
   function print(cell, x, z, size, height, hex, angle = 0) {
     rows.push({ cell, x, y: deckY + .14, z, size, height, hex, ux: Math.sin(angle), uz: -Math.cos(angle) });
   }
-  print(STENCIL_CELL.keepClear, 0, -410, 41, 12, 0xd58d2d);
-  print(STENCIL_CELL.triangle, 70, -253, 16, 16, 0xe4ac46);
-  for (let j = 0; j < 3; j++) print(STENCIL_CELL.arrow, -13, -238 - 31 * j, 13, 15, 0xbd8133);
   for (let j = 0; j < 11; j++) {
-    print(STENCIL_CELL.band, -117 + 15 * j, -320, 14, 6, 0xb58031);
+    if (j % 4 !== 1) print(STENCIL_CELL.band, -117 + 15 * j, -320, 14, 6, 0x865221);
     for (const side of [-1, 1]) {
       const x = -103 + j * 11;
-      print(STENCIL_CELL.solid, x, -268 + side * 5 + j * .42, 1.9, 10, 0x241b15, 1.61);
-      print(STENCIL_CELL.solid, x, -268 + side * 7 + j * .42, .42, 6 + j % 5, 0x968672, 1.61);
+      print(STENCIL_CELL.solid, x, -345 + side * 5 + j * .42, 2.3, 11.5, 0x160e0b, 1.61);
+      print(STENCIL_CELL.solid, x, -345 + side * 7 + j * .42, .52, 6 + j % 5, 0x968672, 1.61);
     }
   }
   mesh(root, buildFoundryStencilGeometry(rows), new T.MeshStandardMaterial({
-    map: k.stencil, vertexColors: true, transparent: true, depthWrite: false, roughness: .86,
+    map: k.stencil, vertexColors: true, transparent: true, opacity: .16, depthWrite: false, roughness: .86,
   }));
 }
 
@@ -97,16 +95,53 @@ function furnace(root, k, w) {
     bed.position.y = -14 - age * 14;
     bed.scale.set(site.method === 'bury' ? gain : 1, 1, site.method === 'drain' ? gain : 1);
     lamp.color.setHex(boil ? 0xffddb1 : 0xff661c);
-    lamp.intensity = gain * (boil ? 35000 : 9800) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
+    lamp.intensity = gain * (boil ? 35000 : 17700) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
   };
 }
 
+function quarry(root, k) {
+  const bed = new T.PlaneGeometry(380, 320, 76, 64).rotateX(-Math.PI / 2);
+  const { position: p, uv } = bed.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const fault = 1.7 * Math.sin(x * .08 + z * .11) + Math.sin(x * .28 - z * .17);
+    const cut = Math.sin(z * .5 + .08 * x) + Math.cos(i * 35.4) * .9;
+    const rim = Math.min(1, (x / 183) ** 2 + (z / 150) ** 2);
+    p.setY(i, deckY - 7 + fault + cut + rim ** 4 * 4);
+    uv.setXY(i, x / 46, z / 46);
+  }
+  const indices = [];
+  for (let i = 0; i < bed.index.count; i += 3) {
+    const a = bed.index.getX(i), b = bed.index.getX(i + 1), c = bed.index.getX(i + 2);
+    const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3;
+    const z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+    if ((x / 188) ** 2 + (z / 157) ** 2 < 1) indices.push(a, b, c);
+  }
+  bed.setIndex(indices);
+  bed.computeVertexNormals();
+  mesh(root, bed, k.rock, 0, 0, -325).receiveShadow = true;
+}
+
 function castingFloor(root, k, w) {
+  quarry(root, k);
+  for (let i = -6; i < 6; i++) {
+    k.lamps.push({ layer: 1, x: i * 26, z: -300, radius: 32, strength: .84 });
+  }
+  for (const x of [-93, -63]) k.feet.push({ x, z: -300, halfX: 1.6, halfZ: 74, height: 4 });
+  for (const x of [-136, -108, 102, 130]) {
+    for (let j = 0; j < 19; j++) {
+      w.rubble(x + Math.sin(j * 1.8) * 9, deckY - 4 + 2 * Math.cos(j), -265 - j * 6, 3 + (j * 7 % 8), j);
+    }
+  }
   // Broken runs expose the mine floor 53 metres below the walkways.
   for (let i = -6; i <= 6; i++) for (let j = -4; j <= 5; j++) {
     const x = 26 * i, z = -300 + j * 26;
     if (!j || (x / 165) ** 2 + ((z + 325) / 136) ** 2 > 1) continue;
     if (Math.hypot(x - 70, z + 300) < 31) continue;
+    const apron = (j === -1 || j === 1) && i > -5 && i < 4;
+    const crane = i === -3 && j <= 3;
+    const breakLine = (j === -2 || j === -3) && i > -5 && i < 2;
+    if (!apron && !crane && !breakLine) continue;
     w.slab(k.hatch, (i + j) % 4 ? 0xb5aa9a : 0x918675, x, deckY - 2, z, 25.45, 4, 25.45, (i - j) * Math.PI / 2);
     w.beam(soot, x, deckY - 5, z - 12, 27, 6, 4);
     if (!(i % 3)) w.pipe(iron, x, deckY - 8, z, 28, 2.2, 0, 1.57);
@@ -144,14 +179,20 @@ export function deck(root, k, room, w) {
   rockBed(root, k, room);
   if (room.id === 'well') return castingFloor(root, k, w);
   if (room.id === 'cabinet' || room.id === 'scale') return;
-  const [{ 1: start }, , [, end]] = room.outline;
+  const [[, start], , [, end]] = room.outline;
   const far = room.id === 'haulway' ? 1005 : end;
   const count = Math.ceil((far - start) / 22);
   const d = (far - start) / count;
   for (let i = 0; i < count; i++) {
     const y = start + (i + .5) * d;
     const bend = room.id === 'haulway' ? 30 * Math.max(0, 1 - Math.abs(y - 745) / 85) : 0;
-    w.slab(k.hatch, 0xb5a48e, bend, deckY - 2, -y, 21, 4, d - .6);
+    if (room.id !== 'nine' && room.id !== 'collar') {
+      w.slab(k.hatch, 0xb5a48e, bend, deckY - 2, -y, 21, 4, d - .6);
+    }
+    for (let j = 0; j < 7; j++) {
+      const side = j % 2 ? -1 : 1;
+      w.rubble(bend + side * (17 + j * 1.8), deckY - 9, -y + j * 2, 6 + j, i * 7 + j);
+    }
     for (const side of [-1, 1]) {
       w.beam(iron, bend + side * 11, deckY, -y, 2, 2, d);
       w.pipe(brass, bend + side * 13, deckY - 5, -y, d, 2, 0, 1.57);

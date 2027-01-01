@@ -13,8 +13,8 @@ const models = {
   breaker: ['wholeships/ceres_breaker', 90],
   head: ['places/place_ceres_breaker_cutter_head', 20],
 
-  guard: ['wholeships/wasp_scn_patrol', 22, 1],
-  cutter: ['wholeships/hornet_scn_customs_cutter', 10, 1],
+  guard: ['wholeships/wasp_scn_patrol', 22, 2],
+  cutter: ['wholeships/hornet_scn_customs_cutter', 10, 2],
   bow: ['places/place_wasp_frag_bow', 11],
   aft: ['places/place_wasp_frag_aft', 11],
 };

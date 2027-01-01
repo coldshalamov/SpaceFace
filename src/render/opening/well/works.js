@@ -1,5 +1,8 @@
+// Stand-in casting for the opening camera and lighting pass.
 import * as T from 'three';
 import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { buildFoundrySeatedLamp } from '../../arenaSets/foundryDeckLamps.js';
+import { storeLight } from './storedLight.js';
 import { at } from './kit.js';
 
 // One draw per finish and section. Dimensions live in the instance, so
@@ -10,6 +13,8 @@ export function works(parent, k) {
   const frame = new T.Matrix4();
   const pipe = new T.CylinderGeometry(.5, .5, 1, 9).rotateZ(Math.PI / 2);
   const stone = new T.IcosahedronGeometry(.5, 0);
+  const lens = buildFoundrySeatedLamp();
+  const bulb = new T.MeshBasicMaterial({ vertexColors: true });
   const box = new T.BoxGeometry();
   const sheets = new Map();
   function steel(island) {
@@ -33,11 +38,18 @@ export function works(parent, k) {
     pipe(color, x, y, z, length, diameter, tilt = 0, yaw = 0) {
       piece(pipe, k.wall, color, x, y, z, length, diameter, diameter, yaw, tilt);
     },
+    lamp(x, y, z, size, gain) {
+      const tint = new T.Color(0xffce88).multiplyScalar(gain);
+      piece(lens, bulb, tint, x, y, z, size, size * .22, size * .4, Math.PI / 2);
+      const pos = new T.Vector3(x, y, z).applyMatrix4(frame);
+      k.lamps.push({ layer: 0, x: pos.x, z: pos.z, radius: size * 5, strength: gain });
+    },
     rubble(x, y, z, r, seed) {
       piece(stone, k.rock, 0xffffff, x, y, z, r, r * .72, r * .87, seed * 3, seed);
     },
     slab(mat, color, ...args) { piece(box, mat, color, ...args); },
-    finish() {
+    finish(bake = false) {
+      if (bake) return storeLight(parent, k, batches);
       for (const { geometry, material, rows } of batches.values()) {
         const group = at(parent, new T.InstancedMesh(geometry, material, rows.length));
         group.castShadow = group.receiveShadow = !material.isMeshBasicMaterial;

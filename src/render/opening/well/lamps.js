@@ -7,9 +7,6 @@ export function lightsAndContacts(root, k) {
   const plane = new T.PlaneGeometry().rotateX(-Math.PI / 2);
   const shade = at(root, new T.InstancedMesh(plane,
     new T.MeshBasicMaterial({ color: 0x0d0806, map: k.map, transparent: true, depthWrite: false }), 128));
-  const pool = at(root, new T.InstancedMesh(plane,
-    new T.MeshBasicMaterial({ color: 0xffd395, map: k.map, transparent: true, depthWrite: false,
-      opacity: .56, blending: T.AdditiveBlending }), 10));
   const cone = new T.ConeGeometry(1, 1, 16, 1, true).translate(0, -.5, 0);
   const shafts = at(root, new T.InstancedMesh(cone, new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
@@ -20,7 +17,7 @@ export function lightsAndContacts(root, k) {
       }`,
     fragmentShader: `varying vec2 v;
       void main(){
-        float dust = .75 + .25 * sin(143. * v.y + 12. * sin(6.283 * v.x));
+        float dust = .82 + .18 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(17.7, 91.1))) * 43758.);
         gl_FragColor = vec4(1.,.81,.53, dust * (.035+.32*pow(v.y,4.)) * smoothstep(0.,.3,v.y));
       }`,
   }), 10));
@@ -31,7 +28,7 @@ export function lightsAndContacts(root, k) {
   });
   const pose = new T.Object3D(), axis = new T.Vector3(0, -1, 0), ray = new T.Vector3();
   const matrix = new T.Matrix4();
-  const batches = [shade, pool, shafts];
+  const batches = [shade, shafts];
   for (const batch of batches) batch.frustumCulled = false;
   function shadow(p, r) {
     if (shade.count >= 128) return;
@@ -40,7 +37,7 @@ export function lightsAndContacts(root, k) {
   }
   function search(b, time) {
     const i = shafts.count;
-    if (i >= 10) return;
+    if (i >= spots.length) return;
     const a = b.rot + .29 * Math.sin(time * 1.3 + b.index);
     pose.position.set(b.pos.x + 5 * Math.cos(b.rot), 2, b.pos.z + 5 * Math.sin(b.rot));
     ray.set(46 * Math.cos(a), deckY - 2, 46 * Math.sin(a));
@@ -49,12 +46,9 @@ export function lightsAndContacts(root, k) {
     pose.quaternion.setFromUnitVectors(axis, ray.normalize());
     pose.updateMatrix();
     shafts.setMatrixAt(shafts.count++, pose.matrix);
-    pool.setMatrixAt(pool.count++, matrix.makeScale(38, 1, 38).setPosition(end.x, deckY + .55, end.z));
-    if (i < spots.length) {
-      spots[i].position.copy(pose.position);
-      spots[i].target.position.copy(end);
-      spots[i].intensity = 9200;
-    }
+    spots[i].position.copy(pose.position);
+    spots[i].target.position.copy(end);
+    spots[i].intensity = 5700;
   }
   return {
     shadow, search,
