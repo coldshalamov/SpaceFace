@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { body, drive } from '../src/features/tare/bodies.js';
-import { buildWellBreakage, wellStrike, stepWellBreakage } from '../src/features/tare/wellBreakage.js';
+import { buildWellBreakage, scatterTubs, wellStrike, stepWellBreakage } from '../src/features/tare/wellBreakage.js';
 
 const DT = 1 / 60;
 const seeded = (s = 7) => () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -94,4 +94,30 @@ test('the pot hangs from its own leg and the exposed hot channel answers a falli
     assert.ok(site.well.openGrate && site.well.tilt);
     assert.equal(!!site.craneDown, id === 15);
   }
+});
+
+test('a tub takes the blow, passes it on and puts a dent in a support', () => {
+  const { site, pilot } = fake();
+  const [a, b] = site.well.tubs = [5, 10].map(x => body(site, 'tub', x, 0, 25, 2.8));
+  drive(pilot, 18, 0);
+  scatterTubs(site);
+  assert.ok(a.vel.x > 0 && b.vel.x > 0);
+  assert.ok(site.state.entities.has(b.id));
+  const leg = site.well.mounts.get('leg/15');
+  const before = leg.left;
+  b.pos.set(leg.x - leg.hx - 1, 0, leg.z);
+  wellStrike(site, b);
+  assert.ok(leg.left > 0 && leg.left < before);
+  assert.ok(b.vel.x < 0);
+});
+
+test('a guard can knock the hanging walk off the wall without a tow', () => {
+  const { site } = fake();
+  const deck = site.well.mounts.get('gallery/0/landing/0');
+  const guard = body(site, 'guard', deck.x - deck.hx - 3, -deck.z, 12, 9);
+  drive(guard, 70, 0);
+  wellStrike(site, guard);
+  assert.ok(deck.failing);
+  step(site, 48);
+  assert.ok(deck.at !== null);
 });
