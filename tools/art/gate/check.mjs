@@ -19,3 +19,11 @@ function check(group,max){
   assert(triangles>0&&triangles<=max);
 }
 check(wheel.children[0],14000);
+const light=await gate.gateLamps(wheel);
+check(wheel.children[1],3000);
+light(2,1);
+light(2,1.08);
+const heat=name=>wheel.getObjectByName(name).geometry.attributes.finishData;
+assert(heat('wicks').getZ(0)>1&&heat('lens').getZ(0)===0);
+light(2,2);
+assert(heat('lens').getZ(0)>0&&heat('lens').getZ(heat('lens').count-1)===0);

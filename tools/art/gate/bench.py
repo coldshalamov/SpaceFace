@@ -14,7 +14,11 @@ for o in scene.objects:
     if o.name=='face':
         o.rotation_mode='XYZ'
         o.rotation_euler=(.24 if r=='1' else -.05,0,.18)
-    if o.name.startswith('lens'):o.hide_render=True
+    if o.name.startswith('lens'):
+        o.active_material=o.active_material.copy()
+        bs=o.active_material.node_tree.nodes.get('Principled BSDF')
+        bs.inputs['Alpha'].default_value=.39
+        scene.cycles.transparent_max_bounces=5
 scene.render.engine='CYCLES'
 scene.cycles.samples=2
 scene.cycles.max_bounces=1

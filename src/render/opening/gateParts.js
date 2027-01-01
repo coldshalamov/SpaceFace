@@ -84,3 +84,31 @@ export async function keeperBooth(wheel){
     }
   };
 }
+
+export async function gateLamps(wheel){
+  const p=await gatePart(wheel,'lamps',-44,9.1);
+  const strikes=new Float64Array(5).fill(Infinity);
+  p.lens.renderOrder=1;
+  const layers=[p.wicks,p.lens].map(mesh=>{
+    const {position,finishData}=mesh.geometry.attributes;
+    const row=position.count/5;
+    const gain=Float32Array.from({length:position.count},(_,i)=>{
+      const z=position.getZ(i);
+      return mesh===p.wicks?1:.18+z*z*2.1;
+    });
+    return {finishData,row,gain};
+  });
+  return (n,now)=>{
+    for(let i=0;i<5;i++){
+      strikes[i]=i<n?Math.min(strikes[i],now):Infinity;
+      const age=now-strikes[i];
+      for(const [k,{finishData:f,row,gain}] of layers.entries()){
+        const t=T.MathUtils.smoothstep(age,k?.098:0,k?.46:.067);
+        for(let j=i*row;j<(i+1)*row;j++){
+          f.setXYZ(j,k?.39-t*.26:.53,k?.41+t*.17:1,gain[j]*t*(k?2.86:7.8));
+        }
+        f.needsUpdate=true;
+      }
+    }
+  };
+}
