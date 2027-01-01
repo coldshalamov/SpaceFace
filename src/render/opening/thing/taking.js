@@ -8,7 +8,9 @@ export function createTaking() {
   const stamps = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2, 2));
   const circles = new T.InstancedBufferAttribute(new Float32Array(4 * 320), 4);
   stamps.setAttribute('circle', circles);
+  const tide = { value: 0 };
   const ink = new T.Mesh(stamps, new T.ShaderMaterial({
+    uniforms: { tide },
     transparent: true, blending: T.CustomBlending, blendEquation: T.MaxEquation,
     blendSrc: T.OneFactor, blendDst: T.OneFactor, depthTest: false, depthWrite: false,
     vertexShader: `
@@ -23,10 +25,16 @@ export function createTaking() {
       }`,
     fragmentShader: `
       varying vec3 sampleAt;
+      uniform float tide;
       void main(){
         float d = length(sampleAt.xy);
         float r = sampleAt.z;
-        gl_FragColor = r > 50. ? vec4(1.-smoothstep(60.,110.,d),0.,0.,1.)
+        if (r > 50.) {
+          vec2 p = sampleAt.xy;
+          d += 3.8*sin(.31*p.x + tide)*cos(.28*p.y - tide*.6)
+             + 1.6*sin(.71*p.y+.45*p.x+tide) + 2.1*sin(tide);
+        }
+        gl_FragColor = r > 50. ? vec4(1.-smoothstep(14.,43.,d),0.,0.,1.)
           : vec4(0.,1.-smoothstep(r,r+6.,d),0.,1.);
       }`,
   }));
@@ -50,7 +58,8 @@ export function createTaking() {
         float high = max(c.r,c.b);
         float magenta = min(c.r,c.b) - c.g;
         float reserve = smoothstep(.09,.28,magenta / max(.001,high));
-        c = mix(c,vec3(grey),max(reserve,.85*m.r));
+        float furnace = smoothstep(.12,.68,c.r - c.g);
+        c = mix(c,vec3(grey),max(reserve,(.94 - .39*furnace)*m.r));
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
         gl_FragColor.rgb = light * mix(gl_FragColor.rgb,vec3(8.,0.,10.)/255.,.65*m.g);
@@ -61,7 +70,8 @@ export function createTaking() {
   return {
     // Supply the finished linear room texture. Output goes to the current
     // display viewport, before the friend and HUD, after bloom.
-    draw(renderer, camera, room, body, light = 1) {
+    draw(renderer, camera, room, body, light = 1, time = 0) {
+      tide.value = time * 1.27;
       const previous = renderer.getRenderTarget();
       const auto = renderer.autoClear;
       renderer.autoClear = false;
@@ -69,11 +79,11 @@ export function createTaking() {
         mask.setSize(Math.ceil(room.image.width / 4), Math.ceil(room.image.height / 4));
         let n = 0;
         const { centre, spine } = body;
-        circles.setXYZW(n++, centre.x, centre.y, 60, 50);
+        circles.setXYZW(n++, centre.x, centre.y, 51, 1);
         circles.setXYZW(n++, centre.x, centre.y, 9, 6);
         for (let j = 0; j < body.tips.length; j++) {
           const mid = (j * 65 + 32) * 4;
-          circles.setXYZW(n++, spine[mid], spine[mid+1], 60, 50);
+          circles.setXYZW(n++, spine[mid], spine[mid+1], 51, 1);
           for (let k = 0; k <= 64; k += 2) {
             const o = (j * 65 + k) * 4;
             circles.setXYZW(n++, spine[o], spine[o+1], 3 - k * .034, 6);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { rooms } from '../src/features/tare/rooms.js';
+import { followDrawer } from '../src/render/opening/well/camera.js';
 import { stone } from '../src/render/opening/well/galleries.js';
 import { prisonRopes } from '../src/render/opening/well/ropes.js';
 
@@ -44,4 +45,21 @@ test('two catches share one Rope surface and releasing both clears the strip', (
   draw(3, camera);
   assert.equal(rope.visible, false);
   assert.equal(rope.geometry.drawRange.count, 0);
+});
+
+test('off-centre pointer rays meet the flight plane through the reveal, chase and pullback', () => {
+  const camera = new T.PerspectiveCamera(50, 16 / 9, 2, 780);
+  const site = { beat: { id: 'well' }, fist: {}, lines: [],
+    pilot: { pos: new T.Vector3(0, 0, -143), vel: new T.Vector3(7, 0, -40) } };
+  const chase = followDrawer(camera, site);
+  for (const t of [0, 1, 4, 7]) {
+    if (t === 7) site.fist.start = 6;
+    chase.follow(.25, t);
+    for (const [x, y] of [[40, 50], [1100, 680], [640, 360]]) {
+      const hit = chase.aim(x, y, 1280, 720);
+      const p = new T.Vector3(hit.x, 0, hit.z).project(camera);
+      assert.ok(Math.abs(640 * (p.x + 1) - x) < .01);
+      assert.ok(Math.abs(360 * (1 - p.y) - y) < .01);
+    }
+  }
 });
