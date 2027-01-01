@@ -1453,7 +1453,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Rush Hour lets the pilot set the crossing"
+    "outcome": "Rush Hour lets the pilot set the crossing",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-seventeen",
@@ -1504,7 +1505,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "No Small Change has a blind side"
+    "outcome": "No Small Change has a blind side",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-eighteen",
@@ -1554,7 +1556,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Highway Robbery turns the thief into a piñata"
+    "outcome": "Highway Robbery turns the thief into a piñata",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-nineteen",
@@ -1604,7 +1607,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "The Law obeys a stop sign even when you move it"
+    "outcome": "The Law obeys a stop sign even when you move it",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-twenty-one",
@@ -1706,7 +1710,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Chain Gang becomes a working bolas"
+    "outcome": "Chain Gang becomes a working bolas",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-twenty-three",
@@ -1755,7 +1760,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "The Choir has a soloist you can steal"
+    "outcome": "The Choir has a soloist you can steal",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-twenty-four",
@@ -1806,7 +1812,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Everything Must Go is a shopping spree under fire"
+    "outcome": "Everything Must Go is a shopping spree under fire",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-twenty-six",
@@ -1908,7 +1915,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Tailgate makes the wake a shortcut"
+    "outcome": "Tailgate makes the wake a shortcut",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-backhalf-twenty-eight",
@@ -2011,7 +2019,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Quiet lasts exactly as long as your nerve"
+    "outcome": "Quiet lasts exactly as long as your nerve",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {"id":"fh2-main-event-maw","title":"Jam the first broadside","fullRowAt":"c0196beddb"},
   {"id":"fh2-main-event-wing","title":"Steal the empty place in the Corsair Wing","fullRowAt":"c0196beddb"},
@@ -2225,7 +2234,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Leave the last wreck on stage"
+    "outcome": "Leave the last wreck on stage",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-orbit-shelf",
@@ -2400,9 +2410,7 @@
       "test/orbit-sling.test.mjs"
     ],
     "dependsOn": [
-      "fh2-backhalf-sixteen",
-      "fh2-orbit-sling",
-      "CONTENT-ROUNDS-LAGRANGE-16-30"
+      "fh2-orbit-sling"
     ],
     "budgetMin": 90,
     "wave": 4,
@@ -2435,7 +2443,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Lagrange round 16: two trains go by the core in opposite directions. Slip between them, or let them hit what is chasing you."
+    "outcome": "Lagrange round 16: two trains go by the core in opposite directions. Slip between them, or let them hit what is chasing you.",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-orbit-tow",
@@ -2539,7 +2548,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "The last orbit brings your miss back"
+    "outcome": "The last orbit brings your miss back",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-cold-rack",
@@ -2613,9 +2623,7 @@
       "src/systems/freightLane.js"
     ],
     "dependsOn": [
-      "fh2-backhalf-sixteen",
-      "STRUCT-ROOM-COURSE-TABLES",
-      "CONTENT-ROUNDS-CRYO-16-30"
+      "STRUCT-ROOM-COURSE-TABLES"
     ],
     "budgetMin": 90,
     "wave": 4,
@@ -2646,7 +2654,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Cut a lane through the front with freight"
+    "outcome": "Cut a lane through the front with freight",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {
     "id": "fh2-cold-warden",
@@ -2748,7 +2757,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Shatter the last crown across the temperature line"
+    "outcome": "Shatter the last crown across the temperature line",
+    "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
   },
   {"id":"fh2-launch-intent","title":"One launch even on an impatient double press","fullRowAt":"c0196beddb"},
   {"id":"fh2-launch-worker","title":"Never spawn in an unacknowledged world","fullRowAt":"c0196beddb"},
@@ -13543,7 +13553,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "A broken wing offers an ugly choice"
+      "outcome": "A broken wing offers an ugly choice",
+      "closed": "Cut 1 January 2027: the brain half is live; what was left was one template in a planner whose templates Swarm rounds no longer use."
     },
     {"id":"FX-R-FEEL-ENVIRONMENT-TOTEM-GLB-LOADER","title":"The Arc Coil's reach is drawn with stencil ticks, not a ring","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -14505,7 +14516,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Rounds 11 to 14 stay readable once your build is loud"
+      "outcome": "Rounds 11 to 14 stay readable once your build is loud",
+      "closed": "Cut 1 January 2027: the hull change shipped and the Shield already tells players \"Shove it out of range.\" (ENEMY_TELLS in src/data/enemyJobs.js)."
     },
     {
       "id": "CONTENT-R-MAIN-EVENT-MAW",
@@ -16889,7 +16901,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Delivery, Highway Robbery, Chain Gang, Tailgate, the Choir, Quiet, Rush Hour and the Yardmaster each say the moment they turn and what you did, so their flourishes can fire.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-ROUND-VOICE",
@@ -17016,7 +17029,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Keep The Wall at 21, the returning Wardens at 26 and Black Friday at 28 until an alternative proves more playable. Compare the timed sale at 24 separately.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "STRUCT-ROUNDS-RETIRE-DEAD",
@@ -17032,9 +17046,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/swarmDrops.js",
         "src/systems/survivalWave.js",
@@ -17058,7 +17070,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Nothing a player sees changes; the game stops carrying two round rules that no round asks for any more.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "PLAY-ROUND-OVERTIME",
@@ -17075,7 +17088,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
         "SIM-ROUND-LEDGER"
       ],
       "files": [
@@ -17101,7 +17113,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In round 21 a billet hangs over the floor for 40 seconds; kill 24 ships before the clock runs out and the clamp lets go so you can rope it and flatten the late shift, or it goes back to the furnace.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "PLAY-ROUND-RETURN-TO-SENDER",
@@ -17118,7 +17131,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
         "SIM-SEEKERS-ANSWERED",
         "SIM-ROUND-LEDGER"
       ],
@@ -17146,7 +17158,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In round 26 the pilot's guns deal no damage and splash paint; every kill has to come from the picket's own missiles, roped, shoved or thrown back, or from the room and your mass.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "FX-PAINT-SPLAT",
@@ -17162,9 +17175,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-ROUND-RETURN-TO-SENDER"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/vfx/weaponImpactVfx.js",
         "test/round-paint-splat.test.mjs"
@@ -17203,7 +17214,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
         "SIM-ROUND-LEDGER"
       ],
       "files": [
@@ -17230,7 +17240,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In round 28 the hall is dark, every shop lamp is a pool where Ghosts cannot hide, and a bell takes one lamp away every six seconds until only the Forge is lit.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-ROUNDS-FOUNDRY-1-15",
@@ -17251,7 +17262,6 @@
         "PLAY-TRICK-RECEIPT",
         "CONTENT-ROUND-VOICE",
         "CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL",
-        "SIM-MAW-MOUTHFUL",
         "SIM-WING-PHASES"
       ],
       "files": [
@@ -17297,8 +17307,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-1-15",
-        "PLAY-ROUND-MODULE-FACTS"
+        "CONTENT-ROUNDS-FOUNDRY-1-15"
       ],
       "files": [
         "src/data/swarmCourse.js",
@@ -17326,7 +17335,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Keep working tactics and score turns. Prove a new one on its own cast. Give a raw count only when both the field and the mission agree on the number.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "PLAY-ROUND-BAND-PATROL",
@@ -17369,7 +17379,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In Lagrange round 19 Lawmen and Cutters will not come inside the sling band around the core; they hold at its edge, so you bait them close and drag them in.",
-      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-ROUNDS-LAGRANGE-1-15",
@@ -17412,7 +17423,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Lagrange's first fifteen rounds each have their own name and Kiln lines about gravity, a flourish for winning the room's way (let go, sling, feed the throat), and a music plan.",
-      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md",
+      "supersededBy": "CONTENT-ROOM-CASTS-OPENINGS"
     },
     {
       "id": "CONTENT-ROUNDS-LAGRANGE-16-30",
@@ -17429,10 +17441,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-LAGRANGE-1-15",
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
-        "PLAY-ROUND-BAND-PATROL",
-        "PLAY-ROUND-MODULE-FACTS"
+        "CONTENT-ROOM-CASTS-OPENINGS"
       ],
       "files": [
         "src/data/swarmRoomCourses.js",
@@ -17459,7 +17468,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Lagrange's last fifteen rounds are their own: Dead Calm turns the core down so the only real gravity is the one you tow, Through the Fire slings packs through the planet's re-entry fire, and every round has its lines, flourish and music.",
-      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-ROUNDS-ROOM-CASTS-LATE",
@@ -17475,10 +17485,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-ROOM-CASTS-PAST-THIRTY",
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/swarmCourseCast.js",
         "test/round-room-casts-late.test.mjs"
@@ -17500,7 +17507,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "Lagrange's Slingshot Aces and Through the Fire and the Cryo Graveyard's Cracked Plate and Hot and Cold field the ships their idea needs instead of the Foundry's.",
-      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-lagrange.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "PLAY-ROUND-FROST-LAW",
@@ -17542,7 +17550,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In the Cryo Graveyard's round 19 Lawmen and Cutters never enter a cold channel; they wait at its warm edge, so you lure them to the ice and drag them in.",
-      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-ROUNDS-CRYO-1-15",
@@ -17581,7 +17590,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "The Cryo Graveyard's first fifteen rounds each have their own name and Kiln lines about the cold, a flourish for freezing and shattering, and a music plan.",
-      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md",
+      "supersededBy": "CONTENT-ROOM-CASTS-OPENINGS"
     },
     {
       "id": "CONTENT-ROUNDS-CRYO-16-30",
@@ -17598,9 +17608,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-CRYO-1-15",
-        "CONTENT-ROUNDS-LAGRANGE-16-30",
-        "PLAY-ROUND-FROST-LAW"
+        "CONTENT-ROOM-CASTS-OPENINGS"
       ],
       "files": [
         "src/data/swarmRoomCourses.js",
@@ -17628,7 +17636,8 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "The Cryo Graveyard's last fifteen rounds are their own: Cracked Plate shatters gun-proof Bruisers with heat, Hot and Cold drags a pack through the seam between the coolant tank and the heat manifold, and every round has lines, flourish and music.",
-      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-cryo.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {"id":"PLAY-KESSLER-WEIGHS-IT","title":"Kessler names the weight of the 47-A crate at the first Helios dock","domain":"PLAY","closed":"Cut on 23 December 2026 (whole-game review by both directors): the pilot finds the weight by pulling it.","references":["release-paper"],"fullRowAt":"c0196beddb"},
     {"id":"PLAY-ESCAPE-RADIO-BELL","title":"\"Lost them.\" comes over the radio from the Quiet fixer, with a falling two-note bell","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -18540,7 +18549,8 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The wrecker reads as a yard tug: a wide hazard-striped push-plate on the nose and two jaw arms that open when it reaches for a wreck.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "closed": "Cut 1 January 2027: the Tug already flies its own hull, wholeships/yard_tug.glb."
     },
     {
       "id": "FX-STAMP-HULL",
@@ -18556,9 +18566,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-TUG-HULL"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/swarm_stamp.py",
         "src/render/assetIndex.json",
@@ -18908,7 +18916,8 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "A winch whine when a Tug reaches for a wreck, and a snap when the pilot steals it. A double ka-chunk when a Stamp lands. A chain clank as a Scale hangs ballast, and a deep thud when a held Scale reaches full weight. A torch crackle as a Welder lights, and a hiss-weld when it seams onto the pilot. Each one is captioned.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "closed": "Cut 1 January 2027: sounds only for kinds no round casts; each kind brings its one sound in its own row."
     },
     {
       "id": "CONTENT-WORK-KIND-DEFS",
@@ -18926,7 +18935,6 @@
       "serialOn": [],
       "dependsOn": [
         "FX-WORK-KIND-LOOKS",
-        "FX-WORK-KIND-SOUNDS",
         "CONTENT-PICKET-KIND"
       ],
       "files": [
@@ -19002,7 +19010,8 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "A good run meets one new kind every few rounds in the back half, each alone on its debut beat with its own round preview, its own tell and its own sound: the Tug in Rush Hour, the Stamp in Highway Robbery, the Scale in Overtime and the Welder in Everything Must Go. No round gets a single extra body.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "supersededBy": "CONTENT-WORK-KIND-DEFS"
     },
     {
       "id": "CONTENT-KILN-KIND-LINES",
@@ -19020,7 +19029,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-KILN-LINE-BANK",
-        "CONTENT-WORK-KINDS"
+        "CONTENT-WORK-KIND-DEFS"
       ],
       "files": [
         "src/data/kilnLines.js",
@@ -19067,9 +19076,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "SIM-MAW-MOUTHFUL"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/encounters/capital-boss/iron-maw.js",
         "src/combat/capitalBossGeometry.js",
@@ -19246,7 +19253,8 @@
         "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
       ],
       "outcome": "Rope the Yardmaster's hook mid-swing and let go at a container: the hook clamps it and his own reel drags the box into his cab and derails him. In his last stage, hook the moving freight string and the freight kills him.",
-      "brief": "plans/first-hour/briefs/dir.bosses.md"
+      "brief": "plans/first-hour/briefs/dir.bosses.md",
+      "supersededBy": "SIM-YARD-HOOK"
     },
     {
       "id": "SIM-FOREMAN-MIRROR",
@@ -19313,7 +19321,7 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-YARD-HOOK-ROPED",
+        "SIM-YARD-HOOK",
         "SIM-BOSS-FIELDS"
       ],
       "files": [
@@ -19875,7 +19883,8 @@
         "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
       ],
       "outcome": "The Maw's inhale, the Yardmaster's hook, the Anvil's chain, the Tidal Engine's tides, the Warden's frost and the Corsair Wing's ring and dive each have their own sound before they land.",
-      "brief": "plans/first-hour/briefs/dir.bosses.md"
+      "brief": "plans/first-hour/briefs/dir.bosses.md",
+      "closed": "Cut 1 January 2027: sound only, for fights that are not built. Each boss row makes its own warning sounds; this row keeps the recipe list for them."
     },
     {"id":"FX-BOSS-HULL-ROUTE","title":"A Pit boss can wear its own hull without reskinning the same enemy in Adventure","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -19894,7 +19903,7 @@
       "serialOn": [],
       "dependsOn": [
         "FX-BOSS-HULL-ROUTE",
-        "SIM-YARD-HOOK-ROPED"
+        "SIM-YARD-HOOK"
       ],
       "files": [
         "tools/blender/forge/ships/yardmaster_gantry.py",
@@ -27619,7 +27628,8 @@
         "DIRECT-OUTLAW-SET (2026-12-21): one part of the outlaw set; read plans/first-hour/briefs/dir.outlaw-set.md for the lines, the rival table and the heist steps."
       ],
       "outcome": "The edge arrow for a rival reads her or his name (Sable, Grier, Pek, Aven), not a class. Each flies its own hull: a Pelican tug, a clean Hornet, a patched Mule, a Bastion.",
-      "brief": "plans/first-hour/briefs/dir.outlaw-set.md"
+      "brief": "plans/first-hour/briefs/dir.outlaw-set.md",
+      "supersededBy": "CONTENT-RIVAL-CAST"
     },
     {
       "id": "CONTENT-RIVAL-CAST",
@@ -27635,9 +27645,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-RIVAL-HULLS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/warrantHunters.js",
         "test/world-remembers-hunters.test.mjs"
@@ -27881,7 +27889,8 @@
         "DIRECT-OUTLAW-SET (2026-12-21): one part of the outlaw set; read plans/first-hour/briefs/dir.outlaw-set.md for the lines, the rival table and the heist steps."
       ],
       "outcome": "Pay Pek and the red search circle on the chart slides off the pilot and onto his Mule for 90 s; outside it, Wanted drains twice as fast. If Pek dies or the 90 s run out, the circle stays where he left it.",
-      "brief": "plans/first-hour/briefs/dir.outlaw-set.md"
+      "brief": "plans/first-hour/briefs/dir.outlaw-set.md",
+      "supersededBy": "SIM-PEK-SELLS-EXIT"
     },
     {
       "id": "SIM-AVEN-TWO-SECONDS",
@@ -29930,7 +29939,8 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "Let go while your haul is going round the core and it leaves more than half as fast again, and the burst flies that much harder. Every pilot has it, from round one.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "closed": "Cut 1 January 2027: the cards it wanted for Lagrange are in the game."
     },
     {
       "id": "CONTENT-CARDS-DO-ROOM-CRYO",
@@ -32177,7 +32187,6 @@
         "CONTENT-CARDS-DO-ROOM-CRYO",
         "PLAY-BETWEEN-RUNS",
         "STRUCT-ROOM-COURSE-TABLES",
-        "SIM-MAW-MOUTHFUL",
         "CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL"
       ],
       "files": [
@@ -32265,7 +32274,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Past round 30 every room deals its own named rounds again, each pass a little heavier, and every fifth round brings a boss. (CONTENT-PAST-THIRTY-TURNS, the next job, puts the ones you have never met first.)"
+      "outcome": "Past round 30 every room deals its own named rounds again, each pass a little heavier, and every fifth round brings a boss. (CONTENT-PAST-THIRTY-TURNS, the next job, puts the ones you have never met first.)",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "FX-CARD-MOMENT-WHOLE-STRIP",
@@ -32372,7 +32382,6 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-MAW-MOUTHFUL",
         "SIM-BOSS-SEAMS"
       ],
       "files": [
@@ -33646,7 +33655,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "The Foundry runs smoother and looks exactly as it did.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: its purpose is met: the Foundry needs 11 shader programs against a goal of 24. Fewer materials would change nothing a player sees."
     },
     {
       "id": "DRAW-PROPS-FEW-MATERIALS",
@@ -33662,9 +33672,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "DRAW-HALL-FEW-MATERIALS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/arenaSets/foundrySet.js",
         "src/render/arenaSets/stageDeckUtils.js",
@@ -33689,7 +33697,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Smoother fights in the Foundry, with every prop still there.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: same as DRAW-HALL-FEW-MATERIALS: the shader count is already under its goal."
     },
     {"id":"DRAW-HULLS-FEW-MATERIALS","title":"A crowd of ships shares one material for each kind of hull","domain":"DRAW","fullRowAt":"c0196beddb"},
     {"id":"GATE-ROOM-BUDGET-LIVE","title":"The packaged game writes down how long a launch took and how much it draws","domain":"GATE","fullRowAt":"c0196beddb"},
@@ -34239,7 +34248,8 @@
         "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
       "outcome": "Compare a loaded swing against returning one shell. Keep a single shell useful through the whole fight. Revisit numeric thresholds only if pilots cannot tell why a heavier load matters.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: only checks of a mouth that is built and measured (src/data/encounters/capital-boss/iron-maw.js)."
     },
     {
       "id": "CONTENT-MAW-WORDS",
@@ -34326,7 +34336,8 @@
         "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
       "outcome": "Count usable cases and bodies during the empty part of a real fight. Change supply only if the floor actually runs out.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: the Maw already waits for its live Dart (canStartMawCast in src/systems/capitalBossEncounters.js)."
     },
     {
       "id": "SIM-MAW-ARRIVES-EATING",
@@ -34345,7 +34356,6 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-MAW-SUPPLY",
         "PLAY-BOSS-ENTRANCE-PLATE"
       ],
       "files": [
@@ -34373,7 +34383,8 @@
         "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
       "outcome": "Compare the first return with and without the entrance flourish. Retain the early opportunity to steer and fire.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: the arrival is built; what was left was a check of it."
     },
     {
       "id": "FX-MAW-LAST-MEAL",
@@ -34392,7 +34403,6 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-MAW-MOUTHFUL",
         "SIM-BOSS-SEAMS"
       ],
       "files": [
@@ -34421,7 +34431,8 @@
         "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
       "outcome": "Compare the physical split against its first readable frame. Keep the jaw visible and the death effect independent of the winning weapon.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: the death and the halves are built; what was left was a check of them."
     },
     {
       "id": "SIM-WING-LAST-ACE",
@@ -34512,7 +34523,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "The last Corsair paints a lane across the floor, his lights strobe red, and he comes down it with a falling whistle. That is your moment to rope him.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "SIM-WING-LAST-ACE"
     },
     {
       "id": "SIM-ROUND-DEAL",
@@ -34529,7 +34541,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
         "PLAY-BEAT-MY-SENTENCE"
       ],
       "files": [
@@ -34579,7 +34590,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "Win once, or finish five runs, and the middle rounds are dealt fresh every time. You cannot learn it by heart any more.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "CONTENT-BOSS-THE-OTHER-ROPE",
@@ -36444,8 +36456,7 @@
         "DIRECT-OWNER-FLIES-THE-HAUL",
         "FX-HALL-UNDER-THE-LENS",
         "SIM-SPILL-CRATE",
-        "FX-WRECK-KEEPS-ITS-PAINT",
-        "DRAW-HALL-FEW-MATERIALS"
+        "FX-WRECK-KEEPS-ITS-PAINT"
       ],
       "files": [
         "src/data/foundryArenaPlan.js",
@@ -37954,7 +37965,8 @@
       "leadNotes": [
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
-      "outcome": "At three ships a pool of light swings across the deck and settles on your haul. At five there are two, at eight three. When you let go they chase it, and when it bursts they are already there."
+      "outcome": "At three ships a pool of light swings across the deck and settles on your haul. At five there are two, at eight three. When you let go they chase it, and when it bursts they are already there.",
+      "supersededBy": "FX-ARENA-REACTS"
     },
     {
       "id": "CONTENT-KILN-BETS-STAKE",
@@ -38253,10 +38265,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROUNDS-FOUNDRY-16-30",
-        "PLAY-ROUND-OVERTIME",
-        "PLAY-ROUND-RETURN-TO-SENDER",
-        "PLAY-ROUND-LAST-ORDERS",
         "CONTENT-BOSS-THE-OTHER-ROPE"
       ],
       "files": [
@@ -38279,7 +38287,8 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "Round 24 is as good as round 4, because somebody flew it before you paid for it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {
       "id": "DIRECT-THE-OTHER-TWO-ROOMS",
@@ -38297,9 +38306,6 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-ROOM-CASTS-OPENINGS",
-        "CONTENT-ROUNDS-LAGRANGE-1-15",
-        "CONTENT-ROUNDS-CRYO-1-15",
-        "CONTENT-CARDS-DO-ROOM-LAGRANGE",
         "fh2-orbit-sling"
       ],
       "files": [
@@ -38342,7 +38348,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "DIRECT-THE-WHOLE-THIRTY",
         "DIRECT-THE-OTHER-TWO-ROOMS",
         "GATE-FRIEND-ZIP"
       ],
@@ -38379,9 +38384,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "STRUCT-SWARM-TEXT-LIST",
-        "CONTENT-ROUNDS-LAGRANGE-16-30",
-        "CONTENT-ROUNDS-CRYO-16-30"
+        "STRUCT-SWARM-TEXT-LIST"
       ],
       "files": [
         "src/localization/catalogs/zh-CN.js",
@@ -38575,7 +38578,6 @@
       "serialOn": [],
       "dependsOn": [
         "DIRECT-FIRST-STRANGERS",
-        "DIRECT-THE-WHOLE-THIRTY",
         "SIM-HAUL-STICK"
       ],
       "files": [
@@ -39364,7 +39366,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-ROOM-CASTS-PAST-THIRTY",
         "CONTENT-ROUND-VOICE"
       ],
       "files": [
@@ -39401,7 +39402,8 @@
       ],
       "leadNotes": [],
       "outcome": "Keep going after round thirty and the very next boss is one you have never seen. The rounds you know come back harder, with their turn in the middle and their stamp at the end.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: part of the old thirty-round course. Swarm is now three staged levels (src/data/foundryStages.js, .devshots/swarm-1230/LEVEL-1.md); the rounds after the tunnel stay as they are."
     },
     {"id":"STRUCT-LAND-ROOMS","title":"The other painted rooms go in: Load, Pause, Game Over, the menus and the station","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {
