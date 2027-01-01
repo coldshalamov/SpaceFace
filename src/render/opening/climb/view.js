@@ -109,6 +109,32 @@ function searches(root, kit) {
 export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
+  // Interpolate across the join in the Helios plate, behind all depth.
+  if(hall.space) {
+    hall.space.updateMatrix();
+    const join=mesh(root,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+      depthWrite:false,
+      uniforms:{sky:{value:hall.space},crop:{value:hall.space.matrix}},
+      vertexShader:`varying vec2 screen;
+        void main(){
+          screen=vec2(uv.x,1.-404./720.+position.y*.045);
+          gl_Position=vec4(screen*2.-1.,.999999,1.);
+        }`,
+      fragmentShader:`uniform sampler2D sky;
+        uniform mat3 crop;
+        varying vec2 screen;
+        vec3 sampleSky(float y){return texture2D(sky,(crop*vec3(screen.x,y,1.)).xy).rgb;}
+        void main(){
+          float y=screen.y, mid=1.-404./720.;
+          float f=smoothstep(mid-.045,mid+.045,y);
+          vec3 lo=sampleSky(min(y,mid-.004));
+          vec3 hi=sampleSky(max(y,mid+.004));
+          gl_FragColor=vec4(mix(lo,hi,f),1.);
+        }`
+    }));
+    join.frustumCulled=false;
+    join.renderOrder=-200;
+  }
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
   const scrap=await spoil(root,kit);
