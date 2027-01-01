@@ -116,6 +116,23 @@ const SNIPER_CORRIDOR_NOMINAL_SPEED = 340;
 // record's doctrine id so shared phase names (swarm engine_flare/strike, detonator commit)
 // stay untouched.
 const RUN_CORRIDOR_PHASES = Object.freeze(new Set(['engine_flare', 'strike', 'commit']));
+const TETHER_WARN_RANGE_WU = 140;
+// A pilot who keeps the same machine between them gets this much quiet in one approach. Then the
+// Raider warns where it is. Kept off the record: saves carry those, and a load may start the wait again.
+const TETHER_STEEL_WAIT_TICKS = 300;
+const TETHER_STEEL_STEP_TICKS = 12;
+const ropeWaits = new WeakMap();
+function ropeWarningWaits(record, tick) {
+  const wait = ropeWaits.get(record);
+  if (!wait || wait.cycle !== record.cycle) {
+    ropeWaits.set(record, { cycle: record.cycle, tick, held: 0 });
+    return true;
+  }
+  // Only time spent waiting counts. Longer than one slow decision means it was clear or out of range.
+  wait.held += Math.min(Math.max(0, tick - wait.tick), TETHER_STEEL_STEP_TICKS);
+  wait.tick = tick;
+  return wait.held < TETHER_STEEL_WAIT_TICKS;
+}
 const TETHER_ATTACH_TICKS = 15;
 const TETHER_CONTROL_TICKS = 90;
 const TETHER_ESCAPE_TICKS = 90;
@@ -486,6 +503,10 @@ export function stepCombatDoctrine(record, {
   // Take the corner before announcing a crossing. A lane already announced
   // stays fixed even if the pilot ducks behind steel during its windup.
   if (record.phase === 'ingress' && runCorridorRecord(record) && frame?.levelApproach?.(self, target)) return record;
+  // A round nine Raider rounds the machine before it warns too. Its rope would reach through the steel.
+  if (doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER && record.phase === 'flank'
+    && distance <= TETHER_WARN_RANGE_WU && frame?.levelApproach?.(self, target, undefined, true)
+    && ropeWarningWaits(record, tick)) return record;
   if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
     updateInterceptor(record, tick, self, target, distance, securityDispatched(directive, self));
   } else if (doctrineId === CombatDoctrineId.BRAWLER_COMMIT) {
@@ -762,7 +783,7 @@ export function updateShieldBreaker(record, tick, self, target, distance) {
 export function updateTetherRaider(record, tick, entityId, perception, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const tether = ownedTether(perception, entityId, target.id);
-  if (record.phase === 'flank' && distance <= 140) enter(record, 'spool_cue', tick, 'attach_spool');
+  if (record.phase === 'flank' && distance <= TETHER_WARN_RANGE_WU) enter(record, 'spool_cue', tick, 'attach_spool');
   else if (record.phase === 'spool_cue' && age >= doctrineTellTicks(record)) enter(record, 'attach_window', tick, null);
   else if (record.phase === 'attach_window' && tether) enter(record, 'control', tick, null);
   // "Contested" means another ship's control line is already ON this hull, so my attach would be a

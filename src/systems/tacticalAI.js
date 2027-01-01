@@ -26,6 +26,7 @@ import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressAp
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
+import { raiderRoundsSteel, raiderSteelApproach } from '../ai/raiderApproach.js';
 import { crossingRecipe } from '../ai/core/geometry.js';
 import {
   ManeuverKind,
@@ -395,11 +396,16 @@ export function createTacticalAISystem({
   // Both planners need the door before committing a pass. Use only the contact
   // the ship already sees, never a hidden pilot's live position.
   const approachScratch = { x: 0, z: 0 };
-  function levelApproach(self, target, out = approachScratch) {
+  // `rope` asks whether a Raider should hold its rope warning, which only round nine's do.
+  function levelApproach(self, target, out = approachScratch, rope = false) {
     const live = ctxRef?.state;
     if (!live || !(live.run?.wave > 1) || target.id !== live.playerId || !target.visible) return false;
-    return foundryGateApproach(activeFoundryHall(live), self.pos.x, self.pos.z,
-      target.pos.x, target.pos.z, out, self.radius, true);
+    const hall = activeFoundryHall(live);
+    const raider = raiderRoundsSteel(live, self);
+    if (rope && !raider) return false;
+    return foundryGateApproach(hall, self.pos.x, self.pos.z,
+      target.pos.x, target.pos.z, out, self.radius, true)
+      || (!!raider && raiderSteelApproach(hall, raider, self, target, live.tick, out));
   }
   // The live run's closed level, if it has one: a pursuer whose straight line to its goal runs
   // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
