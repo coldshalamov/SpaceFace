@@ -189,23 +189,80 @@ function relic(k, paint) {
   for (let i = -1; i <= 1; i++) k.hoop(COPPER, 0, .026, i * .159, .459 - .052 * Math.abs(i), .027, true, 10);
 }
 
-// A cut-down tug. The forward hull and cockpit can be entirely missing
-// while the exposed keel, port nacelle and paint remain recognisable.
+// Six chines per station, nose to tail. A shell shares the normal prop
+// atlas, cache and paint. At flight size the sweep of the outside edge and
+// the slope of the glass matter more than a dozen individual panel lines.
+function shell(k, paint, rows) {
+  const xyz = [], uv = [];
+  const tri = (a, b, c) => {
+    for (const v of [a, b, c]) {
+      xyz.push(...v);
+      uv.push(.5 + .5 * v[0], .5 + .5 * v[2]);
+    }
+  };
+  let last;
+  for (const [z, x, y, w, h] of rows) {
+    const ring = [
+      [x - w * .71, y - h, z], [x + w * .71, y - h, z],
+      [x + w, y, z], [x + w * .57, y + h, z],
+      [x - w * .57, y + h, z], [x - w, y, z],
+    ];
+    if (last) {
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        tri(last[i], last[j], ring[j]);
+        tri(last[i], ring[j], ring[i]);
+      }
+    } else for (let i = 1; i < 5; i++) tri(ring[0], ring[i + 1], ring[i]);
+    last = ring;
+  }
+  for (let i = 1; i < 5; i++) tri(last[0], last[i], last[i + 1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  k.add(g, paint, 0, 0, 0);
+}
+
 function skiff(k, port, starboard, wreck = false, rig = '') {
-  k.plate(IRON, 0, -.075, .129, .672, .271, 1.092, .118);
+  // Cut the front right out on stripped boats. The bearers, arch ribs
+  // and engine mount are the remaining structure, with sky between them.
+  shell(k, IRON, [
+    [wreck ? -.026 : -.531, 0, -.069, wreck ? .18 : .114, .06],
+    [.21, 0, -.061, .339, .135],
+    [.478, 0, -.051, .279, .142],
+    [.672, -.047, -.035, .146, .064],
+  ]);
   for (const s of sides) {
     const paint = s < 0 ? port : starboard;
-    k.box(STEEL, s * .193, -.033, -.266, .073, .133, 1.012);
-    k.box(IRON, s * .426, -.02, .168, .514, .152, .336, s * .38);
+    if (wreck) {
+      const tip = s > 0 && rig !== 'chop' ? -.435 : -.766;
+      k.strut(IRON, [s * .183, -.036, .21], [s * .164, -.048, tip], .077, .042, 5);
+      k.strut(STEEL, [s * .164, -.048, tip + .066], [s * .164, -.048, tip], .054, .049, 5);
+    } else {
+      const spread = rig === 'listen' ? .289 : rig === 'hauler' ? .25 : .097;
+      k.strut(STEEL, [s * .205, -.029, .195], [s * spread, .031, -.769], .067, .024, 4);
+    }
+    k.box(IRON, s * .391, -.02, .168, .431, .152, .269, s * .38);
     if (wreck && s > 0) {
       k.strut(COPPER, [.46, .015, .136], [.643, .192, .258], .051, .033);
       k.strut(INK, [.541, .013, .141], [.732, .001, .105], .091, .039);
       continue;
     }
-    k.plate(paint, .503 * s, .068, .151, .239, .206, .696, .1, s * .11);
-    k.strut(IRON, [.458 * s, .064, .46], [.458 * s, .064, .702], .106, .139, 8);
-    k.strut(INK, [.458 * s, .064, .7], [.458 * s, .064, .715], .102);
-    k.box(STEEL, s * .519, .182, .064, .208, .027, .065);
+    const racer = rig === 'racer' || rig === 'coldburn';
+    const stem = rig === 'listen' ? -.51 : racer ? -.33 : -.198;
+    shell(k, paint, [
+      [stem, s * .53, .035, .054, .057],
+      [stem + .157, s * .53, .067, .126, .116],
+      [.281, s * .488, .068, .142, .124],
+      [.477, s * .458, .064, .112, .097],
+    ]);
+    // The ribbed throat stays physically inside the collar. Leave the
+    // nozzle black on wrecks and the unmarked listening hull.
+    k.strut(IRON, [.458 * s, .064, .418], [.458 * s, .064, .62], .107, .14, 8);
+    k.strut(STEEL, [.458 * s, .064, .612], [.458 * s, .064, .665], .142, .139, 8);
+    k.strut(INK, [.458 * s, .064, .663], [.458 * s, .064, .713], .107, .096, 8);
+    k.box(STEEL, s * .519, .183, .064, .191, .027, .065, s * .11);
     if (rig === 'racer') {
       k.plate(paint, s * .669, .025, .223, .136, .105, .735, .059, -.492 * s);
       k.box(IRON, s * .646, .093, .196, .117, .042, .143, -.492 * s);
@@ -222,13 +279,30 @@ function skiff(k, port, starboard, wreck = false, rig = '') {
       k.box(IRON, .493 * s, .207, .089, .155, .06, .368, s * .11);
       k.box(INK, .493 * s, .244, .089, .102, .026, .304, s * .11);
     } else if (rig === 'hauler') {
-      k.plate(paint, s * .634, .116, .007, .322, .325, .833, .04);
-      for (const z of [-.22, .22]) k.box(GOLD, .633 * s, .299, z, .333, .06, .068);
+      shell(k, paint, [
+        [-.421, s * .624, .102, .104, .084], [-.307, s * .634, .116, .171, .163],
+        [.298, s * .634, .116, .171, .163], [.423, s * .599, .084, .11, .087],
+      ]);
+      for (const z of [-.22, .22]) k.box(GOLD, .633 * s, .269, z, .311, .054, .068);
     }
   }
   if (wreck) {
-    for (let i = 0; i < 5; i++) k.box(i === 3 ? COPPER : STEEL, 0, .094, -.578 + i * .217, .466, .086, .058, -.083 * i);
-    k.box(ASH, -.1, .132, .301, .441, .076, .28, -.31);
+    const clean = rig === 'chop';
+    const count = clean ? 5 : 4;
+    for (let i = 0; i < count; i++) {
+      const z = (clean ? -.64 : -.43) + i * .177;
+      const paint = i === 1 ? COPPER : STEEL;
+      const reach = !clean && i === 0 ? -.026 : .171;
+      const ridge = clean ? .104 : .148 - .022 * i;
+      const skew = clean ? 0 : .029 * (i - 2);
+      k.strut(paint, [-.18, -.043, z], [-.103, ridge, z + skew], .042, .034, 4);
+      k.strut(paint, [-.103, ridge, z + skew], [reach * .62, ridge, z + skew], .036, .036, 4);
+      if (reach > 0) k.strut(paint, [reach * .62, ridge, z + skew], [reach, -.04, z], .034, .042, 4);
+    }
+    // The loose deck lid remains caught under the last rib.
+    shell(k, ASH, [[.028, -.125, .063, .082, .042], [.223, -.11, .117, .213, .056],
+      [.413, -.083, .092, .16, .032]]);
+    k.strut(INK, [-.249, .132, .175], [.075, .171, .258], .024, .023, 4);
     if (rig === 'chop') {
       // Clean extraction. The crew left the two halves of the clamp open.
       for (const z of [-.47, -.18]) {
@@ -247,18 +321,31 @@ function skiff(k, port, starboard, wreck = false, rig = '') {
     }
     k.strut(INK, [-.22, .02, -.502], [-.38, -.154, -.79], .056, .022);
   } else {
-    k.strut(port, [0, .022, .482], [0, .041, -.896], .307, .095, 7);
-    k.plate(INK, 0, .251, -.217, .278, .158, .466, .117);
-    k.box(starboard, 0, .291, .134, .321, .072, .253);
-    k.box(STEEL, 0, .34, -.04, .245, .024, .048);
+    const dart = rig === 'cutter' || rig === 'racer';
+    const heavy = rig === 'hauler';
+    shell(k, port, [
+      [heavy ? -.79 : -.913, 0, .018, dart ? .033 : heavy ? .195 : .086, .058],
+      [-.39, 0, .058, dart ? .136 : .241, .151],
+      [.094, 0, .033, heavy ? .345 : .292, .226],
+      [.421, 0, .031, .254, .197],
+      [.579, 0, .019, .16, .116],
+    ]);
+    shell(k, INK, [
+      [dart ? -.614 : -.513, 0, .122, .046, .035],
+      [-.284, 0, .237, .137, .084],
+      [-.088, 0, .24, .161, .109],
+      [.094, 0, .219, .122, .071],
+    ]);
+    shell(k, starboard, [[.015, 0, .256, .142, .081], [.214, 0, .239, .189, .102], [.356, 0, .221, .166, .068]]);
+    k.box(STEEL, 0, .331, -.04, .241, .031, .048);
     if (rig === 'listen') {
-      k.box(IRON, 0, .345, -.283, .221, .05, .139);
-      k.box(BLUE, -.033, .368, -.326, .091, .013, .021);
+      k.box(IRON, 0, .322, -.284, .221, .07, .139);
+      k.box(BLUE, -.033, .357, -.326, .091, .013, .021);
     } else {
-      k.box(BLUE, .014, .339, -.342, .177, .021, .033);
+      k.box(BLUE, 0, dart ? .306 : .293, -.332, .146, .019, .037, 0, dart ? -.393 : -.527);
     }
-    k.box(INK, 0, .311, .364, .325, .053, .18);
-    for (let i = -1; i <= 1; i++) k.box(IRON, 0, .34, .365 + i * .048, .246, .029, .022);
+    k.box(INK, 0, .273, .364, .303, .058, .183);
+    for (let i = -1; i <= 1; i++) k.box(IRON, 0, .299, .365 + i * .048, .246, .029, .022);
   }
 }
 
@@ -491,25 +578,45 @@ function sapling(k) {
 
 function suit(k, painter) {
   const coat = painter ? GOLD : PALE;
-  k.plate(IRON, 0, -.096, -.116, .523, .34, .722, .078);
-  k.plate(coat, 0, .049, -.123, .507, .263, .679, .087);
-  k.disc(STEEL, 0, .098, -.656, .25, .307, .205);
-  k.plate(INK, 0, .246, -.613, .337, .093, .217);
-  k.box(BLUE, .02, .302, -.634, .182, .022, .034);
-  k.box(IRON, 0, .175, .123, .467, .043, .091);
-  k.box(STEEL, 0, .208, .121, .176, .039, .115);
-  k.box(IRON, 0, .181, -.213, .292, .042, .185);
-  k.box(painter ? RUBY : BLUE, -.041, .208, -.236, .147, .028, .049);
+  // Hard pack under the shoulder line, broad breast, cinched waist.
+  shell(k, IRON, [[-.432, 0, -.116, .186, .091], [-.337, 0, -.111, .271, .144],
+    [.099, 0, -.109, .235, .121], [.18, 0, -.098, .166, .076]]);
+  shell(k, coat, [[-.461, 0, .028, .127, .098], [-.333, 0, .051, .277, .148],
+    [-.132, 0, .039, .25, .143], [.089, 0, .029, .186, .122], [.217, 0, .013, .216, .104]]);
+  // Ives is off duty, helmet turned to the passing ships. The painter
+  // follows the roller. A sloped faceplate catches a single blue glint.
+  const look = painter ? .046 : -.033;
+  k.strut(IRON, [0, .055, -.375], [look, .061, -.529], .173, .151, 8);
+  shell(k, coat, [[-.859, look, .081, .106, .089], [-.781, look, .081, .204, .168],
+    [-.57, look, .078, .224, .183], [-.468, look, .071, .131, .116]]);
+  shell(k, INK, [[-.795, 1.7 * look, .168, .094, .065], [-.705, 1.7 * look, .227, .19, .079],
+    [-.566, 1.7 * look, .224, .158, .057], [-.53, look, .164, .089, .049]]);
+  k.box(BLUE, 1.7 * look, .295, -.723, .155, .018, .029, 0, -.37);
+  k.box(IRON, 0, .147, .085, .4, .064, .095);
+  k.box(STEEL, 0, .183, .082, .126, .041, .081);
+  k.box(IRON, 0, .19, -.209, .222, .056, .143);
+  k.box(painter ? RUBY : BLUE, -.032, .217, -.23, .116, .023, .039);
   for (const s of sides) {
-    k.strut(coat, [.135 * s, 0, .184], [.185 * s, -.057, .721], .116, .093);
-    k.box(IRON, .18 * s, -.032, .789, .198, .244, .229);
-    k.strut(coat, [.224 * s, .036, -.36], [.393 * s, .033, -.026], .109, .084);
-    k.strut(STEEL, [.394 * s, .025, -.021], [s * .21, .139, .175], .084);
-    k.box(IRON, .164 * s, .077, .501, .157, .091, .151);
+    const bent = s === (painter ? 1 : -1);
+    const knee = [s * (bent ? .216 : .142), bent ? .096 : .004, bent ? .421 : .463];
+    const ankle = [s * (bent ? .258 : .12), bent ? -.095 : -.02, bent ? .703 : .773];
+    k.strut(coat, [s * .111, .014, .139], knee, .116, .09);
+    k.strut(IRON, knee, ankle, .081, .07);
+    k.strut(coat, knee, ankle.map((v, i) => v * .7 + knee[i] * .3), .098, .085);
+    k.strut(STEEL, [knee[0], knee[1] + .064, knee[2] - .036], [knee[0], knee[1] + .064, knee[2] + .058], .079, .061);
+    k.strut(IRON, ankle, [ankle[0] + s * .034, ankle[1] + .085, ankle[2] + .118], .106, .091, 6);
+    // Both fists disappear into the coat pockets on the wall. The same
+    // gloves take the roller shaft at two distinct points on the flag crew.
+    const elbow = painter ? [s * .376, .102, s < 0 ? -.029 : -.105] : [s * .353, .004, -.078];
+    const hand = painter ? (s < 0 ? [.028, .261, .137] : [.341, .256, -.158]) : [.145 * s, .103, .13];
+    k.strut(coat, [s * .201, .054, -.339], elbow, .115, .084);
+    k.strut(STEEL, elbow, hand, .085, .068);
+    k.disc(IRON, ...hand, .083, .132, .065, 6);
   }
   if (painter) {
-    k.strut(COPPER, [.201, .161, .16], [.691, .176, -.434], .039);
-    k.box(RUBY, .681, .16, -.427, .369, .179, .134, .61);
+    k.strut(COPPER, [-.03, .26, .196], [.612, .257, -.408], .031);
+    k.strut(STEEL, [.604, .257, -.4], [.484, .257, -.515], .029);
+    k.strut(RUBY, [.472, .257, -.536], [.733, .257, -.284], .096, .096, 8);
   }
 }
 
@@ -633,7 +740,7 @@ export const clueDebris = {
   plantsPl149Seedling: { name: 'Seedling leaning into the dark', body: sapling },
   plantsPl152Wreck: { name: 'Chalk-marked hull', body: k => {
     skiff(k, ASH, INK, true);
-    k.box(INK, .079, .204, -.04, .453, .084, .661, -.047);
+    k.box(INK, .079, .204, -.04, .453, .093, .661, -.047);
     for (let i = 0; i < 4; i++) k.box(PALE, -.06 + .086 * i, .263, -.036, .03, .03, .422, .084);
     k.box(PALE, .087, .268, -.053, .417, .028, .035, -.47);
   } },
