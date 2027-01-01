@@ -186,7 +186,11 @@ export async function climbView(scene,kit,site,hall,drone) {
     barges(site.climb,p,now,camera,search.spots);
     fleet(site.climb,p,now,camera);
     if(now-b?.blow<.14) wake.intensity=2100;
-    else wake.intensity=330;
+    else wake.intensity=b ? 48 : 330;
+    if(b) {
+      wake.position.z=p.z-7;
+      wake.position.y=2.4;
+    }
     tow(site,now,search.spots);
     if (b) {
       beacon.position.copy(b.bus.pos);

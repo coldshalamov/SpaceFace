@@ -103,6 +103,7 @@ export async function towView(root,kit) {
     bus.rotation.x=.23*load;
     bus.rotation.y=Math.PI+.36*Math.sin(age*.7)+.18*load;
     drum.rotation.x=jerk*5+load;
+    wire.emissiveIntensity=.45+Math.abs(load);
     bus.rotation.z=.014*s.bus.vel.x;
     alder.position.copy(s.alder.pos);
     alder.position.y=2.4+2*T.MathUtils.smoothstep(s.height,4100,4500);

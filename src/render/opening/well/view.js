@@ -30,8 +30,10 @@ export async function createWellView(site, canvas, flight) {
     }
   });
   // Its own paint has to read inside a blue creature and against a red floor.
+  const paint=new Set();
   if (!site.beat.inbound) asset.scene.traverse(({ material }) => {
     if (!/Hull|Warning/.test(material?.name)) return;
+    paint.add(material);
     material.emissive.setHex(material.name.includes('Hull') ? 0xff3604 : 0xffa020);
     material.emissiveMap = material.map;
     material.emissiveIntensity = material.name.includes('Hull') ? 1.15 : 0.7;
@@ -125,6 +127,7 @@ export async function createWellView(site, canvas, flight) {
       drone.root.position.copy(p.pos);
       const settled = !site.climb && site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
+      if(tow) for(const m of paint) m.emissiveIntensity=.025;
       drone.root.visible=!stand?.docked;
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
