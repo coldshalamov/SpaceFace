@@ -366,16 +366,17 @@ export const busDoesntMoveOps = {
     if (!state || (state.mode && state.mode !== 'flight')) return false;
     if (!isBennyBus(e)) return false;
     const now = finite(state.simTime, 0);
+    // No shove yet, no row. It still flies its loop: traffic takes the bus on a minute into its shift, and
+    // without this answer flew it as a freighter, at 170 a second and out of the sector.
     const row = this._busMemoryMap().get(e.id);
-    if (!row) return false;
-    row.lastAt = now;
+    if (row) row.lastAt = now;
 
     const stops = this._busLoopStopsCached(stations && stations.length ? stations : plantStations(state),
       (state.world && state.world.currentSectorId) || 's');
 
     // Tow the pod off and it is kept. Bring a kept pod back beside the bus at a stop: handed up.
     let towed = false;
-    if (row.podId != null) {
+    if (row?.podId != null) {
       const pod = rosterEntity(this.state, row.podId);
       if (pod && pod.alive !== false && pod.pos) {
         towed = playerAttached(state, pod);

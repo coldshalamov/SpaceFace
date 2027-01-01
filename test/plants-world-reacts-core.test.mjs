@@ -452,6 +452,12 @@ test('PL-103 the bus waits for the first Rope lesson, then pulls out beside the 
   host._stepPl103Bus(state);
   assert.ok(benny.data.intent.moveZ > 0 && benny.data.intent.moveZ < 0.9, `slow throttle, not ${benny.data.intent.moveZ}`);
   assert.ok(Math.cos(benny.data.intent.aimAngle - Math.atan2(1500, -2200)) > 0.999, 'it heads for the other stop');
+
+  // Ordinary traffic puts the bus on its roster a minute later and asks this hook before it flies a freight leg.
+  Object.assign(benny.data.intent, { moveZ: 1, aimAngle: 0 });
+  assert.equal(host._reactBusDoesntMove(benny, { role: 'bus' }, [home, far], state, player), true, 'nobody has shoved it, and it still keeps its loop');
+  assert.ok(benny.data.intent.moveZ < 0.9, 'traffic does not fly it off as a freighter');
+  assert.ok(Math.cos(benny.data.intent.aimAngle - Math.atan2(1500, -2200)) > 0.999, 'it still heads for its own stop');
 });
 
 // ---------------------------------------------------------------------------
