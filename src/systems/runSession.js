@@ -1330,7 +1330,7 @@ export const runSession = {
    */
   _drawPilotCards(state, run, earned = false, redraw = null) {
     const pilot = run.pilot;
-    const rng = luckStream(run, `hand:${run.wave}:${pilot.nodes.length}:${pilot.banked}:${redraw ? (pilot.offer?.rerolls || 0) + 1 : 0}`)
+    const rng = luckStream(run, `hand:${run.wave}:${pilot?.nodes?.length}:${pilot?.banked}:${redraw ? (pilot.offer?.rerolls || 0) + 1 : 0}`)
       || (state && typeof state.rng === 'function' ? state.rng : null);
     if (!rng) return null;
     const door = pilotDoorForRun(run);
