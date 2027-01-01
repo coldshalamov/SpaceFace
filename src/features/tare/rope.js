@@ -110,7 +110,7 @@ export function rope(site, dt, input) {
     const { reducedMass } = result.telemetry.massResponse;
     const vx = b.vel.x - p.vel.x, vz = b.vel.z - p.vel.z;
     const tangential = vz * nx - vx * nz;
-    const turn = clamp(speeds[i] - tangential, -550 * dt, 550 * dt);
+    const turn = line.tow ? 0 : clamp(speeds[i] - tangential, -550 * dt, 550 * dt);
     const length = clamp(line.runtime.restLength, 12, 70);
     const radial = clamp((length - d) * 12, -240, 130) - nx * vx - nz * vz
       - 0.5 * dt * tangential ** 2 / Math.max(12, d);

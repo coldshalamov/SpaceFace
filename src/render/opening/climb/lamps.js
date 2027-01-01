@@ -76,6 +76,7 @@ export function freedFleet(root,kit,cans) {
       glow.setMatrixAt(i,pose.matrix);
     }
     for(const b of crowd.children) {
+      if(!b.isInstancedMesh) continue;
       b.count=Math.min(b.instanceMatrix.count,Math.max(0,c.lamps-(b===far?40:0)));
       b.instanceMatrix.needsUpdate=true;
     }

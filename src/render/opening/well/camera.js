@@ -7,6 +7,17 @@ export function followDrawer(camera, site) {
   const focus = new T.Vector3(pos.x, 0, pos.z);
   let swing = 0, cleared = 0, turnBack = 0;
   function follow(dt, now) {
+    if (site.climb?.tow) {
+      const b=site.climb.tow, elapsed=now-b.start;
+      const swing=T.MathUtils.smoothstep(elapsed,2.3,9);
+      const a=Math.PI*(1-swing);
+      const close=T.MathUtils.smoothstep(b.height || 0,2000,4600);
+      const radius=71-20*close;
+      camera.position.set(pos.x+radius*Math.sin(a),-11+40*swing,pos.z+radius*Math.cos(a));
+      camera.lookAt(pos.x,10*(1-swing),pos.z+31*(1-swing)-10*swing);
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(pos);
+    }
     if (site.climb?.quiet) {
       const reverse = T.MathUtils.smoothstep(now-site.climb.quiet,0,4);
       const a = Math.PI*reverse;

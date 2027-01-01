@@ -1,0 +1,44 @@
+import { advance, body, drive } from './bodies.js';
+import { cast, rope } from './rope.js';
+
+export function startTow(site) {
+  const {pilot:p,climb:c,state}=site;
+  const bus=body(site,'bus',p.pos.x-16,-p.pos.z-94,60,7,{hook:true});
+  drive(bus,0,-38);
+  const alder=body(site,'alder',p.pos.x+4,-p.pos.z-12,1.9,2);
+  drive(alder,p.vel.x,p.vel.z);
+  c.tow={start:state.simTime,origin:p.pos.z,bus,alder};
+}
+
+export function tow(site,dt,input) {
+  const {pilot:p,climb:c,state}=site;
+  const b=c.tow, now=state.simTime;
+  const age=now-b.start, {bus,alder}=b;
+  c.now=now;
+  b.height=-p.pos.z-1335;
+  const scale=10**(-b.height/1500);
+  p.mass=1.9+1809*scale;
+  b.grains=Math.round(12+8754*scale);
+  if (!b.caught && age>=4.25) {
+    cast(site,bus.pos);
+    b.caught=now;
+    site.lines[0].tow=true;
+  }
+  const steer=input.moveX||0;
+  if(!b.caught) {
+    drive(p,steer*9,-8,dt*5);
+    drive(bus,(p.pos.x-14-bus.pos.x)*2,-36,dt*4);
+  } else {
+    const lead=now-b.caught;
+    const cruise=Math.min(82,45+lead*6);
+    const lane=-10+8*Math.sin(lead*.36);
+    drive(bus,(lane-bus.pos.x)*1.2,-cruise,dt*5);
+    drive(p,steer*16-p.pos.x*.52,-cruise-7*(input.moveZ||0),dt*1.4);
+    rope(site,dt,{rope:false,boost:false});
+  }
+  advance(bus,dt);
+  advance(p,dt);
+  // Alder rides in the same frame, just off the shoulder.
+  drive(alder,p.vel.x,p.vel.z);
+  advance(alder,dt);
+}

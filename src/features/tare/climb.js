@@ -1,3 +1,4 @@
+import { startTow, tow } from './climbTow.js';
 import { buildQueue, queue } from './climbBarges.js';
 import { buildCrane, crane } from './climbCrane.js';
 import { advance, drive, remove } from './bodies.js';
@@ -21,7 +22,7 @@ export function buildClimb(site) {
 
 export function climb(site, dt, input) {
   const { pilot: p, climb: c } = site;
-  if (c.done) return;
+  if (c.tow) return tow(site,dt,input);
   c.now = site.state.simTime;
   const x = p.pos.x;
   const edge = Math.max(0, Math.abs(x)-47);
@@ -41,6 +42,9 @@ export function climb(site, dt, input) {
     c.quiet ??= site.state.simTime;
     const seconds = site.state.simTime-c.quiet;
     c.lamps = Math.min(400, Math.floor(Math.max(0, seconds-2)*30));
-    if (seconds >= 18) c.done = site.state.simTime;
+    if (seconds >= 18) {
+      c.done = site.state.simTime;
+      startTow(site);
+    }
   }
 }
