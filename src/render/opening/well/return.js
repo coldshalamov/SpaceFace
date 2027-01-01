@@ -57,7 +57,7 @@ export function returnRoad(root, k, site) {
   road.visible = false;
   return (now,camera) => {
     const p = site.pilot.pos;
-    road.visible = !!site.out && p.z < -400;
+    road.visible = !!site.out && p.z < -305;
     if (!road.visible) return;
     run(now,true,camera.position.z);
     torches.material.emissiveIntensity = 3.2+.52*Math.sin(9*now);

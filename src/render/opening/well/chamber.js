@@ -10,18 +10,49 @@ import { stone } from './galleries.js';
 
 export { stone };
 
+// The impact knocks out the retaining bar. Furnace pressure still holds
+// the two armoured leaves shut until the fire goes out.
+function pressureDoor(scene, k) {
+  const frame = at(scene, new T.Group(), 0, 0, -484);
+  const heat = new T.MeshBasicMaterial({ color: 0xff580d });
+  const red = new T.MeshBasicMaterial();
+  const beacon = at(frame, new T.Mesh(new T.SphereGeometry(.94, 10, 6), red), 0, 12, 3);
+  const leaves = [-1,1].map(side => {
+    const leaf = at(frame, new T.Group(), side*12, 0, 0);
+    const plates = works(leaf, k);
+    for (let j=0; j<7; j++) {
+      const y = j*4-11;
+      const nick = .39*Math.sin(j*13+side);
+      plates.beam(j%3 ? 0x998977 : 0xb57a3e, side*.2, y, nick, 23.7, 3.75, 2);
+      plates.beam(0x493c32, 0, y-1.51, nick+1, 23.4, .41, .44);
+      plates.slab(heat, 0xffffff, 0, y-2, -.74, 24, .64, .33);
+      for (const x of [-9,7]) plates.beam(0xceb998, x, y+.76, nick+1, .56, .56, .54);
+    }
+    plates.beam(0x766755, side*4, 1, 1.64, 2, 27, 1);
+    plates.beam(0xc58f43, -side*6, 1, 1.6, 1.35, 26, 1);
+    plates.slab(heat, 0xffffff, -side*11.86, 1, -.9, .6, 26, .42);
+    plates.finish();
+    return { leaf, side };
+  });
+  return (site, now) => {
+    const age = site.out ? now-site.out : 0;
+    frame.visible = age < .86;
+    if (!frame.visible) return;
+    const opening = T.MathUtils.smoothstep(age, 0, .8);
+    heat.color.setRGB(2.6+.4*Math.sin(now*11), .31, .02).multiplyScalar(1-opening);
+    red.color.setRGB(.45+5*Math.max(0,Math.sin(now*7))**4, .02, .005);
+    beacon.visible = !site.out;
+    for (const { leaf, side } of leaves) {
+      leaf.position.x = side*(12+opening*30);
+      leaf.position.y = -opening*opening*(side>0 ? 12 : 6);
+      leaf.rotation.z = side*opening*.36;
+    }
+  };
+}
+
 export function chamber(scene, k, site) {
   const burn = stone(scene, k, site);
-  const door = at(scene, new T.Group(), 0, 0, -485);
-  k.machine(door, 'wall', 0, 0, 0, 46, 24, 10);
-  const teeth = works(door, k);
-  for (let i = -5; i <= 5; i++) {
-    teeth.fitting('gate/tooth/' + (i + 5));
-    teeth.slab(k.yellow, 0xffffff, i * 4, 13, 0, 2.5, 1, 9, -.4);
-  }
-  teeth.fitting('gate/light');
-  teeth.slab(k.white, 0xffffff, 0, 13, 5, 43, .7, .7);
-  teeth.finish();
+  const shutter = pressureDoor(scene,k);
   const handle = carriers(scene, k, site);
   const rail = at(scene, new T.Group(), 0, 0, -325);
   const track = works(rail, k);
@@ -83,15 +114,7 @@ export function chamber(scene, k, site) {
       crowd.setMatrixAt(i, mat);
     }
     crowd.instanceMatrix.needsUpdate = true;
-    const third = site.doors[2];
-    if (third.broken) {
-      door.visible = third.panel?.life > 0;
-      if (door.visible) {
-        door.position.copy(third.panel.pos);
-        door.rotation.x = (now - third.at) * 3;
-        door.rotation.y = third.panel.rot;
-      }
-    }
+    shutter(site,now);
     rail.rotation.z = site.well?.tilt ? -site.well.side * .19 * T.MathUtils.smoothstep(now - site.well.tilt, 0, 1.4)
       : site.tornAt ? Math.min(0.08, (now - site.tornAt) * 0.08) : 0;
     const t = site.tornAt ? now - site.tornAt - 30 : -1;

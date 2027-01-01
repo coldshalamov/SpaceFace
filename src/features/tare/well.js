@@ -152,6 +152,10 @@ export function contacts(site, dt) {
     site.buried += b.mass;
     if (b.kind === 'head' || b.kind === 'pot' || site.buried >= 800) {
       site.out = now;
+      const gate = site.doors[2];
+      gate.broken = true;
+      gate.at ??= now;
+      site.bursts.push({ x:0, y:3, z:-482, at:now, size:19 });
       site.method = b.kind === 'head' ? 'drain' : b.kind === 'pot' ? 'boil' : 'bury';
     }
   }
