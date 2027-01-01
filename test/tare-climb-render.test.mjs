@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { enterTare, tickTare } from '../src/features/tare/runtime.js';
+import { followDrawer } from '../src/render/opening/well/camera.js';
+import { loadKit } from '../src/render/opening/well/kit.js';
+import { climbView } from '../src/render/opening/climb/view.js';
+
+test('the yard is built before flight, with constant lights and finite batches', async t => {
+  t.mock.method(T.TextureLoader.prototype,'loadAsync', async () => new T.Texture());
+  t.mock.method(globalThis,'fetch', async path => new Response(await readFile(path)));
+  // Use the real hulls, without a DOM image decoder.
+  t.mock.method(GLTFLoader.prototype,'loadAsync', async function(path) {
+    const b=await readFile(path);
+    const len=b.readUInt32LE(12);
+    const json=JSON.parse(b.subarray(20,20+len));
+    json.materials=json.materials.map(({name}) => ({name}));
+    delete json.images;
+    delete json.textures;
+    b.fill(32,20,20+len);
+    b.write(JSON.stringify(json),20,len);
+    return this.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),'');
+  });
+  const kit=await loadKit();
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(50,16/9,2,780);
+  const site=enterTare('climb'), chase=followDrawer(camera,site);
+  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans:[]},{root:new T.Group()});
+  const initial=new Set();
+  scene.traverse(o=>initial.add(o));
+  let peak=0, batches=0;
+  const input={moveX:0,moveZ:-1,aimWorld:{x:0,z:-1850}};
+  for(let i=0; i<5600 && !site.climb.done; i++) {
+    input.rope=i===1300;
+    tickTare(site,input);
+    if(i%30) continue;
+    chase.follow(1/60,site.state.simTime);
+    yard(site.state.simTime,camera);
+    scene.updateMatrixWorld();
+    let calls=0, tris=0, lights=0;
+    scene.traverseVisible(o=>{
+      assert.ok(initial.has(o));
+      if(o.isLight) lights++;
+      if(!o.isMesh) return;
+      assert.ok(o.matrixWorld.elements.every(Number.isFinite));
+      const count=o.isInstancedMesh ? o.count : 1;
+      if(!count) return;
+      if(o.isInstancedMesh) assert.ok(o.instanceMatrix.array.subarray(0,count*16).every(Number.isFinite), [i,o.instanceMatrix.count,count,o.geometry.type,o.material.name].join(" "));
+      calls++;
+      tris+=count*(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;
+    });
+    assert.equal(lights,6);
+    peak=Math.max(peak,tris);
+    batches=Math.max(batches,calls);
+  }
+  console.log('yard excluding Cabinet hulls, actor and post',peak,batches);
+  const { cutters, barges } = site.climb;
+  assert.ok(cutters.some(b=>b.at>20 && b.at<30));
+  assert.ok(cutters.some(b=>b.at>35 && barges.some(h=>h.at===b.at)));
+  assert.ok(barges.filter(b=>b.at!==null).length>=2);
+  assert.ok(peak<1400000 && batches<160);
+});

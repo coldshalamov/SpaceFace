@@ -74,6 +74,14 @@ export function createBreakage(random, loose = () => {}) {
       const p = { name, index, source: t.id, make: t.make, of: t.id, mass, x, y, z, turn: t.quarter * Math.PI / 2, age: 0, hit: 0, rest: false,
         vx: v.x * 0.45 * near * fly + dx / d * kick, vy: v.y * 0.4 + dy / d * kick * 0.6 + random() * 2, vz: v.z * 0.45 * near * fly + dz / d * kick,
         ax: 0, ay: 0, az: 0, sx: (random() - 0.5) * 4 * fly, sy: (random() - 0.5) * 3 * fly, sz: (random() - 0.5) * 4 * fly };
+      // A neighbouring hold can also open from falling cargo in step().
+      if (name === 'ore') {
+        p.weightless = true;
+        p.vx = -Math.sign(t.x)*(6+16*(index*.618%1));
+        p.vy = 4*Math.sin(index*11);
+        p.vz = 13*Math.cos(index*7)-6;
+        p.size = .55+1.65*(index*.37%1);
+      }
       if (name === 'tooth') {
         p.vz = -21;
         p.vx = (random() - .5) * 40;

@@ -57,8 +57,10 @@ export function crane(c,p,input,dt) {
   for (const b of c.cutters) {
     if (b.at !== null) continue;
     const attack = gap < 128-b.i*11;
-    const lead = b.i<4 ? 32+b.i*5 : -19-b.i;
-    const tx=attack ? p.pos.x+b.side*(10+5*Math.sin(c.distance*.06+b.i)) : b.side*36;
+    // The rear pair take the long way round the falling mast.
+    const lead = b.i<4 ? 32+b.i*5 : gap > -215 ? -61 : 24;
+    const wide = b.i>=4 && gap > -215;
+    const tx=attack ? p.pos.x+b.side*(wide ? 37 : 10+5*Math.sin(c.distance*.06+b.i)) : b.side*36;
     const tz=attack ? p.pos.z-lead : -1850-b.i*8;
     const speed=Math.min(2,49/Math.max(.1,Math.hypot(tx-b.x,tz-b.z)));
     b.vx+=dt*4*((tx-b.x)*speed-b.vx);

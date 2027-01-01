@@ -28,15 +28,6 @@ export function queue(c,p,dt) {
     }
     if (!(pursuer || hit || shove)) continue;
     strike(c,b,-side*45,-12);
-    for (const ore of c.w.pieces) {
-      if (ore.source!==b.id) continue;
-      const n=ore.index;
-      ore.weightless=true;
-      ore.vx=-side*(6+16*(n*.618%1));
-      ore.vy=4*Math.sin(n*11);
-      ore.vz=13*Math.cos(n*7)-6;
-      ore.size=.55+1.65*(n*.37%1);
-    }
     if (hit) j.spin*=-.68;
   }
   // Heavy chunks transfer momentum to a following ship or the pilot.
