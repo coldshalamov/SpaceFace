@@ -14,6 +14,13 @@ import { readHaulStamp, thrownHaulBrokeWith } from '../combat/haulState.js';
 import { swarmBossFor } from '../data/swarmMode.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
+// A car stamps every body it pushes aside. Only the lane's own lethal
+// collision has that same string as its origin. A later gunshot cannot claim it.
+export function lethalFreight(p, body) {
+  const string = body.data.freightHitString ?? body.data.freightCrushedBy;
+  return string != null && p.provenance?.kind === 'collision' && p.provenance.id === string;
+}
+
 function gangMates(a, b) {
   return a.data?.swarmGangPartner === b.id && a.data.swarmGangPartnerGeneration === occupantGenerationOf(b);
 }
@@ -74,7 +81,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
 
   function byOf(payload, victim, impactor) {
     const impactorData = impactor && impactor.data ? impactor.data : null;
-    if ((impactorData && impactorData.freightString != null) || victim.data.freightCrushedBy != null) return 'freight';
+    if ((impactorData && impactorData.freightString != null) || lethalFreight(payload, victim)) return 'freight';
     if (impactorData && impactorData.propRole === 'billet') return 'billet';
     if (impactorData && impactorData.seeker === true) return 'missile';
     if (payload.cause === 'crusher' || crushedLethal.has(victim.id)) return 'crusher';
@@ -125,7 +132,7 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         ? body : null;
       const by = byOf(payload, victim, impactor);
       if (by === 'crusher') facts.crusherKills += 1;
-      if (victim.data.freightCrushedBy != null && !freightKillIds.has(victim.id)) {
+      if (lethalFreight(payload, victim) && !freightKillIds.has(victim.id)) {
         freightKillIds.add(victim.id);
         facts.freightKills += 1;
       }

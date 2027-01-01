@@ -79,11 +79,9 @@ export const FREIGHT_PLAYER_HULL_FRACTION = 0.4;
 export const FREIGHT_SHOVE_WU_S = 120;
 /** Cut loose after this long held above the hold threshold — the packet's 0.5 s. */
 export const FREIGHT_HOLD_TICKS = 30;
-/**
- * "Sustained tension above the hold threshold": the near-break warning fires at
- * 0.75 of an attachment's break envelope, so 0.75 is the authored boundary
- * between riding the string and hauling on it.
- */
+// A cargo clamp yields to a pull that would accelerate the box at 10 WU/s².
+// A stronger spool must not make the same clamp harder to pull loose.
+export const FREIGHT_CLAMP_FORCE = FREIGHT_CONTAINER_MASS_T * 10;
 export const FREIGHT_HOLD_TENSION_RATIO = 0.75;
 /** A reel counts as "active hauling" for this many ticks after the last reel step. */
 export const FREIGHT_REEL_ACTIVE_TICKS = 15;
@@ -633,6 +631,8 @@ export function createFreightLaneDirector(ctx) {
     // Once per body per string, or per run of a scripted train — it grinds through, it does not stutter-hit.
     const data = target.data || (target.data = {});
     data.freightCrushedBy = rec.hitMark ?? rec.id;
+    // A scripted train's hit mark changes on each pass. Damage names the train itself.
+    data.freightHitString = rec.id;
     // The pilot let this train out, so what it hits, and what that hits in turn, is the pilot's.
     if (rec.scripted && target.id !== state.playerId) {
       recordImpulseProvenance(target, {
@@ -707,7 +707,7 @@ export function createFreightLaneDirector(ctx) {
         containerId: member.id,
         targetId: target.id,
         targetType: target.type,
-        killed: isShip && !isPlayer && !unplacedSwarmEnemy && positiveMass(target) <= FREIGHT_LIGHT_KILL_MASS_T,
+        killed: isShip && !isPlayer && !unplacedSwarmEnemy && (target.alive === false || target.hull <= 0),
         player: isPlayer,
         creditActorId: attackerId,
         t: simTimeOf(state),
@@ -807,8 +807,7 @@ export function createFreightLaneDirector(ctx) {
   }
 
   function _lineTensionCut(state, rec, member) {
-    // An active Line held over the break-warning ratio for FREIGHT_HOLD_TICKS cuts
-    // the container loose from the string.
+    // The weaker of the clamp and the Rope's warning threshold gives first.
     const k = kernel();
     const atts = k && k.attachments && typeof k.attachments.listForEntity === 'function'
       ? k.attachments.listForEntity(member.id, true)
@@ -821,7 +820,9 @@ export function createFreightLaneDirector(ctx) {
           ? k.attachments.breakPolicy(a.id)
           : null;
         const maxT = policy && Number.isFinite(policy.maxTension) ? policy.maxTension : Infinity;
-        if (finite(a.lastTension) > FREIGHT_HOLD_TENSION_RATIO * maxT && _hauling(state, a, member, rec.lane)) { hauling = a; break; }
+        if (!Number.isFinite(maxT) || !(maxT > 0)) continue;
+        const threshold = Math.min(FREIGHT_CLAMP_FORCE, FREIGHT_HOLD_TENSION_RATIO * maxT);
+        if (finite(a.lastTension) > threshold && _hauling(state, a, member, rec.lane)) { hauling = a; break; }
       }
     }
     if (hauling) {

@@ -110,7 +110,7 @@ test('round 16 facts: room, gun and freight kills, a hull hit and a pad buy land
 
     h.kill(roomVictim, 12, { killerId: h.player.id, presentation: { cause: 'body_collision' } });
     h.kill(gunVictim, 13, { killerId: h.player.id, cause: 'player_gun' });
-    h.kill(freightVictim, 14, {});
+    h.kill(freightVictim, 14, { provenance: { kind: 'collision', id: 'string-1' } });
 
     // Not counted: a body outside the survival cohort, and a survival body
     // that was not hostile to the pilot.
@@ -268,7 +268,7 @@ test('crusher receipts, return-to-sender and freight contact feed the fact sheet
     const freightVictim = h.addShip('wasp_swarmer', { freightCrushedBy: 'string-1' });
     h.setClock(5);
     h.bus.emit('freight:contact', { targetId: freightVictim.id, killed: true, player: false });
-    h.kill(freightVictim, 6, {});
+    h.kill(freightVictim, 6, { provenance: { kind: 'collision', id: 'string-1' } });
     h.setClock(7);
     h.bus.emit('freight:contact', { targetId: h.player.id, killed: false, player: true });
 
@@ -844,6 +844,9 @@ test('The Law requires the actual lethal string, even if an earlier car touched 
       sink(h, victim, { killerId: move === 'unowned' ? null : h.player.id,
         provenance: { kind: move === 'gun' ? 'weapon' : 'collision', id: move === 'stale' ? 'east' : 'west' } });
       h.clear(35);
+      const missed = move === 'gun' || move === 'stale';
+      assert.equal(h.factsList[0].facts.freightKills, missed ? 0 : 1, move);
+      assert.equal(h.factsList[0].facts.killOrder[0].by === 'freight', !missed, move);
       assert.deepEqual(tricks(h), ['patrol_lawman', 'customs_cutter'].includes(move)
         ? [['Booked the law under freight.', 95]] : [], move);
     } finally { h.destroy(); }

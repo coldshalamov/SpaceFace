@@ -26,6 +26,7 @@ import {
   FREIGHT_PLAYER_HULL_FRACTION,
   FREIGHT_SHOVE_WU_S,
   FREIGHT_HOLD_TICKS,
+  FREIGHT_CLAMP_FORCE,
 } from '../src/systems/freightLane.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { makeFields } from './helpers/cryoFields.mjs';
@@ -414,6 +415,26 @@ function latch(h, idx = 2) {
   h.state.combat.attachments.byId[att.id] = att;
   return { pilot, target, att };
 }
+
+test('a cargo clamp needs half a second of uninterrupted pull, even on a strong Rope', () => {
+  const h = boot();
+  try {
+    const { pilot, target, att } = latch(h);
+    function pull(force, ticks) {
+      for (let i = 0; i < ticks; i++) {
+        att.lastTension = force;
+        att.lastReelTick = h.state.tick;
+        h.tick();
+      }
+    }
+    pull(12000, FREIGHT_HOLD_TICKS - 1);
+    pull(FREIGHT_CLAMP_FORCE, 1);
+    pull(12000, FREIGHT_HOLD_TICKS - 1);
+    assert.equal(h.events.released.length, 0);
+    pull(12000, 1);
+    assert.deepEqual(h.events.released.map(e => [e.actorId, e.entityId]), [[pilot.id, target.id]]);
+  } finally { h.destroy(); }
+});
 
 test('a passive ride (huge tension, towed along the lane) never cuts the container loose in 10 s', () => {
   const h = boot();

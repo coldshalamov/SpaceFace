@@ -47,7 +47,7 @@ import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.j
 import { readCryoWake } from './cryoWeatherRead.js';
 import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
 import { admitFoundryLateShips } from './foundryLateShips.js';
-import { createRoundLedger } from './swarmRoundLedger.js';
+import { createRoundLedger, lethalFreight } from './swarmRoundLedger.js';
 import { swarmCourseFor, swarmCourseWords, swarmRoundSheet } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
 import { claimLightKills } from '../combat/rewardEligibility.js';
@@ -580,13 +580,6 @@ function createHighwayRobberyModule(host) {
  */
 const THE_LAW_IDS = new Set(['patrol_lawman', 'customs_cutter']);
 const THE_LAW_LANE_MARGIN = 70; // z clearance out of the freight corridor
-
-// A car stamps every body it pushes aside. Only the lane's own lethal
-// collision has that same string as its origin. A later gunshot cannot claim it.
-function lethalFreight(p, body) {
-  const string = body.data.freightCrushedBy;
-  return string != null && p.provenance?.kind === 'collision' && p.provenance.id === string;
-}
 
 function createTheLawModule(host) {
   const held = new Set(); // law ids currently holding for a string
