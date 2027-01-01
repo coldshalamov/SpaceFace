@@ -39,6 +39,20 @@ test('table-bound handlers, sounds and built names are connections, not dead row
     { 'unheard hit:taken': 1, 'unheard ore:tick': 1, 'unheard tow:attach': 1 });
 });
 
+test('a line table is heard only through the system that subscribes to its rows', () => {
+  const sources = new Map([
+    ['src/data/lines.js', "const story = (on, when) => ({ on, when });\n"
+      + "export const LINES = { a: { on: 'wall:fell' }, b: story('door:open', { serial: 0 }) };"],
+    ['src/systems/room.js', "bus.emit('wall:fell'); bus.emit('door:open'); bus.emit('door:shut');"],
+    ['src/systems/say.js', "import { LINES } from '../data/lines.js';\n"
+      + 'const ON = Object.values(LINES).map((row) => row.on);\nfor (const event of ON) bus.on(event, say);'],
+  ]);
+  assert.deepEqual(measure(sources).rows.deadConnections.counts, { 'unheard door:shut': 1 });
+  sources.delete('src/systems/say.js');
+  assert.deepEqual(Object.keys(measure(sources).rows.deadConnections.counts).sort(),
+    ['unheard door:open', 'unheard door:shut', 'unheard wall:fell']);
+});
+
 test('a new dead button fails even when another is repaired in the same change', () => {
   const sources = new Map([
     ['src/ui/chart.js', "bus.emit('chart:open');"],

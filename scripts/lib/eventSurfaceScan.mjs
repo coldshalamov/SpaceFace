@@ -529,6 +529,16 @@ function tableDispatched(source) {
   return ids;
 }
 
+// A system can also subscribe to whatever its line tables answer: `[TABLE].map((row) => row.on)`. The rows live in
+// the files it imports, as `on: 'id'` or through a helper whose first argument is `on`.
+function rowEvents(source = '') {
+  const ids = [...source.matchAll(/\bon:\s*'([\w.-]+:[\w:.-]+)'/g)].map(hit => hit[1]);
+  for (const [, helper] of source.matchAll(/const\s+(\w+)\s*=\s*\(on\b/g)) {
+    for (const [, id] of source.matchAll(new RegExp(`\\b${helper}\\(\\s*'([^']+)'`, 'g'))) ids.push(id);
+  }
+  return ids;
+}
+
 // The system manifest owns realm membership. The page also exposes worker systems
 // through createLaneSystemFacade. Helpers have no such proxy.
 export function deadConnections(sources, declarations) {
@@ -560,6 +570,10 @@ export function deadConnections(sources, declarations) {
       edges.push(posix.join(posix.dirname(file), spec));
     }
     imports.set(file, edges);
+  }
+  for (const [file, src] of files) {
+    if (!/\.map\(\(?(\w+)\)?\s*=>\s*\1\.on\)/.test(src)) continue;
+    for (const dep of imports.get(file)) for (const id of rowEvents(files.get(dep))) record(dispatched, id, file);
   }
   const worker = new Set();
   function follow(file) {
