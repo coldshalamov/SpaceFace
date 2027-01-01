@@ -1,0 +1,76 @@
+import * as T from 'three';
+import { scaleParts } from '../cabinet/scaleParts.js';
+import { at } from '../well/kit.js';
+import { stock } from './stock.js';
+
+export async function balance(hall, steel, cast, site) {
+  const kit = await scaleParts(steel);
+  function mount(name, x, y, z, turn = Math.PI) {
+    const part = kit.part(name);
+    const body = at(hall, new T.Mesh(part.geometry, part.material), x, y, z);
+    body.name = name;
+    body.rotation.set(0, turn, 0, 'YXZ');
+    return body;
+  }
+  const beam = mount('beam', -5, 12, -1035);
+  mount('saddle', -5, 12, -1035);
+  const hoist = ['weight', 'chain'].map(k => mount(k, -21, 12, -1035));
+  const deck = ['plate', 'linkage', 'shim'].map(k => mount(k, 0, -1.45, -1035));
+  mount('dial', -9, 7, -1031);
+  mount('glass', -9, 7, -1031);
+  const needle = mount('needle', -9, 7, -1031);
+  const bar = mount('bar', 0, 0, -1027);
+  const ballast = mount('ballast', 0, 0, -1027);
+  mount('guide', 0, 0, -1027);
+  const hammer = cast.place(hall, 'press', 0, 3, -1039);
+  const { box, finish } = stock(hall, steel);
+  for (const s of [-1, 1]) {
+    box(0, -5, 9.41, -1035 + s * 1.39, 40, .75, .56);
+    box(1, -5, 9.79, -1035 + s * 1.39, 40, .12, .93);
+    box(0, s * 14, 4.25, -1035, .81, 10, 3.59);
+    box(6, s * 11.9, 6.93, -1035, .54, 6.4, .6, -.86 * s);
+    box(1, s * 1.28, 12.95, -1038, .28, 9.76, .4);
+    for (let i = 0; i < 12; i++) {
+      box(1, -23 + 3.18 * i, 8.64, -1035 + 1.39 * s, .21, 3.57, .22, i % 2 ? 1.21 : -1.21);
+    }
+  }
+  box(0, -9, 7, -1034, 1.11, 1.11, 4.35);
+  box(0, -9, 8, -1033, .8, 2.7, 1.4);
+  finish();
+  at(hall, new T.PointLight(0xffcf89, 420, 19), -9, 9, -1038);
+  at(hall, new T.PointLight(0xffa158, 280, 18), -18, 12, -1040);
+  at(hall, new T.PointLight(0xffda98, 36, 8), 5.4, -2.42, -1039.8);
+  const booth = k => mount(k, 9, -.25, -1047.5, -Math.PI / 2);
+  booth('booth');
+  const staff = ['clerk0', 'clerk1', 'clerk2'].map(booth);
+  const fan = mount('fan', 9.4, 3.45, -1044, -Math.PI / 2);
+  const lamp = at(hall, new T.PointLight(0xffd491, 65, 7), 10, 2, -1047);
+  let last = 0, reading = 0, speed = 0;
+  return now => {
+    const s = site.scale, amount = s?.gross ?? 0;
+    const dt = T.MathUtils.clamp(now - last, 0, .066);
+    last = now;
+    // Damped movement of the instrument only. The real reading belongs to stepScale.
+    const k = Math.exp(-6 * dt), a = Math.cos(15 * dt), b = Math.sin(15 * dt);
+    const err = reading - amount;
+    reading = amount + k * (a * err + b * (speed + 6 * err) / 15);
+    speed = k * (a * speed - b * (261 * err + 6 * speed) / 15);
+    const travel = T.MathUtils.clamp(reading / 1.9, 0, 1.35);
+    beam.rotation.z = .055 * travel;
+    for (const part of hoist) part.position.y = 12 + .88 * travel;
+    for (const part of deck) part.position.y = -1.45 - .49 * travel;
+    needle.rotation.z = -Math.max(0, reading) * Math.PI / 8;
+    const lift = s?.bar || 0;
+    bar.position.y = 4.1 * lift - .22 * Math.sin(lift * Math.PI) ** 12;
+    ballast.position.y = -bar.position.y;
+    bar.visible = site.pilot.pos.z < -1024;
+    const age = now - (s?.stamped ?? -10);
+    hammer.position.y = 3 - 2.97 * Math.max(0, 1 - age / .48) ** 2;
+    hammer.visible = site.pilot.pos.z < -1033;
+    fan.rotation.z = -now * 6.7;
+    const bent = s?.bent != null && now - s.bent < 1 || s?.first != null && now - s.first >= 4.8;
+    const pose = bent ? 2 : Math.sin(now * 5.4) > .38 ? 1 : 0;
+    staff.forEach((m, i) => { m.visible = pose === i; });
+    lamp.intensity = s?.lampOut ? 0 : 65;
+  };
+}
