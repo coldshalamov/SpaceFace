@@ -83,7 +83,8 @@ export const VIEWS = {
 /** Models that are not part of the hall. A view stands them where it wants them: [name, x, z, turn, height]. */
 const GUESTS = {
   'salvage-cutter': { id: 9001, type: 'ship', radius: 14, mass: 40, data: { defId: 'ship_mule', trafficRole: 'salvor' } },
-  'lane-signal': { id: 9002, type: 'fx', radius: 8, mass: 40, data: { placeId: 'place_traffic_signal' } },
+  // Without the story prop mark an fx body gets no model at all.
+  'lane-signal': { id: 9002, type: 'fx', radius: 8, mass: 40, data: { parentType: 'story_prop', placeId: 'place_traffic_signal', everydaySpaceKit: true } },
 };
 /** The second picture of every view: nearer than play ever is (play rests at 160), to see what a thing is made of. */
 const CLOSER = 105;
