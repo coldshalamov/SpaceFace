@@ -18,7 +18,7 @@ const crew=await people(null);
 console.log('mipmapped RGBA8 bytes',bytes);
 assert(bytes<6e6);
 const camera=new T.PerspectiveCamera(48,16/9,.1,400);
-const mesh=crew.root.getObjectByName('linked-workers');
+const mesh=crew.root.getObjectByName('pressure-suits');
 const matrix=new T.Matrix4();
 const shots=process.argv[2];
 async function check(distance,poses,save) {
@@ -72,4 +72,9 @@ for(const [d,budget] of [[4,9000],[16,1800],[40,250]]) {
 crew.begin();
 crew.finish();
 assert(!mesh.visible && !crew.lamps.count);
+crew.begin(camera,true);
+const actions=['drift','carry','rider','line','line','drift','lamp','drift'];
+actions.forEach((pose,i)=>crew.put(i,matrix.makeTranslation(i,0,0),pose,1));
+crew.finish();
+assert.equal(crew.lamps.count,8);
 crew.dispose();

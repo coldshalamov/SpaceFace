@@ -57,13 +57,15 @@ export async function people(steelOrNull = null) {
   const lens = new T.MeshBasicMaterial({color:new T.Color(5,3.7,1.9)});
   let lamps = new T.InstancedMesh(lampShape,lens,16);
   body.frustumCulled=lamps.frustumCulled=false;
-  body.name='linked-workers';
+  body.name='pressure-suits';
   root.add(body,lamps);
   const poseBody=skeleton(), queue=[];
   const temp=new T.Matrix4(), rider=new T.Matrix4(), pos=new T.Vector3(), eye=new T.Vector3();
   const normals=new T.Matrix3();
-  let camera, actors=0, vertices=0, indices=0;
-  function begin(view=null) {
+  let camera, paired, actors=0, vertices=0, indices=0;
+  // Rescues with a counted manifest supply the passenger as a separate put.
+  function begin(view=null, passengerOnManifest=false) {
+    paired=passengerOnManifest;
     actors=vertices=indices=0;
     camera=view;
     if (camera) {
@@ -90,7 +92,7 @@ export async function people(steelOrNull = null) {
     const tier=tiers[range>30 ? 2 : range>10 ? 1 : 0];
     const number=id<100 ? 600+id : id;
     enqueue(matrix,kind,pose,t,number,tier);
-    if (kind===5 || pose==='carry') {
+    if (!paired && (kind===5 || pose==='carry')) {
       rider.copy(matrix).multiply(temp.makeTranslation(0,.146,-.378));
       enqueue(rider,0,'rider',t,number+17,tier);
     }
@@ -155,7 +157,11 @@ export async function people(steelOrNull = null) {
       }
     }
     g.setDrawRange(0,used);
-    for (const attr of [position,normal,uv,g.index]) attr.needsUpdate=true;
+    for (const attr of [position,normal,uv,g.index]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,attr === g.index ? used : cursor*attr.itemSize);
+      attr.needsUpdate=true;
+    }
     lamps.count=actors;
     lamps.instanceMatrix.needsUpdate=true;
   }
