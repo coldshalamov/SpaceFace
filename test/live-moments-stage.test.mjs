@@ -109,7 +109,9 @@ test('the staged kick, sling and ram are flown on real keys and really happen', 
     const { ids } = setRow(h.host);
     await h.step(45);
     assert.ok(readTrick(h.host).ram?.speed > 150, JSON.stringify(readTrick(h.host)));
-    assert.ok(ids.filter(id => !state.entities.get(id)?.alive).length >= 1, 'the row breaks');
+    // A broken ship stays on as its own wreck, under the same id.
+    const flying = ids.filter(id => state.entities.get(id)?.alive && state.entities.get(id).type === 'ship');
+    assert.ok(flying.length <= 2, 'the row breaks');
     assert.ok(readTrick(h.host).speed > 150, 'and the ship keeps coming');
     handsOff(h.host);
   } finally { await h.dispose(); }
