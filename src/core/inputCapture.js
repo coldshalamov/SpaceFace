@@ -173,6 +173,15 @@ const KEY_CODE_FALLBACKS = {
   r: 'KeyR',
   v: 'KeyV',
   t: 'KeyT',
+  '1': 'Digit1',
+  '2': 'Digit2',
+  '3': 'Digit3',
+  '4': 'Digit4',
+  '5': 'Digit5',
+  '6': 'Digit6',
+  '7': 'Digit7',
+  '8': 'Digit8',
+  '9': 'Digit9',
   '0': 'Digit0',
   ' ': 'Space',
   space: 'Space',
@@ -185,6 +194,9 @@ const KEY_CODE_FALLBACKS = {
 
 export function eventCode(e) {
   if (e && e.code) return e.code;
+  // A key-only event mid-composition names a candidate, not a flight key; with no
+  // physical code to trust, the key fallback must not guess one.
+  if (e && e.isComposing === true) return '';
   const key = e && typeof e.key === 'string' ? e.key.toLowerCase() : '';
   return KEY_CODE_FALLBACKS[key] || '';
 }
