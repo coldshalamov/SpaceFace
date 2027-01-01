@@ -312,7 +312,9 @@ function lockedHeading(boss,target,beat,disabled,mirror) {
     ? Math.atan2(target.pos.z-boss.pos.z,target.pos.x-boss.pos.x) : (boss.rot||0);
 }
 function telegraph(r,c,b) {
-  const counter = b.id === 'feed_pull' && r.mode !== 'swarm' ? 'Cross the locked furnace jets.' : b.counter;
+  // Only Swarm lets the pilot jam a nozzle. The Adventure jets hold their cast bearing.
+  const counter = b.id === 'feed_pull' && r.mode !== 'swarm'
+    ? 'Jets locked. Dodge sideways.' : b.counter;
   return {castId:c.id,beatId:b.id,title:b.title,cue:b.cue,counter,locked:c.locked,
     clock:r.clock,startedAt:c.startedAt,fireAt:c.startedAt+b.tellTicks,
     endAt:c.startedAt+b.tellTicks+b.activeTicks,shapes:jsonClone(c.shapes)};

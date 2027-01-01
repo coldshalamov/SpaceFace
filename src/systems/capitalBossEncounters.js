@@ -769,8 +769,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       });
       // SWARM-BOSSES-1 — the Mirrorjaw's trick record. Every fight runs its authored score;
       // only the Foreman's score carries a beat authored `packetSource: 'mirror'`, and the
-      // score asks this record at fire time. A gun hit writes the copy; a thrown body's
-      // collision origin never does, which is the whole "it cannot copy a rock" rule.
+      // score asks this record at fire time. A gun hit that reached the hull writes the copy; a
+      // hit the shields or armor ate does not, and neither does a thrown body's collision
+      // origin — the "last gun that hit the hull" and "it cannot copy a rock" rules.
       // Iron Maw pressure clock: only hull the player took off the Maw counts.
       listen('combat:damage',p=>{
         if(!p||p.targetId==null||!(p.hullDamage>0)||!isPlayerOwnedActor(ctx.state,p.attackerId)) return;
@@ -778,7 +779,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         if(r&&r.bossId===p.targetId) r.mawPlayerHullHit=true;
       });
       listen('combat:damage',p=>{
-        if(!p||p.targetId==null||!p.origin||p.origin.kind!=='weapon') return;
+        if(!p||p.targetId==null||!(p.hullDamage>0)||!p.origin||p.origin.kind!=='weapon') return;
         const weaponId=p.weaponId||p.origin.weaponId||p.origin.id;
         if(typeof weaponId!=='string'||!weaponId) return;
         for(const r of Object.values(root().fights)) {
