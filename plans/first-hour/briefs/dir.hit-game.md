@@ -4,6 +4,15 @@ The pilot cuts a loaded tow just before the front rank, goes through a fighter n
 
 This is one fight to compare against. The [owner's direction](../../../design/overhaul/00_RULINGS.md#current-direction--31-december-2026) leaves room for other ways to use the same objects. The [build map](../../../build_map.md#which-plan-to-use) suggests priorities, the [work list](../fh2-jobs.json) points to files and checks and the [Rope decisions](../../../design/bible/areas/rope-and-haul.md) explain the starting numbers.
 
+## What to try next · 1 January
+
+1. **Can I read my own move?** In a recording with labels off, mark a fighter while firing past it. Tap F as it dies. The pilot gets a miss and the next ship keeps its course. Aim into space and try again. That second press may catch a neighbour. Try the same move across a [brief input interruption](../../../test/input-lifecycle.test.mjs). Watch for the pointer jumping or the guns following the line.
+2. **Can I turn the room against them?** At the start press, aim a throw along the long edge. A centre on the lit corner counts. A centre just clear of the short side survives. The [boundary check](../../../test/foundry-machine-kills.test.mjs) covers both. Against a Bruiser, a [last-moment sidestep](../../../test/raider-slip-window.test.mjs) cancels its burst. Check whether the lamps and the charging ship make those choices legible at play size before adjusting damage again.
+3. **Can I name what I took?** Pick a card and look away from the offer. Its name and color follow the choice. The next pick works immediately. Pause to distinguish held ranks from timed bonuses. Pick up the same gun effect in Adventure and compare its expiry. Show the pilot which gun gained the shot before adding another rank family.
+4. **Is it still my ship when I come back?** Pause during boost. Try holding Shift, releasing it and toggling it. Continue while towing one of [two similar rocks](../../../test/continue-tow-line-restore.test.mjs). Dive for the Counterweight and [climb by hand](../../../test/chase-pilot-intent.test.mjs) before asking for overhead. Each is a chance for a stale command to break trust.
+
+The checks linked here prove outcomes in the simulation. The open question is whether a new pilot sees the opportunity in time and tries it again without a prompt.
+
 ## The short list
 
 On 31 December the [first-hour board](../fh2-jobs.json) exposed 101 open assignments in its default view. These ten comparisons pick the parts with the most leverage across that list. Several rows share work. Track completion against the individual briefs.

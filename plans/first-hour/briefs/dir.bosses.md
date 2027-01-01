@@ -86,23 +86,17 @@ is the room's champion and rounds 10 to 30 are the run bosses in every room), an
 - **Billing:** "It eats. You cater."
 - **Silhouette:** the existing `iron_maw.glb`: a blunt furnace-fronted dreadnought, 2 pilot-lengths long, its jaw
   a slot of glowing firebox (`ironMawFirebox.js`), broadside batteries along both flanks. The Swarm body is
-  `dreadnought_boss` (`src/data/enemies.js:232`): 2,000 t, radius 60.
+  1,200 t with a radius of 56 WU. Use the [encounter override](../../../src/data/encounters/capital-boss/iron-maw.js) for Swarm. The base hull is 2,000 t with a radius of 60 WU.
 - **The room:** the furnace sits behind the Maw's jaw (round sheet); the bridge crane's billet drops every 20 s
   as on any round; the gallery lamps drop a third for the fight.
 
 | Stage (hull) | Name · answer word | What happens | How its attack becomes ammunition |
 |---|---|---|---|
 | I (100 to 68 %) | The Bearing · "Feed the jaw" | Port and starboard broadsides on separate tells, a sounding shot, a stern vent. | Each broadside throws three spent shell cases (20 t) into the wedge it just fired into (`slugs`, exists). The jaw stays open 5 s after a broadside: rope a shell case and throw it in. Jam a broadside's seam with the offcut (CONTENT-R-MAIN-EVENT-MAW). |
-| II (68 to 30 %) | The Inhale · "Feed the stream" | New. The Maw inhales: everything loose in front of it is drawn toward the jaw. | The inhale aims your throw for you. Anything you throw or rope into the cone is pulled in and bites at the open rate; a live Dart is the best meal (`liveDart` bite 0.25). What the room feeds it on its own (chaff, its own food) is eaten for no damage, as the credit rule already says. |
+| II (68 to 30 %) | The Broken Rudder · "Rip its rudder" | A long nose strike alternates with side guns and crossing fire. | Take out the drive to stop the lunge. The guns still work. Dodge the broadside and pitch the spent shell into its mouth. |
 | III (30 to 0 %) | The Last Bearing · "Bait the lunge" | Port and starboard fire on separate short tells; the Keelbreaker lunge (560 WU) comes often. | Its own weight is the weapon: bait the lunge into the press or a pillar and the Maw is stunned 4 s with the jaw open (exists). Throw ballast in. |
 
-**The inhale (new beat `inhale`).** Tell 120 ticks (track 0): the jaw cranks fully open, the firebox goes from
-orange to white, and a rising draught sound climbs an octave. The floor paints a 60-degree cone (half-angle 0.52
-rad) out to 420 WU ahead of the jaw. Active 60 ticks, then the pull runs on for 150 ticks after the beat fires:
-every loose body and hostile ship of 120 t or less inside the cone is accelerated toward the mouth centre at 160
-WU/s² (the pilot at 25 % of that, 40 WU/s², so full thrust always escapes). While the pull runs the jaw counts as
-open. The beat's own damage is only the mouth: `sector(0, 0.52, 30, 120)` with `packet({ thermal: 10 })`.
-Answers: R (thrust out of the cone), T (throw into it).
+**Why keep the rudder?** Breaking it changes the next attack. A constant inward pull would also aim the pilot’s throw and feed the mouth by accident. Revisit a short suction cue only if a well-aimed shell routinely misses the visible opening. Compare the same cut, one deliberately wide and one through the lip.
 
 | Attack | Floor shape | Body cue | Sound | Locked tell | Answer |
 |---|---|---|---|---|---|
@@ -111,13 +105,11 @@ Answers: R (thrust out of the cone), T (throw into it).
 | Stern vent | stern wedge, 190 WU | stern grille glows red | steam rising | 1.9 s | R |
 | Keelbreaker | 560 WU lane | engines flare white | engine roar building | 2.0 s | R |
 | Crossing fire | both side wedges | both batteries light together | both bells at once | 2.5 s | B, R |
-| Inhale | 60-degree cone, 420 WU | jaw opens wide, firebox white | draught rising an octave | 2.0 s | R, T |
 
 - **Weak point:** the jaw. Feed it its own Dart.
 - **Figure:** 0, 0, −5, −12. Two hammer blows on the root, down a fourth, down to the octave. Long, long, short,
   held. Falling: 0, 0, +5, +12.
-- **Death:** unchanged: the keel splits into two 600 t halves that stay through round 6, the firebox fountains 60
-  Scrap, seam fire 0.8 s.
+- **Death.** Keep both halves and the 40 t jaw clear of nearby steel. Check that a pilot can grab the jaw in the next round even when the wreck budget was full at the kill.
 - **Kiln:** first swallow "Seconds?" · live Dart swallowed "Spicy." (both exist). The existing third line
   "Indigestion." retires; the round's Clear line speaks at the death.
 

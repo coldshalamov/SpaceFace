@@ -37,8 +37,8 @@ The remaining rows are pacing sketches. The next comparison is whether a choice 
 | Time | On screen | Hands | Line | Sound | A stranger could misread | What in the scene prevents it |
 |---|---|---|---|---|---|---|
 | 3:05 | Round 4, one Bruiser and a crowd. **Pull** stamps on. Too heavy for anything but a full haul | Gather, grow, throw | "{key} — bunch them." | Bruiser grind | "I need more gun" | The Bruiser shrugs off three. Eight folds it |
-| 4:05 | Round 5. The lights drop a third. **The Iron Maw** breathes in | Feed it three, three, five | Plate: its name and one line of billing | Its four notes | "I need more damage" | It is eating the Wasps in front of you |
-| 6:00 | Its last mouthful. The hull splits and the jaw is yours for a round | Rope the jaw | Kiln, once | Its four notes, falling | "Is that it?" | The next round starts with a core that weighs 170 |
+| 4:05 | Round 5. The Iron Maw lights one bank of guns | Cross the bow, return a spent shell through the jaw | Its name and one line of billing | Battery bells | "I need more damage" | A returned shell opens the armor for gunfire |
+| 6:00 | Its last mouthful. The hull splits and the jaw is yours for a round | Rope the jaw | Kiln, once | Its four notes, falling | "Is that it?" | The next round starts with the 40 t jaw in reach |
 | 6:30 | Round 6, chargers. **Bomb** stamps on | Stick it to one, press again | "{key} — stick it. Press again." | Charge roar | "I must out-shoot them" | They come in straight lines, and a bomb on the haul goes off when it bursts |
 | 7:25 | Round 7, Lancers, for the first time. **Pin** stamps on | Stake one, swing through it | "{key} — stake one." | Lancer whine | "Range beats me" | A Lancer aims at your haul before it aims at you |
 | 8:20 | Round 8, mines. **Plow** stamps on | Gather rocks and let go | "{key} — gather. Let it go." | Mine chirp | "Mines are only traps" | The rocks can clear a path through the mines |
