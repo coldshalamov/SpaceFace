@@ -297,25 +297,47 @@ function cutBrokenWheel({ beam, box }) {
     const fall = 192 - r * Math.cos(a);
     return [70 + r * Math.sin(a), -64 - fall * .81, -42 - fall * .59];
   };
+  // The working wheel is brass. Here only the worn running face of the old
+  // race and the hazard shoes still catch light down in the haze. Keep
+  // their reflected fill well below the lamp threshold in FRAGMENT_HAZE.
   for (let i = -8; i < 7; ++i) {
     const outer = rim(i, 192), inner = rim(i, 154);
-    beam(...outer, ...rim(i + 1, 192), 16, STEEL);
-    beam(...inner, ...rim(i + 1, 154), 10, OCHRE, LATTICE);
-    beam(...inner, ...outer, 8, GRAPHITE);
-    beam(...inner, ...rim(i + 1, 192), 5, OXIDE);
+    const end = rim(i + 1, 192), lip = rim(i + 1, 154);
+    beam(...outer, ...end, 14, STEEL, PLATE, .095);
+    beam(...inner, ...lip, 8, OCHRE, LATTICE, .13);
+    beam(...inner, ...outer, 7, STEEL, PLATE, .07);
+    beam(...(i < 0 ? outer : inner), ...(i < 0 ? lip : end), 4.5, OXIDE, PLATE, .15);
+    // A thin milled rail on top of the box girder. Leave the last
+    // broken bay on the port side stripped back to its steel bed.
+    if (i !== 6) {
+      const cap = t => [
+        outer[0] + t * (end[0] - outer[0]),
+        outer[1] + t * (end[1] - outer[1]) + 5,
+        outer[2] + t * (end[2] - outer[2]) - 6.9,
+      ];
+      beam(...cap(.035), ...cap(.965), 4.2, 0x9ba5ac, PLATE, .21);
+    }
     if (i % 3 === 0) {
-      box(...outer, 23, 23, 23, BONE, HAZARD);
-      box(outer[0], outer[1] + 12, outer[2], 12, 2, 4, SODIUM, PLATE, 1.4);
+      const [x,y,z] = outer;
+      box(x, y, z, 24, 20, 23, BONE, HAZARD, .16);
+      box(x, y+10, z, 18, 4, 10, GRAPHITE);
+      box(x, y+12, z, 12, 2, 4, SODIUM, PLATE, 1.4);
     }
   }
   for (const side of [-1, 1]) {
     const s = 70 + side * 54;
     beam(s, -10, -27, ...rim(side, 192), 12, GRAPHITE, LATTICE);
     beam(s, -10, 11, ...rim(side, 192), 7, STEEL);
-    for (let k = 0; k < 3; ++k) {
-      const [x, y, z] = rim(side < 0 ? -8 : 7, 159 + 15 * k);
-      beam(x, y, z, x - side * (19 + k * 9), y - 19 + k * 4, z - 6, 4, OXIDE);
-    }
+    const tip = side < 0 ? -8 : 7;
+    if (side > 0) beam(...rim(tip,154), ...rim(tip,192), 8, STEEL, PLATE, .12);
+    // On one side the race peeled up intact. On the other the weight
+    // dragged the middle web down, leaving a short, splayed fork.
+    const [x,y,z] = rim(tip,192);
+    const torn = side < 0 ? [x+29,y-9,z-4] : [x-16,y-16,z-6];
+    beam(x,y,z, ...torn, 8, STEEL, PLATE, .15);
+    if (side < 0) beam(...torn, x+47,y-4,z-12, 4, 0x9ba5ac, PLATE, .18);
+    beam(...rim(tip,174), x-side*11,y-31,z+4, 4, OXIDE, PLATE, .15);
+    beam(...rim(tip,154), x-side*(side < 0 ? 6 : 31),y+8,z+9, 5, OCHRE, PLATE, .13);
   }
 }
 
