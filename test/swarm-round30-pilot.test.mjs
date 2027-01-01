@@ -89,6 +89,8 @@ for (const play of ['gun', 'early', 'slow', 'unowned', 'blocked', 'stale']) {
 test('R30 aim counters the lateral drift of the shed crown', () => {
   const boss = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
   const plate = { id: 2, type: 'wreck', alive: true, mass: 95, radius: 10, pos: { x: -70, z: 0 }, vel: { x: -12, z: 30 } };
-  const aim = crownAim({ playerId: 1 }, boss, plate, { x0: -87, x1: -53, z0: -17, z1: 17 });
+  const box = { x0: -87, x1: -53, z0: -17, z1: 17 };
+  assert.equal(crownAim({ playerId: 1 }, { ...boss, radius: 53 }, plate, box), undefined);
+  const aim = crownAim({ playerId: 1 }, { ...boss, radius: 52 }, plate, box);
   assert.ok(aim.x > plate.pos.x && aim.z < 0);
 });

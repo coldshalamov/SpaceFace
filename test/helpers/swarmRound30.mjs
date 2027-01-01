@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import { REGENT_CROWN_PLATE } from '../../src/combat/capitalPlates.js';
 import { REGENT_RETURN_MIN_SPEED } from '../../src/data/swarmBossTricks.js';
-import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor } from '../../src/data/telekinesis.js';
+import { telekinesisBoxCatches, telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor } from '../../src/data/telekinesis.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { compareHaul, watchReceipts } from './swarmHaulPilot.mjs';
 import { watchKills } from './swarmLoadApproach.mjs';
@@ -70,7 +70,9 @@ export function watchCrownReceipts(h) {
 // Aim from the slab, accounting for the lateral velocity it inherited from
 // the moving socket. Its speed budget comes from the small selection box.
 export function crownAim(state, boss, plate, box) {
-  if (!telekinesisEligible(plate, state.playerId)) return;
+  // Wait for separation. Catching the Regent too would push both bodies
+  // in the same direction and spend the charge before the return.
+  if (!telekinesisEligible(plate, state.playerId) || telekinesisBoxCatches(box, boss)) return;
   const x = boss.pos.x - plate.pos.x, z = boss.pos.z - plate.pos.z, d = Math.hypot(x, z);
   const ux = x / d, uz = z / d;
   const vx = plate.vel.x - boss.vel.x, vz = plate.vel.z - boss.vel.z;
