@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"swarm-three-levels","scope":"foundation","direction":"Swarm as Robin asked on 30 December: three levels that feel like Archero stages in a Left 4 Dead building. You die, buy, and go back in. Level one is The Last Train Out.","parts":["DIRECT-LAST-TRAIN-SWITCH-ON","CONTENT-LAST-TRAIN-CASTS","SIM-LAST-TRAIN-PARTS","CONTENT-LAST-TRAIN-THE-CHARGE","CONTENT-LAST-TRAIN-VERMIN","PLAY-LAST-TRAIN-LET-HER-GO","PLAY-LAST-TRAIN-SAFE-ROOMS","CONTENT-LAST-TRAIN-DARK-SIDE","PLAY-LAST-TRAIN-BELL-AND-WING","PLAY-LAST-TRAIN-RIDE","PLAY-LAST-TRAIN-REMEMBERS","CONTENT-SWARM-LEVEL-TWO","CONTENT-SWARM-LEVEL-THREE"]},
     {"id":"swarm-fight-input-to-contact","scope":"foundation","direction":"Take a moving Wasp out of the pack, send it through its wingman and use the next card in the same fight.","parts":["PLAY-ROPE-CROWD-PICK","SIM-SHOVE-THROUGH-PACK","PLAY-FIRST-HAND-WEIGHT"]},
     {"id":"SIM-HELIOS-COST","scope":"foundation","direction":"Adventure at Helios keeps pace on the laptop","parts":["SIM-FAR-JOBS-SLEEP"]},
     {"id":"game-frozen-wreck","scope":"foundation","direction":"A frozen picture holds everything in it still, wrecks too.","parts":["FX-FROZEN-WRECK-KEEPS-ITS-TURN"]},
@@ -39511,6 +39512,889 @@
       ],
       "leadNotes": [],
       "outcome": "When I pass up the extra bolt, I can still tell what my first card bought me in the next pack."
+    },
+    {
+      "id": "DIRECT-LAST-TRAIN-SWITCH-ON",
+      "board": "director",
+      "title": "Play the first four stages of the train level, mend the carry, and switch them on",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/data/foundryStages.js",
+        "test/foundry-stages.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-stages.test.mjs",
+        "test/foundry-level.test.mjs",
+        "test/foundry-endings.test.mjs",
+        "test/foundry-stage-cast.test.mjs"
+      ],
+      "player": "You are shut in a foundry with a swarm, and behind one cracked wall a train is pointing its lamp at you. You blow the wall, batter the door, and the train comes out over everybody who was chasing you.",
+      "design": "Stages 1 to 4, both walls, the white-hot crane loads, the train and the first safe room are built and shut behind one number: FOUNDRY_BUILT_THROUGH_STAGE in src/data/foundryStages.js is 0, so no player gets them. What is missing is somebody playing them. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build. Play with ?foundryStages=4 in the address. Mend what stops it being fun, then set the number to 4. Nothing of stages 5 to 14 belongs here.",
+      "check": "Ten tries on one boot, one line each in the commit message: where it ended and why. Then the four tests pass with the number at 4. A run with no stages asked for, a daily run and a Big swarm run still play the old rounds.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-LAST-TRAIN-SWITCH-ON"
+      ],
+      "leadNotes": [],
+      "outcome": "You are shut in a foundry with a swarm, and behind one cracked wall a train is pointing its lamp at you. You blow the wall, batter the door, and the train comes out over everybody who was chasing you.",
+      "craft": {
+        "moment": "Stage 4. You have a white-hot steel block on the Rope, heavier than your ship, and it goes straight through every Wasp that gets in the way. A plated Bruiser stands in the doorway. You cannot dodge and keep the block. You swing wide, let go, and the door falls flat with the lamp of a train behind it.",
+        "sparks": [
+          "The loads are the reward for flying well: a good swing kills six Wasps on the way and still arrives hot. If the pilot saves the load and ignores the crowd, the path needs more crowd in it, not a hint.",
+          "A door that is half broken should look it from across the hall: one strap hanging, light through the gap. Then the third dead Bruiser is a plan and not luck.",
+          "After the train comes out, give the pilot two seconds of nobody shooting. Silence is what makes it land."
+        ],
+        "technique": [
+          "One boot through node scripts/fleet/game-lock.mjs run -- <the local game>, address ?foundryStages=4. Play ten tries in that one boot. Start new tries from Run Over, never by reloading.",
+          "Time these with the clock in the corner: first load on the Rope, door down, through the hole. Count the loads lost.",
+          "If the block will not go where it is thrown, look at weight and route before rules: FOUNDRY_HOT_CRANE.nearDropZ (500 now) and lostAt (650) in src/data/foundryStages.js, then the ships in the doorway (mind_the_gap in src/data/foundryStageCast.js). Do not touch the Rope, the ship or the camera.",
+          "If the pilot does not see what to do, move a light or a load. The lamp through the crack is the sign. Add no arrow and no text.",
+          "Change one number, play again from stage 3, keep or undo.",
+          "Set FOUNDRY_BUILT_THROUGH_STAGE to 4 and mend the one test in test/foundry-stages.test.mjs that expects 0."
+        ],
+        "bar": [
+          "The door opens with the first two loads in 6 of 10 tries that reach stage 4, with 2.5 loads or fewer lost for each door.",
+          "Stages 1 to 3 together take under 2 minutes, stage 4 takes 40 to 80 seconds.",
+          "Nobody is ever seen standing in a shut room, and no round waits for a ship the pilot cannot find.",
+          "You start another try without thinking about it."
+        ],
+        "traps": [
+          "A test bot finishing stage 4 proves nothing about the carry. A person has to fly it.",
+          "Do not soften the Bruiser first. If stage 4 is too hard, the usual fault is that he stands where the block must land.",
+          "After round 4 a stamped run plays round 5 as it is today, with every wall open. That is meant.",
+          "Do not start the next area while the carry is a chore."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "CONTENT-LAST-TRAIN-CASTS",
+      "board": "design",
+      "title": "Who comes in stages 5 to 14 of the train level, when and from which side",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/data/foundryStageCast.js",
+        "src/data/foundryStages.js",
+        "test/foundry-stage-cast-late.test.mjs",
+        "test/foundry-stage-cast.test.mjs",
+        "test/foundry-stages.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-stage-cast.test.mjs",
+        "test/foundry-stages.test.mjs",
+        "test/swarm-floor.test.mjs",
+        "test/foundry-level.test.mjs"
+      ],
+      "player": "Every stage brings its own crowd, and each crowd needs a different trick.",
+      "design": "Write the rows in ROWS of src/data/foundryStageCast.js for the stages below, in the form the four rows there already have. Times are seconds from the start of the stage. Nobody meets them yet: FOUNDRY_BUILT_THROUGH_STAGE keeps them shut. Helpers in that file: wasps(at, count, gate), pack(at, enemyId, count, {gate}, extra).\nthe_charge: pack 0 bruiser_brawler 1 diagonal_a; pack 6 detonator_dart 3 front; pack 12 bruiser_brawler 1 diagonal_b; pack 18 detonator_dart 3 rear. Both Bruisers get staged: true and distance: 230 in the entrance object and weaponDamageMult: PLATED in extra. newcomer bruiser_brawler. twist 'Stand by a column. Make him miss.' question 'Put a column between you and the Bruiser.' answer 'Throw a stunned Bruiser at the other one' answerVerb 'throw'.\nlet_her_go: wasps 0 x4 front; pack 6 detonator_dart 3 rear; pack 10 load_tug 1 front; pack 14 bruiser_brawler 1 diagonal_b staged, distance 230, guard 'east_freight', PLATED; wasps 20 x4 rear; pack 26 detonator_dart 3 front. late: { guard: 'east_freight', weaponDamageMult: PLATED }. newcomer load_tug. twist 'Pull the wedge. Run after the train.' question 'Get the wedge off the rail.' answer 'Rope the wedge and boost away' answerVerb 'rope'.\nlong_shots: wasps 0 x5 front; pack 6 lancer_sniper 3 diagonal_a; wasps 12 x4 rear; pack 14 load_tug 1 front; pack 20 lancer_sniper 3 diagonal_b; wasps 26 x4 front; pack 29 load_tug 1 rear; pack 34 lancer_sniper 3 front; wasps 40 x4 rear. newcomer lancer_sniper. twist 'Hide behind your haul.' question 'Keep your haul between you and the Lancers.' answer 'Throw your haul at the Lancers' answerVerb 'throw'.\nlights_out: pack 0 quiet_ghost 4 front; pack 6 mine_layer_jackal 3 rear; pack 10 load_tug 1 front; pack 14 quiet_ghost 5 diagonal_a; pack 20 mine_layer_jackal 3 front; pack 24 load_tug 1 rear; pack 28 quiet_ghost 5 diagonal_b; pack 34 mine_layer_jackal 2 rear. newcomer quiet_ghost. twist 'The coil shows them.' question 'Drag a Ghost into the coil.' answer 'Drag a Ghost into the coil' answerVerb 'rope'.\ntug_of_war: pack 0 tether_control_raider 2 front; wasps 4 x6 rear; pack 10 bruiser_brawler 1 diagonal_a; pack 14 tether_control_raider 3 rear; wasps 20 x6 front; pack 24 bruiser_brawler 1 diagonal_b; pack 28 tether_control_raider 3 front; wasps 34 x6 rear; pack 40 bruiser_brawler 2 diagonal_a; pack 46 tether_control_raider 2 rear. Bruisers PLATED. newcomer tether_control_raider. twist 'Take the coil home.' question 'Tow the coil to the signal house.' answer 'Tow the coil to the signal house' answerVerb 'rope'.\nquiet: wasps 0 x5 front; pack 3 detonator_dart 4 rear; pack 6 bruiser_brawler 1 diagonal_a PLATED; pack 10 lancer_sniper 3 diagonal_b; pack 16 bruiser_brawler 1 front PLATED. Times count from the bell. newcomer bruiser_brawler. twist 'Set the room. Then ring.' question 'Ring when you are ready.' answer 'Throw something heavy into the pack' answerVerb 'throw'.\nthe_last_train: wasps 0 x7 front; pack 4 load_tug 2 front; pack 8 bruiser_brawler 1 front. newcomer load_tug. twist 'Hang on to the last car.' question 'Rope the last car.' answer 'Rope the last car' answerVerb 'rope'.\nIn src/data/foundryStages.js replace undecided(12) of 'quiet' with C('wasp_swarmer', 5), C('detonator_dart', 4), C('lancer_sniper', 3) and undecided(10) of 'the_last_train' with C('wasp_swarmer', 7), C('load_tug', 2), C('bruiser_brawler', 1). Leave iron_maw, vermin and corsair_wing unwritten: a boss and the Mites come another way, and their own jobs write them.",
+      "check": "npm test -- test/foundry-stage-cast-late.test.mjs, then the same for test/foundry-stage-cast.test.mjs and test/foundry-stages.test.mjs. The new test, for each of the seven stages: the ships in packages add up to the stage's cast, counted by enemyId; every time is the same as, or at least 80 ticks from, the one before; each row has twist, question, answer, answerVerb and newcomer.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-LAST-TRAIN-CASTS"
+      ],
+      "leadNotes": [],
+      "outcome": "Every stage brings its own crowd, and each crowd needs a different trick.",
+      "craft": {
+        "moment": "You find out you are good at this. Ten raiders hook you at once, and you throw one of them through his own Bruiser.",
+        "sparks": [
+          "The killer of a stage always lands while there is something else to do. That is the whole craft of these times: the Lancers come when your hands are full of Wasps.",
+          "Ammunition arrives a few seconds before the thing it is for. Wasps, then the Bruiser. Never the other way round."
+        ],
+        "technique": [
+          "Copy the shape of mind_the_gap in the same file for a stage with a late row, and second_helpings for one without.",
+          "PLATED is already a constant there. Pass it in extra as weaponDamageMult.",
+          "stage.cast in foundryStages.js and the packs must agree, ship for ship. Count twice.",
+          "The first test in test/foundry-stage-cast.test.mjs lists the four keys of FOUNDRY_STAGE_CAST. Add the seven new ids in the order of the stages. Its loop over rounds 1 to 4 stays as it is.",
+          "Write the new test by reading FOUNDRY_STAGES and FOUNDRY_STAGE_CAST only. It needs no game."
+        ],
+        "bar": [
+          "The seven rows read like the four above them.",
+          "No run that is played today deals a different ship."
+        ],
+        "traps": [
+          "Do not raise FOUNDRY_BUILT_THROUGH_STAGE.",
+          "Do not give these packs a door. The arrival code (src/systems/foundryStageArrival.js) picks one that can reach the pilot.",
+          "Write no row for a boss. The planner would bring him twice."
+        ],
+        "level": "any"
+      }
+    },
+    {
+      "id": "SIM-LAST-TRAIN-PARTS",
+      "board": "engine",
+      "title": "Two or three stages run inside one round, and a run you left comes back to the same open doors",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra-high",
+      "budgetMin": 150,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-LAST-TRAIN-SWITCH-ON"
+      ],
+      "files": [
+        "src/systems/survivalWave.js",
+        "src/runtime/survivalRoundPlan.js",
+        "src/data/swarmCourse.js",
+        "src/data/foundryStages.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/survivalAnnounce.js",
+        "src/ui/survivalHud.js",
+        "src/systems/runSession.js",
+        "src/systems/foundryHallRuntime.js",
+        "test/foundry-parts.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-stages.test.mjs",
+        "test/foundry-level.test.mjs",
+        "test/foundry-endings.test.mjs",
+        "test/cold-dark.test.mjs"
+      ],
+      "player": "One fight turns into another with no pause: the last Bruiser falls, and the wall behind him starts to bulge.",
+      "design": "Rounds 5 and 6 hold two stages and round 10 holds three. Today only part 1 is ever asked for: survivalWave.js calls foundryStageAt(level, wave) with no part. Build the step from part to part inside the live round, and make a resumed run remember its openings. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-parts.test.mjs. Cases: round 5 with both parts pays its clear once; the boss line, the boss bar and Kiln's bet wait for the boss's part; a run saved in every break comes back with the same walls; a run with no stamp is the same as before.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-LAST-TRAIN-PARTS"
+      ],
+      "leadNotes": [],
+      "outcome": "One fight turns into another with no pause: the last Bruiser falls, and the wall behind him starts to bulge.",
+      "craft": {
+        "moment": "You have just made a Bruiser run into a column and you are laughing. Then the middle wall bends toward you like a tin lid.",
+        "sparks": [
+          "The next part begins on a thing that happens in the room, never on a banner: a bulge, a bell, a lamp.",
+          "Leave a breath of two seconds between the last death and the first sign of the next part. Long enough to turn round, too short to relax."
+        ],
+        "technique": [
+          "The stages of a round come from foundryStagesOfRound(level, round) in src/data/foundryStages.js. Keep the live part as a whole number on run.telemetry.foundryLevel.part, 1 when the round is planned. Its one writer is runSession, asked by an event from the wave owner.",
+          "In survivalWave.js, where a round with every ship dead would clear, ask first whether stage.part < stage.parts. If so: raise the part, plan the next stage's ships into the same round with their times counted from now, and tell foundryLevel to begin that stage (the comment over its begin function already says a later part is the planner's to begin).",
+          "Pay, cards, save and the clear line belong to the round. They happen once, after the last part.",
+          "Everything that asks \"is this round 5 or 10\" to start boss things must ask whether the live stage has a boss. Find them with a search for isBossWave and iron_maw in survivalAnnounce.js and the HUD file.",
+          "For a resume, write { part, walls } into the same telemetry field. foundryHallRuntime lays the hall out from it, and the pilot starts at the mouth of the area he was in."
+        ],
+        "bar": [
+          "No freeze and no banner between parts.",
+          "The ship counter shows the live part only."
+        ],
+        "traps": [
+          "Do not plan the same round twice to get a second part. Many systems remember \"round N is done\" and would pay nothing or never start.",
+          "The drawing side makes ships ready from the same plan. Give it every part of the round at once, or the first Maw stutters in.",
+          "The save version is 43. Telemetry needs no migration, so write none."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "CONTENT-LAST-TRAIN-THE-CHARGE",
+      "board": "design",
+      "title": "Two Bruisers among the columns, then the Iron Maw comes through the wall",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 7,
+      "seat": "astra-high",
+      "budgetMin": 100,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-LAST-TRAIN-PARTS",
+        "CONTENT-LAST-TRAIN-CASTS"
+      ],
+      "files": [
+        "src/data/foundryStages.js",
+        "src/data/foundryStageCast.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/capitalBossEncounters.js",
+        "src/render/arenaSets/foundryOpenings.js",
+        "src/render/arenaSets/foundryOpeningRows.js",
+        "test/foundry-maw-wall.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-level.test.mjs",
+        "test/foundry-stage-cast.test.mjs",
+        "test/swarm-floor.test.mjs",
+        "test/foundry-signal-routes.test.mjs"
+      ],
+      "player": "You stand with your back to a steel column and dare a Bruiser to hit you. Then something far bigger makes its own door.",
+      "design": "Stages 5 and 6, in the Melt: the room left of x -1150. Columns stand at (-1525, -330) and (-1825, 235) (FOUNDRY_STAGE_PLACES.columns), a press pair at (-1675, 340) and (-1675, 540). Stage 5 is written by CONTENT-LAST-TRAIN-CASTS. Stage 6: the Maw enters only through the middle wall (west_middle, x -1150, z 0, 230 to each side), which then stays open and is the way back to the Court. With it come Wasps 3 at 8 s, Darts 3 at 18 s, Wasps 3 at 28 s, Darts 2 at 40 s. Last, FOUNDRY_BUILT_THROUGH_STAGE becomes 6. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-maw-wall.test.mjs: in a staged run the Maw always arrives through west_middle and the wall is open for good after it; in a run without stages he arrives as today. One short boot from stage 5 with the stage option, to look at the bulge and the break.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-LAST-TRAIN-THE-CHARGE"
+      ],
+      "leadNotes": [],
+      "outcome": "You stand with your back to a steel column and dare a Bruiser to hit you. Then something far bigger makes its own door.",
+      "craft": {
+        "moment": "The wall bulges. Nothing else moves. Two seconds later half of it is in the air and the Maw is standing where it was, with the light of the Court behind him.",
+        "sparks": [
+          "The wall he breaks is your way out. He came to shut you in and opened the building.",
+          "His jaw lies where he dies and stays there. Three minutes later you throw it at insects.",
+          "The pieces of his own wall are the first good food to throw down his throat."
+        ],
+        "technique": [
+          "The wall is a fact in FOUNDRY_WALLS with key null, so nobody but the script opens it. Call openWall(hall, 'west_middle', 'boss', hit) in foundryLevel.js from the boss's arrival, not from a timer.",
+          "Two beats. At T minus 2 s emit one event for the bulge. In foundryOpenings.js bend the plate rows of that wall out by 14 WU at the middle and 0 at the ends over 0.4 s, then hold. At T move him from x -1060 to his place at 300 WU a second, and swap the plates for 8 to 12 slabs that leave with half his speed.",
+          "Borrow the slab motion of the freight door in foundryOpenings.js (FOUNDRY_DOOR_HOLD_S 0.16, FOUNDRY_DOOR_FALL_S 0.32). Same steel, thrown sideways, not falling.",
+          "Light does the scale: the Court is warm and lit, the Melt dark. When the wall goes, a warm slab of light lies across the floor with his shadow in it. Use a light row in foundryOpeningRows.js as door 1 does.",
+          "His score, charge and bite are finished work in capitalBossEncounters.js. Change only where he starts."
+        ],
+        "bar": [
+          "With the sound off you look at the wall before it breaks.",
+          "He never appears out of nothing, and never through a wall that is still drawn."
+        ],
+        "traps": [
+          "The wall runs up and down the screen, so you see it edge on. Judge the bulge from the play camera, never from the front.",
+          "Keep the slabs marked so that the sweep of loose steel (22 pieces at most) leaves his jaw and the door alone.",
+          "No camera shake over 0.3 s, and no zoom."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "CONTENT-LAST-TRAIN-VERMIN",
+      "board": "design",
+      "title": "Insects pour in through the holes you made, and the crane driver helps",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 8,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-LAST-TRAIN-THE-CHARGE"
+      ],
+      "files": [
+        "src/data/foundryStageCast.js",
+        "src/systems/swarmBroodWaves.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/survivalArena.js",
+        "test/foundry-flood.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-level.test.mjs",
+        "test/foundry-hot-crane.test.mjs",
+        "test/foundry-stage-cast.test.mjs",
+        "test/saucer-trial.test.mjs"
+      ],
+      "player": "The holes you were proud of are where they come in. They flow round steel like water, and a swung jaw takes eight at once.",
+      "design": "Stage 7, in the Court: 18 Mites in one flood, then 4 Zealots, two at 6 s and two at 14 s. The Mites enter only through openings the run has made: the fallen freight door and the Maw's hole. Once, on the thickest part, the crane drops a white-hot load by itself. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-flood.test.mjs: 18 Mites, all through open holes and none through a shut wall; the stage ends; the crane drops once and its kills are the pilot's.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-LAST-TRAIN-VERMIN"
+      ],
+      "leadNotes": [],
+      "outcome": "The holes you were proud of are where they come in. They flow round steel like water, and a swung jaw takes eight at once.",
+      "craft": {
+        "moment": "You hear them before you see them, and then the hole fills. You have the Maw's own jaw on the Rope. One slow circle, and there is a clean ring of floor round you.",
+        "sparks": [
+          "The crane driver has watched you all night. He picks the thickest spot and lets go, and his lamp blinks once. Nobody says anything.",
+          "Mites give way in front of a fast haul and close in behind it, as fish do. So a second swing the other way is better than one long one."
+        ],
+        "technique": [
+          "createBroodWaves in src/systems/swarmBroodWaves.js already raises and steers Mites. Give it the spawn points: the middle of each wall that hall.walls calls open, 40 WU inside the Court.",
+          "Release them over 3 s, nine at each hole, so it reads as pouring. All at one hole if only one is open.",
+          "The help: two seconds after 12 or more are alive, find the cell of 120 by 120 WU with most Mites in it, no nearer than 200 to the pilot. Ask the crane for a hot load there, the way FOUNDRY_HOT_CRANE loads are asked for in survivalArena.js. Blink the cab lamp (foundryCraneStory.js) a full second before the load lands.",
+          "Credit the kills with recordImpulseProvenance to the pilot, as lagrangeStar.js does in credit()."
+        ],
+        "bar": [
+          "The flood reads as one animal at the play camera.",
+          "Nobody is crushed by the helping load without a second of warning."
+        ],
+        "traps": [
+          "Do not make the Mites shoot. Being surrounded is the danger.",
+          "The drop happens once a try. Twice is a turret.",
+          "On the old rounds nothing changes."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "PLAY-LAST-TRAIN-LET-HER-GO",
+      "board": "engine",
+      "title": "Pull the wedge, and the train smashes the far door and takes the lights with it",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 9,
+      "seat": "astra-high",
+      "budgetMin": 140,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-LAST-TRAIN-VERMIN"
+      ],
+      "files": [
+        "src/systems/foundryLevel.js",
+        "src/systems/foundryEndings.js",
+        "src/systems/freightLane.js",
+        "src/render/arenaSets/foundryOpenings.js",
+        "src/render/arenaSets/foundrySet.js",
+        "src/systems/survivalArena.js",
+        "src/data/foundryStages.js",
+        "test/foundry-wedge.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-endings.test.mjs",
+        "test/foundry-level.test.mjs",
+        "test/freight-lane.test.mjs",
+        "test/foundry-signal-routes.test.mjs"
+      ],
+      "player": "You rope the wedge under the train's wheels, boost, and it comes out like a cork. The train goes past you, through the door, through the power line, and the whole hall goes black.",
+      "design": "Stage 8 and the dark after it. The train stands at FOUNDRY_TRAIN.wedge (x 120) since stage 4. A loose wedge lies against its first wheel. Pull it 60 WU off the rail and the train runs, opens the east freight door (x 1150, z 800) and cuts the power. Ends when the pilot flies through the hole. FOUNDRY_BUILT_THROUGH_STAGE becomes 8 when PLAY-LAST-TRAIN-SAFE-ROOMS is in too. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-wedge.test.mjs: pulled 60 off the rail frees the train; the door opens in the tick its first car arrives; nothing shut stands in its path; presses do nothing while the power is off. One boot from stage 7 to see the lights go.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAST-TRAIN-LET-HER-GO"
+      ],
+      "leadNotes": [],
+      "outcome": "You rope the wedge under the train's wheels, boost, and it comes out like a cork. The train goes past you, through the door, through the power line, and the whole hall goes black.",
+      "craft": {
+        "moment": "The wedge is out and flying past your canopy on the Rope. Behind you forty tonnes a car begin to roll. You do not have to look. You have to get out of the way.",
+        "sparks": [
+          "The wedge is the best thing to throw in the whole Court, and you have it in your hand the moment you need it.",
+          "The lights go out from the far end toward you, one bay at a time, so the dark comes at you like a thing.",
+          "After the dark, the only light is the one on the train. Follow it."
+        ],
+        "technique": [
+          "The wedge is one dynamic body: a steel chock 34 long and 14 high, mass 45, resting against the lead car's nose, x 156, z 800. It gets the same marks as an ingot so that the Rope takes it. Model: two boxes and a chain in the forge style of the ingots, rust edge, no glow.",
+          "foundryLevel.js watches it in stage 8 only. When its distance from the rail line z 800 passes 60, emit freight:trainSend as sendFoundryTrain does in foundryEndings.js, with toX past the east wall and afterS 1.5.",
+          "Open east_freight in the tick the lead car's nose reaches x 1126, so the crash and the hole are one event.",
+          "Lights: dim by bay with the deck lamps in foundrySet.js. Bays from x 2600 to x -2600 go out 0.12 s apart. Leave 12 per cent of the key light and every lamp that sits on a ship or a train. Nothing may be fully black: a pilot sees hulls at arm's length.",
+          "Spare key: when the wedge has been tried for 30 s and has not come out, a Bruiser's charge can knock it too."
+        ],
+        "bar": [
+          "The pull is a swing and a boost, one try for a good pilot and three for a new one.",
+          "Over 2 seconds from the first bay out to the last.",
+          "In the dark you can still name every ship on screen."
+        ],
+        "traps": [
+          "The train must not start toward a pilot who is in front of it without 1.5 s of horn and lamp.",
+          "Both rail shutters have to be up before it moves. The lane asks for that through onShutterInWay in survivalArena.js.",
+          "Dark is less light, not a black sheet over the picture."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "PLAY-LAST-TRAIN-SAFE-ROOMS",
+      "board": "design",
+      "title": "Two more rooms to breathe in: the Lamp Room and the Signal House",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 9,
+      "seat": "astra-high",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-LAST-TRAIN-PARTS"
+      ],
+      "files": [
+        "src/data/foundryStages.js",
+        "src/data/foundryHall.js",
+        "src/systems/foundrySafeRoom.js",
+        "src/data/swarmFloor.js",
+        "src/data/foundryShutter.js",
+        "src/render/arenaSets/foundryInnerWallRows.js",
+        "src/render/arenaSets/foundryShutter.js",
+        "test/foundry-safe-rooms-far.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-safe-room.test.mjs",
+        "test/foundry-shutter.test.mjs",
+        "test/swarm-floor.test.mjs",
+        "test/foundry-level.test.mjs"
+      ],
+      "player": "The shutter bangs down behind you. One lamp, a repair rack, and a wall where everybody who got this far scratched a mark.",
+      "design": "The Weighbridge works. Build the other two rooms in FOUNDRY_SAFE_ROOMS the same way: lamp_room (x 1174 to 1500, z 524 to 920, shutter at x 1500; Repair and a gun rack) and signal_house (x 2272 to 2576, z 184 to 456, entered from above, no side shutter; Repair, Forge, Taps and the Crate). Two enemy doors open into them and go in a staged run: door_pe_s_wing at (1174, 600) and the east door at (2600, 560).",
+      "check": "npm test -- test/foundry-safe-rooms-far.test.mjs: in a staged run no enemy door opens into a safe room; each pad sells only in its room; the Lamp Room's shutter is up whenever a scripted train is due. One picture of each room from the hall bench.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAST-TRAIN-SAFE-ROOMS"
+      ],
+      "leadNotes": [],
+      "outcome": "The shutter bangs down behind you. One lamp, a repair rack, and a wall where everybody who got this far scratched a mark.",
+      "craft": {
+        "moment": "You come in on a third of your hull with the swarm a second behind you. The shutter drops, you hear them hit it, and for the first time in three minutes you look around.",
+        "sparks": [
+          "The marks on the wall. Weighbridge: many neat rows of five. Lamp Room: fewer, and shaky. Signal House: four marks, and your own best run is the last one.",
+          "They go on knocking on the shutter for ten seconds, then stop. That is when you start to wonder what they are doing."
+        ],
+        "technique": [
+          "src/systems/foundrySafeRoom.js and src/data/foundryShutter.js do all of this for the Weighbridge by its name. Turn the name into a parameter that reads foundrySafeRoomAfter(level, round). Do not copy the file.",
+          "The Lamp Room is the Weighbridge mirrored in x. Mirror its wall rows in foundryInnerWallRows.js by turning x into -x, and check that the plate faces still look inward.",
+          "Repair keeps its price, SWARM_FLOOR_REPAIR_PRICE 200 and two in a stop.",
+          "Scratches are thin flat plates lit from the side, as the Weighbridge's are. Count: 23 groups of five, then 9, then 4."
+        ],
+        "bar": [
+          "Each room is known at once from its light: amber work lamp, one cold lamp, green signal glass.",
+          "No ship of theirs is ever shut in with you."
+        ],
+        "traps": [
+          "Both rooms 1 and 2 lie across the rail at z 800. A shutter that is down when the train is sent stops the best scene in the level.",
+          "Find the doors to retire by where they stand. The names main and wing are the other way round on the east wall."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "CONTENT-LAST-TRAIN-DARK-SIDE",
+      "board": "design",
+      "title": "Three fights in the dark round one blue light, and you carry the light home",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 10,
+      "seat": "astra-high",
+      "budgetMin": 140,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-LAST-TRAIN-LET-HER-GO",
+        "PLAY-LAST-TRAIN-SAFE-ROOMS"
+      ],
+      "files": [
+        "src/data/foundryStages.js",
+        "src/systems/hazardTotems.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/foundryEndings.js",
+        "src/render/arenaSets/foundrySet.js",
+        "test/foundry-coil.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-level.test.mjs",
+        "test/foundry-endings.test.mjs",
+        "test/swarm-floor.test.mjs",
+        "test/boss-record.test.mjs"
+      ],
+      "player": "The only light left is a coil that snaps blue every two seconds. Ghosts show in it for a blink. Then raiders tear it loose, and you have to steal it back.",
+      "design": "Stages 9, 10 and 11 in the Cold Side (x 1150 to 2600). The Arc Coil stands at (1525, -60). Casts: CONTENT-LAST-TRAIN-CASTS. Stage 9 is lit by its flicker alone. Stage 10: Ghosts show only in the flicker. Stage 11: raiders pull the coil off its stand and drag it about; it ends when the pilot sets it down in the Signal House (ending kind delivered). Then the lights come back, and the west tunnel has power. FOUNDRY_BUILT_THROUGH_STAGE becomes 11. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-coil.test.mjs: raiders take a coil nobody holds; it cannot be lost or broken; setting it down ends the stage once; the tunnel is shut before and live after. One boot from stage 9 to judge the dark.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-LAST-TRAIN-DARK-SIDE"
+      ],
+      "leadNotes": [],
+      "outcome": "The only light left is a coil that snaps blue every two seconds. Ghosts show in it for a blink. Then raiders tear it loose, and you have to steal it back.",
+      "craft": {
+        "moment": "You are towing the only light in the building. Everything you pass wakes up blue for a blink and goes dark again, and something with a hook is coming for it.",
+        "sparks": [
+          "The light you carry is also your weapon. It snaps whatever you drag it past, so the way home is a line of dead raiders.",
+          "When it is set, the lights slam on bay by bay toward you, and the dead presses start to beat again. You did that.",
+          "Two hooks on the coil at once: you and a raider pulling the same thing. Cut, let him fall backward, take it again."
+        ],
+        "technique": [
+          "The coil is a hazard totem. Its beat and its strike are in src/systems/hazardTotems.js. In a staged run it hits a Ghost for a quarter of his hull, so four hits do it.",
+          "Flicker: one light on the coil, up in 0.05 s, down over 0.35 s, every 2 s. Between beats the room keeps the dark level of stage 8.",
+          "A Ghost is drawn at 6 per cent between beats and fully in the flash. Use his own cloak value, not a second one.",
+          "For the theft: two raiders with a free line take the coil as their tow target when nobody holds it. Their pull is their ordinary one. They drag it 200 to 400 WU and let go when shoved.",
+          "Delivered: the coil's middle inside signal_house in foundryStages.js, slower than 40, for half a second. Ask it in foundryEndings.js beside fly_through."
+        ],
+        "bar": [
+          "You always know where the coil is, even off the screen: its flash reaches the edge of the glass.",
+          "The lights coming back take 1.5 s from end to end.",
+          "A new pilot finishes the tow in under a minute."
+        ],
+        "traps": [
+          "A strobe harms people. Never more than one flash in two seconds, and with Reduce flashing on it breathes instead.",
+          "A mine a pilot could not see is a cheap death. Every mine shows its own small lamp in the dark.",
+          "If the coil is stuck behind something for 10 s, let a raider pick it up. Never move it by itself."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "PLAY-LAST-TRAIN-BELL-AND-WING",
+      "board": "design",
+      "title": "A quiet room, a bell, and the fight you asked for",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 11,
+      "seat": "astra-high",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-LAST-TRAIN-DARK-SIDE"
+      ],
+      "files": [
+        "src/systems/foundryLevel.js",
+        "src/systems/survivalWave.js",
+        "src/data/foundryStages.js",
+        "src/data/foundryStageCast.js",
+        "src/systems/survivalRewards.js",
+        "test/foundry-bell.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-gate-lamp.test.mjs",
+        "test/foundry-level.test.mjs",
+        "test/foundry-signal-routes.test.mjs",
+        "test/cold-dark.test.mjs"
+      ],
+      "player": "For once nobody comes. You drag the steel where you want it, take a breath, and ring.",
+      "design": "Stage 12: a bell post on the east platform at (1900, 620), or the nearest clear floor to it. Nobody arrives until the pilot hits, ropes or shoves it. Stage 13: the five aces of the Corsair Wing, with Darts 3 at 8 s and 3 at 22 s and a Tug at 14 s and 30 s. It ends only when all five are dead. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-bell.test.mjs: nobody comes before the bell, all 14 after it; a shot the pilot did not fire does not ring it; the wing's purse is paid once, when the fifth ace is dead.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAST-TRAIN-BELL-AND-WING"
+      ],
+      "leadNotes": [],
+      "outcome": "For once nobody comes. You drag the steel where you want it, take a breath, and ring.",
+      "craft": {
+        "moment": "Four ingots in a row, a smashed door leaning where you want them to come round. It is so quiet that you hear your own engine. You ring.",
+        "sparks": [
+          "An expert rings in the first second and takes them with what is already on the Rope.",
+          "Throw something at the bell from across the platform and you are standing in the right place when they come.",
+          "Rope one ace. The other four will not shoot through their friend."
+        ],
+        "technique": [
+          "The gate lamp is the same object with another job: src/systems/foundryGateLamp.js decides who rang it. Lift its test for \"was that the pilot\" into a small shared function and use it for the bell.",
+          "Hold the cast by giving every package of the stage atTick Infinity until the bell, then add the tick of the bell. ringFoundryGate in foundryStageCast.js shows the edit of the waiting list.",
+          "The bell is a real bell: a steel bowl 20 across on a bent post. It swings on the side it was hit, 30 degrees, dying away over 3 s.",
+          "Aces: the existing wing score. The only new thing is that the part cannot end before the fifth."
+        ],
+        "bar": [
+          "No timer is ever shown, and standing still is never punished.",
+          "In the play view the bell is the only thing on the platform that moves."
+        ],
+        "traps": [
+          "Do not ring by itself after a minute. Waiting is the pilot's right.",
+          "Do not count the setup time against the clear bonus."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "PLAY-LAST-TRAIN-RIDE",
+      "board": "engine",
+      "title": "Rope the last car and it drags you out through every hole you made",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "astra-high",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-LAST-TRAIN-BELL-AND-WING"
+      ],
+      "files": [
+        "src/systems/freightLane.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/foundryEndings.js",
+        "src/systems/survivalRun.js",
+        "src/systems/survivalRewards.js",
+        "src/data/foundryStages.js",
+        "test/foundry-last-train.test.mjs"
+      ],
+      "tests": [
+        "test/freight-lane.test.mjs",
+        "test/foundry-endings.test.mjs",
+        "test/night-x46.test.mjs",
+        "test/cold-parcel.test.mjs"
+      ],
+      "player": "The train you freed comes back for you. You hook the last car and hang on, past the signal house, through the door it smashed, over the Maw's jaw, and out.",
+      "design": "Stage 14. The train starts from the east end and runs west down the rail at z 800, 5,200 WU to the west tunnel. The pilot ropes the last car. Ten ships stand on or beside the line. Crossing x -2600 clears round 10 and the level: get off with half again on all Scrap, or stay on for round 11 as it is today. FOUNDRY_BUILT_THROUGH_STAGE becomes 14. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build.",
+      "check": "npm test -- test/foundry-last-train.test.mjs: from the platform to the tunnel nothing shut is in its path; a missed train is followed by another in 10 s; crossing clears once; both choices work. Then ride it, in one boot from stage 12.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAST-TRAIN-RIDE"
+      ],
+      "leadNotes": [],
+      "outcome": "The train you freed comes back for you. You hook the last car and hang on, past the signal house, through the door it smashed, over the Maw's jaw, and out.",
+      "craft": {
+        "moment": "You stop steering. The line goes tight, your ship swings out behind the last car like a water skier, and the whole night goes past backward in 25 seconds.",
+        "sparks": [
+          "Steer and you swing out to the side; whatever you swing into goes flying. The train gives you more speed than your engine ever did, and you spend it on them.",
+          "You see each thing you broke once more, in order. Nobody tells you it was you.",
+          "The crane hook hangs over the line. The driver pulls it clear just before you reach it, and his lamp blinks.",
+          "Let go inside the tunnel mouth and you leave faster than the train."
+        ],
+        "technique": [
+          "Speed 230 WU a second, up from rest over 3 s. freightLane.js holds trains to 200 now: raise it for this scripted train only. The ship cruises near 195 and boosts to about 390, so a pilot who falls off can catch up once.",
+          "The last car is the handle. It does no harm and the Rope does not let go of it by itself. The other cars hurt as usual.",
+          "Ships in the way stand at x 1900, 1500, 900, 500, 100, -400, -800, -1300, -1700 and -2200, turn and turn about 60 north and 60 south of the rail, and on the rail for the two Tugs. Facing the train, lamps on.",
+          "If the line snaps or whips, slow the train by 15 and try again. Never change the Rope.",
+          "The choice at the tunnel reuses the plate of the walk-out door, which already knows \"half again\"."
+        ],
+        "bar": [
+          "The ride takes 22 to 28 seconds and needs the pilot's hands for all of them.",
+          "First-time riders hang on in 7 of 10 tries."
+        ],
+        "traps": [
+          "Every shutter on the rail is up before it leaves. Ask for both.",
+          "No cut, no slow motion, no taking the stick away.",
+          "A pilot who swings wide meets the walls. That is the danger of this stage, so do not make them soft."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "PLAY-LAST-TRAIN-REMEMBERS",
+      "board": "engine",
+      "title": "Your last ship lies where it died, and the first door remembers you",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 13,
+      "seat": "astra-high",
+      "budgetMin": 130,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-LAST-TRAIN-RIDE",
+        "SIM-RUN-LUCK"
+      ],
+      "files": [
+        "src/systems/crucibleProfile.js",
+        "src/systems/foundryLevel.js",
+        "src/systems/runSession.js",
+        "src/data/foundryStages.js",
+        "src/systems/survivalResults.js",
+        "src/ui/screens/crucible.js",
+        "test/foundry-memory.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-stages.test.mjs",
+        "test/foundry-level.test.mjs",
+        "test/crucible-results.test.mjs",
+        "test/swarm-upgrades-effects.test.mjs"
+      ],
+      "player": "You come back and your own wreck is lying where they got you. So you rope it and throw it at them.",
+      "design": "What one try leaves for the next: the wreck of the last ship, the early door, and a line on the floor at your best distance. Plus a shuffle, so two tries are not the same. The whole level is written in .devshots/swarm-1230/LEVEL-1.md. Read its sections 2, 3 and 4 before you build. Section 5 has the details.",
+      "check": "npm test -- test/foundry-memory.test.mjs: the wreck never lies on a door, the rail or a pad; it pays nothing; an old profile loads; two runs with different luck deal different setups and two with the same luck the same.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAST-TRAIN-REMEMBERS"
+      ],
+      "leadNotes": [],
+      "outcome": "You come back and your own wreck is lying where they got you. So you rope it and throw it at them.",
+      "craft": {
+        "moment": "Second try, stage 2. That teal wing by the press is yours. You died there four minutes ago, one Reaver short. This time you are carrying yourself as a hammer.",
+        "sparks": [
+          "The wreck wears the paint and the gun you had on. It weighs what your ship weighed, so a Mule leaves you a better hammer than a Wasp.",
+          "Once you have broken the freight door on any earlier try, its wall is down and its straps are half gone from the first second. Go straight there and lose two hands of cards, or earn them first.",
+          "The best-distance mark is a scorch of boost flame across the deck with your initials scratched beside it. Passing it is the cheer."
+        ],
+        "technique": [
+          "The profile keeps one small record: { hullId, paint, x, z, stage } in hall-local numbers, written when a staged run ends in defeat. crucibleProfile.js owns reading and writing. Old profiles have none, which means no wreck.",
+          "Lay it as an ordinary wreck when that stage begins, turned as it fell. If its place is within 90 WU of a door, pad or the rail at z 800, slide it to the nearest clear spot with the same test the crates use.",
+          "The shuffle number is run.telemetry.luckSeed (SIM-RUN-LUCK). Draw each stage's setup from makeStream(swarmLuckSeed(run), \"stage:\" + stage.id). The first meeting with a stage always deals setup one.",
+          "Setups are data: up to three rows a stage in foundryStageCast.js. Begin with two for stages 2 and 5.",
+          "Run Over names the stage and not only the round: \"Let Her Go, round 6\"."
+        ],
+        "bar": [
+          "In 20 seconds of a new try you see one thing that is there because of you.",
+          "Two tries in a row never open the same way after stage 1."
+        ],
+        "traps": [
+          "Never a pile of old wrecks. One, the last.",
+          "Daily and weekly runs have no wreck and no early door: everybody gets the same hall."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "CONTENT-SWARM-LEVEL-TWO",
+      "board": "design",
+      "title": "Level two, Feed the Star: you open the wrecked shipyard by feeding it until it blows",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 16,
+      "seat": "astra-high",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-LAST-TRAIN-RIDE"
+      ],
+      "files": [
+        "src/data/lagrangeLevel.js",
+        "src/data/lagrangeStages.js",
+        "src/systems/lagrangeStar.js",
+        "src/systems/lagrangeCrucible.js",
+        "src/systems/survivalArena.js",
+        "src/data/swarmRoomCourses.js",
+        "test/lagrange-stages.test.mjs"
+      ],
+      "tests": [
+        "test/lagrange-star.test.mjs",
+        "test/swarm-space-level-foundation.test.mjs",
+        "test/light-encounter.test.mjs",
+        "test/light-aim-hazards.test.mjs"
+      ],
+      "player": "You are shut in a dead shipyard with a small hungry star. Feed it their ships. When it is full it throws everything, and that is how you open the doors.",
+      "design": "The second Swarm level, on rounds 11 to 20 in the Lagrange room, with the same bones as the train level: three areas, a safe place after each, a story with no words, a way out at the end. The room and the star are built: three keels at x -320 (z -840, 0, 840), two containment jaws round the core at (-1050, 0), a pier at (-1720, -195), and a star that swallows what you throw, swells for 2 s and shoves the whole room (src/systems/lagrangeStar.js). Write the stage table first, show it, then build area 1 until it is fun. Warning signs for the room, from the old paint job: INTERDICTION ZONE with IT FOLLOWED sprayed under it, and ONE SHIP AT A TIME answered OR TWO. TIED.",
+      "check": "npm test -- test/lagrange-stages.test.mjs for the table: every stage has one idea, one killer, one ending and ships that exist. Then play area 1 in one boot. Do not build area 2 before the first shove through a mooring is a shout.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-SWARM-LEVEL-TWO"
+      ],
+      "leadNotes": [],
+      "outcome": "You are shut in a dead shipyard with a small hungry star. Feed it their ships. When it is full it throws everything, and that is how you open the doors.",
+      "craft": {
+        "moment": "You have thrown eleven ships into it and it is white and shaking. You have two seconds to get behind a keel. The shove goes past you like a train, and the keel next door, four hundred units of dead ship, tears off its mooring and swings open like a gate.",
+        "sparks": [
+          "The doors are ships. Each keel hangs on two moorings. A shove from a full star breaks the one you can see is rusted, and the whole hull turns on the other, slowly, crushing what is behind it.",
+          "Shelter is the other half of the trick. Behind a hull you are safe; your enemies are not clever enough, or are they: after the first shove the Lancers hide too. Take their hull away.",
+          "Someone is keeping the star small. A work tug on the pier tows rubbish away from it whenever it gets hungry. Her lamp is green. After the second shove she understands, and begins to feed it with you.",
+          "The price: each shove leaves the star a size bigger for good. By the last stage the whole room leans toward it, and your throws bend.",
+          "The way out is the last shove. Stand on the rim with your line on the biggest wreck in the yard and let it throw you."
+        ],
+        "technique": [
+          "Copy the form of src/data/foundryStages.js: ROWS with id, name, round, area, idea, killer, cast, ending. Areas: the Slip (east of the keels, x -250 to 900), the Well (between the keels and the jaws), the Pier (west of the star, x -2100 to -1300).",
+          "Endings reuse the three that exist (cast_dead, wall_down, fly_through). \"Wall down\" means a mooring broken.",
+          "A mooring: a fixed solid pair at the keel's end. It breaks only when the front of a shove passes it. push() and lagrangeSheltered() in lagrangeStar.js already know where the front is. Then the keel becomes a body on a hinge: turn it 70 degrees over 2.5 s by moving its collider along with its picture, a step a tick.",
+          "Lasting growth: raise the star's rest throat (60) and pull by 15 per cent for each full shove, held on the run.",
+          "Bosses on rounds 15 and 20 stay as they are and get one stage each. The one at 20 must have to cross the Well.",
+          "First build only stages 1 to 3: eat three, feed it full, go through the gap."
+        ],
+        "bar": [
+          "Somebody who watches you for a minute can say what the star does.",
+          "Filling the star takes 40 to 60 seconds of good throwing, so the shove is earned.",
+          "The pilot is never pulled in from behind a screen of ships without having seen the edge of the pull."
+        ],
+        "traps": [
+          "The star pulls at 185 and a Wasp's engine is worth 96. The pilot has to be able to leave at any time with an empty Rope.",
+          "A hull that turns must push bodies, never jump through them. Move it in steps of 2 WU at the tip or less.",
+          "Do not use the star as a timer. It fills by throwing and by nothing else.",
+          "No ring graphic for the shove. What you see is what it moves: dust, wrecks, ships."
+        ],
+        "level": "claude"
+      }
+    },
+    {
+      "id": "CONTENT-SWARM-LEVEL-THREE",
+      "board": "design",
+      "title": "Level three, The Thaw: they are already here, frozen, and you are carrying the heat",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 18,
+      "seat": "astra-high",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-SWARM-LEVEL-TWO"
+      ],
+      "files": [
+        "src/data/cryoLevel.js",
+        "src/data/cryoStages.js",
+        "src/systems/cryoDriftArena.js",
+        "src/systems/survivalArena.js",
+        "src/data/swarmRoomCourses.js",
+        "test/cryo-stages.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-space-level-foundation.test.mjs",
+        "test/look-cryo.test.mjs",
+        "test/cryo-level-layout.test.mjs",
+        "test/cold-dark.test.mjs"
+      ],
+      "player": "A graveyard of frozen ships. It is silent, because everybody in it is asleep in ice. You have to drag a hot reactor through the middle.",
+      "design": "The third Swarm level, on rounds 21 to 30 in the Cryo room. Today the room has three warm wrecks (liner at (-1120, 760), cathedral at (0, -940), reactor at (1020, 640)), cold between them that leaves you 35 per cent of your steering, and a loose heat manifold that warms 70 WU round itself. The new idea: the crowd of each stage stands frozen in the room from the start. Cold, they are ammunition that shatters. Warm, they wake. Write the stage table first, show it, then build the first carry. Words for the walls, from the old paint job: SAID LAST CYCLE and COUNT'S SHORT, scratched in the frost.",
+      "check": "npm test -- test/cryo-stages.test.mjs for the table: every stage has one idea, one killer, one ending and ships that exist. Then play the first carry in one boot.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-SWARM-LEVEL-THREE"
+      ],
+      "leadNotes": [],
+      "outcome": "A graveyard of frozen ships. It is silent, because everybody in it is asleep in ice. You have to drag a hot reactor through the middle.",
+      "craft": {
+        "moment": "You are towing the heat through forty frozen Wasps, slowly, trying not to touch any. One of them blinks.",
+        "sparks": [
+          "You decide how many you fight. Swing the heat wide and a whole row wakes behind you. Throw a frozen one and it breaks like glass over the others.",
+          "Cut the heat loose and they stop where they are, mid-charge, one length from your nose. Then it is your turn.",
+          "Each wreck you warm lights its windows, one deck after the other, and somebody's old music is playing in the liner for four seconds before the speaker dies.",
+          "The ice between two wrecks is the wall. Park the heat against it, hold them off for twenty seconds, and the whole sheet lets go and drifts away in plates you can throw.",
+          "At the end you start the reactor. Everything thaws at once, the whole graveyard, and you leave through the cathedral with all of them behind you."
+        ],
+        "technique": [
+          "Copy the form of src/data/foundryStages.js. Areas: the Liner, the Cathedral, the Reactor. The ending of each area is delivered: the heat set down in the next wreck.",
+          "A sleeper is an ordinary ship of the stage's cast with its helm off and a frost skin: existing Cryo Lock, held for as long as it is cold. It is laid out at the start of the stage in rows, 60 to 90 WU apart, nose to one side, so they read as a fleet that was caught, not as scatter.",
+          "Waking takes 1.2 s in the heat: lamp flickers, frost falls off, engine coughs, then it hunts. Out of the heat it freezes again in 2 s. cryoZoneAt in cryoDriftArena.js already answers hot or cold for any point.",
+          "A cold ship that lands at 90 or more shatters: remove it, throw 5 to 7 ice pieces on, and the pilot gets the kill. Use the existing shatter kill in swarmRoundLedger.js.",
+          "The heat is the manifold prop, mass 70, on the Rope. Its light is warm, 200 WU wide, and is the only warm thing in the cold.",
+          "First build only: two warm wrecks, one carry, 40 sleepers."
+        ],
+        "bar": [
+          "On the first look you take them for wrecks. On the second you do not.",
+          "A careful pilot wakes 10 of 40, a greedy one all of them, and both can win.",
+          "You are never cold for more than 6 s without a choice you made."
+        ],
+        "traps": [
+          "At most as many awake at once as the round allows today. Sleepers must be cheap: one body, no thinking, no gun.",
+          "Ice is pale steel with a hard edge and frost in the seams. No blue fog, no crystals in rows.",
+          "A frozen ship that wakes inside a wreck's wall is a bug the player will find. Lay them only on open cells.",
+          "Thirty five per cent steering is annoying when nothing is happening. Keep the cold crossings short."
+        ],
+        "level": "claude"
+      }
     }
   ]
 }
