@@ -31,7 +31,17 @@ export async function fittings(root, camera, cells, site, underTubes) {
       ['crossing', 'cell', 'shards', 'drawer', 'tube', 'gate', ...Object.keys(parts)].map(name => brokenSteel(mill, name)));
     const scrap = await brokenSteel(mill, 'scrap');
     for (const [name, part] of Object.entries(scrap)) lod[name === 'rail' ? 'railFront' : name] = part.geometry;
-    batch('rebar', scrap.pipe, 240);
+    // Unbroken lengths used for bars and lamps have no torn socket.
+    for (const key of ['pipe', 'door', 'grating']) {
+      const { geometry, stockCount } = scrap[key];
+      const stock = new T.BufferGeometry();
+      const buffer = new T.InterleavedBuffer(geometry.attributes.position.data.array.subarray(0, stockCount * 8), 8);
+      for (const [attr, a] of Object.entries(geometry.attributes)) {
+        stock.setAttribute(attr, new T.InterleavedBufferAttribute(buffer, a.itemSize, a.offset));
+      }
+      lod['stock-' + key] = stock;
+    }
+    batch('rebar', { geometry: lod['stock-pipe'], material: leaf.material }, 240);
     Object.keys(parts).forEach((name, i) => batch('free' + name, ripped[i].whole));
     for (const [name, part] of Object.entries({ ...bridge, ...front })) {
       const id = name === 'rail' ? 'railFront' : name;
@@ -41,7 +51,7 @@ export async function fittings(root, camera, cells, site, underTubes) {
     for (const [name, part] of Object.entries(drawer)) batch('drawer' + name, part);
     batch('glass', crackedGlass(shards.whole.geometry));
     for (const [name, geometry] of Object.entries(lod)) {
-      if (name.startsWith('LOD2_')) continue;
+      if (name.startsWith('LOD2_') || name.startsWith('stock-')) continue;
       batch('far-' + name, { geometry, material: leaf.material }, name === 'cellFar0' ? cells.length : 220);
     }
     for (const side of ['west', 'east']) batches['far-' + side].userData.pivot = scrap[side].pivot;

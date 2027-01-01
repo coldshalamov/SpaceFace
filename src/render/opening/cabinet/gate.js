@@ -1,6 +1,7 @@
 // The far end of the Cabinet: two leaves that part, and the light that comes in between them.
 import * as T from 'three';
 import { at as put } from '../well/kit.js';
+import { survivor } from '../well/fallingIron.js';
 
 const Z = -1250, LOW = -66, HIGH = 60;
 
@@ -129,10 +130,10 @@ function breach(shell, lod, steel) {
     };
   }
   const cell = row('cells', lod.cellFar0, 144);
-  const deck = row('decks', lod.grating, 72);
+  const deck = row('decks', lod['stock-grating'], 100);
   const beam = row('truss', lod.length1, 4);
-  const lip = row('layers', lod.door, 90);
-  const glow = row('lamps', lod.pipe, 176, new T.MeshBasicMaterial());
+  const lip = row('layers', lod['stock-door'], 112);
+  const glow = row('lamps', lod['stock-pipe'], 176, new T.MeshBasicMaterial());
   for (const side of [-1, 1]) {
     const yaw = -side * Math.PI / 2;
     for (let i = 0; i < 9; i++) {
@@ -154,6 +155,27 @@ function breach(shell, lod, steel) {
     }
   }
   for (let i = 0; i < 3; i++) beam(20 - 19 * i, 16 - i * 8, -1232, .07, .41, 1, 1, 1, .27);
+  // Sight lines through the gaps in one floor end at a different depth on the next.
+  const pipe = row('risers', lod['stock-pipe'], 42);
+  const worker = survivor();
+  const stand = row('watch', worker.geometry, 2, worker.material);
+  const floors = [[-14,-1242,.13], [-6,-1198,-.09], [3,-1220,.05], [12,-1240,-.12], [21,-1170,.17]];
+  floors.forEach(([y,z,slope], j) => {
+    for (let i = -2; i <= 2; i++) {
+      if (i === (j % 3) - 1) continue;
+      const x = 12.5*i, h = y + slope*x, lean = slope + .085*Math.sin(i*7+j);
+      deck(x,h,z,0,lean,1,1.4,1.8,.06);
+      lip(x,h-1.5,z,0,Math.PI/2+lean,1.35,2.58,2,.052);
+      if (j < 2 && i === 1) stand(x,h+1.95,z-3,Math.PI,lean,1,1,1,.2);
+      for (let k = 0; k < 2; k++) {
+        const tilt = .22*Math.cos(j+i*3+k);
+        pipe(x-4+k,h-5,z+1,0,Math.PI/2+tilt,.74+.3*tilt,3+k*2,3+k*2,.08);
+      }
+    }
+  });
+  // A lift hangs between floors on two remaining risers.
+  for (const x of [-7,-1]) pipe(x,6,-1248,0,Math.PI/2,2,3,3,.06);
+  for (let i = 0; i < 3; i++) lip(-6+2*i,-6-.14*i,-1248,0,-.07,1,1.3,6,.09);
   // The fire is a hundred metres down the passage, behind the steel.
   return put(shell, new T.Mesh(new T.PlaneGeometry(90, 100), new T.ShaderMaterial({
     side: T.DoubleSide, uniforms: { time: { value: 0 } },
@@ -162,9 +184,10 @@ function breach(shell, lod, steel) {
     fragmentShader: `varying vec2 q; uniform float time;
       void main(){
         vec2 p = q*2.-1.;
-        float r = length((p-vec2(.19,-.1))*vec2(1.,1.4));
+        float r = length((p-vec2(.19,-.78))*vec2(.94,.85));
         float wave = sin(9.*p.x+time*3.)*sin(6.*p.y-time*4.) + .3*cos(47.*p.x-18.*p.y+time);
-        float f = max(0.,1.-r+.075*wave);
+        wave += .36*sin(32.*p.x+sin(19.*p.y-time*2.))*cos(24.*p.y-time);
+        float f = clamp(1.-r+.125*wave,0.,1.);
         gl_FragColor = vec4(vec3(.025,.006,.002)+vec3(1.7,.2,.012)*f*f+vec3(9.,3.,.4)*pow(f,14.),1.);
       }`,
   })), 0, 0, -1134);
