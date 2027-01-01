@@ -73,7 +73,7 @@ export function freight(road, fleet, site, engine, axis, cage) {
     }
     const head = ride.s;
     const front = railAt(head);
-    const strength = T.MathUtils.smoothstep(now - ride.called, 0, 3);
+    const strength = T.MathUtils.smoothstep(now - ride.called, 0, 5);
     const yaw = Math.atan2(front.dx, -front.dy);
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     axis.set(sn,-.028,cs).normalize();

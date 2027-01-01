@@ -135,7 +135,8 @@ function rider(r, d, now, dt) {
   if (d.gone) return;
   const w = r.wagons[d.car];
   if (!d.line && !d.flying) {
-    d.rot = Math.PI - .11 * Math.cos(d.early * 46 + now);
+    const glance = clamp((now-r.called-(940+d.pos.z)*.048)/1.49,0,1);
+    d.rot = Math.PI - .11*Math.cos(d.early*46+now) + 1.29*Math.sin(glance*Math.PI);
     const first = d === r.riders[0];
     if (now > r.called - (first ? .49 : 0)) {
       const limit = first ? 5 : 1.5;

@@ -54,6 +54,11 @@ export function vapour(root, smoke) {
       }
     }
     if (engine?.w > 0) {
+      for (let j=0;j<12;j++) {
+        const t=(now*.43+j*.173)%1;
+        puff(t,centre(z)+13*Math.sin(j*11.7),14-t*t*13,z+26+j*4,
+          .78+4*t,.84,.71,.54,engine.w*.48);
+      }
       // Each joint sheds once as the pressure wave reaches it. Leave the
       // falling dust at that joint while the carriages go past underneath.
       for (let j = 0; j < 104; j++) {

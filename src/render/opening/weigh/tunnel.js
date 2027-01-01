@@ -172,7 +172,8 @@ export function tunnel(root, steel, cast, site, rock) {
   cast.place(road, 'signal', -11, 8.82, -956);
   finish();
   lights(road, 0xffb353, amber);
-  lights(road, 0xffe9c3, pale);
+  const pendants = lights(road, 0xffe9c3, pale);
+  const swing = new T.Object3D();
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
   const moving = at(root,new T.Group());
   const train = site.beat.inbound ? freight(moving, cast.fleet, site, lamp.engine, lamp.axis, lamp.uniforms.cage.value) : null;
@@ -196,6 +197,15 @@ export function tunnel(root, steel, cast, site, rock) {
     sleepers(z, back);
     for (const trim of arches) trim(z, back);
     signal.material.emissiveIntensity = warning ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+    for (const [i,[x,y,depth,a,b,c]] of pale.entries()) {
+      const tilt = lamp.engine.w*Math.sin(7*now+i)*.42;
+      swing.position.set(x+.57*Math.sin(tilt),y+.57*(1-Math.cos(tilt)),depth);
+      swing.rotation.z=tilt;
+      swing.scale.set(a,b,c);
+      swing.updateMatrix();
+      pendants.setMatrixAt(i,swing.matrix);
+    }
+    pendants.instanceMatrix.needsUpdate=true;
     paper(lamp.engine);
     return lamp.engine;
   };

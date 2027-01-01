@@ -144,6 +144,8 @@ export const passage = `
       float slats=.16+.84*smoothstep(.15,.44,bar);
       windows+=cage[i].w*slats*155./(9.+dot(delta,delta))*exp(-.027*delta.z*delta.z);
     }
+    float leading = (1.-smoothstep(3.,9.,abs(v.x+4.)))*(1.-smoothstep(.5,3.,abs(v.y)));
+    flood += leading*front*(1.-shade)*.87;
     vec3 lit = color*(flood*vec3(1.,.91,.72)+windows*vec3(1.,.56,.21));
     // Roll off the highlights except for the twelve metres at the nose.
     float glare = 1.-smoothstep(0.,12.,abs(v.z));

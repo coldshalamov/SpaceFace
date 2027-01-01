@@ -89,6 +89,7 @@ function cutFace(steel, rock, lamp) {
       // Rail heads are burnished only along the wheel contact strip.
       if (tile==1. && tubeAt.y < -2.41 && tubeAt.y > -2.57 && n.y>.78) {
         float glint = pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.13,.31,.93)))),18.);
+        steel += vec3(.53,.39,.18)*engine.w*(1.-smoothstep(0.,114.,abs(engine.z-tubeAt.z)));
         steel = steel*.45+vec3(.37,.32,.24)*(.45+glint*3.);
       }
       if (tile==6. && tubeAt.y < -2.62) steel = vec3(.17,.049,.012)*(.6+steel.r);
