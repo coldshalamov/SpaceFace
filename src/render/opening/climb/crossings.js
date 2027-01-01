@@ -36,16 +36,14 @@ export function crossings(root,kit,parts) {
     const beam=at(bridge,parts.jib.clone());
     beam.scale.set(.86,.56,.58);
     const pipes=new T.CylinderGeometry(.55,.55,39,16);
-    for(const dz of [-1.4,0,1.4]) {
-      const tube=mesh(bridge,pipes,dz ? kit.trim : kit.yellow,0,.3,dz);
-      tube.rotation.z=Math.PI/2;
-    }
+    const pair=stock(bridge,{geometry:pipes,material:kit.trim},2);
+    for(const dz of [-1.4,1.4]) pair(0,.3,dz,1,1,1,0,Math.PI/2);
+    mesh(bridge,pipes,kit.yellow,0,.3,0).rotation.z=Math.PI/2;
     const hoops=stock(bridge,{geometry:new T.TorusGeometry(.6,.09,6,16),material:kit.dark},33);
     for(let x=-18;x<=18;x+=3.6) for(const dz of [-1.4,0,1.4]) hoops(x,.3,dz,1,1,1,Math.PI/2);
-    for(const side of [-1,1]) {
-      const foot=at(bridge,parts.mast.clone(),side*15,floorAt(-z-1340)-height,0);
-      foot.scale.set(.6,(height-floorAt(-z-1340))/42,.6);
-    }
+    const feet=stock(bridge,parts.mast,2);
+    const length=height-floorAt(-z-1340);
+    for(const side of [-1,1]) feet(side*15,-length,0,.6,length/42,.6);
     return bridge;
   });
   // Clear the sight line to the pilot before the following eye reaches steel.

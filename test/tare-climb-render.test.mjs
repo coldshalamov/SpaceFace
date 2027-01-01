@@ -29,7 +29,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   const site=enterTare('climb'), chase=followDrawer(camera,site);
   const cans=Object.entries(await hallLod()).filter(([name])=>name.startsWith('LOD2_'))
     .map(([,geometry])=>({geometry,material:kit.iron}));
-  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans},{root:new T.Group()});
+  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans,space:new T.Texture()},{root:new T.Group()});
   const initial=new Set();
   scene.traverse(o=>initial.add(o));
   let peak=0, batches=0, leaders=0, towTris=0, towCalls=0;
@@ -61,6 +61,7 @@ test('the yard is built before flight, with constant lights and finite batches',
       towCalls=Math.max(towCalls,calls);
     }
     peak=Math.max(peak,tris);
+    if(calls>batches && calls>54) console.log('peak at',i/60,calls,site.climb.tow?.stand?.travel);
     batches=Math.max(batches,calls);
   }
   assert.ok(leaders>0);
