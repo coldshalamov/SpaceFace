@@ -246,8 +246,8 @@ function testSeededStationMarketHistory() {
   const saved = econ.serialize();
   assert.equal(saved.marketRows, 2, 'save declares the anchor-row market format');
   const savedRow = saved.markets[stationId].find((row) => row[0] === ids[0]);
-  assert.ok(savedRow && savedRow.length === 6,
-    'a market row saves [cid, eq, baseEq, role, dents, demandMult]');
+  assert.ok(savedRow && savedRow.length === 10,
+    'a market row saves [cid, eq, baseEq, role, dents, demandMult, lastMid, lastBuy, lastSell, stock]');
   assert.ok(Array.isArray(savedRow[4]) && savedRow[4].length >= 2,
     'a live dent travels in the save row');
 
@@ -283,7 +283,7 @@ function testStationMarketSourceContract() {
     'each Station Market sparkline is keyed to its commodity');
   assert.match(STATION_MARKET_SOURCE, /cargoOnly = mode === 'sell'/,
     'the cargo handoff can filter the market to sellable hold contents');
-  assert.match(STATION_APP_SOURCE, /data-handoff-mode/,
+  assert.match(STATION_APP_SOURCE, /tradeMode: row\.tradeMode, commodityId: row\.commodityId/,
     'the Station shell carries the handoff sell intent into the Market');
   assert.match(STATION_APP_SOURCE, /screen\.onShow\(\{ \.\.\.ctx, \.\.\.options \}\)/,
     'the Station shell forwards handoff options to an already-open Market');

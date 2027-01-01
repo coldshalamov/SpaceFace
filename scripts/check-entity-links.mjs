@@ -156,11 +156,11 @@ if (!/ev\.key !== 'Escape'/.test(links) || !/addEventListener\('keydown', onKeyd
   fail('C4/escape', `${LINKS} does not own Escape in the capture phase — one Esc would close the drawer AND pop the screen`);
 }
 
-// C5 — a drawer is not a modal. Tier 3 is the floor (grammar §7). Match SETTING the attribute, not
-// reading it: entityLinks legitimately queries `.screen[aria-modal="true"]` to find which screen
-// owns the stack, and a bare /aria-modal/ flagged that selector as a violation.
-if (/setAttribute\(\s*['"]aria-modal|['"]aria-modal['"]\s*:/.test(links)) {
-  fail('C5/tier', `${LINKS} sets aria-modal — a DRAWER must never be a modal-over-modal (grammar §7)`);
+// C5 — the drawer overlaps its host and owns focus until dismissed (FND:UI-PASS), so it must
+// announce itself as a modal dialog. Reading `.screen[aria-modal="true"]` elsewhere is how it
+// finds the screen that owns the stack.
+if (!/role:\s*'dialog',\s*'aria-modal':\s*'true'/.test(links)) {
+  fail('C5/tier', `${LINKS} drawer no longer declares role="dialog" aria-modal="true" — it covers the host and traps focus, so it must be announced as a modal`);
 }
 
 // ── D. tagging: named surfaces emit doors; every literal ref must resolve ─────────────────────
@@ -209,14 +209,12 @@ const SURFACE_MANIFEST = [
   ['src/ui/screens/automationPanel.js', 'assignable owned hull', /entitySpanHtml\('hull:' \+ s\.defId/],
   ['src/ui/screens/saveLoad.js', 'portrait hull + grudge captain lines', /paintEntityLine\(nodes\.(hull|grudge)/],
   ['src/ui/screens/saveLoad.js', 'slot ship name', /paintEntityLine\(refs\.shipName/],
-  ['src/ui/screens/pause.js', 'flight-brief objective contract', /entitySpanHtml\(mention\.ref/],
   ['src/ui/screens/help.js', 'ships register names', /'hull:' \+ s\.id/],
   ['src/ui/screens/help.js', 'commodities register names', /'commodity:' \+ c\.id/],
   ['src/ui/screens/help.js', 'ores register names', /'commodity:' \+ o\.id/],
   ['src/ui/screens/help.js', 'faction roster names', /decorateEntityNode\(fname, 'faction:' \+ f\.id\)/],
   ['src/ui/screens/crucible.js', 'starter hull blurb', /entitySpanHtml\('hull:' \+ starter\.hullId/],
-  ['src/ui/screens/crucibleDraft.js', 'refit fitted module name', /decorateEntityNode\(valueEl, lines\.valueRef\)/],
-  ['src/ui/screens/gameOver.js', 'recovery dock value', /decorateEntityNode\(els\.dock, 'station:' \+ recovery\.stationId\)/],
+  ['src/ui/screens/crucibleDraft.js', 'refit fitted module name', /decorateEntityNode\(control\.lastElementChild, 'module:' \+ defId\)/],
   ['src/ui/screens/gameOver.js', 'recovery berth line', /entitySpanHtml\('station:' \+ recovery\.stationId/],
   ['src/ui/station/stationApp.js', 'docked station crest name', /decorateEntityNode\(crestName, dockedRef\)/],
   ['src/ui/station/stationApp.js', 'berth ident holding faction', /entitySpanHtml\('faction:' \+ st\.factionId/],

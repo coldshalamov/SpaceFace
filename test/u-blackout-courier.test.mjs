@@ -504,6 +504,8 @@ test('shortcut: cutting the gap and waiting at the merge catches her where the w
     let witnessed = 0;
     while (witnessed < 20000 && outcomes(h).length === 0
       && !(h.w.wpIndex >= 1 && dist(courier.pos, merge) > 550)) {
+      // Hold the witness at the gap mouth: entity.vel is a mirror, so only placing the hull stops it.
+      player.pos = { ...gapEntry };
       player.vel = { x: 0, z: 0 };
       h.host.step(10);
       witnessed += 10;
