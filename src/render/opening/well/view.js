@@ -68,7 +68,7 @@ export async function createWellView(site, canvas, flight) {
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
         wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 15, dark: darkness }, camera, innerWidth, innerHeight);
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
-      drone.root.scale.setScalar(site.hall ? 1.55 : 1);
+      drone.root.scale.setScalar(site.hall ? 1.55 : 1.4);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
       drone.update(now, 0.12, 0.25, true);
