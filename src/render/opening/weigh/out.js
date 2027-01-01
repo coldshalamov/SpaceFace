@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { fallStone, dust } from './fall.js';
 import { quarry, floor, join } from './quarry.js';
 import { punches } from './type.js';
 import { at } from '../well/kit.js';
@@ -29,7 +30,7 @@ export async function returnNine(scene,kit,site,drawer) {
   }
   const tin=morningTin(drawer.root,true);
   const workers=batch(tin.geometry,tin.material,24);
-  const crags=batch(s.lumps[4].geometry,s.lumps[4].material,262);
+  const [gravel,crags,boulders]=await fallStone(batch), roll=dust(root);
   const posts=batch(s.post.geometry,s.post.material,21);
   const flaps=batch(s.flap.geometry,s.flap.material,21);
   const tubs=batch(s.tub.geometry,s.tub.material,21);
@@ -99,7 +100,7 @@ export async function returnNine(scene,kit,site,drawer) {
     }
     for(let j=0;j<9;j++) {
       const age=(t+j*1.89)%12;
-      put(crags,62*Math.sin(j*3.42),68-.55*age*age,-48-j*8,0x939490,1.35+j%3,age*.31,j+age*.4);
+      put(boulders,62*Math.sin(j*3.42),68-.55*age*age,-48-j*8,0x939490,1.35+j%3,age*.31,j+age*.4);
     }
     // Beyond the broken benches the old line has empty sockets.
     if(n.yard.events.some(e=>e.make==='basalt'&&e.z<-40)) {
@@ -159,9 +160,12 @@ export async function returnNine(scene,kit,site,drawer) {
       film.rotation.z+=t*3;
     }
     if(peel===1)close(n.wick.x,.72,n.wick.z+1.12,.44,t*.6);
+    roll.clear();
+    roll(6,-1,-21,t/8,7);
     for(const q of n.yard.pieces){
       if(q.y < -6)continue;
-      put(crags,q.x,q.y,q.z,0xc6c4bd,.35+q.index%4*.39,q.ax,q.ay,q.az);
+      const tier=q.index%9;
+      put(tier<6?gravel:tier<8?crags:boulders,q.x,q.y,q.z,0xffffff,tier<6?.29:tier<8?.76:1.62,q.ax,q.ay,q.az);
     }
     ink.finish();
     for(const m of batches)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
