@@ -12,7 +12,7 @@ import { writePhysicsControl, writeOwnedPhysicsControl, physicsBodyNativeReady, 
 
 export const CERES_WORKFLEET_JOB_ID = 'job:ceres:second_measure:long_plate';
 export const CERES_WORKFLEET_REQUEST_STREAM = 'ceres-second-measure-cutter';
-export const CERES_WORKFLEET_PACE=Object.freeze({extractSpeed:1,reelSpeed:1});
+export const CERES_WORKFLEET_PACE=Object.freeze({extractSpeed:1,reelSpeed:1,slackReelSpeed:4});
 // The transport clamp proves its seat under load for 1.5 seconds before the
 // section tow binds; docked-but-unsettled is never a tow anchor.
 export const CERES_WORKFLEET_MOUNT_SETTLE_TICKS=90;
@@ -793,6 +793,9 @@ function sectionInLoadingCorridor(breaker,section){
   const b=sectionBoundsInBreaker(breaker,section),well=C.assets.breaker.clearVolumes.open[0];
   return !!b&&b.minX>=well.x[0]&&b.minZ>=well.z[0]&&b.maxZ<=well.z[1];
 }
+function sectionCalmInLoadingCorridor(breaker,section){
+  return sectionInLoadingCorridor(breaker,section)&&Math.hypot(section.vel.x,section.vel.z)<=2&&Math.abs(section.angVel||0)<=.03;
+}
 export function ceresWorkfleetSectionInOpenWell(breaker,section) {
   const b=sectionBoundsInBreaker(breaker,section),well=C.assets.breaker.clearVolumes.open[0];
   return !!b&&b.minX>=well.x[0]&&b.maxX<=well.x[1]&&b.minZ>=well.z[0]&&b.maxZ<=well.z[1];
@@ -1150,7 +1153,8 @@ export function stepCeresWorkfleet(owner,dt) {
   } else if(job.phase==='extract') {
     target=extracted;options={speed:CERES_WORKFLEET_PACE.extractSpeed,accel:.2};
     if(ceresWorkfleetAtPose(breaker,target,{position:1,angle:.006,speed:.12,spin:.003})) {
-      if(ceresWorkfleetExtractionReady(breaker,section)){job.extractionMisalignedSince=null;change(job,'seat',state);}
+      // A plate that coasted straight in between the rails is already where the line would bring it.
+      if(ceresWorkfleetExtractionReady(breaker,section)||sectionCalmInLoadingCorridor(breaker,section)){job.extractionMisalignedSince=null;change(job,'seat',state);}
       else if(extractionGeometryReady(breaker,section)||sectionInLoadingCorridor(breaker,section)){job.blockedReason='extraction-settling';job.extractionMisalignedSince=null;}
       else {
         job.blockedReason='extraction-staging-misaligned';
@@ -1234,7 +1238,11 @@ export function stepCeresWorkfleet(owner,dt) {
     target=extracted;options={speed:.5,accel:.3};
     const line=currentLine(service,job.towId,breaker,section);
     if(!line){stop(owner,job,'worker-disabled',`tow-coupling-${service.get(job.towId)?.breakReason||'missing'}`);return;}
-    service.reel(line.id,-CERES_WORKFLEET_PACE.reelSpeed*dt,18);
+    // Winding in a loose line moves nothing, so the winch runs fast until the plate is on it.
+    const from=ceresWorkfleetPoint({...breaker.pos,rot:breaker.rot},C.assets.breaker.sockets.SOCKET_Tether_Massline);
+    const to=ceresWorkfleetPoint({...section.pos,rot:section.rot},C.existing.section.sockets.SOCKET_Cut_A);
+    const slack=line.restLength-Math.hypot(to.x-from.x,to.z-from.z);
+    service.reel(line.id,-Math.max(CERES_WORKFLEET_PACE.reelSpeed*dt,Math.min(CERES_WORKFLEET_PACE.slackReelSpeed*dt,slack)),18);
     if(line.restLength<=18) {
       const alignment=ceresWorkfleetSeatAlignmentTarget(breaker,section);
       if(alignment){target=alignment;job.blockedReason=null;}

@@ -1,11 +1,12 @@
-// The same crew as ceres-workfleet-rendezvous, through the whole production world: about 58,000 steps.
-// It has a file of its own because GitHub allows ten minutes a file. That is still too short: on 1 January it
-// reached step 48,071 in that time, so the whole run needs about twelve minutes there.
+// The same crew as ceres-workfleet-rendezvous, through the whole production world: about 54,000 steps.
+// That is still a little more than GitHub's ten minutes a file. Seed 48 is proved in two files for that reason
+// (helpers/ceresCrewHalfway.mjs); this one can be too once a halfway save of it has been made.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
+import {watchingPilot} from './helpers/ceresCrewHalfway.mjs';
 
 // GitHub stops a slow test file at 600 s and says only that it timed out. Stop just before, so the failure
 // names the tick and phase the run had reached.
@@ -31,21 +32,17 @@ test('seed49 production route secures its finite plate through the ordinary phys
     assert.equal(await runtime.getSystem('physics').prepareBackend(state),true);
     assert.equal(external(()=>sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
       requestStreamId:'player-industrial-beam',requestSequence:state.tick})).ok,true);
-    const route=[[-600,-950],[1600,-950],[2200,-950],[2200,-100],[1400,-100],[1400,-950]].map(([x,z])=>({x:x+C.sitePlacement.pos.x,z:z+C.sitePlacement.pos.z}));
-    let routeIndex=-1,lastPhase=null;
-    // Same authored cycle pace as the full-factory proof: extract alone is a ~37k-tick tow
-    // and withdraw-to-secured lands past tick 85k. 120k covers the measured physical cycle.
+    // The Ninth Mouth (53194ad2f4) was built beside the old way home at z -100. A pirate chasing this pilot cut
+    // through it and threw one of its loose rocks 1300 WU into the tow, so the pilot now turns back further off.
+    const pilot=watchingPilot(runtime,[[-600,-950],[1600,-950],[2200,-950],[2200,-700],[1400,-700],[1400,-950]]);
+    let lastPhase=null;
     for(let i=0;i<120000;i++){
       runtime.step(1/60);const job=state.npcJobs?.ceresWorkfleet,phase=job?.phase;
       if(phase!==lastPhase){phaseTicks.push([state.tick,phase]);lastPhase=phase;console.log('CERES_NATURAL_PHASE',state.tick,phase,job?.blockedReason||'');}
       if(job?.recovery?.schemaVersion===2){
         sawMovingRecovery=true;deadline??=job.recovery.deadlineTick;assert.equal(job.recovery.deadlineTick,deadline);
       }
-      if(routeIndex<0&&phase==='extract')routeIndex=0;
-      if(routeIndex>=0&&(!state.nav.autopilot?.active||state.nav.autopilot?.label!=='Ceres observation route')){
-        external(()=>runtime.bus.emit('ui:setCourse',{pos:route[routeIndex],label:'Ceres observation route',arrivalRadius:36,autopilot:true}));
-        routeIndex=routeIndex===route.length-1?2:routeIndex+1;
-      }
+      pilot.fly();
       if(state.tick%12000===0)console.log('CERES_NATURAL_PROGRESS',state.tick,phase);
       if(['secured','recovery-interrupted','section-destroyed','player-retained','worker-disabled','head-disabled'].includes(phase)||state.mode!=='flight'||outOfTime())break;
     }

@@ -12,6 +12,7 @@ export const SLOW_SHARDS = 2;
 // Add one when the quick lane's three minutes are too short for it.
 export const SLOW_TESTS = [
   'test/anvil-receiver-delivery.test.mjs',
+  'test/ceres-workfleet-production-delivery.test.mjs',
   'test/ceres-workfleet-production-cycle.test.mjs',
   'test/ceres-workfleet-seed49-route.test.mjs',
   'test/pq-029-03-npc-heads.test.mjs',
