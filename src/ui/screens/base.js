@@ -21,7 +21,7 @@ import { itemThumbHtml, injectItemThumbnailStyles } from '../icons/itemThumbnail
 import { openGalaxyMap } from '../mapAuthority.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { dressLampKey } from '../orrery/lampKey.js';
-import { fitCanvas } from '../kit/canvas.js';
+import { fitCanvas, menuBackingRatio } from '../kit/canvas.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { ownListener } from '../kit/listeners.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
@@ -424,7 +424,7 @@ function paintBaseField(canvas) {
     const cssH = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
       ? Math.floor(window.innerHeight) : 1080;
     // Backed at the display's pixel ratio, drawn in CSS pixels: the lattice dots stay square.
-    const { width: vw, height: vh } = fitCanvas(canvas, cssW, cssH, g);
+    const { width: vw, height: vh } = fitCanvas(canvas, cssW, cssH, g, menuBackingRatio);
     g.clearRect(0, 0, vw, vh);
     const pitch = 36;
     g.fillStyle = 'rgba(236, 230, 216, 0.15)';

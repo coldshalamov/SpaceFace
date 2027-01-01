@@ -21,6 +21,7 @@ import { observeGamepad, padIsMoving } from '../../core/inputCapture.js';
 import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { resolveDrillControlMap } from '../screens/drill.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
+import { menuBackingRatio } from '../kit/canvas.js';
 import { machineName, createStrataCache } from './asteroidRenderer2d.js';
 import { rockName } from './rockNames.js';
 import { rockReportSentence, rockReportLines } from './rockReport.js';
@@ -1218,7 +1219,7 @@ export const asteroidScreen = {
     function paintEmptyRock() {
       const w = Math.max(2, Math.round(stage.clientWidth || 1280));
       const h = Math.max(2, Math.round(stage.clientHeight || 720));
-      const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+      const dpr = menuBackingRatio(w, h);
       emptyRock.width = Math.round(w * dpr);
       emptyRock.height = Math.round(h * dpr);
       const g = emptyRock.getContext('2d');

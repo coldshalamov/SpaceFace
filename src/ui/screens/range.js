@@ -1,7 +1,7 @@
 import { paintDrone, paintPilot, paintRock } from './rangeFigures.js';
 import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
-import { fitCanvas } from '../kit/canvas.js';
+import { fitCanvas, menuBackingRatio } from '../kit/canvas.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectRangeLayouts } from '../orrery/rangeLayouts.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence, rangeMedalLabel } from '../rangeLicence.js';
@@ -4459,7 +4459,7 @@ export const rangeScreen = {
     // the DOM around it on a 150% laptop or a retina panel.
     // If the canvas is mounted but short, using a 180px minimum on just
     // one axis squashes every hull and turns the course rings into ovals.
-    return fitCanvas(canvas, rect.width || 320, rect.height || 180, this._els.canvasCtx);
+    return fitCanvas(canvas, rect.width || 320, rect.height || 180, this._els.canvasCtx, menuBackingRatio);
   },
 
   _render() {

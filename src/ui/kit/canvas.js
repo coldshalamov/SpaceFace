@@ -13,15 +13,23 @@ export function backingRatio() {
   return Number.isFinite(dpr) && dpr > 0 ? Math.min(BACKING_RATIO_MAX, dpr) : 1;
 }
 
+// Thin instrument marks benefit from 2× sampling even on a 1× screen. Limit
+// the extra fill to one 2560 × 1600 surface. Never lower native detail on a
+// high-DPI panel. Flight overlays continue to use backingRatio independently.
+export function menuBackingRatio(width, height) {
+  const area = Math.max(1, width * height);
+  return Math.min(BACKING_RATIO_MAX, Math.max(1, backingRatio(), Math.sqrt(4096000 / area)));
+}
+
 /**
  * Back `canvas` for a CSS box of `cssWidth` × `cssHeight` and scale `ctx` to CSS pixels.
  * The backing store is rewritten only when its size would change (assigning canvas.width clears
  * it), so it is safe to call every frame. Returns the CSS-pixel box the caller draws in.
  */
-export function fitCanvas(canvas, cssWidth, cssHeight, ctx = null) {
+export function fitCanvas(canvas, cssWidth, cssHeight, ctx = null, ratioForBox = backingRatio) {
   const width = Math.max(1, Math.round(cssWidth));
   const height = Math.max(1, Math.round(cssHeight));
-  const ratio = backingRatio();
+  const ratio = ratioForBox(width, height);
   const pxWidth = Math.max(1, Math.round(width * ratio));
   const pxHeight = Math.max(1, Math.round(height * ratio));
   if (canvas.width !== pxWidth) canvas.width = pxWidth;

@@ -1,3 +1,4 @@
+import { menuBackingRatio } from '../kit/canvas.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { entityIndexLane, entityIndexReady } from '../../core/entityIndexRead.js';
 import { getCinderglassJobMapMarkers } from '../../features/cinderglassJob/integration.js';
@@ -8928,7 +8929,7 @@ _onCanvasDblClick(ev) {
       || this._body.clientHeight;
     this._applyResponsiveLayout(viewportW, viewportH);
     const w = this._body.clientWidth, h = this._body.clientHeight;
-    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const dpr = menuBackingRatio(w, h);
     const cw = Math.max(2, Math.floor(w * dpr));
     const ch = Math.max(2, Math.floor(h * dpr));
     if (cw === this._lastCw && ch === this._lastCh) return;

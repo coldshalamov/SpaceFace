@@ -1,6 +1,7 @@
 // The chosen hull shows its trick on the cradle: two seconds at rest, four in the fight, two back on the
 // stand. Tracks live in swarmDoorMoves.js. Everything is drawn on one 2D canvas from the produced plan
 // renders, each cut and tinted once, so a frame is a dozen blits.
+import { menuBackingRatio } from '../kit/canvas.js';
 import { swarmHullPoster } from '../swarmHullPoster.js';
 import { pictureSound } from '../kit/sound.js';
 import { onUiAnimation } from '../uiFrameClock.js';
@@ -142,7 +143,7 @@ function hangMove(yard, hull, move, gun, pictures) {
   const blit = img => (g, s) => g.drawImage(img, -s / 2, -s / 2, s, s);
 
   function measure() {
-    const dpr = Math.min(2, doc.defaultView?.devicePixelRatio || 1);
+    const dpr = menuBackingRatio(canvas.clientWidth, canvas.clientHeight);
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (!w || !h || (canvas.width === w && canvas.height === h && scale)) return;
     canvas.width = w; canvas.height = h;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitCanvas, backingRatio, BACKING_RATIO_MAX } from '../src/ui/kit/canvas.js';
+import { fitCanvas, menuBackingRatio, backingRatio, BACKING_RATIO_MAX } from '../src/ui/kit/canvas.js';
 
 function fakeCanvas() {
   const writes = [];
@@ -54,4 +54,22 @@ test('an unchanged size does not clear the canvas, a changed one rewrites only w
   assert.equal(ctx.sets.length, 2, 'the CSS-pixel transform is restated every call: a frame may reset it');
   at(2, () => fitCanvas(canvas, 1000.4, 620, ctx));
   assert.deepEqual(canvas.writes, [['h', 1240]], 'only the height changed, so only the height is rewritten');
+});
+
+test('menu ink doubles at laptop size without changing layout, position or live HUD resolution', () => {
+  const canvas = fakeCanvas(), ctx = fakeCtx();
+  at(1, () => {
+    const box = fitCanvas(canvas, 1280, 720, ctx, menuBackingRatio);
+    assert.deepEqual(box, { width: 1280, height: 720, ratio: 2 });
+    assert.deepEqual([canvas.width, canvas.height], [2560, 1440]);
+    assert.deepEqual(ctx.sets[0], [2, 0, 0, 2, 0, 0]);
+    fitCanvas(canvas, 1280, 720, ctx, menuBackingRatio);
+    assert.equal(canvas.writes.length, 2);
+    assert.equal(backingRatio(), 1);
+    const wide = menuBackingRatio(1920, 1080);
+    assert.ok(wide > 1 && wide < 2 && wide * wide * 1920 * 1080 <= 4096001);
+    assert.equal(menuBackingRatio(3840, 2160), 1);
+  });
+  at(1.5, () => assert.equal(menuBackingRatio(1920, 1080), 1.5));
+  at(3, () => assert.equal(menuBackingRatio(1920, 1080), 2));
 });
