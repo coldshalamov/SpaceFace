@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { pressNewGame, pressTitleAction, readTitleFlight } from '../scripts/lib/titleRoute.mjs';
+import { describeStop, pressNewGame, pressTitleAction, readBodiesNear, readTitleFlight } from '../scripts/lib/titleRoute.mjs';
 import { readHeldFlight } from '../scripts/ci/title-evidence.mjs';
 
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
@@ -432,6 +432,26 @@ test('Continue at the first rock must clear it under S and close on it again und
     assert.equal(proof.key, 'KeyW');
     assert.equal(proof.backedAway, 40);
     assert.equal(proof.end.z - proof.z, 6);
+  });
+});
+
+test('a stop under W names what the ship is against, fixed scenery included', () => {
+  // Seed 146 as the old placement left it: a parts rack across the nose and the lesson rock beside it.
+  withSwarmFlight(({ state }) => {
+    const ship = state.entities.get(1);
+    Object.assign(ship, { rot: Math.PI / 2, radius: 12, mass: 35, vel: { x: -1, z: 0.14 }, pos: { x: 1401.5, z: -375.5 } });
+    const body = (id, x, z, more) => ({ id, alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, ...more });
+    state.entities.set(318, body(318, 1431, -360.3, { type: 'asteroid', radius: 18, mass: 1458, data: { rescueRole: 'rock' } }));
+    state.entities.set(400, body(400, 1700, -375, { type: 'ship', radius: 10, mass: 20 }));
+    state.world = { dressing: { rows: [body(194, 1400.1, -362.7, { type: 'fx', radius: 8, data: { placeId: 'place_parts_rack' } })] } };
+    const stop = readBodiesNear();
+    assert.deepEqual(stop.bodies.map((b) => [b.what, b.fixed]), [['place_parts_rack', true], ['rock', false]]);
+    assert.equal(stop.bodies[0].distance, 12.9);
+    assert.equal(stop.bodies[0].ahead, 12.8);
+    assert.ok(stop.bodies[1].right < 0, 'a rock on the far side from Helios is to port');
+    const line = describeStop(stop);
+    assert.match(line, /place_parts_rack \(fixed\) 12\.9 WU away/);
+    assert.match(line, /rock \(1458 t, 0 WU\/s\)/);
   });
 });
 

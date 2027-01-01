@@ -151,6 +151,44 @@ export function readTitleFlight({ swarm, from, moving, backing, watchKeys, held 
   return false;
 }
 
+// Executed in the browser. What stands around a ship that W cannot move, nearest first, with the side
+// it is on (`ahead` of the nose, `right` of it on screen). Fixed scenery is kept apart from the entities.
+export function readBodiesNear() {
+  const s = window.SF?.state;
+  const ship = s?.entities?.get(s.playerId);
+  if (!ship?.pos) return null;
+  const round = (n) => Number.isFinite(n) ? Math.round(n * 10) / 10 : null;
+  const speed = (v) => round(Math.hypot(v?.x || 0, v?.z || 0));
+  const c = Math.cos(ship.rot || 0), n = Math.sin(ship.rot || 0);
+  const scenery = new Set(s.world?.dressing?.rows || []);
+  const bodies = [];
+  for (const e of new Set([...s.entities.values(), ...scenery])) {
+    if (e === ship || !e?.pos || e.alive === false || e.collides === false) continue;
+    const dx = e.pos.x - ship.pos.x, dz = e.pos.z - ship.pos.z;
+    const distance = Math.hypot(dx, dz), gap = distance - (e.radius || 0) - (ship.radius || 0);
+    if (gap > 40) continue;
+    const d = e.data || {};
+    bodies.push({
+      what: String(d.placeId || d.rescueRole || d.trafficRole || d.shipId || d.defId || d.kind || e.type).slice(0, 48),
+      type: e.type, id: e.id, distance: round(distance), gap: round(gap),
+      ahead: round(dx * c + dz * n), right: round(dz * c - dx * n),
+      mass: round(e.physicsBody?.mass ?? e.mass), speed: speed(e.vel),
+      fixed: scenery.has(e) || e.type === 'station' || e.physicsBody?.dynamic === false,
+    });
+  }
+  bodies.sort((a, b) => a.gap - b.gap);
+  return { x: round(ship.pos.x), z: round(ship.pos.z), tick: s.tick, mass: round(ship.physicsBody?.mass ?? ship.mass),
+    speed: speed(ship.vel), rope: !!s.player?.tether?.active, autoFire: s.input?.autoFire === true, bodies: bodies.slice(0, 6) };
+}
+
+/** One line for a log or a report. */
+export function describeStop(stop) {
+  const bodies = (stop.bodies || []).map((b) => `${b.what}${b.fixed ? ' (fixed)' : ` (${b.mass} t, ${b.speed} WU/s)`}`
+    + ` ${b.distance} WU away, ${Math.abs(b.ahead)} ${b.ahead < 0 ? 'behind' : 'ahead'}, ${Math.abs(b.right)} ${b.right < 0 ? 'left' : 'right'}`);
+  return `W held and the ship stopped at ${stop.x}, ${stop.z}${stop.rope ? ' with the Rope on' : ''}: `
+    + (bodies.join('; ') || 'no body within 40 WU');
+}
+
 // The first Swarm break has no Later button. Only click a live hand, never its
 // stamped receipt or a card illustration elsewhere on the screen.
 export async function takeFirstSwarmPerk(page, deadline) {

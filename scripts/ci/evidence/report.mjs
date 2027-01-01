@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { flightPictureIssue } from './flight-picture.mjs';
 import { confirmedFileResult } from './testResults.mjs';
+import { describeStop } from '../../lib/titleRoute.mjs';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const safeFile = /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.(?:png|json|log|md|jsonl)$/;
@@ -297,6 +298,7 @@ export function formatReport(data) {
         + (facts.length ? ' · ' + facts.join(', ') : ''));
     }
     const end = d.proof?.end;
+    for (const stop of d.stopped || []) lines.push('  FAULT · ' + describeStop(stop));
     if (Number.isFinite(d.proof?.backedAway)) lines.push('  Backed clear under S · ' + d.proof.backedAway.toFixed(1) + ' WU');
     if (end) {
       const wu = Math.hypot(end.x - d.proof.x, end.z - d.proof.z);
@@ -306,6 +308,7 @@ export function formatReport(data) {
     const stop = d.interrupted;
     if (stop) lines.push(['  Waiting for ' + stop.step, stop.wave && 'R' + stop.wave, stop.phase,
       stop.tick != null && 'tick ' + stop.tick, stop.hull != null && 'hull ' + stop.hull].filter(Boolean).join(' · '));
+    if (stop?.near) lines.push('  ' + describeStop(stop.near));
     if (d.input) lines.push('  Input ' + d.input.status + (d.input.reason ? ' (' + d.input.reason + ')' : '')
       + (d.input.latencyMs != null ? ' · ' + d.input.latencyMs + ' ms' : ''));
   }

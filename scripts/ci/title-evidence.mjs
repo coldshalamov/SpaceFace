@@ -122,6 +122,8 @@ export function titleEvidence(out, modes, env = process.env) {
     return {
       get captureMs() { return captureMs; },
       at(stage) { door.stage = stage; save(); },
+      /** W was held and the ship did not move. Kept at once, in case the flight never finishes. */
+      stopped(stop) { (door.stopped ??= []).push(stop); save(); },
       interrupted(step, flight) {
         // The exception, DOM, console and save diagnostics belong only in the
         // runner log. A reader needs the last flight and its missing proof.
@@ -130,7 +132,7 @@ export function titleEvidence(out, modes, env = process.env) {
           const { wave, tick, time, hull, ships, x, z, held } = flight;
           const pose = held?.start;
           const from = pose && { x: pose.x, z: pose.z, simTime: pose.simTime };
-          Object.assign(door.interrupted, { wave, tick, time, hull, ships, x, z, from });
+          Object.assign(door.interrupted, { wave, tick, time, hull, ships, x, z, from, ...(flight.near && { near: flight.near }) });
           if (Number.isInteger(held?.samples) && Number.isInteger(held.commanded)) {
             door.interrupted.input = { samples: held.samples, commanded: held.commanded };
           }

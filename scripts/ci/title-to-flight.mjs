@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
 import { traceSwarmInput } from '../measure-input-latency.mjs';
-import { readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
+import { describeStop, readBodiesNear, readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { clickMenu, readHeldFlight, titleEvidence } from './title-evidence.mjs';
 import { liveMoments } from './evidence/live-moments.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
@@ -66,10 +66,10 @@ const MODES = {
     if (next === 'card') await page.locator(fly).click({ timeout: SLOW });
   },
   // The save has to outlive the page: New Game, fly, quicksave, reload, and back in by the same door.
-  async continue(page, { readShaders, evidence }) {
+  async continue(page, { readShaders, evidence, stopped }) {
     await MODES.adventure(page, { evidence });
     evidence?.at('initial-flight');
-    await fly(page, 'adventure');
+    await fly(page, 'adventure', null, stopped);
     evidence?.at('quicksave');
     await page.evaluate(() => { window.SF.bus.on('save:completed', () => { window.__sfSaved = true; }); });
     await page.keyboard.press('F5');
@@ -88,7 +88,7 @@ const MODES = {
   },
 };
 
-async function fly(page, mode, evidence) {
+async function fly(page, mode, evidence, stopped) {
   const swarm = mode === 'swarm';
   await page.evaluate(() => {
     window.SF.bus.on('save:error', ({ slot, reason, trigger, localSaved }) => {
@@ -132,6 +132,7 @@ async function fly(page, mode, evidence) {
             blocked: s?.input?.blocked, autoFire: s?.input?.autoFire, manual: s?.input?.manualFlightInput,
             throttle: s?.input?.throttle, pitch: s?.input?.pitchIntent, held: window.__sfTitleKey };
         }).catch(() => null);
+        if (flight && moving) flight.near = await page.evaluate(readBodiesNear).catch(() => null);
         const stage = backing ? 'reversing clear' : moving ? 'W movement' : from ? 'simulation advance' : 'uncovered flight';
         evidence?.interrupted(stage, flight);
         console.error(`  ${mode} waiting for ${stage}: ${JSON.stringify({ from, flight })}`);
@@ -140,6 +141,11 @@ async function fly(page, mode, evidence) {
         if (moving) await page.keyboard.up(key);
       }
       if (result.backAway || result.stop) {
+        // Swarm's gatehouse is a wall the first rush can meet. Nothing should stand in Adventure's first
+        // burn, so a stop there is a fault even though S clears it. Finish the flight, then fail on it.
+        if (result.backAway && !swarm) {
+          stopped(await page.evaluate(readBodiesNear).catch(() => null) || { x: result.x, z: result.z });
+        }
         backing = !!result.backAway;
         from = result;
         continue;
@@ -303,6 +309,12 @@ try {
       }
     });
     const cost = { mode, ok: false };
+    const stops = [];
+    const stopped = (stop) => {
+      stops.push(stop);
+      evidence?.stopped(stop);
+      console.error(`  ${mode}: ${describeStop(stop)}`);
+    };
     let proof;
     report.push(cost);
     try {
@@ -316,9 +328,9 @@ try {
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       // A door that reloads hands in its shader verdicts first: the page forgets them.
       const readShaders = async () => shaderErrors.push(...(await page.evaluate(() => window.__sfWebGl.read())).failures);
-      await MODES[mode](page, { readShaders, evidence });
+      await MODES[mode](page, { readShaders, evidence, stopped });
       evidence?.at('flight');
-      proof = await fly(page, mode, evidence);
+      proof = await fly(page, mode, evidence, stopped);
       // Never wait for a neutral baseline before the player's first input.
       // Trace one subsequent edge on the same boot, outside the launch clock.
       const seconds = Math.round((Date.now() - startedAt - (evidence?.captureMs ?? 0)) / 1000);
@@ -334,6 +346,7 @@ try {
       assert.ok(gl.linked > 0, 'the shader check saw no shader programs');
       assert.equal(shaderErrors.length, 0, 'the graphics driver refused a shader');
       assert.equal(missingFiles.size, 0, 'the game asked for its own files and did not get them');
+      assert.equal(stops.length, 0, stops.map(describeStop).join(' | '));
       cost.ok = true;
       evidence?.finish(cost, proof);
       await evidence?.shot(page, 'flight');

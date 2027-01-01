@@ -300,7 +300,8 @@ test('a retained boot picture belongs to its exact route, checkout, run and matr
   file(dir, 'manifest.json', JSON.stringify({ schema: 1, sha, runId: '33', runAttempt: 2, attempt: 4,
     capturedAt: stamp, status: 'partial', doors: [
       { mode: 'swarm', status: 'pass', proof: { key: 'KeyW' }, shots: [{ stage: 'flight', file: 'swarm-flight.png' }] },
-      { mode: 'continue', status: 'fail', shots: [{ stage: 'title', file: 'continue-title.png' }] },
+      { mode: 'continue', status: 'fail', shots: [{ stage: 'title', file: 'continue-title.png' }],
+        stopped: [{ x: 1401.5, z: -375.5, bodies: [{ what: 'place_parts_rack', fixed: true, distance: 12.9, ahead: 12.8, right: 1.4 }] }] },
     ] }));
   file(dir, 'swarm-flight.png', PNG.sync.write({
     width: 4, height: 4, data: Buffer.alloc(64, 0xff),
@@ -315,6 +316,8 @@ test('a retained boot picture belongs to its exact route, checkout, run and matr
   assert.deepEqual(report.pictures, ['continue.png']);
   assert.deepEqual(report.doors[0].missingShots, ['title']);
   assert.equal(report.doors[0].status, 'fail');
+  assert.match(formatReport({ ...report, local: { relation: 'unknown' } }),
+    /FAULT · W held and the ship stopped at 1401\.5, -375\.5: place_parts_rack \(fixed\) 12\.9 WU away/);
   assert.throws(() => describe(lookup('doors'), sample, 2), /attempt/);
   assert.throws(() => describe(lookup('adventure'), sample, 4), /did not record/);
 });
