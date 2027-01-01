@@ -161,8 +161,9 @@ export async function climbView(scene,kit,site,hall,drone) {
   })));
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
+  const seam=gap(root,kit);
   const [ship,scrap,tow,parts,rock]=await Promise.all([
-    tessera(root,kit),spoil(root,kit),towView(root,kit),yard(kit),gap(root,kit)
+    tessera(root,kit),seam.then(({fragment})=>spoil(root,kit,{fragment})),towView(root,kit),yard(kit),seam
   ]);
   const glass=lastBreath(root,kit);
   const count=await countView(root,kit,parts);

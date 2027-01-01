@@ -20,5 +20,5 @@ export async function gap(root,kit) {
     wire.rotation.y=Math.atan2(-wire.position.z,wire.position.x);
     wire.rotation.order='YXZ';
   };
-  return Object.assign(draw,{dispose:ore.dispose});
+  return Object.assign(draw,{fragment:ore.pieces[1],dispose:ore.dispose});
 }

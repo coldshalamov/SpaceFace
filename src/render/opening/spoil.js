@@ -91,6 +91,14 @@ export async function spoil(root,kit,options={}){
     group.add(m);
     return m;
   });
+  // Both halves of the same closed seam fragment, borrowed from the count.
+  const close=options.fragment?.children.map(({geometry,material})=>{
+    const m=new T.InstancedMesh(geometry,material,8);
+    m.frustumCulled=false;
+    m.count=0;
+    group.add(m);
+    return m;
+  });
   const cost=batches.reduce((sum,m,i)=>sum+limits[i]*m.geometry.attributes.position.count/3,0);
   if(cost>60000)throw Error('Spoil exceeds triangle budget');
   const pose=new T.Object3D(),color=new T.Color(),view=new T.Frustum(),vp=new T.Matrix4();
@@ -119,6 +127,7 @@ export async function spoil(root,kit,options={}){
       eye.setFromMatrixPosition(camera.matrixWorld);
     }else eye.set(0,8,origin-travel+21);
     for(const m of batches)m.count=0;
+    if(close)for(const m of close)m.count=0;
     for(let i=0;i<contacts.length;i++){
       const q=contacts[i],ahead=q.d-travel;
       if(ahead>385)break;
@@ -136,8 +145,18 @@ export async function spoil(root,kit,options={}){
       // High flybys pass the camera, never the hull or cable. Keep the lens clear.
       const pass=Math.abs(q.y)>2?size*T.MathUtils.smoothstep(range,.52,3.9):size;
       if(q.type===1){
+        if(close && range<44 && close[0].count<8){
+          pose.scale.set(pass*.27,pass*(.19+.12*hash(i)),pass*.26);
+          pose.updateMatrix();
+          for(const m of close){
+            m.setMatrixAt(m.count,pose.matrix);
+            m.setColorAt(m.count++,color.setHex(0x968577));
+            m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+          }
+          continue;
+        }
         pose.scale.setScalar(pass*1.46);
-        stamp(3+Math.floor(hash(i)*4),0,0xffffff);
+        stamp(3+Math.floor(hash(i)*4),0,0x968577);
       }else{
         const type=varieties[q.type][hash(i)>.5?1:0]??0;
         const tier=range<32&&batches[0].count<limits[0]?0:1;
@@ -164,6 +183,7 @@ export async function spoil(root,kit,options={}){
   }
   return Object.assign(draw,{group,field,cost,dispose(){
     root.remove(group);
+    if(close)for(const m of close)m.dispose();
     for(const m of batches){m.dispose();m.geometry.dispose();}
     sheet.dispose();material.dispose();stone.dispose();
   }});
