@@ -1,0 +1,206 @@
+// Shipyard fittings in flight-space metres (+X bow, +Y up). Attach to an
+// existing rigid surface at packaging time. No extra material slots, scene
+// nodes or runtime traversal. Each rig keeps its detachable hardware.
+import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Metal } from '../engine/esk-metal.mjs';
+import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
+
+const sides = [-1, 1];
+const iron = [.09, .12, .16], enamel = [.49, .65, .68], copper = [1, .52, .23], black = .055;
+
+function attach(node, metal) {
+  if (!metal.positions.length) return;
+  const [p] = node.getMesh().listPrimitives();
+  const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
+  const normals = new Matrix3().getNormalMatrix(local);
+  const start = p.getAttribute('POSITION').getCount();
+  const rows = [], indices = Array.from(p.getIndices().getArray());
+  const pos = new Vector3(), normal = new Vector3(), tangent = new Vector3();
+  const colorSize = p.getAttribute('COLOR_0')?.getElementSize();
+  for (let i = 0; i < metal.positions.length; i += 3) {
+    pos.fromArray(metal.positions, i).applyMatrix4(local);
+    normal.fromArray(metal.normals, i).applyMatrix3(normals).normalize();
+    const u = i / 3 * 2;
+    const [x, y, z] = metal.normals.slice(i, i + 3);
+    // Metal.face projects onto the dominant plane. Gram-Schmidt the
+    // projected U axis and preserve the sign of the V axis in the tangent.
+    const xFace = Math.abs(x) > Math.abs(y) && Math.abs(x) >= Math.abs(z);
+    const yFace = Math.abs(y) >= Math.max(Math.abs(z), Math.abs(x));
+    tangent.set(xFace ? 0 : 1, 0, xFace ? 1 : 0).transformDirection(local);
+    tangent.addScaledVector(normal, -tangent.dot(normal)).normalize();
+    const sign = Math.sign(yFace ? -y : xFace ? -x : z);
+    // Stay on a small continuous patch of the material's working swatch.
+    const uv = [.25 + metal.uvs[u] * .003, .93 + metal.uvs[u + 1] * .003];
+    const row = {
+      POSITION: pos.toArray(), NORMAL: normal.toArray(), TANGENT: [...tangent, sign], TEXCOORD_0: uv,
+    };
+    if (colorSize) {
+      row.COLOR_0 = metal.colors.slice(i, i + 3).map(byte => byte / 255);
+      if (colorSize === 4) row.COLOR_0.push(1);
+    }
+    rows.push(row);
+  }
+  const index = p.getIndices();
+  if (start + rows.length > 65535 && index.getComponentType() !== 5125) {
+    p.setIndices(index.clone().setArray(new Uint32Array(indices)));
+  }
+  // Fittings can leave a primitive's old decode range while staying inside
+  // the ship. Do the final quantization once, with the rest of the package.
+  expandPositionRange(p);
+  for (const i of metal.indices) indices.push(start + i);
+  appendVertices(p, rows, indices);
+}
+
+// On a tender the paired bowls are the silhouette. A split retaining ring
+// shadows the copper, and the dark gores point back into a recessed boss.
+// Keep the bowl open and flat across the sightline to the central iris.
+function mothlight(get, level) {
+  const metal = get('BrushedMetal'), frame = get('MechanicalDark');
+  for (const d of sides) {
+    const z = d * 7;
+    const at = (r, a, lift = 0) => [-2 + r * Math.cos(a), 1.451 + .03055 * r * r + lift, z + r * Math.sin(a)];
+    const count = [36, 24, 18][level];
+    for (let i = 0; i < count; i++) {
+      const a = i * 2 * Math.PI / count, b = (i + 1) * 2 * Math.PI / count;
+      const notch = i % (count / 6) === 0;
+      const r = notch ? 3.46 : 3.93;
+      frame.face([at(r, a, .032), at(3.93, b, .032), at(4.27, b, .043), at(4.27, a, .043)],
+        notch ? iron : .16);
+      if (notch) {
+        // The two ranks of seams turn opposite ways on the paired bowls.
+        // Sink the tip into the copper and open the joint at its root.
+        const line = (rad, delta) => at(rad, a + d * (.31 * rad - .92) + delta, .039);
+        frame.face([line(1.23, -.23), line(1.23, .18), line(2.24, .055), line(2.24, -.088)], .21);
+        frame.face([line(2.24, -.088), line(2.24, .055), line(3.83, .018), line(3.83, -.022)], .37);
+      }
+    }
+    frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.57, 1.28, black], [1.65, 1.09, .12]], count / 2);
+    metal.radial(1, [-2, 0, z], [[1.52, .73, copper], [1.73, .54, enamel]], count / 2);
+    // A pair of long hinge leaves, one under each shade. They make the
+    // rear edge asymmetric relative to the lamp chutes, even in silhouette.
+    frame.section(0, [0, 1.06, d * 6.64], [
+      [-9.91, .38, 1.29, .19, black], [-9.13, .46, 1.29, .19, .26],
+      [-7.69, .46, .98, .2, iron], [-6.21, .24, .69, .12],
+    ]);
+    if (level < 2) {
+      for (const x of [-9.29, -8.86, -8.43]) metal.box([x, 1.526, d * 6.64], [.19, .094, 1.49], copper);
+      frame.beam([-8.49, 1.11, d * 2.14], [-4.12, 1.24, d * 4.67], .24, iron, 4);
+    }
+    if (level) continue;
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + .069;
+      metal.beam(at(3.74, a), at(4.51, a, .03), .099, enamel, 4);
+    }
+    frame.box([-1.33, 1.08, d * 1.72], [7.43, .18, .47], black);
+    metal.box([-2.81, 1.19, d * 1.72], [3.42, .06, .14], copper);
+  }
+}
+
+// A furnace on a tug frame. Boxed insulation follows the shoulder rather
+// than crossing the six moving shutters. The pipes end on this side of
+// each detachable cask, inside the hull's own service clearance.
+function kilnback(get, level) {
+  const steel = get('Mechanical'), red = get(level === 1 ? 'Livery' : 'Accent');
+  for (const d of sides) {
+    const z = 4.95 * d;
+    const bed = level === 1 ? get('MechanicalDark') : steel;
+    bed.section(0, [0, 2.81, z], [
+      [-8.43, .26, .73, .13, iron], [-7.21, .62, .97, .26, black],
+      [2.96, .62, .97, .26, .29], [4.1, .39, .69, .19, .61],
+    ]);
+    const n = 5;
+    const span = 10 / n;
+    for (let i = 0; i < n; i++) {
+      const x = -7.13 + (i + .5) * span;
+      const dim = i === n - 2;
+      const pad = level === 1 ? get(dim ? 'Warning' : 'Armor') : steel;
+      if (level === 2) {
+        pad.box([x, 3.41, z], [span - .23, .37, 1.49], dim ? copper : .59);
+        continue;
+      }
+      pad.section(1, [x, 0, z], [
+        [3.19, .83, span / 2 - .07, .12, iron], [3.52, .83, span / 2 - .07, .12, dim ? copper : .86],
+        [3.65, .69, span / 2 - .19, .12, dim ? copper : .57],
+      ]);
+      if (!level) {
+        steel.box([x, 3.66, z], [.49, .069, .94], iron)
+          .box([x, 3.69, z], [.22, .063, .57], .68);
+      }
+    }
+    red.box([3.07, 3.34, z], [.53, .36, 1.61]);
+    if (level < 2) {
+      steel.beam([-11.48, 2.23, z], [-9.1, 2.52, d * 5.82], .29, copper, 6)
+        .beam([-9.22, 2.49, d * 5.79], [-6.49, 2.77, d * 5.76], .3, copper, 6)
+        .beam([3.19, 2.68, d * 5.67], [6.66, 2.43, d * 6.27], .29, iron, 6);
+      for (const x of [-9.91, -8.44]) {
+        steel.box([x, 2.43, d * 5.58], [.35, .87, 1.33], iron);
+      }
+    }
+    // Lock the furnace mouth into a recessed cast shoulder.
+    steel.beam([8.45, 2.39, d * 4.96], [11.58, 1.96, d * 3.66], .45, iron, 4);
+    if (level) continue;
+    for (const x of [9.18, 9.73, 10.28]) {
+      steel.beam([x, 2.62, d * 3.77], [x + .34, 1.43, d * 5.69], .19, .85, 4);
+    }
+    steel.box([-12.09, 1.19, d * 4.64], [1.18, 1.52, 1.79], iron)
+      .box([-12.32, 1.69, d * 4.64], [.29, .58, 1.86], copper);
+  }
+}
+
+// A courier with a single articulated sail. Folded vanes over the port
+// spar follow its rake. Keep the hinge and the mail clamps clear.
+function redKite(get, level) {
+  const dark = get('MechanicalDark'), white = get('Armor');
+  function vane(points, part) {
+    const face = points.map(([x, z]) => [x, .947, -z]);
+    const [[x0, z0], [x1, z1], [x2, z2]] = points;
+    if ((x1 - x0) * (z2 - z0) < (x2 - x0) * (z1 - z0)) face.reverse();
+    const bottom = face.map(([x, , z]) => [x, .85, z]);
+    part.face(face, 1);
+    for (let i = 0; i < face.length; i++) {
+      const j = (i + 1) % face.length;
+      part.face([face[i], bottom[i], bottom[j], face[j]], .5);
+    }
+  }
+  // Split pinion, swept towards the hinge. Leave the outer half red.
+  vane([[-5.7, 3.47], [2.97, 2.68], [5.96, 3.09], [1.35, 3.39]], dark);
+  vane([[-4.88, 4.29], [1.34, 3.54], [5.39, 3.28], [-.21, 4.44]], white);
+  vane([[-4.02, 5.17], [-.32, 4.57], [2.55, 4.05], [-1.69, 5.26]], dark);
+  vane([[.12, 9.25], [1.1, 6.16], [5.61, 3.84]], dark);
+  vane([[.24, 8.42], [.75, 6.12], [1.29, 5.94]], white);
+  if (level < 2) {
+    dark.beam([-4.68, .86, -3.12], [-3.81, 1.03, -5.59], .12, 1, 4);
+    white.beam([-5.11, .89, -3.21], [-4.22, .99, -5.33], .075, 1, 4);
+    dark.box([-4.17, .37, 2.77], [1.18, .47, 2.81]);
+    white.box([-4.24, .6, 2.77], [.51, .13, 2.74]);
+  }
+  if (level) return;
+  for (const x of [-7.77, -7.31, -6.85]) {
+    dark.box([x, .58, 0], [.22, .49, 1.72]);
+  }
+  for (const d of sides) {
+    dark.beam([3.29, .82, d * .83], [6.74, .69, d * .56], .14, 1, 4);
+  }
+}
+
+const fittings = new Map([
+  ['SF_SHIP_MOTHLIGHT_TENDER', mothlight],
+  ['SF_SHIP_KILNBACK', kilnback],
+  ['SF_SHIP_RED_KITE', redKite],
+]);
+
+export function fitWorkingShips(document, assetId) {
+  const build = fittings.get(assetId);
+  if (!build) return;
+  const root = document.getRoot();
+  const asset = root.getDefaultScene()?.getExtras().spacefaceAsset;
+  if (asset?.assetId !== assetId) return;
+  const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
+  const level = Number(asset.lod[3]);
+  const pieces = new Map();
+  build(name => {
+    if (!pieces.has(name)) pieces.set(name, new Metal());
+    return pieces.get(name);
+  }, level);
+  for (const [name, metal] of pieces) attach(nodes.get('LOD' + level + '_' + name), metal);
+}

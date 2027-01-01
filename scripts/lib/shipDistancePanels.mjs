@@ -1,5 +1,6 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { fitSeparateShipTier } from './shipTierSurfaces.mjs';
+import { fitWorkingShips } from './workingShipFittings.mjs';
 import { fitSwarmTierSurfaces } from './swarmTierSurfaces.mjs';
 
 // Only these rigid skins have been checked against the full silhouettes.
@@ -50,6 +51,7 @@ function reducePanel(primitive, fraction, error, importance) {
 }
 
 export async function fitShipDistancePanels(document, assetId) {
+  fitWorkingShips(document, assetId);
   await fitSeparateShipTier(document, assetId, reducePanel);
   await fitSwarmTierSurfaces(document, assetId, reducePanel);
   const collector = assetId === 'SF_STORMSHIFT_COLLECTOR_V01';

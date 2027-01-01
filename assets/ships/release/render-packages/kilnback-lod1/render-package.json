@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f910ebb7a24c9e5cd099a8f0d5f076a30700bc0ab7e54ac3e8418f6fe807aa48",
+  "contentHash": "26a996ebb5d2120fb0f6387f4ab1e4482767289b9c7cb35d8512ea3e69f9fdf0",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor.dynamic",
@@ -654,26 +654,26 @@
       "bounds": {
         "max": [
           12.550000190734863,
-          3.287411914293929,
-          4.8506466320873844
+          3.6491880014715665,
+          5.780357062938496
         ],
         "min": [
           -12.298141479492188,
-          -1.5992553095270834,
-          -4.8506466320873844
+          -1.5984434679327482,
+          -5.780357062938496
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3ca8b882bbb1ba3d734ba2e59061fadbdcea2e140a8ae5fa8af75649c61496aa",
+      "geometryHash": "2d8e5e3ea4e2e14c1038a7476e5e14c3aa08f8017719dd560e3c7172266bd4bb",
       "id": "sf.render.kilnback-lod1.node.lod1-armor.primitive.0",
-      "indexCount": 1356,
+      "indexCount": 2412,
       "indexed": true,
       "materialHash": "ee853317e7d398ff08adab589c04723ced5ddd53ec8a3483293830debb5f0c79",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 447
+      "vertexCount": 1087
     },
     {
       "bounds": {
@@ -879,51 +879,51 @@
       "bounds": {
         "max": [
           8.025433629713916,
-          3.3998343620104707,
+          3.519549906444815,
           8.723135948181152
         ],
         "min": [
           -2.513569205962084,
-          -3.3498341712756075,
+          -3.349383890819815,
           -8.723135948181152
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2f58b55282dfe6dac899b852ae0b57c9e234999e4e15ad378804515850563a7c",
+      "geometryHash": "626d5e882b798954305978ea53e151be7cae382d3d26102d048654496386c4ca",
       "id": "sf.render.kilnback-lod1.node.lod1-livery.primitive.0",
-      "indexCount": 1248,
+      "indexCount": 1320,
       "indexed": true,
       "materialHash": "6241932292a392647f613f9c31edce8a9370737788d64800f19d9ed0f5207ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 413
+      "vertexCount": 461
     },
     {
       "bounds": {
         "max": [
-          0.3990158778148172,
-          2.198352157388378,
-          8.649349212646484
+          11.752605438232422,
+          3.0287788413322003,
+          8.649430063750437
         ],
         "min": [
-          -2.3990157288032052,
-          0.9270955330985297,
-          -8.649349212646484
+          -11.579565048217773,
+          0.9267686702454061,
+          -8.649430063750437
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca3d9e69f30a59b8f5b8628d8d81b8cc19632e3e974d9c6f6628b08787ce8669",
+      "geometryHash": "0bc865cad65e45541dba4a01e4cb092bea4b46d7f7d75aadcd74b5b365ca6728",
       "id": "sf.render.kilnback-lod1.node.lod1-mechanical.primitive.0",
-      "indexCount": 936,
+      "indexCount": 1512,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 364
+      "vertexCount": 724
     },
     {
       "bounds": {
@@ -939,16 +939,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "723d8f899ce0ac8800a4a6b2271bd3d0838fbb498c0d9bea981d8acb3e59f586",
+      "geometryHash": "c557a819b4985b3db11d14f2a5c1fb9e987349555352c994e1fc3bacaa458460",
       "id": "sf.render.kilnback-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 6174,
+      "indexCount": 6534,
       "indexed": true,
       "materialHash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2126
+      "vertexCount": 2350
     },
     {
       "bounds": {
@@ -1654,26 +1654,26 @@
       "bounds": {
         "max": [
           1.7003754253651868,
-          -0.650378365954252,
+          3.6505601698217833,
           9.600000381469727
         ],
         "min": [
           -3.7003755445744764,
-          -1.4496215386783162,
+          -1.4501816326437438,
           -9.600000381469727
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9484e71778b268dcda2df3036090e908a7ba15d5546049498c78dc7c9bd0484a",
+      "geometryHash": "cd4fc2085bb2a9d879f4218daa0008154384f787dfa275aa318433a9f5ef9789",
       "id": "sf.render.kilnback-lod1.node.lod1-warning.primitive.0",
-      "indexCount": 1470,
+      "indexCount": 1734,
       "indexed": true,
       "materialHash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 487
+      "vertexCount": 647
     }
   ],
   "hlods": [],
@@ -2118,7 +2118,7 @@
         12.424070835113525,
         0,
         0.1259293556213379,
-        0.8440783023834229,
+        1.0253722667694092,
         0,
         1
       ],
@@ -2146,7 +2146,7 @@
         12.424070835113525,
         0,
         0.1259293556213379,
-        0.8440783023834229,
+        1.0253722667694092,
         0,
         1
       ]
@@ -2559,7 +2559,7 @@
         8.723135948181152,
         0,
         2.7559322118759155,
-        0.02500009536743164,
+        0.0850830078125,
         0,
         1
       ],
@@ -2587,7 +2587,7 @@
         8.723135948181152,
         0,
         2.7559322118759155,
-        0.02500009536743164,
+        0.0850830078125,
         0,
         1
       ]
@@ -2595,20 +2595,20 @@
     {
       "id": "sf.render.kilnback-lod1.node.lod1-mechanical",
       "localTransform": [
-        8.649349212646484,
+        11.666085243225098,
         0,
         0,
         0,
         0,
-        8.649349212646484,
+        11.666085243225098,
         0,
         0,
         0,
         0,
-        8.649349212646484,
+        11.666085243225098,
         0,
-        -0.999999925494194,
-        1.562723845243454,
+        0.08652019500732422,
+        1.977773755788803,
         0,
         1
       ],
@@ -2623,20 +2623,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-lod1.body",
       "worldTransform": [
-        8.649349212646484,
+        11.666085243225098,
         0,
         0,
         0,
         0,
-        8.649349212646484,
+        11.666085243225098,
         0,
         0,
         0,
         0,
-        8.649349212646484,
+        11.666085243225098,
         0,
-        -0.999999925494194,
-        1.562723845243454,
+        0.08652019500732422,
+        1.977773755788803,
         0,
         1
       ]
@@ -4106,7 +4106,7 @@
         9.600000381469727,
         0,
         -1.0000000596046448,
-        -1.0499999523162842,
+        1.1001892685890198,
         0,
         1
       ],
@@ -4134,7 +4134,7 @@
         9.600000381469727,
         0,
         -1.0000000596046448,
-        -1.0499999523162842,
+        1.1001892685890198,
         0,
         1
       ]
@@ -4988,7 +4988,7 @@
     }
   },
   "render": {
-    "bytes": 293280,
+    "bytes": 309664,
     "resources": [
       {
         "bytes": 5381,
@@ -5027,7 +5027,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "6a7914dcacdad2927281785a655efedd2f80e1aa0070d2fc6b159cbe04c48051",
+    "sha256": "3d32873ca4c827cd28111b8eec794d17d651610ef1f553a091af05ee06bf8c09",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7321,7 +7321,7 @@
           12.424070835113525,
           0,
           0.1259293556213379,
-          0.8440783023834229,
+          1.0253722667694092,
           0,
           1
         ],
@@ -7585,7 +7585,7 @@
           8.723135948181152,
           0,
           2.7559322118759155,
-          0.02500009536743164,
+          0.0850830078125,
           0,
           1
         ],
@@ -7599,20 +7599,20 @@
       {
         "canopy": false,
         "matrix": [
-          8.649349212646484,
+          11.666085243225098,
           0,
           0,
           0,
           0,
-          8.649349212646484,
+          11.666085243225098,
           0,
           0,
           0,
           0,
-          8.649349212646484,
+          11.666085243225098,
           0,
-          -0.999999925494194,
-          1.562723845243454,
+          0.08652019500732422,
+          1.977773755788803,
           0,
           1
         ],
@@ -7666,7 +7666,7 @@
           9.600000381469727,
           0,
           -1.0000000596046448,
-          -1.0499999523162842,
+          1.1001892685890198,
           0,
           1
         ],
@@ -8491,10 +8491,846 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          14,
+          4.329829730574844,
+          11.519583610793177
+        ],
+        "min": [
+          -14.100000381469727,
+          -3.350365800955336,
+          -11.519583610793177
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-cask-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            -10,
+            1
+          ],
+          "nodeName": "SOCKET_CASK_PORT",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            -10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-cask-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            10,
+            1
+          ],
+          "nodeName": "SOCKET_CASK_STARBOARD",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.399999976158142,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.399999976158142,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            -2.299999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            -2.299999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            -2.299999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            -2.299999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            2.299999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.699999809265137,
+            -0.15000000596046448,
+            2.299999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-jet",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            14,
+            0.15000000596046448,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_JET",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            14,
+            0.15000000596046448,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kilnback-lod1.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.15000000596046448,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.15000000596046448,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-port",
+              "nodeName": "MOTION_KILNBACK_CASK_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-starboard",
+              "nodeName": "MOTION_KILNBACK_CASK_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-1",
+              "nodeName": "MOTION_KILNBACK_SLAT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-2",
+              "nodeName": "MOTION_KILNBACK_SLAT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-3",
+              "nodeName": "MOTION_KILNBACK_SLAT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-4",
+              "nodeName": "MOTION_KILNBACK_SLAT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-5",
+              "nodeName": "MOTION_KILNBACK_SLAT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-6",
+              "nodeName": "MOTION_KILNBACK_SLAT_6"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod0",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_PORT_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-ceramic",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_PORT_Ceramic"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-lights-cyan",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_PORT_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-livery",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_PORT_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_PORT_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_STARBOARD_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-ceramic",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_STARBOARD_Ceramic"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-lights-cyan",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_STARBOARD_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-livery",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_STARBOARD_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_CASK_STARBOARD_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_1_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_1_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_1_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_2_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_2_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_2_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_3_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_3_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_3_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_4_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_4_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_4_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_5_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_5_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_5_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-armor",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_6_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-beacon-amber",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_6_Beacon_Amber"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KILNBACK_SLAT_6_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-port",
+              "nodeName": "MOTION_KILNBACK_CASK_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-starboard",
+              "nodeName": "MOTION_KILNBACK_CASK_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-1",
+              "nodeName": "MOTION_KILNBACK_SLAT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-2",
+              "nodeName": "MOTION_KILNBACK_SLAT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-3",
+              "nodeName": "MOTION_KILNBACK_SLAT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-4",
+              "nodeName": "MOTION_KILNBACK_SLAT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-5",
+              "nodeName": "MOTION_KILNBACK_SLAT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-6",
+              "nodeName": "MOTION_KILNBACK_SLAT_6"
+            }
+          ],
+          "indexCount": 32520,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "00092562ffc834fd4cbecefad65bf86983e37a2f35810b0a4b88bb89e2e8e678",
+              "indexCount": 4044,
+              "name": "Material_Ceramic",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1348,
+              "vertexCount": 1114
+            },
+            {
+              "hash": "00bc767a32c12bcfb61c4d16992b3ee49be37aab147cb83c7c293c99a83dc793",
+              "indexCount": 1152,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 384,
+              "vertexCount": 299
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 750,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 250,
+              "vertexCount": 192
+            },
+            {
+              "hash": "6241932292a392647f613f9c31edce8a9370737788d64800f19d9ed0f5207ec3",
+              "indexCount": 1992,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 664,
+              "vertexCount": 729
+            },
+            {
+              "hash": "63b85f6c99cbf912dd66a59b87f4e8e39e4308f2a0f01aea9fc590fa870691d1",
+              "indexCount": 852,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 284,
+              "vertexCount": 304
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 1512,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 504,
+              "vertexCount": 724
+            },
+            {
+              "hash": "7f6a2eef4df28f474efb4f0f3a97fa6f9737765981907d11baa8a7016a7d2045",
+              "indexCount": 180,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 89
+            },
+            {
+              "hash": "95b3e0491638f7fe0b25aa2b64998353da0d254b0d709254523869499db42b58",
+              "indexCount": 3648,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 1216,
+              "vertexCount": 1611
+            },
+            {
+              "hash": "9fe725acc1b7a8daa90d7bc110cc91c62f12ef3445d00ffcf6500648fcb5d104",
+              "indexCount": 72,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
+              "indexCount": 1734,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 578,
+              "vertexCount": 647
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
+              "indexCount": 10563,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 9,
+              "triangleCount": 3521,
+              "vertexCount": 3784
+            },
+            {
+              "hash": "ee853317e7d398ff08adab589c04723ced5ddd53ec8a3483293830debb5f0c79",
+              "indexCount": 5949,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 9,
+              "triangleCount": 1983,
+              "vertexCount": 2079
+            }
+          ],
+          "nodeIds": [
+            "sf.render.kilnback-lod1.node.lod1-armor",
+            "sf.render.kilnback-lod1.node.lod1-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-canopy",
+            "sf.render.kilnback-lod1.node.lod1-ceramic",
+            "sf.render.kilnback-lod1.node.lod1-hook-drive-core",
+            "sf.render.kilnback-lod1.node.lod1-hook-nav-port",
+            "sf.render.kilnback-lod1.node.lod1-hook-nav-starboard",
+            "sf.render.kilnback-lod1.node.lod1-hull",
+            "sf.render.kilnback-lod1.node.lod1-lights-warm",
+            "sf.render.kilnback-lod1.node.lod1-livery",
+            "sf.render.kilnback-lod1.node.lod1-mechanical",
+            "sf.render.kilnback-lod1.node.lod1-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-ceramic",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-lights-cyan",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-livery",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-ceramic",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-lights-cyan",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-livery",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-starboard-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-5-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-armor",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-beacon-amber",
+            "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-mechanicaldark",
+            "sf.render.kilnback-lod1.node.lod1-warning"
+          ],
+          "primitiveCount": 41,
+          "range": {
+            "max": [
+              13.999953023092273,
+              4.329829730574844,
+              11.519583610793177
+            ],
+            "min": [
+              -13.739999771118164,
+              -3.350365800955336,
+              -11.519583610793177
+            ]
+          },
+          "triangleCount": 10840,
+          "vertexCount": 11668
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-port",
+              "nodeName": "MOTION_KILNBACK_CASK_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-cask-starboard",
+              "nodeName": "MOTION_KILNBACK_CASK_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-1",
+              "nodeName": "MOTION_KILNBACK_SLAT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-2",
+              "nodeName": "MOTION_KILNBACK_SLAT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-3",
+              "nodeName": "MOTION_KILNBACK_SLAT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-4",
+              "nodeName": "MOTION_KILNBACK_SLAT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-5",
+              "nodeName": "MOTION_KILNBACK_SLAT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.kilnback-lod1.node.motion-kilnback-slat-6",
+              "nodeName": "MOTION_KILNBACK_SLAT_6"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod1.glb"
   },
-  "runtimeHash": "6903dbd7c8f3ecfd9fa89d4eeb3e1a9e822edfdb470bfbfc4aef4ed319e17d47",
+  "runtimeHash": "b2ff1f4bde3383d96f3b506765662053e0db238c5ef37fdea4047027097b32fe",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

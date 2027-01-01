@@ -329,7 +329,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1d3530ec1a79389b680279da9ce319eea66e6864e939c49638c952f62c5699a2",
+  "contentHash": "202e48c94bc3ded525848d500cd9d8f55d60fd1ffbe571a9dc77ebedc9825b90",
   "dynamicGroups": [
     {
       "id": "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-port-armor.dynamic",
@@ -591,27 +591,27 @@
     {
       "bounds": {
         "max": [
-          2.9820383119565674,
+          5.390533421122311,
           1.9295267435972256,
           5.8001275062561035
         ],
         "min": [
-          -6.499875597952051,
+          -6.500409100138424,
           -0.6474196288053555,
           -9.698918342590332
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b5faaed701b639e7402287be3a92af153d7b98c6380e668549fe88aca6dfbd29",
+      "geometryHash": "c9a81b8aef9907698147df2564d8e06db9f952cd2704a40e4c01c301e2aa9842",
       "id": "sf.render.red-kite-lod1.node.lod1-armor.primitive.0",
-      "indexCount": 2142,
+      "indexCount": 2265,
       "indexed": true,
       "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.red-kite-lod1.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 684
+      "vertexCount": 767
     },
     {
       "bounds": {
@@ -752,16 +752,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7eaabb52ce4b5f06e3d58dde755a579a8335667920b4436654d0e83dbcc7933a",
+      "geometryHash": "605dbdc07c2edd95e1b01f4c3e25095d1fe5668b32641959c5a9b2cb9ec46d1a",
       "id": "sf.render.red-kite-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 7338,
+      "indexCount": 7491,
       "indexed": true,
       "materialHash": "2284f0794510fa1dc5fa0616921ea7fcdf6b60697250bb098a47825222df44ff",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.red-kite-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2334
+      "vertexCount": 2437
     },
     {
       "bounds": {
@@ -1425,7 +1425,7 @@
         0,
         7.749522924423218,
         0,
-        -1.7589186429977417,
+        -0.5549378395080566,
         0.6410535573959351,
         -1.9493954181671143,
         1
@@ -1453,7 +1453,7 @@
         0,
         7.749522924423218,
         0,
-        -1.7589186429977417,
+        -0.5549378395080566,
         0.6410535573959351,
         -1.9493954181671143,
         1
@@ -2409,7 +2409,7 @@
     }
   },
   "render": {
-    "bytes": 171096,
+    "bytes": 173172,
     "resources": [
       {
         "bytes": 5381,
@@ -2448,7 +2448,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "aec880c24c1650e99cc294f3ea380ce94490d8523e04ec8aecef27158e3b2ab5",
+    "sha256": "739ca5ee15dca23df1c2bda4a9a4debb4b40df2fe761d8dfd526c012aaa24815",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3248,7 +3248,7 @@
           0,
           7.749522924423218,
           0,
-          -1.7589186429977417,
+          -0.5549378395080566,
           0.6410535573959351,
           -1.9493954181671143,
           1
@@ -3532,10 +3532,472 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          11.800067901611328,
+          2.1421051897386185,
+          5.8001275062561035
+        ],
+        "min": [
+          -10.569999694824219,
+          -0.7503712919901699,
+          -10.048330496318478
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0.5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0.5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-courier-canister",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.5999999046325684,
+            1.5700000524520874,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Courier_Canister",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.5999999046325684,
+            1.5700000524520874,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.659999847412109,
+            -0.03999999910593033,
+            5,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.659999847412109,
+            -0.03999999910593033,
+            5,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.569999694824219,
+            -0.12999999523162842,
+            -1.3799999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.569999694824219,
+            -0.12999999523162842,
+            -1.3799999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.569999694824219,
+            -0.12999999523162842,
+            1.3799999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.569999694824219,
+            -0.12999999523162842,
+            1.3799999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.red-kite-lod1.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            -0.03999999910593033,
+            5,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.75,
+            -0.03999999910593033,
+            5,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-port",
+              "nodeName": "MOTION_RED_KITE_CLAMP_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-starboard",
+              "nodeName": "MOTION_RED_KITE_CLAMP_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-flap",
+              "nodeName": "MOTION_RED_KITE_FLAP"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod0",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-port-armor",
+              "nodeName": "LOD1_MOTION_RED_KITE_CLAMP_PORT_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-starboard-armor",
+              "nodeName": "LOD1_MOTION_RED_KITE_CLAMP_STARBOARD_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.lod1-motion-red-kite-flap-armor",
+              "nodeName": "LOD1_MOTION_RED_KITE_FLAP_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-port",
+              "nodeName": "MOTION_RED_KITE_CLAMP_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-starboard",
+              "nodeName": "MOTION_RED_KITE_CLAMP_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-flap",
+              "nodeName": "MOTION_RED_KITE_FLAP"
+            }
+          ],
+          "indexCount": 16572,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "098c9708078bbaa98c4b60ebda4d4fbfdf0d7adf18a0b69f55ba0f4fac758ee2",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
+              "indexCount": 4899,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 1633,
+              "vertexCount": 1790
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 762,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 254,
+              "vertexCount": 187
+            },
+            {
+              "hash": "2284f0794510fa1dc5fa0616921ea7fcdf6b60697250bb098a47825222df44ff",
+              "indexCount": 7491,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2497,
+              "vertexCount": 2437
+            },
+            {
+              "hash": "c642f2f9c3ddd76f2ae4dda9f6d20e68e3de790695dff24f151049c4578e731d",
+              "indexCount": 2364,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 788,
+              "vertexCount": 788
+            },
+            {
+              "hash": "f68c3db67969e9e0baea23a8c176f681e9d45be0104f35681896e40666027d99",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f6d728a95abef4b57bc593dbd60ef356f726c8b41cc1c7ca61785ab6beb30c4a",
+              "indexCount": 984,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 328,
+              "vertexCount": 358
+            }
+          ],
+          "nodeIds": [
+            "sf.render.red-kite-lod1.node.lod1-armor",
+            "sf.render.red-kite-lod1.node.lod1-canopy",
+            "sf.render.red-kite-lod1.node.lod1-hook-drive-core",
+            "sf.render.red-kite-lod1.node.lod1-hook-nav-port",
+            "sf.render.red-kite-lod1.node.lod1-hook-nav-starboard",
+            "sf.render.red-kite-lod1.node.lod1-hull",
+            "sf.render.red-kite-lod1.node.lod1-mechanicaldark",
+            "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-port-armor",
+            "sf.render.red-kite-lod1.node.lod1-motion-red-kite-clamp-starboard-armor",
+            "sf.render.red-kite-lod1.node.lod1-motion-red-kite-flap-armor"
+          ],
+          "primitiveCount": 10,
+          "range": {
+            "max": [
+              11.800067901611328,
+              2.1421051897386185,
+              5.8001275062561035
+            ],
+            "min": [
+              -10.569999694824219,
+              -0.7503712919901699,
+              -10.048330496318478
+            ]
+          },
+          "triangleCount": 5524,
+          "vertexCount": 5608
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-port",
+              "nodeName": "MOTION_RED_KITE_CLAMP_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-clamp-starboard",
+              "nodeName": "MOTION_RED_KITE_CLAMP_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.red-kite-lod1.node.motion-red-kite-flap",
+              "nodeName": "MOTION_RED_KITE_FLAP"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/red_kite_lod1.glb"
   },
-  "runtimeHash": "b21dbfc45f4fdbf9d94e165b61392ffd0876b77723567a659fd69dc7c19b3b32",
+  "runtimeHash": "944c170949499ddcf408ac02655b72805df5a7599824ea69922a2f955ca1a44d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
