@@ -46,7 +46,7 @@ let power = q.get('power') || 'shove', tick, animal, F, ships;
 const buttons = names.map(name => {
   const b = document.createElement('button');
   b.textContent = name;
-  b.onclick = () => { power = name.toLowerCase(); speed.value ||= '.25'; if (!+speed.value) speed.value = '.25'; reset(); };
+  b.onclick = () => { power = name.toLowerCase(); if (!+speed.value) speed.value = '.25'; reset(); };
   speed.before(b);
   return b;
 });
@@ -121,7 +121,7 @@ function frame(t) {
     const centre = {x:33,z:17}, v = { on:true, centre, fieldId:'demo', age:t, letGo:-1, reach:FIELD_DEFS.well.radius,
       used:[],id:[],x:[],z:[],y:[],r:[],heavy:[],closing:[],taut:[],let:[] };
     for (const h of ships.slice(1)) {
-      const heavy = h.id===2, k = (heavy?.03:.75)*(1-Math.exp(-t*1.6));
+      const heavy = h.id===2, k = (heavy ? .03 : .75)*(1-Math.exp(-t*1.6));
       if (Math.hypot(h.x-centre.x,h.z-centre.z)>v.reach) continue;
       h.x += (centre.x-h.x)*k; h.z += (centre.z-h.z)*k;
       for (const key of ['id','x','z','y','r']) v[key].push(h[key]);
@@ -129,6 +129,35 @@ function frame(t) {
     }
     x = centre.x+Math.max(0,t-.24)*31; z = centre.z+Math.max(0,t-.24)*21;
     swarm.hauls = [v];
+  }
+  if (power==='plow') {
+    ship.x = -138;
+    const {radius,halfAngleRad,originGap,plow} = FIELD_DEFS.cone;
+    const thrown = t<1.9 ? -1 : t-1.9;
+    const bodies = ships.slice(1).filter(h => h.x>ship.x && Math.abs(h.z)<(h.x-ship.x+originGap)*Math.tan(halfAngleRad));
+    works.hands = [];
+    for (const h of bodies) {
+      const age = t-.18-h.id*.065;
+      if (age<0) continue;
+      h.x += Math.max(0,thrown)*plow.launchSpeed;
+      works.hands.push({...h,on:true,age,lost:-1,thrown,press:.7});
+    }
+    works.jaws = {on:t>=0,age:t,shut:thrown,fold:-1,dx:1,dz:0,x:ship.x+12,z:0,side:9,
+      ax:ship.x+originGap,az:0,y:0,reach:radius,half:halfAngleRad,full:works.hands.length/plow.capacity};
+  }
+  if (power==='telekinesis' && t>=0) {
+    const k = Math.min(1,t/.7), aiming = t<1.55, since = aiming ? -1 : t-1.55;
+    const g = {on:true,aiming,boxes:1,x0:[25],x1:[25+122*k],z0:[-63],z1:[-63+149*k],since,
+      used:[],id:[],x:[],z:[],y:[],r:[],age:[],heavy:[],let:[],thrown:[],aimed:t>.8,ux:.96,uz:-.28};
+    for (const h of ships.slice(1)) {
+      if (h.x<25 || h.x>g.x1[0] || h.z<-63 || h.z>g.z1[0]) continue;
+      h.x += Math.max(0,since)*g.ux*260; h.z += Math.max(0,since)*g.uz*260;
+      for (const key of ['id','x','z','y','r']) g[key].push(h[key]);
+      g.used.push(1); g.let.push(-1); g.heavy.push(0); g.thrown.push(!aiming); g.age.push(t);
+    }
+    x = g.x1[0]+Math.max(0,Math.min(1,t-.7))*65; z = g.z1[0]-Math.max(0,Math.min(1,t-.7))*95;
+    swarm.lift = g;
+    F.charge = aiming ? 1 : Math.min(1,since/8);
   }
   const wpp = .5/camera.zoom;
   Object.assign(F.core,{on:true,x,z,y:0,nx:x/(640*wpp),ny:-z/(360*wpp),wpp});

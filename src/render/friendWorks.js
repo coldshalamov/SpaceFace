@@ -13,6 +13,7 @@ import { ballSpeck, BURST_GRAINS, CHARGE, createBurst, edgeSpeck } from './frien
 import { handSpeck, handStep, JAW_GRAINS, JAWS, JAWS_OVER, jawSpeck } from './friendJaws.js';
 import { writePlowBowMount } from './vfx/kit/powerPlow.js';
 import { frameViewOf } from './frameView.js';
+import { plowTuning } from '../systems/plowPlan.js';
 import { FIELD_DEFS } from '../data/fields.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { IMPULSE_CHARGES } from '../data/impulseCharges.js';
@@ -305,6 +306,7 @@ export function createFriendWorks(material = null, blue = false) {
         h.press = Math.min(1, 0.3 + Math.max(0, num(rec.f) - (px * j.dx + pz * j.dz)) / h.r); h.slip = Math.max(-1, Math.min(1, (side - num(rec.l)) / h.r));
         h.side = side < 0 ? -1 : 1; span += 2 * h.r;
       }
+      if (blue) j.full = Math.min(1, (state.fields?.plow?.held?.length || 0) / Math.ceil(plowTuning(state).capacity));
       j.load = Math.min(1, span / Math.max(1, 2 * j.reach * Math.sin(j.half)));
     }
     j.age = Math.max(0, now - j.born); j.shut = j.shutAt < 0 ? -1 : now - j.shutAt; j.fold = j.foldAt < 0 ? -1 : now - j.foldAt;

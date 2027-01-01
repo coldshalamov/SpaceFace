@@ -695,6 +695,10 @@ export function createTargetReticle({
     const pilot = state.entities?.get?.(state.playerId);
     F.ship.on = !!(pilot && pilot.alive !== false && presentedXZ(state, pilot, at));
     if (F.ship.on) {
+      if (blue) {
+        F.health = pilot.hullMax > 0 ? clamp01(pilot.hull/pilot.hullMax) : 1;
+        F.energy = pilot.capMax > 0 ? clamp01(pilot.cap/pilot.capMax) : 1;
+      }
       F.ship.gx = at.x; F.ship.gz = at.z; toLocal(at.x, at.z, tl);
       F.ship.x = tl.x; F.ship.y = at.y; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
       F.ship.wpp = camera ? wppAt(camera, F.ship.x, F.ship.z, F.ship.y) : cursor.wpp;
@@ -813,7 +817,7 @@ export function createTargetReticle({
     F.effort = F.arms.work >= 0 || toolAim || swarm.lift.aiming ? 1 : s.on ? s.load : 0;
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
-    if (blue) { swarm.advanceHauls(F); blue.update(F, camera, swarm, works); }
+    if (blue) { swarm.advancePowers(F); blue.update(F, camera, swarm, works); }
     else works.draw(F);
     return swarm.draw(F) || !!blue;
   }

@@ -17,6 +17,7 @@ export function createEverywhere() {
   const wants = new Array(FLIGHT_SLOTS).fill(0), hand = { x: 0, y: 0, nx: 0, ny: 0 }, hull = { x: 0, y: 0 };
   const powers = createPowers(rings, wants, bell.crew);
   const lens = { x: 0, z: 0, on: false }, wave = { x: 0, y: 0, r: 100, age: 9 };
+  let fatigue = 0, beat = 0, cooling = false;
   let marked = null, seat = MARK, closing = 1, grip = 0, left = 1, hurt = 0, touch = 0, t = 0;
   const groups = px => clamp(Math.round(px / 9), 2, 9);
   return {
@@ -107,6 +108,19 @@ export function createEverywhere() {
       B.draw = press;
       B.light = s.on ? F.fade * (.42 + press*.68 + .22*F.effort) * (working ? .64 : 1) : 0;
       H.light *= working ? .78 : 1;
+      const delay = Math.max(1-F.charge, ...F.arms.left);
+      const spent = delay > .001;
+      if (cooling && !spent && !F.reduced) beat = 1;
+      else beat = near(beat, 0, 16, dt);
+      cooling = spent;
+      const weakness = Math.max(1-(F.health ?? 1), clamp(1-(F.energy ?? 1)*3,0,1));
+      fatigue = near(fatigue, Math.max(weakness, Math.min(1,delay*2)), 17, dt);
+      const uneven = F.reduced ? 0 : fatigue*(.06*Math.sin(7*t)+.045*Math.sin(17*t));
+      H.whole = B.whole = clamp(1-.34*fatigue+uneven+beat, .45, 1);
+      H.r *= 1 + uneven + beat*.14;
+      B.draw += uneven;
+      H.light *= 1 + beat*.32 + uneven;
+      B.light *= 1 + beat*.55 + uneven;
 
       bell.update({ t, dt, hand, hull, rings, wants, ppm: 1 / Math.max(0.01, s.wpp), size: 1.05, heart: on ? F.fade : 0, swim: F.snap ? 0.01 : flying ? 0.09 : 0.28 }, F.width, F.height);
     },

@@ -3,6 +3,8 @@
 import { FLIGHT_GROUPS, FLIGHT_SLOTS } from './bell.js';
 import { oneFeelPhaseTable } from '../../data/swarmFeelProfile.js';
 import { CHARGE } from '../friendCharge.js';
+import { GRIP } from '../friendGrip.js';
+import { FIELD_DEFS } from '../../data/fields.js';
 import { SHOVE } from '../friendShove.js';
 
 const frontS = oneFeelPhaseTable('repulsor').punchS;
@@ -109,6 +111,43 @@ export function createPowers(rings, wants, crew) {
       if (d>r) put(name+'thread', 2, h, r, .82, { mode:4, a:dx, b:dy, c:.24*(1-strain), d:(c.y||0)-h.y });
     }
   }
+  function plow(w) {
+    const j = w.jaws;
+    if (!j?.on) return;
+    if (j.shut<0 && j.fold<0) {
+      // plowPlan takes centres up to originGap + reach from the pilot,
+      // then adds originGap again when measuring the lateral allowance.
+      const gap = FIELD_DEFS.cone.originGap, length = j.reach + 2*gap;
+      const width = length*Math.tan(j.half), start = unit(j.age/.11);
+      const full = j.full ?? j.load;
+      put('dish', 28, { x:j.ax-j.dx*2*gap, z:j.az-j.dz*2*gap, y:j.y }, width,
+        .91+.24*full, { mode:6, a:j.dx, b:-j.dz, c:length, d:full, arrive:.1 });
+      if (start<1) put('bow', 5, j, j.side*(1+start), 1-start, { arrive:.001 });
+    }
+    for (const h of w.hands) {
+      if (!h.on || h.lost>=0 || h.thrown>.3) continue;
+      const lean = h.thrown>=0 ? .44 : .08*h.press;
+      put('scoop'+h.id, 2, h, 1.16*h.r, .9 + h.press*.21,
+        { sx:j.dx*lean, sy:-j.dz*lean, hole:.94, arrive:.06 });
+    }
+  }
+  function lift(g) {
+    if (!g?.on) return;
+    if (g.aiming) for (let i=0;i<g.boxes;i++) {
+      const x = (g.x0[i]+g.x1[i])/2, z = (g.z0[i]+g.z1[i])/2;
+      const a = g.x1[i]-x, b = g.z1[i]-z;
+      if (a>.05 && b>.05) put('box'+i, Math.min(19,4+Math.round((a+b)/10)), { x,z,y:GRIP.y }, a, 1,
+        { mode:5, a,b, arrive:.053 });
+    }
+    for (let i=0;i<g.used.length;i++) {
+      if (!g.used[i] || g.let[i]>=0 || (!g.aiming && (!g.thrown[i] || g.since>GRIP.runS))) continue;
+      const r = g.r[i], lean = g.aiming ? (g.aimed ? .24 : 0) : .53;
+      const sx = g.ux*lean, sy = -g.uz*lean;
+      const h = { x:g.x[i]+sx*r*.72, y:g.y[i], z:g.z[i]-sy*r*.72 };
+      put('lift'+g.id[i], 3, h, r*(1.24+.38*(1-unit(g.age[i]/GRIP.shutS))), g.heavy[i] ? .68 : 1.18,
+        { sx,sy, whole:g.heavy[i] ? .72 : 1, arrive:.065 });
+    }
+  }
   return {
     shift(dx,dz) {
       for (const i of slots.values()) { rings[i].x += dx; rings[i].y -= dz; }
@@ -123,6 +162,8 @@ export function createPowers(rings, wants, crew) {
       for (const p of works?.pins || []) pin(p);
       if (works) bomb(works);
       for (const v of swarm?.hauls || []) pull(v,F);
+      if (works) plow(works);
+      lift(swarm?.lift);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
       for (let n = 30; spare < 0 && n >= 0; n--) {

@@ -108,6 +108,7 @@ const grain = batch => /* glsl */`
     lit *= mix(.1, 1., gap)*(1. - .45*loose*body);
     run = (vec2(-dir.y, dir.x)*.8 + dir*slow*.9)*(body > .5 ? 1.1 : .9)/ppm*(.5 + lit) + go*(body > .5 ? .006 : max(.012*loose, .026*fling));
     #ifdef FLIGHT
+    lit *= gap;
     if (D.w == 1.) {
       // A pressure front has an exact outside edge. Stragglers trail inside it.
       p = dir*S.z*min(1., r + min(0., bend) - loose*.045*seed.w);
@@ -129,6 +130,25 @@ const grain = batch => /* glsl */`
       up += A.w*f;
       run = A.xy*.012;
       lit *= .35 + .65*wave;
+    } else if (D.w == 5.) {
+      // Two currents follow the true perimeter, at equal speed even on a thin box.
+      float signum = seed.y < .5 ? -1. : 1.;
+      float halfWay = 2.*(A.x+A.y);
+      float f = fract(n + signum*t*.19)*2.*halfWay;
+      float opposite = f < halfWay ? 1. : -1.;
+      f = mod(f,halfWay);
+      vec2 lane = f < 2.*A.x ? vec2(1.,0.) : vec2(0.,1.);
+      p = opposite*(clamp(vec2(f,f-2.*A.x),vec2(0.),2.*A.xy)-A.xy);
+      p += opposite*vec2(-lane.y,lane.x)*(.8 + signum*.8 + seed.z + loose*seed.x*3.)/ppm;
+      run = lane*(.5+seed.w*1.7)/ppm;
+    } else if (D.w == 6.) {
+      // A very shallow double lip. At either tip it meets the capture boundary.
+      vec2 side = vec2(-A.y,A.x);
+      float across = sin(a), belly = 1.-across*across;
+      float depth = A.z*(1.-belly*(.78+.12*A.w)) + cos(a)*S.z*(.08+.09*A.w);
+      p = A.xy*(depth + (r-.95)*S.z*.31) + side*(across*S.z);
+      lit *= .51 + .45*smoothstep(.52,.96,r) + .22*abs(across);
+      run = normalize(side*cos(a)+A.xy*across)*(.65+seed.y)/ppm;
     }
     #endif
     return vec4(p, M.y*lit, clamp(1. - band + .5*loose, 0., 1.));
@@ -357,7 +377,8 @@ export function createBell(flight = false) {
         u.grow.value[i] = q.grow ?? 0;
         u.rise.value[i] = q.rise ?? 0;
         u.high.value[i] = q.high ?? 0;
-        u.mood.value[i].set(q.at ?? FREE, q.light ?? 1, q.draw ?? 0, q.ripple ?? 1);
+        const skinLight = flight ? q.light * (q.whole < .999 ? .08 : 1) : q.light ?? 1;
+        u.mood.value[i].set(q.at ?? FREE, skinLight, q.draw ?? 0, q.ripple ?? 1);
         u.pull.value[i].set(q.sx ?? 0, q.sy ?? 0, q.whole ?? 1, q.spin ?? 0.12);
       });
       for (let i = rings.length; i < SLOTS; i++) u.mood.value[i].set(0, 0, 0, 0);

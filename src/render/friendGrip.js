@@ -180,6 +180,18 @@ export function createGrip() {
   }
 
   /** `dt` is the pilot's own time: you aim while the world all but stands still. */
+  // The blue bell only needs the lifetime of the selection and the released bodies.
+  g.advance = (dt, still) => {
+    if (!g.on) return;
+    if (g.since >= 0) {
+      g.since += dt;
+      if (still || g.since > P.total) { g.end(); return; }
+    }
+    for (let i = 0; i < N; i++) if (g.used[i]) {
+      g.age[i] += dt;
+      if (g.let[i] >= 0 && ((g.let[i] += dt) > P.letS || still)) g.used[i] = 0;
+    }
+  };
   g.draw = (env, dt, o, put, lens, into, half = false) => {
     E = env; px = E.wpp * E.scale; T = E.still ? 0 : T + dt;
     const out = g.since >= 0, ship = env.ship, c = env.hand, by = half ? 2 : 1, clip = g.clip;

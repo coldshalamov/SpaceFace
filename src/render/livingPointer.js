@@ -1431,10 +1431,8 @@ export function createLivingPointer(blue = false) {
     claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
     under.used = top.used = 0;
-    if (!F.bare) strike();
-    if (!F.bare) haulIn();
-    liftUp(dt);
-    // The blue creature (alien/everywhere.js) is the body, the marks and the eye. It also draws Shove and Pin.
+    if (!F.bare) { strike(); haulIn(); liftUp(dt); }
+    // The blue creature (alien/everywhere.js) is the body, the marks and the eye. It also draws the powers.
     if (!F.bare) { copy(under, 1); copy(under, 2); }
     const m = F.mark;
     if (!F.bare && m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
@@ -1488,7 +1486,12 @@ export function createLivingPointer(blue = false) {
       const a = F.arms;
       a.atShip[j] = atShip ? 1 : 0; a.x[j] = x; a.y[j] = y; a.z[j] = z;
     },
-    advanceHauls(frame) { F = frame; hold(); for (const v of hauls) if (v.on) v.advance(holding); },
+    advancePowers(frame) {
+      F = frame;
+      hold();
+      for (const v of hauls) if (v.on) v.advance(holding);
+      lift.advance(frame.dt, frame.reduced);
+    },
     volleys,
     /** Shove has gone off. Answers its volley, for the caller to say who was hit and how old it is. */
     shove(cast) {
