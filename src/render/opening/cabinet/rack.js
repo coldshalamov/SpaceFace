@@ -38,9 +38,16 @@ export function underTubes(material) {
       float gloss = 1. - material.roughness, sharp = 8. + 90.*gloss*gloss;
       if (outbound) {
         vec3 f = ventFire.xyz - tubeAt, a = alarmSweep.xyz - tubeAt;
-        vec3 spill = vec3(1.,.18,.036) * ventFire.w / (45. + dot(f,f))
-                   + vec3(1.,.045,.008) * alarmSweep.w / (80. + dot(a,a));
-        reflectedLight.directDiffuse += spill * diffuseColor.rgb * (.35 + .65*abs(n.z));
+        float clear = smoothstep(0.,20.,length(cameraPosition - tubeAt));
+        float red = alarmSweep.w / (180. + dot(a,a));
+        float firelight = ventFire.w / (260. + dot(f,f));
+        vec3 spill = vec3(1.,.12,.008)*min(.8,firelight) + vec3(1.,.006,.001)*red;
+        reflectedLight.directDiffuse += clear * min(vec3(.2),spill * diffuseColor.rgb * (.35 + .65*abs(n.z)));
+        vec3 slit = vec3(-tubeAt.x,0.,-1250.-tubeAt.z);
+        float edge = max(0.,dot(n,normalize(slit+1e-4)));
+        float glint = pow(max(0.,-back.z),64.);
+        reflectedLight.directSpecular += vec3(1.,.98,.93) * (glint*1.6 + edge*.16)
+          * (1.-smoothstep(4.,32.,abs(tubeAt.x))) * smoothstep(-1250.,-1246.,tubeAt.z);
       }
       for (int i = 0; i < ${ROWS}; i++) {
         if (tube[i].y <= 0.) continue;
