@@ -274,7 +274,7 @@ test('a role-problem hull keeps its verb — the cheap-cohort stamp never demote
   const body = (id, enemyId, counterVerb) => ({
     id, type: 'ship', alive: true, pos: { x: id, z: 0 },
     data: {
-      lootTableId: enemyId,
+      lootTableId: enemyId, runCohort: 'survival',
       ...(counterVerb ? { counterVerb } : {}),
       ai: { cohortRecipe: 'fodder_river' },
     },
@@ -284,9 +284,11 @@ test('a role-problem hull keeps its verb — the cheap-cohort stamp never demote
   const anchor = body(3, 'field_anchor_controller', 'rope');
   const jackal = body(4, 'mine_layer_jackal', 'shove');
   const wasp = body(5, 'wasp_swarmer', null);
-  const list = [warden, screen, anchor, jackal, wasp];
+  const unmarkedWarden = body(6, 'warden_escort', null);
+  const taggedWasp = body(7, 'wasp_swarmer', 'rope');
+  const list = [warden, screen, anchor, jackal, wasp, unmarkedWarden, taggedWasp];
   markCheapCohortMembers({}, list);
-  for (const e of [warden, screen, anchor, jackal]) {
+  for (const e of [warden, screen, anchor, jackal, unmarkedWarden, taggedWasp]) {
     assert.equal(e.data.ai.passive, undefined,
       `${e.data.lootTableId} must stay on the tactical stack — its verb lives there`);
     assert.equal(e.data.ai.allowPassiveManeuver, undefined);
