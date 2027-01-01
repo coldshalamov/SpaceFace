@@ -169,6 +169,12 @@ test('47-A emergency lamps separate during streaming, then track the visible hul
   const fore = () => r.registry.get('nocturne:entity:2:warning_fore');
   const aft = () => r.registry.get('nocturne:entity:2:warning_aft');
   const mark = () => r.registry.get('nocturne:entity:3:mark');
+  r.meshes.delete(carrier.id);
+  carrier.rot = Math.PI / 2;
+  r.update();
+  assert.ok(fore().position.z > 50 && aft().position.z < -50);
+  r.meshes.set(carrier.id, root);
+  root.rotation.y = -carrier.rot;
   r.update();
   assert.ok(fore().position.distanceTo(aft().position) > 100);
   assert.equal(mark().color.getHex(), 0xffc27a);
@@ -189,6 +195,7 @@ test('47-A emergency lamps separate during streaming, then track the visible hul
   assert.equal(aft().position.z, 76);
   assert.equal(mark().position.x, 44);
   assert.equal(mark().color.getHex(), 0xffc27a);
+  assert.equal(mark().intensity, 260);
   red.visible = false; low.visible = true;
   r.update();
   assert.ok(fore().position.distanceTo(low.getWorldPosition(new Vector3())) < 1e-5);

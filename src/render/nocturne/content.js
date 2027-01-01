@@ -378,7 +378,7 @@ export class NocturneContent {
       }
       // A declared named socket must resolve exactly. Never place it silently at the hull origin.
       if (definition.socket && !socket) { this.diagnostics.missingEmitters++; continue; }
-      let emitter = null, fallbackMast = false;
+      let emitter = null, radiusOffset = false;
       if (explicit && !socket && !definition.sockets && data.scenarioActorId) {
         emitter = openingLens(data.scenarioActorId, definition.id, inspected.emitters);
         if (emitter) {
@@ -387,7 +387,7 @@ export class NocturneContent {
         } else if (data.scenarioActorId === 'carrier_wreck_bourse' && definition.condition === 'emergency') {
           // While the package streams, use the stock layout in radius
           // units. Two sub-unit offsets would pulse inside the same rib.
-          fallbackMast = true;
+          radiusOffset = true;
         }
       }
       if (socket && !explicit) {
@@ -403,14 +403,14 @@ export class NocturneContent {
       if (!socket && !explicit) {
         const desired = new Color(profile.color);
         let best = Infinity, bestDistance = Infinity;
-        const gate = archetype === 'gate' && definition.offset;
-        if (gate) fixtureAim.fromArray(gate).multiplyScalar(record.radius).applyQuaternion(root.quaternion).add(root.position);
+        const gate = archetype === 'gate' && definition.offset && root;
+        const station = entity.type === 'station' && archetype !== 'security';
+        if (gate) fixtureAim.fromArray(definition.offset).multiplyScalar(record.radius).applyQuaternion(root.quaternion).add(root.position);
         for (const candidate of inspected.emitters) {
           if (usedEmitters.has(candidate)) continue;
           // A station's process heat must not pulse on its red navigation
           // marker. Likewise, the blue work light belongs on the tool,
           // not on a thruster, billboard or berth's dedicated floodlamp.
-          const station = entity.type === 'station' && archetype !== 'security';
           const name = candidate.node.name;
           if (station && (/HOOK_NAV_|HOOK_DRIVE_CORE|_floodlamp$|StationInformationArtwork/.test(name)
             || (candidate.material.userData?.spacefaceAuthoredMaterialName || candidate.material.name) === 'Material_StationInformationArtwork')) continue;
@@ -442,7 +442,7 @@ export class NocturneContent {
         // lamp on a mast, not an emissive mesh, and the owner wants stations to throw pools onto their own hull.
         if (!emitter) {
           if (entity.type === 'station' && archetype === 'dock' && profile.type === 'spot' && root) {
-            fallbackMast = true;
+            radiusOffset = true;
             if (!record.mastRadius) {
               // The drawn hull is bigger than the collision radius; hang the mast on the drawn hull.
               root.updateWorldMatrix(true, true); _mastBox.setFromObject(root); _mastBox.getSize(_mastSize);
@@ -468,11 +468,20 @@ export class NocturneContent {
         // not also transform an owner/socket a second time.
       });
       if (!source) { this.diagnostics.rejectedCapacity++; continue; }
-      const entry = { id, source, definition, profile, socket, emitter, explicit, fallbackMast,
+      // Registration resolves color and colorHex. Untinted lamps can
+      // follow the live glass, even when it changes during flight.
+      const tinted = explicit && (definition.color != null || definition.colorHex != null);
+      // The original 47-A mark lit the lid from high above the can.
+      // From the lens itself that power bleaches the painted straps.
+      const onLid = explicit && emitter && data.scenarioActorId === 'evidence_spindle_47a'
+        && definition.id === 'mark';
+      const entry = { id, source, definition, profile, socket, emitter, explicit, radiusOffset,
         lampPhase: emitter?.side && emitter.material.userData?.spacefaceLampChannel === emitter.side
           ? lampPhaseForKey(emitter.material.uuid) : null,
-        baseColor: source.color.clone(), hotColor: new Color(0xff5a23),
-        intensity: finite(definition.intensity, profile.intensity), range: finite(definition.range, profile.range) };
+        glass: !tinted && emitter ? emitter.material : null,
+        baseColor: !tinted && emitter ? emitter.color : source.color.clone(), hotColor: new Color(0xff5a23),
+        intensity: finite(definition.intensity, profile.intensity) * (onLid ? .1 : 1),
+        range: finite(definition.range, profile.range) };
       record.lights.push(entry);
       this.sourceCount++;
     }
@@ -584,11 +593,16 @@ export class NocturneContent {
       if (root) {
         this._sourcePosition.fromArray(offset);
         // Automatic layouts give fractions of the physical radius in the root's yaw frame (not model units).
-        if (entry.fallbackMast) this._sourcePosition.multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
+        if (entry.radiusOffset) this._sourcePosition.multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
         else lampToWorld(root, this._sourcePosition, batch);
       } else {
-        atBody(this._sourcePosition, record.entity.pos, membrane, this._local, entry.fallbackMast ? ZERO3 : offset);
-        if (entry.fallbackMast) this._sourcePosition.addScaledVector(this._direction.fromArray(offset), record.radius);
+        atBody(this._sourcePosition, record.entity.pos, membrane, this._local, entry.radiusOffset ? ZERO3 : offset);
+        if (entry.radiusOffset) {
+          const yaw = finite(record.entity.rot), c = Math.cos(yaw), s = Math.sin(yaw);
+          this._sourcePosition.x += record.radius * (offset[0] * c - offset[2] * s);
+          this._sourcePosition.y += record.radius * offset[1];
+          this._sourcePosition.z += record.radius * (offset[0] * s + offset[2] * c);
+        }
       }
     }
     source.position.copy(this._sourcePosition);
@@ -693,11 +707,7 @@ export class NocturneContent {
         }
         source.intensity = entry.intensity * level;
         source.range = entry.range;
-        // Registration resolves both color and colorHex. Preserve that
-        // authored tint through heat changes and subsequent frames.
-        const tinted = entry.explicit && (definition.color != null || definition.colorHex != null);
-        source.color.copy(!tinted && entry.emitter
-          ? entry.emitter.material.emissive || entry.emitter.color : entry.baseColor);
+        source.color.copy(entry.glass?.emissive || entry.baseColor);
         if (heat > 0.7 && response !== 'growth' && profile.rhythm !== 'navigation') source.color.lerp(entry.hotColor, (heat - 0.7) * 0.75);
       }
       const composition = record.composition;
