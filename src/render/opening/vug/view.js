@@ -6,7 +6,7 @@ import { roomStage } from '../well/stage.js';
 import { prisonRopes } from '../well/ropes.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
-import { crystal, shaft } from './crystal.js';
+import { crystal, shaft, lampDust } from './crystal.js';
 import { rise } from './rise.js';
 import { answer } from './answer.js';
 import { windows } from './rows.js';
@@ -30,14 +30,9 @@ function miner(model, number) {
       paint.emissive.copy(paint.color).multiply(new T.Color(0xffc997));
       paint.emissiveIntensity=/Hull|Armor/.test(m.name) ? .27 : .075;
     });
-    const mist = new T.Sprite(new T.SpriteMaterial({map:drone.lamp.children[2].material.map,blending:T.AdditiveBlending,
-      color:0xffdbac,depthWrite:false,opacity:.28}));
-    mist.scale.setScalar(12);
-    drone.root.add(mist);
-    drone.mist = mist;
     const [,glass,halo] = drone.lamp.children;
     glass.material.color.setHex(0xffefbd);
-    halo.material.color.setRGB(2.8,1.1,.47);
+    halo.visible=false;
   }
   return drone;
 }
@@ -103,6 +98,7 @@ export async function vugView(site, canvas, flight) {
     }
     return strike(camera.position,ray,hit);
   }
+  const motes=lampDust(root,blue);
   const call=new T.Vector3();
   const rolling=new T.Vector3(36,16,40);
   function pose(now,x,y,frameTime=0) {
@@ -141,7 +137,6 @@ export async function vugView(site, canvas, flight) {
     player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
     player.update(now,0);
-    player.mist.position.set(-3.2*Math.sin(player.root.rotation.y),0,3.2*Math.cos(player.root.rotation.y));
     const silent=v.phase==='roll'||v.phase==='out';
     warm.distance=5.15;
     if(silent){
@@ -160,7 +155,7 @@ export async function vugView(site, canvas, flight) {
         }
       }
     }
-    player.lamp.visible=player.mist.visible=!silent;
+    player.lamp.visible=!silent;
     if(v.answer && now-v.answer>=2.4) player.lamp.visible=false;
     beam(player.lamp,spot,now);
     pell.root.visible = v.phase !== 'dark' && !v.pell.gone;
@@ -180,6 +175,11 @@ export async function vugView(site, canvas, flight) {
       pell.update(now,1,-bow);
       blue.position.set(b.x,1.9-.42*bow,b.z+.76);
       blue.intensity = silent ? 28*bow : 27*ease(age,0,.7);
+    }
+    if(v.phase==='dark' && now>=6.6){
+      player.lamp.getWorldPosition(blue.position);
+      blue.position.z+=1.3;
+      blue.intensity=14*ease(now,6.6,8);
     }
     if(silent){
       blue.position.set(p.x+1.6,2.35,p.z+1.4);
@@ -210,7 +210,7 @@ export async function vugView(site, canvas, flight) {
         warm.position.lerp(v.pell.pos,drain);
         warm.intensity*=1-drain;
         blue.intensity*=1-drain;
-        player.lamp.visible=player.mist.visible=false;
+        player.lamp.visible=false;
         if(t>=7.38){
           blue.position.copy(player.root.position);
           blue.position.y+=1.7;
@@ -218,6 +218,7 @@ export async function vugView(site, canvas, flight) {
         }
       }
       ascend(pilot.pos,t,warm,camera);
+      motes(now);
       facets(dt);
       stage.draw(camera);
       birth.draw(camera,v,pilot.pos,t,dt,x,y);

@@ -93,3 +93,21 @@ export function shaft(root) {
     motes.rotation.z=now*.12;
   };
 }
+
+export function lampDust(root,light){
+  const g=new T.BufferGeometry(),p=[];
+  for(let i=0;i<224;i++){
+    const r=4.5*Math.sqrt((i*.719)%1);
+    p.push(Math.cos(i)*r,4.1*((i*.873)%1)-2.05,Math.sin(i)*r);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  const m=new T.PointsMaterial({color:0x649be2,size:.019,transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending});
+  const cloud=new T.Points(g,m);
+  root.add(cloud);
+  return now=>{
+    cloud.position.copy(light.position);
+    cloud.rotation.y=.083*now;
+    m.opacity=Math.min(.46,light.intensity*.021);
+  };
+}
