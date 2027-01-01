@@ -32,7 +32,7 @@ const BLUE = [0.033, 0.352, 1], CYAN = [0.084, 0.823, 1], VIOLET = [0.352, 0.133
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
 const num = (v, or = 0) => (Number.isFinite(v) ? v : or);
 
-export function createFriendWorks(material = null) {
+export function createFriendWorks(material = null, blue = false) {
   const pins = Array.from({ length: PINS }, createPin);
   const body = { pos: {} }, tl = { x: 0, z: 0 };
   const env = { ship: null, winch: null, wpp: 0.3, scale: 1, still: false };
@@ -40,11 +40,11 @@ export function createFriendWorks(material = null) {
 
   const charges = Array.from({ length: CHARGES }, () => ({ on: false, id: null, gen: null, seen: false, born: 0, age: 0, gone: -1, boom: -1,
     x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8, held: false, armed: false, aft: false, vx: 0, vz: 0, reach: 130 }));
-  const bursts = Array.from({ length: BURSTS }, createBurst);
+  const bursts = Array.from({ length: blue ? CHARGES : BURSTS }, createBurst);
   // Every hull the charges out now would reach: nearest to one of them first come, and never more than are drawn.
-  const edges = Array.from({ length: CHARGE.edges }, () => ({ id: null, gen: null, gx: 0, gz: 0, x: 0, y: 0, z: 0, r: 8, rot: 0, share: 0, by: null, flash: -1 }));
+  const edges = Array.from({ length: blue ? 64 : CHARGE.edges }, () => ({ id: null, gen: null, gx: 0, gz: 0, x: 0, y: 0, z: 0, r: 8, rot: 0, share: 0, by: null, flash: -1 }));
   let edgeN = 0, myId = null;
-  const light = [], near = { x: 0, y: 0, z: 0 }, nearby = { limit: CHARGE.edges };
+  const light = [], near = { x: 0, y: 0, z: 0 }, nearby = { limit: edges.length };
   const jaws = { on: false, field: null, born: 0, age: 0, shutAt: -1, foldAt: -1, shut: -1, fold: -1, x: 0, y: 0, z: 0, side: 6, ax: 0, az: 0, dx: 1, dz: 0,
     reach: 260, half: 0.56, load: 0, run: 0, speed: 340, bowX: 0, bowZ: 0, apX: 0, apZ: 0 };
   const hands = Array.from({ length: JAWS.hands }, (_, i) => ({ on: false, id: null, gen: null, seen: false, seed: i + 1, side: 1, born: 0, lostAt: -1, thrownAt: -1, age: 0, lost: -1, thrown: -1,
@@ -165,7 +165,7 @@ export function createFriendWorks(material = null) {
       row.flash = now; row.by = c; moved.delete(row.id);
       hits.push({ bearing: Math.atan2(row.gz - c.gz, row.gx - c.gx), far: Math.max(3, Math.hypot(row.gx - c.gx, row.gz - c.gz) - row.r * 0.9) });
     }
-    b.aim(hits);
+    if (!blue) b.aim(hits);
   }
 
   function readCharges(state, toLocal, now) {
@@ -189,6 +189,7 @@ export function createFriendWorks(material = null) {
       if (host) {
         const q = num(host.rot), cs = Math.cos(q), sn = Math.sin(q), o = d.localOffset;
         c.gx = host.pos.x + cs * o.x - sn * o.z; c.gz = host.pos.z + sn * o.x + cs * o.z; c.y = num(host.pos.y) + num(o.y);
+        if (!c.held) c.stuck = now - c.born;
         c.held = true; c.r = Math.min(14, num(host.radius, 8));
       } else {
         const row = powerBody(state, e.id, body);

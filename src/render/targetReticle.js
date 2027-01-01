@@ -93,20 +93,21 @@ export function createTargetReticle({
 } = {}) {
   // The hand-open / death hide (frameMarks.js): one fade for everything the pointer is.
   const marksFade = createMarksFade();
-  const swarm = createLivingPointer();
   const F = createPointerFrame();
   // ?creature=blue: the round blue creature is the pointer. Off until the owner has seen it in flight.
   const blue = typeof location !== 'undefined' && /[?&]creature=blue\b/.test(location.search || '') ? createEverywhere() : null;
   F.bare = !!blue;
+  const swarm = createLivingPointer(F.bare);
   const { mesh } = swarm;
   mesh.renderOrder = RETICLE.renderOrder;
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
   swarm.body.renderOrder = RETICLE.bodyOrder;
   // What its arms are out doing for Pin, Bomb and Plow: the same specks in the same place in the order.
-  const works = createFriendWorks(swarm.material);
-  works.mesh.renderOrder = RETICLE.bodyOrder;
-  group.add(swarm.body, works.mesh, mesh);
+  const works = createFriendWorks(blue ? null : swarm.material, F.bare);
+  if (works.mesh) works.mesh.renderOrder = RETICLE.bodyOrder;
+  if (blue) group.add(mesh);
+  else group.add(swarm.body, works.mesh, mesh);
   if (blue) group.add(blue.mesh);
   if (scene && scene.add) scene.add(group);
 
@@ -812,7 +813,7 @@ export function createTargetReticle({
     F.effort = F.arms.work >= 0 || toolAim || swarm.lift.aiming ? 1 : s.on ? s.load : 0;
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
-    if (blue) blue.update(F, camera, swarm, works);
+    if (blue) { swarm.advanceHauls(F); blue.update(F, camera, swarm, works); }
     else works.draw(F);
     return swarm.draw(F) || !!blue;
   }

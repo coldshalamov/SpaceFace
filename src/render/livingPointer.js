@@ -337,7 +337,7 @@ export function createPointerFrame() {
   };
 }
 
-export function createLivingPointer() {
+export function createLivingPointer(blue = false) {
   const uniforms = { uRes: { value: new THREE.Vector2(1280, 720) }, uDpr: { value: 1 } };
   const material = new THREE.ShaderMaterial({
     name: 'sf-target-reticle', uniforms, vertexShader: VERT, fragmentShader: FRAG,
@@ -820,7 +820,7 @@ export function createLivingPointer() {
     }
   }
   // ---- Pull --------------------------------------------------------------------------------------------------
-  const hauls = Array.from({ length: HAULS }, createHaul);
+  const hauls = Array.from({ length: HAULS }, () => createHaul(blue));
   const hauling = () => { for (const v of hauls) if (v.on && !v.free && v.letGo < 0) return true; return false; };
   const holding = { hand: null, arm: true, ship: null, wpp: 0.3, scale: 1, still: false };
   // ---- Telekinesis -------------------------------------------------------------------------------------------
@@ -1432,7 +1432,8 @@ export function createLivingPointer() {
 
     under.used = top.used = 0;
     if (!F.bare) strike();
-    haulIn(); liftUp(dt);
+    if (!F.bare) haulIn();
+    liftUp(dt);
     // The blue creature (alien/everywhere.js) is the body, the marks and the eye. It also draws Shove and Pin.
     if (!F.bare) { copy(under, 1); copy(under, 2); }
     const m = F.mark;
@@ -1487,6 +1488,7 @@ export function createLivingPointer() {
       const a = F.arms;
       a.atShip[j] = atShip ? 1 : 0; a.x[j] = x; a.y[j] = y; a.z[j] = z;
     },
+    advanceHauls(frame) { F = frame; hold(); for (const v of hauls) if (v.on) v.advance(holding); },
     volleys,
     /** Shove has gone off. Answers its volley, for the caller to say who was hit and how old it is. */
     shove(cast) {

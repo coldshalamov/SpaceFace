@@ -2,6 +2,7 @@
 // The game uses x,z. The bell looks down on x,-z.
 import { FLIGHT_GROUPS, FLIGHT_SLOTS } from './bell.js';
 import { oneFeelPhaseTable } from '../../data/swarmFeelProfile.js';
+import { CHARGE } from '../friendCharge.js';
 import { SHOVE } from '../friendShove.js';
 
 const frontS = oneFeelPhaseTable('repulsor').punchS;
@@ -56,6 +57,58 @@ export function createPowers(rings, wants, crew) {
     put(key+'lock', 10, fix, r*1.65, 1.34, { mode: 3, a: angle, b: .49, whole: left, spin: -.56, arrive: .045 });
     if (d > r*.5) put(key+'line', 2, at, r, 1, { mode: 4, a: dx, b: dy, c: .16*(1-tension), d: fix.y-at.y });
   }
+  function bomb(w) {
+    for (const c of w.charges || []) {
+      if (!c.on || c.boom >= 0 || c.gone >= 0) continue;
+      const key = 'bomb' + c.id + '/', sink = c.held ? unit((c.age-c.stuck)/.19) : 0;
+      // The plate is command-fired. Wind down on contact then breathe until the receipt.
+      const turn = 2.8*Math.min(c.age, .5) + .63*c.age;
+      const radius = (6 + .28*c.r)*(1-.42*sink);
+      for (let j=0;j<3;j++) {
+        put(key+j, 3, c, radius*(1-.13*j), .81 + .24*Math.sin(turn*4+j*2),
+          { mode: 3, a: j*1.05 + turn*(j===1?-1:1), b: .51+.2*Math.sin(turn+j),
+            whole: c.held ? .69 : 1, spin: j-1, hole: .84, arrive: .045 });
+      }
+      if (c.armed) put(key+'reach', 16, c, c.reach, .42, { mode: 1, hole:.984, ripple:.14, arrive:.09 });
+    }
+    for (let i=0;i<w.edgeN;i++) {
+      const e = w.edges[i], c = e.by;
+      if (!c) continue;
+      put('edge'+e.id, 1, e, e.r*1.11, e.flash>=0 ? 1.65 : .73+.49*e.share,
+        { mode:2, a:Math.atan2(e.z-c.z,c.x-e.x), b:1.4+e.share, arrive:.035 });
+    }
+    for (const b of w.bursts || []) {
+      if (!b.on) continue;
+      for (let j=0;j<3;j++) {
+        const u = (b.age-j*.052)/CHARGE.flyS;
+        if (u<0 || u>1.19) continue;
+        const k = 1-(1-unit(u))**2;
+        put('bomb'+b.id+'/'+j, 5+Math.round(k*10), b, Math.min(b.reach,4+k*(b.reach-4)),
+          (1.32-j*.19)*unit((1.19-u)/.32), { mode:1, hole:.948+j*.013, ripple:.34, arrive:.001 });
+      }
+    }
+  }
+
+  function pull(v, F) {
+    if (!v.on || v.letGo>=0) return;
+    const key = 'well'+v.fieldId+'/', c = v.centre;
+    const grow = unit(v.age/.24), rim = Math.min(52,v.reach*.52);
+    for (let j=0;j<3;j++) {
+      const k = (v.age*.59+j/3)%1;
+      const radius = 15*F.core.wpp*(1-grow) + grow*(6+rim*(1-k)**1.6);
+      put(key+j, 6, c, radius, (.65+.48*k)*Math.sin(k*Math.PI)**.5,
+        { spin: 2.6, ripple:1.18, hole:.88, arrive:.072 });
+    }
+    for (let i=0;i<v.used.length;i++) {
+      if (!v.used[i] || v.let[i]>=0) continue;
+      const h = { x:v.x[i],y:v.y[i],z:v.z[i] }, dx = c.x-h.x, dy = h.z-c.z, d = Math.hypot(dx,dy);
+      const strain = unit(v.taut[i]), heavy = v.heavy[i]*(1-unit(v.closing[i]/24));
+      const name = key+'held'+v.id[i], r = v.r[i]*1.22;
+      put(name, 3, h, r, 1.12-.32*heavy, { whole:1-.41*heavy, ripple:.5+heavy*1.5,
+        sx:strain*.24*dx/(d+r), sy:strain*.24*dy/(d+r) });
+      if (d>r) put(name+'thread', 2, h, r, .82, { mode:4, a:dx, b:dy, c:.24*(1-strain), d:(c.y||0)-h.y });
+    }
+  }
   return {
     shift(dx,dz) {
       for (const i of slots.values()) { rings[i].x += dx; rings[i].y -= dz; }
@@ -68,6 +121,8 @@ export function createPowers(rings, wants, crew) {
       press = 0; fade = F.fade * (F.calm ? .68 : 1);
       for (const v of swarm?.volleys || []) shove(v,F.ship);
       for (const p of works?.pins || []) pin(p);
+      if (works) bomb(works);
+      for (const v of swarm?.hauls || []) pull(v,F);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
       for (let n = 30; spare < 0 && n >= 0; n--) {

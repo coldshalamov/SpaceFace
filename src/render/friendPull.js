@@ -35,7 +35,7 @@ export const PULL = Object.freeze({
   knotWu: 13,
   total: 0.84,        // after the end, until the last speck is home
 });
-const P = PULL, N = P.lines;
+const P = PULL;
 export const HAUL_GRAINS = P.pool + P.feelers * P.feeler + P.arm + P.knot;
 /** Specks to a line, with `n` bodies held. */
 export const lineGrains = (n) => (n <= 8 ? 72 : n <= 12 ? 50 : n <= 16 ? 37 : 25);
@@ -57,7 +57,8 @@ export function digit(o, q, out, x, y, z, r, way, back, span, long, px) {
 }
 
 /** One Pull. The caller keeps `age`, the centre and each body's place, size and closing speed up to date, in the drawing's own frame. */
-export function createHaul() {
+export function createHaul(blue = false) {
+  const N = blue ? 52 : P.lines;
   const v = {
     on: false, free: false, fieldId: null, born: 0, age: 0, reach: 190, n: 0, letGo: -1,
     centre: { gx: 0, gz: 0, x: 0, y: 5, z: 0 },
@@ -274,6 +275,7 @@ export function createHaul() {
   }
 
   /** Everything of it that shows, one speck at a time, to `put(o, lens, into)`. `o` is the caller's. `half` draws every second one. */
+  v.advance = env => { E = env; step(); };
   v.draw = (env, o, put, lens, into, half = false) => {
     E = env; step();
     const going = v.letGo >= 0, by = half ? 2 : 1, ship = env.ship, c = v.centre, arm = env.arm && !v.free;

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPointerFrame } from '../src/render/livingPointer.js';
 import { createEverywhere } from '../src/render/alien/everywhere.js';
 import { oneFeelPhaseTable } from '../src/data/swarmFeelProfile.js';
+import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 
 const q = new URLSearchParams(location.search), canvas = document.querySelector('canvas');
@@ -98,6 +99,36 @@ function frame(t) {
     foe.z += 3*Math.sin(struggle*14);
     works.pins = [{on:true,age:t,id:1,from:origin,at:foe,fix:{x:64,z:-32,y:0},flight,land:t<flight?-1:flight,
       cut:-1,end:2.6,r:foe.r,fight:.33}];
+  }
+  if (power==='bomb' && t>=0) {
+    const c = {id:1,on:true,x:Math.min(56,120*t),z:-Math.min(28,60*t),r:10,age:t,
+      stuck:56/120,held:t>=56/120,armed:t>=56/120,reach:IMPULSE_CHARGES.charge_standard.radius,gone:-1,boom:t<1.6?-1:1.6};
+    works.charges = [c];
+    works.edges = [];
+    if (c.armed) for (const h of ships) {
+      const dx = h.x-c.x, dz = h.z-c.z, d = Math.hypot(dx,dz);
+      if (d>=c.reach) continue;
+      if (t>=1.6) {
+        const k = Math.min(.7,t-1.6)*(1-d/c.reach)*108/d;
+        h.x += k*dx; h.z += k*dz;
+      }
+      if (t<1.7) works.edges.push({...h,by:c,share:1-d/c.reach,flash:c.boom});
+    }
+    works.edgeN = works.edges.length;
+    if (t>=1.6) works.bursts = [{...c,age:t-1.6}];
+  }
+  if (power==='pull' && t>=0 && t<2.6) {
+    const centre = {x:33,z:17}, v = { on:true, centre, fieldId:'demo', age:t, letGo:-1, reach:FIELD_DEFS.well.radius,
+      used:[],id:[],x:[],z:[],y:[],r:[],heavy:[],closing:[],taut:[],let:[] };
+    for (const h of ships.slice(1)) {
+      const heavy = h.id===2, k = (heavy?.03:.75)*(1-Math.exp(-t*1.6));
+      if (Math.hypot(h.x-centre.x,h.z-centre.z)>v.reach) continue;
+      h.x += (centre.x-h.x)*k; h.z += (centre.z-h.z)*k;
+      for (const key of ['id','x','z','y','r']) v[key].push(h[key]);
+      v.heavy.push(+heavy); v.closing.push(heavy?1:30); v.used.push(1); v.let.push(-1); v.taut.push(Math.min(1,t*3));
+    }
+    x = centre.x+Math.max(0,t-.24)*31; z = centre.z+Math.max(0,t-.24)*21;
+    swarm.hauls = [v];
   }
   const wpp = .5/camera.zoom;
   Object.assign(F.core,{on:true,x,z,y:0,nx:x/(640*wpp),ny:-z/(360*wpp),wpp});
