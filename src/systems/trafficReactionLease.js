@@ -19,7 +19,7 @@
 // so there is never a second intent writer on a job hull.
 
 import { clamp, numberOr as finite } from '../core/math.js';
-import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
+import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { routeIntentSlot } from './aiPorts.js';
 import { clearAITrigger } from './aiFireIntent.js';
 
@@ -110,7 +110,12 @@ function writeTrafficReactionIntent(host, entity, fields = {}) {
   intent.aimAngle ??= 0;
   if (fields.moveX != null) intent.moveX = fields.moveX;
   if (fields.moveZ != null) intent.moveZ = fields.moveZ;
-  if (fields.boost != null) intent.boost = fields.boost === true;
+  // A pulse plate only stores charge while boost is held and fires it all on release. A shooed Ironback
+  // left at 470 a second and never came back to its work. It hurries on its jets.
+  if (fields.boost != null) {
+    intent.boost = fields.boost === true
+      && resolvePropulsionProfile(entity, host.state).family !== DRIVE_FAMILIES.PULSE_PLATE;
+  }
   if (fields.brake != null) intent.brake = fields.brake === true;
   if (fields.aimAngle != null) intent.aimAngle = fields.aimAngle;
   if (fields.strafe !== undefined) intent.strafe = fields.strafe;

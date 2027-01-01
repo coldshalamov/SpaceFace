@@ -94,6 +94,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { computeAutopilotGuidance } from './flightV3.js';
+import { courseHome, fleeCourse, thrownOff } from './workerCourse.js';
 import { ceresRecoveryBend, ceresTenderCalloutOwnsFlight, ceresTenderJobTarget, flyCeresBend } from './ceresTenderLane.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
@@ -5043,7 +5044,7 @@ export const npcJobsRuntime = {
         }
       }
     }
-    return { pos: waypoint.pos, reach: 12 };
+    return { pos: waypoint.pos, reach: 12, course: slot === 'helios_starter_cutter' ? courseHome(entry, waypoint) : undefined };
   },
 
   _driveLivingAdventureWorker(entry, entity, target, claimId) {
@@ -5189,10 +5190,10 @@ export const npcJobsRuntime = {
         if (!threatNear) {
           // Falling back is a trip, not a bolt: working cruise, braking in time to stop at the mark.
           const dx = rh.x - entity.pos.x, dz = rh.z - entity.pos.z, far = Math.hypot(dx, dz), gap = far - ROUTE_HOLD_ARRIVE_WU;
-          const profile = resolvePropulsionProfile(entity, this.state), decel = Math.max(1, profile.reverseAccel || 0);
+          const profile = resolvePropulsionProfile(entity, this.state), decel = Math.max(1, profile.reverseAccel || 0), cruise = Math.max(35, entry.job.speed || 0);
           const closing = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / Math.max(1, far);
-          const brake = gap <= 0 || (closing > 0 && closing * closing >= 2 * decel * gap);
-          this._writeIntent(entity, 0, brake ? 0 : routeThrottle(profile, Math.max(35, entry.job.speed || 0)), false, gap > 0 ? Math.atan2(dz, dx) : entity.rot || 0, brake);
+          const brake = gap <= 0 || thrownOff(entry, entity, cruise) || (closing > 0 && closing * closing >= 2 * decel * gap);
+          this._writeIntent(entity, 0, brake ? 0 : routeThrottle(profile, cruise), false, gap > 0 ? Math.atan2(dz, dx) : entity.rot || 0, brake);
           return;
         }
       }
@@ -5215,7 +5216,7 @@ export const npcJobsRuntime = {
       }
       if (Number.isFinite(ax) && Number.isFinite(az)) {
         const dx = entity.pos.x - ax, dz = entity.pos.z - az;
-        const aim = Math.atan2(dz, dx);
+        const { aim, blocked } = fleeCourse(this.state, entity, dx, dz);
         const alignment = Math.cos(aim - (entity.rot || 0));
         // A flee interrupt can arrive with the nose pointing straight at the threat. Burning
         // at full boost through that turn launched workers into the danger they had noticed.
@@ -5228,9 +5229,8 @@ export const npcJobsRuntime = {
         // The already-persisted motor state supplies boost hysteresis: a settled escape keeps
         // its burn through small course corrections, without adding a second job-state latch.
         const wasBoosting = entity.data?.propulsionRuntime?.previousBoost === true;
-        // A pulse plate only stores charge while boost is held and fires on release, which would
-        // throw the barge far off its route after the danger has passed. It flees on its jets.
-        const boost = !isCarrying && entry.violenceSlow !== true
+        // A pulse plate fires on release and would throw the barge far off its route, so it flees on its jets.
+        const boost = !isCarrying && entry.violenceSlow !== true && !blocked
           && resolvePropulsionProfile(entity, this.state).family !== DRIVE_FAMILIES.PULSE_PLATE
           && alignment > (wasBoosting ? 0.9 : 0.97);
         this._writeIntent(entity, 0, brake ? 0 : throttle, boost, aim, brake);
@@ -5383,9 +5383,9 @@ export const npcJobsRuntime = {
         }
 
         const throttle = speed > 0 ? routeThrottle(profile, speed) : 0;
-        const brake = speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S;
         const prioritySprint = phase === NPC_JOB_PHASE.TRANSIT
           && isPriorityCourierTransitJob(job, entity);
+        const brake = (!prioritySprint && thrownOff(entry, entity, speed)) || (speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S);
         this._writeIntent(entity, 0, brake ? 0 : throttle, prioritySprint && !brake, aim, brake);
         return;
       }

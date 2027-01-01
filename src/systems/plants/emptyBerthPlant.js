@@ -22,6 +22,7 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { findClearSpawnPoint } from '../spawnClearance.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const EMPTY_BERTH_EVENT = 'plants:emptyBerth';
@@ -57,6 +58,27 @@ export function emptyBerthSlotPoint(leadPos, dirX, dirZ, shipIndex, tuning = EMP
     z: finite(leadPos.z) - dirZ * ((slotIdx) * tuning.shipSpacingWu),
     back,
   };
+}
+
+// The convoy flies its line blind, so the line has to be open sky from the start beacon to where the front ship
+// ends up. At Ceres it used to run through the mining seam: three Mules hit the rock six seconds after arrival.
+const LINE_CLEAR_WU = 60;
+const LINE_STEP_WU = 50;
+
+/** Where the line starts and which way it runs, beside the pilot. Null when rock closes every side. */
+function openLine(state, base) {
+  const { beaconSpacingWu, holdBeaconsMin, arriveRangeWu, convoyShips, shipSpacingWu } = EMPTY_BERTH_TUNING;
+  const length = beaconSpacingWu * holdBeaconsMin + arriveRangeWu * 2;
+  const flown = length + (convoyShips - 1) * shipSpacingWu;
+  for (const dirZ of [-1, 1]) for (const side of [400, -400]) {
+    const x = base.x + side, startZ = base.z - dirZ * 200;
+    let open = true;
+    for (let wu = 0; open && wu <= flown; wu += LINE_STEP_WU) {
+      open = !!findClearSpawnPoint(state, { x, z: startZ + dirZ * wu, clearance: LINE_CLEAR_WU, attempts: 1 });
+    }
+    if (open) return { x, startZ, endZ: startZ + dirZ * length, dirZ };
+  }
+  return null;
 }
 
 export const emptyBerthPlant = {
@@ -212,16 +234,15 @@ export const emptyBerthPlant = {
   _onSectorEnter: encounter.chanceOnArrival(EMPTY_BERTH_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const startX = base.x + 400;
-    const startZ = base.z + 200;
-    const endZ = startZ - EMPTY_BERTH_TUNING.beaconSpacingWu * EMPTY_BERTH_TUNING.holdBeaconsMin
-      - EMPTY_BERTH_TUNING.arriveRangeWu * 2;
+    const line = openLine(this.state, base);
+    if (!line) return;
+    const { x: startX, startZ, endZ, dirZ } = line;
     const startBeacon = this._spawnBeacon({ x: startX, z: startZ }, 'Convoy line — start');
     const farBeacon = this._spawnBeacon({ x: startX, z: endZ }, 'Convoy line — far dock');
     if (!startBeacon || !farBeacon) { this._despawnOwned(); return; }
     const convoyIds = [];
     for (let i = 0; i < EMPTY_BERTH_TUNING.convoyShips; i += 1) {
-      const ship = this._spawnShip({ x: startX, z: startZ - 40 - i * EMPTY_BERTH_TUNING.shipSpacingWu }, i);
+      const ship = this._spawnShip({ x: startX, z: startZ + dirZ * (40 + i * EMPTY_BERTH_TUNING.shipSpacingWu) }, i);
       if (ship) convoyIds.push(ship.id);
     }
     if (convoyIds.length !== EMPTY_BERTH_TUNING.convoyShips) { this._despawnOwned(); return; }
@@ -231,6 +252,7 @@ export const emptyBerthPlant = {
       startBeaconId: startBeacon.id,
       farBeaconId: farBeacon.id,
       startBeaconPos: { x: startX, z: startZ },
+      dirZ,
       beaconsHeld: 0,
       heldSlot: false,
       strikes: 0,
@@ -258,7 +280,7 @@ export const emptyBerthPlant = {
       // Sloppy after sync still boxes you out of the share.
       return;
     }
-    const slot = { x: finite(lead.pos.x), z: finite(lead.pos.z) + EMPTY_BERTH_TUNING.shipSpacingWu };
+    const slot = { x: finite(lead.pos.x), z: finite(lead.pos.z) - enc.dirZ * EMPTY_BERTH_TUNING.shipSpacingWu };
     const inSlot = this._dist(player.pos, slot) <= EMPTY_BERTH_TUNING.slotRadiusWu * 2;
     if (inSlot) {
       const pod = this._spawnShare({ x: player.pos.x + 30, z: player.pos.z }, enc.convoyIds[0]);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import '../src/systems/traffic.js';
 import { trafficRoleOps } from '../src/systems/trafficRoleOps.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { requestTrafficReaction } from '../src/systems/trafficReactionLease.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 // A worker is told to run from an attacker. A hit nobody dealt (a blast, a bare incident) has a
@@ -44,5 +45,32 @@ for (const [shipId, boosts] of [['ship_ironback', false], ['ship_kestrel', true]
     owner._drive({ kind: 'hauler', threatId: 9, job: { phase: 'flee', route: [], routeIndex: 0, payload: {} } }, hull);
     assert.equal(sent.boost, boosts);
     assert.ok(sent.moveZ > 0.9, 'it still runs');
+  });
+}
+
+for (const [shipId, boosts] of [['ship_ironback', false], ['ship_kestrel', true]]) {
+  test(`${shipId} shooed off a wreck leaves ${boosts ? 'on boost' : 'on its jets, not on a stored burst'}`, () => {
+    const hull = makeShipEntitySpec(shipId, { team: 2, pos: { x: 0, z: 0 }, rot: 0 });
+    Object.assign(hull, { id: 5, alive: true, rot: 0, vel: { x: 0, z: 0 } });
+    const host = { state: { simTime: 1, entities: new Map([[5, hull]]) }, helpers: {} };
+    assert.equal(requestTrafficReaction(host, hull, { moveX: 0, moveZ: 1, boost: true, aimAngle: 0 }, 8), true);
+    assert.equal(hull.data.intent.boost, boosts);
+    assert.equal(hull.data.intent.moveZ, 1, 'it still hurries off');
+  });
+}
+
+// Above its cap a hull only coasts, so a thrown worker has to brake before it can go back to work.
+for (const [speed, brakes] of [[300, true], [20, false]]) {
+  test(`a working barge ${brakes ? 'thrown off its leg brakes first' : 'at its working pace keeps driving'}`, () => {
+    const hull = makeShipEntitySpec('ship_ironback', { team: 2, pos: { x: 100, z: 0 }, rot: 0 });
+    Object.assign(hull, { id: 5, alive: true, rot: 0, vel: { x: 0, z: speed } });
+    let sent = null;
+    const owner = Object.assign(Object.create(npcJobsRuntime), {
+      state: { simTime: 1, tick: 60, entities: new Map([[5, hull]]), world: { currentSectorId: 'sector_helios_prime' } }, registry: { get: () => null }, helpers: {},
+      _writeIntent: (entity, moveX, moveZ, boost, aim, brake = false) => { sent = { moveZ, brake }; },
+    });
+    owner._drive({ kind: 'miner', job: { id: 'j', kind: 'miner', phase: 'transit', speed: 20, routeIndex: 0, legElapsedS: 1, payload: {},
+      route: [{ id: 'pad', pos: { x: 0, z: 0 } }, { id: 'face', pos: { x: 900, z: 0 } }] } }, hull);
+    assert.equal(sent.brake, brakes);
   });
 }

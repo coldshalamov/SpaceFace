@@ -341,6 +341,32 @@ test('PL-157: fly sloppy and be boxed out halfway with no share', () => {
   assert.ok(rec.removes.includes(convoy[0].id), 'the berth closed');
 });
 
+test('PL-157: the convoy flies a line clear of rock, and stays away when there is none', () => {
+  const setup = (rocks) => {
+    const state = makeState({ meta: { seed: seedWithRoll('pl157', true, EMPTY_BERTH_TUNING.spawnChancePct) } });
+    makePlayer(state);
+    const h = makeHarness(state);
+    for (const [id, x, z, radius] of rocks) {
+      const rock = { id, type: 'asteroid', alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, radius, data: {} };
+      state.entities.set(id, rock); state.entityList.push(rock);
+    }
+    emptyBerthPlant.init({ state, bus: h.bus, helpers: h.helpers });
+    enterSector(h.bus);
+    return spawnedBy(h.rec, 'pl157');
+  };
+  // The Ceres seam rock, where three Mules used to hit it.
+  const ceres = setup([['seam', 410, -450, 22]]);
+  const ships = ceres.filter((e) => e.data.plants.pl157.role === 'convoy');
+  assert.equal(ships.length, EMPTY_BERTH_TUNING.convoyShips);
+  const beacons = ceres.filter((e) => e.data.storyPropKind === 'convoy_route_beacon');
+  const ends = beacons.map((e) => e.pos.z);
+  for (const body of [...ships, ...beacons]) {
+    const onLine = Math.abs(body.pos.x - 410) < 60 && Math.min(...ends) < -450 && Math.max(...ends) > -450;
+    assert.equal(onLine, false, 'the line misses the rock');
+  }
+  assert.equal(setup([['a', 400, 0, 90], ['b', -400, 0, 90]]).length, 0, 'closed in on both sides, it does not come');
+});
+
 test('PL-157: slot geometry is pure; no roll no convoy', () => {
   const slot = emptyBerthSlotPoint({ x: 0, z: 0 }, 0, -1, 0);
   assert.equal(slot.x, 0);
