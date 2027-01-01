@@ -20,6 +20,9 @@ function fly(initial = north, rest = north) {
       if (site.state.simTime - h.dent < .5) assert.equal(site.pilot.pos.z, first);
       rebound = Math.max(rebound, site.pilot.pos.z - first);
     }
+    if (!h.open) for (const b of site.state.entities.values()) {
+      if (b.kind === 'pod') assert.ok(b.pos.z > -1249);
+    }
     if (h.pause === 3) stops++;
     assert.ok(h.breakage.pieces.length <= 160);
   }
@@ -37,6 +40,8 @@ function fly(initial = north, rest = north) {
 test('hold W through all nine rows, dent the gate, hit it again and ride the air out', () => {
   const { h, stops, site, rebound } = fly();
   assert.equal(site.guards.length, 6);
+  assert.ok(h.tins.every(t => Math.abs(t.x) > 55));
+  assert.ok(h.breakage.pieces.some(p => p.weightless && p.z < -1335));
   assert.ok(site.guards.some(b => b.broken));
   assert.ok(h.title > 25 && h.title < 30);
   assert.ok(h.release > 0 && h.bays.every(b => b.at > h.release));

@@ -7,6 +7,20 @@ export async function outbound(scene, kit, site, drone, camera) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);
+  // Fixed directions in the sky beyond the lock. No simulation draws.
+  const stars = new T.BufferGeometry(), xyz = [], light = [];
+  for (let i = 1; i <= 3100; i++) {
+    const x = (i * .754877666 % 1 - .5) * 920;
+    const y = (i * .569840291 % 1 - .5) * 570 - 170;
+    const flux = .14 + 2.8 * Math.pow(Math.abs(Math.sin(i * 94.17)), 70);
+    xyz.push(x, y, -490);
+    light.push(flux, flux * (.96 + .12 * Math.sin(i)), flux * (1 + .28 * Math.cos(i)));
+  }
+  stars.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+  stars.setAttribute('color', new T.Float32BufferAttribute(light, 3));
+  const skyfield = at(room, new T.Points(stars, new T.PointsMaterial({
+    vertexColors: true, size: 1.2, sizeAttenuation: false, transparent: true, depthWrite: false,
+  })));
   const sky = at(room, new T.HemisphereLight(0xffd6a1, 0xae4113, .38));
   const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
   const flash = at(room, new T.PointLight(0xffc780, 0, 38));
@@ -22,6 +36,9 @@ export async function outbound(scene, kit, site, drone, camera) {
     room.visible = true;
     scene.fog = null;
     const h = site.hall;
+    skyfield.visible = !!h.open;
+    skyfield.position.copy(camera.position);
+    skyfield.material.opacity = T.MathUtils.smoothstep(-camera.position.z, 1249, 1270);
     const lid = h.open ? .14 + .86 * T.MathUtils.smoothstep(now - h.open, 0, 1.6) : h.dent ? .14 : .046;
     const e = site.bursts.at(-1);
     if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
@@ -43,8 +60,8 @@ export async function outbound(scene, kit, site, drone, camera) {
     let visible = 0;
     h.tins.forEach((tin, i) => {
       const s = Math.sign(tin.x);
-      const a = h.release ? T.MathUtils.smoothstep(now - h.release, .1 + i % 5 * .08, 3 + i % 8 * .31) : 0;
-      pose.position.set(tin.x + s * a * (58 + i % 7 * 4), -a * (i % 5 * 2), tin.z - 9 * a);
+      const a = tin.clear;
+      pose.position.set(tin.x, -a * (i % 5 * 2), tin.z);
       bounds.center.copy(pose.position);
       if (!view.intersectsSphere(bounds)) return;
       pose.rotation.set(0, -Math.PI / 2 - s * a * 1.56, a * .24);

@@ -34,7 +34,7 @@ export function buildHall(site) {
   const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0, salvage: 0, vents: [] };
   h.mouth = w.add({ make: 'mouth', x: 0, y: 0, z: -1065, half: [11, 7, 1], delay: .05 });
   h.bays = hallBays(true).map(b => w.add({ ...b, make: 'bay', y: 4, half: [4, 2, 1], delay: .06 }));
-  h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, safe: true }));
+  h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, clear: 0, safe: true }));
   h.fronts = hallCells().map(([x, y, z, angle]) => w.add({ make: 'front', x, y, z,
     half: [6.25, 3.5, 3], quarter: Math.round(angle * 2 / Math.PI), delay: .48, occupant: { safe: true } }));
   // The shoes are shared vertically. A torn bank takes the next bank down with it.
@@ -80,7 +80,7 @@ function answer(site, e) {
       }
     }
     if (e.make === 'lid') h.open = now;
-    if (e.make === 'mouth') h.release = now;
+    if (e.make === 'mouth') h.release ??= now;
   }
   if (e.kind === 'yield') {
     // Tear along the splice, not through empty air.
@@ -132,6 +132,19 @@ function answer(site, e) {
 export function flyHall(site, dt, input) {
   const { pilot: p, hall: h, state } = site, now = state.simTime;
   const aim = input.aimWorld;
+  if (input.rope || input.boost || p.pos.z < -1065) h.release ??= now;
+  if (h.release && h.tins[7].clear < 1) {
+    const age = now - h.release;
+    const escape = clamp(age / 1.55, 0, 1);
+    for (let i = 0; i < h.tins.length; i++) {
+      const tin = h.tins[i], bay = h.bays[i];
+      // The emergency throw clears the jaws first. They fly the rest themselves.
+      const fly = clamp((age - .75) / (2.4 + i % 8 * .31), 0, 1);
+      tin.clear = .4 * escape * (2 - escape) + .6 * fly * fly * (3 - 2 * fly);
+      tin.x = bay.x + Math.sign(bay.x) * tin.clear * (58 + i % 7 * 4);
+      tin.z = bay.z - 9 * tin.clear;
+    }
+  }
   const w = h.breakage;
   w.events.length = 0;
   hallPatrol(site, dt);
@@ -169,12 +182,17 @@ export function flyHall(site, dt, input) {
   if (h.open) {
     site.lines.length = 0;
     for (const b of state.entities.values()) {
+      if (b.pos.z < -1250 && b !== p) continue;
       const d2 = b.pos.x ** 2 + Math.max(0, b.pos.z + 1249) ** 2;
       const k = dt * 3 / (1 + d2 / 3500);
-      drive(b, -b.pos.x * 2, b === p ? -21 : -84, k);
+      drive(b, -b.pos.x * 2, b === p ? (h.title ? -5 : -21) : -84, k);
       if (b.piece) b.pos.y *= 1 - k;
     }
     for (const b of w.pieces) {
+      if (b.z < -1250) {
+        b.weightless = true;
+        continue;
+      }
       const k = dt * 4 / (1 + (b.x ** 2 + b.y ** 2 + Math.max(0, b.z + 1249) ** 2) / 3500);
       b.vx -= (b.x * 2 + b.vx) * k;
       b.vy -= (b.y * 2 + b.vy) * k;
@@ -186,7 +204,13 @@ export function flyHall(site, dt, input) {
 
 export function hallContact(site, b) {
   const h = site.hall, w = h.breakage;
-  if (b.kind === 'pod' || b.kind === 'slug') return;
+  if (b.kind === 'slug') return;
+  if (b.kind === 'pod' && !h.open) {
+    const side = Math.sign(b.pos.x) || 1;
+    if (b.pos.z < -1230 || Math.abs(b.pos.x) > 104 || b.pos.z > -1065) {
+      drive(b, (side * 96 - b.pos.x) * 2, (-1210 - b.pos.z) * 2);
+    }
+  }
   const before = w.events.length;
   if (b === site.pilot || b.kind === 'head' || b.thrown || (b.piece && site.held(b))) w.strike(b, push);
   if (w.events.length > before && !h.pause && (b === site.pilot || site.held(b))) {

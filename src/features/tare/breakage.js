@@ -186,7 +186,7 @@ export function createBreakage(random, loose = () => {}) {
       for (let i = pieces.length - 1; i >= 0; i--) {
         const p = pieces[i];
         p.age += dt;
-        p.vy -= FALL * dt;
+        if (!p.weightless) p.vy -= FALL * dt;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         p.ax += p.sx * dt; p.ay += p.sy * dt; p.az += p.sz * dt;
         if (p.y < FLOOR || p.age > 20) { pieces.splice(i, 1); continue; }
