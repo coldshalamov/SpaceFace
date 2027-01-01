@@ -21,7 +21,7 @@ const KIT = {
   place_rockint_conduit_run: pipes, place_rockint_rail_run: conveyor, place_nest_baffle: door,
 };
 const SODIUM = new THREE.Color(0xffa64d), CYAN = new THREE.Color(0x53e9ff), SEAM = new THREE.Color(0xffc356);
-const OCHRE = new THREE.Color(0xe0a22c), SOOT = new THREE.Color(0x14161a), ORE = new THREE.Color(0xa08c74);
+const OCHRE = new THREE.Color(0xe0a22c), SOOT = new THREE.Color(0x14161a), ORE = new THREE.Color(0xa6aeb5);
 const SIDES = [-1, 1];
 
 /** The machine for one bar of a hold, or null for anything else. The caller owns its geometry. */
@@ -232,7 +232,7 @@ function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, fi
       quad([b[0] * .9 + u * .1, y - .3, b[2] * .9 + v * .1], [a[0] * .9 + u * .1, y - .3, a[2] * .9 + v * .1], a, b, ORE, .25, g * .6, PART.slim);
       if (i === seam) {
         const up = (p, t) => { const m = mix(p, peak, t); return [m[0], m[1] + .12, m[2]]; };
-        quad(up(b, .3), up(a, .18), up(a, .42), up(b, .5), SEAM, .55, .8);
+        quad(up(b, .22), up(a, .1), up(a, .5), up(b, .58), SEAM, .8, 1.1);
       }
     }
   }
