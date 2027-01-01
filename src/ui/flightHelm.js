@@ -41,6 +41,8 @@ function replyColumnLeft(w) {
 
 const undockBerthQuiet = new WeakMap();
 const UNDOCK_BERTH_QUIET_S = 8;
+const THROW_BERTH_QUIET_S = 3;
+const lineHeldAt = new WeakMap();
 export function noteUndockForBerthOffer(state) {
   if (state) undockBerthQuiet.set(state, Number(state.simTime) || 0);
 }
@@ -97,11 +99,16 @@ export function resolveBerthOffer(state, { fight = false, law = false, dockInRan
   const seated = !!(corridor && (corridor.phase === 'berthed' || corridor.berthed === true));
   if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange || state.ui?.dockInRange) return null;
   if (inSwarmRun(state)) return null;
+  const now = Number(state.simTime) || 0;
+  if (state.player?.tether?.active) lineHeldAt.set(state, now);
+  const heldAt = lineHeldAt.get(state);
+  const justThrew = heldAt != null && now > heldAt && now - heldAt < THROW_BERTH_QUIET_S;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
   const undockAt = undockBerthQuiet.get(state);
   if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
   const offer = pick === undefined ? berthOfferStation(state) : pick;
   if (!offer) return null;
+  if (justThrew && !offer.chosen) return null;
   // A fight hides an unchosen suggestion; a destination the pilot chose keeps its prompt.
   if (fight && !offer.chosen) return null;
   // Only an explicit selection can keep a berth prompt over an urgent notice.
