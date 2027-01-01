@@ -107,7 +107,7 @@
     {"id":"FX-MUSIC-ARRANGEMENT-steps","scope":"foundation","direction":"The music follows the fight (in steps, from the 21 December job audit)","parts":["FX-MUSIC-ARRANGEMENT-ROUND","FX-MUSIC-ARRANGEMENT-ROOMS","FX-MUSIC-ARRANGEMENT-ADVENTURE"]},
     {"id":"CONTENT-TWO-VIEW-JOBS-steps","scope":"later","direction":"Two jobs that each belong to one view (in steps, from the 21 December job audit)","parts":["CONTENT-TWO-VIEW-JOBS-SWEEP","CONTENT-TWO-VIEW-JOBS-NEEDLE"]},
     {"id":"PLAY-FLY-TO-SIGHT-steps","scope":"foundation","direction":"Fly to sight: hold one button and the ship goes where you look (in steps, from the 21 December job audit)","parts":["PLAY-FLY-TO-SIGHT-INPUT","PLAY-FLY-TO-SIGHT-TICKS"]},
-    {"id":"FX-UNDERDECK-LOOK-steps","scope":"later","direction":"The lower deck looks like a place somebody worked in (in steps, from the 21 December job audit)","parts":["FX-UNDERDECK-LOOK-DECK","FX-UNDERDECK-LOOK-ROTOR"]},
+    {"id":"FX-UNDERDECK-LOOK-steps","scope":"foundation","direction":"The lower deck looks like a place somebody worked in (in steps, from the 21 December job audit)","parts":["FX-UNDERDECK-LOOK-DECK","FX-UNDERDECK-LOOK-ROTOR"]},
     {"id":"CONTENT-UNDERDECK-SHELL-steps","scope":"foundation","direction":"The Morrowglass has a lower deck: the shell, the hatch and the way down (in steps, from the 21 December job audit)","parts":["CONTENT-UNDERDECK-SHELL-GEOMETRY","CONTENT-UNDERDECK-SHELL-HATCH"]},
     {"id":"STRUCT-SPLIT-SAVE-steps","scope":"foundation","direction":"saveSystem.js becomes a short host and a folder of owners (in steps, from the 21 December job audit)","parts":["STRUCT-SPLIT-SAVE-SANITIZE","STRUCT-SPLIT-SAVE-WRITER","STRUCT-SPLIT-SAVE-SECTIONS"]},
     {"id":"CONTENT-ROOM-CASTS-steps","scope":"later","direction":"Each room has its own opening and its own trick (in steps, from the 21 December job audit)","parts":["CONTENT-ROOM-CASTS-OPENINGS","CONTENT-ROOM-CASTS-PAST-THIRTY"]},
@@ -24309,7 +24309,7 @@
       ],
       "files": [
         "src/render/sectorWonderMounts.js",
-        "src/render/spaceBackground.js",
+        "src/render/sectorUnderlay.js",
         "src/render/visualFactory.js",
         "test/sector-wonder-mounts.test.mjs"
       ],
@@ -24319,8 +24319,8 @@
         "test/ruud.test.mjs",
         "test/ruckus.test.mjs"
       ],
-      "player": "From the first minute in Helios a white glass spire lies under the lane toward Coalition HQ, its 48 window rows lighting root to tip four a second, going dark on each shift bell. At Wanted 2 the tip row turns yellow and a lift car rides its roof rail.",
-      "design": "New module src/render/sectorWonderMounts.js, built exactly like src/render/harbourUnderlay.js (read its header and `syncHarbourUnderlay` :883, `updateHarbourUnderlay` :823, `disposeHarbourUnderlay` :912): render-only, world-anchored, no collision, no pick targets. Export `SECTOR_WONDER_MOUNT_BY_SECTOR` (a row per sector: `{ build(group, ctx), update(handle, dt, state) }`) and `syncSectorWonderMount(scene, sectorId, options)`, `updateSectorWonderMount(handle, dt, state, frameOrigin)`, `disposeSectorWonderMount(handle)`. Later sectors add a row, not code.\nHook it in src/render/spaceBackground.js at the three harbour sites: sync beside `this._harbourUnderlay = syncHarbourUnderlay(…)` (~:4075), update beside `updateHarbourUnderlay(harbour, dt, …)` in `update()` (~:3620) with the same visibility rule (hidden when the backdrop is hidden or `state.run.kind === 'survival'`), dispose beside `disposeHarbourUnderlay` (~:4391).\nHelios row: a slab spire from sector-local root (-1650, 2350) to tip (-1000, 1650), 90 wide, roof 30 below the play plane, sinking to 260 below at the root; civic white #F4F1EA glass with cyan #7FD6FF mullions. 48 window rows as ONE InstancedMesh (48 instances): row i is lit when `(Math.floor(simTime / 0.25) % 48) >= i` within each 12 s sweep; every row unlit for 1 s when `simTime % 120 < 1`. Tip row Concord yellow #FFD23A while `heatLevelFor(state.player.heat) >= 2`. Roof rail: one thin emissive strip along the top. Draw calls for the whole tower: 4 or fewer.\nsrc/render/visualFactory.js `case 'prop'` (~:9032): before `return stampBuiltVisual(buildFallback(e));`, `const wonder = e.data?.wonderPart ? buildWonderPart(e) : null; if (wonder) return stampBuiltVisual(wonder);` with `buildWonderPart(e)` exported from sectorWonderMounts.js; it returns a THREE.Group, or null for a part it does not know (so a sim row that lands before its look row still draws the fallback). Parts: `tower_lift` = a yellow-and-white cage car (radius 22) with a clamp claw on top; `tower_file` = a small cyan canister with a white stencil band. Later wonder rows add their parts to the same function. A part whose look changes with state (a floe's tint, a homing stone's glow, a lit lantern) sets `group.userData.updateAuthoredMotion = (e, simNow, a11y, state) => { … }`: the renderer already calls that hook every frame for each live entity visual (src/render/renderer.js ~:24159, the same hook machineVisuals.js:562 uses), so no new per-frame loop is needed.\n+test/sector-wonder-mounts.test.mjs: sync with a THREE.Scene for sector_helios_prime returns a handle whose group has the tower; for sector_ceres_belt returns null; update at simTime 0.25*10 lights exactly 11 rows (read instance colours); dispose removes the group.\nTradeoff: no collision on the tower (it is under the lane), so it never blocks a fight; the lift car is the only touchable part and it is a real body.",
+      "player": "Under the Helios lane stands a white glass tower that you only ever see from above. Its windows light from root to tip, floor by floor, and go dark all at once at the shift bell. When you are Wanted the top floor turns yellow. Somebody up there has your file.",
+      "design": "WHERE TO HOOK IT TODAY (1 January 2027): the harbour hooks left spaceBackground.js. They are in src/render/sectorUnderlay.js: mountSectorUnderlay, syncUnderlayVisibility, updateSectorUnderlay and disposeSectorUnderlay. Add the wonder there, beside layer.harbour; where the text below names spaceBackground.js, use these. In visualFactory.js the prop case is about line 7076.\n\nNew module src/render/sectorWonderMounts.js, built exactly like src/render/harbourUnderlay.js (read its header and `syncHarbourUnderlay` :883, `updateHarbourUnderlay` :823, `disposeHarbourUnderlay` :912): render-only, world-anchored, no collision, no pick targets. Export `SECTOR_WONDER_MOUNT_BY_SECTOR` (a row per sector: `{ build(group, ctx), update(handle, dt, state) }`) and `syncSectorWonderMount(scene, sectorId, options)`, `updateSectorWonderMount(handle, dt, state, frameOrigin)`, `disposeSectorWonderMount(handle)`. Later sectors add a row, not code.\nHook it in src/render/spaceBackground.js at the three harbour sites: sync beside `this._harbourUnderlay = syncHarbourUnderlay(…)` (~:4075), update beside `updateHarbourUnderlay(harbour, dt, …)` in `update()` (~:3620) with the same visibility rule (hidden when the backdrop is hidden or `state.run.kind === 'survival'`), dispose beside `disposeHarbourUnderlay` (~:4391).\nHelios row: a slab spire from sector-local root (-1650, 2350) to tip (-1000, 1650), 90 wide, roof 30 below the play plane, sinking to 260 below at the root; civic white #F4F1EA glass with cyan #7FD6FF mullions. 48 window rows as ONE InstancedMesh (48 instances): row i is lit when `(Math.floor(simTime / 0.25) % 48) >= i` within each 12 s sweep; every row unlit for 1 s when `simTime % 120 < 1`. Tip row Concord yellow #FFD23A while `heatLevelFor(state.player.heat) >= 2`. Roof rail: one thin emissive strip along the top. Draw calls for the whole tower: 4 or fewer.\nsrc/render/visualFactory.js `case 'prop'` (~:9032): before `return stampBuiltVisual(buildFallback(e));`, `const wonder = e.data?.wonderPart ? buildWonderPart(e) : null; if (wonder) return stampBuiltVisual(wonder);` with `buildWonderPart(e)` exported from sectorWonderMounts.js; it returns a THREE.Group, or null for a part it does not know (so a sim row that lands before its look row still draws the fallback). Parts: `tower_lift` = a yellow-and-white cage car (radius 22) with a clamp claw on top; `tower_file` = a small cyan canister with a white stencil band. Later wonder rows add their parts to the same function. A part whose look changes with state (a floe's tint, a homing stone's glow, a lit lantern) sets `group.userData.updateAuthoredMotion = (e, simNow, a11y, state) => { … }`: the renderer already calls that hook every frame for each live entity visual (src/render/renderer.js ~:24159, the same hook machineVisuals.js:562 uses), so no new per-frame loop is needed.\n+test/sector-wonder-mounts.test.mjs: sync with a THREE.Scene for sector_helios_prime returns a handle whose group has the tower; for sector_ceres_belt returns null; update at simTime 0.25*10 lights exactly 11 rows (read instance colours); dispose removes the group.\nTradeoff: no collision on the tower (it is under the lane), so it never blocks a fight; the lift car is the only touchable part and it is a real body.",
       "check": "node --test test/sector-wonder-mounts.test.mjs test/harbour-underlay.test.mjs; node --check src/render/spaceBackground.js. The lead looks at it in the batch play: the tower reads under the lane from the Ceres gate.",
       "deletes": [],
       "firmness": "direct",
@@ -24330,8 +24330,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "From the first minute in Helios a white glass spire lies under the lane toward Coalition HQ, its 48 window rows lighting root to tip four a second, going dark on each shift bell. At Wanted 2 the tip row turns yellow and a lift car rides its roof rail.",
-      "brief": "docs/worldbuilding/sheets/worlds/s1-helios.md"
+      "outcome": "Under the Helios lane stands a white glass tower that you only ever see from above. Its windows light from root to tip, floor by floor, and go dark all at once at the shift bell. When you are Wanted the top floor turns yellow. Somebody up there has your file.",
+      "brief": "docs/worldbuilding/sheets/worlds/s1-helios.md",
+      "craft": {
+        "sparks": [
+          "The building is a clock. Four floors a second, out at the bell: people in Helios tell the time by it, and after an hour so do you.",
+          "The yellow floor is the Wanted level, told by a building. Then a lift car comes out on the roof, carrying your file, and you own a Rope."
+        ]
+      }
     },
     {
       "id": "CONTENT-CORE-VIEW-PAIR",
@@ -24506,7 +24512,7 @@
         "test/sector-visual-profiles.test.mjs",
         "test/nocturne-settings.test.mjs"
       ],
-      "player": "Nereid reads as its own place: a low gold sun from the west and a bright sheet of floes cut by three long dark shadow lanes, glinting from the Tethys gate.",
+      "player": "Nereid is a sheet of broken ice in low gold sun, cut by three long shadows. In the light every floe glitters. In the shade they go dull and blue. And the ice on your Rope is getting smaller.",
       "design": "Look (world recipe 11, docs/BUILD_RECIPES.md :506): in src/data/sectorVisualProfiles.js add to `PER_SECTOR_RIGS` (~:430, beside `sector_nyx_march`) the row `sector_nereid_shoal: { base: 'pale_ice', id: 'nereid_shoal', lighting: { ambient: 0.10, key: 3.10, rim: 1.70, fill: 0.30, keyColor: 0xffe2a8, fillColor: 0x0f3a4a } }` and change `['sector_nereid_shoal', SECTOR_VISUAL_PROFILES.pale_ice]` (~:697) to `SECTOR_VISUAL_PROFILES.nereid_shoal`. In src/data/lookMoods.js add mood `shoal_glare`: a copy of `pale_ice` (~:373) with `rig: { keyHex: 0xffe2a8, rimHex: 0xe8f6ff, fillHex: 0x2a6a7a, ambientHex: 0x0f3a4a, ambientGain: 0.55, fillGain: 0.45 }`, `post.highlightTint: [1.10, 1.04, 0.92]`, `post.bloomTint: [1.08, 1.02, 0.90]`, `surface.rim: [0.91, 0.96, 1.0]`; and map `nereid_shoal: 'shoal_glare'` in `LOOK_MOOD_BY_PROFILE` (:467). If test/look-moods.test.mjs or test/sector-visual-profiles.test.mjs pins the old Nereid → pale_ice mapping, rewrite that assertion to the new one with the reason in its message.\nMount (sectorWonderMounts.js row `sector_nereid_shoal`): 160 render-only floes as one InstancedMesh within 1,200 wu of (-300, -500), riding the same tide as the plant (`SHOAL_TUNING`, imported); three dark-blue shadow strips (flat quads just under the play plane, 1,400 long, berg-wide, +x from each berg) at 35 % opacity. `buildWonderPart`: `shoal_berg` = faceted ice, white-teal, radius from the entity; `shoal_floe` = flat ice plate whose material colour is #FFE2A8 (gold-white, emissive 0.35) when `inShoalShadow(globalToSectorLocalForSector(e.pos, 'sector_nereid_shoal'))` is false and #3A6A9A (dull blue, emissive 0.05) when true, set in its `userData.updateAuthoredMotion` hook (see FX-DIRECTORATE-TOWER).\nBergs are `type: 'asteroid'` bodies: in src/render/visualFactory.js `case 'asteroid'` (:8995) add, before the `buildAsteroid` return, `const wonder = e.data?.wonderPart ? buildWonderPart(e) : null; if (wonder) return stampBuiltVisual(freezeStaticPresentation(wonder, { merge: false }));` (the Hook at Kepler and the Sker hoop posts use the same line).\nFar read: the harbour's camera-distance fade (HARBOUR_FADE_NEAR_WU 1,400 to FAR 2,400) is for dressing; each wonder also gets ONE far-read element with no fade, so it shows in the first frame after the arrival gate named in the sheet (3,000 to 5,200 wu away): a big low-detail emissive shape, one draw call, at most 200 triangles. Shoal: a wide low sun-glint streak lying over the floe sheet, gold #FFE2A8.",
       "check": "node --test test/sector-wonder-mounts.test.mjs test/look-moods.test.mjs test/sector-visual-profiles.test.mjs test/nocturne-settings.test.mjs (add to sector-wonder-mounts.test.mjs: sync for sector_nereid_shoal returns a group holding one InstancedMesh of 160). The lead looks at it in the batch play.",
       "deletes": [],
@@ -24517,8 +24523,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Nereid reads as its own place: a low gold sun from the west and a bright sheet of floes cut by three long dark shadow lanes, glinting from the Tethys gate.",
-      "brief": "docs/worldbuilding/sheets/worlds/s45-nereid.md"
+      "outcome": "Nereid is a sheet of broken ice in low gold sun, cut by three long shadows. In the light every floe glitters. In the shade they go dull and blue. And the ice on your Rope is getting smaller.",
+      "brief": "docs/worldbuilding/sheets/worlds/s45-nereid.md",
+      "craft": {
+        "sparks": [
+          "The colour is the rule. Gold is melting, blue is safe: nobody has to explain the sun to you.",
+          "Your own ship throws a shade too. Tuck a small floe close behind you, and it lasts longer."
+        ]
+      }
     },
     {
       "id": "CONTENT-NEREID-JOBS",
@@ -24687,7 +24699,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-SHOAL-LOOK",
+        "FX-DIRECTORATE-TOWER",
         "SIM-LOOM-STONES"
       ],
       "files": [
@@ -24697,7 +24709,7 @@
       "tests": [
         "test/harbour-underlay.test.mjs"
       ],
-      "player": "Pallas shows a moon that is not there: a shell of floating stones turning slowly above the loom, lit violet threads running from each live stone to the anchor, a thread flaring on every weave pick. It is the first thing seen from the Ceres gate.",
+      "player": "There is a moon over Pallas that is not there: a hundred and sixty stones, holding the shape of a moon and turning. Violet threads run down from it to the loom. Pull one stone out and its thread comes with you.",
       "design": "Row `sector_pallas_drift` in SECTOR_WONDER_MOUNT_BY_SECTOR: 160 render-only stones as one InstancedMesh on a sphere shell of radius 480 centred 220 above poi_ravel (-940, 620), turning 0.02 rad/s about the vertical; loom silver #C9D3E6 with thread violet #9D7BFF emissive edges. Threads: one LineSegments object, 25 segments from the anchor to each live `loom_stone` entity position (read the entities each frame; a missing stone hides its segment); the picked segment brightens ×3 for 2 s, computed from the same schedule the plant uses (no bus): while `simTime % 9 < 2`, slot `(Math.floor(simTime / 9) * 7) % 25` is the picked one. Draw calls 3 or fewer.\nFar read: the harbour's camera-distance fade (HARBOUR_FADE_NEAR_WU 1,400 to FAR 2,400) is for dressing; each wonder also gets ONE far-read element with no fade, so it shows in the first frame after the arrival gate named in the sheet (3,000 to 5,200 wu away): a big low-detail emissive shape, one draw call, at most 200 triangles. Loom: the ghost-moon shell itself takes no fade (it is the far read).\n`buildWonderPart`: `loom_stone` = a rough silver #C9D3E6 stone (radius from entity) with a violet #9D7BFF emissive seam at intensity 0.4, raised to 1.6 while `Math.hypot(e.vel.x, e.vel.z) > 60` (homing), set in its `userData.updateAuthoredMotion` hook.\n+test/loom-ghost-moon.test.mjs: sync for sector_pallas_drift returns a group with one InstancedMesh of 160 instances and one LineSegments of 25 segments.",
       "check": "node --test test/loom-ghost-moon.test.mjs test/sector-wonder-mounts.test.mjs. The lead looks at it in the batch play.",
       "deletes": [],
@@ -24708,8 +24720,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Pallas shows a moon that is not there: a shell of floating stones turning slowly above the loom, lit violet threads running from each live stone to the anchor, a thread flaring on every weave pick. It is the first thing seen from the Ceres gate.",
-      "brief": "docs/worldbuilding/sheets/worlds/s45-hollow.md"
+      "outcome": "There is a moon over Pallas that is not there: a hundred and sixty stones, holding the shape of a moon and turning. Violet threads run down from it to the loom. Pull one stone out and its thread comes with you.",
+      "brief": "docs/worldbuilding/sheets/worlds/s45-hollow.md",
+      "craft": {
+        "sparks": [
+          "The moon has a hole where your stone was, and from across the sector you can see it. It heals when the stone flies home.",
+          "A thread brightens before its stone moves. You have two seconds to get behind something."
+        ]
+      }
     },
     {
       "id": "CONTENT-PALLAS-JOBS",
@@ -24936,7 +24954,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-LOOM-GHOST-MOON",
+        "FX-DIRECTORATE-TOWER",
         "SIM-THE-HUSH"
       ],
       "files": [
@@ -24950,7 +24968,7 @@
         "test/sector-visual-profiles.test.mjs",
         "test/nocturne-settings.test.mjs"
       ],
-      "player": "Nyx March has its own look: a black field with a slow-breathing violet curtain seen from the Pallas gate, three warm lamps on its rim and, once relit, a lantern glowing at its heart.",
+      "player": "Nyx is black, and something in it is breathing. A violet curtain, slow, in and out. You fly through it and the radio stops in the middle of a word. Nobody can find you in here. There are three lamps at the edge, and a dead one in the middle.",
       "design": "Mount row `sector_nyx_march`: the curtain is one open cylinder (radius from HUSH_TUNING each frame, height 400 centred on the play plane, 64 segments) with a soft vertical-gradient violet #6A4CFF additive material at 25 % fading to 0 at top and bottom, plus a flat ground ring under it. One draw call. `buildWonderPart`: `hush_lamp` = a bone-white post #F2EFE6 with a warm lamp head; `hush_lantern` = an iron cage with a lamp head and a flat 260 wu light-pool disc; its `userData.updateAuthoredMotion` hook shows the head dark (#1A1820, disc hidden) unless `e.data.lampPool === true` (set by SIM-THE-HUSH when lit), then warm #FFC98F emissive 1.4 with the disc at 20 % opacity.\nLook (world recipe 11): in src/data/lookMoods.js add mood `hush_violet`: a copy of `neon_noir` (~:156) with `rig: { keyHex: 0xf2efe6, rimHex: 0x6a4cff, fillHex: 0x6a4cff, ambientHex: 0x07060c, ambientGain: 0.40, fillGain: 0.55 }`, `post.vignetteTint: [0.03, 0.02, 0.05]`, `post.bloomTint: [1.0, 0.96, 1.12]`, `surface.rim: [0.42, 0.30, 1.0]`; map `nyx_march: 'hush_violet'` in LOOK_MOOD_BY_PROFILE (:490) instead of neon_noir. In src/data/sectorVisualProfiles.js change the `sector_nyx_march` rig's lighting (~:541) to `{ ambient: 0.06, key: 0.90, rim: 1.40, fill: 0.30, keyColor: 0xf2efe6, fillColor: 0x6a4cff }`. If a look test pins the old nyx_march values or mood, rewrite that assertion to the new one with the reason in its message.\nFar read: the harbour's camera-distance fade (HARBOUR_FADE_NEAR_WU 1,400 to FAR 2,400) is for dressing; each wonder also gets ONE far-read element with no fade, so it shows in the first frame after the arrival gate named in the sheet (3,000 to 5,200 wu away): a big low-detail emissive shape, one draw call, at most 200 triangles. Hush: the curtain itself takes no fade.",
       "check": "node --test test/sector-wonder-mounts.test.mjs test/look-moods.test.mjs test/sector-visual-profiles.test.mjs test/nocturne-settings.test.mjs. The lead looks at it in the batch play.",
       "deletes": [],
@@ -24961,8 +24979,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Nyx March has its own look: a black field with a slow-breathing violet curtain seen from the Pallas gate, three warm lamps on its rim and, once relit, a lantern glowing at its heart.",
-      "brief": "docs/worldbuilding/sheets/worlds/s45-nyx.md"
+      "outcome": "Nyx is black, and something in it is breathing. A violet curtain, slow, in and out. You fly through it and the radio stops in the middle of a word. Nobody can find you in here. There are three lamps at the edge, and a dead one in the middle.",
+      "brief": "docs/worldbuilding/sheets/worlds/s45-nyx.md",
+      "craft": {
+        "sparks": [
+          "Build the curtain from dust that has stopped. Outside, the specks stream past you; at the curtain they hang still, violet, and your bow pushes a hole in them that closes slowly behind. It is silence that you can see.",
+          "The lantern, once you light it, stays lit for good. It is the only mark in Nyx, and you made it."
+        ]
+      }
     },
     {
       "id": "CONTENT-NYX-JOBS",
@@ -25086,7 +25110,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-HUSH-CURTAIN",
+        "FX-SHOAL-LOOK",
         "SIM-SCAR-HOOK"
       ],
       "files": [
@@ -25102,7 +25126,7 @@
         "test/sector-visual-transition.test.mjs",
         "test/m2b-sector-graph.test.mjs"
       ],
-      "player": "Kepler's bazaar is drawn capsized: roof toward the dark, berth lights on what is now its ceiling, signs upside down, its broken mast reaching to the Hook. A screenshot of it names the sector.",
+      "player": "The carrier died upside down, and nobody turned it over. The market hangs from what used to be the floor. The signs are the right way up for people and the wrong way up for the ship. Its broken mast ends in a hook, and everybody swings on it.",
       "design": "1. src/data/frontierRegions/west.js: add `capsized: true` to the `station_kepler_scar` anchor row (~:486).\n2. src/systems/catalogStationSpawnSpec.js: beside `landmark: !!st.landmark,` (~:72) add `...(st.capsized ? { capsized: true } : {}),` (data only; no sim reads it).\n3. src/render/visualFactory.js `case 'station'` (:8996): build the root first (`const root = attachStationHlod(buildStation(e), e);`), and when `e.data?.capsized === true` set `root.rotation.order = 'YXZ'; root.rotation.x = Math.PI;` before `return stampBuiltVisual(freezeStaticPresentation(root));`. Why the outermost root: the renderer writes only `rotation.y` (the heading) on an entity root and then calls `updateMatrix()` (src/render/renderer.js ~:22579-22580), so the flip survives; with order YXZ the flip is applied in the station's own frame before the heading; and the authored GLB swap happens on children under this root (partsLibrary.js `wrapStationArchetypeWithAuthoredPart` :3580 adds them to its boundary group), so the GLB inherits the flip.\n4. Mount row `sector_kepler_scar` in sectorWonderMounts.js: the broken mast as a render-only lattice from the station (-520, 720) to the Hook (-300, 300), sagging 60 below the play plane, rust #8A3B1E with magenta #FF4FB8 sign strips; a slow ±6° sway of the mast tip on a 40 s period (the station itself stays still: it is frozen). `buildWonderPart`: `scar_hook` = a heavy iron hook on a rock knuckle (the Hook is `type: 'asteroid'`; FX-SHOAL-LOOK, upstream of this row, already routes asteroid wonder parts through `buildWonderPart`).\nFar read: the harbour's camera-distance fade (HARBOUR_FADE_NEAR_WU 1,400 to FAR 2,400) is for dressing; each wonder also gets ONE far-read element with no fade, so it shows in the first frame after the arrival gate named in the sheet (3,000 to 5,200 wu away): a big low-detail emissive shape, one draw call, at most 200 triangles. Kepler: an upside-down magenta #FF4FB8 sign column hanging below the station, no fade.\nKepler's own look mood is FX-KEPLER-LOOK (its sound bed already exists in src/audio/sectorScoreBeds.js); do not touch lookMoods.js here.",
       "check": "node --test test/m2b-frontier-west.test.mjs test/sector-visual-transition.test.mjs test/sector-wonder-mounts.test.mjs (add a case there: `makeCatalogStationSpawnSpec(st, sector, pos, origin)` (catalogStationSpawnSpec.js:33) for the station_kepler_scar row of SECTORS carries `data.capsized === true`, and one for station_helios does not). The lead looks at it in the batch play (no world-stills id frames Kepler).",
       "deletes": [],
@@ -25113,8 +25137,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Kepler's bazaar is drawn capsized: roof toward the dark, berth lights on what is now its ceiling, signs upside down, its broken mast reaching to the Hook. A screenshot of it names the sector.",
-      "brief": "docs/worldbuilding/sheets/worlds/s67-kepler.md"
+      "outcome": "The carrier died upside down, and nobody turned it over. The market hangs from what used to be the floor. The signs are the right way up for people and the wrong way up for the ship. Its broken mast ends in a hook, and everybody swings on it.",
+      "brief": "docs/worldbuilding/sheets/worlds/s67-kepler.md",
+      "craft": {
+        "sparks": [
+          "The signs are the joke. The ship's own name is upside down in letters forty long; the noodle stall's sign, painted later, is the right way up.",
+          "Your berth is on the ceiling. Ships hang there like bats, with their lamps pointing down."
+        ]
+      }
     },
     {
       "id": "CONTENT-KEPLER-RESIDENTS",
@@ -25287,7 +25317,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-CAPSIZED-BAZAAR",
+        "FX-SHOAL-LOOK",
         "SIM-SKER-PILOT-PLATE"
       ],
       "files": [
@@ -25300,7 +25330,7 @@
         "test/ruud.test.mjs",
         "test/ruckus.test.mjs"
       ],
-      "player": "Sker's Trophy Wall reads from the Pallas gate as a red-lit cliff of 64 swinging plates that clink when a ship passes; a pilot who took their plate back wears it on the hull everywhere.",
+      "player": "Sixty-four name plates hang on chains in red light, each from a ship they killed. They clink when you fly past. If you have died here, one of them is yours. You are allowed to take it back.",
       "design": "Mount row `sector_sker_haven`: 64 plates as one InstancedMesh, plate i at `wallSlotLocal(i)` (import it and WALL_TUNING from src/systems/plants/skerTrophyWall.js), hung from a top beam, plate steel #4A4F57 with Reach red #E0312B stencil edges, lit from below by a red strip; each plate swings `0.08 * sin(2π * t / 20 + slot * 0.4)` rad, plus a kick of 0.3 rad decaying over 2 s when any ship entity passes within 80 wu (check ships once per frame against the wall line, not per plate). Slot 63 is hidden (instance scale 0) while `state.story.flags.sker_plate` is set (its live plate or the hull carries it); slot 62 is hidden until `state.story.flags.sker_kessa_done` is set (Kessa Thorn's fresh plate fills it, CONTENT-SKER-RESIDENTS). Draw calls 3 or fewer.\nFar read: the harbour's camera-distance fade (HARBOUR_FADE_NEAR_WU 1,400 to FAR 2,400) is for dressing; each wonder also gets ONE far-read element with no fade, so it shows in the first frame after the arrival gate named in the sheet (3,000 to 5,200 wu away): a big low-detail emissive shape, one draw call, at most 200 triangles. Sker: the red underlight strip along the whole wall, no fade.\n`buildWonderPart`: `sker_pilot_plate` = the same plate in a brighter red #FF3B30 with `e.data.scanLabel` as a canvas-texture stencil; `sprocket_post` = a 60 wu tall yellow-and-black striped post with a ring light on top (Ma Sprocket's hoop posts, fixed `type: 'asteroid'` bodies, routed through the asteroid wonder line FX-SHOAL-LOOK added).\nHull trophy: in visualFactory.js ship build, next to the NOSE-ART block (~:1610), when `e.data?.hullTrophy === 'sker_plate'` add a small red plate (6 × 3, emissive edge) bolted to the port flank. The player visual is rebuilt when its visual revision changes; if setting `data.hullTrophy` does not bump it, the plate appears on the next rebuild (dock, respawn or sector entry) — say which in the receipt.\n+test/sker-trophy-wall-look.test.mjs: sync for sector_sker_haven returns an InstancedMesh of 64; `buildWonderPart({ type: 'prop', data: { wonderPart: 'sker_pilot_plate' } })` returns a mesh.",
       "check": "node --test test/sker-trophy-wall-look.test.mjs test/sector-wonder-mounts.test.mjs. The lead looks at it in the batch play.",
       "deletes": [],
@@ -25311,8 +25341,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Sker's Trophy Wall reads from the Pallas gate as a red-lit cliff of 64 swinging plates that clink when a ship passes; a pilot who took their plate back wears it on the hull everywhere.",
-      "brief": "docs/worldbuilding/sheets/worlds/s67-sker.md"
+      "outcome": "Sixty-four name plates hang on chains in red light, each from a ship they killed. They clink when you fly past. If you have died here, one of them is yours. You are allowed to take it back.",
+      "brief": "docs/worldbuilding/sheets/worlds/s67-sker.md",
+      "craft": {
+        "sparks": [
+          "They swing in your wake, a wave running down the wall behind you. The dead notice you going by.",
+          "The plate you take back rides your hull for the rest of the game, with the hole where the chain went through."
+        ]
+      }
     },
     {
       "id": "CONTENT-SKER-RESIDENTS",
@@ -25434,9 +25470,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HUSH-CURTAIN"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/lookMoods.js",
         "src/data/sectorVisualProfiles.js"
@@ -25447,7 +25481,7 @@
         "test/nocturne-settings.test.mjs",
         "test/look-cryo.test.mjs"
       ],
-      "player": "Kepler stops looking like Vesta's forge: a green-white radiation glow from below and magenta bazaar signs as fill.",
+      "player": "At Kepler the light comes from the wrong side. A green-white glow rises out of the scar below and lights the bellies of the ships, and everything else is shop signs, pink.",
       "design": "Look (world recipe 11): in src/data/lookMoods.js add mood `scar_capsize`: a copy of `forge_heat` (~:211) with `rig: { keyHex: 0xc8ffb0, rimHex: 0xff4fb8, fillHex: 0xff4fb8, ambientHex: 0x8a3b1e }`, `surface.rim: [1.0, 0.31, 0.72]`, `post.highlightTint: [0.96, 1.10, 0.92]`, `post.bloomTint: [1.04, 1.06, 0.98]`; map `kepler_scar: 'scar_capsize'` in LOOK_MOOD_BY_PROFILE (:492). In src/data/sectorVisualProfiles.js change the `sector_kepler_scar` rig's lighting (~:558) to `{ ambient: 0.12, key: 3.00, rim: 1.55, fill: 0.55, keyColor: 0xc8ffb0, fillColor: 0xff4fb8 }`. If a look test pins the old kepler_scar values or mood, rewrite that assertion to the new one with the reason in its message.",
       "check": "node --test test/look-moods.test.mjs test/sector-visual-profiles.test.mjs test/nocturne-settings.test.mjs.",
       "deletes": [],
@@ -25458,8 +25492,14 @@
       "leadNotes": [
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
-      "outcome": "Kepler stops looking like Vesta's forge: a green-white radiation glow from below and magenta bazaar signs as fill.",
-      "brief": "docs/worldbuilding/sheets/worlds/s67-kepler.md"
+      "outcome": "At Kepler the light comes from the wrong side. A green-white glow rises out of the scar below and lights the bellies of the ships, and everything else is shop signs, pink.",
+      "brief": "docs/worldbuilding/sheets/worlds/s67-kepler.md",
+      "craft": {
+        "sparks": [
+          "Light from below makes every hull strange. Your own ship looks like somebody else's.",
+          "The nearer the scar, the greener the light. You can read the danger off your own wings."
+        ]
+      }
     },
     {
       "id": "FX-SECTOR-PLAY-SOUNDS",
@@ -27847,7 +27887,7 @@
         "test/station-concourse.test.mjs",
         "test/first-dock-lead-job.test.mjs"
       ],
-      "player": "Docking at the Smuggler Den the Concourse reads BACKSTAIRS over the name, and under it \"Nobody · the counter · a cloth over the scale\". At Helios: \"Wex · Bay 7 clerk · the ticket spike\". The eyebrow never says \"Blackmarket\" or \"Trade Hub\" again.",
+      "player": "Dock at the Smuggler Den and the board says BACKSTAIRS, and under it: \"Nobody, the counter, a cloth over the scale\". At Helios it is Wex of Bay 7, and a spike with four hundred tickets on it. Somebody is always there, and they are always holding something.",
       "design": "Recipe: world recipe 5 (station screen), docs/BUILD_RECIPES.md:410; look check per docs/UI_VISUAL_ITERATION.md.\n1. src/ui/station/concourseModel.js resolveStationIdentity (:61): add `import { stationFaceFor, stationClerk } from '../../data/stationFaces.js';`. Override branch: typeLabel becomes override.typeLabel || (rec ? stationFaceFor(id).label : titleWords(fallbackType)). Chart-station branch (`if (rec)`): typeLabel: stationFaceFor(s.id).label. Every return (override, chart, stationInfoFor, the final 'Station' fallback) gains clerk: stationClerk(id).\n2. src/ui/station/screens/concourse.js: in the header html (:206-208), between the `sx-cc__name` h1 and the `sx-cc__note` p, add `<p class=\"sx-cc__clerk\"><b class=\"sx-cc__clerk-name\">${escapeHtml(identity.clerk.name)}</b>${identity.clerk.role ? ' · ' + escapeHtml(identity.clerk.role) : ''} · <span class=\"sx-cc__clerk-object\">${escapeHtml(identity.clerk.object)}</span></p>`. CSS in a new constant FACE_CSS applied with ensureStyle(globalThis.document, 'sf-concourse-face', FACE_CSS) beside the existing ensureStyle call (:30): `.sx-cc__clerk { margin: 0 0 6px; font-size: 13px; font-weight: 600; line-height: 1.3; letter-spacing: .02em; color: #e8dcc0; } .sx-cc__clerk-name { font-weight: 800; color: #f2b950; } .sx-cc__clerk-object { color: rgb(232 220 192 / .72); }`. Nothing else in the header moves.\n3. scripts/lib/uiBenchCatalog.mjs: after the 'station-hub' row (:202) add three rows: { id: 'station-hub-backstairs', screen: 'station', tab: 'concourse', backdrop: 'shell', dock: 'station_smuggler' }, { id: 'station-hub-smelter', screen: 'station', tab: 'concourse', backdrop: 'shell', dock: 'station_ceres' }, { id: 'station-hub-customs', screen: 'station', tab: 'concourse', backdrop: 'shell', dock: 'station_customs' }. (dock: sets state.ui.dockedStationId, the way 'station-bar-beltborn' (:239) does.)\n4. New test test/concourse-station-face.test.mjs: resolveStationIdentity({ ui: {} }, 'station_smuggler').typeLabel === 'Backstairs' and .clerk.name === 'Nobody'; 'station_customs' typeLabel 'Customs', clerk.name 'Hale'; 'station_helios' typeLabel 'Trade hub', clerk.object 'the ticket spike'; 'station_forge' typeLabel 'Plate shop'.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/concourseModel.js,src/ui/station/screens/concourse.js,scripts/lib/uiBenchCatalog.mjs,test/concourse-station-face.test.mjs -- node --test test/concourse-station-face.test.mjs test/ui-bench-catalog.test.mjs (green). node scripts/ui-bench.mjs --shot=station-hub, node scripts/ui-bench.mjs --shot=station-hub-backstairs, node scripts/ui-bench.mjs --shot=station-hub-smelter, node scripts/ui-bench.mjs --shot=station-hub-customs: open each PNG; the eyebrow names the kind, the clerk line sits under the name in gold and cream, the note and the doors did not move or clip at 1280x720. Then node scripts/ui-bench.mjs --shot=station-hub --walk and open every PNG it adds.",
       "deletes": [],
@@ -27858,8 +27898,14 @@
       "leadNotes": [
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
-      "outcome": "Docking at the Smuggler Den the Concourse reads BACKSTAIRS over the name, and under it \"Nobody · the counter · a cloth over the scale\". At Helios: \"Wex · Bay 7 clerk · the ticket spike\". The eyebrow never says \"Blackmarket\" or \"Trade Hub\" again.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "outcome": "Dock at the Smuggler Den and the board says BACKSTAIRS, and under it: \"Nobody, the counter, a cloth over the scale\". At Helios it is Wex of Bay 7, and a spike with four hundred tickets on it. Somebody is always there, and they are always holding something.",
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "sparks": [
+          "The thing in the hand is the character. A cloth over the scale tells you more about the Smuggler Den than a page of text.",
+          "When you come back after a big job the object has moved: one more ticket on the spike. One number, and the clerk has had a day too."
+        ]
+      }
     },
     {
       "id": "FX-STATION-SIGN-CELLS",
@@ -27917,16 +27963,23 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-STATION-CLERK-PLATE"
+        "FX-STATION-CLERK-PLATE",
+        "FX-PUNK-DECAL-ATLAS",
+        "CONTENT-STATION-FACES-DATA"
       ],
       "files": [
         "src/ui/station/stationSign.js",
         "src/ui/station/screens/concourse.js",
-        "test/station-sign.test.mjs"
+        "test/station-sign.test.mjs",
+        "src/data/punkDecalLibrary.json",
+        "tools/art/punk_decal_atlas.py",
+        "src/render/punkDecalCells.generated.js",
+        "assets/background/punk-decals-v1.png",
+        "test/punk-decal-atlas.test.mjs"
       ],
       "tests": [],
-      "player": "Through the Concourse glass the pilot sees one station sign, \"DUST SEALS SHUT AT ALL TIMES\", and under it in spray paint \"OUR LUNGS AREN'T\". Dock again on another day and it is another sign; every kind of station has its own three.",
-      "design": "Recipe: world recipe 5, docs/BUILD_RECIPES.md:410. Sizes, fonts, colours and placement: brief section 4, last paragraph. The plate is still; no animation.\n1. New src/ui/station/stationSign.js: `import LIBRARY from '../../data/punkDecalLibrary.json' with { type: 'json' };` (the repo already imports JSON this way: src/core/blackBox.js:3), `import { stationFaceFor } from '../../data/stationFaces.js'; import { hash32 } from '../../core/rng.js';`. const BY_ID = new Map(LIBRARY.items.map(i => [i.id, i])). export function stationSignPair(stationId, simTime): face = stationFaceFor(stationId); idx = hash32(String(stationId ?? ''), Math.floor((Number(simTime) || 0) / 600)) % 3; official = BY_ID.get(face.signs[idx]); answer = BY_ID.get(official.answer); return Object.freeze({ faceId: face.id, official: official.words, answer: answer.words, mode: official.mode, strike: official.strike, paint: face.paint }). simTime is frozen while docked, so a visit keeps one sign.\n2. export function stationSignHtml(pair, escape): const { official, answer, mode, strike, paint } = pair; const hex = n => '#' + n.toString(16).padStart(6, '0'); const words = String(official).split(' '); const at = mode === 'over' && strike ? words.lastIndexOf(strike) : -1; const officialHtml = words.map((w, i) => i === at ? `<s class=\"sx-sign__strike\">${escape(w)}</s>` : escape(w)).join(' '); return `<figure class=\"sx-sign sx-sign--${mode}\" role=\"img\" aria-label=\"Sign: ${escape(official)}. Sprayed ${mode === 'over' ? 'over' : mode === 'under' ? 'under' : 'beside'} it: ${escape(answer)}.\" style=\"--sign-official:${hex(paint.official)};--sign-answer:${hex(paint.answer)}\"><p class=\"sx-sign__official\">${officialHtml}</p><p class=\"sx-sign__answer\">${escape(answer)}</p></figure>`.\n3. export const STATION_SIGN_CSS: .sx-cc__spacer { position: relative; container-type: size; } @container (max-height: 140px) { .sx-sign { display: none; } } (the plate is up to about 125 px tall with a two-line official; when the first-dock guide or a short window squeezes the spacer under 140 px the bay shows no sign rather than a plate over the service bar); .sx-sign { position: absolute; left: 24px; top: 16px; max-width: 360px; margin: 0; padding: 10px 14px 12px; pointer-events: none; transform: rotate(-1.5deg); border: 2px solid #3a3631; background: radial-gradient(circle at 7px 7px, #6b645a 2px, transparent 2.5px), radial-gradient(circle at calc(100% - 7px) 7px, #6b645a 2px, transparent 2.5px), radial-gradient(circle at 7px calc(100% - 7px), #6b645a 2px, transparent 2.5px), radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #6b645a 2px, transparent 2.5px), rgb(28 31 36 / .82); } .sx-sign__official { margin: 0; font-family: \"Bahnschrift\", \"Arial Narrow\", sans-serif; font-stretch: condensed; font-weight: 700; font-size: 22px; line-height: 1.1; letter-spacing: .06em; color: var(--sign-official); } .sx-sign__answer { margin: 6px 0 0; font-family: \"Ink Free\", \"Segoe Print\", cursive; font-size: 26px; line-height: 1; color: var(--sign-answer); text-shadow: 0 0 4px color-mix(in srgb, var(--sign-answer) 35%, transparent); transform: rotate(-4deg); transform-origin: left center; } .sx-sign--over { display: flex; flex-direction: column-reverse; } .sx-sign--over .sx-sign__answer { margin: 0 0 4px; } .sx-sign--beside { display: flex; align-items: center; gap: 12px; } .sx-sign--beside .sx-sign__answer { margin: 0; transform: rotate(6deg); } .sx-sign__strike { text-decoration: none; background: linear-gradient(var(--sign-answer), var(--sign-answer)) 0 55% / 100% 3px no-repeat; }\n4. src/ui/station/screens/concourse.js: import { stationSignPair, stationSignHtml, STATION_SIGN_CSS } from '../stationSign.js'; ensureStyle(globalThis.document, 'sf-station-sign', STATION_SIGN_CSS) beside the existing ensureStyle (:30); replace `<div class=\"sx-cc__spacer\" aria-hidden=\"true\"></div>` (:227) with `<div class=\"sx-cc__spacer\">${stationSignHtml(stationSignPair(identity.id, state && state.simTime), escapeHtml)}</div>` using the same state the render passes to resolveStationIdentity (:54). The existing max-height 540 rule hides the spacer and the sign with it.\n5. New test test/station-sign.test.mjs: stationSignPair('station_helios', 0) equals stationSignPair('station_helios', 599); over day indices 0 to 59 (simTime = d * 600) station_helios shows all three concourse signs; for every face's three officials the pair's answer is that official's answer; the O21 pair is the first stationSignPair('station_helios', d * 600) for d = 0, 1, 2 ... whose official === 'ALL FREIGHT WEIGHED AT THE COUNTER'; stationSignHtml of it with a plain escape (s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;')) contains '<s class=\"sx-sign__strike\">COUNTER</s>', 'THUMB', role=\"img\" and an aria-label starting 'Sign: ALL FREIGHT WEIGHED AT THE COUNTER.'",
+      "player": "On the bay window there is a riveted sign: DUST SEALS SHUT AT ALL TIMES. Under it, in spray paint: OUR LUNGS AREN'T. Come back another day and it is another sign, and another answer.",
+      "design": "Do the second part first: it makes the words that the first part shows.\n\nFIRST PART:\nRecipe: world recipe 5, docs/BUILD_RECIPES.md:410. Sizes, fonts, colours and placement: brief section 4, last paragraph. The plate is still; no animation.\n1. New src/ui/station/stationSign.js: `import LIBRARY from '../../data/punkDecalLibrary.json' with { type: 'json' };` (the repo already imports JSON this way: src/core/blackBox.js:3), `import { stationFaceFor } from '../../data/stationFaces.js'; import { hash32 } from '../../core/rng.js';`. const BY_ID = new Map(LIBRARY.items.map(i => [i.id, i])). export function stationSignPair(stationId, simTime): face = stationFaceFor(stationId); idx = hash32(String(stationId ?? ''), Math.floor((Number(simTime) || 0) / 600)) % 3; official = BY_ID.get(face.signs[idx]); answer = BY_ID.get(official.answer); return Object.freeze({ faceId: face.id, official: official.words, answer: answer.words, mode: official.mode, strike: official.strike, paint: face.paint }). simTime is frozen while docked, so a visit keeps one sign.\n2. export function stationSignHtml(pair, escape): const { official, answer, mode, strike, paint } = pair; const hex = n => '#' + n.toString(16).padStart(6, '0'); const words = String(official).split(' '); const at = mode === 'over' && strike ? words.lastIndexOf(strike) : -1; const officialHtml = words.map((w, i) => i === at ? `<s class=\"sx-sign__strike\">${escape(w)}</s>` : escape(w)).join(' '); return `<figure class=\"sx-sign sx-sign--${mode}\" role=\"img\" aria-label=\"Sign: ${escape(official)}. Sprayed ${mode === 'over' ? 'over' : mode === 'under' ? 'under' : 'beside'} it: ${escape(answer)}.\" style=\"--sign-official:${hex(paint.official)};--sign-answer:${hex(paint.answer)}\"><p class=\"sx-sign__official\">${officialHtml}</p><p class=\"sx-sign__answer\">${escape(answer)}</p></figure>`.\n3. export const STATION_SIGN_CSS: .sx-cc__spacer { position: relative; container-type: size; } @container (max-height: 140px) { .sx-sign { display: none; } } (the plate is up to about 125 px tall with a two-line official; when the first-dock guide or a short window squeezes the spacer under 140 px the bay shows no sign rather than a plate over the service bar); .sx-sign { position: absolute; left: 24px; top: 16px; max-width: 360px; margin: 0; padding: 10px 14px 12px; pointer-events: none; transform: rotate(-1.5deg); border: 2px solid #3a3631; background: radial-gradient(circle at 7px 7px, #6b645a 2px, transparent 2.5px), radial-gradient(circle at calc(100% - 7px) 7px, #6b645a 2px, transparent 2.5px), radial-gradient(circle at 7px calc(100% - 7px), #6b645a 2px, transparent 2.5px), radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #6b645a 2px, transparent 2.5px), rgb(28 31 36 / .82); } .sx-sign__official { margin: 0; font-family: \"Bahnschrift\", \"Arial Narrow\", sans-serif; font-stretch: condensed; font-weight: 700; font-size: 22px; line-height: 1.1; letter-spacing: .06em; color: var(--sign-official); } .sx-sign__answer { margin: 6px 0 0; font-family: \"Ink Free\", \"Segoe Print\", cursive; font-size: 26px; line-height: 1; color: var(--sign-answer); text-shadow: 0 0 4px color-mix(in srgb, var(--sign-answer) 35%, transparent); transform: rotate(-4deg); transform-origin: left center; } .sx-sign--over { display: flex; flex-direction: column-reverse; } .sx-sign--over .sx-sign__answer { margin: 0 0 4px; } .sx-sign--beside { display: flex; align-items: center; gap: 12px; } .sx-sign--beside .sx-sign__answer { margin: 0; transform: rotate(6deg); } .sx-sign__strike { text-decoration: none; background: linear-gradient(var(--sign-answer), var(--sign-answer)) 0 55% / 100% 3px no-repeat; }\n4. src/ui/station/screens/concourse.js: import { stationSignPair, stationSignHtml, STATION_SIGN_CSS } from '../stationSign.js'; ensureStyle(globalThis.document, 'sf-station-sign', STATION_SIGN_CSS) beside the existing ensureStyle (:30); replace `<div class=\"sx-cc__spacer\" aria-hidden=\"true\"></div>` (:227) with `<div class=\"sx-cc__spacer\">${stationSignHtml(stationSignPair(identity.id, state && state.simTime), escapeHtml)}</div>` using the same state the render passes to resolveStationIdentity (:54). The existing max-height 540 rule hides the spacer and the sign with it.\n5. New test test/station-sign.test.mjs: stationSignPair('station_helios', 0) equals stationSignPair('station_helios', 599); over day indices 0 to 59 (simTime = d * 600) station_helios shows all three concourse signs; for every face's three officials the pair's answer is that official's answer; the O21 pair is the first stationSignPair('station_helios', d * 600) for d = 0, 1, 2 ... whose official === 'ALL FREIGHT WEIGHED AT THE COUNTER'; stationSignHtml of it with a plain escape (s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;')) contains '<s class=\"sx-sign__strike\">COUNTER</s>', 'THUMB', role=\"img\" and an aria-label starting 'Sign: ALL FREIGHT WEIGHED AT THE COUNTER.'\n\nSECOND PART (was the row FX-STATION-SIGN-CELLS):\nRecipe: world recipe 11 (look), docs/BUILD_RECIPES.md:506. FX-PUNK-DECAL-ATLAS (the dependency) creates all four files; this row edits them. Library schema and modes: plans/first-hour/briefs/dir.punk-layer.md section 1.\n1. src/data/punkDecalLibrary.json: append 48 items after the existing 60, in the order of the brief's section 4 table (O21 to O44), each official followed at once by its answer. Official: { \"id\": <Official id>, \"kind\": \"official\", \"words\": <Official words>, \"hand\": \"placard\", \"place\": <Face>, \"answer\": <Answer id>, \"mode\": <Mode>, \"strike\": <for the six 'over' rows the word in brackets in the Mode column: O21 \"COUNTER\", O22 \"MARKET\", O26 \"CREW.\", O34 \"COMMERCE\", O37 \"LANE\", O40 \"DECOMMISSIONED\"; null for every other row> }. Answer: { \"id\": <Answer id>, \"kind\": \"answer\", \"words\": <Answer words>, \"hand\": \"spray\", \"place\": <Face>, \"answers\": <Official id>, \"atlas\": false }. Every official id must equal the ids in STATION_FACES[face].signs (src/data/stationFaces.js).\n2. tools/art/punk_decal_atlas.py: items with \"atlas\": false get no cell: skip them where cells are built (one `if item.get('atlas', True) is False: continue` at the top of the item loop that measures and packs text cells) and so they are absent from the generated cells file. Run python tools/art/punk_decal_atlas.py: it rewrites assets/background/punk-decals-v1.png and src/render/punkDecalCells.generated.js. The 24 placard officials take about 512 px of the sheet's spare height (the 60 marks use about 1,370 of 2048); the tool's own exit-1-on-overflow stays.\n3. test/punk-decal-atlas.test.mjs (FX-PUNK-DECAL-ATLAS step 5 wrote it; change exactly these): (a) 108 items, kind counts official 44, answer 44, smiley 8, tally 2, faction 6, glyph 3, paintover 1; (c) the cell check skips items with atlas === false and asserts those ids have no PUNK_DECAL_CELLS entry; (d) the 'strike is non-null exactly for' list becomes off-weigh-cargo, off-keep-hands-clear, off-tare, off-st-weighed-counter, off-st-prices-market, off-st-one-crew, off-st-protects-commerce, off-st-inspection, off-st-decommissioned (still 0 < s0 < s1 <= 1); (f) the per-text-cell alpha check skips items with atlas === false (they have no cell); (b) and (e) stay as written and cover the new rows. If any assertion pins place to the six punk places, add the eight face ids. Add: for every face of STATION_FACES (import from ../src/data/stationFaces.js), each id in face.signs is an official in the library with place === face.id and hand 'placard', its answer has atlas === false, and the official has a cell. Station officials are never passed to answeredPair (src/render/punkDecals.js): their answers have no cell and are drawn only by the Concourse sign; the outside berth board shows the official alone.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/stationSign.js,src/ui/station/screens/concourse.js,test/station-sign.test.mjs -- node --test test/station-sign.test.mjs (green). node scripts/ui-bench.mjs --shot=station-hub, node scripts/ui-bench.mjs --shot=station-hub-backstairs, node scripts/ui-bench.mjs --shot=station-hub-smelter, node scripts/ui-bench.mjs --shot=station-hub-customs and node scripts/ui-bench.mjs --shot=station-hub-first-dock: open each PNG; one riveted plate at the top left of the bay window (none on first-dock if the guide leaves the window under 140 px), condensed caps in the face's official colour, the answer in spray hand in its answer colour, clear of the ship's nose, the news line and the doors. Then node scripts/ui-bench.mjs --shot=station-hub --walk and open every PNG it adds.",
       "deletes": [],
       "firmness": "direct",
@@ -27936,13 +27989,19 @@
       "leadNotes": [
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
-      "outcome": "Through the Concourse glass the pilot sees one station sign, \"DUST SEALS SHUT AT ALL TIMES\", and under it in spray paint \"OUR LUNGS AREN'T\". Dock again on another day and it is another sign; every kind of station has its own three.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "outcome": "On the bay window there is a riveted sign: DUST SEALS SHUT AT ALL TIMES. Under it, in spray paint: OUR LUNGS AREN'T. Come back another day and it is another sign, and another answer.",
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "sparks": [
+          "Two voices on one wall: the company and the crew. You can tell who is winning in a station by how big the spray is.",
+          "One answer in ten is about you, once you are known. It quotes the last thing you did here."
+        ]
+      }
     },
     {
       "id": "FX-BERTH-LOOKS-CIVIL",
       "board": "art",
-      "title": "The bay behind the Concourse is lit and furnished by the kind of station: survey, garrison and customs first",
+      "title": "Seven kinds of bay, each lit and furnished by who owns it",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -27965,8 +28024,8 @@
         "test/night-r004.test.mjs",
         "test/one-tone-curve.test.mjs"
       ],
-      "player": "Docked at Customs Gate the bay behind the glass is clinical blue with a low yellow-line lamp, a customs pylon and a hazmat pod; at Coalition HQ it is hard white with one red duty lamp; at a survey post cold green with an observation blister. Trade hubs keep the shared bay; Helios keeps its harbour.",
-      "design": "Recipe: world recipe 11 (look mood), docs/BUILD_RECIPES.md:506. Values: brief section 5 table. Camera, hull seat, rim, hemi, ambient, drift and the practicals' positions never change.\n1. src/render/uiStage.js: add `import { stationFaceIdFor } from '../data/stationFaces.js';`. Above BERTH_STATION_LOOKS (:201) add const BERTH_CLASS_LOOKS = Object.freeze({ survey: Object.freeze({ interior: 'place_dock_interior', keyColor: 0xd8fff0, keyScale: 0.9, fogColor: 0x061a1a, fogScale: 0.9, practicals: [[0x65dbff, 1.0], [0x9affd8, 0.7], [0xdfeaff, 0.5]], propA: 'place_observation_blister', propB: 'place_cold_locker' }), garrison: Object.freeze({ interior: 'place_dock_interior_military', keyColor: 0xf0f4ff, keyScale: 1.2, fogColor: 0x0a1220, fogScale: 0.6, practicals: [[0xff3b30, 0.5], [0xcfe3ff, 1.0], [0xcfe3ff, 0.6]], propA: 'place_sensor_mast', propB: 'place_hull_rack' }), customs: Object.freeze({ interior: 'place_dock_interior_military', keyColor: 0xe6f2ff, keyScale: 1.15, fogColor: 0x0b1626, fogScale: 0.7, practicals: [[0x5ad1ff, 1.2], [0xe9e2cf, 0.7], [0xffd84a, 0.5]], propA: 'place_customs_pylon', propB: 'place_cargo_pod_hazmat' }) }). The concourse face has no entry (the shared bay). Every prop GLB named is committed under assets/ships/release/parts/places/ and loads through the existing loadPart('places/<id>.glb').\n2. uiStageBerthSpecFor (:219): const cls = BERTH_CLASS_LOOKS[stationFaceIdFor(stationId)] || null; const look = BERTH_STATION_LOOKS[stationId] || null; if (!cls && !look) return SCENES.berth; keep the cache keyed by stationId. Build: sky = look ? Object.freeze({ ...base.sky, plate: look.skyPlate }) : base.sky; fog { color: cls ? cls.fogColor : base.fog.color, density: base.fog.density * (look?.fogScale ?? cls?.fogScale ?? 1) }; key { color: look?.keyColor ?? cls?.keyColor ?? base color, intensity: base * (look?.keyScale ?? cls?.keyScale ?? 1) }; practicals = cls ? base.lights.practicals.map((p, i) => Object.freeze({ ...p, color: cls.practicals[i][0], intensity: p.intensity * cls.practicals[i][1] })) : base.lights.practicals (always three, so the light count and the shader programs never change between stations); props = cls ? base.props.map((p, i) => Object.freeze({ ...p, id: [cls.interior, cls.propA, cls.propB][i] })) : base.props. Freeze every new object and array. The station look (Helios) lays over the class look.\n3. test/ui-stage-berth-spec.test.mjs: the first test's shared list becomes ['station_tethys', 'station_drift', null, undefined] (trade hubs; Ceres gets its own look in FX-BERTH-LOOKS-CREW) and the module-level `shared` is uiStageBerthSpecFor('station_tethys'). Add test 'customs, garrison and survey bays wear their class': uiStageBerthSpecFor('station_customs').props.map(p => p.id) deep-equals ['place_dock_interior_military', 'place_customs_pylon', 'place_cargo_pod_hazmat']; its key color 0xe6f2ff and intensity shared * 1.15 (1e-9); fog color 0x0b1626, density 0.0055 * 0.7 (1e-12); practicals[0].color 0x5ad1ff and intensity 70 * 1.2; hull and camera === shared's; a second call returns the same object; station_dione_customs equals station_customs's prop ids; station_coalition props[0].id 'place_dock_interior_military' and practicals[0].color 0xff3b30; station_veil props[1].id 'place_observation_blister'. The Helios tests stay as they are.",
+      "player": "You can tell where you docked with the menu shut. Ceres glows from below like a furnace. The Forge is a cold white workshop. Customs is so clean that you check your hold. The Smuggler Den has one hand lamp, and it is not pointing at you.",
+      "design": "Recipe: world recipe 11 (look mood), docs/BUILD_RECIPES.md:506. Values: brief section 5 table. Camera, hull seat, rim, hemi, ambient, drift and the practicals' positions never change.\n1. src/render/uiStage.js: add `import { stationFaceIdFor } from '../data/stationFaces.js';`. Above BERTH_STATION_LOOKS (:201) add const BERTH_CLASS_LOOKS = Object.freeze({ survey: Object.freeze({ interior: 'place_dock_interior', keyColor: 0xd8fff0, keyScale: 0.9, fogColor: 0x061a1a, fogScale: 0.9, practicals: [[0x65dbff, 1.0], [0x9affd8, 0.7], [0xdfeaff, 0.5]], propA: 'place_observation_blister', propB: 'place_cold_locker' }), garrison: Object.freeze({ interior: 'place_dock_interior_military', keyColor: 0xf0f4ff, keyScale: 1.2, fogColor: 0x0a1220, fogScale: 0.6, practicals: [[0xff3b30, 0.5], [0xcfe3ff, 1.0], [0xcfe3ff, 0.6]], propA: 'place_sensor_mast', propB: 'place_hull_rack' }), customs: Object.freeze({ interior: 'place_dock_interior_military', keyColor: 0xe6f2ff, keyScale: 1.15, fogColor: 0x0b1626, fogScale: 0.7, practicals: [[0x5ad1ff, 1.2], [0xe9e2cf, 0.7], [0xffd84a, 0.5]], propA: 'place_customs_pylon', propB: 'place_cargo_pod_hazmat' }) }). The concourse face has no entry (the shared bay). Every prop GLB named is committed under assets/ships/release/parts/places/ and loads through the existing loadPart('places/<id>.glb').\n2. uiStageBerthSpecFor (:219): const cls = BERTH_CLASS_LOOKS[stationFaceIdFor(stationId)] || null; const look = BERTH_STATION_LOOKS[stationId] || null; if (!cls && !look) return SCENES.berth; keep the cache keyed by stationId. Build: sky = look ? Object.freeze({ ...base.sky, plate: look.skyPlate }) : base.sky; fog { color: cls ? cls.fogColor : base.fog.color, density: base.fog.density * (look?.fogScale ?? cls?.fogScale ?? 1) }; key { color: look?.keyColor ?? cls?.keyColor ?? base color, intensity: base * (look?.keyScale ?? cls?.keyScale ?? 1) }; practicals = cls ? base.lights.practicals.map((p, i) => Object.freeze({ ...p, color: cls.practicals[i][0], intensity: p.intensity * cls.practicals[i][1] })) : base.lights.practicals (always three, so the light count and the shader programs never change between stations); props = cls ? base.props.map((p, i) => Object.freeze({ ...p, id: [cls.interior, cls.propA, cls.propB][i] })) : base.props. Freeze every new object and array. The station look (Helios) lays over the class look.\n3. test/ui-stage-berth-spec.test.mjs: the first test's shared list becomes ['station_tethys', 'station_drift', null, undefined] (trade hubs; Ceres gets its own look in FX-BERTH-LOOKS-CREW) and the module-level `shared` is uiStageBerthSpecFor('station_tethys'). Add test 'customs, garrison and survey bays wear their class': uiStageBerthSpecFor('station_customs').props.map(p => p.id) deep-equals ['place_dock_interior_military', 'place_customs_pylon', 'place_cargo_pod_hazmat']; its key color 0xe6f2ff and intensity shared * 1.15 (1e-9); fog color 0x0b1626, density 0.0055 * 0.7 (1e-12); practicals[0].color 0x5ad1ff and intensity 70 * 1.2; hull and camera === shared's; a second call returns the same object; station_dione_customs equals station_customs's prop ids; station_coalition props[0].id 'place_dock_interior_military' and practicals[0].color 0xff3b30; station_veil props[1].id 'place_observation_blister'. The Helios tests stay as they are.\n\nSECOND PART (was the row FX-BERTH-LOOKS-CREW):\nRecipe: world recipe 11, docs/BUILD_RECIPES.md:506. Same table and composition as FX-BERTH-LOOKS-CIVIL; values from brief section 5.\n1. src/render/uiStage.js BERTH_CLASS_LOOKS: add smelter { interior: 'place_dock_interior_grit', keyColor: 0xff9a4a, keyScale: 1.15, fogColor: 0x2a1206, fogScale: 1.4, practicals: [[0xff6a1a, 1.4], [0xffb070, 0.7], [0xff3a0a, 1.2]], propA: 'place_radiator_bank', propB: 'place_slurry_tank' }; claim { interior: 'place_dock_interior_grit', keyColor: 0xffc070, keyScale: 0.9, fogColor: 0x2a2416, fogScale: 1.8, practicals: [[0xffb45e, 1.0], [0xd9a23a, 0.8], [0xffcf8a, 0.6]], propA: 'place_worklight_tower', propB: 'place_ore_bulk_container' }; plateshop { interior: 'place_dock_interior', keyColor: 0xdfe8ff, keyScale: 1.1, fogColor: 0x101826, fogScale: 0.8, practicals: [[0x9db8ff, 1.3], [0xffd8b6, 0.6], [0x7a9cff, 0.8]], propA: 'place_repair_scaffold', propB: 'place_parts_rack' }; backstairs { interior: 'place_dock_interior_grit', keyColor: 0xffa860, keyScale: 0.45, fogColor: 0x0d0a12, fogScale: 1.3, practicals: [[0xffb05a, 1.6], [0x8a3cff, 0.3], [0x000000, 0.01]], propA: 'place_illicit_transfer_frame', propB: 'place_scrap_cage' }. The third practical is black at a small positive intensity, never 0: the stage's light builder skips any practical whose intensity is not above 0 (src/render/uiStage.js, the `if (!(practical.intensity > 0)) continue;` in the practicals loop), so a 0 would drop a light and compile a new shader program at the first fence dock. A black light adds nothing to the picture and keeps the light count at three.\n2. test/ui-stage-berth-spec.test.mjs: add test 'crew bays wear their class': station_ceres props ids ['place_dock_interior_grit', 'place_radiator_bank', 'place_slurry_tank'] and key color 0xff9a4a; station_beltout props[2].id 'place_ore_bulk_container' and fog density 0.0055 * 1.8; station_forge props[1].id 'place_repair_scaffold'; station_smuggler practicals.length === 3, practicals[2].color === 0x000000 and practicals[2].intensity > 0, key intensity shared * 0.45, practicals[0].intensity 70 * 1.6; station_eunomia equals station_smuggler's prop ids.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/uiStage.js,test/ui-stage-berth-spec.test.mjs -- node --test test/ui-stage-berth-spec.test.mjs test/station-faces.test.mjs (green). The berth stage has no headless still (ui-bench draws a static backdrop behind station screens), so the look is judged on the lead's batch play: dock at Customs Gate and at Coalition HQ.",
       "deletes": [],
       "firmness": "direct",
@@ -27976,8 +28035,14 @@
       "leadNotes": [
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
-      "outcome": "Docked at Customs Gate the bay behind the glass is clinical blue with a low yellow-line lamp, a customs pylon and a hazmat pod; at Coalition HQ it is hard white with one red duty lamp; at a survey post cold green with an observation blister. Trade hubs keep the shared bay; Helios keeps its harbour.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "outcome": "You can tell where you docked with the menu shut. Ceres glows from below like a furnace. The Forge is a cold white workshop. Customs is so clean that you check your hold. The Smuggler Den has one hand lamp, and it is not pointing at you.",
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "sparks": [
+          "The light is the handshake. A lawful dock lights you up; an unlawful one lights itself as little as it can.",
+          "At the claim post the dust hangs in the lamp beam, and your own hull has left a clean patch on the floor from last time."
+        ]
+      }
     },
     {
       "id": "FX-BERTH-LOOKS-CREW",
@@ -28023,7 +28088,7 @@
     {
       "id": "FX-STATION-SIGNATURE-GLOWS",
       "board": "art",
-      "title": "From outside, refineries pour, customs gates sweep their mouth with a scan bar, survey posts blink",
+      "title": "From far off each kind of station has one slow movement of its own",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -28048,8 +28113,8 @@
         "test/visceral-debris.test.mjs",
         "test/inf-gate-departure.test.mjs"
       ],
-      "player": "Flying past Ceres the pilot sees the hopper mouth flare orange every 24 seconds; at Customs Gate a blue bar sweeps across the mouth every 12 seconds; a survey post blinks one cold lamp every 4 seconds. The kind of a station reads from the overhead camera before its name does.",
-      "design": "Recipe: world recipe 11, docs/BUILD_RECIPES.md:506. Numbers: brief section 6, second table. Render only: no simulation, no new dynamic lights, phases from simTime so stills repeat.\n1. New src/render/stationClassSignature.js: imports * as THREE from 'three' and { stationFaceIdFor } from '../data/stationFaces.js'. Pure phase functions, exported: pourLevel(t) with p = ((t % 24) + 24) % 24: p < 1.5 gives 0.15 + 1.45 * s * s * (3 - 2 * s) with s = p / 1.5; p < 4.5 gives 1.6; p < 8.5 gives 0.15 + 1.45 * Math.exp(-0.9 * (p - 4.5)); else 0.15. scanBarX(t) with p = ((t % 12) + 12) % 12: p < 1.2 gives -0.8 + 1.6 * (p / 1.2), else null. blinkOn(t) = (((t % 4) + 4) % 4) < 0.12.\n2. Shared, module level, created once: one PlaneGeometry(1, 1) rotated flat (geometry.rotateX(-Math.PI / 2)); three MeshBasicMaterial, one per kind, with exactly the beacon lamp's signature (createBeaconLampMaterial, src/render/beaconLampLife.js:152: transparent true, depthWrite false, blending THREE.AdditiveBlending, toneMapped false, fog false) and opacity 1, so they reuse that already-precompiled program and no new shader compiles in flight. Phases are global (one refinery is on screen at a time), so one material per kind and no per-station GPU state. export function updateStationClassSignature(entity, mesh, simTime, reducedMotion): (a) once per simTime value (keep lastT), set the materials: pourMat.color.setHex(0xff6a1a).multiplyScalar(reducedMotion ? 0.15 : pourLevel(simTime)); scan and blink colours are set once at creation: setHex(0x5ad1ff).multiplyScalar(1.4) and setHex(0x65dbff).multiplyScalar(1.8). (b) once per mesh (flag mesh.userData.classSignature), attach by stationFaceIdFor(entity.data && entity.data.stationId): k = (entity.radius || 60) / (mesh.scale.x || 1); top = the model's local top, measured once here: const box = new THREE.Box3().setFromObject(mesh); top = box.isEmpty() ? 0 : (box.max.y - mesh.position.y) / (mesh.scale.y || 1) (an empty group, as in the test, gives 0). Keep the three quads (or null) in mesh.userData.classSignature = { pour, scan, blink } so step (c) finds them. Every signature quad sits at y = top + 0.02k, above the hull, so it is never hidden under the model from the overhead camera and depth testing stays on. smelter adds Mesh named 'class-signature-pour', scale (0.35k, 1, 0.18k), position (0.55k, y, 0.2k); customs adds 'class-signature-scan', scale (0.05k, 1, 0.6k) (a strip 0.05 r wide and 0.6 r long), position (0, y, 1.15k); survey adds 'class-signature-blink', scale (0.08k, 1, 0.08k), position (0, y, 0); other faces add nothing. Each sets renderOrder 2 and frustumCulled true. (c) every call: scan.visible = !reducedMotion && scanBarX(simTime) !== null, and its position.x = scanBarX(simTime) * k when visible; blink.visible = !reducedMotion && blinkOn(simTime).\n3. src/render/infrastructureMotion.js updateStationMotion (:534): import updateStationClassSignature at the top; call updateStationClassSignature(entity, mesh, simTime, reducedMotion) right after `lastSimTime = simTime;` (:541, the one inside updateStationMotion; reducedMotion is the const two lines above it). Nothing else changes.\n4. scripts/engine/world-stills.mjs: after the 'yard-station' row (:105) add { id: 'customs-gate', place: 'sector_tethys_junction', tick: 60, covers: 'Customs Gate from its approach: the scan bar across the mouth', look: { follow: 'station', stationOffset: { id: 'station_customs', x: 0, z: 120 } } }. The bar shows 1.2 s in every 12 s, so the still may land between sweeps: run node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show customs-gate; if the PNG shows no blue bar, add 72 to the row's tick (1.2 s at 60 steps a second) and run it again, at most nine more times (ticks 60 to 708 cover one 12 s period); keep the first tick whose PNG shows the bar.\n5. New test test/station-class-signature.test.mjs: pourLevel(0) === 0.15, pourLevel(3) === 1.6, pourLevel(20) === 0.15, Math.abs(pourLevel(1.5) - 1.6) < 1e-9; scanBarX(0.6) === 0, scanBarX(5) === null; blinkOn(0.05) === true, blinkOn(1) === false. With a THREE.Group as the mesh: entity { id: 1, radius: 80, data: { stationId: 'station_ceres' } } adds exactly one child named 'class-signature-pour', a second call adds none; station_helios adds none; station_customs adds 'class-signature-scan', hidden at simTime 5 and visible at 0.6; station_veil adds 'class-signature-blink'; the pour and scan children share one geometry (assert.ok(a.geometry === b.geometry)).",
+      "player": "You know what a station is before you can read its name. A refinery's mouth flares every half minute. A searchlight walks up and down the lane outside Coalition HQ. Six ore buckets go round and round a claim. A survey post blinks once, and waits.",
+      "design": "Recipe: world recipe 11, docs/BUILD_RECIPES.md:506. Numbers: brief section 6, second table. Render only: no simulation, no new dynamic lights, phases from simTime so stills repeat.\n1. New src/render/stationClassSignature.js: imports * as THREE from 'three' and { stationFaceIdFor } from '../data/stationFaces.js'. Pure phase functions, exported: pourLevel(t) with p = ((t % 24) + 24) % 24: p < 1.5 gives 0.15 + 1.45 * s * s * (3 - 2 * s) with s = p / 1.5; p < 4.5 gives 1.6; p < 8.5 gives 0.15 + 1.45 * Math.exp(-0.9 * (p - 4.5)); else 0.15. scanBarX(t) with p = ((t % 12) + 12) % 12: p < 1.2 gives -0.8 + 1.6 * (p / 1.2), else null. blinkOn(t) = (((t % 4) + 4) % 4) < 0.12.\n2. Shared, module level, created once: one PlaneGeometry(1, 1) rotated flat (geometry.rotateX(-Math.PI / 2)); three MeshBasicMaterial, one per kind, with exactly the beacon lamp's signature (createBeaconLampMaterial, src/render/beaconLampLife.js:152: transparent true, depthWrite false, blending THREE.AdditiveBlending, toneMapped false, fog false) and opacity 1, so they reuse that already-precompiled program and no new shader compiles in flight. Phases are global (one refinery is on screen at a time), so one material per kind and no per-station GPU state. export function updateStationClassSignature(entity, mesh, simTime, reducedMotion): (a) once per simTime value (keep lastT), set the materials: pourMat.color.setHex(0xff6a1a).multiplyScalar(reducedMotion ? 0.15 : pourLevel(simTime)); scan and blink colours are set once at creation: setHex(0x5ad1ff).multiplyScalar(1.4) and setHex(0x65dbff).multiplyScalar(1.8). (b) once per mesh (flag mesh.userData.classSignature), attach by stationFaceIdFor(entity.data && entity.data.stationId): k = (entity.radius || 60) / (mesh.scale.x || 1); top = the model's local top, measured once here: const box = new THREE.Box3().setFromObject(mesh); top = box.isEmpty() ? 0 : (box.max.y - mesh.position.y) / (mesh.scale.y || 1) (an empty group, as in the test, gives 0). Keep the three quads (or null) in mesh.userData.classSignature = { pour, scan, blink } so step (c) finds them. Every signature quad sits at y = top + 0.02k, above the hull, so it is never hidden under the model from the overhead camera and depth testing stays on. smelter adds Mesh named 'class-signature-pour', scale (0.35k, 1, 0.18k), position (0.55k, y, 0.2k); customs adds 'class-signature-scan', scale (0.05k, 1, 0.6k) (a strip 0.05 r wide and 0.6 r long), position (0, y, 1.15k); survey adds 'class-signature-blink', scale (0.08k, 1, 0.08k), position (0, y, 0); other faces add nothing. Each sets renderOrder 2 and frustumCulled true. (c) every call: scan.visible = !reducedMotion && scanBarX(simTime) !== null, and its position.x = scanBarX(simTime) * k when visible; blink.visible = !reducedMotion && blinkOn(simTime).\n3. src/render/infrastructureMotion.js updateStationMotion (:534): import updateStationClassSignature at the top; call updateStationClassSignature(entity, mesh, simTime, reducedMotion) right after `lastSimTime = simTime;` (:541, the one inside updateStationMotion; reducedMotion is the const two lines above it). Nothing else changes.\n4. scripts/engine/world-stills.mjs: after the 'yard-station' row (:105) add { id: 'customs-gate', place: 'sector_tethys_junction', tick: 60, covers: 'Customs Gate from its approach: the scan bar across the mouth', look: { follow: 'station', stationOffset: { id: 'station_customs', x: 0, z: 120 } } }. The bar shows 1.2 s in every 12 s, so the still may land between sweeps: run node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show customs-gate; if the PNG shows no blue bar, add 72 to the row's tick (1.2 s at 60 steps a second) and run it again, at most nine more times (ticks 60 to 708 cover one 12 s period); keep the first tick whose PNG shows the bar.\n5. New test test/station-class-signature.test.mjs: pourLevel(0) === 0.15, pourLevel(3) === 1.6, pourLevel(20) === 0.15, Math.abs(pourLevel(1.5) - 1.6) < 1e-9; scanBarX(0.6) === 0, scanBarX(5) === null; blinkOn(0.05) === true, blinkOn(1) === false. With a THREE.Group as the mesh: entity { id: 1, radius: 80, data: { stationId: 'station_ceres' } } adds exactly one child named 'class-signature-pour', a second call adds none; station_helios adds none; station_customs adds 'class-signature-scan', hidden at simTime 5 and visible at 0.6; station_veil adds 'class-signature-blink'; the pour and scan children share one geometry (assert.ok(a.geometry === b.geometry)).\n\nSECOND PART (was the row FX-STATION-SIGNATURE-MOVERS):\nRecipe: world recipe 11. FX-STATION-SIGNATURE-GLOWS creates both new files; this row extends them. Numbers: brief section 6, second table.\n1. src/render/stationClassSignature.js: export searchlightYaw(t) = (40 * Math.PI / 180) * Math.sin(2 * Math.PI * t / 8) and bucketAngle(t, k) = 0.12 * t + k * Math.PI / 3. Shared, module level: a CircleGeometry(1, 12, -7 * Math.PI / 180, 14 * Math.PI / 180) rotated flat (rotateX(-Math.PI / 2)), so the wedge points along local +x; a MeshBasicMaterial with the beacon lamp signature (transparent, depthWrite false, AdditiveBlending, toneMapped false, fog false), color 0xe8f0ff, opacity 0.22; a BoxGeometry(1, 1, 1) and one MeshBasicMaterial { color: 0x4a4238 } (unlit dark ore, read as a silhouette against the rock; Basic, not Lambert, so no new lit program compiles).\n2. Attach (the once-per-mesh step): garrison adds a Group named 'class-signature-searchlight' at (0, top + 0.02k, 0.9k) (top as GLOWS measures it) holding the wedge Mesh scaled (2.4k, 1, 2.4k) with the Mesh's own rotation.y = -Math.PI / 2, so at zero sweep the wedge points along local +z (the Group's rotation.y carries the sweep). Claim adds a Group named 'class-signature-buckets' at (0, 0, 0) holding six Meshes (the shared box geometry and the shared 0x4a4238 MeshBasicMaterial from step 1, scale 0.06k each); the buckets ride at y = 0, round the rock's waist, not over it. Store both groups in mesh.userData.classSignature beside GLOWS's quads. Six plain meshes, not an InstancedMesh: they share geometry and material, so nothing is allocated per station and nothing leaks when a station unloads. Every call: searchlight group rotation.y = reducedMotion ? 0 : searchlightYaw(simTime); bucket i position = (1.25k cos a, 0, 0.9k sin a) with a = bucketAngle(reducedMotion ? 0 : simTime, i).\n3. scripts/engine/world-stills.mjs: after 'customs-gate' add { id: 'coalition-hq', place: 'sector_helios_prime', tick: 60, covers: 'Coalition HQ from its approach: the searchlight wedge over the lane', look: { follow: 'station', stationOffset: { id: 'station_coalition', x: 0, z: 120 } } } and { id: 'claim-outpost', place: 'sector_ceres_belt', tick: 60, covers: 'Belt Outpost: six ore buckets riding the loop', look: { follow: 'station', stationOffset: { id: 'station_beltout', x: 0, z: 120 } } }.\n4. test/station-class-signature.test.mjs: add Math.abs(searchlightYaw(2) - 40 * Math.PI / 180) < 1e-9; searchlightYaw(0) === 0; station_coalition adds 'class-signature-searchlight'; station_beltout adds 'class-signature-buckets' with 6 children sharing one geometry, child 0 at x = 1.25 * k, z = 0 when simTime is 0.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/stationClassSignature.js,src/render/infrastructureMotion.js,test/station-class-signature.test.mjs -- node --test test/station-class-signature.test.mjs (green). node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show yard-station and node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show customs-gate: open both PNGs; Ceres carries an orange patch on its hopper side above the hull (bright if the still lands inside a pour, dim at the 0.15 rest level otherwise; never change yard-station's tick), Customs Gate a thin blue bar across its mouth, and nothing else in either frame moved.",
       "deletes": [],
       "firmness": "direct",
@@ -28059,8 +28124,14 @@
       "leadNotes": [
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
-      "outcome": "Flying past Ceres the pilot sees the hopper mouth flare orange every 24 seconds; at Customs Gate a blue bar sweeps across the mouth every 12 seconds; a survey post blinks one cold lamp every 4 seconds. The kind of a station reads from the overhead camera before its name does.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "outcome": "You know what a station is before you can read its name. A refinery's mouth flares every half minute. A searchlight walks up and down the lane outside Coalition HQ. Six ore buckets go round and round a claim. A survey post blinks once, and waits.",
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "sparks": [
+          "Each has its own rhythm, slow enough to be calm and steady enough to navigate by. Old pilots steer by the refinery flare.",
+          "The searchlight is a real one: when you are Wanted it stops walking and stays on you."
+        ]
+      }
     },
     {
       "id": "FX-STATION-SIGNATURE-MOVERS",
@@ -28402,7 +28473,7 @@
         "test/ruud.test.mjs",
         "test/ruckus.test.mjs"
       ],
-      "player": "Fly past the claim and the next dream hull stands in the Gantry: bare ribs at first, plating up in bands as the yard holds more of its bill, welding sparks at the arms every two seconds. The pilot can see the Loom half-built.",
+      "player": "The ship you want is standing beside your rock with no skin on. Every wreck you drag home closes another rib of it. One day you come back and there is only one gap left, and you go straight out again.",
       "design": "Pattern: src/render/yardWinchVisual.js (FX-YARD-WINCH-BODY) and buildSiteBankPlateVisual.\n1. +src/render/yardGantryVisual.js export `buildYardGantryVisual(entity)`, null unless entity.data?.yardGantry. Frame: two box uprights 4x60x4 at x = -40 and +40, a crossbar 84x4x4 at the top, two welding arms (box 3x3x20) hinged at the crossbar, colour 0x3a4652 with the yard's 0xffb45e emissive lamps (4 small spheres r 1.5) on the uprights. Ribs: 12 thin arcs (TorusGeometry radius 26, tube 0.8, arc PI) spaced 6 wu along the long axis, colour 0x8fa3b0. Plating: 12 matching curved panels (CylinderGeometry open-ended, thetaLength PI, radius 26.5, height 5.8) colour 0x2b3440; panel i is visible when i < Math.floor(fraction * 12).\n2. updateRuntimeState(live, simNow) (renderer.js:24105 passes simNow): read data.yardGantry.fraction each frame; when Math.floor(simNow / 2) changes, flash both arm tips with a 0xbfe8ff point sprite that stays visible while simNow - flashAt < 0.3. When goalShipId is null the ribs hide and only the frame stands.\n3. src/render/visualFactory.js beacon case (:9028): put `buildYardGantryVisual(e) ||` first inside stampBuiltVisual(...), ahead of buildYardWinchVisual(e), and import it from './yardGantryVisual.js'.\n4. New test test/yard-gantry-visual.test.mjs (pattern: test/swarm-fortify-visuals.test.mjs): with goalShipId 'ship_loom', fraction 0.5 shows exactly 6 of 12 panels, 0 shows none, 1 shows 12; goalShipId null hides the ribs.\nTradeoff named: one generic hull silhouette, not each dream hull's model, so the frame ships now; the hull rows can swap in their own model later.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/yardGantryVisual.js,src/render/visualFactory.js,test/yard-gantry-visual.test.mjs -- node --test test/yard-gantry-visual.test.mjs",
       "deletes": [],
@@ -28413,8 +28484,14 @@
       "leadNotes": [
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
-      "outcome": "Fly past the claim and the next dream hull stands in the Gantry: bare ribs at first, plating up in bands as the yard holds more of its bill, welding sparks at the arms every two seconds. The pilot can see the Loom half-built.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "outcome": "The ship you want is standing beside your rock with no skin on. Every wreck you drag home closes another rib of it. One day you come back and there is only one gap left, and you go straight out again.",
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "sparks": [
+          "Cut the ribs to the real outline of the ship you marked, so a Shiv stands there as a Shiv. The Forge already makes an outline of every player hull for the HUD; twelve slices across it give twelve ribs.",
+          "The welder works only while you are bringing metal. Stop, and the sparks stop, and the frame stands there and waits for you."
+        ]
+      }
     },
     {
       "id": "SIM-YARD-GAS-FLARE",
@@ -28749,7 +28826,7 @@
     {
       "id": "FX-YARD-TOTEM-BODIES",
       "board": "art",
-      "title": "The three new defence totems get their own pictures: pylon, turret and fin",
+      "title": "The Reflector Fin looks like the wall it is",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -28771,9 +28848,9 @@
       "tests": [
         "test/hazard-radiation-vitals.test.mjs"
       ],
-      "player": "The Shove Pylon is a banded post whose collar slams down on each pulse, the Kinetic Turret swings its twin barrel onto its target and kicks back on each shot, and the Reflector Fin is a pale slab with a lit top edge. Without this row all three draw as the generic fallback box.",
-      "design": "Look: neon clockwork, never steampunk valves; sodium amber 0xffb45e is the yard's lamp, hazard yellow 0xf2c230, plate grey 0x3a4652, dark plate 0x2b3440. Pattern for a totem kind module: src/render/vfx/hazardRadiationVfx.js (roots Map keyed by entity id, shared geometries and materials made once) and the bus binding in hazardShieldBellVfx.js `bind(bus)` (:225), done from the updater with host.bus. Cosmetic motion reads simNow only, never Math.random.\n1. +src/render/vfx/hazardYardTotemVfx.js exports buildShovePylonVisual(entity), buildKineticTurretVisual(entity), buildReflectorFinVisual(entity) and updateYardTotemVisuals(host, simNow, dt).\n   Shove Pylon: a post CylinderGeometry(6, 7, 30, 12) colour 0x3a4652; three bands CylinderGeometry(7.2, 7.2, 2, 12) colour 0xf2c230 at y 6, 14 and 22; a collar TorusGeometry(11, 2.5, 8, 20) laid flat, colour 0x2b3440, emissive 0xffb45e intensity 1.2. On 'hazard:pulse' whose coilId is this entity, the collar drops from y 26 to y 6 in 0.08 s, then ratchets back up in three steps of 6.67 wu at 0.4, 0.8 and 1.2 s after the pulse.\n   Kinetic Turret: a drum CylinderGeometry(12, 12, 10, 16) colour 0x2b3440 on a ring TorusGeometry(14, 1.5, 6, 24) laid flat, emissive 0xffb45e intensity 0.8; a yaw group holding two barrels BoxGeometry(18, 2, 2) at z = -3 and z = +3, pointing along local +x, colour 0x8a6a3a. Each frame turn the yaw group toward host.state.entities.get(entity.data.turretAim) at most 3 rad/s (hold the last yaw when there is no target). On 'hazard:turretShot' whose coilId is this entity, slide both barrels back 4 wu and return them linearly over 0.15 s.\n   Reflector Fin: a slab BoxGeometry(96, 20, 6) colour 0x8fa3b0 (metalness 0.6, roughness 0.35) with a top edge strip BoxGeometry(96, 1.2, 6.4) at y 10.6, emissive 0xbfe8ff intensity 1.4. No motion. Orient the slab inside the root exactly as buildSiteBankPlateVisual (src/render/swarmFortifyVisuals.js:545) orients the Bank Plate slab: both bodies take their rot from foundryPlateShape, so the same local orientation puts the face where the sim's plate proxy is.\n2. src/render/vfx/hazardKindVisuals.js: add shove: buildShovePylonVisual, turret: buildKineticTurretVisual, fin: buildReflectorFinVisual to BUILDERS and updateYardTotemVisuals to UPDATERS.\n3. New test test/yard-totem-bodies.test.mjs (pattern: test/swarm-fortify-visuals.test.mjs): buildHazardKindVisual returns a THREE.Group for a shove, a turret and a fin totem body built by hazardTotemSpawnSpec, and null for an arc body; the fin slab is 96 x 20 x 6. The lead judges the look once in play.\nTradeoff named: primitives, not Forge models, so each moving part can be posed by the runtime; the Forge pass can replace the static parts later without touching the events.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/vfx/hazardYardTotemVfx.js,src/render/vfx/hazardKindVisuals.js,test/yard-totem-bodies.test.mjs -- node --test test/yard-totem-bodies.test.mjs test/hazard-radiation-vitals.test.mjs",
+      "player": "A long pale slab, as wide as four ships, with a cold light along its top edge. Let it go slowly and it stops dead and stays. Shots bounce off it. From then on your yard has a wall, and you chose where.",
+      "design": "One body only. (The Shove Pylon and the Kinetic Turret of the older order are cut.) Pattern: src/render/vfx/hazardRadiationVfx.js, and hazardKindVisuals.js where builders and updaters are registered.\n1. +src/render/vfx/hazardYardTotemVfx.js: buildReflectorFinVisual(entity) and updateYardTotemVisuals(host, simNow, dt). Slab: box 96 by 20 by 6, 0x8fa3b0, metalness 0.6, roughness 0.35, with five upright ribs on its back, 2 thick, 0x3a4652. Top edge: box 96 by 1.2 by 6.4 at y 10.6, glowing 0xbfe8ff at 1.4 when set and 0.2 when loose. Three feet: boxes 5 by 4 by 10, 0x2b3440 with a hazard end 0xf2c230, drawn in under the slab when loose.\n   Turn the slab inside its root exactly as buildSiteBankPlateVisual in src/render/swarmFortifyVisuals.js turns its plate: both take their rot from foundryPlateShape, so the same local turn puts the face where shots really bounce.\n2. Set (physicsBody.dynamic === false): the feet come out at 0, 0.12 and 0.24 s, each in 0.06 s, and the edge lights from left to right in 0.4 s. Loose again: all go back in 0.3 s.\n3. Register fin in BUILDERS and the updater in UPDATERS.",
+      "check": "test/yard-totem-bodies.test.mjs, in the manner of test/swarm-fortify-visuals.test.mjs: a fin gives a group with a slab of 96 by 20 by 6, an arc coil gives null; half a second after it sets, the three feet are out and the edge is lit. npm test -- test/yard-totem-bodies.test.mjs test/hazard-radiation-vitals.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -28782,13 +28859,19 @@
       "leadNotes": [
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
-      "outcome": "The Shove Pylon is a banded post whose collar slams down on each pulse, the Kinetic Turret swings its twin barrel onto its target and kicks back on each shot, and the Reflector Fin is a pale slab with a lit top edge. Without this row all three draw as the generic fallback box.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "outcome": "A long pale slab, as wide as four ships, with a cold light along its top edge. Let it go slowly and it stops dead and stays. Shots bounce off it. From then on your yard has a wall, and you chose where.",
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "sparks": [
+          "The moment it sets, three steel feet slam out of its base, one after the other, and the top edge lights from end to end. Loose cargo has become a wall.",
+          "Shots leave a hot dot on the face for a second. After a raid you can read on it where they stood."
+        ]
+      }
     },
     {
       "id": "FX-YARD-PROP-BODIES",
       "board": "art",
-      "title": "Slag pucks, mass-driver slugs and the gas valve get their own pictures",
+      "title": "The Mass Driver's slug, and the Gas Tap's flame that you set off with a shot",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -28800,14 +28883,14 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-YARD-SLAG",
         "SIM-YARD-GAS-FLARE",
-        "SIM-YARD-MASS-DRIVER-SLUG",
-        "FX-YARD-GANTRY-FRAME"
+        "SIM-YARD-MASS-DRIVER-SLUG"
       ],
       "files": [
         "src/render/yardPropVisuals.js",
         "src/render/visualFactory.js",
+        "src/render/vfx/kit/powerFx.js",
+        "src/render/vfx.js",
         "test/yard-prop-bodies.test.mjs"
       ],
       "tests": [
@@ -28815,9 +28898,9 @@
         "test/ruud.test.mjs",
         "test/ruckus.test.mjs"
       ],
-      "player": "A hot slag puck glows orange and goes dark when it cools, a mass-driver slug is an amber rod pointing where it flies, and the Gas Tap wears a red valve wheel beside a flare stack that breathes and flares when the jet fires. Without this row all three draw as the generic fallback box.",
-      "design": "Look: neon clockwork, never steampunk valves; sodium amber 0xffb45e is the yard's lamp, hazard yellow 0xf2c230, plate grey 0x3a4652, dark plate 0x2b3440. Pattern: buildSiteBankPlateVisual (src/render/swarmFortifyVisuals.js:545), shared geometries and materials made once. Cosmetic motion reads simNow only, never Math.random.\n1. +src/render/yardPropVisuals.js exports three builders, each returning null unless its data key is present, each a THREE.Group with userData.updateRuntimeState(live, simNow) (renderer.js:24105 calls it):\n   buildYardSlagVisual (data.yardSlag): IcosahedronGeometry(5, 0) colour 0x3b2a20, emissive 0xff6a1a; emissiveIntensity 2 while simNow < live.data.yardSlag.hotUntil, else 0.\n   buildYardSlugVisual (data.yardSlug): CylinderGeometry(6, 6, 16, 10) laid along local +x, colour 0x8a6a3a, emissive 0xffb45e intensity 1.0; each frame yaw it to Math.atan2(live.vel.z, live.vel.x) - live.rot.\n   buildYardGasValveVisual (data.yardGasValve): a valve wheel TorusGeometry(5, 0.9, 6, 16) colour 0xc0302a on a stem CylinderGeometry(1.2, 1.2, 6, 8) colour 0x3a4652; behind it a three-section flare stack (CylinderGeometry radii 3.5, 3 and 2.5, each 8 tall, stacked, colour 0x2b3440) whose tip sphere SphereGeometry(2.6, 10, 8) is emissive 0xff8a3a at intensity 0.4 + 0.4 * (0.5 + 0.5 * Math.sin(simNow * Math.PI / 1.5)) (1.5 s in, 1.5 s out), and 3 while simNow < live.data.yardGasValve.firingUntil.\n2. src/render/visualFactory.js: in `case 'prop':` (:9032), before `return stampBuiltVisual(buildFallback(e));` add `if (e.data?.yardSlag) return stampBuiltVisual(buildYardSlagVisual(e)); if (e.data?.yardSlug) return stampBuiltVisual(buildYardSlugVisual(e));`; in the beacon case (:9028) put `buildYardGasValveVisual(e) ||` first inside stampBuiltVisual(...). Import the three from './yardPropVisuals.js'.\n3. New test test/yard-prop-bodies.test.mjs (pattern: test/swarm-fortify-visuals.test.mjs): each builder returns a THREE.Group for its own entity and null for a plain prop; the slag emissiveIntensity is 2 after updateRuntimeState(live, 1) with hotUntil 30 and 0 after updateRuntimeState(live, 31); the visual factory builds a non-fallback root for a prop carrying data.yardSlag. The lead judges the look once in play.\nTradeoff named: primitives, not Forge models, so each moving part can be posed by the runtime; the Forge pass can replace the static parts later.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/yardPropVisuals.js,src/render/visualFactory.js,test/yard-prop-bodies.test.mjs -- node --test test/yard-prop-bodies.test.mjs test/swarm-fortify-visuals.test.mjs",
+      "player": "A bar of hot metal the size of your ship goes past at four hundred, from your rock to your other rock, every twenty seconds. And there is a round white plate on the Gas Tap with a red rim that says, without words: shoot me when they are standing there.",
+      "design": "The slag puck is built already (src/render/yardSlagPuck.js). What is left: the slug, the Gas Tap's shooting point, and the jet.\nSodium amber 0xffb45e is the yard's lamp, hazard yellow 0xf2c230, plate grey 0x3a4652, dark plate 0x2b3440. Pattern: buildSiteBankPlateVisual in src/render/swarmFortifyVisuals.js. Motion reads simNow only.\n1. +src/render/yardPropVisuals.js, each builder null unless its data key is there, each group with userData.updateRuntimeState(live, simNow):\n   buildYardSlugVisual (data.yardSlug): a rod, cylinder radius 6, length 16, along +x, 0x8a6a3a, with three darker rings and a white-hot front face 0xffe2b0 cooling to 0xffb45e along its length; each frame turn it to atan2(live.vel.z, live.vel.x) - live.rot.\n   buildYardGasValveVisual (data.yardGasValve): a burst disc, never a valve wheel: a round plate radius 5, 0.6 thick, 0xe9e2cf, in a rim 0xc0302a, facing outward at the end of a stub pipe radius 2.5, length 8. Behind it a flare stack of three sections, radii 3.5, 3 and 2.5, each 8 tall, 0x2b3440, its tip glowing 0xff8a3a at 0.4 to 0.8, one slow breath in 3 s, and at 3 while simNow < firingUntil. Firing: the disc splits into four petals that fold out 70 degrees in 0.08 s. At sealedUntil a small arm swings a new disc in over 0.6 s.\n2. src/render/visualFactory.js: in the prop case, beside the yardSlag line (about 7077), add one for yardSlug; in the beacon case put buildYardGasValveVisual(e) || first.\n3. The jet. (Was the row FX-YARD-GAS-FLARE-JET. Lines have moved; find the functions by name.)\n1. src/render/vfx/kit/powerFx.js: add method gasFlare(p) beside bomb (:342). For the event's duration, each frame emit 6 sparks with this._spark(x, y, z, vx, vy, vz, birth, life, size0, size1, drag, stretch, r0, g0, b0, r1, g1, b1, shape, blend) (defined at powerFx.js:948; y 1.8 and vy 0 as the call at :831 uses) from origin along dir, speed 380 wu/s, random spread inside halfAngleRad (seeded from p.machineId and frame count, never Math.random), life 0.55 s, colour start [0.4, 0.6, 1.6] (blue root) to end [1.8, 0.7, 0.15] (orange), SPARK_SHAPE.GLOW, SPARK_ADD, size 6 to 16. Keep active flares in a small array with endAt; update() (:1051) advances them.\n2. src/render/vfx.js: beside `add('bombs:detonated', (p) => this._onBombDetonated(p));` (:3289) add `add('yard:gasFlare', (p) => this._ensurePowerFx()?.gasFlare(p));` (the bomb route at :10574 is the same _ensurePowerFx call). In gasFlare convert origin with this._toLocal(x, z) (powerFx.js:208), as bomb does with its position.",
+      "check": "test/yard-prop-bodies.test.mjs: each builder returns a group for its own entity and null for a plain prop; while firing the four petals are open, and after sealedUntil the disc is whole; a slug flying along +z lies along +z. npm test -- test/yard-prop-bodies.test.mjs test/swarm-fortify-visuals.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -28826,8 +28909,14 @@
       "leadNotes": [
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
-      "outcome": "A hot slag puck glows orange and goes dark when it cools, a mass-driver slug is an amber rod pointing where it flies, and the Gas Tap wears a red valve wheel beside a flare stack that breathes and flares when the jet fires. Without this row all three draw as the generic fallback box.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "outcome": "A bar of hot metal the size of your ship goes past at four hundred, from your rock to your other rock, every twenty seconds. And there is a round white plate on the Gas Tap with a red rim that says, without words: shoot me when they are standing there.",
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "sparks": [
+          "The slug is your own trade route, and it kills. You learn to lead pirates across it on the beat of twenty.",
+          "The plate is a burst disc, a real thing on real gas plants: a weak spot made on purpose. When it goes it folds outward like a tin lid, and a small arm swings a new one into place for the next time."
+        ]
+      }
     },
     {
       "id": "STRUCT-YARD-RETIRE-SAVES",
@@ -29903,7 +29992,7 @@
     {
       "id": "FX-STRANGER-PROP-BODIES",
       "board": "art",
-      "title": "Stranger props are real objects: a printer, a plate, a cask, a billboard",
+      "title": "The cask you bury and the sled you push look like a cask and a sled",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -29914,12 +30003,16 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "CONTENT-STRANGER-LAST-SHIFT",
+        "CONTENT-STRANGER-PUSH-START"
+      ],
       "files": [
         "src/render/storyPropBodies.js",
         "src/render/partsLibrary.js",
         "src/render/visualOverrides.js",
-        "src/render/authoredAdmissionPolicy.js",
+        "src/systems/plants/lastShift.js",
+        "src/systems/plants/pushStart.js",
         "test/story-prop-bodies.test.mjs"
       ],
       "tests": [
@@ -29928,9 +30021,9 @@
         "test/night-l06.test.mjs",
         "test/night-r047.test.mjs"
       ],
-      "player": "The thing a stranger asks you to move is the object it is: a customs printer, a name plate, a burst crate, a slag bead glowing in the dark, a billboard with a grin on it, each lit and readable from overhead in the empty lane. Today every story prop draws as the same generic payload.",
-      "design": "Brief: plans/first-hour/briefs/dir.strangers.md section \"Props\". Story props are `payload` entities stamped `data.storyPropKind = spec.id` (vignetteInterpreter prop verb). Only two kinds map to an authored body today, hard-coded in two places: src/render/partsLibrary.js placeFileForEntity (~:6770, runaway_kiln and eighth_bell) and src/render/visualOverrides.js isWorldPlaceProp (~:116).\n1. Create src/render/storyPropBodies.js: `export const STORY_PROP_BODIES = Object.freeze({ runaway_kiln: { file: 'wholeships/kilnback.glb' }, eighth_bell: { file: 'places/place_aftermath_deb_ore_freighter_drive_bell.glb' }, stranger_long_receipt: { file: 'places/place_utility_module.glb', accent: '#FFD23A' }, stranger_hold_the_ladder: { file: 'places/place_aftermath_frag_plate_curl.glb' }, stranger_smell_ticket: { file: 'places/place_cargo_pod_standard_breached.glb', accent: '#FFD23A' }, stranger_second_rinse: { file: 'places/place_slurry_tank.glb', accent: '#7FD6FF' }, stranger_quiet_hymn: { file: 'places/place_habitat_pod.glb', accent: '#FFD23A' }, stranger_locked_out: { file: 'places/place_47a_rescue_capsule.glb', accent: '#FF8A3A' }, stranger_lean_on_it: { file: 'places/place_ore_bulk_container.glb' }, stranger_the_bit: { file: 'places/place_ceres_breaker_cutter_head.glb' }, stranger_last_shift: { file: 'places/place_cold_locker.glb', accent: '#FF8A3A' }, stranger_flare_out: { file: 'places/place_lane_beacon.glb', accent: '#FF8A3A' }, stranger_crooked_seam: { file: 'places/place_aftermath_deb_liner_hull_panel.glb', accent: '#2FE0D0' }, stranger_paperweight: { file: 'places/place_rock_slag_pebble.glb', accent: '#E0461E' }, stranger_chain_slip: { file: 'places/place_ore_bulk_container.glb' }, stranger_smile: { file: 'places/place_station_billboard.glb', accent: '#2FE0D0' }, stranger_slag_plug: { file: 'places/place_rock_slag_boulder.glb', accent: '#E0461E' }, stranger_push_start: { file: 'places/place_power_skid.glb', accent: '#7FD6FF' }, stranger_one_berth: { file: 'places/place_nav_buoy.glb', accent: '#7FD6FF' }, stranger_dropped_crate: { file: 'places/place_cargo_pod_hazmat.glb', accent: '#7FD6FF' }, stranger_one_credit: { file: 'places/place_tally_post.glb', accent: '#7FD6FF' } });` plus `export function storyPropBody(entity) { const kind = entity && entity.data && entity.data.storyPropKind; return typeof kind === 'string' && Object.hasOwn(STORY_PROP_BODIES, kind) ? STORY_PROP_BODIES[kind] : null; }` and `export function storyPropFitRadius(entity) { const kind = entity && entity.data && entity.data.storyPropKind; const r = Number(entity && entity.radius); return typeof kind === 'string' && kind.startsWith('stranger_') && Object.hasOwn(STORY_PROP_BODIES, kind) && Number.isFinite(r) && r > 0 ? r : NaN; }`. Every file is a tracked release GLB under assets/ships/release/parts/places/, or the kiln body already in use.\n2. partsLibrary.js placeFileForEntity: replace the two storyPropKind lines and their comments with `// Story props draw their authored body; the simulation identity stays a payload or beacon.` and `{ const story = storyPropBody(entity); if (story) return story.file; }`. visualOverrides.js isWorldPlaceProp: replace the kiln/bell line with `if (storyPropBody(entity)) return true;`. One table, no second list.\n3. Size: the place builder already draws an authored place at its declared footprint, read through declaredPlaceTargetRadius (src/render/authoredAdmissionPolicy.js ~:56; used by partsLibrary.js ~:1510 and ~:3599). In that function, just before `return NaN;`, add `const story = storyPropFitRadius(entity); if (Number.isFinite(story)) return story;` (import from ./storyPropBodies.js). Every stranger body is then drawn at the physics radius the Rope pulls on (a billboard drawn at three times its body lies about what the Rope is holding). The kiln and the bell are not stranger_ kinds, so they keep their current scale.\n4. Read from overhead: the lane is black and nearly empty (play-route frames 05/06), so a stranger prop must glow. Add to storyPropBodies.js `export function storyAccentMaterialNames(names) { const accent = names.filter((n) => /Accent/.test(n)); return accent.length ? accent : names.filter((n) => /Emissive|glow|light_|lamp/i.test(n)); }` (the release GLBs do not share one trim name: five of the fifteen accented bodies carry Material_Accent, the rest light through Material_Emissive_*, Forge_*_glow_*, esk_light_* or esk_livery_lamp). In partsLibrary.js buildPlacePropRootSteps (~:4838), the builder every authored place body goes through: (a) add `&& !(storyPropBody(entity) && storyPropBody(entity).accent)` to the isInstancableStaticProp condition (~:4860), so a tinted stranger body is never pooled into a cross-owner InstancedMesh with untinted copies of the same GLB; (b) right after `if (staticBatches) yield* staticBatches.flushSteps();` (~:4977), when `const accent = storyPropBody(entity) && storyPropBody(entity).accent` is set, walk root and collect the names of every mesh material (name = `(material.userData && material.userData.spacefaceAuthoredMaterialName) || material.name`; a mesh may hold an array of materials), take `storyAccentMaterialNames(names)`, and for every mesh material whose name is in that list and which has an `emissive` colour, swap in a per-prop variant exactly the way specializeClaimRelayOpaqueMaterials (~:5070) does: one variant per source material from a Map, made with `cloneMaterialPreservingShaderHooks(source)` (already imported ~:174; the GLB material is a shared cache entry and every other drawing of that body must keep its shipped trim), `variant.userData = { ...(source.userData || {}), spacefaceSharedAsset: false, spacefaceStrangerAccent: true }` (so the place cleanup walk, collectPreparedPlaceCleanupResources ~:11113, disposes it with the prop), `variant.emissive.set(accent)`, `variant.emissiveIntensity = 1.6`, `variant.needsUpdate = true`. Entries without accent keep their shipped trims. Accents follow each place's own palette, not one house colour (director call C2): Helios Concord yellow #FFD23A, Ceres flare orange #FF8A3A, Vesta slag red #E0461E or cooling teal #2FE0D0, Tethys glass cyan #7FD6FF.\n5. Create test/story-prop-bodies.test.mjs: every stranger_* entry's file exists (fs.existsSync on assets/ships/release/parts/<file>); every accent is a #RRGGBB string; storyPropBody returns the entry for `{ data: { storyPropKind: 'stranger_smile' } }` and null for an unknown kind; storyPropFitRadius returns entity.radius for a stranger_ kind and NaN for runaway_kiln; storyAccentMaterialNames(['Material_Hull', 'Material_Accent', 'Material_Emissive_Amber']) is ['Material_Accent'] and storyAccentMaterialNames(['esk_bare_steel', 'esk_light_cabin']) is ['esk_light_cabin']; for every entry with an accent, read its GLB's material names (the JSON chunk: `const b = fs.readFileSync(path); const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8')); (json.materials || []).map((m) => m.name)`) and assert storyAccentMaterialNames of them is non-empty, so every accented prop really glows. (placeFileForEntity and isWorldPlaceProp are not exported; test through storyPropBodies.js only.)\n5b. Nothing to touch in the deleted place-picture module: it only admitted fx/prop rows, and stranger props are payloads. A payload with storyPropKind is skipped by every compact picture (combatCargoRecipes.js ~:90, adventureFieldPicture.js ~:24) and reaches the renderer on the full-entity path, exactly as the runaway kiln (a payload, src/systems/runawayKilnRuntime.js ~:267) already does, then isWorldPlaceProp admits it to the place builder.\n6. No still in this row: a world still of these props would need a new stage in scripts/engine/world-stills/stages.mjs and a still entry in scripts/engine/world-stills.mjs, two files outside this row, and builders do not boot the game. The lead looks at the bodies in the batch play (brief \"The check in play\" step 2: the printer glowing Concord yellow in the Helios lane).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/storyPropBodies.js,src/render/partsLibrary.js,src/render/visualOverrides.js,src/render/authoredAdmissionPolicy.js,test/story-prop-bodies.test.mjs -- node --test test/story-prop-bodies.test.mjs test/rc-vignettes-459-4242.test.mjs && node --check src/render/partsLibrary.js && node --check src/render/visualOverrides.js && node --check src/render/authoredAdmissionPolicy.js",
+      "player": "The box the crew gives you is a battered cold locker with one amber lamp, still on. Pallet Jack sits on a power skid with a light that coughs. You know what you are holding before anyone says a word.",
+      "design": "Eighteen of the twenty roadside scenes were cut, so this is two bodies. Both models exist.\n1. +src/render/storyPropBodies.js: export const STORY_PROP_BODIES = Object.freeze({ runaway_kiln: 'wholeships/kilnback.glb', eighth_bell: 'places/place_aftermath_deb_ore_freighter_drive_bell.glb', shift_cask: 'places/place_cold_locker.glb', pallet_jack: 'places/place_power_skid_patched.glb' }) and export function storyPropFile(entity) that looks up entity?.data?.storyPropKind with Object.hasOwn and returns the file or null.\n2. src/render/partsLibrary.js, placeFileForEntity (about line 5807): replace the two lines for runaway_kiln and eighth_bell by: const story = storyPropFile(entity); if (story) return story;\n3. src/render/visualOverrides.js, about line 130: replace the kiln and bell line by: if (storyPropFile(entity)) return true;\n4. In src/systems/plants/lastShift.js add storyPropKind: 'shift_cask' to the cask's data; in pushStart.js add storyPropKind: 'pallet_jack' to jack's data. Both must be drawn at the size of their body (radius 7 and 9): look at how a place gets its size in src/render/authoredAdmissionPolicy.js.",
+      "check": "test/story-prop-bodies.test.mjs: the four kinds give their files, an unknown kind and toString give null, every file exists on disk, and placeFileForEntity still answers the same for the kiln and the bell. npm test -- test/story-prop-bodies.test.mjs test/last-shift.test.mjs test/push-start.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -29939,8 +30032,15 @@
       "leadNotes": [
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
-      "outcome": "The thing a stranger asks you to move is the object it is: a customs printer, a name plate, a burst crate, a slag bead glowing in the dark, a billboard with a grin on it, each lit and readable from overhead in the empty lane. Today every story prop draws as the same generic payload.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "outcome": "The two strangers worth meeting have real bodies in place of the same grey block.",
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "craft": {
+        "level": "any",
+        "sparks": [
+          "The lamp on the cask stays on after you let go. You can watch it for a long time, getting smaller. It is the whole scene.",
+          "Jack's lamp coughs, and steadies in the second when his engine catches. You see it start before you hear him shout."
+        ]
+      }
     },
     {
       "id": "CONTENT-STRANGER-LETTERS",
@@ -32157,7 +32257,7 @@
         "test/check-arch.test.mjs",
         "test/retail-chunk-fold.test.mjs"
       ],
-      "player": "Past the Furnace Crown a river of slag falls off the lip into the dark. Anything you throw or drag into it is gone for good; the forge yard warns you once when you come near.",
+      "player": "A river of slag runs off the lip of the Crown and falls into the dark, and it keeps what it is given. Throw a wreck in and it is gone. Drag a hunter to the edge and let go, and so is he.",
       "design": "A Vesta-only flight plant, shape copied from src/systems/plants/pl98MirrorRock.js and the SIM-TOWER-POST-LIFT plant notes (sectors: [SECTOR], update() guard, sector-local positions via sectorLocalToGlobalForSector, 6 Hz cadence, state.simTime/state.rng only). SECTOR = 'sector_vesta_forge'. POUR lip at sector-local (1900, -500), running 400 wu along x; the swallow band is 160 wu wide along the lip and reaches 120 wu beyond it. Each update: any live body that is not the player, not a station, not a ship and not a projectile, whose centre is inside the band, is removed with this.helpers.removeEntity and 'vesta:pourSwallowed' { id } is emitted with its position. The slag river itself is the Crown model's slag sheet (previous step). src/render/vfx.js subscribes `add('vesta:pourSwallowed', ...)` beside the other bus subscriptions (~:3259) and spawns 16 slag-red '#E0461E' sparks through this._spawnParticle at that position, falling away from the lip over 0.8 s, so a swallowed body visibly drops into the slag. When the player first comes within 1,500 wu of the lip in a visit, `this.bus.emit('comms:popup', { id: 'vesta_pour_warn', sender: 'FORGE YARD', category: 'traffic', text: 'Crown\\'s lit. Mind the lip. The Pour keeps what it takes.', ttl: 6 })`. Register: append ['vestaPour', 'vestaPour'] as the last plantOrder row in scripts/lib/plantOrder.mjs and run node scripts/generate-system-bindings.mjs (rewrites src/runtime/flightPlants.js). The commit message names `POUR (1900, -500)`.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/vestaPour.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/render/vfx.js,test/vesta-pour.test.mjs -- node --test test/vesta-pour.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs; node scripts/generate-system-bindings.mjs --check; node scripts/test-kit/own-tree.mjs --own=src/systems/plants/vestaPour.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/FX-SECTOR-WONDER-POUR; name any moved replay and its hash.",
       "deletes": [],
@@ -32168,8 +32268,14 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Past the Furnace Crown a river of slag falls off the lip into the dark. Anything you throw or drag into it is gone for good; the forge yard warns you once when you come near.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "outcome": "A river of slag runs off the lip of the Crown and falls into the dark, and it keeps what it is given. Throw a wreck in and it is gone. Drag a hunter to the edge and let go, and so is he.",
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "craft": {
+        "sparks": [
+          "It is the biggest bin in the game and the best weapon in Vesta, and it is the same thing. Let it take enemy ships too, by ordinary heat and damage, slowly enough that a good pilot can claw his way out.",
+          "The slag shows what it ate: for a minute the river runs brighter where a big hull went in, and the glow travels down the fall."
+        ]
+      }
     },
     {
       "id": "FX-LOAD-SHOWS-PODS",
@@ -35174,12 +35280,12 @@
     {
       "id": "FX-UNDERDECK-LOOK-DECK",
       "board": "art",
-      "title": "The lower deck looks like a place somebody worked in: lit hatch, work lamps, a handprint",
+      "title": "The deck under the Morrowglass: a white hand on the lip, teeth in the dark, one lamp that gave up",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 77,
+      "priority": 78,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -35189,10 +35295,11 @@
         "CONTENT-UNDERDECK-SHELL-GEOMETRY"
       ],
       "files": [
+        "tools/blender/forge/ships/underdeck_shell.py",
         "tools/blender/forge/ships/underdeck_hatch_leaf.py",
-        "tools/blender/forge/ships/underdeck_floor.py",
         "tools/blender/forge/fleet.json",
         "src/features/derelictExpedition/layout.js",
+        "src/features/derelictExpedition/presentation.js",
         "src/render/assetIndex.json",
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js"
@@ -35203,9 +35310,9 @@
         "test/model-truth-census.test.mjs",
         "test/asset-index.test.mjs"
       ],
-      "player": "Flying down through the hatch, the light changes: a cyan-rimmed freight hatch with a big painted 4, work lamps in the corners with one gone dark, a dark cradle pit under the rotor and a sprayed handprint by the release handle.",
-      "design": "Forge kit (the forge-graphics skill). Sizes are the cutaway table in plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md section 10 (room floor 180 x 180 at h -80, hatch 120 x 120 at h -24 to -20 split into two 60 wide leaves, rotor at d 432, release handle at d 460, a +48). Ships cast no real shadow in the default preset, so depth is painted into the parts. House style: riveted plate, gear teeth, stencil, neon lamps; no rings as markers.\n1. tools/blender/forge/ships/underdeck_hatch_leaf.py (id underdeck_hatch_leaf; both leaves use it, the second yawed 180 degrees): a 60 x 120 x 4 plate in 'paint2' with a 'gunmetal' frame and rivet rows, a 12-tooth gear rack in 'gunmetal' along the outer slide edge, the left or right half of a handwritten '4' (stencil, 'paint.white', 40 tall) at the seam so the closed leaves read '4', and a 0.6 wide 'glow_cyan' rim strip along the seam edge.\n2. tools/blender/forge/ships/underdeck_floor.py (id underdeck_floor, the room floor 180 x 180 x 8): plate in 'dark' with 'gunmetal' seams every 30; a 40 x 40 cradle pit under the rotor centre in a darker 'dark' with 'paint2.torn' scuffs; four work-lamp posts at the room corners (box 1.2 x 1.2 x 14, 'gunmetal') with 'glow_warm' lamp heads named WorkLamp0, WorkLamp1 and WorkLamp3, and WorkLamp2's head a cracked 'dark' lens (the failing one); a sprayed handprint decal plate in 'hazard' yellow beside the handle position; and a scraped 'stripe' maintenance band running from the handprint toward the entrance.\n3. Register each in tools/blender/forge/fleet.json beside \"wasp_frag_bow\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs; name every defect (a floating part, a clipped band, a lamp lost against the plate) and fix it, two rounds at most. Publish one at a time: node tools/blender/forge/publish.mjs <id> (tools/blender/forge/FORGE.md, 'Build, look, publish'); it writes the release part, the render package, src/render/assetIndex.json and src/data/modelTruthCensus.json; then node scripts/build-archetype-table.mjs (rewrites src/data/archetypeNames.generated.js). Other agents have uncommitted edits in these generated files: stage nothing outside this row's list. Ids: underdeck_hatch_leaf, underdeck_floor.\n4. src/features/derelictExpedition/layout.js: in INTERACTIVE_ASSETS (:24) point the hatch-leaf and room-floor rows CONTENT-UNDERDECK-SHELL adds at 'places/place_underdeck_hatch_leaf.glb' and 'places/place_underdeck_floor.glb'. No new body: the count stays the number SHELL reported under MAX_EXPEDITION_BODIES = 40 (:6). The leaves' slide is SHELL's body motion; this row only draws them. LOD0 triangle count per part: 2k to 15k.",
-      "check": "Open the six fleet-look PNGs (inspect, close, top for each part). Then node tools/blender/forge/glbinfo.cjs assets/ships/parts/places/place_underdeck_floor.glb lists WorkLamp0 and WorkLamp3. Then node scripts/build-archetype-table.mjs --check and node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/layout.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js -- node --test --test-concurrency=1 test/pro-five-derelictExpedition.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs.",
+      "player": "A white hand as long as your ship lies across the torn lip, and its four fingers point in. Inside there are work lamps, three lit and one dead. Teeth hang from the roof and stand up from the floor. Cables with white rings run along the wall to something yellow.",
+      "design": "Two Forge models. Sizes are in WU and come from section 10 of plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md: d runs inward, a sideways, h is height. The room was built by CONTENT-UNDERDECK-SHELL-GEOMETRY as one shell body and two hatch leaves; these are their looks. Nothing here may change a collision shape.\n1. underdeck_shell.py, the whole shell in one file, in named meshes:\n   FLOOR, d 0 to 500, top at h -80: dark plate, gunmetal seams every 30. Under the rotor (d 432, a 0) a sunk cradle pit 40 by 40, scuffed.\n   WALLS, inner faces at a = -50 and +50 up to d 320, then -90 and +90: ribs every 32, panels between them. Nothing may stick into the clear width.\n   TEETH: the hanging fan frame at d 80 to 112, h -44 to -24, with seven white teeth pointing down and the broken rim of the fan above them; the raised belt at d 240 to 272, h -80 to -60, with seven white teeth pointing up and a grille over the belt.\n   ROOF, h -24 to -20, a separate mesh with this name, with the hatch hole d 350 to 470, a -60 to 60.\n   LIP, at d 0: torn plate, bent outward, bright bare metal on the edge.\n   THE HAND: an ivory palm 32 long between d 8 and 40, 25 to the side of the old wreck, laid on as thin plate 0.4 thick, its four fingers crossing the lip. Inside it a smaller dark hand. The ring finger of the small one is missing.\n   A scraped pale stripe from the fingertips along the floor to the first teeth.\n   CABLES: two cable runs along the right wall from the handle (d 460, a 48) up to the roof by the hatch, each with four white rings.\n   LAMPS: posts 1.2 by 1.2 by 14 in the four corners of the room; WorkLamp0, 1 and 3 in glow_warm; WorkLamp2 a cracked dark lens.\n2. underdeck_hatch_leaf.py, one leaf 60 by 120 by 4, used twice (the second turned half round): plate with a gunmetal frame, a rack of twelve big teeth on its outer edge, half of a hand-painted 4, 40 tall, at the seam, and a thin glow_cyan strip on the seam edge.\n3. Register both in tools/blender/forge/fleet.json next to \"wasp_frag_bow\" (layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\", a one-line note). Publish one at a time with node tools/blender/forge/publish.mjs <id>, then node scripts/build-archetype-table.mjs.\n4. src/features/derelictExpedition/layout.js, INTERACTIVE_ASSETS (line 64): point the shell and leaf rows at 'places/place_underdeck_shell.glb' and 'places/place_underdeck_hatch_leaf.glb'.\n5. From above, the roof hides the pilot. While the player's ship is inside the room and lower than h -22, draw ROOF see-through: opacity falls to 0.14 in 0.3 s, its frame lines stay. Give it back when the ship leaves. The leaves do the same.",
+      "check": "Pictures first: node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top for both. Then npm test -- test/pro-five-derelictExpedition.test.mjs test/underdeck-shell.test.mjs test/asset-index.test.mjs test/model-truth-census.test.mjs. One game session at the wreck: a still from the lane above the lip, one from inside the mouth, one from above with the ship in the room.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -35214,17 +35321,40 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Flying down through the hatch, the light changes: a cyan-rimmed freight hatch with a big painted 4, work lamps in the corners with one gone dark, a dark cradle pit under the rotor and a sprayed handprint by the release handle."
+      "outcome": "The lower deck reads as a place where a crew worked and stole, and its own marks show the way in, the handle and the hatch.",
+      "craft": {
+        "level": "claude",
+        "moment": "You follow the fingers in. It is low in here. Your own engine lights the wall, and there on the wall, at the height of a man, somebody has hung up a coat.",
+        "sparks": [
+          "The way through is told by marks that a crew would make: the hand, the scrape where they dragged things, the white rings on the cable that goes to the handle. No arrow anywhere.",
+          "Three lamps and a dead one. The dead one is over the handle, so the thing you need is the thing in the dark.",
+          "One coat on a hook by the first teeth. It is 2 WU tall and next to nobody will see it. Somebody will."
+        ],
+        "technique": [
+          "Open a picture of the collision shape beside your model before you add any detail, and build inside it.",
+          "Shape first with plain blocks: floor, walls, roof, teeth. Look from the mouth. If it reads as a room at this point it will read as one at the end.",
+          "This game casts no real shadows at the normal setting. Make depth with paint: dark where wall meets floor, lighter on edges that hands and cargo have rubbed.",
+          "The place loader scales a model to the radius of its body (packagedPropRadius in presentation.js). Measure this first with a grey box, or a 500 long room arrives the wrong size."
+        ],
+        "bar": "From the lane a pilot sees a white hand before anything else. Inside, the teeth are seen in time to dodge them, and the yellow handle is the only saturated thing in the room until the hatch opens.",
+        "traps": [
+          "Nothing may reach into the clear width or lower the roof: the gaps were measured for a hull of radius 14.",
+          "No rings or arrows as markers.",
+          "The layout allows forty bodies. This row adds none.",
+          "Generated files may hold someone else's open edits. Commit only what your two models changed.",
+          "Two rounds of pictures, then stop and say what is still wrong."
+        ]
+      }
     },
     {
       "id": "FX-UNDERDECK-LOOK-ROTOR",
       "board": "art",
-      "title": "The No. 4 rotor is the hero object of the lower deck, and it shows its dents",
+      "title": "Number Four: a hundred tonnes of ivory and copper that shows every knock you gave it",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 78,
+      "priority": 79,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -35238,12 +35368,11 @@
         "tools/blender/forge/ships/underdeck_rotor.py",
         "tools/blender/forge/ships/underdeck_rotor_dented.py",
         "tools/blender/forge/ships/underdeck_rotor_wrecked.py",
-        "tools/blender/forge/ships/underdeck_clamp_1.py",
-        "tools/blender/forge/ships/underdeck_clamp_2.py",
+        "tools/blender/forge/ships/underdeck_clamp.py",
         "tools/blender/forge/ships/underdeck_handle.py",
         "tools/blender/forge/fleet.json",
         "src/features/derelictExpedition/layout.js",
-        "src/features/derelictExpedition/runtime.js",
+        "src/features/derelictExpedition/presentation.js",
         "src/render/assetIndex.json",
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js"
@@ -35254,9 +35383,9 @@
         "test/model-truth-census.test.mjs",
         "test/pro-five-expeditions-offered-in-vesta.test.mjs"
       ],
-      "player": "The drive rotor sits in its clamps like the prize it is, an ivory ring with copper windings, and every hard knock the pilot gives it shows as a dent, so a careless tow is visible on the thing they are paid for.",
-      "design": "Forge kit (the forge-graphics skill); sizes from plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md section 10.\n1. One script per id: tools/blender/forge/ships/underdeck_rotor.py (intact) exports its build(dents) and underdeck_rotor_dented.py and underdeck_rotor_wrecked.py import it and pass their dents: underdeck_rotor (intact), underdeck_rotor_dented (three 1.5 deep dents on the ring and one bent winding) and underdeck_rotor_wrecked (six dents, two windings torn loose, a crack across the hub). The rotor: radius 9 ring in 'paint.ivory' (brushed), four interrupted copper windings ('bare.copper'), a 'gunmetal' hub with a stencil 'No. 4'.\n2. underdeck_clamp_1.py and underdeck_clamp_2.py (ids underdeck_clamp_1 and underdeck_clamp_2; the second imports the first's build(numeral)), each 6 target radius:: a 'gunmetal' housing with gear teeth on its crown, a bright 'hazard' stripe on the face toward the entrance, and a stencil numeral: clamp A '1', clamp B '2'.\n3. underdeck_handle.py (id underdeck_handle): an upright 'hazard' yellow pull loop on a 12 long 'gunmetal' rail running toward the entrance.\n4. Register each in tools/blender/forge/fleet.json beside \"wasp_frag_bow\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs; name every defect (a floating part, a clipped band, a lamp lost against the plate) and fix it, two rounds at most. Publish one at a time: node tools/blender/forge/publish.mjs <id> (tools/blender/forge/FORGE.md, 'Build, look, publish'); it writes the release part, the render package, src/render/assetIndex.json and src/data/modelTruthCensus.json; then node scripts/build-archetype-table.mjs (rewrites src/data/archetypeNames.generated.js). Other agents have uncommitted edits in these generated files: stage nothing outside this row's list. Ids: underdeck_rotor, underdeck_rotor_dented, underdeck_rotor_wrecked, underdeck_clamp_1, underdeck_clamp_2, underdeck_handle.\n5. src/features/derelictExpedition/layout.js INTERACTIVE_ASSETS (:24): point the rotor, clamp A, clamp B and handle rows CONTENT-UNDERDECK-JOB adds at their new files. src/features/derelictExpedition/runtime.js: the rotor body's data.packagedPropFile follows its hull (100 per the brief): above 66 the intact file, 34 to 66 the dented file, 33 or less the wrecked file; it only ever moves toward worse, and it is set wherever JOB already writes the rotor's hull. LOD0 triangle count per part: 2k to 15k.",
-      "check": "Open the fleet-look PNGs of all six parts (inspect, close, top): the three rotor states read as one rotor getting worse. Then node scripts/build-archetype-table.mjs --check and node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/layout.js,src/features/derelictExpedition/runtime.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js -- node --test --test-concurrency=1 test/pro-five-derelictExpedition.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs, plus one new case in the JOB row's test file: a rotor at hull 50 carries 'places/place_underdeck_rotor_dented.glb' and healing it to 80 does not bring the intact file back.",
+      "player": "An ivory wheel with copper windings hangs in its clamps. It is the cleanest thing in the wreck; somebody wiped it. By the time you have it outside there is a dent in it for every mistake, and the receiver is going to see them too.",
+      "design": "Five small Forge models for the bodies that CONTENT-UNDERDECK-JOB puts in the room. That row's numbers win over the brief's.\n1. underdeck_rotor.py with build(dents): a wheel of radius 9, 5 thick. Rim 'paint.ivory'. Four copper windings ('bare.copper') sunk into the rim, each a quarter of the way round with a gap between them: eight turns of thick wire each, so the light catches the turns. Gunmetal hub with six bolts and the stencil \"No. 4\". On the hub's face, in dark paint, a small hand with the ring finger missing. One of the four gaps is twice as wide as the others: when it turns, you can see it turn.\n2. Three states from the same script: whole (integrity above 0.75); dented (0.75 to 0.4): three dents 1.5 deep in the rim and one winding bent out; wrecked (below 0.4): six dents, two windings torn loose with their wires trailing 4 long, a crack across the hub.\n3. underdeck_clamp.py, radius 6, used twice: a jaw of two gunmetal arms with gear teeth on the back, closed on the rim, a bright hazard stripe facing the entrance, the word PULL along its rail. Open and closed are two motion poses, or two meshes named Closed and Open.\n4. underdeck_handle.py: an upright hazard-yellow loop, 5 tall, as thick as a ship's Rope, on a gunmetal rail 12 long.\n5. Publish each as FX-UNDERDECK-LOOK-DECK says (fleet.json row, preview, pictures, publish.mjs, build-archetype-table.mjs). In layout.js point the bodies at the files. In presentation.js choose the rotor's file from underdeck.rotor.integrity, and change it in flight when a knock crosses 0.75 or 0.4: throw eight chips of ivory paint at that moment, so the change is hidden behind the blow.",
+      "check": "Pictures of all three rotor states side by side from top and close. npm test -- test/underdeck-rotor.test.mjs test/pro-five-derelictExpedition.test.mjs test/model-truth-census.test.mjs, with a new case: integrity 0.8, 0.6 and 0.3 choose the three files. One clip: the second clamp goes, the wheel drops and begins to turn.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -35265,7 +35394,27 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "The drive rotor sits in its clamps like the prize it is, an ivory ring with copper windings, and every hard knock the pilot gives it shows as a dent, so a careless tow is visible on the thing they are paid for."
+      "outcome": "The rotor is the prize you can recognise at any angle, and its damage can be read off its body before anyone names a price.",
+      "craft": {
+        "level": "claude",
+        "moment": "It is out. It is turning behind you in the sunlight, ivory, copper, ivory, copper, and you look back at it the whole way to the receiver like somebody carrying a cake.",
+        "sparks": [
+          "The uneven gap. A perfect wheel looks still when it spins; this one winks once a turn, so you always know how fast it is going.",
+          "The hand with the missing finger, here too. The crew signed it. Whoever reads the wreck carefully knows whose it was.",
+          "Each state is made by your flying. Nobody has to tell you why the pay is low."
+        ],
+        "technique": [
+          "Winding: a torus section with a small radius, copied eight times side by side along the rim. F.ring in the Forge kit makes whole rings; for a part ring look at arc() in tools/blender/forge/asset_bank_cargo.py.",
+          "Dents: push the vertices within 3 of a point inward by 1.5 times a smooth falloff. Use the same points in both damaged states, so the dented wheel turns into the wrecked one.",
+          "Keep the heavy look: thick rim, few parts, deep gaps. Thin spokes would make it a bicycle."
+        ],
+        "bar": "Beside the ship, which is a little larger, it looks heavier than the ship. At play size the three states are told apart at once.",
+        "traps": [
+          "No spokes, brass or gear wheel look: this is an electric machine.",
+          "Changing the file must not change the body: the pilot has it on the Rope at that moment.",
+          "If the new model is not loaded yet, keep the old one until it is."
+        ]
+      }
     },
     {
       "id": "fh2-feel-swarm-curve-20-VOLLEY",
