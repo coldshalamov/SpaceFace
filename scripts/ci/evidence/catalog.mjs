@@ -41,6 +41,7 @@ export const pilots = [
   { id: 'keelbreaker', question: 'How far does the lightened Maw charge, does it reach the Mule and how much speed does it give the pilot?', helper: 'swarmKeelbreaker', args: ['--compare'] },
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
   { id: 'delivery', question: 'R12 can a stock Hornet pull a loaded freight box loose, carry out its rider and collect 60 Scrap?', helper: 'swarmDelivery' },
+  { id: 'passage', question: 'Can a stock Hornet clear Round 16 without hitting live freight and earn 80 Scrap?', helper: 'swarmPassage' },
   { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 
