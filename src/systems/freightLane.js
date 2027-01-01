@@ -876,7 +876,8 @@ export function createFreightLaneDirector(ctx) {
         text: armed.arenaId === CRYO_ARENA_ID ? 'Cut in the ice · throw at burning ships' : 'FREIGHT INBOUND — CLEAR THE LANE',
         ttl: FREIGHT_WARN_LEAD_S + 1,
       });
-      emit('audio:cue', { id: FREIGHT_HORN, position: { x: lane.x0, z: lane.z0 }, gain: 0.9 });
+      const mouth = warnEmit.dir === -1 ? { x: lane.x1, z: lane.z1 } : { x: lane.x0, z: lane.z0 };
+      emit('audio:cue', { id: FREIGHT_HORN, position: mouth, gain: 0.9 });
       armed.warnAt = null;
     }
     // Departure.

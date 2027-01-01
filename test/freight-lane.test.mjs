@@ -157,6 +157,22 @@ test('the lane holds its debut: rounds 1–3 run no traffic, round 4 departs at 
   } finally { h.destroy(); }
 });
 
+test('Rush Hour sounds each warning at the mouth where the lead car enters', () => {
+  const h = boot({ wave: 16 });
+  try {
+    h.bus.emit('freight:rushRequested', { wave: 16, firstDepartS: 8, periodS: 20, alternateDir: true });
+    h.tickUntil(30);
+    const { departures, warnings, horn } = h.events;
+    assert.deepEqual(departures.map(d => d.dir), [1, -1]);
+    assert.equal(horn.length, departures.length);
+    for (const [i, departure] of departures.entries()) {
+      assert.equal(warnings[i].dir, departure.dir);
+      const { x, z } = departure.members[0];
+      assert.deepEqual(horn[i].position, { x, z });
+    }
+  } finally { h.destroy(); }
+});
+
 test('freight timetable: warning exactly 3 s before departure, first string at 20 s, then every 40 s', () => {
   const h = boot();
   try {
