@@ -54,208 +54,208 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e4dcfd57c92b84dda7b0b1c9931bda461eaeb1fecc3ab3609da0ecd6f1e4739c",
+  "contentHash": "428ae28fe64aa6c1e1fd54c2c1c03c65a55d600cf1d717ccb535fdd2dd00949e",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.979999941113769,
-          0.22482939758331927,
-          -0.07991867316803505
+          1.9100000858306885,
+          0.1530631472828347,
+          0.29048754887954215
         ],
         "min": [
-          2.0298847459918554,
-          -0.3748940969876317,
-          -0.7999877883069926
+          0.3749745274247127,
+          -0.608010226104204,
+          -0.8000580230805385
         ]
       },
       "drawMode": 4,
-      "geometryHash": "afbb8eb570782bc13599133cb54f195885c496a138ea152fb59fd697f227be29",
+      "geometryHash": "abc110dfa1d76bd4176f4bdd1e8984b50dd71cbaa2cda3c499f9a1b16f059134",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.0",
-      "indexCount": 360,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "9d9e5444ce4257aa8d0589c3cc86a3b66f0eeba4b2daad59a75a4606df2e0364",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 0,
-      "vertexCount": 183
+      "vertexCount": 104
     },
     {
       "bounds": {
         "max": [
-          4.329999923706055,
-          -0.7899862575338005,
-          0.5748969865911417
+          1.898022791013023,
+          -0.30996232791299416,
+          0.38195930849510085
         ],
         "min": [
-          1.829976914468205,
-          -0.9099862559864481,
-          0.42496611294840403
+          0.16205557412035165,
+          -0.9100505559013022,
+          -0.1980379733474457
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe02d9f08ad7cab670cbf64cfda2747f28b04c96aff3debea69c901e6af3b09e",
+      "geometryHash": "902649f8c8ce9d390f0e67785c4a0c7ecd3ca0922e1a8d8a18877191f4a368db",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.1",
-      "indexCount": 324,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "9d9e5444ce4257aa8d0589c3cc86a3b66f0eeba4b2daad59a75a4606df2e0364",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 1,
-      "vertexCount": 170
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
-          1.8001151637011867,
-          0.49863123737072546,
-          0.4999661119813088
+          1.6299825239241366,
+          0.5000505296752585,
+          0.5000580111596096
         ],
         "min": [
           -0.20000001788139343,
-          -0.4998710539014491,
-          -0.49991866775230176
+          -0.499956996512576,
+          -0.499949515028225
         ]
       },
       "drawMode": 4,
-      "geometryHash": "464b2ecaa7b1818d9f7b15d60a00a3ca19d5a00e4ce909532be5796a4bdd4d1a",
+      "geometryHash": "fd37c2e505cbb0a2023a17368a95cac5cd2a3239d3b4d4b918957f4a8432a533",
       "id": "sf.render.weapon-gatling.node.det-ammo-feed.primitive.2",
-      "indexCount": 1056,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.weapon-gatling.static-opaque-lane.1",
       "nodeId": "sf.render.weapon-gatling.node.det-ammo-feed",
       "primitiveIndex": 2,
-      "vertexCount": 309
+      "vertexCount": 352
     },
     {
       "bounds": {
         "max": [
-          4.5,
-          0.315683462019715,
-          0.3109225745414594
+          4.610000133514404,
+          0.3600811948030837,
+          0.3210352017211751
         ],
         "min": [
-          1.5,
-          -0.315683462019715,
-          -0.3109225745414594
+          1.770000010728836,
+          -0.3600811948030837,
+          -0.3210352017211751
         ]
       },
       "drawMode": 4,
-      "geometryHash": "020e4b473f2400e76e50f351ea9af0a5d49e55457877438a92048c09edb8c0a0",
+      "geometryHash": "99c65b3a4333ba430deee21df0f46abfe060eb541e2c6aefbef5e929624c845b",
       "id": "sf.render.weapon-gatling.node.gatling-barrel-cluster.primitive.0",
-      "indexCount": 756,
+      "indexCount": 1728,
       "indexed": true,
       "materialHash": "9d9e5444ce4257aa8d0589c3cc86a3b66f0eeba4b2daad59a75a4606df2e0364",
       "materialPipelineKey": "opaque",
       "meshName": "Gatling_Barrel_Cluster",
       "nodeId": "sf.render.weapon-gatling.node.gatling-barrel-cluster",
       "primitiveIndex": 0,
-      "vertexCount": 210
+      "vertexCount": 960
     },
     {
       "bounds": {
         "max": [
-          3.689635753631592,
-          0.2815150667867469,
-          0.2745180538198562
+          1.919975746548179,
+          0.4699999988079071,
+          0.4699999988079071
         ],
         "min": [
-          1.8103642463684082,
-          -0.2815150667867469,
-          -0.2745180538198562
+          1.3100242725253073,
+          -0.4699999988079071,
+          -0.4699999988079071
         ]
       },
       "drawMode": 4,
-      "geometryHash": "62a874e4cb34004ab2bde5b5e048e6475102409ba4b2c05ddfece637dd3ffa37",
+      "geometryHash": "74af2b41a2108294c1064eda9df650ccd93b9b35704faa4aa7617a4d1a19a305",
       "id": "sf.render.weapon-gatling.node.gatling-coils-merged.primitive.0",
-      "indexCount": 6300,
+      "indexCount": 372,
       "indexed": true,
       "materialHash": "9d9e5444ce4257aa8d0589c3cc86a3b66f0eeba4b2daad59a75a4606df2e0364",
       "materialPipelineKey": "opaque",
       "meshName": "Gatling_Coils_Merged",
       "nodeId": "sf.render.weapon-gatling.node.gatling-coils-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1280
+      "vertexCount": 224
     },
     {
       "bounds": {
         "max": [
-          0.7870152581112609,
-          0.38719654083251953,
-          -0.1355662302608878
+          1.6550063542678561,
+          0.4810252746423141,
+          0.5740000009536743
         ],
         "min": [
-          0.31698474403450627,
-          -0.4677768051624298,
-          -0.6188517405156702
+          0.4329936154529843,
+          -0.4810253044446365,
+          -0.675000011920929
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f2aa090e3003900b82f323aefe98245f9792e579e10e2390abcd0e195b7faaa4",
+      "geometryHash": "11ce579d8ff86f6fcf7b349202a987d55a11576dccaf6094a9a9f48f3db4c828",
       "id": "sf.render.weapon-gatling.node.remaster-material-hull-serviceochre.primitive.0",
-      "indexCount": 1344,
+      "indexCount": 300,
       "indexed": true,
       "materialHash": "b3d1a6ad5d376771bac77948beb1cf17ce904df2419cf61e5622ffdfd540e69f",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_LinkedFeedCartridge0",
       "nodeId": "sf.render.weapon-gatling.node.remaster-material-hull-serviceochre",
       "primitiveIndex": 0,
-      "vertexCount": 672
+      "vertexCount": 168
     },
     {
       "bounds": {
         "max": [
-          4.46999979019165,
-          0.3698614272617401,
-          0.3698614272617401
+          4.269999980926514,
+          0.37800249343396153,
+          0.37800249343396153
         ],
         "min": [
-          0.3449999988079071,
-          -0.3698614272617401,
-          -0.3698614272617401
+          1.934999942779541,
+          -0.37800249343396153,
+          -0.37800249343396153
         ]
       },
       "drawMode": 4,
-      "geometryHash": "736390ac087091926c9365bd72d6bf084c7837eb1a6e664cc9a8e0f2e5313eff",
+      "geometryHash": "c2cc1c91519dea641616ebf05c8344dc85075b721b5378a0b860ef948c803777",
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-brushednickel.primitive.0",
-      "indexCount": 1296,
+      "indexCount": 828,
       "indexed": true,
       "materialHash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_ReceiverBearing",
       "nodeId": "sf.render.weapon-gatling.node.remaster-material-mechanical-brushednickel",
       "primitiveIndex": 0,
-      "vertexCount": 560
+      "vertexCount": 504
     },
     {
       "bounds": {
         "max": [
-          4.610000133514404,
-          0.45992035244688995,
-          0.45992035244688995
+          4.552000045776367,
+          0.492081830439536,
+          0.5748396826802885
         ],
         "min": [
-          0.26700007915496826,
-          -0.45992035244688995,
-          -0.45992035244688995
+          0.1499999612569809,
+          -0.7810818647718114,
+          -0.4918396187841093
         ]
       },
       "drawMode": 4,
-      "geometryHash": "70fefa10e0c58cac4b3c061067fe7908214a396b6469d6edf585a59d814d3bd9",
+      "geometryHash": "4192ceab8912e1804b98cd407578d5588bb24e33685412595ef7fd7a48ede321",
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-shadowenamel.primitive.0",
-      "indexCount": 1860,
+      "indexCount": 1140,
       "indexed": true,
       "materialHash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_ActualRotaryBore0",
       "nodeId": "sf.render.weapon-gatling.node.remaster-material-mechanical-shadowenamel",
       "primitiveIndex": 0,
-      "vertexCount": 880
+      "vertexCount": 648
     }
   ],
   "hlods": [],
@@ -427,21 +427,21 @@
     {
       "id": "sf.render.weapon-gatling.node.det-ammo-feed",
       "localTransform": [
-        2.264999970793724,
+        1.055000051856041,
         0,
         0,
         0,
         0,
-        2.264999970793724,
+        1.055000051856041,
         0,
         0,
         0,
         0,
-        2.264999970793724,
+        1.055000051856041,
         0,
-        2.0649999529123306,
-        -0.20567750930786133,
-        -0.11254540085792542,
+        0.8550000339746475,
+        -0.20500001311302185,
+        -0.15000000596046448,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -455,21 +455,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        2.264999970793724,
+        1.055000051856041,
         0,
         0,
         0,
         0,
-        2.264999970793724,
+        1.055000051856041,
         0,
         0,
         0,
         0,
-        2.264999970793724,
+        1.055000051856041,
         0,
-        2.0649999529123306,
-        -0.20567750930786133,
-        -0.11254540085792542,
+        0.8550000339746475,
+        -0.20500001311302185,
+        -0.15000000596046448,
         1
       ]
     },
@@ -574,19 +574,19 @@
     {
       "id": "sf.render.weapon-gatling.node.gatling-barrel-cluster",
       "localTransform": [
-        1.5,
+        1.4200000613927841,
         0,
         0,
         0,
         0,
-        1.5,
+        1.4200000613927841,
         0,
         0,
         0,
         0,
-        1.5,
+        1.4200000613927841,
         0,
-        1.5,
+        1.6900000721216202,
         0,
         0,
         1
@@ -603,19 +603,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        1.5,
+        1.4200000613927841,
         0,
         0,
         0,
         0,
-        1.5,
+        1.4200000613927841,
         0,
         0,
         0,
         0,
-        1.5,
+        1.4200000613927841,
         0,
-        3,
+        3.19000007212162,
         0,
         0,
         1
@@ -624,19 +624,19 @@
     {
       "id": "sf.render.weapon-gatling.node.gatling-coils-merged",
       "localTransform": [
-        0.9396357536315918,
+        0.4699999988079071,
         0,
         0,
         0,
         0,
-        0.9396357536315918,
+        0.4699999988079071,
         0,
         0,
         0,
         0,
-        0.9396357536315918,
+        0.4699999988079071,
         0,
-        1.25,
+        0.11500000953674316,
         0,
         0,
         1
@@ -653,19 +653,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        0.9396357536315918,
+        0.4699999988079071,
         0,
         0,
         0,
         0,
-        0.9396357536315918,
+        0.4699999988079071,
         0,
         0,
         0,
         0,
-        0.9396357536315918,
+        0.4699999988079071,
         0,
-        2.75,
+        1.6150000095367432,
         0,
         0,
         1
@@ -822,21 +822,21 @@
     {
       "id": "sf.render.weapon-gatling.node.remaster-material-hull-serviceochre",
       "localTransform": [
-        0.42748667299747467,
+        0.6245000064373016,
         0,
         0,
         0,
         0,
-        0.42748667299747467,
+        0.6245000064373016,
         0,
         0,
         0,
         0,
-        0.42748667299747467,
+        0.6245000064373016,
         0,
-        0.5520000010728836,
-        -0.04029013216495514,
-        -0.37720898538827896,
+        1.0439999848604202,
+        -1.4901161193847656e-8,
+        -0.05050000548362732,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -849,40 +849,40 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        0.42748667299747467,
+        0.6245000064373016,
         0,
         0,
         0,
         0,
-        0.42748667299747467,
+        0.6245000064373016,
         0,
         0,
         0,
         0,
-        0.42748667299747467,
+        0.6245000064373016,
         0,
-        0.5520000010728836,
-        -0.04029013216495514,
-        -0.37720898538827896,
+        1.0439999848604202,
+        -1.4901161193847656e-8,
+        -0.05050000548362732,
         1
       ]
     },
     {
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-brushednickel",
       "localTransform": [
-        2.0624998956918716,
+        1.1675000190734863,
         0,
         0,
         0,
         0,
-        2.0624998956918716,
+        1.1675000190734863,
         0,
         0,
         0,
         0,
-        2.0624998956918716,
+        1.1675000190734863,
         0,
-        2.4074998944997787,
+        3.1024999618530273,
         0,
         0,
         1
@@ -897,19 +897,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        2.0624998956918716,
+        1.1675000190734863,
         0,
         0,
         0,
         0,
-        2.0624998956918716,
+        1.1675000190734863,
         0,
         0,
         0,
         0,
-        2.0624998956918716,
+        1.1675000190734863,
         0,
-        2.4074998944997787,
+        3.1024999618530273,
         0,
         0,
         1
@@ -918,21 +918,21 @@
     {
       "id": "sf.render.weapon-gatling.node.remaster-material-mechanical-shadowenamel",
       "localTransform": [
-        2.171500027179718,
+        2.201000042259693,
         0,
         0,
         0,
         0,
-        2.171500027179718,
+        2.201000042259693,
         0,
         0,
         0,
         0,
-        2.171500027179718,
+        2.201000042259693,
         0,
-        2.4385001063346863,
-        0,
-        0,
+        2.351000003516674,
+        -0.1445000171661377,
+        0.0415000319480896,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -945,21 +945,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-gatling.body",
       "worldTransform": [
-        2.171500027179718,
+        2.201000042259693,
         0,
         0,
         0,
         0,
-        2.171500027179718,
+        2.201000042259693,
         0,
         0,
         0,
         0,
-        2.171500027179718,
+        2.201000042259693,
         0,
-        2.4385001063346863,
-        0,
-        0,
+        2.351000003516674,
+        -0.1445000171661377,
+        0.0415000319480896,
         1
       ]
     },
@@ -1470,7 +1470,7 @@
     }
   },
   "render": {
-    "bytes": 882048,
+    "bytes": 851612,
     "resources": [
       {
         "bytes": 577,
@@ -1515,30 +1515,30 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "16134f05486e57ff34d98bd476113842c32dd1316a9e093ae941bca2adb3d91e",
+    "sha256": "9ebd12bb5751d15cbc4d44ed338d8bc2faa66fa0e6ee464e16e957a7e3d281a9",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         2.2050000578165054,
-        -0.20567750930786133,
-        -0.11254540085792542
+        -0.20500001311302185,
+        -0.11260917020012501
       ],
       "max": [
         4.610000133514404,
-        0.49863123737072546,
-        0.5748969865911417
+        0.5000505296752585,
+        0.5748396826802885
       ],
       "min": [
         -0.20000001788139343,
-        -0.9099862559864481,
-        -0.7999877883069926
+        -0.9100505559013022,
+        -0.8000580230805385
       ],
       "size": [
         4.810000151395798,
-        1.4086174933571736,
-        1.3748847748981343
+        1.4101010855765608,
+        1.374897705760827
       ]
     },
     "hidden": [],
@@ -1720,21 +1720,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
-          2.0649999529123306,
-          -0.20567750930786133,
-          -0.11254540085792542,
+          0.8550000339746475,
+          -0.20500001311302185,
+          -0.15000000596046448,
           1
         ],
         "name": "rendersfrenderweapon-gatlingstatic-opaque-lane1",
@@ -1746,21 +1746,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
-          2.0649999529123306,
-          -0.20567750930786133,
-          -0.11254540085792542,
+          0.8550000339746475,
+          -0.20500001311302185,
+          -0.15000000596046448,
           1
         ],
         "name": "rendersfrenderweapon-gatlingstatic-opaque-lane1_1",
@@ -1772,21 +1772,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
           0,
           0,
           0,
-          2.264999970793724,
+          1.055000051856041,
           0,
-          2.0649999529123306,
-          -0.20567750930786133,
-          -0.11254540085792542,
+          0.8550000339746475,
+          -0.20500001311302185,
+          -0.15000000596046448,
           1
         ],
         "name": "rendersfrenderweapon-gatlingstatic-opaque-lane1_2",
@@ -1798,19 +1798,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.5,
+          1.4200000613927841,
           0,
           0,
           0,
           0,
-          1.5,
+          1.4200000613927841,
           0,
           0,
           0,
           0,
-          1.5,
+          1.4200000613927841,
           0,
-          3,
+          3.19000007212162,
           0,
           0,
           1
@@ -1824,19 +1824,19 @@
       {
         "canopy": false,
         "matrix": [
-          0.9396357536315918,
+          0.4699999988079071,
           0,
           0,
           0,
           0,
-          0.9396357536315918,
+          0.4699999988079071,
           0,
           0,
           0,
           0,
-          0.9396357536315918,
+          0.4699999988079071,
           0,
-          2.75,
+          1.6150000095367432,
           0,
           0,
           1
@@ -1850,19 +1850,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.0624998956918716,
+          1.1675000190734863,
           0,
           0,
           0,
           0,
-          2.0624998956918716,
+          1.1675000190734863,
           0,
           0,
           0,
           0,
-          2.0624998956918716,
+          1.1675000190734863,
           0,
-          2.4074998944997787,
+          3.1024999618530273,
           0,
           0,
           1
@@ -1878,21 +1878,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.171500027179718,
+          2.201000042259693,
           0,
           0,
           0,
           0,
-          2.171500027179718,
+          2.201000042259693,
           0,
           0,
           0,
           0,
-          2.171500027179718,
+          2.201000042259693,
           0,
-          2.4385001063346863,
-          0,
-          0,
+          2.351000003516674,
+          -0.1445000171661377,
+          0.0415000319480896,
           1
         ],
         "name": "Remaster_Material_Mechanical_ShadowEnamel",
@@ -1906,21 +1906,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.42748667299747467,
+          0.6245000064373016,
           0,
           0,
           0,
           0,
-          0.42748667299747467,
+          0.6245000064373016,
           0,
           0,
           0,
           0,
-          0.42748667299747467,
+          0.6245000064373016,
           0,
-          0.5520000010728836,
-          -0.04029013216495514,
-          -0.37720898538827896,
+          1.0439999848604202,
+          -1.4901161193847656e-8,
+          -0.05050000548362732,
           1
         ],
         "name": "Remaster_Material_Hull_ServiceOchre",
@@ -1936,20 +1936,20 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_gatling.glb"
   },
-  "runtimeHash": "6b54bb589d614d589009afaa88cb3a8e515e8e218f300d76b2a35179bb5ce338",
+  "runtimeHash": "92c7d25d1d28bde97dec9099f0f9c9a30393f519122598216b5e270384417f0c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.610000133514404,
-          0.49863123737072546,
-          0.5748969865911417
+          0.5000505296752585,
+          0.5748396826802885
         ],
         "min": [
           -0.20000001788139343,
-          -0.9099862559864481,
-          -0.7999877883069926
+          -0.9100505559013022,
+          -0.8000580230805385
         ]
       },
       "id": "sf.render.weapon-gatling.body",

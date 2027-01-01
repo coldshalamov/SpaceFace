@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8f40bfcfe2a3c67c502b2ba9b4983e9420d7ab0cd44f4adbe09aed0d161df19b",
+  "contentHash": "ada2ba022475ca9898888fa1787c5b3ebd0984af5d38347b57033384f4196dbd",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -84,152 +84,152 @@
     {
       "bounds": {
         "max": [
-          2,
-          0.4500106912320354,
-          0.4500106912320354
+          1.8259999752044678,
+          0.45003328753804855,
+          0.4449631866136658
         ],
         "min": [
-          -0.20000004768371582,
-          -0.4500106912320354,
-          -0.4500106912320354
+          -0.19999998807907104,
+          -0.45003328753804855,
+          -0.4449631866136658
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0b62026c407d9fd624e3114243d32da272fd3bb3970458155a34b2f28ab2ad25",
+      "geometryHash": "3459d3a244591ab4f4ab3dada8aceca2c910f2cb8de4902673a75c47f6d8bb8b",
       "id": "sf.render.weapon-railgun.node.rail-breech.primitive.0",
-      "indexCount": 996,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "TEMP_castReceiver.001",
       "nodeId": "sf.render.weapon-railgun.node.rail-breech",
       "primitiveIndex": 0,
-      "vertexCount": 286
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
-          4.959700107574463,
-          0.35501854278168365,
-          0.32001854635796234
+          3.7820000648498535,
+          0.34301933952847585,
+          0.46294758222135646
         ],
         "min": [
-          2.231800079345703,
-          -0.28501854993424103,
-          -0.32001854635796234
+          1.4089999198913574,
+          -0.34301936933079824,
+          -0.46294758222135646
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bb2b8b5996ba6c4fadccffc6cfbdf89990523deecea83735f4d1d3c89c39ed85",
+      "geometryHash": "3c2e5a21f2409e5591e3aa2f6dffa9553f2c7f557e2db854ce349bf064170d59",
       "id": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic.primitive.0",
-      "indexCount": 768,
+      "indexCount": 792,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_InsulatedRailClamp0",
       "nodeId": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic",
       "primitiveIndex": 0,
-      "vertexCount": 384
+      "vertexCount": 480
     },
     {
       "bounds": {
         "max": [
-          5.755250930786133,
-          0.2289228353064839,
-          0.2819063957367563
+          5.808000087738037,
+          0.2899376171526992,
+          0.35000728432271105
         ],
         "min": [
-          1.8142478466033936,
-          0.02542000567797978,
-          -0.2819359596405649
+          2.812000036239624,
+          0.05806237283372047,
+          -0.35000725452038867
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db023894fd0e0d4eb93786b2ba4d083c3b6c68feb786ca1c6a727dc11787e0ed",
+      "geometryHash": "944ceadfc179d7bc3bb2cdfca657201f5ec9f596bf0a795ef89c170ca50dd69c",
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-brushednickel.primitive.0",
-      "indexCount": 648,
+      "indexCount": 264,
       "indexed": true,
       "materialHash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_AccelerationRail-1",
       "nodeId": "sf.render.weapon-railgun.node.remaster-material-mechanical-brushednickel",
       "primitiveIndex": 0,
-      "vertexCount": 192
+      "vertexCount": 160
     },
     {
       "bounds": {
         "max": [
-          0.8419037320914222,
-          0.1824810776840081,
-          0.26235002279281616
+          2.248000144958496,
+          0.5199476025723917,
+          0.15601258343815255
         ],
         "min": [
-          0.5884329816994713,
-          0.1418079014886985,
-          -0.2623499631881714
+          0.14600001275539398,
+          0.10605237710242446,
+          -0.15601258343815255
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0ac4ddd76111ed1f60719407930fb7b217867fbc43b29528bceea8fb126ee855",
+      "geometryHash": "5e390e219d645cdc54f1e94580501a2a7f105b922cbdc4c624649afb36a0dfcf",
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-shadowenamel.primitive.0",
-      "indexCount": 36,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_ServiceWell_Inner",
       "nodeId": "sf.render.weapon-railgun.node.remaster-material-mechanical-shadowenamel",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          4.543301105499268,
-          0.3699793586540467,
-          0.3699793586540467
+          3.5390000343322754,
+          0.3560418739733444,
+          0.40494571050413175
         ],
         "min": [
-          1.756698727607727,
-          -0.3699793586540467,
-          -0.3699793586540467
+          1.8270000219345093,
+          -0.3560418739733444,
+          -0.40494571050413175
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a47fb82a9c980b80b81de78e92e660f75e1491372a49f8d7176a440ac0be4f61",
+      "geometryHash": "260dee967c739459de2b30515fb72ff25d3df46fad4509ddb00e7ac1000b2663",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-accent-merged.primitive.0",
-      "indexCount": 2880,
+      "indexCount": 504,
       "indexed": true,
       "materialHash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_railgun_Material_Accent_Merged",
       "nodeId": "sf.render.weapon-railgun.node.weapon-railgun-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 710
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          5.050000190734863,
-          0.51997672759421,
-          0.46280436375632505
+          6.099999904632568,
+          0.33285133780516885,
+          0.405834337562449
         ],
         "min": [
-          0.1550000011920929,
-          -0.17497675858862533,
-          -0.46280436375632505
+          1.097000002861023,
+          -0.33285133780516885,
+          -0.405834337562449
         ]
       },
       "drawMode": 4,
-      "geometryHash": "03a8df5f737c4fa29d9b62b163ff518e52c716ca85a8618c670625a86757e6ce",
+      "geometryHash": "c2e2b5ae549682eb7ab2ad2f61af1479304b82f9d16ea5511061583aaebccb61",
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged.primitive.0",
-      "indexCount": 1764,
+      "indexCount": 492,
       "indexed": true,
       "materialHash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_railgun_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 564
+      "vertexCount": 304
     }
   ],
   "hlods": [],
@@ -469,19 +469,19 @@
     {
       "id": "sf.render.weapon-railgun.node.rail-breech",
       "localTransform": [
-        1.100000023841858,
+        1.0129999816417694,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.0129999816417694,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.0129999816417694,
         0,
-        0.8999999761581421,
+        0.8129999935626984,
         0,
         0,
         1
@@ -497,19 +497,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        1.100000023841858,
+        1.0129999816417694,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.0129999816417694,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.0129999816417694,
         0,
-        0.8999999761581421,
+        0.8129999935626984,
         0,
         0,
         1
@@ -812,20 +812,20 @@
     {
       "id": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic",
       "localTransform": [
-        1.3639500141143799,
+        1.186500072479248,
         0,
         0,
         0,
         0,
-        1.3639500141143799,
+        1.186500072479248,
         0,
         0,
         0,
         0,
-        1.3639500141143799,
+        1.186500072479248,
         0,
-        3.595750093460083,
-        0.034999996423721313,
+        2.5954999923706055,
+        -1.4901161193847656e-8,
         0,
         1
       ],
@@ -839,20 +839,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        1.3639500141143799,
+        1.186500072479248,
         0,
         0,
         0,
         0,
-        1.3639500141143799,
+        1.186500072479248,
         0,
         0,
         0,
         0,
-        1.3639500141143799,
+        1.186500072479248,
         0,
-        3.595750093460083,
-        0.034999996423721313,
+        2.5954999923706055,
+        -1.4901161193847656e-8,
         0,
         1
       ]
@@ -860,21 +860,21 @@
     {
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-brushednickel",
       "localTransform": [
-        1.9705015420913696,
+        1.4980000257492065,
         0,
         0,
         0,
         0,
-        1.9705015420913696,
+        1.4980000257492065,
         0,
         0,
         0,
         0,
-        1.9705015420913696,
+        1.4980000257492065,
         0,
-        3.784749388694763,
-        0.12717142049223185,
-        -0.000014781951904296875,
+        4.310000061988831,
+        0.17399999499320984,
+        1.4901161193847656e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -887,42 +887,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        1.9705015420913696,
+        1.4980000257492065,
         0,
         0,
         0,
         0,
-        1.9705015420913696,
+        1.4980000257492065,
         0,
         0,
         0,
         0,
-        1.9705015420913696,
+        1.4980000257492065,
         0,
-        3.784749388694763,
-        0.12717142049223185,
-        -0.000014781951904296875,
+        4.310000061988831,
+        0.17399999499320984,
+        1.4901161193847656e-8,
         1
       ]
     },
     {
       "id": "sf.render.weapon-railgun.node.remaster-material-mechanical-shadowenamel",
       "localTransform": [
-        0.2623499929904938,
+        1.051000066101551,
         0,
         0,
         0,
         0,
-        0.2623499929904938,
+        1.051000066101551,
         0,
         0,
         0,
         0,
-        0.2623499929904938,
+        1.051000066101551,
         0,
-        0.7151683568954468,
-        0.1621444895863533,
-        2.9802322387695312e-8,
+        1.197000078856945,
+        0.31299998983740807,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -935,21 +935,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        0.2623499929904938,
+        1.051000066101551,
         0,
         0,
         0,
         0,
-        0.2623499929904938,
+        1.051000066101551,
         0,
         0,
         0,
         0,
-        0.2623499929904938,
+        1.051000066101551,
         0,
-        0.7151683568954468,
-        0.1621444895863533,
-        2.9802322387695312e-8,
+        1.197000078856945,
+        0.31299998983740807,
+        0,
         1
       ]
     },
@@ -1347,19 +1347,19 @@
     {
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-accent-merged",
       "localTransform": [
-        1.3933011889457703,
+        0.8560000061988831,
         0,
         0,
         0,
         0,
-        1.3933011889457703,
+        0.8560000061988831,
         0,
         0,
         0,
         0,
-        1.3933011889457703,
+        0.8560000061988831,
         0,
-        3.1499999165534973,
+        2.6830000281333923,
         0,
         0,
         1
@@ -1375,19 +1375,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        1.3933011889457703,
+        0.8560000061988831,
         0,
         0,
         0,
         0,
-        1.3933011889457703,
+        0.8560000061988831,
         0,
         0,
         0,
         0,
-        1.3933011889457703,
+        0.8560000061988831,
         0,
-        3.1499999165534973,
+        2.6830000281333923,
         0,
         0,
         1
@@ -1396,20 +1396,20 @@
     {
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged",
       "localTransform": [
-        2.447500094771385,
+        2.5014999508857727,
         0,
         0,
         0,
         0,
-        2.447500094771385,
+        2.5014999508857727,
         0,
         0,
         0,
         0,
-        2.447500094771385,
+        2.5014999508857727,
         0,
-        2.602500095963478,
-        0.17249998450279236,
+        3.5984999537467957,
+        0,
         0,
         1
       ],
@@ -1424,20 +1424,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-railgun.body",
       "worldTransform": [
-        2.447500094771385,
+        2.5014999508857727,
         0,
         0,
         0,
         0,
-        2.447500094771385,
+        2.5014999508857727,
         0,
         0,
         0,
         0,
-        2.447500094771385,
+        2.5014999508857727,
         0,
-        2.602500095963478,
-        0.17249998450279236,
+        3.5984999537467957,
+        0,
         0,
         1
       ]
@@ -1459,7 +1459,7 @@
     }
   },
   "render": {
-    "bytes": 59008,
+    "bytes": 40484,
     "resources": [
       {
         "bytes": 577,
@@ -1522,30 +1522,30 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "86f9fc1eb796532c2e0d28ad30b9f3c4f435b7341d0c8248e04db280ceb0d3d2",
+    "sha256": "3ffcdbe0461653e8e6b5aac16dcbc8544c5c9d02be242c3340c0cb423257840f",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        2.950000077486038,
-        0.03498301818108729,
+        2.9500001072883606,
+        0.03495715751717157,
         0
       ],
       "max": [
         6.100000202655792,
-        0.51997672759421,
-        0.46280436375632505
+        0.5199476025723917,
+        0.46294758222135646
       ],
       "min": [
-        -0.20000004768371582,
-        -0.4500106912320354,
-        -0.46280436375632505
+        -0.19999998807907104,
+        -0.45003328753804855,
+        -0.46294758222135646
       ],
       "size": [
-        6.300000250339508,
-        0.9699874188262454,
-        0.9256087275126501
+        6.300000190734863,
+        0.9699808901104403,
+        0.9258951644427129
       ]
     },
     "hidden": [],
@@ -1709,19 +1709,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.100000023841858,
+          1.0129999816417694,
           0,
           0,
           0,
           0,
-          1.100000023841858,
+          1.0129999816417694,
           0,
           0,
           0,
           0,
-          1.100000023841858,
+          1.0129999816417694,
           0,
-          0.8999999761581421,
+          0.8129999935626984,
           0,
           0,
           1
@@ -1735,19 +1735,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.3933011889457703,
+          0.8560000061988831,
           0,
           0,
           0,
           0,
-          1.3933011889457703,
+          0.8560000061988831,
           0,
           0,
           0,
           0,
-          1.3933011889457703,
+          0.8560000061988831,
           0,
-          3.1499999165534973,
+          2.6830000281333923,
           0,
           0,
           1
@@ -1761,20 +1761,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.447500094771385,
+          2.5014999508857727,
           0,
           0,
           0,
           0,
-          2.447500094771385,
+          2.5014999508857727,
           0,
           0,
           0,
           0,
-          2.447500094771385,
+          2.5014999508857727,
           0,
-          2.602500095963478,
-          0.17249998450279236,
+          3.5984999537467957,
+          0,
           0,
           1
         ],
@@ -1787,21 +1787,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.2623499929904938,
+          1.051000066101551,
           0,
           0,
           0,
           0,
-          0.2623499929904938,
+          1.051000066101551,
           0,
           0,
           0,
           0,
-          0.2623499929904938,
+          1.051000066101551,
           0,
-          0.7151683568954468,
-          0.1621444895863533,
-          2.9802322387695312e-8,
+          1.197000078856945,
+          0.31299998983740807,
+          0,
           1
         ],
         "name": "Remaster_Material_Mechanical_ShadowEnamel",
@@ -1815,21 +1815,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.9705015420913696,
+          1.4980000257492065,
           0,
           0,
           0,
           0,
-          1.9705015420913696,
+          1.4980000257492065,
           0,
           0,
           0,
           0,
-          1.9705015420913696,
+          1.4980000257492065,
           0,
-          3.784749388694763,
-          0.12717142049223185,
-          -0.000014781951904296875,
+          4.310000061988831,
+          0.17399999499320984,
+          1.4901161193847656e-8,
           1
         ],
         "name": "Remaster_Material_Mechanical_BrushedNickel",
@@ -1843,20 +1843,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.3639500141143799,
+          1.186500072479248,
           0,
           0,
           0,
           0,
-          1.3639500141143799,
+          1.186500072479248,
           0,
           0,
           0,
           0,
-          1.3639500141143799,
+          1.186500072479248,
           0,
-          3.595750093460083,
-          0.034999996423721313,
+          2.5954999923706055,
+          -1.4901161193847656e-8,
           0,
           1
         ],
@@ -1873,20 +1873,20 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "45d92af2913a8aa58dd7785885635736a1669a6d1a59b02faff5f6e6037d2791",
+  "runtimeHash": "5b6e64f3f7fa2c987ee05e3e52585cceed3b87f679e8d936398491397492f38b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           6.100000202655792,
-          0.51997672759421,
-          0.46280436375632505
+          0.5199476025723917,
+          0.46294758222135646
         ],
         "min": [
-          -0.20000004768371582,
-          -0.4500106912320354,
-          -0.46280436375632505
+          -0.19999998807907104,
+          -0.45003328753804855,
+          -0.46294758222135646
         ]
       },
       "id": "sf.render.weapon-railgun.body",

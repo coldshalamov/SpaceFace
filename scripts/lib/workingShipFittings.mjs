@@ -2,6 +2,7 @@
 // existing rigid surface at packaging time. No extra material slots, scene
 // nodes or runtime traversal. Each rig keeps its detachable hardware.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { mountedOrdnance } from './mountedOrdnance.mjs';
 import { arenaHardware } from './arenaHardware.mjs';
 import { bridgeFittings } from './bridgeFittings.mjs';
 import { shipEquipment } from './shipEquipment.mjs';
@@ -12,9 +13,9 @@ import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
 const sides = [-1, 1];
 const iron = [.09, .12, .16], enamel = [.49, .65, .68], copper = [1, .52, .23], black = .055;
 
-function attach(node, metal, replace, mapped) {
+function attach(node, { metal, replace, mapped, slot }) {
   if (!metal.positions.length) return;
-  const [p] = node.getMesh().listPrimitives();
+  const p = node.getMesh().listPrimitives()[slot];
   const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
   const normals = new Matrix3().getNormalMatrix(local);
   // A replacement is a complete shell. Clear only this primitive's local
@@ -551,6 +552,7 @@ const fittings = new Map([
   ...shipEquipment,
   ...bridgeFittings,
   ...arenaHardware,
+  ...mountedOrdnance,
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
   ['SF_SWARM_WARDEN', warden],
@@ -577,13 +579,16 @@ export function fitWorkingShips(document, assetId) {
     const prefix = asset.lod ? 'LOD' + tier + '_' : '';
     const nodeAt = name => nodes.get(prefix + name);
     const pieces = new Map();
-    const shells = new Set(), mapped = new Set();
-    build((name, replace = false, atlas = false) => {
-      if (atlas) mapped.add(name);
-      if (replace) shells.add(name);
-      if (!pieces.has(name)) pieces.set(name, new Metal());
-      return pieces.get(name);
+    // Some older guns carry a ceramic receiver and a steel collar in
+    // separate primitives under the same node. Keep both material slots.
+    build((name, replace = false, mapped = false, slot = 0) => {
+      const key = name + ':' + slot;
+      if (!pieces.has(key)) pieces.set(key, { name, slot, metal: new Metal() });
+      const piece = pieces.get(key);
+      piece.replace ||= replace;
+      piece.mapped ||= mapped;
+      return piece.metal;
     }, level, nodeAt);
-    for (const [name, metal] of pieces) attach(nodeAt(name), metal, shells.has(name), mapped.has(name));
+    for (const piece of pieces.values()) attach(nodeAt(piece.name), piece);
   }
 }

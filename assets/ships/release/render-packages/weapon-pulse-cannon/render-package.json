@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "558b5dac2ce57c14836c3d89e23464403d57787633a765dd91283e5e198ce4c2",
+  "contentHash": "3566178e7edc74d717dceec4ee451a30a0bf39a7d0c30bb44d5fb6690edf1dd3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -84,152 +84,152 @@
     {
       "bounds": {
         "max": [
-          3.765825033187866,
-          0.4159579456450974,
-          0.4159579456450974
+          3.8970000743865967,
+          0.3729934149907238,
+          0.49802440385064384
         ],
         "min": [
-          1.7779749631881714,
-          -0.4159579456450974,
-          -0.4159579456450974
+          2.132999897003174,
+          -0.3729934149907238,
+          -0.49802440385064384
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4a3e684b64f1ad56fd3c693747e29c50307ae4f07443735ce94034078ed70759",
+      "geometryHash": "6bcb4849dcba39d757e909677ae642d921fc68865d550fa92f5b170431c31a11",
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-hull-vitreousceramic.primitive.0",
-      "indexCount": 864,
+      "indexCount": 360,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_PulseCompressionCollar0",
       "nodeId": "sf.render.weapon-pulse-cannon.node.remaster-material-hull-vitreousceramic",
       "primitiveIndex": 0,
-      "vertexCount": 336
+      "vertexCount": 224
     },
     {
       "bounds": {
         "max": [
-          4.017299652099609,
-          0.4707771136405853,
-          0.4201282549456317
+          4.130000114440918,
+          0.5199234559424873,
+          0.3179999248867313
         ],
         "min": [
-          1.2390999794006348,
-          -0.4707771136405853,
-          -0.39526364093577454
+          1.972000002861023,
+          -0.5199234559424873,
+          -0.3179999248867313
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05c61ddf73f6ee0d2553dd74e12bf4c2bcf70287585a1097e522a4644542d9ac",
+      "geometryHash": "64815f098e4901bfa866fd85da215f09fc8443334634327eb40535731328550b",
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-brushednickel.primitive.0",
-      "indexCount": 396,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_PulseHeatShield_0",
       "nodeId": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-brushednickel",
       "primitiveIndex": 0,
-      "vertexCount": 192
+      "vertexCount": 280
     },
     {
       "bounds": {
         "max": [
-          4.628025054931641,
-          0.2704919217310765,
-          0.2704919217310765
+          4.492000102996826,
+          0.4721073734015204,
+          0.4721073734015204
         ],
         "min": [
-          0.3831932544708252,
-          -0.2704919217310765,
-          -0.2704919217310765
+          0.9280000329017639,
+          -0.4721073734015204,
+          -0.4721073734015204
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fbace565f20eff2979e7a19699aa4e48b60b6368bf7359a31cf7df26eb8b7355",
+      "geometryHash": "a0699b7f8e59af960b5b11c8d761268f743e57fc2ceb2d418d2d4d56689397eb",
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-shadowenamel.primitive.0",
-      "indexCount": 420,
+      "indexCount": 552,
       "indexed": true,
       "materialHash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_PulseAperture",
       "nodeId": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-shadowenamel",
       "primitiveIndex": 0,
-      "vertexCount": 160
+      "vertexCount": 320
     },
     {
       "bounds": {
         "max": [
-          2.5976314544677734,
-          0.36493566721494963,
-          0.3594385282487149
+          2.056999921798706,
+          0.49993764958013986,
+          0.49993764958013986
         ],
         "min": [
-          1.6023728771240204,
-          -0.365010066695015,
-          -0.3594385282487149
+          1.4480492596425532,
+          -0.49993764958013986,
+          -0.49993764958013986
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e0f772028e416d9ea78c00e71a9dd7792708a9b17d74d1702715a0c89235130b",
+      "geometryHash": "87624ccde010919cab0fa2910a0f7fe75c6b244a9bfafc262cbd30e79ba271b5",
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-hull-merged.primitive.0",
-      "indexCount": 1944,
+      "indexCount": 1116,
       "indexed": true,
       "materialHash": "6dd81b907bb00e905c05bcf2c54ef56973b0d18d62ec53bcb7c9b79a9031fcb5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_pulse_cannon_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 720
+      "vertexCount": 672
     },
     {
       "bounds": {
         "max": [
-          1.4500527822765246,
-          0.44862157674305353,
-          0.49997718994120205
+          1.3990152941465153,
+          0.4479400927629128,
+          0.49993764958013986
         ],
         "min": [
           -0.15000000596046448,
-          -0.4500376340913049,
-          -0.49997718994120205
+          -0.4479400927629128,
+          -0.49993764958013986
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8af1982e0a1d4d7e02825321edd1dccde300564586a95baaf4d675e335eedeb9",
+      "geometryHash": "4d000dab604bd069cdcd3b174fc4b5b40c3f8080b46f95baf902ae4101992702",
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-hull-merged.primitive.1",
-      "indexCount": 1116,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_pulse_cannon_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-hull-merged",
       "primitiveIndex": 1,
-      "vertexCount": 325
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
-          4.599999904632568,
-          0.5199767951544477,
-          0.49504256305921834
+          4.5980000495910645,
+          0.44401391761749054,
+          0.44401391761749054
         ],
         "min": [
-          0.009999999776482582,
-          -0.5199767951544477,
-          -0.49504256305921834
+          0.8210000395774841,
+          -0.44401391761749054,
+          -0.44401391761749054
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d843e6c3d7ff5e0a5c48366b04ae2496dabafb2a3d33454d40aa817deeeffc77",
+      "geometryHash": "b96e40a1c03b2cc7cafe86b0fbdbaddc9634e65d8d0922f3c91af765dbe9422f",
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged.primitive.0",
-      "indexCount": 3120,
+      "indexCount": 756,
       "indexed": true,
       "materialHash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_pulse_cannon_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 948
+      "vertexCount": 448
     }
   ],
   "hlods": [],
@@ -844,19 +844,19 @@
     {
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-hull-vitreousceramic",
       "localTransform": [
-        0.9939250349998474,
+        0.8820000886917114,
         0,
         0,
         0,
         0,
-        0.9939250349998474,
+        0.8820000886917114,
         0,
         0,
         0,
         0,
-        0.9939250349998474,
+        0.8820000886917114,
         0,
-        2.771899998188019,
+        3.0149999856948853,
         0,
         0,
         1
@@ -871,19 +871,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-pulse-cannon.body",
       "worldTransform": [
-        0.9939250349998474,
+        0.8820000886917114,
         0,
         0,
         0,
         0,
-        0.9939250349998474,
+        0.8820000886917114,
         0,
         0,
         0,
         0,
-        0.9939250349998474,
+        0.8820000886917114,
         0,
-        2.771899998188019,
+        3.0149999856948853,
         0,
         0,
         1
@@ -892,21 +892,21 @@
     {
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-brushednickel",
       "localTransform": [
-        1.3890998363494873,
+        1.0790000557899475,
         0,
         0,
         0,
         0,
-        1.3890998363494873,
+        1.0790000557899475,
         0,
         0,
         0,
         0,
-        1.3890998363494873,
+        1.0790000557899475,
         0,
-        2.628199815750122,
+        3.0510000586509705,
         0,
-        0.012432307004928589,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -919,40 +919,40 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-pulse-cannon.body",
       "worldTransform": [
-        1.3890998363494873,
+        1.0790000557899475,
         0,
         0,
         0,
         0,
-        1.3890998363494873,
+        1.0790000557899475,
         0,
         0,
         0,
         0,
-        1.3890998363494873,
+        1.0790000557899475,
         0,
-        2.628199815750122,
+        3.0510000586509705,
         0,
-        0.012432307004928589,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.weapon-pulse-cannon.node.remaster-material-mechanical-shadowenamel",
       "localTransform": [
-        2.1224159002304077,
+        1.7820000350475311,
         0,
         0,
         0,
         0,
-        2.1224159002304077,
+        1.7820000350475311,
         0,
         0,
         0,
         0,
-        2.1224159002304077,
+        1.7820000350475311,
         0,
-        2.505609154701233,
+        2.710000067949295,
         0,
         0,
         1
@@ -967,19 +967,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-pulse-cannon.body",
       "worldTransform": [
-        2.1224159002304077,
+        1.7820000350475311,
         0,
         0,
         0,
         0,
-        2.1224159002304077,
+        1.7820000350475311,
         0,
         0,
         0,
         0,
-        2.1224159002304077,
+        1.7820000350475311,
         0,
-        2.505609154701233,
+        2.710000067949295,
         0,
         0,
         1
@@ -1575,20 +1575,20 @@
     {
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-hull-merged",
       "localTransform": [
-        1.373815730214119,
+        1.1034999638795853,
         0,
         0,
         0,
         0,
-        1.373815730214119,
+        1.1034999638795853,
         0,
         0,
         0,
         0,
-        1.373815730214119,
+        1.1034999638795853,
         0,
-        1.2238157242536545,
-        -0.0007080286741256714,
+        0.9534999579191208,
+        0,
         0,
         1
       ],
@@ -1603,20 +1603,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-pulse-cannon.body",
       "worldTransform": [
-        1.373815730214119,
+        1.1034999638795853,
         0,
         0,
         0,
         0,
-        1.373815730214119,
+        1.1034999638795853,
         0,
         0,
         0,
         0,
-        1.373815730214119,
+        1.1034999638795853,
         0,
-        1.2238157242536545,
-        -0.0007080286741256714,
+        0.9534999579191208,
+        0,
         0,
         1
       ]
@@ -1624,19 +1624,19 @@
     {
       "id": "sf.render.weapon-pulse-cannon.node.weapon-pulse-cannon-material-mechanical-merged",
       "localTransform": [
-        2.294999952428043,
+        1.8885000050067902,
         0,
         0,
         0,
         0,
-        2.294999952428043,
+        1.8885000050067902,
         0,
         0,
         0,
         0,
-        2.294999952428043,
+        1.8885000050067902,
         0,
-        2.3049999522045255,
+        2.7095000445842743,
         0,
         0,
         1
@@ -1652,19 +1652,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-pulse-cannon.body",
       "worldTransform": [
-        2.294999952428043,
+        1.8885000050067902,
         0,
         0,
         0,
         0,
-        2.294999952428043,
+        1.8885000050067902,
         0,
         0,
         0,
         0,
-        2.294999952428043,
+        1.8885000050067902,
         0,
-        2.3049999522045255,
+        2.7095000445842743,
         0,
         0,
         1
@@ -1687,7 +1687,7 @@
     }
   },
   "render": {
-    "bytes": 73476,
+    "bytes": 47412,
     "resources": [
       {
         "bytes": 40386,
@@ -1768,7 +1768,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "9a1b90afce9a80209739af721df9e43790a4d575b7aba4b7e8f7e8fe3749c608",
+    "sha256": "2830d0a2c16569b07a19e1ea359bd81f5d6c236faa149658fec313c863867061",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1780,18 +1780,18 @@
       ],
       "max": [
         4.639992601647675,
-        0.5199767951544477,
-        0.49997718994120205
+        0.5199234559424873,
+        0.49993764958013986
       ],
       "min": [
         -0.15000000596046448,
-        -0.5199767951544477,
-        -0.49997718994120205
+        -0.5199234559424873,
+        -0.49993764958013986
       ],
       "size": [
         4.78999260760814,
-        1.0399535903088954,
-        0.9999543798824041
+        1.0398469118849747,
+        0.9998752991602797
       ]
     },
     "hidden": [],
@@ -1955,20 +1955,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.373815730214119,
+          1.1034999638795853,
           0,
           0,
           0,
           0,
-          1.373815730214119,
+          1.1034999638795853,
           0,
           0,
           0,
           0,
-          1.373815730214119,
+          1.1034999638795853,
           0,
-          1.2238157242536545,
-          -0.0007080286741256714,
+          0.9534999579191208,
+          0,
           0,
           1
         ],
@@ -1981,20 +1981,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.373815730214119,
+          1.1034999638795853,
           0,
           0,
           0,
           0,
-          1.373815730214119,
+          1.1034999638795853,
           0,
           0,
           0,
           0,
-          1.373815730214119,
+          1.1034999638795853,
           0,
-          1.2238157242536545,
-          -0.0007080286741256714,
+          0.9534999579191208,
+          0,
           0,
           1
         ],
@@ -2007,19 +2007,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.294999952428043,
+          1.8885000050067902,
           0,
           0,
           0,
           0,
-          2.294999952428043,
+          1.8885000050067902,
           0,
           0,
           0,
           0,
-          2.294999952428043,
+          1.8885000050067902,
           0,
-          2.3049999522045255,
+          2.7095000445842743,
           0,
           0,
           1
@@ -2033,21 +2033,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.3890998363494873,
+          1.0790000557899475,
           0,
           0,
           0,
           0,
-          1.3890998363494873,
+          1.0790000557899475,
           0,
           0,
           0,
           0,
-          1.3890998363494873,
+          1.0790000557899475,
           0,
-          2.628199815750122,
+          3.0510000586509705,
           0,
-          0.012432307004928589,
+          0,
           1
         ],
         "name": "Remaster_Material_Mechanical_BrushedNickel",
@@ -2061,19 +2061,19 @@
       {
         "canopy": false,
         "matrix": [
-          0.9939250349998474,
+          0.8820000886917114,
           0,
           0,
           0,
           0,
-          0.9939250349998474,
+          0.8820000886917114,
           0,
           0,
           0,
           0,
-          0.9939250349998474,
+          0.8820000886917114,
           0,
-          2.771899998188019,
+          3.0149999856948853,
           0,
           0,
           1
@@ -2089,19 +2089,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.1224159002304077,
+          1.7820000350475311,
           0,
           0,
           0,
           0,
-          2.1224159002304077,
+          1.7820000350475311,
           0,
           0,
           0,
           0,
-          2.1224159002304077,
+          1.7820000350475311,
           0,
-          2.505609154701233,
+          2.710000067949295,
           0,
           0,
           1
@@ -2119,20 +2119,20 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb"
   },
-  "runtimeHash": "4e23559fa44c36834227a66c90237f448c90d6eea2caae0741d72e5b7f61288d",
+  "runtimeHash": "6c3579ea8f01848e1ace74edd63ce09680bf422cd0a2f7895d5c47e8c89eed27",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.639992601647675,
-          0.5199767951544477,
-          0.49997718994120205
+          0.5199234559424873,
+          0.49993764958013986
         ],
         "min": [
           -0.15000000596046448,
-          -0.5199767951544477,
-          -0.49997718994120205
+          -0.5199234559424873,
+          -0.49993764958013986
         ]
       },
       "id": "sf.render.weapon-pulse-cannon.body",

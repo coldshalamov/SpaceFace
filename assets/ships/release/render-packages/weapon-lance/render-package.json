@@ -53,183 +53,183 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1170c197784ef8734ec7cfebfc6d75778605114721ac8323c952b9195bf41e8b",
+  "contentHash": "539e49b7571f3c9e719c680e0e64c01fe4b3e050951f03b57ae516dc99bf2b2a",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          6.852749824523926,
-          0.47063594484807997,
-          0.47063594484807997
+          7.349999904632568,
+          0.5348957653437404,
+          0.47888117895668564
         ],
         "min": [
-          2.3010001182556152,
-          -0.47063594484807997,
-          -0.47063594484807997
+          2.5950000286102295,
+          -0.5348957653437404,
+          -0.47888117895668564
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a4e1708d316878a6c590d645c77ae943d127db8f864bda4421fc7b93ff3d2c1",
+      "geometryHash": "bbb26c9a0c13443b6489dcaea3f472891fad41b53e3282f2a20348b288900c78",
       "id": "sf.render.weapon-lance.node.remaster-material-hull-vitreousceramic.primitive.0",
-      "indexCount": 528,
+      "indexCount": 552,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_FoldedLancePetal_0",
       "nodeId": "sf.render.weapon-lance.node.remaster-material-hull-vitreousceramic",
       "primitiveIndex": 0,
-      "vertexCount": 208
+      "vertexCount": 352
     },
     {
       "bounds": {
         "max": [
-          7.296450138092041,
-          0.2032945605910839,
-          0.2032945605910839
+          6.624451637268066,
+          0.4379448702924219,
+          0.4164850399856307
         ],
         "min": [
-          6.760950088500977,
-          -0.2032945605910839,
-          -0.2032945605910839
+          3.4570000171661377,
+          -0.4379448702924219,
+          -0.4164850399856307
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ef31cc2ec6fdc016ef8978876773ad3feed8a7daa5069c58ed29ecf8b0d1f82c",
+      "geometryHash": "6e1a2dc0dc1a5234fbc0fab72f765e3c0fe6cb96c214bd645fe8cf7fd3ce50c7",
       "id": "sf.render.weapon-lance.node.remaster-material-mechanical-brushednickel.primitive.0",
-      "indexCount": 288,
+      "indexCount": 444,
       "indexed": true,
       "materialHash": "ffe807b15567637e0a14ecd2b181338323291a386eb295a45d3db0af1b78eefb",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_OpticSocket",
       "nodeId": "sf.render.weapon-lance.node.remaster-material-mechanical-brushednickel",
       "primitiveIndex": 0,
-      "vertexCount": 112
+      "vertexCount": 252
     },
     {
       "bounds": {
         "max": [
-          0.5719855925248515,
-          0.16483403670210992,
-          0.20272508263587952
+          2.5329999923706055,
+          0.4940413764648126,
+          0.2480239336309436
         ],
         "min": [
-          0.2379566976620305,
-          0.12350577188114967,
-          -0.20272499322891235
+          0.210999995470047,
+          0.10995861077979338,
+          -0.2480239187297824
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db30f42146a10bf8dc9ffcc8455693a80868192131e9f768e0b4ec8fb9ac7c2a",
+      "geometryHash": "8116cd29a9978cbcdae5f73b266693b733ada415511cfc45edc20fb6a8a8c996",
       "id": "sf.render.weapon-lance.node.remaster-material-mechanical-shadowenamel.primitive.0",
-      "indexCount": 36,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "a3835271b1d8aa0e92a83e88144470e27803661fa3c16b9c7844fe3323fb7261",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_ServiceWell_Inner",
       "nodeId": "sf.render.weapon-lance.node.remaster-material-mechanical-shadowenamel",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          7.099999904632568,
-          0.535035524965806,
-          0.5088234099098443
+          7.146999835968018,
+          0.4129587608228201,
+          0.4129587608228201
         ],
         "min": [
-          2.047691822052002,
-          -0.535035524965806,
-          -0.5088234099098443
+          2.059999942779541,
+          -0.4129587608228201,
+          -0.4129587608228201
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd129738ffb7b675bc89737fcaf204a146ff2eb63ef45bbf1799014ca32b0ff4",
+      "geometryHash": "258147fe0f158960ba55e1b7af4ed9ec0d9b40baec8db098d86c094eeb7b2427",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged.primitive.0",
-      "indexCount": 1704,
+      "indexCount": 300,
       "indexed": true,
       "materialHash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Accent_Merged",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 436
+      "vertexCount": 172
     },
     {
       "bounds": {
         "max": [
-          4.949999809265137,
-          0.05992309131515209,
-          0.8498984970086211
+          3.7290000915527344,
+          0.17607739946208947,
+          0.8499546255458753
         ],
         "min": [
-          2.150037289805403,
-          -0.05992309131515209,
-          -0.8498984970086211
+          1.1689920909935843,
+          -0.17607739946208947,
+          -0.8499546255458753
         ]
       },
       "drawMode": 4,
-      "geometryHash": "70cc5927eb08f24bd0e61400f5b24dd1a5eb038a6af99ac9d80096df5dd2dc04",
+      "geometryHash": "83f97040c90ee252da747821460fe171773d5b4ab1583c1fad879f419b029e3f",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged.primitive.0",
-      "indexCount": 120,
+      "indexCount": 264,
       "indexed": true,
       "materialHash": "6dd81b907bb00e905c05bcf2c54ef56973b0d18d62ec53bcb7c9b79a9031fcb5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 42
+      "vertexCount": 160
     },
     {
       "bounds": {
         "max": [
-          1.400117426434897,
-          0.3999145345524589,
-          0.5748771434191596
+          1.7929479314756884,
+          0.39986292112480093,
+          0.5740344548804223
         ],
         "min": [
           -0.30000001192092896,
-          -0.3999145345524589,
-          -0.5748771434191596
+          -0.39986292112480093,
+          -0.5740344548804223
         ]
       },
       "drawMode": 4,
-      "geometryHash": "23d0c95f19afdbf2b66e5fabdf4864dbfabaefd0bae34dbb2455fdc3127b112b",
+      "geometryHash": "20082c7f192918113167dd9056d1f18cced4e27a05098d8390cf2a8ddfa18e9d",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged.primitive.1",
-      "indexCount": 996,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged",
       "primitiveIndex": 1,
-      "vertexCount": 295
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
-          7.349999904632568,
-          0.45997834160242274,
-          0.5625825910804422
+          6.4120001792907715,
+          0.45988036513239416,
+          0.45988036513239416
         ],
         "min": [
-          0.054999999701976776,
-          -0.23997831299219324,
-          -0.2397850244281442
+          1.187000036239624,
+          -0.45988039493471655,
+          -0.45988039493471655
         ]
       },
       "drawMode": 4,
-      "geometryHash": "90189cc81c2b51e165be97869e1c22589648712bb17a9d3ad70917c49db69878",
+      "geometryHash": "c2c9346825c8f2aa7a617bdace5bd4e576af1b1f718961f1a1f7bcf3d9401429",
       "id": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged.primitive.0",
-      "indexCount": 864,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_lance_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 258
+      "vertexCount": 264
     }
   ],
   "hlods": [],
@@ -897,19 +897,19 @@
     {
       "id": "sf.render.weapon-lance.node.remaster-material-hull-vitreousceramic",
       "localTransform": [
-        2.2758748531341553,
+        2.3774999380111694,
         0,
         0,
         0,
         0,
-        2.2758748531341553,
+        2.3774999380111694,
         0,
         0,
         0,
         0,
-        2.2758748531341553,
+        2.3774999380111694,
         0,
-        4.5768749713897705,
+        4.972499966621399,
         0,
         0,
         1
@@ -924,19 +924,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        2.2758748531341553,
+        2.3774999380111694,
         0,
         0,
         0,
         0,
-        2.2758748531341553,
+        2.3774999380111694,
         0,
         0,
         0,
         0,
-        2.2758748531341553,
+        2.3774999380111694,
         0,
-        4.5768749713897705,
+        4.972499966621399,
         0,
         0,
         1
@@ -945,19 +945,19 @@
     {
       "id": "sf.render.weapon-lance.node.remaster-material-mechanical-brushednickel",
       "localTransform": [
-        0.2677500247955322,
+        1.5837258100509644,
         0,
         0,
         0,
         0,
-        0.2677500247955322,
+        1.5837258100509644,
         0,
         0,
         0,
         0,
-        0.2677500247955322,
+        1.5837258100509644,
         0,
-        7.028700113296509,
+        5.040725827217102,
         0,
         0,
         1
@@ -972,19 +972,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        0.2677500247955322,
+        1.5837258100509644,
         0,
         0,
         0,
         0,
-        0.2677500247955322,
+        1.5837258100509644,
         0,
         0,
         0,
         0,
-        0.2677500247955322,
+        1.5837258100509644,
         0,
-        7.028700113296509,
+        5.040725827217102,
         0,
         0,
         1
@@ -993,21 +993,21 @@
     {
       "id": "sf.render.weapon-lance.node.remaster-material-mechanical-shadowenamel",
       "localTransform": [
-        0.20272503793239594,
+        1.1609999984502792,
         0,
         0,
         0,
         0,
-        0.20272503793239594,
+        1.1609999984502792,
         0,
         0,
         0,
         0,
-        0.20272503793239594,
+        1.1609999984502792,
         0,
-        0.404971145093441,
-        0.1441699042916298,
-        4.470348358154297e-8,
+        1.3719999939203262,
+        0.301999993622303,
+        7.450580596923828e-9,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1020,21 +1020,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        0.20272503793239594,
+        1.1609999984502792,
         0,
         0,
         0,
         0,
-        0.20272503793239594,
+        1.1609999984502792,
         0,
         0,
         0,
         0,
-        0.20272503793239594,
+        1.1609999984502792,
         0,
-        0.404971145093441,
-        0.1441699042916298,
-        4.470348358154297e-8,
+        1.3719999939203262,
+        0.301999993622303,
+        7.450580596923828e-9,
         1
       ]
     },
@@ -1285,19 +1285,19 @@
     {
       "id": "sf.render.weapon-lance.node.weapon-lance-material-accent-merged",
       "localTransform": [
-        2.526154041290283,
+        2.5434999465942383,
         0,
         0,
         0,
         0,
-        2.526154041290283,
+        2.5434999465942383,
         0,
         0,
         0,
         0,
-        2.526154041290283,
+        2.5434999465942383,
         0,
-        4.573845863342285,
+        4.603499889373779,
         0,
         0,
         1
@@ -1313,19 +1313,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        2.526154041290283,
+        2.5434999465942383,
         0,
         0,
         0,
         0,
-        2.526154041290283,
+        2.5434999465942383,
         0,
         0,
         0,
         0,
-        2.526154041290283,
+        2.5434999465942383,
         0,
-        4.573845863342285,
+        4.603499889373779,
         0,
         0,
         1
@@ -1334,19 +1334,19 @@
     {
       "id": "sf.render.weapon-lance.node.weapon-lance-material-hull-merged",
       "localTransform": [
-        2.624999910593033,
+        2.0145000517368317,
         0,
         0,
         0,
         0,
-        2.624999910593033,
+        2.0145000517368317,
         0,
         0,
         0,
         0,
-        2.624999910593033,
+        2.0145000517368317,
         0,
-        2.324999898672104,
+        1.7145000398159027,
         0,
         0,
         1
@@ -1362,19 +1362,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        2.624999910593033,
+        2.0145000517368317,
         0,
         0,
         0,
         0,
-        2.624999910593033,
+        2.0145000517368317,
         0,
         0,
         0,
         0,
-        2.624999910593033,
+        2.0145000517368317,
         0,
-        2.324999898672104,
+        1.7145000398159027,
         0,
         0,
         1
@@ -1383,21 +1383,21 @@
     {
       "id": "sf.render.weapon-lance.node.weapon-lance-material-mechanical-merged",
       "localTransform": [
-        3.647499952465296,
+        2.6125000715255737,
         0,
         0,
         0,
         0,
-        3.647499952465296,
+        2.6125000715255737,
         0,
         0,
         0,
         0,
-        3.647499952465296,
+        2.6125000715255737,
         0,
-        3.7024999521672726,
-        0.11000001430511475,
-        0.161398783326149,
+        3.7995001077651978,
+        -1.4901161193847656e-8,
+        -1.4901161193847656e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1411,21 +1411,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.weapon-lance.body",
       "worldTransform": [
-        3.647499952465296,
+        2.6125000715255737,
         0,
         0,
         0,
         0,
-        3.647499952465296,
+        2.6125000715255737,
         0,
         0,
         0,
         0,
-        3.647499952465296,
+        2.6125000715255737,
         0,
-        3.7024999521672726,
-        0.11000001430511475,
-        0.161398783326149,
+        3.7995001077651978,
+        -1.4901161193847656e-8,
+        -1.4901161193847656e-8,
         1
       ]
     }
@@ -1446,7 +1446,7 @@
     }
   },
   "render": {
-    "bytes": 50028,
+    "bytes": 38552,
     "resources": [
       {
         "bytes": 40386,
@@ -1527,7 +1527,7 @@
         "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "f93c577ad2174b1ba699ad42926148589ae613c406211f957e503957e00d82e9",
+    "sha256": "76189b09f27a1e2a4f6fd6489a1c2c81a59d35f4ca6bfa2934c7ed21b1079e17",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1539,18 +1539,18 @@
       ],
       "max": [
         7.349999904632568,
-        0.535035524965806,
-        0.8498984970086211
+        0.5348957653437404,
+        0.8499546255458753
       ],
       "min": [
         -0.30000001192092896,
-        -0.535035524965806,
-        -0.8498984970086211
+        -0.5348957653437404,
+        -0.8499546255458753
       ],
       "size": [
         7.649999916553497,
-        1.070071049931612,
-        1.6997969940172422
+        1.0697915306874808,
+        1.6999092510917506
       ]
     },
     "hidden": [],
@@ -1688,19 +1688,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.526154041290283,
+          2.5434999465942383,
           0,
           0,
           0,
           0,
-          2.526154041290283,
+          2.5434999465942383,
           0,
           0,
           0,
           0,
-          2.526154041290283,
+          2.5434999465942383,
           0,
-          4.573845863342285,
+          4.603499889373779,
           0,
           0,
           1
@@ -1714,19 +1714,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.624999910593033,
+          2.0145000517368317,
           0,
           0,
           0,
           0,
-          2.624999910593033,
+          2.0145000517368317,
           0,
           0,
           0,
           0,
-          2.624999910593033,
+          2.0145000517368317,
           0,
-          2.324999898672104,
+          1.7145000398159027,
           0,
           0,
           1
@@ -1740,19 +1740,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.624999910593033,
+          2.0145000517368317,
           0,
           0,
           0,
           0,
-          2.624999910593033,
+          2.0145000517368317,
           0,
           0,
           0,
           0,
-          2.624999910593033,
+          2.0145000517368317,
           0,
-          2.324999898672104,
+          1.7145000398159027,
           0,
           0,
           1
@@ -1766,21 +1766,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.647499952465296,
+          2.6125000715255737,
           0,
           0,
           0,
           0,
-          3.647499952465296,
+          2.6125000715255737,
           0,
           0,
           0,
           0,
-          3.647499952465296,
+          2.6125000715255737,
           0,
-          3.7024999521672726,
-          0.11000001430511475,
-          0.161398783326149,
+          3.7995001077651978,
+          -1.4901161193847656e-8,
+          -1.4901161193847656e-8,
           1
         ],
         "name": "weapon_lance_Material_Mechanical_Merged",
@@ -1792,21 +1792,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.20272503793239594,
+          1.1609999984502792,
           0,
           0,
           0,
           0,
-          0.20272503793239594,
+          1.1609999984502792,
           0,
           0,
           0,
           0,
-          0.20272503793239594,
+          1.1609999984502792,
           0,
-          0.404971145093441,
-          0.1441699042916298,
-          4.470348358154297e-8,
+          1.3719999939203262,
+          0.301999993622303,
+          7.450580596923828e-9,
           1
         ],
         "name": "Remaster_Material_Mechanical_ShadowEnamel",
@@ -1820,19 +1820,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.2758748531341553,
+          2.3774999380111694,
           0,
           0,
           0,
           0,
-          2.2758748531341553,
+          2.3774999380111694,
           0,
           0,
           0,
           0,
-          2.2758748531341553,
+          2.3774999380111694,
           0,
-          4.5768749713897705,
+          4.972499966621399,
           0,
           0,
           1
@@ -1848,19 +1848,19 @@
       {
         "canopy": false,
         "matrix": [
-          0.2677500247955322,
+          1.5837258100509644,
           0,
           0,
           0,
           0,
-          0.2677500247955322,
+          1.5837258100509644,
           0,
           0,
           0,
           0,
-          0.2677500247955322,
+          1.5837258100509644,
           0,
-          7.028700113296509,
+          5.040725827217102,
           0,
           0,
           1
@@ -1878,20 +1878,20 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "1de2f280b725b041fb135eaf16c959bcecf767a1ac05a55326fcb48ec694ddf8",
+  "runtimeHash": "c7d08396e751a0ac8b11fabaaaa59e2c124ccae5a89201029d8a2e660ff1ae9d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           7.349999904632568,
-          0.535035524965806,
-          0.8498984970086211
+          0.5348957653437404,
+          0.8499546255458753
         ],
         "min": [
           -0.30000001192092896,
-          -0.535035524965806,
-          -0.8498984970086211
+          -0.5348957653437404,
+          -0.8499546255458753
         ]
       },
       "id": "sf.render.weapon-lance.body",
