@@ -27,25 +27,38 @@ function bodies(host) {
   return { state, pilot, spawnEntity, placeMine, at, system: name => host.registry.get(name) };
 }
 
-/** Laid ordnance, an armoured raider with a charge on it, a ship with its lamps on, and a pilot's hull with a past. */
-export function stageFight(host) {
-  const { state, pilot, spawnEntity, placeMine, at, system } = bodies(host);
-  const combat = system('combat'), now = state.simTime;
+/** Keys up and dead in space. The solver reads a new velocity only with a new place, so this is a move to the same
+ *  one. Without it the pilot flew on at 200 and every body staged around him was behind the picture. */
+function stop(host, pilot) {
+  hold(host);
   pilot.vel.x = pilot.vel.z = 0;
+  pilot.flags.noInterp = true;
+}
+
+/** A pilot's hull with a past: three kills and a scar. */
+export function stageMarks(host) {
+  const { pilot, spawnEntity, at, system } = bodies(host), combat = system('combat');
+  stop(host, pilot);
   // Three real kills, far enough out that only their marks are in the picture.
-  for (let i = 0; i < 3; i++) {
-    combat.kill(spawnEntity(raider('wasp_swarmer', 1, at(900 + i * 90, -700))), pilot.id);
-  }
+  const gone = [0, 1, 2].map(i => spawnEntity(raider('wasp_swarmer', 1, at(900 + i * 90, -700))));
+  // One hit on bare plating leaves a scar. The pilot is patched up again so that the picture is not a warning screen.
+  const { shield, armorHp, hull } = pilot;
+  Object.assign(pilot, { shield: 0, armorHp: 0 });
+  combat.ensureKernel().routeDamage({ attackerId: gone[0].id, targetId: pilot.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
+    packet: { channels: { kinetic: pilot.hullMax * 0.12 }, hit: { pos: at(pilot.radius, 0) } } });
+  Object.assign(pilot, { shield, armorHp, hull });
+  for (const foe of gone) combat.kill(foe, pilot.id);
+  return true;
+}
+
+/** Laid ordnance, an armoured raider with a charge on it, and a ship with its lamps on. */
+export function stageFight(host) {
+  const { state, pilot, spawnEntity, placeMine, at } = bodies(host), now = state.simTime;
+  stop(host, pilot);
   const foe = spawnEntity({ ...raider('bruiser_brawler', 3, at(52, -22)), rot: Math.PI * 0.8 });
   // Its wing and its way of fighting are given after it appears, as a pack does. Both name it on the target card.
   Object.assign(foe.data.ai, { squadId: 'red-wing', combatDoctrineId: 'escort_screen' });
   Object.assign(foe, { shield: 0, armorHp: foe.armorMax * 0.6 });
-  // One hit on bare plating leaves a scar. The pilot is patched up again so that the picture is not a warning screen.
-  const { shield, armorHp, hull } = pilot;
-  Object.assign(pilot, { shield: 0, armorHp: 0 });
-  combat.ensureKernel().routeDamage({ attackerId: foe.id, targetId: pilot.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
-    packet: { channels: { kinetic: pilot.hullMax * 0.12 }, hit: { pos: at(pilot.radius, 0) } } });
-  Object.assign(pilot, { shield, armorHp, hull });
   // A charge thrown at the raider sticks by itself on the next step.
   const charge = spawnEntity({ type: 'charge', pos: at(52 - foe.radius, -22), vel: { x: 0, z: 0 }, radius: 1.2, mass: 0.5,
     collides: false, physicsBody: false, team: pilot.team, ownerId: pilot.id,

@@ -120,7 +120,10 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
   mkdirSync(out, { recursive: true });
   if (existsSync(join(out, 'manifest.json'))) throw Error('Evidence output is already in use');
   flush();
-  for (const [i, item] of items.entries()) {
+  // The world replays can use up the whole job, and then the last group never starts. Every other run begins with it.
+  const order = [...items.entries()];
+  if (lane === 'scenes' && Number(env.GITHUB_RUN_NUMBER) % 2 === 0) order.unshift(order.pop());
+  for (const [i, item] of order) {
     const entry = data.entries[i];
     const dir = join(out, item.id);
     const args = recipe(lane, item, dir);

@@ -259,6 +259,16 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
   assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });
 
+test('every other scenes run begins with the group that the world replays push out', t => {
+  for (const [number, first] of [['7', 'world'], ['8', 'frontier']]) {
+    const ran = [], { entries } = collect({ lane: 'scenes', source: temporary(t), out: temporary(t), sha,
+      env: { ...env, GITHUB_RUN_NUMBER: number }, execute(args, lane, id) { ran.push(id); return { status: 1 }; } });
+    assert.equal(ran[0], first);
+    assert.deepEqual([...ran].sort(), ['frontier', 'press', 'world']);
+    assert.deepEqual(entries.map(e => e.id), ['world', 'press', 'frontier'], 'the report keeps one order');
+  }
+});
+
 test('five Continue flights use one checkout and require a real forward leg on every attempt', async t => {
   const cache = temporary(t), slot = lookup('continue');
   const { run, art } = source(slot, { conclusion: 'success', event: 'workflow_dispatch' });
@@ -474,6 +484,9 @@ test('overview keeps different builds apart, shows the last real shot and surviv
   assert.equal(latest.earlier.run, 103);
   assert.deepEqual(latest.earlier.examples, ['world/maw-jaw.png']);
   assert.match(await look(['overview', '--offline'], services), /Earlier pictures only · b{12}/);
+  const asked = await look(['maw-jaw', '--offline'], services);
+  assert.match(asked, /No picture for this question\.[^]*Earlier pictures only · b{12}[^]*world\/maw-jaw\.png/);
+  assert.doesNotMatch(await look(['foundry-r12-t300', '--offline'], services), /Earlier/, 'a frame that never finished loading is not offered');
   await assert.rejects(look(['overview', '--run=101'], services), /Pin a single topic/);
 });
 

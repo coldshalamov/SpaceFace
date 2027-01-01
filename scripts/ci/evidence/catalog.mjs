@@ -83,8 +83,8 @@ export const scenes = [
 // A slot may point at a producer which already exists. No extra job or boot for those.
 // Pictures the two launches add after their verdict (live-moments.mjs): the real game, a staged scene.
 const moments = {
-  adventure: { question: 'Live start and first flight, then full speed, a sideways kick, a well-timed sling, laid ordnance, marks on the hull, an Atlas through a row and the lost ship',
-    shots: ['full-speed', 'kick-1', 'kick-2', 'kick-3', 'sling-1', 'sling-2', 'sling-3', 'ordnance', 'hull-marks',
+  adventure: { question: 'Live start and first flight, then full speed, a sideways kick, a well-timed sling, marks on the hull, laid ordnance, an Atlas through a row and the lost ship',
+    shots: ['full-speed', 'kick-1', 'kick-2', 'kick-3', 'sling-1', 'sling-2', 'sling-3', 'hull-marks', 'ordnance',
       'ram-1', 'ram-2', 'ram-3', 'ship-lost-opening', 'ship-lost'].map(s => 'adventure-' + s) },
   swarm: { question: 'Live start and first flight, then Run Over', shots: ['swarm-run-over-opening', 'swarm-run-over'] },
 };

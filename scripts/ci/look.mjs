@@ -104,6 +104,9 @@ function earlierPictures(cacheDir, slot, data, choose) {
   }
 }
 
+const earlierLines = old => ['  Earlier pictures only · ' + old.sha.slice(0, 12) + ' · ' + old.capturedAt + ' · ' + old.url,
+  '  ' + old.dir, ...old.examples.map(file => '    ' + file)];
+
 // A quick read across independent Actions runs. Keep the source of each
 // result visible even when a newer push has reached only one of the jobs.
 function overview(options, services) {
@@ -170,11 +173,7 @@ function overview(options, services) {
       + (s.incomplete.length ? ' · check ' + s.incomplete.join(', ') : ''));
     if (s.dir) lines.push('  ' + s.dir);
     if (s.examples?.length) lines.push(...s.examples.map(file => '    ' + file));
-    if (s.earlier) {
-      const old = s.earlier;
-      lines.push('  Earlier pictures only · ' + old.sha.slice(0, 12) + ' · ' + old.capturedAt + ' · ' + old.url,
-        '  ' + old.dir, ...old.examples.map(file => '    ' + file));
-    }
+    if (s.earlier) lines.push(...earlierLines(s.earlier));
   }
   return lines.join('\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
 }
@@ -263,7 +262,12 @@ export async function look(args, services = {}) {
   }
   const data = describe(slot, sample, options.attempt);
   data.local = compareToLocal(data.sha, services.root || root, slot.testFile);
-  return options.json ? JSON.stringify(data, null, 2) : formatReport(data);
+  // The newest run may have lost the one picture that was asked for, while an older download still holds it.
+  if (slot.shots && !options.run && data.pictures?.length === 0) {
+    data.earlier = earlierPictures(services.cache || cache, slot, data, slot.kind === 'scenes' ? finishedScenes : old => old.pictures || []);
+  }
+  if (options.json) return JSON.stringify(data, null, 2);
+  return [formatReport(data), ...(data.earlier ? earlierLines(data.earlier) : [])].join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

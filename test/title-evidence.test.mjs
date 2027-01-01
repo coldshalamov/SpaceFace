@@ -287,7 +287,7 @@ test('a missing picture keeps the pass, a subsequent failure keeps its original 
 });
 
 // A stand-in for the launched game: the page answers by asking which function it was handed.
-function launched(t, page, { broken = false, blank: black = false, bare = '' } = {}) {
+function launched(t, page, { broken = false, blank: black = false, bare = '', hidden = '' } = {}) {
   let clock = 0, screen = 'flight';
   const stages = [], zooms = [], films = [];
   // Each frame the browser draws carries its number in the corner, as evidence/live-powers.mjs asks of the page.
@@ -324,6 +324,7 @@ function launched(t, page, { broken = false, blank: black = false, bare = '' } =
         for (const [step, frames] = arg, to = log.length + frames; step != null ? !(log.at(-1)?.step >= step) : log.length < to;) { clock += 200; frame(); }
         return { log: log.slice(-60), screen, at: arg[4].map(() => ({ x: 400, y: 300 })) };
       }
+      if (text.includes('onScreen')) return hidden;
       if (text.includes('worldToScreen')) return { x: -1, z: 0 };
       if (text.includes('top:')) return { speed: 98, top: 100 };
       if (text.includes('camera:zoom')) return void zooms.push(arg);
@@ -347,25 +348,26 @@ test('a passed door adds its staged pictures, names a fact the page lost and kee
   const door = read().doors[0];
   assert.equal(door.status, 'pass');
   assert.deepEqual(stages.filter((s, i) => s !== 'readTrick' && s !== 'handsOff' || s !== stages[i - 1]).filter(s => s !== 'readTrick'),
-    ['readyKick', 'kick', 'handsOff', 'windSling', 'letSling', 'handsOff', 'stageFight', 'primeBomb', 'readFight', 'runUpAtlas', 'setRow', 'handsOff', 'killPilot']);
+    ['readyKick', 'kick', 'handsOff', 'windSling', 'letSling', 'handsOff', 'stageMarks', 'readFight', 'stageFight', 'primeBomb', 'readFight', 'runUpAtlas', 'setRow', 'handsOff', 'killPilot']);
   assert.deepEqual(door.shots.map(s => s.file), lookup('adventure').shots.map(s => s + '.png'), 'every indexed name, and no other');
   assert.deepEqual(door.shots[0].staged, { speed: 98, top: 100 });
   const staged = stage => door.shots.find(s => s.stage === stage).staged;
-  assert.equal(staged('ordnance').lost, 'scars');
+  assert.deepEqual(staged('hull-marks'), { kills: 3, scars: 0, lost: 'scars' });
   assert.deepEqual(staged('sling-1'), { step: 1, speed: 300, grade: 1 });
   assert.equal(door.shots.at(-1).issue, 'one color');
   assert.equal(door.missingShots, undefined);
 });
 
-test('a model that never arrives is named under the pictures and costs neither of them', async t => {
+test('a model that never arrives, or a body out of sight, is named under the pictures and costs neither of them', async t => {
   const { page, read, visits: [visit] } = fixture(t, ['adventure']);
   page.over = 'gameOver';
-  launched(t, page, { bare: 'hauler charge' });
+  launched(t, page, { bare: 'hauler charge', hidden: 'mine' });
   visit.finish({ ok: true }, proof);
   await liveMoments(page, 'adventure', visit, page);
   const door = read().doors[0];
   assert.equal(door.missingShots, undefined);
   assert.equal(door.shots.find(s => s.stage === 'ordnance').staged.modelsLoading, 'hauler charge');
+  assert.equal(door.shots.find(s => s.stage === 'ordnance').staged.outOfFrame, 'mine');
   assert.ok(door.shots.some(s => s.stage === 'hull-marks'));
 });
 

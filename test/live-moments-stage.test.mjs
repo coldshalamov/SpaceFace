@@ -2,20 +2,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
-import { handsOff, kick, killPilot, letSling, primeBomb, readFight, readTrick, readyKick, runUpAtlas, setRow, stageFight, timeKills, windSling } from '../scripts/ci/evidence/live-stage.mjs';
+import { handsOff, kick, killPilot, letSling, primeBomb, readFight, readTrick, readyKick, runUpAtlas, setRow, stageFight, stageMarks, timeKills, windSling } from '../scripts/ci/evidence/live-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 
 test('the staged fight is made of live bodies the game itself armed, stuck, warned and marked, and the death is the real one', async () => {
   const h = await bootSimHost({ seed: 4242 });
   try {
     await h.enterFlight({ steps: 30 });
-    const { state, bus } = h;
+    const { state, bus } = h, pilot = state.entities.get(state.playerId);
+    // On the page the fight follows a sling. Set down around a ship still doing 200, it was never once in the picture.
+    readyKick(h.host);
+    await h.step(5);
+    kick(h.host);
+    await h.step(8);
+    assert.ok(Math.hypot(pilot.vel.x, pilot.vel.z) > 50, 'flying');
+    stageMarks(h.host);
+    await h.step(30);
     const { ids, hostile, haulerHostile } = stageFight(h.host);
     assert.equal(hostile, true);
     assert.equal(haulerHostile, false);
     await h.step(3);
     assert.deepEqual(readFight(h.host), { bomb: 'drift', primed: 'drift', mineArmed: true, chargeOn: true, chargeArmed: true, kills: 3, scars: 1 });
-    const pilot = state.entities.get(state.playerId);
     assert.ok(Math.hypot(pilot.vel.x, pilot.vel.z) < 5, 'the scene stays in front of the pilot');
     assert.equal(primeBomb(h.host), true);
     await h.step(1);

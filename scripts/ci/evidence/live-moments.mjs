@@ -56,7 +56,18 @@ const modelsMissing = named => {
 const aimAndZoom = async ([id, zoom]) => {
   const { state, bus } = window.SF;
   if (id != null) (await import('/src/core/simLaneCommands.js')).laneInputWrite(state, 'player.targetId', id);
-  if (zoom) bus.emit('camera:zoom', { delta: zoom - state.camera.zoom });
+  const before = state.camera.zoom;
+  if (zoom) bus.emit('camera:zoom', { delta: zoom - before });
+  return before;
+};
+
+/** In the page: the staged bodies that the picture does not show, so that no fact is printed for a body out of sight. */
+const outOfFrame = ids => {
+  const { state, ctx } = window.SF;
+  return Object.keys(ids).filter(name => {
+    const pos = state.entities.get(ids[name])?.pos;
+    return !pos || !ctx.helpers.worldToScreen({ x: pos.x, y: 0, z: pos.z }, {}).onScreen;
+  }).join(' ');
 };
 
 /** What the page's own copies say, beside what the worker holds. */
@@ -155,27 +166,37 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
         await burst(take, 'sling', 'letSling', 'sling', [1, 4, 10]);
       } finally { await settle(); }
     });
-    // On 31 December these two were lost: the wait for models alone used fifteen of twenty-four seconds, and both
-    // pictures came after it. The wait now always leaves the time that the rest needs. A body still without its
-    // model is named under the picture, which is taken all the same.
-    await moment(['ordnance', 'hull-marks'], 34_000, async take => {
+    // The camera comes closer on the clock of the game, so this one is taken at the ordinary pace, before the fight.
+    await moment(['hull-marks'], 10_000, async take => {
+      await onPage(setClock, [CLOCK, null]);
+      await inWorker('stageMarks');
+      const zoom = await onPage(aimAndZoom, [null, 62]);
+      try {
+        await wait(2_500);
+        const [worker, { kills, scars }] = [await inWorker('readFight'), await onPage(readPage, {})];
+        const lost = [worker.kills !== kills && 'kills', worker.scars !== scars && 'scars'].filter(Boolean).join(' ');
+        await take('hull-marks', { kills, scars, ...(lost && { lost }) });
+      } finally { await onPage(aimAndZoom, [null, zoom]).catch(() => {}); }
+    });
+    // The wait for models always leaves the time that the rest needs. A body still without its model is named under
+    // the picture, which is taken all the same.
+    await moment(['ordnance'], 25_000, async take => {
       await onPage(setClock, [CLOCK, 0.05]);
       const { ids } = await inWorker('stageFight');
-      const loaded = await until(modelsReady, Object.values(ids), Math.max(0, end - now() - 17_000));
+      // Long enough for the charge to stick, then nearly still: the raider must not fly out while its model loads.
+      await wait(1_500);
+      await onPage(setClock, [CLOCK, 0.01]);
+      const loaded = await until(modelsReady, Object.values(ids), Math.max(0, end - now() - 16_000));
       const waiting = loaded ? '' : await onPage(modelsMissing, ids);
       await onPage(aimAndZoom, [ids.foe, 0]);
       await wait(1_000);
-      // The warning is under a fifth of a second. Hold it for the length of a software frame.
-      await onPage(setClock, [CLOCK, 0.01]);
       await inWorker('primeBomb');
-      // At this pace the worker steps less than once a second. Look for the warning, do not guess when it lands.
+      // The warning is under a fifth of a second, held here for the length of a software frame. At this pace the
+      // worker steps less than once a second. Look for the warning, do not guess when it lands.
       await until(id => window.SF.state.entities.get(id)?.data?.phase === 'warning', ids.primed, 4_000);
       const [worker, drawn] = [await inWorker('readFight'), await onPage(readPage, ids)];
-      const lost = Object.keys(worker).filter(key => worker[key] !== drawn[key]);
-      await take('ordnance', { ...drawn, ...(waiting && { modelsLoading: waiting }), ...(lost.length && { lost: lost.join(' ') }) });
-      await onPage(aimAndZoom, [null, 62]);
-      await wait(1_200);
-      await take('hull-marks', { kills: drawn.kills, scars: drawn.scars });
+      const lost = Object.keys(worker).filter(key => worker[key] !== drawn[key]), unseen = await onPage(outOfFrame, ids);
+      await take('ordnance', { ...drawn, ...(unseen && { outOfFrame: unseen }), ...(waiting && { modelsLoading: waiting }), ...(lost.length && { lost: lost.join(' ') }) });
     });
     // After the marks on the pilot's own hull, because this one puts him in another.
     await moment(['ram-1', 'ram-2', 'ram-3'], 34_000, async take => {
