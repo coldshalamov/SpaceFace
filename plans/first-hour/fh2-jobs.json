@@ -8140,12 +8140,12 @@
 {"id":"STRUCT-17","title":"The dead flight model goes; flightDynamics keeps only the flight profile","domain":"STRUCT","deletes":["scripts/check-helm-leash.mjs","scripts/flight-lab-sim.mjs","src/core/flightDynamics.js:stepPlayerFlight","src/core/flightDynamics.js:stepNpcFlight","src/core/flightDynamics.js:computeFlightFrame","src/core/flightDynamics.js:stepPhysicsDamping","src/core/flightDynamics.js:stepPlayerYaw","src/core/flightDynamics.js:stepPlayerTranslation","src/core/flightDynamics.js:stepBankPose","src/core/flightDynamics.js:settleBankPose","src/core/flightDynamics.js:npcBankPose","src/core/flightDynamics.js:effectivePlayerTurnRate"],"builtButOff":[{"title":"Retire old hosts and flight code","remaining":"Finish deleting the unused flight model in flightDynamics after the production profile and physics backend consolidation."}],"fullRowAt":"c0196beddb"},
 {
   "id": "STRUCT-26",
-  "title": "crucible.js: per-section mounts, the results screen and the door model leave the lobby method",
+  "title": "Run Over gets its own file, so work on it stops queueing",
   "wave": 37,
   "phase": "carves",
-  "design": "Move the lobby door state and results presentation out of the monolithic screen. Keep the existing import and localization surface stable while callers switch to a single results owner. Dispose the old mount before the new lobby.",
+  "design": "About two dozen open jobs change src/ui/screens/crucible.js (5,895 lines). Only one of them can be worked on at a time. The file is two screens: the door (crucibleScreen) in the first half, and Run Over with its records and share lines (crucibleResultsScreen) from about line 2850 to the end.\n1. Wait until nobody holds crucible.js and it has no open edits (git status). Do this in one sitting.\n2. New src/ui/screens/crucibleResults.js: everything from function resultsOwner to the end of the file, in the same order, unchanged. Small helpers both halves use go into src/ui/screens/crucibleShared.js. Nothing is rewritten.\n3. Callers import from the file that has the thing. Change the imports with one small script: src/ui/uiRoot.js, about 40 tests, tools/ui-bench.js. No line in crucible.js that only passes names on.\n4. Lower the counts for crucible.js in scripts/engine/ratchets.json (6,009 today) and give the new file its own row. npm run generate -- --only=game-graph,modulepreload.\n5. In plans/first-hour/fh2-jobs.json add the new file to the open jobs whose work is in Run Over, through scripts/fleet/fnd-edit.mjs, so the picker can hand them out side by side.",
   "deletes": [],
-  "check": "Check keyboard and pad focus, reward, replay and title return. Confirm only one live results tree and one action handler.",
+  "check": "npm test -- test/crucible-results.test.mjs test/run-over-again.test.mjs test/crucible-swarm-screens.test.mjs test/swarm-run-over.test.mjs and every other test whose import changed. node scripts/ui-bench.mjs --shot=crucible-door,crucible-results,run-over gives pictures that look the same as before.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -8167,8 +8167,9 @@
   "files": [
     "src/ui/screens/crucible.js",
     "src/ui/screens/crucibleResults.js",
-    "src/ui/screens/crucibleDoorModel.js",
+    "src/ui/screens/crucibleShared.js",
     "src/ui/uiRoot.js",
+    "scripts/engine/ratchets.json",
     "test/crucible-results.test.mjs"
   ],
   "serialOn": [
@@ -8177,12 +8178,32 @@
   "tagAliases": [
     "FND:STRUCT-26"
   ],
-  "priority": 92,
+  "priority": 13,
   "tests": [
     "test/crucible-results.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "ui"
+  "board": "ui",
+  "player": "The Swarm screens get better faster, because more than one thing about them can be built at a time.",
+  "craft": {
+    "moment": "Two people work on Swarm the same evening and neither waits for the other.",
+    "sparks": [
+      "While you have all of Run Over in front of you, note in the receipt every line on it a player would not miss. Do not remove them here.",
+      "If the two halves turn out to share more than about fifteen helpers, say which. That is where the next shared kit for screens should grow."
+    ],
+    "technique": [
+      "Find the shared helpers by machine: a list of the names declared in the first half, and which of them the second half uses, and the other way round.",
+      "Variables that hold state (askedForChoices, countedRuns, spentSince, repairPick) move with the half that writes them."
+    ],
+    "bar": [
+      "Two files under 3,300 lines, no name passed on, the same pictures, the same test results."
+    ],
+    "traps": [
+      "A test that reads crucible.js as text will fail for a good reason. Point it at the new file.",
+      "A loop of imports between the two files breaks the title's light start. crucibleShared.js imports from neither."
+    ],
+    "level": "strong"
+  }
 },
 {
   "id": "FX-23",
@@ -8797,12 +8818,12 @@
 {"id":"SIM-31","title":"Use indexed contacts for hails and world encounters","domain":"SIM","fullRowAt":"c0196beddb"},
 {
   "id": "STRUCT-31",
-  "title": "Closing sync: engine pages and orientation match the landed foundation",
+  "title": "The pages that explain the engine say what is there today",
   "wave": 51,
   "phase": "engine-docs",
-  "design": "The lead runs this after the last foundation row of every domain lands. Remove each 'target, <row id>' marker whose row landed and state the code as built. Point ORIENTATION, MODULE_MAP and the docs/systems pages the domains changed at the surviving owners. Lower every largeFiles ceiling and ratchet baseline in ratchets.json to today's counts, including the files STRUCT-20 through STRUCT-26 cut. Report any root AGENTS.md line that is out of date to the director.",
+  "design": "Builders are sent to these pages first. A wrong one costs an hour.\n1. In design/program/engine/TARGET.md and INVARIANTS.md find every \"target, <row id>\" mark. node plans/first-hour/fh2-status.mjs --job=<row id> says whether that row landed or was closed. Landed: remove the mark and check the sentence against the code. Closed: remove the sentence if it describes something that will not be built.\n2. docs/ORIENTATION.md, docs/MODULE_MAP.md: every path and every function they name must exist. Write a small script that takes each name in backticks and looks for it with git grep; fix or drop what is not found.\n3. Any `npm run <name>` in docs, design and plans/first-hour/briefs that package.json no longer has: replace it with the script it ran, or drop the line.\n4. scripts/engine/ratchets.json: lower each file size to what it is today. Never raise one.\nRoot AGENTS.md and CLAUDE.md belong to Robin. List what is wrong in them; do not edit them.",
   "deletes": [],
-  "check": "Every path and symbol the pages cite resolves at HEAD; no 'target' marker names a landed row; npm run -s check:arch passes with lowered baselines.",
+  "check": "Your script finds no missing name. npm run -s check:arch passes.",
   "dependsOn": [],
   "parallelSafe": false,
   "firmness": "direct",
@@ -8822,7 +8843,7 @@
   "domain": "STRUCT",
   "lane": "struct",
   "seat": "deepseek",
-  "budgetMin": 90,
+  "budgetMin": 45,
   "files": [
     "design/program/engine/TARGET.md",
     "design/program/engine/INVARIANTS.md",
@@ -8840,8 +8861,25 @@
     "cleanup"
   ],
   "outcome": "maintenance",
-  "priority": 92,
-  "board": "engine"
+  "priority": 93,
+  "board": "engine",
+  "craft": {
+    "moment": "A new builder reads one page, opens the file it names, and the function is there.",
+    "sparks": [
+      "Shorter is better. If a paragraph explains why something used to be different, it can go.",
+      "Where a page lists ten files and two matter, name the two."
+    ],
+    "technique": [
+      "Do step 2 first. It tells you which pages are worth keeping."
+    ],
+    "bar": [
+      "No page is longer than before."
+    ],
+    "traps": [
+      "Names in quotes from players or in old rulings are not code. Leave design/overhaul/00_RULINGS.md alone."
+    ],
+    "level": "any"
+  }
 },
 {
   "id": "LIFE-62",
@@ -11801,14 +11839,14 @@
     {
       "id": "FX-ROOM-SOUND-IDENTITY",
       "board": "sound",
-      "title": "Each place has its own air",
+      "title": "The loudspeaker in the Foundry saw that",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 75,
+      "priority": 72,
       "seat": "codex",
-      "budgetMin": 110,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -11818,8 +11856,10 @@
       ],
       "files": [
         "src/audio/audioSystem.js",
-        "src/audio/fieldAudio.js",
-        "src/data/audioRecipes.js"
+        "src/audio/roomTone.js",
+        "src/data/audioRecipes.js",
+        "src/data/foundryNotices.js",
+        "src/systems/foundryNotices.js"
       ],
       "tests": [
         "test/bellhop.test.mjs",
@@ -11827,9 +11867,9 @@
         "test/grok-audio-fb-ear.test.mjs",
         "test/next-wave-nxi-208.test.mjs"
       ],
-      "player": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps.",
-      "design": "Rooms differ to the eye and sound the same. Build one ambient bed and two or three positional details per place, by the sound cue recipe (world recipe 9), all in the 'ambience' voice class so a fight always wins the budget. Foundry: low plant hum, spark showers off the crane rail between drops, a distant loudspeaker reading clerk lines every forty seconds (text from the clerk register, captioned). Cryo: ice creak bed, a sharp crack that travels along the cold front as it advances, the hot wreck's tick. Lagrange: a tone whose pitch and loudness follow the pilot's distance to the core, so the pull is heard before it is felt. Helios dock: clamp clacks, tug radio, a signal chime on each departure. Each bed fades over one second on a room change and ducks 6 dB under any hero cue.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): Claim accent: within 700 wu of the pilot's claimed rock while its machine runs, a drill-grind accent every 5 s played at the rock's position (`play(id, { position })`), silent when the works starve. On `hull:rollout { defId }` (PLAY-HULL-ROLLOUT emits it on the first undock in a newly bought hull) play a two-tone yard horn instead of the undock clunk.\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): Foundry: the bed carries no beat. The hall's clock is the Escapement's 3 s click-click-CLACK and the press shops' stamps 2 s apart (the existing `audio:foundryPress` cue, 600 WU hearing). Duck the plant hum 3 dB under a press stroke within 300 WU.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Each hull sheet's \"Engine\" line is that hull's character inside its drive family (`ENGINE_FAMILY_AUDIO`, src/audio/elementaryVoices.js:304); where this row voices a hull's engine, use it.",
-      "check": "own-tree: node --test test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs; listen once in each place.",
+      "player": "Far off in the hall a tired voice reads the morning notices. One of them is about what you just did.",
+      "design": "The rooms already have their own air: src/audio/roomTone.js gives every kind of place its hum, its body and its small noises, and the presses have their stamp (audio:foundryPress). What no room has is somebody in it. Give the Foundry its loudspeaker.\n1. One notice every 40 seconds at most, and only in a breath or a quiet moment of a round, never over a boss line or a Kiln line. Shown as a small caption in the loudspeaker's own style, played as a muffled two-tone chime with a mumble under it. There is no recorded speech.\n2. Half of the notices are ordinary. Half are about this run: wrecks fed to the press, a wall broken, a boss's jaw on your line, the longest swing, a lamp you shot out. They read facts the run already counts (the round ledger and the charge sheet). Every line is true.\n3. Write 30 lines, twelve words at most, in the voice of a clerk who has read worse. \"Lost property: one wing. Owner please do not collect.\" \"The east wall is closed. The east wall is also gone.\"\n4. The yard horn: on hull:rollout (PLAY-HULL-ROLLOUT) a two-tone horn instead of the undock clunk. Lagrange: one low tone that rises with how near the star is, so you hear the pull before you feel it. These two are small and come last.\nEach hull's engine line in docs/worldbuilding/sheets/ships/hull-sheets.md is its voice inside its drive family (ENGINE_FAMILY_AUDIO in src/audio/elementaryVoices.js). Use it only if you touch that hull.",
+      "check": "npm test -- test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs and one test for the notices: no line repeats in a run, none comes inside 40 seconds, none is said about something that did not happen.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -11840,7 +11880,30 @@
         "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
         "Row edit 21 Dec: note from docs/worldbuilding/sheets/ships/hull-sheets.md section 6 (rows that already own a part of this)."
       ],
-      "outcome": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps."
+      "outcome": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps.",
+      "craft": {
+        "moment": "The last Wasp goes into the press. Silence. Chime. \"Would whoever is feeding the number two press please use the form.\"",
+        "sparks": [
+          "The clerk never cheers. They complain about paperwork while you tear the building down, and that is the applause.",
+          "They learn your habits. Break the same wall three runs in a row and the notice says it has been left open for you.",
+          "In the last stage, when the hall is coming apart, the voice goes on, shorter each time, until only the chime is left."
+        ],
+        "technique": [
+          "Write the lines first, all thirty, and throw away ten. The writing is the job. The code is a small timer.",
+          "A notice chooses from facts that are new since the last one. If nothing is new it takes an ordinary one.",
+          "The mumble: a filtered buzz at 110 to 160 Hz with the rhythm of the words, one burst for each syllable, through the hall's echo. Below the fight by 12 dB."
+        ],
+        "bar": [
+          "Somebody reads one aloud to a friend.",
+          "You can play ten runs with it on and not turn it off."
+        ],
+        "traps": [
+          "No jokes about the game, no meta, no exclamation marks.",
+          "Kiln owns the big moments. The clerk is never first to speak about a boss.",
+          "Ruling R-QUIET-FREIGHT: ships stuck to your haul never talk."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "PLAY-BOSS-ENTRANCE",
@@ -12359,38 +12422,33 @@
     },
     {
       "id": "STRUCT-ONE-ORE-PATH",
-      "board": "engine",
-      "title": "One way ore is made, and the drill is not armed in Swarm",
+      "board": "ember",
+      "title": "In Swarm the mining and building keys do nothing, and three lines read like a person wrote them",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 65,
+      "priority": 64,
       "seat": "astra-high",
-      "budgetMin": 110,
+      "budgetMin": 40,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "PLAY-SALVAGE-BY-HAND-CRACK"
-      ],
+      "dependsOn": [],
       "files": [
-        "src/systems/mining.js",
-        "src/systems/drill.js",
-        "src/systems/input.js",
-        "src/systems/tetherGameplay.js"
+        "src/data/inputContexts.js",
+        "src/ui/input.js",
+        "src/systems/asteroidSites.js",
+        "test/target-interaction-semantics.test.mjs"
       ],
       "tests": [
-        "test/night-x40.test.mjs",
-        "test/break-seam.test.mjs",
-        "test/night-x17.test.mjs",
-        "test/night-x47.test.mjs"
+        "test/target-interaction-semantics.test.mjs"
       ],
-      "player": "Mining a rock by beam, by ramming or with the drill winch yields through one rule. In Swarm the build key and the drill do nothing, as they should.",
-      "design": "Two systems make ore: src/systems/mining.js (the beam) and drill.js (the winch drill), with separate yield, heat and events; and the B key and the drill have no Swarm guard (src/systems/input.js:1030, src/systems/tetherGameplay.js:1580), so an Adventure tool is live in the Pit. Build: 1. One yield owner: a rock's ore comes off through one function that takes the tool (beam, drill, impact) and returns lots; both systems call it and their own yield code is deleted. 2. Heat on the mining tool is a site value, never a gun value, and stays as it is. 3. The drill and the build key are declared Adventure-only through the door manifest (SIM-DOOR-SYSTEMS), not by an inline check. 4. The line 'This legacy line has no drill winch.' (input.js:1237) becomes 'This ship has no drill winch.' 5. Ledger lines drop the 'u' unit suffix (asteroidSites.js:4480, :5220). Yields stay within a percent of today's; name the moved replays.",
-      "check": "own-tree: the mining and drill tests the inserter lists plus a Swarm case where the keys do nothing; npm run -s check:sim:quick; name the moved replays.",
+      "player": "In the middle of a Swarm fight no wrong key opens a building screen.",
+      "design": "The bigger half of this job is done: beam and drones already share src/world/rockExtraction.js, and the deep drill is its own small game with its own pay. Two things are left.\n1. src/data/inputContexts.js, contextUiAllowed(state, uiAction): today it only narrows in combat, so in Swarm B, Shift+B, U and others still act. Add a frozen set SWARM_OFF_UI = drill, fieldBuild, claimBase, fleetCommand, footprint, range, and return false for them when inputContextFor(state) is 'swarm'. src/ui/input.js asks this function for every one of those keys, so nothing else changes.\n2. src/ui/input.js about 1260: \"This legacy line has no drill winch. Relatch with the standard line to drill.\" becomes \"This Rope has no drill winch. Latch with the standard Rope to drill.\" Change the test that reads it (test/target-interaction-semantics.test.mjs).\n3. src/systems/asteroidSites.js: amounts read \"40u Iron\". Drop the u in the lines a player reads (about 184, 187, 1950, 1953, 2220, 4467, 4557, 4563, 4578, 4579): \"40 Iron\". Ids and saved fields stay.",
+      "check": "npm test -- test/target-interaction-semantics.test.mjs test/swarm-controls.test.mjs plus a case: in Swarm each of the six is refused, in open flight each is allowed. Old sites load with the same amounts.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -12399,7 +12457,25 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Mining a rock by beam, by ramming or with the drill winch yields through one rule. In Swarm the build key and the drill do nothing, as they should."
+      "outcome": "Mining a rock by beam, by ramming or with the drill winch yields through one rule. In Swarm the build key and the drill do nothing, as they should.",
+      "craft": {
+        "moment": "Your finger slips from the bomb key in round nine, and the fight goes on.",
+        "sparks": [
+          "A refused key is silent. No buzz, no message.",
+          "Read the ten site lines aloud while you are there. If one sounds like a printer, put a better one in the receipt."
+        ],
+        "technique": [
+          "One set and one line in contextUiAllowed. Put the swarm test before the combat test."
+        ],
+        "bar": [
+          "All six keys are dead in Swarm and alive outside."
+        ],
+        "traps": [
+          "comms, codex, cargo, find, pause and help stay alive in Swarm.",
+          "PLAY-SALVAGE-BY-HAND-CRACK changes mining itself. Do not touch mining.js or drill.js here."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "STRUCT-SPLIT-VFX",
@@ -12442,13 +12518,13 @@
     {"id":"STRUCT-SPLIT-AUDIO","title":"audioSystem.js becomes a short host and a folder of owners","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {
       "id": "STRUCT-SPLIT-WORLD",
-      "board": "engine",
+      "board": "ember",
       "title": "world.js becomes a short host and a folder of owners",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 94,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -12463,7 +12539,7 @@
         "test/red-kite.test.mjs"
       ],
       "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
-      "design": "src/systems/world.js is 9,743 lines. It is one object literal, const world, of 8,701 lines holding 32 _on* handlers, 30 _spawn* functions and 15 _tick* passes. It is simulation code: it may not import three.js or touch the DOM, and the order of its _tick* passes is behaviour. Cut it along these families, largest first, into src/systems/world/: (1) the 30 _spawn* functions into src/systems/world/spawn/<kind>.js (ships, stations, rocks and fields, wrecks and loot, places); (2) sector change and the jump (request, tunnel, cooldown, arrival) into src/systems/world/transit.js, which FX-GATE-TRANSIT then edits; (3) resource work state and the live record index into their own modules; (4) the 32 _on* handlers into a subscribe table. The host keeps the _tick* order in one visible list. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
+      "design": "src/systems/world.js is 9,275 lines. It is one object literal, const world, of 8,701 lines holding 32 _on* handlers, 30 _spawn* functions and 15 _tick* passes. It is simulation code: it may not import three.js or touch the DOM, and the order of its _tick* passes is behaviour. Cut it along these families, largest first, into src/systems/world/: (1) the 30 _spawn* functions into src/systems/world/spawn/<kind>.js (ships, stations, rocks and fields, wrecks and loot, places); (2) sector change and the jump (request, tunnel, cooldown, arrival) into src/systems/world/transit.js, which FX-GATE-TRANSIT then edits; (3) resource work state and the live record index into their own modules; (4) the 32 _on* handlers into a subscribe table. The host keeps the _tick* order in one visible list. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
       "check": "node scripts/check-arch.mjs (or npm run -s check:arch) with the lowered count; own-tree: node --test on the tests the inserter lists; npm run -s check:sim:quick must not move.",
       "deletes": [],
       "firmness": "direct",
@@ -12473,7 +12549,30 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "craft": {
+        "moment": "You jump to Ceres and everything is where it was. The builder who places wrecks opens the file about wrecks.",
+        "sparks": [
+          "Stop after one family if the evening is short. One clean cut is a finished job.",
+          "If a family turns out to be used by nobody, say so in the receipt instead of moving it."
+        ],
+        "technique": [
+          "Start with the 30 _spawn* functions, one kind for each commit (wrecks first, ships last).",
+          "For each family: list its functions and what they read from outside. Move them unchanged into the new file with the owner as the first argument. Leave one line in the old place that calls them.",
+          "Commit, then take the next."
+        ],
+        "bar": [
+          "Every test and every recorded run gives the same result as before.",
+          "world.js is shorter and its row in scripts/engine/ratchets.json is lowered to the new number."
+        ],
+        "traps": [
+          "If a recorded run changes, the cut was wrong. Put it back; do not look for a reason.",
+          "The order of the 15 _tick* passes is the game's behaviour. It stays in world.js, in one visible list.",
+          "This is simulation code. The new files may not import three.js or touch the page.",
+          "Somebody commits to world.js about five times a day. Keep each cut under an hour."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "STRUCT-SPLIT-LAW",
@@ -12512,13 +12611,13 @@
     },
     {
       "id": "STRUCT-SPLIT-MISSIONS",
-      "board": "engine",
+      "board": "ember",
       "title": "missions.js becomes a short host and a folder of owners",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 94,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -12533,7 +12632,7 @@
         "test/red-kite.test.mjs"
       ],
       "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
-      "design": "src/systems/missions.js is 6,652 lines. It is one object literal, const missions, of 5,932 lines; sibling files missionStoryOps.js, missionBoardOps.js and missionObjectiveOps.js already hold parts of it, so the pattern exists. Cut it along these families, largest first, into src/systems/ (beside the existing mission*Ops files): (1) accept, settle and receipt (missionReceiptFor, missionPaydayLine, the _settle* family) into missionSettleOps.js; (2) destination and nearest-target finding (dest*, _nearest*) into missionDestinations.js; (3) restore and reconcile on load (_restore*, _reconcile*) into missionSaveOps.js; (4) the frontier and delivery special cases (isB1CargoDelivery, _frontier*) beside the story ops. The host keeps the step bus and the public surface. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
+      "design": "src/systems/missions.js is 6,652 lines. It is one object literal, const missions, of 6,737 lines; sibling files missionStoryOps.js, missionBoardOps.js and missionObjectiveOps.js already hold parts of it, so the pattern exists. Cut it along these families, largest first, into src/systems/ (beside the existing mission*Ops files): (1) accept, settle and receipt (missionReceiptFor, missionPaydayLine, the _settle* family) into missionSettleOps.js; (2) destination and nearest-target finding (dest*, _nearest*) into missionDestinations.js; (3) restore and reconcile on load (_restore*, _reconcile*) into missionSaveOps.js; (4) the frontier and delivery special cases (isB1CargoDelivery, _frontier*) beside the story ops. The host keeps the step bus and the public surface. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
       "check": "node scripts/check-arch.mjs (or npm run -s check:arch) with the lowered count; own-tree: node --test on the tests the inserter lists; npm run -s check:sim:quick must not move.",
       "deletes": [],
       "firmness": "direct",
@@ -12543,7 +12642,28 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "craft": {
+        "moment": "A job pays what it promised. The builder who checks that reads 600 lines instead of 6,737.",
+        "sparks": [
+          "Stop after one family if the evening is short. One clean cut is a finished job.",
+          "If a family turns out to be used by nobody, say so in the receipt instead of moving it."
+        ],
+        "technique": [
+          "Start with paying and receipts (missionReceiptFor, missionPaydayLine, the _settle* family).",
+          "For each family: list its functions and what they read from outside. Move them unchanged into the new file with the owner as the first argument. Leave one line in the old place that calls them.",
+          "Commit, then take the next."
+        ],
+        "bar": [
+          "Every test and every recorded run gives the same result as before.",
+          "missions.js is shorter and its row in scripts/engine/ratchets.json is lowered to the new number."
+        ],
+        "traps": [
+          "If a recorded run changes, the cut was wrong. Put it back; do not look for a reason.",
+          "STRUCT-ONE-PAY-FIELD is held by somebody and touches the same functions. Take another family until it lands."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "STRUCT-SPLIT-SAVE",
@@ -12763,13 +12883,13 @@
     },
     {
       "id": "STRUCT-SPLIT-SHIPWORKS",
-      "board": "ui",
+      "board": "ember",
       "title": "shipworks.js becomes a short host and a folder of owners",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 94,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -12784,7 +12904,7 @@
         "test/ship-stats.test.mjs"
       ],
       "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
-      "design": "src/ui/station/screens/shipworks.js is 6,568 lines. It is one factory, createShipStage, of 5,674 lines whose families are sync* (13), render* (12), dress* (6), explode* (6) and stage* (5). Cut it along these families, largest first, into src/ui/station/screens/shipworks/: (1) the exploded-view and slot layout (explode*, calculateSpatialSlotLayout) into shipworksLayout.js; (2) the row and card builders (buildRow, bestSwarmRunBlock, fittedRanksModel, render*) into shipworksCards.js; (3) stage dressing and the nameplate (dress*, stage*, nameplate*) into shipworksStage.js. CONTENT-MID-SHELF and CONTENT-WORKS-FEED-SHIPS then touch one small file each. Walk every control after each cut. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
+      "design": "src/ui/station/screens/shipworks.js is 6,529 lines. It is one factory, createShipStage, of 5,674 lines whose families are sync* (13), render* (12), dress* (6), explode* (6) and stage* (5). Cut it along these families, largest first, into src/ui/station/screens/shipworks/: (1) the exploded-view and slot layout (explode*, calculateSpatialSlotLayout) into shipworksLayout.js; (2) the row and card builders (buildRow, bestSwarmRunBlock, fittedRanksModel, render*) into shipworksCards.js; (3) stage dressing and the nameplate (dress*, stage*, nameplate*) into shipworksStage.js. CONTENT-MID-SHELF and CONTENT-WORKS-FEED-SHIPS then touch one small file each. Walk every control after each cut. Rules for every file split (docs/BUILD_RECIPES.md, 'Splitting a giant file'). 1. Zero behaviour change: no replay hash, test expectation or public import may move; if one does, the cut was wrong. 2. Move, do not rewrite: lift whole methods with their private helpers into the new module as plain functions that take the owner (or the state they read) as an argument; the host keeps a one-line call. 3. One family per commit, so a bad cut reverts alone. 4. The host keeps init, the per-frame or per-tick order, dispose and the public surface, in that order, readable top to bottom. 5. No barrel files and no re-exports left behind: callers import the new module directly. 6. Shared scratch objects move with the family that owns them. 7. The shrink-only line count for the file in scripts/check-arch (STRUCT-8) is lowered to the new size in the same commit. Stop at the budget with what is cut and green.",
       "check": "node scripts/check-arch.mjs (or npm run -s check:arch) with the lowered count; own-tree: node --test on the tests the inserter lists; npm run -s check:sim:quick must not move.",
       "deletes": [],
       "firmness": "direct",
@@ -12794,7 +12914,29 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "craft": {
+        "moment": "The Shipyard opens as before. The builder who wants to change how a hull comes apart opens one short file.",
+        "sparks": [
+          "Stop after one family if the evening is short. One clean cut is a finished job.",
+          "If a family turns out to be used by nobody, say so in the receipt instead of moving it."
+        ],
+        "technique": [
+          "Start with the exploded view and slot layout (explode*, calculateSpatialSlotLayout).",
+          "For each family: list its functions and what they read from outside. Move them unchanged into the new file with the owner as the first argument. Leave one line in the old place that calls them.",
+          "Commit, then take the next."
+        ],
+        "bar": [
+          "Every test and every recorded run gives the same result as before.",
+          "shipworks.js is shorter and its row in scripts/engine/ratchets.json is lowered to the new number."
+        ],
+        "traps": [
+          "If a recorded run changes, the cut was wrong. Put it back; do not look for a reason.",
+          "The functions sit inside one factory and share its variables. Pass what they need; do not make the variables global.",
+          "Most of these functions draw. Compare bench pictures of the Shipyard before and after each cut."
+        ],
+        "level": "any"
+      }
     },
     {"id":"STRUCT-TEST-DIET","title":"Tests that test documents, or code the game does not ship, are deleted","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {"id":"STRUCT-SCRIPT-DIET","title":"Scripts nobody calls are deleted","domain":"STRUCT","fullRowAt":"c0196beddb"},
@@ -13270,14 +13412,14 @@
     {
       "id": "FX-R-MIX-ENEMY-BOMB-ARM",
       "board": "sound",
-      "title": "Locate an arming enemy bomb by its mechanism",
+      "title": "You hear an enemy bomb being wound up, and from where",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 58,
+      "priority": 70,
       "seat": "codex",
-      "budgetMin": 75,
+      "budgetMin": 40,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -13293,9 +13435,9 @@
         "test/bomb-audio-loops.test.mjs",
         "test/kit.test.mjs"
       ],
-      "player": "Locate an arming enemy bomb by its mechanism",
-      "design": "This shipped once (commit tag [fh2:mix-enemy-bomb-arm]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-mix-enemy-bomb-arm.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/audio/bombAudio.js:297. Left to do: Positional enemy-bomb ticks at family rate are built (collectBombBlinkTargets, BOMB_FAMILY_RATE, bombs:primed at 658). Left: the arm cue reuses the detonate inhale recipe (bombAudio.js:33-37), so give arm its own voice. The brief's own-rack bay click needs a check. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "own-tree: node --test test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs plus the job's tests; listen once.",
+      "player": "Behind you, left, something is winding up like a cheap clock. You have until the clack.",
+      "design": "Enemy bombs already tick from where they are, faster as they near the end, at a pitch for each kind (BOMB_FAMILY_RATE). Only the first moment is wrong: arming plays the explosion sound slowed down (resolveBombPhaseVoice in src/audio/bombAudio.js, phase arm, recipeId: row.recipeId, rate family x 0.72).\n1. src/data/audioRecipes.js, directly after sfx_bomb_blink_tick, add three recipes, category weapon, bus combat. sfx_bomb_arm_wind: type oscillator, wave sawtooth, baseFreq 90, freqSweep [90, 210], sweepTimeS 0.45, filterType bandpass, filterFreq 900, filterQ 3, gainEnvelope { attack: 0.05, sustain: 0.5, release: 0.08 }. sfx_bomb_arm_latch: type noise_burst, noiseColor white, filterType bandpass, filterFreq 2600, filterQ 4, delayS 0.46, gainEnvelope { attack: 0.001, decay: 0.02, sustain: 0, release: 0.06 }, transientClick { gain: 0.5 }. sfx_bomb_arm: type layered, layers of those two, gainMult 0.8.\n2. In the arm branch use recipeId sfx_bomb_arm and rate family, gain 0.34 as today. One exception: bomb_singularity keeps its own inhale, which already sounds like what it does.\n3. The caption \"Payload arming.\" stays. Your own bombs keep the click of the rack when they leave.",
+      "check": "npm test -- test/mix-enemy-bomb-arm.test.mjs test/bomb-audio-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -13304,7 +13446,26 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Locate an arming enemy bomb by its mechanism"
+      "outcome": "Locate an arming enemy bomb by its mechanism",
+      "craft": {
+        "moment": "You cannot see it. You hear it wind, and your thumb is already on the Rope to throw it back.",
+        "sparks": [
+          "It sounds like something sold cheaply: a spring wound by hand, a latch that only just holds.",
+          "The latch is the promise. After it, the bomb is yours to use as much as theirs."
+        ],
+        "technique": [
+          "The position is already passed by playBombPhase. Change only what is played, not where.",
+          "If a bomb dies while winding, playBombPhase already stops it. Keep that."
+        ],
+        "bar": [
+          "With eyes shut you can point at it.",
+          "Nobody mistakes it for the explosion."
+        ],
+        "traps": [
+          "The pitch for each kind stays between 0.48 and 1.55. Do not add a second pitch change on top."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-R-FLIGHTLINE-RESCUE",
@@ -15307,7 +15468,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Tell a curious scan from a hostile lock warning"
+      "outcome": "Tell a curious scan from a hostile lock warning",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): sound is low priority. Being shot at already has its own sting, and a patrol that scans you already says so in a line."
     },
     {"id":"DIRECT-FIRST-TEN-MINUTES","title":"The first ten minutes of each door, second by second","domain":"DIRECT","fullRowAt":"c0196beddb"},
     {"id":"DIRECT-JOB-AUDIT","title":"Every open builder job is small enough and specific enough to build cold","domain":"DIRECT","fullRowAt":"c0196beddb"},
@@ -25331,7 +25493,7 @@
         "test/combat-verb-cues.test.mjs",
         "test/kit.test.mjs"
       ],
-      "player": "The Tower's file canisters clatter loose, every loom pick twangs, the Shoal's melt tinkles in the sun and stops in the shade, the Dark Lantern relights with a warm ring, and a Sker plate's chain snaps when the Rope tears it off the wall.",
+      "player": "You pull on a stone in the Loom and it answers with a note. Pull another.",
       "design": "Sector beds are NOT in this row: Nereid, Nyx and Kepler already play composed beds (COMPOSED_SECTOR_BEDS, src/audio/sectorScoreBeds.js:7, :9, :15), and test/al-ear-2-sector-beds-4242.test.mjs requires `resolveSectorBed` to return them, so a SECTOR_BEDS row in themeMatrix.js would override and break them. Do not touch themeMatrix.js.\n1. src/data/audioRecipes.js: append to RECIPES (:26) exactly these five objects (shapes of `sfx_emergent_crackle` :34 and `sfx_tether_twang` ~:2243): `{ id: 'sfx_tower_file_spill', category: 'impact', type: 'noise_burst', wave: 'sawtooth', baseFreq: 2400, filterType: 'highpass', filterFreq: 2000, filterQ: 0.8, gainMult: 0.6, gainEnvelope: { attack: 0.002, decay: 0.10, sustain: 0, release: 0.25 }, pitchRange: [0.9, 1.15] }`; `{ id: 'sfx_loom_pick_twang', category: 'ambient', type: 'oscillator', wave: 'triangle', baseFreq: 220, freqSweep: [220, 196], sweepTimeS: 0.4, gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.6 }, filterType: 'lowpass', filterFreq: 1800, pitchRange: [0.97, 1.03] }`; `{ id: 'sfx_shoal_melt_tinkle', category: 'ambient', type: 'oscillator', wave: 'sine', baseFreq: 1760, gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.08 }, gainMult: 0.4, pitchRange: [0.8, 1.3] }`; `{ id: 'sfx_hush_lantern_ring_low', category: 'ambient', type: 'oscillator', wave: 'sine', baseFreq: 330, gainEnvelope: { attack: 0.01, sustain: 0.0, release: 1.2 } }` and `{ id: 'sfx_hush_lantern_ring_high', category: 'ambient', type: 'oscillator', wave: 'sine', baseFreq: 495, gainMult: 0.5, gainEnvelope: { attack: 0.01, sustain: 0.0, release: 1.2 } }` with `{ id: 'sfx_hush_lantern_ring', category: 'ambient', type: 'layered', layers: ['sfx_hush_lantern_ring_low', 'sfx_hush_lantern_ring_high'] }`; `{ id: 'sfx_sker_chain_snap', category: 'impact', type: 'layered', layers: ['sfx_tether_crack', 'sfx_power_pin_clank'], gainMult: 1.1 }`. If test/audio-recipe-integrity.test.mjs rejects a `category` value, use the category of the recipe these were copied from.\n2. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88, beside `'mining:start'` :100): `'law:fileLost': 'sfx_tower_file_spill'`, `'loom:pick': 'sfx_loom_pick_twang'`, `'shoal:melting': 'sfx_shoal_melt_tinkle'`, `'hush:lanternLit': 'sfx_hush_lantern_ring'`, `'sker:chainSnap': 'sfx_sker_chain_snap'` (installCombatVerbCueDispatch ~:786 subscribes every key). In `combatVerbRecipe(verbId, payload)` (~:432), beside the `tether:cut` payload case, add `if (verbId === 'shoal:melting' && payload?.inSun !== true) return '';` so the tinkle plays only on entering the sun.\n3. src/audio/recipeCaptions.js: beside `ROPE_CAPTIONS` (~:22) add a sibling frozen table read by the same lookup that reads ROPE_CAPTIONS: `sfx_tower_file_spill: 'Files spill loose.'`, `sfx_loom_pick_twang: 'A loom string plucks.'`, `sfx_shoal_melt_tinkle: 'Ice ticks in the sun.'`, `sfx_hush_lantern_ring: 'The lantern rings alight.'`, `sfx_sker_chain_snap: 'The wall chain snaps.'`.",
       "check": "node --test test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/combat-verb-cues.test.mjs test/al-ear-2-sector-beds-4242.test.mjs.",
       "deletes": [],
@@ -25343,7 +25505,24 @@
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "The Tower's file canisters clatter loose, every loom pick twangs, the Shoal's melt tinkles in the sun and stops in the shade, the Dark Lantern relights with a warm ring, and a Sker plate's chain snaps when the Rope tears it off the wall.",
-      "brief": "docs/worldbuilding/sheets/worlds/sector-play.md"
+      "brief": "docs/worldbuilding/sheets/worlds/sector-play.md",
+      "craft": {
+        "moment": "The ice drifts out of the shadow. It begins to tick, like a roof in spring, and stops when the shade takes it back.",
+        "sparks": [
+          "The loom stones could each have their own note, by their size, so a pilot with a Rope can play something. The recipe takes a rate; the event may carry the mass.",
+          "The chain on the Sker plate is two sounds: the crack, and half a second later the links coming down on the hull."
+        ],
+        "technique": [
+          "The five recipes are written out in step 1. Copy them."
+        ],
+        "bar": [
+          "Each is heard once and understood."
+        ],
+        "traps": [
+          "Do not touch themeMatrix.js. The sectors' music is already right."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-PUNK-SMILEY-SHEETS",
@@ -27440,7 +27619,24 @@
         "Row edit 21 Dec: changed by docs/worldbuilding/vibe/LINE-BANKS.md section 9 (Changes to existing rows)."
       ],
       "outcome": "Every station the pilot docks at speaks as its kind and is staffed by someone with a name and a thing in their hand. This row is the one table every station voice, sign and light reads.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "moment": "You dock somewhere new, and before you read the name you know whose place it is: she is holding a ledger tied shut with cable.",
+        "sparks": [
+          "Every clerk holds one thing. It is the whole portrait, and every later joke can lean on it.",
+          "Eight kinds of place, and no line that could be said at two of them."
+        ],
+        "technique": [
+          "All words are in docs/worldbuilding/sheets/stations/station-faces.md. Copy them by character. src/data/counterLines.js exports a counterLine too: when this file is in, its callers move here and that function goes."
+        ],
+        "bar": [
+          "Cover the station's name, read three lines, and you can say which kind it is."
+        ],
+        "traps": [
+          "Do not improve a line. Write a better one in the receipt."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STATION-PA",
@@ -27468,7 +27664,7 @@
         "test/night-x56.test.mjs",
         "test/u-station-parts.test.mjs"
       ],
-      "player": "Docked at Ceres the loudspeaker talks about the pour and the slag; at a fence it refuses to say names; at Customs it reminds you REF 44-C is always in force. No two kinds share a line, and a station never starts its rotation where another does.",
+      "player": "Ceres shouts about the ladle. The fence's loudspeaker refuses to say names. Customs reminds you that REF 44-C is always in force.",
       "design": "Recipe: world recipe 14, docs/BUILD_RECIPES.md:552. The words are in src/data/stationFaces.js (CONTENT-STATION-FACES-DATA); this row only wires them. Timing, cadence and the presenter (src/ui/station/stationLife.js) do not change. Never edit src/localization/catalogs/en-US.generated.json (the lead regenerates it).\n1. src/data/stationLife.js: add `import { stationFaceFor, fillFaceLine } from './stationFaces.js';` and `import { hash32 } from '../core/rng.js';`. Delete the TYPE table (:7-15). In stationLifeProfile (:18) replace `const type = TYPE[station.type] || TYPE.trade_hub;` with `const face = stationFaceFor(stationId);` and return prefix: face.callsign, notice: fillFaceLine(face.pa[0], { berth: BAY_SLOTS[0].berth }) (the Concourse's first line carries {berth}), crowdHz: face.crowdHz, crowdGain: face.crowdGain * (.65 + barPressureAt(stationId, time)) * (standing === 'guarded' ? .7 : 1), plus a new field faceId: face.id. type stays station.type.\n2. stationBayCalls (:63): keep the loop and timing. Replace the text with `const face = stationFaceFor(profile.stationId);` (once, above the loop) and text: direction === 'inbound' ? fillFaceLine(face.inbound, { callsign: profile.prefix, berth: slot.berth }) : fillFaceLine(face.outbound, { callsign: profile.prefix, berth: slot.berth }). Delete the now-unused `callsign` const.\n3. stationPALine (:81): replace the whole body with: const face = stationFaceFor(profile.stationId); if (!(index > 0)) return `${profile.stationName}. ${fillFaceLine(face.bell, { shift: profile.shift.name })}`; if (index % 4 === 2 && (profile.standing === 'guarded' || profile.standing === 'welcome')) return face[profile.standing]; return fillFaceLine(face.pa[(hash32(profile.stationId) + index) % face.pa.length], { berth: BAY_SLOTS[0].berth });. The presenter already calls index 0 for the watch bell and 1, 2, 3 ... for the rotation (src/ui/station/stationLife.js:87, :105).\n4. test/pulse-station-436-4242.test.mjs, the test 'station sound reads actual type, faction, standing and the existing watch calendar' (:40): change :48 to assert.match(stationPALine(ceres), /^Ceres Refinery\\. .* at the ladle\\./); :50 to /Nobody look/; :52 to /swept twice/. Add in the same test: assert.equal(stationLifeProfile(state, 'station_customs').prefix, 'Desk'); assert.equal(stationLifeProfile(state, 'station_forge').prefix, 'Shop'); assert.equal(stationLifeProfile(state, 'station_smuggler').faceId, 'backstairs'); then state.factions.faction_scn.rep = 0; const plain = stationLifeProfile(state, 'station_helios'); assert.equal(plain.standing, 'ordinary'); new Set(Array.from({ length: 12 }, (_, i) => stationPALine(plain, i + 1))).size === 12, every one of them in STATION_FACES.concourse.pa.map(l => fillFaceLine(l, { berth: 7 })) (import STATION_FACES and fillFaceLine from ../src/data/stationFaces.js; line 1 carries {berth}, so compare filled lines). The bay-call assertions at :69-71 keep passing unchanged (Helios's inbound line contains 'berth 7 is clear').",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/stationLife.js,test/pulse-station-436-4242.test.mjs -- node --test test/pulse-station-436-4242.test.mjs test/station-faces.test.mjs (green). git grep -nw TYPE -- src/data/stationLife.js returns nothing.",
       "deletes": [],
@@ -27480,7 +27676,24 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "Docked at Ceres the loudspeaker talks about the pour and the slag; at a fence it refuses to say names; at Customs it reminds you REF 44-C is always in force. No two kinds share a line, and a station never starts its rotation where another does.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "moment": "You are counting ore. Overhead, without interest: \"Ladle two is pouring. If you can read this, step back.\"",
+        "sparks": [
+          "The best line is the one you hear while doing something else. Never hold anything up for it.",
+          "A place that does not like you says so over the loudspeaker, to everybody."
+        ],
+        "technique": [
+          "The steps are complete. The words come only from src/data/stationFaces.js."
+        ],
+        "bar": [
+          "An hour docked, and no line twice in a row."
+        ],
+        "traps": [
+          "Timing and the presenter stay exactly as they are."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STATION-COUNTER-WORDS",
@@ -27513,8 +27726,8 @@
         "test/ilex-ark.test.mjs",
         "test/red-kite.test.mjs"
       ],
-      "player": "Short of cash at Helios, the counter says \"Fuel Cells: cash up front. You're short 40 cr.\"; at a refinery \"Pour's 40 cr short. Metal doesn't wait.\"; a fence refuses with \"We don't have that. It's behind you.\" The toast and the comms voice say the same line.",
-      "design": "Recipe: world recipe 14, docs/BUILD_RECIPES.md:552. Never edit src/localization/catalogs/en-US.generated.json (only scripts/extract-localization.mjs --write writes it; the lead regenerates). The radio voice of stations (stationVoiceFor, economy.js:411: Dock control / Yardmaster on blockades, strikes, grudge notes) stays as it is: that is the ring controller, not the counter.\n1. src/systems/economy.js: add `import { counterLine } from '../data/stationFaces.js';` beside the other data imports. normalizeCredits is the file's own (:538); CMDTY_BY_ID is the commodity map already imported (:27).\n2. handleTrade (:3418), in `if (!res.ok) {`, before `const msg =` (:3439): const shortCr = res.reason === 'credits' ? Math.max(1, Math.ceil((Number(res.need) || 0) - normalizeCredits(state.player && state.player.credits))) : 0; const item = (CMDTY_BY_ID.get(commodityId) && CMDTY_BY_ID.get(commodityId).name) || null; const counter = res.reason === 'credits' ? counterLine(stationId, 'short', item ? { short: shortCr, item } : { short: shortCr }, commodityId) : res.reason === 'untraded' ? counterLine(stationId, 'refusal', {}, commodityId) : null;. In the msg chain: 'credits' gives counter (was 'Insufficient credits'); 'untraded' gives counter (was 'This berth does not trade that good'); 'black_market_locked' keeps its Quiet-entrance text (it is the route pointer, so it gets no counter line and the comms voice keeps its reason word). The economy:tradeFailed payload (:3456) gains line: counter (null for every other reason).\n3. Five counter services, same file; each toast keeps its kind and ttl, only text changes, and every short is Math.max(1, Math.ceil(price - credits)): survey fix (:5112) text counterLine(this.dockedStationId(), 'short', { short: Math.max(1, Math.ceil(SURVEY_FIX_PRICE - credits)), item: 'Survey fix' }, 'survey_fix') (credits is the const above it); hull wash (:5368) the same call with short Math.max(1, Math.ceil(HULL_WASH_CR - normalizeCredits(player.credits))), item 'Hull wash', seed 'hull_wash'; munitions (:5389) short Math.max(1, Math.ceil(cost - normalizeCredits(state.player.credits))), item 'Munitions', seed 'munitions'; insurance (:5442) short Math.max(1, Math.ceil(cost - normalizeCredits(state.player.credits))), item 'Insurance', seed 'insurance'; cargo policy (:5524) short Math.max(1, Math.ceil(quote.premiumCr - normalizeCredits(player.credits))), item 'Cargo policy', seed 'cargo_policy'. this.dockedStationId() is the same call handleTrade makes (:3421); when it is null, counterLine falls back to the Concourse face. The bribe (:5831) is paid to a patrol, not a counter: its text becomes `Short ${Math.max(1, Math.ceil(cost - normalizeCredits(player && player.credits)))} cr. The fine stands.`\n4. src/audio/handlers/world.js onTradeFailed (:219): text becomes typeof p.line === 'string' && p.line ? p.line : `Refused — ${word}.`. id, channel and ttl unchanged.\n5. test/economy-trade-refusal.test.mjs: the existing seed-4242 test keeps passing (its payload has no line). Add test 'a short purse is the counter\\'s line, through handleTrade': const emitted = []; const state = createGameState(4242); state.player.credits = 100; const sys = { ...economy, state, bus: { emit: (n, p) => emitted.push({ n, p }) }, dockedStationId: () => 'station_ceres', execute: () => ({ ok: false, reason: 'credits', need: 140 }) }; sys.handleTrade('cmdty_ore_iron', 'buy', 1, { intentId: 't1' }); const failed = emitted.find(e => e.n === 'economy:tradeFailed').p; (import { STATION_FACES, fillFaceLine } from '../src/data/stationFaces.js') assert.match(failed.line, /40 cr/); assert.ok(STATION_FACES.smelter.short.some(l => fillFaceLine(l, { short: 40, item: 'Iron Ore' }) === failed.line)); assert.equal(emitted.find(e => e.n === 'toast').p.text, failed.line). Then build the audio instance exactly as the test at :44 does (const bus = new EventBus(); const audioInst = Object.create(audio); audioInst.state = state; audioInst.bus = bus; audioInst.rt = { _signatureLastAt: {} }; audioInst.play = () => ({ stop: () => {} }); const said = []; bus.on('voice:say', p => said.push(p)); audioInst.init({ state, bus });), bus.emit('economy:tradeFailed', failed), and assert.equal(said[0].text, failed.line). Add a second test the same way with dockedStationId: () => 'station_smuggler' and execute: () => ({ ok: false, reason: 'untraded' }): assert.ok(STATION_FACES.backstairs.refusal.includes(failed.line)).",
+      "player": "Forty credits short at the refinery: \"Pour's 40 cr short. Metal doesn't wait.\"",
+      "design": "Recipe: world recipe 14, docs/BUILD_RECIPES.md:552. Never edit src/localization/catalogs/en-US.generated.json (only scripts/extract-localization.mjs --write writes it; the lead regenerates). The radio voice of stations (stationVoiceFor, economy.js:411: Dock control / Yardmaster on blockades, strikes, grudge notes) stays as it is: that is the ring controller, not the counter.\n1. src/systems/economy.js: add `import { counterLine } from '../data/stationFaces.js';` beside the other data imports. normalizeCredits is the file's own (:538); CMDTY_BY_ID is the commodity map already imported (:27).\n2. handleTrade (:3418), in `if (!res.ok) {`, before `const msg =` (:3439): const shortCr = res.reason === 'credits' ? Math.max(1, Math.ceil((Number(res.need) || 0) - normalizeCredits(state.player && state.player.credits))) : 0; const item = (CMDTY_BY_ID.get(commodityId) && CMDTY_BY_ID.get(commodityId).name) || null; const counter = res.reason === 'credits' ? counterLine(stationId, 'short', item ? { short: shortCr, item } : { short: shortCr }, commodityId) : res.reason === 'untraded' ? counterLine(stationId, 'refusal', {}, commodityId) : null;. In the msg chain: 'credits' gives counter (was 'Insufficient credits'); 'untraded' gives counter (was 'This berth does not trade that good'); 'black_market_locked' keeps its Quiet-entrance text (it is the route pointer, so it gets no counter line and the comms voice keeps its reason word). The economy:tradeFailed payload (:3456) gains line: counter (null for every other reason).\n3. Five counter services, same file; each toast keeps its kind and ttl, only text changes, and every short is Math.max(1, Math.ceil(price - credits)): survey fix (:5112) text counterLine(this.dockedStationId(), 'short', { short: Math.max(1, Math.ceil(SURVEY_FIX_PRICE - credits)), item: 'Survey fix' }, 'survey_fix') (credits is the const above it); hull wash (:5368) the same call with short Math.max(1, Math.ceil(HULL_WASH_CR - normalizeCredits(player.credits))), item 'Hull wash', seed 'hull_wash'; munitions (:5389) short Math.max(1, Math.ceil(cost - normalizeCredits(state.player.credits))), item 'Munitions', seed 'munitions'; insurance (:5442) short Math.max(1, Math.ceil(cost - normalizeCredits(state.player.credits))), item 'Insurance', seed 'insurance'; cargo policy (:5524) short Math.max(1, Math.ceil(quote.premiumCr - normalizeCredits(player.credits))), item 'Cargo policy', seed 'cargo_policy'. this.dockedStationId() is the same call handleTrade makes (:3421); when it is null, counterLine falls back to the Concourse face. The bribe (:5831) is paid to a patrol, not a counter: its text becomes `Short ${Math.max(1, Math.ceil(cost - normalizeCredits(player && player.credits)))} cr. The fine stands.`\n4. src/audio/handlers/world.js onTradeFailed (:219): text becomes typeof p.line === 'string' && p.line ? p.line : `Refused — ${word}.`. id, channel and ttl unchanged.\n5. test/economy-trade-refusal.test.mjs: the existing seed-4242 test keeps passing (its payload has no line). Add test 'a short purse is the counter\\'s line, through handleTrade': const emitted = []; const state = createGameState(4242); state.player.credits = 100; const sys = { ...economy, state, bus: { emit: (n, p) => emitted.push({ n, p }) }, dockedStationId: () => 'station_ceres', execute: () => ({ ok: false, reason: 'credits', need: 140 }) }; sys.handleTrade('cmdty_ore_iron', 'buy', 1, { intentId: 't1' }); const failed = emitted.find(e => e.n === 'economy:tradeFailed').p; (import { STATION_FACES, fillFaceLine } from '../src/data/stationFaces.js') assert.match(failed.line, /40 cr/); assert.ok(STATION_FACES.smelter.short.some(l => fillFaceLine(l, { short: 40, item: 'Iron Ore' }) === failed.line)); assert.equal(emitted.find(e => e.n === 'toast').p.text, failed.line). Then build the audio instance exactly as the test at :44 does (const bus = new EventBus(); const audioInst = Object.create(audio); audioInst.state = state; audioInst.bus = bus; audioInst.rt = { _signatureLastAt: {} }; audioInst.play = () => ({ stop: () => {} }); const said = []; bus.on('voice:say', p => said.push(p)); audioInst.init({ state, bus });), bus.emit('economy:tradeFailed', failed), and assert.equal(said[0].text, failed.line). Add a second test the same way with dockedStationId: () => 'station_smuggler' and execute: () => ({ ok: false, reason: 'untraded' }): assert.ok(STATION_FACES.backstairs.refusal.includes(failed.line)).\n6. The rest of the flat station lines, each changed at its source: the bomb rack's \"Not enough credits\" in src/systems/bombs.js becomes counterLine(dockedStationId, 'short', { short: cost - credits, item: def.name }); \"Select a slot to see what fitting or stripping it does.\" becomes \"Pick a slot. See what bolts on, what comes off.\"; \"Tutorial Beacon\" as a place becomes \"the Pilot Buoy\"; \"below 12 WU/s\" and \"could not be rebound\" in src/data/encounters/8104-pro-five-storm-chase.js become \"slower than a walking pace\" and \"is lost\". Find each with git grep; if it is already gone, go on.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/economy.js,src/audio/handlers/world.js,test/economy-trade-refusal.test.mjs -- node --test test/economy-trade-refusal.test.mjs test/rc-industry-true.test.mjs test/station-faces.test.mjs (green); npm run -s check:sim:quick (green); node scripts/test-kit/own-tree.mjs --own=src/systems/economy.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1 (economy toasts run in the simulation and may sit in an event digest, which is why this row is marked as moving replays: if a replay moves, write its id and both hashes in the receipt and stop; the lead re-records. Spend no time on hash forensics). git grep -n \"Not enough credits for\" -- src/systems/economy.js returns nothing.",
       "deletes": [],
       "firmness": "direct",
@@ -27525,7 +27738,26 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "Short of cash at Helios, the counter says \"Fuel Cells: cash up front. You're short 40 cr.\"; at a refinery \"Pour's 40 cr short. Metal doesn't wait.\"; a fence refuses with \"We don't have that. It's behind you.\" The toast and the comms voice say the same line.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "moment": "You want the good bomb. She looks at your purse, then at you. \"You're 40 cr shy of a Slug.\"",
+        "sparks": [
+          "The line names the gap. You leave the counter knowing exactly which rock to crack.",
+          "A fence never says no. \"We don't have that. It's behind you.\""
+        ],
+        "technique": [
+          "The steps are complete. One helper in economy.js for \"short by how much\" is fine; the six places then read alike."
+        ],
+        "bar": [
+          "The toast and the voice say the same words.",
+          "The words \"Not enough credits\" are nowhere at a station."
+        ],
+        "traps": [
+          "The bribe is paid to a patrol, not to a counter. It has its own line.",
+          "Recorded runs may hold these words. If one moves, name it and stop."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STATION-SALE-RECEIPT",
@@ -27556,7 +27788,7 @@
         "test/inf-econ-10-shortage-premium-receipt.test.mjs",
         "test/wayfinding-partial-fill-repeat-remainder.test.mjs"
       ],
-      "player": "After selling ore at Helios the receipt strip reads \"Wex  Sold 12 Iron Ore  +240 cr · as quoted · Weighed, stamped, gone.\" At Ceres it is Agathe Rusk and \"Still warm. Mind the ingot.\" A partial fill or a moved price keeps its plain facts.",
+      "player": "You sell twelve ore at Helios. Wex signs for it: \"Weighed, stamped, gone.\"",
       "design": "Recipe: world recipe 14. The strip renders receipt.title in its small label slot through titleCaseWords(lowercase) (src/ui/station/stationApp.js:1299, showReceipt), receipt.line as the main words and receipt.detail as the delta; stationApp.js does not change.\n1. src/ui/station/tradeReceipt.js: add `import { stationClerk, counterLine } from '../../data/stationFaces.js';`.\n2. formatTradeClearedReceipt: the three clean returns append the clerk's sale line at the very end of detail: the full-fill 'as quoted' return in the expectation branch (the one after `if (Math.abs(settledTotal - expectedTotal) > 1)`, :257), the 'as quoted' return in the projection branch (:294) and the final fallback (:301). Each detail gains + ' · ' + counterLine(p.stationId, 'sale', {}, p.receiptId ?? p.commodityId). The partial-fill and differing-total returns (:241, :251, :279, :288) are unchanged.\n3. tradeClearedReceipt (:174): right after `const receipt = formatTradeClearedReceipt(state, p, expectation);` add `if (receipt) receipt.title = stationClerk(p.stationId).name;` so every return is signed in one place, and delete the line `title: 'TRADE CLEARED',` from each of the seven returns in formatTradeClearedReceipt (:241, :251, :257, :279, :288, :294, :301). Rewrite the two header comments that name it (:3 and :168) to say \"the trade receipt\"; after that the words TRADE CLEARED appear nowhere in the file. Never edit src/localization/catalogs/en-US.generated.json (the lead regenerates it).\n4. test/pb-wire-trade.test.mjs (import { STATION_FACES } from '../src/data/stationFaces.js'): :109 becomes assert.equal(receipt.title, 'The duty clerk') (station_test is not a chart station); :127 becomes assert.match(receipt.detail, /^\\+100 cr · as quoted · /) and assert.ok(STATION_FACES.concourse.sale.some(l => receipt.detail.endsWith(l))). The four fallback assertions now carry the sale line too: :137 and :150 become assert.ok(receipt.detail.startsWith('+40 cr · '), receipt.detail); :169 becomes assert.ok(receipt.detail.startsWith('+60 cr · '), 'the stamp belongs to B, never to A'); :182 becomes assert.ok(receipt.detail.startsWith('+40 cr · '), receipt.detail). Add one test: const state = makeState({ holdQty: 6 }); const emitted = []; makeEconomy(state, emitted).execute('station_test', CMDTY, 'sell', 4); const receipt = tradeClearedReceipt(state, { ...completed(emitted), stationId: 'station_ceres' }); assert.equal(receipt.title, 'Agathe Rusk'); assert.ok(STATION_FACES.smelter.sale.some(l => receipt.detail.endsWith(l)), receipt.detail). test/inf-econ-10-shortage-premium-receipt.test.mjs:25 compares the fallback detail with equal: change it to assert.ok(receipt.detail.startsWith(`+${posted.total.toLocaleString('en-US')} cr · shortage premium included · `), receipt.detail). The other receipt tests named in tests use match, includes or doesNotMatch and keep passing unchanged.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/tradeReceipt.js,test/pb-wire-trade.test.mjs,test/inf-econ-10-shortage-premium-receipt.test.mjs -- node --test test/pb-wire-trade.test.mjs test/pb-trade-residue.test.mjs test/market-worker-correlation.test.mjs test/inf-econ-10-shortage-premium-receipt.test.mjs test/wayfinding-partial-fill-repeat-remainder.test.mjs (green). node scripts/ui-bench.mjs --shot=station-trade-cleared, open the PNG: the strip's label reads Wex, the detail ends with a Concourse sale line, and the strip does not run under the COMMS words; then node scripts/ui-bench.mjs --shot=station-trade-cleared --walk.",
       "deletes": [],
@@ -27568,7 +27800,24 @@
         "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "After selling ore at Helios the receipt strip reads \"Wex  Sold 12 Iron Ore  +240 cr · as quoted · Weighed, stamped, gone.\" At Ceres it is Agathe Rusk and \"Still warm. Mind the ingot.\" A partial fill or a moved price keeps its plain facts.",
-      "brief": "docs/worldbuilding/sheets/stations/station-faces.md"
+      "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
+      "craft": {
+        "moment": "The slip comes down on the ticket spike with the others. They are all yours.",
+        "sparks": [
+          "The spike on Wex's counter grows: one paper more for every sale you ever made there. After a month it is a small white tower, and you did that. (Needs the clerk plate, FX-STATION-CLERK-PLATE. Write it there, do not build it here.)",
+          "A sale at a bad price gets the facts and no joke. The clerk knows."
+        ],
+        "technique": [
+          "The steps are complete. The name is set in one place, after the receipt is built."
+        ],
+        "bar": [
+          "You can still read the sum in one glance. The line comes last."
+        ],
+        "traps": [
+          "Partial sales and moved prices keep their plain words."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-STATION-CLERK-PLATE",
@@ -28583,14 +28832,14 @@
     {
       "id": "STRUCT-YARD-RETIRE-SAVES",
       "board": "engine",
-      "title": "Delete the ten rate-only machines, with a refund",
+      "title": "The eleven yard machines that only changed a number are gone, and you get your parts back",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 90,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 120,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -28617,9 +28866,9 @@
         "test/u-site-heat-machines.test.mjs",
         "test/u-bank-plate.test.mjs"
       ],
-      "player": "An old save with a Radiator Mast or a Battery Bank loads with the machine gone and its build cost back in the claim's stock: \"Radiator Mast retired. Parts returned.\"",
-      "design": "The loader drops any machine whose id has no row (normalizeSiteMachines in src/systems/asteroidSites.js), so the refund has to happen in a numbered save migration that runs before it. The Bank Plate is not part of this job: it stays in the palette and keeps working until STRUCT-YARD-BANK-PLATE-TO-FIN.\n1. The migration. Bump CURRENT_VERSION in src/data/saveVersion.js by one (36 to 37 today; take the next free number when you start and name the files to match), add src/save/migrations/v36ToV37.js exporting migrateV36ToV37(data), and register it in MIGRATIONS (src/save/migrations.js). It holds RETIRED = [sm_charge_press, sm_auto_drill, sm_relay, sm_cryo_condenser, sm_radiator_mast, sm_coolant_loop, sm_seismic_brace, sm_capacitor_bank, sm_battery_bank, sm_harmonic_resonator] and a frozen RETIRED_COST table of { name, cost } copied from those ten SITE_MACHINES rows before step 3 deletes them. It walks every site record in data.sites, in the shape asteroidSites' serialize writes. For each retired machine: add each good of its cost to site.exportBuffer, put { t: 0, kind: 'info', text: '<name> retired. Parts returned.' } at the front of site.ledger, and remove the machine. It is pure, and a second run finds nothing to do.\n2. src/systems/asteroidSites.js: delete the code only those ten reached. In _tickSite the sm_charge_press branch and the sm_auto_drill branch; in the housing branch keep only def.id === 'sm_mass_driver'; the relayUp block goes and travel becomes podTravelS(danger) * sensorSpeedMult. Keep the capacitorMwS site field: it is saved shape. Do not touch anything that names sm_bank_plate.\n3. src/data/sites.js: delete the ten rows from SITE_MACHINES, their recipes from SITE_RECIPES, and the SITE_BALANCE keys only the deleted code read (relayPodTravelFactor, autoDrillBiteS, and any other: git grep each key under src before deleting it).\n4. In test/u-site-heat-machines.test.mjs, test/site-contact-rules.test.mjs and test/site-lane-network-contract.test.mjs delete each case that installs or names a retired id and keep the rest.\n5. Fixtures. test/fixtures/save-migrations/yard-retire-v36.json is a v36 save whose sites section holds one site with an sm_radiator_mast and an sm_bank_plate. Add test/fixtures/save-migrations/v37.json, a current save, and its row in test/save-fixture-ladder.test.mjs.\nReaders elsewhere that still name the deleted ids are cleared by STRUCT-YARD-RETIRE-READERS and STRUCT-YARD-RETIRE-READERS-2. No recorded replay stakes a claim, so none should move; if one does, name it with its hash and stop.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/systems/asteroidSites.js,src/data/saveVersion.js,src/save/migrations.js,src/save/migrations/v36ToV37.js,test/fixtures/save-migrations/yard-retire-v36.json,test/fixtures/save-migrations/v37.json,test/save-fixture-ladder.test.mjs,test/yard-retire-saves.test.mjs,test/u-site-heat-machines.test.mjs,test/site-contact-rules.test.mjs,test/site-lane-network-contract.test.mjs -- node --test test/yard-retire-saves.test.mjs test/save-fixture-ladder.test.mjs test/asteroid-sites.test.mjs test/save-migration-chain.test.mjs test/u-site-heat-machines.test.mjs test/site-contact-rules.test.mjs test/site-lane-network-contract.test.mjs test/u-bank-plate.test.mjs\ntest/yard-retire-saves.test.mjs loads the v36 fixture through the real load chain (loadEnvelope, the path test/save-fixture-ladder.test.mjs uses): the mast's cost is in site.exportBuffer, the ledger line is there, the mast is gone, the Bank Plate still stands and works, and running the migration twice changes nothing.\nnode scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/systems/asteroidSites.js,src/data/saveVersion.js,src/save/migrations.js,src/save/migrations/v36ToV37.js,test/fixtures/save-migrations/yard-retire-v36.json,test/fixtures/save-migrations/v37.json,test/save-fixture-ladder.test.mjs,test/yard-retire-saves.test.mjs,test/u-site-heat-machines.test.mjs,test/site-contact-rules.test.mjs,test/site-lane-network-contract.test.mjs -- npm run -s check:sim:quick.",
+      "player": "You load an old claim. The mast that did nothing you could see is gone, its parts are in your store, and the Bank Plate has become a fin you can tow.",
+      "design": "One migration, one sitting. Three rules: nobody loses anything, every retired machine is named in the claim's ledger, a second run changes nothing.\n1. The migration. CURRENT_VERSION in src/data/saveVersion.js is 43 today; take the next free number N when you start. New file src/save/migrations/v<N-1>ToV<N>.js, registered in MIGRATIONS (src/save/migrations.js). It carries its own frozen copy { name, cost } of the ten rows it retires, copied from SITE_MACHINES in src/data/sites.js before step 3: sm_charge_press, sm_auto_drill, sm_relay, sm_cryo_condenser, sm_radiator_mast, sm_coolant_loop, sm_seismic_brace, sm_capacitor_bank, sm_battery_bank, sm_harmonic_resonator. For each of them on each record in data.sites: add its cost to site.exportBuffer, put { t: 0, kind: 'info', text: '<name> retired. Parts returned.' } at the front of site.ledger, remove the machine. It must be a migration, because normalizeSiteMachines in src/systems/asteroidSites.js silently drops any machine whose id has no row.\n2. In the same migration, each sm_bank_plate becomes a Reflector Fin: bearing = Number.isFinite(m.exteriorBearingRad) ? m.exteriorBearingRad : (hash32(site.id, m.id) % 628) / 100; dist = (Number(site.anchor?.radius) || 8) + 30; push onto site.defenceTotems (make the array if missing) { id: 'bp_' + m.id, kind: 'fin', dx: Math.cos(bearing) * dist, dz: Math.sin(bearing) * dist, rot: Math.atan2(-Math.cos(bearing), Math.sin(bearing)) }; remove the machine.\n3. Delete the machines: the eleven rows in SITE_MACHINES, their recipes in SITE_RECIPES, and each SITE_BALANCE key that git grep then finds unused. In asteroidSites.js delete the sm_charge_press and sm_auto_drill branches of _tickSite, keep only sm_mass_driver in the housing branch, drop the relayUp block so that travel is podTravelS(danger) * sensorSpeedMult, and delete the bank-plate helpers (_ensureBankPlate, _bankPlateEntityFor, _removeBankPlateEntity, bankPlateExteriorBearingRad) with their callers. Keep the field capacitorMwS: it is saved.\n4. Delete what else names them. git grep -n -E \"sm_(charge_press|auto_drill|relay|cryo_condenser|radiator_mast|coolant_loop|seismic_brace|capacitor_bank|battery_bank|harmonic_resonator|bank_plate)\" -- src lists it. Known on 21 December: asteroidRenderer3d, inspector, fieldTacticalCanvas, siteIndustryPlanner, fieldArchitectPanels, siteStructuralModel, beltEmpireData (delete a bonus row whole), buildPalette, pilotWork (six map entries), asteroidInteriorPuzzle (five arrays and what reads them; counts that other modules read stay in the result as 0).\n5. Tests: delete each case that needs a retired machine and keep the rest. Old-save fixture with one sm_radiator_mast and one sm_bank_plate, and a current save with its row in test/save-fixture-ladder.test.mjs.\nNo recorded run stakes a claim, so none should move. If one does, name it and stop.",
+      "check": "npm test -- test/yard-retire-saves.test.mjs test/save-fixture-ladder.test.mjs test/save-migration-chain.test.mjs test/asteroid-sites.test.mjs test/u-site-heat-machines.test.mjs test/site-contact-rules.test.mjs test/site-lane-network-contract.test.mjs test/belt-empire-and-interior-puzzle.test.mjs test/progression-adventure-pilot.test.mjs. The new test loads the old save through loadEnvelope: the mast's cost is in exportBuffer, its ledger line is there, a fin stands where the plate stood, and a second run changes nothing. The search in step 4 finds only the migration.",
       "deletes": [
         "test/u-bank-plate.test.mjs"
       ],
@@ -28632,7 +28881,26 @@
         "Row edit 21 Dec (lead): the retirement is a numbered save migration with an old-save fixture and a refund, not a load-path patch, per plans/first-hour/foundation/SAVE-STANDARD.md."
       ],
       "outcome": "An old save with a Radiator Mast or a Battery Bank loads with the machine gone and its build cost back in the claim's stock: \"Radiator Mast retired. Parts returned.\" A Bank Plate becomes a Reflector Fin standing at the same bearing.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "moment": "You come back to a claim you left in autumn. Less stands on it. Everything that stands on it does something.",
+        "sparks": [
+          "The returned parts are enough to build one machine that moves. The ledger could say which: \"Parts returned. Enough for a winch.\"",
+          "The Bank Plate's fin keeps the plate's old paint and a number, so you recognise it as yours when you tow it."
+        ],
+        "technique": [
+          "Write the migration and its test first. Delete the machines only when the old save loads right."
+        ],
+        "bar": [
+          "No old claim loads poorer than it was saved."
+        ],
+        "traps": [
+          "Test on save copies only. Never open the player-saves folder.",
+          "The migration may not import SITE_MACHINES: the rows it needs are gone after this job.",
+          "SIM-YARD-DEFENCE-PLACE must be in: without it a fin in defenceTotems is never drawn."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "STRUCT-YARD-RETIRE-READERS",
@@ -33743,7 +34011,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 86,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -33775,7 +34043,26 @@
         "DIRECT-SCORE-BRIEF (2026-12-21): part of the score plan; read plans/first-hour/briefs/dir.score-brief.md for the place, the feel and the numbers."
       ],
       "outcome": "Shaking the law ends with a tin-radio dial sliding off the police band and a chain settling; fitting a relic plays a low tone bending up into a metal chord bending down, so both moments are heard as events, in the sector's key.",
-      "brief": "plans/first-hour/briefs/dir.score-brief.md"
+      "brief": "plans/first-hour/briefs/dir.score-brief.md",
+      "craft": {
+        "moment": "Six minutes of running without lights. Then, very quietly, the police voice on the radio slides away into static and a chain settles somewhere in your hold. You have been holding your breath.",
+        "sparks": [
+          "You hear the law leave before you read it. The dial turning is their voice going out of range.",
+          "The relic goes the other way: it does not sound like a prize. It sounds like something that was asleep and has turned over."
+        ],
+        "technique": [
+          "Every recipe and every line is in the numbered steps. Both sounds are in the key of the sector through _noteFreq."
+        ],
+        "bar": [
+          "The escape is quieter than the chase was.",
+          "The relic makes you look at it."
+        ],
+        "traps": [
+          "heat:escaped and heat:changed come on the same tick. The dial starts 0.35 s later on purpose.",
+          "If either event has moved, find it by name before you write anything."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-GUN-FAMILY-BODIES",
@@ -33815,7 +34102,26 @@
         "DIRECT-SCORE-BRIEF (2026-12-21): part of the score plan; read plans/first-hour/briefs/dir.score-brief.md for the place, the feel and the numbers."
       ],
       "outcome": "Under each of the pilot's own shots a quiet body layer shared by its whole family tells the ear what kind of gun it is (a winding motor, a hard snap, a deep cough, a ringing rail), the way tracers tell the eye.",
-      "brief": "plans/first-hour/briefs/dir.score-brief.md"
+      "brief": "plans/first-hour/briefs/dir.score-brief.md",
+      "craft": {
+        "moment": "You buy a second-hand gun you have never seen, pull the trigger once, and know what it is: that cough. It is a Thump.",
+        "sparks": [
+          "Four voices, like four old machines: a fan that winds up, a ruler snapped on a desk, a man coughing in a pipe, a wine glass.",
+          "Only your own guns have it. In a crowd you can always hear which shots are yours."
+        ],
+        "technique": [
+          "Every number and every line to add is in the numbered steps. Do them in order."
+        ],
+        "bar": [
+          "With the picture off, somebody who played for an hour names the family three times out of four.",
+          "The body is felt under the shot. If you notice it as a second sound it is too loud."
+        ],
+        "traps": [
+          "At most one body for each family in a quarter of a second, or a Hose turns into mud.",
+          "The map GUN_FAMILY_BODY goes after the end of the RECIPES list, never inside it."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-UNDERDECK-SHELL-GEOMETRY",
@@ -35801,7 +36107,13 @@
         "package.json",
         "test/electron-shell-lifecycle.test.mjs",
         "test/night-s10.test.mjs",
-        "scripts/check-electron-dependency-drift.mjs"
+        "scripts/check-electron-dependency-drift.mjs",
+        "src/ui/runClipAudio.js",
+        "src/main.js",
+        "src/systems/survivalResults.js",
+        "src/sim/killcamTape.js",
+        "test/run-over-best-moment.test.mjs",
+        "test/run-clip-audio.test.mjs"
       ],
       "tests": [
         "test/crucible-results.test.mjs",
@@ -35809,7 +36121,7 @@
         "test/arcade-retire.test.mjs"
       ],
       "player": "Run Over has a Save clip button. It gives you a tall video for a phone, or a wide one, with your worst charge as its title.",
-      "design": "It records the replay that plays on the game's own canvas behind the plate (bindRelayReplay in src/ui/screens/crucible.js starts it), on the player's press, once. It never records a live fight: an always-on recorder killed the renderer on some machines, so settings.capture.recordFlightClips and src/ui/screens/flightFootageCapture.js stay as they are and are not used here.\n0. Make src/data/playAddress.js exactly as step 1 of CONTENT-BEAT-LINK writes it (PLAY_ADDRESS is empty today). That row then finds it there.\n1. src/ui/runClip.js, clipFormat(): once a session, when Run Over opens, ask navigator.mediaCapabilities.encodingInfo with type \"record\", 1080 x 1920, 30 frames a second, 6,000,000 bits a second, for video/mp4;codecs=avc1.42E01E, video/webm;codecs=vp9, video/webm;codecs=vp8. Keep the first that is supported, smooth and powerEfficient (src/ui/screens/settings.js shows the call). If none passes, ask once more at 720 x 1280 and 3,000,000 bits a second and take the first that is supported and smooth, powerEfficient or not: no fight is running behind Run Over. Every size in steps 3 and 4 is then two thirds. Still none: there is no Save clip button, and nothing explains it.\n2. recordRunClip({ state, canvas, format, shape, title, foot, play, onDone }) returns { cancel }. It makes a 2D canvas, 1080 x 1920 for \"tall\" or 1920 x 1080 for \"wide\", and draws the game canvas into it from state.render.uiStagePresentHook, a new one: the replay is drawn by presentUiStage (src/render/uiStage.js), and flightFootagePresentHook runs only for world frames (drawPreparedFrame in src/render/renderer.js), never behind Run Over. Call the new hook in presentUiStage, right after the stage has drawn and in the same task, with the renderer's canvas and its errors swallowed, because the picture is gone afterwards. Keep a hook that is already there, call it first, put it back at the end. captureStream(30) of that canvas goes to a MediaRecorder. play() is playRelayTape(result.highlight, { shape }): it starts the replay from its beginning, framed for that shape (FX-REPLAY-SHOWS-THE-BURST). The replay is over when killcamPlaybackTime() (src/sim/killcamTape.js) reaches decodeKillcamTape(result.highlight).seconds; then come the closing frames of step 4, and then the recorder stops. At 10 s it stops whatever happens.\n3. Tall: background #0E1013. The middle of the game picture, three wide to four high, fills 1080 x 1440 from y 240. The band above holds the title in the stencil face, 72 px, #FFFFFF, made smaller in steps of 4 px until it fits 984 px; the band below holds \"SENTENCE: 412 YEARS.\" in the stencil face, 56 px, #FFD98C. Wide: the whole picture, cover-fitted, with the title at the lower left, 72 px, for the first 1.2 s. SPACEFACE in the stencil face, 40 px, #B7B4A6, stands from the first frame to the last: in Tall centred under the sentence, in Wide at the top right. Most people who see a clip never reach its last second.\n4. After the replay, 1.0 s of a plain #0E1013 frame in either shape: the sprayed smiley (assets/ui/brand/punk-mark-1024.webp through runtimeAssetUrl) 360 px, SPACEFACE under it in the stencil face at 96 px, and PITCH_LINE (src/data/swarmSentence.js) under that at 40 px, #B7B4A6, and under that playAddress() without https://, 40 px, #FFFFFF, when it is set; nothing when it is empty.\n5. The title is chargeLine(result.charges[0]) (src/data/swarmCharges.js; the heaviest is first), or runOverBestMomentLine(result) when there are no charges. The sentence is yearsText(result.score) as on the plate.\n6. src/ui/screens/crucible.js, on all four endings: the ways out already fill their line, so the foot gets a second one inside it, div.sf-runover__saves (src/ui/orrery/crucibleResultsLayouts.js: the full width of the foot, 36 px high, the foot's quiet keys at 14 px). At 1280x720 a sheet with five charges must still not scroll, and the gaps alone cannot give that much. In a desktop window under 920 px high this line is 30 px high with 6 px above it, and the foot is as PLAY-CHARGE-SHEET set it there: Again clamp(56px, 7.8vh, 72px), quiet keys 30 px, 12 px above the foot. The line holds \"Save clip\" and right after it a small two-state key that reads \"Tall\" or \"Wide\"; both are there when Replay is and clipFormat() found one, and the line itself is there when it holds a key. PLAY-SHEET-PICTURE puts \"Save sheet\" on it. Tall is first; the choice lasts for the session. Both work on keyboard, pad, mouse and touch like their neighbours. While it records, the plate is hidden as in a replay and Save clip stays in sight, disabled, reading \"Saving…\" (the is-replaying rule that hides the rest of the foot needs that exception); then \"Saved\" for 2 s, or \"Could not save\" for 2 s. Again works throughout and cancels.\n7. The file goes out through a temporary a[download] on a blob URL, revoked after: spaceface-<the title in small letters, words joined by hyphens, letters and digits only, 40 characters at most>-r<round>.mp4 or .webm. Nothing is sent anywhere.\nUnder reduced motion there is no replay, so there is no clip; Save sheet gives a picture on every machine. The clip has no sound yet: FX-CLIP-SOUND adds it.\n8. On the desktop one press saves, with no window in between. spacefaceShell.saveClip (electron/preload.cjs) already reaches the handler SHELL_SAVE_CLIP_CHANNEL in electron/main.cjs, but that handler takes only .gif and .mp4 and opens a Save box in front of the player. Move its body into a new electron/clipSave.cjs, saveShellFile(payload, { fs, path, videosDir, picturesDir }), which main.cjs calls. Add electron/clipSave.cjs to build.files in package.json, right after electron/windowState.cjs, and in the same place in the list in scripts/check-electron-dependency-drift.mjs, which must equal it, or the installed game cannot find it and does not start. test/electron-shell-lifecycle.test.mjs and test/night-s10.test.mjs load main.cjs through a stand-in require that throws on a name it does not know: let both hand out the real file, as they do for ./cacheSwitches.cjs. The rules of saveShellFile: names ending .mp4, .webm, .gif go to app.getPath(\"videos\")/SpaceFace, names ending .png to app.getPath(\"pictures\")/SpaceFace; the folder is made when it is missing; a name that is taken gets -2, -3 and so on, so nothing is ever overwritten; the 24 MB limit and the bare-name rule stay. There is no dialog any more (nothing else calls this channel). It answers { ok, path }, and the button then reads \"Saved to Videos.\" for 2 s. In a browser step 7 is the ordinary download. PLAY-SHEET-PICTURE uses the same way out.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.",
+      "design": "It records the replay that plays on the game's own canvas behind the plate (bindRelayReplay in src/ui/screens/crucible.js starts it), on the player's press, once. It never records a live fight: an always-on recorder killed the renderer on some machines, so settings.capture.recordFlightClips and src/ui/screens/flightFootageCapture.js stay as they are and are not used here.\n0. Make src/data/playAddress.js exactly as step 1 of CONTENT-BEAT-LINK writes it (PLAY_ADDRESS is empty today). That row then finds it there.\n1. src/ui/runClip.js, clipFormat(): once a session, when Run Over opens, ask navigator.mediaCapabilities.encodingInfo with type \"record\", 1080 x 1920, 30 frames a second, 6,000,000 bits a second, for video/mp4;codecs=avc1.42E01E, video/webm;codecs=vp9, video/webm;codecs=vp8. Keep the first that is supported, smooth and powerEfficient (src/ui/screens/settings.js shows the call). If none passes, ask once more at 720 x 1280 and 3,000,000 bits a second and take the first that is supported and smooth, powerEfficient or not: no fight is running behind Run Over. Every size in steps 3 and 4 is then two thirds. Still none: there is no Save clip button, and nothing explains it.\n2. recordRunClip({ state, canvas, format, shape, title, foot, play, onDone }) returns { cancel }. It makes a 2D canvas, 1080 x 1920 for \"tall\" or 1920 x 1080 for \"wide\", and draws the game canvas into it from state.render.uiStagePresentHook, a new one: the replay is drawn by presentUiStage (src/render/uiStage.js), and flightFootagePresentHook runs only for world frames (drawPreparedFrame in src/render/renderer.js), never behind Run Over. Call the new hook in presentUiStage, right after the stage has drawn and in the same task, with the renderer's canvas and its errors swallowed, because the picture is gone afterwards. Keep a hook that is already there, call it first, put it back at the end. captureStream(30) of that canvas goes to a MediaRecorder. play() is playRelayTape(result.highlight, { shape }): it starts the replay from its beginning, framed for that shape (FX-REPLAY-SHOWS-THE-BURST). The replay is over when killcamPlaybackTime() (src/sim/killcamTape.js) reaches decodeKillcamTape(result.highlight).seconds; then come the closing frames of step 4, and then the recorder stops. At 10 s it stops whatever happens.\n3. Tall: background #0E1013. The middle of the game picture, three wide to four high, fills 1080 x 1440 from y 240. The band above holds the title in the stencil face, 72 px, #FFFFFF, made smaller in steps of 4 px until it fits 984 px; the band below holds \"SENTENCE: 412 YEARS.\" in the stencil face, 56 px, #FFD98C. Wide: the whole picture, cover-fitted, with the title at the lower left, 72 px, for the first 1.2 s. SPACEFACE in the stencil face, 40 px, #B7B4A6, stands from the first frame to the last: in Tall centred under the sentence, in Wide at the top right. Most people who see a clip never reach its last second.\n4. After the replay, 1.0 s of a plain #0E1013 frame in either shape: the sprayed smiley (assets/ui/brand/punk-mark-1024.webp through runtimeAssetUrl) 360 px, SPACEFACE under it in the stencil face at 96 px, and PITCH_LINE (src/data/swarmSentence.js) under that at 40 px, #B7B4A6, and under that playAddress() without https://, 40 px, #FFFFFF, when it is set; nothing when it is empty.\n5. The title is chargeLine(result.charges[0]) (src/data/swarmCharges.js; the heaviest is first), or runOverBestMomentLine(result) when there are no charges. The sentence is yearsText(result.score) as on the plate.\n6. src/ui/screens/crucible.js, on all four endings: the ways out already fill their line, so the foot gets a second one inside it, div.sf-runover__saves (src/ui/orrery/crucibleResultsLayouts.js: the full width of the foot, 36 px high, the foot's quiet keys at 14 px). At 1280x720 a sheet with five charges must still not scroll, and the gaps alone cannot give that much. In a desktop window under 920 px high this line is 30 px high with 6 px above it, and the foot is as PLAY-CHARGE-SHEET set it there: Again clamp(56px, 7.8vh, 72px), quiet keys 30 px, 12 px above the foot. The line holds \"Save clip\" and right after it a small two-state key that reads \"Tall\" or \"Wide\"; both are there when Replay is and clipFormat() found one, and the line itself is there when it holds a key. PLAY-SHEET-PICTURE puts \"Save sheet\" on it. Tall is first; the choice lasts for the session. Both work on keyboard, pad, mouse and touch like their neighbours. While it records, the plate is hidden as in a replay and Save clip stays in sight, disabled, reading \"Saving…\" (the is-replaying rule that hides the rest of the foot needs that exception); then \"Saved\" for 2 s, or \"Could not save\" for 2 s. Again works throughout and cancels.\n7. The file goes out through a temporary a[download] on a blob URL, revoked after: spaceface-<the title in small letters, words joined by hyphens, letters and digits only, 40 characters at most>-r<round>.mp4 or .webm. Nothing is sent anywhere.\nUnder reduced motion there is no replay, so there is no clip; Save sheet gives a picture on every machine. The clip gets its sound last, in \"Sound\" below; until that step it is silent.\n8. On the desktop one press saves, with no window in between. spacefaceShell.saveClip (electron/preload.cjs) already reaches the handler SHELL_SAVE_CLIP_CHANNEL in electron/main.cjs, but that handler takes only .gif and .mp4 and opens a Save box in front of the player. Move its body into a new electron/clipSave.cjs, saveShellFile(payload, { fs, path, videosDir, picturesDir }), which main.cjs calls. Add electron/clipSave.cjs to build.files in package.json, right after electron/windowState.cjs, and in the same place in the list in scripts/check-electron-dependency-drift.mjs, which must equal it, or the installed game cannot find it and does not start. test/electron-shell-lifecycle.test.mjs and test/night-s10.test.mjs load main.cjs through a stand-in require that throws on a name it does not know: let both hand out the real file, as they do for ./cacheSwitches.cjs. The rules of saveShellFile: names ending .mp4, .webm, .gif go to app.getPath(\"videos\")/SpaceFace, names ending .png to app.getPath(\"pictures\")/SpaceFace; the folder is made when it is missing; a name that is taken gets -2, -3 and so on, so nothing is ever overwritten; the 24 MB limit and the bare-name rule stay. There is no dialog any more (nothing else calls this channel). It answers { ok, path }, and the button then reads \"Saved to Videos.\" for 2 s. In a browser step 7 is the ordinary download. PLAY-SHEET-PICTURE uses the same way out.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.\nSound. Do this after the silent clip works, as a second commit.\nThe game can already keep the last 32 seconds of its own sound (installReplayAudioTape in src/audio/replayAudioTape.js). Your best moment may be minutes old at Run Over, so its sound has to be put aside when the moment is sealed.\nS1. src/sim/killcamTape.js: export relayTapeTicks(relay), which returns { startTick, endTick } for the piece retainedRelayTape cuts, from the same numbers: the first sample is max(0, oldest sample in the ring, floor(rootTick / 2) - 10), the last min(newest sample, floor(tick / 2) + killcamAftermathSamples(relay)), each times KILLCAM_SAMPLE_STRIDE. Let retainedRelayTape use it, so the two cannot drift apart. The tape itself does not change.\nS2. src/systems/survivalResults.js: where _tryRetainHeroClip stores a completed clip, and where _publish makes its last cut, emit run:heroClipSealed { heroTick: hero.tick, startTick, endTick } through this._emit. Three numbers need nothing more to reach the page: the worker sends every event with plain values across (bridgeAll in src/runtime/simWorkerChannel.js). Nothing is added to the result or to the save.\nS3. New src/ui/runClipAudio.js, export function bindRunClipAudio(state, bus), called beside bindFlightClipCapture in src/main.js and undone with it. On run:started of a Swarm run, and only when clipFormat() (src/ui/runClip.js) finds an encoder: if getReplayAudioTape() is null, installReplayAudioTape(bus, { stateOf: () => state }). clipFormat answers later, not at once, and until now it was first asked when Run Over opened: ask it here, at the first run:started of the session, wait for the answer and install then if the run is still on. Run Over gets the same remembered answer. Never the picture recorder. Dispose on game:exitToMenu only the tape it installed itself: the one from Settings > Capture has its own owner.\nS4. On run:heroClipSealed take window(startTick, endTick) at once; if it is null, try again on the next frames until 12 ticks have passed, because the page runs a little behind. Keep one copy, { heroTick, pcm }: a newer seal replaces it, run:started clears it. export function runClipAudioFor(result) gives the copy when heroTick equals result.bestMoment.tick, else null.\nS5. src/ui/runClip.js, recordRunClip takes audio, the pcm or null, which src/ui/screens/crucible.js reads from runClipAudioFor when Save clip is pressed. createReplayAudioPlayback(pcm, context) with the tape's own context gives a stream; add its audio track to the stream the MediaRecorder gets. start() on the first replay frame in both shapes, so picture and sound begin together. The player hears nothing of it. Over the last 0.3 s before the closing frames fade it to 0: do it in the copy of the samples before playing. The closing frames are silent. stop() when the recorder stops or is cancelled.\nS6. clipFormat asks for sound as well: video/mp4;codecs=avc1.42E01E,mp4a.40.2, video/webm;codecs=vp9,opus, video/webm;codecs=vp8,opus, with audio { contentType: the same family, channels: \"2\", bitrate: 128000, samplerate: 48000 }. A machine that cannot do both keeps the silent format it had.\nS7. No copy, a muted game, or a sound clock that is not running: the clip is saved silent, as before, and nothing is said.\nMust not change: Settings > Capture and what it records, the replay, the length and look of the clip.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/uiStage.js,src/ui/runClip.js,src/ui/screens/crucible.js,src/ui/orrery/crucibleResultsLayouts.js,test/run-clip.test.mjs,src/data/playAddress.js,electron/main.cjs,electron/clipSave.cjs,src/ui/orrery/runOverSheetLayouts.js,package.json,test/electron-shell-lifecycle.test.mjs,test/night-s10.test.mjs -- node --test test/electron-shell-lifecycle.test.mjs test/night-s10.test.mjs test/run-clip.test.mjs test/crucible-results.test.mjs test/swarm-win.test.mjs test/arcade-retire.test.mjs. With fakes for the encoder question, the recorder and the canvas: the formats are asked in order and a slow one is asked again at the smaller size, and only then gives no button; the name is on every frame; the address is drawn only when it is set; both shapes have the right size and the title fits; presentUiStage calls uiStagePresentHook once for each frame its stage has drawn; an older present hook still runs and is put back, also after a cancel; Again cancels and no file is saved; the recorder stops at 10 s; no button without a highlight. Then node scripts/ui-bench.mjs --shot=run-over --walk and look at the foot. The lead saves one real clip in each shape at the next flown batch and watches them.\nsaveShellFile with a fake fs: a .webm goes to the Videos folder, a .png to Pictures, a second file of the same name becomes -2 and the first is untouched, \"../x.mp4\" loses its path, and 25 MB is refused.",
       "deletes": [],
       "firmness": "direct",
@@ -36981,7 +37293,7 @@
     {
       "id": "DIRECT-SWARM-LANGUAGES",
       "board": "director",
-      "title": "Swarm speaks three more languages, and is funny in each",
+      "title": "Swarm speaks four more languages, and is funny in each",
       "domain": "DIRECT",
       "lane": "direct",
       "phase": "checkpoint",
@@ -37001,7 +37313,19 @@
         "src/localization/swarmLines",
         "src/localization/pipeline.js",
         "test/fb-locale-readiness-gate.test.mjs",
-        "src/localization/storeCopy.js"
+        "src/localization/storeCopy.js",
+        "src/localization/catalogs/zh-CN.js",
+        "src/localization/fiveLocales.js",
+        "src/localization/sourceText.js",
+        "test/pq-166-02-five-catalogs.test.mjs",
+        "src/localization/swarmLines/zh-CN.js",
+        "src/localization/barks.js",
+        "src/localization/catalogs/readiness.generated.js",
+        "test/localization-source-entry.test.mjs",
+        "styles/fonts",
+        "styles/fonts.css",
+        "scripts/write-credits.mjs",
+        "src/data/credits.js"
       ],
       "tests": [
         "test/fb-locale-readiness-gate.test.mjs",
@@ -37009,8 +37333,8 @@
         "test/al-show-5-locales-4242.test.mjs",
         "test/e4-language-boot.test.mjs"
       ],
-      "player": "A player in Berlin or São Paulo reads LARCENY, laughs, and never thinks about translation.",
-      "design": "Languages, in this order: German, Brazilian Portuguese, Spanish. One at a time. The free ten rounds and the first day of sale can go out in English alone; none of these holds them up.\n1. Before translating a line, write one page of voice for that language: how Kiln talks, how the stuck pilots talk, and the four charges as real words from that country's courts, each one step worse than the last. LITTERING, LARCENY, PIRACY, ACT OF GOD is a joke about scale. Translate the joke, never the words.\n2. Translate the Swarm list into src/localization/swarmLines/<language>.js, checked false, the way DIRECT-SWARM-CHINESE made it, and add the file to SWARM_LINES in src/localization/pipeline.js. Then run node scripts/extract-localization.mjs --write --readiness-only. A line that is not funny in the new language is rewritten until it is. Placeholders survive (hasPlaceholderParity).\n3. DIRECT-SWARM-CHINESE has done one language already: use its page of voice and its list as the pattern.\n4. A language counts as checked only when a person who grew up with it has read the list and played to round 10. Name what that costs in the receipt; the owner decides whether to pay for it. Until then checked stays false in its file and the picker does not offer it; the director turns it to true and runs the readiness command again.\nOne language in one sitting: German, then Brazilian Portuguese, then Spanish. That language's store words in src/localization/storeCopy.js are written again in the same sitting: DIRECT-STORE-PAGE left only short drafts there. Each is committed by itself, and the minutes come from the line count, as in DIRECT-SWARM-CHINESE.",
+      "player": "A player in Chengdu, Berlin or São Paulo reads LARCENY, laughs, and never thinks about translation.",
+      "design": "In this order: Simplified Chinese, which should be there on the first day of sale, then German, Brazilian Portuguese, Spanish. One language in one sitting. None of them holds anything up.\nThe first one, Chinese, also builds what the others use:\n1. Before translating a line, write one page of voice: how Kiln talks, how the stuck pilots talk, and the four charges as real words from that country's courts, each one step worse than the last. LITTERING, LARCENY, PIRACY, ACT OF GOD is a joke about scale. Translate the joke, never the words. That page is the pattern for the other languages.\n2. Translate the Swarm list (STRUCT-SWARM-TEXT-LIST) and the store page's words. The lines go in a new file src/localization/swarmLines/zh-CN.js, { checked: false, lines: { \"<English>\": \"<Chinese>\" } }; the store words go in storeCopy.js. catalogs/zh-CN.js is only the short stub the other four have: a line written there is never read. In src/localization/pipeline.js add zh-CN to SHIPPED_LOCALES and a table SWARM_LINES of these files; translateMessage looks there first, and isReviewedString counts a row of it only while checked is true. In src/localization/barks.js a language that locKey does not know gets no barks at all: barkMessagesFor gives an empty object and barkTextMap an empty map. Today it gives the English line back and counts it as checked. Add the language to CATALOGS and to the picker rows in sourceText.js, then run node scripts/extract-localization.mjs --write --readiness-only: the picker reads that file and throws without a zh-CN row. Translate also the title's status line, the first Adventure objective and its action card, which test/e4-language-boot.test.mjs asks of every shipped language. A line that is not funny is rewritten until it is. Placeholders survive (hasPlaceholderParity).\n3. The typeface. src/localization/fonts.js says today that no Chinese face ships. Name the candidates, their licences and their sizes in the receipt. The owner says yes before anything is downloaded. It is asked for only when the language is chosen, so nobody else downloads it. Its file and its licence go in styles/fonts, its @font-face in styles/fonts.css and its row in scripts/write-credits.mjs, then npm run credits. The Latin faces stay first in its stack.\n4. It counts as checked only when a person who grew up with the language has read the list and played to round 10. Name what that costs; the owner decides whether to pay for it. Until then checked stays false in src/localization/swarmLines/zh-CN.js, so the picker does not offer it. When the reader is done the director turns it to true and runs node scripts/extract-localization.mjs --write --readiness-only again.\n5. It holds nothing up. If the reader has not finished by 15 August it moves to the update with the others. The store lists Chinese only when the game on sale has it.\nBefore you start, read the line count STRUCT-SWARM-TEXT-LIST put in its receipt and set this job's minutes from it: 100 lines in ten minutes, checked. Over 2,000 lines it is more than one sitting: stop at the end of a file, commit, and say which file is next.\nThen the other three, each by the same pattern:\nLanguages, in this order: German, Brazilian Portuguese, Spanish. One at a time. The free ten rounds and the first day of sale can go out in English alone; none of these holds them up.\n1. Before translating a line, write one page of voice for that language: how Kiln talks, how the stuck pilots talk, and the four charges as real words from that country's courts, each one step worse than the last. LITTERING, LARCENY, PIRACY, ACT OF GOD is a joke about scale. Translate the joke, never the words.\n2. Translate the Swarm list into src/localization/swarmLines/<language>.js, checked false, like the Chinese one, and add the file to SWARM_LINES in src/localization/pipeline.js. Then run node scripts/extract-localization.mjs --write --readiness-only. A line that is not funny in the new language is rewritten until it is. Placeholders survive (hasPlaceholderParity).\n3. Chinese is done by now: use its page of voice and its list as the pattern.\n4. A language counts as checked only when a person who grew up with it has read the list and played to round 10. Name what that costs in the receipt; the owner decides whether to pay for it. Until then checked stays false in its file and the picker does not offer it; the director turns it to true and runs the readiness command again.\nOne language in one sitting: German, then Brazilian Portuguese, then Spanish. That language's store words in src/localization/storeCopy.js are written again in the same sitting: DIRECT-STORE-PAGE left only short drafts there. Each is committed by itself, and the minutes come from the line count, as for Chinese.",
       "check": "One still each of the title, a card hand, a fight with LARCENY on the glass and the charge sheet, in that language, opened: no clipped word, no empty box where a letter should be. node scripts/test-kit/own-tree.mjs --own=src/localization/fonts.js,src/localization/pipeline.js,src/localization/swarmLines/<language>.js,src/localization/catalogs/readiness.generated.js,test/fb-locale-readiness-gate.test.mjs -- node --test test/fb-locale-readiness-gate.test.mjs test/pq-166-02-five-catalogs.test.mjs test/al-show-5-locales-4242.test.mjs test/e4-language-boot.test.mjs",
       "deletes": [],
       "firmness": "direct",
@@ -39732,7 +40056,27 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The rock's own Works is where you build. Outside it you fly: no second building screen and no extra button on the glass.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You want a turret on your rock. You go to your rock.",
+        "sparks": [
+          "With the second planner gone the glass has one button less. Leave the gap. Do not fill it.",
+          "If the old screen shows something the Works does not (the whole belt at once), write down what. The chart is where that belongs."
+        ],
+        "technique": [
+          "The numbered steps are complete. Work through the list from the first search, one file at a time, and run the search again at the end."
+        ],
+        "bar": [
+          "The ordinary flight picture does not move by a pixel.",
+          "Every drone, link and turret a pilot already owns still runs after loading an old save."
+        ],
+        "traps": [
+          "immediateFieldBuild in renderer.js is about rocks, not about this screen. Leave it.",
+          "composeChaseZoom loses its fourth argument. Every caller must be changed in the same commit or the camera jumps.",
+          "The simulation keeps every method the old screen called. Only the screen goes."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-OUTLAW-LADDER-BACK",
@@ -42373,15 +42717,15 @@
     },
     {
       "id": "STRUCT-HUD-DECISION-LINE",
-      "board": "ui",
-      "title": "The flight HUD stops carrying a line that can never appear",
+      "board": "ember",
+      "title": "The game stops carrying things it never uses",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 88,
       "seat": "astra-medium",
-      "budgetMin": 30,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -42389,7 +42733,16 @@
       "files": [
         "src/ui/hud.js",
         "src/ui/adventureDecisions.js",
-        "test/hud-no-dead-decision-line.test.mjs"
+        "src/render/actionVfx.js",
+        "src/render/partsLibrary.js",
+        "src/render/rigidOpaqueBatchPolicy.js",
+        "src/core/simPoseTable.js",
+        "src/core/renderTable.js",
+        "src/core/simLaneMain.js",
+        "src/render/poseAgeRecorder.js",
+        "src/render/presentationWorld.js",
+        "src/render/renderer.js",
+        "test/rigid-opaque-batch-policy.test.mjs"
       ],
       "tests": [
         "test/hud-g-lag.test.mjs",
@@ -42397,9 +42750,9 @@
         "test/identity-smuggler.test.mjs",
         "test/adventure-decisions.test.mjs"
       ],
-      "player": "Nothing visible changes; the game carries less dead code.",
-      "design": "updateAdventureDecisionLine in hud.js only writes text while state.ui.docked is true, but it runs from the context-row tick, which only paints while the flight HUD is visible, and uiRoot hides that HUD whenever docked. Delete the element, the painter and adventureDecisionHudLine if nothing else uses it, unless the docked screen should show that line, in which case put it there.",
-      "check": "The named function and element are gone or show on the docked screen; existing HUD tests pass.",
+      "player": "Nothing looks different. The game is a little lighter and the next builder is not led down a dead corridor.",
+      "design": "Five leftovers, each checked on 1 January 2027. One commit for each. Before each one search for the name; if something live uses it, leave that item and say so.\n1. The line that can never appear. src/ui/hud.js: elDecision and updateAdventureDecisionLine (about 2756 to 2766 and 5610) only write while docked, when that whole display is hidden. Delete them and adventureDecisionHudLine in src/ui/adventureDecisions.js, which nobody else uses.\n2. The old enemy warning drawings. src/render/vfx.js skips ai:telegraph when it connects ActionVfx and sends it to the newer effects. In src/render/actionVfx.js delete the branches that only run for name === 'ai:telegraph', and the tests that feed it that event by hand (action-vfx, ai-committed-lane-vfx). ai:doctrinePhase is live: keep _committedLanePhase and all it needs. If the two cannot be parted cleanly, stop and say so.\n3. The old batching rule. src/render/partsLibrary.js imports isRigidOpaqueBatchableSurface from src/render/rigidOpaqueBatchPolicy.js. Move that function and only the helpers it needs into partsLibrary.js under the same name. Delete the policy file, test/rigid-opaque-batch-policy.test.mjs (keep any surface case by moving it into hull-stencil-decals) and the mentions in scripts/probe-authored-assets-live.mjs, scripts/create-source-baseline.mjs and scripts/engine/inventory.mjs.\n4. The 17-line file src/core/simPoseTable.js. Move its two numbers and setActivePoseFeed and getActivePoseFeed, unchanged, into src/core/renderTable.js. Change the importers (git grep simPoseTable: simLaneMain, poseAgeRecorder, presentationWorld, renderer, the bloodMotion scripts, four tests, inventory, wallTimeGuard) and delete it.\n5. Nothing else. The reset listeners in the plants work and stay.\nThen npm run generate -- --only=game-graph,modulepreload.",
+      "check": "npm test -- the tests of each item: test/adventure-decisions.test.mjs test/action-vfx.test.mjs test/ai-committed-lane-vfx.test.mjs test/hull-stencil-decals.test.mjs test/authored-live-probe-contract.test.mjs test/presentation-world.test.mjs test/frame-clock-traces.test.mjs. node scripts/generated.mjs --check --only=game-graph,modulepreload passes.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -42408,7 +42761,24 @@
       "leadNotes": [
         "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
       ],
-      "outcome": "Nothing visible changes; the game carries less dead code."
+      "outcome": "Nothing visible changes; the game carries less dead code.",
+      "craft": {
+        "moment": "You open a file to fix a warning light, and everything in it is real.",
+        "sparks": [
+          "If you find a sixth leftover on the way, write its name and the proof in the receipt. Do not remove it.",
+          "If the docked screen looks as if it wanted that decision line, say so with a picture. Maybe it was a good line in the wrong place."
+        ],
+        "technique": [
+          "Search for the name in src, scripts, tools and test before and after. The second search must be empty."
+        ],
+        "bar": [
+          "No picture, no number and no test result of living code changes."
+        ],
+        "traps": [
+          "renderer.js and partsLibrary.js are edited by somebody almost every hour. Commit each item as soon as it is green and only with your own paths."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "STRUCT-ONE-TELL-CLOCK",
