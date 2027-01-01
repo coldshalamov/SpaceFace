@@ -146,7 +146,7 @@ export function bindHour(owner) {
     if (!p.hourLoad) return;
     if (h.note && state.player.debt) registry.get('economy').handleService({ type: 'settle', amount: h.note });
     const pilot = state.entities.get(state.playerId).pos;
-    const origin = port(state).pos;
+    const origin = port(state)?.pos || pilot;
     const angle = Math.atan2(pilot.z - origin.z, pilot.x - origin.x);
     const dx = Math.cos(angle), dz = Math.sin(angle);
     h.rack = { ...offset(pilot, 95 * dx, 95 * dz), dx, dz };

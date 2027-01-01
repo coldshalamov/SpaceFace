@@ -22,8 +22,8 @@ import { makeEnemySpawnSpec } from '../../src/systems/enemySpawnSpec.js';
 export const HELIOS = 'sector_helios_prime';
 
 /** `extra` adds systems by where they stand in the schedule: before or after the haul. `run` starts a Swarm run. */
-export async function adventure(t, { before = [], after = [], at = { x: -900, z: -700 }, credits = 0, run = null } = {}) {
-  const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences, physics, combat,
+export async function adventure(t, { seed = 4, helm = [], before = [], after = [], at = { x: -900, z: -700 }, credits = 0, run = null } = {}) {
+  const sim = createSimulation({ seed, systems: [input, ...helm, actions, tumbleStates, collisionConsequences, physics, combat,
     aftermathWrecks, tetherGameplay, masslineThrow, ships, cargo, mining, economy, ...before, haul, ...after] });
   const { state, registry, bus } = sim;
   const owner = registry.get('physics');
