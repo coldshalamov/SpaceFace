@@ -46,7 +46,7 @@ const AUTHORED = [
   [2, 'Second Helpings', 'Go back for more. A Corsair is coming.'],
   [3, 'Hot Potato', 'Darts. Shove them back.'],
   [4, 'Mind the Gap', 'One Bruiser. Bring eight.'],
-  [5, 'Iron Maw', 'Throw right after its broadside.'],
+  [5, 'Iron Maw', 'Throw a shell into its jaw.'],
   [6, 'The Charge', 'Get a dead Bruiser stuck on. Let go.'],
   [7, 'Long Shots', 'Snipers at the edges. Rocks stop them.'],
   [8, 'Breadcrumbs', 'Swing your haul through their mines.'],

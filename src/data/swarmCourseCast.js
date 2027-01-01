@@ -241,7 +241,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Throw anything in.', {
     answerVerb: 'throw',
-    question: 'After the broadside, throw a Dart into its jaw.',
+    question: 'After the broadside, throw a shell into its jaw.',
   }),
   recipeRound(6, [W('wasp_swarmer', 6), W('bruiser_brawler', 2), W('choir_zealot', 2)], {
     // Leave a gap in one file and a trailing target in the other.

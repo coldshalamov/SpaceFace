@@ -130,7 +130,7 @@ export const SWARM_COURSE = Object.freeze([
         test: f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.cls === 'room') },
     }),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
-  courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
+  courseRound(5, 'Iron Maw', 'Throw a shell into its jaw.', null, null,
     roomSpec('boss', ['furnace']), {
       // The jaw owns the live call. Kiln can take the last word at the tally.
       kiln: { clear: 'The yard wants those teeth back.' },

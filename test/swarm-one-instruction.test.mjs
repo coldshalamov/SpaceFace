@@ -210,8 +210,8 @@ test('the real round 1-4 lines name their verbs to the one-instruction rule', ()
     for (const t of ['Tab to lead', 'Tab a Lancer']) assert.equal(repeatsLiveTeachingVerb(t), true, t);
     const r5 = swarmCastFor(5, FOUNDRY_ARENA_ID);
     const q5 = r5 && r5.question;
-    assert.match(q5 || '', /throw a Dart/, 'round 5 question read from the real cast');
-    assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
+    assert.match(q5 || '', /throw a shell into its jaw/, 'round 5 question read from the real cast');
+    assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card keeps the Round 5 return instruction visible');
     lane.used('lock');
     lane.offer({ ...card, id: 'p-rope', mechanic: 'rope', repeat: true });
     const r1 = swarmCourseFor(1, FOUNDRY_ARENA_ID);
