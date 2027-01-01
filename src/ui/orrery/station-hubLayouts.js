@@ -153,6 +153,7 @@ ${ARRIVING} :where(.sx-cc__name) { animation:sf-door-name 380ms cubic-bezier(.2,
   ${D} :where(.sf-journal-strip) { display:none; }
   ${D} :where(.sx-cc__lower) { flex-direction:column-reverse; }
   ${D} :where(.sx-cc-door) { min-height:96px; }
+  ${D} :where(.sx-cc-door__title) { font-size:20px; }
   ${D} :where(.sx-cc-door__summary) { display:-webkit-box; min-height:0; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 }
 @media (max-width:700px) {
