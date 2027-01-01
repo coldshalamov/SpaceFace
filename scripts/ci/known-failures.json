@@ -34,13 +34,6 @@
       "ordinary escort movement tows the bank out through the gate in helios_core"
     ]
   },
-  "test/economy-honesty.test.mjs": {
-    "owner": "Robin",
-    "reason": "Charon's ambush lane has no spot free of lawful cover since 0289e5032d moved the Vesta gate 800 WU from its centre: ambient raids count a gate as a lawful station. Waiting for a decision on whether a gate should stop pirates there.",
-    "tests": [
-      "the manifested convoy is an eligible ambient-predation victim on an uncovered lane"
-    ]
-  },
   "test/gold-453-cabinet.test.mjs": {
     "owner": "Robin",
     "reason": "The attract tape recording is older than the current flight. A new recording needs approval.",
