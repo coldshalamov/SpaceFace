@@ -34,3 +34,6 @@ async function measure(options={}){
 }
 await measure();
 await measure({far:true});
+for(let mask=1;mask<8;mask++)for(const far of [true,false]){
+  await measure({far,nose:!!(mask&1),twin:!!(mask&2),side:!!(mask&4)});
+}

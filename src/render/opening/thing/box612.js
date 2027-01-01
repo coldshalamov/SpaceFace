@@ -59,12 +59,24 @@ function skin(maps,state,pane=false,lamp=false) {
   return material;
 }
 
-export async function box612({far=false}={}) {
+export async function box612({far=false,nose=false,twin=false,side=false,numbered=true}={}) {
   const loader=new GLTFLoader(),images=new T.TextureLoader();
   const [{scene:root},...maps]=await Promise.all([
     loader.loadAsync(path+(far?'far.glb':'box.glb')),
     ...['oxide','mill','hammer'].map(name=>images.loadAsync(path+name+'.webp')),
   ]);
+  if(nose||twin||side){
+    const {scene}=await loader.loadAsync(path+'swaps.glb');
+    for(const [use,key,part] of [[nose,'MOTION_DRONE_DRUM','Bit'],[twin,'Lamp','Pair'],[side,'Air','Tanks']]){
+      const replacement=scene.getObjectByName(part);
+      if(use){
+        const mesh=root.getObjectByName(key);
+        mesh.geometry.dispose();
+        mesh.geometry=replacement.geometry;
+      }else replacement.geometry.dispose();
+      replacement.material.dispose();
+    }
+  }
   for(const t of maps){
     t.wrapS=t.wrapT=T.RepeatWrapping;
     t.flipY=false;
@@ -76,6 +88,7 @@ export async function box612({far=false}={}) {
   const lamp=root.getObjectByName('Lamp'),drum=root.getObjectByName('MOTION_DRONE_DRUM');
   const hoses=root.getObjectByName('Hoses');
   for(const m of root.children){
+    if(m.name==='Mark')m.visible=numbered;
     m.material.dispose();
     m.material=m===lamp?bulb:m.name==='Pane'?glass:metal;
   }
