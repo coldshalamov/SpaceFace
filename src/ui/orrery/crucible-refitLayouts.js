@@ -102,23 +102,93 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
   .sf-workshop .sf-cru-door__kiln { margin:2vh 0 4vh }
 }
 
-html body #screens > .k-screen.block-hand { display:flex !important; flex-direction:column; justify-content:center; justify-content:safe center; align-items:center;
-  gap:3vh; overflow:auto; background:#08121bcc; padding:4vh 5vw; font:600 clamp(16px,1.4vw,24px)/1.25 var(--dp-face-read); color:#fff8e8 }
-.block-hand h1 { margin:0; font:normal clamp(32px,6vw,80px)/1 var(--dp-face-stencil); text-transform:uppercase }
-.block-hand .block-picks { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; width:min(100%,1200px) }
-.block-hand button { border:1px solid #aea597; border-radius:0; color:inherit; font:inherit; background:#13191d; padding:1em; cursor:pointer }
-.block-hand .block-pick { display:flex; align-items:start; flex-direction:column; gap:1em; text-align:left; border-top:7px solid #ffb000 }
-.block-hand .block-pick strong { font:normal 1.3em var(--dp-face-stencil); text-transform:uppercase }
-.block-hand .block-pick > b { display:flex; width:100%; justify-content:space-between; align-items:center; min-height:56px; gap:8px; letter-spacing:.06em; font-size:.85em }
-.block-hand .block-pick__stamp { display:grid; place-items:center; width:68px; height:56px; background:repeating-linear-gradient(-45deg,transparent 0 4px,#90adc31c 4px 5px); color:#ffca69 }
-.block-hand .block-pick__stamp svg { width:48px; height:48px; filter:drop-shadow(0 2px #03070c) }
-.block-hand .block-pick:is(:focus,:hover) .block-pick__stamp { background:#111b23; clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px) }
-.block-hand .block-pick > span, .block-hand .block-pick small { font:500 1em/1.4 var(--dp-face-read); text-transform:none; letter-spacing:0 }
-.block-hand .block-pick small { font-size:.9em; margin-top:auto; border-top:1px solid currentColor; width:100%; padding-top:.65em }
-.block-hand button:is(:focus,:hover):enabled { outline:3px solid white; background:#ffbd30; color:#14120e }
+html body #screens > .k-screen.block-hand {
+  --rack: min(100%, 1320px); --inset: clamp(14px,1.55vw,30px);
+  display:flex !important; flex-direction:column; justify-content:center; justify-content:safe center; align-items:center;
+  gap:clamp(12px,2.5vh,32px); overflow:auto; background:#08121bcc; padding:3vh 5vw;
+  font:600 clamp(16px,1.32vw,24px)/1.25 var(--dp-face-read); color:#fff8e8;
+}
+.block-hand h1 {
+  font-family:var(--dp-face-stencil) !important; font-weight:800 !important;
+  margin:0; width:var(--rack); display:flex; align-items:center; gap:.32em;
+  font:normal clamp(36px,min(5vw,8vh),92px)/1 var(--dp-face-stencil); text-transform:uppercase; text-shadow:0 3px 8px #000;
+}
+.block-hand h1::before { content:""; width:.43em; height:.72em; transform:skew(-18deg); margin-left:.13em;
+  background:linear-gradient(90deg,#ffb425 49%,transparent 49% 65%,#ffb425 65%); }
+.block-hand h1::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,#fae7c17a,transparent); }
+.block-hand .block-picks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(10px,1.45vw,26px); width:var(--rack) }
+.block-hand button {
+  border:1px solid #77838b; border-radius:0; color:inherit; font:inherit; background:#101921;
+  padding:.74em 1.1em; cursor:pointer; box-shadow:0 4px 13px #0007;
+}
+.block-hand .block-pick {
+  display:flex; align-items:stretch; flex-direction:column; gap:.55em; text-align:left;
+  border:1px solid #566772; padding:0 0 .95em; min-width:0;
+  background:linear-gradient(112deg,#17232c,#0a1017 85%); text-transform:none; letter-spacing:normal;
+}
+.block-hand .block-pick > b {
+  display:flex; justify-content:space-between; align-items:center; gap:6px;
+  font:800 .83em/1 var(--dp-face-read); letter-spacing:.1em; text-transform:uppercase;
+  color:#f1e7d3; background:#263744; padding:.56em var(--inset);
+}
+.block-hand .block-pick__stamp { display:grid; place-items:center; color:#ffca69 }
+.block-hand .block-pick__stamp svg { width:1.6em; height:1.6em }
+.block-hand .block-pick__profile {
+  position:relative; display:grid; place-items:center; height:clamp(98px,20vh,210px); margin-top:-.55em;
+  background:repeating-linear-gradient(90deg,#c4e6fc55 0 1px,transparent 1px 5%) center calc(100% - 7px)/90% 4px no-repeat,
+    linear-gradient(#b5dafa20 1px,transparent 1px) center/100% 50% no-repeat,
+    radial-gradient(ellipse at 50% 68%,#254053,#0a141d 78%);
+  border-bottom:1px solid #a2cde433;
+}
+.block-hand .block-pick__profile svg { position:absolute; width:95%; height:96%; filter:drop-shadow(0 5px 3px #010409ad) }
+.block-hand .block-pick strong, .block-hand .block-pick__copy, .block-hand .block-pick small { margin-inline:var(--inset) }
+.block-hand .block-pick strong { font:normal 1.24em/1.1 var(--dp-face-stencil); text-transform:uppercase; margin-top:.25em; color:#fff5dd }
+.block-hand .block-pick__copy, .block-hand .block-pick small {
+  font:500 1em/1.35 var(--dp-face-read); text-transform:none; letter-spacing:0; color:#d8e2e7; text-wrap:pretty;
+}
+.block-hand .block-pick__copy { padding-bottom:.35em }
+.block-hand .block-pick small { font-size:.91em; color:#aec4d0; margin-top:auto; border-top:1px solid #839baa61; padding-top:.65em }
+.block-hand .block-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:1em; width:var(--rack) }
+.block-hand .block-actions span { color:#ffcc68; text-shadow:0 2px 5px #000; margin-right:auto; font-weight:800 }
+.block-hand .block-actions button { font-size:.94em; text-transform:uppercase; letter-spacing:.055em }
+.block-hand .block-actions button:is(:focus,:hover):enabled,
+.block-hand .block-pick:is(:focus,:hover) > b { background:#ffbd30; color:#111920 }
+.block-hand .block-pick:is(:focus,:hover) .block-pick__stamp { color:inherit }
+.block-hand .block-pick:is(:focus,:hover) { border-color:#ffbd30; box-shadow:inset 0 0 0 1px #ffbd30,0 6px 18px #0009 }
+.block-hand .block-pick:is(:focus,:hover) small { color:#ffce73 }
+.block-hand button:focus-visible:enabled { outline:2px solid #fff9eb; outline-offset:3px }
 .block-hand button:disabled { opacity:.65 }
-.block-hand .block-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1em }
-@media (max-width:720px) { .block-hand .block-picks { grid-template-columns:1fr } .block-hand .block-pick { gap:6px } }
+.block-hand [role=status]:empty { display:none }
+@media (prefers-reduced-motion:no-preference) {
+  .block-hand .block-pick__profile svg { transition:transform 180ms cubic-bezier(.2,.7,.24,1) }
+  .block-hand .block-pick:is(:hover,:focus) .block-pick__profile svg { transform:translateY(-3px) scale(1.04) }
+  .block-hand .block-pick:active .block-pick__profile svg { transform:translateY(1px) }
+}
+@media (max-height:600px) and (min-width:600px) {
+  html body #screens > .k-screen.block-hand { --inset:12px; font-size:clamp(13px,1.45vw,16px); gap:10px; padding:2vh 3vw }
+  .block-hand h1 { font-size:clamp(24px,6vh,38px) }
+  .block-hand .block-pick { gap:.35em; padding-bottom:.5em }
+  .block-hand .block-pick__profile { height:clamp(56px,17vh,100px); margin-top:-.35em }
+  .block-hand .block-pick > b, .block-hand .block-actions button { padding-block:.35em }
+  .block-hand .block-pick small { padding-top:.35em }
+  .block-hand .block-pick__copy, .block-hand .block-pick small { line-height:1.23 }
+}
+@media (max-height:600px) and (min-width:600px) and (max-width:720px) {
+  html body #screens > .k-screen.block-hand { --inset:8px; gap:8px; padding-inline:2vw }
+  .block-hand .block-pick__profile { height:54px }
+  .block-hand .block-pick strong { font-size:1.04em }
+  .block-hand .block-pick__copy { padding-bottom:0 }
+  .block-hand .block-pick small { font-size:12px }
+}
+@media (max-width:599px), (max-width:720px) and (min-height:601px) {
+  html body #screens > .k-screen.block-hand { font-size:14px; gap:12px; padding:14px 4vw }
+  .block-hand .block-picks { grid-template-columns:1fr }
+  .block-hand .block-pick { display:grid; gap:5px 0; grid-template-columns:31% 1fr; padding:0 0 9px }
+  .block-hand .block-pick > b { grid-column:1 / -1 }
+  .block-hand .block-pick__profile { grid-row:2 / 5; height:auto; min-height:66px; margin:-5px 0 -9px; border:0 }
+  .block-hand .block-pick small { padding-top:4px }
+  .block-hand .block-actions { gap:8px }
+}
 
 `;
 
