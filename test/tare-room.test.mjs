@@ -57,6 +57,31 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   for (let i = 0; i < 11; i++) assert.ok(ids.has('hearth/grate/' + i));
 });
 
+test('an intervening wall bank fades over 200 ms and returns clear of the sightline', () => {
+  const root = new T.Group(), trim = new T.MeshStandardMaterial();
+  const batch = works(root, { trim, lamps: [], feet: [] });
+  for (const z of [-170,-460]) {
+    batch.origin(0,0,z,0,true);
+    batch.beam(0xffffff,0,0,0,24,60,6);
+  }
+  const update = batch.finish(true);
+  const camera = new T.PerspectiveCamera();
+  camera.position.set(0,55,-135);
+  camera.updateMatrixWorld();
+  const site = { pilot: { pos: { x:0, z:-180 } } };
+  const panel = root.children.find(m => m.material.alphaHash);
+  const color = panel.geometry.attributes.color;
+  update(site,1,camera);
+  update(site,1.1,camera);
+  assert.ok(Math.abs(color.getW(0)-.5) < .001);
+  update(site,1.21,camera);
+  assert.equal(color.getW(0),0);
+  assert.equal(color.getW(color.count-1),1);
+  site.pilot.pos.x = 70;
+  update(site,1.42,camera);
+  assert.equal(color.getW(0),1);
+});
+
 test('six guard stays draw lit wire without an arrow strip and recoil on release', () => {
   const root = new T.Group(), camera = new T.PerspectiveCamera();
   const guards = Array.from({ length: 6 }, (_, i) => ({
