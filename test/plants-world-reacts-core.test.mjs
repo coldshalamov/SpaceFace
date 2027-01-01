@@ -13,7 +13,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { plantMapOrder, plantStationById } from '../src/systems/plantEntityViews.js';
 import { traffic } from '../src/systems/traffic.js';
-import { BUS_TUNING } from '../src/systems/plants/busDoesntMove.js';
+import { BUS_TUNING, busLoopStops } from '../src/systems/plants/busDoesntMove.js';
 import { towLatch, towTargetIdOf } from '../src/systems/plants/towWatch.js';
 
 import {
@@ -425,6 +425,33 @@ test('PL-103 shove it at a stop: a passenger pod rolls loose; keep it and the pa
   assert.equal(handUpEvents.length, 1, 'pod handed up');
   assert.ok(removed.includes(podId), 'pod leaves the world');
   assert.ok(popups.some((p) => p.text.includes('obliged')), 'thanks goes out');
+});
+
+test('PL-103 the bus waits for the first Rope lesson, then pulls out beside the station at its slow pace', () => {
+  const home = makeStation('home'), far = makeStation('far', { x: -2200, z: 1500 });
+  const player = makePlayer({});
+  const state = makeState({ entities: new Map([['p1', player], ['home', home], ['far', far]]), stations: [home, far] });
+  state.onboarding = { active: true, finished: false, currentBeat: 0, beatDoneAt: {} };
+  const { host, spawns } = makeHost(createBus(), state, busDoesntMoveOps, (h) => h._initBusDoesntMove());
+  host._stepPl103Bus(state);
+  state.simTime = BUS_TUNING.spawnDelayS * 4;
+  host._stepPl103Bus(state);
+  assert.equal(spawns.length, 0, 'no bus crosses a pilot who is still reading');
+
+  state.onboarding.currentBeat = 1;
+  state.onboarding.beatDoneAt.rope = state.simTime;
+  host._stepPl103Bus(state);
+  const [benny] = spawns;
+  assert.ok(benny, 'the lesson is done and the bus runs');
+  const room = (station) => Math.hypot(benny.pos.x - station.pos.x, benny.pos.z - station.pos.z) - station.radius - benny.radius;
+  assert.ok(room(home) > 20, `it starts ${room(home).toFixed(0)} clear of the hull, not inside it`);
+  for (const [i, stop] of busLoopStops([home, far], 's1').entries()) {
+    const at = [home, far][i];
+    assert.ok(Math.hypot(stop.x - at.pos.x, stop.z - at.pos.z) > at.radius + benny.radius + BUS_TUNING.wpRadiusWu, 'it turns round before the hull');
+  }
+  host._stepPl103Bus(state);
+  assert.ok(benny.data.intent.moveZ > 0 && benny.data.intent.moveZ < 0.9, `slow throttle, not ${benny.data.intent.moveZ}`);
+  assert.ok(Math.cos(benny.data.intent.aimAngle - Math.atan2(1500, -2200)) > 0.999, 'it heads for the other stop');
 });
 
 // ---------------------------------------------------------------------------

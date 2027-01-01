@@ -25,6 +25,10 @@ import { playerAttached } from '../plantLane.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { hullEnvelopeWu, proxyOuterRadiusWu, resolveCollisionProxyManifest } from '../../data/collisionProxyManifests.js';
+import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
+import { openingThrowLessonCurrent } from '../../onboarding/openingQuiet.js';
+import { findClearSpawnPoint } from '../spawnClearance.js';
 
 export const PLANTS_BUS_HOLD_EVENT = 'plants:busHold';
 export const PLANTS_BUS_POD_EVENT = 'plants:busPodLoose';
@@ -41,6 +45,7 @@ export const BUS_TUNING = Object.freeze({
   busSpeedWu: 26,             // the loop is slow
   wpRadiusWu: 40,             // close enough to a stop to flip the loop
   stopRadiusWu: 120,          // inside this of the active stop = at a stop
+  stopGapWu: 60,              // open space between a station's hull and the bus waiting beside it
   loopSpreadWu: 700,          // sector-anchor fallback: the two stops sit this far apart
   busRadius: 10,
   busMass: 600,
@@ -76,15 +81,26 @@ export function isBennyBus(entity) {
   return data.plantsPl103Bus === true;
 }
 
+// A stop is beside the station, on the side facing the other stop. At the station's centre the bus
+// was born inside the hull, and the solver threw it out at 270 a second through the first Rope lesson.
+function stopBeside(station, other, tuning) {
+  const dx = finite(other.pos.x) - finite(station.pos.x), dz = finite(other.pos.z) - finite(station.pos.z);
+  const far = Math.hypot(dx, dz) || 1;
+  const proxy = resolveCollisionProxyManifest(station);
+  const hull = Math.max(finite(station.radius), hullEnvelopeWu(station), proxy ? proxyOuterRadiusWu(proxy, station) : 0);
+  const out = Math.min(far * 0.4, hull + tuning.busRadius + tuning.stopGapWu);
+  return { x: finite(station.pos.x) + dx / far * out, z: finite(station.pos.z) + dz / far * out };
+}
+
 /**
- * Decision helper (pure): the bus's two stops. Real stations first (first two real stations
+ * Decision helper (pure): the bus's two stops. Real stations first (beside the first two real stations
  * readable), else a deterministic pair of offsets about the one station, or the sector's middle.
  */
 export function busLoopStops(stations, sectorId, tuning = BUS_TUNING) {
   const real = (Array.isArray(stations) ? stations : []).filter(
     (s) => s && s.alive !== false && s.type === 'station' && s.pos && !(s.data && (s.data.isGate || s.data.isWormhole)),
   );
-  if (real.length >= 2) return [{ x: finite(real[0].pos.x), z: finite(real[0].pos.z) }, { x: finite(real[1].pos.x), z: finite(real[1].pos.z) }];
+  if (real.length >= 2) return [stopBeside(real[0], real[1], tuning), stopBeside(real[1], real[0], tuning)];
   const ang = (hash32(String(sectorId), 'busLoop', 'a') % 6283) / 1000;
   const mid = real[0]?.pos ?? sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId);
   const dx = Math.cos(ang) * tuning.loopSpreadWu * 0.5;
@@ -102,6 +118,13 @@ export function busAtStop(bus, stops, tuning = BUS_TUNING) {
     if (d <= tuning.stopRadiusWu) return true;
   }
   return false;
+}
+
+/** The loop is slow: throttle is a share of the hull's governed speed, and full throttle overran every stop. */
+function busThrottle(state, bus) {
+  const profile = resolvePropulsionProfile(bus, state);
+  return Math.min(1, Math.max(BUS_TUNING.busSpeedWu / Math.max(1, finite(profile.combatSpeed, 1)),
+    finite(profile.assist?.deadInput, 0.025) + 0.001));
 }
 
 const freshBusRow = (now) => ({
@@ -187,9 +210,14 @@ export const busDoesntMoveOps = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
     const stops = this._busLoopStopsCached(plantStations(state), (state.world && state.world.currentSectorId) || 's');
+    // Something parked at the stop: pull up further along the line, or wait a second for room. No random draws.
+    const [from, to] = stops, far = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    const seat = findClearSpawnPoint(state, { ...from, radius: BUS_TUNING.busRadius, attempts: 6,
+      candidateAt: (i) => ({ x: from.x + (to.x - from.x) / far * 30 * i, z: from.z + (to.z - from.z) / far * 30 * i }) });
+    if (!seat) { this._busSpawnAt = now + 1; return null; }
     const bus = spawnEntity({
       type: 'ship',
-      pos: { x: stops[0].x, z: stops[0].z },
+      pos: { x: seat.x, z: seat.z },
       vel: { x: 0, z: 0 },
       radius: BUS_TUNING.busRadius,
       mass: BUS_TUNING.busMass,
@@ -239,7 +267,8 @@ export const busDoesntMoveOps = {
     } else if (this._busRespawnAt >= 0 && now < this._busRespawnAt) {
       return false;
     } else if (now >= this._busSpawnAt) {
-      this._busSpawn(state, now);
+      // The first bus leaves once the new pilot has flown the first Rope lesson.
+      if (!openingThrowLessonCurrent(state) || state.onboarding.sampleLed === true) this._busSpawn(state, now);
       return false;
     }
 
@@ -253,7 +282,7 @@ export const busDoesntMoveOps = {
     }
     const aim = Math.atan2(finite(wp.z) - finite(bus.pos.z), finite(wp.x) - finite(bus.pos.x));
     const owned = requestTrafficReaction(this, bus, {
-      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
+      moveX: 0, moveZ: busThrottle(state, bus), boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
     }, 1);
     return owned === true;
   },
@@ -401,7 +430,7 @@ export const busDoesntMoveOps = {
     if (d <= BUS_TUNING.wpRadiusWu) this._busWpIndex = (this._busWpIndex + 1) % stops.length;
     const aim = Math.atan2(finite(wp.z) - finite(e.pos.z), finite(wp.x) - finite(e.pos.x));
     return requestTrafficReaction(this, e, {
-      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
+      moveX: 0, moveZ: busThrottle(state, e), boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
     }, 1) === true;
   },
 };

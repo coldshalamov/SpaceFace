@@ -995,7 +995,8 @@ test('PL-103 traffic ticks spawn the scheduled bus without census freighters', (
     assert.equal(spawns.filter(isBennyBus).length, 1, 'bus spawned from the real traffic tick');
     host.update(1 / 60, state);
     assert.equal(spawns.filter(isBennyBus).length, 1, 'no duplicate spawn');
-    assert.equal(spawns.find(isBennyBus).data.intent.moveZ, 1, 'bus loop steers its own actor');
+    const { moveZ } = spawns.find(isBennyBus).data.intent;
+    assert.ok(moveZ > 0 && moveZ < 0.9, `bus loop steers its own actor at its slow pace, not ${moveZ}`);
   } finally {
     host.destroy();
   }
