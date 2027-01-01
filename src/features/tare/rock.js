@@ -1,5 +1,5 @@
 import { rooms, doors } from './rooms.js';
-import { clamp, push, speed, split } from './bodies.js';
+import { body, clamp, push, speed, split } from './bodies.js';
 
 // Cut matching mouths in both outlines. Render and contact use these same lips.
 const mouths = [{ y: 125, width: 30 }, { y: 165, width: 30 }, ...doors,
@@ -44,6 +44,13 @@ export function confine(site, b) {
     if (door.id === 3 && ['pilot', 'head'].includes(b.kind) && speed(b) * b.mass >= 38000) {
       door.broken = true;
       door.at = site.state.simTime;
+      const panel = body(site, 'shutter', door.x, door.y, 700, 12, { life: 3, angVel: 0.7 });
+      // The track only gives along the tunnel. Transfer that component of
+      // momentum to the leaf, keeping the sideways travel of a swung head.
+      const impulse = b.vel.z / (1 / b.mass + 1 / panel.mass);
+      push(panel, 0, impulse);
+      push(b, 0, -impulse);
+      door.panel = panel;
       site.bursts.push({ x: door.x, z: -door.y, size: 23, at: door.at });
     } else {
       const side = Math.sign(b.prevPos.z + door.y) || 1;

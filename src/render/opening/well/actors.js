@@ -45,6 +45,7 @@ function shape(root, b, k) {
 
 function arm(scene, k, head, s) {
   const links = [];
+  const sockets = [];
   for (let i = 0; i < 6; i++) {
     const link = at(scene, new T.Group(), 0, -3, 0);
     block(link, k.yellow, 0, 1, 0, 1, 5, 8);
@@ -52,6 +53,12 @@ function arm(scene, k, head, s) {
     block(link, k.iron, -0.4, 3, 0, 0.14, 3, 10);
     block(link, k.amber, -0.33, 5, 0, 0.08, 1, 6);
     links.push(link);
+    const pin = at(scene, new T.Group());
+    drum(pin, k.dark, 0, 0, 0, 5.8, 7, 10);
+    drum(pin, k.iron, 0, 4, 0, 4, 2, 8);
+    drum(pin, k.yellow, 0, 5, 0, 2.8, 1, 6);
+    const flash = k.pool(pin, 0xffdfa6, 0, 7, 0, 28);
+    sockets.push({ pin, flash });
   }
   const shoulder = s.breaker.pos;
   const shadow = block(scene, k.dark, 0, -81, 0, 1, 0.3, 14);
@@ -69,6 +76,10 @@ function arm(scene, k, head, s) {
       const shake = head.index || !(delay > 0) ? 0 : 5 * Math.sin(35 * delay) * Math.exp(-6 * delay);
       const point = { x: a.x + (b.x - a.x) * t + shake, z: a.z + (b.z - a.z) * t };
       span(links[i], prev, point);
+      const { pin, flash } = sockets[i];
+      pin.position.set(prev.x, -1, prev.z);
+      flash.visible = !head.index && delay > 0 && delay < 0.22;
+      if (flash.visible) flash.material.opacity = 1 - delay / 0.22;
       prev = point;
     }
     span(shadow, start, end);
@@ -86,6 +97,7 @@ export function actors(scene, k, s) {
   const matrix = new T.Matrix4();
   const rope = lit(0x85dcff);
   const steel = lit(0xa1acb5);
+  const oils = Array.from({ length: 4 }, () => block(scene, k.amber, 0, 6, 0, 1, 0.6, 0.42));
   let count;
   function cable(a, b, mat, width) {
     const m = cables[count++] ??= block(scene, mat, 0, 2, 0, 1, 0.6, 1);
@@ -113,6 +125,11 @@ export function actors(scene, k, s) {
       root.visible = !b.sunk;
       root.position.copy(b.pos);
       root.rotation.y = -b.rot;
+      if (b.kind === 'breaker' && s.fist.impulse) {
+        const age = now - s.fist.end - 0.39;
+        if (age > 0) root.rotation.x = 0.14 * Math.sin(32 * age) * Math.exp(-4 * age);
+        if (b.fixed && s.heads[0].pulls) root.position.y += s.tornAt ? -6 : 4;
+      }
       if (b.tied) {
         cable(b.pos, b.eye, steel, 0.9);
         cable(b.pos, s.pilot.pos, k.white, 0.6);
@@ -120,6 +137,13 @@ export function actors(scene, k, s) {
     }
     for (const line of s.lines) {
       cable(s.pilot.pos, line.b.pos, line.pull ? k.white : rope, 1.1 + line.pull);
+    }
+    const wrist = s.heads[0];
+    for (const [i, oil] of oils.entries()) {
+      oil.visible = wrist.pulls === 2;
+      if (!oil.visible) continue;
+      const a = { x: wrist.pos.x + i * 1.6 - 2.4, z: wrist.pos.z };
+      span(oil, a, { x: a.x + Math.sin(now * 8 + i) * 6, z: a.z - 11 - i * 2 });
     }
     if (s.returning) cable(s.pilot.pos, { x: 70, z: -300 }, rope, 2);
     for (let i = count; i < cables.length; i++) cables[i].visible = false;

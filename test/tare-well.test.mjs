@@ -103,3 +103,20 @@ test('a premature breach pulls you back, a cold Hearth lets you go', () => {
     if (!cold) assert.ok(s.pilot.pos.z > -375);
   }
 });
+
+test('the third shutter takes momentum from the drum at sixty but holds at fifty-nine', () => {
+  for (const v of [59, 60]) {
+    const s = enterTare();
+    const h = s.heads[1];
+    h.fixed = false;
+    h.pos.set(0, 0, -472.5);
+    drive(h, 0, -v);
+    run(s, 1);
+    const door = s.doors[2];
+    assert.equal(!!door.broken, v === 60);
+    if (door.broken) {
+      assert.equal(door.panel.mass, 700);
+      assert.ok(Math.abs(h.mass * h.vel.z + door.panel.mass * door.panel.vel.z + 640 * v) < 0.01);
+    } else assert.ok(h.vel.z > 0);
+  }
+});

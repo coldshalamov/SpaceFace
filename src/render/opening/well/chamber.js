@@ -126,10 +126,12 @@ export function chamber(scene, k, site) {
     }
     const third = site.doors[2];
     if (third.broken) {
-      const t = now - (third.at ?? -10);
-      door.position.z = -485 - t * 60;
-      door.rotation.x = t * 3;
-      door.visible = t < 3;
+      door.visible = third.panel?.life > 0;
+      if (door.visible) {
+        door.position.copy(third.panel.pos);
+        door.rotation.x = (now - third.at) * 3;
+        door.rotation.y = third.panel.rot;
+      }
     }
     rail.rotation.z = site.tornAt ? Math.min(0.08, (now - site.tornAt) * 0.08) : 0;
     const t = site.tornAt ? now - site.tornAt - 30 : -1;
