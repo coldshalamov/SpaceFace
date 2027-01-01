@@ -5,7 +5,8 @@ import { WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { buildFallbackPlaceProp } from '../src/render/proceduralPlaces.js';
 import { lampSurface, lendMachineSheet, machineSurface, reclaimMachineSheet, steelFinish } from '../src/render/holdSurface.js';
-import { HOLDS } from '../src/render/wreckHoldKit.js';
+import { machineGeometry } from '../src/render/holdMachinery.js';
+import { glow, HOLDS } from '../src/render/wreckHoldKit.js';
 
 const KINDS = ['gantry', 'wall', 'rib', 'conduit', 'rail', 'baffle'];
 const bars = WRECK_VAULTS.flatMap(vault => vault.bars.flatMap((bar, i) => KINDS.includes(bar[0])
@@ -30,6 +31,21 @@ test('every machine over a wreck hold is worn steel, as long as its bar, in two 
   }
 });
 
+test('a machine is lit by its own work lamps and never by the rail of the wall', () => {
+  const dark = glow(0, true)[1], rows = glow(1, true)[1] - dark;
+  for (const { vault, bar, name } of bars) {
+    const { steel } = machineGeometry(vault, vault.bars.indexOf(bar)), { uv1 } = steel.attributes;
+    let lit = 0;
+    for (let i = 0; i < uv1.count; i++) {
+      const level = (uv1.getY(i) - dark) / rows;
+      assert.ok(level > -1e-4 && level < 1 + 1e-4, `${name}: ${level}`);
+      if (level > .3) lit++;
+    }
+    // Some of it, and not all: what the lamps do not reach stays dark.
+    assert.ok(lit > uv1.count * .03 && lit < uv1.count * .6, `${name}: ${lit} of ${uv1.count}`);
+  }
+});
+
 test('the same kits anywhere else keep their own finish', () => {
   for (const { spec, name } of bars) {
     const root = buildFallbackPlaceProp({ ...spec, data: { ...spec.data, vaultId: undefined } });
@@ -43,6 +59,8 @@ test('the machines wear the shader of the walls and borrow their sheet', () => {
   const wall = steelFinish(new THREE.Color(HOLDS[id].lamp)).surface;
   assert.equal(machine.customProgramCacheKey(), wall.customProgramCacheKey());
   assert.deepEqual(machine.defines, wall.defines);
+  // Dry paint beside a lacquered hull, so that its thin sides do not take the blue rim. Numbers alone, no second shader.
+  assert.ok(machine.roughness > wall.roughness && machine.metalness < wall.metalness);
   for (const key of ['vertexColors', 'side', 'transparent', 'alphaTest', 'flatShading', 'toneMapped', 'fog']) {
     assert.equal(machine[key], wall[key], key);
   }

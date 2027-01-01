@@ -27,13 +27,13 @@ const FOOT = -84;
 // `crane` is the paint of the machines that stand over the walls (holdMachinery.js).
 // `keel`: a ship or a built deck, so broken floor frames cross under the room. A quarry and an ice shoal have none.
 export const HOLDS = {
-  vault_pallas_drift: { paint: 0x594330, crane: 0x9c7020, lamp: 0xffb446, stripes: true },
-  vault_io_reach: { paint: 0x567080, crane: 0x3a8a78, lamp: 0x84ffdf, keel: true, ward: true },
-  vault_sker_haven: { paint: 0x4d365a, crane: 0x2a8d96, lamp: 0xe290ff, keel: true },
-  vault_orcus_shadow: { paint: 0x343556, crane: 0x80602f, lamp: 0xffdc88, keel: true },
-  vault_nereid_shoal: { paint: 0x30517c, crane: 0x7c5526, lamp: 0x70deff },
-  vault_eunomia_gulf: { paint: 0x693d41, crane: 0x6d3a2a, lamp: 0xff8d71, keel: true, stripes: true },
-  vault_veil_nebula: { paint: 0x24666b, crane: 0x5f5a3a, lamp: 0x98ffde },
+  vault_pallas_drift: { paint: 0x594330, crane: 0xd2921c, lamp: 0xffb446, stripes: true },
+  vault_io_reach: { paint: 0x567080, crane: 0xa4c9b4, lamp: 0x84ffdf, keel: true, ward: true },
+  vault_sker_haven: { paint: 0x4d365a, crane: 0xd8bf8a, lamp: 0xe290ff, keel: true },
+  vault_orcus_shadow: { paint: 0x343556, crane: 0xc98f3c, lamp: 0xffdc88, keel: true },
+  vault_nereid_shoal: { paint: 0x30517c, crane: 0xcf7228, lamp: 0x70deff },
+  vault_eunomia_gulf: { paint: 0x693d41, crane: 0xbd4a2c, lamp: 0xff8d71, keel: true, stripes: true },
+  vault_veil_nebula: { paint: 0x24666b, crane: 0xb9b06a, lamp: 0x98ffde },
 };
 
 const ROCK = new Set(['ice', 'stone', 'slag']);

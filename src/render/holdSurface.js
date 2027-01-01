@@ -46,14 +46,20 @@ export function finish(strip, rough, metal, gain, relief) {
 
 export const steelFinish = strip => finish(strip, .58, .3, 7, .8);
 
+const DRY_PAINT = { roughness: .86, metalness: .1 };
 const machines = new Map(), sheets = new Map();
 let lamps = null;
 
-/** The steel of every machine over one hold: the walls' own shader, and their sheet as soon as that is there. */
+/**
+ * The steel of every machine over one hold: the walls' own shader, and their sheet as soon as that is there.
+ * A hull is lacquered, and its sides carry the blue rim of the sky. A yard machine is dry paint without that rim. This is
+ * what parts a crane from the wall behind it, and it keeps a bar a pixel wide from breaking up into bright dots.
+ */
 export function machineSurface(vaultId) {
   let worn = machines.get(vaultId);
   if (!worn) {
     const { surface } = steelFinish(new THREE.Color(HOLDS[vaultId].lamp));
+    Object.assign(surface, DRY_PAINT);
     surface.userData.spacefaceSharedAsset = true;
     machines.set(vaultId, worn = { surface, bare: surface.map });
     dress(vaultId);

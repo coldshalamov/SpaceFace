@@ -6,6 +6,10 @@
 // worn on the Foundry's machine sheet like the walls underneath. A machine that reaches over the way through is a
 // frame to look between and not a lid.
 //
+// A pilot has to tell the machine from the wall behind it at a glance. Its long members carry the yard's pale paint, the
+// lattice inside them stays dark, and its own work lamps burn on it: on the rollers, the louvres, the hoist and the
+// danger bars. What those lamps do not reach stays in the dark.
+//
 // A machine fills the same box as the kit it stands for. The solid, the motion and the sight lines are not read from here.
 import * as THREE from 'three';
 import { WRECK_VAULTS } from '../data/wreckVaults.js';
@@ -16,7 +20,8 @@ const KIT = {
   place_hab_gantry: gantry, place_rockint_baffle_wall: louvres, place_rockint_support_rib: arch,
   place_rockint_conduit_run: pipes, place_rockint_rail_run: conveyor, place_nest_baffle: door,
 };
-const SODIUM = new THREE.Color(0xffa64d), CYAN = new THREE.Color(0x53e9ff), OCHRE = new THREE.Color(0xb98428);
+const SODIUM = new THREE.Color(0xffa64d), CYAN = new THREE.Color(0x53e9ff), SEAM = new THREE.Color(0xffc356);
+const OCHRE = new THREE.Color(0xe0a22c), SOOT = new THREE.Color(0x14161a), ORE = new THREE.Color(0xa08c74);
 const SIDES = [-1, 1];
 
 /** The machine for one bar of a hold, or null for anything else. The caller owns its geometry. */
@@ -44,9 +49,11 @@ export function buildHoldMachine(data) {
 export function machineGeometry(vault, order, build = null) {
   const { crane, lamp } = HOLDS[vault.id], length = vault.bars[order][3];
   const w = steelWriter(crane, lamp, 0, .8);
-  w.lamps.add(SODIUM).add(CYAN);
+  w.lamps.add(SODIUM).add(CYAN).add(SEAM);
+  const burning = [];
   const kit = build ?? { gantry, wall: louvres, rib: arch, conduit: pipes, rail: conveyor, baffle: door }[vault.bars[order][0]];
-  kit(length, order + 1, { ...w, ...sections(w) });
+  kit(length, order + 1, { ...w, ...sections(w, burning) });
+  shine(w, burning);
   const only = list => {
     const geometry = new THREE.BufferGeometry(), slot = new Map(), index = list.map(i => {
       if (!slot.has(i)) slot.set(i, slot.size);
@@ -66,6 +73,34 @@ export function machineGeometry(vault, order, build = null) {
   return { steel: only(w.plates), lamps: only(w.filaments) };
 }
 
+/**
+ * What the machine's own work lamps do to it, kept in the light map that the walls read their rail from. Every face is lit
+ * at its corners, by how far off a lamp is and how far the face is turned to it.
+ */
+function shine({ positions: p, railUv, plates }, burning) {
+  const [column, dark] = glow(0, true), rows = glow(1, true)[1] - dark;
+  for (let i = 0; i < plates.length; i += 3) {
+    const a = plates[i] * 3, b = plates[i + 1] * 3, c = plates[i + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, size = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    for (let k = 0; k < 3; k++) {
+      const row = plates[i + k], slot = row * 2;
+      // A face that was given a light of its own keeps it.
+      if (railUv[slot + 1] >= dark) continue;
+      let sum = 0;
+      for (const [x, y, z, reach, power] of burning) {
+        const dx = x - p[row * 3], dy = y - p[row * 3 + 1], dz = z - p[row * 3 + 2], far = dx * dx + dy * dy + dz * dz;
+        if (far > 16 * reach * reach) continue;
+        const turned = (nx * dx + ny * dy + nz * dz) / (size * Math.sqrt(far) || 1);
+        if (turned > -.15) sum += power * (.2 + .8 * Math.max(0, turned)) / (1 + far / (reach * reach));
+      }
+      railUv[slot] = column;
+      // The ramp in the map is a square. It saves its finest steps for the dark end.
+      railUv[slot + 1] = dark + rows * Math.sqrt(Math.min(1, sum));
+    }
+  }
+}
+
 const add = (p, n, k) => [p[0] + n[0] * k, p[1] + n[1] * k, p[2] + n[2] * k];
 const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -73,7 +108,7 @@ const unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l,
 const back = a => [-a[0], -a[1], -a[2]];
 
 /** Rolled sections, laid from one point to another: [along the bar, up, across it]. */
-function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, filaments }) {
+function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, filaments }, burning) {
   /** Forward, up and sideways of a run. A post has the bar for its `up`. */
   function frame(p, q) {
     const d = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), up = Math.abs(d[1]) > .94 ? [1, 0, 0] : [0, 1, 0];
@@ -87,10 +122,11 @@ function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, fi
   }
   /** A plain square bar: diagonals, ties and rails. `open` leaves its ends open, for where they run into something. */
   function joist(p, q, w, h, tint = steel, k = .9, open = true) {
-    const { d, n, s } = frame(p, q);
+    const { d, n, s } = frame(p, q), slim = h < 1.8 ? .4 : .7;
     face(p, q, d, n, h / 2, w / 2, tint, k * 1.1, k, PART.flange);
-    face(p, q, d, back(n), h / 2, w / 2, tint, k * .5, k * .4, PART.flange);
-    for (const N of [s, back(s)]) face(p, q, d, N, w / 2, h / 2, tint, k * .75, k * .6, PART.flange);
+    face(p, q, d, back(n), h / 2, w / 2, tint, k * .8, k * .7, PART.flange);
+    // The side of a slim bar is less than a pixel high from above. It stays darker than the top, so that only one edge shows.
+    for (const N of [s, back(s)]) face(p, q, d, N, w / 2, h / 2, tint, k * slim, k * slim * .8, PART.flange);
     if (!open) for (const [at, D] of [[p, back(d)], [q, d]]) {
       const e = cross(n, D), c = (a, b) => add(add(at, e, a * w / 2), n, b * h / 2);
       quad(c(-1, -1), c(1, -1), c(1, 1), c(-1, 1), bright, .5, .9, PART.bare);
@@ -98,18 +134,18 @@ function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, fi
   }
   /** A rolled girder: two flanges and a web, in lengths that are spliced together with bolted plates. */
   function girder(p, q, w, h, tint = enamel, k = .9, seed = 0, lengths = 27) {
-    const { d, n, s, len } = frame(p, q), count = Math.max(1, Math.round(len / lengths)), t = h * .1;
+    const { d, n, s, len } = frame(p, q), count = Math.max(1, Math.round(len / lengths)), t = Math.min(h * .3, Math.max(.9, h * .14));
     for (let i = 0; i < count; i++) {
       const a = mix(p, q, i / count), b = mix(p, q, (i + 1) / count), wear = chance(seed, i, 71), g = k * (.8 + .4 * wear), c = wear > .9 ? rust : tint;
-      face(a, b, d, n, h / 2, w / 2, c, g * 1.1, g, wear > .45 ? PART.flange : PART.rail);
-      face(a, b, d, back(n), h / 2, w / 2, steel, g * .5, g * .4, PART.flange);
+      face(a, b, d, n, h / 2, w / 2, c, g * 1.5, g * 1.35, wear > .45 ? PART.flange : PART.rail);
+      face(a, b, d, back(n), h / 2, w / 2, c, g * .9, g * .8, PART.flange);
       for (const N of [s, back(s)]) {
         const lip = cross(d, N)[0] * n[0] + cross(d, N)[1] * n[1] + cross(d, N)[2] * n[2];
-        face(a, b, d, N, w / 2, t / 2, bright, g * .8, g * .7, PART.bare, lip * (h - t) / 2);
-        face(a, b, d, N, w * .12, h / 2 - t, c, g * .62, g * .5, PART.slim);
-        face(a, b, d, N, w / 2, t / 2, steel, g * .7, g * .6, PART.bare, -lip * (h - t) / 2);
+        face(a, b, d, N, w / 2, t / 2, c, g * 1.3, g * 1.2, PART.bare, lip * (h - t) / 2);
+        face(a, b, d, N, w * .12, h / 2 - t, c, g * .42, g * .34, PART.slim);
+        face(a, b, d, N, w / 2, t / 2, c, g * .9, g * .8, PART.bare, -lip * (h - t) / 2);
         // The lower flange catches grit and light between the web and its edge.
-        face(add(a, N, w * .31), add(b, N, w * .31), d, n, -h / 2 + t, w * .19, neutral, g * .7, g * .6, PART.flange);
+        face(add(a, N, w * .31), add(b, N, w * .31), d, n, -h / 2 + t, w * .19, neutral, g * .5, g * .42, PART.flange);
       }
       if (i) {
         const u = add(a, d, -1.9), v = add(a, d, 1.9);
@@ -148,14 +184,17 @@ function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, fi
     disc(b, N, r, tint, k, sides);
     disc(a, back(N), r, tint, k, sides);
   }
-  /** Danger bars, painted on a strip of plate and worn off it here and there. Corners as for any face. */
+  /** Danger bars on a strip of plate, with a light of their own. Corners as for any face. Worn short here and there. */
   function hazard(a, b, d, e, bars, seed = 0) {
-    const N = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - b[0], d[1] - b[1], d[2] - b[2]]));
-    quad(a, b, d, e, grime, .5, .62, PART.slim);
-    const at = (s, t) => add(mix(mix(a, b, Math.min(1, s)), mix(e, d, Math.min(1, s)), t), N, .14);
-    for (let i = 0; i < bars; i++) {
-      const s = i / bars, w = .5 / bars, keep = chance(seed, i, 72) > .14 ? 1 : .55;
-      quad(at(s, 0), at(s + w, 0), at(s + w * (1 + keep), keep), at(s + w * keep, keep), OCHRE, .62, .85, PART.bare);
+    const N = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - b[0], d[1] - b[1], d[2] - b[2]])), lit = glow(.42, true);
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), high = Math.hypot(d[0] - b[0], d[1] - b[1], d[2] - b[2]);
+    // A bar is never narrower than can be told from its neighbour at play distance. It leans by half the height of the strip.
+    const count = Math.max(2, Math.min(bars, Math.floor(long / 5))), w = .5 / count, lean = Math.min(w, .5 * high / long);
+    quad(a, b, d, e, SOOT, .8, .8, PART.slim, glow(0, true));
+    const at = (s, t) => add(mix(mix(a, b, s), mix(e, d, s), t), N, .14);
+    for (let i = 0; i < count; i++) {
+      const s = (i + .2) / count, keep = chance(seed, i, 72) > .2 ? 1 : .7;
+      quad(at(s, 0), at(s + w, 0), at(Math.min(1, s + w + lean * keep), keep), at(Math.min(1, s + lean * keep), keep), OCHRE, 1.4, 1.6, PART.bare, lit);
     }
   }
   /** A tube light in a hood. The lens looks up, so it is seen from the chase view and from overhead alike. */
@@ -165,65 +204,93 @@ function sections({ quad, sheet, steel, enamel, bright, grime, rust, neutral, fi
     quad(c(-1, 1), c(1, 1), c(1, -1), c(-1, -1), tint, 1.5, 1.5);
     for (const e of SIDES) quad([u - e * long / 2, y - .6, v + e * (wide / 2 + .56)], [u + e * long / 2, y - .6, v + e * (wide / 2 + .56)],
       [u + e * long / 2, y - .1, v + e * (wide / 2 + .56)], [u - e * long / 2, y - .1, v + e * (wide / 2 + .56)], tint, 1.2, 1.2);
+    if (tint === SODIUM) burning.push([u, y + 1.5, v, 5, .4]);
   }
-  /** An uneven lump of ore or slag. */
-  function lump([u, y, v], r, seed, tint = rust) {
-    const ring = Array.from({ length: 6 }, (_, i) => {
-      const a = i * Math.PI / 3 + chance(seed, 1, 73), q = r * (.55 + .7 * chance(seed, i, 74));
-      return [u + q * Math.cos(a), y + r * (.1 + .4 * chance(seed, i, 75)), v + q * Math.sin(a)];
-    }), peak = [u + r * .9 * (chance(seed, 2, 76) - .5), y + r * (.7 + .4 * chance(seed, 3, 76)), v + r * .9 * (chance(seed, 4, 76) - .5)];
-    for (let i = 0; i < 6; i++) {
-      const a = ring[i], b = ring[(i + 1) % 6], g = .6 + .5 * chance(seed, i, 77);
-      quad(b, a, peak, null, tint, g * .55, g * .9, PART.plate);
-      quad([b[0], y - .3, b[2]], [a[0], y - .3, a[2]], a, b, tint, g * .3, g * .5, PART.slim);
+  /**
+   * A work lamp slung under something, shining down. The lens is seen from below and what it lights from everywhere.
+   * `reach` is where its light has fallen to half.
+   */
+  function flood([u, y, v], reach = 16, power = .7, size = 1.5) {
+    const c = (a, b, k, h) => [u + a * k, h, v + b * k], ring = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [ring[i], ring[(i + 1) % 4]];
+      quad(c(...a, size * 1.3, y - 1.8), c(...b, size * 1.3, y - 1.8), c(...b, size * .6, y), c(...a, size * .6, y), grime, .8, .6, PART.bare);
+    }
+    quad(c(-1, -1, size, y - 1.7), c(1, -1, size, y - 1.7), c(1, 1, size, y - 1.7), c(-1, 1, size, y - 1.7), SODIUM, 1.5);
+    burning.push([u, y - 2, v, reach, power]);
+  }
+  /** A broken block of ore. Pale where it is fresh, with the seam it was dug for in one of its faces. */
+  function lump([u, y, v], r, seed) {
+    const ring = Array.from({ length: 5 }, (_, i) => {
+      const a = (i + .5 * chance(seed, i, 78)) * Math.PI * .4 + 6 * chance(seed, 1, 73), q = r * (.75 + .4 * chance(seed, i, 74));
+      return [u + q * Math.cos(a), y + r * (.45 + .3 * chance(seed, i, 75)), v + q * Math.sin(a)];
+    }), peak = [u + r * .7 * (chance(seed, 2, 76) - .5), y + r * (1 + .35 * chance(seed, 3, 76)), v + r * .7 * (chance(seed, 4, 76) - .5)];
+    const seam = Math.floor(chance(seed, 5, 76) * 9);
+    for (let i = 0; i < 5; i++) {
+      const a = ring[i], b = ring[(i + 1) % 5], g = 1.05 + .95 * chance(seed, i, 77);
+      quad(b, a, peak, null, ORE, g * .8, g, PART.plate);
+      quad([b[0] * .9 + u * .1, y - .3, b[2] * .9 + v * .1], [a[0] * .9 + u * .1, y - .3, a[2] * .9 + v * .1], a, b, ORE, .25, g * .6, PART.slim);
+      if (i === seam) {
+        const up = (p, t) => { const m = mix(p, peak, t); return [m[0], m[1] + .12, m[2]]; };
+        quad(up(b, .3), up(a, .18), up(a, .42), up(b, .5), SEAM, .55, .8);
+      }
     }
   }
-  return { face, joist, girder, box, tube, disc, wheel, hazard, lamp, lump, filaments };
+  /** Blocks of it, piled where the belt stopped. The biggest lie in the middle. */
+  function heap([u, y, v], long, wide, r, count, seed) {
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + 6 * chance(seed, 0, 79), q = Math.sqrt(i / count), size = r * (1.15 - .55 * q) * (.8 + .4 * chance(seed, i, 79));
+      lump([u + long * q * Math.cos(a), y + (i < count * .3 ? r * .45 : 0), v + wide * q * Math.sin(a)], size, seed * 7 + i);
+    }
+  }
+  return { face, joist, girder, box, tube, disc, wheel, hazard, lamp, flood, heap, filaments };
 }
 
 /** A portal crane: two lattice girders on braced legs, with a walkway, a cable tray, a cab and a hoist. */
-function gantry(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, quad, steel, enamel, bright, grime, rust, neutral, strip }) {
+function gantry(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, flood, quad, steel, enamel, bright, grime, rust, neutral, strip }) {
   const r = length / 1.7, lane = .175 * r, top = 1.04 * r, low = .925 * r, leg = .7 * r, end = .79 * r;
   const n = Math.max(4, Math.min(11, Math.round(2 * end / 16))), at = i => -end + 2 * end * i / n;
   const chord = Math.max(2.2, .036 * r), web = Math.max(1.2, .016 * r);
   const broken = 1 + Math.floor(chance(seed, 1) * (n - 2));
   for (const s of SIDES) {
     girder([-end, top, s * lane], [end, top, s * lane], chord, chord, enamel, 1, seed * 3 + s);
-    joist([-end, low, s * lane], [end, low, s * lane], chord * .7, chord * .7, steel, .8);
+    joist([-end, low, s * lane], [end, low, s * lane], chord * .8, chord * .8, enamel, 1);
     for (let i = 0; i <= n; i++) {
       const u = at(i);
-      if (i && i < n) joist([u, low, s * lane], [u, top - chord / 2, s * lane], web, web, steel, .8);
+      if (i && i < n) joist([u, low, s * lane], [u, top - chord / 2, s * lane], web, web, steel, .5);
       if (i === n) continue;
       // One diagonal has parted at its upper pin and hangs by the other.
       const [a, b] = i % 2 ? [low, top - chord * .4] : [top - chord * .4, low];
       if (i === broken && s > 0) joist([at(i + (i % 2 ? 0 : 1)), low, s * lane], [at(i + .45), low - .1 * r, s * lane + 1.5], web, web, rust, .9, false);
-      else joist([u, a, s * lane], [at(i + 1), b, s * lane], web, web, chance(seed, i, s) > .8 ? rust : enamel, .85);
+      else joist([u, a, s * lane], [at(i + 1), b, s * lane], web, web, chance(seed, i, s) > .8 ? rust : steel, .5);
     }
   }
   for (let i = 0; i <= n; i++) {
     const u = at(i);
-    if (i !== broken) joist([u, top, -lane + chord / 2], [u, top, lane - chord / 2], web, web, steel, .9);
-    if (i < n && i % 2 === 0 && i !== broken) joist([u, top - .4, -lane + chord / 2], [at(i + 1), top - .4, lane - chord / 2], web * .7, web * .7, neutral, .8);
+    if (i !== broken) joist([u, top, -lane + chord / 2], [u, top, lane - chord / 2], web * 1.2, web * 1.2, steel, .7);
+    // Slung under every third tie, so the lattice is lit from inside and the hull below it is not.
+    if (i % 3 === 1 && i !== broken && i < n) flood([u, top - web, 0], .15 * r, .75, Math.max(1.5, .018 * r));
+    if (i < n && i % 2 === 0 && i !== broken) joist([u, top - .4, -lane + chord / 2], [at(i + 1), top - .4, lane - chord / 2], web * .8, web * .8, steel, .5);
     if (i === n) continue;
     // Grating along one girder. The rest of it has gone over the side.
     if (chance(seed, i, 3) > .2) {
       const v0 = lane + chord / 2 + .3, v1 = v0 + .05 * r, a = u + .5, b = at(i + 1) - .5, y = top + chord * .3;
       quad([a, y, v1], [b, y, v1], [b, y, v0], [a, y, v0], neutral, 1, .8, PART.louvre);
       quad([a, y - .3, v0], [b, y - .3, v0], [b, y - .3, v1], [a, y - .3, v1], grime, .5, .5, PART.louvre);
-      joist([a, y + 3.6, v1], [b, y + (chance(seed, i, 4) > .8 ? 1 : 3.6), v1], .7, .7, OCHRE, .8);
-      joist([a, y, v1], [a, y + 3.6, v1], .7, .7, OCHRE, .7);
+      joist([a, y + 3.6, v1], [b, y + (chance(seed, i, 4) > .8 ? 1 : 3.6), v1], 1.1, 1.1, OCHRE, 1);
+      joist([a, y, v1], [a, y + 3.6, v1], 1.1, 1.1, OCHRE, .8);
     }
     if (i % 2) lamp([at(i + .5), top + chord * .5 + .9, -lane], SODIUM);
   }
   // The power tray and the cable that looped along it.
   const tray = -lane - chord * .5 - 1.7;
-  joist([-end, top - .6, tray], [end, top - .6, tray], 2.6, .7, steel, .8);
+  joist([-end, top - .6, tray], [end, top - .6, tray], 2.6, 1, steel, .5);
   joist([-end, top + .2, tray], [end * .35, top + .2, tray], 1, .9, grime, .8, false);
   for (let i = 0; i < n * 2; i++) {
     if (chance(seed, i, 5) < .25) continue;
     const a = at(i / 2), b = at((i + 1) / 2), sag = .05 * r * (.6 + chance(seed, i, 6));
-    joist([a, top - 1, tray], [(a + b) / 2, top - sag, tray], .8, .8, grime, .6);
-    joist([(a + b) / 2, top - sag, tray], [b, top - 1, tray], .8, .8, grime, .6);
+    joist([a, top - 1, tray], [(a + b) / 2, top - sag, tray], 1, 1, grime, .4);
+    joist([(a + b) / 2, top - sag, tray], [b, top - 1, tray], 1, 1, grime, .4);
   }
   for (const e of SIDES) {
     // End carriage with its danger bars and a buffer.
@@ -236,15 +303,15 @@ function gantry(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, q
     const foot = .2 * r, base = .11 * r, col = .045 * r, v = y => foot + (lane - foot) * (y - base) / (low - base);
     for (const s of SIDES) {
       girder([e * leg, base, s * foot], [e * leg, low, s * lane], col, col, enamel, .9, seed * 5 + e + s * 2);
-      joist([e * leg, .66 * r, s * v(.66 * r)], [e * .44 * r, low, s * lane], web * 1.4, web * 1.4, steel, .85);
+      joist([e * leg, .66 * r, s * v(.66 * r)], [e * .44 * r, low, s * lane], web * 1.4, web * 1.4, steel, .6);
       wheel([e * leg, .045 * r, s * .145 * r], [1, 0, 0], .045 * r, .1 * r, steel, .9);
     }
     const levels = [base + .02 * r, .38 * r, .65 * r, low];
     for (let i = 0; i < 3; i++) {
       const a = levels[i], b = levels[i + 1];
-      if (i) joist([e * leg, a, -v(a)], [e * leg, a, v(a)], web * 1.2, web * 1.2, steel, .85);
-      joist([e * leg, a, -v(a)], [e * leg, b, v(b)], web, web, i === 1 ? rust : enamel, .8);
-      if (i !== 1 || chance(seed, e, 7) > .5) joist([e * leg + web, a, v(a)], [e * leg + web, b, -v(b)], web, web, enamel, .8);
+      if (i) joist([e * leg, a, -v(a)], [e * leg, a, v(a)], web * 1.2, web * 1.2, steel, .7);
+      joist([e * leg, a, -v(a)], [e * leg, b, v(b)], web, web, i === 1 ? rust : steel, .5);
+      if (i !== 1 || chance(seed, e, 7) > .5) joist([e * leg + web, a, v(a)], [e * leg + web, b, -v(b)], web, web, steel, .5);
     }
     box([e * leg - .05 * r, e * leg + .05 * r], [.03 * r, base], [-.235 * r, .235 * r], rust, .95, PART.strap, PART.strap);
     for (const s of SIDES) {
@@ -253,6 +320,7 @@ function gantry(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, q
     }
     // A flood lamp in the crook of the leg lights the truck below it.
     lamp([e * (leg - .06 * r), base + 1.2, 0], SODIUM, 3, 2);
+    flood([e * leg, .38 * r - web, 0], .16 * r, .8);
     quad([e * leg - .045 * r, base + .15, .07 * r], [e * leg + .045 * r, base + .15, .07 * r], [e * leg + .045 * r, base + .15, -.07 * r], [e * leg - .045 * r, base + .15, -.07 * r], steel, .9, .9, PART.strap, glow(.45, true));
   }
   // The driver's cab, under the girder at one end. Somebody left the panel on.
@@ -273,14 +341,16 @@ function gantry(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, q
   box([h - half * .75, h + half * .5], [y, y + .05 * r], [lane * .58, lane * .95], neutral, .6, PART.louvre, TALL.ochre);
   const hook = .5 * r;
   for (const s of SIDES) joist([h + s * .02 * r, y, 0], [h + s * .012 * r, hook + .05 * r, 0], .8, .8, grime, .9);
-  wheel([h, hook + .03 * r, 0], [0, 0, 1], .042 * r, .035 * r, enamel, 1, 10);
+  wheel([h, hook + .03 * r, 0], [0, 0, 1], .042 * r, .035 * r, enamel, 1.3, 10);
+  // The hoist lights its own hook.
+  flood([h + half * .5, y - chord, -lane * .4], .3 * r, .9, Math.max(1.5, .018 * r));
   for (const [a, b] of [[[0, .0], [0, -.05]], [[0, -.05], [.03, -.085]], [[.03, -.085], [.062, -.06]], [[.062, -.06], [.06, -.03]]]) {
-    joist([h + a[0] * r, hook + a[1] * r, 0], [h + b[0] * r, hook + b[1] * r, 0], .018 * r, .018 * r, OCHRE, .8, false);
+    joist([h + a[0] * r, hook + a[1] * r, 0], [h + b[0] * r, hook + b[1] * r, 0], .022 * r, .022 * r, OCHRE, 1.2, false);
   }
 }
 
 /** A blast wall: posts on spread feet, and louvres hung between them a bay at a time. */
-function louvres(length, seed, { girder, joist, box, hazard, lamp, quad, steel, enamel, bright, grime, rust, neutral }) {
+function louvres(length, seed, { girder, joist, box, hazard, lamp, flood, quad, steel, enamel, bright, grime, rust, neutral }) {
   const r = length / 2.3, half = length / 2, n = Math.max(3, Math.round(length / 25)), high = .98 * r;
   const at = i => (-half + 2.6) + (length - 5.2) * i / n;
   for (let i = 0; i <= n; i++) {
@@ -294,6 +364,8 @@ function louvres(length, seed, { girder, joist, box, hazard, lamp, quad, steel, 
       joist([x - e * .3, .06 * r, 0], [x - e * .3, .36 * r, 0], .15 * r, .6, steel, .8);
     }
     if (i % 2 === 1) lamp([u, 1.03 * r + 4, .1 * r], SODIUM, 4, 1.5);
+    // Under the head beam, on one face and then the other, down over the ends of the louvres.
+    if (!last) for (const s of i % 2 ? [1] : [-1]) flood([u, .97 * r, s * .11 * r], Math.min(22, .24 * r), .5, 1.8);
   }
   // The head beam, a ledge in front of it and the cable that fed the lamps.
   girder([-half, 1.02 * r, 0], [half, 1.02 * r, 0], 4.6, 4.8, enamel, 1, seed * 11, 25);
@@ -313,17 +385,17 @@ function louvres(length, seed, { girder, joist, box, hazard, lamp, quad, steel, 
       const drop = k && lot > .88 ? .11 * r : 0, lean = drop ? 2 : 0;
       const A = [a, y - d, -.04 * r], B = [b, y - d - drop, -.04 * r + lean], D = [b, y + d - drop, .04 * r + lean], E = [a, y + d, .04 * r];
       const tint = lot > .84 && lot < .9 ? rust : tone > .8 ? enamel : steel, g = .7 + .3 * chance(seed + k, i, 13), crop = lot * 9 % 1 > .5 ? [0, .5] : [.5, 1];
-      quad(B, A, E, D, tint, g * .75, g, PART.plate, lit && k < 3 ? glow(.5 - .13 * k, true) : null, crop);
-      quad(A, B, D, E, tint, g * .35, g * .7, PART.plate, null, crop);
+      quad(B, A, E, D, tint, g * .6, g * .9, PART.plate, lit && k < 3 ? glow(.5 - .13 * k, true) : null, crop);
+      quad(A, B, D, E, tint, g * .4, g * .8, PART.plate, null, crop);
       // The folded lip along the top edge.
-      quad(add(E, [0, -1, 0], 1.5), add(D, [0, -1, 0], 1.5), D, E, bright, .5, .9, PART.bare);
-      quad(E, D, add(D, [0, 0, -1], 1.1), add(E, [0, 0, -1], 1.1), steel, .8, .6, PART.bare);
+      quad(add(E, [0, -1, 0], 2), add(D, [0, -1, 0], 2), D, E, enamel, .7, .9, PART.bare);
+      quad(E, D, add(D, [0, 0, -1], 1.6), add(E, [0, 0, -1], 1.6), enamel, 1.05, 1, PART.bare);
     }
   }
 }
 
 /** Shoring: two curved ribs side by side, tied together, with a winch at the crown. */
-function arch(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, quad, steel, enamel, bright, grime, rust, neutral }) {
+function arch(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, flood, quad, steel, enamel, bright, grime, rust, neutral }) {
   const r = length / 2.35, gap = .19 * r, w = Math.max(2.4, .05 * r), h = Math.max(3, .065 * r), tie = Math.max(1.3, .022 * r);
   const run = [[-1.02, .06], [-1.02, .5], [-.95, .88], [-.7, 1.15], [-.36, 1.3], [0, 1.34], [.36, 1.3], [.7, 1.15], [.95, .88], [1.02, .5], [1.02, .06]].map(([u, y]) => [u * r, y * r]);
   const on = (i, v) => [run[i][0], run[i][1], v];
@@ -342,11 +414,12 @@ function arch(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, qua
   }
   const lost = 2 + Math.floor(chance(seed, 20) * 2);
   for (let i = 1; i < run.length; i++) {
-    joist(on(i, -gap + w / 2), on(i, gap - w / 2), tie * 1.2, tie * 1.2, steel, .9);
+    joist(on(i, -gap + w / 2), on(i, gap - w / 2), tie * 1.2, tie * 1.2, steel, .7);
+    if (i === 3 || i === 5 || i === 7) flood(add(on(i, 0), [0, -1, 0], tie * .6), .22 * r, .8, 1.8);
     const mid = mix(on(i - 1, 0), on(i, 0), .5);
-    if (i !== lost) joist([mid[0], mid[1], -gap + w / 2], [mid[0], mid[1], gap - w / 2], tie, tie, neutral, .85);
+    if (i !== lost) joist([mid[0], mid[1], -gap + w / 2], [mid[0], mid[1], gap - w / 2], tie, tie, steel, .5);
     else joist([mid[0], mid[1], -gap + w / 2], [mid[0] + 3, mid[1] - .2 * r, -gap * .5], tie, tie, rust, .9, false);
-    joist(on(i - 1, -gap * (i % 2 ? 1 : -1)), on(i, gap * (i % 2 ? 1 : -1)), tie * .8, tie * .8, i % 4 ? enamel : rust, .8);
+    joist(on(i - 1, -gap * (i % 2 ? 1 : -1)), on(i, gap * (i % 2 ? 1 : -1)), tie * .8, tie * .8, i % 4 ? steel : rust, .5);
   }
   for (const e of SIDES) {
     // The foot, its danger bars, and a switch box on the inner side of one leg.
@@ -366,9 +439,9 @@ function arch(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, qua
 }
 
 /** Three mains on trestles. One has lost a length. */
-function pipes(length, seed, { joist, box, wheel, tube, disc, lamp, steel, enamel, bright, grime, rust, neutral }) {
+function pipes(length, seed, { joist, box, wheel, tube, disc, lamp, flood, steel, enamel, bright, grime, rust, neutral }) {
   const r = length / 2.6, half = length / 2, bore = .066 * r, n = Math.max(2, Math.round(length / 24));
-  const mains = [[.5, -.16, steel, .9], [.67, 0, enamel, .95], [.84, .16, rust, .85]], gone = 1 + Math.floor(chance(seed, 30) * (n - 2));
+  const mains = [[.5, -.16, steel, .7], [.67, 0, enamel, 1.5], [.84, .16, rust, 1.1]], gone = 1 + Math.floor(chance(seed, 30) * (n - 2));
   for (const [m, [y, v, tint, k]] of mains.entries()) {
     const at = (t, dy = 0) => [-half + length * t, y * r + dy, v * r];
     for (let i = 0; i < n; i++) {
@@ -390,14 +463,16 @@ function pipes(length, seed, { joist, box, wheel, tube, disc, lamp, steel, ename
   for (let i = 0; i <= posts; i++) {
     const u = -half * .86 + length * .86 * i / posts, splay = .21 * r, head = .95 * r;
     for (const s of SIDES) {
-      joist([u, .03 * r, s * splay], [u, head, s * .14 * r], 2.2, 2.2, enamel, .85);
+      joist([u, .03 * r, s * splay], [u, head, s * .14 * r], 2.4, 2.4, enamel, 1.1);
       box([u - .07 * r, u + .07 * r], [0, .035 * r], [s * splay - .035 * r, s * splay + .035 * r], rust, .9, PART.strap, PART.flange);
     }
     // A saddle under every main, and a brace across the lower half.
     for (const [y, v] of mains) joist([u, y * r - bore - .8, -.17 * r], [u, y * r - bore - .8, Math.max(.16, v) * r], 1.8, 1.5, steel, .85);
-    joist([u, .06 * r, -splay], [u, .42 * r, splay * .85], 1.5, 1.5, steel, .8);
+    joist([u, .06 * r, -splay], [u, .42 * r, splay * .85], 1.5, 1.5, steel, .5);
     joist([u, head, -.14 * r], [u, head, .14 * r], 2.4, 2, steel, .95);
     if (i % 2 === 0) lamp([u, head + 2.1, 0], CYAN, 3, 1.3);
+    // Over the mains from the side where they are open to the sky.
+    else flood([u, head - .6, -.17 * r], .2 * r, .8);
   }
   // The cable tray over the bundle, and the boxes it feeds.
   joist([-half * .86, .95 * r + 1.4, -.1 * r], [half * .86, .95 * r + 1.4, -.1 * r], 3, .8, steel, .9);
@@ -410,27 +485,29 @@ function pipes(length, seed, { joist, box, wheel, tube, disc, lamp, steel, ename
 }
 
 /** An ore conveyor across the way through. The belt has gone from the middle, so a hull underneath is seen between the rollers. */
-function conveyor(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, lump, quad, steel, enamel, bright, grime, rust, neutral }) {
+function conveyor(length, seed, { girder, joist, box, wheel, tube, hazard, lamp, flood, heap, quad, steel, enamel, bright, grime, rust, neutral }) {
   const r = length / 2.72, half = length / 2, head = .17 * r, lane = .24 * r, top = .245 * r, low = .035 * r;
   const end = half - head, n = Math.max(4, Math.round(2 * end / 15)), at = i => -end + 2 * end * i / n;
   const chord = Math.max(1.6, .045 * r), web = Math.max(.9, .02 * r);
   for (const s of SIDES) {
     girder([-end, top, s * lane], [end, top, s * lane], chord, chord, enamel, 1, seed * 13 + s);
-    joist([-end, low, s * lane], [end, low, s * lane], chord * .75, chord * .6, steel, .85);
+    joist([-end, low, s * lane], [end, low, s * lane], chord * .9, chord * .8, enamel, 1);
     for (let i = 0; i < n; i++) {
       const [a, b] = i % 2 ? [low, top - chord * .4] : [top - chord * .4, low];
-      joist([at(i), a, s * lane], [at(i + 1), b, s * lane], web, web, chance(seed, i, 40 + s) > .82 ? rust : steel, .85);
-      if (i) joist([at(i), low, s * lane], [at(i), top - chord / 2, s * lane], web, web, enamel, .8);
+      joist([at(i), a, s * lane], [at(i + 1), b, s * lane], web, web, chance(seed, i, 40 + s) > .82 ? rust : steel, .5);
+      if (i) joist([at(i), low, s * lane], [at(i), top - chord / 2, s * lane], web, web, steel, .5);
     }
   }
-  for (let i = 1; i < n; i += 2) joist([at(i), low, -lane], [at(i), low, lane], web * 1.2, web * 1.2, steel, .8);
+  for (let i = 1; i < n; i += 2) joist([at(i), low, -lane], [at(i), low, lane], web * 1.2, web * 1.2, steel, .7);
+  // Under the near girder, in over the rollers and down the lattice: what a hull goes beneath has its lamps in sight.
+  for (let i = 1; i < n; i += 3) flood([at(i), top - chord * .6, -lane + chord], .2 * r, .7);
   // Rollers. A few have dropped out of their brackets at one end or altogether.
   const roller = Math.max(.9, .024 * r), rows = n * 2, y = top + chord * .1;
   for (let i = 1; i < rows; i++) {
     const lot = chance(seed, i, 41);
     if (lot < .16) continue;
     const u = at(i / 2), dip = lot > .9 ? .14 * r : 0;
-    tube([u, y, -lane + chord * .5], [u + dip * .5, y - dip, lane - chord * .5], roller, lot > .7 ? rust : neutral, 1, 6, PART.flange);
+    tube([u, y, -lane + chord * .5], [u + dip * .5, y - dip, lane - chord * .5], roller, lot > .7 ? rust : bright, 1.2, 6, PART.flange);
   }
   // What is left of the belt, one rag at each end, and the ore that was on it.
   for (const e of SIDES) {
@@ -440,10 +517,15 @@ function conveyor(length, seed, { girder, joist, box, wheel, tube, hazard, lamp,
       const v0 = -w + 2 * w * j / cuts, v1 = -w + 2 * w * (j + 1) / cuts, u = t => e * (end - t), h = y + roller + .2;
       const c = [[u(0), h, v1], [u(tip[j + 1]), h - .1, v1], [u(tip[j]), h - .1, v0], [u(0), h, v0]];
       if (e > 0) c.reverse();
-      quad(...c, grime, .62, .7, PART.slim);
-      quad(c[3], c[2], c[1], c[0], grime, .3, .3, PART.slim);
+      quad(...c, SOOT, 1.5, 1.7, PART.slim);
+      quad(c[3], c[2], c[1], c[0], SOOT, .8, .8, PART.slim);
     }
-    for (let j = 0; j < 3; j++) lump([e * (end - long * (.1 + .28 * j)), y + roller + .2, (chance(seed + e, j, 44) - .5) * 1.3 * w], .055 * r * (.8 + .7 * chance(seed, j, 45 + e)), seed * 3 + j + e);
+    heap([e * (end - long * .42), y + roller + .1, 0], long * .36, w * .62, .07 * r, 9, seed * 3 + e);
+    // A lamp on a bent arm still shines on it.
+    const mast = e * (end - long * .5), over = .33 * r;
+    joist([mast, top, -lane], [mast, over, -lane], 1.3, 1.3, enamel, 1);
+    joist([mast, over, -lane - .6], [mast, over, -lane * .55], 1.3, 1.3, enamel, 1);
+    flood([mast, over - .6, -lane * .55], .17 * r, .9, 1.4);
     // The head: a pulley in a guarded housing, with its motor on the outside.
     const a = Math.min(e * end, e * half), b = Math.max(e * end, e * half);
     for (const s of SIDES) box([a, b], [0, .3 * r], [s * .29 * r - .035 * r, s * .29 * r + .035 * r], enamel, .95, PART.strap, PART.slim);
@@ -452,6 +534,13 @@ function conveyor(length, seed, { girder, joist, box, wheel, tube, hazard, lamp,
     const x = e * (half + .05);
     hazard([e * half, .31 * r, e * .25 * r], [e * half, .31 * r, -e * .25 * r], [e * (half - .05 * r), .31 * r, -e * .25 * r], [e * (half - .05 * r), .31 * r, e * .25 * r], 8, seed + e);
     joist([x - e * .9, .27 * r, -.25 * r], [x - e * .9, .27 * r, .25 * r], 1.8, .06 * r, steel, .9);
+  }
+  // A clearance board at mid span, on both faces: what hangs over the way through, and how low. It has a lamp of its own.
+  const wide = Math.min(26, .3 * length), deep = Math.max(3.2, .07 * r), z0 = lane + chord * .62, y0 = low - chord * .4;
+  for (const s of SIDES) {
+    hazard([-s * wide / 2, y0, s * z0], [s * wide / 2, y0, s * z0], [s * wide / 2, y0 + deep, s * z0], [-s * wide / 2, y0 + deep, s * z0], 5, seed + s);
+    joist([-wide / 2, y0 + deep + .5, s * (z0 - .2)], [wide / 2, y0 + deep + .5, s * (z0 - .2)], 1.4, 1.2, enamel, 1.2);
+    for (const u of [-.32, .32]) flood([u * wide * 2, low - chord * .5, s * lane], .14 * r, .7, 1.4);
   }
   // The same blue marks as on every beam with a way under it.
   for (let i = 0; i < n; i += 2) for (const s of SIDES) if (s > 0 || i % 4 === 0) lamp([at(i + .5), top + chord / 2 + .9, s * lane], CYAN, 3, 1.1);
@@ -483,7 +572,7 @@ function door(length, seed, { girder, joist, box, wheel, tube, disc, hazard, lam
         for (const t of [.33, .66]) joist([u0 + (u1 - u0) * t, top - 1, v0], [u0 + (u1 - u0) * t, top - 1, v1], 1.8, 3, steel, .95);
         quad([u0, top * .3, v0], [u1, top * .3, v0], [u1, top, v0], [u0, top, v0], grime, .8, .6, PART.slim, glow(.25, true));
         quad([u0 + 4, top * .3 + .3, v1 - 2], [u0 + 12, top * .3 + .3, v1 - 2], [u0 + 12, top * .3 + .3, v1 - 3.2], [u0 + 4, top * .3 + .3, v1 - 3.2], SODIUM, 1.1);
-      } else flat(top + .4 + lot, lot > .85 ? rust : lot > .35 ? enamel : steel, .7 + .35 * lot, lot > .7 && i !== 2 ? PART.louvre : PART.plate, null, lot > .7 ? null : lot * 9 % 1 > .5 ? [0, .5] : [.5, 1]);
+      } else flat(top + .4 + lot, lot > .85 ? rust : lot > .35 ? enamel : steel, .55 + .3 * lot, lot > .7 && i !== 2 ? PART.louvre : PART.plate, null, lot > .7 ? null : lot * 9 % 1 > .5 ? [0, .5] : [.5, 1]);
     }
   }
   // The lock: a toothed wheel on a turned seat, and four bars that it throws.
@@ -498,9 +587,9 @@ function door(length, seed, { girder, joist, box, wheel, tube, disc, hazard, lam
   }
   lamp([0, y + .135 * r, 0], CYAN, .09 * r, .09 * r);
   for (const e of SIDES) {
-    joist([e * lock * 1.25, y + 1.4, 0], [e * (half - rim), y + 1.4, 0], .05 * r, .045 * r, neutral, 1);
+    joist([e * lock * 1.25, y + 1.4, 0], [e * (half - rim), y + 1.4, 0], .05 * r, .045 * r, bright, 1.3);
     for (const u of [.42, .8]) box([e * u * half - 2, e * u * half + 2], [y, y + .06 * r], [-.05 * r, .05 * r], steel, .95, PART.strap, PART.strap);
-    joist([0, y + 1.4, e * lock * 1.25], [0, y + 1.4, e * (deep - rim)], .05 * r, .045 * r, neutral, 1);
+    joist([0, y + 1.4, e * lock * 1.25], [0, y + 1.4, e * (deep - rim)], .05 * r, .045 * r, bright, 1.3);
     // Danger bars at the two closing edges only.
     const a = e * (half - .02), b = e * (half - rim * .95), v = top + rim + .15;
     hazard([a, v, e * (deep - rim)], [a, v, -e * (deep - rim)], [b, v, -e * (deep - rim)], [b, v, e * (deep - rim)], 9, seed + e);
