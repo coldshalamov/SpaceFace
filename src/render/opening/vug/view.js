@@ -6,7 +6,8 @@ import { roomStage } from '../well/stage.js';
 import { towWire } from './towWire.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
-import { crystal, shaft, lampDust } from './crystal.js';
+import { lampBeam } from '../lampBeam.js';
+import { crystal, lampDust } from './crystal.js';
 import { lastShift } from './shift.js';
 import { rise } from './rise.js';
 import { answer } from './answer.js';
@@ -72,7 +73,7 @@ export async function vugView(site, canvas, flight) {
   const ascend=await rise(root,rock,v,stall.scene);
   const birth=answer(stage.renderer);
   const rows=await windows(rock.cave,v,rock);
-  const facets = crystal(rock.cave,warm,rock.lump.material), beam = shaft(root);
+  const facets = crystal(rock.cave,warm,rock.lump.material), beam = lampBeam(root);
   const blue = new T.PointLight(0x479dff,25,5);
   const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));
   const axis = new T.Vector3(0,0,1).applyQuaternion(rock.passage.quaternion);
@@ -158,7 +159,7 @@ export async function vugView(site, canvas, flight) {
     }
     player.lamp.visible=!silent;
     if(v.answer && now-v.answer>=2.4) player.lamp.visible=false;
-    beam(player.lamp,spot,now);
+    beam(player.lamp,spot,now,now>5.8);
     pell.root.visible = v.phase !== 'dark' && !v.pell.gone;
     rock.shade.visible = pell.root.visible;
     if (pell.root.visible) {

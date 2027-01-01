@@ -80,33 +80,6 @@ export function crystal(root, lamp, stone) {
   };
 }
 
-export function shaft(root) {
-  const cone=new T.ConeGeometry(1,1,28,1,true).translate(0,-.5,0).rotateX(-Math.PI/2);
-  const beam=new T.Mesh(cone,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`varying vec2 st;
-      void main(){ st=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader:`varying vec2 st;
-      void main(){gl_FragColor=vec4(.93,.74,.43,.056*smoothstep(0.,.35,st.y));}`
-  }));
-  const dust=new T.BufferGeometry(), p=new Float32Array(1200);
-  for(let i=0;i<p.length;i+=3){
-    const z=(i+1)/p.length, r=z*Math.sqrt((i*.618)%1);
-    p.set([Math.sin(i)*r,Math.cos(i)*r,z],i);
-  }
-  dust.setAttribute('position',new T.BufferAttribute(p,3));
-  const motes=new T.Points(dust,new T.PointsMaterial({size:.026,color:0xdab87c,transparent:true,opacity:.38,depthWrite:false}));
-  beam.add(motes);
-  root.add(beam);
-  return (from,to,now)=>{
-    beam.visible=now>5.8 && from.visible;
-    from.getWorldPosition(beam.position);
-    beam.lookAt(to);
-    beam.scale.set(3,3,beam.position.distanceTo(to));
-    motes.rotation.z=now*.12;
-  };
-}
-
 export function lampDust(root,light){
   const g=new T.BufferGeometry(),p=[];
   for(let i=0;i<224;i++){
