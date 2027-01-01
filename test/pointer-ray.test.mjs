@@ -85,7 +85,7 @@ test('the lane feeds a single camera sample to the telekinesis box and the retic
   const previousWindow = globalThis.window, previousDocument = globalThis.document;
   globalThis.window = Object.assign(new EventTarget(), { innerWidth: 1200, innerHeight: 800 });
   globalThis.document = { body: { classList: { contains: c => c === 'sf-flight-pointer' } } };
-  const host = { _scene: new THREE.Scene(), helpers, state, _isReduced: () => false,
+  const host = { _scene: new THREE.Scene(), helpers, state, _isReduced: () => false, _sustainEffect() {},
     _toLocalXZ(x, z, out) { out.x = x; out.z = z; return out; } };
   t.after(() => {
     host._targetReticle?.dispose(); host._telekinesisVfx?.dispose(); lane.close();

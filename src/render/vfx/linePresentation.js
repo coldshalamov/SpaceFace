@@ -385,6 +385,13 @@ export function createLinePresentationMethods({
         if (cable.throwAge < ROPE_THROW_S) {
           out = Math.max(0.1, cable.throwAge / ROPE_THROW_S);
           Object.assign(cable.far, cable.tip);
+          // The hook is the swarm's claw, and the cord is behind it all the way in. It dives first, so this
+          // follows where it was drawn last, and both are home together.
+          const claw = this._targetReticle?.swarm?.claw;
+          if (!remote && claw?.on) {
+            const left = 1 - out, { far } = cable;
+            far.x += (claw.x + bxG - bx - far.x) * left; far.y += (claw.y - far.y) * left; far.z += (claw.z + bzG - bz - far.z) * left;
+          }
           line = this._layRunningRope(cable, endpoints, cable.far, out, 0.07 * (1 - out));
         }
         const tipX = bx + cable.tip.x - bxG, tipZ = bz + cable.tip.z - bzG;

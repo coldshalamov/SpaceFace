@@ -1,41 +1,61 @@
-// The living pointer: a neon alien swarm that bonded with the ship's computer. It IS the pointer. The
-// bright centre sits on the very pixel the mouse is on, the same frame, always; everything alive about
-// it happens round that point. The same grains leave it to do what the pilot asks and come home after:
+// The friend: a swarm of alien light that holds on to your ship with its tail and reaches wherever you
+// point. It IS the pointer. Its white eye sits on the very pixel the mouse is on, the same frame, always;
+// everything alive about it happens round that point and late. Its shape is worked out in friendShape.js.
 //
-//   LOOSE   a barbed glass needle, its paired filaments and a wake of loose motes. Only the wake drifts.
+//   EYE     one white point. Nothing else comes near it but the finger.
+//   ARMS    one for each power on the bar: streams of separate specks that turn about each other and step
+//           along like clockwork. An arm that is out on a job is missing, and is back when the power is.
+//   FINGER  rests on what F would take. On F it is the claw.
+//   TAIL    half a hull of it at the hand and half at the winch, pointing at each other, and nothing between:
+//           only the real Rope is ever a whole line.
+//   CREW    everyone else, drifting out along one arm and back along the next. They do all the jobs:
+//
 //   MARK    two halves of a faceted rosette bite a hostile, square clasps hold cargo, blue arcs greet a friend.
 //   HAND    the corners of whatever Telekinesis has hold of.
-//   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
+//   GRIP    the claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
 //   BRACE   paired spines backing up that claw when the pilot takes on something heavy.
-//   CAST    a gesture around the input pixel while aiming or using a power.
-//   CHASER  five that run after what was just let go, lap it once where it slows, and come home.
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
 //   POUR    the swarm running up the Rope into your ship, the once it is found.
 //
 // Every place a grain can be is worked out live each frame. Only the distance still to go eases, so a
 // mark never lags the ship it is on. Nothing here reads game state: the caller (targetReticle.js) fills
-// one record per frame. One instanced draw, fixed arrays, no per-frame allocation, no clock of its own.
+// one record per frame. Two instanced draws of one material, fixed arrays, no per-frame allocation, no
+// clock of its own. The body is drawn first, in the room, so hulls hide it and shots cross over it; the
+// eye, the marks, the gun sight and the claw are drawn last, as they always were.
 
 import * as THREE from 'three';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED } from './masslinePresentation.js';
 import { clamp01 } from '../core/math.js';
-import { CAST_GRAINS, createCompanionGesture } from './companionGestures.js';
+import {
+  armPoint, createLimbs, FINGER, foldNear, FRIEND, JOINTS, onLimb, smoothstep, stepTrip, swoopPoint, SWOOP, TAIL, tick,
+} from './friendShape.js';
 
-export const GRAINS = 160;
-const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, CHASER = 4, VISIT = 5, STRAND = 6, POUR = 7, BRACE = 8;
-const CAST = 9;
-const ROLES = 10;
-export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR, BRACE, CAST });
+export const GRAINS = 320;
+const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, VISIT = 4, STRAND = 5, POUR = 6, BRACE = 7;
+const ROLES = 8;
+export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, VISIT, STRAND, POUR, BRACE });
+
+// Whose place a grain keeps while it has no job. The arms and the tail are never lent out.
+const ARM_GRAINS = 16;
+const FINGER_0 = FRIEND.arms * ARM_GRAINS, FINGER_GRAINS = 16;
+const TAIL_0 = FINGER_0 + FINGER_GRAINS, TAIL_GRAINS = 20;
+const CREW_0 = TAIL_0 + TAIL_GRAINS, CREW = GRAINS - CREW_0;
+/** First grain and the one past the last, of each part of the body. */
+export const SEATS = Object.freeze({
+  arms: [0, FINGER_0], finger: [FINGER_0, TAIL_0], tail: [TAIL_0, TAIL_0 + TAIL_GRAINS / 2], winch: [TAIL_0 + TAIL_GRAINS / 2, CREW_0], crew: [CREW_0, GRAINS],
+});
 
 export const LIVING_POINTER = Object.freeze({
   radiusPx: 18,       // radius within which the pointer notices its own ship
-  looseMin: 28,       // the paired filaments stay with the pilot
+  body: FINGER_0 + TAIL_GRAINS, // the arms and the tail are never lent to a job
+  eyePx: 3,           // the eye's radius
   markS: 0.1,         // a lock closes in this time
   homeS: 0.34,
+  diveS: 0.1,         // the claw reaches the catch as the Rope does
+  runS: 0.25,         // let go, it runs on with the load this long, then home
   openS: 1.0,         // a run opens with it leaving the hull and settling on the cursor
-  chasers: 5,
   visitors: 6,
   visitS: 1.7,
   visitEveryS: 7,
@@ -46,12 +66,7 @@ export const LIVING_POINTER = Object.freeze({
 const P = LIVING_POINTER;
 const TAU = Math.PI * 2;
 
-// A consistent hand silhouette. The nose stays on the input pixel. The two
-// filaments bend behind the hand without spinning the sight when aim reverses.
-const AFT_X = 0.37, AFT_Y = -Math.sqrt(1 - AFT_X * AFT_X);
-const JOINTS = P.looseMin / 2;
-// Hold ten pairs at the pilot for the first half second. These are
-// ordinary loose motes, immediately available for a grip or a lock.
+// Ten pairs of the crew hold the hull's shoulders for the first half second of a run.
 const LAUNCH_PAIRS = 10;
 const LAUNCH_EDGE = GRAINS - LAUNCH_PAIRS * 2;
 // Five crystal bays per side. The gaps at twelve and six leave the lead glyph
@@ -62,7 +77,7 @@ const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * ARC_
 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
-const EXTRA = 4; // lead glyph, hit tick, centre and the light between the seated facets
+const EXTRA = 4; // lead glyph, hit tick, the eye and the light between the seated facets
 const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4, SHAPE_IRIS = 5;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
 
@@ -116,11 +131,6 @@ void main() {
     vWide = clamp(len, 7.0, 25.0); room = vWide;
   } else if (vShape > 0.5) { vHalf = 0.0; along = vec2(1.0, 0.0); room = vWide; }
   vQ = vec2(position.x * (vHalf + room), position.y * room);
-  if (vShape == 1.0 && vHeat > 0.0) {
-    // The asymmetric crop follows the long axis of the glass needle.
-    along = aRun.xy;
-    vQ = vec2((position.x + 1.0) * (vWide + 12.0) * 0.5 - 12.0, position.y * (8.0 + 0.32 * vWide));
-  }
   vec2 px = along * vQ.x + vec2(-along.y, along.x) * vQ.y;
   gl_Position = vec4(at + px * 2.0 / uRes, depth, 1.0);
 }
@@ -157,41 +167,13 @@ void main() {
     light = mix(vTint.rgb, vec3(1.0), heart * heat) * body * (1.0 + 0.35 * heat) + vTint.rgb * glow * (1.0 - body) * 0.3;
     cover = max(body * 0.85, edge * ink * mix(1.0, along, vTail));
   } else if (vShape < 1.5) {
-    // The pilot has a single white pip. When awake, carry its glint
-    // into the knife edge. The front vertex stays on the input pixel.
-    float r = length(vQ);
-    float pip = vHeat > 0.0 ? 1.36 : 2.4;
+    // The eye: one white point in a dark socket, so it holds on bright plate. It never changes.
+    float r = length(vQ), pip = vHeat;
     float body = 1.0 - smoothstep(pip - aa, pip + aa, r);
-    float edge = 1.0 - smoothstep(pip + 1.6 - aa, pip + 1.6 + aa, r);
-    light = mix(vTint.rgb, vec3(1.0), 0.9 - 0.35 * smoothstep(0.8, 2.4, r)) * body * 1.25
-      + vTint.rgb * exp(-r * r * 0.035) * 0.34 * (1.0 - edge * 0.7);
-    cover = edge * 0.85;
-    if (vHeat > 0.0) {
-      // A split obsidian carapace around a cut crystal. Distances are in
-      // design pixels, with a dark keyline even on bright steel.
-      float s = vWide / 34.0;
-      vec2 p = vQ / s;
-      float x = p.x, y = abs(p.y);
-      float lens = max(y - 0.345 * x, y + 0.63 * (x - 23.5));
-      float bow = x - 17.0;
-      float barb = abs(y - (0.37 * x + 0.029 * bow * bow)) + 0.017 * bow * bow - 1.95;
-      float fork = abs(y - 2.55) + 0.028 * (x - 23.0) * (x - 23.0) - 1.55;
-      float shell = min(barb, fork);
-      float d = min(lens, shell) * s;
-      float rim = 1.0 - smoothstep(0.12, 0.50 + aa, abs(d));
-      float facet = smoothstep(-0.4, 0.4, p.y);
-      float spine = 1.0 - smoothstep(0.06, 0.44 + aa, y * s);
-      float gem = y + abs(x - 15.5) * 0.70;
-      float eye = 1.0 - smoothstep(0.92, 2.48, gem);
-      float prism = 1.0 - smoothstep(0.0, 0.55 + aa, abs(gem - 4.42) * s);
-      vec3 glass = mix(vec3(0.006,0.045,0.18), vTint.rgb * 0.61, facet);
-      glass += vec3(0.66,0.93,1.0) * (prism * 0.78 + eye * (0.83 + vHeat) + spine * 0.52);
-      vec3 steel = vec3(0.004,0.012,0.045) + vec3(0.075,0.14,0.32) * facet;
-      vec3 cut = mix(steel, glass, smoothstep(0.0, 0.8, shell - lens));
-      cut = mix(cut, mix(vTint.rgb, vec3(1.0), 0.32 + 0.38 * facet), rim);
-      light += cut * (1.0 - smoothstep(0.1-aa, 0.1+aa, d)) * (1.0 - body);
-      cover = max(cover, (1.0 - smoothstep(1.18-aa, 1.18+aa, d)) * 0.98);
-    }
+    float edge = 1.0 - smoothstep(pip + 1.5 - aa, pip + 1.5 + aa, r);
+    light = mix(vec3(1.0), vTint.rgb, 0.45 * smoothstep(pip * 0.55, pip, r)) * body * 1.25
+      + vTint.rgb * exp(-r * r * 0.05) * 0.30 * (1.0 - edge * 0.8);
+    cover = edge * 0.88;
   } else if (vShape == 5.0) {
     // A narrow pupil in a split shell. The two facets scissor together
     // under tension. Their colour is the cable's overload signal.
@@ -300,25 +282,37 @@ void main() {
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const BLUE = rgb(0x33a0ff);
 const CYAN = rgb(0x52eaff);
+const DEEP_BLUE = rgb(0x3a62ff);
+const VIOLET = rgb(0xa066ff);
 const GREY = rgb(0xc6d6ea);
 const WHITE = [1, 1, 1];
 const ROPE_BLUE = rgb(MASSLINE_CABLE_BLUE);
 const ROPE_RED = rgb(MASSLINE_CABLE_RED);
 
 const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const smooth = smoothstep;
 const easeOut = (t) => { const u = 1 - clamp01(t); return 1 - u * u * u; };
 
 /** The record a caller fills each frame. Positions are in the render's own local frame. */
 export function createPointerFrame() {
   return {
-    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, crowd: false, tuck: false, pilotView: 0,
+    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, sparse: false, crowd: false, tuck: false, pilotView: 0,
     width: 1280, height: 720,
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
     core: { on: false, nx: 0, ny: 0, x: 0, y: 0, z: 0, wpp: 0.5 },
-    cast: createCompanionGesture(),
-    ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
+    // Where the body hangs, right behind the eye: on the flight plane, or in third person at the depth of what is pointed at.
+    body: { x: 0, y: 0, z: 0, wpp: 0.5 },
+    home: { x: -200, y: 0, hull: 50 },             // from the eye to your ship on the glass, px, y up, and the hull's half length
+    winch: { on: false, x: 0, y: 0, z: 0 },        // where the tail lives
+    // What F would take: the nearest edge of it in the world, and that edge from the eye, px.
+    reach: { on: false, id: null, x: 0, y: 0, z: 0, px: 0, py: 0 },
+    // One row for each power on the bar. `left` is its wait still to run, `trip` where the last job was.
+    arms: { shown: new Uint8Array(FRIEND.arms).fill(1), away: new Uint8Array(FRIEND.arms), left: new Float32Array(FRIEND.arms),
+      x: new Float32Array(FRIEND.arms), y: new Float32Array(FRIEND.arms), z: new Float32Array(FRIEND.arms),
+      atShip: new Uint8Array(FRIEND.arms).fill(1), work: -1 },
+    effort: 0,                                     // something is being asked of it: it pulls into order
+    ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8 },
     mark: { on: false, id: null, x: 0, y: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, y: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
@@ -327,25 +321,14 @@ export function createPointerFrame() {
     strand: { on: false, x: 0, y: 0, z: 0, dx: 0, dz: 0, load: 0 },
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), y: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
-    // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
+    // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot. px, py: from the eye.
     grip: { on: false, id: null, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, wpp: 0.5, reach: 100,
-      load: 0, hot: 0, heavy: 0 },
-    chase: { on: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 6 },
+      load: 0, hot: 0, heavy: 0, px: 0, py: 0 },
+    load: { on: false, x: 0, y: 0, z: 0, r: 6 }, // the caught body itself, and for a moment after it is let go
   };
 }
 
 export function createLivingPointer() {
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.instanceCount = 0;
-  const data = new Float32Array((GRAINS + EXTRA) * FLOATS);
-  const buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aAt', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
-  geometry.setAttribute('aGlass', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
-  geometry.setAttribute('aTint', new THREE.InterleavedBufferAttribute(buffer, 4, 8));
-  geometry.setAttribute('aRun', new THREE.InterleavedBufferAttribute(buffer, 4, 12));
-  const range = { start: 0, count: 0 };
   const uniforms = { uRes: { value: new THREE.Vector2(1280, 720) }, uDpr: { value: 1 } };
   const material = new THREE.ShaderMaterial({
     name: 'sf-target-reticle', uniforms, vertexShader: VERT, fragmentShader: FRAG,
@@ -356,18 +339,42 @@ export function createLivingPointer() {
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     toneMapped: false,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'sf-target-reticle';
-  mesh.userData.presentationRole = 'target-instrument';
-  // A selection must answer at once; prepare this live material before flight handoff.
-  mesh.userData.spacefaceOpeningImmediateFirstUse = true;
-  mesh.frustumCulled = false;
-  mesh.visible = false;
   const viewport = new THREE.Vector4();
-  mesh.onBeforeRender = (renderer) => {
+  const onBeforeRender = (renderer) => {
     renderer.getCurrentViewport(viewport);
     uniforms.uDpr.value = Math.max(0.5, viewport.z / Math.max(1, uniforms.uRes.value.x));
   };
+  function createLayer(name) {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.instanceCount = 0;
+    const data = new Float32Array((GRAINS + EXTRA) * FLOATS);
+    const buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aAt', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
+    geometry.setAttribute('aGlass', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
+    geometry.setAttribute('aTint', new THREE.InterleavedBufferAttribute(buffer, 4, 8));
+    geometry.setAttribute('aRun', new THREE.InterleavedBufferAttribute(buffer, 4, 12));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.userData.presentationRole = 'target-instrument';
+    // A selection must answer at once; prepare this live material before flight handoff.
+    mesh.userData.spacefaceOpeningImmediateFirstUse = true;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.onBeforeRender = onBeforeRender;
+    return { geometry, mesh, data, buffer, range: { start: 0, count: 0 }, used: 0 };
+  }
+  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body');
+  const { geometry, mesh } = top;
+  function commit(layer) {
+    layer.geometry.instanceCount = layer.used;
+    layer.mesh.visible = layer.used > 0;
+    if (!layer.used) return;
+    layer.range.count = layer.used * FLOATS;
+    layer.buffer.updateRanges[0] = layer.range;
+    layer.buffer.needsUpdate = true;
+  }
 
   // ---- each grain -----------------------------------------------------------------------------------
   const role = new Uint8Array(GRAINS);
@@ -380,27 +387,33 @@ export function createLivingPointer() {
   const fromShip = new Uint8Array(GRAINS);        // `from` is measured off the ship, which is flying
   const here = new Float32Array(GRAINS * 3);      // where it was last drawn
   const recs = new Float32Array(GRAINS * FLOATS);
-  const pass = new Uint8Array(GRAINS);            // 0 not drawn, 1 world, 2 behind the centre, 3 in front of it
+  const pass = new Uint8Array(GRAINS);            // 0 not drawn, 1 the body's far side, 2 its near side, 3 over everything
   const want = new Int16Array(ROLES);
   const seat = new Int32Array(ROLES);             // a change of this moves everyone in the role to new places
   const seated = new Int32Array(ROLES);
   const owner = Array.from({ length: ROLES }, () => new Int16Array(GRAINS).fill(-1));
 
-  // The first 28 form two continuous, jointed filaments. The rest can detach
-  // individually. Sample the spine once, then scatter the shoal along it.
   const shoal = new Uint8Array(GRAINS), trail = new Float32Array(GRAINS);
   const scatter = new Float32Array(GRAINS), odd = new Float32Array(GRAINS);
   for (let i = 0; i < GRAINS; i++) {
     shoal[i] = i & 1;
-    trail[i] = hash(i, 1) ** 1.45;
+    trail[i] = i < CREW_0 ? hash(i, 1) : (i - CREW_0) * 0.61803 % 1; // the crew never bunch up
     odd[i] = hash(i, 5);
     scatter[i] = hash(i, 7) + hash(i, 17) - 1;
   }
-  const spine = new Float32Array(4 * (JOINTS + 1));
+
+  // ---- the body ---------------------------------------------------------------------------------------
+  const limbs = createLimbs();
+  const spot = { a: 0, b: 0 }, pose = { reach: 0, gap: 0, spread: 0, order: 0, fold: 0, t: 0 };
+  const grown = new Float32Array(FRIEND.arms);    // 0 not there yet, 1 whole
+  const trip = new Float32Array(FRIEND.arms);     // 0 at the hand, 1 out
+  const sent = new Float32Array(FRIEND.arms);     // it has just left, whatever the bar has heard
+  const greet = new Float32Array(FRIEND.arms);    // a glint as it comes back
+  const fanned = new Int8Array(FRIEND.arms);      // the arms that show, in order
+  let fans = 0, order = 0, heading = NaN, scale = 1, small = 0, tucked = 0, fold = 0, dim = 1, tailPx = 0, tailSeen = 0;
   let velX = 0, velY = 0, lastX = 0, lastY = 0, moved = false;
-  let small = 0, folded = 0, scale = 1, wakeX = 0, wakeY = 0;
+  let biteT = -1;                                 // seconds since the catch
   let visitT = -1, quiet = 0, visitTurn = 1;
-  let chaseOn = false, chaseT = 0, lapT = -1;
   let pourT = -1, pourX = 0, pourY = 0, pourZ = 0, hush = false;
   let openT = 9;
   let F = null;
@@ -428,8 +441,9 @@ export function createLivingPointer() {
   }
 
   // ---- one grain's place, worked out live -------------------------------------------------------------
+  // ---- one grain's place, worked out live -------------------------------------------------------------
   let X = 0, Y = 0, Z = 0, HX = 0, HY = 0, HZ = 0, W = 1, R = 0, G = 0, B = 0, A = 0, HEAT = 0, INK = 5, DEEP = true;
-  let DX = 0, DY = 0, SX = 0, SY = 0, NEAR = 0; // on the glass, px, y up
+  let DX = 0, DY = 0, DZ = 0, SX = 0, SY = 0, NEAR = 0; // off the eye, px, y up, DZ toward the lens
   const tint = (c, a, heat) => { R = c[0]; G = c[1]; B = c[2]; A = a; HEAT = heat; };
   /** The Rope's own colour, blue to red, for the grains that hold it. */
   const redden = (hot) => { R += (ROPE_RED[0] - R) * hot; G += (ROPE_RED[1] - G) * hot; B += (ROPE_RED[2] - B) * hot; };
@@ -490,103 +504,298 @@ export function createLivingPointer() {
     HX = r.x * a + u.x * b + f.x * c; HY = r.y * a + u.y * b + f.y * c; HZ = r.z * a + u.z * b + f.z * c;
   };
 
-  function swim(dt) {
-    const c = F.core, now = F.reduced ? 0 : F.t;
+  /** Lay the limbs for this frame: where each joint wants to be, and the springs toward it. */
+  function poseBody(dt) {
+    const c = F.core, still = F.reduced;
     const sx = (c.nx + 1) * 0.5 * F.width, sy = (c.ny + 1) * 0.5 * F.height;
-    if (!moved || dt >= 0.1 || F.snap || F.reduced) {
-      lastX = sx; lastY = sy; velX = velY = 0; moved = true;
-    }
+    const fresh = !moved || dt >= 0.1 || F.snap || still || !c.on;
+    if (fresh) { lastX = sx; lastY = sy; velX = velY = 0; moved = c.on; limbs.still(); }
+    limbs.drag(sx - lastX, sy - lastY);
     if (dt > 1e-4) {
       const f = 1 - Math.exp(-dt / 0.045);
       velX += ((sx - lastX) / dt - velX) * f; velY += ((sy - lastY) / dt - velY) * f;
     }
     lastX = sx; lastY = sy;
-    small += ((F.crowd || F.tuck ? 1 : 0) - small) * (F.reduced ? 1 : 1 - Math.exp(-dt * 5));
-    folded += ((F.mark.on && !F.mark.scout ? 1 : 0) - folded) * (F.reduced ? 1 : 1 - Math.exp(-dt * 14));
-    const ui = Math.min(1.7, Math.max(0.9, F.height / 720));
-    scale = ui * (1 - 0.38 * small) * (1 - 0.22 * folded);
-    // The wake bends on a quick turn. The first joint is welded to the
-    // crystal; the last hears the hand about 55 ms later, up to one tail.
-    const lag = Math.min(0.055, 42 * scale / Math.max(1, Math.hypot(velX, velY)));
-    wakeX = -velX * lag; wakeY = -velY * lag;
-    for (let j = 0; j <= JOINTS; j++) {
-      const u = j / JOINTS;
-      const wave = Math.sin(7 * u - now * 2.4) * u * 4;
-      const spread = 3.5 + Math.sin(9 * u - now * 3.4) * u * 5;
-      const bend = u * u;
-      for (let s = 0; s < 2; s++) {
-        const i = j * 4 + s * 2;
-        const along = (15 + u * (s ? 32 : 29)) * scale;
-        const across = (wave + (s ? spread : -spread)) * scale;
-        spine[i] = AFT_X * along - AFT_Y * across + wakeX * bend;
-        spine[i + 1] = AFT_Y * along + AFT_X * across + wakeY * bend;
-      }
+
+    const ease = still ? 1 : 1 - Math.exp(-dt * 6);
+    small += ((F.crowd ? 1 : 0) - small) * ease;
+    tucked += ((F.tuck ? 1 : 0) - tucked) * ease;
+    const ui = Math.min(1.7, Math.max(0.9, F.height / 720)) * (1 - 0.15 * F.pilotView);
+    scale = ui;
+    const dist = Math.hypot(F.home.x, F.home.y), near = F.ship.on ? foldNear(dist / ui) : 0;
+    fold = Math.max(near, small, 0.8 * tucked);
+    dim = 1 - 0.38 * small;
+    const asked = Math.max(F.effort, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
+    for (let j = 0; j < FRIEND.arms; j++) if (sent[j] > 0) { sent[j] = Math.max(0, sent[j] - dt); }
+    order = still ? asked : asked > order ? Math.min(asked, order + dt / FRIEND.snapS) : Math.max(asked, order - dt / FRIEND.loosenS);
+
+    // It turns to keep its tail toward the ship. Right over the hull there is no such way, so it keeps the last.
+    if (dist > 8 * ui || !Number.isFinite(heading)) {
+      const toward = Math.atan2(F.home.y, F.home.x);
+      if (fresh || !Number.isFinite(heading)) heading = toward;
+      else heading += Math.atan2(Math.sin(toward - heading), Math.cos(toward - heading)) * (1 - Math.exp(-dt / 0.07));
     }
+
+    fans = 0;
+    for (let j = 0; j < FRIEND.arms; j++) {
+      const shown = F.arms.shown[j] === 1;
+      if (shown) fanned[fans++] = j;
+      grown[j] = still || F.snap ? +shown : shown ? Math.min(1, grown[j] + dt / 0.5) : Math.max(0, grown[j] - dt / 0.25);
+      const was = trip[j];
+      const away = F.arms.away[j] === 1 || sent[j] > 0, left = sent[j] > 0 && !(F.arms.left[j] > 0) ? sent[j] + 1 : F.arms.left[j];
+      trip[j] = still || F.snap ? (away || left > 0 ? 1 : 0) : stepTrip(was, { away: away || left > 0, left }, dt);
+      greet[j] = was > 0 && trip[j] === 0 ? 1 : Math.max(0, greet[j] - dt / 0.35);
+    }
+
+    pose.gap = FRIEND.gap * ui;
+    pose.reach = ui * (FRIEND.reach * (1 - fold) + FRIEND.brushPx * 0.72 * fold);
+    if (near > 0) pose.reach = Math.max(20 * ui, Math.min(pose.reach, dist - F.home.hull - pose.gap - 6 * ui));
+    pose.spread = FRIEND.fanRad * (1 - 0.8 * fold);
+    pose.order = order; pose.fold = fold; pose.t = still ? 0 : F.t;
+    const ch = Math.cos(heading), sh = Math.sin(heading);
+    for (let n = 0; n < fans; n++) {
+      const j = fanned[n], whole = smooth(grown[j]), reach = pose.reach;
+      pose.reach = Math.max(0.5, reach * whole);
+      for (let k = 0; k < JOINTS; k++) {
+        const u = k / (JOINTS - 1);
+        armPoint(spot, n, fans, u, pose);
+        const x = spot.a * ch - spot.b * sh, y = spot.a * sh + spot.b * ch;
+        if (k === 0) limbs.rigid(j, k, x, y);
+        else limbs.follow(j, k, x, y, lagAt(u), 8 + reach * 0.85 * u, dt);
+      }
+      pose.reach = reach;
+    }
+
+    // The finger. Its tip is on the thing in this very frame and the rest of it catches up.
+    const r = F.reach, out = r.on && !F.grip.on && !F.asleep;
+    const tipD = out ? Math.hypot(r.px, r.py) : 0, cap = FRIEND.fingerPx * ui;
+    const fx = tipD > 1 ? r.px / tipD : ch, fy = tipD > 1 ? r.py / tipD : sh;
+    fingerLong = Math.min(tipD, cap);
+    for (let k = 0; k < JOINTS; k++) {
+      const u = k / (JOINTS - 1);
+      let x, y;
+      if (out) {
+        const along = Math.min(12 * ui, fingerLong) * (1 - u) + fingerLong * u;
+        const bow = (0.13 * fingerLong + (still ? 0 : 2.5 * Math.sin(F.t * 1.7 - u * 3))) * Math.sin(u * Math.PI);
+        x = fx * along - fy * bow; y = fy * along + fx * bow;
+      } else {
+        // Folded back beside the fan, curled like a fern.
+        const a = heading - (0.95 + 0.2 * u) * (1 - 0.6 * fold) + (still ? 0 : 0.1 * Math.sin(F.t * 1.3)), d = (14 + 20 * u) * ui;
+        x = Math.cos(a) * d; y = Math.sin(a) * d;
+      }
+      if (k === 0 || (out && k === JOINTS - 1)) limbs.rigid(FINGER, k, x, y);
+      else limbs.follow(FINGER, k, x, y, FRIEND.fingerLagS * (out ? 1 - u * 0.5 : 0.4 + 0.6 * u), 400, dt);
+    }
+
+    // The tail, toward the ship. While the Rope is out it turns to the nearest part of that instead.
+    let tx = ch, ty = sh, far = dist;
+    if (F.grip.on) {
+      const gx = F.grip.px - F.home.x, gy = F.grip.py - F.home.y, l2 = gx * gx + gy * gy;
+      const k = l2 > 1 ? clamp01(-(F.home.x * gx + F.home.y * gy) / l2) : 0;
+      const nx = F.home.x + gx * k, ny = F.home.y + gy * k, d = Math.hypot(nx, ny);
+      if (d > 6 * ui) { tx = nx / d; ty = ny / d; far = d; }
+    }
+    tailPx = Math.min(FRIEND.tailPx * ui, far * 0.36);
+    tailSeen = F.ship.on ? smooth((far - 46 * ui) / (50 * ui)) : 0;
+    for (let k = 0; k < JOINTS; k++) {
+      const u = k / (JOINTS - 1), d = pose.gap * 0.95 + tailPx * u;
+      const wave = still ? 3 * u * u : (3 * u + 4.5 * Math.sin(F.t * 1.5 - u * 3.2) * u) * (1 - 0.8 * order);
+      const x = tx * d - ty * wave * ui, y = ty * d + tx * wave * ui;
+      if (k === 0) limbs.rigid(TAIL, k, x, y);
+      else limbs.follow(TAIL, k, x, y, lagAt(u) * 0.7, 6 + 30 * u, dt);
+    }
+    limbs.settled();
+  }
+  const lagAt = (u) => (0.014 + (FRIEND.lagS - 0.014) * u) * (1 - 0.55 * order);
+  let fingerLong = 0, faint = 1;
+
+  const on = { x: 0, y: 0, tx: 1, ty: 0 };
+  const glide = (a, b, k) => { R = a[0] + (b[0] - a[0]) * k; G = a[1] + (b[1] - a[1]) * k; B = a[2] + (b[2] - a[2]) * k; };
+  const toward = (c, k) => { R += (c[0] - R) * k; G += (c[1] - G) * k; B += (c[2] - B) * k; };
+  /** Sit a grain on a limb: `cross` px to the left of it, lying along it with half length `half`. */
+  function sit(limb, u, cross, half) {
+    onLimb(on, limbs, limb, u);
+    DX = on.x - on.ty * cross; DY = on.y + on.tx * cross;
+    // A fast sweep smears every limb along the hand's own motion, the tips most.
+    const mx = velX * 0.005 * u, my = velY * 0.005 * u;
+    SX = on.tx * half - mx; SY = on.ty * half - my;
+    faint = half / (half + 0.35 * Math.hypot(mx, my)); // the same light, spread further
   }
 
-  /** Glass offsets and stroke vectors in CSS px. Positive NEAR draws over the distant motes. */
-  function placeLoose(i) {
-    const s = shoal[i], joint = i < P.looseMin;
-    const t = F.reduced ? 0 : F.t;
-    const cycle = trail[i] + t * (0.28 + 0.25 * odd[i]);
-    const k = joint ? (i >> 1) / JOINTS : cycle - Math.floor(cycle);
-    const u = joint ? k : k * (0.50 + 0.50 * k);
-    const j = joint ? i >> 1 : Math.min(JOINTS - 1, Math.floor(u * JOINTS));
-    const o = j * 4 + s * 2, dx = spine[o + 4] - spine[o], dy = spine[o + 5] - spine[o + 1];
-    const dim = (1 - 0.48 * small) * (1 - 0.30 * folded);
-    if (joint) {
-      DX = spine[o] + dx * 0.5; DY = spine[o + 1] + dy * 0.5;
-      SX = dx * 0.5; SY = dy * 0.5;
-      NEAR = 1; INK = 2; W = (0.82 - 0.42 * u) * Math.max(0.88, scale);
-      const glint = F.reduced || F.calm ? 0.5 : 0.5 + 0.5 * Math.cos(TAU * u - 4.3 * t);
-      tint(hues[s], (0.82 + 0.18 * glint) * (1 - u * u) * dim, 0.22 + 0.60 * glint);
+  /** A speck of an arm. Two strands turn about each other, and step outward a tooth at a time. */
+  function placeArm(i) {
+    const j = (i / ARM_GRAINS) | 0, k = i % ARM_GRAINS, t = F.reduced ? 0 : F.t;
+    const step = (k + 0.5 + (F.reduced ? 0 : tick(t * 1.15 + j * 0.21))) / ARM_GRAINS, u = step - Math.floor(step);
+    const spin = u * TAU * 1.2 + j * 1.9 + t * (0.9 + 0.15 * j) + (k & 1) * Math.PI;
+    const z = Math.cos(spin), belly = Math.sin(Math.PI * Math.min(1, 0.12 + 0.9 * u));
+    // One in six has come loose and is finding its way back.
+    const stray = odd[i] > 0.83 ? Math.sin(t * (0.8 + odd[i]) + i) * 7 * u * (1 - order) * (1 - 0.7 * fold) : 0;
+    sit(j, u, (Math.sin(spin) * (1.1 + 4.6 * belly * (1 - 0.35 * order) * (1 - 0.45 * fold)) + stray) * scale, (1 + 1.5 * belly) * scale * (0.8 + 0.4 * odd[i]));
+    DZ = z * 5 * belly * scale;
+    NEAR = z > 0 ? 1 : -1; INK = z > 0 ? 4 : 2;
+    const glint = Math.max(0, Math.cos(TAU * (u * 0.9 - t * 0.55 - j * 0.2))) ** 6 * (F.calm || F.reduced ? 0.4 : 1);
+    W = (0.95 + 0.62 * belly + 0.3 * z + 0.35 * glint) * Math.max(0.9, scale);
+    glide(BLUE, CYAN, 0.5 + 0.5 * Math.sin(u * 3.4 - t * 0.7 + j * 1.3));
+    if (z < 0) toward(DEEP_BLUE, -z * 0.5);
+    if (F.arms.work === j) toward(VIOLET, 0.75);
+    A = smooth(u * 9) * smooth((1 - u) * 4.5) * (0.74 + 0.26 * z) * dim * smooth(grown[j] * 1.4) * faint;
+    HEAT = Math.min(0.97, 0.18 + 0.62 * glint + 0.55 * greet[j]);
+  }
+
+  /** A speck of the finger: a thin double thread, and three small claws that rest on the thing itself. */
+  function placeFinger(k) {
+    const t = F.reduced ? 0 : F.t, out = F.reach.on && !F.grip.on;
+    const pad = k - (FINGER_GRAINS - 4);
+    if (out && pad >= 0) {
+      const r = F.reach, tap = F.reduced ? 0 : Math.max(0, Math.sin(t * 3.1)) ** 8;
+      DX = r.px; DY = r.py; DZ = 0; NEAR = 1; INK = 7;
+      const len = Math.hypot(DX, DY), ux = len > 1 ? DX / len : on.tx, uy = len > 1 ? DY / len : on.ty;
+      if (pad === 0) { SX = SY = 0; W = (2 + 0.5 * tap) * scale; tint(WHITE, 1, 0.95); return; }
+      // Each claw hooks back from the touch, like the three of a grab.
+      const a = (pad - 2) * (0.95 - 0.2 * tap), c = Math.cos(a), s = Math.sin(a), d = (pad === 2 ? 0 : 7.5) * scale;
+      if (pad === 2) { SX = ux * 3.2 * scale; SY = uy * 3.2 * scale; DX -= ux * 8 * scale; DY -= uy * 8 * scale; }
+      else {
+        const bx = -(ux * c - uy * s), by = -(uy * c + ux * s);
+        DX += bx * d; DY += by * d;
+        SX = (-bx * 0.8 + ux * 0.5) * 3.4 * scale; SY = (-by * 0.8 + uy * 0.5) * 3.4 * scale;
+      }
+      W = 1.25 * scale; tint(CYAN, 1, 0.5);
       return;
     }
-
-    const frac = u * JOINTS - j;
-    const spread = scatter[i] * (6 + 10 * u) * scale;
-    const slip = (odd[i] - 0.5) * 5 * scale;
-    DX = spine[o] + dx * frac - AFT_Y * spread + AFT_X * slip + wakeX * k * 0.42;
-    DY = spine[o + 1] + dy * frac + AFT_X * spread + AFT_Y * slip + wakeY * k * 0.42;
-    const close = odd[i] > 0.77;
-    const streak = close ? 0.28 : 0.10;
-    SX = dx * streak + wakeX * k * 0.042;
-    SY = dy * streak + wakeY * k * 0.042;
-    NEAR = close ? 0.5 : -0.5; INK = close ? 2 : 0;
-    W = -(close ? 0.86 : 0.53) * Math.max(0.86, scale);
-    const life = smooth(k * 9) * smooth((1 - k) * 4);
-    tint(hues[s], (close ? 0.62 : 0.22) * life * dim, close ? 0.65 : 0.2);
+    const n = out ? FINGER_GRAINS - 4 : FINGER_GRAINS;
+    const step = (k + 0.5 + (F.reduced ? 0 : tick(t * 2.2))) / n, u = step - Math.floor(step);
+    const spin = u * TAU * (out ? 1.6 : 0.8) + t * 1.6 + (k & 1) * Math.PI, z = Math.cos(spin);
+    sit(FINGER, out ? 0.04 + 0.9 * u : u, Math.sin(spin) * (out ? 2.3 * Math.sin(u * Math.PI) + 0.5 : 1.5) * scale,
+      out ? Math.min(3.4, 0.9 + fingerLong * 0.02) * scale : 1.3 * scale);
+    DZ = z * 2 * scale; NEAR = z > 0 ? 1 : -1; INK = 4;
+    W = (1.05 + 0.3 * z + (out ? 0.35 * u : 0)) * Math.max(0.9, scale);
+    glide(BLUE, CYAN, out ? 0.35 + 0.65 * u : 0.5);
+    HEAT = 0.25 + (out ? 0.4 * u : 0);
+    // With the thing right under the eye there is no finger to speak of, only the touch.
+    A = smooth(u * 8) * (out ? smooth((fingerLong / scale - 14) / 12) : smooth((1 - u) * 5) * 0.8 * dim);
   }
-  function looseInWorld(i) {
-    placeLoose(i);
-    const { right: r, up: u, core: c, ship: s } = F;
-    if (s.stowing) {
-      // The filament tips lead the retreat, splitting around the pilot's
-      // sight. Only the loose grains travel. Never offset the input pixel.
-      const lead = i < P.looseMin ? (i >> 1) / JOINTS : trail[i];
-      const home = smooth((F.pilotView - 0.28 * (1 - lead)) / 0.64);
-      const dx = (s.nx - c.nx) * F.width * 0.5;
-      const dy = (s.ny - c.ny) * F.height * 0.5;
-      const side = (shoal[i] ? 1 : -1) * 0.16 * home * (1 - home);
-      DX = DX * (1 - home) + dx * home - dy * side;
-      DY = DY * (1 - home) + dy * home + dx * side;
-      const streak = home * (1 - home) * 0.045;
-      SX += dx * streak; SY += dy * streak;
-      A *= 1 - smooth((home - 0.72) / 0.28);
+
+  /** The hand's end of the tail. It thins out toward your ship, so the eye goes on along it. */
+  function placeTail(k) {
+    const t = F.reduced ? 0 : F.t, half = TAIL_GRAINS / 2, u = ((k + 0.5) / half) ** 1.2;
+    const spin = u * TAU * 0.9 - t * 1.4 + (k & 1) * Math.PI, z = Math.cos(spin);
+    sit(TAIL, u, Math.sin(spin) * 2.6 * (1 - 0.55 * u) * scale, (1.5 + 1.6 * u) * scale);
+    DZ = z * 2.5; NEAR = z > 0 ? 1 : -1; INK = 4;
+    W = (1.75 - 0.95 * u) * Math.max(0.9, scale);
+    glide(DEEP_BLUE, CYAN, 0.35 + 0.4 * u);
+    A = (1 - u * u * 0.85) * tailSeen * (0.8 + 0.2 * z) * (1 - 0.2 * small); HEAT = 0.35 * (1 - u);
+  }
+
+  /** The crew: out along one arm, over to the next, and back in, round and round. */
+  function placeCrew(i) {
+    const m = i - CREW_0, t = F.reduced ? 0 : F.t;
+    const cycle = trail[i] + t * (0.10 + 0.13 * odd[i]), v = cycle - Math.floor(cycle);
+    const a = fans ? fanned[m % fans] : 0, b = fans > 1 ? fanned[(m % fans + 1) % fans] : a;
+    const wide = scatter[i] * (1 - 0.55 * fold) * (1 - 0.45 * order);
+    let u, k = 0;
+    if (v < 0.42) u = v / 0.42; else if (v < 0.58) { u = 1; k = (v - 0.42) / 0.16; } else { u = 1 - (v - 0.58) / 0.42; k = 1; }
+    u = 0.14 + 0.86 * u;
+    sit(k < 1 ? a : b, u, wide * (4 + 9 * u) * scale, 1.5 * scale);
+    if (k > 0 && k < 1) {
+      // Across the open tips, but never round the front, where the pilot is looking.
+      const fx = DX, fy = DY, sx = SX, sy = SY;
+      sit(b, u, wide * (4 + 9 * u) * scale, 1.5 * scale);
+      const e = smooth(k), gap = Math.hypot(DX - fx, DY - fy), swell = 1 + Math.sin(k * Math.PI) * Math.min(0.1, gap * 0.002);
+      DX = (fx + (DX - fx) * e) * swell; DY = (fy + (DY - fy) * e) * swell;
+      SX = sx + (SX - sx) * e; SY = sy + (SY - sy) * e;
+      A = Math.min(1, 46 * scale / (gap + 1));
+    } else A = 1;
+    const z = Math.sin(cycle * TAU * 2 + i);
+    DZ = z * 7 * scale;
+    NEAR = z > 0.3 ? 1 : -1; INK = z > 0.3 ? 2 : 0;
+    const keen = odd[i] > 0.86;
+    W = -(0.55 + 0.4 * odd[i] + 0.22 * z + (keen ? 0.35 : 0)) * Math.max(0.9, scale);
+    const inward = k === 1 ? -1 : 1; SX *= inward; SY *= inward;
+    const fine = A;
+    glide(DEEP_BLUE, CYAN, 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(u * 2.4 + t * 0.5 + odd[i] * 3)));
+    A = fine * faint * (keen ? 0.85 : 0.2 + 0.34 * odd[i]) * smooth((u - 0.14) * 7) * (fans ? 1 : 0) * dim * (1 - 0.35 * small);
+    HEAT = keen ? 0.7 : 0.2;
+    if (F.sparse && (i & 2)) A = 0; // a phone draws half of them
+  }
+
+  const placed = { a: 0, b: 0, c: 0, grip: 0, away: 0 };
+  /** Where a grain with no job is, off the eye in px and in the room, before anything flies. */
+  function bodyInWorld(i) {
+    DZ = 0;
+    if (i >= TAIL_0 + TAIL_GRAINS / 2 && i < CREW_0) { placeWinchEnd(i - TAIL_0 - TAIL_GRAINS / 2); return; }
+    if (i < FINGER_0) placeArm(i); else if (i < TAIL_0) placeFinger(i - FINGER_0); else if (i < CREW_0) placeTail(i - TAIL_0); else placeCrew(i);
+    const { right: r, up: u, into: f, body: b } = F, px = b.wpp;
+    DEEP = true;
+    X = b.x + (r.x * DX + u.x * DY - f.x * DZ) * px; Y = b.y + (r.y * DX + u.y * DY - f.y * DZ) * px; Z = b.z + (r.z * DX + u.z * DY - f.z * DZ) * px;
+    HX = (r.x * SX + u.x * SY) * px; HY = (r.y * SX + u.y * SY) * px; HZ = (r.z * SX + u.z * SY) * px;
+    if (i >= FINGER_0 + FINGER_GRAINS - 4 && i < TAIL_0 && F.reach.on && !F.grip.on) {
+      // The touch is on the thing itself, however deep in the room that is. Only the claws stand off it.
+      const e = F.reach, ox = DX - e.px, oy = DY - e.py;
+      X = e.x + (r.x * ox + u.x * oy) * px; Y = e.y + (r.y * ox + u.y * oy) * px; Z = e.z + (r.z * ox + u.z * oy) * px;
     }
-    X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = c.y + (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
   }
 
-  function castStroke(j) {
-    const a = F.cast, p = a.pattern, i = j * 4, c = F.core;
-    DX = p[i] * a.scale * a.c - p[i + 1] * a.height * a.s;
-    DY = p[i] * a.scale * a.s + p[i + 1] * a.height * a.c + a.lift;
-    HX = p[i + 2] * a.scale * a.c - p[i + 3] * a.height * a.s;
-    HY = p[i + 2] * a.scale * a.s + p[i + 3] * a.height * a.c;
-    HZ = 0; W = j & 1 ? 1.14 : 0.92; INK = 7;
-    plane(c.x, c.y, c.z, DX * c.wpp, DY * c.wpp, 0);
-    tint(F.pilotView > 0.5 ? GREY : hues[j & 1], a.alpha, 0.64);
+  /** The other end of the tail, coming out of the winch toward the hand. */
+  function placeWinchEnd(k) {
+    const w = F.winch, b = F.body, t = F.reduced ? 0 : F.t, half = TAIL_GRAINS / 2, u = ((k + 0.5) / half) ** 1.2;
+    DX = F.home.x; DY = F.home.y; SX = SY = 0; DEEP = true; NEAR = 1; INK = 4;
+    const dx = b.x - w.x, dy = b.y - w.y, dz = b.z - w.z, d = Math.hypot(dx, dy, dz) || 1;
+    const { right: r, up: v } = F, ax = (r.x * dx + r.y * dy + r.z * dz) / d, ay = (v.x * dx + v.y * dy + v.z * dz) / d;
+    const long = Math.min(F.ship.r * 1.15, d * 0.3), px = b.wpp;
+    const spin = u * TAU * 0.9 + t * 1.4 + (k & 1) * Math.PI;
+    const cross = (Math.sin(spin) * 2.4 * (1 - 0.5 * u) + (still3(u, t))) * px;
+    X = w.x + dx / d * long * u + (-ay * r.x + ax * v.x) * cross;
+    Y = w.y + dy / d * long * u + (-ay * r.y + ax * v.y) * cross;
+    Z = w.z + dz / d * long * u + (-ay * r.z + ax * v.z) * cross;
+    const h = (1.4 + 1.5 * u) * px / d;
+    HX = dx * h; HY = dy * h; HZ = dz * h;
+    W = (1.7 - 0.9 * u) * Math.max(0.9, scale);
+    glide(DEEP_BLUE, CYAN, 0.35 + 0.4 * u);
+    // The Rope itself comes out of the winch. There is no second tail beside it.
+    A = F.winch.on && !F.grip.on && openT > P.openS ? (1 - u * u * 0.85) * tailSeen * 0.95 : 0; HEAT = 0.3 * (1 - u);
   }
+  const still3 = (u, t) => 3.5 * u * Math.sin(t * 1.5 - u * 3);
+
+  /** An arm on its way out to a job or back from it, tip first. It pours down the tail and into the ship. */
+  function sendArm(i) {
+    const j = (i / ARM_GRAINS) | 0, go = trip[j];
+    if (go <= 0) return;
+    const lane = (i % ARM_GRAINS) / ARM_GRAINS, q = clamp01(go * 1.45 - 0.45 * lane), e = q * q * (3 - 2 * q);
+    const a = F.arms, home = a.atShip[j] && F.winch.on, tx = home ? F.winch.x : a.x[j], ty = home ? F.winch.y : a.y[j], tz = home ? F.winch.z : a.z[j];
+    const dx = tx - X, dy = ty - Y, dz = tz - Z, px = F.body.wpp, l = Math.hypot(dx, dy, dz) || 1;
+    const { right: r, up: u } = F, ax = (r.x * dx + r.y * dy + r.z * dz) / l, ay = (u.x * dx + u.y * dy + u.z * dz) / l;
+    const sway = Math.sin(e * Math.PI) * l * 0.1 * (j & 1 ? -1 : 1) + Math.sin(e * 9 + lane * 6) * 3 * px * Math.sin(e * Math.PI);
+    X += dx * e + (-ay * r.x + ax * u.x) * sway; Y += dy * e + (-ay * r.y + ax * u.y) * sway; Z += dz * e + (-ay * r.z + ax * u.z) * sway;
+    const swift = Math.sin(q * Math.PI), h = swift * 7 * px / l * (1 - e * 0.4);
+    HX = HX * (1 - swift) + dx * h; HY = HY * (1 - swift) + dy * h; HZ = HZ * (1 - swift) + dz * h;
+    toward(VIOLET, 0.6 * Math.min(1, q * 4)); HEAT = Math.max(HEAT, 0.5 * swift);
+    A *= 1 - smooth((q - 0.72) / 0.28);
+  }
+
+  /** The bite: everyone with no job goes after the claw, round the catch, and home. Only the eye and the tail stay. */
+  function swoop(i, dt) {
+    if (biteT < 0 || i >= TAIL_0 && i < CREW_0) return;
+    const l = F.load, b = F.body, px = b.wpp, { right: r, up: u, into: f } = F;
+    const wx = l.x - b.x, wy = l.y - b.y, wz = l.z - b.z;
+    let ca = r.x * wx + r.y * wy + r.z * wz, sa = u.x * wx + u.y * wy + u.z * wz;
+    const dist = Math.hypot(ca, sa);
+    if (dist > px * 2) { ca /= dist; sa /= dist; } else { ca = Math.cos(heading); sa = Math.sin(heading); }
+    const ox = X - l.x, oy = Y - l.y, oz = Z - l.z;
+    const ex = r.x * ox + r.y * oy + r.z * oz, ey = u.x * ox + u.y * oy + u.z * oz, ez = f.x * ox + f.y * oy + f.z * oz;
+    const arm = i < FINGER_0, lane = arm ? 0.55 * (1 - (i % ARM_GRAINS) / ARM_GRAINS) + 0.09 * ((i / ARM_GRAINS) | 0) : odd[i];
+    biting.dist = dist; biting.radius = l.r * (arm ? 1 : 0.94 + 0.3 * trail[i]); biting.px = px;
+    swoopPoint(placed, biteT, biting, ex * ca + ey * sa, -ex * sa + ey * ca, lane, arm ? (((i / ARM_GRAINS) | 0) & 1 ? -1 : 1) : shoal[i] ? 1 : -1);
+    if (placed.away <= 0) return;
+    const sx = placed.a * ca - placed.b * sa, sy = placed.a * sa + placed.b * ca, sz = -placed.c * placed.away + ez * (1 - placed.away);
+    X = l.x + r.x * sx + u.x * sy + f.x * sz; Y = l.y + r.y * sx + u.y * sy + f.y * sz; Z = l.z + r.z * sx + u.z * sy + f.z * sz;
+    const o = i * 3, mx = X - here[o], my = Y - here[o + 1], mz = Z - here[o + 2], m = Math.hypot(mx, my, mz);
+    const h = dt > 0 ? Math.min(0.0075 / dt, (arm ? 10 : 7) * px / (m || 1)) * placed.away : 0, keep = 1 - placed.away;
+    HX = HX * keep + mx * h; HY = HY * keep + my * h; HZ = HZ * keep + mz * h;
+    toward(VIOLET, 0.55 * placed.grip); HEAT = Math.max(HEAT, 0.25 + 0.45 * placed.grip);
+    A = Math.max(A, (arm ? 0.95 : 0.35 + 0.4 * odd[i]) * placed.away); W *= 1 + 0.25 * placed.away;
+    INK = Math.max(INK, 3);
+  }
+  const biting = { dist: 0, radius: 6, px: 0.5 };
 
   const LEAN = 0.57;
   // The leash, pick radius and body never change. At close range the
@@ -759,6 +968,38 @@ export function createLivingPointer() {
   // the lens, so they still read when we're looking down a taut Line.
   const gripAxis = new THREE.Vector3(), gripSide = new THREE.Vector3();
   let gripSize = 1, gripAge = 0, gripWasOn = false;
+  // The claw's own way to the Rope and off it. On F it dives from the fingertip, jaws wide, and shuts as the
+  // cable gets there. Let go, it swings a third past its hold, runs on with the load, and turns for home.
+  let CX = 0, CY = 0, CZ = 0, clawOpen = 0, diveT = -1, diveX = 0, diveY = 0, diveZ = 0;
+  let runT = -1, relX = 0, relY = 0, relZ = 0;
+  function seatClaw(g) {
+    clawOpen = 0;
+    if (runT >= 0) {
+      const k = clamp01(runT / P.runS), e = 1 - (1 - k) * (1 - k), on = 1 - 1.33 * e, over = Math.sin(k * Math.PI) * (F.load.r + 3);
+      CX = F.load.x + relX * on - F.into.x * over; CY = F.load.y + relY * on - F.into.y * over; CZ = F.load.z + relZ * on - F.into.z * over;
+      clawOpen = 0.6 * e;
+      return;
+    }
+    CX = g.x; CY = g.y; CZ = g.z;
+    if (diveT < 0) return;
+    const k = clamp01(diveT / P.diveS), e = 1 - (1 - k) ** 2.2, left = 1 - e;
+    const dx = g.x - diveX, dy = g.y - diveY, dz = g.z - diveZ, { right: r, up: u, into: f } = F;
+    const a = r.x * dx + r.y * dy + r.z * dz, b = u.x * dx + u.y * dy + u.z * dz, bow = Math.sin(e * Math.PI) * 0.22;
+    CX = g.x - dx * left + (b * r.x - a * u.x) * bow - f.x * bow * 20;
+    CY = g.y - dy * left + (b * r.y - a * u.y) * bow - f.y * bow * 20;
+    CZ = g.z - dz * left + (b * r.z - a * u.z) * bow - f.z * bow * 20;
+    clawOpen = 0.8 * Math.min(1, k * 4) * (k < 0.78 ? 1 : (1 - k) / 0.22);
+  }
+  /** What is left of the finger streams behind the claw while it holds on. */
+  function placeWrist(k) {
+    const g = F.grip, u = k / FINGER_GRAINS, t = F.reduced ? 0 : F.t, spin = u * 9 - t * 2.2 + (k & 1) * Math.PI;
+    const back = gripSize * (0.95 + 1.5 * u), side = Math.sin(spin) * gripSize * 0.3 * (1 - 0.6 * u) * (1 - 0.6 * g.load);
+    X = CX + gripAxis.x * back + gripSide.x * side; Y = CY + gripAxis.y * back + gripSide.y * side; Z = CZ + gripAxis.z * back + gripSide.z * side;
+    const h = gripSize * 0.1;
+    HX = gripAxis.x * h; HY = gripAxis.y * h; HZ = gripAxis.z * h;
+    DEEP = true; NEAR = 1; INK = 4; W = (1.5 - 0.7 * u) * Math.max(0.9, scale);
+    tint(hues[k & 1], 0.9 * (1 - u * 0.7), 0.4); redden(runT < 0 ? clamp01(g.hot) : 0);
+  }
   function alignGrip(g) {
     const { right, up } = F;
     const x = right.x * g.dx + right.y * g.dy + right.z * g.dz;
@@ -768,32 +1009,33 @@ export function createLivingPointer() {
     gripAxis.copy(right).multiplyScalar(c).addScaledVector(up, s);
     gripSide.copy(up).multiplyScalar(c).addScaledVector(right, -s);
     gripSize = Math.min(5 + 2 * g.heavy, g.wpp * (24 - 9 * F.pilotView), g.reach * 0.28);
+    seatClaw(g);
   }
   function placeGrip(j) {
     const g = F.grip, still = F.reduced || F.asleep || F.calm;
     DEEP = false; INK = 5;
     tint(ROPE_BLUE, 1, 0);
-    redden(clamp01(g.hot));
+    redden(runT < 0 ? clamp01(g.hot) : 0);
     const dir = gripAxis, wing = gripSide;
     if (j === CLAW) {
       // One of the grains unfolds into the eye at the heart of the claw.
-      X = g.x; Y = g.y; Z = g.z;
+      X = CX; Y = CY; Z = CZ;
       HX = dir.x * gripSize; HY = dir.y * gripSize; HZ = dir.z * gripSize;
       W = 1.5; HEAT = 0.91; A = 1;
       return;
     }
     const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1);
-    // Close from root to tip, one jaw a fraction ahead of the other.
-    // The central eye and the aiming point never leave their actual seats.
+    // Wide open on the way in and as it lets go. It shuts from root to tip, one jaw a fraction ahead
+    // of the other.
     const settle = Math.max(0, gripAge - .045 * u - (side < 0 ? .027 : 0));
-    const catchFlex = still || settle > .42 ? 0 : .54 * Math.exp(-15 * settle) * Math.cos(24 * settle);
-    const flex = still ? 0 : catchFlex + .037 * Math.sin(F.t * 2.6 - u * 2) * (1 - g.load);
+    const catchFlex = still || clawOpen > 0 || settle > .42 ? 0 : .54 * Math.exp(-15 * settle) * Math.cos(24 * settle);
+    const flex = still ? 0 : clawOpen + catchFlex + .037 * Math.sin(F.t * 2.6 - u * 2) * (1 - g.load);
     const spread = side * gripSize * (1 - 0.30 * g.load + flex);
     const along = (talonAlong[k] + talonAlong[k + 1]) * gripSize * 0.5;
     const wide = (talonWide[k] + talonWide[k + 1]) * spread * 0.5;
-    X = g.x + dir.x * along + wing.x * wide;
-    Y = g.y + dir.y * along + wing.y * wide;
-    Z = g.z + dir.z * along + wing.z * wide;
+    X = CX + dir.x * along + wing.x * wide;
+    Y = CY + dir.y * along + wing.y * wide;
+    Z = CZ + dir.z * along + wing.z * wide;
     const da = (talonAlong[k] - talonAlong[k + 1]) * gripSize * 0.5;
     const dw = (talonWide[k] - talonWide[k + 1]) * spread * 0.5;
     HX = dir.x * da + wing.x * dw; HY = dir.y * da + wing.y * dw; HZ = dir.z * da + wing.z * dw;
@@ -810,34 +1052,16 @@ export function createLivingPointer() {
     const dx = gripSize * (0.19 + 0.09 * g.load);
     const dy = gripSize * side * (0.33 - 0.04 * k) * (1 - 0.5 * g.load);
     HX = dir.x * dx - wing.x * dy; HY = dir.y * dx - wing.y * dy; HZ = dir.z * dx - wing.z * dy;
-    X = g.x + dir.x * tail + wing.x * dy;
-    Y = g.y + dir.y * tail + wing.y * dy;
-    Z = g.z + dir.z * tail + wing.z * dy;
+    X = CX + dir.x * tail + wing.x * dy;
+    Y = CY + dir.y * tail + wing.y * dy;
+    Z = CZ + dir.z * tail + wing.z * dy;
     W = -(1.52 - 0.16 * k);
     tint(hues[j & 1], 0.88 - 0.09 * k, (0.24 + 0.36 * g.load) * pulse(-k * 0.105));
-    redden(clamp01(g.hot));
-  }
-
-  function placeChaser(j) {
-    const c = F.chase;
-    DEEP = false; INK = 4; W = -(2.1 - j * 0.2);
-    tint(hues[j & 1], 1, 0.65);
-    const speed = Math.hypot(c.vx, c.vz);
-    if (lapT < 0) {
-      const ux = speed > 1 ? c.vx / speed : 0, uz = speed > 1 ? c.vz / speed : 1;
-      const back = c.r + 5 + j * 5.5, side = Math.sin(F.t * 10 + j * 1.35) * (3 + j * 0.8);
-      X = c.x - ux * back - uz * side; Z = c.z - uz * back + ux * side; Y = c.y;
-      HX = ux * 2.6; HZ = uz * 2.6; HY = 0;
-    } else {
-      const ang = lapT / 0.6 * TAU - j * 0.34, rad = c.r * 1.35 + 4;
-      const x = Math.cos(ang), z = Math.sin(ang);
-      X = c.x + x * rad; Z = c.z + z * rad; Y = c.y;
-      HX = -z * 2.8; HZ = x * 2.8; HY = 0;
-    }
+    redden(runT < 0 ? clamp01(g.hot) : 0);
   }
 
   function placeVisit(i, j) {
-    looseInWorld(i);
+    bodyInWorld(i);
     const s = F.ship, c = F.core;
     const u = clamp01((visitT - (j + 0.9 * odd[i]) * 0.03) / P.visitS);
     const homeX = X, homeY = Y, homeZ = Z;
@@ -910,7 +1134,6 @@ export function createLivingPointer() {
       case HAND: placeHand(slot[i]); break;
       case GRIP: placeGrip(slot[i]); break;
       case BRACE: placeBrace(slot[i]); break;
-      case CHASER: placeChaser(slot[i]); break;
       case VISIT: placeVisit(i, slot[i]); break;
       case STRAND: placeStrand(slot[i]); break;
       case POUR: placePour(slot[i]); break;
@@ -932,51 +1155,41 @@ export function createLivingPointer() {
     const was = role[i];
     owner[was][slot[i]] = -1;
     role[i] = LOOSE;
-    set(i, was === VISIT || was === STRAND || was === POUR || was === CAST ? 0 : P.homeS, odd[i] * 0.09, (shoal[i] ? -1 : 1) * 0.16);
+    set(i, was === VISIT || was === STRAND || was === POUR ? 0 : P.homeS, was === GRIP || was === BRACE ? 0 : odd[i] * 0.09, (shoal[i] ? -1 : 1) * 0.16);
     if (was === HAND && F.hands.thrown && !F.reduced) {
       // Thrown: the hands go forward with it before they turn back.
       push[i * 2] = F.hands.ux * (16 + 14 * odd[i]); push[i * 2 + 1] = F.hands.uz * (16 + 14 * odd[i]);
     }
-    if ((was === BRACE || was === GRIP) && !F.grip.on && !F.reduced && !F.asleep) {
-      // The jaws spring apart on release, then run home. The chasers
-      // alone stay behind with the flying body.
-      const spread = (slot[i] & 1 ? -1 : 1) * gripSize * (0.7 + F.grip.load);
-      push[i * 2] = gripSide.x * spread + gripAxis.x * gripSize;
-      push[i * 2 + 1] = gripSide.z * spread + gripAxis.z * gripSize;
-    }
   }
-  let search = P.looseMin - 1;
-  function borrow() {
-    for (let n = P.looseMin; n < GRAINS; n++) {
-      search = search + 1 === GRAINS ? P.looseMin : search + 1;
+  let search = CREW_0 - 1;
+  function borrow(r) {
+    // The claw is the finger, closed. Everything else is the crew's work.
+    if (r === GRIP || r === BRACE) for (let i = FINGER_0; i < TAIL_0; i++) if (role[i] === LOOSE) return i;
+    for (let n = CREW_0; n < GRAINS; n++) {
+      search = search + 1 === GRAINS ? CREW_0 : search + 1;
       if (role[search] === LOOSE) return search;
     }
-    // The first awakening can spend the filaments too; there is no hand yet.
-    for (let i = 0; i < P.looseMin; i++) if (role[i] === LOOSE) return i;
     return -1;
   }
-  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0, 0.23, 0];
+  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0, 0.06, 0, 0.23];
 
   function assign() {
-    const m = F.mark, h = F.hands, g = F.grip;
+    const m = F.mark, h = F.hands, g = F.grip, claw = g.on || runT >= 0;
     want.fill(0);
-    let free = GRAINS - P.looseMin;
+    let free = CREW + (claw ? FINGER_GRAINS : 0);
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
-    if (g.on) { alignGrip(g); take(GRIP, F.asleep ? CLAW : CLAW + 1); }
+    if (claw) { alignGrip(g); take(GRIP, F.asleep ? CLAW : CLAW + 1); }
     if (h.n > 0) {
       const each = free / h.n;
       perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
       take(HAND, h.n * perHand);
     }
-    if (chaseOn) take(CHASER, P.chasers);
-    if (g.on && !F.asleep) take(BRACE, 2 * Math.min(free >> 1, Math.floor(4 * g.heavy + 0.5)));
-    // Waking is everyone not busy, the ones by the hand too: the hand has only its dot until they come.
-    if (pourT >= 0 && pourT < P.pourS) { free += P.looseMin; take(POUR, POURING); }
+    if (claw && !F.asleep) take(BRACE, 2 * Math.min(free >> 1, Math.floor(4 * g.heavy + 0.5)));
+    if (pourT >= 0 && pourT < P.pourS) take(POUR, POURING);
     else if (pourT < 0 && F.nest.on) take(POUR, 40);
     if (visitT >= 0) take(VISIT, P.visitors);
-    if (F.cast.pattern && free >= CAST_GRAINS && pourT < 0) take(CAST, CAST_GRAINS);
     // The number of places per thing changes what each place means.
     seat[HAND] = perHand;
 
@@ -987,20 +1200,21 @@ export function createLivingPointer() {
       for (let j = 0; j < want[r]; j++) {
         let i = own[j];
         if (i < 0) {
-          i = borrow();
+          i = borrow(r);
           if (i < 0) break;
           own[j] = i; role[i] = r; slot[i] = j;
         } else if (!moved) continue;
-        set(i, HOW_LONG[r], odd[i] * 0.03, r === MARK ? (j & 1 ? -1 : 1) * 0.22 : (shoal[i] ? -1 : 1) * 0.12);
+        const bite = diveT >= 0 && (r === GRIP || r === BRACE);
+        set(i, bite ? 0.05 : HOW_LONG[r], bite ? 0 : odd[i] * 0.03, r === MARK ? (j & 1 ? -1 : 1) * 0.22 : (shoal[i] ? -1 : 1) * 0.12);
       }
     }
   }
 
   // ---- the frame ------------------------------------------------------------------------------------------
-  let used = 0;
   function put(shape, x, y, z, nx, ny, mode, inkHeat, r, g, b, a, hx, hy, hz, w) {
     if (a <= 0.004) return;
-    let o = used * FLOATS; used++;
+    const { data } = top;
+    let o = top.used * FLOATS; top.used++;
     data[o++] = x; data[o++] = y; data[o++] = z; data[o++] = shape;
     data[o++] = nx; data[o++] = ny; data[o++] = mode; data[o++] = inkHeat;
     data[o++] = r; data[o++] = g; data[o++] = b; data[o++] = a;
@@ -1014,31 +1228,63 @@ export function createLivingPointer() {
     recs[o + 8] = R; recs[o + 9] = G; recs[o + 10] = B; recs[o + 11] = A * F.fade;
     recs[o + 12] = HX; recs[o + 13] = HY; recs[o + 14] = HZ; recs[o + 15] = W;
   }
+  function copy(layer, which) {
+    const { data } = layer;
+    for (let i = 0; i < GRAINS; i++) if (pass[i] === which) {
+      const o = i * FLOATS, d = layer.used * FLOATS;
+      for (let k = 0; k < FLOATS; k++) data[d + k] = recs[o + k];
+      layer.used++;
+    }
+  }
+
+  const claw = { on: false, x: 0, y: 0, z: 0 };
+  /** The claw starts from the fingertip, or from the hand when nothing was pointed at. */
+  function startDive() {
+    const r = F.reach, b = F.body, near = r.on;
+    diveX = near ? r.x : b.x; diveY = near ? r.y : b.y; diveZ = near ? r.z : b.z;
+  }
 
   function draw(frame) {
     F = frame;
-    const { core: c, ship: s } = F, dt = F.dt;
-    gripAge = F.grip.on && gripWasOn ? Math.min(1, gripAge + dt) : 0;
-    gripWasOn = F.grip.on;
+    const { core: c, ship: s, grip: g } = F, dt = F.dt, lively = !F.reduced && !F.asleep;
     uniforms.uRes.value.set(F.width, F.height);
-    if (F.reduced || F.asleep) { visitT = -1; chaseOn = false; }
+    // The claw: on its way in, holding, or running on with what was let go.
+    if (g.on) {
+      runT = -1;
+      if (diveT >= 0 && ((diveT += dt) >= P.diveS || !lively)) diveT = -1;
+      gripAge = gripWasOn && diveT < 0 ? Math.min(1, gripAge + dt) : 0;
+    } else {
+      gripAge = 0; diveT = -1;
+      if (gripWasOn && F.load.on && lively && !F.snap) {
+        runT = 0; relX = CX - F.load.x; relY = CY - F.load.y; relZ = CZ - F.load.z;
+      } else if (runT >= 0 && ((runT += dt) >= P.runS || !F.load.on || !lively)) runT = -1;
+    }
+    if (biteT >= 0) {
+      biteT += dt;
+      if (!g.on || !lively || !c.on) {
+        // Cut short: they turn round from wherever they are.
+        if (biteT < SWOOP.total) for (let i = 0; i < GRAINS; i++) if (role[i] === LOOSE && run[i] >= 1) set(i, P.homeS * 0.8, odd[i] * 0.04, (shoal[i] ? -1 : 1) * 0.1);
+        biteT = -1;
+      } else if (biteT >= SWOOP.total) {
+        biteT = -1;
+        // Home with way still on: the arms swing past the hand once.
+        const dx = F.load.x - F.body.x, dy = F.load.y - F.body.y, dz = F.load.z - F.body.z, { right: r, up: u } = F;
+        const a = r.x * dx + r.y * dy + r.z * dz, b = u.x * dx + u.y * dy + u.z * dz, l = Math.hypot(a, b) || 1;
+        for (let j = 0; j < FRIEND.arms; j++) limbs.kick(j, -a / l * 330 * scale, -b / l * 330 * scale);
+      }
+    }
+    gripWasOn = g.on;
+    if (!lively) visitT = -1;
     if (F.pilotView > 0) visitT = -1;
     if (F.mark.on) fitMark(F.mark);
-    swim(F.reduced ? 0 : dt);
+    poseBody(F.reduced ? 0 : dt);
     openT += dt;
 
-    // The chase: with it while it flies, once round it when it slows, then home.
-    if (chaseOn) {
-      chaseT += dt;
-      if (!F.chase.on || chaseT > 3.2) chaseOn = false;
-      else if (lapT < 0) { if (chaseT > 0.5 && (Math.hypot(F.chase.vx, F.chase.vz) < 45 || chaseT > 2.1)) lapT = 0; }
-      else if ((lapT += dt) > 0.6) chaseOn = false;
-    }
     // A visit to the ship when things are quiet, or when the sight sweeps across the hull.
     if (visitT >= 0) { visitT += dt; if (visitT > P.visitS + 0.35 || F.crowd || !c.on || !s.on) visitT = -1; }
-    else if (c.on && s.on && !F.crowd && !F.asleep && !F.reduced && !F.pilotView && pourT < 0 && openT > P.openS) {
+    else if (c.on && s.on && !F.crowd && lively && !F.pilotView && pourT < 0 && openT > P.openS) {
       const over = Math.hypot(c.x - s.x, c.z - s.z) < s.r + P.radiusPx * c.wpp;
-      quiet += F.mark.on || F.hands.n ? 0 : dt * (over ? 4 : 1);
+      quiet += F.mark.on || F.hands.n || g.on ? 0 : dt * (over ? 4 : 1);
       if (quiet > P.visitEveryS) visit();
     }
     // Waking.
@@ -1047,7 +1293,8 @@ export function createLivingPointer() {
       if (pourT >= P.pourS && pourT < P.hushS) hush = true;
       else if (pourT >= P.hushS) {
         hush = false; pourT = -1;
-        // Out of the dot itself, wider than it will end up, and settling.
+        // Out of the dot itself, wider than it will end up, and settling. The arms unfold one after another.
+        for (let j = 0; j < FRIEND.arms; j++) grown[j] = -0.3 * j;
         for (let i = 0; i < GRAINS; i++) if (role[i] === LOOSE) {
           here[i * 3] = c.x; here[i * 3 + 1] = c.y; here[i * 3 + 2] = c.z;
           set(i, 0.75, trail[i] * 0.45, (shoal[i] ? -1 : 1) * 0.5);
@@ -1058,30 +1305,24 @@ export function createLivingPointer() {
     assign();
     if (F.snap) run.fill(1); // nothing is still on its way in a picture the player comes back to
 
-    const looseShown = c.on && !F.asleep && !hush && pourT < 0 ? 1 - F.pilotView : 0;
+    const bodyShown = c.on && !F.asleep && !hush && pourT < 0;
+    const wrist = g.on || runT >= 0;
     for (let i = 0; i < GRAINS; i++) {
       const o = i * 3;
       const free = role[i] === LOOSE;
-      if (role[i] === CAST) {
-        castStroke(slot[i]);
-        here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
-        record(i, 2, c.nx + DX * 2 / F.width, c.ny + DY * 2 / F.height, ON_GLASS);
-        continue;
-      }
       if (run[i] < 1) run[i] = F.pilotView === 1 && role[i] === MARK ? 1 : Math.min(1, run[i] + dt * pace[i]);
-      if (free && run[i] >= 1) {
-        if (!looseShown) {
-          // Stowed. Keep a current launch point for a power, skip all mote work.
-          here[o] = c.x; here[o + 1] = c.y; here[o + 2] = c.z; pass[i] = 0;
-          continue;
-        }
-        looseInWorld(i);
-        here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
-        A *= looseShown; HX = SX; HY = SY; HZ = 0;
-        record(i, NEAR < 0 ? 2 : 3, c.nx + DX * 2 / F.width, c.ny + DY * 2 / F.height, ON_GLASS);
+      if (free && run[i] >= 1 && !bodyShown) {
+        // Nobody to be seen. Keep a current launch point for a power, skip all the rest.
+        here[o] = c.x; here[o + 1] = c.y; here[o + 2] = c.z; pass[i] = 0;
         continue;
       }
-      if (free) looseInWorld(i); else place(i);
+      if (!free) { NEAR = 1; place(i); }
+      else if (wrist && i >= FINGER_0 && i < TAIL_0) placeWrist(i - FINGER_0);
+      else {
+        bodyInWorld(i);
+        if (i < FINGER_0) sendArm(i);
+        if (run[i] >= 1) swoop(i, dt);
+      }
       if (run[i] < 1) {
         const k = Math.max(0, run[i]), e = easeOut(k);
         const left = 1 - e, bow = Math.sin(e * Math.PI) * curl[i];
@@ -1094,12 +1335,12 @@ export function createLivingPointer() {
           const vx = X, vz = Z;
           X = fx + dx * e - dz * bow + push[i * 2] * shove; Y = fy + dy * e; Z = fz + dz * e + dx * bow + push[i * 2 + 1] * shove;
           const reach = Math.hypot(vx - X, vz - Z), size = Math.min(1.4 + 3 * odd[i], reach * 0.12 + 0.4) / (reach || 1);
-          HX = (vx - X) * size; HY = 0; HZ = (vz - Z) * size;
+          HX = HX * e + (vx - X) * size * left; HY *= e; HZ = HZ * e + (vz - Z) * size * left;
         }
         // In flight it is a streak of its own light, turning the colour of the job as it lands.
         const hue = hues[shoal[i]];
         R = hue[0] * left + R * e; G = hue[1] * left + G * e; B = hue[2] * left + B * e;
-        A = Math.max(0.85 * left, A) * (k > 0 || !fromShip[i] ? 1 : 0); HEAT = Math.max(HEAT, 0.7 * left);
+        A = Math.max((i < CREW_0 || !free ? 0.85 : 0.5) * left, A) * (k > 0 || !fromShip[i] ? 1 : 0); HEAT = Math.max(HEAT, 0.7 * left);
         if (k < 0.8) W = -(0.8 + 1.1 * odd[i]); INK = Math.min(INK, 5);
         if (fromShip[i] && i >= LAUNCH_EDGE && k === 0) {
           // A single cold glint runs up both shoulders. Leave an open
@@ -1109,19 +1350,24 @@ export function createLivingPointer() {
           tint(station < .5 ? BLUE : CYAN, .82 + .16 * glint, .24 + .66 * glint);
           W = .82 + .65 * station + .7 * glint;
         }
-        DEEP = false;
-        if (free && !looseShown) A *= left * (c.on ? 0 : 1);
+        DEEP = free && !fromShip[i];
+        if (free && !bodyShown) A *= left * (c.on ? 0 : 1);
       }
       here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
       if (role[i] === GRIP && slot[i] === CLAW && run[i] >= 1) {
-        record(i, 1, F.grip.load, 0, OVER);
+        record(i, 3, g.load, 0, OVER);
         recs[i * FLOATS + 3] = SHAPE_IRIS;
-        recs[i * FLOATS + 7] = F.calm || F.reduced ? 0.18 : 0.55 + 0.43 * Math.cos(5.2 * F.t);
-      } else record(i, 1, 0, 0, DEEP ? IN_WORLD : OVER);
+        // The bite itself is white, for a tenth of a second.
+        const bite = !F.calm && lively && g.on && diveT < 0 ? Math.max(0, 1 - gripAge / 0.12) : 0;
+        recs[i * FLOATS + 7] = F.calm || F.reduced ? 0.18 : Math.max(0.55 + 0.43 * Math.cos(5.2 * F.t), bite);
+        for (let k = 8; k < 11; k++) recs[i * FLOATS + k] += (1 - recs[i * FLOATS + k]) * bite * 0.8;
+      } else record(i, free || role[i] === VISIT ? (NEAR > 0 ? 2 : 1) : 3, 0, 0, DEEP ? IN_WORLD : OVER);
     }
     F.hands.thrown = false;
+    claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
-    used = 0;
+    under.used = top.used = 0;
+    copy(under, 1); copy(under, 2);
     const m = F.mark;
     if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
       // No second draw or effect clock. The returning half of the swarm
@@ -1132,46 +1378,45 @@ export function createLivingPointer() {
       put(SHAPE_ORBIT, m.x, m.y, m.z, m.ready && !F.calm ? 1 : 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
         m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), markDrop);
     }
-    for (let layer = 1; layer <= 3; layer++) {
-      for (let i = 0; i < GRAINS; i++) if (pass[i] === layer) {
-        const o = i * FLOATS, d = used * FLOATS;
-        for (let k = 0; k < FLOATS; k++) data[d + k] = recs[o + k];
-        used++;
-      }
-      if (layer === 2) {
-        const g = F.glyph, t = F.tick;
-        if (g.on) put(SHAPE_GLYPH, g.x, g.y, g.z, 0, 0, OVER, g.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
-        if (t.alpha > 0) put(SHAPE_TICK, t.x, t.y, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
-      }
-    }
-    // The sight is last, so nothing the swarm does can ever cover it.
-    if (c.on) {
-      const bloom = looseShown * (F.reduced ? 1 : smooth((openT - 0.36) / 0.46));
-      const tip = bloom > 0.22;
-      const glint = F.reduced || F.calm ? 0.78 : 0.80 + 0.20 * Math.sin(F.t * 3.8);
-      put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, tip ? glint : 0,
-        CYAN[0], CYAN[1], CYAN[2], F.fade, AFT_X, AFT_Y, 0, tip ? Math.max(26, 39 * scale) * bloom : 13);
-    }
-    geometry.instanceCount = used;
-    mesh.visible = used > 0;
-    if (used) {
-      range.count = used * FLOATS;
-      buffer.updateRanges[0] = range;
-      buffer.needsUpdate = true;
-    }
-    return used > 0;
+    copy(top, 3);
+    const a = F.glyph, t = F.tick;
+    if (a.on) put(SHAPE_GLYPH, a.x, a.y, a.z, 0, 0, OVER, a.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
+    if (t.alpha > 0) put(SHAPE_TICK, t.x, t.y, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
+    // The eye is last, so nothing the swarm does can ever cover it.
+    if (c.on) put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, P.eyePx, CYAN[0], CYAN[1], CYAN[2], F.fade, 0, 0, 0, 12);
+    commit(under); commit(top);
+    return top.used + under.used > 0;
   }
 
   function visit() { visitT = 0; quiet = 0; visitTurn = -visitTurn; }
 
-  /** Put every loose grain at the ship, or straight in its place. */
-  function settle() { gripWasOn = false; gripAge = 0; for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } } moved = false; visitT = -1; chaseOn = false; }
+  /** Put every loose grain straight in its place. */
+  function settle() {
+    gripWasOn = false; gripAge = 0; diveT = runT = biteT = -1;
+    for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } }
+    moved = false; visitT = -1;
+  }
 
   return {
-    mesh, geometry, material, uniforms, draw, settle, visit, projectLaunch,
+    mesh, body: under.mesh, geometry, material, uniforms, draw, settle, visit, projectLaunch, claw,
     /** The layout under the mark has changed (a new target, another kind of thing): everyone closes again. */
     reseatMark() { seat[MARK]++; },
     reseatGrip() { seated[GRIP] = seated[BRACE] = -1; },
+    /** F has caught something: the claw leaves now, and everything loose goes after it. */
+    bite(frame) {
+      F = frame;
+      if (F.reduced || F.asleep || F.snap) return;
+      startDive();
+      diveT = 0; gripWasOn = false;
+      biteT = F.core.on ? 0 : -1;
+    },
+    /** A power has answered: its arm leaves in this frame, for (x, y, z) or for your ship. */
+    send(j, atShip, x = 0, y = 0, z = 0) {
+      if (!(j >= 0 && j < FRIEND.arms) || !F) return;
+      sent[j] = 0.35;
+      const a = F.arms;
+      a.atShip[j] = atShip ? 1 : 0; a.x[j] = x; a.y[j] = y; a.z[j] = z;
+    },
     /** A run opens: out of the hull and on to the cursor, spiralling, in about a second. */
     open(frame) {
       F = frame; settle(); openT = 0; launchWpp = 0;
@@ -1188,21 +1433,26 @@ export function createLivingPointer() {
     },
     /** It was found: out of the thing at (x, z), up the Rope, into the hull. */
     wake(x, z, y = 0) { settle(); pourT = 0; pourX = x; pourY = y; pourZ = z; hush = false; },
-    chase() { chaseOn = true; chaseT = 0; lapT = -1; },
     get opening() { return openT < P.openS; },
     get waking() { return pourT >= 0; },
-    get chasing() { return chaseOn; },
+    /** The claw still needs to know where the load is. */
+    get running() { return runT >= 0 || gripWasOn; },
     reproject(dx, dz) {
       for (let i = 0; i < GRAINS; i++) {
         here[i * 3] += dx; here[i * 3 + 2] += dz;
         if (!fromShip[i]) { from[i * 3] += dx; from[i * 3 + 2] += dz; }
       }
-      pourX += dx; pourZ += dz;
+      pourX += dx; pourZ += dz; diveX += dx; diveZ += dz; CX += dx; CZ += dz; claw.x += dx; claw.z += dz;
+      if (F) for (let j = 0; j < FRIEND.arms; j++) { F.arms.x[j] += dx; F.arms.z[j] += dz; }
     },
     count(r) { let n = 0; for (let i = 0; i < GRAINS; i++) if (role[i] === r) n++; return n; },
     /** How much of a role is in place, 0..1. */
     landed(r) { let n = 0, sum = 0; for (let i = 0; i < GRAINS; i++) if (role[i] === r) { n++; sum += clamp01(run[i]); } return n ? sum / n : 0; },
     grain(i) { return { role: role[i], x: here[i * 3], y: here[i * 3 + 1], z: here[i * 3 + 2], drawn: pass[i] > 0 }; },
-    dispose() { geometry.dispose(); material.dispose(); },
+    /** For the tests and the bench: one joint of a limb, px from the eye. */
+    joint(limb, k, out = {}) { out.x = limbs.x[limb * JOINTS + k]; out.y = limbs.y[limb * JOINTS + k]; return out; },
+    get order() { return order; },
+    trip(j) { return trip[j]; },
+    dispose() { top.geometry.dispose(); under.geometry.dispose(); material.dispose(); },
   };
 }

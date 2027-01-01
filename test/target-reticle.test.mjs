@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { createTargetReticle, POINTER_LEASH, RETICLE, leashBreakPx } from '../src/render/targetReticle.js';
-import { GRAINS, POINTER_ROLE } from '../src/render/livingPointer.js';
+import { GRAINS, POINTER_ROLE, SEATS } from '../src/render/livingPointer.js';
 import { SIGIL_CLASS } from '../src/render/selectionSigil.js';
 
 let flight = true;
@@ -36,7 +36,18 @@ function rig(opts = {}) {
   const lock = (s) => { sel = s; state.player.targetId = s ? s.id : null; };
   return { reticle, state, move, run, lock, target };
 }
-// What the one draw holds: shape 0 a grain, 1 the centre, 2 the lead glyph, 3 the hit tick.
+/** The swarm's body, the draw under the marks: every stroke, from the eye in px on this 1000 by 800 page. */
+function bodyOf(reticle) {
+  const { aAt, aRun, aTint } = reticle.swarm.body.geometry.attributes, { core, body, right, up } = reticle._debug.frame, out = [];
+  for (let i = 0; i < reticle.swarm.body.geometry.instanceCount; i++) {
+    const dx = aAt.getX(i) - body.x, dy = aAt.getY(i) - body.y, dz = aAt.getZ(i) - body.z;
+    out.push({ x: (dx * right.x + dy * right.y + dz * right.z) / body.wpp, y: (dx * up.x + dy * up.y + dz * up.z) / body.wpp,
+      wide: Math.abs(aRun.getW(i)), alpha: aTint.getW(i) });
+  }
+  assert.ok(core.on);
+  return out;
+}
+// What the top draw holds: shape 0 a grain, 1 the eye, 2 the lead glyph, 3 the hit tick.
 function drawn(reticle, shape) {
   const { geometry } = reticle.mesh, { aAt, aGlass } = geometry.attributes, out = [];
   for (let i = 0; i < geometry.instanceCount; i++) if (aAt.getW(i) === shape) out.push({ i, x: aAt.getX(i), z: aAt.getZ(i), nx: aGlass.getX(i), ny: aGlass.getY(i) });
@@ -98,145 +109,106 @@ test('free: the centre is on the mouse the same frame, the swarm is round it, pl
   assert.equal(d.mode, 'free');
   assert.ok(Math.abs(d.core.x - 60) < 0.5 && Math.abs(d.core.z) < 0.5, 'the core is on the pointer');
   assert.equal(state.render.worldPointerLive, true, 'the UI layer is told it may hide the platform cursor');
-  assert.equal(reticle.group.children.length, 1, 'everything the pointer is shares one draw');
+  assert.equal(reticle.group.children.length, 2, 'the body, and what is laid over everything');
+  assert.equal(reticle.swarm.body.material, reticle.mesh.material, 'of one material');
+  assert.ok(reticle.swarm.body.renderOrder < 10 && reticle.mesh.renderOrder > 23, 'ropes, shots and warnings are drawn between them');
+  assert.equal(reticle.swarm.body.userData.presentationRole, reticle.mesh.userData.presentationRole);
   assert.ok(reticle.mesh.geometry.isInstancedBufferGeometry);
-  assert.ok(drawn(reticle, 0).length > GRAINS * 0.8 && drawn(reticle, 0).length <= GRAINS);
+  assert.equal(drawn(reticle, 0).length, 0, 'at rest there is only the eye on top');
+  assert.ok(bodyOf(reticle).length > GRAINS * 0.75 && bodyOf(reticle).length <= GRAINS);
   for (const x of [840, 300, 950, 410]) {
     move(x, 400); run(STEP);
     assert.ok(Math.abs(centre(reticle).nx - (x / 500 - 1)) < 1e-6, 'the centre never trails the hand');
     assert.equal(centre(reticle).i, reticle.mesh.geometry.instanceCount - 1, 'nothing is drawn over it');
   }
-  const mean = () => { const g = drawn(reticle, 0); return g.reduce((n, p) => n + p.nx, 0) / g.length; };
-  assert.ok(mean() - centre(reticle).nx > 0.002, 'the loose part streams behind a fast hand');
-  assert.ok(drawn(reticle, 0).every((p) => Math.hypot((p.nx - centre(reticle).nx) * 500, (p.ny - centre(reticle).ny) * 400) < 140), 'and never far');
+  const mean = () => { const g = bodyOf(reticle); return g.reduce((n, p) => n + p.x, 0) / g.length; };
   run(1);
-  assert.ok(Math.abs(mean() - centre(reticle).nx) * 500 < 14, 'then it is round the hand again');
+  const calm = mean();
+  for (let x = 410; x <= 650; x += 24) { move(x, 400); run(STEP); }
+  assert.ok(Math.abs(mean() - calm) > 25, 'the body streams behind a fast hand');
+  assert.ok(bodyOf(reticle).every((p) => Math.hypot(p.x, p.y) < 220), 'and never far');
+  run(1);
+  assert.ok(Math.abs(mean() - calm) < 5, 'then it is round the hand again');
+  for (const p of bodyOf(reticle)) assert.ok(Math.hypot(p.x, p.y) > 11, 'nothing comes near the eye');
   run(2, { reduced: true });
-  const still = drawn(reticle, 0).map((p) => p.nx);
+  const still = bodyOf(reticle).map((p) => p.x);
   run(0.5, { reduced: true });
-  assert.deepEqual(drawn(reticle, 0).map((p) => p.nx), still, 'reduced motion holds it still');
+  assert.deepEqual(bodyOf(reticle).map((p) => p.x), still, 'reduced motion holds it still');
   assert.equal(reticle.mark.inspect().visible, false, 'no mark without a lock');
   reticle.dispose();
 });
 
-test('specks in front of the centre are drawn after those behind it', () => {
+test('the near side of every arm is drawn after its far side', () => {
   flight = true;
   const { reticle, move, run } = rig();
   move(700, 300); run(0.7);
-  const { aRun, aTint } = reticle.mesh.geometry.attributes, g = drawn(reticle, 0), half = g.length >> 1;
-  const bright = (list) => list.reduce((n, p) => n + Math.abs(aRun.getW(p.i)) * aTint.getW(p.i), 0) / list.length;
-  assert.ok(bright(g.slice(half)) > bright(g.slice(0, half)) * 1.3, 'near ones bigger and brighter');
+  const g = bodyOf(reticle), half = g.length >> 1;
+  const bright = (list) => list.reduce((n, p) => n + p.wide * p.alpha, 0) / list.length;
+  assert.ok(bright(g.slice(half)) > bright(g.slice(0, half)) * 1.1, 'near ones bigger and brighter');
   reticle.dispose();
 });
 
-test('casts take twelve grains and read by different outlines even in a monochrome pilot sight', () => {
+test('a power answers with its own arm in the same frame, and the wait on the bar brings it home', () => {
   flight = true;
   const { reticle, state, move, run } = rig();
-  state.camera = { viewMix: 1 };
+  state.simTime = 10;
+  state.render.powerTiles = { shown: [1, 1, 1, 0, 1], out: [0, 0, 0, 0, 0], readyAt: [0, 0, 0, 0, 0] };
   move(760, 260);
-  run(0.25);
-  const at = centre(reticle), shapes = new Set();
-  const outlines = () => drawn(reticle, 0).map(p => {
-    const run = reticle.mesh.geometry.attributes.aRun;
-    const x = (p.nx - at.nx) * 500, y = (p.ny - at.ny) * 400;
-    const dx = run.getX(p.i), dy = run.getY(p.i);
-    const t = Math.max(-1, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy)));
-    assert.ok(Math.hypot(x + dx * t, y + dy * t) > 3, 'open centre for the aim pip');
-    return [x, y, dx, dy].map(Math.round);
-  });
-  for (const power of ['pull', 'shove', 'pin', 'bomb', 'rig']) {
-    reticle.notePower({ power, accepted: true });
+  run(0.8);
+  const at = centre(reticle), { swarm } = reticle;
+  const arm = (j) => { let n = 0; for (let i = j * 16; i < j * 16 + 16; i++) n += swarm.grain(i).drawn; return n; };
+  assert.deepEqual([0, 1, 2, 3, 4].map((j) => arm(j) > 8), [true, true, true, false, true], 'one for each power on the bar');
+  for (const [j, power] of [[0, 'pull'], [1, 'shove'], [2, 'pin'], [4, 'rig']]) {
+    assert.equal(swarm.trip(j), 0);
+    reticle.notePower({ power, accepted: true, pos: { x: 10, z: 10 } });
+    state.render.powerTiles.readyAt[j] = state.simTime + 1.2;
     run(STEP);
-    assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 12);
-    const start = outlines();
-    assert.equal(start.length, 12);
-    shapes.add(JSON.stringify(start));
-    run(0.21);
-    assert.notDeepEqual(outlines(), start);
-    if (power === 'shove') {
-      const end = outlines();
-      for (const [i, [x, y]] of end.entries()) {
-        assert.ok(Math.hypot(x, y) > Math.hypot(...start[i].slice(0, 2)) + 4);
-      }
-      for (const axis of [0, 1]) assert.ok(Math.abs(end.reduce((s, p) => s + p[axis], 0)) <= 6,
-        'the radial pressure fronts stay centred on the sight');
-    }
-    assert.equal(centre(reticle).nx, at.nx);
-    assert.equal(centre(reticle).ny, at.ny);
-    run(0.3);
-    assert.equal(reticle.mesh.geometry.instanceCount, 1, 'recover to the bare sight');
+    assert.ok(swarm.trip(j) > 0, `${power} has sent its arm`);
+    for (let k = 0; k < 73; k++) { state.simTime += STEP; run(STEP); }
+    assert.equal(swarm.trip(j), 0, `${power} is ready, and so is its arm`);
+    assert.deepEqual([centre(reticle).nx, centre(reticle).ny], [at.nx, at.ny]);
   }
-  assert.equal(shapes.size, 5);
-  run(STEP, { preview: { power: 'pull', blocked: 'empty' } });
-  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 0);
-  run(STEP, { preview: { power: 'pull' } });
-  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 12);
   reticle.notePower({ power: 'pull', accepted: false });
   run(STEP);
-  assert.equal(reticle.swarm.count(POINTER_ROLE.CAST), 0);
-  reticle.notePower({ power: 'bomb', accepted: true });
-  run(STEP, { reduced: true });
-  const quiet = outlines();
-  run(0.25, { reduced: true });
-  assert.deepEqual(outlines(), quiet);
+  assert.equal(swarm.trip(0), 0, 'a refusal sends nobody');
+  run(0.05, { preview: { power: 'pull', blocked: 'empty' } });
+  assert.ok(swarm.order < 0.1);
+  run(0.1, { preview: { power: 'pull' } });
+  assert.equal(swarm.order, 1, 'holding one pulls the whole of it into order');
   reticle.dispose();
 });
 
-test('the displayed camera retracts the companion into a pilot sight without moving aim or hiding a power', () => {
+test('in third person the body stays, out at the depth of what is pointed at, and the eye does not move', () => {
   flight = true;
   const { reticle, state, move, run, lock } = rig();
-  move(725, 300);
-  state.camera = { viewKind: 'racing', viewMix: 0 };
-  run(0.2);
-  const glass = reticle.mesh.geometry.attributes.aGlass;
-  const loose = () => drawn(reticle, 0).filter(p => glass.getZ(p.i) === 0);
-  assert.ok(loose().length > 100, 'overhead until the camera actually moves');
-  const at = centre(reticle);
-  state.camera.viewMix = 1;
-  run(STEP);
-  assert.equal(reticle.mesh.geometry.instanceCount, 1, 'a solo gunsight in chase');
-  assert.equal(centre(reticle).nx, at.nx);
-  assert.equal(centre(reticle).ny, at.ny);
-  assert.equal(state.render.worldPointerLive, true);
-  lock(hostile());
-  const held = { n: 1, x: [12], z: [15], r: [6], free: () => true, heavy: () => false };
-  run(STEP, { held });
-  assert.equal(reticle.mark.inspect().landed, 1, 'pilot sees the lock without a swarm crossing the camera');
-  assert.ok(reticle.swarm.count(POINTER_ROLE.HAND) > 0, 'power still reaches the held object');
-  assert.equal(loose().length, 0);
-  state.camera.viewMix = 0;
-  run(STEP, { held });
-  assert.ok(loose().length > 30);
-  assert.equal(centre(reticle).nx, at.nx);
-  assert.equal(centre(reticle).ny, at.ny);
-  assert.equal(reticle.mark.inspect().x, 40);
-  reticle.dispose();
-});
-
-test('on the way into chase the loose filaments retreat to the projected hull independently of the pinpoint', () => {
-  flight = true;
-  const { reticle, state, move, run } = rig();
   state.playerId = 1;
-  state.entities.set(1, { id: 1, alive: true, pos: { x: -20, z: 0 } });
-  const camera = state.render.camera = new THREE.PerspectiveCamera(60, 1.25, 1, 1000);
-  camera.position.set(0, 100, 0);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  move(780, 300);
-  state.camera = { viewMix: 0 };
-  run(0.25);
-  const point = centre(reticle);
-  state.camera.viewMix = 0.5;
-  run(STEP);
-  assert.ok(drawn(reticle, 0).some(p => p.nx < 0.1), 'some grains are halfway home');
-  assert.equal(centre(reticle).nx, point.nx);
-  assert.equal(centre(reticle).ny, point.ny);
-  run(STEP, { reduced: true });
-  assert.ok(drawn(reticle, 0).every(p => p.nx > 0.4), 'reduced motion just fades the hand');
+  state.entities.set(1, { id: 1, alive: true, pos: { x: 0, z: 0 }, radius: 14 });
+  const camera = state.render.camera = new THREE.PerspectiveCamera(60, 1.25, 1, 4000);
+  camera.position.set(-60, 26, 0); camera.lookAt(60, 4, 0); camera.updateMatrixWorld();
+  move(725, 300);
+  state.camera = { viewKind: 'racing', viewMix: 1 };
+  run(0.6);
+  const f = reticle._debug.frame, depth = (v) => -new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(camera.matrixWorldInverse).z;
+  const onGlass = new THREE.Vector3(f.body.x, f.body.y, f.body.z).project(camera), at = centre(reticle);
+  assert.ok(Math.abs(onGlass.x - at.nx) < 1e-6 && Math.abs(onGlass.y - at.ny) < 1e-6, 'it hangs on the line of sight');
+  assert.ok(Math.abs(depth(f.body) - (depth(f.ship) + 150)) < 1, 'five hulls ahead over empty space');
+  const body = bodyOf(reticle).filter((p) => Math.hypot(p.x, p.y) < 140);
+  assert.ok(body.length > GRAINS * 0.7, `${body.length} of it are there`);
+  const away = { x: -f.home.x, y: -f.home.y }, l = Math.hypot(away.x, away.y);
+  assert.ok(body.every((p) => (p.x * away.x + p.y * away.y) / l < 45), 'and hang toward your ship, off the middle of the view');
+  state.entities.set(2, { id: 2, alive: true, pos: { x: 220, z: 10 }, radius: 9 });
+  lock({ ...hostile(2, 220, 10), y: 0 });
+  const held = { n: 1, x: [12], z: [15], r: [6], free: () => true, heavy: () => false };
+  run(0.6, { held });
+  assert.ok(Math.abs(depth(f.body) - depth({ x: 220, y: 0, z: 10 })) < 6, 'or with what is marked');
+  assert.equal(reticle.mark.inspect().landed, 1);
+  assert.ok(reticle.swarm.count(POINTER_ROLE.HAND) > 0, 'power still reaches the held object');
+  assert.deepEqual([centre(reticle).nx, centre(reticle).ny], [at.nx, at.ny]);
+  assert.equal(state.render.worldPointerLive, true);
   reticle.dispose();
 });
 
-test('the companion returns to the drawn ship above the arena and grips the steep cable and caught plate', t => {
+test('the swarm knows the drawn ship above the arena and grips the steep cable and caught plate', t => {
   flight = true;
   const { reticle, state, move, run } = rig();
   t.after(() => reticle.dispose());
@@ -260,7 +232,7 @@ test('the companion returns to the drawn ship above the arena and grips the stee
   run(STEP, { held, cable });
   const f = reticle._debug.frame;
   const sight = pilot.clone().project(camera);
-  assert.ok(f.ship.stowing && Math.abs(f.ship.ny - sight.y) < 1e-6);
+  assert.ok(Math.abs(f.home.y - (sight.y - f.core.ny) * 400) < 1e-3, 'its tail points at the hull that is drawn');
   assert.equal(f.hands.y[0], 30);
   const grip = f.grip;
   assert.ok(grip.on && Math.abs(grip.reach - 52) < 1e-6);
@@ -275,7 +247,7 @@ test('the companion returns to the drawn ship above the arena and grips the stee
   assert.equal(centre(reticle).ny, point.ny);
 });
 
-test('five follow a real fling once, never a hidden cable, re-grip, quiet drop or recycled slot', t => {
+test('the claw runs on with what was let go, never after a hidden cable, a dead body or a recycled slot', t => {
   flight = true;
   const { reticle, state, move, run } = rig();
   t.after(() => reticle.dispose());
@@ -284,34 +256,70 @@ test('five follow a real fling once, never a hidden cable, re-grip, quiet drop o
   const plate = { id: 2, alive: true, occupantGeneration: 6, pos: { x: 35, z: 8 }, vel: { x: 100, z: 0 } };
   state.entities.set(2, plate);
   const cable = { wasActive: true, lastTargetId: 2, lastTargetGeneration: 6, sourcePose: { x: -30, z: 0 } };
-  const runtime = (state.massline2 = { throw: {} }).throw;
-  const frame = reticle._debug.frame;
+  const claw = () => reticle.swarm.count(POINTER_ROLE.GRIP);
   move(781, 302);
   run(.25, { cable });
-  assert.ok(frame.grip.on);
+  assert.ok(reticle._debug.frame.grip.on && claw() > 0);
   run(STEP, { cable: { ...cable, mesh: { visible: false } } });
-  assert.equal(frame.chase.on, false);
-  run(STEP, { cable });
-  runtime.lastThrow = { releaseId: 'massline:throw:20:2', payloadId: 2, payloadGeneration: 6 };
-  run(STEP);
-  assert.equal(frame.chase.on, true);
-  assert.equal(reticle.swarm.count(POINTER_ROLE.CHASER), 5);
-  run(STEP, { cable });
-  assert.equal(frame.chase.on, false);
-  run(STEP);
-  assert.equal(frame.chase.on, false, 'old fling cannot author a quiet release');
-  run(STEP, { cable });
-  runtime.lastThrow = { ...runtime.lastThrow, releaseId: 'massline:throw:24:2' };
+  assert.equal(claw(), 0, 'only hidden');
+  run(.25, { cable });
+  run(STEP, { cable: { ...cable, wasActive: false } });
+  assert.ok(claw() > 0, 'let go');
+  run(.6);
+  assert.equal(claw(), 0, 'and home');
+  run(.25, { cable });
   plate.occupantGeneration++;
   run(STEP);
-  assert.equal(frame.chase.on, false);
+  assert.equal(claw(), 0);
   cable.lastTargetGeneration++;
+  run(.25, { cable });
+  plate.alive = false;
+  run(STEP);
+  assert.equal(claw(), 0);
+});
+
+test('the finger rests on what F would take, the HUD is told, and a fresh throw sends the swarm after it', t => {
+  flight = true;
+  const { reticle, state, move, run } = rig();
+  t.after(() => reticle.dispose());
+  const camera = state.render.camera = new THREE.PerspectiveCamera(50, 1.25, 1, 2000);
+  camera.position.set(0, 260, 80); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  state.playerId = 1; state.simTime = 1;
+  state.entities.set(1, { id: 1, type: 'ship', alive: true, pos: { x: -60, z: 0 }, radius: 14 });
+  state.entities.set(2, { id: 2, type: 'asteroid', alive: true, pos: { x: 30, z: 8 }, radius: 9 });
+  const receipt = { presentedPointer: true, selected: { targetId: 2, status: 'ready', pointerPick: true }, aim: { active: true, pickId: 2 } };
+  state.render.linePointerAcquisition = receipt;
+  move(560, 420);
+  run(0.3);
+  const f = reticle._debug.frame, touch = () => reticle.swarm.grain(SEATS.finger[1] - 4);
+  assert.equal(state.render.friendFinger, 2);
+  const g = touch();
+  assert.ok(Math.hypot(g.x - 30, g.y, g.z - 8) < 9.5 && Math.hypot(g.x - 30, g.z - 8) > 5, 'on its skin');
+  receipt.selected.status = 'out-of-range';
+  run(STEP);
+  assert.equal(state.render.friendFinger, null, 'a refusal is the HUD’s to say');
+  receipt.selected.status = 'ready';
+  run(0.2);
+  const cable = { wasActive: true, lastTargetId: 2, lastTargetGeneration: null, sourcePose: { x: -60, y: 0, z: 0 }, throwAge: 0.016 };
   run(STEP, { cable });
-  run(STEP);
-  assert.equal(frame.chase.on, false);
-  runtime.lastThrow = { releaseId: 'massline:throw:28:2', payloadId: 2, tick: 28 };
-  run(STEP);
-  assert.equal(frame.chase.on, true, 'compact worker receipt may arrive a frame behind the line');
+  assert.ok(f.grip.on, 'the catch is live');
+  assert.equal(state.render.friendFinger, null);
+  const { claw } = reticle.swarm;
+  assert.ok(claw.on && Math.hypot(claw.x - g.x, claw.z - g.z) < 12, 'it starts from the fingertip');
+  cable.throwAge = 0.12;
+  const near = () => { let n = 0; for (let i = 0; i < SEATS.arms[1]; i++) { const s = reticle.swarm.grain(i); if (Math.hypot(s.x - 30, s.z - 8) < 22) n++; } return n; };
+  let most = 0;
+  for (let k = 0; k < 24; k++) { run(STEP, { cable }); most = Math.max(most, near()); }
+  assert.ok(most > 60, `${most} of the arms go round it`);
+  assert.ok(Math.hypot(claw.x - f.grip.x, claw.z - f.grip.z) < 1e-6, 'the claw stays');
+  // A Rope already out when this picture began is only held.
+  const second = rig();
+  second.state.entities = state.entities; second.state.playerId = 1;
+  second.move(560, 420); second.run(0.3);
+  second.run(STEP, { cable: { ...cable, throwAge: Infinity } });
+  second.run(0.15, { cable: { ...cable, throwAge: Infinity } });
+  assert.ok([...Array(SEATS.arms[1]).keys()].every((i) => { const q = second.reticle.swarm.grain(i), b = second.reticle._debug.frame.body; return Math.hypot(q.x - b.x, q.z - b.z) < 60; }));
+  second.reticle.dispose();
 });
 
 test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {
@@ -647,11 +655,10 @@ test('a dropped lock gives the pointer back the same frame while its grains fly 
   assert.ok(Math.abs(d.core.x - 80) < 1e-4, 'on the pointer at once, whatever the lean was');
   assert.equal(reticle.mark.inspect().visible, false, 'nothing claims to be marked');
   assert.equal(drawn(reticle, 2).length, 0, 'no glyph left behind');
-  const { aGlass } = reticle.mesh.geometry.attributes;
-  const away = () => drawn(reticle, 0).filter((p) => aGlass.getZ(p.i) !== 0).length;
-  assert.ok(away() > 40, 'they are on their way back');
+  const astray = () => bodyOf(reticle).filter((p) => Math.hypot(p.x, p.y) > 130).length;
+  assert.ok(astray() > 40, 'they are on their way back');
   run(0.6);
-  assert.equal(away(), 0, 'and home');
+  assert.ok(astray() <= 10, 'and home, all but the winch end of the tail');
   reticle.dispose();
 });
 

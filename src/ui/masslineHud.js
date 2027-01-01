@@ -1395,6 +1395,7 @@ export const masslineHud = {
       const relation = ready && lineRelationWord(target, lineBodyMassT(player));
       const label = ready && !quiet ? verbChip(state, 'tether', relation || 'ROPE') : relation;
       this._paintAcquisitionMark(dom, receipt, targetScreen, read, label || bracketReadText(read));
+      this._leaveToFinger(dom, state, selected);
       return this._displayedAcquisition(state, source, receipt);
     }
     const paint = seedText || verbChip(state, 'tether', dartCaption);
@@ -1449,7 +1450,13 @@ export const masslineHud = {
     const { selected } = receipt;
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     this._paintAcquisitionMark(dom, receipt, screen, read, bracketReadText(read));
+    this._leaveToFinger(dom, state, selected);
     return this._displayedAcquisition(state, source, receipt);
+  },
+
+  /** The swarm's finger is already resting on it (render/targetReticle.js). The words and the receipt stay. */
+  _leaveToFinger(dom, state, selected) {
+    if (selected.status === 'ready' && state.render?.friendFinger === selected.targetId) setStyle(dom.previewMark, 'display', 'none');
   },
 
   _paintAcquisitionMark(dom, receipt, screen, read, text) {

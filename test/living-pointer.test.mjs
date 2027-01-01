@@ -1,21 +1,36 @@
-// The living pointer's own rules (src/render/livingPointer.js): one draw, a fixed crew of grains, and what
+// The living pointer's own rules (src/render/livingPointer.js): two draws, a fixed crew of grains, and what
 // they turn into. The live route from the game to it is covered in target-reticle.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Line3, PerspectiveCamera, Vector3 } from 'three';
-import { createLivingPointer, createPointerFrame, GRAINS, LIVING_POINTER, POINTER_ROLE as ROLE } from '../src/render/livingPointer.js';
+import { createLivingPointer, createPointerFrame, GRAINS, LIVING_POINTER, POINTER_ROLE as ROLE, SEATS } from '../src/render/livingPointer.js';
 
 const STEP = 1 / 60;
 function rig() {
   const p = createLivingPointer(), F = createPointerFrame();
   Object.assign(F.core, { on: true, x: 80, z: 0, nx: 0.4, ny: 0, wpp: 0.5 });
+  Object.assign(F.body, { x: 80, z: 0, wpp: 0.5 });
   Object.assign(F.ship, { on: true, x: 0, z: 0, gx: 0, gz: 0, r: 9 });
+  Object.assign(F.winch, { on: true });
   const run = (seconds, each) => {
     for (let t = 0; t < seconds - 1e-6; t += STEP) { F.dt = STEP; F.t += STEP; each?.(); p.draw(F); }
   };
   const away = () => { let n = 0; for (let i = 0; i < GRAINS; i++) if (p.grain(i).role !== ROLE.LOOSE) n++; return n; };
   return { p, F, run, away };
 }
+/** Every stroke in both draws: shape, place, mode, tint alpha, half length and width. */
+function strokes(p) {
+  const out = [];
+  for (const mesh of [p.body, p.mesh]) {
+    const { aAt, aGlass, aTint, aRun } = mesh.geometry.attributes;
+    for (let i = 0; i < mesh.geometry.instanceCount; i++) {
+      out.push({ shape: aAt.getW(i), at: new Vector3().fromBufferAttribute(aAt, i), run: new Vector3().fromBufferAttribute(aRun, i),
+        mode: aGlass.getZ(i), red: aTint.getX(i), blue: aTint.getZ(i), alpha: aTint.getW(i), wide: aRun.getW(i), body: mesh === p.body });
+    }
+  }
+  return out;
+}
+const atWinch = (i) => i >= SEATS.winch[0] && i < SEATS.winch[1];
 
 test('a run opens with it leaving the hull and settling on the cursor in about a second', () => {
   const { p, F, run } = rig();
@@ -26,7 +41,7 @@ test('a run opens with it leaving the hull and settling on the cursor in about a
   for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (Math.hypot(g.x, g.z) < 25) atShip++; }
   assert.ok(atShip > GRAINS * 0.9, `${atShip} start at the ship`);
   run(LIVING_POINTER.openS);
-  for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); assert.ok(Math.hypot(g.x - 80, g.z) < 40, `grain ${i} is with the hand`); }
+  for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); assert.ok(Math.hypot(g.x - (atWinch(i) ? 0 : 80), g.z) < 50, `grain ${i} is with the hand, or at the winch`); }
   p.dispose();
 });
 
@@ -80,7 +95,7 @@ test('both launch streams clear the projected nose and shoulders without losing 
     const fore = (t) => screen(new Vector3(radius * t, 0, 0).applyQuaternion(root.quaternion).add(root.position));
     const spine = new Line3(fore(-0.6), fore(0.55)), clearance = 0.55 * radius / wpp(root.position) + 1.5;
     const aim = new Vector3(130, 0, 110), sight = aim.clone().project(camera);
-    const point = new Vector3(), closest = new Vector3(), stroke = new Vector3();
+    const point = new Vector3(), closest = new Vector3();
     function flight(mesh) {
       const { p, F, run } = rig();
       Object.assign(F, { width, height });
@@ -89,8 +104,9 @@ test('both launch streams clear the projected nose and shoulders without losing 
       }
       Object.assign(F.ship, { x: root.position.x, z: root.position.z, r: radius });
       Object.assign(F.core, { x: aim.x, z: aim.z, nx: sight.x, ny: sight.y, wpp: wpp(aim) });
-      const { aAt, aGlass, aRun } = p.geometry.attributes;
-      let hits = 0, peak = 0, total = 0;
+      const { aGlass } = p.geometry.attributes;
+      Object.assign(F.body, { x: aim.x, z: aim.z, wpp: wpp(aim) });
+      let hits = 0, peak = 0;
       p.open(F);
       for (let frame = 0; frame < 60; frame++) {
         p.projectLaunch(F, mesh, camera);
@@ -98,23 +114,24 @@ test('both launch streams clear the projected nose and shoulders without losing 
         const tip = p.geometry.instanceCount - 1;
         assert.ok(Math.abs(aGlass.getX(tip) - sight.x) < 1e-6 && Math.abs(aGlass.getY(tip) - sight.y) < 1e-6);
         let n = 0;
-        for (let i = 0; i < tip; i++) {
-          if (aGlass.getZ(i) !== 1) continue;
+        for (const s of strokes(p)) {
+          if (s.mode !== 1) continue;
           n++;
-          stroke.fromBufferAttribute(aRun, i);
           for (let end = -1; end <= 1; end++) {
-            screen(point.fromBufferAttribute(aAt, i).addScaledVector(stroke, end));
+            screen(point.copy(s.at).addScaledVector(s.run, end));
             if (spine.closestPointToPoint(point, true, closest).distanceTo(point) < clearance) hits++;
           }
         }
-        total += n; peak = Math.max(peak, n);
+        peak = Math.max(peak, n);
       }
       p.dispose();
-      return { hits, total, peak };
+      return { hits, peak };
     }
     const fallback = flight(null);
     assert.ok(fallback.hits > 0, 'the unprojected fallback reproduces the overlap');
-    assert.deepEqual(flight(root), { hits: 0, total: fallback.total, peak: GRAINS });
+    const real = flight(root);
+    assert.equal(real.hits, 0);
+    assert.ok(real.peak > GRAINS * 0.9 && real.peak <= GRAINS, `${real.peak} take off`);
   }
 });
 
@@ -124,9 +141,10 @@ test('everything it does at once is the same crew: the hand always keeps some, a
   Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
   F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 60; F.hands.r[i] = 7; }
   run(1);
-  assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.looseMin);
+  assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.body);
+  for (let i = 0; i < GRAINS; i++) if (i < SEATS.arms[1] || (i >= SEATS.tail[0] && i < SEATS.winch[1])) assert.equal(p.grain(i).role, ROLE.LOOSE, 'the arms and the tail are never lent out');
   assert.equal(p.count(ROLE.MARK), 72, 'the mark is served first');
-  assert.ok(p.geometry.instanceCount <= GRAINS + 4);
+  assert.ok(p.geometry.instanceCount + p.body.geometry.instanceCount <= GRAINS + 4);
   F.mark.on = F.grip.on = false; F.hands.n = 0;
   run(1);
   assert.equal(p.count(ROLE.LOOSE), GRAINS, 'and they all come home');
@@ -314,15 +332,91 @@ test('waking never takes the grip or the mark away', () => {
   p.dispose();
 });
 
-test('five run after what was let go, once round it, and come home', () => {
+test('let go, the claw swings past its hold, runs on with the load, and is home in six tenths of a second', () => {
   const { p, F, run, away } = rig();
-  Object.assign(F.chase, { on: true, x: 0, z: 40, vx: 200, vz: 0, r: 10 });
-  p.chase();
-  run(0.4, () => { F.chase.x += 200 * STEP; });
-  assert.equal(p.count(ROLE.CHASER), 5);
-  for (let i = 0; i < GRAINS; i++) if (p.grain(i).role === ROLE.CHASER) assert.ok(p.grain(i).x < F.chase.x, 'behind it, never in its way');
-  run(4, () => { F.chase.vx *= 0.97; F.chase.x += F.chase.vx * STEP; });
+  Object.assign(F.grip, { on: true, id: 2, x: 40, z: 40, dx: -1, dz: 0, heavy: 0.3 });
+  Object.assign(F.load, { on: true, x: 56, z: 40, r: 9 });
+  run(0.6);
+  const claw = () => { let x = 0, n = 0; for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP) { x += g.x; n++; } } return x / n; };
+  assert.ok(claw() < 48, 'on the near side of the load');
+  F.grip.on = false;
+  run(0.2, () => { F.load.x += 120 * STEP; });
+  assert.ok(p.count(ROLE.GRIP) > 0, 'still with it');
+  assert.ok(claw() > F.load.x, 'and swung past');
+  run(0.4, () => { F.load.x += 120 * STEP; });
   assert.equal(away(), 0);
+  // A load that died, or a line that is only hidden, is nothing to run after.
+  F.grip.on = true; run(0.3);
+  F.grip.on = F.load.on = false; run(STEP);
+  assert.equal(p.count(ROLE.GRIP), 0);
+  p.dispose();
+});
+
+test('on a catch the claw goes first, everything loose goes after it and round the load, and is back', () => {
+  const { p, F, run } = rig();
+  run(1);
+  const load = { on: true, x: 140, z: 10, r: 9 };
+  Object.assign(F.load, load);
+  Object.assign(F.reach, { on: true, id: 2, x: 132, z: 9, px: -104, py: 18 });
+  run(0.2);
+  F.reach.on = false;
+  Object.assign(F.grip, { on: true, id: 2, x: 124, z: 8, dx: -1, dz: 0 });
+  p.bite(F);
+  const eye = () => { const { aGlass, aAt } = p.geometry.attributes, i = p.geometry.instanceCount - 1; return [aAt.getW(i), aGlass.getX(i), aGlass.getY(i)]; };
+  const around = () => { const bins = new Set(); for (let i = 0; i < GRAINS; i++) {
+    const g = p.grain(i), d = Math.hypot(g.x - 140, g.z - 10);
+    if (g.role === ROLE.LOOSE && d < 30) bins.add(Math.floor((Math.atan2(g.z - 10, g.x - 140) + Math.PI) / (Math.PI / 4)));
+  } return bins.size; };
+  const at = [];
+  let wrapped = 0, tailStays = true;
+  run(0.5, () => { at.push(eye()); wrapped = Math.max(wrapped, around());
+    for (let i = SEATS.tail[0]; i < SEATS.tail[1]; i++) { const g = p.grain(i); if (Math.hypot(g.x - 80, g.z) > 45) tailStays = false; } });
+  assert.ok(wrapped >= 7, `they close round it (${wrapped} of 8 sides)`);
+  assert.ok(tailStays, 'the tail never leaves your hand');
+  assert.ok(at.slice(1).every((e) => e[0] === 1 && e[1] === Math.fround(F.core.nx) && e[2] === F.core.ny), 'and nor does the eye');
+  for (let i = 0; i < SEATS.arms[1]; i++) { const g = p.grain(i); assert.ok(Math.hypot(g.x - 80, g.z) < 55, 'the arms are home, and the claw is not'); }
+  assert.ok(p.count(ROLE.GRIP) > 0);
+  p.dispose();
+});
+
+test('a power sends its own arm out at once, and it is at the hand again on the frame the power is', () => {
+  const { p, F, run } = rig();
+  run(1);
+  const arm = (j) => { let far = 0; for (let i = j * 16; i < j * 16 + 16; i++) { const g = p.grain(i); far = Math.max(far, Math.hypot(g.x - 80, g.z)); } return far; };
+  const drawn = (j) => { let n = 0; for (let i = j * 16; i < j * 16 + 16; i++) n += p.grain(i).drawn; return n; };
+  const home = arm(2);
+  p.send(2, false, 200, 0, 60);
+  F.arms.away[2] = 1; F.arms.left[2] = 2;
+  const wait = () => { F.arms.left[2] = Math.max(0, F.arms.left[2] - STEP); if (!F.arms.left[2]) F.arms.away[2] = 0; };
+  run(0.1, wait);
+  assert.ok(arm(2) > home + 20, 'on its way');
+  assert.ok(arm(1) < 50, 'and only that one');
+  run(1, wait);
+  assert.equal(drawn(2), 0, 'away');
+  run(0.7, wait);
+  assert.ok(p.trip(2) > 0 && p.trip(2) < 1, 'swimming back');
+  while (F.arms.left[2] > 0) run(STEP, wait);
+  assert.equal(p.trip(2), 0, 'there, in the frame it can be used');
+  F.arms.shown[4] = 0; run(0.5);
+  assert.equal(drawn(4), 0, 'a power that is not on the bar has no arm');
+  p.dispose();
+});
+
+test('the finger touches what F would take in the same frame, and never reaches past two hulls', () => {
+  const { p, F, run } = rig();
+  run(0.5);
+  const touch = () => p.grain(SEATS.finger[1] - 4), elbow = () => { let far = 0; for (let i = SEATS.finger[0]; i < SEATS.finger[1] - 4; i++) { const g = p.grain(i); far = Math.max(far, Math.hypot(g.x - 80, g.z)); } return far; };
+  Object.assign(F.reach, { on: true, id: 4, x: 150, y: 3, z: -30, px: -140, py: -60 });
+  run(STEP);
+  assert.deepEqual([touch().x, touch().y, touch().z], [150, 3, -30]);
+  Object.assign(F.reach, { id: 5, x: 80, z: 190, px: 0, py: 380 });
+  run(STEP);
+  assert.deepEqual([touch().x, touch().z], [80, 190], 'the next one, at once');
+  run(0.4);
+  assert.ok(elbow() < 205 * 0.5, `${elbow()} then it only points`);
+  F.reach.on = false;
+  run(0.5);
+  assert.ok(elbow() < 30, 'folded away');
   p.dispose();
 });
 
@@ -340,7 +434,7 @@ test('left alone, a few pass round your own hull; in a crowd or at rest settings
   p.dispose();
 });
 
-test('locking in a crowd keeps a sharp live tip on the input pixel as the filaments trail', () => {
+test('locking in a crowd keeps the eye on the input pixel, the same size, as the body trails', () => {
   const { p, F, run } = rig();
   try {
     Object.assign(F.mark, { on: true, id: 44, x: 35, z: -55, radius: 20, klass: 'hostile' });
@@ -356,7 +450,8 @@ test('locking in a crowd keeps a sharp live tip on the input pixel as the filame
       assert.equal(aGlass.getX(tip), x);
       assert.equal(aGlass.getY(tip), -x / 2);
       assert.equal(aGlass.getZ(tip), 0);
-      assert.ok(aRun.getW(tip) >= 26 && aRun.getW(tip) < 35);
+      assert.ok(aRun.getW(tip) >= 8 && aRun.getW(tip) < 16, 'a point, not an arrow');
+      assert.equal(aGlass.getW(tip), LIVING_POINTER.eyePx, 'the same size in a fight');
     }
   } finally { p.dispose(); }
 });
@@ -364,11 +459,11 @@ test('locking in a crowd keeps a sharp live tip on the input pixel as the filame
 test('in a crowd it draws in and dims', () => {
   const size = (crowd, reduced = false) => {
     const { p, F, run } = rig(); F.crowd = crowd; F.reduced = reduced; run(2);
-    const { aTint, aAt } = p.geometry.attributes; let far = 0, light = 0, n = 0;
-    for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); far += Math.hypot(g.x - 80, g.z); }
-    for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 0) { light += aTint.getW(i); n++; }
+    let far = 0, light = 0, n = 0;
+    for (let i = 0; i < SEATS.arms[1]; i++) { const g = p.grain(i); far += Math.hypot(g.x - 80, g.z); }
+    for (const s of strokes(p)) if (s.shape === 0) { light += s.alpha; n++; }
     p.dispose();
-    return { far: far / GRAINS, light: light / n };
+    return { far: far / SEATS.arms[1], light: light / n };
   };
   const open = size(false), packed = size(true);
   assert.ok(packed.far < open.far * 0.75, `${packed.far} against ${open.far}`);
@@ -390,7 +485,7 @@ test('asleep it is a dot and a coil with something going round in it; found, it 
   assert.equal(p.geometry.instanceCount, 1, 'for a moment there is only the plain dot');
   run(2);
   assert.equal(p.waking, false); assert.equal(away(), 0);
-  assert.ok(p.geometry.instanceCount > GRAINS * 0.8);
+  assert.ok(strokes(p).length > GRAINS * 0.8);
   p.dispose();
 });
 

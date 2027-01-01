@@ -18,9 +18,10 @@ The exuberance belongs to the moment of release. When the light dies the damage 
 Use the two cameras to tell different parts of the same story. Chase belongs to the pilot.
 Let the lamps find surfaces in the dark and the eye travel beyond the bow. Keep a compact
 instrument sight. Overhead gives the alien its own hand. The point answers the mouse on this
-frame. Only its filaments and grains drift. A lock pulls some of them into a faceted red seal
-under an enemy, grey clasps on a load or blue crescents on a friend. The remaining grains stay
-with the hand. Honour Adventure's first encounter with the companion and preserve existing
+frame. Its arms, its finger and its tail live round that point: one arm for each power on the
+bar, a finger on what F would take, a tail that points home. A lock pulls its crew into a faceted red seal
+under an enemy, grey clasps on a load or blue crescents on a friend. The body stays
+with the hand, in both cameras. Honour Adventure's first encounter with the companion and preserve existing
 controller, touch, remap and aim behaviour.
 
 For a new sector, choose the scale cue, the material near the pilot and the incident that left

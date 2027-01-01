@@ -160,6 +160,13 @@ test('a canvas miss tags the rock near the pointer ahead of a nearer Shift-Tab l
   hud._dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
   const mark = hud.paintSubmittedLineMark(h.state, null, h.state.masslineAcquisition);
   assert.equal(mark?.selected.targetId, h.pointed.id);
+  assert.equal(hud._dom.previewMark.style.display, 'block', 'the HUD marks it');
+  h.state.render.friendFinger = h.pointed.id;
+  assert.equal(hud.paintSubmittedLineMark(h.state, null, h.state.masslineAcquisition)?.selected.targetId, h.pointed.id, 'the receipt stays');
+  assert.equal(hud._dom.previewMark.style.display, 'none', 'until the swarm has a finger on it');
+  h.state.render.friendFinger = h.near.id;
+  hud.paintSubmittedLineMark(h.state, null, h.state.masslineAcquisition);
+  assert.equal(hud._dom.previewMark.style.display, 'block', 'on that body and no other');
   h.state.render.getSubmittedLineMark = () => mark;
   h.state.render.linePointerAcquisition.aim = { ...aim, screenX: 700 };
   assert.equal(lineAcquisition(h.state).selected, null, 'a moved cursor discards the old tag');

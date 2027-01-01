@@ -377,6 +377,22 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   return out;
 }
 
+/**
+ * What the five power tiles are showing, for the swarm at the pointer (render/targetReticle.js): it has one arm
+ * for each tile on the bar, and an arm that is out comes home as its tile fills. Index 0 is key 1.
+ */
+export function publishPowerTiles(state, ordnance) {
+  const { render } = state;
+  if (!render) return;
+  const t = render.powerTiles ||= { shown: new Uint8Array(5), out: new Uint8Array(5), readyAt: new Float64Array(5) };
+  for (let j = 0; j < 5; j++) {
+    const entry = ordnance[String(j + 1)];
+    t.shown[j] = entry && !entry.hidden && entry.state !== 'locked' && entry.state !== 'empty' ? 1 : 0;
+    t.out[j] = entry && (entry.state === 'armed' || entry.running === true) ? 1 : 0;
+    t.readyAt[j] = entry?.state === 'cooldown' ? entry.readyAt || 0 : 0;
+  }
+}
+
 /** The travel drive as the sim publishes it, or null when the drive axis is off. */
 function travelDriveOf(state) {
   const drive = state && state.input ? state.input.travelDrive : null;
@@ -808,6 +824,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       const at = ordnance[id].readyAt;
       if (at < nextReadyAt) nextReadyAt = at;
     }
+    publishPowerTiles(liveState, ordnance);
   };
   // Each press gets one answer. The touch deck hides the desktop caption strip.
   const offOutcome = bus?.on?.('presentation:powerOutcome', p => {

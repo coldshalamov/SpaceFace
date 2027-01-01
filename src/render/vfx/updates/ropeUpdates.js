@@ -1,6 +1,8 @@
 // Per-frame rope update passes, moved out of vfx.js (STRUCT-SPLIT-VFX-UPDATES).
 // Verbatim; vfx.js keeps one-line delegates so per-frame order is unchanged.
 
+import * as THREE from 'three';
+import { EVENT_LIGHT_GAIN } from '../../vfxColorLightDirector.js';
 import { FieldForcePresentation } from '../../forceLanguage/fieldForcePresentation.js';
 import { GyreSnarePresentation } from '../../forceLanguage/gyreSnarePresentation.js';
 import { updateMonofilamentBlade as updateMonofilamentBladeLib } from '../monofilamentBlade.js';
@@ -17,7 +19,7 @@ import { powerHeld, powerPreviewPlan } from '../../../data/powerPreview.js';
 
 
 import { frameClock, worldNowFor } from '../../worldFrame.js';
-import { LOOT_MAGNET_MAX_TRAILED, SPR_FLASH, VFX_POWER_PREVIEW_HZ, collisionVisualEntity, lootTrailColorFor, releaseKillHold, resolveMasslineAccessibilityPolicy } from '../handlers/shared.js';
+import { LOOT_MAGNET_MAX_TRAILED, SPR_FLASH, VFX_POWER_PREVIEW_HZ, collisionVisualEntity, lootTrailColorFor, releaseKillHold, resolveMasslineAccessibilityPolicy, writeWinchMouth } from '../handlers/shared.js';
 
 import { entityIndexLaneVersion, indexedTypeScan } from '../../../world/livingWorldViews.js';
 
@@ -72,6 +74,8 @@ export function updatePendingDetonations(vfx) {
     vfx._detonationCount = keep;
   }
 
+const FRIEND_LIGHT = new THREE.Color(0x3fc4ff);
+
 export function updateVerbMarks(vfx) {
     const clk = frameClock(vfx.state);
     const opts = vfx._telekinesisOpts;
@@ -85,7 +89,19 @@ export function updateVerbMarks(vfx) {
     opts.held = vfx._telekinesisVfx?.held() || null;
     opts.preview = vfx._powerPreviewPlan;
     opts.cable = vfx._tetherCable;
-    if (vfx._targetReticle) vfx._targetReticle.update(vfx.state, vfx._telekinesisLocalize, opts);
+    const reticle = vfx._targetReticle;
+    if (!reticle) return;
+    // The swarm's tail lives in the winch, wherever the hull carries it this frame.
+    const ship = vfx.state.entities?.get?.(vfx.state.playerId);
+    const mouth = opts.mouth ||= { ax: 0, ay: 0, az: 0, pose: { misses: 3 } };
+    opts.winch = ship?.alive && writeWinchMouth(ship, mouth, vfx._renderInterpolationAlpha(), vfx.state) ? mouth : null;
+    reticle.update(vfx.state, vfx._telekinesisLocalize, opts);
+    // A little of its light on whatever it hangs over, from the pool every effect shares and behind all of them.
+    const { body } = reticle.swarm, frame = reticle._debug.frame;
+    if (body.visible && !frame.asleep && !frame.crowd && frame.fade > 0.5) {
+      const at = frame.body;
+      vfx._sustainEffect('friend', at.x, at.y + 4, at.z, FRIEND_LIGHT, 70 / EVENT_LIGHT_GAIN, 62, 0.04, 'self');
+    }
   }
 
 export function updatePowerPreview(vfx, dt) {

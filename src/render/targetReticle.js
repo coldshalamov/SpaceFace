@@ -19,6 +19,9 @@
 //
 // While telekinesis is aiming, the mouse is the aim: the glyph leaves. Nothing travels across frames the
 // player did not see (menu, pad, cards, death).
+//
+// The swarm's finger rests on what F would take. Where it is drawn the HUD leaves its own small mark off:
+// `state.render.friendFinger` is the id of that body, or null.
 
 import * as THREE from 'three';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
@@ -29,9 +32,11 @@ import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
+import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
 import { pilotViewMix, pointerAsleep } from '../presentation/flightOptics.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
+import { acquisitionDisplayTarget, latchTargetWithinReach, lineAcquisition } from '../ui/line/model.js';
 export { pointerAsleep };
 import {
   PALETTE, REACH_IN, REACH_OUT, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
@@ -46,6 +51,7 @@ export { POINTER_LEASH, leashBreakPx };
 export const RETICLE = Object.freeze({
   sweepS: 0.12,
   renderOrder: 46,
+  bodyOrder: 9,       // the swarm's body: after the hulls, before the Rope, shots, beams and warnings
   crowd: 12,          // this many ships near the pointer and it makes itself small
   crowdWu: 260,
   idleWu: 110,        // how far off the bow it waits when no stick is pushed
@@ -65,6 +71,11 @@ const HIT_COLOR = {
 const GRIP_CLEAR = 7;
 const GRIP_FAR = 0.6;
 const ABOARD_MAX = 8;
+const THROW_S = 0.1;          // the Rope is this long in the air (linePresentation.js)
+// The body floats this far over the plane, or clear of whatever it is pointing at.
+const BODY_LIFT = 12;
+const CHASE_AHEAD = 150;      // with nothing under the sight in third person: five hulls beyond yours
+const ARM_OF = { pull: 0, shove: 1, pin: 2, bomb: 3, rig: 4, plow: 4 };
 
 export function createTargetReticle({
   scene = null,
@@ -82,7 +93,8 @@ export function createTargetReticle({
   mesh.renderOrder = RETICLE.renderOrder;
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
-  group.add(mesh);
+  swarm.body.renderOrder = RETICLE.bodyOrder;
+  group.add(swarm.body, mesh);
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
@@ -278,19 +290,12 @@ export function createTargetReticle({
     const cast = held ? held.cast : null;
     if (cast && handsCast !== null && cast.tick !== handsCast && cast.dir) {
       h.thrown = true; h.ux = cast.dir.x; h.uz = cast.dir.z;
-      if (cast.ids && cast.ids.length) follow(cast.ids[0]);
     }
     if (held) handsCast = cast ? cast.tick : -1;
   }
 
-  // ---- the grip and the five that chase what was let go ----
-  let chaseId = null, chaseLife = null, gripLife = null, atLatch = null, awaitingFling = 0;
-  function follow(id) {
-    const e = stateRef?.entities?.get?.(id);
-    if (!e || e.alive === false || !e.pos || F.reduced || F.asleep) return;
-    chaseId = id; chaseLife = e.occupantGeneration ?? null;
-    swarm.chase();
-  }
+  // ---- the grip ----
+  let gripLife = null, loadLife = null, threw = Infinity;
   // Start at the load fitting and walk back on the same polyline the ribbon
   // draws. Clear the whole haul, including a wreck stuck to this one. Keep
   // the joint near the catch when a short line can't clear both hulls.
@@ -361,30 +366,111 @@ export function createTargetReticle({
       if (id !== was || gripLife !== (body.occupantGeneration ?? null)) {
         swarm.reseatGrip();
         gripLife = body.occupantGeneration ?? null;
-        atLatch = state.massline2?.throw?.lastThrow?.releaseId;
       }
-      g.id = id;
-      awaitingFling = 0;
-      if (id === chaseId) chaseId = null;
-    } else if (was != null || awaitingFling > 0) {
-      // A hidden or severed line and a quiet drop have no fling receipt.
-      // The worker mirror can deliver the receipt after the cable retires.
-      awaitingFling = was != null ? .12 : awaitingFling - F.dt;
-      const fling = state.massline2?.throw?.lastThrow;
-      if (fling?.releaseId && fling.releaseId !== atLatch && fling.payloadId === g.id
-        && (fling.payloadGeneration === undefined || fling.payloadGeneration === gripLife)
-        && (state.entities?.get?.(g.id)?.occupantGeneration ?? null) === gripLife) {
-        follow(g.id);
-        awaitingFling = 0;
-      }
+      g.id = id; loadLife = gripLife;
+      // A Rope just thrown, not one that was already out when this picture began.
+      if (cable.throwAge < THROW_S && cable.throwAge < threw && cable.lastRemote !== true) bitten = true;
     }
-    const c = F.chase, prey = chaseId != null && swarm.chasing ? state.entities?.get?.(chaseId) : null;
-    c.on = !!(prey && prey.alive !== false && (prey.occupantGeneration ?? null) === chaseLife && presentedXZ(state, prey, at)
-      && Math.hypot(at.x - F.ship.gx, at.z - F.ship.gz) < 1100);
-    if (c.on) {
-      toLocal(at.x, at.z, tl);
-      c.x = tl.x; c.y = at.y; c.z = tl.z; c.vx = Number(prey.vel?.x) || 0; c.vz = Number(prey.vel?.z) || 0; c.r = Math.max(3, Number(prey.radius) || 6);
+    threw = Number.isFinite(cable?.throwAge) ? cable.throwAge : Infinity;
+    // Where the load is, and for a moment after it has been let go: the claw runs on with it. A line that
+    // is only hidden, or a load that has died, is not something it let go of.
+    const l = F.load, prey = g.on || (swarm.running && !cable?.wasActive) ? state.entities?.get?.(g.id) : null;
+    l.on = !!(prey && prey.alive !== false && (prey.occupantGeneration ?? null) === loadLife && presentedXZ(state, prey, at));
+    if (l.on) { toLocal(at.x, at.z, tl); l.x = tl.x; l.y = at.y; l.z = tl.z; l.r = Math.max(3, Number(prey.radius) || 6); }
+  }
+
+  // ---- the body: where it hangs, what its finger rests on, which of its arms are at home ----
+  const seen = { x: 0, y: 0, depth: 0 };
+  /** A point in the local frame, from the eye in CSS px, y up, and how far into the picture it is. */
+  function fromEye(camera, x, y, z, out) {
+    const p = camera?.projectionMatrix?.elements;
+    if (!p || !camera.matrixWorldInverse) return false;
+    eye.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+    out.depth = -eye.z;
+    if (!camera.isOrthographicCamera && !(out.depth > 1)) return false;
+    eye.applyMatrix4(camera.projectionMatrix);
+    out.x = (eye.x - F.core.nx) * 0.5 * F.width; out.y = (eye.y - F.core.ny) * 0.5 * F.height;
+    return true;
+  }
+  let bitten = false, bodyDepth = NaN, lift = BODY_LIFT;
+
+  function readReach(state, camera, toolAim) {
+    const r = F.reach, was = r.id;
+    r.on = false; r.id = null;
+    const receipt = F.core.on && !F.asleep && !toolAim && !F.grip.on ? lineAcquisition(state) : null;
+    const pick = receipt?.selected;
+    if (!pick || pick.status !== 'ready' || pick.targetId === state.playerId) return;
+    const body = acquisitionDisplayTarget(state, pick);
+    if (!body || !canMarkSwarmBody(state, body) || !presentedXZ(state, body, at)) return;
+    const pilot = state.entities?.get?.(state.playerId);
+    if (!receipt.presentedPointer && !latchTargetWithinReach(state, pilot, body)) return;
+    toLocal(at.x, at.z, tl);
+    const y = Number.isFinite(at.y) ? at.y : 0, size = Math.max(2, Number(body.radius) || 6);
+    if (!fromEye(camera, tl.x, y, tl.z, seen)) return;
+    const wide = Math.abs(F.core.nx * 0.5 * F.width + seen.x) < F.width * 0.5, tall = Math.abs(F.core.ny * 0.5 * F.height + seen.y) < F.height * 0.5;
+    if (!wide || !tall) return;
+    // The nearest edge to the hand. With the hand already on it, the edge nearest your ship.
+    const wpp = wppAt(camera, tl.x, tl.z, y), d = Math.hypot(seen.x, seen.y);
+    let ux = -seen.x / (d || 1), uy = -seen.y / (d || 1);
+    if (d * wpp < size * 1.15) {
+      const hx = F.home.x - seen.x, hy = F.home.y - seen.y, h = Math.hypot(hx, hy);
+      if (h > 1) { ux = hx / h; uy = hy / h; } else { ux = -1; uy = 0; }
     }
+    const { right, up, into } = F, side = size * 0.92, near = size * 0.45;
+    r.x = tl.x + (right.x * ux + up.x * uy) * side - into.x * near;
+    r.y = y + (right.y * ux + up.y * uy) * side - into.y * near;
+    r.z = tl.z + (right.z * ux + up.z * uy) * side - into.z * near;
+    if (!fromEye(camera, r.x, r.y, r.z, seen)) return;
+    r.px = seen.x; r.py = seen.y; r.on = true; r.id = pick.targetId; r.r = size;
+    r.fresh = was !== r.id;
+  }
+
+  function readBody(state, camera, winch, step) {
+    const c = F.core, b = F.body, s = F.ship, h = F.home, view = F.pilotView;
+    // Your ship on the glass. In third person it can be behind the lens: then home is down and toward you.
+    if (s.on && fromEye(camera, s.x, s.y, s.z, seen)) { h.x = seen.x; h.y = seen.y; h.hull = s.r / wppAt(camera, s.x, s.z, s.y); }
+    else { h.x = 0; h.y = -0.5 * F.height; h.hull = 50; }
+    const shipDepth = s.on ? seen.depth : 0;
+    F.winch.on = s.on;
+    if (s.on) {
+      const ok = winch && Number.isFinite(winch.ax) && Number.isFinite(winch.az);
+      if (ok) { toLocal(winch.ax, winch.az, tl); F.winch.x = tl.x; F.winch.y = winch.ay || 0; F.winch.z = tl.z; }
+      else { F.winch.x = s.x; F.winch.y = s.y; F.winch.z = s.z; }
+    }
+    b.x = c.x; b.y = c.y; b.z = c.z; b.wpp = c.wpp;
+    const p = camera?.projectionMatrix?.elements, m = camera?.matrixWorld?.elements;
+    if (!c.on || !p || !m || !camera.matrixWorldInverse || camera.isOrthographicCamera) { bodyDepth = NaN; return; }
+    const r = F.reach, over = r.on && Math.hypot(r.px, r.py) * c.wpp < r.r * 2 ? r.r + 6 : 0;
+    const ease = F.snap || F.reduced ? 1 : 1 - Math.exp(-step / 0.045);
+    lift += (Math.max(BODY_LIFT, over) - lift) * ease;
+    // It always lies on the eye's own line of sight, so wherever it hangs the eye is at its heart.
+    fromEye(camera, c.x, c.y, c.z, seen);
+    let want = Math.max(4, seen.depth - lift);
+    if (view > 0) {
+      let far = (shipDepth || 60) + CHASE_AHEAD;
+      const thing = r.on ? r : F.mark.on && !F.mark.scout ? F.mark : null;
+      if (thing && fromEye(camera, thing.x, thing.y, thing.z, seen)) far = Math.max(20, seen.depth - 4);
+      want += (far - want) * view;
+      bodyDepth = Number.isFinite(bodyDepth) ? bodyDepth + (want - bodyDepth) * ease : want;
+    } else bodyDepth = want;
+    const d = bodyDepth, x = (c.nx + p[8]) * d / p[0], y = (c.ny + p[9]) * d / p[5];
+    b.x = m[12] + F.right.x * x + F.up.x * y + F.into.x * d;
+    b.y = m[13] + F.right.y * x + F.up.y * y + F.into.y * d;
+    b.z = m[14] + F.right.z * x + F.up.z * y + F.into.z * d;
+    b.wpp = 2 * d / (p[5] * F.height);
+  }
+
+  // The bar says which powers there are and when each is back (ui/orrery/hudAdapter.js). Until it has spoken, all five.
+  function readArms(state, preview) {
+    const a = F.arms, tiles = state.render?.powerTiles, now = worldNowFor(state);
+    for (let j = 0; j < a.shown.length; j++) {
+      const left = tiles ? Math.max(0, (tiles.readyAt[j] || 0) - now) : 0;
+      a.shown[j] = tiles ? tiles.shown[j] : 1;
+      a.left[j] = left;
+      a.away[j] = tiles && (tiles.out[j] || left > 0) ? 1 : 0;
+    }
+    const arm = preview && !preview.blocked ? ARM_OF[preview.power] : undefined;
+    a.work = arm === undefined ? -1 : arm;
   }
 
   // ---- being born: the opening of a run, and the find ----
@@ -468,11 +554,12 @@ export function createTargetReticle({
     if (!state || !state.player) {
       if (mesh.visible) mesh.visible = false;
       F.mark.on = F.grip.on = false; F.hands.n = 0; F.glyph.on = false; F.tick.alpha = 0;
-      awaitingFling = 0;
-      F.cast.clear();
+      F.load.on = F.reach.on = false;
+      swarm.body.visible = false;
       swarm.settle(); freeNow();
       live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
+      if (render && render.friendFinger != null) render.friendFinger = null;
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
       return false;
     }
@@ -483,8 +570,8 @@ export function createTargetReticle({
     F.reduced = !!(opts && opts.reduced);
     F.calm = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale < 1;
     F.asleep = pointerAsleep(state);
-    // Match the camera's actual blend. Flying from the stern retracts the
-    // companion into a pilot sight; grip, powers and exact aim still work.
+    F.sparse = typeof document !== 'undefined' && document.documentElement?.dataset?.sfMobileFlight === '1';
+    // Match the camera's actual blend. From the stern the swarm hangs ahead, its arms trailing back to the hull.
     F.pilotView = pilotViewMix(state);
     if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) { F.width = window.innerWidth; F.height = window.innerHeight; }
     readCamera(camera);
@@ -492,19 +579,9 @@ export function createTargetReticle({
 
     const pilot = state.entities?.get?.(state.playerId);
     F.ship.on = !!(pilot && pilot.alive !== false && presentedXZ(state, pilot, at));
-    F.ship.stowing = false;
     if (F.ship.on) {
       F.ship.gx = at.x; F.ship.gz = at.z; toLocal(at.x, at.z, tl);
       F.ship.x = tl.x; F.ship.y = at.y; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
-      if (F.pilotView > 0 && F.pilotView < 1 && !F.reduced && !F.asleep
-        && camera?.matrixWorldInverse && camera.projectionMatrix) {
-        eye.set(tl.x, F.ship.y, tl.z).applyMatrix4(camera.matrixWorldInverse);
-        if (eye.z < 0) {
-          eye.applyMatrix4(camera.projectionMatrix);
-          F.ship.nx = eye.x; F.ship.ny = eye.y;
-          F.ship.stowing = Math.abs(eye.x) <= 1 && Math.abs(eye.y) <= 1;
-        }
-      }
     }
     const coil = F.asleep ? state.entities?.get?.(state.player.pointerBond.coilId) : null;
     F.nest.on = !!(coil && coil.alive !== false && presentedXZ(state, coil, at));
@@ -576,6 +653,9 @@ export function createTargetReticle({
     // ---- everything else it is doing ----
     readLine(state, opts?.cable || null, camera);
     readHands(opts?.held || null);
+    readReach(state, camera, toolAim);
+    if (render && (render.friendFinger ?? null) !== F.reach.id) render.friendFinger = F.reach.id;
+    readArms(state, opts?.preview || null);
     look(state, step);
     F.crowd = near >= RETICLE.crowd;
     setMark(sub, camera);
@@ -612,18 +692,25 @@ export function createTargetReticle({
     s.on = mode === 'locked' && !!sub && !toolAim && !F.asleep && pull > 0.35 * cursor.wpp;
     if (s.on) { s.x = F.glyph.x; s.y = F.glyph.y; s.z = F.glyph.z; s.dx = leanX; s.dz = leanZ; s.load = Math.min(1, pull / (6 * cursor.wpp + 1e-6)); }
 
-    F.cast.pose(opts?.preview?.blocked ? null : opts?.preview?.power, F);
-    swarm.draw(F);
-    return mesh.visible;
+    F.effort = F.arms.work >= 0 || toolAim || F.hands.n > 0 ? 1 : s.on ? s.load : 0;
+    readBody(state, camera, opts?.winch || null, step);
+    if (bitten) { bitten = false; swarm.bite(F); }
+    return swarm.draw(F);
   }
 
   const markSeen = () => F.mark.on && F.fade > 0.004 && mesh.visible;
   return {
     group, mesh, swarm,
     update, noteDamage, noteKilled,
+    /** A power answered: in this very frame its arm is on its way, to the spot or to your ship. */
     notePower(receipt) {
-      if (receipt.accepted) F.cast.answer(receipt.power);
-      else F.cast.clear();
+      const arm = receipt?.accepted ? ARM_OF[receipt.power] : undefined;
+      if (arm === undefined || !toLocal) return;
+      const p = receipt.pos, far = arm === 0 || arm === 2 || arm === 3;
+      if (far && p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+        toLocal(p.x, p.z, tl);
+        swarm.send(arm, false, tl.x, Number.isFinite(p.y) ? p.y : 0, tl.z);
+      } else swarm.send(arm, true);
     },
     /** What stands under the target this frame. */
     mark: {
@@ -671,7 +758,7 @@ export function createTargetReticlePrecompile() {
   const reticle = createTargetReticle({ scene: null, eventTarget: null });
   const group = new THREE.Group();
   group.name = 'SF_Precompile_TargetReticle';
-  reticle.mesh.visible = true;
+  reticle.mesh.visible = reticle.swarm.body.visible = true;
   group.add(reticle.group);
   return group;
 }

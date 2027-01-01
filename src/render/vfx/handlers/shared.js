@@ -300,6 +300,19 @@ export function writeTetherMouth(source, out, alpha, state, cable) {
   return true;
 }
 
+/** The winch on the drawn hull, with no line out at all. `out.pose` is the caller's own scratch. */
+export function writeWinchMouth(ship, out, alpha, state) {
+  const mount = visualLineMount(ship, null, true);
+  if (!mount || !Number.isFinite(mount.x) || !Number.isFinite(mount.z)) return false;
+  const pose = readPresentedLinePose(ship, alpha, state, out.pose);
+  const rec = globalShipMicroMotion.peekRecord(ship.id);
+  const local = rec && rec.generation === ship.occupantGeneration && (rec.mountHull || rec.fragmentPose) ? rec.localPose : null;
+  const socket = projectHullSocket(TETHER_SOCKET, mount.x, mount.z, pose.rot, ship.presentation?.tumble || ship, local, mount.y || 0);
+  if (!socket || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return false;
+  out.ax = pose.x + socket.x; out.ay = pose.y + (socket.y || 0); out.az = pose.z + socket.z;
+  return true;
+}
+
 export function masslineReleaseFlashReduced(settings) {
   const video = settings && settings.video;
   const accessibility = settings && settings.accessibility;

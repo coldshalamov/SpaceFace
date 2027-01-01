@@ -6,7 +6,7 @@ The test is whether someone can do something wonderful on purpose, recognise wha
 
 **First prove where the hand is.** Put the actual OS pointer position, canvas rectangle, drawn sight, selected victim, catchable ID, beam endpoint and final receipt side by side in a temporary trace. Start stationary. Repeat while panning, boosting, crossing a foreground crane and flying on one side of a spinning haul. Test fractional pixel ratios, touch stick and pad reticle too. A companion may anticipate an action with its body. The precise point the player uses stays put. It must not react to a cast that never happened.
 
-Follow `render/livingPointer.js`, `companionGestures.js`, `selectionSigil.js`, `masslinePresentation.js`, `masslineRope.js` and `lineWinch.js` through armed, possible, picked, latched, slack, taut, wound, released, severed and refused. Check how the overhead hand translates to the chase sight and how it comes back. Include the pre-introduction state if the current route withholds the companion.
+Follow `render/livingPointer.js`, `friendShape.js`, `selectionSigil.js`, `masslinePresentation.js`, `masslineRope.js` and `lineWinch.js` through armed, possible, picked, latched, slack, taut, wound, released, severed and refused. Check how the overhead hand translates to the chase sight and how it comes back. Include the pre-introduction state if the current route withholds the companion.
 
 - At rest, a compact asymmetrical knot. Let two grains exchange places, as if one had reconsidered. Never flutter the working point.
 - At a viable catch, one short scouting thread goes to a *real* contact. Interest belongs at the edge of the object. The eye stays on the chosen point. Test a cheap, nearby decoy against the one the user actually indicated.

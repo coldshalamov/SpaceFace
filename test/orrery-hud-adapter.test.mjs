@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  buildOrdnanceGroups, createCooldownTracker, readOrdnanceModel, readClusterModel, mountOrreryCluster,
+  buildOrdnanceGroups, createCooldownTracker, readOrdnanceModel, readClusterModel, mountOrreryCluster, publishPowerTiles,
 } from '../src/ui/orrery/hudAdapter.js';
 import { lineRatchetRead, lineRatchetValueText, LINE_RATCHET } from '../src/ui/orrery/lineRatchet.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
@@ -232,6 +232,20 @@ test('the Line Ratchet winds from the progression owner: a released hold clicks 
   // no bag (a menu, a pre-init frame) reads as class I, never NaN
   const none = lineRatchetRead(null);
   assert.deepEqual([none.label, none.teeth], ['I', 0]);
+});
+
+test('the swarm is told what the bar shows, so its arms and the tiles never disagree', () => {
+  const state = { render: {} };
+  const ready = () => ({ state: 'ready' });
+  publishPowerTiles(state, { 1: ready(), 2: { state: 'cooldown', readyAt: 12.5 }, 3: { ...ready(), hidden: true }, 4: { state: 'empty', count: 0 }, 5: { ...ready(), running: true } });
+  const t = state.render.powerTiles;
+  assert.deepEqual([...t.shown], [1, 1, 0, 0, 1], 'nothing for a power not met, or a rack with no charge');
+  assert.deepEqual([...t.out], [0, 0, 0, 0, 1]);
+  assert.deepEqual([...t.readyAt], [0, 12.5, 0, 0, 0]);
+  publishPowerTiles(state, { 1: ready(), 2: ready(), 3: ready(), 4: { state: 'armed' }, 5: ready() });
+  assert.equal(state.render.powerTiles, t, 'one record, filled in place');
+  assert.deepEqual([...t.shown], [1, 1, 1, 1, 1]);
+  assert.deepEqual([...t.out], [0, 0, 0, 1, 0], 'a charge laid and waiting is still a job');
 });
 
 test('every ordnance key explains itself: one plain name, one-line caption, live keys and state', () => {

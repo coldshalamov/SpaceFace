@@ -28,7 +28,7 @@ See [Flight, December 26](art-direction.md#flight-december-26) for how the comba
 
 ### VFX-03 How do powers look?
 
-**Decision.** The companion channels cold cyan, white and electric blue through filaments and repeating facets. Distinguish verbs by motion. Pull coils inward. Shove drives a front out. Pin converges and holds. The bomb ticks faster, then the expanding ring follows the actual sweep. The Plow gathers material at the bow. Telekinesis quiets the scene inside the selection. Save violet for an uncanny accent such as the growth in the wrecks under Cryo.
+**Decision.** The companion channels cold cyan, white and electric blue through filaments and repeating facets. Distinguish verbs by motion. Pull coils inward. Shove drives a front out. Pin converges and holds. The bomb ticks faster, then the expanding ring follows the actual sweep. The Plow gathers material at the bow. Telekinesis quiets the scene inside the selection. Each power has its own arm of the companion, which leaves with it and is back when the power is. Save violet for where the companion is at work, and for an uncanny accent such as the growth in the wrecks under Cryo.
 
 **Why.** Six shapes you can tell apart with the colour removed.
 
