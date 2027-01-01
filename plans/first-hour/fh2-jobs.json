@@ -4077,10 +4077,7 @@
     "src/main.js:simWorkerChannel"
   ],
   "check": "node --test --test-concurrency=1 test/sim-worker-channel.test.mjs test/boot-capability.test.mjs test/boot-sim-worker-failure.test.mjs\nAdopt the early channel through main, inject a buffered error and retry. Deliver late ready, error, RPC and bye from the discarded incarnation. Only the current worker can satisfy the lane.",
-  "dependsOn": [
-    "LIFE-1",
-    "LIFE-22"
-  ],
+  "dependsOn": [],
   "parallelSafe": false,
   "movesReplays": false,
   "firmness": "direct",
@@ -5123,15 +5120,7 @@
     "src/save/saveSystem.js:_restoreFrameYield"
   ],
   "check": "Late refusal and a superseding load leave A’s live references unchanged with no rollback serialization. A frozen or broken B times out independently. Old supported slots and a valid backup still load.",
-  "dependsOn": [
-    "LIFE-20",
-    "LIFE-35",
-    "LIFE-40",
-    "LIFE-41",
-    "LIFE-42",
-    "LIFE-45",
-    "LIFE-44"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": true,
   "firmness": "direct",
@@ -5294,12 +5283,7 @@
     "src/core/transformTable.js:resetEntityTransforms"
   ],
   "check": "Exercise late cancellation, context loss, slow admission and refusal. Check the page and tools import, no resetEntityTransforms caller remains and the veil releases once with controls restored.",
-  "dependsOn": [
-    "LIFE-9",
-    "LOAD-9",
-    "LIFE-44",
-    "LIFE-46"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -5550,10 +5534,7 @@
   "design": "Register reachable focused commands with their existing implementation owner. Classify boot-only and manual tools separately from the fast route. Leave useful wording, accessibility and asset checks intact. Do not bulk-delete by naming or grep.",
   "deletes": [],
   "check": "Check that a routine backend change selects only the relevant tests. A manual runner and a game boot must be absent from that selection.",
-  "dependsOn": [
-    "GATE-11",
-    "GATE-15"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -5612,10 +5593,7 @@
   "design": "Route save:envelopePrepared, game:embarkSpeculation and menu Adventure warm-up through the saved destination plus the live player overlay. Use the same keyed prefetch and promotion interface as the load requirement. Only the selected slot may adopt the lease, and cancellation releases speculative ownership. Retain the old flight resources until the new picture commits. Keep stock readiness and control-window protection for callers outside the promoted lease.",
   "deletes": [],
   "check": "Run test/title-adventure-opening-warm.test.mjs and test/asset-residency-sector-claims.test.mjs and test/continue-gpu-handover.test.mjs through own-tree. Change selected saves while work is pending, then Continue and F9 with an unchanged ship and a changed fit. Stale work must never replace the active slot. Only missing resources should be prepared.",
-  "dependsOn": [
-    "LOAD-16",
-    "LOAD-11"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -5675,11 +5653,7 @@
     "src/save/saveSystem.js:deferRunTransition"
   ],
   "check": "Drive launch, pause, dock, racing, death, load, refusal and Title through the bridge. Compare mode and input routing on each side including a stale close. Check gameplay writes outside the reducer are gone.",
-  "dependsOn": [
-    "LIFE-50",
-    "LOAD-18",
-    "LIFE-19"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -5831,20 +5805,7 @@
   "design": "Move the remaining global keyboard handlers onto the focus stack through disposable screen registrations. Include Swarm teaching and target assist. Keep focused fields and the fatal error surface local. The failure screen must work without game initialization.",
   "deletes": [],
   "check": "Check repeat, input remapping, text entry, Escape and confirm through open, close, abandon and focus changes. No double-handling or retained listeners after repeated entry.",
-  "dependsOn": [
-    "TIME-17",
-    "TIME-21",
-    "TIME-23",
-    "TIME-27",
-    "TIME-24",
-    "TIME-3",
-    "LIFE-44",
-    "LIFE-50",
-    "TIME-20",
-    "FX-4",
-    "SAVE-S2",
-    "TIME-22a"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -6053,9 +6014,7 @@
   "design": "Use one per-run and occupant tier state from lod.js for projected diameter, hysteresis, dwell and swap cap. Route wholeShipLodPolicy and hull presentation through it, treating requested and displayed tiers separately. Keep the admitted outgoing Wasp visible until the incoming geometry, correct colour and shadow variants, attachments and tier bounds are ready. Commit its visible slots once at the frame boundary. Reset on refit, replacement and run change. Preserve close-up protection and station HLOD proxies.",
   "deletes": [],
   "check": "Run test/whole-ship-lod-policy.test.mjs and test/presented-ship-lod.test.mjs and test/lod-selector-guards.test.mjs through own-tree. Cross a Wasp threshold in both directions, delaying the new tier through a camera cut. Require exactly one visible fitted life on each frame, continued shadow eligibility, no stale ID and unchanged dwell rules.",
-  "dependsOn": [
-    "DRAW-8"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -6121,11 +6080,7 @@
   "design": "Extend the current memoryUnits accounting and resource governor. Account for old and incoming place leases, shared buffers, mip chains and layers, depth and colour targets, decode scratch and in-flight uploads by actual backing storage. Consume or release reservations atomically on completion, cancellation and device loss. Reclaim unpinned speculative and least-recently-used resources before admitting more optional work. Preserve the live pilot, both tow ends, pending restoration and the last complete frame. Count unique overlap bytes including decoded but unsubmitted work before one-ahead requests. Release reservations on failure, diversion and device loss. Deny speculative work before sacrificing current quality.",
   "deletes": [],
   "check": "Run test/asset-residency-accounting.test.mjs and test/resource-governor.test.mjs and test/asset-residency-sector-claims.test.mjs through own-tree. Exercise overlapping sectors, a shared texture, decode cancellation and target replacement. Count shared allocations once, bound speculation, release temporary bytes and retain the current flight throughout.",
-  "dependsOn": [
-    "LOAD-25",
-    "LOAD-27",
-    "LOAD-34"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -6304,16 +6259,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/nemesis.js:game:newGame\n- src/systems/npcJobsRuntime.js:save:restoring\n- src/systems/onboarding.js:game:newGame\n- src/systems/palletJack.js:save:restoring\n- src/systems/pirateDisguise.js:game:newGame\n- src/systems/pirateDisguise.js:save:restoring\n- src/systems/practiceYard.js:game:newGame\n- src/systems/practiceYard.js:save:restoring\n- src/systems/quill.js:game:newGame\n- src/systems/ravel.js:game:newGame\n- src/systems/ravel.js:save:restoring\n- src/systems/receipt.js:game:newGame\n- src/systems/redKite.js:save:restoring\n- src/systems/rookBooth.js:game:newGame\n- src/systems/rubric.js:game:newGame\n- src/systems/rubric.js:save:restoring\n- src/systems/ruckus.js:game:newGame\n- src/systems/ruckus.js:save:restoring\n- src/systems/runSession.js:save:restoring\n- src/systems/ruud.js:save:restoring\n- src/systems/ruud.js:game:newGame",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check NPC wages, pirate orders and pending scans.",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "SIM-16",
-    "SIM-25",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-26",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -6396,15 +6342,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/sableVenn.js:save:restoring\n- src/systems/sableVenn.js:game:newGame\n- src/systems/salvage.js:save:restoring\n- src/systems/salvageActions.js:game:newGame\n- src/systems/scanReveal.js:game:newGame\n- src/systems/scanner.js:save:restoring\n- src/systems/secondRinse.js:save:restoring\n- src/systems/secondRinse.js:game:newGame\n- src/systems/shepherd12.js:game:newGame\n- src/systems/shipjack.js:save:restoring\n- src/systems/slateColumn.js:game:newGame\n- src/systems/solstice.js:game:newGame\n- src/systems/solstice.js:save:restoring\n- src/systems/spawnBudget.js:save:restoring\n- src/systems/special500Confessional.js:save:restoring\n- src/systems/special500Spectacle.js:save:restoring\n- src/systems/stationBroadcast.js:save:restoring\n- src/systems/stationBroadcast.js:game:newGame\n- src/systems/stationContactLoadBoundary.js:save:restoring\n- src/systems/stationContacts.js:save:restoring\n- src/systems/stationParts.js:game:newGame\n- src/systems/stationServices.js:save:restoring\n- src/systems/struckBellRuntime.js:save:restoring\n- src/systems/struckBellRuntime.js:game:newGame\n- src/systems/stuntGrammar.js:game:newGame\n- src/systems/stuntGrammar.js:save:restoring\n- src/systems/surrenderRecovery.js:save:restoring\n- src/systems/surrenderRecovery.js:game:newGame\n- src/systems/survivorPod.js:game:newGame\n- src/systems/survivorPod.js:save:restoring\n- src/systems/swarmFloor.js:save:restoring\n- src/systems/swarmFortify.js:save:restoring\n- src/systems/swarmLegendaries.js:save:restoring",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check spectrum keys, scanner cooldown, rewards and Swarm draft.",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "SIM-16",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-13",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -6512,20 +6450,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/aftermathWrecks.js:game:newGame\n- src/systems/aftermathWrecks.js:save:restoring\n- src/systems/asteroidSites.js:save:restoring\n- src/systems/autoTargetAssist.js:save:restoring\n- src/systems/automation.js:save:restoring\n- src/systems/beacons.js:save:restoring\n- src/systems/bellhop.js:game:newGame\n- src/systems/bombs.js:game:newGame\n- src/systems/borrowedSun.js:save:restoring\n- src/systems/borrowedVoice.js:save:restoring\n- src/systems/bouncer.js:game:newGame\n- src/systems/bracket.js:game:newGame\n- src/systems/bracket.js:save:restoring\n- src/systems/capitalBossEncounters.js:game:newGame\n- src/systems/careerContracts.js:game:newGame\n- src/systems/cargo.js:game:newGame\n- src/systems/ceresAnchorWinching.js:save:restoring\n- src/systems/ceresAnchorWinching.js:game:newGame\n- src/systems/ceresNinthMouth.js:save:restoring\n- src/systems/ceresNinthMouth.js:game:newGame\n- src/systems/chronicler.js:game:newGame\n- src/systems/chronicler.js:save:restoring\n- src/systems/cloak.js:save:restoring\n- src/systems/cloak.js:game:newGame\n- src/systems/collisionConsequences.js:game:newGame\n- src/systems/combat.js:game:newGame\n- src/systems/combatOutcome.js:game:newGame\n- src/systems/countermeasures.js:game:newGame",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check aftermath token, boss, crew and cargo.",
-  "dependsOn": [
-    "SIM-15",
-    "STRUCT-10",
-    "LIFE-44",
-    "SIM-14",
-    "LIFE-46",
-    "SIM-16",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-12",
-    "SIM-13",
-    "SIM-26",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -6673,15 +6598,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/difficultyDirector.js:game:newGame\n- src/systems/docket.js:game:newGame\n- src/systems/docket.js:save:restoring\n- src/systems/dyingHull.js:game:newGame\n- src/systems/encounterDirector.js:save:restoring\n- src/systems/environmentalMachinery.js:save:restoring\n- src/systems/faction_frontier.js:game:newGame\n- src/systems/faction_helix.js:game:newGame\n- src/systems/faction_understory.js:game:newGame\n- src/systems/faction_understory.js:save:restoring\n- src/systems/fieldDepletion.js:game:newGame\n- src/systems/fields.js:game:newGame\n- src/systems/flybyFocus.js:save:restoring\n- src/systems/fragileCargo.js:game:newGame\n- src/systems/furnaceIntake.js:save:restoring\n- src/systems/furnaceIntake.js:game:newGame\n- src/systems/gamepad.js:save:restoring\n- src/systems/gamepad.js:game:newGame\n- src/systems/gateThreeWeir.js:game:newGame\n- src/systems/gravedigger.js:game:newGame\n- src/systems/gyreSnare.js:game:newGame\n- src/systems/heroManeuvers.js:game:newGame\n- src/systems/holdfast.js:game:newGame\n- src/systems/hullBurst.js:save:restoring",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check first decision, faction standing and economy.",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-13",
-    "SIM-2",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -6780,17 +6697,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/ilexArk.js:save:restoring\n- src/systems/input.js:save:restoring\n- src/systems/kesslerScale.js:game:newGame\n- src/systems/kilnback.js:save:restoring\n- src/systems/lamplighter.js:game:newGame\n- src/systems/lastArgument.js:save:restoring\n- src/systems/lastShift.js:save:restoring\n- src/systems/lawSecurity.js:save:restoring\n- src/systems/lootShards.js:game:newGame\n- src/systems/lossInvestigation.js:game:newGame\n- src/systems/lossLedger.js:game:newGame\n- src/systems/manifestGame.js:save:restoring\n- src/systems/massSignature.js:save:restoring\n- src/systems/massSignature.js:game:newGame\n- src/systems/masslineTelemetry.js:save:restoring\n- src/systems/masslineTelemetry.js:game:newGame\n- src/systems/missions.js:save:restoring\n- src/systems/moistureLoss.js:game:newGame\n- src/systems/momentDetector.js:save:restoring\n- src/systems/momentDetector.js:game:newGame\n- src/systems/mop.js:game:newGame\n- src/systems/morrow.js:game:newGame\n- src/systems/morrow.js:save:restoring\n- src/systems/mothlight.js:save:restoring",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check law response, loot and mission ownership.",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "SIM-17",
-    "SIM-19",
-    "SIM-16",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-13",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -6931,10 +6838,7 @@
   "design": "Resolve painted hull base, normal, packed ORM and emission slots against canonical bank identity plus effective sampling and UV state. Use that descriptor in both crowd layout preparation and live fitting. Fall back to actual resource identity for untracked or mutable textures. On refit or device recovery rebind valid textures before sharing. Keep different image contents and sampling contracts distinct. Preserve stock and direct-draw shader layouts.",
   "deletes": [],
   "check": "Run test/texture-bank-dedupe-residency.test.mjs and test/instance-appearance-ships.test.mjs and test/flight-program-table.test.mjs through own-tree. Bind equal maps via different wrappers, then change normal sampling and one UV transform. Only equivalent views may share the material. Bake and live program selection stay aligned.",
-  "dependsOn": [
-    "DRAW-21",
-    "DRAW-13"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -6987,19 +6891,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/systems/tallyThree.js:save:restoring\n- src/systems/tallyThree.js:game:newGame\n- src/systems/tallyho.js:game:newGame\n- src/systems/tare.js:game:newGame\n- src/systems/telekinesis.js:save:restoring\n- src/systems/telekinesis.js:game:newGame\n- src/systems/tensionDirector.js:save:restoring\n- src/systems/theBolus.js:save:restoring\n- src/systems/theBolus.js:game:newGame\n- src/systems/titles.js:game:newGame\n- src/systems/towlineTable.js:save:restoring\n- src/systems/traffic.js:save:restoring\n- src/systems/tumbleStates.js:game:newGame\n- src/systems/uniqueWrecks.js:game:newGame\n- src/systems/uniqueWrecks.js:save:restoring\n- src/systems/varianceAdjustmentBerth.js:save:restoring\n- src/systems/varianceAdjustmentBerth.js:game:newGame\n- src/systems/vesper.js:save:restoring\n- src/systems/vesper.js:game:newGame\n- src/systems/warrantHunterWaves.js:save:restoring\n- src/systems/weapons.js:game:newGame\n- src/systems/wexTicket.js:game:newGame\n- src/systems/wingMorale.js:game:newGame\n- src/systems/world.js:save:restoring\n- src/systems/wreckCourt.js:game:newGame",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check traffic, telekinesis and weapon custody.",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "SIM-20",
-    "SIM-10",
-    "SIM-16",
-    "SIM-21",
-    "SIM-25",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-12",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -7083,20 +6975,7 @@
   "design": "Remove reset-only methods and game:new, game:newGame, save:restoring and save:loaded clears. Preserve starter grants, spawns and deadlines in ordered startup hooks. Move required restore work to hydration and keep in-run transitions, sector exit and disposal. Page listeners in mixed modules follow session:started. Keep existing order and avoid a second grant on restore.\n\nRemoval details\n- src/features/breakwaterSpur/persistence.js:save:restoring\n- src/features/breakwaterSpur/runtime.js:save:restoring\n- src/features/cinderglassJob/runtime.js:save:restoring\n- src/features/convoyRaid/runtime.js:save:restoring\n- src/features/counterweightCircuit/runtime.js:save:restoring\n- src/features/derelictExpedition/runtime.js:save:restoring\n- src/features/derelictExpedition/runtime.js:game:newGame\n- src/features/industrialDisasters/runtime.js:save:restoring\n- src/features/industrialDisasters/runtime.js:game:newGame\n- src/features/industrialDisasters/workerAdapter.js:game:newGame\n- src/features/kineticCatalysts/runtime.js:save:restoring\n- src/features/kineticCatalysts/runtime.js:game:newGame\n- src/features/rigWorkshop/runtime.js:save:restoring\n- src/features/rigWorkshop/runtime.js:game:newGame\n- src/features/salvageOutfits/index.js:save:restoring\n- src/features/salvageOutfits/physical.js:save:restoring\n- src/features/salvageTender/physical.js:save:restoring\n- src/features/salvageTender/runtime.js:save:restoring\n- src/features/shipbreakingYard/runtime.js:save:restoring\n- src/features/stormChase/runtime.js:save:restoring\n- src/features/salvageTender/saveAdapter.js:save:restoring\n- src/combat/chainKills.js:game:newGame\n- src/combat/chainKills.js:save:restoring\n- src/core/catchupPolicy.js:save:restoring\n- src/core/coreSystem.js:save:restoring\n- src/core/coreSystem.js:game:newGame\n- src/data/encounters/362-the-salvage-watch.js:save:restoring\n- src/data/encounters/367-the-salvage-tail.js:save:restoring\n- src/missions/adventureSpeedSetPieces.js:save:restoring\n- src/missions/furnaceCapstan.js:save:restoring\n- src/missions/furnaceCapstan.js:game:newGame\n- src/nemesis/encounterHost.js:game:newGame\n- src/response/mercyService/live.js:game:newGame\n- src/sports/kineticLeague/live.js:save:restoring\n- src/sports/kineticLeague/live.js:game:newGame\n- src/world/adventureXp.js:game:newGame",
   "deletes": [],
   "check": "Run the producer for cold, Again and restored worlds. Check expedition and industrial job references.",
-  "dependsOn": [
-    "LIFE-44",
-    "SIM-14",
-    "LIFE-46",
-    "SIM-17",
-    "SIM-20",
-    "SIM-21",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-12",
-    "SIM-13",
-    "SIM-2",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -7189,20 +7068,7 @@
   "design": "Move page clears on game:new, game:newGame, save:restoring and save:loaded to the single committed session:started boundary. Drop old tagged callbacks and stale entity references. Preserve genuine hydration, page teaching history, preferences and expensive resources. Use FX-22 for scheduled voices. Avoid duplicating the world swap and keep in-run sector resets.\n\nRemoval details\n- src/ui/orrery/kiteCornerProgram.js:save:restoring\n- src/ui/orrery/kiteCornerProgram.js:game:newGame\n- src/ui/palletJackPrompt.js:save:restoring\n- src/ui/physicalJobsPrompt.js:save:restoring\n- src/ui/racingHud.js:save:restoring\n- src/ui/redKitePrompt.js:save:restoring\n- src/ui/station/launderService.js:game:newGame\n- src/ui/station/launderService.js:save:restoring\n- src/ui/station/screens/bar.js:save:restoring\n- src/ui/station/screens/bar.js:game:newGame\n- src/ui/station/screens/market.js:game:newGame\n- src/ui/station/screens/shipworks.js:save:restoring\n- src/ui/station/screens/shipworks.js:game:newGame\n- src/ui/station/stationApp.js:game:newGame\n- src/ui/station/stationArrival.js:save:restoring\n- src/ui/station/stationArrival.js:game:newGame\n- src/ui/station/stationLife.js:save:restoring\n- src/ui/station/stationLife.js:game:newGame\n- src/ui/stuntCallout.js:game:newGame\n- src/ui/survivalHud.js:save:restoring\n- src/ui/toasts.js:game:newGame\n- src/ui/towlineTablePrompt.js:game:newGame\n- src/ui/towlineTablePrompt.js:save:restoring\n- src/ui/uiRoot.js:save:restoring\n- src/ui/uiRoot.js:game:newGame\n- src/features/breakwaterSpur/presentation.js:save:restoring\n- src/features/cinderglassJob/presentation.js:save:restoring\n- src/features/cinderglassJob/presentation.js:game:newGame\n- src/features/counterweightCircuit/prompts.js:save:restoring\n- src/features/industrialDisasters/presentation.js:game:newGame\n- src/features/industrialDisasters/render.js:game:newGame\n- src/features/proExperiencesBrowser.js:save:restoring\n- src/features/proExperiencesBrowser.js:game:newGame\n- src/features/rigWorkshop/presentation.js:game:newGame\n- src/features/rigWorkshop/presentation.js:save:restoring\n- src/features/rigWorkshop/view.js:game:newGame\n- src/features/rigWorkshop/view.js:save:restoring\n- src/features/salvageOutfits/presentation.js:save:restoring\n- src/features/salvageTender/presentation.js:save:restoring\n- src/features/salvageTender/prompts.js:save:restoring\n- src/features/shipbreakingYard/browser.js:save:restoring\n- src/features/shipbreakingYard/presentation.js:save:restoring\n- src/features/towjaw/presentation.js:save:restoring\n- src/features/towjaw/presentation.js:game:newGame",
   "deletes": [],
   "check": "Exercise the real page bus through commit, rejected load and commit with identical entity ids. Verify station inventory, prompt focus, toast and tutorial memory. Confirm the cancelled candidate leaves the incumbent UI intact.",
-  "dependsOn": [
-    "TIME-19",
-    "TIME-24",
-    "FX-14",
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "TIME-25",
-    "SIM-26",
-    "FX-7-CREW",
-    "FX-20",
-    "LIFE-W6"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -7303,13 +7169,7 @@
     "src/render/phaseBlinkLifecycle.js:integrateClock"
   ],
   "check": "Check the same effect in a steady frame, a held frame, a burst of replies and a restored run. No independent clock integration or interpolation while held. Vary frame rate across an actual moving impact, slow, pause and focus return. No age leap, duplicated contact or two clocks fighting over the muzzle.",
-  "dependsOn": [
-    "TIME-4",
-    "TIME-10",
-    "DRAW-27",
-    "FX-13",
-    "DRAW-25"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -7386,20 +7246,7 @@
   "design": "Consolidate package lookup and hull material binding under the cooked package owner. Lift test-only inspection out of the runtime. Move live importers as each legacy surface retires. Retain one stable runtime API.",
   "deletes": [],
   "check": "Use real material and package fixture coverage. Verify a production hull can be instantiated with test hooks absent and its fittings survive a pilot swap.",
-  "dependsOn": [
-    "LOAD-5",
-    "DRAW-10-DELETE",
-    "DRAW-13",
-    "LOAD-19",
-    "LOAD-26",
-    "LOAD-22",
-    "GATE-17",
-    "LOAD-28",
-    "DRAW-28",
-    "DRAW-17",
-    "DRAW-20",
-    "RENDER-ORPHANS-1"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -7463,10 +7310,7 @@
   "design": "Retire obsolete script families together with their internal callers. Include launchers, CI, docs, skills, manual art tools and Python consumers when deciding reachability. Require exact files before deleting anything. Keep external tools until an actual replacement exists. Keep the optional inventory behind --census, stream the inputs, and leave it out of routine CI. A tool used by a human may have no static callers. Never infer deletion from a missing match.",
   "deletes": [],
   "check": "Run the surviving command against fixtures and confirm its callers resolve. Preserve manual tools and unsupported-but-still-used launchers.",
-  "dependsOn": [
-    "GATE-18",
-    "GATE-19"
-  ],
+  "dependsOn": [],
   "parallelSafe": false,
   "firmness": "direct",
   "sources": [
@@ -7507,36 +7351,7 @@
   "design": "Move page clears on game:new, game:newGame, save:restoring and save:loaded to the single committed session:started boundary. Drop old tagged callbacks and stale entity references. Preserve genuine hydration, page teaching history, preferences and expensive resources. Use FX-22 for scheduled voices. Avoid duplicating the world swap and keep in-run sector resets.\n\nRemoval details\n- src/audio/audioSystem.js:game:newGame\n- src/audio/bombAudio.js:game:newGame\n- src/audio/commissionCues.js:save:restoring\n- src/audio/commissionCues.js:game:newGame\n- src/audio/fieldAudio.js:game:newGame\n- src/audio/ironKrakenAudio.js:save:restoring\n- src/audio/ironKrakenAudio.js:game:newGame\n- src/audio/trailerScore.js:game:newGame\n- src/audio/trailerScore.js:save:restoring\n- src/gallery/orbital/system.js:save:restoring\n- src/gallery/orbital/system.js:game:newGame\n- src/presentation/worldFeel.js:game:newGame\n- src/render/feel.js:save:restoring\n- src/render/floorMarks.js:game:newGame\n- src/render/nocturne/runtime.js:save:restoring\n- src/render/npcJobSignatureVfx.js:game:newGame\n- src/render/renderer.js:save:restoring\n- src/render/vfx.js:game:newGame\n- src/render/vfx.js:save:restoring\n- src/render/vfx/vfxWakeRegistry.js:game:newGame\n- src/render/vfx/vfxWakeRegistry.js:save:restoring\n- src/testing/playerTruth/impulseObserver.js:game:newGame\n- src/testing/playerTruth/impulseObserver.js:save:restoring\n- src/ui/blackFlag.js:save:restoring\n- src/ui/borrowedSunPrompt.js:save:restoring\n- src/ui/borrowedVoicePrompt.js:save:restoring\n- src/ui/cargoConscience.js:game:newGame\n- src/ui/ceresNinthMouthPrompt.js:save:restoring\n- src/ui/ceresNinthMouthPrompt.js:game:newGame\n- src/ui/ceresWinchingPrompt.js:save:restoring\n- src/ui/ceresWinchingPrompt.js:game:newGame\n- src/ui/crewPrompt.js:save:restoring\n- src/ui/firstHourFelt.js:game:newGame\n- src/ui/floatingText.js:game:newGame\n- src/ui/hud.js:save:restoring\n- src/ui/ilexArkPrompt.js:game:newGame\n- src/ui/ilexArkPrompt.js:save:restoring\n- src/ui/lastShiftPrompt.js:save:restoring\n- src/ui/lastShiftPrompt.js:game:newGame\n- src/ui/loadingPresenter.js:save:restoring\n- src/ui/logbookRecap.js:save:restoring\n- src/ui/longBerthPrompt.js:save:restoring\n- src/ui/marketNews.js:game:newGame\n- src/ui/masslineHud.js:save:restoring\n- src/ui/mothlightPrompt.js:save:restoring",
   "deletes": [],
   "check": "Exercise the real page bus through commit, rejected load and commit with identical entity ids. Verify old engine voice, beam, floor mark and prompt. Confirm the cancelled candidate leaves the incumbent UI intact.",
-  "dependsOn": [
-    "STRUCT-20",
-    "FX-1",
-    "FX-17",
-    "FX-14",
-    "LIFE-44",
-    "LIFE-46",
-    "FX-8",
-    "FX-9",
-    "FX-10",
-    "FX-11",
-    "FX-12",
-    "LIFE-51",
-    "LOAD-21",
-    "LIFE-30",
-    "FX-13",
-    "LOAD-26",
-    "LOAD-33",
-    "SIM-13",
-    "FX-21",
-    "LOAD-23",
-    "LOAD-34",
-    "DRAW-28",
-    "FX-18",
-    "FX-22",
-    "TIME-15",
-    "FX-19",
-    "RENDER-ORPHANS-1",
-    "LIFE-W6"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -7638,14 +7453,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52a"
   ],
@@ -7693,14 +7501,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52b"
   ],
@@ -7748,14 +7549,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52c"
   ],
@@ -7803,14 +7597,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52d"
   ],
@@ -7858,14 +7645,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52e"
   ],
@@ -7913,14 +7693,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52f"
   ],
@@ -7968,14 +7741,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52g"
   ],
@@ -8023,14 +7789,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52h"
   ],
@@ -8078,14 +7837,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52i"
   ],
@@ -8133,14 +7885,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52j"
   ],
@@ -8188,14 +7933,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52k"
   ],
@@ -8243,14 +7981,7 @@
   "lane": "life",
   "priority": 92,
   "outcome": "run continuity",
-  "dependsOn": [
-    "LIFE-44",
-    "LIFE-46",
-    "LIFE-51",
-    "LIFE-30",
-    "SIM-30",
-    "LIFE-14"
-  ],
+  "dependsOn": [],
   "tagAliases": [
     "FND:LIFE-52l"
   ],
@@ -8282,20 +8013,7 @@
   "design": "Move the remaining multi-line recovery tug and Senna setup to the fresh-world owner. Preserve load hydration and in-run resets. Verify each migrated group through the shared bus and retained gameplay events. Keep same-realm tool cleanup independent.",
   "deletes": [],
   "check": "Use fresh game, reload, sector exit and second run fixtures. A single world must receive each intended setup and encounter once with no cross-run residue.",
-  "dependsOn": [
-    "LIFE-52a",
-    "LIFE-52b",
-    "LIFE-52c",
-    "LIFE-52d",
-    "LIFE-52e",
-    "LIFE-52f",
-    "LIFE-52g",
-    "LIFE-52h",
-    "LIFE-52i",
-    "LIFE-52j",
-    "LIFE-52k",
-    "LIFE-52l"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -8452,33 +8170,7 @@
   "design": "Keep the renderer as a frame coordinator. Move resize and target lifecycle behind one surface owner using the PLAY-FRAME contract. Separate submission from asset admission without introducing a second render loop. Preserve the public renderer entry points. Remove the corresponding method bodies in the host.",
   "deletes": [],
   "check": "Check resize, graphics loss, replacement and world handoff without changing presentation order or creating another GPU context.",
-  "dependsOn": [
-    "DRAW-4",
-    "STRUCT-20",
-    "TIME-4",
-    "LOAD-6",
-    "TIME-11",
-    "TIME-14",
-    "TIME-17",
-    "LOAD-7",
-    "LOAD-9",
-    "LOAD-11",
-    "LOAD-16",
-    "DRAW-8",
-    "DRAW-27",
-    "DRAW-9",
-    "DRAW-10-DELETE",
-    "LIFE-8-RETIRE",
-    "LOAD-18",
-    "LOAD-21",
-    "LOAD-26",
-    "LOAD-23",
-    "LOAD-34",
-    "DRAW-28",
-    "LIFE-60",
-    "RENDER-ORPHANS-1",
-    "PLAY-FRAME"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -8588,13 +8280,7 @@
   "design": "Move objective text and journey projection out of the HUD host into pure modules. Preserve externally imported names using direct exports. The central flight guidance projection from PLAY-VIEW supplies destination and range. Do not create a second objective selector.",
   "deletes": [],
   "check": "Compare actual objective, dock action, offscreen marker and accessible narration over course change, entry and collapse.",
-  "dependsOn": [
-    "FX-17",
-    "FX-14",
-    "FX-18",
-    "LIFE-60",
-    "PLAY-VIEW"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -8910,16 +8596,7 @@
   "design": "Move only confirmed comparisons on state.run.kind and the equivalent declared run object to the existing kind predicates. Use syntax-aware edits. Skip unrelated kind fields, constants, bindings and shadowed names. Never modify another worker’s file.",
   "deletes": [],
   "check": "Compare Adventure, Swarm, practice and temporary run creation and return, including the previous serialized labels. Inspect exact replacements before committing.",
-  "dependsOn": [
-    "STRUCT-8",
-    "LIFE-50",
-    "LIFE-56",
-    "LIFE-57",
-    "LIFE-53",
-    "LIFE-54",
-    "LIFE-55",
-    "LIFE-58"
-  ],
+  "dependsOn": [],
   "parallelSafe": false,
   "firmness": "direct",
   "sources": [
@@ -8965,15 +8642,7 @@
   "design": "GATE-19 removes every npm alias that is not an entry command and fixes the callers in scripts, tests, workflows, the fleet prompt and docs/visual-assets, and it leaves other briefs and docs to STRUCT. A scripted sweep replaces each removed `npm run <alias>` in docs, design pages, plans/first-hour briefs, nested AGENTS files and fh2-jobs.json check fields with the script path GATE-19 recorded. Where GATE-21 deleted the script itself, the line is dropped. docs/TASK_ROUTER.md is GATE-19's and is not touched. Root AGENTS.md and CLAUDE.md are the director's, so their lines are listed in the receipt instead.",
   "deletes": [],
   "check": "git grep -n -E 'npm run (<each alias GATE-19 removed>)\\b' -- docs design plans src assets scripts test finds nothing outside docs/TASK_ROUTER.md; every replacement script path exists at HEAD; node plans/first-hour/fh2-status.mjs --json parses with zero lint errors.",
-  "dependsOn": [
-    "STRUCT-3",
-    "STRUCT-4",
-    "STRUCT-5",
-    "GATE-19",
-    "STRUCT-7",
-    "STRUCT-6",
-    "GATE-21"
-  ],
+  "dependsOn": [],
   "parallelSafe": false,
   "firmness": "direct",
   "sources": [
@@ -9065,22 +8734,7 @@
   "design": "Remove game:newGame and save:restoring emissions, forwarding, plant reset keys and remaining bridge references after setup and hydration have moved. Preserve game:new as a request and save:loaded as a post-commit notification. Keep admission anchored to the attempt. Regenerate the forward set, update coverage tests and replace obsolete lifecycle guidance in the owned documentation.\n\nRemoval details\n- src/core/newGameBoot.js:game:newGame\n- src/save/saveSystem.js:save:restoring\n- src/systems/plants/plantsRuntime.js:game:newGame\n- src/systems/plants/plantsRuntime.js:save:restoring",
   "deletes": [],
   "check": "Inspect emitted and subscribed event names, check forward coverage and run New, Again and Continue including refusal without legacy events.",
-  "dependsOn": [
-    "STRUCT-3",
-    "LIFE-60",
-    "LIFE-56",
-    "LIFE-57",
-    "LIFE-53",
-    "LIFE-54",
-    "LIFE-55",
-    "LIFE-58",
-    "LIFE-59",
-    "LIFE-61",
-    "LIFE-52",
-    "SIM-29",
-    "SIM-31",
-    "LIFE-W11"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -9156,40 +8810,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/core, src/sim, src/runtime). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9231,40 +8852,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/save, src/data, src/localization, src/story). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9303,40 +8891,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/combat, src/ai, physics owners). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9375,40 +8930,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner is src/systems/[a-l]*). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9447,40 +8969,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner is src/systems/[m-z]*). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9519,40 +9008,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/render). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9591,40 +9047,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/ui, styles). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9663,41 +9086,7 @@
   "design": "Work from failures already reported in this ownership group. test/ (files whose owner group is src/audio, src/features, scripts/, or none). Preserve behavior and regression coverage. Reproduce a reported user failure at its real producer and fix it there. A stale assertion must be updated to the current behavior. Do not skip the case, convert a live bug to a todo, mass-edit tests or run a full suite. An empty group needs no patch.",
   "deletes": [],
   "check": "Use only the named failing tests and their live producers. A changed assertion must distinguish the old and new behavior. The director checks the combined result once.",
-  "dependsOn": [
-    "DRAW-2",
-    "STRUCT-14",
-    "STRUCT-16",
-    "STRUCT-18",
-    "STRUCT-9",
-    "DRAW-11",
-    "FX-16",
-    "STRUCT-10",
-    "FX-15",
-    "GATE-17",
-    "GATE-19",
-    "FX-7-CREW",
-    "GATE-24",
-    "LOAD-31",
-    "DRAW-15",
-    "DRAW-23",
-    "DRAW-25",
-    "DRAW-26",
-    "DRAW-29",
-    "FX-6",
-    "FX-20",
-    "LOAD-30",
-    "SIM-2",
-    "TIME-15",
-    "FX-19",
-    "LOAD-24",
-    "STRUCT-30",
-    "GATE-21",
-    "STRUCT-17",
-    "SIM-29",
-    "SIM-31",
-    "STRUCT-31",
-    "LIFE-62"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -9736,17 +9125,7 @@
   "design": "Make CI propagate a real regression or incomplete run on the maintained test set. Keep diagnosis and scheduling explicit. Do not turn an untriaged historical test into a gate for unrelated work.",
   "deletes": [],
   "check": "Simulate a failing maintained case, an interrupted runner and a clean run. Preserve original failure output. Do not run the local archive.",
-  "dependsOn": [
-    "GATE-21",
-    "GATE-20a",
-    "GATE-20b",
-    "GATE-20c",
-    "GATE-20d",
-    "GATE-20e",
-    "GATE-20f",
-    "GATE-20g",
-    "GATE-20h"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -9973,11 +9352,7 @@
   "design": "Let defeat finish its explosion and run:resultsReady delay in A. Seal one final ordered result with its revision, replay availability, owned highlight or death data, film metadata, Share, ghost, retry options, records and terminal checkpoint-clear receipt. Copy the bounded film once when required. Detach the result facade and replay from A before retiring it. Wait for terminal writes. On refusal retain the result and offer retry. Victory with Keep going, milestones, draft, respawn and continuing rounds retain A. Clear the resume only on final settlement. Start a neutral replacement after release. The run:resultsReady event and a results mirror are distinct. Anchor the release to the sequence covering the actual announcement, all pending awards and settlement, even without a film.",
   "deletes": [],
   "check": "Drive mid-wave death through the real results delay. Replay, skip, reduced motion, missing highlight, Share and retry work after termination. Keep going at wave 30 reaches draft with wave and build intact and pays once. Abort to Menu never flashes a late plate.",
-  "dependsOn": [
-    "LIFE-21",
-    "LIFE-44",
-    "SAVE-S3"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -10183,16 +9558,7 @@
   "design": "Use the SAVE-S5 straight comparison with separate production realms for the reload branch. Rebind observers after swap. Restore live pirate and court state, scan sequence and resolved-case ownership from registered rows where they affect subsequent ticks. Use explicit neutral defaults for absent supported sections and SAVE-S6 fixtures. Preserve entity allocation, RNG draws, scheduler debt, pending commands, motion and tow order. Suppress outgoing timeline events. Keep volatile exclusions restricted to presentation and wall timestamps. Never skip a failed continuation, compare every number as an entity ID or erase ownership. Remap only documented identity fields. Compare the next real action, custody, prices, ticks and due events on the two timelines. Treat purely transient pulse counters separately.",
   "deletes": [],
   "check": "Require save-load-save canonical byte identity and tick-by-tick state, input, event and custody equality against uninterrupted play through the next encounter. Include prior supported version, repeated F9 and first commands after cancellation. A deterministic but different reload fails.",
-  "dependsOn": [
-    "LIFE-45",
-    "LIFE-46",
-    "LIFE-49",
-    "LIFE-50",
-    "SAVE-S5",
-    "SAVE-S6",
-    "LIFE-64",
-    "LIFE-63"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": true,
   "firmness": "direct",
@@ -10272,10 +9638,7 @@
     "electron/main.cjs:process.env.SPACEFACE_SEMI_SPACE_MB"
   ],
   "check": "Run the isolated worker and shell lifetime fixtures through start, cancel, replacement, retry and disposal. Verify bounded concurrent workers and release of previous ownership. The director checks long-session behavior during the ordinary integrated run, never by deliberately exhausting laptop memory.",
-  "dependsOn": [
-    "LIFE-W9",
-    "LIFE-W10"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -10669,10 +10032,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-ONE-NAME",
-        "CONTENT-STATION-FACES-DATA"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/station/serviceQuotes.js",
         "src/ui/station/screens/shipworks.js",
@@ -21276,10 +20636,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-ROPE-HARPOON",
-        "FX-VERB-SOUNDS-WHOLE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/audioRecipes.js",
         "src/audio/combatVerbCues.js",
@@ -21320,9 +20677,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-BEND-SOUNDS-A"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/audioRecipes.js",
         "src/audio/combatVerbCues.js",
@@ -27342,9 +26697,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-YARD-RETIRE-SAVES"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/asteroid/asteroidRenderer3d.js",
         "src/ui/asteroid/inspector.js",
@@ -27386,9 +26739,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-YARD-RETIRE-SAVES"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/fieldBuild/fieldArchitectPanels.js",
         "src/systems/siteStructuralModel.js",
@@ -27430,9 +26781,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-YARD-LADDER-PALETTE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/pilotWork.js",
         "src/systems/asteroidInteriorPuzzle.js",
@@ -33085,9 +32434,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "DRAW-10-STOP"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/load/warmPaths.js",
         "src/render/pipelineReadiness.js",
@@ -33130,9 +32477,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "DRAW-10-READERS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/partsLibrary.js",
         "src/render/rigidOpaqueBatch.js",
@@ -33186,20 +32531,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-20",
-        "TIME-4",
-        "DRAW-7",
-        "GATE-5",
-        "LOAD-6",
-        "TIME-11",
-        "LIFE-7",
-        "TIME-14",
-        "LOAD-7",
-        "LOAD-9",
-        "DRAW-8",
-        "RENDER-ORPHANS-1"
-      ],
+      "dependsOn": [],
       "files": [
         "src/core/renderTable.js",
         "src/core/simPoseTable.js",
@@ -33244,9 +32576,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "LIFE-8-HOME"
-      ],
+      "dependsOn": [],
       "files": [
         "src/core/simLaneMain.js",
         "src/core/wholeSimBrowserWorker.js",
@@ -35542,10 +34872,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HAUL-SOUND",
-        "FX-MIX-LISTEN"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/audioRecipes.js",
         "src/audio/sampleLibrary.js",
@@ -35658,9 +34985,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "PLAY-SAVE-CLIP"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/runClipAudio.js",
         "src/ui/runClip.js",
@@ -37202,10 +36527,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-YARD-RETIRE-SAVES",
-        "SIM-YARD-DEFENCE-PLACE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/saveVersion.js",
         "src/save/migrations.js",
@@ -37519,10 +36841,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "GATE-WEB-EDITION",
-        "FX-LOADING-THREE-KEYS"
-      ],
+      "dependsOn": [],
       "files": [
         "assets/ui/web/first-still.webp",
         "assets/ui/web/loading-film.mp4",
@@ -38444,9 +37763,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "STRUCT-SWARM-TEXT-LIST"
-      ],
+      "dependsOn": [],
       "files": [
         "src/localization/catalogs/zh-CN.js",
         "src/localization/fonts.js",
