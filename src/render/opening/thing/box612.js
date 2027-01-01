@@ -21,7 +21,7 @@ function skin(maps,state,pane=false,lamp=false) {
     fragmentShader:`
       varying vec3 casting;
       uniform sampler2D mill;
-      uniform float ice, loose, gain, pool;
+      uniform float ice, loose, gain, pool, breath;
     `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       // A split shackle slips out of the open jaws at release.
       if(loose>.5 && casting.z>1.33 && casting.x>1.39 && vColor.b>.37)discard;
@@ -48,6 +48,24 @@ function skin(maps,state,pane=false,lamp=false) {
       diffuseColor.rgb=mix(paint,vec3(.53,.65,.69)*wear.r,rime);
     `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*gain;
+      #if PORT == 1
+        if(casting.x<0. && breath>=0.){
+          vec2 p=(casting.zy-vec2(0.,.194))*vec2(2.58,2.44);
+          float pulse=1.-exp(-.85*breath);
+          float beat=.5+.5*cos(18.*pulse);
+          totalEmissiveRadiance+=vec3(.009,.19,.68)*beat*
+            exp(-8.*length(p-vec2(.28*sin(pulse*7.),.03)));
+          diffuseColor.a=max(diffuseColor.a,.72);
+        }
+      #else
+        // The nineteen inset counters disappear in order, right to left.
+        if(breath>=0. && casting.x< -2.2 && abs(casting.y+.042)<.018 && q.z<.405){
+          float units=19.*(1.-smoothstep(0.,3.13,breath));
+          float lit=step(floor(casting.z/.043+9.5)+1.,floor(units));
+          diffuseColor.rgb*=.08+lit;
+          totalEmissiveRadiance=lit*vec3(1.3,.47,.083);
+        }
+      #endif
       #if HEADLAMP == 1
         float bulb=step(.373,vColor.r)*step(.3,vColor.g)*step(.03,casting.x);
         totalEmissiveRadiance+=vec3(1.,.72,.32)*pool*(1.-loose)*bulb;
@@ -83,7 +101,7 @@ export async function box612({far=false,nose=false,twin=false,side=false,numbere
     t.anisotropy=4;
   }
   maps[0].colorSpace=T.SRGBColorSpace;
-  const state={ice:{value:0},loose:{value:0},gain:{value:.095},pool:{value:2.1}};
+  const state={breath:{value:-1},ice:{value:0},loose:{value:0},gain:{value:.095},pool:{value:2.1}};
   const metal=skin(maps,state),glass=skin(maps,state,true),bulb=skin(maps,state,false,true);
   const lamp=root.getObjectByName('Lamp'),drum=root.getObjectByName('MOTION_DRONE_DRUM');
   const hoses=root.getObjectByName('Hoses');
@@ -94,7 +112,8 @@ export async function box612({far=false,nose=false,twin=false,side=false,numbere
   }
   return {
     root,lamp,drum,
-    condition(frost=0,cut=false){
+    condition(frost=0,cut=false,breath=-1){
+      state.breath.value=breath;
       state.ice.value=T.MathUtils.clamp(frost,0,1);
       state.loose.value=cut?1:0;
     },
