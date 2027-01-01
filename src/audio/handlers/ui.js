@@ -462,7 +462,9 @@ export const uiHandlers = {
       // SHIFT-13: the gate-align spool voice's caption is the handler-named
       // "Drive winding up." on jump:chargeStart, never this recipe's generic line.
       captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',
-      noDistanceCull: rid === 'sfx.playerDamage',
+      // The channel carries a bearing. A fast incoming round can still
+      // be outside the ordinary weapon mix when the first warning fires.
+      noDistanceCull: rid === 'sfx.playerDamage' || rid === 'sfx_seeker_inbound',
     });
     if (rid === 'sfx_travel_arrival') this._playJumpArrivalLayer(opts, isCritical);
     else if (rid === 'sfx_travel_settle' || rid === 'sfx_travel_interdiction') {

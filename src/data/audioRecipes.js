@@ -1127,9 +1127,13 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 440, filterQ: 3.0,
     repeatCount: 2, repeatIntervalS: 0.4,
   },
+  { id: 'sfx_seeker_turned', twin: 'seeker:turned',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
+    baseFreq: 890, freqSweep: [890, 305], sweepTimeS: 0.105,
+    gainEnvelope: { attack: 0.004, sustain: 0.055, release: 0.09 },
+  },
   // A single low pulse leaves space for the break-roll cadence at close range.
-  {
-    id: 'sfx_seeker_inbound', twin: 'combat:fire',
+  { id: 'sfx_seeker_inbound', twin: 'combat:fire',
     category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
     baseFreq: 560, freqSweep: [560, 490], sweepTimeS: 0.048,
     gainEnvelope: { attack: 0.006, sustain: 0, release: 0.065 },

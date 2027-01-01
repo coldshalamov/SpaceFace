@@ -1383,7 +1383,7 @@ export function emitSeekerTells(vfx, dt) {
     const stamp = (vfx._seekerTellStamp = (vfx._seekerTellStamp + 1) >>> 0);
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
     const sizes = vfx._seekerTellSizesScratch || (vfx._seekerTellSizesScratch = {});
-    let retained = 0, anyLit = false, soonest = Infinity;
+    let retained = 0, anyLit = false, soonest = Infinity, incoming = null;
     // The bolt walk grouped only guided rounds, in their displayed order.
     // Keep the pilot's pursuers first without visiting ordinary tracers.
     for (let i = 0; i < total && (i < pursuing || retained < SEEKER_TELL_MAX_ACTIVE); i++) {
@@ -1395,7 +1395,7 @@ export function emitSeekerTells(vfx, dt) {
       // Audio and the chase clamp follow the first impact even when all
       // lamp slots are full. A fast missile may arrive before a nearer one.
       const eta = huntsYou ? seekerSampleTimeToImpact(sample, player, pose) : Infinity;
-      if (eta < soonest) soonest = eta;
+      if (eta < soonest) { soonest = eta; incoming = sample; }
       if (retained >= SEEKER_TELL_MAX_ACTIVE) continue;
       const ex = sample.x, ez = sample.z;
       const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
@@ -1459,11 +1459,15 @@ export function emitSeekerTells(vfx, dt) {
       const tone = seekerTellDangerTone(maxUrgency);
       const first = vfx._seekerDangerAcc == null;
       vfx._seekerDangerAcc = (vfx._seekerDangerAcc ?? 0) + (Number.isFinite(dt) ? dt : 0);
-      // One heads-up, then the existing break-roll cadence. Salvos share a caption.
-      if (first || (tone.intervalS > 0 && vfx._seekerDangerAcc >= tone.intervalS)) {
+      // A brief loss of guidance or a handoff across the 3s line isn't a new salvo.
+      const gap = simTime - vfx._seekerLastThreat;
+      const announce = first && !(gap >= 0 && gap < 1.5);
+      vfx._seekerLastThreat = simTime;
+      if (announce || (tone.intervalS > 0 && vfx._seekerDangerAcc >= tone.intervalS)) {
         vfx._seekerDangerAcc = 0;
         vfx.bus.emit('audio:cue', { id: 'sfx_seeker_inbound', gain: tone.gain || 0.26,
-          rate: maxUrgency > 0 ? tone.rate : 0.8, captionOwned: !first });
+          position: { x: incoming.x, z: incoming.z },
+          rate: maxUrgency > 0 ? tone.rate : 0.8, captionOwned: !announce });
       }
     } else {
       vfx._seekerDangerAcc = null;

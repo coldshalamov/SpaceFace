@@ -6,6 +6,10 @@ import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 
+// A single pressure front can catch several rounds over successive ticks.
+// Its sound is transient. The ledger still gets every returned missile.
+const heardReturns = new WeakSet();
+
 export function shoveSeekers(state, bus, field, deployed, now, dt) {
   const lane = state.entityIndex?.byTag?.get(ORDNANCE_TAG);
   if (!lane?.size || !deployed?.swarmFeelPhases) return;
@@ -34,5 +38,9 @@ export function shoveSeekers(state, bus, field, deployed, now, dt) {
     stampPlayerThrow(state, p);
     bus.emit('seeker:turned', { missileId: p.id, missileGeneration: p.occupantGeneration,
       targetId: d.targetId, verb: 'shove', pos: { ...p.pos } });
+    if (!heardReturns.has(field)) {
+      heardReturns.add(field);
+      bus.emit('audio:cue', { id: 'sfx_seeker_turned', gain: 0.4, position: { x: p.pos.x, z: p.pos.z } });
+    }
   }
 }

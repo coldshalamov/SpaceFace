@@ -33,6 +33,7 @@ const ROPE_CAPTIONS = Object.freeze({
 // is the presentation event that draws its visual twin (data/audioRecipes.js `twin`).
 export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_seeker_inbound: Object.freeze({ text: 'Missile inbound.', urgency: 'high', event: 'combat:fire' }),
+  sfx_seeker_turned: Object.freeze({ text: 'Missile turned back.', urgency: 'normal', event: 'seeker:turned' }),
   sfx_hero_wallop: Object.freeze({ text: 'A cannon round wallops the hull.', urgency: 'high', event: 'hullBurst:hit' }),
   sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'physics:impact' }),
   sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'physics:impact' }),
