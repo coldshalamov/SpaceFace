@@ -206,12 +206,13 @@ export function unexplained(before, ship, load, line, dt) {
   if (!before || !(dt > 0)) return null;
   const nx = load.pos.x - ship.pos.x, nz = load.pos.z - ship.pos.z, span = Math.hypot(nx, nz) || 1;
   const pull = (before.ratio + (line?.loadRatio ?? 0)) / 2 * ROPE_RATING / span;
-  // The stick explains the ship only roughly: below `noise` it is the jets and the flight computer, not a plow.
+  // Stick and rope explain only roughly. Below `noise` it is the jets, the flight computer or the rope between
+  // two readings, not a plow. Leaning into those fed a hard swing until the line broke.
   const rest = (body, was, x, z, noise) => {
     const out = { x: ((body.vel.x - was.vx) / dt - x + was.push.x) / 2, z: ((body.vel.z - was.vz) / dt - z + was.push.z) / 2 };
     const a = Math.hypot(out.x, out.z), keep = a < noise ? 0 : Math.min(1, 200 / a);
     return { x: out.x * keep, z: out.z * keep };
   };
-  return { ship: rest(ship, before.ship, before.thrust.x + nx * pull / ship.mass, before.thrust.z + nz * pull / ship.mass, 40),
-    load: rest(load, before.load, -nx * pull / load.mass, -nz * pull / load.mass, 6) };
+  return { ship: rest(ship, before.ship, before.thrust.x + nx * pull / ship.mass, before.thrust.z + nz * pull / ship.mass, 40 + pull * span / ship.mass),
+    load: rest(load, before.load, -nx * pull / load.mass, -nz * pull / load.mass, 6 + pull * span / load.mass) };
 }
