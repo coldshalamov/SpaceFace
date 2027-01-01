@@ -12,12 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { createManifestRegistry } from '../src/core/manifestRegistry.js';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
-// Measured resident packages in MiB. Pallas uses all twenty industrial
-// pressings, including the drill and sorter that Tethys omits. These reuse
-// the existing finishes. The new geometry adds 1.33 MiB to the Pallas stack.
-// The Swarm stack now carries the corvette's four Flotsam maps (900 KiB
-// unique) and its lighter geometry. Count shared finishes only once.
-const PINNED = { swarm: 40.33, helios: 83.86, peak: 96.15, peakId: 'sector_pallas_drift', censusHelios: 44.08, censusPallas: 52.02 };
+// Measured resident packages in MiB after the berth and freight refit.
+// Pallas still peaks at 141 packages (75.23 geometry + 23.05 textures).
+// Count shared finishes once. The independent preset budgets below stay fixed.
+const PINNED = { swarm: 40.57, helios: 85.28, peak: 98.28, peakId: 'sector_pallas_drift', censusHelios: 44.2, censusPallas: 52.14 };
 
 
 test('registry: a second registration replaces the first until the first read, then throws', () => {

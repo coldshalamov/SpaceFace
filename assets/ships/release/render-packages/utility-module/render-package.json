@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6179f6f63ccafde0a9e201eb84b889e942dc148c6abe0e31d2272e1b6967de83",
+  "contentHash": "60d5e7eb7ccfacdd8cda3f974748dcf8eb30f46d08a005ff78f6653101200c8e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -270,16 +270,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f94202f0216f5b814abc3d396833024426d457b7b23713577a104577bf95bbd6",
+      "geometryHash": "1346a5636ef7f1719415eaf69f31e11834f2b695139a666213fdf0eae37c9b82",
       "id": "sf.render.utility-module.mesh.band.primitive.7",
-      "indexCount": 654,
+      "indexCount": 864,
       "indexed": true,
-      "materialHash": "59c1ef77bb17a8ac238cc6d88e86820a28211f53806008a3843a1ad235f3a6bf",
+      "materialHash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.utility-module.static-opaque-lane.1",
       "nodeId": "sf.render.utility-module.mesh.band",
       "primitiveIndex": 7,
-      "vertexCount": 396
+      "vertexCount": 536
     },
     {
       "bounds": {
@@ -404,10 +404,10 @@
       "textures": []
     },
     {
-      "hash": "59c1ef77bb17a8ac238cc6d88e86820a28211f53806008a3843a1ad235f3a6bf",
-      "id": "material:59c1ef77bb17a8ac238cc6d8",
-      "name": "esk_armor_plate",
-      "pipelineKey": "opaque:double",
+      "hash": "5dca10d6295a128acc4298036930955f20a403982556adcf37c9add50c7868a6",
+      "id": "material:5dca10d6295a128acc429803",
+      "name": "esk_paint_logistics_teal",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -424,9 +424,9 @@
       ]
     },
     {
-      "hash": "5dca10d6295a128acc4298036930955f20a403982556adcf37c9add50c7868a6",
-      "id": "material:5dca10d6295a128acc429803",
-      "name": "esk_paint_logistics_teal",
+      "hash": "86b2f29a27c22347250726af1f6d2ba958945281567aa151b328af1ed1de9845",
+      "id": "material:86b2f29a27c22347250726af",
+      "name": "esk_armor_plate",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1283,7 +1283,7 @@
     }
   },
   "render": {
-    "bytes": 59652,
+    "bytes": 61260,
     "resources": [
       {
         "bytes": 161643,
@@ -1298,7 +1298,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "0533ec58b67713dae537a29b53697b9c11d1dbf4774819a695bbc6a0ab3f1c3c",
+    "sha256": "a135bceff009b1337bd7e81ef50d19e87f03df1e5ab08b20e2d859366c515df1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1733,7 +1733,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_utility_module.glb"
   },
-  "runtimeHash": "ff5f0e45413440d3ebcb3d4186e3996aaed3c852ef529eff38be42a846b7e903",
+  "runtimeHash": "0aec79d5890b83fca31450cdb564b41f36f92b3b3e437f6521aa2e9c0f9b3208",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

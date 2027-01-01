@@ -157,7 +157,16 @@ function utilityModule(get) {
     const a = i * Math.PI * 2 / 7;
     const blade = (radius, offset, y) => [axis[0] + radius * Math.sin(a + offset), y,
       axis[2] + radius * Math.cos(a + offset)];
-    rack.face([blade(.16, 0, 2.48), blade(.65, .25, 2.48), blade(.67, .7, 2.51), blade(.16, .55, 2.51)], .52);
+    // Close each stamped vane. An open sheet forces the whole shared
+    // armor finish to render back faces, even on the walls and cooler.
+    const top = [blade(.16, 0, 2.48), blade(.65, .25, 2.48), blade(.67, .7, 2.51), blade(.16, .55, 2.51)];
+    const underside = top.map(([x, y, z]) => [x, y - .032, z]);
+    rack.face(top, .52);
+    rack.face([...underside].reverse(), shade);
+    for (let j = 0; j < top.length; j++) {
+      const next = (j + 1) % top.length;
+      rack.face([top[next], top[j], underside[j], underside[next]], steel);
+    }
   }
   rack.section(1, [1, 0, .31], [[1.94, .76, .94, .21], [2.29, .69, .89, .21],
     [2.85, .37, .72, .17]], shade);
