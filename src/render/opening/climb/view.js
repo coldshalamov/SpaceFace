@@ -227,7 +227,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       wake.position.y=2.4;
     }
     tow(site,now,search.spots);
-    ship(b?.stand,site.pilot,now,wake);
+    ship(b?.stand,site.pilot,now,wake,search.spots[1]);
     if (b) {
       beacon.position.copy(b.bus.pos);
       beacon.position.y+=8;

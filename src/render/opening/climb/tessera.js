@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { gateLamps } from '../gateParts.js';
 import { chaseLights } from './chase.js';
 import { tessera as loadShip } from '../tessera.js';
 import { at,mesh } from '../well/kit.js';
@@ -29,9 +30,14 @@ export async function tessera(root,kit) {
   const door=box(port,green,3.7,.32,2.55,-.25,1.24,-.4);
   const axle=mesh(port,new T.CylinderGeometry(.82,.82,2.8,12),kit.yellow,2.3,1,0);
   axle.rotation.x=Math.PI/2;
-  const lights=at(ship,new T.InstancedMesh(new T.SphereGeometry(.29,8,5),kit.amber,5));
+  const bank=at(ship,new T.Group(),5.3,2.28,-1.03);
+  bank.rotation.x=-1.87;
+  bank.scale.setScalar(.29);
+  const strike=await gateLamps(bank);
+  bank.children[0].position.set(0,0,0);
+  box(bank,kit.trim,15.1,2.9,1.3,0,0,-.87);
   const pose=new T.Matrix4();
-  for(let i=0;i<5;i++) lights.setMatrixAt(i,pose.makeTranslation(-1.5+i*2.1,3.15,-4.45+i*.78));
+  const reflection=new T.Vector3();
   const clamps=[-1,1].map(side=>{
     const arm=at(port,new T.Group(),side*1.45,1.31,-1.42);
     box(arm,kit.yellow,.37,.42,1.55,0,.06,.61);
@@ -48,7 +54,7 @@ export async function tessera(root,kit) {
     new T.MeshBasicMaterial({color:0xa0785d,transparent:true,depthWrite:false})));
   const frost=mesh(port,new T.IcosahedronGeometry(3.4,1),
     new T.MeshBasicMaterial({color:0xdcf4ff,transparent:true,depthWrite:false}));
-  const draw=(s,p,now,light)=>{
+  const draw=(s,p,now,light,spill)=>{
     gate.visible=!!s?.runner;
     if(gate.visible) {
       run(s,now,light);
@@ -86,7 +92,19 @@ export async function tessera(root,kit) {
     for(const m of plugs) m.visible=!!s.docked && (!m.name.endsWith('_lamp') || age<2.18);
     door.visible=!s.docked || age<.2;
     axle.rotation.y=s.drill ? age*14 : 0;
-    lights.count=Math.min(5,Math.max(0,Math.floor((age-2.15)*2.6)));
+    const lit=Math.min(5,Math.max(0,Math.floor((age-2.15)*2.6)));
+    strike(lit,now);
+    if(lit) {
+      bank.updateWorldMatrix(true,false);
+      reflection.set((lit-3)*3,0,0);
+      spill.target.position.copy(bank.localToWorld(reflection));
+      spill.position.copy(reflection);
+      spill.position.y+=1.7;
+      spill.position.z+=.72;
+      spill.angle=.86;
+      spill.color.setHex(0xffb550);
+      spill.intensity=9;
+    }
     nose.visible=now-s.horn<.48;
     motes.visible=!!s.docked;
     for(let i=0;i<12;i++) {
