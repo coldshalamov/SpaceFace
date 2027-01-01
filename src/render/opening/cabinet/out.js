@@ -53,7 +53,9 @@ export async function outbound(scene, kit, site, drone, camera) {
     const e = site.bursts.at(-1);
     if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
     flash.color.setHex(e?.make && now - e.at < .1 ? 0xd7eeff : 0xffc780);
-    flash.intensity = e ? 8600 * Math.exp(-16 * (now - e.at)) : 0;
+    // During the fold a succession of sockets tears within metres of the eye.
+    const energy = e?.make === 'front' ? 1150 : 8600;
+    flash.intensity = e ? energy * Math.exp(-16 * (now - e.at)) : 0;
     if (outside) {
       flash.position.set(0, 2, -1263);
       flash.color.setHex(0xff6a28);
