@@ -69,7 +69,7 @@ export async function vugView(site, canvas, flight) {
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
   const shift=await lastShift(rock,stall.scene,warm);
-  const ascend=rise(root,rock,v,stall.scene);
+  const ascend=await rise(root,rock,v,stall.scene);
   const birth=answer(stage.renderer);
   const rows=await windows(rock.cave,v,rock);
   const facets = crystal(rock.cave,warm,rock.lump.material), beam = shaft(root);
@@ -196,12 +196,12 @@ export async function vugView(site, canvas, flight) {
   // stage graph and an empty instance range does not upload their buffers.
   const midX=innerWidth/2, midY=innerHeight/2;
   pose(8,midX,midY);
-  ascend(pilot.pos,19,warm,camera,true);
+  ascend.update(pilot.pos,19,warm,camera,true);
   await stage.rehearse(camera);
   birth.draw(camera,v,pilot.pos,4.5,1/60,midX,midY);
   birth.draw(camera,v,pilot.pos,7.6,1/60,midX,midY);
   birth.draw(camera,v,pilot.pos,10,1/60,midX,midY);
-  ascend(pilot.pos,-1,warm,camera);
+  ascend.update(pilot.pos,-1,warm,camera);
   warm.color.setHex(0xffdf9e);
   pose(0,midX,midY);
   stage.draw(camera);
@@ -224,13 +224,14 @@ export async function vugView(site, canvas, flight) {
         }
       }
       shift(now);
-      ascend(pilot.pos,t,warm,camera);
+      ascend.update(pilot.pos,t,warm,camera);
       motes(now);
       facets(dt);
       if(t<2.4 || t>=7.38) stage.draw(camera);
       birth.draw(camera,v,pilot.pos,t,dt,x,y);
     },
     dispose() {
+      ascend.dispose();
       birth.dispose();
       rows.dispose();
       heads.dispose();

@@ -10,6 +10,7 @@ export async function lastShift(rock,cast,lamp) {
   const bit=cast.getObjectByName('bit1');
   bit.rotation.set(Math.PI/2,.25,-.85);
   bit.position.set(4.4,.22,24.98);
+  bit.material=bit.material.clone();
   bit.material.emissive.setHex(0x372110);
   rock.cave.add(boot,bit);
   const floor=rock.deck;

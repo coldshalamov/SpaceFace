@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { landing } from './landing.js';
 import { collar } from './collar.js';
 import { strata } from './strata.js';
 
-export function rise(root,rock,v,scene) {
+export async function rise(root,rock,v,scene) {
   const shaft=new T.Group(), floor=new T.Group();
   shaft.visible=false;
   root.add(shaft);
@@ -30,13 +31,10 @@ export function rise(root,rock,v,scene) {
   const fines=new T.Points(grit,new T.PointsMaterial({size:.052,color:0xcfb198,transparent:true,opacity:.53}));
   fines.frustumCulled=false;
   shaft.add(fines);
-  const steel=new T.MeshStandardMaterial({color:0x927969,metalness:.66,roughness:.48});
-  const grate=new T.InstancedMesh(new T.BoxGeometry(.17,.33,10),steel,23);
-  grate.frustumCulled=false;
-  shaft.add(grate);
+  const arrival=await landing(floor);
   const red=new T.Color(0xff3919);
   const o=new T.Object3D();
-  return (p,t,warm,camera,rehearsal=false)=>{
+  function update(p,t,warm,camera,rehearsal=false){
     shaft.visible=t>=19;
     if(!shaft.visible) return;
     const up=rehearsal ? 34 : v.up;
@@ -88,16 +86,7 @@ export function rise(root,rock,v,scene) {
     grit.setDrawRange(0,rehearsal ? dust.length/3 : grains/3);
     grit.attributes.position.needsUpdate=true;
     for(const m of chunks) m.instanceMatrix.needsUpdate=true;
-    for(let i=0;i<23;i++){
-      const kick=lid ? T.MathUtils.smoothstep(lid.age,0,.1) : 0;
-      const angle=kick*1.64;
-      const arm=(i-22)*.47;
-      o.position.set(5.17+arm*Math.cos(angle)+kick*3,34-up-arm*Math.sin(angle)+kick*2,0);
-      o.scale.setScalar(1);
-      o.rotation.set(0,0,-angle);
-      o.updateMatrix();
-      grate.setMatrixAt(i,o.matrix);
-    }
-    grate.instanceMatrix.needsUpdate=true;
-  };
+    arrival.update(rehearsal?25.9:t,lid,camera);
+  }
+  return {update,dispose:arrival.dispose};
 }
