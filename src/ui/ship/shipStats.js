@@ -49,7 +49,7 @@ export const SHIP_STAT_DEFS = Object.freeze([
   Object.freeze({
     id: 'firepower',
     label: 'Firepower',
-    meaning: 'Damage per second you can keep on a target, mount by mount.',
+    meaning: 'Gun damage per second, mount by mount, before extra shots, piercing or burns.',
     floor: 10,
     // Anchored above the strongest fit the catalogue can actually reach. The corrected strongest
     // full legal fit (every weapon slot at its best legal gun, every module slot at its best legal
