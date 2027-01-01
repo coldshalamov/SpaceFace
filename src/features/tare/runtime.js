@@ -7,6 +7,7 @@ import { buildVug, stepVug } from './vug.js';
 import { buildWell, machines, contacts } from './well.js';
 
 import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
+import { buildRide, stepRide } from './ridein.js';
 import { buildScale, scaleDone, stepScale } from './scale.js';
 
 import { buildClimb, climb } from './climb.js';
@@ -18,9 +19,10 @@ export const beats = [
   { id: 'scale', inbound: true, start: [0, 1062], goal: 'haulway-in', done: scaleDone,
     camera: 54, controls: ['flight', 'rope'], build: buildScale },
   { id: 'haulway-in', inbound: true, start: [0, 1004], done: () => false,
-    camera: 54, controls: ['flight'], build(site) {
-      site.pilot.mass = 1.9;
-      site.doors[1].open = true;
+    camera: 54, controls: ['flight', 'rope'], build(site) {
+      Object.assign(site.pilot, { mass: 1.9, radius: 2.4, rot: Math.PI / 2 });
+      site.doors[1].open = site.doors[2].open = true;
+      buildRide(site);
     } },
   { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
@@ -140,6 +142,7 @@ export function tickTare(site, input = site.state.input) {
   }
   if (site.hall) flyHall(site, dt, input);
   else if (site.beat.id === 'cabinet') stepCabinet(site, dt, input);
+  else if (site.ride) stepRide(site, dt, input);
   else if (site.beat.inbound) {
     flyDrawer(site, dt, input);
     if (site.beat.id === 'scale') stepScale(site, dt, input);
@@ -149,6 +152,7 @@ export function tickTare(site, input = site.state.input) {
     rope(site, dt, input);
   }
   for (const b of state.entities.values()) {
+    if (b.kind === 'wagon' && site.ride) continue;
     const steps = b.fixed || b.life != null ? 1 : Math.max(1, Math.ceil(Math.hypot(b.vel.x, b.vel.z) * dt / b.radius));
     for (let n = 0; n < steps; n++) {
       advance(b, dt / steps);

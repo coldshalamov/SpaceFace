@@ -31,13 +31,13 @@ export const WELL = nearest(480), BEND = nearest(800), TURN = line.findIndex(p =
 
 export function buildRide(site) {
   const now = site.state.simTime;
-  const r = site.ride = { called: now + 10, leaves: now + 13, s: -40, speed: FAST, wagons: [], riders: [], wick: null,
+  const r = site.ride = { called: now + 2.2, leaves: now + 5.2, s: -40, speed: SLOW, wagons: [], riders: [], wick: null,
     third: null, shy: 0, camera: 54, landed: null, hint: false };
   for (let i = 0; i < 6; i++) {
     r.wagons.push(body(site, 'wagon', -17, 1060, i ? 90 : 260, 4, { fixed: true, hook: i > 0, car: i, vel: { x: 0, z: 0 } }));
   }
   // The platform. Nine who do this every morning, Wick, who has missed twice, and 577.
-  for (let i = 0; i < 9; i++) r.riders.push(tin(site, -11, 940 - i * 7, { car: 1 + Math.floor(i / 2), early: i % 3 * 0.05 }));
+  for (let i = 0; i < 9; i++) r.riders.push(tin(site, -11, 940 - i * 7, { car: 1 + Math.floor(i / 2), short: !!(i % 2), early: i % 3 * 0.05 }));
   r.wick = tin(site, -10, 956, { number: 611 });
   r.third = tin(site, -10, 872, { number: 577 });
   for (const [x, y] of LEGS) body(site, 'leg', x, y, 400, 2, { fixed: true, hit: 0 });
@@ -57,6 +57,28 @@ export function wire(a, b, length, dt) {
   return j / dt;
 }
 
+// The side of a passing car is solid. Slide along the tangent so a hook
+// caught late cannot pull a drawer (or its camera) through the next car.
+function flank(r, d, dt) {
+  if (d.gone || d.pos.z > -600) return;
+  for (const w of r.wagons) {
+    if (!(w.s > 0)) continue;
+    const x = d.pos.x - w.pos.x, z = d.pos.z - w.pos.z;
+    const nx = Math.sin(w.rot), nz = -Math.cos(w.rot);
+    if (Math.abs(z*nx-x*nz)>12.5) continue;
+    const gap = x*nx+z*nz;
+    const limit = 4.1+d.radius;
+    const inward = d.vel.x*nx+d.vel.z*nz;
+    if (gap + inward*dt >= limit || gap < -limit) continue;
+    if (gap < limit) {
+      d.pos.x += nx*(limit-gap);
+      d.pos.z += nz*(limit-gap);
+    }
+    const j = Math.max(0, -inward)*d.mass;
+    push(d, nx*j, nz*j);
+  }
+}
+
 export function stepRide(site, dt, input) {
   const r = site.ride, p = site.pilot, now = site.state.simTime;
   train(r, now, dt);
@@ -64,7 +86,10 @@ export function stepRide(site, dt, input) {
   hands(site, r, now, dt, input);
   wick(site, r, now, dt);
   third(r, now, dt);
-  for (const d of [p, r.wick, ...r.riders]) if (!d.gone) bumps(site, d, now);
+  for (const d of [p, r.wick, r.third, ...r.riders]) if (!d.gone) {
+    flank(r, d, dt);
+    bumps(site, d, now);
+  }
   const view = p.line && p.line.s > WELL + 20 && p.line.s < TURN - 70 ? 120 : 54;
   r.camera += clamp(view - r.camera, -66 * dt, 62 * dt);
 }
@@ -72,7 +97,8 @@ export function stepRide(site, dt, input) {
 function train(r, now, dt) {
   if (now < r.leaves) return;
   const turn = TURN - GAP;
-  r.speed = clamp(FAST - (r.s - (turn - 190)) * 0.11, SLOW, FAST);
+  const boarding = r.caught ? (now - r.caught) / .5 : (r.s - 165) / 50;
+  r.speed = Math.min(SLOW + 20 * clamp(boarding, 0, 1), clamp(FAST - (r.s - (turn - 190)) * .11, SLOW, FAST));
   r.s += r.speed * dt;
   r.wagons.forEach((w, i) => {
     const s = w.s = r.s - i * GAP;
@@ -83,6 +109,15 @@ function train(r, now, dt) {
     w.vel.x = at.dx / n * r.speed;
     w.vel.z = -at.dy / n * r.speed;
     w.rot = Math.atan2(w.vel.z, w.vel.x);
+    // A ring on the lane side of the car, at the same height as the reel.
+    w.eye ??= { pos: {}, vel: w.vel, fixed: true };
+    w.socket ??= {};
+    w.socket.x = w.pos.x - 4.23 * at.dy / n;
+    w.socket.z = w.pos.z - 4.23 * at.dx / n;
+    // The fairlead winds inboard through the turn.
+    const offset = 4.23 * clamp((BEND + 110 - s) / 60, 0, 1);
+    w.eye.pos.x = w.pos.x - offset * at.dy / n;
+    w.eye.pos.z = w.pos.z - offset * at.dx / n;
   });
   // Another in fifty seconds, for anybody who would rather look at the refuges.
   if (r.s - 6 * GAP > line.length && !r.wagons.some(w => w.held)) {
@@ -100,14 +135,15 @@ function rider(r, d, now, dt) {
   if (d.gone) return;
   const w = r.wagons[d.car];
   if (!d.line && !d.flying) {
-    if (now > r.called) drive(d, -1.5, 0, dt * 2);
+    if (now > r.called) drive(d, clamp(-10 - d.pos.x, -1.5, 1.5), 0, dt * 2);
     else drive(d, 0, 0, dt * 2);
-    if (w.s > 0 && w.pos.z > d.pos.z - 2 - d.early * 60 && distance(w.pos, d.pos) < 16) d.line = w;
+    if (w.s > 0 && w.pos.z > d.pos.z - 2 - d.early * 60 && distance(w.pos, d.pos) < 16) { d.line = w; d.caught = now; }
     return;
   }
   if (d.flying) { flight(d, dt); if (-d.pos.z < 118) d.gone = true; return; }
   const s = w.s + 10, tight = (s > BEND && s < BEND + 110) || LEGS.some(([, y]) => s > WELL && Math.abs(-w.pos.z - y) < 26);
-  wire(d, w, tight ? 6 : WIRE, dt);
+  wire(d, w.eye, tight ? 6 : d.short ? 8 : WIRE, dt);
+  d.rot = Math.atan2(w.pos.z-d.pos.z, w.pos.x-d.pos.x);
   drag(d, dt);
   if (w.s > TURN + 2 + d.early * 50) { d.line = null; d.flying = true; }
 }
@@ -116,28 +152,48 @@ function hands(site, r, now, dt, input) {
   const p = site.pilot;
   if (input.rope) {
     if (p.line) { p.line.held = false; p.line = null; p.flying = now; r.release = { speed: speed(p), at: now }; }
-    else {
-      // The hook finds a ring. Anywhere near will do: he has done this every day for years.
-      const near = r.wagons.filter(w => w.hook && w.s > 0 && distance(w.pos, p.pos) < 20
-        && (distance(w.pos, input.aimWorld) < 20 || distance(w.pos, p.pos) < 12));
-      const w = near.sort((a, b) => distance(a.pos, p.pos) - distance(b.pos, p.pos))[0];
-      if (w) { p.line = w; w.held = true; r.caught = now; }
+    else r.castUntil = now + .28;
+  }
+  r.target = null;
+  if (!p.line) {
+    let best = Infinity;
+    for (const w of r.wagons) {
+      if (!w.hook || !(w.s > 0)) continue;
+      const point = w.socket;
+      const range = distance(point, p.pos);
+      if (range > 21 || point.z < p.pos.z - 5) continue;
+      const aim = distance(point, input.aimWorld);
+      if (aim > 23 && range > 15) continue;
+      const score = range + .5 * aim;
+      if (score < best) { best = score; r.target = w; }
+    }
+    if (r.target && now <= r.castUntil) {
+      p.line = r.target;
+      p.line.held = true;
+      p.caught = r.caught = now;
+      r.castUntil = 0;
+      p.flying = 0;
     }
   }
-  r.hint = !r.caught && now > r.called && now < r.leaves + 3;
+  if (r.target && !r.hintAt) r.hintAt = now;
+  r.hint = !r.caught && now - r.hintAt < 1.65;
   const n = Math.max(1, Math.hypot(input.moveX, input.moveZ));
   if (p.line) {
-    wire(p, p.line, input.pull ? 6 : WIRE, dt);
+    wire(p, p.line.eye, input.pull ? 6 : WIRE, dt);
     drag(p, dt);
     push(p, input.moveX / n * 46 * p.mass * dt, input.moveZ / n * 46 * p.mass * dt);
-    p.rot = Math.atan2(p.line.pos.z - p.pos.z, p.line.pos.x - p.pos.x);
+    const ring = p.line.socket;
+    p.rot = Math.atan2(ring.z - p.pos.z, ring.x - p.pos.x);
     // The Hairbrush. It takes you off the train like crumbs off a table.
     if (p.line.s > TURN + 34) { p.line.held = false; p.line = null; p.flying = now; r.brushed = true; drive(p, -p.pos.x, 22); }
   } else if (p.flying) {
     flight(p, dt);
     if (speed(p) < 12 || -p.pos.z < 20) p.flying = 0;
     if (-p.pos.z < 125) r.landed = Math.max(r.landed || 0, 125 + p.pos.z);
-  } else drive(p, input.moveX / n * 24, input.moveZ / n * 24, dt * (input.brake ? 6 : 2.6));
+  } else {
+    p.rot = Math.atan2(input.aimWorld.z-p.pos.z, input.aimWorld.x-p.pos.x);
+    drive(p, input.moveX / n * 24, input.moveZ / n * 24, dt * (input.brake ? 6 : 2.6));
+  }
 }
 
 // Nothing falls in here. It only slows. The draught of the Siding turns you in, and takes speed for every degree that
@@ -163,7 +219,7 @@ function wick(site, r, now, dt) {
     const on = p.line && now - r.caught > 1.1;
     if (on && now - r.caught < 4) {
       w.line = p;
-      r.bitten = now;
+      w.caught = r.bitten = now;
       // His hook was already out. He comes off the platform when it bites.
       w.pos.x = p.pos.x - 2;
       w.pos.z = p.pos.z - WIRE;

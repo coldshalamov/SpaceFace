@@ -6,6 +6,7 @@ import { railAt, WELL } from '../../../features/tare/ridein.js';
 import { workLight } from './haulLight.js';
 import { shoulder, slips } from './verge.js';
 import { furnish, gallery } from './niches.js';
+import { boarding } from './boarding.js';
 import { freight } from './train.js';
 
 function services(box, side, z, pitch) {
@@ -161,7 +162,8 @@ export function tunnel(root, steel, cast, site, rock) {
   lights(road, 0xffb353, amber);
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
-  const train = site.beat.id === 'haulway' ? () => false : freight(road, cast.fleet, site, lamp.engine);
+  const train = site.beat.inbound ? freight(road, cast.fleet, site, lamp.engine) : null;
+  const riders = train && boarding(road, steel, site);
   return (now, visible, z, hand, spot) => {
     road.visible = visible;
     if (!visible) return;
@@ -169,7 +171,8 @@ export function tunnel(root, steel, cast, site, rock) {
     lamp.step(now, site.pilot.pos, hand, spot, back);
     sleepers(z, back);
     for (const trim of arches) trim(z, back);
-    signal.material.emissiveIntensity = train(now, z) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+    signal.material.emissiveIntensity = train?.(now, z) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+    riders?.(now);
     paper(lamp.engine);
     return lamp.engine;
   };

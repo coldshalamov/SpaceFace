@@ -1,0 +1,117 @@
+import * as T from 'three';
+import { at } from '../well/kit.js';
+import { centre } from './bore.js';
+import { punches } from './type.js';
+import { stock } from './stock.js';
+
+function warnings(root, steel) {
+  const { box, finish } = stock(root, steel);
+  const letters = punches(root, 400, 0xffedc7);
+  const face = new T.Matrix4().makeRotationY(Math.PI);
+  const boards = ['MEN WHO', 'HOOK THE TRAIN', 'WILL LEAVE', 'IN PIECES'];
+  for (const [i, words] of boards.entries()) {
+    const z = -866 + i * 60, x = centre(z) - 8;
+    box(0, x+8, 11.7, z, 42, .7, .86);
+    for (const side of [-1,1]) {
+      box(1, x+side*8, 10.4, z, .29, 3, .31);
+      box(5, x+side*10, 9, z-.19, .21, 3.7, .32);
+      box(0, x+8+side*16, 12.92, z, .31, 3.4, .39, side*.48);
+    }
+    box(3, x, 9, z, 20, 3.6, .36);
+    box(6, x, 7.21, z-.22, 20.3, .22, .24);
+    box(0, x, 10.88, z-.39, 20.4, .24, 1.38);
+    letters.stamp(words, 0, 0, .21, Math.min(18.7,words.length*1.82), 2.62, face.setPosition(x,9,z));
+    at(root, new T.PointLight(0xffce80, 145, 13), x, 10.3, z-3.1);
+  }
+  letters.finish();
+  finish();
+}
+
+// Reuse one set of buffers across casts. The drums and wagon eyes stay in
+// world space, including while the pilot is being pulled across the camera.
+export function boarding(road, steel, site) {
+  const group = at(road, new T.Group());
+  warnings(group, steel);
+  const pose = new T.Object3D(), up = new T.Vector3(0,1,0);
+  const a = new T.Vector3(), b = new T.Vector3(), dir = new T.Vector3();
+  function batch(g, capacity) {
+    const m = at(group, new T.InstancedMesh(g, new T.MeshBasicMaterial(), capacity));
+    m.frustumCulled = false;
+    m.setColorAt(0, new T.Color());
+    return m;
+  }
+  const rings = batch(new T.TorusGeometry(.86,.155,8,24),5);
+  const strands = batch(new T.CylinderGeometry(1,1,1,6), 12*12+5);
+  const grit = batch(new T.OctahedronGeometry(), 128);
+  const tint = new T.Color();
+  function put(m, color, strength) {
+    pose.updateMatrix();
+    m.setColorAt(m.count,tint.setHex(color).multiplyScalar(strength));
+    m.setMatrixAt(m.count++,pose.matrix);
+  }
+  function cable(d, now) {
+    const target = d.line;
+    if (!target || d.gone) return;
+    const own = d === site.pilot;
+    const end = target.socket ?? target.pos;
+    const x = d.pos.x, z = d.pos.z;
+    const dx = end.x-x, dz = end.z-z;
+    const length = Math.hypot(dx,dz);
+    const age = now-d.caught;
+    const draw = T.MathUtils.smoothstep(age,0,.064);
+    const ring = target.eye ? 1.13 : .32;
+    const vibration = .34*Math.exp(-5*age)+.041;
+    const sag = Math.min(1.8, Math.max(0,14-length)*.16);
+    a.set(x,.32,z);
+    for (let k=1;k<=12;k++) {
+      const f = k/12, t = f*draw;
+      const wave = Math.sin(Math.PI*f);
+      b.set(x+t*dx, .32+(ring-.32)*t + wave*(vibration*Math.sin(53*now-10*f)-sag), z+t*dz);
+      pose.position.lerpVectors(a,b,.5);
+      dir.subVectors(b,a);
+      const len = dir.length();
+      pose.quaternion.setFromUnitVectors(up,dir.normalize());
+      const thick = own ? .082 : .047;
+      pose.scale.set(thick,len+.012,thick);
+      put(strands, own ? 0xffd27b : 0xb49b71, (own ? 1.35 : .66)+.27*Math.cos(25*now-k));
+      a.copy(b);
+    }
+    if (age>.62) return;
+    for (let j=0;j<(own ? 42 : 7);j++) {
+      const t = age*1.6;
+      pose.position.set(end.x+t*(2+3*Math.sin(j*23)),ring+t*(4+3*Math.cos(j*43))-7*t*t,end.z-t*(3+j%13));
+      pose.rotation.set(j,t*11,j*3);
+      pose.scale.setScalar((1-t)*(.039+.022*(j%4)));
+      put(grit,j%4 ? 0xad5422 : 0xffc150,j%4 ? .94 : 3);
+    }
+  }
+  return now => {
+    const ride = site.ride;
+    group.visible = !!ride;
+    if (!ride) return;
+    rings.count = strands.count = grit.count = 0;
+    for (const w of ride.wagons) {
+      if (!w.hook || !(w.s>0) || w.pos.z > -480) continue;
+      pose.position.set(w.socket.x,1.13,w.socket.z);
+      pose.rotation.set(0,Math.PI*1.25-w.rot,0);
+      const hot = w === ride.target || w === site.pilot.line;
+      pose.scale.setScalar(hot ? 1.09 : 1);
+      put(rings,hot ? 0xffd477 : 0xda8633,hot ? 2.1+.5*Math.sin(now*17) : .72);
+      a.set(w.pos.x,-.49,w.pos.z).lerp(pose.position,.85);
+      a.y = -.49;
+      b.copy(pose.position);
+      b.y = .39;
+      pose.position.lerpVectors(a,b,.5);
+      dir.subVectors(b,a);
+      pose.scale.set(.21,dir.length(),.21);
+      pose.quaternion.setFromUnitVectors(up,dir.normalize());
+      put(strands,0x95714c,.86);
+    }
+    cable(site.pilot,now);
+    for (const d of ride.riders) cable(d,now);
+    cable(ride.wick,now);
+    for (const m of [rings,strands,grit]) {
+      m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+    }
+  };
+}
