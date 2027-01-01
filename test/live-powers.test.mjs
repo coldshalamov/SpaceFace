@@ -3,21 +3,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lookup } from '../scripts/ci/evidence/catalog.mjs';
-import { POWER_SHOTS, pickFrames, stepOfPicture } from '../scripts/ci/evidence/live-powers.mjs';
+import { PNG } from 'pngjs';
+import { chooseFrames, frameNumber } from '../scripts/ci/evidence/live-powers.mjs';
+import { POWER_SHOTS } from '../scripts/ci/evidence/power-sets.mjs';
 import { follow, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
 
-test('a drawn frame is named by the step it showed, and each moment gets its own', () => {
-  const log = [[0, 100], [100, 102], [200, 105], [300, 111], [400, 118], [500, 126]];
-  assert.equal(stepOfPicture(log, 150), 105, 'the note after the picture knows what it showed');
-  assert.equal(stepOfPicture(log, 900), 126);
-  const frames = [50, 150, 250, 350, 450].map(at => ({ at, data: String(at) }));
-  const picked = pickFrames(frames, log, 102, [2, 8, 20]);
-  assert.deepEqual(picked.map(f => f.step), [3, 9, 24]);
-  assert.equal(new Set(pickFrames(frames, log, 102, [40, 41, 42]).map(f => f.at)).size, 3, 'a late picture is better than the same one twice');
-  assert.deepEqual(pickFrames([], log, 102, [1]), [null]);
+test('a picture is known by the number in its corner, and each moment gets its own', () => {
+  for (const n of [0, 1, 0x3a7, 4095]) for (const filterType of [0, 1, 2, 3, 4]) {
+    const data = Buffer.alloc(64 * 4 * 8, 200);
+    for (const at of [0, 4, 256, 260]) data.set([n >> 8, n >> 4, n].map(v => (v & 15) * 16 + 8), at);
+    assert.equal(frameNumber(PNG.sync.write({ width: 64, height: 8, data }, { filterType })), n);
+  }
+  const log = [[1, 100], [2, 104], [3, 112], [4, 120], [5, 131]].map(([n, step]) => ({ n, step }));
+  const chosen = (...wishes) => chooseFrames(log, wishes).map(row => row?.n ?? null);
+  assert.deepEqual(chosen({ step: 101 }, { step: 110 }, { step: 130 }), [2, 3, 5]);
+  assert.deepEqual(chosen({ step: 101 }, { step: 102 }, { step: 103 }), [2, 3, 4], 'never the same frame twice');
+  assert.deepEqual(chosen({ n: 2 }, { step: 200 }), [2, 5], 'a late picture is better than none');
+  assert.deepEqual(chooseFrames([], [{ step: 1 }]), [null]);
 });
 
 test('every picture can be asked for by name', () => {
@@ -42,62 +47,75 @@ test('each power reaches the bodies laid for it', async t => {
       await h.step(1);
       input.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
     };
-    const play = async (event, steps, act, more = {}) => {
-      if (!more.keep) await follow(host, { event: 'none', steps: [0], ms: 0 }, options);
+    const play = async (event, steps, act, keep = false) => {
+      if (!keep) await follow(host, { event: 'none', ms: 0 }, options);
+      const pressed = Math.round(state.simTime * 60);
       await act?.();
-      const ran = await follow(host, { event, steps, keep: true, ms: 20_000, ...more }, { wait: options.wait });
+      const ran = await follow(host, { event, keep: true, ms: 20_000 }, options);
       assert.equal(ran.missed, undefined, JSON.stringify(ran));
+      await h.step(steps);
+      t.diagnostic(`${event} ${ran.from - pressed} steps after the press`);
       return readPower(host);
     };
-    const lay = async (name, more) => { const set = setPower(host, { name, ...more }); await h.step(3); return set; };
+    // The glass lies upside down over this floor: its right edge is towards -x.
+    const right = { x: -1, z: 0 };
+    const on = ([r, d]) => ({ x: pilot().pos.x - r, z: pilot().pos.z - d });
+    const pilot = () => state.entities.get(state.playerId);
+    const lay = async (name, more) => {
+      const set = setPower(host, { name, right, ...more });
+      await h.step(3);
+      assert.ok(Math.abs(Math.sin(pilot().rot / 2)) > 0.99, name + ': the nose points right on the glass');
+      return { ...set, foes: set.foes.map(id => ({ ...state.entities.get(id).pos })), rocks: set.rocks.map(id => ({ ...state.entities.get(id).pos })) };
+    };
 
     const first = await lay('rope', { move: true });
     t.diagnostic('open ground ' + first.room);
     assert.ok(first.room > 250, 'room to throw things about');
-    let read = await play('rope:latched', [20], () => tap('KeyF', first.rocks[0]));
+    let read = await play('rope:latched', 20, () => tap('KeyF', first.rocks[0]));
     assert.equal(read.held, true);
     await tap('KeyF');
     await h.step(5);
     assert.equal(readPower(host).held, false);
 
-    for (const [name, code, event, steps] of [['pull', 'Digit1', 'pull', [72]], ['shove', 'Digit2', 'shove', [26]]]) {
+    for (const [name, code, event, steps] of [['pull', 'Digit1', 'pull', 36], ['shove', 'Digit2', 'shove', 20]]) {
       const set = await lay(name);
-      read = await play(event, steps, () => tap(code, name === 'pull' ? { x: set.pilot.x + 190, z: set.pilot.z - 50 } : set.foes[0]));
+      read = await play(event, steps, () => tap(code, name === 'pull' ? on([150, -45]) : set.foes[0]));
       t.diagnostic(`${name} ${JSON.stringify(read)}`);
       assert.ok(read.fastest > 30, name);
     }
     let set = await lay('pin');
-    await play('pin:cast', [3], () => tap('Digit3', set.foes[0]));
-    read = await play('pin:held', [26], null, { keep: true });
+    await tap('Tab', set.foes[0]);
+    await h.step(4);
+    assert.equal(readPower(host).lock, true, 'Tab takes the raider under the swarm');
+    read = await play('pin:held', 22, () => tap('Digit3', set.foes[0]));
     t.diagnostic('pin ' + JSON.stringify(read));
 
     set = await lay('bomb');
-    await play('bomb', [6], () => tap('Digit4', set.rocks[0]));
-    await play('bomb:stuck', [2], null, { keep: true });
-    read = await play('bomb:blast', [18], () => tap('Digit4', set.rocks[0]));
+    await play('bomb:stuck', 2, () => tap('Digit4', set.rocks[0]));
+    read = await play('bomb:blast', 16, () => tap('Digit4', set.rocks[0]));
     t.diagnostic('bomb ' + JSON.stringify(read));
     assert.ok(read.fastest > 20);
 
     set = await lay('telekinesis');
-    const mouse = async (type, button, x, z) => {
-      const cursorWorld = aim({ x: set.pilot.x + x, z: set.pilot.z + z });
+    const mouse = async (type, button, ...spot) => {
+      const cursorWorld = aim(on(spot));
       input.ingestLaneDomEvent({ type, button, clientX: 700, clientY: 300, overFlightCanvas: true, cursorWorld });
       await h.step(1);
     };
-    await mouse('mousedown', 2, 85, -150);
-    await mouse('mouseup', 2, 235, -35);
+    await mouse('mousedown', 2, 75, -95);
+    await mouse('mouseup', 2, 195, -15);
     assert.equal(state.player.telekinesis.boxes.length, 1);
-    await mouse('mousedown', 0, 150, -90);
-    read = await play('telekinesis:thrown', [22], () => mouse('mouseup', 0, 290, 30));
+    await mouse('mousedown', 0, 135, -55);
+    read = await play('telekinesis:thrown', 20, () => mouse('mouseup', 0, 60, 45));
     t.diagnostic('telekinesis ' + JSON.stringify(read));
     assert.ok(read.fastest > 60);
 
     set = await lay('plow');
     input.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW' }, () => null));
-    await play('rig', [3], () => tap('Digit5', set.foes[0]));
-    read = await play('rig:scooped', [24], null, { keep: true });
+    await play('rig', 3, () => tap('Digit5', on([200, 0])));
+    read = await play('rig:scooped', 14, null, true);
     t.diagnostic('scooped ' + JSON.stringify(read));
-    read = await play('rig', [7], () => tap('Digit5', set.foes[0]));
+    read = await play('rig', 8, () => tap('Digit5', on([200, 0])));
     t.diagnostic('launched ' + JSON.stringify(read));
     assert.ok(read.fastest > 150);
     assert.notEqual(state.run.phase, 'ended');

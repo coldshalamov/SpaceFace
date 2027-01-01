@@ -8,8 +8,8 @@ import { livePowers } from './live-powers.mjs';
 
 /** All the time a door may spend on its extra pictures: under five minutes for both, of the job's thirty. Room for
  * every moment to run to its own limit, so that a slow one never takes the time of the next. */
-export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 112_000 });
-const POWERS_MS = 75_000;
+export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 127_000 });
+const POWERS_MS = 90_000;
 const CLOCK = 'evidence-moment';
 
 /** In the simulation worker. */

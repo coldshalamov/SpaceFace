@@ -1,4 +1,4 @@
-import { POWER_SHOTS } from './live-powers.mjs';
+import { POWER_SHOTS } from './power-sets.mjs';
 
 // This is both the question index for look.mjs and the allowlist for game-evidence.yml.
 // Give each repeatable question one name. Only checked-in recipes run on the worker.

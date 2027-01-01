@@ -5,9 +5,12 @@
 import { createTimeEffects } from '../../../src/core/timeEffects.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { wallBoxOf, wallGap } from '../../../src/combat/coverBreak.js';
+import { POWER_SETS } from './power-sets.mjs';
 
 const CLOCK = 'evidence-powers';
 const stages = new WeakMap(); // host -> { seen, bodies, at }
+// Steps of game time. The page knows which one it has drawn; the tick counter also runs while the game is held.
+const stepOf = state => Math.round(state.simTime * 60);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 // What the game announces when a power really happens. The first of each after a stage is the one that counts.
@@ -25,7 +28,7 @@ function stageOf(host) {
   stage = { seen: {}, bodies: [], at: null };
   for (const [event, name] of Object.entries(WATCH)) host.bus.on(event, p => {
     const key = name(p);
-    if (key) stage.seen[key] ??= host.state.tick;
+    if (key) stage.seen[key] ??= stepOf(host.state);
   });
   stages.set(host, stage);
   return stage;
@@ -59,39 +62,34 @@ export function openGround(host) {
   return best;
 }
 
-// Right is +x and down the screen is +z in the overhead view. A raider is [x, z], a rock [x, z, radius, mass].
-const SETS = {
-  swarm: { foes: [[190, -95]], rocks: [[-170, 70, 16, 60]] },
-  rope: { foes: [[250, 90]], rocks: [[150, -80, 16, 60], [-190, 60, 12, 30]] },
-  pull: { foes: [[95, -125], [265, -60], [235, 75]], rocks: [[80, 25, 12, 30], [200, -165, 13, 30], [290, 20, 10, 20]] },
-  shove: { foes: [[95, -50], [-70, -95], [-105, 45]], rocks: [[75, 75, 12, 30], [5, -115, 10, 20], [-20, 110, 13, 30]] },
-  pin: { foes: [[210, -60], [150, 115]], rocks: [[-120, -80, 13, 30]] },
-  bomb: { foes: [[115, -95], [170, -30]], rocks: [[125, -50, 14, 30], [190, -95, 11, 20]] },
-  telekinesis: { foes: [[110, -105], [175, -120]], rocks: [[130, -60, 13, 30], [205, -75, 10, 20], [-190, 20, 14, 40]] },
-  // Ahead of the bow, whichever way it points.
-  plow: { ahead: true, foes: [[330, 75]], rocks: [[95, -20, 11, 20], [125, 22, 12, 24], [165, -8, 10, 18], [205, 30, 12, 24], [235, -28, 11, 20]] },
-  load: { ahead: true, foes: [[260, -70]], rocks: [[135, 0, 16, 60]] },
-};
-
-/** Clear the last scene and lay the next one round a pilot at rest, whole and with every cooldown over. */
-export function setPower(host, { name, move = false }) {
+/**
+ * Clear the last scene and lay the next one round a pilot at rest, whole. `right` is the way the glass's right edge lies
+ * in the world, and the nose points that way. With `move`, the pilot is first set down on open floor.
+ */
+export function setPower(host, { name, right, move = false }) {
   const { state } = host, stage = stageOf(host), pilot = pilotOf(host);
-  const helpers = host.runtime.getHelpers(), set = SETS[name];
+  const helpers = host.runtime.getHelpers(), set = POWER_SETS[name];
   for (const id of stage.bodies) if (state.entities.get(id)) helpers.removeEntity(id, { immediate: true });
+  // A rock about to crack is remembered by its number alone. The next Bomb can be given that number, and crack instead.
+  const cracks = state.materialReactions || [];
+  for (let i = cracks.length; i--;) if (stage.bodies.includes(cracks[i].id)) cracks.splice(i, 1);
+  // A Pull well outlives its pictures by two seconds, and would reach into the next ones.
+  host.registry.get('fields')._clearAll('cleared', 'evidence');
   if (move) {
     const spot = openGround(host);
-    host.registry.get('world').relocatePlayerInSector({ x: spot.x, z: spot.z, heading: 0 });
+    host.registry.get('world').relocatePlayerInSector({ x: spot.x, z: spot.z, heading: Math.atan2(right.z, right.x) });
     stage.at = spot;
   }
-  pilot.vel.x = pilot.vel.z = 0;
+  pilot.vel.x = pilot.vel.z = pilot.angVel = 0;
+  pilot.rot = pilot.prevRot = Math.atan2(right.z, right.x);
   Object.assign(pilot, { shield: pilot.shieldMax, armorHp: pilot.armorMax, hull: pilot.hullMax });
-  const c = set.ahead ? Math.cos(pilot.rot) : 1, s = set.ahead ? Math.sin(pilot.rot) : 0;
-  const at = ([x, z]) => ({ x: pilot.pos.x + x * c - z * s, z: pilot.pos.z + x * s + z * c });
+  const at = ([r, d]) => ({ x: pilot.pos.x + right.x * r - right.z * d, z: pilot.pos.z + right.z * r + right.x * d });
   const foes = set.foes.map(seat => {
     const spec = makeEnemySpawnSpec('wasp_swarmer', 1, at(seat));
     spec.rot = Math.atan2(pilot.pos.z - spec.pos.z, pilot.pos.x - spec.pos.x);
-    // Nobody at the stick and guns cold, so that what moves it is the power.
-    Object.assign(spec.data, { ai: null, weapons: [] });
+    // The round's own kind of raider, after the pilot, with its guns cold: a shot is not what is being photographed.
+    spec.data.ai.huntPlayer = true;
+    spec.data.weapons = [];
     return helpers.spawnEntity(spec).id;
   });
   const rocks = set.rocks.map(seat => {
@@ -102,8 +100,7 @@ export function setPower(host, { name, move = false }) {
   });
   stage.bodies = [...foes, ...rocks];
   stage.seen = {};
-  const point = id => { const { x, z } = state.entities.get(id).pos; return { x, z }; };
-  return { foes: foes.map(point), rocks: rocks.map(point), pilot: { x: pilot.pos.x, z: pilot.pos.z }, room: Math.round(stage.at?.room ?? 0) };
+  return { step: stepOf(state), foes, rocks, pilot: { x: pilot.pos.x, z: pilot.pos.z }, room: Math.round(stage.at?.room ?? 0) };
 }
 
 /** How fast wall time feeds the simulation. Nothing at all gives the clock back. */
@@ -114,37 +111,23 @@ export function pace(host, { scale = null } = {}) {
   return true;
 }
 
-/**
- * Wait for the game to say `event` happened after this call (or, with `keep`, since the stage was set), then let it run
- * past the last of `steps`, slowly enough that a picture is drawn every few steps. `slow` holds until the first of them,
- * `scale` takes it from there.
- */
-export async function follow(host, { event, steps, slow, scale, keep = false, ms = 7000 }, { wait = sleep } = {}) {
+/** Wait for the game to say `event` happened after this call or, with `keep`, since the scene was laid. */
+export async function follow(host, { event, keep = false, ms = 7000 }, { wait = sleep } = {}) {
   const { state } = host, stage = stageOf(host), deadline = performance.now() + ms;
   if (!keep) stage.seen = {};
   const { seen } = stage;
-  const until = async done => {
-    while (!done()) {
-      if (performance.now() >= deadline) return false;
-      await wait(5);
-    }
-    return true;
-  };
-  if (slow) pace(host, { scale: slow });
-  if (!await until(() => seen[event] != null)) return { missed: event, seen: { ...seen }, tick: state.tick };
-  const from = seen[event];
-  await until(() => state.tick >= from + steps[0]);
-  if (scale) pace(host, { scale });
-  await until(() => state.tick >= from + steps.at(-1) + 1);
-  if (slow) pace(host, { scale: slow });
-  return { from, tick: state.tick };
+  while (seen[event] == null) {
+    if (performance.now() >= deadline) return { missed: event, seen: { ...seen }, step: stepOf(state) };
+    await wait(5);
+  }
+  return { from: seen[event], step: stepOf(state) };
 }
 
 /** What became of the staged bodies, to print beside the picture. */
 export function readPower(host) {
   const { state } = host, { seen, bodies } = stageOf(host);
   const live = bodies.map(id => state.entities.get(id)).filter(e => e?.alive);
-  return { tick: state.tick, seen: { ...seen }, alive: live.length, of: bodies.length,
+  return { step: stepOf(state), phase: state.run?.phase, seen: { ...seen }, alive: live.length, of: bodies.length,
     fastest: Math.round(Math.max(0, ...live.map(e => Math.hypot(e.vel.x, e.vel.z)))),
     held: state.player.tether?.active === true, lock: bodies.includes(state.player.targetId) };
 }

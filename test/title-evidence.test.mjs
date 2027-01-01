@@ -290,12 +290,18 @@ test('a missing picture keeps the pass, a subsequent failure keeps its original 
 function launched(t, page, { broken = false, blank: black = false, bare = '' } = {}) {
   let clock = 0, screen = 'flight';
   const stages = [], zooms = [], films = [];
-  const frame = () => films.forEach(film => film({ data: visible.toString('base64'), metadata: { timestamp: clock / 1000 }, sessionId: 1 }));
+  // Each frame the browser draws carries its number in the corner, as evidence/live-powers.mjs asks of the page.
+  const log = [];
+  const frame = () => {
+    const n = log.length + 1, data = Buffer.from([...[n >> 8, n >> 4, n].map(v => (v & 15) * 16 + 8), 255, 8, 98, 206, 255]);
+    log.push({ n, at: clock, step: n * 10, x: 905 });
+    films.forEach(film => film({ data: PNG.sync.write({ width: 2, height: 1, data }).toString('base64'), sessionId: 1 }));
+  };
   const facts = { bomb: 'drift', primed: 'warning', mineArmed: true, chargeOn: true, chargeArmed: true, kills: 3, scars: 1 };
   Object.assign(page, {
     now: () => clock,
     keyboard: { async down() { if (broken) throw Error('gone'); }, async up() {}, async press() {} },
-    mouse: { async move() { clock += 20; frame(); }, async down() {}, async up() {} },
+    mouse: { async move() {}, async down() {}, async up() {} },
     context: () => ({ async newCDPSession() { return { on(_, film) { films.push(film); }, async send() {}, async detach() { films.length = 0; } }; } }),
     async waitForTimeout(ms) { clock += ms; frame(); },
     async screenshot({ path }) { clock += 500; writeFileSync(path, black ? blank : visible); },
@@ -303,7 +309,7 @@ function launched(t, page, { broken = false, blank: black = false, bare = '' } =
       if (Array.isArray(stage)) {
         const [power] = stage, at = { x: 0, z: 0 };
         stages.push(power);
-        return power === 'setPower' ? { pilot: at, foes: [at], rocks: [at] } : power === 'follow' ? { from: 0, tick: 60 }
+        return power === 'setPower' ? { step: log.length * 10, pilot: at, foes: [8], rocks: [9] } : power === 'follow' ? { from: log.length * 10 }
           : power === 'readPower' ? { seen: {}, alive: 1, of: 2, fastest: 90, held: true, lock: true } : true;
       }
       stages.push(stage);
@@ -314,8 +320,11 @@ function launched(t, page, { broken = false, blank: black = false, bare = '' } =
     async evaluate(fn, arg) {
       if (broken) throw Error('gone');
       const text = String(fn);
-      if (text.includes('worldToScreen')) return arg.map(() => ({ x: 400, y: 300 }));
-      if (text.includes('__sfFrameLog')) return { log: [[clock, 1], [clock + 1e6, 90]], screen };
+      if (text.includes('film.log.slice')) {
+        for (const [step, frames] = arg, to = log.length + frames; step != null ? !(log.at(-1)?.step >= step) : log.length < to;) { clock += 200; frame(); }
+        return { log: log.slice(-60), screen, at: arg[4].map(() => ({ x: 400, y: 300 })) };
+      }
+      if (text.includes('worldToScreen')) return { x: -1, z: 0 };
       if (text.includes('top:')) return { speed: 98, top: 100 };
       if (text.includes('camera:zoom')) return void zooms.push(arg);
       if (text.includes('Object.keys(named)')) return bare;
