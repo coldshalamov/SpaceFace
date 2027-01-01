@@ -17,14 +17,15 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
    pause.pauseScreen._retireAtMount=null; // seat the sheet again on this context
    pause.pauseScreen.onShow({state:s,bus:window.__BENCH_BUS,registry:window.BENCH.registry,helpers:{workerReadGeneration:()=>window.__workerGeneration}});
   });
-  const end=page.getByRole('button',{name:/end run/i});
+  // The confirmation's own button says End run too (0f5177554c).
+  const end=page.locator('.dp-lit__item--danger',{hasText:/end run/i});
   await page.evaluate(()=>{window.__BENCH_STATE.run.retireToken=null});
   await end.click();assert.equal(await page.locator('.sf-confirm').count(),0,'missing worker identity cannot fall through to Main Menu');
   await page.evaluate(()=>{window.__BENCH_STATE.run.retireToken=7});
   await end.click();
   await page.locator('.sf-confirm__cancel').click();assert.deepEqual(await page.evaluate(()=>window.__retire),[]);
   assert.equal(await page.evaluate(()=>window.__BENCH_STATE.mode),'paused','cancel leaves the run paused');
-  await end.click();assert.match(await page.locator('#sf-confirm-note').innerText(),/keep the Scrap you earned.*not ranked/i);
+  await end.click();assert.match(await page.locator('.sf-confirm').innerText(),/keep \d+ Scrap.*unranked[\s\S]*cannot resume this run/i);
   await page.waitForTimeout(800);
   await page.screenshot({path:`${out}/pause-confirm-${name}.png`});
   await page.evaluate(()=>{window.__BENCH_STATE.run.retireToken=8});
