@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { freedFleet } from './lamps.js';
 import { bargeView } from './barges.js';
 import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
@@ -68,11 +69,12 @@ export async function climbView(scene,kit,site,hall,drone) {
   const crane = craneView(root,kit);
   const barges = await bargeView(root,kit);
   const search = searches(root,kit);
+  const fleet = freedFleet(root,kit,hall.cans);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
   at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
   const wake = at(root,new T.PointLight(0xff8740,330,22));
   const beacon = at(root,new T.PointLight(0x93bcff,0,45));
-  return now => {
+  return (now,camera) => {
     hall.room.visible = false;
     root.visible = true;
     scene.background = hall.space;
@@ -88,5 +90,6 @@ export async function climbView(scene,kit,site,hall,drone) {
     search(site.climb,p,now);
     crane(site.climb,p,now);
     barges(site.climb,p,now);
+    fleet(site.climb,p,now,camera);
   };
 }

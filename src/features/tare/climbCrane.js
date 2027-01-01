@@ -50,6 +50,10 @@ export function crane(c,p,input,dt) {
   }
   if (Math.hypot(p.pos.x+32,gap)<12) strike(c,c.foot,18,-10);
   if (gap>230) return;
+  if (c.quiet) {
+    for (const b of c.cutters) if (b.at===null) c.w.move(b,b.x+b.side*dt*45,0,b.z+dt*12);
+    return;
+  }
   for (const b of c.cutters) {
     if (b.at !== null) continue;
     const attack = gap < 128-b.i*11;

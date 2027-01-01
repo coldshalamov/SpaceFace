@@ -24,7 +24,7 @@ export function climb(site, dt, input) {
   if (c.done) return;
   const x = p.pos.x;
   const edge = Math.max(0, Math.abs(x)-47);
-  drive(p, 21*input.moveX - Math.sign(x)*edge*3, -15 + 5*input.moveZ, dt*4);
+  drive(p, 21*input.moveX - Math.sign(x)*edge*3, c.quiet ? -8 : -15 + 5*input.moveZ, dt*4);
   advance(p, dt);
   c.distance = -p.pos.z - 1340;
   for (const t of c.towers) {
@@ -33,4 +33,10 @@ export function climb(site, dt, input) {
   crane(c,p,input,dt);
   queue(c,p,dt);
   c.w.step(dt);
+  if (c.distance >= 1440) {
+    c.quiet ??= site.state.simTime;
+    const seconds = site.state.simTime-c.quiet;
+    c.lamps = Math.min(400, Math.floor(Math.max(0, seconds-2)*30));
+    if (seconds >= 18) c.done = site.state.simTime;
+  }
 }

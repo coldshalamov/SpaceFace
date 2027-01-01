@@ -166,7 +166,7 @@ export async function outbound(scene, kit, site, drone, camera) {
       batch.instanceMatrix.needsUpdate = true;
     }
   }
-  return Object.assign(draw, { room, space, dispose() {
+  return Object.assign(draw, { room, space, cans, dispose() {
     if (scene.background === space) scene.background = background;
     family.dispose();
     space.dispose();
