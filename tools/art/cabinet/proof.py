@@ -56,8 +56,7 @@ def read(path):
             if 'cellFar' in path.stem:
                 # Distant cells are viewed only from the shaft. Keep depth on the
                 # gallery and rock cheeks. Drop hidden caps on small fittings.
-                if group in ('rail','pipe','door','frame') and c>-.01:continue
-                if group in ('west','east') and c>-.01 and abs(a)<.9:continue
+                if c>-.99 and not (group=='grating' and abs(d)>.99):continue
             data=chunks.setdefault(group,[])
             for i in f.loops:
                 x,y,z=mesh.vertices[mesh.loops[i].vertex_index].co
@@ -67,6 +66,9 @@ def read(path):
                     data.append((x,z,-y,a,d,-c,*uv.data[i].uv))
         pack(out,path.stem,chunks)
     return mesh
+if '--pack' in sys.argv:
+    for path in Path(tmp).glob('*.obj'):read(path)
+    sys.exit(0)
 mat=b.data.materials.new('Foundry')
 mat.use_nodes=True
 nodes=mat.node_tree.nodes
@@ -130,9 +132,8 @@ for i in range(10):
     trims.append(m)
 for path in Path(tmp).glob('*.obj'):
     mesh=read(path)
-    if path.stem in ('drawerFar','shards','meterFar'):continue
+    if path.stem in ('drawerFar','shards','meterFar','scrap'):continue
     if path.stem.startswith('cell') and path.stem!=name:continue
-    if '--pack' in sys.argv:continue
     o=b.data.objects.new(path.stem,mesh)
     scene.collection.objects.link(o)
     for m in trims:mesh.materials.append(m)
@@ -142,9 +143,8 @@ for path in Path(tmp).glob('*.obj'):
         left.location.x=-1.04
         left.scale.x=-1
         scene.collection.objects.link(left)
-if '--pack' in sys.argv:sys.exit(0)
 compare='--compare' in sys.argv
-if name=='cell' and not compare:
+if name=='cell' and not compare and '--tear' not in sys.argv:
     b.ops.mesh.primitive_cube_add(location=(0,-.24,2.65),scale=(2.75,.01,2.15))
     glass=b.data.materials.new('window proxy')
     glass.use_nodes=True
@@ -176,6 +176,13 @@ dist,center,direction,span={
     'torn':(2,(0,0,0),(.23,-1,-.21),2),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]
+if '--tear' in sys.argv:
+    scene.cycles.use_denoising=False
+    scene.cycles.samples=9
+    center=(4.25,-.78,4.13)
+    direction=(-.23,-1,.21)
+    dist=4
+    span=5
 if compare:
     scene.world.node_tree.nodes.get('Background').inputs[0].default_value=(0,0,0,1)
     dist=2 if name=='rack' else 8
@@ -200,6 +207,7 @@ for x,y,z,power,color in [(-.23,-.52,.46,19,(1,.48,.16)),(.48,-.3,.02,5,(1,.79,.
     lamp.data.size_y=.23
     lamp.data.color=color
 for suffix,k in ([('metal',1),('drone',1)] if compare else [('',1),('near',.5)]):
+    if '--tear' in sys.argv and k==1:continue
     if suffix=='drone':
         for obj in steel:obj.hide_render=True
         for obj in drone:obj.hide_render=obj.type=='MESH' and not obj.name.startswith('LOD0_')

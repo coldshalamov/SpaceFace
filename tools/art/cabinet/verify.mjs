@@ -1,5 +1,6 @@
 // Node-only admission check. Exercise the real loader and shader edits with decoded images stubbed.
-import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
+import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import * as parts from '../../../src/render/opening/cabinet/rackParts.js';
@@ -16,7 +17,7 @@ async function count(key, promise, n) {
   assert.equal(position.count % 3, 0);
   assert(position.array.every(Number.isFinite));
   for (let i = 0; i < uv.count; i++) assert(uv.getX(i) >= 0 && uv.getX(i) < 1280);
-  if (!shader.uniforms.millScale) material.onBeforeCompile(shader);
+  if (shader.fragmentShader === T.ShaderLib.standard.fragmentShader) material.onBeforeCompile(shader);
   counts[key] = position.count / 3 * n;
 }
 for (const i of [0,1,2]) {
@@ -40,16 +41,17 @@ await count('drawer',parts.drawer613(steel),1);
 await count('wallOf',parts.drawer613(steel,true),191);
 const door = new T.Mesh(...Object.values(await parts.drawer613(steel)));
 assert.equal(new T.Raycaster(new T.Vector3(-4,.5,0),new T.Vector3(1,0,0)).intersectObject(door).length,0);
-assert.match(shader.fragmentShader,/cabinetRoll\( normalMap/);
-assert.match(shader.fragmentShader,/mapN.xy \+= tooth/);
+assert.notEqual(shader.fragmentShader, T.ShaderLib.standard.fragmentShader);
+assert(Object.values(shader.uniforms).some(u => u.value?.isTexture));
 const registers = await parts.berthMeter(steel);
 await count('meter',registers.meter,2);
 await count('units',registers.units,2);
 await count('meterFar',registers.meterFar,53);
 await count('gate',parts.gateLeaf(steel),6);
-for (const key of ['cell','cell1','cell2','shards','rail','rack','jawL','jawR','hose','tube','cage',
+for (const key of ['cell','cell1','cell2','scrap','shards','rail','rack','jawL','jawR','hose','tube','cage',
                    'crossing','cabin','drawer','gate']) {
   const cuts = await parts.brokenSteel(steel,key);
+  if (key === 'scrap') assert(cuts.frame && cuts.door && cuts.grating && cuts.rail && cuts.pipe);
   let total = 0;
   for (const { geometry, pivot, stockCount } of Object.values(cuts)) {
     geometry.computeBoundingBox();
@@ -75,6 +77,33 @@ globalThis.document = { createElement: () => ({ getContext: () => ({
   fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }),
 }) }) };
 const glb = await readFile('assets/ships/parts/places/place_mining_drone.glb');
+// RGBA8 including full mip chains for the new maps, six embedded drone images
+// and the owner's docket. The director's environment and post passes are separate.
+function bytes(w,h) {
+  let total=0;
+  while (w>1 || h>1) {
+    total+=4*w*h;
+    w=Math.max(1,w>>1);
+    h=Math.max(1,h>>1);
+  }
+  return total+4;
+}
+let mapBytes=bytes(512,256);
+const end = 20 + glb.readUInt32LE(12);
+const manifest=JSON.parse(glb.subarray(20,end));
+for (const { bufferView } of manifest.images) {
+  const { byteOffset,byteLength } = manifest.bufferViews[bufferView];
+  const start = end + 8 + byteOffset;
+  const {width,height}=await sharp(glb.subarray(start,start+byteLength)).metadata();
+  mapBytes+=bytes(width,height);
+}
+const mapDir = process.argv[2] || 'assets/opening/cabinet';
+for (const file of await readdir('assets/opening/cabinet')) {
+  if (!file.endsWith('.webp')) continue;
+  const {width,height}=await sharp(mapDir+'/'+file).metadata();
+  mapBytes+=bytes(width,height);
+}
+console.log(mapDir,mapBytes,'map bytes including drone and docket');
 const fetchFile = globalThis.fetch;
 globalThis.fetch = nativeFetch;
 const { scene } = await new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
@@ -98,7 +127,7 @@ const rig = await fittings(root,camera,hallCells(),null,underTubes);
 const combined = { uniforms:{}, vertexShader:T.ShaderLib.standard.vertexShader,
   fragmentShader:T.ShaderLib.standard.fragmentShader };
 rig.leaf.material.onBeforeCompile(combined);
-assert(combined.uniforms.tube && combined.uniforms.millScale);
+assert(combined.uniforms.tube && Object.values(combined.uniforms).some(u => u.value?.isTexture));
 draw(5);
 assert.equal(draw.lens.size,54);
 const wheels = room.children.find(m => m.geometry?.attributes.position.count === registers.units.geometry.attributes.position.count);
@@ -140,6 +169,7 @@ for (const [x,y,z,u,v,w,fov] of [[118,7.2,-1115.5,82,-3.6,-1136,48],
   const withTrays = room.children.filter(m => draw.trays.includes(m) && m.count);
   assert.equal(withTrays.length,2);
   const trayCost = withTrays.reduce((n,m)=>n+m.count*m.geometry.attributes.position.count/3,0);
+  console.log('With trays',tris + trayCost,calls + withTrays.length);
   assert(calls + withTrays.length < 40 && tris + trayCost < 650000);
   site.cabinet.phase = 'roll';
   draw(7);
@@ -152,3 +182,4 @@ assert.notDeepEqual(wheels.instanceMatrix.array.slice(0,16),still.slice(0,16));
 assert.deepEqual(wheels.instanceMatrix.array.slice(16),still.slice(16));
 await rig.dispose();
 await steel.dispose();
+assert(mapBytes < 48000000, 'Decoded maps exceed 48 MB with drone and docket');

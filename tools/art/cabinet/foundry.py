@@ -56,6 +56,12 @@ def shards():
         poly(1,p,.25+.04*math.sin(i),.027)
     cast('shards')
 
+def curl(x,y,z,width):
+    path=[(0,0),(.02,.18),(.11,.34),(.26,.415),(.41,.39),(.52,.274),
+          (.45,.239),(.36,.317),(.26,.33),(.161,.269),(.09,.147),(.08,0)]
+    points=[(-z-d,y+h) for d,h in path]
+    add(1,f'extrude2d({points},{x-width/2},{x+width/2},plane="yz") | bevel(all,.008)')
+
 def cell(v=0,far=False,design=1):
     b=0 if far else .035
     # Basalt reveal, gallery cantilevers and recessed frame
@@ -67,7 +73,7 @@ def cell(v=0,far=False,design=1):
         poly(0,[(s*x,y) for x,y in [(4.98,0),(5.52,0),(5.78,4.7),(5.98,6.1),(5.06,5.9)]],.64,.91,b)
         tube(0,.14,(s*5.45,-1.6,.6),(s*5.45,-.22,3.96),n=4)
         if design!=0:
-            poly(6 if design==1 else 0,[(s*x,y) for x,y in [(2.65,4.84),(3.37,3.58),(3.68,5.83),(1.36,5.83)]],.93,.41,b)
+            poly(0 if design==1 else 6,[(s*x,y) for x,y in [(2.65,4.84),(3.37,3.58),(3.68,5.83),(1.36,5.83)]],.93,.41,b)
     mark('east')
     poly(4,[(-4,4.85),(4,4.85),(4,6.7),(2.6,6.7),(2.1,6.44),(.72,6.63),(-1,6.23),(-3.21,6.61),(-4,6.7)],-.32,1)
     mark('west')
@@ -78,7 +84,7 @@ def cell(v=0,far=False,design=1):
             poly(4,[(a,6.69),(a+w*.22,5.67),(a+w*.78,5.1+.27*(i%3)),(a+w,6.29)],.14+.32*math.sin(i+v),.58)
     mark('frame')
     plate(0,0,.08,.16,6,.84,.94,b)
-    plate(7,0,5.18,.54,10.4,.76,.87,b)
+    plate(0,0,5.18,.54,10.4,.76,.87,b)
     mark('grating')
     if far:plate(0,0,-.23,2.06,12.6,.34,4.19)
     else:
@@ -86,10 +92,10 @@ def cell(v=0,far=False,design=1):
         for i in range(17):plate(0,0,-.064,.23+i*.23,12.6,.032,.035)
     plate([6,0,2][v],0,-.13,4.16,12.6,.32,.16,b)
     mark('door')
-    plate([7,6,0][v],4.12,2.25,.45,1.9,4.48,.44,b,.16)
+    plate([0,6,1][v],4.12,2.25,.45,1.9,4.48,.44,b,.16)
     plate(3,4.1,2.6,.72,1.33,.48,.12)
     mark('frame')
-    plate([0,7,6][v],-4.1,2.43,.43,1.84,4.86,.59,b)
+    plate([0,1,6][v],-4.1,2.43,.43,1.84,4.86,.59,b)
     for i in [-2,-1,0,1,2]:
         plate(1,i*.98,2.65,.58,.095,4.4,.12,b*.45)
     mark('rail')
@@ -111,6 +117,40 @@ def cell(v=0,far=False,design=1):
         top=y+j*.73*(4.17-y)/(5.45-x)
         poly([5,6,7][(j+v)%3],[(a-.35,top+.04),(a+.34,top+.09),(a+.26,top-1.09+j*.23),(a-.31,top-1.24+j*.2)],1.83-j*.08,.05)
     if far:return
+    # Deep return channels fold back into the portal, with one corner peeled open.
+    mark('frame')
+    for s in [-1,1]:
+        a=s*2.99
+        plate(1,a,2.65,.862,.61,4.84,.123,.024)
+        plate(0,a+s*.216,2.65,.96,.138,4.67,.219,.021)
+        for h in [.62,2.4,4.72]:pin(1,a,h,.96,.079,.112,6)
+    plate(1,0,5.49,.99,10.11,.146,.23,.031)
+    plate(1,0,4.92,.99,9.87,.102,.254,.022)
+    for h in [4.93,5.53]:
+        poly(1,[(-5.13,h+.09),(-5.77,h+.09),(-5.61,h),(-5.89,h-.127),
+                (-5.53,h-.049),(-5.68,h-.24),(-5.35,h-.088),(-5.05,h-.064)],1.09,.083)
+    curl(-5.18,5.43,1.08,.31)
+    # Folded shutter edge. Leave both the inspection slot and the hinge exposed.
+    mark('door')
+    for a in [3.28,4.95]:
+        plate(1,a,2.25,.69,.119,4.23,.149,.022)
+        plate(0,a,2.25,.212,.152,4.26,.138,.021)
+    for h in [.21,4.27]:
+        plate(1,4.12,h,.69,1.7,.126,.14,.021)
+    poly(1,[(4.51,4.31),(4.57,4.72),(4.69,4.52),(4.75,4.82),
+            (4.82,4.57),(4.96,4.66),(4.91,4.24)],.695,.108)
+    curl(4.3,4.28,.74,.29)
+    # Only two digits survive the grinder.
+    plate(3,4.09,3.52,.714,1.26,.733,.113,.017,.086)
+    for a in [3.61,4.57]:pin(5,a,3.53,.79,.041,.061,6)
+    marks=[(4.04,3.5,.065,.47),(4.28,3.5,.073,.47)]
+    if v==1:marks.append((3.94,3.74,.26,.058))
+    else:marks.extend([(3.82,3.61,.061,.22),(3.94,3.51,.28,.055)])
+    marks.append((4.19,3.74,.24,.058) if v==2 else (4.28,3.27,.194,.053))
+    for a,h,w,l in marks:plate(8,a,h,.783,w,l,.027)
+    for j in range(4):
+        brace(1,(4.39,3.63-j*.047),(4.54,3.7-j*.047),.786,.018,.018)
+    mark('frame')
     for a in [-5.45,5.45]:
         tube(0,.043,(a,3.68,1),(a,3.96,1.36),(a,4.26,1))
     tube(1,.014,(-3.85,1.22,2),(-3.86,.99,2))
@@ -134,7 +174,7 @@ def cell(v=0,far=False,design=1):
             for j in [-1,1]:pin(1,s*5.43+j*.24,y,1.25,.071,.13,6)
     mark('door')
     for y in [1,3.83]:
-        plate(2 if y==1 else 0,4.78,y,.77,.74,.32,.13,.02)
+        plate(5 if y==1 else 0,4.78,y,.77,.74,.32,.13,.02)
         pin(5,5.01,y,.85,.105,.58,8,'z')
         for j in [-1,1]:pin(1,4.54,y+j*.083,.86,.046,.07,6)
     plate(1,4.1,2.34,.85,1.41,.088,.42,.02)
@@ -498,6 +538,30 @@ def meter(design=1):
         plate(7,0,.097,.138,.42,.074,.07)
         cast('meterFar')
 
+def bank(v):
+    # Floor, lintel, two reveals and three layers of silhouettes. Only for fixed
+    # distant cells looking out into the shaft, never for thrown iron.
+    for s in (-1,1):
+        mark('frame')
+        plate(0 if s<0 else 1,s*4.525,3.28,.24,3.55,6.75,.53)
+        plate(0,s*2.87,2.66,.58,.24,4.6,.62)
+    plate(0,0,5.75,.42,5.56,1.87,.87)
+    plate(0,0,.23,.42,5.56,.54,.87)
+    for i in range(-2,3):plate(1,i*.98,2.65,.58,.108,4.38,.115)
+    plate([0,6,1][v],4.13,2.32,.63,1.92,4.5,.34)
+    plate(3,4.1,2.6,.84,1.31,.52,.12)
+    plate(6,0,5.73,1.42,12.6,.34,.28)
+    mark('grating')
+    plate(0,0,-.21,2.06,12.6,.4,4.19)
+    mark('rail')
+    plate(1,0,1.14,4.09,12.6,.124,.12)
+    for x in [-5.57,0,5.57]:plate(0,x,.52,4.09,.127,1.24,.14)
+    x=[-1.65,1.42,-.82][v]
+    y=[2.16,1.46,3.71][v]
+    for j in range(v+1):
+        a=x+j*.73
+        poly([1,6,0][(j+v)%3],[(a-.35,y),(a+.34,y+.09),(a+.26,y-1.09+j*.23),(a-.31,y-1.24+j*.2)],1.83-j*.08,.05)
+
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d)
     build=globals()[family]
@@ -517,11 +581,14 @@ with tempfile.TemporaryDirectory() as d:
             cast('drawerFar')
         if R>=4 and family=='cell':
             shards()
+            cell(0,True)
+            cast('scrap')
             for v in range(3):
                 for far in [False,True]:
                     if not v and not far:continue
-                    cell(v,far)
+                    if far:bank(v)
+                    else:cell(v)
                     cast('cell'+('Far' if far else '')+str(v))
-        subprocess.run([blender,'-b','-t','3','--factory-startup','--python-exit-code','1',
+        subprocess.run([blender,'-b','-t','1' if '--tear' in sys.argv else '3','--factory-startup','--python-exit-code','1',
             '-P',str(Path(__file__).with_name('proof.py')),'--',*sys.argv[3:],str(tmp),family,stage],check=True)
 
