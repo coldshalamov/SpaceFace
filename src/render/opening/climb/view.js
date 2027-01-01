@@ -240,10 +240,10 @@ export async function climbView(scene,kit,site,hall,drone) {
       if(now-b.stand?.arrival>=8.05 && !b.stand.portX) {
         count.wheel.updateWorldMatrix(true,false);
         count.wheel.localToWorld(wake.position.set(-1.19,-39.47,8.75));
-        wake.intensity=61;
+        wake.intensity=30.5;
         beacon.color.setHex(0xa8cdff);
         count.wheel.localToWorld(beacon.position.set(-.29,-40.49,9.07));
-        beacon.intensity=27;
+        beacon.intensity=13.5;
       }
       if(b.stand?.portX!=null) {
         beacon.color.setHex(0x93bcff);

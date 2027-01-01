@@ -8,7 +8,8 @@ export async function tally(wheel,kit) {
   const clerk=await keeperBooth(wheel);
   box(kit.iron,0,-42,6,17,9,3);
   box(kit.dark,0,-44,8,16,3.2,1);
-  await tollPlate(wheel);
+  const notice=at(wheel,new T.Group(),0,1.75,0);
+  await tollPlate(notice);
   const light=await gateLamps(wheel);
   const grains=new T.BufferGeometry();
   const xyz=new T.BufferAttribute(new Float32Array(720*3),3);
