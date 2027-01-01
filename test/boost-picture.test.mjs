@@ -127,6 +127,15 @@ test('the flash at the bow grows with what was hit, and the metal leaves the way
   assert.ok(drawn(reaver).flash > drawn(wasp).flash * 1.5);
 });
 
+test('the metal of a ram flies on ahead of the ship that hit it', () => {
+  const g = matterRig(), ahead = [];
+  g.ship.vel = { x: 300, z: 0 };
+  g.owner._leanEffects.spawnSpark = (x, y, z, vx) => ahead.push(vx);
+  g.owner._leanEffects.fragments.spawnPlating = (x, y, z, axis, seed, w, motion) => ahead.push(motion.vx + 1);
+  presentRam(g.owner, g.view, { pos: { x: 0, z: 0 }, dx: 1, dz: 0, side: 0, stopped: false, weight: 0.6 });
+  assert.ok(ahead.length > 10 && ahead.every(v => v > 300), String(ahead));
+});
+
 test('a soft side jet held on lights and stays lit, and goes out when let go', () => {
   const jets = new PlayerRetroJets(THREE); jets.attach(new THREE.Scene()); jets.configure('engine_ion_small', 14);
   const sockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }], lit = [];

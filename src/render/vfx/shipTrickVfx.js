@@ -123,28 +123,30 @@ export function presentKick(owner, view, ship, heading, power, drive = CYAN) {
 }
 
 /** A ram: metal meets metal. The contact goes white and lights both hulls, plating and sparks leave the way of the
- *  blow, and sparks run back along both shoulders of the ship that goes on through. What stops it throws it all back.
+ *  blow, ahead of the bow. What stops it throws it all back.
  *  Everything is as big as what was hit (ramPicture.js, 0 to 1). */
 export function presentRam(owner, view, hit) {
   const w = hit.weight, ship = view.ship, { pos, dx, dz, stopped } = hit;
   const base = Number.isFinite(pos.y) ? pos.y : readPresentedPose(ship, owner.state, fromPose).y, top = base + (ship.radius || 10) * 0.9;
   // Drawn over the hulls, not between them, and off the face of whatever stopped the ship.
   const off = stopped ? -14 : 6, fx = pos.x + dx * off, fz = pos.z + dz * off;
-  owner._spawnSprite(SPR_FLASH, fx, top, fz, 0.07 + 0.09 * w, 12 + 40 * w, 22 + 70 * w, view.opacity, 0, HOT, 0, 0, 1, 0, MATTERS);
+  // Hot in the middle and out along the face that was hit, so that it is a flare across the bow and not a ball on it.
+  for (const side of [0, -1, 1]) {
+    const out = side * (3 + 8 * w), part = side ? 0.6 : 1; // smaller and dimmer, so the one flare tapers
+    owner._spawnSprite(SPR_FLASH, fx - dz * out, top, fz + dx * out, 0.07 + 0.09 * w, (12 + 40 * w) * part, (22 + 70 * w) * part,
+      view.opacity * part * part, 0, HOT, 0, 0, 1, 0, MATTERS);
+  }
   owner._eventLight({ x: fx, y: top, z: fz }, 'collision', { color: '#ffe2b8', peak: 3.5 + 4.5 * w, decay: 8, distance: 90 + 130 * w, priority: 0.9, height: 16 });
   const pool = owner._leanEffects, solids = pool?.fragments;
   if (!solids || view.still) return;
   const at = owner._toLocalXZ(pos.x, pos.z, shedAt), way = Math.atan2(dz, dx) + (hit.side || 0) * 0.3, out = stopped ? way + Math.PI : way;
-  const seed = hash32(Math.round(pos.x * 8), Math.round(pos.z * 8)), carry = stopped ? 0 : 0.55;
+  const seed = hash32(Math.round(pos.x * 8), Math.round(pos.z * 8)), carry = stopped ? 0 : 1;
   shedMotion.vx = (ship.vel?.x || 0) * carry; shedMotion.vz = (ship.vel?.z || 0) * carry;
   solids.spawnPlating(at.x, base + 3, at.z, out, seed, w, shedMotion);
   solids.spawnShearedMetal(at.x, at.z, way, seed, w > 0.5, base + 2);
-  spawnImpactSparks(pool, at.x, base + 3, at.z, out, stopped ? 2.2 : 1, 120, 260 + 240 * w, 7 + 17 * w, seed, 1.2);
-  const r = ship.radius || 10;
-  for (const half of [-1, 1]) {
-    spawnImpactSparks(pool, at.x - dz * half * r * 0.3, base + 3, at.z + dx * half * r * 0.3, way + half * 2.2, 0.5,
-      60, 150 + 120 * w, 3 + 9 * w, seed + half, 1);
-  }
+  // The ship comes on behind all this at its own speed. Anything slower only ever shows up as litter in its wake.
+  const pace = Math.hypot(shedMotion.vx, shedMotion.vz);
+  spawnImpactSparks(pool, at.x, base + 3, at.z, out, stopped ? 2.2 : 0.9, pace + 60, pace * 1.3 + 200 + 240 * w, 7 + 17 * w, seed, 1.2);
 }
 
 /** Swarm's Plating 3: the plough held out off the bow for as long as boost is, toothed, riding with the ship. */

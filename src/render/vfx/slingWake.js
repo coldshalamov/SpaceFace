@@ -36,7 +36,8 @@ class Burn {
     this.reach = (body.radius || 8) * (onTime ? 1.4 + 2.2 * size : 0.9);
     const env = this.env;
     // The main drive at full boost is 2.8 bright at 0.1: dead on time is half as strong again, late half of it.
-    this.throat = Math.max(1.1, Math.min(3.6, (body.radius || 8) * 0.26)) * (onTime ? 1 : 0.45);
+    // A heavy load that hardly moved gets a thin one: as wide as the ship's it stood there like a leaf.
+    this.throat = Math.max(1.1, Math.min(3, (body.radius || 8) * 0.2)) * (onTime ? 0.45 + 0.55 * size : 0.45);
     env.trailRadiance = onTime ? 3 : 1.5;
     env.trailOpacity = onTime ? 0.15 : 0.09;
     env.maxVisibleSpanWU = this.reach + dv * (onTime ? 0.9 : 0.3);

@@ -41,7 +41,9 @@ test('impact and pickup heights take precedence over the pilot, and deck scrapes
   owner._leanEffects = { spawnSpark: (x, y) => at.push(y - 3), fragments: {
     spawnPlating: (x, y) => at.push(y - 3), spawnShearedMetal: (x, z, axis, seed, heavy, y) => at.push(y - 2) } };
   fx.presentRam(owner, view, { pos: p, dx: -1, dz: 0, side: 1, stopped: false, weight: .4 });
-  assert.ok(at.length > 20 && at.every(y => y === 0), String(at));
+  // Three flashes that make one flare, the light, the plates, the sheared metal and fourteen sparks.
+  assert.equal(at.length, 3 + 1 + 1 + 1 + 14);
+  assert.ok(at.every(y => y === 0), String(at));
   assert.equal(lines.length, 0);
   fx.presentBroadside(owner, view, ship, p);
   fx.presentAnchor(owner, view, ship, p);
