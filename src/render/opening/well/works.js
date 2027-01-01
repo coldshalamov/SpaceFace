@@ -11,7 +11,8 @@ import { at } from './kit.js';
 // a long rail and a drawer lip can share the same worn edge and bevel.
 export function works(parent, k) {
   const batches = new Map(), fronts = new Map();
-  let fitting = null;
+  let fitting = null, panel;
+  const panels = [];
   const pose = new T.Object3D();
   const frame = new T.Matrix4();
   const pipe = new T.CylinderGeometry(.5, .5, 1, 6).rotateZ(Math.PI / 2);
@@ -32,11 +33,18 @@ export function works(parent, k) {
     pose.rotation.set(0, yaw, tilt, 'YXZ');
     pose.scale.set(w, h, d);
     pose.updateMatrix();
-    batches.get(key).rows.push([pose.matrix.clone().premultiply(frame), new T.Color(color), fitting]);
+    batches.get(key).rows.push([pose.matrix.clone().premultiply(frame), new T.Color(color), fitting, panel]);
   }
   return {
     fitting(id = null) { fitting = id; },
-    origin(x, y, z, yaw = 0) { frame.makeRotationY(yaw).setPosition(x, y, z); },
+    origin(x, y, z, yaw = 0, gallery = false) {
+      frame.makeRotationY(yaw).setPosition(x, y, z);
+      panel = null;
+      if (gallery && z > -330) {
+        panel = { x, z, opacity: 1, ranges: [] };
+        panels.push(panel);
+      }
+    },
     beam(color, x, y, z, w, h, d, yaw = 0, island = STEEL.flange, tilt = 0) {
       piece(steel(island), k.trim, color, x, y, z, w, h, d, yaw, tilt);
     },
@@ -49,7 +57,7 @@ export function works(parent, k) {
       pose.scale.set(sx, sy, .72);
       pose.rotation.set(-.045, Math.PI, 0, 'YXZ');
       pose.updateMatrix();
-      fronts.get(front).push({ matrix: pose.matrix.clone().premultiply(frame), id: fitting, slot: -1 });
+      fronts.get(front).push({ matrix: pose.matrix.clone().premultiply(frame), id: fitting, slot: -1, panel });
     },
     lamp(x, y, z, size, gain, color = 0xffce88) {
       const tint = new T.Color(color).multiplyScalar(gain);
@@ -83,17 +91,32 @@ export function works(parent, k) {
         banks.push({ group, near, matrices });
       }
       if (bake) {
+        let last;
         const field = storeLight(parent, k, batches);
         const frustum = new T.Frustum(), vp = new T.Matrix4(), sphere = new T.Sphere(undefined, 9);
         return (site, now, camera) => {
           field(site, now);
           if (!camera) return;
+          const step = Math.min(1, 5 * (now - (last ?? now)));
+          last = now;
+          for (const bank of panels) {
+            const p = site.pilot.pos;
+            const blocked = Math.abs(bank.x-p.x) < 45 && bank.z > p.z-12 && bank.z < camera.position.z+24;
+            const next = T.MathUtils.clamp(bank.opacity + (blocked ? -step : step), 0, 1);
+            if (next === bank.opacity) continue;
+            bank.opacity = next;
+            for (const { rgba, first, count } of bank.ranges) {
+              for (let i = first; i < first+count; i++) rgba.setW(i, next);
+              rgba.addUpdateRange(first*4, count*4);
+              rgba.needsUpdate = true;
+            }
+          }
           frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
           for (const { group, near, matrices } of banks) {
             if (near) near.count = 0;
             group.count = 0;
             for (const part of matrices) {
-              if (part.gone) { part.slot = -1; continue; }
+              if (part.gone || part.panel?.opacity < .5) { part.slot = -1; continue; }
               sphere.center.setFromMatrixPosition(part.matrix);
               part.close = !!near && camera.position.distanceToSquared(sphere.center) < 1600;
               const draw = part.close ? near : group;

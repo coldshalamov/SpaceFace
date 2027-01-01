@@ -16,7 +16,7 @@ export function fillWindows(parent, fronts, people) {
   if (!fronts.size || !people) return;
   const panes = [];
   const pane = new T.PlaneGeometry(5.5, 4.3).translate(0, 2.65, .25);
-  for (const matrices of fronts.values()) for (const { matrix, id } of matrices) {
+  for (const matrices of fronts.values()) for (const { matrix, id, panel } of matrices) {
     const i = panes.length;
     const slot = (i * 7 + Math.floor(i / 13)) % 16;
     const geometry = pane.clone();
@@ -27,9 +27,15 @@ export function fillWindows(parent, fronts, people) {
     }
     const lamp = roomLamp(Number(id.split('/')[1]));
     const color = lamp ? lamp.multiplyScalar(1.55 + Math.sin(i * 3.74) * .45) : new T.Color(.055, .033, .022);
-    panes.push({ id: id.replace('/door', '/glass'), geometry, matrix, material: { color } });
+    panes.push({ panel, id: id.replace('/door', '/glass'), geometry, matrix, material: { color } });
   }
   const windows = mesh(parent, mergeStaticChunkGeometries(panes, true), new T.MeshBasicMaterial({ map: people, vertexColors: true }));
+  const rgb = windows.geometry.attributes.color;
+  const rgba = new T.BufferAttribute(new Float32Array(rgb.count*4), 4);
+  for (let i=0; i<rgb.count; i++) rgba.setXYZW(i, rgb.getX(i), rgb.getY(i), rgb.getZ(i), 1);
+  windows.geometry.setAttribute('color', rgba);
+  windows.material.alphaHash = true;
+  panes.forEach(({ panel }, i) => panel?.ranges.push({ rgba, first: i*4, count: 4 }));
   windows.userData.tareParts = panes.map(({ id, matrix }, i) => ({ id, matrix, first: i * 6, count: 6 }));
 }
 

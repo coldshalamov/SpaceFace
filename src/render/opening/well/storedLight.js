@@ -40,7 +40,7 @@ export function storeLight(root, k, batches) {
   const chunks = new Map();
   for (const { geometry, material, rows } of batches.values()) {
     if (!chunks.has(material)) chunks.set(material, []);
-    for (const [matrix, color, id] of rows) chunks.get(material).push({ id, geometry, matrix, material: { color } });
+    for (const [matrix, color, id, panel] of rows) chunks.get(material).push({ id, panel, geometry, matrix, material: { color } });
   }
   const lit = [];
   for (const [source, pieces] of chunks) {
@@ -55,6 +55,21 @@ export function storeLight(root, k, batches) {
       const count = geometry.index?.count ?? geometry.attributes.position.count;
       if (id) ranges.push({ id, first, count, matrix });
       first += count;
+    }
+    // Alpha hash keeps opaque depth testing while a whole bank clears
+    // the chase sightline. All banks still share one draw per finish.
+    if (pieces.some(p => p.panel)) {
+      const rgb = g.attributes.color;
+      const rgba = new T.BufferAttribute(new Float32Array(rgb.count*4), 4);
+      for (let i=0; i<rgb.count; i++) rgba.setXYZW(i, rgb.getX(i), rgb.getY(i), rgb.getZ(i), 1);
+      g.setAttribute('color', rgba);
+      mat.alphaHash = true;
+      let offset = 0;
+      for (const { panel, geometry } of pieces) {
+        const count = geometry.attributes.position.count;
+        panel?.ranges.push({ rgba, first: offset, count });
+        offset += count;
+      }
     }
     if (mat.isMeshBasicMaterial) continue;
     part.castShadow = part.receiveShadow = true;

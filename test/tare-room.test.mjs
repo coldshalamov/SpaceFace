@@ -142,6 +142,12 @@ test('the machine stays inside the middle 60 percent through a wall reversal and
     const chase = followDrawer(camera, site);
     site.well.southClosed = true;
     site.fist.start = 2;
+    pilot.pos.z = -172;
+    for (let i=0; i<300; i++) {
+      chase.follow(1/60, 2+i/60);
+      const ray = camera.getWorldDirection(new T.Vector3());
+      assert.ok(-ray.y <= Math.sin(50*Math.PI/180) + 1e-6);
+    }
     for (const [x,z] of [[-185,-325], [135,-219], [0,-170], [20,-482]]) {
       pilot.pos.set(x, 0, z);
       for (const v of [350, -350]) {

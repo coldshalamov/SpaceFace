@@ -46,7 +46,7 @@ function drawers(w, k, span, cells, start) {
 function gallery(w, k, bay, index, first) {
   const { x, z, dx, dz, id } = bay;
   const span = Math.hypot(dx, dz);
-  w.origin(x + dx / 2, 0, z + dz / 2, -Math.atan2(dz, dx));
+  w.origin(x + dx / 2, 0, z + dz / 2, -Math.atan2(dz, dx), id === 'well' && dz !== 0);
   w.slab(k.rock, 0xffffff, 0, -41, 13, span + 5, 88, 19);
   const well = id === 'well';
   const runs = Math.ceil(span / 34);

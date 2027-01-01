@@ -34,7 +34,7 @@ export function followDrawer(camera, site) {
     const rim = Math.hypot(pos.x / 190, Math.max(0, pos.z + 325) / 160);
     if (site.well?.southClosed || Math.abs(pos.x) > 15) cleared = Math.min(1, cleared + dt * 1.65);
     const lift = T.MathUtils.smoothstep(cleared, 0, 1) * T.MathUtils.smoothstep(rim, .49, .94);
-    const tilt = T.MathUtils.degToRad(T.MathUtils.lerp(34 - 22 * intro, 88, lift));
+    const tilt = T.MathUtils.degToRad(T.MathUtils.lerp(34 - 22 * intro, 50, lift));
     const distance = T.MathUtils.lerp(75 + 55 * swing, 72, lift) - 6 * hit;
     const gain = dt ? 1 - Math.exp(-16 * dt) : 1;
     const ahead = Math.min(12, Math.max(-12, vel.z * .12));
