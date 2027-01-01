@@ -36,13 +36,13 @@ export function createEverywhere() {
       const H = rings[HAND], px = c.wpp || 0.3;
       touch = near(touch, F.reach.on ? 1 : 0, 14, dt);
       H.x = hand.x; H.y = hand.y; H.high = c.y; H.at = F.reduced ? 0 : AT_HAND; H.spin = 0.5; H.hole = 0.8;
-      H.sx = H.sy = 0; H.light = on ? F.fade * 1.05 : 0; H.draw = touch * 0.35;
-      Object.assign(H, roundOnGlass(camera, hand, 13 * px, c.y));
+      H.sx = H.sy = 0; H.light = on ? F.fade * 1.25 : 0; H.draw = touch * 0.35;
+      Object.assign(H, roundOnGlass(camera, hand, 15 * px, c.y));
 
-      // Your own ship: hardly there, until it is needed.
+      // Your own ship: asleep in the seams of it, until it has to work.
       const B = rings[HULL];
       B.x = hull.x; B.y = hull.y; B.high = s.y; B.at = AT_HULL; B.r = s.r * 1.75; B.hole = 0.86; B.spin = 0.09; B.ripple = 1.5;
-      B.light = s.on ? F.fade * (0.30 + 0.35 * F.effort) : 0;
+      B.light = s.on ? F.fade * 0.75 * clamp(F.effort * 1.6, 0, 1) : 0;
 
       // Round what you chose. It comes from wider than the thing and closes on it. What it has lost of its hull is open.
       // Two places for it, turn about: choose another and it swims from the one to the other.
@@ -85,8 +85,8 @@ export function createEverywhere() {
       W.r = s.r + (wave.r - s.r) * (1 - (1 - k) ** 2.4); W.grow = flying ? 2.4 * wave.r / WAVE_S * (1 - k) ** 1.4 * 0.3 : 0;
       W.light = flying ? F.fade * 1.4 * (1 - k * k) : 0;
 
-      wants[HAND] = 2;
-      wants[HULL] = s.on ? 3 : 0;
+      wants[HAND] = 3;
+      wants[HULL] = B.light > 0.02 ? 3 : 0;
       wants[MARK] = wants[MARK_2] = 0;
       wants[seat] = m.on && !m.scout ? groups(markPx) : 0;
       wants[LOAD] = grip > 0.3 && q.on ? groups(L.r / px) : 0;
