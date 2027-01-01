@@ -14,6 +14,7 @@ const STICK_TICKS = 12;      // a hand on the stick, five decisions a second
 const STRAINED_TICKS = 3;    // quicker once the line starts to load up
 const CRUISE = 24;           // quick enough to bring a thrown load back, slow enough to stop in its own length of rope
 const BERTH = 100;
+const STILL = { x: 0, z: 0 };
 const SIGHT = 520;           // about a screen around either hull
 const SOLID = new Set(['asteroid', 'ship', 'drone', 'station', 'gate', 'wreck', 'payload', 'structure']);
 
@@ -173,7 +174,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const sample = flyTow({ ship, load, line, bodies, goal: target, cruise: CRUISE, left: way, last, push });
       last = sample.want;
       felt = load && { tick, ratio: line?.loadRatio ?? 0, thrust: sample.thrust,
-        ship: { vx: ship.vel.x, vz: ship.vel.z }, load: { vx: load.vel.x, vz: load.vel.z } };
+        ship: { vx: ship.vel.x, vz: ship.vel.z, push: push?.ship ?? STILL },
+        load: { vx: load.vel.x, vz: load.vel.z, push: push?.load ?? STILL } };
       stick = { ...input, moveX: sample.moveX, moveZ: sample.moveZ };
       return stick;
     },

@@ -201,12 +201,13 @@ export function flyTow({ ship, load = null, line = null, bodies, goal, cruise, l
 }
 
 // What moved the two since the last sample that neither the stick nor the rope explains: a plow, mostly.
+// Half of the last reading is kept: the jets take a moment to answer, and one sample would chase its own tail.
 export function unexplained(before, ship, load, line, dt) {
   if (!before || !(dt > 0)) return null;
   const nx = load.pos.x - ship.pos.x, nz = load.pos.z - ship.pos.z, span = Math.hypot(nx, nz) || 1;
   const pull = (before.ratio + (line?.loadRatio ?? 0)) / 2 * ROPE_RATING / span;
   const rest = (body, was, x, z) => {
-    const out = { x: (body.vel.x - was.vx) / dt - x, z: (body.vel.z - was.vz) / dt - z };
+    const out = { x: ((body.vel.x - was.vx) / dt - x + was.push.x) / 2, z: ((body.vel.z - was.vz) / dt - z + was.push.z) / 2 };
     const a = Math.hypot(out.x, out.z), keep = a < 6 ? 0 : Math.min(1, 200 / a);
     return { x: out.x * keep, z: out.z * keep };
   };
