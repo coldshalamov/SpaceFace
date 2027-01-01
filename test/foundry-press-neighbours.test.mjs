@@ -93,6 +93,11 @@ async function installFoundryRound(t, wave) {
   return { sim, state, bus, pilot, press, install, start, advance, machineClocks };
 }
 
+function offBed(pos, press) {
+  return Math.abs(pos.x - press.anvil.x) > press.trap.bedHalfX ||
+    Math.abs(pos.z - press.anvil.z) > press.trap.bedHalfZ;
+}
+
 for (const wave of [2, 5]) {
   test(`the ordinary Round ${wave} machinery cannot carry a resting pilot into the start press`, async t => {
     const { pilot, press, install, start, advance } = await installFoundryRound(t, wave);
@@ -106,6 +111,7 @@ for (const wave of [2, 5]) {
     let closest = distance(pilot.pos, press.anvil);
     let moved = 0;
     advance(30, () => {
+      assert.ok(offBed(pilot.pos, press), 'the resting pilot stays clear of the whole bed');
       closest = Math.min(closest, distance(pilot.pos, press.anvil));
       moved = Math.max(moved, distance(pilot.pos, start));
     });
@@ -141,7 +147,7 @@ test('the admitted optic fuse is outside the press pull and opening rocks stay o
   let closest = Infinity;
   for (const rock of rocks) {
     const range = distance(rock.pos, press.anvil);
-    assert.ok(rock.alive && range > press.anvilRadius,
+    assert.ok(rock.alive && range > press.anvilRadius && offBed(rock.pos, press),
       `opening rock ${rock.id} ended ${range.toFixed(2)} WU from the anvil, alive=${rock.alive}`);
     closest = Math.min(closest, range);
   }

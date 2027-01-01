@@ -2144,8 +2144,8 @@ export const survivalArena = {
   _crushRows(frame, toy, step, state) {
     const run = liveSurvivalRun(state);
     const swarm = !!run && isSwarmRuleset(run.ruleset);
-    const reach = (toy.radius || 0) + (toy.anvilRadius || 0);
-    this._rows()?.visit(toy.pos, reach, (t, i) => {
+    const reach = frame.bedRadius || (toy.radius || 0) + (toy.anvilRadius || 0);
+    this._rows()?.visit(frame.bed ? frame.anvil : toy.pos, reach, (t, i) => {
       const b = t.world.body;
       const body = { pos: { x: t.x(i), z: t.z(i) }, vel: { x: b.VX[i], z: b.VZ[i] }, mass: 1 / (b.INVM[i] || 1), radius: b.RAD[i] };
       if (!stepCrusherFrame(frame, body, step, false)?.crushed) return;
@@ -2232,12 +2232,13 @@ export const survivalArena = {
           if (!ram && frame.fields) this._rowFields.push(frame.fields[0]);
           this._crushRows(frame, toy, step, state);
         }
-        const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
+        const ramCenter = frame.bed ? frame.anvil : toy.pos;
+        const ramReachSq = ram ? (frame.bedRadius || toy.radius + toy.anvilRadius) ** 2 : 0;
         for (const entity of candidates) {
           // A ship aboard a haul has no body: asking for its spec would give it one.
           if (ram && (!entity?.pos || entity.alive === false || entity.physicsBody === false
               || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
-              || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
+              || (entity.pos.x - ramCenter.x) ** 2 + (entity.pos.z - ramCenter.z) ** 2 > ramReachSq)) continue;
           const spec = nativePull ? resolvePhysicsBodySpec(entity) : null;
           if (nativePull && (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked))) continue;
           const body = toyBodyOf(entity, spec);
@@ -2258,7 +2259,7 @@ export const survivalArena = {
           // The verdict the room used to throw away: surge-phase jaws meeting a body at
           // crumple speed. The bite is the terrain-crumple law's own reading, credited to
           // whoever set the body moving — the hazard is a weapon the physics aims. The ram
-          // is the same law with a body: surge + a centre inside `anvilRadius` (CX-181 §2 A).
+          // needs a centre under the die during surge. The trap's rectangular bed includes its corners.
           if (swallows) this._throatStep(entity, toy, step, state);
           else if (next?.crushed) this._crushBody(entity, toy, next, state);
         }

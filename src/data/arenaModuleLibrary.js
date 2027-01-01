@@ -389,7 +389,9 @@ export function prepareCrusher(crusher, elapsedS, clock = crusherPhase(crusher, 
     edgeSoftRad: Math.max(0, finite(crusher.edgeSoftRad, 0.1)),
     halfWidth: Math.max(8, finite(crusher.halfWidth, 32)),
   })] : null;
+  const bed = crusher?.ram && crusher.trap?.bedHalfX > 0 && crusher.trap.bedHalfZ > 0 ? crusher.trap : null;
   return { crusher, clock, elapsedS, radial, center, radiusSq: radius ** 2, fields,
+    bed, bedRadius: bed ? Math.hypot(bed.bedHalfX, bed.bedHalfZ) : 0,
     anvil: vec(crusher && crusher.anvil), reach: Math.max(4, finite(crusher && crusher.anvilRadius, 22)) };
 }
 
@@ -425,7 +427,10 @@ export function stepCrusherFrame(frame, body, dt, native = false) {
   // its radius. Its queued pull cannot stand in for a native velocity sample.
   const speed = ram ? finite(crusher.ramSpeedWuS) : radial ? Math.hypot(vel.x, vel.z) : Math.hypot(vx, vz);
   const reach = frame.reach + (ram ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
-  const inJaw = (!ram && radial) || dist <= reach;
+  // The same centre crossing that trips the lit bed decides who is still on it at impact.
+  const inJaw = frame.bed
+    ? Math.abs(x - anvil.x) <= frame.bed.bedHalfX && Math.abs(z - anvil.z) <= frame.bed.bedHalfZ
+    : (!ram && radial) || dist <= reach;
   const crushed = clock.phase === 'surge' && admitted && inJaw && speed >= TERRAIN_CRUMPLE_LAW.threshold;
   const verdict = { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
   if (clock.trap === true) verdict.trap = true;

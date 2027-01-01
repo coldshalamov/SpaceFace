@@ -1,5 +1,5 @@
 // CX-181 §2 A — one law for the Foundry's killing machine: the start press is a crusher toy
-// with a body. A surge and a body centre inside `anvilRadius` is the verdict; the bite is
+// with a body. A surge and a body centre inside the lit bed is the verdict. The bite is
 // `_crushBody`, the same terrain-crumple reading the tenth-round crusher uses, credited to
 // whoever set the body moving. The withdrawn draft (a stageKillers stamp on every press plus
 // hearth/smelter thermal fields) is gone; these tests pin the law that replaced it.
@@ -70,17 +70,17 @@ test('a Wasp thrown into the start press on a surge dies, the pilot keeps 55% hu
     + `paid XP ${awards[0]?.xp}, Scrap ${state.run.credits}`);
 });
 
-test('the ram bites by anvilRadius, not by the press machine rectangle', () => {
+test('the start press bites to the lit corners and spares a centre just beyond either edge', () => {
   const { state, pilot, room, ram } = boot();
   pilot.pos = { x: ram.anvil.x, z: ram.anvil.z - 200 };
   const moved = (id, pos) => { const e = wasp(state, id, pos); recordImpulseProvenance(e, { actorId: pilot.id, tag: 'massline_throw', appliedTick: Math.round((ram.firstWarningDelayS + ram.cycle.warningS + 0.2) * 60), magnitude: 900 }); return e; };
-  // Just past the anvil's 46 WU reach from its centre.
-  const justOutside = moved(3, { x: ram.anvil.x + ram.anvilRadius + 0.01, z: ram.anvil.z });
-  const justInside = moved(4, { x: ram.anvil.x - ram.anvilRadius + 0.5, z: ram.anvil.z });
+  const { bedHalfX: x, bedHalfZ: z } = ram.trap;
+  const at = (id, dx, dz) => moved(id, { x: ram.anvil.x + dx, z: ram.anvil.z + dz });
+  const outside = [at(3, x + 0.01, 0), at(4, 0, -z - 0.01)];
+  const inside = [at(5, x, z), at(6, -x, -z), at(7, -x + 0.01, 0)];
   stepIntoSurge({ state, room, ram });
-  assert.equal(justOutside.alive, true,
-    'a pilot-moved body the press’s rectangle covers but the anvil does not must survive');
-  assert.equal(justInside.alive, false, 'a pilot-moved body inside the anvil reach dies');
+  for (const body of outside) assert.equal(body.alive, true, 'clear of the bed ' + body.id);
+  for (const body of inside) assert.equal(body.alive, false, 'under the die ' + body.id);
 });
 
 test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t) => {
@@ -119,10 +119,11 @@ test('the start press bite uses current center and fixed ram speed for edge and 
     return { victim, bite: bites.find(row => row.entityId === victim.id) ?? null, ram };
   }
 
-  const edge = strike(46, 0, 20);
-  assert.ok(edge.bite, 'a pilot-moved body center exactly on the 46 WU edge is bitten');
-  const outside = strike(46.01, 0, 21);
-  assert.equal(outside.bite, null, 'a current center outside 46 WU is not bitten');
+  const edge = strike(62, 0, 20);
+  assert.equal(edge.ram.trap.bedHalfX, 62);
+  assert.ok(edge.bite, 'a pilot-moved body centered exactly on the lit edge is bitten');
+  const outside = strike(62.01, 0, 21);
+  assert.equal(outside.bite, null, 'a current center outside the bed is not bitten');
   const idle = strike(0, 0, 24, false);
   assert.equal(idle.bite, null, 'an idle Wasp nobody moved is shoved, never bitten');
   const parallel = strike(0, 30, 22);
