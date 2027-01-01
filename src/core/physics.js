@@ -1828,6 +1828,9 @@ export const physics = {
     shot.team = owner.team;
     const holder = state.entities?.get(state.playerId);
     const end = this._laneEnd ||= { x: 0, z: 0 };
+    // At depth the row is level with the muzzle. Without this the sweep climbs
+    // to the flight plane and a beam overhead strips the outer barrels.
+    end.y = owner._chaseFlight || owner.pos.y ? muzzle.y : undefined;
     const dx = -Math.sin(dir) * reach, dz = Math.cos(dir) * reach;
     const panelSource = this._volleyPanelSource ??= {};
     let left = -Infinity, right = Infinity;
