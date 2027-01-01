@@ -7,7 +7,7 @@ import { readCombatTrace } from '../../src/combat/trace.js';
 import { playerTetherLink } from '../../src/combat/attachments.js';
 import { getDressingRow, isSolidDressingRow } from '../../src/world/dressingTable.js';
 import { modelTruthPlanarRadius } from '../../src/data/modelTruth.js';
-import { flyTow, wayRound } from './47a-tow-pilot.mjs';
+import { flyTow, unexplained, wayRound } from './47a-tow-pilot.mjs';
 
 const SPINDLE = 'evidence_spindle_47a';
 const STICK_TICKS = 12;      // a hand on the stick, five decisions a second
@@ -71,7 +71,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   let staged = false;
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
   let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
-  let released = false, broken, stick, last = null, way = null, wayTick = 0, wayGoal = null;
+  let released = false, broken, stick, last = null, felt = null, way = null, wayTick = 0, wayGoal = null;
   const path = metrics.towPath = [];
   bus.on('scenario:beatEntered', () => {
     const load = actor(SPINDLE);
@@ -148,7 +148,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const load = released ? null : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !released && !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
-      if (!same) way = last = null;
+      if (!same) way = last = felt = null;
       lastShip = ship;
       if (!released) lastLoad = load;
       lastGoal = goal;
@@ -169,8 +169,11 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         wayTick = tick + 60;
         wayGoal = { ...target };
       }
-      const sample = flyTow({ ship, load, line, bodies, goal: target, cruise: CRUISE, left: way, last });
+      const push = load && felt ? unexplained(felt, ship, load, line, (tick - felt.tick) / 60) : null;
+      const sample = flyTow({ ship, load, line, bodies, goal: target, cruise: CRUISE, left: way, last, push });
       last = sample.want;
+      felt = load && { tick, ratio: line?.loadRatio ?? 0, thrust: sample.thrust,
+        ship: { vx: ship.vel.x, vz: ship.vel.z }, load: { vx: load.vel.x, vz: load.vel.z } };
       stick = { ...input, moveX: sample.moveX, moveZ: sample.moveZ };
       return stick;
     },

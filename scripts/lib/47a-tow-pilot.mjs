@@ -15,7 +15,8 @@ const STEP_S = 0.1;
 const SETTLE_S = 1.5;      // how quickly the pilot wants the load on its new course
 const PULL = 4;            // WU/s² asked of the load: 0.37 of the line's rating for 960 tons
 const HARD_PULL = 6;       // 0.56 of it, to gather in a load that something has thrown
-const MAX_THRUST = 150;
+const MAX_THRUST = 190;
+const GUST_S = 1.5;        // how long a push that cannot be explained is expected to last
 const CLEAR = 16;          // room a careful pilot leaves each hull
 const SNATCH = 12;         // never run the slack out faster than this
 const HEADINGS = 20;
@@ -77,7 +78,7 @@ export function stickFor(ax, az) {
 
 // Thrust that leads the load toward a velocity: stand on the side it has to go, then lean on
 // the rope. To change sides, walk round the load with the rope slack instead of through it.
-function lead(s, l, rope, want, out) {
+function lead(s, l, rope, want, push, out) {
   const bx = s.x - l.x, bz = s.z - l.z, span = Math.hypot(bx, bz) || 1;
   const ux = bx / span, uz = bz / span;
   const fx = (want.x - l.vx) / SETTLE_S, fz = (want.z - l.vz) / SETTLE_S;
@@ -88,7 +89,10 @@ function lead(s, l, rope, want, out) {
   if (ask > .2) {
     const dx = fx / ask, dz = fz / ask;
     const turn = Math.atan2(ux * dz - uz * dx, ux * dx + uz * dz);
-    if (Math.abs(turn) < .5) {
+    if (Math.abs(turn) >= .5 && (span - rope.length) * ROPE_K > .4 * ROPE_RATING) {
+      // Something is dragging the two apart. Give the rope its slack back before going anywhere.
+      radius = rope.length;
+    } else if (Math.abs(turn) < .5) {
       tx = dx; tz = dz;
       // Lean only once the slack is out, or the rope arrives with a snatch.
       effort = pull * rope.loadMass / rope.shipMass * Math.max(0, Math.min(1, (span - rope.length + 3) / 6));
@@ -101,6 +105,8 @@ function lead(s, l, rope, want, out) {
   }
   let ax = (l.x + tx * radius - s.x) + 2 * (l.vx - s.vx) + tx * effort;
   let az = (l.z + tz * radius - s.z) + 2 * (l.vz - s.vz) + tz * effort;
+  // Lean into whatever is pushing, and go with whatever is pushing the load.
+  if (push) { ax += push.load.x - push.ship.x; az += push.load.z - push.ship.z; }
   const opening = (s.vx - l.vx) * ux + (s.vz - l.vz) * uz;
   if (span > rope.length * .8 && opening > SNATCH) {
     ax -= ux * (opening - SNATCH) * 4; az -= uz * (opening - SNATCH) * 4;
@@ -120,7 +126,7 @@ function alone(s, want, out) {
 const pose = e => ({ x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z });
 
 // Fly one choice forward and price it. Hitting something costs more the sooner and the harder it is.
-function price(ship, load, rope, bodies, want, left, cruise) {
+function price(ship, load, rope, bodies, want, left, cruise, push) {
   const s = pose(ship), l = load ? pose(load) : s, thrust = { x: 0, z: 0 };
   let cost = 0;
   const near = (x, z, vx, vz, radius, t) => {
@@ -136,9 +142,11 @@ function price(ship, load, rope, bodies, want, left, cruise) {
     }
   };
   for (let t = STEP_S; t <= LOOK_AHEAD_S; t += STEP_S) {
-    if (load) lead(s, l, rope, want, thrust); else alone(s, want, thrust);
-    let ax = thrust.x, az = thrust.z;
+    const gust = push && t <= GUST_S ? push : null;
+    if (load) lead(s, l, rope, want, gust, thrust); else alone(s, want, thrust);
+    let ax = thrust.x + (gust?.ship.x ?? 0), az = thrust.z + (gust?.ship.z ?? 0);
     if (load) {
+      if (gust) { l.vx += gust.load.x * STEP_S; l.vz += gust.load.z * STEP_S; }
       const dx = l.x - s.x, dz = l.z - s.z, span = Math.hypot(dx, dz) || 1;
       const nx = dx / span, nz = dz / span, stretch = span - rope.length;
       const opening = (l.vx - s.vx) * nx + (l.vz - s.vz) * nz;
@@ -164,9 +172,10 @@ function price(ship, load, rope, bodies, want, left, cruise) {
 /**
  * One stick sample. `bodies` are { x, z, vx, vz, radius, trust }, where trust is how many
  * seconds of straight flight to believe. `left` gives the distance still to fly from a point
- * (wayRound). `last` is the previous choice, kept unless another is better.
+ * (wayRound). `last` is the previous choice, kept unless another is better. `push` is what
+ * `unexplained` found acting on each hull.
  */
-export function flyTow({ ship, load = null, line = null, bodies, goal, cruise, left = null, last = null }) {
+export function flyTow({ ship, load = null, line = null, bodies, goal, cruise, left = null, last = null, push = null }) {
   const body = load ?? ship;
   const rope = load && {
     length: line?.restLength > 0 ? line.restLength : Math.hypot(ship.pos.x - load.pos.x, ship.pos.z - load.pos.z),
@@ -183,10 +192,24 @@ export function flyTow({ ship, load = null, line = null, bodies, goal, cruise, l
   left ??= (x, z) => Math.hypot(goal.x - x, goal.z - z);
   let best = direct, least = Infinity;
   for (const want of choices) {
-    const cost = price(ship, load, rope, bodies, want, left, cruise) - (want === last ? .1 : 0);
+    const cost = price(ship, load, rope, bodies, want, left, cruise, push) - (want === last ? .1 : 0);
     if (cost < least) { least = cost; best = want; }
   }
   const thrust = { x: 0, z: 0 };
-  if (load) lead(pose(ship), pose(load), rope, best, thrust); else alone(pose(ship), best, thrust);
-  return { want: best, cost: least, ...stickFor(thrust.x, thrust.z) };
+  if (load) lead(pose(ship), pose(load), rope, best, push, thrust); else alone(pose(ship), best, thrust);
+  return { want: best, cost: least, thrust, ...stickFor(thrust.x, thrust.z) };
+}
+
+// What moved the two since the last sample that neither the stick nor the rope explains: a plow, mostly.
+export function unexplained(before, ship, load, line, dt) {
+  if (!before || !(dt > 0)) return null;
+  const nx = load.pos.x - ship.pos.x, nz = load.pos.z - ship.pos.z, span = Math.hypot(nx, nz) || 1;
+  const pull = (before.ratio + (line?.loadRatio ?? 0)) / 2 * ROPE_RATING / span;
+  const rest = (body, was, x, z) => {
+    const out = { x: (body.vel.x - was.vx) / dt - x, z: (body.vel.z - was.vz) / dt - z };
+    const a = Math.hypot(out.x, out.z), keep = a < 6 ? 0 : Math.min(1, 200 / a);
+    return { x: out.x * keep, z: out.z * keep };
+  };
+  return { ship: rest(ship, before.ship, before.thrust.x + nx * pull / ship.mass, before.thrust.z + nz * pull / ship.mass),
+    load: rest(load, before.load, -nx * pull / load.mass, -nz * pull / load.mass) };
 }

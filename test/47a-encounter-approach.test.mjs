@@ -66,7 +66,7 @@ function towing({ target = 'kessler_handoff_beacon', goal = { x: 780, z: 320 }, 
 }
 
 // Flies the scripted pilot and reports what a careful pilot avoids: touching anything, and loading the line.
-function flyFor(tow, seconds, { shove } = {}) {
+function flyFor(tow, seconds, { shove, plows = [] } = {}) {
   const { route, pilot, load, receiver, rocks, dressing, state, line } = tow;
   const solids = [...rocks, ...(receiver.type === 'ship' ? [receiver] : []),
     ...dressing.filter(d => d.collides).map(d => ({ ...d, radius: modelTruthPlanarRadius(d) }))]; // the size physics gives it
@@ -74,6 +74,7 @@ function flyFor(tow, seconds, { shove } = {}) {
   const end = state.tick + seconds * 60;
   for (const start = state.tick; state.tick < end; state.tick++) {
     if (shove && state.tick === start + shove.at * 60) { load.vel.x += shove.x; load.vel.z += shove.z; }
+    const plow = plows.find(p => state.tick >= start + p.at * 60 && state.tick < start + (p.at + p.for) * 60);
     const { moveX = 0, moveZ = 0 } = route.steer(state.tick, {});
     const stick = Math.hypot(moveX, moveZ);
     assert(stick <= 1 + 1e-9);
@@ -84,6 +85,7 @@ function flyFor(tow, seconds, { shove } = {}) {
     const tension = d > line.restLength ? Math.max(0, ROPE.K * (d - line.restLength) + ROPE.damping * opening) : 0;
     line.loadRatio = tension / ROPE.rating;
     out.peak = Math.max(out.peak, line.loadRatio);
+    if (plow) { ax += plow.ship.x; az += plow.ship.z; load.vel.x += plow.load.x / 60; load.vel.z += plow.load.z / 60; }
     ax += dx / d * tension / 35; az += dz / d * tension / 35;
     load.vel.x -= dx / d * tension / 960 / 60; load.vel.z -= dz / d * tension / 960 / 60;
     pilot.vel.x += ax / 60; pilot.vel.z += az / 60;
@@ -122,6 +124,18 @@ test('the 47-A pilot gathers in a thrown spindle and still delivers it', () => {
     assert(flight.peak < 1, `no overload for a ${x},${z} throw (${flight.peak})`);
     assert(flight.left < 160 && flight.speed < 20, JSON.stringify(flight));
   }
+});
+
+test('the 47-A pilot goes with a load that two plows are pulling off a short rope', () => {
+  // Endurance 53080584260, tick 5454. One scavenger drove the load west while the other held the ship back,
+  // and the old pilot spent its thrust walking round the load until the line parted.
+  const tow = towing({ loadAt: { x: 0, z: 0 }, pilotAt: { x: 28, z: -8 } });
+  tow.line.restLength = 31.7;
+  const plows = [[6, -60, 0, 60, -70], [16, 20, 70, 0, -90], [26, -50, -50, 80, 40]]
+    .map(([at, lx, lz, sx, sz]) => ({ at, for: 1.5, load: { x: lx, z: lz }, ship: { x: sx, z: sz } }));
+  const flight = flyFor(tow, 150, { plows });
+  assert(flight.peak < .75, `the line never warns (${flight.peak})`);
+  assert(flight.left < 160, JSON.stringify(flight.left));
 });
 
 test('the 47-A pilot brings the load up beside the solid tug and stops', () => {
