@@ -141,8 +141,11 @@ export async function roomStage(state, canvas, flight, inbound, warmSteel = true
       stats.height = graph.sceneTarget.height;
       canvas.dataset.roomFrame = JSON.stringify(stats);
     },
+    releaseLighting() {
+      if (T.ShaderChunk.lights_fragment_begin === lampsInReach) T.ShaderChunk.lights_fragment_begin = everyLamp;
+    },
     dispose() {
-      T.ShaderChunk.lights_fragment_begin = everyLamp;
+      this.releaseLighting();
       target?.dispose();
       graph.dispose();
       scene.environment?.dispose();

@@ -99,6 +99,7 @@ export async function createWellView(site, canvas, flight) {
   scene.background = background;
   return {
     resize,
+    releaseLighting: stage.releaseLighting,
     projectHand({x,z}) {
       const point=new T.Vector3(x,0,z).project(camera);
       return {x:(point.x+1)*innerWidth/2,y:(1-point.y)*innerHeight/2};
