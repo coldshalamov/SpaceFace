@@ -10,6 +10,7 @@ import { at } from './kit.js';
 // a long rail and a drawer lip can share the same worn edge and bevel.
 export function works(parent, k) {
   const batches = new Map(), fronts = new Map();
+  let fitting = null;
   const pose = new T.Object3D();
   const frame = new T.Matrix4();
   const pipe = new T.CylinderGeometry(.5, .5, 1, 9).rotateZ(Math.PI / 2);
@@ -29,9 +30,10 @@ export function works(parent, k) {
     pose.rotation.set(0, yaw, tilt, 'YXZ');
     pose.scale.set(w, h, d);
     pose.updateMatrix();
-    batches.get(key).rows.push([pose.matrix.clone().premultiply(frame), new T.Color(color)]);
+    batches.get(key).rows.push([pose.matrix.clone().premultiply(frame), new T.Color(color), fitting]);
   }
   return {
+    fitting(id = null) { fitting = id; },
     origin(x, y, z, yaw = 0) { frame.makeRotationY(yaw).setPosition(x, y, z); },
     beam(color, x, y, z, w, h, d, yaw = 0, island = STEEL.flange, tilt = 0) {
       piece(steel(island), k.trim, color, x, y, z, w, h, d, yaw, tilt);
@@ -45,7 +47,7 @@ export function works(parent, k) {
       pose.scale.set(sx, sy, .72);
       pose.rotation.set(-1.32, Math.PI, 0, 'YXZ');
       pose.updateMatrix();
-      fronts.get(front).push(pose.matrix.clone().premultiply(frame));
+      fronts.get(front).push({ matrix: pose.matrix.clone().premultiply(frame), id: fitting, slot: -1 });
     },
     lamp(x, y, z, size, gain) {
       const tint = new T.Color(0xffce88).multiplyScalar(gain);
@@ -65,6 +67,7 @@ export function works(parent, k) {
         group.receiveShadow = true;
         group.frustumCulled = false;
         group.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        group.userData.tareParts = matrices;
         banks.push({ group, matrices });
       }
       if (bake) {
@@ -76,9 +79,10 @@ export function works(parent, k) {
           frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
           for (const { group, matrices } of banks) {
             group.count = 0;
-            for (const m of matrices) {
-              sphere.center.setFromMatrixPosition(m);
-              if (frustum.intersectsSphere(sphere)) group.setMatrixAt(group.count++, m);
+            for (const part of matrices) {
+              sphere.center.setFromMatrixPosition(part.matrix);
+              part.slot = frustum.intersectsSphere(sphere) ? group.count++ : -1;
+              if (part.slot >= 0) group.setMatrixAt(part.slot, part.matrix);
             }
             group.visible = group.count > 0;
             group.instanceMatrix.needsUpdate = true;
@@ -87,6 +91,7 @@ export function works(parent, k) {
       }
       for (const { geometry, material, rows } of batches.values()) {
         const group = at(parent, new T.InstancedMesh(geometry, material, rows.length));
+        group.userData.tareParts = rows.flatMap(([matrix, , id], slot) => id ? [{ id, matrix, slot }] : []);
         group.castShadow = group.receiveShadow = !material.isMeshBasicMaterial;
         for (let i = 0; i < rows.length; i++) {
           group.setMatrixAt(i, rows[i][0]);

@@ -20,6 +20,7 @@ export function chamber(scene, k, site) {
   const track = works(rail, k);
   for (let i = 0; i < 80; i++) {
     const a = i * Math.PI / 40;
+    track.fitting('track/' + i);
     track.origin(127 * Math.sin(a), 14, 127 * Math.cos(a), a);
     for (const z of [-3, 3]) track.pipe(0x938875, 0, 0, z, 10.5, 1.45);
     track.beam(0x6f665a, 0, -.8, 0, 1.3, 1.5, 9);

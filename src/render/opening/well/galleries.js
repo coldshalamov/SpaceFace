@@ -20,18 +20,23 @@ function drawers(w, k, span, count, start) {
       const y = tier * 6 - 9;
       const open = n % 17 === 3 || n % 29 === 0;
       const width = pitch - .74;
+      w.fitting('cell/' + n + '/frame');
       w.beam(dark, u, y, z, width, 3, 8, 0, STEEL.shutter);
       w.beam(iron, u - pitch / 2, y + 1.6, z, .58, 5, 8.8);
       if (k.cells) {
         const front = k.cells[(n * 7 + Math.floor(n / 5)) % k.cells.length];
+        w.fitting('cell/' + n + '/door');
         w.cell(front, u, y + 1.8, z + (open ? -.5 : -2.2), width / 12.6, open ? .44 : .8);
       }
       w.beam(iron, u, y + 2, z - 3.9, width, 1, .64);
+      w.fitting('cell/' + n + '/lamp');
       if (n % 7 === 1 || open) w.lamp(u - 1, y + 2.6, z - 3.8, 2.1, .65);
     }
   }
+  w.fitting('gallery/' + start + '/rail');
   for (const y of [-6, -3.8]) w.pipe(iron, 0, y, -10, span, .47);
   for (let i = -1; i <= 1; i++) w.pipe(iron, i * span * .45, -7, -10, 7, .52, Math.PI / 2);
+  w.fitting();
 }
 
 function gallery(w, k, bay, index, first) {

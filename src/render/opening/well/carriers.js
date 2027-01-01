@@ -9,7 +9,7 @@ export function fillWindows(parent, fronts, people) {
   if (!fronts.size || !people) return;
   const panes = [];
   const pane = new T.PlaneGeometry(5.5, 4.3).translate(0, 2.65, .25);
-  for (const matrices of fronts.values()) for (const matrix of matrices) {
+  for (const matrices of fronts.values()) for (const { matrix, id } of matrices) {
     const i = panes.length;
     const slot = (i * 7 + Math.floor(i / 13)) % 16;
     const geometry = pane.clone();
@@ -19,9 +19,10 @@ export function fillWindows(parent, fronts, people) {
         (3 - Math.floor(slot / 4) + .06 + .88 * uv.getY(j)) / 4);
     }
     const light = .12 + .83 * Math.max(0, Math.sin(i * 3.74)) ** 2;
-    panes.push({ geometry, matrix, material: { color: new T.Color(0xffdbac).multiplyScalar(light) } });
+    panes.push({ id: id.replace('/door', '/glass'), geometry, matrix, material: { color: new T.Color(0xffdbac).multiplyScalar(light) } });
   }
-  mesh(parent, mergeStaticChunkGeometries(panes, true), new T.MeshBasicMaterial({ map: people, vertexColors: true }));
+  const windows = mesh(parent, mergeStaticChunkGeometries(panes, true), new T.MeshBasicMaterial({ map: people, vertexColors: true }));
+  windows.userData.tareParts = panes.map(({ id, matrix }, i) => ({ id, matrix, first: i * 6, count: 6 }));
 }
 
 export function carriers(root, k, site) {
@@ -30,14 +31,17 @@ export function carriers(root, k, site) {
     const span = at(root, new T.Group(), side * 62, -10, -451);
     span.rotation.y = -side * .24;
     span.rotation.z = side * .035;
-    mesh(span, crossing.geometry, crossing.material).castShadow = true;
-    mesh(span, cabin.geometry, cabin.material);
+    const girder = mesh(span, crossing.geometry, crossing.material);
+    girder.castShadow = true;
+    girder.userData.tarePart = 'crossing/' + side + '/girder';
+    mesh(span, cabin.geometry, cabin.material).userData.tarePart = 'crossing/' + side + '/cabin';
   }
   const trolley = at(root, new T.Group(), 110, 4, -250);
   trolley.scale.setScalar(2.4);
   const joints = [];
   for (const [name, part] of Object.entries(parts)) {
     const jaw = mesh(trolley, part.geometry, part.material);
+    jaw.userData.tarePart = 'carrier/' + name;
     jaw.castShadow = true;
     if (name === 'rail' || name === 'rack' || name === 'cage') continue;
     jaw.matrixAutoUpdate = false;

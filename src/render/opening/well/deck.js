@@ -43,7 +43,9 @@ function bridge(root, k) {
   const truck = works(trolley, k);
   bridge.origin(-78, -38, -300);
   for (const [batch, rows] of [[bridge, CRANE_FIXED_ROWS], [truck, CRANE_TROLLEY_ROWS]]) {
+    let index = 0;
     for (const [x, y, z, w, h, d, color, yaw, top] of rows) {
+      batch.fitting('crane/' + (batch === truck ? 'truck/' : 'bridge/') + index++);
       batch.beam(new T.Color(color).multiplyScalar(2), x * .32, y * .32, z * .32, w * .32, h * .32, d * .32, yaw, top);
     }
     batch.finish();
@@ -74,6 +76,7 @@ function furnace(root, k, w) {
   const lamp = at(root, new T.PointLight(0xff6a1c, 0, 126), x, 9, z);
   for (let j = 0; j < 24; j++) {
     const a = j * Math.PI / 12;
+    w.fitting('hearth/shoe/' + j);
     w.origin(x + 33 * Math.sin(a), -12, z + 33 * Math.cos(a), a);
     w.beam(j % 3 ? iron : brass, 0, -9, 0, 8.45, 22, 7, 0, STEEL.cheek);
     w.beam(soot, 0, 2, 1, 7.7, 1.3, 4);
@@ -82,10 +85,15 @@ function furnace(root, k, w) {
   }
   w.origin(0, 0, 0);
   for (let i = -5; i <= 5; i++) {
+    w.fitting('hearth/grate/' + (i + 5));
     const length = Math.sqrt(900 - i * i * 25);
     w.beam(i % 2 ? soot : iron, x + 5 * i, -10, z, 1.4, 3, 2 * length + 2);
   }
-  for (const dz of [-13, 13]) w.beam(soot, x, -12, z + dz, 55, 2, 2.8);
+  for (const dz of [-13, 13]) {
+    w.fitting('hearth/support/' + dz);
+    w.beam(soot, x, -12, z + dz, 55, 2, 2.8);
+  }
+  w.fitting();
   return (site, t) => {
     const age = site.out ? t - site.out : 0;
     const gain = Math.max(0, 1 - age);
@@ -150,6 +158,7 @@ function castingFloor(root, k, w) {
   for (let i = -6; i <= 5; i++) {
     if (i >= 2 && i <= 4) continue;
     const x = 26 * i;
+    w.fitting('trench/' + i);
     for (const sign of [-1, 1]) w.beam(iron, x, -33, -300 + sign * 11, 26, 6, 3);
     for (let j = 0; j < 8; j++) {
       const u = x - 11.375 + j * 3.25;
@@ -157,6 +166,7 @@ function castingFloor(root, k, w) {
       lanes.push(heatLane(u, -36, 3.3, 20, (j + i + 11) % 11));
     }
   }
+  w.fitting();
   const trench = melt(root, k, lanes, 0xa43b10);
   trench.bed.position.z = -300;
   for (const z of [-367, -356]) {

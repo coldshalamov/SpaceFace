@@ -23,7 +23,7 @@ export function storeLight(root, k, batches) {
   const chunks = new Map();
   for (const { geometry, material, rows } of batches.values()) {
     if (!chunks.has(material)) chunks.set(material, []);
-    for (const [matrix, color] of rows) chunks.get(material).push({ geometry, matrix, material: { color } });
+    for (const [matrix, color, id] of rows) chunks.get(material).push({ id, geometry, matrix, material: { color } });
   }
   const lit = [];
   for (const [source, pieces] of chunks) {
@@ -31,6 +31,14 @@ export function storeLight(root, k, batches) {
     const mat = source.clone();
     mat.vertexColors = true;
     const part = mesh(root, g, mat);
+    // Keep the index spans of individual castings in the shared draw.
+    const ranges = part.userData.tareParts = [];
+    let first = 0;
+    for (const { geometry, matrix, id } of pieces) {
+      const count = geometry.index?.count ?? geometry.attributes.position.count;
+      if (id) ranges.push({ id, first, count, matrix });
+      first += count;
+    }
     if (mat.isMeshBasicMaterial) continue;
     part.castShadow = part.receiveShadow = true;
     const { position, color } = g.attributes;
