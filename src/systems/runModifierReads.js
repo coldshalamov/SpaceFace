@@ -68,6 +68,42 @@ export function swarmHeavyHandsActive(state) {
     && !isSwarmBreakPhase(state.run?.phase) && !!liveSwarmRun(state);
 }
 
+// ---- timed drops ------------------------------------------------------------
+// The deadlines stay with swarmDrops. This finds the owner from the state it runs, so nothing
+// extra is written to the state, a save or a replay.
+const DROP_OWNERS = new WeakMap();
+const TIMED_DROP_IDS = Object.freeze(['heavy_hands', 'dead_weight', 'double_scrap', 'loose_cannon', 'magnet']);
+const NO_DROP_TIMERS = Object.freeze([]);
+
+export function bindSwarmDropOwner(state, owner) {
+  if (state) DROP_OWNERS.set(state, owner);
+}
+
+/** End times by drop id, and when a break stopped the fighting clock. Null for none. The worker sends this. */
+export function swarmDropClocks(state) {
+  const owner = state && DROP_OWNERS.get(state);
+  return owner?.state === state ? owner.dropClocks() : null;
+}
+
+/**
+ * The timed Swarm bonuses the pilot has now: [{ id, remainingS, held }], always in the same order.
+ * Works on the live state and on the page's copy of a worker's. Seconds are exact, so round up
+ * only when drawing. `held` means a break has stopped this one. Magnet is never held.
+ */
+export function readSwarmDropTimers(state) {
+  const clocks = swarmDropClocks(state) ?? state?.fields?.swarmDropClocks;
+  if (!clocks) return NO_DROP_TIMERS;
+  let timers = null;
+  for (const id of TIMED_DROP_IDS) {
+    if (clocks[id] == null) continue;
+    const held = id !== 'magnet' && clocks.heldAt != null;
+    const remainingS = clocks[id] - (held ? clocks.heldAt : state.simTime);
+    // The page's clock can pass an end before the next packet says so.
+    if (remainingS > 0) (timers ??= []).push({ id, remainingS, held });
+  }
+  return timers ?? NO_DROP_TIMERS;
+}
+
 export function swarmReelRateScale(state) {
   const ranks = Math.min(SWARM_RANK_MAX, swarmRunRank(liveSwarmRunInProgress(state), SWARM_RANK_LONG_REEL_ID));
   // The separate long_reel shop trade still slows this motor.

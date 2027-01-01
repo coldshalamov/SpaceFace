@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pauseResumeRound, pauseExitConfirmNote, pauseExitSaveFact, swarmRetireBody } from '../src/ui/screens/pause.js';
+import { pauseBonusLine, pauseResumeRound, pauseExitConfirmNote, pauseExitSaveFact, swarmRetireBody } from '../src/ui/screens/pause.js';
 import { useCrucibleMetaStorage, writeSwarmResume } from '../src/systems/survivalRecords.js';
+
+test('the pause brief shows only live Swarm bonuses and rounds up the final second', () => {
+  const clocks = { heldAt: 10, heavy_hands: 10.2, double_scrap: 20, magnet: 12 };
+  const state = { run: { ruleset: 'swarm' }, simTime: 13, fields: { swarmDropClocks: clocks } };
+  assert.equal(pauseBonusLine(state), 'Heavy Hands\u00a01s · Double Scrap\u00a010s');
+  assert.equal(pauseBonusLine({ ...state, run: null }), '');
+  assert.equal(pauseBonusLine({ ...state, fields: {} }), '');
+});
 
 test('leaving names the save slot in words, not as a bare key', () => {
   const lastSavedAt = new Date().toISOString();

@@ -13,6 +13,7 @@ export {
   readModelDomain,
 } from './simFacade.js';
 import { powerGrip } from '../../systems/powerVerbs.js';
+import { swarmDropClocks } from '../../systems/runModifierReads.js';
 import { playerHistoryScore } from '../../data/missions.js';
 import { projectIlexGreenhouse } from '../../data/ilexGreenhouse.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
@@ -564,7 +565,8 @@ function projectDomainLeaf(rule, v, state) {
     const deployed = {};
     for (const [id, item] of Object.entries(v.deployed || {})) deployed[id] = selectPresentationFields(item, ['fieldId','kind','emitterId','deployedAt','expireAt']);
     // Expiry times, never seconds left: a running +1 Shot sends nothing until the loan itself changes.
-    return { powerGrip: powerGrip(state), salvoEnds: adventureSalvoEnds(state), pierceEnds: adventurePierceEnds(state), coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
+    return { powerGrip: powerGrip(state), salvoEnds: adventureSalvoEnds(state), pierceEnds: adventurePierceEnds(state),
+      swarmDropClocks: swarmDropClocks(state), coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
       lastDenial: selectPresentationFields(v.lastDenial, ['kind','reason','at','readyAt']), deployed,
       plow: v.plow ? { held: Array.isArray(v.plow.held)
         ? v.plow.held.map(item => selectPresentationFields(item, ['id','generation','f','l','at','mass'])) : [],

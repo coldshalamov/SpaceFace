@@ -19,7 +19,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
-import { isSwarmBreakPhase, swarmHeavyHandsActive } from './runModifierReads.js';
+import { bindSwarmDropOwner, isSwarmBreakPhase, swarmHeavyHandsActive } from './runModifierReads.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
@@ -68,6 +68,7 @@ export const swarmDrops = {
   init(ctx) {
     this.destroy();
     this.state = ctx.state;
+    bindSwarmDropOwner(this.state, this);
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || null;
     this.registry = ctx.registry || null;
@@ -163,6 +164,33 @@ export const swarmDrops = {
 
   activeTurretCount() {
     return this._turrets.size;
+  },
+
+  // For swarmDropClocks (runModifierReads.js). Reads only. End times, never seconds left: a worker
+  // then has nothing to send while they run or wait.
+  dropClocks() {
+    const state = this.state;
+    const heavy = state.swarmDropHeavyHandsUntil ?? null;
+    // Nothing clears Magnet's deadline when it passes.
+    const magnet = simNow(state) < state.swarmDropMagnetUntil ? state.swarmDropMagnetUntil : null;
+    let cannon = null;
+    if (this._turrets.size > 0) {
+      for (const [id, rec] of this._turrets) {
+        // A wrecked cannon stays listed until the next _tickTurrets.
+        const turret = state.entities?.get?.(id);
+        if (turret && turret.alive !== false && (cannon == null || rec.until > cannon)) cannon = rec.until;
+      }
+    }
+    if (heavy == null && magnet == null && cannon == null && !this._deadWeightActive && !this._doubleScrapActive) return null;
+    if (!liveSwarmRun(state)) return null;
+    return {
+      heldAt: this._heldAt,
+      heavy_hands: heavy,
+      dead_weight: this._deadWeightUntil,
+      double_scrap: this._doubleScrapUntil,
+      loose_cannon: cannon,
+      magnet,
+    };
   },
 
   _reset() {

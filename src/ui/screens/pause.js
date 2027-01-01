@@ -29,6 +29,8 @@ import { requestCodexTab } from '../codexRequests.js';
 import { writtenEndingArchive } from '../../story/endings/index.js';
 import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/presentationImpact.js';
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
+import { readSwarmDropTimers } from '../../systems/runModifierReads.js';
+import { SWARM_DROP_BY_ID } from '../../data/swarmDrops.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { runToastAction } from '../toastAction.js';
 import { loadCrucibleMeta, recordRulesFor, swarmResumeFor } from '../../systems/survivalRecords.js';
@@ -917,6 +919,13 @@ function exitPhoto(rootEl, ctx) {
   renderFlightBrief(ctx);
 }
 
+export function pauseBonusLine(state) {
+  if (state.run?.ruleset !== 'swarm') return '';
+  const timers = readSwarmDropTimers(state);
+  return timers.map(({ id, remainingS }) =>
+    SWARM_DROP_BY_ID.get(id).name + '\u00a0' + Math.ceil(remainingS) + 's').join(' · ');
+}
+
 let els = null;
 function renderFlightBrief(ctx) {
   if (!els) return;
@@ -936,6 +945,9 @@ function renderFlightBrief(ctx) {
   if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit;
   els.briefHit.hidden = !hit;
   if (els.held) {
+    const line = pauseBonusLine(state);
+    if (els.bonuses.textContent !== line) els.bonuses.textContent = line;
+    els.bonuses.hidden = !line;
     const ranks = heldRanksLine(state.run);
     if (els.ranks !== ranks) {
       els.ranks = ranks;
@@ -1265,7 +1277,9 @@ export const pauseScreen = {
     });
     const held = inRun ? createHeldRanksStrip(brief.ownerDocument || globalThis.document, null) : null;
     if (held) brief.appendChild(held);
-    els = { bResume, bHail, title, stage, briefKicker, briefHit, strip, held, poster, place,
+    const bonuses = held && el('p', 'dp-copy sf-pause-bonuses');
+    if (bonuses) brief.appendChild(bonuses);
+    els = { bResume, bHail, title, stage, briefKicker, briefHit, strip, held, bonuses, poster, place,
       showPage, chart, openShip: handlers.get(shipAction), versionText, seedText, escResumeVerb, berthLine };
     showPage('home', false);
     renderFlightBrief(ctx);
