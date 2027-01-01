@@ -75,6 +75,17 @@ test('metal, crystal, exotic and ice rocks share the one triplanar surface famil
   assert.equal(keys.size, 1, 'one program for every triplanar rock');
 });
 
+test('the loose ice used for rope and sling draws with the prewarmed ice surface', () => {
+  const material = bodyMaterial('ast_ice');
+  assert.equal(material.userData.spacefaceTriplanarRock, 'ice');
+  for (let variant = 0; variant < 5; variant++) {
+    const loose = asteroidLeafResources('ast_ice', variant);
+    const ice = asteroidLeafResources('ast_icy', variant);
+    assert.equal(loose.geometry, ice.geometry);
+    assert.equal(loose.material, ice.material);
+  }
+});
+
 test('Ceres metal, crystal and ice keep visible grain on a close pass', () => {
   for (const typeId of ['ast_metallic', 'ast_crystalline', 'ast_icy']) {
     const material = bodyMaterial(typeId);

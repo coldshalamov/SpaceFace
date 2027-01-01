@@ -2145,6 +2145,9 @@ const AST_TYPE = {
 // library, the UV transform, the vertex colours) opted out: the first two rocks a new player meets
 // were flat white icospheres for the whole session (seen at the shipping camera 2026-09-12).
 const AST_TYPE_ALIASES = {
+  // The loose ice in the rope and sling scenes uses the shorter id.
+  // Without the alias it misses both the ice scan and common-rock PBR.
+  ast_ice: 'ast_icy',
   ast_rock: 'ast_common_rock',
   ast_rescue_rock: 'ast_common_rock',
   ast_rescue_wall: 'ast_common_rock',
