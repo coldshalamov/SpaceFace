@@ -6,7 +6,7 @@ import { hallLod, crackedGlass } from './hallLod.js';
 import { machineSet } from './machines.js';
 
 export async function fittings(root, camera, cells, site, underTubes) {
-  const mill = await rackSteel(underTubes);
+  const mill = await rackSteel(underTubes, !!site);
   const cans = !site && machineSet(root.parent);
   if (cans) await cans.fitBerths(mill);
   const [parts, span, ...faces] = await Promise.all([suspension(mill), crossingGirder(mill),
@@ -31,6 +31,7 @@ export async function fittings(root, camera, cells, site, underTubes) {
       ['crossing', 'cell', 'shards', 'drawer', 'tube', 'gate', ...Object.keys(parts)].map(name => brokenSteel(mill, name)));
     const scrap = await brokenSteel(mill, 'scrap');
     for (const [name, part] of Object.entries(scrap)) lod[name === 'rail' ? 'railFront' : name] = part.geometry;
+    batch('rebar', scrap.pipe, 240);
     Object.keys(parts).forEach((name, i) => batch('free' + name, ripped[i].whole));
     for (const [name, part] of Object.entries({ ...bridge, ...front })) {
       const id = name === 'rail' ? 'railFront' : name;
@@ -43,6 +44,7 @@ export async function fittings(root, camera, cells, site, underTubes) {
       if (name.startsWith('LOD2_')) continue;
       batch('far-' + name, { geometry, material: leaf.material }, name === 'cellFar0' ? cells.length : 220);
     }
+    for (const side of ['west', 'east']) batches['far-' + side].userData.pivot = scrap[side].pivot;
     // A gate knee is also the lock casting. The jambs use the same truss stock as the roof.
     function stock(name, part, x, y, z, turn = 0, material = part.material) {
       const geometry = part.geometry.clone().rotateZ(turn).center();
@@ -83,6 +85,18 @@ export async function fittings(root, camera, cells, site, underTubes) {
     m.setMatrixAt(m.count++, pose.matrix);
   }
   const closest = [];
+  const rod = new T.Object3D();
+  function reinforcement(name, side) {
+    const pivot = batches[name].userData.pivot;
+    const bars = batches.rebar;
+    for (let i = 0; i < 4 && bars.count < bars.instanceMatrix.count; i++) {
+      rod.position.set(side * (2.48 + .23 * Math.sin(i * 4)) - pivot.x, .48 + i * 1.18 - pivot.y, -.46 - pivot.z);
+      rod.rotation.set(0, .11 * Math.cos(i), .18 * Math.sin(i + side));
+      rod.scale.set(.14, .26, .26);
+      rod.updateMatrix();
+      bars.setMatrixAt(bars.count++, local.multiplyMatrices(pose.matrix, rod.matrix));
+    }
+  }
   function piece(p, pos = p, turn = p.turn + p.ay) {
     const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
     let name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? 'free' + bay[p.index] : p.name === 'rail' ? 'railFront'
@@ -104,6 +118,9 @@ export async function fittings(root, camera, cells, site, underTubes) {
     if (p.size) pose.scale.set(p.size, 1.55, 1.45);
     if (part.userData.pivot || name === 'glass' || p.make === 'bay' || p.make === 'drawer') {
       put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax, null, full);
+      if (p.make === 'front' && p.name === 'rock' && camera.position.distanceToSquared(pos) < 70 ** 2) {
+        reinforcement(name, p.index === 6 ? -1 : 1);
+      }
       pose.scale.setScalar(1);
       return;
     }

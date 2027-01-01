@@ -3,7 +3,7 @@ import * as T from 'three';
 
 const base = './assets/opening/cabinet/';
 
-export async function rackSteel(underTubes) {
+export async function rackSteel(underTubes, escape = false) {
   const loader = new T.TextureLoader();
   const [map, normalMap, orm, scale, grime] = await Promise.all(
     ['mill', 'relief', 'orm', 'scale', 'grime'].map(name => loader.loadAsync(base + name + '.webp')));
@@ -60,6 +60,17 @@ export async function rackSteel(underTubes) {
         diffuseColor.rgb *= 1. - .78*soot;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.135,.100,.066), dust);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.38,.35), worn*.8);`;
+      if (escape && key === 'map_fragment') source += `
+        // Pour lines and the recessed ties stay with the casting as it rolls.
+        float slab = kind == 4. ? 1. : 0.;
+        vec2 form = ageAt.xy + vec2(.18,.33);
+        float lift = fract(form.y / 1.4 + .009*g2.g);
+        float joint = 1.-smoothstep(.005,.022,min(lift,1.-lift));
+        vec2 tie = (fract(form/vec2(1.6,1.4))-.5)*vec2(1.6,1.4);
+        float bore = 1.-smoothstep(.043,.065,length(tie));
+        float bevel = 1.-smoothstep(.0,.023,abs(length(tie)-.066));
+        float closeForm = slab * smoothstep(.8,.96,-an.z) * (1.-smoothstep(.055,.16,length(fwidth(form))));
+        diffuseColor.rgb *= 1. + closeForm*(.065*lift-.34*joint-.86*bore+bevel*tie.y*5.);`;
       if (key === 'metalnessmap_fragment') source += `
         if (vMapUv.x >= 1024.) metalnessFactor = 0.;
         metalnessFactor = mix(metalnessFactor*(1. - .9*rust)*(1. - dust)*(1. - .5*soot), 1., worn);`;
@@ -67,10 +78,13 @@ export async function rackSteel(underTubes) {
         vec3 tooth = texture2D(millScale, vMapUv*vec2(8.,4.)).rgb - .5;
         roughnessFactor = clamp(mix((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z + .3*rust + .22*soot + .3*dust - .12*water*(1. - rust), .30, worn), .18, .97);`;
       if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
+      if (escape && key === 'normal_fragment_maps') source = source.replace('mapN.xy *=',
+        'mapN.xy *= 1.-.5*slab; mapN.xy += closeForm*bevel*tie*5.; mapN.xy *=');
       shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
     }
   };
   underTubes(material);
+  if (escape) material.customProgramCacheKey = () => 'tare-tubes-escape';
   const cache = new Map();
   async function load(name) {
     const response = await fetch(base + name + '.bin');
