@@ -1,9 +1,11 @@
 import { addRope, beginRopes, createMasslineRopeMaterial, createRopeFleetSurface, endRopes, ROPE_LINES } from '../../masslineRope.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../../masslineCableSurface.js';
 import { ROPE_OF } from '../../../systems/scannerReadModel.js';
+import { restraints } from './rigging.js';
 import { mesh } from './kit.js';
 
 export function prisonRopes(root, site) {
+  let stays;
   const surface = createRopeFleetSurface();
   const line = createMasslineCenterline();
   const material = createMasslineRopeMaterial();
@@ -64,12 +66,8 @@ export function prisonRopes(root, site) {
     for (const { b, pull, tension, runtime } of site.lines) {
       add(p, b.pos, Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)), ROPE_OF.PILOT, runtime.restLength);
     }
-    if (site.returning) add(p, { x: 70, z: -300 }, 1, ROPE_OF.WORKER);
-    for (const b of site.guards) {
-      if (!b.tied || b.broken) continue;
-      add(b.pos, p, .7, ROPE_OF.ENEMY);
-      add(b.pos, b.eye, .8, ROPE_OF.WORKER);
-    }
+    if (!stays && !site.hall && (site.returning || site.guards.some(g => g.tied))) stays = restraints(root);
+    stays?.(site, now, time);
     endRopes(surface);
     strand.visible = count > 0;
   }

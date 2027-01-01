@@ -57,6 +57,30 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   for (let i = 0; i < 11; i++) assert.ok(ids.has('hearth/grate/' + i));
 });
 
+test('six guard stays draw lit wire without an arrow strip and recoil on release', () => {
+  const root = new T.Group(), camera = new T.PerspectiveCamera();
+  const guards = Array.from({ length: 6 }, (_, i) => ({
+    tied: true, pos: { x: 210, z: i }, eye: { x: 420, z: i },
+  }));
+  const site = { pilot: { pos: { x: 0, z: 0 } }, state: { settings: {} }, guards, lines: [] };
+  const draw = prisonRopes(root, site);
+  draw(1, camera);
+  const [strip, wire] = root.children;
+  assert.equal(strip.visible, false);
+  assert.ok(wire.material.isMeshStandardMaterial);
+  assert.ok(wire.count > 0 && wire.count <= wire.instanceMatrix.count);
+  const mid = () => wire.instanceMatrix.array[32 * 16 + 13];
+  assert.ok(mid() < -10);
+  draw(1.5, camera);
+  assert.ok(mid() > 1);
+  for (const g of guards) g.tied = false;
+  draw(2, camera);
+  draw(2.15, camera);
+  assert.ok(wire.visible && wire.instanceMatrix.array.every(Number.isFinite));
+  draw(2.6, camera);
+  assert.ok(root.children.every(m => !m.visible));
+});
+
 test('two catches share one Rope surface and releasing both clears the strip', () => {
   const root = new T.Group();
   const site = { pilot: { pos: { x: 0, z: -230 } }, state: { settings: {} }, guards: [],
