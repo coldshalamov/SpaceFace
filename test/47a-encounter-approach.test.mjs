@@ -6,6 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { modelTruthPlanarRadius } from '../src/data/modelTruth.js';
 import { FULL_THRUST, STICK_DEADZONE } from '../scripts/lib/47a-tow-pilot.mjs';
 
 // Pilot and spindle positions just before the gunner enters the long and
@@ -67,7 +68,8 @@ function towing({ target = 'kessler_handoff_beacon', goal = { x: 780, z: 320 }, 
 // Flies the scripted pilot and reports what a careful pilot avoids: touching anything, and loading the line.
 function flyFor(tow, seconds, { shove } = {}) {
   const { route, pilot, load, receiver, rocks, dressing, state, line } = tow;
-  const solids = [...rocks, ...dressing.filter(d => d.collides), ...(receiver.type === 'ship' ? [receiver] : [])];
+  const solids = [...rocks, ...(receiver.type === 'ship' ? [receiver] : []),
+    ...dressing.filter(d => d.collides).map(d => ({ ...d, radius: modelTruthPlanarRadius(d) }))]; // the size physics gives it
   const out = { touched: [], peak: 0 };
   const end = state.tick + seconds * 60;
   for (const start = state.tick; state.tick < end; state.tick++) {
@@ -135,7 +137,7 @@ test('the 47-A pilot brings the load up beside the solid tug and stops', () => {
 });
 
 test('the 47-A pilot rounds solid berth equipment and ignores painted decoration', () => {
-  const rack = { id: 243, type: 'fx', alive: true, collides: true, pos: { x: 390, z: 160 }, radius: 40,
+  const rack = { id: 243, type: 'fx', alive: true, collides: true, pos: { x: 390, z: 160 }, radius: 90,
     data: { placeId: 'place_container_rack' }, physicsBody: { dynamic: false } };
   const solid = flyFor(towing({ dressing: [rack] }), 150);
   assert.deepEqual(solid.touched, []);

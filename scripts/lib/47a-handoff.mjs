@@ -12,7 +12,7 @@ import { flyTow, wayRound } from './47a-tow-pilot.mjs';
 const SPINDLE = 'evidence_spindle_47a';
 const STICK_TICKS = 12;      // a hand on the stick, five decisions a second
 const STRAINED_TICKS = 3;    // quicker once the line starts to load up
-const CRUISE = 16;
+const CRUISE = 24;           // quick enough to bring a thrown load back, slow enough to stop in its own length of rope
 const BERTH = 100;
 const SIGHT = 520;           // about a screen around either hull
 const SOLID = new Set(['asteroid', 'ship', 'drone', 'station', 'gate', 'wreck', 'payload', 'structure']);
