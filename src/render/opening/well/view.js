@@ -109,7 +109,7 @@ export async function createWellView(site, canvas, flight) {
       const attempt = Math.max(0,1-2.4*(now-(tow?.attempt ?? -1)));
       const spent=tow?.spent;
       const strength=spent?.shove ? 0 : spent?.pull ? .33 : spent?.close ? .67 : 1;
-      drone.root.visible = !(now<tow?.cloakUntil-.06);
+      const isolating = now<tow?.cloakUntil;
       const work = tow ? attempt : climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
         : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;
       thing.update({ t: now, tight, work, strength, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
@@ -118,6 +118,7 @@ export async function createWellView(site, canvas, flight) {
       // It lights the floor, not the machine. Blue light on red paint is grey.
       thing.light.position.y = -4 + darkness*3;
       thing.light.intensity *= 1+darkness*6;
+      if(isolating) thing.light.intensity=240+160*Math.sin(now*21);
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(scale);
       drone.root.position.copy(p.pos);
