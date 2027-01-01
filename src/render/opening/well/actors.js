@@ -58,7 +58,7 @@ export function actors(scene, k, site) {
     lights.begin(site);
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const b of site.state.entities.values()) {
-      if (b.sunk || b.kind === 'shutter' || b.type === 'projectile') continue;
+      if (b.piece || b.kind === 'slug' || b.sunk || b.kind === 'shutter' || b.type === 'projectile') continue;
       lights.shadow(b.pos, b.radius);
       if (b === site.pilot) continue;
       bounds.center.copy(b.pos);
@@ -86,7 +86,7 @@ export function actors(scene, k, site) {
       const a = { x: wrist.pos.x + i * 1.6 - 2.4, z: wrist.pos.z };
       span(oil, a, { x: a.x + Math.sin(now * 8 + i) * 6, z: a.z - 11 - i * 2 });
     }
-    arms(now, lights.shadow);
+    if (!site.hall) arms(now, lights.shadow);
     lights.finish();
     ropes(now, camera);
     fx.draw(dt, now);

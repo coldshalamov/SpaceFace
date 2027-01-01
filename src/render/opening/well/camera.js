@@ -7,6 +7,13 @@ export function followDrawer(camera, site) {
   const focus = new T.Vector3(pos.x, 0, pos.z);
   let swing = 0;
   function follow(dt, now) {
+    if (site.hall) {
+      const sink = T.MathUtils.smoothstep(-pos.z, 1175, 1250);
+      camera.position.set(pos.x * .91, 30 - sink * 9, pos.z + 42 - sink * 6);
+      camera.lookAt(pos.x, 0, pos.z - 25 + sink * 10);
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(pos);
+    }
     const intro = site.beat.id === 'well' ? 1 - T.MathUtils.smoothstep(now, .45, 2.45) : 0;
     const age = now - site.fist.end;
     const hit = site.fist.impulse && age < .45 ? Math.sin(age * Math.PI / .45) : 0;

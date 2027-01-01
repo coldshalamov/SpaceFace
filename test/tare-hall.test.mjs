@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { enterTare, tickTare } from '../src/features/tare/runtime.js';
+
+const north = { moveX: 0, moveZ: -1, aimWorld: { x: 0, z: -1249 } };
+function fly(first = north, rest = north) {
+  const site = enterTare('cabinet-out'), h = site.hall;
+  assert.equal(site.lines[0].b, site.heads[0]);
+  let peak = 0, worst = 0, stops = 0;
+  const times = [];
+  for (let i = 0; i < 4800 && !h.title; i++) {
+    const start = performance.now();
+    tickTare(site, i ? rest : first);
+    const ms = performance.now() - start;
+    times.push(ms);
+    if (ms > peak) { peak = ms; worst = i; }
+    if (h.pause === 3) stops++;
+    assert.ok(h.breakage.pieces.length <= 160);
+  }
+  assert.ok(h.title && site.pilot.pos.z < -1335);
+  assert.equal(h.tins.length, 54);
+  assert.ok(h.tins.every(t => t.safe));
+  assert.ok(h.fronts.every(b => b.occupant.safe && (!!b.occupant.out === (b.at !== null))));
+  const pods = [...site.state.entities.values()].filter(b => b.kind === 'pod');
+  assert.equal(pods.length, site.guards.filter(g => g.broken).length);
+  times.sort((a, b) => b - a);
+  console.log('title', h.title.toFixed(2), 'peak ms', peak.toFixed(3), 'tick', worst, 'p99.9', times[Math.floor(times.length / 1000)].toFixed(3));
+  return { h, stops, site };
+}
+
+test('hold W through all nine rows, dent the gate, hit it again and ride the air out', () => {
+  const { h, stops } = fly();
+  assert.ok(h.title > 15 && h.title < 35);
+  assert.ok(h.release > 0 && h.bays.every(b => b.at > h.release));
+  assert.ok(h.roof.every(t => t.at));
+  assert.ok(stops >= 5);
+  assert.ok(h.dent && h.open - h.dent > .5);
+  assert.ok(h.bridges.every(b => b.at && b.held <= 1));
+});
+
+test('one F cast at the seam finishes with no thrust', () => {
+  const rest = { ...north, moveZ: 0 };
+  const { h } = fly({ ...rest, rope: true }, rest);
+  assert.ok(!h.dent && h.open < 3);
+});
+
+test('one east throw frees the bank, with exactly the same wreck on replay', () => {
+  function wreck() {
+    const { h } = fly({ ...north, rope: true, aimWorld: { x: 126, z: -1200 } });
+    const east = h.fronts.filter(b => b.quarter === -1);
+    assert.equal(east.length, 136);
+    assert.ok(east.every(b => b.occupant.out));
+    return [h.breakage.things.map(t => t.at), h.breakage.pieces];
+  }
+  assert.deepEqual(wreck(), wreck());
+});

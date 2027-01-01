@@ -4,7 +4,7 @@ import { clamp, distance, drive, push, speed } from './bodies.js';
 const spool = { ...DEFAULT_MASSLINE_DEF, maxLength: 660, maxTension: 2e6,
   reelInSpeed: 120, reelOutSpeed: 120, reelAcceleration: 600 };
 
-function cast(site, aim) {
+export function cast(site, aim) {
   const p = site.pilot;
   let best = 22, pick;
   for (const b of site.state.entities.values()) {
@@ -19,6 +19,7 @@ function cast(site, aim) {
   }
   const lines = site.lines;
   if (!pick && !lines.length && site.fist.end) pick = site.heads.find(h => h.fixed);
+  if (site.hall && lines.length && !lines.some(l => l.b === pick)) pick = null;
   const index = lines.findIndex(l => l.b === pick);
   if (pick && index < 0 && lines.length < 2 && (!lines.length || best < 3)) {
     const length = distance(p.pos, pick.pos);
@@ -76,7 +77,7 @@ function turnSpeeds(site, boost) {
   const cap = pair ? 80 : boost ? 140 : 90;
   const angles = site.lines.map(({ b }) => Math.atan2(b.pos.z - p.pos.z, b.pos.x - p.pos.x));
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-  const speeds = angles.map(a => clamp(wrap(p.rot - a) * 260, -cap, cap));
+  const speeds = angles.map(a => clamp(wrap((site.hall?.bearing ?? p.rot) - a) * 260, -cap, cap));
   if (pair) {
     // Spend some of the leading head's speed on opening the angle. At
     // full turn the trailing head can't go any faster to catch up.
@@ -99,7 +100,7 @@ export function rope(site, dt, input) {
     const nx = (b.pos.x - p.pos.x) / d, nz = (b.pos.z - p.pos.z) / d;
     const result = stepMassline({ dt, def: spool, runtime: line.runtime,
       telemetry: { distance: d, tension: line.tension },
-      command: { reel: b.fixed ? (line.pull ? -1 : 1) : clamp((70 - line.runtime.restLength) / 15, -1, 1) },
+      command: { reel: b.fixed ? (line.pull ? -1 : 1) : clamp(((site.hall ? 23 : 70) - line.runtime.restLength) / 15, -1, 1) },
       ownerBody: p, targetBody: b });
     line.runtime = result.runtime;
     if (b.fixed) {

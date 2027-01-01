@@ -1,0 +1,183 @@
+import { body, clamp, drive, push, remove } from './bodies.js';
+import { createBreakage } from './breakage.js';
+import { hallBays, hallCells } from './hallLayout.js';
+import { cast, rope } from './rope.js';
+import { buildHallPatrol, hallPatrol } from './hallPatrol.js';
+
+export function buildHall(site) {
+  const { pilot: p, state } = site;
+  const ball = site.lines.find(l => l.b.kind === 'head')?.b;
+  for (const b of state.entities.values()) if (b !== p && b !== ball) remove(site, b);
+  site.lines.length = 0;
+  site.out = site.out || -10;
+  site.fist = { end: -10 };
+  site.doors[0].open = true;
+  p.mass = 1900;
+  p.radius = 13;
+  p.pos.set(0, 0, -1042);
+  drive(p, 0, 0);
+  const head = ball || body(site, 'head', 23, 1042, 640, 8, { hook: true });
+  head.pos.set(23, 0, -1042);
+  head.fixed = false;
+  drive(head, 0, 0);
+  site.heads = [head];
+  cast(site, head.pos);
+
+  const w = createBreakage(state.rng, piece => {
+    const b = body(site, 'salvage', piece.x, -piece.z, piece.mass, piece.name === 'cabin' ? 3 : 1.3,
+      { hook: true, piece, rot: -piece.turn, angVel: -piece.sy });
+    drive(b, piece.vx, piece.vz);
+  });
+  const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0 };
+  h.mouth = w.add({ make: 'mouth', x: 0, y: 0, z: -1065, half: [11, 7, 1], delay: .05 });
+  h.bays = hallBays(true).map(b => w.add({ ...b, make: 'bay', y: 4, half: [4, 2, 1], delay: .06 }));
+  h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, safe: true }));
+  h.fronts = hallCells().map(([x, y, z, angle]) => w.add({ make: 'front', x, y, z,
+    half: [6.25, 3.5, 3], quarter: Math.round(angle * 2 / Math.PI), delay: .48, occupant: { safe: true } }));
+  // The shoes are shared vertically. A torn bank takes the next bank down with it.
+  const stacks = new Map();
+  for (const t of h.fronts) {
+    const key = t.x + '/' + t.z;
+    if (stacks.has(key)) w.holds(t, stacks.get(key));
+    stacks.set(key, t);
+  }
+  h.bridges = [-1108, -1150, -1201].map(z => {
+    const beam = w.add({ make: 'girder', x: 0, y: 8, z, half: [31, 1.4, 1], swing: true, spare: 1, delay: .95 });
+    beam.straps = [-24, 0, 24].map(x => {
+      const pin = w.add({ make: 'strap', x, y: 9, z, half: [1, 4, 1], delay: .05 });
+      w.holds(pin, beam);
+      return pin;
+    });
+    return beam;
+  });
+  h.roof = [0, 3, 8].map((row, i) => w.add({ make: 'truss', x: 0, y: 26, z: [-1109, -1144, -1197][i],
+    half: [32 + 6 * i, 2, 2], row, size: 1 + .22 * i, delay: [1.35, 1.12, 1.65][i] }));
+  h.lid = w.add({ make: 'lid', x: 0, y: 0, z: -1249, half: [28, 63, 3], delay: .08 });
+  buildHallPatrol(site);
+}
+
+function answer(site, e) {
+  const h = site.hall, w = h.breakage, t = w.things[e.id], now = site.state.simTime;
+  if (e.kind === 'dent' && e.make === 'lid') h.dent = now;
+  if (e.kind === 'break') {
+    if (t.occupant) {
+      t.occupant.out = now;
+      h.freed++;
+    }
+    if (e.make === 'lid') h.open = now;
+    if (e.make === 'mouth') h.release = now;
+  }
+  if (e.kind === 'yield') {
+    // Tear along the splice, not through empty air.
+    if (e.make === 'truss') {
+      if (t.row === 3) {
+        const top = h.fronts.find(b => b.x === -122 && b.y === 37 && Math.abs(b.z - t.z) < 7);
+        if (top) w.strain(top, .28, 44000, { x: 30, y: 4, z: 8 });
+      }
+      if (t.row === 8) for (const pin of h.bridges[2].straps.slice(0, 2)) {
+        w.strain(pin, .55, 500, { x: 2, y: -8, z: 0 });
+      }
+    }
+    if (e.make === 'bay') for (const roof of h.roof) {
+      if (roof.row === t.row && !roof.failing) w.hurt(roof, 5000, roof, { x: 0, y: -16, z: 12 });
+    }
+    if (e.make === 'bay') for (const b of h.bays) {
+      if (t.row === b.row && !b.failing) w.strain(b, Math.abs(b.x - t.x) * .012, 250, { x: b.x - t.x, y: 2, z: -12 });
+    }
+    if (t.occupant && e.energy > 8000) {
+      const span = e.energy > 500000 ? 190 : 19;
+      for (const b of h.fronts) {
+        if (t.quarter !== b.quarter || b.failing || Math.abs(b.x - t.x) + Math.abs(b.z - t.z) > span) continue;
+        if (b.y < t.y || b.y > t.y + span) continue;
+        const delay = (Math.abs(b.z - t.z) + Math.abs(b.x - t.x) + b.y - t.y) * .018;
+        w.strain(b, delay, 310, { x: -Math.sign(t.x) * 4, y: -3, z: 0 });
+      }
+    }
+  }
+  if (e.kind !== 'break' || e.make === 'bay' || e.make === 'lid') {
+    site.bursts.push({ x: e.x, y: e.y, z: e.z, at: now, size: e.make === 'lid' ? 19 : 5 });
+  }
+}
+
+export function flyHall(site, dt, input) {
+  const { pilot: p, hall: h, state } = site, now = state.simTime;
+  const aim = input.aimWorld;
+  const w = h.breakage;
+  w.events.length = 0;
+  hallPatrol(site, dt);
+  if (input.fire) {
+    for (const t of w.things) {
+      if (t.at !== null || t.failing || Math.abs(t.y) > 11 || Math.abs(aim.x - t.x) > t.hx + 1 || Math.abs(aim.z - t.z) > t.hz + 2) continue;
+      w.hurt(t, dt * 450, t, { x: 0, y: -3, z: -12 });
+      break;
+    }
+  }
+  const a = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
+  const side = clamp((aim.x - p.pos.x) / 20, -1, 1);
+  if (Math.abs(side) > .22) h.side = Math.sign(side);
+  const swing = (now - h.start) * 1.87;
+  h.bearing = -Math.PI / 2 + (h.side || 1) * (1.42 + .56 * Math.sin(swing) - .44 * Math.abs(side));
+  p.rot = a;
+  if (!h.open) rope(site, dt, input);
+  if (h.pause) {
+    h.pause--;
+    drive(p, 0, 0);
+  } else if (!h.open) {
+    const rate = (input.boost ? 45 : 9 + h.kick) / Math.max(1, Math.hypot(input.moveX, input.moveZ));
+    const centre = clamp((-p.pos.z - 1205) / 25, 0, 1);
+    drive(p, input.moveX * rate - centre * p.pos.x * 1.7, input.moveZ * rate, dt * 5);
+    h.kick = Math.max(0, h.kick - 21 * dt);
+  }
+  if (h.open) {
+    site.lines.length = 0;
+    for (const b of state.entities.values()) {
+      const d = Math.hypot(b.pos.x, Math.max(0, b.pos.z + 1249));
+      const k = dt * 3 / (1 + d * d / 3500);
+      drive(b, -b.pos.x * 2, b === p ? -24 : -84, k);
+    }
+    for (const b of w.pieces) {
+      const k = dt * 4 / (1 + (b.x ** 2 + b.y ** 2 + Math.max(0, b.z + 1249) ** 2) / 3500);
+      b.vx -= (b.x * 2 + b.vx) * k;
+      b.vy -= (b.y * 2 + b.vy) * k;
+      b.vz -= (100 + b.vz) * k;
+    }
+    if (p.pos.z < -1335) h.title ??= now;
+  }
+}
+
+export function hallContact(site, b) {
+  const h = site.hall, w = h.breakage;
+  if (b.kind === 'pod' || b.kind === 'slug') return;
+  const before = w.events.length;
+  if (b === site.pilot || b.kind === 'head' || b.thrown || (b.piece && site.held(b))) w.strike(b, push);
+  if ((b === site.pilot || site.held(b)) && w.events.length > before && !h.pause) {
+    h.pause = 3;
+    h.kick = h.lid.lock ? 0 : 21;
+    if (h.lid.lock && !h.lid.failing) b.pos.z += 2;
+    drive(site.pilot, 0, 0);
+  }
+  if (h.open && b.pos.z < -1240) return;
+  const edge = 125 - b.radius;
+  if (Math.abs(b.pos.x) > edge) {
+    b.pos.x = Math.sign(b.pos.x) * edge;
+    drive(b, -Math.sign(b.pos.x) * Math.max(7, Math.abs(b.vel.x) * .55), b.vel.z);
+  }
+  if (b.pos.z > -1020 || b.pos.z < -1247 && !h.open) {
+    b.pos.z = clamp(b.pos.z, -1247, -1020);
+    drive(b, b.vel.x, -b.vel.z * .6);
+  }
+}
+
+export function afterHall(site, dt) {
+  const h = site.hall;
+  h.breakage.step(dt);
+  for (const b of site.state.entities.values()) {
+    if (!b.piece || b.thrown || site.held(b) || h.open) continue;
+    b.piece.age += dt;
+    if (b.piece.age > 4 && b.piece.name !== 'cabin') {
+      b.pos.y -= dt * 14;
+      if (b.pos.y < -80) remove(site, b);
+    }
+  }
+  for (const e of h.breakage.events) answer(site, e);
+}

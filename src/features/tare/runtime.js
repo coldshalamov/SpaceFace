@@ -8,6 +8,8 @@ import { buildWell, machines, contacts } from './well.js';
 import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
 import { buildScale, scaleDone, stepScale } from './scale.js';
 
+import { buildHall, flyHall, hallContact, afterHall } from './hall.js';
+
 export const beats = [
   { id: 'cabinet', inbound: true, start: [112, 1125], goal: 'scale', done: cabinetDone,
     camera: 54, controls: ['flight'], build: buildCabinet },
@@ -20,8 +22,10 @@ export const beats = [
     } },
   { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
-  { id: 'haulway', start: [0, 510], goal: 'scale-out', done: s => s.pilot.pos.z < -1005,
+  { id: 'haulway', start: [0, 510], goal: 'cabinet-out', done: s => s.pilot.pos.z < -1005,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
+  { id: 'cabinet-out', start: [0, 1042], done: s => !!s.hall.title, build: buildHall,
+    camera: 30, controls: ['flight', 'rope', 'fire'] },
 ];
 
 export function enterTare(beatId = 'cabinet') {
@@ -36,7 +40,7 @@ export function enterTare(beatId = 'cabinet') {
     held(b) { return this.lines.some(l => l.b === b); } };
   site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
   state.playerId = site.pilot.id;
-  if (beat.inbound) beat.build(site);
+  if (beat.build) beat.build(site);
   else buildWell(site);
   if (beat.id === 'haulway') {
     site.out = site.caught = site.fist.end = -10;
@@ -89,7 +93,8 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
-  if (site.beat.id === 'cabinet') stepCabinet(site, dt, input);
+  if (site.hall) flyHall(site, dt, input);
+  else if (site.beat.id === 'cabinet') stepCabinet(site, dt, input);
   else if (site.beat.inbound) {
     flyDrawer(site, dt, input);
     if (site.beat.id === 'scale') stepScale(site, dt, input);
@@ -102,14 +107,16 @@ export function tickTare(site, input = site.state.input) {
     const steps = b.fixed || b.life != null ? 1 : Math.max(1, Math.ceil(Math.hypot(b.vel.x, b.vel.z) * dt / b.radius));
     for (let n = 0; n < steps; n++) {
       advance(b, dt / steps);
-      if (!b.fixed && !b.sunk && b.life == null) confine(site, b);
+      if (site.hall) hallContact(site, b);
+      else if (!b.fixed && !b.sunk && b.life == null) confine(site, b);
     }
-    if (b.life != null) {
+    if (b.life != null && !(site.hall && b.kind === 'pod')) {
       b.pos.y -= dt * 14;
       if ((b.life -= dt) <= 0) remove(site, b);
     }
   }
-  if (!site.beat.inbound) contacts(site, dt);
+  if (site.hall) afterHall(site, dt);
+  else if (!site.beat.inbound) contacts(site, dt);
   site.bursts = site.bursts.filter(e => state.simTime - e.at < 1);
   site.lines = site.lines.filter(l => !l.b.broken);
   if (site.beat.done(site)) {

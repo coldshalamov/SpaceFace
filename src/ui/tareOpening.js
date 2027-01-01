@@ -62,13 +62,13 @@ export async function startTare(beat, flight = null) {
   function frame(ms) {
     const dt = Math.min(0.25, (ms - (last ?? ms)) / 1000);
     last = ms;
-    const controls = morning && morningControls(site.state, keys, dt, x, y);
+    const controls = (morning || site.hall) && morningControls(site.state, keys, dt, x, y);
     if (door) {
       if (controls.accept) door.click();
       host.requestFrame(frame);
       return;
     }
-    if (morning) ({ x, y } = controls);
+    if (controls) ({ x, y } = controls);
     pending += dt * 60;
     while (pending >= 1) {
       const input = site.state.input;
@@ -79,13 +79,13 @@ export async function startTare(beat, flight = null) {
       input.brake = keys.has('Space');
       input.pull = keys.has('Digit1');
       Object.assign(input, { fire, rope, shove });
-      if (morning) {
+      if (controls) {
         input.pointer = { x, y };
         // The camera looks the way out, south: forward is away from it.
-        input.moveX = -controls.moveX;
-        input.moveZ = -controls.moveZ;
+        input.moveX = morning ? -controls.moveX : controls.moveX;
+        input.moveZ = morning ? -controls.moveZ : controls.moveZ;
         input.brake = controls.brake;
-        input.rope = controls.rope && !hooked;
+        input.rope = (site.hall && rope) || (controls.rope && !hooked);
         hooked = controls.rope;
       }
       tickTare(site);
@@ -99,6 +99,17 @@ export async function startTare(beat, flight = null) {
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
       : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
     mass.hidden = !!morning || !!site.out && now - site.out < 4;
+    if (site.hall) {
+      mass.hidden = true;
+      if (site.hall.title) {
+        const title = document.createElement('strong');
+        title.textContent = 'SPACEFACE';
+        title.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;color:#f3ead2;background:#090704;font:900 10vw/1 sans-serif;letter-spacing:-.06em';
+        hud.append(title);
+        title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000 });
+        return;
+      }
+    }
     host.requestFrame(frame);
   }
   listen('pagehide', () => {
