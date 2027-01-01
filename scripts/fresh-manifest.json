@@ -50,7 +50,7 @@
    "outputs": "54a519afad577a9f7dce7d03502e7d23dfdc92f20f2b7bc4747e6c1bb7759667"
   },
   "save-schema": {
-   "inputs": "e72f8a527eead3802647da1d840a46cefbe0e91f68c477742e5fe04d087e003d",
+   "inputs": "c80d694afe11409e10ef58729427227b873c0784b458fdeaedc8fd0fbfa2d9a0",
    "outputs": "2d36c093d38cd976cf04d8cd6c81c01356f8bd0f9f8f5563bf0f30a2292ad13e"
   },
   "landing-profile": {
@@ -58,27 +58,27 @@
    "outputs": "f2a25663133c954d209593ede84677dfb97f7058c986e9578129ce346db6c9ee"
   },
   "localization": {
-   "inputs": "8912a83e42e63d33650a0a00a585c374ccc9bb80fd584b1c92b087128a14eeb3",
+   "inputs": "25d94081fa605da4044ee40fec1374a2526ed5362eeb0c9bbc332c751efe2970",
    "outputs": "b803714c5e72f883e8e52fcec7bb7569daa26dc7ef147ea4ed577d439df54aa7"
   },
   "event-surface": {
-   "inputs": "35f5817c448f64a1482c2ab958d8d9bfba9c4324c31bea4ff6d9dda716bc7ac0",
+   "inputs": "f450489a5c088eb21017767fb99e961f9e68b29f06cdcd7d7634722498c0a4ad",
    "outputs": "1e2270366bb97b881846857e929af08a439cbb28ae41409a0176f1e40c159bc2"
   },
   "game-graph": {
-   "inputs": "aa9ec33dc674dca261c395ee5a456faa6acf9a2425ffa02e30e1f0110dbe19d9",
+   "inputs": "1abe90c963dd4cfc85ffe975ca6239981d6ff5e3d4a7a3eea5f39a689d907eca",
    "outputs": "f086be6fcba073493dbe365cbd6b454b13bb75e0ffaaa27e01d4798706e40454"
   },
   "modulepreload": {
-   "inputs": "d7e46c9703a02dcb5c90325bdf656a409a93d15320ae420ab6326249d105f8d6",
+   "inputs": "7cf372bb004e899d7c8bc8a1a145a1dade41de048ea3a875d872f4b7e74f565a",
    "outputs": "ca889313c0098bab8094a21fc7e28732048db0003f834438228c6abbfc6756c9"
   },
   "module-map": {
-   "inputs": "1063aef9e468b1cb1af1773ab64a06637f43e0b3ddf1e2f75935e3215bd39f7c",
+   "inputs": "f18432b609df07798c4918775b826bd04e7fa152ece9a243935117b642e768e0",
    "outputs": "af3806e474744537194d9d65deef486dff699c980a11dff8396b378d0945e0ef"
   },
   "code-index": {
-   "inputs": "1e80758790c9607c5af959835e8befac5153b49f158312c56790909a397d3002",
+   "inputs": "ba38a8405988239a7f596c0baef11e6894bc489d94bf98f5cd198a43dfb004be",
    "outputs": "88911af305dde8e15b8201db2356dd69c3ca2cde2e804de85e34c5ab8a533964"
   },
   "foundry-props": {
