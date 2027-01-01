@@ -357,6 +357,13 @@ function wreckBodies(rand) {
       const z = (13 - d) * (rand() - 0.5);
       if (variant === 2 && i === 0) continue;
       const strip = box(0, 0, z, 3.56, 0.9, d, i === 2 || i === 4 ? PAINT : STEEL);
+      // Shear the torn ends in alternating directions, leaving the
+      // folded strips planar along their seams.
+      const p = strip[0].attributes.position;
+      for (let v = 0; v < p.count; v++) {
+        const skew = (i + variant) % 2 ? .53 : -.39;
+        p.setZ(v, p.getZ(v) + p.getX(v) * (p.getZ(v) > z ? skew : -.21));
+      }
       strip[0].rotateZ(-a).translate(Math.sin(a) * 26, Math.cos(a) * 26 - 26, 0);
       parts.push(strip);
     }
@@ -374,22 +381,45 @@ function wreckBodies(rand) {
   };
   const crate = variant => {
     const hex = rand() < 0.55 ? PAINT : rand() < 0.5 ? STEEL : BONE;
-    const parts = [box(0, 0, 0, 16, 6, 6.4, hex)];
-    // Out on the spiral these are small. Vary the bulk of the loads and
-    // the gaps between their restraints, keeping the cages dark.
-    for (const side of [-1, 1]) parts.push(box(side * 6.9, 0, 0, 1.1, 6.7, 7.1, DARK));
+    // Pressure cases have flat faces and clipped shoulders. A dark
+    // swage secures each end. Leave the inside of each band uncapped.
+    const sleeve = (x, width, radius, tint, open = true) => {
+      const lo = x - width / 2, hi = x + width / 2;
+      const r = radius * .92, bevel = radius * .49;
+      const rim = [[r, bevel], [bevel, r], [-bevel, r], [-r, bevel],
+        [-r, -bevel], [-bevel, -r], [bevel, -r], [r, -bevel]];
+      const position = [], indices = [];
+      for (let i = 0; i < 8; i++) {
+        const j = 4 * i, a = rim[i], b = rim[(i + 1) % 8];
+        position.push(lo, ...a, lo, ...b, hi, ...b, hi, ...a);
+        indices.push(j, j + 1, j + 2, j, j + 2, j + 3);
+      }
+      if (!open) {
+        for (const point of rim) position.push(lo, ...point);
+        for (const point of rim) position.push(hi, ...point);
+        for (let i = 1; i < 7; i++) indices.push(32, 33 + i, 32 + i, 40, 40 + i, 41 + i);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(position.length, 3));
+      g.setIndex(indices);
+      return [g, tint];
+    };
+    const parts = [sleeve(0, 16, 3.57, hex, false)];
+    for (const side of [-1, 1]) parts.push(sleeve(side * 6.9, 1.12, 3.69, DARK));
     if (variant === 0) {
-      for (const side of [-1, 1]) parts.push(box(0, 2.9, side * 2.7, 15, 1.6, 1.8, BONE));
-      parts.push(box(0, 0, 0, 2.1, 7.8, 7.6, DARK));
+      for (const side of [-1, 1]) parts.push(box(0, 2.7, side * 2.09, 14.7, 1.35, 1.12, BONE));
+      parts.push(sleeve(0, 2.1, 3.92, DARK), box(0, 3.64, 0, 1.56, .22, 1.9, PAINT));
     } else if (variant === 1) {
-      parts.push(box(1, 3.1, 0, 12, 1.7, 7.1, STEEL, .34), box(-3, 3.9, 0, 1.7, 1.9, 8, DARK));
+      parts.push(box(1, 3.1, 0, 12, 1.4, 6.4, STEEL, .34), box(-3, 3.9, 0, 1.7, 1.9, 8, DARK));
     } else if (variant === 2) {
-      for (const x of [-4.6, 0, 4.6]) parts.push(box(x, 0, 0, 2.0, 7.4, 7.8, x ? hex : DARK));
+      for (const x of [-4.6, 4.6]) parts.push(sleeve(x, 1.13, 3.69, BONE));
+      parts.push(box(0, 3.29, 0, 5.6, .48, 2.47, DARK), box(-1.62, 3.54, 0, .66, .16, 1.74, BONE));
     } else if (variant === 3) {
-      parts.push(box(-2, 0, 0, 2, 7.5, 8.2, STEEL), box(8.9, 0, -1, 3.2, 3.6, 3.4, DARK));
+      parts.push(sleeve(-2, 1.8, 3.71, STEEL), sleeve(8.8, 2.4, 1.84, DARK, false));
     } else {
-      for (const side of [-1, 1]) parts.push(box(0, 2.5, side * 3.6, 10, 2.7, 1.7, DARK));
-      parts.push(box(3.4, 0, 0, 1.5, 8.0, 9.1, BONE));
+      for (const side of [-1, 1]) parts.push(box(0, 1.94, side * 2.9, 10, 1.67, 1.58, DARK));
+      parts.push(sleeve(3.4, 1.5, 3.89, BONE));
     }
     return parts;
   };
