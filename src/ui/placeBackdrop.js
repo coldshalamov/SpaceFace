@@ -390,11 +390,13 @@ export function mountPlace(host, id = null, { drift = true } = {}) {
     if (!wanted) return;
     const made = room = buildRoom(doc, wanted);
     const show = () => { if (room === made && !disposed) made.fit.classList.add('is-on'); };
-    made.img.addEventListener('load', show);
+    // Arrived is not yet painted: lit before its picture is unpacked, a room is a few glowing dots on black.
+    const ready = () => (made.img.decode ? made.img.decode().then(show, show) : show());
+    made.img.addEventListener('load', ready);
     if (!made.img.src) made.img.src = placeUrl(wanted);
     root.insertBefore(made.fit, shade);
     shade.style.background = PLACES[wanted].shade || '';
-    if (made.img.complete && made.img.naturalWidth) { void made.fit.offsetWidth; show(); }
+    if (made.img.complete && made.img.naturalWidth) { void made.fit.offsetWidth; ready(); }
     if (arrive) strike();
   }
 
