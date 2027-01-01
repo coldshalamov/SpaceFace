@@ -15,6 +15,7 @@ test('the Cabinet draws finite instances from the real castings before and after
   const morning = await rack(new T.Scene(), kit, new T.Texture(), camera);
   const escape = await rack(new T.Scene(), kit, new T.Texture(), camera, site);
   const levels = Array(6).fill(1);
+  const peaks = {};
   let peak = 0, calls = 0;
   function draw(room) {
     room.step(site.state.simTime, levels, 720, .04);
@@ -24,12 +25,14 @@ test('the Cabinet draws finite instances from the real castings before and after
       const n = m.isInstancedMesh ? m.count : 1;
       if (!n) return;
       count++;
-      tris += n * (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3;
+      const triangles = n * (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3;
+      tris += triangles;
+      if (room === escape) peaks[m.name || m.geometry.type] = Math.max(triangles, peaks[m.name || m.geometry.type] || 0);
       if (m.isInstancedMesh) {
         assert.ok(m.instanceMatrix.array.subarray(0, n * 16).every(Number.isFinite));
       }
     });
-    peak = Math.max(peak, tris);
+    if (room === escape) peak = Math.max(peak, tris);
     calls = Math.max(calls, count);
     assert.ok(tris > 10000 && tris < 1600000);
     assert.ok(count < 200);
@@ -45,6 +48,8 @@ test('the Cabinet draws finite instances from the real castings before and after
     chase.follow(1 / 60, site.state.simTime);
     draw(escape);
   }
+  assert.ok(peak < 160000);
+  console.log(JSON.stringify(peaks));
   console.log('Cabinet scenery only, peak batches', calls, 'triangles', peak);
   await Promise.all([morning.dispose(), escape.dispose()]);
 });

@@ -4,12 +4,14 @@ import { at as put } from '../well/kit.js';
 
 const Z = -1250, LOW = -66, HIGH = 60;
 
-export function gate(scene, casting) {
+export function gate(scene, casting, far) {
   const root = new T.Group();
   put(scene, root);
   const tall = HIGH - LOW, mid = (HIGH + LOW) / 2;
   const leaves = [-1, 1].map(s => {
-    const leaf = new T.InstancedMesh(casting.geometry, casting.material, 3);
+    const leaf = new T.InstancedMesh(far || casting.geometry, casting.material, 3);
+    leaf.setColorAt(0, new T.Color(1, .66, .46));
+    for (let i = 1; i < 3; i++) leaf.setColorAt(i, new T.Color(1, .66, .46));
     for (let i = 0; i < 3; i++) leaf.setMatrixAt(i, new T.Matrix4().makeTranslation(0, i * 44 - 47, 0));
     leaf.scale.x = s;
     root.add(leaf);
@@ -43,7 +45,7 @@ export function gate(scene, casting) {
       gl_FragColor = vec4(vec3(1., .9, .74)*fall*dusty*open*.6, 1.); }` }));
   fan.frustumCulled = false;
   root.add(fan);
-  return (now, open, hall) => {
+  return (now, open, hall, eyeZ) => {
     const k = open * open * (3 - 2 * open);
     u.t.value = now;
     u.open.value = k;
@@ -55,6 +57,7 @@ export function gate(scene, casting) {
     const age = hall?.open ? now - hall.open : 0;
     if (hall) day.scale.x = .35 + 56 * k;
     for (const { s, leaf } of leaves) {
+      if (far) leaf.geometry = hall.lid.z + 78 < eyeZ ? far : casting.geometry;
       leaf.position.x = s * (hall ? .18 + 28 * k : 12 * k);
       leaf.position.z = Z - age * 20 - bend * 2;
       leaf.rotation.y = s * (age * .31 - bend * .09);

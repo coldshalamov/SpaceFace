@@ -2,6 +2,7 @@ import * as T from 'three';
 import { brokenSteel, drawer613, gateLeaf, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
 import { drawerSockets, hallBays } from '../../../features/tare/hallLayout.js';
 import { CARRY, place } from '../../../features/tare/cabinet.js';
+import { hallLod, crackedGlass } from './hallLod.js';
 import { machineSet } from './machines.js';
 
 export async function fittings(root, camera, cells, site, underTubes) {
@@ -10,9 +11,11 @@ export async function fittings(root, camera, cells, site, underTubes) {
   if (cans) await cans.fitBerths(mill);
   const [parts, span, ...faces] = await Promise.all([suspension(mill), crossingGirder(mill),
     ...Array.from({ length: 6 }, (_, i) => cellFront(mill, i % 3, i >= 3))]);
+  const lod = site && await hallLod();
   const batches = {}, pose = new T.Object3D(), local = new T.Matrix4();
   function batch(name, { geometry, material }, n = 160) {
     const m = batches[name] = new T.InstancedMesh(geometry, material, n);
+    m.name = name;
     m.frustumCulled = false;
     root.add(m);
   }
@@ -26,6 +29,8 @@ export async function fittings(root, camera, cells, site, underTubes) {
   if (site) {
     const [bridge, front, shards, drawer, tube, door, ...ripped] = await Promise.all(
       ['crossing', 'cell', 'shards', 'drawer', 'tube', 'gate', ...Object.keys(parts)].map(name => brokenSteel(mill, name)));
+    const scrap = await brokenSteel(mill, 'scrap');
+    for (const [name, part] of Object.entries(scrap)) lod[name === 'rail' ? 'railFront' : name] = part.geometry;
     Object.keys(parts).forEach((name, i) => batch('free' + name, ripped[i].whole));
     for (const [name, part] of Object.entries({ ...bridge, ...front })) {
       const id = name === 'rail' ? 'railFront' : name;
@@ -33,8 +38,11 @@ export async function fittings(root, camera, cells, site, underTubes) {
       batches[id].userData.pivot = part.pivot;
     }
     for (const [name, part] of Object.entries(drawer)) batch('drawer' + name, part);
-    batch('glass', { geometry: shards.whole.geometry,
-      material: new T.MeshStandardMaterial({ color: 0xc1b9ab, metalness: .76, roughness: .18, side: T.DoubleSide }) });
+    batch('glass', crackedGlass(shards.whole.geometry));
+    for (const [name, geometry] of Object.entries(lod)) {
+      if (name.startsWith('LOD2_')) continue;
+      batch('far-' + name, { geometry, material: leaf.material }, name === 'cellFar0' ? cells.length : 220);
+    }
     // A gate knee is also the lock casting. The jambs use the same truss stock as the roof.
     function stock(name, part, x, y, z, turn = 0, material = part.material) {
       const geometry = part.geometry.clone().rotateZ(turn).center();
@@ -52,7 +60,20 @@ export async function fittings(root, camera, cells, site, underTubes) {
     stock('seam', tube.whole, 5, .095, .1, 0, new T.MeshBasicMaterial({ color: new T.Color(16, 11, 6) }));
   }
   const frustum = new T.Frustum(), bound = new T.Sphere(new T.Vector3(), 10);
-  function put(name, x, y, z, yaw = 0, roll = 0, pitch = 0, offset) {
+  function put(name, x, y, z, yaw = 0, roll = 0, pitch = 0, offset, full = false) {
+    const range = lod && camera.position.distanceToSquared(bound.center.set(x, y, z));
+    if (lod && !name.startsWith('cell')) {
+      const cheap = name.startsWith('free') ? name.slice(4) : name;
+      if (!full && range > 22 ** 2 && lod[cheap]) {
+        if (name.startsWith('free')) {
+          const g = lod[cheap];
+          if (!g.boundingBox) g.computeBoundingBox();
+          const mid = g.boundingBox.getCenter(bound.center);
+          offset = local.makeTranslation(-mid.x, -mid.y, -mid.z);
+        }
+        name = 'far-' + cheap;
+      }
+    }
     const m = batches[name];
     if (!m || m.count >= m.instanceMatrix.count) return;
     pose.position.set(x, y, z);
@@ -61,16 +82,28 @@ export async function fittings(root, camera, cells, site, underTubes) {
     if (offset) pose.matrix.multiply(offset);
     m.setMatrixAt(m.count++, pose.matrix);
   }
+  const closest = [];
   function piece(p, pos = p, turn = p.turn + p.ay) {
     const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
-    const name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? 'free' + bay[p.index] : p.name === 'rail' ? 'railFront'
+    let name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? 'free' + bay[p.index] : p.name === 'rail' ? 'railFront'
       : p.name === 'rock' ? (p.index === 6 ? 'west' : 'east') : p.name === 'strap' ? 'strap1'
       : p.name === 'length' ? 'length' + p.index : p.name;
     const part = batches[name];
     if (!part) return;
+    bound.center.copy(pos);
+    bound.radius = p.name === 'length' ? 17 : 8;
+    if (!frustum.intersectsSphere(bound)) return;
+    if (name === 'glass') {
+      if (p.age > 1.1) return;
+      const age = part.geometry.attributes.age;
+      age.setX(part.count, p.age);
+      age.needsUpdate = true;
+    }
+    const full = closest.some(q => q.piece === p);
+    if (p.make === 'front' && name !== 'glass' && !full) name = 'far-' + name;
     if (p.size) pose.scale.set(p.size, 1.55, 1.45);
     if (part.userData.pivot || name === 'glass' || p.make === 'bay' || p.make === 'drawer') {
-      put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax);
+      put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax, null, full);
       pose.scale.setScalar(1);
       return;
     }
@@ -83,17 +116,23 @@ export async function fittings(root, camera, cells, site, underTubes) {
     const v = batches[name].userData.pivot;
     put(name, x, y, z, angle, roll, 0, local.makeTranslation(v.x, v.y, v.z));
   }
+  function boundAt(b) {
+    bound.center.set(b.x, 4, b.z);
+    return bound;
+  }
   function draw(now, lives) {
     const h = site?.hall, time = now - (h?.start || 0);
     for (const m of Object.values(batches)) m.count = 0;
     frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    bound.radius = 10;
     cells.forEach(([x, y, z, angle], i) => {
       const t = h?.fronts[i];
       bound.center.set(x, y + 3, z);
       const hidden = h && angle === Math.PI && Math.abs(x - camera.position.x) < 50 && camera.position.z > z - 5;
       if (!hidden && frustum.intersectsSphere(bound) && t?.at == null) {
-        const near = camera.position.distanceToSquared(bound.center) < 625;
-        if (!t?.failing) put('cell' + (i % 3 + (near ? 0 : 3)), x, y, z, angle);
+        const d2 = camera.position.distanceToSquared(bound.center);
+        const level = h && d2 > 120 ** 2 ? 'far-cellFar0' : 'cell' + (i % 3 + (d2 < 625 ? 0 : 3));
+        if (!t?.failing) put(level, x, y, z, angle);
         else {
           const a = Math.max(0, time - t.failing - .07) ** 2 * 5;
           for (const name of ['west', 'east', 'frame', 'door', 'pipe']) attached(name, x, y, z, angle);
@@ -125,6 +164,7 @@ export async function fittings(root, camera, cells, site, underTubes) {
     for (const [i, b] of bays.entries()) {
       const t = h?.bays[i];
       if (t?.at != null) continue;
+      if (h && !frustum.intersectsSphere(boundAt(b))) continue;
       for (const name of Object.keys(parts)) {
         if (b.end && name === 'cage') continue;
         const moving = name === 'jawL' || name === 'jawR' || name === 'hose';
@@ -177,6 +217,16 @@ export async function fittings(root, camera, cells, site, underTubes) {
         }
       }
       for (const t of h.teeth) if (t.at === null) put('tooth', t.x, t.y, t.z);
+      closest.length = 0;
+      function consider(piece, position) {
+        if (piece.make !== 'front' || piece.name === 'glass') return;
+        const d2 = camera.position.distanceToSquared(position);
+        closest.push({ piece, d2 });
+      }
+      for (const p of h.breakage.pieces) consider(p, p);
+      for (const b of site.state.entities.values()) if (b.piece) consider(b.piece, b.pos);
+      closest.sort((a, b) => a.d2 - b.d2);
+      if (closest.length > 12) closest.length = 12;
       for (const p of h.breakage.pieces) piece(p);
       for (const b of site.state.entities.values()) if (b.piece) piece(b.piece, b.pos, -b.rot);
     }
@@ -185,5 +235,5 @@ export async function fittings(root, camera, cells, site, underTubes) {
       if (m.count) m.instanceMatrix.needsUpdate = true;
     }
   }
-  return { draw, leaf, dispose: mill.dispose };
+  return { draw, leaf, lod, dispose: mill.dispose };
 }

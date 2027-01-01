@@ -161,17 +161,17 @@ export async function rack(scene, kit, people, camera, site) {
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
   root.add(lives);
 
-  const open = gate(root, update.leaf), deep = below(root, steel, welder, girder);
+  const open = gate(root, update.leaf, update.lod?.gate), deep = below(root, steel, welder, girder);
 
   const air = dust(site);
   root.add(air.points);
   return {
-    root, dispose: update.dispose,
+    root, lod: update.lod, dispose: update.dispose,
     /** gains: how hard each row burns, 0 to 1. */
     step(now, gains, height, lid) {
       tubes.outbound.value = !!site;
       update.draw(now, lives);
-      open(now, lid, site?.hall);
+      open(now, lid, site?.hall, camera.position.z);
       deep(now, lid);
       life.uniforms.t.value = now;
       air.step(now, height, gains);

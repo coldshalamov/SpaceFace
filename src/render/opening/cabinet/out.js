@@ -11,7 +11,11 @@ export async function outbound(scene, kit, site, drone, camera) {
   const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
   const flash = at(room, new T.PointLight(0xffc780, 0, 38));
   drone.root.updateMatrixWorld(true);
-  const cans = distantDrones(drone.root, 2).map(p => at(room, new T.InstancedMesh(p.geometry, p.material, 54)));
+  const fleet = drone.root.clone();
+  fleet.updateMatrixWorld(true);
+  fleet.traverse(m => { if (inside.lod[m.name]) m.geometry = inside.lod[m.name]; });
+  const cans = distantDrones(fleet, 2).map(p => at(room, new T.InstancedMesh(p.geometry, p.material, 54)));
+  const bounds = new T.Sphere(new T.Vector3(), 4), view = new T.Frustum(), vp = new T.Matrix4();
   const bulbs = at(room, new T.InstancedMesh(new T.SphereGeometry(.32, 8, 5), kit.white, 54));
   const pose = new T.Object3D(), gains = new Array(6);
   function draw(now) {
@@ -35,18 +39,23 @@ export async function outbound(scene, kit, site, drone, camera) {
     const age = e ? now - e.at : 2;
     inside.root.position.y = Math.sin(age * 53) * Math.exp(-age * 12) * .24;
     inside.step(now, gains, innerHeight, lid);
+    view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let visible = 0;
     h.tins.forEach((tin, i) => {
       const s = Math.sign(tin.x);
       const a = h.release ? T.MathUtils.smoothstep(now - h.release, .1 + i % 5 * .08, 3 + i % 8 * .31) : 0;
       pose.position.set(tin.x + s * a * (58 + i % 7 * 4), -a * (i % 5 * 2), tin.z - 9 * a);
+      bounds.center.copy(pose.position);
+      if (!view.intersectsSphere(bounds)) return;
       pose.rotation.set(0, -Math.PI / 2 - s * a * 1.56, a * .24);
       pose.updateMatrix();
-      for (const batch of cans) batch.setMatrixAt(i, pose.matrix);
+      for (const batch of cans) batch.setMatrixAt(visible, pose.matrix);
       pose.position.y += 1.4;
       pose.updateMatrix();
-      bulbs.setMatrixAt(i, pose.matrix);
+      bulbs.setMatrixAt(visible++, pose.matrix);
     });
     for (const batch of [...cans, bulbs]) {
+      batch.count = visible;
       batch.frustumCulled = false;
       batch.instanceMatrix.needsUpdate = true;
     }
