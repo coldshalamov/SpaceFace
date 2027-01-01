@@ -5,7 +5,7 @@
 > helpers and table entries can be absent. A missing endpoint alone does not establish that an event is unused.
 > [Page to worker](../src/core/mainToSimEventSurface.js) describes page bus forwarding. Direct `laneBusEmit` calls bypass it.
 >
-> 2406 events · 10963 routing sites.
+> 2406 events · 10966 routing sites.
 
 ## By event (alphabetical)
 
@@ -2019,7 +2019,7 @@
 | `swarm:floorCrateMoved` | `systems/swarmFloor.js` | — | unlisted |
 | `swarm:floorPadBought` | `systems/swarmFloor.js` ×5 | `systems/survivalArena.js`, `systems/swarmCourseTwists.js`, `systems/swarmDares.js`, `ui/floatingText.js` | unlisted |
 | `swarm:floorPadRefused` | `systems/swarmFloor.js` ×2 | — | unlisted |
-| `swarm:floorRepriced` | `systems/swarmFloor.js` | — | unlisted |
+| `swarm:floorRepriced` | `systems/swarmFloor.js` | `systems/swarmCourseTwists.js` | unlisted |
 | `swarm:floorSaleRequested` | `systems/swarmCourseTwists.js` | `systems/swarmFloor.js` | unlisted |
 | `swarm:freightRiders` | `systems/survivalWave.js` | `systems/swarmCourseTwists.js` | unlisted |
 | `swarm:hunt` | `systems/survivalWave.js` | `ui/threatHalo.js` | unlisted |
@@ -2060,7 +2060,7 @@
 | `swarmArena:slalom` | `systems/swarmArena.js` | — | unlisted |
 | `swarmArena:wrecksReleased` | `systems/swarmArena.js` | — | unlisted |
 | `swarmBoss:act` | `systems/swarmBossTricks.js` | — | unlisted |
-| `swarmBoss:anvilHit` | `systems/swarmBossTricks.js` | — | unlisted |
+| `swarmBoss:anvilHit` | `systems/swarmBossTricks.js` | `systems/swarmCourseTwists.js` | unlisted |
 | `swarmBoss:chunks` | `systems/swarmBossTricks.js` | `systems/capitalBossRuntime.js` | unlisted |
 | `swarmBoss:crack` | `systems/swarmBossTricks.js` | — | unlisted |
 | `swarmBoss:crackClosed` | `systems/swarmBossTricks.js` | — | unlisted |
@@ -2070,7 +2070,7 @@
 | `swarmBoss:formationReformed` | `systems/swarmBossTricks.js` | — | unlisted |
 | `swarmBoss:mirrorCopied` | `systems/swarmBossTricks.js` | — | unlisted |
 | `swarmBoss:stage` | `systems/swarmBossTricks.js` ×2 | — | unlisted |
-| `swarmBoss:stagger` | `systems/swarmBossTricks.js` | — | unlisted |
+| `swarmBoss:stagger` | `systems/swarmBossTricks.js` | `systems/swarmCourseTwists.js` | unlisted |
 | `swarmBoss:staggerEnded` | `systems/swarmBossTricks.js` | — | unlisted |
 | `swarmBoss:trickArmed` | `systems/swarmBossTricks.js` | — | unlisted |
 | `swarmBoss:wingCleared` | `systems/swarmBossTricks.js` | — | unlisted |
