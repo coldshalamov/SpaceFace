@@ -288,6 +288,7 @@ import { SWING_HAUL_EVENTS, clearSwingHaul } from './masslineSwingTrace.js';
 import { PowerFx } from './vfx/kit/powerFx.js';
 import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
+import { WORKS_EVENTS } from './friendWorks.js';
 
 import { powerHeld, throwInHand } from '../data/powerPreview.js';
 import { masslineChainNoteRelease, masslineChainNoteContact, masslineChainNoteAftermath, masslineChainBindMarker } from './masslineChainReadout.js';
@@ -2309,6 +2310,7 @@ export const vfx = {
     add('massSeed:stakeReleased', (p) => this._powerFx?.stakeReleased(p, this.state));
     add('massSeed:locking', (p) => this._ensurePowerFx()?.pinLanding(p, false));
     add('massSeed:locked', (p) => this._ensurePowerFx()?.pinLanding(p, true));
+    for (const name of WORKS_EVENTS) add(name, (p) => this._targetReticle?.works.note(name, p, this.state));
     for (const ev of ['massSeed:cleared', 'massSeed:collapsed', 'massSeed:destroyed']) add(ev, (p) => this._powerFx?.pinEnded(p?.seedId));
     // Drift-bomb bay (design/ORDNANCE_BOMBS_SPEC.md): per-payload reads, never one generic ball.
     add('bombs:detonated', (p) => this._onBombDetonated(p));

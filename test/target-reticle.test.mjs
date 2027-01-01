@@ -109,7 +109,7 @@ test('free: the centre is on the mouse the same frame, the swarm is round it, pl
   assert.equal(d.mode, 'free');
   assert.ok(Math.abs(d.core.x - 60) < 0.5 && Math.abs(d.core.z) < 0.5, 'the core is on the pointer');
   assert.equal(state.render.worldPointerLive, true, 'the UI layer is told it may hide the platform cursor');
-  assert.equal(reticle.group.children.length, 2, 'the body, and what is laid over everything');
+  assert.equal(reticle.group.children.length, 3, 'the body, its arms out on a job, and what is laid over everything');
   assert.equal(reticle.swarm.body.material, reticle.mesh.material, 'of one material');
   assert.ok(reticle.swarm.body.renderOrder < 10 && reticle.mesh.renderOrder > 23, 'ropes, shots and warnings are drawn between them');
   assert.equal(reticle.swarm.body.userData.presentationRole, reticle.mesh.userData.presentationRole);

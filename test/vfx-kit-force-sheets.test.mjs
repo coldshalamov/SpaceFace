@@ -376,19 +376,13 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
   fx.sheets.dispose();
 });
 
-test('Pin flies between real heights and the tooth follows a changing hull while the stake stays put', () => {
+test('Pin is lit at real heights, rises with a changing hull and leaves no sheet and no grain behind', () => {
   const fx = makeMockFx(new THREE.Scene());
   const from = { x: 0, y: 82, z: 0 }, to = { x: 80, y: 22, z: 0 };
   const ship = { id: 5, alive: true, radius: 10, pos: { ...to }, type: 'ship' };
   const state = { simTime: 1, entities: new Map([[5, ship]]) };
-  const [A, B, , , , F] = fx.sheets.arrays;
-  const offset = 4 * fx.sheets.transientBase;
   emitPinStakeCast(fx, { from, to, targetId: 5, startAt: 1.12 }, state);
-  assert.equal(A[offset + 1], 87.5);
-  assert.equal(B[offset + 1], -60);
-  assert.equal(B[offset + 2], 80);
-  assert.ok(Math.abs(F[offset + 2] + 1 / 100) < 1e-6);
-  assert.equal(fx.p.y, 27.5);
+  assert.equal(fx.lights.at(-1).pos.y, 94);
   emitPinStaked(fx, { targetId: 5, pos: to }, state, 10);
   assert.equal(fx.lights.at(-1).pos.y, 34);
   assert.equal(fx.p.y, 26.5);
@@ -396,25 +390,19 @@ test('Pin flies between real heights and the tooth follows a changing hull while
   const impactCount = fx.sparks.emitted;
   fx.sheets.beginSustained();
   sustainPinStakes(fx, state);
-  assert.equal(A[1], 35.5, 'fixed stake');
-  assert.equal(A[5], 50.5, 'jaw');
-  assert.equal(A[9], 39.5, 'ship end of cable');
-  assert.equal(B[9], 38, 'stake end of cable');
+  assert.equal(fx.sheets.sustainedCursor, 0);
+  assert.equal(fx.lights.at(-1).pos.y, 39.5, 'the light stays clear of the hull it stands over');
   for (const dt of [0, 1 / 60, 1 / 20]) {
     fx.time += dt;
     fx.sheets.beginSustained();
     sustainPinStakes(fx, state);
-    assert.equal(fx.sparks.emitted, impactCount, 'the held braid leaves no free particles at previous hull poses');
-    assert.ok(fx.sheets.arrays[4][11] > 0.5, 'armored cable carries the moving highlights');
+    assert.equal(fx.sparks.emitted, impactCount, 'a hold leaves no free particles at previous hull poses');
   }
   emitPinStakeReleased(fx, { targetId: 5 }, state, 11);
-  assert.equal(A[offset + 5], 39.5);
-  assert.equal(B[offset + 5], 38);
   emitPinAnchorFired(fx, { seedId: 9, spawnPos: from, lockPos: from }, 12, state);
   emitPinAnchorLanding(fx, { seedId: 9, pos: from }, true, 13);
   fx.sheets.beginSustained();
   sustainPinAnchor(fx, fx.pin);
-  assert.equal(A[1], 83);
   assert.equal(fx.lights.at(-1).pos.y, 94);
   fx.sparks.dispose();
   fx.sheets.dispose();
@@ -469,12 +457,13 @@ test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow captu
     massSeedStakes: { list: [] }, // empty on main thread in worker mode
   };
 
-  // Pin staked via bus receipt -> activeStakes draws taut cable even with empty massSeedStakes.list
+  // Pin staked via bus receipt -> activeStakes keeps its light even with empty massSeedStakes.list
   emitPinStaked(fx, { targetId: 5, pos: { x: 115, z: 40 } }, workerState, 901);
   fx.sheets.beginSustained();
   sustainPinStakes(fx, workerState);
   const afterPinSust = fx.sheets.sustainedCursor;
-  assert.equal(afterPinSust, 3, 'worker-safe Pin seats the first tooth alongside its stake and cable');
+  assert.equal(afterPinSust, 0, 'the hold itself is the friend (friendPin.js)');
+  assert.equal(fx.activeStakes.size, 1);
 
   // Charge presentation retains one tiny lamp, including snapshots without data.armed.
   sustainLiveCharges(fx, workerState);
@@ -527,31 +516,6 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   assert.ok(bombSmokePlumes >= 4, `Bomb emits rolling dark detonation smoke plumes (${bombSmokePlumes})`);
   fxBomb.sparks.dispose();
   fxBomb.sheets.dispose();
-
-  // Pin: honors real sim stakeCast payload (startAt = now + flightS, endAt = startAt + holdS)
-  // The held state is a thin taut cable and one compact bright spike.
-  const fxPin = makeMockFx(scene);
-  fxPin.time = 2.0;
-  emitPinStakeCast(fxPin, { from: { x: 0, z: 0 }, to: { x: 120, z: 0 }, startAt: 2.12, endAt: 7.12 }, state);
-  let lastSparkBirth = 0;
-  for (let i = 0; i < fxPin.sparks.highWater; i++) lastSparkBirth = Math.max(lastSparkBirth, fxPin.sparks.attrs[0].getW(i));
-  assert.ok(Math.abs(lastSparkBirth - 2.12) < 1e-4, `Pin stakeCast uses real flightS = startAt - now (${lastSparkBirth})`);
-
-  fxPin.sheets.beginSustained();
-  sustainPinStakes(fxPin, state);
-  const [, pB, pC, pD, pE] = fxPin.sheets.arrays;
-  let tautCables = 0;
-  let stakes = 0;
-  for (let slot = 0; slot < fxPin.sheets.sustainedCursor; slot++) {
-    const o = slot * 4;
-    if (pB[o + 3] >= 0) continue;
-    if (pD[o + 3] === SHEET_KIND.TENSION_CABLE && pC[o] <= 2 && pC[o + 2] === 0) tautCables++;
-    if (pD[o + 3] === SHEET_KIND.CLAMP_VANE && pC[o] <= 10) stakes++;
-  }
-  assert.equal(tautCables, 1, 'Pin renders one straight taut cable');
-  assert.equal(stakes, 4, 'A restored Pin has its spike and three seated teeth');
-  fxPin.sparks.dispose();
-  fxPin.sheets.dispose();
 
   // Precompile warms the ordinary kit geometry, including each force-sheet partition.
   const preGroup = createPowerFxPrecompileGroup();

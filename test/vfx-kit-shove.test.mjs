@@ -202,24 +202,20 @@ test('the hose and the cannon look as different as they play: pin-pricks vs a wa
   fx.dispose();
 });
 
-test('Pin on a body: a bolt travels the real path, and a taut cable is redrawn from the body to its stake', () => {
+test('Pin on a body: the kit lights the dart and the hold, and leaves the drawing to the friend', () => {
   const fx = new PowerFx(new THREE.Scene(), host());
   const body = { id: 9, type: 'ship', alive: true, pos: { x: 100, z: 0 }, radius: 10 };
   const s = state({ entities: new Map([[9, body]]), massSeedStakes: { list: [] } });
   fx.update(0, s);
   // As massSeed sends it: startAt is when the bolt lands, endAt when the four-second hold ends.
   fx.stakeCast({ targetId: 9, from: { x: 0, z: 0 }, to: { x: 100, z: 0 }, startAt: 1.11, endAt: 5.11 }, s);
-  const A = fx.sparks.attrs[0];
-  let last = 0;
-  for (let i = 0; i < fx.sparks.highWater; i++) last = Math.max(last, A.getW(i));
-  assert.ok(Math.abs(last - (fx.time + 0.11)) < 1e-4, 'the bolt head reaches the body when the sim says it lands');
+  assert.equal(fx.sparks.emitted, 0);
+  assert.equal(fx._powerLights.size, 1);
   fx.staked({ targetId: 9, pos: { x: 100, z: 40 } }, s);
   s.massSeedStakes.list = [{ targetId: 9, pos: { x: 100, z: 40 }, started: true }];
   s.simTime += 0.016; fx.update(0.016, s);
-  // The held cable is a sheet on the hull, not a burst of grains (0e22b7fab8).
-  const kinds = fx.sheets.arrays[3];
-  assert.ok(Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => kinds[i * 4 + 3]).includes(SHEET_KIND.TENSION_CABLE),
-    'the cable is drawn between the body and the stake point');
+  assert.equal(fx.sheets.sustainedCursor, 0);
+  assert.equal(fx._powerLights.size, 1, 'the hold is lit from its fixed point');
   fx.dispose();
 });
 

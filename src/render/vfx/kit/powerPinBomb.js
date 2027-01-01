@@ -13,7 +13,6 @@ const pinLook = powerIdentity('pin').picture;
 const chargeLook = powerIdentity('bomb').picture.charge;
 export const PIN_COLOR = pinLook.color;
 export const PIN_LANDING_LIGHT_SECONDS = 0.1;
-export const PIN_WHIP_SECONDS = pinLook.unloadS;
 const pinColor = new Color(PIN_COLOR);
 const pr = pinColor.r * 2.1, pg = pinColor.g * 2.1, pb = pinColor.b * 2.1;
 const lightPacket = { x: 0, y: 12, z: 0, color: PIN_COLOR, intensity: 0, radius: 0, until: 0 };
@@ -55,36 +54,14 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
   return 0.28 + 1.07 * surge;
 }
 
-function bolt(fx, from, to, duration, key, seed) {
-  const local = fx._toLocal(from.x, from.z), ax = local.x, az = local.z;
-  const dest = fx._toLocal(to.x, to.z), bx = dest.x, bz = dest.z;
-  const heading = Math.atan2(bz - az, bx - ax), distance = Math.hypot(bx - ax, bz - az);
-  const ay = from.y || 0, dy = (to.y || 0) - ay;
-  // For a climbing/diving lance, pack the rise and reciprocal range into unused vane fields.
-  const style = dy ? -1 / Math.hypot(distance, dy) : 1;
-  // One narrow machined lance travels on the actual flight clock. No pre-drawn cable to the target.
-  emitSheet(fx, ax, ay + 5.5, az, fx.time, heading, dy, distance, duration,
-    16, 12, 1.3, 1.2, pr, pg, pb, SHEET_KIND.CLAMP_VANE,
-    pr, pg, pb, 0.35, 0.95, unit(seed, 1), style, 1);
-  for (let i = 0; !fx.reduced.motion && i <= 12; i++) {
-    const f = i / 12;
-    fx._spark(ax + (bx - ax) * f, ay + dy * f + 5.5, az + (bz - az) * f,
-      (bx - ax) * 0.01 / duration, dy * 0.01 / duration, (bz - az) * 0.01 / duration,
-      fx.time + duration * f, 0.08, 0.7, 0.22, 0, 0.06,
-      pr, pg, pb, pr * 0.4, pg * 0.4, pb * 0.4, SPARK_SHAPE.STREAK, SPARK_ADD);
-  }
-  flare(fx, key, from, 0.65, duration);
-  fx.stats.casts++;
-}
-
+// Pin is the friend: its dart, its legs and the way it lets go are drawn with the rest of its body
+// (render/friendPin.js). What is left here is its light on the room, and the chips it knocks off where it bites.
 export function emitPinStakeCast(fx, p, state) {
   if (!p?.from || !p.to) return;
-  const now = Number(worldNowFor(state)) || 0;
+  const now = Number(worldNowFor(state)) || 0, flight = p.startAt - now;
   fx.pinAttempt = { id: p.targetId, generation: p.targetGeneration, x: p.from.x, z: p.from.z };
-  // startAt is the landing deadline. endAt - startAt is the hold, even if the worker
-  // has already delivered the landing in the same presentation frame as the cast.
-  const flight = p.startAt - now;
-  bolt(fx, p.from, p.to, Math.max(1 / 60, Math.min(0.5, Number.isFinite(flight) ? flight : 0.14)), pinKey(p), p.targetId || 1);
+  flare(fx, pinKey(p), p.from, 0.65, Math.max(1 / 60, Math.min(0.5, Number.isFinite(flight) ? flight : 0.14)));
+  fx.stats.casts++;
 }
 
 function landingSparks(fx, pos, seed, heading) {
@@ -118,62 +95,18 @@ export function emitPinStaked(fx, p, state, seed) {
   flare(fx, pinKey(p), pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
-function stakeShape(fx, x, z, top, seed) {
-  // A single short spike, with a raised bevel, leaves the host's silhouette readable.
-  emitSustainedSheet(fx, x, top, z, 0.35, 0, 0, 9, 9, 2.6, 5.5,
-    pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb, 0.72, 0.95, seed, 1, 1);
-}
-
-function drawStake(fx, state, st, index) {
+/** The light at the held point, for as long as the hold is real. It rises as the hull leans on it. */
+function lightStake(fx, state, st) {
   if (!st?.pos || st.started === false) return false;
   const entity = powerBody(state, st.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   if (!entity || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
   const generation = st.targetGeneration ?? st.generation;
   if (generation != null && entity.generation !== generation) return false;
-  const local = fx._toLocal(entity.pos.x, entity.pos.z), ex = local.x, ez = local.z;
-  const anchor = fx._toLocal(st.pos.x, st.pos.z), ax = anchor.x, az = anchor.z;
-  const radius = Math.max(2, Number(entity.radius) || 8), rotation = Number(entity.rot) || 0;
-  // A real hull socket to the fixed world anchor stays visible even when its centre is locked.
-  const sx = ex - Math.cos(rotation) * radius * 0.72;
-  const sz = ez - Math.sin(rotation) * radius * 0.72;
-  const cache = fx.activeStakes?.get(st.targetId);
-  const bodyY = entity.pos.y || 0, anchorY = st.pos.y ?? cache?.pos?.y ?? 0;
-  const top = bodyY + Math.max(2.5, radius * 0.18), lift = Math.max(9, radius * 1.35);
-  const anchorTop = anchorY + lift;
-  const age = fx.reduced.motion || !cache ? Infinity : fx.time - cache.born;
-  const extension = Math.hypot(ax - ex, anchorY - bodyY, az - ez);
-  const along = cache?.load ? (ex - ax) * Math.cos(cache.loadAngle) + (ez - az) * Math.sin(cache.loadAngle) : 0;
-  const load = cache?.load ? cache.load * Math.max(Math.min(1, along / 1.5),
-    1 - (fx.time - cache.loadAt) / pinLook.unloadS, 0) : 0;
-  const strain = Math.max(load, Math.min(1, extension / Math.min(2, radius)));
-  // On restore the cast is absent. A neutral clamp uses the hull's own axis.
-  const heading = cache?.heading ?? rotation;
-  // The stake stays at the accepted world point. Only its lit blade grows.
-  const brace = load > 0 ? cache.loadAngle : heading;
-  const reach = load * Math.min(16, radius);
-  emitSustainedSheet(fx, ax, anchorTop, az, brace, reach / 2, reach / 2,
-    9 + reach, 9 + reach, fx.reduced.flash ? 1.6 : 2.6, 5.5,
-    pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb, 0.72, 0.95, index * 0.13, 1, 1);
-  // First jaw touches the entry surface immediately. The counterjaw and
-  // ratchet follow. Their seats stay on the presented hull, even under Pull.
-  for (let i = 0; i < 3; i++) {
-    const seat = i === 0 ? 1 : Math.min(1, age / pinLook.lockStepS - i + 0.5);
-    if (seat <= 0) break;
-    const a = heading + (i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : 0);
-    const pressure = load * Math.cos(a - brace);
-    const length = 4 + 2 * Math.max(0, pressure);
-    const offset = radius + 5 * (1 - seat * seat);
-    emitSustainedSheet(fx, ex, bodyY + lift, ez, a, offset, offset,
-      length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
-      0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
-  }
-  // The armored braid carries the three traveling glints on the current hull pose.
-  emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
-    1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
-    pr, pg, pb, 0.65, 0.96, index * 0.17, fx.reduced.motion ? 0 : 2 * strain, strain * 2);
+  const cache = fx.activeStakes?.get(st.targetId), radius = Math.max(2, Number(entity.radius) || 8);
+  const anchorY = st.pos.y ?? cache?.pos?.y ?? 0, off = Math.hypot(st.pos.x - entity.pos.x, anchorY - (entity.pos.y || 0), st.pos.z - entity.pos.z);
   const pulse = !fx.reduced.flash && fx.time < (cache?.pulseUntil || 0);
-  flare(fx, pinKey(st), st.pos, pulse ? 10 : 2.5 + strain * 2, 1 / 30, anchorTop + 4);
+  flare(fx, pinKey(st), st.pos, pulse ? 10 : 2.5 + 2 * Math.min(1, off / Math.min(2, radius)), 1 / 30, anchorY + Math.max(9, radius * 1.35) + 4);
   return true;
 }
 
@@ -181,33 +114,22 @@ export function sustainPinStakes(fx, state) {
   const seen = fx._pinSeen || (fx._pinSeen = new Set());
   seen.clear();
   const list = state?.massSeedStakes?.list;
-  let n = 0;
   if (Array.isArray(list)) for (const st of list) {
-    if (drawStake(fx, state, st, n++)) seen.add(st.targetId);
+    if (lightStake(fx, state, st)) seen.add(st.targetId);
   }
   if (fx.activeStakes) for (const [id, st] of fx.activeStakes) {
     if (seen.has(id)) continue;
-    if (!drawStake(fx, state, st, n++)) {
+    if (!lightStake(fx, state, st)) {
       fx.activeStakes.delete(id);
       fx.releasePowerLight?.(pinKey(st));
     }
   }
 }
 
-export function emitPinStakeReleased(fx, p, state, seed) {
+export function emitPinStakeReleased(fx, p) {
   if (!p) return;
-  const st = fx.activeStakes?.get(p.targetId);
   fx.activeStakes?.delete(p.targetId);
   fx.releasePowerLight?.(pinKey(p));
-  const pos = p.pos || st?.pos, entity = powerBody(state, p.targetId, drawn);
-  if (!pos || !entity || (st?.generation != null && st.generation !== entity.generation)) return;
-  const local = fx._toLocal(pos.x, pos.z), ax = local.x, az = local.z;
-  const body = fx._toLocal(entity.pos.x, entity.pos.z), bx = body.x, bz = body.z;
-  const radius = Number(entity.radius) || 8, rot = Number(entity.rot) || 0;
-  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, (entity.pos.y || 0) + Math.max(2.5, radius * 0.18), bz - Math.sin(rot) * radius * 0.72,
-    fx.time, ax, (pos.y ?? st?.pos?.y ?? 0) + Math.max(9, radius * 1.35) + 2.5, az, PIN_WHIP_SECONDS,
-    1.8, 0.25, fx.reduced.motion ? 0 : 6, 0,
-    pr, pg, pb, SHEET_KIND.TENSION_CABLE, 0, 0, 0, 0.4, 0.9, unit(seed, 1), 4, 1);
 }
 
 export function emitPinAnchorFired(fx, p, seed, state) {
@@ -216,7 +138,8 @@ export function emitPinAnchorFired(fx, p, seed, state) {
   const flight = Math.min(distance / MASS_SEED_DEF.boltSpeed,
     Number.isFinite(p.lockAt) ? p.lockAt - worldNowFor(state) : Infinity);
   if (fx.pin) fx.releasePowerLight?.(pinKey(fx.pin));
-  bolt(fx, p.spawnPos, p.lockPos, Math.max(1 / 60, Math.min(0.5, flight)), pinKey(p), seed);
+  flare(fx, pinKey(p), p.spawnPos, 0.65, Math.max(1 / 60, Math.min(0.5, flight)));
+  fx.stats.casts++;
   const local = fx._toLocal(p.spawnPos.x, p.spawnPos.z);
   fx.pin = { seedId: p.seedId, expireAt: p.expireAt, phase: 'travel', x: local.x, y: p.spawnPos.y || 0, z: local.z,
     generation: powerBody(state, p.seedId, drawn)?.generation,
@@ -238,7 +161,6 @@ export function emitPinAnchorLanding(fx, p, locked, seed) {
 
 export function sustainPinAnchor(fx, pin) {
   if (!pin || pin.phase !== 'held') return;
-  stakeShape(fx, pin.x, pin.z, (pin.y || 0) + 1, 0.35);
   sourceLight(fx, pinKey(pin), pin.worldX ?? pin.x, (pin.y || 0) + 12, pin.worldZ ?? pin.z,
     PIN_COLOR, fx.time < (pin.pulseUntil || 0) ? 5 : 0.55, 85, fx.time + 1 / 30);
 }

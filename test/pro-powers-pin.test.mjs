@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
-import { PIN_COLOR, PIN_LANDING_LIGHT_SECONDS, PIN_WHIP_SECONDS, pinEngineDrive } from '../src/render/vfx/kit/powerPinBomb.js';
-import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
+import { PIN_COLOR, PIN_LANDING_LIGHT_SECONDS, pinEngineDrive } from '../src/render/vfx/kit/powerPinBomb.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 
 function fixture() {
@@ -35,12 +34,12 @@ test('P6 Pin builds and prewarms existing pooled geometry without a GPU', () => 
   assert.equal(JSON.stringify(f.body), before);
   assert.equal(PIN_COLOR, '#9ff7ff');
   for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.attrs[3].getW(i), SPARK_SHAPE.GLOW);
-  const last = Math.max(...Array.from({ length: f.fx.sparks.highWater }, (_, i) => f.fx.sparks.attrs[0].getW(i)));
-  assert.ok(Math.abs(last - 0.1) < 1e-6, 'the bolt terminates on the authoritative arrival tick');
+  assert.equal(f.fx.sparks.emitted, 0, 'the dart is the friend (friendPin.js), and the kit only lights it');
+  assert.ok(Math.abs(f.lights.get('pin:7').until - 0.1) < 1e-6, 'for as long as it really flies');
   f.fx.dispose();
 });
 
-test('P6 Pin has one source light, a compact spike and a taut cable even at zero body displacement', () => {
+test('P6 Pin has one source light and draws no sheet: the friend holds the body', () => {
   const f = fixture();
   f.fx.staked({ targetId: 7, pos: { ...f.body.pos }, endAt: 4 }, f.state);
   f.state.massSeedStakes.list = [{ targetId: 7, pos: { ...f.body.pos }, started: true, endAt: 4 }];
@@ -49,31 +48,12 @@ test('P6 Pin has one source light, a compact spike and a taut cable even at zero
   assert.equal(f.lights.get('pin:7').color, PIN_COLOR);
   assert.equal(PIN_LANDING_LIGHT_SECONDS, 0.1);
   const initial = f.lights.get('pin:7').intensity;
-  const [, B, C, D] = f.fx.sheets.arrays;
-  let cables = 0, spikes = 0;
-  for (let i = 0; i < f.fx.sheets.sustainedCursor; i++) {
-    const o = i * 4;
-    if (D[o + 3] === SHEET_KIND.TENSION_CABLE) {
-      cables++; assert.equal(C[o + 2], 0, 'the held cable does not sag or crackle away from its endpoints');
-      assert.ok(Math.hypot(B[o] - f.fx.sheets.arrays[0][o], B[o + 2] - f.fx.sheets.arrays[0][o + 2]) > 0);
-    }
-    if (D[o + 3] === SHEET_KIND.CLAMP_VANE) { spikes++; assert.ok(C[o] <= 10); }
-  }
-  assert.equal(cables, 1); assert.equal(spikes, 2, 'the first tooth seats with the spike');
+  assert.equal(f.fx.sheets.sustainedCursor, 0);
   advance(f, 15);
-  const vanes = () => {
-    let n = 0;
-    for (let i = 0; i < f.fx.sheets.sustainedCursor; i++) {
-      if (D[i * 4 + 3] === SHEET_KIND.CLAMP_VANE) n++;
-    }
-    return n;
-  };
-  assert.equal(vanes(), 4, 'the counterjaw and ratchet follow the first seat');
+  const slack = f.lights.get('pin:7').intensity;
   f.body.pos.x += f.body.radius;
   advance(f, 1);
-  const cable = Array.from({ length: f.fx.sheets.sustainedCursor }, (_, i) => i)
-    .find(i => D[i * 4 + 3] === SHEET_KIND.TENSION_CABLE);
-  assert.ok(f.fx.sheets.arrays[5][cable * 4 + 3] > 0, 'extension loads the cable');
+  assert.ok(f.lights.get('pin:7').intensity > slack, 'it brightens as the hull leans on the hold');
   advance(f, 6);
   assert.ok(f.lights.get('pin:7').intensity < initial);
   assert.equal(f.lights.size, 1);
@@ -98,17 +78,12 @@ test('P6 engine flare reads the actual stake and expires without touching flight
   f.fx.dispose();
 });
 
-test('P6 release removes the stake light and whips the existing cable for exactly 0.2 s', () => {
+test('P6 release removes the stake light and leaves nothing behind', () => {
   const f = fixture();
   f.fx.staked({ targetId: 7, pos: { ...f.body.pos }, endAt: 4 }, f.state);
   f.fx.stakeReleased({ targetId: 7, pos: { ...f.body.pos } }, f.state);
   assert.equal(f.lights.size, 0);
   assert.equal(f.fx.activeStakes.size, 0);
-  const [, B, , D] = f.fx.sheets.arrays;
-  let whips = 0;
-  for (let i = 0; i < f.fx.sheets.capacity; i++) if (D[i * 4 + 3] === SHEET_KIND.TENSION_CABLE && B[i * 4 + 3] > 0) {
-    assert.ok(Math.abs(B[i * 4 + 3] - PIN_WHIP_SECONDS) < 1e-6); whips++;
-  }
-  assert.equal(whips, 1);
+  assert.equal(f.fx.sheets.highWater, 0);
   f.fx.dispose();
 });

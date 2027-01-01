@@ -185,7 +185,7 @@ test('Pin uses remaining world flight time and ignores the previous anchor’s d
   const { state, fx, deliver, step } = fixture(t);
   const cast = { spawnPos: { x: 1000, z: 500 }, lockPos: { x: 1090, z: 500 }, lockAt: 1.1, expireAt: 10 };
   deliver('massSeed:deployed', { ...cast, seedId: 31 });
-  assert.ok(Math.abs(fx.sparks.attrs[0].getW(12) - 0.1) < 1e-5);
+  assert.ok(Math.abs(fx._powerLights.get('pin:31').until - fx.time - 0.1) < 1e-5);
   deliver('massSeed:deployed', { ...cast, seedId: 32 });
   deliver('massSeed:collapsed', { seedId: 31 });
   deliver('massSeed:locked', { seedId: 32, pos: cast.lockPos });
@@ -204,11 +204,10 @@ test('Pin uses remaining world flight time and ignores the previous anchor’s d
 test('A delayed stake does not replay its four-second hold as flight or bind a recycled ID', t => {
   const { fx, actor, deliver, step } = fixture(t);
   deliver('massSeed:stakeCast', { targetId: 2, from: { x: 1000, z: 500 }, to: actor.pos, startAt: 0.98, endAt: 4.98 });
-  assert.ok(fx.sparks.attrs[0].getW(12) < 0.02);
+  assert.ok(fx._powerLights.get('pin:2').until - fx.time < 0.02);
   deliver('massSeed:staked', { targetId: 2, pos: actor.pos, endAt: 4.98 });
   step(61);
-  assert.deepEqual(sustainedKinds(fx),
-    [SHEET_KIND.CLAMP_VANE, SHEET_KIND.CLAMP_VANE, SHEET_KIND.TENSION_CABLE], 'anchor, first jaw and cable');
+  assert.equal(fx.activeStakes.size, 1);
   actor.occupantGeneration++; step(62);
   assert.equal(fx.sheets.sustainedCursor, 0);
   assert.equal(fx.activeStakes.size, 0);

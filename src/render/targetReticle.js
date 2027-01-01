@@ -31,6 +31,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
+import { createFriendWorks } from './friendWorks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
@@ -96,7 +97,10 @@ export function createTargetReticle({
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
   swarm.body.renderOrder = RETICLE.bodyOrder;
-  group.add(swarm.body, mesh);
+  // What its arms are out doing for Pin, Bomb and Plow: the same specks in the same place in the order.
+  const works = createFriendWorks(swarm.material);
+  works.mesh.renderOrder = RETICLE.bodyOrder;
+  group.add(swarm.body, works.mesh, mesh);
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
@@ -472,6 +476,9 @@ export function createTargetReticle({
     }
     const arm = preview && !preview.blocked ? ARM_OF[preview.power] : undefined;
     a.work = arm === undefined ? -1 : arm;
+    const camera = state.render?.camera;
+    works.read(state, toLocal, camera, camera && F.ship.on ? wppAt(camera, F.ship.x, F.ship.z, F.ship.y) : 0);
+    works.arms(a);
   }
 
   // ---- Shove: the force goes out of your hull, and so does the friend ----
@@ -584,7 +591,7 @@ export function createTargetReticle({
       if (mesh.visible) mesh.visible = false;
       F.mark.on = F.grip.on = false; F.hands.n = 0; F.glyph.on = false; F.tick.alpha = 0;
       F.load.on = F.reach.on = false;
-      swarm.body.visible = false;
+      swarm.body.visible = false; works.clear();
       swarm.settle(); freeNow();
       live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
@@ -726,12 +733,13 @@ export function createTargetReticle({
     F.effort = F.arms.work >= 0 || toolAim || F.hands.n > 0 ? 1 : s.on ? s.load : 0;
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
+    works.draw(F);
     return swarm.draw(F);
   }
 
   const markSeen = () => F.mark.on && F.fade > 0.004 && mesh.visible;
   return {
-    group, mesh, swarm,
+    group, mesh, swarm, works,
     update, noteDamage, noteKilled,
     /** A power answered: in this very frame its arm is on its way, to the spot or to your ship. */
     notePower(receipt) {
@@ -742,7 +750,7 @@ export function createTargetReticle({
       }
       const arm = receipt?.accepted ? ARM_OF[receipt.power] : undefined;
       if (arm === undefined || !toLocal) return;
-      const p = receipt.pos, far = arm === 0 || arm === 2 || arm === 3;
+      const p = receipt.pos, far = arm === 0; // the rest go by way of your ship
       if (far && p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
         toLocal(p.x, p.z, tl);
         swarm.send(arm, false, tl.x, Number.isFinite(p.y) ? p.y : 0, tl.z);
@@ -787,7 +795,7 @@ export function createTargetReticle({
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       group.removeFromParent();
-      swarm.dispose();
+      swarm.dispose(); works.dispose();
     },
     _debug: {
       frame: F, screen,
