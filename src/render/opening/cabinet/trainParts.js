@@ -20,9 +20,10 @@ async function load(name) {
     const tread = Math.floor(data[p+6]/128) === 1;
     const oil = data[p+1]<-.55 && !tread ? .44 : 1;
     const dust = Math.max(0,data[p+4]) * .25;
-    colour[3*i]=brake ? 59 : 245*oil;
-    colour[3*i+1]=brake ? 95 : 233*oil*(1-dust*.46);
-    colour[3*i+2]=brake ? 145 : 216*oil*(1-dust);
+    // Temper oxide on the shoes reads as dark claret under the haulway lamps.
+    colour[3*i]=brake ? 67 : 245*oil;
+    colour[3*i+1]=brake ? 46 : 233*oil*(1-dust*.46);
+    colour[3*i+2]=brake ? 52 : 216*oil*(1-dust);
   }
   geometry.setAttribute('color',new T.BufferAttribute(colour,3,true));
   geometry.name=name;
