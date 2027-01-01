@@ -184,7 +184,8 @@ export function confirm(opts) {
     if (holdKeyHeld) return;
     // A long run card should open at its question, with a reachable first
     // choice. Focusing Fly would otherwise scroll past the stakes.
-    const firstWager = opts.render && dialog.scrollHeight > dialog.clientHeight
+    const wagers = opts.render && dialog.querySelector('.sf-swarm-card__body');
+    const firstWager = opts.render && (dialog.scrollHeight > dialog.clientHeight || wagers?.scrollHeight > wagers?.clientHeight)
       ? dialog.querySelector('.sf-confirm__key[role="checkbox"]') : null;
     try { (firstWager || initialFocus).focus({ preventScroll: !!firstWager }); }
     catch (_) { initialFocus?.focus?.(); }

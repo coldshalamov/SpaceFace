@@ -26,6 +26,7 @@
 // The drawer overlaps the host at every width, so it owns focus until dismissed.
 // Following links replaces its content. An unknown reference leaves it alone.
 
+import { factionSealUrl } from './orrery/factionSeal.js';
 import { resolveEntity } from './entityResolver.js';
 import { pinKindForRef, isWatched, toggleWatchPin, watchlistPins } from './watchlist.js';
 import { ensurePopupsLayout } from './orrery/popupsLayouts.js';
@@ -160,19 +161,17 @@ export function createEntityLinks(ctx) {
 
     // CREST-equivalent: what this is, then its name.
     const headId = 'sf-entity-head';
-    const crest = el('div', 'sf-drawer__crest', {
+    const seal = d.type === 'faction' ? factionSealUrl(d.id) : '';
+    const crest = el('div', 'sf-drawer__crest' + (seal ? ' has-seal' : ''), {
       children: [
+        seal && el('img', 'sf-drawer__seal', { attrs: {
+          src: seal, alt: '', width: '92', height: '92', draggable: 'false',
+        } }),
         el('span', 'sf-drawer__kicker', { text: d.kicker }),
         el('h2', 'sf-drawer__title', { text: d.label, attrs: { id: headId, 'data-sf-text': '' } }),
       ],
     });
-    // NOTE: a dossier's `accent` is deliberately NOT painted onto the crest rail. The 14 faction
-    // hexes are lore colours, not roles, and several collide with the grammar's meaning-only
-    // palette — faction_free #4ECBE0 is the banned cyan, faction_vael #2FCFA0 reads as `--sf-you`
-    // ("a gain") for a hostile power, faction_reach #D8334A reads as `--sf-foe` even when you are
-    // allied, faction_archive #3A2A5A vanishes on `--sf-surface`, and faction_fulfillment #F0F0E8
-    // out-luminates the title. The structural rail must mean ONE thing on every dossier or it
-    // cannot be learned (grammar §1, §4).
+    // Keep the dossier's navigation rail neutral. The seal carries the faction identity.
     kids.push(crest);
 
     // Tier 1 — the facts you need to decide.

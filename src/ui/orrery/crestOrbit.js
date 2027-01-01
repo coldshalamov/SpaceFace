@@ -18,26 +18,14 @@ import { injectOrrery } from './tokens.js';
 import { crestSvg } from './crests.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
-import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { crestUrl, factionSealUrl } from './factionSeal.js';
+export { crestUrl, factionSealUrl };
 
 const STYLE_ID = 'orr-crest-orbit-style';
 const BONE = '236 230 216';
 const REP_CAP = 1000;
 
-const CREST_ROOT = runtimeAssetUrl('assets/ui/generated/crests/', import.meta.url);
-export function crestUrl(factionId) {
-  const id = String(factionId || '').replace(/^faction[_-]/, '');
-  return id ? `${CREST_ROOT}faction_${id}.webp` : '';
-}
 
-// The selected seal and every link belong to the same power, even away from home.
-const SEALS = new Set('mts dmc reach quiet vael free choir helix understory fulfillment archive pitborn verge_layers'.split(' '));
-export function factionSealUrl(factionId) {
-  const id = String(factionId || '').replace(/^faction[_-]/, '');
-  if (id === 'scn') return runtimeAssetUrl('assets/ui/kit/solar-authority.svg', import.meta.url);
-  if (SEALS.has(id)) return runtimeAssetUrl(`assets/ui/kit/seals/${id}.svg`, import.meta.url);
-  return crestUrl(factionId);
-}
 
 const buildStyles = () => `
 .orr-crestorbit { position:relative; width:100%; height:100%; min-height:240px; isolation:isolate; }

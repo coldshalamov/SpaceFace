@@ -97,8 +97,13 @@ ${W} .sf-wradial__hub-pips i.is-on { background:rgb(248 244 234); box-shadow:0 0
 
 /* phone width: the dial's seat (69 % down) put the REGROUP key's legend over the HUD's power slots (the Burn and Pull
    keys) under the dial's foot at 390×844. It rides 28px higher so the lowest legend clears them. */
-@media (max-width:760px) {
+@media (max-width:760px) and (min-height:561px) {
   ${W} { top:calc(69% - 28px); }
+}
+/* The tall HUD reserves 362px under the command wheel. In landscape that
+   puts Attack above the screen. Center the complete wheel between the grips. */
+@media (max-height:560px) {
+  ${W} { top:50%; }
 }
 
 /* ---- the flat system (src/ui/orrery/stationFlatLayouts.js) -----------------------------------

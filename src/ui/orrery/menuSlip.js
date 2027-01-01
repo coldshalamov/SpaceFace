@@ -122,21 +122,26 @@ body ${C} .sf-confirm__keys { flex:none; }
   body ${C} .sf-confirm__keys::before { left:16px; right:16px; }
 }
 body ${C} :is(.sf-confirm__key--lamp, .sf-confirm__key--hazard, .sf-confirm__keys--choices .sf-confirm__key) { padding-inline:30px; }
-/* Landscape phones can show the question, all six wagers and both actions
-   together. Keep the natural scroll for large type and longer translations. */
-@media (max-height:560px) and (min-width:700px) {
+/* Use independent rows. The width of the action group and the optional
+   dares must never determine how many letters fit beside the heading. */
+@media (max-height:560px) and (min-width:540px) {
   body ${C}:has(.sf-swarm-card__body) {
-    width:min(100%, 860px); display:grid; grid-template-columns:auto minmax(0,1fr) auto;
-    grid-auto-rows:max-content; align-items:center; gap:10px 16px; padding:12px 16px; }
+    width:min(100%, 900px); display:flex; flex-direction:column; align-items:stretch;
+    gap:8px; padding:12px 18px; overflow-y:auto; }
+  body ${C}:has(.sf-swarm-card__body) > * { flex:none; min-width:0; margin:0; }
   body ${C}:has(.sf-swarm-card__body) .sf-confirm__head,
   body ${C}:has(.sf-swarm-card__body) .sf-confirm__keys::before { display:none; }
-  body ${C}:has(.sf-swarm-card__body) .sf-confirm__title { margin:0; font-size:calc(23px * var(--sf-text-scale, 1)); }
-  body ${C}:has(.sf-swarm-card__body) > .sf-confirm__body { grid-column:2 / -1; margin:0; font-size:15px; line-height:1.3; }
-  body ${C} .sf-swarm-card__body { display:contents; }
-  body ${C} .sf-swarm-card__threats { grid-column:1 / -1; grid-template-columns:repeat(3,minmax(0,1fr)); }
-  body ${C} .sf-swarm-card__threat { padding:8px 10px; gap:4px; }
-  body ${C} .sf-swarm-card__total { grid-column:1 / 3; margin:0; }
-  body ${C}:has(.sf-swarm-card__body) .sf-confirm__keys { margin:0; padding:0; }
+  body ${C}:has(.sf-swarm-card__body) .sf-confirm__title { font-size:calc(23px * var(--sf-text-scale, 1)); }
+  body ${C}:has(.sf-swarm-card__body) > .sf-confirm__body { font-size:15px; line-height:1.25; }
+  body ${C} .sf-swarm-card__threats { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  body ${C} .sf-swarm-card__threat { min-width:0; padding:8px 10px; gap:4px; }
+  body ${C} .sf-swarm-card__threat-sub { line-height:1.22; }
+  body ${C}:has(.sf-swarm-card__body) > .sf-swarm-card__body {
+    flex:1 1 auto; min-height:96px; overflow-y:auto; overscroll-behavior:contain;
+    padding:6px; margin:-4px -6px; scroll-padding:6px; scrollbar-width:thin; scrollbar-color:#efb54e #17222c; }
+  body ${C} .sf-swarm-card__dares > p { margin:2px 0 6px; color:var(--menu-yellow); }
+  body ${C}:has(.sf-swarm-card__body) .sf-confirm__keys { padding:6px 0 0; border-top:1px solid var(--slip-hair); }
+  body ${C}:has(.sf-swarm-card__body) .sf-confirm__keys .sf-confirm__key { min-height:44px; padding-block:6px; }
 }
 /* Keep the label readable during focus changes. Swap the entire stroke with its ink. */
 body ${C} .sf-confirm__key--lamp {
@@ -287,6 +292,54 @@ body .sf-drawer--entity .sf-entity-link--row { font-size:16px; letter-spacing:0 
 body .sf-drawer--entity .sf-drawer__x {
   width:36px; height:36px; color:var(--menu-bone); border:1px solid var(--slip-hair-hi); border-radius:3px; }
 body .sf-drawer--entity .sf-drawer__x:is(:hover, :focus-visible) { color:var(--menu-yellow); border-color:var(--menu-yellow); background:rgb(247 184 61 / .08); }
+/* A dossier is a field record. Keep a single reading axis across facts,
+   intel and related contacts, with independent room for the dismissal key. */
+body .sf-drawerlayer > .sf-drawer--entity {
+  border-radius:0; border-color:#455665; border-top:3px solid #ffbe46;
+  background:linear-gradient(154deg,#1d303c 0,#101b24 26%,#0b1219 68%); }
+body .sf-drawer--entity .sf-drawer__crest.has-seal {
+  display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
+  gap:5px 18px; align-items:center; padding-right:36px; padding-bottom:18px; }
+body .sf-drawer--entity .sf-drawer__seal {
+  grid-column:1; grid-row:1 / 3; display:block; width:clamp(72px,8vw,112px); height:auto; aspect-ratio:1;
+  filter:drop-shadow(0 3px 3px #0009); }
+body .sf-drawer--entity .has-seal .sf-drawer__kicker::before { display:none; }
+body .sf-drawer--entity .has-seal .sf-drawer__kicker { align-self:end; margin:0; }
+body .sf-drawer--entity .has-seal .sf-drawer__title { align-self:start; margin:0; line-height:1; }
+body .sf-drawer--entity .sf-drawer__deck > .sf-deck,
+body .sf-drawer--entity .sf-drawer__stage > .sf-deck {
+  display:grid; grid-template-columns:minmax(105px,30%) minmax(0,1fr); gap:16px;
+  align-items:baseline; border-top:1px solid #94b3ca38; margin:0; padding:12px 0; }
+body .sf-drawer--entity .sf-deck .sf-deck__label {
+  margin:0; padding:0; color:#a5bdcc; font:600 14px/1.3 var(--menu-type); letter-spacing:.01em; }
+body .sf-drawer--entity .sf-deck .sf-drawer__prose { margin:0; line-height:1.4; }
+body .sf-drawer--entity .sf-drawer__stage { margin-top:0; }
+body .sf-drawer--entity .sf-drawer__links .sf-entity-link--row {
+  min-height:38px; padding:6px 26px 6px 9px; border-left:2px solid #4c6474; text-align:left;
+  background:#25394966; margin:2px 0; color:#eef4f4; }
+body .sf-drawer--entity .sf-drawer__links .sf-entity-link--row:is(:focus-visible,:hover) {
+  background:#ffbc40; border-color:#fff0d1; color:#0b1216; }
+body .sf-drawer--entity .sf-drawer__links .sf-entity-link--row::after { opacity:1; }
+@media (min-width:560px) and (max-height:540px) {
+  body .sf-drawerlayer > .sf-drawer--entity > .sf-drawer__apron {
+    display:flex !important; flex-wrap:wrap; gap:8px; padding:6px; margin:4px 12px 0; }
+  body .sf-drawerlayer > .sf-drawer--entity > .sf-drawer__apron > .sf-drawer__verb {
+    flex:0 1 auto !important; width:auto !important; min-width:0; padding-inline:14px; min-height:44px; }
+  body .sf-drawerlayer > .sf-drawer--entity > .sf-drawer__deck { padding-top:10px; }
+  body .sf-drawer--entity .sf-drawer__deck > .sf-drawer__facts:has(> .sf-tile:only-child) .sf-tile {
+    display:grid; grid-template-columns:minmax(105px,30%) minmax(0,1fr); align-items:baseline; gap:16px; }
+}
+@media (max-height:540px) {
+  body .sf-drawer--entity .sf-drawer__crest.has-seal { padding-bottom:8px; gap:2px 12px; }
+  body .sf-drawer--entity .sf-drawer__seal { width:56px; }
+  body .sf-drawer--entity .sf-drawer__deck > .sf-deck,
+  body .sf-drawer--entity .sf-drawer__stage > .sf-deck { padding:7px 0; }
+}
+@media (max-width:460px) {
+  body .sf-drawer--entity .sf-drawer__deck > .sf-deck,
+  body .sf-drawer--entity .sf-drawer__stage > .sf-deck { grid-template-columns:1fr; gap:4px; }
+  body .sf-drawer--entity .sf-drawer__seal { width:54px; }
+}
 /* verbs: the first is the painted one; the rest are hairline keys in the reading voice */
 body .sf-drawer--entity .sf-drawer__verb {
   min-height:44px; padding:0 18px; border-radius:3px; box-shadow:none;
