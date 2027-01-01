@@ -39,16 +39,30 @@ Official downloads only: GitHub Releases above or npm `sculta-3d` — never thir
 The camera is a 60° top-down chase at 144 WU (ship ≈ 170 px wide) with an optional close zoom at
 58 WU (≈ 450 px). Design from that picture backwards.
 
+These are starting points, not laws: one reading of the owner's feedback so far. The owner's own
+words on the look and its influences come first, and where a rule here caps them, the rule is
+wrong. Read them in the [rulings for 31 December 2026](../../../design/overhaul/00_RULINGS.md#current-direction--31-december-2026)
+and the [flight art of 26 December](../../../design/overhaul/00_RULINGS.md#flight-art-2026-12-26-utc),
+then bring your own read. Use a default when it fits the ship and put it aside when it does not.
+
+The direction itself lives outside this page: [art direction](../../../design/bible/areas/art-direction.md)
+(ART-01 and the silhouette table), [the hit-game sheet §10](../../../plans/first-hour/briefs/dir.hit-game.md)
+("neon clockwork, lived in"), the owner's words in the [rulings](../../../design/overhaul/00_RULINGS.md)
+(flight art of 2026-12-26, house style of 12-08), and the literary and film influences in the
+[worldbuilding direction](../../../docs/worldbuilding/CREATIVE-DIRECTION.md) (a fenced draft; its
+influences are still the owner's references).
+
 1. **Plan silhouette first.** The camera sees the top. A ship must be identifiable from its outline
    alone: arrowhead, hammerhead, catamaran, barge, ring. Wings, sponsons, pods, booms and jaws are
    plan-view shapes (`plate`, `loft`), not decoration.
-2. **Three values.** Light primary paint, mid secondary, dark mechanical. Dark reads as depth
-   (recesses, intakes, gaps, engine blocks) and should be a visible share of the top view. The
-   key light is strong: author paint channels ≈ 0x30–0x90 (Helios ivory `#bfb6a3` is the
+2. **Three values by default.** Light primary paint, mid secondary, dark mechanical. Dark reads as
+   depth (recesses, intakes, gaps, engine blocks) and should be a visible share of the top view.
+   The key light is strong: author paint channels ≈ 0x30–0x90 (Helios ivory `#bfb6a3` is the
    brightest allowed), dark armour ≈ 0x20–0x2c. The Look shows paint at close to its authored
    value with its chroma deepened, so a saturated mid-dark paint reads rich, not pastel. Look,
-   then adjust.
-3. **One identity colour, carried in bands.** Stripes and bands are cut into the geometry with
+   then adjust. This is the read for a ship in one livery, not a cap: mismatched plates are right
+   where the owner would have them.
+3. **One identity colour by default, carried in bands.** Stripes and bands are cut into the geometry with
    `band()`, so they follow the form and stay crisp at any zoom. No painted-on decals, no text,
    **except authored decals** (owner ruling 2026-10-03, see rule 6): a hand-directed or generated
    image of a real mark (a livery stripe, a hull number, a service stencil, a faction crest) placed
@@ -60,13 +74,14 @@ The camera is a 60° top-down chase at 144 WU (ship ≈ 170 px wide) with an opt
    colour where the design has one. Space is dark; the ship should be recognisable by its
    lights. Lamps bloom: a `glow_*` strip reads as neon, so keep strips thin and deliberate.
    Window rows use `glow_warm` (lifted least, so a lit liner does not drown its own hull).
-6. **Surfaces are manufactured, never noisy.** The shared panel texture set (256 px/m, world-locked)
+6. **Surfaces are manufactured.** The shared panel texture set (256 px/m, world-locked)
    supplies recessed seams, dog-eared plates, hatches, vent slots and fastener rows, with
-   near-uniform albedo so it never reads as a checkerboard of tinted tiles. No grain, grime,
-   scratches or rust noise: at this camera broadband noise reads as leather. Wear, if a ship
-   needs it, is a design element (a patched plate, a scorched nozzle ring), modelled.
+   near-uniform albedo so it never reads as a checkerboard of tinted tiles. What goes wrong at
+   this camera is broadband noise: it reads as leather. Wear itself is wanted where the ship has
+   a history, as a design element (a patched plate, a scorched nozzle ring, a repair made with
+   the wrong part), modelled or taken from an authored sheet. Grain is the wrong tool for wear.
    **Owner ruling 2026-10-03: authored 2D images are allowed where they look better than code.**
-   The ban above is on *broadband procedural noise*, which is what read as leather. Art-directed
+   What that replaces is *broadband procedural noise*, which is what read as leather. Art-directed
    images are a different thing and are the way to fix "nothing looks used" and the repeating
    panel grid: a trim sheet of directed wear (coolant streaks, scorch fans, dock rash, chipped
    paint at edges, oil weeps), a very-low-frequency breakup map that ends the tile repetition,
@@ -75,17 +90,19 @@ The camera is a 60° top-down chase at 144 WU (ship ≈ 170 px wide) with an opt
    gameplay camera; no generated lettering (words are set in code from an authored alphabet);
    generated images stay out of the normal / ORM channels; share the sheets across the fleet
    (one trim sheet, not one texture per hull) and compress them.
-7. **The finish is lacquer.** The Look ([`docs/visual-assets/LOOK.md`](../../../docs/visual-assets/LOOK.md))
+7. **Lacquer is one finish, not the finish.** The Look ([`docs/visual-assets/LOOK.md`](../../../docs/visual-assets/LOOK.md))
    puts a clear coat on smooth dielectric paint: a sun glint, a mirror of the sky at the limb and a
    coloured rim. It comes from the finish's own roughness and metalness, so a ship gets it by
    using `paint`/`paint2`/`stripe`/`hazard`. Use `ceramic` or `stone` for a surface that must stay
    dry, `bare`/`gunmetal` for one that must read as metal. Curved forms and bevels are what
-   catch the light: a slab of flat plate shows none of it.
+   catch the light: a slab of flat plate shows none of it. It belongs to the fleets that would keep
+   it, not to every hull; the owner's own contrast is in the 31 December words linked above.
 8. **Everything attached.** No part floats. Guns sit on wings or pods, drives on pylons, masts on
    feet. The runtime adds nothing to a forge hull (see *Runtime* below), so what you model is what
    the player sees.
-9. **Personality.** Each ship has one idea you can say in five words ("yellow-jacket needle
-   interceptor", "ivory courier with pod drives"). Faction families share a language:
+9. **Personality.** Each ship has an owner and a history; the five words describe them, they do
+   not limit them ("yellow-jacket needle interceptor", "ivory courier with pod drives"). Faction
+   families share a language:
    - *Helios civil* — rounded, practical, ivory with one occupation colour, windows.
    - *Ashline raiders* — angular, blades and exposed machinery, dark rust/black, sodium-orange light.
    - *Work fleet* — chunky industrial, safety colours, cranes, clamps, hazard bands.

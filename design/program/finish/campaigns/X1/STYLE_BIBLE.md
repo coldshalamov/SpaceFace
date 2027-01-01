@@ -7,8 +7,9 @@ and [`FORGE.md`](../../../../../tools/blender/forge/FORGE.md) from ships to the 
 page and an older recipe disagree, this page wins for *composition*; LOOK.md still owns the mood
 numbers and FORGE.md still owns how a ship is built.
 
-> **The picture:** working machinery finished like a show car, under stage light, in black space.
-> Every object is built by someone for a job, and the paint is the only thing that is decorative.
+> **The picture:** working machinery under stage light, in black space, finished the way its owner
+> keeps it: show-car paint on a fleet that has the money, repairs on one that does not. Every object
+> is built by someone for a job, and the paint is the only thing that is decorative.
 
 ## 1. One medium per depth band
 
@@ -54,13 +55,14 @@ Props do not need ship triangle counts. They need a ship's **value structure and
 discipline** at the mode's real gameplay camera (Adventure: 60° top-down chase at 144 WU, ship
 ≈ 170 px; Swarm: the wider S6 horde frame, where the ship is smaller by composition):
 
-1. **Three values, always.** Light primary paint, mid secondary, dark mechanical. Dark is a visible
+1. **Three values by default.** Light primary paint, mid secondary, dark mechanical. Dark is a visible
    share of the top view (recesses, intakes, gaps). A prop whose whole range sits between 0x20 and
    0x60 reads as a greybox; that is the defect the baseline shows.
-2. **Manufactured, never noisy.** Chamfer every hard edge; panel seams and hatches are geometry or a
-   designed texture, never broadband grain. No painted-on words.
-3. **One identity colour in bands.** Safety amber, faction hue, or occupation colour, cut into the
-   form. Not a recolour of the whole prop.
+2. **Manufactured surfaces.** Chamfer every hard edge; panel seams and hatches are geometry or a
+   designed texture. Broadband grain reads as leather at this camera, so it is the wrong tool for
+   wear; wear is designed (a patch, a repair, an authored mark). No painted-on words.
+3. **One identity colour in bands by default.** Safety amber, faction hue, or occupation colour, cut
+   into the form. Not a recolour of the whole prop.
 4. **Lamps are light.** A working prop carries ≤ 2 lit points (beacon, work lamp, seam) above the
    bloom threshold. Paint never glows.
 5. **Nothing floats.** Feet, pylons, clamps, welds. At the chase camera a gap reads as a bug.

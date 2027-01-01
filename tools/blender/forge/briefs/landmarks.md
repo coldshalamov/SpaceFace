@@ -55,7 +55,7 @@ windows, lights, plates, not a few big blocks.
 
 COLOUR: the key light lifts values ~2.5x — author darker than intuition (ivory '#a69d8a' is the
 brightest allowed). Three values per structure, identity colour in bands (band()), lights as design.
-Nothing floats. No noise/grime.
+Nothing floats. Wear is designed (modelled or authored), not grain.
 
 LOOP per landmark (at least 3 full render + look cycles each):
 1. Write tools/blender/forge/ships/<id>.py (SHIP_ID = the id).

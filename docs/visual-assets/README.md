@@ -36,7 +36,7 @@ renderer, lights and post at the gameplay camera — not a Blender studio render
 | Work | Go to |
 |---|---|
 | Any ship body (player, NPC, traffic, faction variant) | [`tools/blender/forge/FORGE.md`](../../tools/blender/forge/FORGE.md) — the one kit, look bar and publish command. No ship is built any other way. |
-| Stations, places, props, wrecks, rocks | Until Forge covers them: keep each asset's existing builder, but meet the FORGE.md look bar (plan silhouette, three values, manufactured not noisy surfaces, nothing floating) and review with `scripts/fleet-look.mjs --files=places/<file>.glb`. |
+| Stations, places, props, wrecks, rocks | Until Forge covers them: keep each asset's existing builder, but meet the FORGE.md look bar (plan silhouette, three values by default, manufactured surfaces with designed rather than noisy wear, nothing floating) and review with `scripts/fleet-look.mjs --files=places/<file>.glb`. |
 | The vibe: lighting, shadows, grade, bloom, how every surface answers light | [`LOOK.md`](LOOK.md) — one owner (`src/data/lookMoods.js` + `src/render/look.js`), per-sector moods, and `scripts/look-bench.mjs` to judge a number by the picture. |
 | Runtime look (material response per asset) | `src/render/` — `authoredMaterialProfiles.js`, `illustratedSurface.js`, `post/postPresentation.js`, `src/data/sectorVisualProfiles.js`. Change the shared layer when the defect is shared. |
 | VFX (plumes, impacts, beams, trails) | [`VFX_TECHNIQUE_STANDARD.md`](VFX_TECHNIQUE_STANDARD.md), then [`VFX_LIFECYCLE_STANDARD.md`](VFX_LIFECYCLE_STANDARD.md). Runtime owners, light pools and the add-a-family checklist: [`VFX_SYSTEMS.md`](VFX_SYSTEMS.md). No soft square/disc stands in for an object; distant stars are the only exception. |

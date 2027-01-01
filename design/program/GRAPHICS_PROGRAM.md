@@ -101,7 +101,7 @@ Inspect GLBs with `node tools/blender/forge/glbinfo.cjs <file>`.
 ## 3. The rules that keep it consistent
 
 1. **One kit.** Every new or rebuilt body is made in Forge. A body from anywhere else is a defect until it is rebuilt.
-2. **The look bar is FORGE.md §"The look".** It covers plan silhouette first, three values, identity colour in bands, layered construction, light as design, no noise, the lacquer finish, nothing floating and one idea per body. Judge paint in `fleet-look` under the Look, never in Blender.
+2. **The look bar is FORGE.md §"The look".** Its starting points: plan silhouette first, three values and an identity colour in bands by default, layered construction, light as design, nothing floating and one idea per body, with surface and finish chosen for the ship's owner rather than one fleet-wide lacquer. Judge paint in `fleet-look` under the Look, never in Blender.
 3. **Runtime adds nothing to a forge body.** No bolted kit parts, no palette multiply, no roughness noise. What you model is what the player sees.
 4. **Budgets:**
 

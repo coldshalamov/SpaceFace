@@ -56,6 +56,6 @@ LOOP (at least 3 full cycles; this station matters most — do 4–5):
 
 HARD RULES: only create/edit tools/blender/forge/ships/place_station_trade_hub.py (plus preview GLBs,
 scratch renders under .devshots or /tmp). Do not edit forge.py, forge_export.py, fleet.json, FORGE.md,
-src/, manifests; do not run publish.mjs or git. No noise/grime textures.
+src/, manifests; do not run publish.mjs or git. Wear is designed (modelled or authored), not noise textures.
 
 REPORT: LOD0 tris, the idea, design, fixes across cycles, overlay-check results, final PNG paths.

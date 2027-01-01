@@ -44,7 +44,7 @@ LOOP per place (at least 3 full render + look cycles each):
 
 HARD RULES: only create/edit your own tools/blender/forge/ships/<id>.py files (plus preview GLBs and
 .devshots output). Do not edit forge.py, forge_export.py, fleet.json, FORGE.md, src/, manifests; do not
-run publish.mjs or git. Nothing floats. Primary paint below white. No noise/grime.
+run publish.mjs or git. Nothing floats. Primary paint below white. Wear is designed (modelled or authored), not grain.
 
 REPORT at the end: per place — LOD0 tris, the idea, design description, fixes across cycles, final
 PNG paths, kit features you wished for.

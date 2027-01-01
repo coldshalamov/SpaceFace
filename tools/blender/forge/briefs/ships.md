@@ -37,7 +37,8 @@ HARD RULES
 - Nothing floats: every part must touch or sink into the body.
 - Triangle budget: LOD0 between 10k and 45k tris (player layout LOD0 MUST be > 10k). Use count=48-64
   on lofts for smooth hulls. Mark small greebles with s.detail = 1 (dropped at LOD2).
-- Primary paint below white (hex channels ≲ c0). Colours per the brief below; no noise/grime.
+- Primary paint below white (hex channels ≲ c0). Colours per the brief below. Wear is designed (a patch,
+  a repair, an authored mark), not grain, which reads as leather at this camera.
 - Use band()/panel() for stripes and plating (real geometry). Use windows() on crewed ships.
 - Scale: build at real metres; keep roughly the length given (runtime normalises size, proportion matters).
 

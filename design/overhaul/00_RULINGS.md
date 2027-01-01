@@ -892,6 +892,17 @@ A gravity well could gather a devastating load without getting harder to tow. A 
 
 The common thread is how much a pilot can invent from a few legible properties. A small launch along the pilot's flight path might help a release feel effortless. A precise throw through a small target can still be a feat. These examples leave the object list, controls and tuning open. The [first swing](../bible/areas/pillars.md#pil-06-how-do-we-know-the-swing-is-fun) still needs the owner's hands.
 
+**Owner on the look.** From the message the owner sent to start the 31 December art pass. It is direction, not a list of rules.
+
+> “the stylistic influences are king here, remember that”
+
+- The goal is a game that is “diverse visually, but things should be intentional and not just 'spaceship A' cookie cutter designs”. The style is “kind of edgy and punk rock as well, a bit horror influenced”. The message says there are no hard style rules to satisfy.
+- Some characters and factions should feel like science-fiction le Carré. McCarthy in space is primal and dark, “maybe more biblically sinister somehow”. Bacigalupi brings the grit and the wreckage of industry, not “the corniness of traditional steampunk”.
+- It also names gangsters and low-lifes, yakuza tattoo graphics on ships, and bloodstains that might be paint. In *Firefly*, sleek chrome federation ships were the contrast to the ragtag smugglers.
+- An M-rated feel comes from style more than from blood and gore.
+
+**What this changed.** The look rules in [FORGE](../../tools/blender/forge/FORGE.md) had become one finish for the whole fleet. They are now defaults, to drop when they do not fit the ship's owner.
+
 ### One decision that is the owner's
 
 The music is synthesised. The arrangement being built is what a real score plugs into. A game at this bar needs a
