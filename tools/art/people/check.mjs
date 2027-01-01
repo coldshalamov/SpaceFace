@@ -77,4 +77,17 @@ const actions=['drift','carry','rider','line','line','drift','lamp','drift'];
 actions.forEach((pose,i)=>crew.put(i,matrix.makeTranslation(i,0,0),pose,1));
 crew.finish();
 assert.equal(crew.lamps.count,8);
+crew.root.position.set(2,1,-7);
+crew.root.rotation.y=.33;
+for (const x of [3,-9,12]) {
+  camera.position.set(x,2,12);
+  crew.begin(camera);
+  crew.put(6,matrix.makeRotationY(Math.PI),'lamp',2);
+  crew.finish();
+  crew.lamps.getMatrixAt(0,matrix);
+  matrix.premultiply(crew.root.matrixWorld);
+  const axis=new T.Vector3(0,0,1).transformDirection(matrix);
+  const toCamera=camera.position.clone().sub(new T.Vector3().setFromMatrixPosition(matrix)).normalize();
+  assert(axis.dot(toCamera)>.999);
+}
 crew.dispose();

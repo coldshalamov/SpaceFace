@@ -27,7 +27,7 @@ export function skeleton() {
     m.multiply(offset.makeRotationFromEuler(turn.set(pitch,yaw,roll,'YXZ')));
     return m.multiply(offset.makeTranslation(-x,-y,-z));
   }
-  return function poseBody(base, kind, pose, t, camera) {
+  return function poseBody(base, kind, pose, t, target) {
     const idle = Math.sin(t * 1.65 + kind * 2.2);
     const reach = Math.sin(t * 3.3);
     const drift = pose.startsWith('drift');
@@ -39,13 +39,22 @@ export function skeleton() {
     const hips = bone('hips').copy(base).multiply(offset.makeScale(...shape));
     const stoop = riding ? .51 : carrying ? .34 : sit ? -.19 : climb ? .32 :
       kind === 1 ? .29 : kind === 3 ? .38 : .092;
+    const watching=target && pose==='lamp';
+    if (watching) {
+      eye.copy(target).applyMatrix4(offset.copy(hips).invert());
+      // Turn the drifting body too when the camera is behind the shoulder.
+      const bearing=Math.atan2(eye.x,eye.z);
+      hips.multiply(offset.makeRotationY(bearing-T.MathUtils.clamp(bearing,-.82,.82)));
+    }
     const chest = bend('chest', hips, 0,0,0, stoop+.012*idle, pose==='point' ? -.25 : 0, -.031*idle);
     joints.roll = chest;
     let pitch = -.51*stoop+.061+.032*idle, yaw = .09*idle;
-    if (camera && pose === 'lamp') {
-      eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(offset.copy(chest).invert());
-      pitch = T.MathUtils.clamp(-Math.atan2(eye.y-.55,Math.hypot(eye.x,eye.z)), -.76,.66);
-      yaw = T.MathUtils.clamp(Math.atan2(eye.x,eye.z),-1.48,1.48);
+    if (watching) {
+      eye.copy(target).applyMatrix4(offset.copy(chest).invert());
+      eye.y-=.548;
+      const lift=Math.asin(.283/Math.max(.283,eye.length()));
+      pitch = T.MathUtils.clamp(lift-Math.atan2(eye.y,Math.hypot(eye.x,eye.z)), -.76,.66);
+      yaw = Math.atan2(eye.x,eye.z);
     }
     bend('head',chest,0,.548,0,pitch,yaw,riding ? .49 : -.047);
     for (const s of [1,-1]) {

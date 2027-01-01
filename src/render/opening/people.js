@@ -61,7 +61,7 @@ export async function people(steelOrNull = null) {
   root.add(body,lamps);
   const poseBody=skeleton(), queue=[];
   const temp=new T.Matrix4(), rider=new T.Matrix4(), pos=new T.Vector3(), eye=new T.Vector3();
-  const normals=new T.Matrix3();
+  const normals=new T.Matrix3(), target=new T.Vector3();
   let camera, paired, actors=0, vertices=0, indices=0;
   // Rescues with a counted manifest supply the passenger as a separate put.
   function begin(view=null, passengerOnManifest=false) {
@@ -72,6 +72,7 @@ export async function people(steelOrNull = null) {
       root.updateWorldMatrix(true,false);
       camera.updateWorldMatrix(true,false);
       eye.setFromMatrixPosition(camera.matrixWorld);
+      target.copy(eye).applyMatrix4(temp.copy(root.matrixWorld).invert());
     }
   }
   function enqueue(matrix,kind,pose,time,id,tier) {
@@ -124,7 +125,7 @@ export async function people(steelOrNull = null) {
     let cursor=0, used=0;
     for (let a=0;a<actors;a++) {
       const {matrix,kind,pose,time,id,tier}=queue[a];
-      const joints=poseBody(matrix,kind,pose,time,camera);
+      const joints=poseBody(matrix,kind,pose,time,camera && target);
       temp.makeTranslation(0,.831,.173).premultiply(joints.head);
       lamps.setMatrixAt(a,temp);
       const src=tier.stock;
