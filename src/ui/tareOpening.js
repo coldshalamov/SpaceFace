@@ -1,3 +1,4 @@
+import { nineHands } from '../features/tare/nineHands.js';
 import { tareWire } from '../audio/tareWire.js';
 import { binding } from '../data/inputBindingLabels.js';
 import { adventureDoor, morningControls, shiftCaption } from './tareTitle.js';
@@ -7,6 +8,9 @@ import { startBrowserFrameHost } from './uiFrameClock.js';
 
 export async function startTare(beat, flight = null) {
   const site = enterTare(beat || 'cabinet');
+  const replay=(beat==='nine-in'||beat==='nine-out') &&
+    new URLSearchParams(location.search).get('hands')==='1';
+  let take=0;
   const canvas = flight?.renderer.domElement ?? document.createElement('canvas');
   const view = site.vug
     ? await (await import('../render/opening/vug/view.js')).vugView(site, canvas, flight)
@@ -119,6 +123,13 @@ export async function startTare(beat, flight = null) {
         input.brake = controls.brake;
         input.rope = (site.hall && rope) || (controls.rope && !hooked);
         hooked = controls.rope;
+      }
+      if(replay && (site.face||site.nine)){
+        Object.assign(input,nineHands(site,take++),{
+          boost:false,horn:false,close:false,hold:false,isolate:false,pull:false,shove:false,
+        });
+        input.pointer=view.projectHand(input.aimWorld);
+        ({x,y}=input.pointer);
       }
       tickTare(site);
       rope = shove = false;

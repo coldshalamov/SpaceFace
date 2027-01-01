@@ -99,6 +99,10 @@ export async function createWellView(site, canvas, flight) {
   scene.background = background;
   return {
     resize,
+    projectHand({x,z}) {
+      const point=new T.Vector3(x,0,z).project(camera);
+      return {x:(point.x+1)*innerWidth/2,y:(1-point.y)*innerHeight/2};
+    },
     aim(x, y) {
       if (inbound) return inbound.aim(x, y);
       return chase.aim(x, y, innerWidth, innerHeight);

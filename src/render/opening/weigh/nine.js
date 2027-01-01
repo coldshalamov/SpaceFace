@@ -102,7 +102,7 @@ export async function nine(room, kit, site) {
     if (!f) return;
     back.position.set(p.pos.x+1.7,4.35,p.pos.z-3.6);
     tag.rotation.y=-p.rot-Math.PI/2;
-    tag.position.set(p.pos.x-2.54*Math.cos(p.rot),.52,p.pos.z-2.54*Math.sin(p.rot));
+    tag.position.set(p.pos.x-2.54*Math.cos(p.rot),p.pos.y+.52,p.pos.z-2.54*Math.sin(p.rot));
     glass.emissive.setHex(f.lamp?.on ? 0x148bff : 0);
     glass.emissiveIntensity=3;
     cold.intensity=f.lamp?.on ? 52 : 0;
