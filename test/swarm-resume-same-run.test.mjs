@@ -9,6 +9,7 @@ import { survivalResults } from '../src/systems/survivalResults.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 import { swarmLegendaryByOfferId } from '../src/data/swarmDraft.js';
+import * as sandbox from '../src/ui/sandbox/sandboxSetup.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
 
 const SEED = swarmArcadeSeedFor('helios_core');
@@ -45,7 +46,7 @@ function sit(t, resume = null) {
     }
   };
   return {
-    state, bus, go,
+    sim, state, bus, go,
     clear(wave) {
       state.run.wave = wave;
       state.simTime += 30;
@@ -106,4 +107,62 @@ test('quitting before the boss card is picked comes back to that card', (t) => {
   assert.ok(trophy >= 0, 'the trophy is still in the hand');
   second.bus.emit('run:pilotCardRequested', { index: trophy, runToken: second.state.run.retireToken });
   assert.equal(second.state.run.telemetry.bossHandOwed, undefined, 'taking it settles it');
+});
+
+test('a resumed run brings back the ships and spare parts it paid for', (t) => {
+  storageFor(t);
+  const first = sit(t);
+  const yard = first.sim.registry.get('ships');
+  yard.grantModule({ defId: 'wpn_autocannon_s' });
+  const { ownedShips, moduleInventory } = first.state.player;
+  const parked = ownedShips.length - 1;
+  yard.fitModule({ shipIndex: parked, slotIndex: 0, instanceId: moduleInventory.at(-1).instanceId, swarmGrant: true });
+  yard.buyShip({ defId: 'ship_wasp', setActive: true, grant: true });
+  yard.grantModule({ defId: 'wpn_autocannon_s' });
+  first.go('arena_intro', 'wave_intro', 'active');
+  first.clear(1);
+  first.toBreak();
+  const roster = (s) => s.player.ownedShips.map((row) => `${row.defId}:${row.fittings.filter(Boolean)}`).sort();
+  const spares = (s) => s.player.moduleInventory.map((item) => item.defId).sort();
+  const before = [roster(first.state), spares(first.state)];
+  const kept = first.quit();
+
+  const fresh = createSimulation({ seed: SEED, systems: [ships, runSession] });
+  t.after(() => fresh.dispose());
+  fresh.state.mode = 'loading';
+  fresh.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: 'helios_core', startWave: kept.wave, resume: kept });
+  const ctx = { state: fresh.state, bus: fresh.bus, registry: fresh.registry };
+  fresh.registry.get('ships').buyShip({ defId: kept.ship.defId, setActive: true, grant: true });
+  sandbox.restoreSwarmHangar?.(ctx, kept.ship);
+  assert.deepEqual(roster(fresh.state), before[0]);
+  assert.deepEqual(spares(fresh.state), before[1]);
+  assert.equal(fresh.state.player.ownedShips[fresh.state.player.activeShipIndex].defId, 'ship_wasp');
+});
+
+test('after a Resume the free gun is still the free one, and the paid part still sells', (t) => {
+  storageFor(t);
+  const arm = (sitting) => {
+    const yard = sitting.sim.registry.get('ships');
+    const ids = {};
+    for (const defId of ['wpn_pulse_laser_s', 'wpn_autocannon_s']) {
+      yard.grantModule({ defId });
+      ids[defId] = sitting.state.player.moduleInventory.at(-1).instanceId;
+    }
+    return ids;
+  };
+  const first = sit(t);
+  const { wpn_pulse_laser_s: paid } = arm(first);
+  // The old sitting's id for the free gun is the new sitting's id for the paid one.
+  first.bus.emit('run:modifierRecordRequested', {
+    record: { kind: 'catalog', defId: 'wpn_autocannon_s', slotIndex: 0, startingEquipment: true, instanceId: paid }, wave: 1,
+  });
+  first.go('arena_intro', 'wave_intro', 'active');
+  first.clear(1);
+  first.toBreak();
+  const second = sit(t, first.quit());
+  const ids = arm(second);
+  assert.equal(ids.wpn_pulse_laser_s, paid);
+  const free = new Set(second.sim.registry.get('survivalDraft').refitRows()
+    .flatMap((row) => row.spares).filter((item) => item.startingEquipment).map((item) => item.instanceId));
+  assert.deepEqual([...free], [ids.wpn_autocannon_s]);
 });

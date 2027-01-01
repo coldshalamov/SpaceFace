@@ -146,6 +146,18 @@ export function installRunHulls(state, hangar) {
   for (const id of swarmEarnedHullDefIds()) add(id);
 }
 
+/** What is bolted to one owned hull, slot by slot. */
+function fittedLoadout(owned) {
+  const fittings = Array.isArray(owned?.fittings) ? owned.fittings : [];
+  const rows = [];
+  for (let slotIndex = 0; slotIndex < fittings.length; slotIndex += 1) {
+    const entry = fittings[slotIndex];
+    const defId = entry && typeof entry === 'object' ? entry.defId : entry;
+    if (typeof defId === 'string' && defId) rows.push({ slotIndex, defId });
+  }
+  return rows;
+}
+
 export const survivalRun = {
   name: 'survivalRun',
 
@@ -338,13 +350,12 @@ export const survivalRun = {
       : null;
     const defId = owned && typeof owned.defId === 'string' ? owned.defId : null;
     if (!defId) return;
-    const fittings = Array.isArray(owned.fittings) ? owned.fittings : [];
-    const loadout = [];
-    for (let i = 0; i < fittings.length; i += 1) {
-      const entry = fittings[i];
-      const fitted = entry && typeof entry === 'object' ? entry.defId : entry;
-      if (typeof fitted === 'string' && fitted) loadout.push({ slotIndex: i, defId: fitted });
-    }
+    const loadout = fittedLoadout(owned);
+    // The ships kept behind and the spare parts were paid for too.
+    const parked = p.ownedShips.filter((row) => row && row !== owned && typeof row.defId === 'string')
+      .map((row) => ({ defId: row.defId, loadout: fittedLoadout(row) }));
+    const spares = (Array.isArray(p.moduleInventory) ? p.moduleInventory : [])
+      .map((item) => item?.defId).filter((id) => typeof id === 'string' && id);
     try {
       // Whether the card screen is closed is local to this break.
       const telemetry = { ...run.telemetry };
@@ -357,7 +368,7 @@ export const survivalRun = {
         seed: run.seed,
         arenaId: run.arenaId,
         ruleset: run.ruleset,
-        ship: { defId, loadout },
+        ship: { defId, loadout, parked, spares },
         run: {
           wave: run.wave,
           block: run.block,

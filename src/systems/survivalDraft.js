@@ -1582,7 +1582,17 @@ export const survivalDraft = {
   },
 
   _startingEquipmentInstanceId(run) {
-    return run?.modifiers?.find(row => row?.startingEquipment === true)?.instanceId ?? null;
+    const row = run?.modifiers?.find(entry => entry?.startingEquipment === true);
+    if (!row) return null;
+    const player = this.state.player;
+    const held = [
+      ...(player?.ownedShips || []).flatMap(owned => Object.values(owned?.fittedInstances || {})),
+      ...(player?.moduleInventory || []),
+    ].filter(item => item?.defId === row.defId && item.instanceId != null);
+    // Resume builds every part anew, so the recorded id can name nothing, or a part that was paid
+    // for. The free gun is then the copy still held.
+    const own = held.find(item => item.instanceId === row.instanceId);
+    return (own || (run.telemetry?.clearedBefore ? held[0] : null))?.instanceId ?? null;
   },
 
   _spareDef(instanceId) {

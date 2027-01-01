@@ -1138,6 +1138,32 @@ export function applyCombatLabSetup(ctx, validatedSetup) {
   return receipt;
 }
 
+/** Put back the ships a resumed Swarm run had parked and the parts it carried as spares. The fresh
+ *  boot already stands in its own starting hull, so only what is missing is granted. */
+export function restoreSwarmHangar(ctx, kept) {
+  const ships = sys(ctx, 'ships');
+  const p = ctx?.state?.player;
+  if (!kept || !ships || !Array.isArray(p?.ownedShips) || !Array.isArray(p.moduleInventory)) return;
+  const present = p.ownedShips.filter((row, index) => row && index !== p.activeShipIndex).map((row) => row.defId);
+  for (const { defId, loadout } of kept.parked || []) {
+    const at = present.indexOf(defId);
+    if (at >= 0) { present.splice(at, 1); continue; }
+    if (!ships.buyShip({ defId, grant: true })) continue;
+    const shipIndex = p.ownedShips.length - 1;
+    for (const part of loadout) {
+      if (!ships.grantModule({ defId: part.defId, reason: 'combat-lab' })) continue;
+      const { instanceId } = p.moduleInventory[p.moduleInventory.length - 1];
+      ships.fitModule({ shipIndex, slotIndex: part.slotIndex, instanceId, swarmGrant: true });
+    }
+  }
+  const held = p.moduleInventory.map((item) => item?.defId);
+  for (const defId of kept.spares || []) {
+    const at = held.indexOf(defId);
+    if (at >= 0) held.splice(at, 1);
+    else ships.grantModule({ defId, reason: 'combat-lab' });
+  }
+}
+
 /** Apply a scored arena preparation only within its native loading transaction. */
 export function applyPreparedCrucibleSetup(ctx, config) {
   if (!ctx?.state || ctx.state.mode !== 'loading'
@@ -1493,6 +1519,7 @@ export function applySandboxSetup(ctx, config) {
       if (!fitted.hullApplied || fitted.notFitted.length) {
         return { ok: false, reason: 'crucible-loadout-incomplete', ...fitted };
       }
+      if (cfg.swarmResume) restoreSwarmHangar(ctx, cfg.swarmResume.ship);
       // The free gun stays unsellable even when moved to spares.
       if (starter && !cfg.swarmResume) {
         const { slotIndex, defId, offerId } = starter;

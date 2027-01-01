@@ -357,6 +357,12 @@ export const SWARM_RESUME_SCHEMA_VERSION = 1;
 function resumeInt(value, fallback = 0) {
   return Number.isInteger(value) && value >= 0 ? value : fallback;
 }
+function resumeLoadout(value) {
+  return (Array.isArray(value) ? value : [])
+    .filter((entry) => entry && Number.isInteger(entry.slotIndex) && entry.slotIndex >= 0
+      && typeof entry.defId === 'string' && entry.defId)
+    .map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId }));
+}
 function resumeList(value) {
   return Array.isArray(value) ? (cloneJson(value) || []) : [];
 }
@@ -403,12 +409,12 @@ export function normalizeSwarmResume(raw) {
   const defId = ship && typeof ship.defId === 'string' && ship.defId ? ship.defId : null;
   const run = asObject(src.run);
   if (!wave || !seed || !defId || !run) return null;
-  const loadout = Array.isArray(ship.loadout)
-    ? ship.loadout
-      .filter((entry) => entry && Number.isInteger(entry.slotIndex) && entry.slotIndex >= 0
-        && typeof entry.defId === 'string' && entry.defId)
-      .map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId }))
-    : [];
+  const loadout = resumeLoadout(ship.loadout);
+  // Slots written before these were kept simply have none.
+  const parked = (Array.isArray(ship.parked) ? ship.parked : [])
+    .filter((row) => row && typeof row.defId === 'string' && row.defId)
+    .map((row) => ({ defId: row.defId, loadout: resumeLoadout(row.loadout) }));
+  const spares = (Array.isArray(ship.spares) ? ship.spares : []).filter((id) => typeof id === 'string' && id);
   const pilot = asObject(run.pilot);
   const telemetry = asObject(run.telemetry) ? cloneJson(run.telemetry) : {};
   if (circuitNamesRetiredRoom(telemetry.circuit)) delete telemetry.circuit;
@@ -420,7 +426,7 @@ export function normalizeSwarmResume(raw) {
     ruleset: storedRuleset ? swarmRulesetFor(storedRuleset) : null,
     // Live runs carry this on run. The saved slot has already lifted it to the envelope.
     practice: src.practice === true || run.practice === true,
-    ship: { defId, loadout },
+    ship: { defId, loadout, parked, spares },
     run: {
       wave: retired ? Math.min(resumeInt(run.wave), Math.max(0, wave - 1)) : resumeInt(run.wave),
       block: resumeInt(run.block),
