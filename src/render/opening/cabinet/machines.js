@@ -1,9 +1,15 @@
 import * as T from 'three';
 import { distantDrones } from './rackDrones.js';
+import { berthMeter, meterAngle } from './rackParts.js';
 import { at, block, mesh, lit, paint } from '../well/kit.js';
-import { place, YOU } from '../../../features/tare/cabinet.js';
+import { place, YOU, CARRY } from '../../../features/tare/cabinet.js';
 
 const smooth = T.MathUtils.smoothstep;
+// Machines are assembled before the suspended steel. Scope the rendezvous to this room.
+const sets = new WeakMap();
+export const machineSet = room => sets.get(room);
+const lampStock = [[1,1,1], [.92,1.28,.92], [1.15,.96,.84], [.89,1.14,1.07], [1.07,.82,1.07]]
+  .map(v => new T.Vector3(...v));
 const wear = [0xffe8c9, 0xd9c3ae, 0xcc9471, 0xaca5a2, 0xe4ac82, 0xfff5de].map(v => new T.Color(v));
 
 // One batch per part, including the drawer's repairs. Only the owner's docket says 612.
@@ -16,7 +22,8 @@ export function machines(scene, kit, site, drawer) {
     const plate = m.geometry.type === 'PlaneGeometry';
     const batch = at(scene, new T.InstancedMesh(m.geometry, m.material, 54));
     batch.frustumCulled = false;
-    batches.push({ batch, local: m.matrixWorld.clone(), plate });
+    const bezel = m.geometry.type === 'CylinderGeometry';
+    batches.push({ batch, local: m.matrixWorld.clone(), plate, bezel });
   });
   const levels = [batches];
   for (const level of [1, 2]) {
@@ -69,13 +76,27 @@ export function machines(scene, kit, site, drawer) {
   function stamp(list, id, light) {
     pose.updateMatrix();
     shade.copy(wear[id % 6]).multiplyScalar(light);
-    for (const { batch, local, plate } of list) {
+    for (const { batch, local, plate, bezel } of list) {
       if (plate && id !== YOU) continue;
-      batch.setMatrixAt(batch.count, matrix.multiplyMatrices(pose.matrix, local));
+      matrix.multiplyMatrices(pose.matrix, local);
+      if (bezel && id !== YOU) matrix.scale(lampStock[id % lampStock.length]);
+      batch.setMatrixAt(batch.count, matrix);
       batch.setColorAt(batch.count++, shade);
     }
   }
   const all = [...levels.flat(), ...trays];
+  let meters;
+  // The director supplies the same mill used by the rack so there is only one set of maps.
+  async function fitBerths(mill, slot) {
+    if (meters) return;
+    const parts = await berthMeter(mill);
+    meters = counterBatches(scene, slot, parts);
+  }
+  function release(now) {
+    const c = site.cabinet;
+    if (!c || c.phase === 'dark' || c.phase === 'lamps') return 0;
+    return c.phase === 'vacate' ? (now - c.at) * 2 : 1;
+  }
   const draw = now => {
     const c = site.beat.id === 'cabinet' && site.cabinet;
     const t = c ? now - c.at : 0;
@@ -83,6 +104,7 @@ export function machines(scene, kit, site, drawer) {
     for (const root of details.values()) root.visible = false;
     poses.clear();
     repairs.count = 0;
+    meters?.begin(now, c);
     if (c) {
       for (const { id, drone } of c.people.values()) {
         if (id > YOU || drone?.gone) continue;
@@ -123,6 +145,7 @@ export function machines(scene, kit, site, drawer) {
       const range = home ? Math.hypot(118 - home.x, home.y - 1115.5) : 0;
       const tier = id === YOU || range < 20 ? 0 : range < 39 ? 1 : 2;
       stamp(levels[tier].length ? levels[tier] : batches, id, light);
+      meters?.put(pose.matrix, id === YOU, light);
       let eye = lens.get(id);
       if (!eye) lens.set(id, eye = { at: new T.Vector3(), ahead: new T.Vector3() });
       eye.at.set(0.66, 0.92, 0).applyMatrix4(pose.matrix);
@@ -140,6 +163,7 @@ export function machines(scene, kit, site, drawer) {
         root.quaternion.copy(pose.quaternion);
       }
     }
+    meters?.finish();
     repairs.instanceMatrix.needsUpdate = true;
     if (repairs.instanceColor) repairs.instanceColor.needsUpdate = true;
     for (const { batch } of all) {
@@ -147,7 +171,61 @@ export function machines(scene, kit, site, drawer) {
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     }
   };
-  return Object.assign(draw, { lens, materials: [...new Set(all.map(v => v.batch.material))], trays: trays.map(v => v.batch) });
+  sets.set(scene, { fitBerths, release });
+  return Object.assign(draw, { fitBerths, lens, materials: [...new Set(all.map(v => v.batch.material))], trays: trays.map(v => v.batch) });
+}
+
+function counterBatches(scene, slot, parts) {
+  if (!slot) {
+    const home = place(CARRY);
+    slot = new T.Object3D();
+    slot.position.set(home.x + 2.4, 0, -home.y);
+  }
+  function batch({ geometry, material }, count) {
+    const m = at(scene, new T.InstancedMesh(geometry, material, count));
+    m.frustumCulled = false;
+    m.count = 0;
+    return m;
+  }
+  const meter = batch(parts.meter, 2), units = batch(parts.units, 2), far = batch(parts.meterFar, 54);
+  const all = [meter, units, far];
+  const face = new T.Matrix4(), turn = new T.Matrix4(), tint = new T.Color();
+  const back = new T.Matrix4().makeRotationY(-Math.PI/2)
+    .multiply(new T.Matrix4().makeRotationX(-.78)).setPosition(-1.34, .76, .48);
+  const blank = new T.Matrix4().makeRotationY(-Math.PI/2).setPosition(-1.31, 1.47, 2.03);
+  let elapsed = 0;
+  function stamp(m, light) {
+    m.setMatrixAt(m.count, face);
+    m.setColorAt(m.count++, tint.setScalar(light));
+  }
+  function click(seconds, light) {
+    stamp(meter, light);
+    face.multiply(turn.makeRotationX(meterAngle(seconds)));
+    stamp(units, light);
+  }
+  return {
+    begin(now, cabinet) {
+      for (const m of all) m.count = 0;
+      if (cabinet && cabinet.phase !== 'file') elapsed = now;
+      if (cabinet && slot) {
+        slot.updateMatrix();
+        face.multiplyMatrices(slot.matrix, blank);
+        click(now + .73, 1);
+      }
+    },
+    put(matrix, mine, light) {
+      face.multiplyMatrices(matrix, back);
+      if (mine) click(elapsed, light);
+      else stamp(far, light);
+    },
+    finish() {
+      for (const m of all) {
+        m.visible = m.count > 0;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    },
+  };
 }
 
 // Teague's Mule faces into the row. The rope is stitched through the plow.

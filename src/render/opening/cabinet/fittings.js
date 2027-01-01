@@ -1,9 +1,13 @@
 import * as T from 'three';
 import { brokenSteel, drawer613, gateLeaf, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
 import { drawerSockets, hallBays } from '../../../features/tare/hallLayout.js';
+import { CARRY, place } from '../../../features/tare/cabinet.js';
+import { machineSet } from './machines.js';
 
 export async function fittings(root, camera, cells, site, underTubes, steel, welder) {
   const mill = await rackSteel(underTubes);
+  const cans = !site && machineSet(root.parent);
+  if (cans) await cans.fitBerths(mill);
   const [parts, span, ...faces] = await Promise.all([suspension(mill), crossingGirder(mill),
     ...Array.from({ length: 6 }, (_, i) => cellFront(mill, i % 3, i >= 3))]);
   const batches = {}, pose = new T.Object3D(), local = new T.Matrix4();
@@ -13,6 +17,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     root.add(m);
   }
   const bays = hallBays(!!site), drawers = drawerSockets();
+  const carry = place(CARRY);
   const [near, far, leaf] = await Promise.all([drawer613(mill), drawer613(mill, true), gateLeaf(mill)]);
   batch('drawer', near, 192);
   batch('drawerFar', far, 192);
@@ -106,9 +111,10 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     drawers.forEach(({ x, y, z }, i) => {
       if (h?.drawers[i].at != null) return;
       bound.center.set(x, y, z);
-      if (frustum.intersectsSphere(bound)) put(camera.position.distanceToSquared(bound.center) < 625 ? 'drawer' : 'drawerFar', x, y, z);
+      // Only the unnumbered berth has a rope, a wire pilot and a working counter.
+      if (frustum.intersectsSphere(bound)) put(y === 0 && z === -carry.y ? 'drawer' : 'drawerFar', x, y, z);
     });
-    const release = h?.release ? (now - h.release) * 2 : 0;
+    const release = h?.release ? (now - h.release) * 2 : cans ? cans.release(now) : 0;
     for (const [i, b] of bays.entries()) {
       const t = h?.bays[i];
       if (t?.at != null) continue;
@@ -116,7 +122,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
         if (b.end && name === 'cage') continue;
         const moving = name === 'jawL' || name === 'jawR' || name === 'hose';
         put(name, b.x, 0, b.z, b.quarter * Math.PI / 2, t?.failing ? (time - t.failing) * 4 : 0, 0,
-          moving ? releaseMatrix(local, name, release) : null);
+          moving ? releaseMatrix(local, name, release, i) : null);
       }
     }
     if (!h) {

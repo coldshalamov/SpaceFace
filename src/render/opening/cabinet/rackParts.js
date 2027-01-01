@@ -22,7 +22,7 @@ export async function rackSteel(underTubes) {
       #include <common>
       uniform sampler2D millScale;
       vec4 cabinetRoll(sampler2D sheet, vec2 p) {
-        float t = floor(p.x / 128.);
+        float t = min(7.,floor(p.x / 128.));
         vec2 origin = vec2(mod(t,2.)*.5, .75-floor(t*.5)*.25);
         vec2 span = vec2(.49,.245);
         return textureGrad(sheet, origin + vec2(.005,.0025) + fract(p)*span,
@@ -31,9 +31,13 @@ export async function rackSteel(underTubes) {
     for (const key of ['map_fragment', 'aomap_fragment', 'roughnessmap_fragment',
       'metalnessmap_fragment', 'normal_fragment_maps']) {
       let source = T.ShaderChunk[key].replaceAll('texture2D(', 'cabinetRoll(');
+      if (key === 'map_fragment') source += `
+        if (vMapUv.x >= 1024.) diffuseColor.rgb = vec3(1.,.89,.72) * (vMapUv.x < 1152. ? .91 : .008);`;
+      if (key === 'metalnessmap_fragment') source += `
+        if (vMapUv.x >= 1024.) metalnessFactor = 0.;`;
       if (key === 'roughnessmap_fragment') source += `
         vec3 tooth = texture2D(millScale, vMapUv*vec2(8.,4.)).rgb - .5;
-        roughnessFactor = clamp(roughnessFactor + tooth.z, .18, .95);`;
+        roughnessFactor = clamp((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z, .18, .95);`;
       if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
       shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
     }
@@ -79,7 +83,8 @@ export function suspension(steel) {
 }
 
 // Local transform for each moving batch. Pass 0 for closed and 1 for released.
-export function releaseMatrix(out, part, release) {
+const jawStock = [[1,1], [.94,1.32], [1.08,.82], [1.02,1.15]];
+export function releaseMatrix(out, part, release, bay = 0) {
   const t = T.MathUtils.smoothstep(release, 0, 1);
   const hose = part === 'hose';
   const side = part === 'jawL' ? -1 : 1;
@@ -87,6 +92,13 @@ export function releaseMatrix(out, part, release) {
   if (hose) out.makeRotationX(1.14 * t);
   else out.makeRotationZ(side * .68 * t);
   const e = out.elements;
+  if (!hose) {
+    // Replacement arms vary in reach and web thickness, but keep the original pin.
+    const [reach, depth] = jawStock[(bay * 3 + (side < 0 && bay % 5 === 2 ? 1 : 0)) % 4];
+    e[0] *= reach;
+    e[1] *= reach;
+    e[10] *= depth;
+  }
   return out.setPosition(x - e[0]*x - e[4]*y - e[8]*z,
     y - e[1]*x - e[5]*y - e[9]*z, z - e[2]*x - e[6]*y - e[10]*z);
 }
@@ -154,4 +166,15 @@ const sockets = {
 // In the 126 m shaft stack three courses on each side at -47, -3 and 41.
 export function gateLeaf(steel) {
   return steel.part('gate');
+}
+
+// +Z faces the reader. The wheel turns around local X through the case origin.
+export function berthMeter(steel) {
+  return assembly(steel, ['meter', 'units', 'meterFar']);
+}
+
+export function meterAngle(seconds) {
+  const click = Math.max(0, seconds) / 1.7;
+  const tooth = Math.floor(click);
+  return -(tooth % 10 + T.MathUtils.smoothstep(click - tooth, .925, 1)) * Math.PI / 5;
 }

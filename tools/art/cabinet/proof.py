@@ -39,7 +39,7 @@ def read(path):
         xs=[a.dot(u) for a in p]
         ys=[a.dot(v) for a in p]
         lo,bot=min(xs),min(ys)
-        if t in (0,2,6,7) and f.area<.018 and len(p)==4:t=1
+        if name!='meter' and t in (0,2,6,7) and f.area<.018 and len(p)==4:t=1
         f.material_index=t
         for j,x,y in zip(f.loop_indices,xs,ys):
             s=(x-lo)*scale+(lo*.73)%1
@@ -115,13 +115,22 @@ link(extra.outputs[2],rough.inputs[1])
 link(rough.outputs[0],shader.inputs['Roughness'])
 link(split.outputs[2],shader.inputs['Metallic'])
 trims=[]
-for i in range(8):
+for i in range(10):
+    if i>=8:
+        m=b.data.materials.new('enamel')
+        m.use_nodes=True
+        s=m.node_tree.nodes.get('Principled BSDF')
+        c=.91 if i==8 else .008
+        s.inputs['Base Color'].default_value=(c,c*.89,c*.72,1)
+        s.inputs['Roughness'].default_value=.71
+        trims.append(m)
+        continue
     m=mat.copy()
     m.node_tree.nodes['trim'].inputs[1].default_value=(.005+.5*(i%2),.7525-.25*(i//2),0)
     trims.append(m)
 for path in Path(tmp).glob('*.obj'):
     mesh=read(path)
-    if path.stem in ('drawerFar','shards'):continue
+    if path.stem in ('drawerFar','shards','meterFar'):continue
     if path.stem.startswith('cell') and path.stem!=name:continue
     if '--pack' in sys.argv:continue
     o=b.data.objects.new(path.stem,mesh)
@@ -163,6 +172,7 @@ dist,center,direction,span={
     'rack':(6,(.38,0,2.94),(.34,-1,-.21),8),
     'crossing':(22,(0,0,0),(.42,-1,-.24),60),
     'drawer':(8,(0,0,-.65),(.73,-1,.18),8),
+    'meter':(.62,(0,-.086,0),(.27,-1,.17),.52),
     'torn':(2,(0,0,0),(.23,-1,-.21),2),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]

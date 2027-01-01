@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import * as parts from '../../../src/render/opening/cabinet/rackParts.js';
 
+const nativeFetch = globalThis.fetch;
 globalThis.fetch = async url => new Response(await readFile(url));
 T.TextureLoader.prototype.loadAsync = async () => new T.Texture();
 const steel = await parts.rackSteel(m => m);
@@ -14,7 +15,7 @@ async function count(key, promise, n) {
   const { position, uv } = geometry.attributes;
   assert.equal(position.count % 3, 0);
   assert(position.array.every(Number.isFinite));
-  for (let i = 0; i < uv.count; i++) assert(uv.getX(i) >= 0 && uv.getX(i) < 1024);
+  for (let i = 0; i < uv.count; i++) assert(uv.getX(i) >= 0 && uv.getX(i) < 1280);
   if (!shader.uniforms.millScale) material.onBeforeCompile(shader);
   counts[key] = position.count / 3 * n;
 }
@@ -41,6 +42,10 @@ const door = new T.Mesh(...Object.values(await parts.drawer613(steel)));
 assert.equal(new T.Raycaster(new T.Vector3(-4,.5,0),new T.Vector3(1,0,0)).intersectObject(door).length,0);
 assert.match(shader.fragmentShader,/cabinetRoll\( normalMap/);
 assert.match(shader.fragmentShader,/mapN.xy \+= tooth/);
+const registers = await parts.berthMeter(steel);
+await count('meter',registers.meter,2);
+await count('units',registers.units,2);
+await count('meterFar',registers.meterFar,53);
 await count('gate',parts.gateLeaf(steel),6);
 for (const key of ['cell','cell1','cell2','shards','rail','rack','jawL','jawR','hose','tube','cage',
                    'crossing','cabin','drawer','gate']) {
@@ -58,4 +63,46 @@ for (const key of ['cell','cell1','cell2','shards','rail','rack','jawL','jawR','
 const triangles = Object.values(counts).reduce((a,b) => a+b);
 console.log(counts, triangles, 'triangles');
 assert(triangles < 650000);
+// Load the real three-tier GLB. Only image decoding and the canvas are stubbed.
+const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+const { machines } = await import('../../../src/render/opening/cabinet/machines.js');
+const { fitDrawer } = await import('../../../src/render/opening/thing/drone.js');
+const { place } = await import('../../../src/features/tare/cabinet.js');
+globalThis.self = globalThis;
+globalThis.ProgressEvent = class {};
+globalThis.createImageBitmap = async () => ({ width: 1, height: 1 });
+globalThis.document = { createElement: () => ({ getContext: () => ({
+  fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }),
+}) }) };
+const glb = await readFile('assets/ships/parts/places/place_mining_drone.glb');
+const fetchFile = globalThis.fetch;
+globalThis.fetch = nativeFetch;
+const { scene } = await new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
+globalThis.fetch = fetchFile;
+const people = new Map();
+for (let id=559; id<=612; id++) {
+  const { x, y } = place(id);
+  people.set(id, { id, drone: { pos: new T.Vector3(x, 0, -y), rot: 0 } });
+}
+const kit = Object.fromEntries(['white','dark','iron','yellow','wall'].map(k => [k,new T.MeshStandardMaterial()]));
+const site = { beat: { id:'cabinet' }, cabinet: { phase:'roll', people, at: 0 } };
+const room = new T.Group();
+const draw = machines(room,kit,site,fitDrawer(scene));
+await draw.fitBerths(steel,new T.Group());
+draw(5);
+assert.equal(draw.lens.size,54);
+const wheels = room.children.find(m => m.geometry === registers.units.geometry);
+assert.equal(wheels.count,2);
+const before = wheels.instanceMatrix.array.slice();
+draw(7);
+assert.notDeepEqual(wheels.instanceMatrix.array.slice(0,16),before.slice(0,16));
+assert.notDeepEqual(wheels.instanceMatrix.array.slice(16),before.slice(16));
+let drones = 0;
+for (const m of room.children) {
+  if (m.isInstancedMesh && draw.materials.includes(m.material)) {
+    drones += m.count*(m.geometry.index || m.geometry.attributes.position).count/3;
+  }
+}
+assert(drones < 300000);
+console.log(drones, 'triangles for 54 drones at roll call');
 await steel.dispose();
