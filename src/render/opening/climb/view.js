@@ -4,24 +4,7 @@ import { bargeView } from './barges.js';
 import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
 
-// The quarry face is continuous across the rim. UVs are in metres.
-function quarry(root, kit) {
-  const ground = new T.PlaneGeometry(600, 2400, 120, 480).rotateX(-Math.PI/2);
-  const { position, uv } = ground.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i) - 2280;
-    const rim = Math.hypot(x, z+1340);
-    const ridge = Math.exp(-(((rim-220)/52)**2));
-    const bank = T.MathUtils.smoothstep(Math.abs(x), 58, 190);
-    const grit = Math.sin(x*.27+z*.1)*2 + Math.cos(z*.45-x*.16) + Math.sin(x*4.91+z*3.1);
-    const depth = T.MathUtils.smoothstep(-z, 1900, 2900);
-    const wall = bank*(37 + 13*Math.sin(z*.025)+grit*3);
-    position.setXYZ(i,x,-26 - 98*depth - 90*Math.max(0,1-rim/210) + ridge*18 + grit + wall,z);
-    uv.setXY(i,x/26,z/26);
-  }
-  ground.computeVertexNormals();
-  mesh(root,ground,kit.rock);
-}
+import { quarry } from './pit.js';
 
 function searches(root, kit) {
   const shaft = new T.ConeGeometry(12, 110, 32, 1, true).translate(0,-55,0);
@@ -65,7 +48,7 @@ function searches(root, kit) {
 export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
-  quarry(root,kit);
+  await quarry(root,kit);
   const crane = craneView(root,kit);
   const barges = await bargeView(root,kit);
   const search = searches(root,kit);
