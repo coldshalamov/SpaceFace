@@ -36,7 +36,7 @@ export const beats = [
       buildClimb(site);
       site.pilot.pos.z=-2887;
       drive(site.pilot,0,-8);
-      Object.assign(site.climb,{ quiet:-13, distance:1547, lamps:330 });
+      Object.assign(site.climb,{ quiet:-16, distance:1547, lamps:400 });
     }, camera:30, controls:['flight','rope','pull','shove','fire'] },
   { id: 'vug', start: [6, -26], camera: 14, controls: ['flight', 'rope'], done: s => s.vug.done,
     build(site) {

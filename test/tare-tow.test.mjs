@@ -40,13 +40,13 @@ function film(site) {
   };
 }
 
-test('tow appears after five seconds', () => {
+test('tow appears after two seconds', () => {
   const site = enterTare('tow');
-  for (let tick = 0; tick < 301; tick++) tickTare(site, idle());
+  for (let tick = 0; tick < 121; tick++) tickTare(site, idle());
   assert.ok(site.climb.tow);
 });
 
-test('a missed hook costs time and hull but both finish under 100 s', () => {
+test('a missed hook costs time and hull but both finish within the new cut', () => {
   const missed = play(idle), caught = play(press);
   const mt = missed.climb.tow, ct = caught.climb.tow;
   console.log('tow seconds from shortcut', {missed:mt.end, caught:ct.end, losses:ct.spent, idle:mt.spent});
@@ -55,8 +55,8 @@ test('a missed hook costs time and hull but both finish under 100 s', () => {
   assert.ok(ct.alder.pos.z<caught.pilot.pos.z);
   assert.ok(mt.end != null, 'missed finished');
   assert.ok(ct.end != null, 'caught finished');
-  assert.ok(missed.state.simTime < 100, missed.state.simTime.toFixed(2));
-  assert.ok(caught.state.simTime < 100, caught.state.simTime.toFixed(2));
+  assert.ok(missed.state.simTime < 35, missed.state.simTime.toFixed(2));
+  assert.ok(caught.state.simTime < 29, caught.state.simTime.toFixed(2));
   assert.ok(caught.state.simTime < missed.state.simTime,
     `${caught.state.simTime.toFixed(2)} < ${missed.state.simTime.toFixed(2)}`);
   assert.ok(missed.pilot.hull > 0, String(missed.pilot.hull));

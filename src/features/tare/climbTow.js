@@ -31,7 +31,7 @@ export function tow(site,dt,input) {
   const scale=10**(-b.height/1500);
   p.mass=1.9+1809*scale;
   b.grains=Math.round(12+8754*scale);
-  if (!b.caught && age>=4.25) {
+  if (!b.caught && age>=3.85) {
     cast(site,bus.pos);
     b.caught=now;
     site.lines[0].tow=true;
@@ -51,7 +51,8 @@ export function tow(site,dt,input) {
       return;
     }
     const lead=now-b.caught;
-    const cruise=Math.min(82,45+lead*6)*(now<b.dragUntil ? .48 : 1);
+    const speed=b.height<2000 ? 91 : b.height<3400 ? 147 : 247;
+    const cruise=speed*(now<b.dragUntil ? .58 : 1);
     const peel=Math.min(1,Math.max(0,(b.height-4200)/350));
     const lane=(-10+8*Math.sin(lead*.36))*(1-peel)-22*peel;
     drive(bus,(lane-bus.pos.x)*1.2,-cruise,dt*5);

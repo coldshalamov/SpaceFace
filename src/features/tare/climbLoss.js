@@ -18,7 +18,7 @@ export function loseTools(site,b,input) {
     const automatic=key==='isolate' && armed[key] && !spent[key];
     const down=input[key] || (key==='close' && input.fire);
     if(!down) next[key]=0;
-    const miss=!spent[key] && now-armed[key]>=8;
+    const miss=!spent[key] && now-armed[key]>=2.25;
     if(!automatic && !miss && !(down && !(now<next[key]))) continue;
     next[key]=now+.46;
     b.attempt=now;
@@ -28,7 +28,7 @@ export function loseTools(site,b,input) {
       p.data.hullPartEnd=Math.max(1,p.hull-2);
       try { if(p.hull>1) site.damage(p,3); }
       finally { p.data.hullPartEnd=floor; }
-      b.dragUntil=now+2;
+      b.dragUntil=now+1.45;
     }
     if(armed[key]) spent[key] ??= now;
     const full=!spent[key] || (key==='pull' && b.reserve);
