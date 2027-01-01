@@ -229,10 +229,13 @@ priv fn bowl_on_blade(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f3
     b[VX * n + i] = tx * leave
     b[VZ * n + i] = tz * leave
     let kr = u[KIND * n + i].to_u64() * K_W
-    let damage = (closing - f[F_BOWL]).max(0.0) * k[kr + K_CRASHHURT] * 2.0 * wi / (wi + wo)
+    let whole = b[HULL * n + i] + b[SHIELD * n + i]
     let spare = b[HULLMAX * n + i] * f[F_BLADEFLOOR]
-    let limit = (b[HULL * n + i] + b[SHIELD * n + i] - spare).max(0.0)
-    crash_hit(mut h, f, mut b, mut u, k, mut e, i, closing, damage.min(limit), true, true, w.to_f32())
+    // No floor is a plow fast enough to break what it meets.
+    let damage = if spare <= 0.0 { whole + 1.0 } else {
+        ((closing - f[F_BOWL]).max(0.0) * k[kr + K_CRASHHURT] * 2.0 * wi / (wi + wo)).min((whole - spare).max(0.0))
+    }
+    crash_hit(mut h, f, mut b, mut u, k, mut e, i, closing, damage, true, true, w.to_f32())
     tell(mut h, mut e, E_BLADE, i.to_f32(), u[GEN * n + i].to_f32(), ox + px, oz + pz, side, leave, 1.0 / wi)
     f[F_BLADECOST] / wi
 }

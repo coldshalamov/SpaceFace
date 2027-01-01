@@ -28,7 +28,7 @@ function step(w, visit = () => {}, think = true) {
 // credit here. A second hit still has to be made by the ship that leaves.
 function bladePass({ blade = SHIP_BY_ID.get('ship_mule').signature.blade, mass = 16, speed = 200, dz = 0,
   vx = 0, secondRow = false, bits = 0, ward = false, shielded = false, friendly = false, yaw = 0,
-  rolling = true, kick = 0, ram = 0, hull = 10 } = {}) {
+  rolling = true, kick = 0, ram = 0, hull = 10, floor = 0.1 } = {}) {
   const w = room(world(), { player: [0, 0] });
   kindRow(w, 8, { HULL: hull, MASS: mass, RADIUS: 12, BOUNCE: 0.3, CRASHSPEED: 90, CRASHHURT: 0.12, SPEED: 500, BITS: bits });
   for (const [name, v] of Object.entries({ O_KIND: 1, O_INVM: 1 / 12, O_VX: speed, O_RAM: ram, O_CREDIT: ram,
@@ -37,7 +37,7 @@ function bladePass({ blade = SHIP_BY_ID.get('ship_mule').signature.blade, mass =
     F_BLADEX: Math.cos(yaw), F_BLADEZ: Math.sin(yaw), F_BLADEWIDTH: blade.halfWidth,
     F_BLADECENTRE: blade.centreShare, F_BLADECHEEK: blade.cheekDeg * Math.PI / 180, F_BLADEPEEL: blade.peelDeg * Math.PI / 180,
     F_BLADELIMIT: 1 / (12 * blade.maxMassRatio), F_BLADETHROW: blade.throwMult,
-    F_BLADECOST: blade.speedCost / 12, F_BLADEFLOOR: 0.1 })) w.f[L[name]] = v;
+    F_BLADECOST: blade.speedCost / 12, F_BLADEFLOOR: floor })) w.f[L[name]] = v;
   const i = spawn(w, 20, dz, vx, 0, 8);
   w.mark.TEAM[i] = w.out.O_TEAM[0] + (friendly ? 0 : 1);
   if (ward) w.mark.WARD[i] |= 1 << L.C_CRASH;
@@ -65,6 +65,13 @@ test('a full-speed fitted blade throws a live fighter down the lane and peels ea
     assert.ok(Math.abs(Math.hypot(hit.vx, hit.vz) - 250) < 0.001);
     assert.ok(Math.abs(Math.atan2(hit.vz, hit.vx) * 180 / Math.PI - side * 35) < 0.001);
   }
+});
+
+test('a plow with no floor breaks the fighter outright, whatever its hull', () => {
+  const hit = bladePass({ hull: 5000, floor: 0 });
+  assert.ok(hit.hull <= 0 && hit.credit > 0, `${hit.hull} hull left`);
+  assert.equal(hit.strikes.length, 1);
+  assert.ok(bladePass({ hull: 5000 }).hull > 0);
 });
 
 test('the blade belongs to the pilot nose, with the actual fitted limits and protections', () => {

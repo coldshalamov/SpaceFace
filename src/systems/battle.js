@@ -44,7 +44,7 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { swarmRamTakenScale } from './runModifierReads.js';
 import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
-import { BLADE_SPARES, fittedBladeCharge, noteBladeThrow, ordinaryBowArmed } from '../combat/ramBlade.js';
+import { BLADE_SPARES, chargeBursts, fittedBladeCharge, noteBladeThrow, ordinaryBowArmed } from '../combat/ramBlade.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { haulCarriedBy, haulStrengthNow, haulVelocityBefore, readHaul } from '../combat/haulState.js';
 import { HAUL } from '../data/haul.js';
@@ -119,6 +119,7 @@ function writeBow(f, state, player, signature) {
   f[L.F_BLADETHROW] = blade.throwMult;
   f[L.F_BLADELIMIT] = 1 / (mass * blade.maxMassRatio);
   f[L.F_BLADECOST] = blade.speedCost / mass;
+  f[L.F_BLADEFLOOR] = chargeBursts(charge, player) ? 0 : BLADE_SPARES;
 }
 
 /** Settings that never change after boot, written once when the table is made: bt_reset clears h and g, never f,
@@ -126,7 +127,6 @@ function writeBow(f, state, player, signature) {
 function writeConstantSettings(f, broodFirst) {
   for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
   f[L.F_BOWL] = LIGHT_LAW.bowl;
-  f[L.F_BLADEFLOOR] = BLADE_SPARES;
   f[L.F_HAULSPEED] = HAUL.breakSpeed;
   f[L.F_MINESWEEP] = MINE_STRIKE_MIN_SPEED;
   f[L.F_CRANEMIN] = WHIP_IMPACT_SOLID;
@@ -940,7 +940,7 @@ export const battle = {
         if (!count) return;
         this.bus?.emit('blade:struck', {
           shipId: pilot.id, targetId: `light:${slot}:${gen}`, stopped: false, side: a, count,
-          speed: b, mass: c, pos: { x: x + origin.x, y: heightOf(pilot), z: z + origin.z }, tick: state.tick,
+          burst: table.F[L.F_BLADEFLOOR] === 0, speed: b, mass: c, pos: { x: x + origin.x, y: heightOf(pilot), z: z + origin.z }, tick: state.tick,
           impactNormal: { x: -table.F[L.F_BLADEX], z: -table.F[L.F_BLADEZ] },
         });
         return;
