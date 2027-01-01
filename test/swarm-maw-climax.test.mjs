@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
-import { readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
+import { ironMawArmorOpen, ironMawRecoveryInstruction, readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -21,7 +21,8 @@ function stateAndBus() {
   return { state, bus: createBus() };
 }
 
-test('a real thrown body entering the open Maw pays triple and stamps the feed', () => {
+for (const [rootVerb, scale] of [['tether_throw', 3], ['power_field', 1], ['weapon_hit', 0.35]]) {
+test(`Maw intake pays ${scale}× for ${rootVerb} and opens the armor only for throws`, () => {
   const { state, bus } = stateAndBus();
   const boss = { id: 900, alive: true, type: 'ship', pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 }, rot: 0, radius: 28, mass: 420, hull: 680, hullMax: 680, data: {} };
   state.entities.set(boss.id, boss);
@@ -36,17 +37,35 @@ test('a real thrown body entering the open Maw pays triple and stamps the feed',
     const mouth = readIronMawMouth(state);
     assert.ok(mouth);
     const body = { id: 2, alive: true, type: 'asteroid', mass: 20, radius: 8, pos: { x: mouth.x - 2, z: mouth.z }, prevPos: { x: mouth.x + 2, z: mouth.z }, data: {} };
-    stampAssistChain(body, { rootActorId: state.playerId, rootVerb: 'tether_throw', startedAt: state.simTime, startedTick: state.tick, hops: 0 });
+    stampAssistChain(body, { rootActorId: state.playerId, rootVerb, startedAt: state.simTime, startedTick: state.tick, hops: 0 });
     state.entities.set(body.id, body);
     system.scanSwarmMawIntake(1 / 60);
-    assert.equal(damage[0].packet.channels.kinetic, boss.hullMax * 0.14 * 3);
+    assert.equal(damage[0].packet.channels.kinetic, boss.hullMax * 0.14 * scale);
+    if (rootVerb === 'weapon_hit') {
+      assert.equal(state.swarm?.mawFedAt, undefined);
+      assert.equal(ironMawArmorOpen(mouth.fight), false);
+      return;
+    }
     assert.equal(state.swarm.mawFedAt, 12);
+    assert.equal(boss.data.weaponDamageMult, 1);
+    assert.equal(ironMawRecoveryInstruction(state), 'Armor open. Fire.');
     const mirror = new Map();
     for (const update of createDomainDiffer().diff(state, state.tick).updates) applyDomainPathUpdate(mirror, update, new WeakSet());
     assert.equal(mirror.get('swarm')?.mawFedAt, 12, 'the worker publishes the feed stamp to presentation');
     assert.equal(body.alive, false);
+    const { fight } = mouth;
+    fight.clock = 309;
+    assert.ok(ironMawArmorOpen(fight));
+    fight.clock++;
+    assert.equal(ironMawArmorOpen(fight), false, 'the next battery gets its armor back');
+    assert.notEqual(ironMawRecoveryInstruction(state), 'Armor open. Fire.');
+    fight.clock = 20;
+    fight.recovery.cancelled = true;
+    assert.equal(ironMawArmorOpen(fight), false);
   } finally { system.destroy(); }
 });
+
+}
 
 test('a body still held on the Line does not earn the throw bonus', () => {
   const { state, bus } = stateAndBus();
@@ -67,6 +86,7 @@ test('a body still held on the Line does not earn the throw bonus', () => {
     system.scanSwarmMawIntake(1 / 60);
     assert.equal(damage[0].packet.channels.kinetic, boss.hullMax * 0.14);
     assert.equal(state.swarm?.mawFedAt, undefined);
+    assert.equal(ironMawArmorOpen(mouth.fight), false);
   } finally { system.destroy(); }
 });
 

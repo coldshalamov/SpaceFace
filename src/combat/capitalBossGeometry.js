@@ -166,8 +166,15 @@ function mawTargetInstruction(state, targetId, generation, instruction) {
   return spec.slugBeats.includes(fight.recovery?.beatId) ? spec.recoveryBoxInstruction : spec.recoveryHullInstruction;
 }
 
+export function ironMawArmorOpen(fight, clock = fight?.clock) {
+  const recovery = fight?.recovery;
+  return fight?.phase === 'recovery' && recovery?.mawFed === true && !recovery.cancelled
+    && clock >= recovery.startedAt && clock - recovery.startedAt < recovery.durationTicks;
+}
+
 /** Shared copy for the live recovery readout and the recovery receipt. */
 export function ironMawRecoveryInstruction(state) {
+  if (ironMawArmorOpen(liveSwarmIronMaw(state))) return 'Armor open. Fire.';
   const { recoveryThrowInstruction, recoveryLatchInstruction, recoveryHullInstruction } = IRON_MAW.swarmMouth;
   const tether = state.player?.tether;
   if (tether?.active) {

@@ -121,6 +121,21 @@ test('feeding the Maw flares the throat emissive 3 to 6 and the light 8 to 14 fo
   assert.ok(Math.abs(fx.light.intensity / pulse() - 8) < 1e-6, 'light back to base after 0.4 s');
 });
 
+test('returned ammunition leaves the metal hot without extending the light flash', () => {
+  const { owner, state, meshes } = makeOwner();
+  const fight = state.capitalBossEncounters.fights['swarm:w3'];
+  fight.recovery.mawFed = true;
+  stampFeed(state);
+  run(owner, 40);
+  const fx = owner._ironMawFirebox;
+  const pulse = () => ironMawFirePulse(fx.time);
+  assert.ok(Math.abs(meshes[0].material.emissiveIntensity / pulse() - 4.5) < 1e-6);
+  assert.ok(Math.abs(fx.light.intensity / pulse() - 8) < 1e-6);
+  fight.recovery = { beatId: 'starboard_battery', startedAt: fight.clock, durationTicks: 300 };
+  run(owner, 1);
+  assert.ok(Math.abs(meshes[0].material.emissiveIntensity / pulse() - 3) < 1e-6);
+});
+
 test('a feed holds the jaw open 0.5 s past the mouth closing, then it shuts', () => {
   const { owner, state, pivots } = makeOwner();
   run(owner, 40);

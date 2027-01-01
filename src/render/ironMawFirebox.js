@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { liveSwarmIronMaw, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { ironMawArmorOpen, liveSwarmIronMaw, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { capitalDrawClock, capitalDrawSample } from '../runtime/capitalDrawClocks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { createSceneLight } from './nocturne/bridge.js';
@@ -257,7 +257,10 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   rig.mandR.updateMatrix();
 
   const pulse = steady || still ? 0.9 : ironMawFirePulse(fx.time);
-  const openGlow = (EMISSIVE_BASE + (EMISSIVE_FEED - EMISSIVE_BASE) * flare) * fx.alpha * (jawActive ? pulse : 1);
+  // The impact flash settles to hot metal until the battery closes.
+  // Keep this on the throat itself so the floor light still dies away.
+  const heat = active && ironMawArmorOpen(fight, clock) ? Math.max(0.5, flare) : flare;
+  const openGlow = (EMISSIVE_BASE + (EMISSIVE_FEED - EMISSIVE_BASE) * heat) * fx.alpha * (jawActive ? pulse : 1);
   const accentScale = steady ? 0.45 : 1;
   const glow = Math.max(openGlow, LOAD_EMISSIVE * load * load, ACT_EMISSIVE * spread * accentScale);
   for (let i = 0; i < rig.clones.length; i++) rig.clones[i].emissiveIntensity = glow;

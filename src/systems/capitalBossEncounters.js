@@ -10,7 +10,7 @@ import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyE
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
-import { hasSwarmIronMawMouth, ironMawPart, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { hasSwarmIronMawMouth, ironMawArmorOpen, ironMawPart, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   requestCapitalBossWing,bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
@@ -352,7 +352,15 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         origin: { kind: 'iron_maw_intake', id: body.id },
       });
       if (!(hit?.hullDamage > 0)) return false;
-      if (thrown) (state.swarm ??= {}).mawFedAt = state.simTime;
+      // A shot can nudge loose scrap in. Only a deliberate free throw opens
+      // the plating. Attach the opening to this bite cycle, never to the hull.
+      if (thrown || (!held && chain?.rootVerb === 'power_field' && chain.rootActorId === state.playerId)) {
+        (state.swarm ??= {}).mawFedAt = state.simTime;
+        if (jawOpen && recovery && boss.alive !== false && fight.recovery === recovery) {
+          recovery.mawFed = true;
+          boss.data.weaponDamageMult = 1;
+        }
+      }
     }
     if (!helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
     if (bite === 'liveDart') {
@@ -1017,19 +1025,20 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
           // the cast/phase clock. No attack executes for any frozen counter tick.
           r.lastTick=state.tick-1;
         }
-        // SIM-MAW-THIRDS: stamp the Swarm Maw's part end and gun fraction before this tick's damage.
-        if (boss?.alive !== false && boss?.data && hasSwarmIronMawMouth(r, boss)) {
-          boss.data.hullPartEnd = ironMawPart(boss).end;
-          boss.data.weaponDamageMult = mawSpec.gunDamage;
-        }
-        for(const c of stepCapitalBossFight(r,{...o,
+        const commands = stepCapitalBossFight(r,{...o,
           canAdmitWing: r.mode === 'swarm' ? canAdmitWing : undefined,
           boss:r.bossKilled?{id:r.bossId,alive:false,hull:0}:o.boss,
           target:r.targetKilled?{id:r.targetId,alive:false,hull:0}:o.target,
           canStartCast:isSwarmIronMawFight(r)
             &&state.run?.ruleset===SWARM_RULESET?canStartMawCast:undefined,
           stallTicks:isSwarmIronMawFight(r)?(r.mawStallTicks|0):undefined,
-          tick:state.tick,simTime:state.simTime})) runCommand(c,r);
+          tick:state.tick,simTime:state.simTime});
+        // Use the advanced clock so the armor closes on the same tick as the jaw.
+        if (boss?.alive !== false && boss?.data && hasSwarmIronMawMouth(r, boss)) {
+          boss.data.hullPartEnd = ironMawPart(boss).end;
+          boss.data.weaponDamageMult = ironMawArmorOpen(r) ? 1 : mawSpec.gunDamage;
+        }
+        for(const c of commands) runCommand(c,r);
         stepCapitalBossField(r,boss,state);
         const clock=previous||{};
         clock.tick=r.lastTick;clock.simTime=state.simTime;clock.world=state.world;
