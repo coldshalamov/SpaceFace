@@ -50,8 +50,8 @@ export function stepVug(site, dt, input) {
     // Leave it alone while anybody is playing with it. In the end a light comes on that does not follow you.
     if (v.phase === 'dark' && (v.woken > HEADS * 0.55 && t > 15 || t > 22)) to(v, 'pell', now);
     if (v.phase === 'pell') pell(v, p, now, dt, input);
-    if (v.phase === 'pell' && !v.line && t > 15 && !v.pulls && !v.knock) v.knock = now;
-    if (v.phase === 'pell' && !v.pulls && t > 24) out(v, now);
+    if (v.phase === 'pell' && !v.line && now-v.at > 15 && !v.pulls && !v.knock) v.knock = now;
+    if (v.phase === 'pell' && !v.pulls && now-v.at > 22) out(v, now);
   } else if (v.phase === 'out') {
     if (t >= 2) {
       to(v, 'roll', now);

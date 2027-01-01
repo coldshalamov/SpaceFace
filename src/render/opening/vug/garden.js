@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { vugLamps } from '../vugLamps.js';
+import { dip } from '../../../features/tare/roll.js';
 import { VUG } from '../../../features/tare/vug.js';
 
 // The roots of the high lamps go back into the wall. Move the foot in
@@ -35,7 +36,7 @@ function optic(mesh, pool, far) {
     float glow=shine.x*(.17+.83*abs(dish.z));
     outgoingLight=vec3(.018,.031,.045)*(.3+dust+ring*4.)+
       vec3(.014,.16,.92)*glow*(.12+ring+exp(-5.*r*r))+
-      vec3(.97,.69,.33)*bulb*(.22+glow);
+      vec3(.97,.69,.33)*bulb*glow;
     outgoingLight*=1.-.87*wick-.11*crack;
     outgoingLight+=vec3(.13,.32,.56)*crack*glow;
     ${far?'outgoingLight *= .15 + 2.6*bulb;':''}
@@ -59,7 +60,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       T.MathUtils.clamp(l.h/(shape===8 ? .72 : 1.4),.55,1.36);
     return { l,shape,size,wall,dx:dx*reach/size,dz:dz*reach/size,distance2:0 };
   });
-  function update(camera) {
+  function update(camera,now=0) {
     colony.begin();
     for (const slot of order) {
       const l = slot.l;
@@ -73,14 +74,21 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       if (!far) near++;
       const angle = Math.PI/2+l.yaw, c = Math.cos(angle), s = Math.sin(angle);
       pose.position.set(l.x,wall ? l.h-1.4*size : -.08,-l.y);
-      pose.rotation.y = angle;
+      pose.rotation.set(0,angle,0);
       pose.scale.setScalar(size);
       pose.updateMatrix();
       const batch = far ? 2 : 0;
       const i = colony.batches[batch].count;
       for (let j=batch;j<batch+2;j++) roots[j].setXYZ(i,c*dx-s*dz,0,s*dx+c*dz);
       const away = Math.cos(l.yaw-Math.atan2(l.y-v.me.y,l.x-v.me.x));
-      const pitch = wall ? -.05-l.h*.024 : .06*(l.neck-2);
+      const pitch = (wall ? -.05-l.h*.024 : .06*(l.neck-2))-.58*dip(v.roll,l.id,now);
+      if (v.copy && l.id===279) {
+        const growth=T.MathUtils.smoothstep(now-v.copy,0,.96);
+        pose.position.set(v.me.x,0,-v.me.y+2.8);
+        pose.scale.setScalar(.001+growth);
+        pose.rotation.set(.54*Math.sin(Math.PI*growth),Math.PI,0);
+        pose.updateMatrix();
+      }
       colony.put(l.id,pose.matrix,shape,far,l.lit*(.18+.82*Math.abs(Math.sin(l.id*17.3))),pitch+.74*l.lean*(away<0 ? -1 : 1));
     }
     for (const root of roots) root.needsUpdate = true;

@@ -76,7 +76,7 @@ export function shaft(root) {
   beam.add(motes);
   root.add(beam);
   return (from,to,now)=>{
-    beam.visible=now>5.8;
+    beam.visible=now>5.8 && from.visible;
     from.getWorldPosition(beam.position);
     beam.lookAt(to);
     beam.scale.set(3,3,beam.position.distanceTo(to));

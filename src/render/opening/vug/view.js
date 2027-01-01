@@ -7,6 +7,8 @@ import { prisonRopes } from '../well/ropes.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
 import { crystal, shaft } from './crystal.js';
+import { windows } from './rows.js';
+import { dip } from '../../../features/tare/roll.js';
 import { hollow } from './rock.js';
 
 const ease = T.MathUtils.smoothstep, pi = Math.PI;
@@ -67,6 +69,7 @@ export async function vugView(site, canvas, flight) {
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
+  const rows=windows(rock.cave,v);
   const facets = crystal(rock.cave,warm), beam = shaft(root);
   const blue = new T.PointLight(0x479dff,25,5);
   const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));
@@ -129,18 +132,22 @@ export async function vugView(site, canvas, flight) {
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
     player.update(now,0);
     player.mist.position.set(0,0,3.2).applyQuaternion(player.root.quaternion.clone().invert());
+    const silent=v.phase==='roll'||v.phase==='out';
+    if(silent) warm.intensity=0;
+    player.lamp.visible=player.mist.visible=!silent;
     beam(player.lamp,spot,now);
-    pell.root.visible = v.phase === 'pell';
+    pell.root.visible = v.phase !== 'dark' && !v.pell.gone;
     rock.shade.visible = pell.root.visible;
     if (pell.root.visible) {
       const age = now-v.at;
       const nod = now-(v.nodded ?? -10);
-      const dip = nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
-      pell.root.position.set(b.x,1.25-.15*dip,b.z);
-      pell.root.rotation.set(0,-pi/2,.23-.52*dip,'YXZ');
-      pell.update(now,1,-dip);
-      blue.position.set(b.x,1.9-.42*dip,b.z+.76);
-      blue.intensity = 27*ease(age,0,.7);
+      const bow = v.pulled && now-v.pulled<.55 ? .64*Math.sin((now-v.pulled)*pi/.55) : silent ? dip(v.roll,588,now) : nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
+      pell.lamp.visible=!silent || bow>0;
+      pell.root.position.set(b.x,1.25-.15*bow,b.z);
+      pell.root.rotation.set(0,-pi/2,.23-.52*bow,'YXZ');
+      pell.update(now,1,-bow);
+      blue.position.set(b.x,1.9-.42*bow,b.z+.76);
+      blue.intensity = silent ? 28*bow : 27*ease(age,0,.7);
     }
     tether.lines.length = 0;
     if (rock.lump.visible || v.line) {
@@ -149,7 +156,7 @@ export async function vugView(site, canvas, flight) {
       tether.lines.push(line);
     }
     rope(now,camera);
-    heads.update(camera.position);
+    heads.update(camera.position,now);
     heads.visible(now>4.8);
   }
   resize();
@@ -160,10 +167,12 @@ export async function vugView(site, canvas, flight) {
     resize, aim,
     draw(dt,now,x,y) {
       pose(now,x,y);
+      rows.update(now,v.answer ? now-v.answer : -1,dt);
       facets(dt);
       stage.draw(camera);
     },
     dispose() {
+      rows.dispose();
       heads.dispose();
       player.dispose();
       pell.dispose();
