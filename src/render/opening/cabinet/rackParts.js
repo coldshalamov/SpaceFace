@@ -76,7 +76,7 @@ export async function rackSteel(underTubes, escape = false) {
         vec2 tie = (fract(form/vec2(1.6,1.4))-.5)*vec2(1.6,1.4);
         float bore = 1.-smoothstep(.043,.065,length(tie));
         float bevel = 1.-smoothstep(.0,.023,abs(length(tie)-.066));
-        float closeForm = slab * smoothstep(.8,.96,-an.z) * (1.-smoothstep(.055,.16,length(fwidth(form))));
+        float closeForm = slab * smoothstep(.8,.96,aw.z) * (1.-smoothstep(.055,.16,length(fwidth(form))));
         diffuseColor.rgb *= 1. + closeForm*(.065*lift-.34*joint-.86*bore+bevel*tie.y*5.);`;
       if (key === 'metalnessmap_fragment') source += `
         if (vMapUv.x >= 1024.) metalnessFactor = 0.;
@@ -86,9 +86,11 @@ export async function rackSteel(underTubes, escape = false) {
         vec3 tooth = vec3(0.);
         if (close) tooth = (textureGrad(millScale, grain, grainX, grainY).rgb - .5)*smoothstep(42.,30.,vViewPosition.z);
         roughnessFactor = clamp(mix((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z + .3*rust + .22*soot + .3*dust - .12*water*(1. - rust), .30, worn), .18, .97);`;
+      if (escape && key === 'roughnessmap_fragment') source += `
+        roughnessFactor = mix(roughnessFactor,.91,slab);`;
       if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
       if (escape && key === 'normal_fragment_maps') source = source.replace('mapN.xy *=',
-        'mapN.xy *= 1.-.5*slab; mapN.xy += closeForm*bevel*tie*5.; mapN.xy *=');
+        'mapN.xy *= 1.-.88*slab; mapN.xy += closeForm*bevel*tie*5.; mapN.xy *=');
       shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
     }
   };

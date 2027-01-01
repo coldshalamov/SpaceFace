@@ -21,23 +21,41 @@ export async function hallLod() {
   return result;
 }
 
-// Each pane in the bake is ten closed triangular prisms, 24 vertices apiece.
-// Let them part and spin about their own centres after the first flash.
-export function crackedGlass(geometry) {
-  const count = geometry.attributes.position.count;
-  const centre = new T.BufferAttribute(new Float32Array(count * 3), 3);
-  const v = new T.Vector3(), q = new T.Vector3();
-  for (let i = 0; i < count; i += 24) {
-    v.set(0, 0, 0);
-    for (let j = i; j < i + 24; j++) v.add(q.fromBufferAttribute(geometry.attributes.position, j));
-    v.multiplyScalar(1 / 24);
-    for (let j = i; j < i + 24; j++) centre.setXYZ(j, v.x, v.y, v.z);
+// Split the baked pane along six curved fractures. Only the fresh lip
+// on the clockwise side of each chip can catch the high lamp.
+export function crackedGlass(pane) {
+  pane.computeBoundingBox();
+  const { min, max } = pane.boundingBox;
+  const hub = min.clone().lerp(max,.43);
+  const rim = [[min.x,min.y],[hub.x+.36,min.y],[max.x,min.y],
+    [max.x,max.y],[hub.x-.21,max.y],[min.x,max.y]];
+  const xyz = [], centres = [], edges = [];
+  for (let i=0; i<6; i++) {
+    const [x,y] = rim[i], [u,v] = rim[(i+1)%6];
+    const shape = new T.Shape();
+    shape.moveTo(hub.x,hub.y);
+    shape.quadraticCurveTo((x+hub.x)/2+.26,(y+hub.y)/2-.18,x,y);
+    shape.lineTo(u,v);
+    shape.quadraticCurveTo((u+hub.x)/2+.26,(v+hub.y)/2-.18,hub.x,hub.y);
+    const shard = new T.ExtrudeGeometry(shape,{depth:.085,curveSegments:4,bevelEnabled:false});
+    const { position, normal } = shard.attributes;
+    const a = new T.Vector2(x-hub.x,y-hub.y).normalize();
+    for (let k=0; k<position.count; k++) {
+      xyz.push(position.getX(k),position.getY(k),position.getZ(k)-.0425);
+      centres.push((x+u+hub.x)/3,(y+v+hub.y)/3,0);
+      edges.push(Math.abs(normal.getZ(k))<.1 && normal.getX(k)*a.y-normal.getY(k)*a.x>.8 ? 1 : 0);
+    }
+    shard.dispose();
   }
-  geometry.setAttribute('centre', centre);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('centre',new T.Float32BufferAttribute(centres,3));
+  geometry.setAttribute('edge',new T.Float32BufferAttribute(edges,1));
+  geometry.computeVertexNormals();
   geometry.setAttribute('age', new T.InstancedBufferAttribute(new Float32Array(160), 1));
   const material = new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
-    vertexShader: `attribute vec3 centre; attribute float age; varying float shine;
+    vertexShader: `attribute float edge; attribute vec3 centre; attribute float age; varying float shine;
       void main(){
         float a = age * (3. + centre.y * 4.);
         mat2 r = mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -47,11 +65,11 @@ export function crackedGlass(geometry) {
         vec4 v = modelViewMatrix*instanceMatrix*vec4(p,1.);
         vec3 N = normalize(normalMatrix*mat3(instanceMatrix)*n);
         float f = abs(dot(reflect(normalize(v.xyz),N),normalize(vec3(-.27,.48,-.83))));
-        shine = pow(f,190.)*4. + (1. - abs(normal.z))*.9;
+        shine = edge*pow(f,1600.)*3.;
         gl_Position = projectionMatrix*v;
       }`,
     fragmentShader: `varying float shine;
-      void main(){gl_FragColor = vec4(vec3(.08,.068,.056)+shine*vec3(1.,.83,.61),min(1.,.17+shine));}`,
+      void main(){gl_FragColor = vec4(vec3(.028,.043,.049)+shine*vec3(1.,.83,.61),min(1.,.17+shine));}`,
   });
   return { geometry, material };
 }
