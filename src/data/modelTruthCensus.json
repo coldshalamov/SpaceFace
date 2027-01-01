@@ -39956,7 +39956,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "fa36eefe6d5b221f781ead52d85089526717ce4f7d1a9b96fb430944b283217a"
+              "sha256": "954d2f2dc2c4e8c2f5761d5e6bfd56c3d0df96b5caf567b348adc0c99b575712"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -39972,7 +39972,7 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
+              "sha256": "4bd2ee67581056efc8b1707e30ed444d1a4d10b7146ad376716d928ed4e5810c"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure/render-package.json",
@@ -40511,7 +40511,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "fa36eefe6d5b221f781ead52d85089526717ce4f7d1a9b96fb430944b283217a"
+              "sha256": "954d2f2dc2c4e8c2f5761d5e6bfd56c3d0df96b5caf567b348adc0c99b575712"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40527,7 +40527,7 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
+              "sha256": "4bd2ee67581056efc8b1707e30ed444d1a4d10b7146ad376716d928ed4e5810c"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render-package.json",
@@ -40982,7 +40982,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "fa36eefe6d5b221f781ead52d85089526717ce4f7d1a9b96fb430944b283217a"
+              "sha256": "954d2f2dc2c4e8c2f5761d5e6bfd56c3d0df96b5caf567b348adc0c99b575712"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -40998,7 +40998,7 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
+              "sha256": "4bd2ee67581056efc8b1707e30ed444d1a4d10b7146ad376716d928ed4e5810c"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render-package.json",
@@ -41489,7 +41489,7 @@
             },
             {
               "path": "scripts/model-truth-census.mjs",
-              "sha256": "fa36eefe6d5b221f781ead52d85089526717ce4f7d1a9b96fb430944b283217a"
+              "sha256": "954d2f2dc2c4e8c2f5761d5e6bfd56c3d0df96b5caf567b348adc0c99b575712"
             },
             {
               "path": "scripts/lib/modelTruthWorldSite.mjs",
@@ -41505,7 +41505,7 @@
             },
             {
               "path": "src/render/partsLibrary.js",
-              "sha256": "fa10b4c976826a50076915f58b69e44ecf8d111774a2f019bc44c19a54747f3e"
+              "sha256": "4bd2ee67581056efc8b1707e30ed444d1a4d10b7146ad376716d928ed4e5810c"
             },
             {
               "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
