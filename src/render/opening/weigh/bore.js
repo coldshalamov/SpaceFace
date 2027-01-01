@@ -86,7 +86,13 @@ function cutFace(steel, rock, lamp) {
         float stripe = smoothstep(.43,.52,fract((tubeAt.z+tubeAt.x)*.43));
         steel = mix(steel*.46,vec3(.38,.22,.043),stripe*smoothstep(.035,.17,steel.r));
       }
-      if (tile==6.) {
+      // Rail heads are burnished only along the wheel contact strip.
+      if (tile==1. && tubeAt.y < -2.41 && tubeAt.y > -2.57 && n.y>.78) {
+        float glint = pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.13,.31,.93)))),18.);
+        steel = steel*.45+vec3(.37,.32,.24)*(.45+glint*3.);
+      }
+      if (tile==6. && tubeAt.y < -2.62) steel = vec3(.17,.049,.012)*(.6+steel.r);
+      else if (tile==6.) {
         float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
         if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
         if (section==4.) steel *= vec3(1.2,1.7,.83);
@@ -109,6 +115,9 @@ function cutFace(steel, rock, lamp) {
           float rust = tile==6. ? chipped*.78 : .37*run+.46*(1.-smoothstep(-3.,-.7,height));
           steel = mix(steel,vec3(.19,.065,.018)*(.6+grit),blend*rust);
         }
+        float streak = abs(abs(side-22.24)-.33+.024*sin(height*4.));
+        float weep = (1.-smoothstep(.013,.109,streak))*smoothstep(2.,4.94,height)*step(height,4.95);
+        steel = mix(steel,vec3(.16,.042,.009),weep*blend*run);
         steel *= 1.-blend*(.61*soot+.19*run);
         steel += blend*run*vec3(.047,.046,.038)*max(0.,n.y);
       }
