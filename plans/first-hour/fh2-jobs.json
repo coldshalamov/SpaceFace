@@ -11849,10 +11849,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-HULL-ROLLOUT",
-        "SIM-FOUNDRY-PRESS-SHOPS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/audio/audioSystem.js",
         "src/audio/roomTone.js",
@@ -11867,7 +11864,7 @@
         "test/next-wave-nxi-208.test.mjs"
       ],
       "player": "Far off in the hall a tired voice reads the morning notices. One of them is about what you just did.",
-      "design": "The rooms already have their own air: src/audio/roomTone.js gives every kind of place its hum, its body and its small noises, and the presses have their stamp (audio:foundryPress). What no room has is somebody in it. Give the Foundry its loudspeaker.\n1. One notice every 40 seconds at most, and only in a breath or a quiet moment of a round, never over a boss line or a Kiln line. Shown as a small caption in the loudspeaker's own style, played as a muffled two-tone chime with a mumble under it. There is no recorded speech.\n2. Half of the notices are ordinary. Half are about this run: wrecks fed to the press, a wall broken, a boss's jaw on your line, the longest swing, a lamp you shot out. They read facts the run already counts (the round ledger and the charge sheet). Every line is true.\n3. Write 30 lines, twelve words at most, in the voice of a clerk who has read worse. \"Lost property: one wing. Owner please do not collect.\" \"The east wall is closed. The east wall is also gone.\"\n4. The yard horn: on hull:rollout (PLAY-HULL-ROLLOUT) a two-tone horn instead of the undock clunk. Lagrange: one low tone that rises with how near the star is, so you hear the pull before you feel it. These two are small and come last.\nEach hull's engine line in docs/worldbuilding/sheets/ships/hull-sheets.md is its voice inside its drive family (ENGINE_FAMILY_AUDIO in src/audio/elementaryVoices.js). Use it only if you touch that hull.",
+      "design": "The rooms already have their own air: src/audio/roomTone.js gives every kind of place its hum, its body and its small noises, and the presses have their stamp (audio:foundryPress). What no room has is somebody in it. Give the Foundry its loudspeaker.\n1. One notice every 40 seconds at most, and only in a breath or a quiet moment of a round, never over a boss line or a Kiln line. Shown as a small caption in the loudspeaker's own style, played as a muffled two-tone chime with a mumble under it. There is no recorded speech.\n2. Half of the notices are ordinary. Half are about this run: wrecks fed to the press, a wall broken, a boss's jaw on your line, the longest swing, a lamp you shot out. They read facts the run already counts (the round ledger and the charge sheet). Every line is true.\n3. Write 30 lines, twelve words at most, in the voice of a clerk who has read worse. \"Lost property: one wing. Owner please do not collect.\" \"The east wall is closed. The east wall is also gone.\"\n4. The yard horn, only if PLAY-HULL-ROLLOUT is in when you start (otherwise leave it out and say so): on hull:rollout a two-tone horn instead of the undock clunk. Lagrange: one low tone that rises with how near the star is, so you hear the pull before you feel it. These two are small and come last.\nEach hull's engine line in docs/worldbuilding/sheets/ships/hull-sheets.md is its voice inside its drive family (ENGINE_FAMILY_AUDIO in src/audio/elementaryVoices.js). Use it only if you touch that hull.",
       "check": "npm test -- test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs and one test for the notices: no line repeats in a run, none comes inside 40 seconds, none is said about something that did not happen.",
       "deletes": [],
       "firmness": "direct",
