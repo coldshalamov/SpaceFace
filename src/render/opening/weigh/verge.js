@@ -45,18 +45,30 @@ export function shoulder(road, box) {
 
 // Loose weigh slips tumble down the lane before the locomotive reaches the camera.
 export function slips(road) {
-  const paper = new T.InstancedMesh(new T.BoxGeometry(.56, .019, .81),
-    new T.MeshStandardMaterial({ color: 0xe2cba4, roughness: .85 }), 40);
+  const sheet = new T.PlaneGeometry(.56,.81,8,14).rotateX(-Math.PI/2);
+  const points = sheet.attributes.position;
+  const ink = [];
+  for (let i=0;i<points.count;i++) {
+    const x=points.getX(i), z=points.getZ(i);
+    points.setY(i,.19*Math.abs(x)+.056*Math.max(0.,z*6+x*4-2));
+    const print = i%9>0 && i%9<8 && Math.floor(i/9)%2 && z<.24;
+    ink.push(...(print ? [.18,.11,.08] : [1,.95,.79]));
+  }
+  sheet.setAttribute('color',new T.Float32BufferAttribute(ink,3));
+  sheet.computeVertexNormals();
+  const paper = new T.InstancedMesh(sheet,
+    new T.MeshStandardMaterial({ color: 0xe2cba4, vertexColors:true, side:T.DoubleSide, roughness: .85 }),40);
   paper.frustumCulled = false;
   road.add(paper);
   const pose = new T.Object3D();
   return engine => {
     for (let i = 0; i < paper.count; i++) {
       const start = -996 + i * 12 + 4 * Math.cos(i);
-      const t = T.MathUtils.smoothstep(engine.z - start, -61, 79);
+      const t = T.MathUtils.smoothstep(engine.z - start, i%3 ? -61 : 4, 79);
       const lift = Math.sin(Math.PI * t);
       const z = start + (34 + 13 * Math.sin(i)) * t;
       pose.position.set(centre(z) + 6 * Math.sin(i * 19.52) - 3 + lift * 4, -3.45 + lift * (4 + 2 * Math.sin(i)), z);
+      pose.scale.set(.66+.28*(i%3),1,.67+.41*(i%3));
       pose.rotation.set(10 * Math.PI * t, i * 31 + t * 11, lift * 5);
       pose.updateMatrix();
       paper.setMatrixAt(i, pose.matrix);
