@@ -15,6 +15,7 @@ const STRAINED_TICKS = 3;    // quicker once the line starts to load up
 const CRUISE = 24;           // quick enough to bring a thrown load back, slow enough to stop in its own length of rope
 const BERTH = 100;
 const STILL = { x: 0, z: 0 };
+const GRUDGE_TICKS = 1200;   // shoot back until it is dead, gone, or has left us alone this long
 const SIGHT = 520;           // about a screen around either hull
 const SOLID = new Set(['asteroid', 'ship', 'drone', 'station', 'gate', 'wreck', 'payload', 'structure']);
 
@@ -43,6 +44,21 @@ function solidsNear(state, ship, load) {
     if (isSolidDressingRow(row)) add(row, modelTruthPlanarRadius(row), 10);
   }
   return out;
+}
+
+// Lead the shot, and hold it while the load is in the way.
+function shotAt(ship, foe, load) {
+  const gun = ship.data?.weapons?.[0];
+  if (!gun?.range || !foe?.alive) return null;
+  const dx = foe.pos.x - ship.pos.x, dz = foe.pos.z - ship.pos.z, far = Math.hypot(dx, dz);
+  if (far > gun.range) return null;
+  const t = far / (gun.projSpeed || Infinity);
+  const ax = dx + (foe.vel.x - ship.vel.x) * t, az = dz + (foe.vel.z - ship.vel.z) * t, aim = Math.hypot(ax, az) || 1;
+  if (load) {
+    const lx = load.pos.x - ship.pos.x, lz = load.pos.z - ship.pos.z, along = (lx * ax + lz * az) / aim;
+    if (along > 0 && along < far && Math.abs(lx * az - lz * ax) / aim < load.radius + 6) return null;
+  }
+  return { fire: true, fireGroup: 1, aimAngle: Math.atan2(az, ax) };
 }
 
 function describe(body, previous) {
@@ -127,6 +143,13 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`
       + ` impacts=[${impacts}] warning=${warning}`;
   });
+  // A pirate who shoots at the pilot or his load gets shot at. The scene's own scavengers are left
+  // alone: contesting the tow with their plows is what these flights are for.
+  let foe, foeTick = 0;
+  bus.on('combat:damage', ({ targetId: hurt, attackerId }) => {
+    const by = own(hurt) && state.entities.get(attackerId);
+    if (by?.team === 1 && !by.data?.scenarioActorId) { foe = by; foeTick = state.tick; }
+  });
   let opening;
   return {
     get opening() { return opening; },
@@ -145,7 +168,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const strained = line && (line.nearBreakWarned || line.loadRatio > .5);
       const same = lastShip === ship && ship?.alive
         && (released || (lastLoad?.alive && state.entities.get(lastLoad.id) === lastLoad));
-      if (stick && same && tick % (strained ? STRAINED_TICKS : STICK_TICKS)) return stick;
+      const hunted = foe?.alive && state.entities.get(foe.id) === foe && state.tick - foeTick < GRUDGE_TICKS;
+      if (stick && same && tick % (strained || hunted ? STRAINED_TICKS : STICK_TICKS)) return stick;
       const load = released ? null : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !released && !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
@@ -176,7 +200,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       felt = load && { tick, ratio: line?.loadRatio ?? 0, thrust: sample.thrust,
         ship: { vx: ship.vel.x, vz: ship.vel.z, push: push?.ship ?? STILL },
         load: { vx: load.vel.x, vz: load.vel.z, push: push?.load ?? STILL } };
-      stick = { ...input, moveX: sample.moveX, moveZ: sample.moveZ };
+      stick = { ...input, ...(hunted && shotAt(ship, foe, load)), moveX: sample.moveX, moveZ: sample.moveZ };
       return stick;
     },
     stage() {

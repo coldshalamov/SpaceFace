@@ -138,6 +138,27 @@ test('the 47-A pilot goes with a load that two plows are pulling off a short rop
   assert(flight.left < 160, JSON.stringify(flight.left));
 });
 
+test('the 47-A pilot shoots back at a pirate, leads it, and never through his own load', () => {
+  // Endurance 53131475355: one pirate fired at a pilot who never answered for 110 seconds, until the load was gone.
+  const at = (hit, foeData = {}, where = { x: -200, z: 0 }) => {
+    const tow = towing();
+    const pirate = { id: 716, type: 'ship', team: 1, alive: true, radius: 12, pos: where, vel: { x: 0, z: 60 }, data: foeData };
+    tow.pilot.data = { weapons: [{ range: 320, projSpeed: 480 }] };
+    tow.pilot.pos = { x: 0, z: 0 }; tow.load.pos = { x: 60, z: 0 };
+    tow.state.entityList.push(pirate); tow.state.entities.set(pirate.id, pirate);
+    if (hit) tow.bus.emit('combat:damage', { targetId: hit, attackerId: pirate.id, amount: 6 });
+    return tow.route.steer(0, { fire: false });
+  };
+  const shot = at(1);
+  assert.equal(shot.fire, true);
+  assert(Math.abs(shot.aimAngle - Math.atan2(25, -200)) < .01, `ahead of where it is going (${shot.aimAngle})`);
+  assert.equal(at(310).fire, true, 'a hit on the load counts too');
+  assert.equal(at(null).fire, false, 'a pirate who leaves him alone is left alone');
+  assert.equal(at(1, { scenarioActorId: 'scavenger_harasser' }).fire, false, 'the scene keeps its scavengers');
+  assert.equal(at(1, {}, { x: 200, z: -25 }).fire, false, 'the load is in the way');
+  assert.equal(at(1, {}, { x: -400, z: 0 }).fire, false, 'out of range');
+});
+
 test('the 47-A pilot brings the load up beside the solid tug and stops', () => {
   for (const loadAt of [{ x: 0, z: 0 }, { x: 815, z: 700 }]) {
     const tow = towing({ target: 'official_recovery_tug', goal: { x: 815, z: 95 }, solid: true, loadAt, pilotAt: { x: loadAt.x, z: loadAt.z - 40 } });
