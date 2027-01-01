@@ -5,6 +5,7 @@ import { Matrix3, Matrix4, Vector3 } from 'three';
 import { rover } from './worksRover.mjs';
 import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
+import { modularKeels } from './modularKeels.mjs';
 import { flightSurfaces } from './flightSurfaces.mjs';
 import { deckFittings } from './deckFittings.mjs';
 import { mountedOrdnance } from './mountedOrdnance.mjs';
@@ -585,6 +586,7 @@ const fittings = new Map([
   ...mountedOrdnance,
   ...deckFittings,
   ...flightSurfaces,
+  ...modularKeels,
   ...driveCases,
   ...worksCastings,
   ['place_works_rover', rover],

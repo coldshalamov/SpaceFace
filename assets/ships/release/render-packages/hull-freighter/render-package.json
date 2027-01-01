@@ -99,289 +99,321 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e5a023a6093ffd7a68367c4c7daba01729326deb5893a002d70d46affd9f9d16",
+  "contentHash": "86bd784aa5f674e23986b5ac11193e6322dc2c2d1732dbabf85cda5bb09c5a56",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          0.4249999523162842,
-          2.2029806853293876,
-          0.059987179501818415
+          -4.295485475378237,
+          0.7010000348091125,
+          0.6680000424385071
         ],
         "min": [
-          -3.7749998569488525,
-          2.0230191468239327,
-          -0.059987179501818415
+          -5.538034460229673,
+          -0.6350000500679016,
+          -0.6680000424385071
         ]
       },
       "drawMode": 4,
-      "geometryHash": "be44a211c7df87c6bb69cb128d0fd33eaaa11f41b06378b8d27a0528bbc2481d",
+      "geometryHash": "93272201759c58d29aa14065f8f26dfb598b0a419d691ee54b2cc4434dcc8a75",
       "id": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim.primitive.0",
-      "indexCount": 324,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim",
       "primitiveIndex": 0,
-      "vertexCount": 166
+      "vertexCount": 312
     },
     {
       "bounds": {
         "max": [
-          1.5,
-          1.8729924703788892,
-          1.2250053603220863
+          1.8644999265670776,
+          1.5475387900488369,
+          1.5970734474034451
         ],
         "min": [
-          1.1500000953674316,
-          1.7530074571418628,
-          0.9749947469662743
+          -4.499500274658203,
+          1.4224612385613926,
+          -1.5900734779210233
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac464324e2aff0b4bd020d1214c773e663c8f353b6d75d069a9c3ae72441de1a",
+      "geometryHash": "d3594b0230b479d0cffa636d8ad388d20a06a386602ecc27d0d651b40622e88a",
       "id": "sf.render.hull-freighter.mesh.lod0-det-container-latch.primitive.0",
-      "indexCount": 324,
+      "indexCount": 432,
       "indexed": true,
       "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-container-latch",
       "primitiveIndex": 0,
-      "vertexCount": 164
+      "vertexCount": 288
     },
     {
       "bounds": {
         "max": [
-          -0.625,
-          0.5879626247798676,
-          -1.9700918607135227
+          5.040356089940975,
+          0.8850918983636507,
+          1.4358857870101929
         ],
         "min": [
-          -4.125,
-          0.23803739512808378,
-          -2.0299081392864773
+          2.6986444689121747,
+          0.11690812059062644,
+          -1.4358857870101929
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8339cadfb26f5c81689eb102b2e20fec743005c937bd2ed77906066d8542868",
+      "geometryHash": "599423477d7da49ed41eefefc274ed625ddfe59e828f09eeb47ab23bf74937d2",
       "id": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape.primitive.0",
-      "indexCount": 324,
+      "indexCount": 120,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape",
       "primitiveIndex": 0,
-      "vertexCount": 165
+      "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
-          -3.1750120279622855,
-          0.7880160678556092,
-          1.899999976158142
+          -4.411602741947914,
+          0.7099980662558977,
+          1.6759999990463257
         ],
         "min": [
-          -4.974987590567988,
-          0.5379840265581481,
-          -1.899999976158142
+          -5.5500776703445664,
+          -0.5139980266784135,
+          -1.6759999990463257
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db83f6e532cbe3cbc484f04c65a6c1132de2aaa470f887a49ca0a606f840ba4f",
+      "geometryHash": "3126a928f8bb095c59a37555ac40811597551ffe4ab38471b0445ba3b9cf2723",
       "id": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot.primitive.0",
-      "indexCount": 324,
+      "indexCount": 1128,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot",
       "primitiveIndex": 0,
-      "vertexCount": 167
+      "vertexCount": 624
     },
     {
       "bounds": {
         "max": [
-          -0.42500001192092896,
-          1.2880237040197162,
-          1.8899914802483222
+          2.572152853012085,
+          0.8992244146024609,
+          0.725068909969591
         ],
         "min": [
-          -1.3250000476837158,
-          0.7379763784731123,
-          1.8100085674353936
+          -4.720152854919434,
+          0.5947756030405139,
+          -0.7250688503649462
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8ed29464f785c0871b35a203461a477c1ccd7c34625025e9ee947a5ded831381",
+      "geometryHash": "1dd128ef9166147021a7c35319b37e51ea981c6169078b0e896bb90faf04a86b",
       "id": "sf.render.hull-freighter.mesh.lod0-det-field-weld.primitive.0",
-      "indexCount": 324,
+      "indexCount": 120,
       "indexed": true,
       "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-field-weld",
       "primitiveIndex": 0,
-      "vertexCount": 155
+      "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
-          0.32499998807907104,
-          1.3630319988297002,
-          -2.030004224396823
+          0.8335000276565552,
+          1.4735440931063486,
+          1.6366238071134336
         ],
         "min": [
-          -1.0750000476837158,
-          0.4629678869678004,
-          -2.0699956802357455
+          -4.125499725341797,
+          1.4184558668393301,
+          -1.6296237184217222
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0ad3f2567b6468df2c194868d724752033dd4bc7750d91fa81e25a5779bc8753",
+      "geometryHash": "c825bfa7628fbb62d323c981f78305459c626025ccb5c3b575018ca3ab24cb8f",
       "id": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil.primitive.0",
-      "indexCount": 324,
+      "indexCount": 216,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil",
       "primitiveIndex": 0,
-      "vertexCount": 160
+      "vertexCount": 144
     },
     {
       "bounds": {
         "max": [
-          2.875,
-          2.452948835715604,
-          0.06982634968108158
+          3.7680001258850098,
+          2.1509365870201194,
+          1.793622582171308
         ],
         "min": [
-          -2.625,
-          2.373051377907443,
-          -0.06982634968108158
+          -4.164999961853027,
+          1.4265633986747657,
+          -1.793622582171308
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40d86c26dd2e5f7e4c6da10a83d73a2e22841cc42ce631b7c12673568d0d3e41",
+      "geometryHash": "8486ea6aa7678987a5087e84555d5fcbaf68f313dc73fb564dc9f733034f4bec",
       "id": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe.primitive.0",
-      "indexCount": 324,
+      "indexCount": 300,
       "indexed": true,
-      "materialHash": "a53190e3a1bdb9f6c2113621d5e1e8ca5581266b2b611bf15c341cfcabbd410a",
+      "materialHash": "a49ccb9e0d72163f964cc96193eba264eb1dca5c8500a39d8a317865003b7a95",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe",
       "primitiveIndex": 0,
-      "vertexCount": 171
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
-          3.0000632754701404,
-          1.9380206967177243,
-          1.2999999523162842
+          1.7820000648498535,
+          1.4550606059202957,
+          2.1861188098727777
         ],
         "min": [
-          2.849936629162428,
-          1.3879795169053226,
-          -1.2999999523162842
+          -4.4170002937316895,
+          -1.1490606116423416,
+          -2.1791186019717768
         ]
       },
       "drawMode": 4,
-      "geometryHash": "92272553aa3fd4cebe80be502ac611441ace68024f904f4fc52a6ff34dd56294",
+      "geometryHash": "d21d94a85a5c03c01cba70ae61427b83e1fd70b377040d234930eab8a3b88cf9",
       "id": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib.primitive.0",
-      "indexCount": 324,
+      "indexCount": 1008,
       "indexed": true,
       "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib",
       "primitiveIndex": 0,
-      "vertexCount": 148
+      "vertexCount": 576
     },
     {
       "bounds": {
         "max": [
-          5.800624847412109,
-          2.2752954773781093,
-          2.1201666477241905
+          5.824000358581543,
+          2.452979001786946,
+          2.1920933058261363
         ],
         "min": [
-          -5.550000190734863,
-          -1.15029523895953,
-          -2.1201666477241905
+          -5.3420000076293945,
+          -1.1499789092805375,
+          -2.1850933363437144
         ]
       },
       "drawMode": 4,
-      "geometryHash": "51a9b847c4a935984019ffaeaa1d32a19c483d184c0fbfe72bd1fa50e2ea879a",
+      "geometryHash": "b52e80997d3ca6f7ed86a6cbdbb679e985b287fbdb2b83fc51103ff395d1b3aa",
       "id": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main.primitive.0",
-      "indexCount": 6912,
+      "indexCount": 1884,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main",
       "primitiveIndex": 0,
-      "vertexCount": 5976
+      "vertexCount": 1168
     },
     {
       "bounds": {
         "max": [
-          5.800624847412109,
-          2.2752954773781093,
-          2.1201666477241905
+          5.824000358581543,
+          2.452979001786946,
+          2.1920933058261363
         ],
         "min": [
-          -5.550000190734863,
-          -1.15029523895953,
-          -2.1201666477241905
+          -5.3420000076293945,
+          -1.1499789092805375,
+          -2.1850933363437144
         ]
       },
       "drawMode": 4,
-      "geometryHash": "242580583e506e37b7399129495049a246d3a1e4916b2a208d2b21daa62de9d7",
+      "geometryHash": "b52e80997d3ca6f7ed86a6cbdbb679e985b287fbdb2b83fc51103ff395d1b3aa",
       "id": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette.primitive.0",
-      "indexCount": 3933,
+      "indexCount": 1884,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER.003",
       "nodeId": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 3133
+      "vertexCount": 1168
     },
     {
       "bounds": {
         "max": [
-          5.824155807495117,
-          2.2921839347927486,
-          2.1920343122240147
+          5.823999881744385,
+          2.189224822147869,
+          2.1920932123636083
         ],
         "min": [
-          -5.501042366027832,
-          -1.0967002502529535,
-          -2.1853464326616368
+          -5.3420000076293945,
+          -1.1002248354993094,
+          -2.1850932428811864
         ]
       },
       "drawMode": 4,
-      "geometryHash": "76b8af654216dfee42afef0d93622b1e756c2d41f41c9e893cf2c69948ea9079",
+      "geometryHash": "8fbca24d514b111acb03204869f3a562724765a25b5a5384c30f825092944ba3",
       "id": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette.primitive.0",
-      "indexCount": 186,
+      "indexCount": 240,
       "indexed": true,
-      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "materialHash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER.004",
       "nodeId": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 151
+      "vertexCount": 160
     }
   ],
   "hlods": [],
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "94797190a035ff7a9b26fea19062733677d62aaacb4d3a65314d5daf187b1631",
+      "id": "material:94797190a035ff7a9b26fea1",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_freighter_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_freighter_hull_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_freighter_hull_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "id": "material:9cbd4a1c0061f0afb210e428",
@@ -415,8 +447,8 @@
       ]
     },
     {
-      "hash": "a53190e3a1bdb9f6c2113621d5e1e8ca5581266b2b611bf15c341cfcabbd410a",
-      "id": "material:a53190e3a1bdb9f6c2113621",
+      "hash": "a49ccb9e0d72163f964cc96193eba264eb1dca5c8500a39d8a317865003b7a95",
+      "id": "material:a49ccb9e0d72163f964cc961",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -445,58 +477,26 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
-      "id": "material:e3ea0a9ad4e8c71410c145aa",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_freighter_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_freighter_hull_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_freighter_hull_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     }
   ],
   "nodes": [
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim",
       "localTransform": [
-        2.0999999046325684,
+        0.6680000424385071,
         0,
         0,
         0,
         0,
-        2.0999999046325684,
+        0.6680000424385071,
         0,
         0,
         0,
         0,
-        2.0999999046325684,
+        0.6680000424385071,
         0,
-        -1.6749999523162842,
-        2.11299991607666,
+        -4.916759967803955,
+        0.03299999237060547,
         0,
         1
       ],
@@ -511,20 +511,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        2.0999999046325684,
+        0.6680000424385071,
         0,
         0,
         0,
         0,
-        2.0999999046325684,
+        0.6680000424385071,
         0,
         0,
         0,
         0,
-        2.0999999046325684,
+        0.6680000424385071,
         0,
-        -1.6749999523162842,
-        2.11299991607666,
+        -4.916759967803955,
+        0.03299999237060547,
         0,
         1
       ]
@@ -532,21 +532,21 @@
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-container-latch",
       "localTransform": [
-        0.17499995231628418,
+        3.1820001006126404,
         0,
         0,
         0,
         0,
-        0.17499995231628418,
+        3.1820001006126404,
         0,
         0,
         0,
         0,
-        0.17499995231628418,
+        3.1820001006126404,
         0,
-        1.3250000476837158,
-        1.812999963760376,
-        1.1000000536441803,
+        -1.3175001740455627,
+        1.4850000143051147,
+        0.0034999847412109375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -560,42 +560,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        0.17499995231628418,
+        3.1820001006126404,
         0,
         0,
         0,
         0,
-        0.17499995231628418,
+        3.1820001006126404,
         0,
         0,
         0,
         0,
-        0.17499995231628418,
+        3.1820001006126404,
         0,
-        1.3250000476837158,
-        1.812999963760376,
-        1.1000000536441803,
+        -1.3175001740455627,
+        1.4850000143051147,
+        0.0034999847412109375,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape",
       "localTransform": [
-        1.75,
+        1.4358857870101929,
         0,
         0,
         0,
         0,
-        1.75,
+        1.4358857870101929,
         0,
         0,
         0,
         0,
-        1.75,
+        1.4358857870101929,
         0,
-        -2.375,
-        0.4130000099539757,
-        -2,
+        3.8695002794265747,
+        0.5010000094771385,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -609,41 +609,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        1.75,
+        1.4358857870101929,
         0,
         0,
         0,
         0,
-        1.75,
+        1.4358857870101929,
         0,
         0,
         0,
         0,
-        1.75,
+        1.4358857870101929,
         0,
-        -2.375,
-        0.4130000099539757,
-        -2,
+        3.8695002794265747,
+        0.5010000094771385,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot",
       "localTransform": [
-        1.899999976158142,
+        1.6759999990463257,
         0,
         0,
         0,
         0,
-        1.899999976158142,
+        1.6759999990463257,
         0,
         0,
         0,
         0,
-        1.899999976158142,
+        1.6759999990463257,
         0,
-        -4.074999809265137,
-        0.6630000472068787,
+        -4.98084020614624,
+        0.09800001978874207,
         0,
         1
       ],
@@ -658,20 +658,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        1.899999976158142,
+        1.6759999990463257,
         0,
         0,
         0,
         0,
-        1.899999976158142,
+        1.6759999990463257,
         0,
         0,
         0,
         0,
-        1.899999976158142,
+        1.6759999990463257,
         0,
-        -4.074999809265137,
-        0.6630000472068787,
+        -4.98084020614624,
+        0.09800001978874207,
         0,
         1
       ]
@@ -679,21 +679,21 @@
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-field-weld",
       "localTransform": [
-        0.45000001788139343,
+        3.6461528539657593,
         0,
         0,
         0,
         0,
-        0.45000001788139343,
+        3.6461528539657593,
         0,
         0,
         0,
         0,
-        0.45000001788139343,
+        3.6461528539657593,
         0,
-        -0.8750000298023224,
-        1.0130000412464142,
-        1.850000023841858,
+        -1.0740000009536743,
+        0.7470000088214874,
+        2.9802322387695312e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -707,42 +707,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        0.45000001788139343,
+        3.6461528539657593,
         0,
         0,
         0,
         0,
-        0.45000001788139343,
+        3.6461528539657593,
         0,
         0,
         0,
         0,
-        0.45000001788139343,
+        3.6461528539657593,
         0,
-        -0.8750000298023224,
-        1.0130000412464142,
-        1.850000023841858,
+        -1.0740000009536743,
+        0.7470000088214874,
+        2.9802322387695312e-8,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil",
       "localTransform": [
-        0.7000000178813934,
+        2.479499876499176,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        2.479499876499176,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        2.479499876499176,
         0,
-        -0.3750000298023224,
-        0.9129999428987503,
-        -2.049999952316284,
+        -1.6459998488426208,
+        1.4459999799728394,
+        0.003500044345855713,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -756,41 +756,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        0.7000000178813934,
+        2.479499876499176,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        2.479499876499176,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        2.479499876499176,
         0,
-        -0.3750000298023224,
-        0.9129999428987503,
-        -2.049999952316284,
+        -1.6459998488426208,
+        1.4459999799728394,
+        0.003500044345855713,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe",
       "localTransform": [
-        2.75,
+        3.9665000438690186,
         0,
         0,
         0,
         0,
-        2.75,
+        3.9665000438690186,
         0,
         0,
         0,
         0,
-        2.75,
+        3.9665000438690186,
         0,
-        0.125,
-        2.4130001068115234,
+        -0.1984999179840088,
+        1.7887499928474426,
         0,
         1
       ],
@@ -805,20 +805,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        2.75,
+        3.9665000438690186,
         0,
         0,
         0,
         0,
-        2.75,
+        3.9665000438690186,
         0,
         0,
         0,
         0,
-        2.75,
+        3.9665000438690186,
         0,
-        0.125,
-        2.4130001068115234,
+        -0.1984999179840088,
+        1.7887499928474426,
         0,
         1
       ]
@@ -826,21 +826,21 @@
     {
       "id": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib",
       "localTransform": [
-        1.2999999523162842,
+        3.0995001792907715,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        3.0995001792907715,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        3.0995001792907715,
         0,
-        2.924999952316284,
-        1.6630001068115234,
-        0,
+        -1.317500114440918,
+        0.15299999713897705,
+        0.0035001039505004883,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -854,42 +854,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        1.2999999523162842,
+        3.0995001792907715,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        3.0995001792907715,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        3.0995001792907715,
         0,
-        2.924999952316284,
-        1.6630001068115234,
-        0,
+        -1.317500114440918,
+        0.15299999713897705,
+        0.0035001039505004883,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main",
       "localTransform": [
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
-        0.12531232833862305,
-        0.5625001192092896,
-        0,
+        0.24100017547607422,
+        0.6515000462532043,
+        0.0034999847412109375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -903,42 +903,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
-        0.12531232833862305,
-        0.5625001192092896,
-        0,
+        0.24100017547607422,
+        0.6515000462532043,
+        0.0034999847412109375,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette",
       "localTransform": [
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
-        0.12531232833862305,
-        0.5625001192092896,
-        0,
+        0.24100017547607422,
+        0.6515000462532043,
+        0.0034999847412109375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -952,42 +952,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
         0,
         0,
         0,
-        5.675312519073486,
+        5.583000183105469,
         0,
-        0.12531232833862305,
-        0.5625001192092896,
-        0,
+        0.24100017547607422,
+        0.6515000462532043,
+        0.0034999847412109375,
         1
       ]
     },
     {
       "id": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette",
       "localTransform": [
-        5.662599086761475,
+        5.58299994468689,
         0,
         0,
         0,
         0,
-        5.662599086761475,
+        5.58299994468689,
         0,
         0,
         0,
         0,
-        5.662599086761475,
+        5.58299994468689,
         0,
-        0.16155672073364258,
-        0.5977418422698975,
-        0.003343939781188965,
+        0.24099993705749512,
+        0.5444999933242798,
+        0.0034999847412109375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1001,21 +1001,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-freighter.body",
       "worldTransform": [
-        5.662599086761475,
+        5.58299994468689,
         0,
         0,
         0,
         0,
-        5.662599086761475,
+        5.58299994468689,
         0,
         0,
         0,
         0,
-        5.662599086761475,
+        5.58299994468689,
         0,
-        0.16155672073364258,
-        0.5977418422698975,
-        0.003343939781188965,
+        0.24099993705749512,
+        0.5444999933242798,
+        0.0034999847412109375,
         1
       ]
     },
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1043924,
+    "bytes": 972432,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,30 +1093,30 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "b7e38ec5d30b6f051113d51cab174a1db653ba05a464b050ab7432853751f3ce",
+    "sha256": "cf41aab0af44e7bf5fd26614679321f84ef7c08c79a096c035950022960ebd49",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.13707780838012695,
-        0.651326798378037,
-        0.003343939781188965
+        0.13696134411848826,
+        0.6515000462532043,
+        0.0034999847412109375
       ],
       "max": [
-        5.824155807495117,
-        2.452948835715604,
-        2.1920343122240147
+        5.824000358581543,
+        2.452979001786946,
+        2.1920933058261363
       ],
       "min": [
-        -5.550000190734863,
-        -1.15029523895953,
-        -2.1853464326616368
+        -5.5500776703445664,
+        -1.1499789092805375,
+        -2.1850933363437144
       ],
       "size": [
-        11.37415599822998,
-        3.6032440746751337,
-        4.377380744885651
+        11.37407802892611,
+        3.6029579110674836,
+        4.377186642169851
       ]
     },
     "hidden": [],
@@ -1421,20 +1421,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.0999999046325684,
+          0.6680000424385071,
           0,
           0,
           0,
           0,
-          2.0999999046325684,
+          0.6680000424385071,
           0,
           0,
           0,
           0,
-          2.0999999046325684,
+          0.6680000424385071,
           0,
-          -1.6749999523162842,
-          2.11299991607666,
+          -4.916759967803955,
+          0.03299999237060547,
           0,
           1
         ],
@@ -1450,21 +1450,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.17499995231628418,
+          3.1820001006126404,
           0,
           0,
           0,
           0,
-          0.17499995231628418,
+          3.1820001006126404,
           0,
           0,
           0,
           0,
-          0.17499995231628418,
+          3.1820001006126404,
           0,
-          1.3250000476837158,
-          1.812999963760376,
-          1.1000000536441803,
+          -1.3175001740455627,
+          1.4850000143051147,
+          0.0034999847412109375,
           1
         ],
         "name": "LOD0_DET_container_latch",
@@ -1479,21 +1479,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.75,
+          1.4358857870101929,
           0,
           0,
           0,
           0,
-          1.75,
+          1.4358857870101929,
           0,
           0,
           0,
           0,
-          1.75,
+          1.4358857870101929,
           0,
-          -2.375,
-          0.4130000099539757,
-          -2,
+          3.8695002794265747,
+          0.5010000094771385,
+          0,
           1
         ],
         "name": "LOD0_DET_dock_scrape",
@@ -1508,20 +1508,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.899999976158142,
+          1.6759999990463257,
           0,
           0,
           0,
           0,
-          1.899999976158142,
+          1.6759999990463257,
           0,
           0,
           0,
           0,
-          1.899999976158142,
+          1.6759999990463257,
           0,
-          -4.074999809265137,
-          0.6630000472068787,
+          -4.98084020614624,
+          0.09800001978874207,
           0,
           1
         ],
@@ -1537,21 +1537,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.45000001788139343,
+          3.6461528539657593,
           0,
           0,
           0,
           0,
-          0.45000001788139343,
+          3.6461528539657593,
           0,
           0,
           0,
           0,
-          0.45000001788139343,
+          3.6461528539657593,
           0,
-          -0.8750000298023224,
-          1.0130000412464142,
-          1.850000023841858,
+          -1.0740000009536743,
+          0.7470000088214874,
+          2.9802322387695312e-8,
           1
         ],
         "name": "LOD0_DET_field_weld",
@@ -1566,21 +1566,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.7000000178813934,
+          2.479499876499176,
           0,
           0,
           0,
           0,
-          0.7000000178813934,
+          2.479499876499176,
           0,
           0,
           0,
           0,
-          0.7000000178813934,
+          2.479499876499176,
           0,
-          -0.3750000298023224,
-          0.9129999428987503,
-          -2.049999952316284,
+          -1.6459998488426208,
+          1.4459999799728394,
+          0.003500044345855713,
           1
         ],
         "name": "LOD0_DET_manifest_stencil",
@@ -1595,20 +1595,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.75,
+          3.9665000438690186,
           0,
           0,
           0,
           0,
-          2.75,
+          3.9665000438690186,
           0,
           0,
           0,
           0,
-          2.75,
+          3.9665000438690186,
           0,
-          0.125,
-          2.4130001068115234,
+          -0.1984999179840088,
+          1.7887499928474426,
           0,
           1
         ],
@@ -1624,21 +1624,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.2999999523162842,
+          3.0995001792907715,
           0,
           0,
           0,
           0,
-          1.2999999523162842,
+          3.0995001792907715,
           0,
           0,
           0,
           0,
-          1.2999999523162842,
+          3.0995001792907715,
           0,
-          2.924999952316284,
-          1.6630001068115234,
-          0,
+          -1.317500114440918,
+          0.15299999713897705,
+          0.0035001039505004883,
           1
         ],
         "name": "LOD0_DET_superstructure_rib",
@@ -1653,21 +1653,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.675312519073486,
+          5.583000183105469,
           0,
           0,
           0,
           0,
-          5.675312519073486,
+          5.583000183105469,
           0,
           0,
           0,
           0,
-          5.675312519073486,
+          5.583000183105469,
           0,
-          0.12531232833862305,
-          0.5625001192092896,
-          0,
+          0.24100017547607422,
+          0.6515000462532043,
+          0.0034999847412109375,
           1
         ],
         "name": "LOD0_HULL_FREIGHTER_MAIN",
@@ -1682,21 +1682,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.675312519073486,
+          5.583000183105469,
           0,
           0,
           0,
           0,
-          5.675312519073486,
+          5.583000183105469,
           0,
           0,
           0,
           0,
-          5.675312519073486,
+          5.583000183105469,
           0,
-          0.12531232833862305,
-          0.5625001192092896,
-          0,
+          0.24100017547607422,
+          0.6515000462532043,
+          0.0034999847412109375,
           1
         ],
         "name": "LOD1_HULL_FREIGHTER_SILHOUETTE",
@@ -1711,21 +1711,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.662599086761475,
+          5.58299994468689,
           0,
           0,
           0,
           0,
-          5.662599086761475,
+          5.58299994468689,
           0,
           0,
           0,
           0,
-          5.662599086761475,
+          5.58299994468689,
           0,
-          0.16155672073364258,
-          0.5977418422698975,
-          0.003343939781188965,
+          0.24099993705749512,
+          0.5444999933242798,
+          0.0034999847412109375,
           1
         ],
         "name": "LOD2_HULL_FREIGHTER_SILHOUETTE",
@@ -1742,20 +1742,20 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_freighter.glb"
   },
-  "runtimeHash": "9d07b8caea244ce0f6ff6f24e67dbc4a6ddb966d7668e3b8bd929c7a4713002d",
+  "runtimeHash": "598f03e75d34d1c9d7933f5d54c9c3562a213839eca05b60d5045ea2d5221bac",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          5.824155807495117,
-          2.452948835715604,
-          2.1920343122240147
+          5.824000358581543,
+          2.452979001786946,
+          2.1920933058261363
         ],
         "min": [
-          -5.550000190734863,
-          -1.15029523895953,
-          -2.1853464326616368
+          -5.5500776703445664,
+          -1.1499789092805375,
+          -2.1850933363437144
         ]
       },
       "id": "sf.render.hull-freighter.body",

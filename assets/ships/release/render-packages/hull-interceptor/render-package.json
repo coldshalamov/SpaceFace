@@ -99,321 +99,289 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "211654a1549f0f6663af1a7ea6614af1328990573de265d81bda5e3a264fec2f",
+  "contentHash": "14952c1f534b6623ddac6f50c81f517ded70e467817e9ed58017b98449d2117b",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -3.4256420988375447,
-          0.2807687176828906,
-          1.100000023841858
+          -4.27402509675128,
+          0.4469299270845996,
+          1.3650000095367432
         ],
         "min": [
-          -4.325663481301616,
-          -0.0691687269573733,
-          -1.100000023841858
+          -4.8838947869767475,
+          -0.20892993650213348,
+          -1.3650000095367432
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c71c1228ff0efc2f19b689dc8c5fc96b6753ee1cbeef93bcb2202b3289c9c0c3",
+      "geometryHash": "ab34287f504a4a7b1a07b513bf143e9ef58ef08fdfc806bac7e9ec2b72e850df",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot.primitive.0",
-      "indexCount": 324,
+      "indexCount": 1128,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot",
       "primitiveIndex": 0,
-      "vertexCount": 161
+      "vertexCount": 624
     },
     {
       "bounds": {
         "max": [
-          2.0843472480773926,
-          0.47580701566416994,
-          1.2600000202655792
+          2.144054662678521,
+          0.3759418804261374,
+          1.2380000352859497
         ],
         "min": [
-          1.7643471956253052,
-          0.33579295419972166,
-          0.9399999678134918
+          1.3889453296920846,
+          -0.023941897234647236,
+          -1.2379999160766602
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d9206ab14dc249ca0d539bb436bda30e1ce1223eb2e1c213b4afcfe086be0918",
+      "geometryHash": "fa6cc108372339a8266a9fedeea9cb92ab3a6b79556d1a1a2f7ef55ff503daea",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar.primitive.0",
-      "indexCount": 324,
+      "indexCount": 264,
       "indexed": true,
       "materialHash": "6a17b24d257e1773115e949302ddda718ef1874d817c89eca42b62334c2951f1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar",
       "primitiveIndex": 0,
-      "vertexCount": 156
+      "vertexCount": 160
     },
     {
       "bounds": {
         "max": [
-          4.224261747887403,
-          0.3458662324055479,
-          1.399999976158142
+          -1.4631061823010012,
+          0.6107439728462908,
+          1.2836508750915527
         ],
         "min": [
-          3.0244326719734365,
-          0.16573378514205947,
-          -1.399999976158142
+          -2.557893845355554,
+          0.4192560283458021,
+          -1.2836508750915527
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd7f37841586e36bd09ab76a472a4551b3dd1424ce52c66553ac6b5f9c783bd8",
+      "geometryHash": "aff2b4e1963f69b56ec8f8658e4b707bacac83cd938a84a8dc7fca21fe0a59e4",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch.primitive.0",
-      "indexCount": 324,
+      "indexCount": 288,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch",
       "primitiveIndex": 0,
-      "vertexCount": 163
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
-          -0.40065279603004456,
-          0.7557954133865719,
-          -1.5199880478208718
+          -0.24695783853530884,
+          1.070064971130077,
+          0.11295363027514324
         ],
         "min": [
-          -0.9506528377532959,
-          0.35580453859592637,
-          -1.5800118568116965
+          -2.1990420818328857,
+          0.4859350231478772,
+          -0.11295363772572384
         ]
       },
       "drawMode": 4,
-      "geometryHash": "61dba739e5e843d3966637dd0996ffdbd4e052531b3f10c2b22c94c45e32f14e",
+      "geometryHash": "054d061608fcab9e7bc5bb5a6b9bcb9aec807d0816f4caab4ffa0ab475578764",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld.primitive.0",
-      "indexCount": 324,
+      "indexCount": 84,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld",
       "primitiveIndex": 0,
-      "vertexCount": 155
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          -2.100647454013735,
-          0.9657764718858317,
-          0.699999988079071
+          -4.901284889256685,
+          0.3370000272989273,
+          0.29500001668930054
         ],
         "min": [
-          -2.650658126125425,
-          0.745823474136202,
-          -0.699999988079071
+          -5.450015350306304,
+          -0.25300000607967377,
+          -0.29500001668930054
         ]
       },
       "drawMode": 4,
-      "geometryHash": "450d431327128bef0065b47d202ad14bcae0fc9c83787b4de327f87b9eaa78fa",
+      "geometryHash": "09de7d03ed59c38a8cbd7e13279ac6154b59ecf55902162a39b5615ce116b3c3",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent.primitive.0",
-      "indexCount": 324,
+      "indexCount": 564,
       "indexed": true,
       "materialHash": "6a17b24d257e1773115e949302ddda718ef1874d817c89eca42b62334c2951f1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent",
       "primitiveIndex": 0,
-      "vertexCount": 153
+      "vertexCount": 312
     },
     {
       "bounds": {
         "max": [
-          4.549346923828125,
-          0.49581124276790456,
-          0.2750106162398168
+          5.164000034332275,
+          0.2750059637110407,
+          0.17100596529056378
         ],
         "min": [
-          4.099347114562988,
-          0.21578877775993507,
-          -0.07501059835842341
+          4.611999988555908,
+          -0.06700596687008686,
+          -0.17100596529056378
         ]
       },
       "drawMode": 4,
-      "geometryHash": "59d38583ae26a222037215b4ed17b955401bd6842b0fa40e2c316c31d9963ca3",
+      "geometryHash": "e21981e261a2730d4eb3cde6f8e60f620a0334ffca5b39e24a95a1feb3ae00c3",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose.primitive.0",
-      "indexCount": 324,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "6a17b24d257e1773115e949302ddda718ef1874d817c89eca42b62334c2951f1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose",
       "primitiveIndex": 0,
-      "vertexCount": 153
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          2.5243473052978516,
-          1.090823003223964,
-          0.050099186098789876
+          1.0332064628601074,
+          0.5835504646746681,
+          2.617773301477642
         ],
         "min": [
-          -1.2756527662277222,
-          1.0207769189562117,
-          -0.050099186098789876
+          -4.607206344604492,
+          0.2468505088837578,
+          -2.617773301477642
         ]
       },
       "drawMode": 4,
-      "geometryHash": "73d8e0b490fb8a05b2baec5c3d59fceda8d3be0de6d38d3070a998a2eba6bdaa",
+      "geometryHash": "260c618e8e398b31465b4195743e452bc880662969868e34c6765ac7d73195a4",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe.primitive.0",
-      "indexCount": 324,
+      "indexCount": 240,
       "indexed": true,
-      "materialHash": "23769e024eac1c599bcf0bb6d1817839da1d0b97ada70c7aea9c396034ebb3bb",
+      "materialHash": "7eb2b6548788a700ee5e198ecae4b0d4c51d6bf6f5d0fab76ddde73be23f955f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe",
       "primitiveIndex": 0,
-      "vertexCount": 174
+      "vertexCount": 144
     },
     {
       "bounds": {
         "max": [
-          0.3843343786463934,
-          0.9808343361355902,
-          -0.4500000476837158
+          -0.13667237758636475,
+          0.5681361480840202,
+          1.1419492518530376
         ],
         "min": [
-          0.2643600173725885,
-          0.5307656814120172,
-          -2.25
+          -3.281327486038208,
+          0.3888638392797951,
+          -1.1419492518530376
         ]
       },
       "drawMode": 4,
-      "geometryHash": "faeb9062f3ce20f09a8686f1468e3c304adec82ce143c0da96e4ea8a0cbf1cd6",
+      "geometryHash": "28a9c52c9cbdc58e343e6b873d687d53169339ab6e92197c492efbbcebde0001",
       "id": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib.primitive.0",
-      "indexCount": 324,
+      "indexCount": 120,
       "indexed": true,
       "materialHash": "6a17b24d257e1773115e949302ddda718ef1874d817c89eca42b62334c2951f1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib",
       "primitiveIndex": 0,
-      "vertexCount": 146
+      "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
-          5.698694229125977,
-          0.6712504025817801,
-          2.6962439621335608
+          5.75,
+          1.0909791509090905,
+          2.696058701671403
         ],
         "min": [
-          -5.449999809265137,
-          -0.25965040887603064,
-          -2.6962439621335608
+          -5.2179999351501465,
+          -0.25997906126370485,
+          -2.696058701671403
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e73b5a6b01bdfb1c60388cb67ad00132088f322e276461a5bdc63b2d099ca95",
+      "geometryHash": "c2c45eff2f6490e3d8a17f1b708f4117607b04a73bf43546e45f0486518d735d",
       "id": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main.primitive.0",
-      "indexCount": 6804,
+      "indexCount": 1092,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR",
       "nodeId": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main",
       "primitiveIndex": 0,
-      "vertexCount": 5908
+      "vertexCount": 676
     },
     {
       "bounds": {
         "max": [
-          5.698694229125977,
-          0.6712504174829413,
-          2.6962439621335608
+          5.75,
+          1.0909790913044457,
+          2.696058701671403
         ],
         "min": [
-          -5.449999809265137,
-          -0.25965039397486944,
-          -2.6962439621335608
+          -5.2179999351501465,
+          -0.2599791208683496,
+          -2.696058701671403
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e7312e8c91ad64377d061c01e809668d62fdee7aa4ff7099b5ba3a3f29c8383c",
+      "geometryHash": "c2c45eff2f6490e3d8a17f1b708f4117607b04a73bf43546e45f0486518d735d",
       "id": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette.primitive.0",
-      "indexCount": 3873,
+      "indexCount": 1092,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR.001",
       "nodeId": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 3265
+      "vertexCount": 676
     },
     {
       "bounds": {
         "max": [
-          5.750356674194336,
-          0.6856465167194723,
-          2.6821245464359063
+          5.75,
+          1.0909790913044457,
+          2.6960585824621135
         ],
         "min": [
-          -5.421873092651367,
-          -0.24585565690101369,
-          -2.6835598262820977
+          -5.2179999351501465,
+          -0.2599791208683496,
+          -2.6960588208806926
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e5ee3935a9e9933c8dd6ef83fb733f0fce6fbefb30800af92c1999316aa3413e",
+      "geometryHash": "e019df06d92600e53562c74c62dcf6d427ddc823cf7fbf2a587bfeef99f3c503",
       "id": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette.primitive.0",
-      "indexCount": 108,
+      "indexCount": 456,
       "indexed": true,
-      "materialHash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
+      "materialHash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_INTERCEPTOR.002",
       "nodeId": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 86
+      "vertexCount": 304
     }
   ],
   "hlods": [],
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "23769e024eac1c599bcf0bb6d1817839da1d0b97ada70c7aea9c396034ebb3bb",
-      "id": "material:23769e024eac1c599bcf0bb6",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_interceptor_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_interceptor_accent_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_interceptor_accent_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "6a17b24d257e1773115e949302ddda718ef1874d817c89eca42b62334c2951f1",
       "id": "material:6a17b24d257e1773115e9493",
@@ -447,10 +415,42 @@
       ]
     },
     {
-      "hash": "d81a56f5b0d4b153a1bf2f66f55279a1622463c6721ef4409421a309f02d1958",
-      "id": "material:d81a56f5b0d4b153a1bf2f66",
+      "hash": "7eb2b6548788a700ee5e198ecae4b0d4c51d6bf6f5d0fab76ddde73be23f955f",
+      "id": "material:7eb2b6548788a700ee5e198e",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_interceptor_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_interceptor_accent_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_interceptor_accent_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b885a3940e40d806707930a992133be068a99b0588e53ca889bf7ac807394299",
+      "id": "material:b885a3940e40d806707930a9",
       "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -483,20 +483,20 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot",
       "localTransform": [
-        1.100000023841858,
+        1.3650000095367432,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.3650000095367432,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.3650000095367432,
         0,
-        -3.87565279006958,
-        0.10579999536275864,
+        -4.578959941864014,
+        0.11899999529123306,
         0,
         1
       ],
@@ -511,20 +511,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        1.100000023841858,
+        1.3650000095367432,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.3650000095367432,
         0,
         0,
         0,
         0,
-        1.100000023841858,
+        1.3650000095367432,
         0,
-        -3.87565279006958,
-        0.10579999536275864,
+        -4.578959941864014,
+        0.11899999529123306,
         0,
         1
       ]
@@ -532,21 +532,21 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar",
       "localTransform": [
-        0.1600000262260437,
+        1.237999975681305,
         0,
         0,
         0,
         0,
-        0.1600000262260437,
+        1.237999975681305,
         0,
         0,
         0,
         0,
-        0.1600000262260437,
+        1.237999975681305,
         0,
-        1.9243472218513489,
-        0.4057999849319458,
-        1.0999999940395355,
+        1.7664999961853027,
+        0.1759999915957451,
+        5.960464477539063e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -560,41 +560,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        0.1600000262260437,
+        1.237999975681305,
         0,
         0,
         0,
         0,
-        0.1600000262260437,
+        1.237999975681305,
         0,
         0,
         0,
         0,
-        0.1600000262260437,
+        1.237999975681305,
         0,
-        1.9243472218513489,
-        0.4057999849319458,
-        1.0999999940395355,
+        1.7664999961853027,
+        0.1759999915957451,
+        5.960464477539063e-8,
         1
       ]
     },
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch",
       "localTransform": [
-        1.399999976158142,
+        1.2836508750915527,
         0,
         0,
         0,
         0,
-        1.399999976158142,
+        1.2836508750915527,
         0,
         0,
         0,
         0,
-        1.399999976158142,
+        1.2836508750915527,
         0,
-        3.62434720993042,
-        0.2558000087738037,
+        -2.0105000138282776,
+        0.5150000005960464,
         0,
         1
       ],
@@ -609,20 +609,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        1.399999976158142,
+        1.2836508750915527,
         0,
         0,
         0,
         0,
-        1.399999976158142,
+        1.2836508750915527,
         0,
         0,
         0,
         0,
-        1.399999976158142,
+        1.2836508750915527,
         0,
-        3.62434720993042,
-        0.2558000087738037,
+        -2.0105000138282776,
+        0.5150000005960464,
         0,
         1
       ]
@@ -630,21 +630,21 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld",
       "localTransform": [
-        0.27500002086162567,
+        0.9760421216487885,
         0,
         0,
         0,
         0,
-        0.27500002086162567,
+        0.9760421216487885,
         0,
         0,
         0,
         0,
-        0.27500002086162567,
+        0.9760421216487885,
         0,
-        -0.6756528168916702,
-        0.5557999759912491,
-        -1.5499999523162842,
+        -1.2229999601840973,
+        0.777999997138977,
+        -3.725290298461914e-9,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -658,41 +658,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        0.27500002086162567,
+        0.9760421216487885,
         0,
         0,
         0,
         0,
-        0.27500002086162567,
+        0.9760421216487885,
         0,
         0,
         0,
         0,
-        0.27500002086162567,
+        0.9760421216487885,
         0,
-        -0.6756528168916702,
-        0.5557999759912491,
-        -1.5499999523162842,
+        -1.2229999601840973,
+        0.777999997138977,
+        -3.725290298461914e-9,
         1
       ]
     },
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent",
       "localTransform": [
-        0.699999988079071,
+        0.29500001668930054,
         0,
         0,
         0,
         0,
-        0.699999988079071,
+        0.29500001668930054,
         0,
         0,
         0,
         0,
-        0.699999988079071,
+        0.29500001668930054,
         0,
-        -2.37565279006958,
-        0.8557999730110168,
+        -5.175650119781494,
+        0.04200001060962677,
         0,
         1
       ],
@@ -707,20 +707,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        0.699999988079071,
+        0.29500001668930054,
         0,
         0,
         0,
         0,
-        0.699999988079071,
+        0.29500001668930054,
         0,
         0,
         0,
         0,
-        0.699999988079071,
+        0.29500001668930054,
         0,
-        -2.37565279006958,
-        0.8557999730110168,
+        -5.175650119781494,
+        0.04200001060962677,
         0,
         1
       ]
@@ -728,21 +728,21 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose",
       "localTransform": [
-        0.22499990463256836,
+        0.2760000228881836,
         0,
         0,
         0,
         0,
-        0.22499990463256836,
+        0.2760000228881836,
         0,
         0,
         0,
         0,
-        0.22499990463256836,
+        0.2760000228881836,
         0,
-        4.324347019195557,
-        0.35580001026391983,
-        0.10000000894069672,
+        4.888000011444092,
+        0.10399999842047691,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -756,41 +756,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        0.22499990463256836,
+        0.2760000228881836,
         0,
         0,
         0,
         0,
-        0.22499990463256836,
+        0.2760000228881836,
         0,
         0,
         0,
         0,
-        0.22499990463256836,
+        0.2760000228881836,
         0,
-        4.324347019195557,
-        0.35580001026391983,
-        0.10000000894069672,
+        4.888000011444092,
+        0.10399999842047691,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe",
       "localTransform": [
-        1.9000000357627869,
+        2.8202064037323,
         0,
         0,
         0,
         0,
-        1.9000000357627869,
+        2.8202064037323,
         0,
         0,
         0,
         0,
-        1.9000000357627869,
+        2.8202064037323,
         0,
-        0.6243472695350647,
-        1.055799961090088,
+        -1.7869999408721924,
+        0.41520048677921295,
         0,
         1
       ],
@@ -805,20 +805,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        1.9000000357627869,
+        2.8202064037323,
         0,
         0,
         0,
         0,
-        1.9000000357627869,
+        2.8202064037323,
         0,
         0,
         0,
         0,
-        1.9000000357627869,
+        2.8202064037323,
         0,
-        0.6243472695350647,
-        1.055799961090088,
+        -1.7869999408721924,
+        0.41520048677921295,
         0,
         1
       ]
@@ -826,21 +826,21 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib",
       "localTransform": [
-        0.8999999761581421,
+        1.5723275542259216,
         0,
         0,
         0,
         0,
-        0.8999999761581421,
+        1.5723275542259216,
         0,
         0,
         0,
         0,
-        0.8999999761581421,
+        1.5723275542259216,
         0,
-        0.32434719800949097,
-        0.7558000087738037,
-        -1.350000023841858,
+        -1.7089999318122864,
+        0.47849999368190765,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -854,41 +854,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        0.8999999761581421,
+        1.5723275542259216,
         0,
         0,
         0,
         0,
-        0.8999999761581421,
+        1.5723275542259216,
         0,
         0,
         0,
         0,
-        0.8999999761581421,
+        1.5723275542259216,
         0,
-        0.32434719800949097,
-        0.7558000087738037,
-        -1.350000023841858,
+        -1.7089999318122864,
+        0.47849999368190765,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main",
       "localTransform": [
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
-        0.12434720993041992,
-        0.20579999685287476,
+        0.26600003242492676,
+        0.41550004482269287,
         0,
         1
       ],
@@ -903,20 +903,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
-        0.12434720993041992,
-        0.20579999685287476,
+        0.26600003242492676,
+        0.41550004482269287,
         0,
         1
       ]
@@ -924,20 +924,20 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette",
       "localTransform": [
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
-        0.12434720993041992,
-        0.20580001175403595,
+        0.26600003242492676,
+        0.4154999852180481,
         0,
         1
       ],
@@ -952,20 +952,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.574347019195557,
+        5.483999967575073,
         0,
-        0.12434720993041992,
-        0.20580001175403595,
+        0.26600003242492676,
+        0.4154999852180481,
         0,
         1
       ]
@@ -973,21 +973,21 @@
     {
       "id": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette",
       "localTransform": [
-        5.586114883422852,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.586114883422852,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.586114883422852,
+        5.483999967575073,
         0,
-        0.16424179077148438,
-        0.21989542990922928,
-        -0.0007176399230957031,
+        0.26600003242492676,
+        0.4154999852180481,
+        -1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1001,21 +1001,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-interceptor.body",
       "worldTransform": [
-        5.586114883422852,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.586114883422852,
+        5.483999967575073,
         0,
         0,
         0,
         0,
-        5.586114883422852,
+        5.483999967575073,
         0,
-        0.16424179077148438,
-        0.21989542990922928,
-        -0.0007176399230957031,
+        0.26600003242492676,
+        0.4154999852180481,
+        -1.1920928955078125e-7,
         1
       ]
     },
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 1068356,
+    "bytes": 987492,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,30 +1093,30 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "2a52881db0099d413d4363c1c7c0af8e5891f898841b701222c043228b442a7c",
+    "sha256": "a938972fd0c6a7d12bd5ced9cfb0b40eeea6f64c995b2960c065dce4617871a5",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.1501784324645996,
-        0.4155862971739667,
-        0
+        0.1499923248468482,
+        0.41550001502037043,
+        -5.960464477539063e-8
       ],
       "max": [
-        5.750356674194336,
-        1.090823003223964,
-        2.6962439621335608
+        5.75,
+        1.0909791509090905,
+        2.696058701671403
       ],
       "min": [
-        -5.449999809265137,
-        -0.25965040887603064,
-        -2.6962439621335608
+        -5.450015350306304,
+        -0.2599791208683496,
+        -2.6960588208806926
       ],
       "size": [
-        11.200356483459473,
-        1.3504734120999946,
-        5.3924879242671215
+        11.200015350306304,
+        1.35095827177744,
+        5.392117522552096
       ]
     },
     "hidden": [],
@@ -1421,20 +1421,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.100000023841858,
+          1.3650000095367432,
           0,
           0,
           0,
           0,
-          1.100000023841858,
+          1.3650000095367432,
           0,
           0,
           0,
           0,
-          1.100000023841858,
+          1.3650000095367432,
           0,
-          -3.87565279006958,
-          0.10579999536275864,
+          -4.578959941864014,
+          0.11899999529123306,
           0,
           1
         ],
@@ -1450,21 +1450,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.1600000262260437,
+          1.237999975681305,
           0,
           0,
           0,
           0,
-          0.1600000262260437,
+          1.237999975681305,
           0,
           0,
           0,
           0,
-          0.1600000262260437,
+          1.237999975681305,
           0,
-          1.9243472218513489,
-          0.4057999849319458,
-          1.0999999940395355,
+          1.7664999961853027,
+          0.1759999915957451,
+          5.960464477539063e-8,
           1
         ],
         "name": "LOD0_DET_hardpoint_collar",
@@ -1479,20 +1479,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.399999976158142,
+          1.2836508750915527,
           0,
           0,
           0,
           0,
-          1.399999976158142,
+          1.2836508750915527,
           0,
           0,
           0,
           0,
-          1.399999976158142,
+          1.2836508750915527,
           0,
-          3.62434720993042,
-          0.2558000087738037,
+          -2.0105000138282776,
+          0.5150000005960464,
           0,
           1
         ],
@@ -1508,21 +1508,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.27500002086162567,
+          0.9760421216487885,
           0,
           0,
           0,
           0,
-          0.27500002086162567,
+          0.9760421216487885,
           0,
           0,
           0,
           0,
-          0.27500002086162567,
+          0.9760421216487885,
           0,
-          -0.6756528168916702,
-          0.5557999759912491,
-          -1.5499999523162842,
+          -1.2229999601840973,
+          0.777999997138977,
+          -3.725290298461914e-9,
           1
         ],
         "name": "LOD0_DET_pursuit_weld",
@@ -1537,20 +1537,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.699999988079071,
+          0.29500001668930054,
           0,
           0,
           0,
           0,
-          0.699999988079071,
+          0.29500001668930054,
           0,
           0,
           0,
           0,
-          0.699999988079071,
+          0.29500001668930054,
           0,
-          -2.37565279006958,
-          0.8557999730110168,
+          -5.175650119781494,
+          0.04200001060962677,
           0,
           1
         ],
@@ -1566,21 +1566,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.22499990463256836,
+          0.2760000228881836,
           0,
           0,
           0,
           0,
-          0.22499990463256836,
+          0.2760000228881836,
           0,
           0,
           0,
           0,
-          0.22499990463256836,
+          0.2760000228881836,
           0,
-          4.324347019195557,
-          0.35580001026391983,
-          0.10000000894069672,
+          4.888000011444092,
+          0.10399999842047691,
+          0,
           1
         ],
         "name": "LOD0_DET_sensor_nose",
@@ -1595,20 +1595,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.9000000357627869,
+          2.8202064037323,
           0,
           0,
           0,
           0,
-          1.9000000357627869,
+          2.8202064037323,
           0,
           0,
           0,
           0,
-          1.9000000357627869,
+          2.8202064037323,
           0,
-          0.6243472695350647,
-          1.055799961090088,
+          -1.7869999408721924,
+          0.41520048677921295,
           0,
           1
         ],
@@ -1624,21 +1624,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.8999999761581421,
+          1.5723275542259216,
           0,
           0,
           0,
           0,
-          0.8999999761581421,
+          1.5723275542259216,
           0,
           0,
           0,
           0,
-          0.8999999761581421,
+          1.5723275542259216,
           0,
-          0.32434719800949097,
-          0.7558000087738037,
-          -1.350000023841858,
+          -1.7089999318122864,
+          0.47849999368190765,
+          0,
           1
         ],
         "name": "LOD0_DET_wing_root_rib",
@@ -1653,20 +1653,20 @@
       {
         "canopy": false,
         "matrix": [
-          5.574347019195557,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.574347019195557,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.574347019195557,
+          5.483999967575073,
           0,
-          0.12434720993041992,
-          0.20579999685287476,
+          0.26600003242492676,
+          0.41550004482269287,
           0,
           1
         ],
@@ -1682,20 +1682,20 @@
       {
         "canopy": false,
         "matrix": [
-          5.574347019195557,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.574347019195557,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.574347019195557,
+          5.483999967575073,
           0,
-          0.12434720993041992,
-          0.20580001175403595,
+          0.26600003242492676,
+          0.4154999852180481,
           0,
           1
         ],
@@ -1711,21 +1711,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.586114883422852,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.586114883422852,
+          5.483999967575073,
           0,
           0,
           0,
           0,
-          5.586114883422852,
+          5.483999967575073,
           0,
-          0.16424179077148438,
-          0.21989542990922928,
-          -0.0007176399230957031,
+          0.26600003242492676,
+          0.4154999852180481,
+          -1.1920928955078125e-7,
           1
         ],
         "name": "LOD2_HULL_INTERCEPTOR_SILHOUETTE",
@@ -1742,20 +1742,20 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_interceptor.glb"
   },
-  "runtimeHash": "f991335eb8e931a96d63c2bd97811ba08b92f09f6ca9cf16adad5fc4a2ab430a",
+  "runtimeHash": "c0e4b48f1ef0597786a9887d9ef8b70ed1da297f39a7fc9a02d6d1ace5934dac",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          5.750356674194336,
-          1.090823003223964,
-          2.6962439621335608
+          5.75,
+          1.0909791509090905,
+          2.696058701671403
         ],
         "min": [
-          -5.449999809265137,
-          -0.25965040887603064,
-          -2.6962439621335608
+          -5.450015350306304,
+          -0.2599791208683496,
+          -2.6960588208806926
         ]
       },
       "id": "sf.render.hull-interceptor.body",

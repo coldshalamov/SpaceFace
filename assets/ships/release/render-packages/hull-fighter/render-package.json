@@ -99,283 +99,283 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "649978be73a6c8255679776a87e27ed2b9928aa8277d4014724a4826a99ed2ce",
+  "contentHash": "50b40aad5938f5ea62a9c90887964820dea7b8466e4aded2928997ead36cdd25",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -0.8223219513893127,
-          0.12162579431203058,
-          -0.2950112487641362
+          1.868302583694458,
+          0.8824831400256817,
+          0.4378005665538149
         ],
         "min": [
-          -1.5776782035827637,
-          -0.42162581368354013,
-          -0.34498873693074905
+          -5.150000095367432,
+          -0.3949349079471295,
+          -0.4378005367514925
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4050734dc0b37507febc16acbcbfff8f729db6352b3e9ac47478460483234ca2",
+      "geometryHash": "8821f1964ad6a137e26289602561d9b37fa8b881e7ec75d149d522274300f1d5",
       "id": "sf.render.hull-fighter.mesh.lod0-det-bounty-weld.primitive.0",
-      "indexCount": 324,
+      "indexCount": 804,
       "indexed": true,
       "materialHash": "261a7c1b93cb142bea7c9bcbf98bd02bf3dd7379bfd91190f4c13dc2ad68cc7f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-bounty-weld",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 456
     },
     {
       "bounds": {
         "max": [
-          -0.25,
-          0.800000011920929,
-          0.20999939559027497
+          -1.7000287262838303,
+          0.298933691216202,
+          1.747999906539917
         ],
         "min": [
-          -0.75,
-          0.30000001192092896,
-          0.090000616330654
+          -2.119971206958968,
+          0.1320663030617521,
+          -1.747999906539917
         ]
       },
       "drawMode": 4,
-      "geometryHash": "673dff6391f5a37298bfdd2704b0663c618cbf8d8dfe2d84b737a5f1156cc15f",
+      "geometryHash": "b427b79cac5f406d921f0802e39524252b1a263b0a3da92089a770b6ffd95194",
       "id": "sf.render.hull-fighter.mesh.lod0-det-hardpoint-collar.primitive.0",
-      "indexCount": 324,
+      "indexCount": 264,
       "indexed": true,
       "materialHash": "261a7c1b93cb142bea7c9bcbf98bd02bf3dd7379bfd91190f4c13dc2ad68cc7f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-hardpoint-collar",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 160
     },
     {
       "bounds": {
         "max": [
-          -1.0356872081756592,
-          0.8054802687128394,
-          -0.31998201718291674
+          -2.6314865011598725,
+          0.45945103038625934,
+          1.2230000495910645
         ],
         "min": [
-          -2.964312791824341,
-          -0.40548023295005253,
-          -0.3800179708961543
+          -3.766513500747476,
+          0.33254896532220624,
+          -1.222999930381775
         ]
       },
       "drawMode": 4,
-      "geometryHash": "97ae70258016539daffbadf3e99db236589fc78f9f29962a7ac67936a7f30950",
+      "geometryHash": "f80d41d5fcbdb5c7df32d2ebf563f7d30115c203fdec0f826b7ab6b3b83093a7",
       "id": "sf.render.hull-fighter.mesh.lod0-det-heat-scorch.primitive.0",
-      "indexCount": 324,
+      "indexCount": 288,
       "indexed": true,
-      "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
+      "materialHash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-heat-scorch",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
-          3.1035945415496826,
-          -0.05998809072758479,
-          0.19142779209376637
+          0.6509956271206672,
+          0.33227274142960395,
+          2.7519400119781494
         ],
         "min": [
-          0.8964055180549622,
-          -0.14001191225264745,
-          -1.0314278105712062
+          -3.0969956070935067,
+          0.184727233417236,
+          -2.741950511932373
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec110362d0c541e490b6a3f750f919aba6a9d4ab4b43c06dc763fcce526d1880",
+      "geometryHash": "55d36b317c01939e3bb7e5f2773bd0fd6bf421dd679b1f805c5abfc282d98b1f",
       "id": "sf.render.hull-fighter.mesh.lod0-det-nav-stripe.primitive.0",
-      "indexCount": 324,
+      "indexCount": 96,
       "indexed": true,
-      "materialHash": "aa268d990beb1983d528de7d287ab81ad87bf13e4fff10c3ecc3e3783a6d0bc5",
+      "materialHash": "6b1b38e685855f25cff1f9f85fb8cb6697862a7e3112f8e27d7c1fc7c9afddc1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-nav-stripe",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 60
     },
     {
       "bounds": {
         "max": [
-          2.0999999046325684,
-          0.6500457390184663,
-          -0.5300042857040939
+          -1.2229987557480726,
+          0.543017869849508,
+          0.44200000166893005
         ],
         "min": [
-          0.8999999761581421,
-          0.04995421925828236,
-          -0.569995738137764
+          -1.8060011689116564,
+          0.4429821017786811,
+          -0.44200000166893005
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f822c392b888fb662925c85d7206d1eeac23de4a6d869d6297a6ef4ff5694b77",
+      "geometryHash": "0ee7c9d26b05445bc09aeb9a5673362ac58835dbf9592750f99c07ff2cb3f1b4",
       "id": "sf.render.hull-fighter.mesh.lod0-det-patrol-stencil.primitive.0",
-      "indexCount": 324,
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "aa268d990beb1983d528de7d287ab81ad87bf13e4fff10c3ecc3e3783a6d0bc5",
+      "materialHash": "6b1b38e685855f25cff1f9f85fb8cb6697862a7e3112f8e27d7c1fc7c9afddc1",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-patrol-stencil",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          -3.0021259784698486,
-          0.3631151270036182,
-          -0.17500056720462656
+          -4.112345373444617,
+          0.38298675752786254,
+          1.2400000095367432
         ],
         "min": [
-          -3.9978740215301514,
-          -0.3631151270036182,
-          -0.3249994178942123
+          -4.673934781737268,
+          -0.22098675705102538,
+          -1.2400000095367432
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1aaf7cd303c0204fe0c3050e97b6461d4485fc8ed59ad1a72a64b4222b3d7e6",
+      "geometryHash": "3c7a4a07a39471037eb940599e93648c4b4ab56f24d8361a0ee5fb0d52e485a2",
       "id": "sf.render.hull-fighter.mesh.lod0-det-reactor-vent.primitive.0",
-      "indexCount": 324,
+      "indexCount": 1128,
       "indexed": true,
       "materialHash": "261a7c1b93cb142bea7c9bcbf98bd02bf3dd7379bfd91190f4c13dc2ad68cc7f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-reactor-vent",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 624
     },
     {
       "bounds": {
         "max": [
-          4.982392311096191,
-          0.20561565231877135,
-          0.0250087683435975
+          4.882999897003174,
+          0.3259898403772983,
+          0.23198985104652967
         ],
         "min": [
-          4.617608070373535,
-          -0.005615653063829412,
-          -0.22500876387324914
+          4.39300012588501,
+          -0.13798986171576108,
+          -0.23198985104652967
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8827191db69f8cdfb1dd78583e87ba35609ae29f2ce9dde87f7f28756195cd47",
+      "geometryHash": "ec2bf6605c31d5167afe4608fb976ba56a12ac0f474d10408a3179e75ddd376c",
       "id": "sf.render.hull-fighter.mesh.lod0-det-sensor-nose.primitive.0",
-      "indexCount": 324,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "261a7c1b93cb142bea7c9bcbf98bd02bf3dd7379bfd91190f4c13dc2ad68cc7f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-sensor-nose",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 80
     },
     {
       "bounds": {
         "max": [
-          1.5617457628250122,
-          -0.17502433180860863,
-          0.36022302855427957
+          -0.473063588142395,
+          0.4189416758144699,
+          1.0288681595072333
         ],
         "min": [
-          -0.561745822429657,
-          -0.5249756413693012,
-          -0.36022302855427957
+          -3.750936508178711,
+          0.18605834325901643,
+          -1.0288681595072333
         ]
       },
       "drawMode": 4,
-      "geometryHash": "23e8cb6ecc04a067c08df06af94077a87fdd0dfddc365a8fc82e2a2b17467370",
+      "geometryHash": "1ec0557511623e2b64f3bc81bf87ce2a616683c599debc99044895e06a8825e6",
       "id": "sf.render.hull-fighter.mesh.lod0-det-wing-root-rib.primitive.0",
-      "indexCount": 324,
+      "indexCount": 120,
       "indexed": true,
-      "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
+      "materialHash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-det-wing-root-rib",
       "primitiveIndex": 0,
-      "vertexCount": 135
+      "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
-          5.29899263381958,
-          0.8716321479893293,
-          2.9423766567646887
+          5.299000263214111,
+          0.891070190478889,
+          2.942153605608012
         ],
         "min": [
-          -5.150000095367432,
-          -0.3197322380161848,
-          -2.9423766567646887
+          -4.958000183105469,
+          -0.5250701342121044,
+          -2.942153605608012
         ]
       },
       "drawMode": 4,
-      "geometryHash": "78cd175de55e052b1fe79c0c69030b58b20e7c018a8dc8ec852b9dd5941b1312",
+      "geometryHash": "02654b70a83944e3d49ca0ae3a75b3b20ae7f3c49ea4389b75c74cec778f0f8d",
       "id": "sf.render.hull-fighter.mesh.lod0-hull-fighter-main.primitive.0",
-      "indexCount": 6804,
+      "indexCount": 1332,
       "indexed": true,
-      "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
+      "materialHash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FIGHTER",
       "nodeId": "sf.render.hull-fighter.mesh.lod0-hull-fighter-main",
       "primitiveIndex": 0,
-      "vertexCount": 5872
+      "vertexCount": 822
     },
     {
       "bounds": {
         "max": [
-          5.29899263381958,
-          0.8716321628904905,
-          2.9423766567646887
+          5.299000263214111,
+          0.891070190478889,
+          2.942153605608012
         ],
         "min": [
-          -5.150000095367432,
-          -0.3197322231150236,
-          -2.9423766567646887
+          -4.958000183105469,
+          -0.5250701342121044,
+          -2.942153605608012
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b8d630113ba20ce96d99dea9c0c4c5fae4d9a9b1c44a503d8aaa2541a0c76e2e",
+      "geometryHash": "02654b70a83944e3d49ca0ae3a75b3b20ae7f3c49ea4389b75c74cec778f0f8d",
       "id": "sf.render.hull-fighter.mesh.lod1-hull-fighter-silhouette.primitive.0",
-      "indexCount": 3648,
+      "indexCount": 1332,
       "indexed": true,
-      "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
+      "materialHash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FIGHTER.001",
       "nodeId": "sf.render.hull-fighter.mesh.lod1-hull-fighter-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 3056
+      "vertexCount": 822
     },
     {
       "bounds": {
         "max": [
-          5.294674396514893,
-          0.8911147512306564,
-          2.929510235331677
+          5.298999786376953,
+          0.5328157770366115,
+          2.9421535880396763
         ],
         "min": [
-          -5.150000095367432,
-          -0.31633258832591704,
-          -2.928585648081921
+          -4.958000183105469,
+          -0.4338157701224728,
+          -2.942153349621097
         ]
       },
       "drawMode": 4,
-      "geometryHash": "582c1b36175c38f77c8629ce529f55a47b3ccf964450fe55e625ce2efb1eb77e",
+      "geometryHash": "18b463f1118d9428fdaa1ff29d98318bcaf5fa2d4957cb1acff758713c6f0594",
       "id": "sf.render.hull-fighter.mesh.lod2-hull-fighter-silhouette.primitive.0",
-      "indexCount": 114,
+      "indexCount": 276,
       "indexed": true,
-      "materialHash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
+      "materialHash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FIGHTER.002",
       "nodeId": "sf.render.hull-fighter.mesh.lod2-hull-fighter-silhouette",
       "primitiveIndex": 0,
-      "vertexCount": 93
+      "vertexCount": 182
     }
   ],
   "hlods": [],
@@ -415,40 +415,8 @@
       ]
     },
     {
-      "hash": "433f9bc40b2b77309d839c7b25937b8f6a34ba15fe089dabc632a54fc7138de0",
-      "id": "material:433f9bc40b2b77309d839c7b",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_fighter_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_fighter_hull_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_fighter_hull_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "aa268d990beb1983d528de7d287ab81ad87bf13e4fff10c3ecc3e3783a6d0bc5",
-      "id": "material:aa268d990beb1983d528de7d",
+      "hash": "6b1b38e685855f25cff1f9f85fb8cb6697862a7e3112f8e27d7c1fc7c9afddc1",
+      "id": "material:6b1b38e685855f25cff1f9f8",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -477,27 +445,59 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "c4475cfa63309f9e2c17fa3d0cda16b6109da2653303b45669d0cffedc0b4393",
+      "id": "material:c4475cfa63309f9e2c17fa3d",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_fighter_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_fighter_hull_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_fighter_hull_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-bounty-weld",
       "localTransform": [
-        0.37767812609672546,
+        3.509151339530945,
         0,
         0,
         0,
         0,
-        0.37767812609672546,
+        3.509151339530945,
         0,
         0,
         0,
         0,
-        0.37767812609672546,
+        3.509151339530945,
         0,
-        -1.2000000774860382,
-        -0.15000000968575478,
-        -0.3199999928474426,
+        -1.6408487558364868,
+        0.24377411603927612,
+        1.4901161193847656e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -511,42 +511,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.37767812609672546,
+        3.509151339530945,
         0,
         0,
         0,
         0,
-        0.37767812609672546,
+        3.509151339530945,
         0,
         0,
         0,
         0,
-        0.37767812609672546,
+        3.509151339530945,
         0,
-        -1.2000000774860382,
-        -0.15000000968575478,
-        -0.3199999928474426,
+        -1.6408487558364868,
+        0.24377411603927612,
+        1.4901161193847656e-8,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-hardpoint-collar",
       "localTransform": [
-        0.25,
+        1.747999906539917,
         0,
         0,
         0,
         0,
-        0.25,
+        1.747999906539917,
         0,
         0,
         0,
         0,
-        0.25,
+        1.747999906539917,
         0,
-        -0.5,
-        0.550000011920929,
-        0.15000000596046448,
+        -1.909999966621399,
+        0.21549999713897705,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -560,42 +560,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.25,
+        1.747999906539917,
         0,
         0,
         0,
         0,
-        0.25,
+        1.747999906539917,
         0,
         0,
         0,
         0,
-        0.25,
+        1.747999906539917,
         0,
-        -0.5,
-        0.550000011920929,
-        0.15000000596046448,
+        -1.909999966621399,
+        0.21549999713897705,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-heat-scorch",
       "localTransform": [
-        0.9643127918243408,
+        1.2229999899864197,
         0,
         0,
         0,
         0,
-        0.9643127918243408,
+        1.2229999899864197,
         0,
         0,
         0,
         0,
-        0.9643127918243408,
+        1.2229999899864197,
         0,
-        -2,
-        0.20000001788139343,
-        -0.3499999940395355,
+        -3.1990000009536743,
+        0.3959999978542328,
+        5.960464477539063e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -609,42 +609,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.9643127918243408,
+        1.2229999899864197,
         0,
         0,
         0,
         0,
-        0.9643127918243408,
+        1.2229999899864197,
         0,
         0,
         0,
         0,
-        0.9643127918243408,
+        1.2229999899864197,
         0,
-        -2,
-        0.20000001788139343,
-        -0.3499999940395355,
+        -3.1990000009536743,
+        0.3959999978542328,
+        5.960464477539063e-8,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-nav-stripe",
       "localTransform": [
-        1.1035945117473602,
+        2.7469452619552612,
         0,
         0,
         0,
         0,
-        1.1035945117473602,
+        2.7469452619552612,
         0,
         0,
         0,
         0,
-        1.1035945117473602,
+        2.7469452619552612,
         0,
-        2.0000000298023224,
-        -0.10000000149011612,
-        -0.42000000923871994,
+        -1.2229999899864197,
+        0.25849998742341995,
+        0.004994750022888184,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -658,42 +658,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        1.1035945117473602,
+        2.7469452619552612,
         0,
         0,
         0,
         0,
-        1.1035945117473602,
+        2.7469452619552612,
         0,
         0,
         0,
         0,
-        1.1035945117473602,
+        2.7469452619552612,
         0,
-        2.0000000298023224,
-        -0.10000000149011612,
-        -0.42000000923871994,
+        -1.2229999899864197,
+        0.25849998742341995,
+        0.004994750022888184,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-patrol-stencil",
       "localTransform": [
-        0.5999999642372131,
+        0.44200000166893005,
         0,
         0,
         0,
         0,
-        0.5999999642372131,
+        0.44200000166893005,
         0,
         0,
         0,
         0,
-        0.5999999642372131,
+        0.44200000166893005,
         0,
-        1.4999999403953552,
-        0.34999997913837433,
-        -0.550000011920929,
+        -1.5144999623298645,
+        0.49299998581409454,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -707,42 +707,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.5999999642372131,
+        0.44200000166893005,
         0,
         0,
         0,
         0,
-        0.5999999642372131,
+        0.44200000166893005,
         0,
         0,
         0,
         0,
-        0.5999999642372131,
+        0.44200000166893005,
         0,
-        1.4999999403953552,
-        0.34999997913837433,
-        -0.550000011920929,
+        -1.5144999623298645,
+        0.49299998581409454,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-reactor-vent",
       "localTransform": [
-        0.49787402153015137,
+        1.2400000095367432,
         0,
         0,
         0,
         0,
-        0.49787402153015137,
+        1.2400000095367432,
         0,
         0,
         0,
         0,
-        0.49787402153015137,
+        1.2400000095367432,
         0,
-        -3.5,
+        -4.393140077590942,
+        0.08100000023841858,
         0,
-        -0.2499999925494194,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -756,42 +756,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.49787402153015137,
+        1.2400000095367432,
         0,
         0,
         0,
         0,
-        0.49787402153015137,
+        1.2400000095367432,
         0,
         0,
         0,
         0,
-        0.49787402153015137,
+        1.2400000095367432,
         0,
-        -3.5,
+        -4.393140077590942,
+        0.08100000023841858,
         0,
-        -0.2499999925494194,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-sensor-nose",
       "localTransform": [
-        0.18239212036132812,
+        0.24499988555908203,
         0,
         0,
         0,
         0,
-        0.18239212036132812,
+        0.24499988555908203,
         0,
         0,
         0,
         0,
-        0.18239212036132812,
+        0.24499988555908203,
         0,
-        4.800000190734863,
-        0.09999999962747097,
-        -0.09999999776482582,
+        4.638000011444092,
+        0.09399998933076859,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -805,41 +805,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        0.18239212036132812,
+        0.24499988555908203,
         0,
         0,
         0,
         0,
-        0.18239212036132812,
+        0.24499988555908203,
         0,
         0,
         0,
         0,
-        0.18239212036132812,
+        0.24499988555908203,
         0,
-        4.800000190734863,
-        0.09999999962747097,
-        -0.09999999776482582,
+        4.638000011444092,
+        0.09399998933076859,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.hull-fighter.mesh.lod0-det-wing-root-rib",
       "localTransform": [
-        1.0617457926273346,
+        1.638936460018158,
         0,
         0,
         0,
         0,
-        1.0617457926273346,
+        1.638936460018158,
         0,
         0,
         0,
         0,
-        1.0617457926273346,
+        1.638936460018158,
         0,
-        0.4999999701976776,
-        -0.3499999865889549,
+        -2.112000048160553,
+        0.30250000953674316,
         0,
         1
       ],
@@ -854,20 +854,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        1.0617457926273346,
+        1.638936460018158,
         0,
         0,
         0,
         0,
-        1.0617457926273346,
+        1.638936460018158,
         0,
         0,
         0,
         0,
-        1.0617457926273346,
+        1.638936460018158,
         0,
-        0.4999999701976776,
-        -0.3499999865889549,
+        -2.112000048160553,
+        0.30250000953674316,
         0,
         1
       ]
@@ -875,20 +875,20 @@
     {
       "id": "sf.render.hull-fighter.mesh.lod0-hull-fighter-main",
       "localTransform": [
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
-        0.07449626922607422,
-        0.27594995498657227,
+        0.1705000400543213,
+        0.18300002813339233,
         0,
         1
       ],
@@ -903,20 +903,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
-        0.07449626922607422,
-        0.27594995498657227,
+        0.1705000400543213,
+        0.18300002813339233,
         0,
         1
       ]
@@ -924,20 +924,20 @@
     {
       "id": "sf.render.hull-fighter.mesh.lod1-hull-fighter-silhouette",
       "localTransform": [
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
-        0.07449626922607422,
-        0.27594996988773346,
+        0.1705000400543213,
+        0.18300002813339233,
         0,
         1
       ],
@@ -952,20 +952,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
         0,
         0,
         0,
-        5.224496364593506,
+        5.12850022315979,
         0,
-        0.07449626922607422,
-        0.27594996988773346,
+        0.1705000400543213,
+        0.18300002813339233,
         0,
         1
       ]
@@ -973,21 +973,21 @@
     {
       "id": "sf.render.hull-fighter.mesh.lod2-hull-fighter-silhouette",
       "localTransform": [
-        5.222337245941162,
+        5.128499984741211,
         0,
         0,
         0,
         0,
-        5.222337245941162,
+        5.128499984741211,
         0,
         0,
         0,
         0,
-        5.222337245941162,
+        5.128499984741211,
         0,
-        0.07233715057373047,
-        0.2873910814523697,
-        0.0004622936248779297,
+        0.1704998016357422,
+        0.0495000034570694,
+        1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1001,21 +1001,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.hull-fighter.body",
       "worldTransform": [
-        5.222337245941162,
+        5.128499984741211,
         0,
         0,
         0,
         0,
-        5.222337245941162,
+        5.128499984741211,
         0,
         0,
         0,
         0,
-        5.222337245941162,
+        5.128499984741211,
         0,
-        0.07233715057373047,
-        0.2873910814523697,
-        0.0004622936248779297,
+        0.1704998016357422,
+        0.0495000034570694,
+        1.1920928955078125e-7,
         1
       ]
     },
@@ -1084,7 +1084,7 @@
     }
   },
   "render": {
-    "bytes": 968612,
+    "bytes": 900948,
     "resources": [
       {
         "bytes": 20967,
@@ -1093,30 +1093,30 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "8685071dc4061922eed5e7ab876ea21038569925cb39b4df603ae0794a3466c8",
+    "sha256": "707db497eea4089010c70819a592626f1de8cf002c1ddd62e4f3fa7d2071b762",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.07449626922607422,
-        0.1830695549306776,
+        0.07450008392333984,
+        0.18300002813339233,
         0
       ],
       "max": [
-        5.29899263381958,
-        0.8911147512306564,
-        2.9423766567646887
+        5.299000263214111,
+        0.891070190478889,
+        2.942153605608012
       ],
       "min": [
         -5.150000095367432,
-        -0.5249756413693012,
-        -2.9423766567646887
+        -0.5250701342121044,
+        -2.942153605608012
       ],
       "size": [
-        10.448992729187012,
-        1.4160903925999575,
-        5.8847533135293775
+        10.449000358581543,
+        1.4161403246909934,
+        5.884307211216024
       ]
     },
     "hidden": [],
@@ -1421,21 +1421,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.37767812609672546,
+          3.509151339530945,
           0,
           0,
           0,
           0,
-          0.37767812609672546,
+          3.509151339530945,
           0,
           0,
           0,
           0,
-          0.37767812609672546,
+          3.509151339530945,
           0,
-          -1.2000000774860382,
-          -0.15000000968575478,
-          -0.3199999928474426,
+          -1.6408487558364868,
+          0.24377411603927612,
+          1.4901161193847656e-8,
           1
         ],
         "name": "LOD0_DET_bounty_weld",
@@ -1450,21 +1450,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.25,
+          1.747999906539917,
           0,
           0,
           0,
           0,
-          0.25,
+          1.747999906539917,
           0,
           0,
           0,
           0,
-          0.25,
+          1.747999906539917,
           0,
-          -0.5,
-          0.550000011920929,
-          0.15000000596046448,
+          -1.909999966621399,
+          0.21549999713897705,
+          0,
           1
         ],
         "name": "LOD0_DET_hardpoint_collar",
@@ -1479,21 +1479,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.9643127918243408,
+          1.2229999899864197,
           0,
           0,
           0,
           0,
-          0.9643127918243408,
+          1.2229999899864197,
           0,
           0,
           0,
           0,
-          0.9643127918243408,
+          1.2229999899864197,
           0,
-          -2,
-          0.20000001788139343,
-          -0.3499999940395355,
+          -3.1990000009536743,
+          0.3959999978542328,
+          5.960464477539063e-8,
           1
         ],
         "name": "LOD0_DET_heat_scorch",
@@ -1508,21 +1508,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.1035945117473602,
+          2.7469452619552612,
           0,
           0,
           0,
           0,
-          1.1035945117473602,
+          2.7469452619552612,
           0,
           0,
           0,
           0,
-          1.1035945117473602,
+          2.7469452619552612,
           0,
-          2.0000000298023224,
-          -0.10000000149011612,
-          -0.42000000923871994,
+          -1.2229999899864197,
+          0.25849998742341995,
+          0.004994750022888184,
           1
         ],
         "name": "LOD0_DET_nav_stripe",
@@ -1537,21 +1537,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.5999999642372131,
+          0.44200000166893005,
           0,
           0,
           0,
           0,
-          0.5999999642372131,
+          0.44200000166893005,
           0,
           0,
           0,
           0,
-          0.5999999642372131,
+          0.44200000166893005,
           0,
-          1.4999999403953552,
-          0.34999997913837433,
-          -0.550000011920929,
+          -1.5144999623298645,
+          0.49299998581409454,
+          0,
           1
         ],
         "name": "LOD0_DET_patrol_stencil",
@@ -1566,21 +1566,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.49787402153015137,
+          1.2400000095367432,
           0,
           0,
           0,
           0,
-          0.49787402153015137,
+          1.2400000095367432,
           0,
           0,
           0,
           0,
-          0.49787402153015137,
+          1.2400000095367432,
           0,
-          -3.5,
+          -4.393140077590942,
+          0.08100000023841858,
           0,
-          -0.2499999925494194,
           1
         ],
         "name": "LOD0_DET_reactor_vent",
@@ -1595,21 +1595,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.18239212036132812,
+          0.24499988555908203,
           0,
           0,
           0,
           0,
-          0.18239212036132812,
+          0.24499988555908203,
           0,
           0,
           0,
           0,
-          0.18239212036132812,
+          0.24499988555908203,
           0,
-          4.800000190734863,
-          0.09999999962747097,
-          -0.09999999776482582,
+          4.638000011444092,
+          0.09399998933076859,
+          0,
           1
         ],
         "name": "LOD0_DET_sensor_nose",
@@ -1624,20 +1624,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.0617457926273346,
+          1.638936460018158,
           0,
           0,
           0,
           0,
-          1.0617457926273346,
+          1.638936460018158,
           0,
           0,
           0,
           0,
-          1.0617457926273346,
+          1.638936460018158,
           0,
-          0.4999999701976776,
-          -0.3499999865889549,
+          -2.112000048160553,
+          0.30250000953674316,
           0,
           1
         ],
@@ -1653,20 +1653,20 @@
       {
         "canopy": false,
         "matrix": [
-          5.224496364593506,
+          5.12850022315979,
           0,
           0,
           0,
           0,
-          5.224496364593506,
+          5.12850022315979,
           0,
           0,
           0,
           0,
-          5.224496364593506,
+          5.12850022315979,
           0,
-          0.07449626922607422,
-          0.27594995498657227,
+          0.1705000400543213,
+          0.18300002813339233,
           0,
           1
         ],
@@ -1682,20 +1682,20 @@
       {
         "canopy": false,
         "matrix": [
-          5.224496364593506,
+          5.12850022315979,
           0,
           0,
           0,
           0,
-          5.224496364593506,
+          5.12850022315979,
           0,
           0,
           0,
           0,
-          5.224496364593506,
+          5.12850022315979,
           0,
-          0.07449626922607422,
-          0.27594996988773346,
+          0.1705000400543213,
+          0.18300002813339233,
           0,
           1
         ],
@@ -1711,21 +1711,21 @@
       {
         "canopy": false,
         "matrix": [
-          5.222337245941162,
+          5.128499984741211,
           0,
           0,
           0,
           0,
-          5.222337245941162,
+          5.128499984741211,
           0,
           0,
           0,
           0,
-          5.222337245941162,
+          5.128499984741211,
           0,
-          0.07233715057373047,
-          0.2873910814523697,
-          0.0004622936248779297,
+          0.1704998016357422,
+          0.0495000034570694,
+          1.1920928955078125e-7,
           1
         ],
         "name": "LOD2_HULL_FIGHTER_SILHOUETTE",
@@ -1742,20 +1742,20 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_fighter.glb"
   },
-  "runtimeHash": "6ac59c2d3c1b547282d194b6926bd8f8ae745dda172aaaed5af1fbacfe408e62",
+  "runtimeHash": "20ca7fade6d69d77942833c38df651c2e3f364f039d6d7509a3f041ca6b8c992",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          5.29899263381958,
-          0.8911147512306564,
-          2.9423766567646887
+          5.299000263214111,
+          0.891070190478889,
+          2.942153605608012
         ],
         "min": [
           -5.150000095367432,
-          -0.5249756413693012,
-          -2.9423766567646887
+          -0.5250701342121044,
+          -2.942153605608012
         ]
       },
       "id": "sf.render.hull-fighter.body",

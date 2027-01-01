@@ -104,11 +104,11 @@ function relay(get) {
   const spindle = [1, 0, 0];
   plate.section(1, spindle, [[-.04, 1.2, 1.4, .621, blueSteel], [.151, 1.121, 1.328, .616, gasket]], gasket);
   steel.section(1, spindle, [[.103, .891, 1.026, .488], [.284, .662, .804, .328]]);
-  plate.radial(1, spindle, [[.222, .599, gasket], [.38, .546, oxide], [.552, .422, oxide], [.677, .328, gasket]], 12);
-  steel.radial(1, spindle, [[.514, .354], [.699, .39], [.864, .26], [2.197, .097], [3.115, .072]], 12);
+  plate.radial(1, spindle, [[.222, .599, gasket], [.38, .546, oxide], [.552, .422, oxide], [.677, .328, gasket]], 8);
+  steel.radial(1, spindle, [[.514, .354], [.699, .39], [.864, .26], [2.197, .097], [3.115, .072]], 8);
   // The original loop is a live light. Give it a steel backing hoop
   // and a pair of stays clear of the smaller dish's line of sight.
-  duct(steel, [0, 2.55, 0], [[.928, .647], [1.072, .647], [1.072, .562], [.928, .562]], 20);
+  duct(steel, [0, 2.55, 0], [[.928, .647], [1.072, .647], [1.072, .562], [.928, .562]], 16);
   for (const d of sides) {
     steel.beam([1.618, .19, d * .66], [1, 1.561, d * .057], .071, 1, 6);
     plate.radial(1, [1.618, 0, d * .66], [[.11, .187], [.281, .145]], 8, ochre);
@@ -117,7 +117,7 @@ function relay(get) {
   const ear = [.22, 0, -.68];
   plate.radial(1, ear, [[.093, .241, gasket], [.472, .193, oxide], [.589, .103]], 10);
   steel.radial(1, ear, [[.361, .087], [1.825, .073]], 8);
-  steel.radial(2, [.22, 1.852, 0], [[-1.402, .476], [-1.356, .496], [-.902, .206], [-.634, .128]], 14);
+  steel.radial(2, [.22, 1.852, 0], [[-1.402, .476], [-1.356, .496], [-.902, .206], [-.634, .128]], 12);
   plate.radial(2, [.22, 1.852, 0], [[-1.439, .134], [-1.329, .143]], 10, oxide);
   plate.radial(1, spindle, [[1.492, .209], [1.617, .192]], 10, ochre);
 }
