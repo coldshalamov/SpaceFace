@@ -22,6 +22,7 @@ export const J13_STRING_TUNING = Object.freeze({
   clearWu: 420,
   wantsLineClass: 3,
   payoutCr: 5500,
+  heat: 0.34,
 });
 
 const T = J13_STRING_TUNING;
@@ -67,7 +68,7 @@ export const heistWholeString = roadsideJob({
       this._pursuitRaised = true;
       if (string.data) string.data.trackLocked = false;
       if (this.bus) {
-        this.bus.emit('heat:add', { delta: 2, reason: 'whole_string_heist' });
+        this.bus.emit('heat:add', { delta: T.heat, reason: 'whole_string_heist' });
         this.bus.emit('jobs13:wholeString:pursuit', { t: now });
         this.bus.emit('toast', { text: 'Customs and Pitborn both light up — the whole string is moving.', kind: 'warn', ttl: 4 });
       }

@@ -481,10 +481,9 @@ export const heat = {
     });
 
     // Heist plants name the physical theft; heat is the one writer that turns it into WANTED.
-    // The four producers emit heat:add { delta, reason }: heistVanesOwnHull.js:155 (3,
-    // vanes_hull_stolen), heistWarshipPourPlate.js:104 (2, warship_plate_heist),
-    // heistWholeString.js:112 (2, whole_string_heist), jobBorrowedAccordingToYou.js:78
-    // (1, line_cut_theft). The write routes through _raise like every other raise, so the run
+    // Each plant's tuning carries its price on the scale above: Tolliver's line is one witnessed
+    // theft (0.22), then the whole string (0.34), the warship plate (0.46) and Vane's hull (0.6).
+    // None reaches impound alone, so the next crime still counts. The write routes through _raise like every other raise, so the run
     // seal and the 0..1 clamp still hold and presentation hears one heat:changed. A malformed
     // or non-positive delta is refused here rather than clamped into a free raise.
     bus.on('heat:add', (p) => {

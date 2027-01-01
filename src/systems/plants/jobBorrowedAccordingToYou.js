@@ -25,6 +25,7 @@ export const J13_BORROWED_TUNING = Object.freeze({
   catchPayCr: 900,
   towSpeedWuS: 24,
   cutSeparationWu: 120,
+  heat: 0.22, // one witnessed theft
 });
 
 const T = J13_BORROWED_TUNING;
@@ -77,7 +78,7 @@ export const jobBorrowedAccordingToYou = roadsideJob({
     if (!state || this._done || !this._spawned || this._lineCut) return;
     this._lineCut = true;
     if (this.bus) {
-      this.bus.emit('heat:add', { delta: 1, reason: 'line_cut_theft' });
+      this.bus.emit('heat:add', { delta: T.heat, reason: 'line_cut_theft' });
       this.bus.emit('jobs13:borrowed:lineCut', { t: Number(state.simTime) || 0 });
     }
     const cradle = this._cradleId != null && state.entities.get(this._cradleId);

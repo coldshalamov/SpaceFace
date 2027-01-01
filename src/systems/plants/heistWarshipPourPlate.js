@@ -18,6 +18,7 @@ export const J13_WARSHIP_TUNING = Object.freeze({
   clearWu: 360,
   wantsLineClass: 5,
   payoutCr: 9500,
+  heat: 0.46,
 });
 
 const T = J13_WARSHIP_TUNING;
@@ -61,7 +62,7 @@ export const heistWarshipPourPlate = roadsideJob({
     if (!this._alarmRaised && distXZDefaulted(plate.pos, T.anchor) >= 60) {
       this._alarmRaised = true;
       if (this.bus) {
-        this.bus.emit('heat:add', { delta: 2, reason: 'warship_plate_heist' });
+        this.bus.emit('heat:add', { delta: T.heat, reason: 'warship_plate_heist' });
         this.bus.emit('jobs13:warshipPlate:yardAlarm', { t: now });
         this.bus.emit('toast', { text: 'The yard alarm rings off the Pour — that plate is spoken for.', kind: 'warn', ttl: 4 });
       }

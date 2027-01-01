@@ -293,7 +293,7 @@ test('warship plate: a Class I line drags it; Class V walks it out for 9500 + Yu
   tick(h, 20);
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1);
-  assert.equal(heat[0].payload.delta, 2);
+  assert.equal(heat[0].payload.delta, WARSHIP.heat);
   assert.equal(heat[0].payload.reason, 'warship_plate_heist');
   const done = h.bus.find('jobs13:warshipPlate:completed');
   assert.equal(done.length, 1);
@@ -377,7 +377,7 @@ test('vanes hull: running with it inside the window makes you his enemy for 1400
   assert.equal(settled[0].payload.outcome, 'enemy');
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1);
-  assert.equal(heat[0].payload.delta, 3);
+  assert.equal(heat[0].payload.delta, VANES.heat);
   assert.equal(heat[0].payload.reason, 'vanes_hull_stolen');
   assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 14000);
   assert.equal(h.state.world.vaneStance, 'enemy');

@@ -24,6 +24,7 @@ export const J13_VANES_HULL_TUNING = Object.freeze({
   holdGroundWu: 260,
   enemyPayCr: 14000,
   successorPayCr: 12000,
+  heat: 0.6,
 });
 
 const T = J13_VANES_HULL_TUNING;
@@ -113,7 +114,7 @@ export const heistVanesOwnHull = roadsideJob({
       holdPlantOffer(this, 'vanesHull', false);
       state.world.vaneStance = 'enemy';
       if (this.bus) {
-        this.bus.emit('heat:add', { delta: 3, reason: 'vanes_hull_stolen' });
+        this.bus.emit('heat:add', { delta: T.heat, reason: 'vanes_hull_stolen' });
         this.bus.emit(J13_VANES_HULL_SETTLED, { outcome: 'enemy', t: now });
         this.bus.emit('economy:grantCredits', { amount: T.enemyPayCr, reason: 'jobs13_vanes_hull', label: 'OFF THE LINE' });
         this.bus.emit('toast', { text: "You took Vane's own hull off the Line. Sker won't forget.", kind: 'warn', ttl: 4.4 });

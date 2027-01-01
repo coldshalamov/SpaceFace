@@ -157,7 +157,7 @@ test('borrowed: cutting the line adds theft heat; catching the cradle home pays 
   tick(h, 0.2);
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1, 'the Tower patrol logs the theft');
-  assert.equal(heat[0].payload.delta, 1);
+  assert.equal(heat[0].payload.delta, BORROW.heat);
   assert.equal(heat[0].payload.reason, 'line_cut_theft');
   // Catch it and tow it home: latch, stand on the crescent.
   tow(h, cradle.id);
@@ -306,7 +306,7 @@ test('whole string: a thin line drags it at a crawl; Class III hauls it for 5500
   tick(h, 14);
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1, 'customs heat on the pull');
-  assert.equal(heat[0].payload.delta, 2);
+  assert.equal(heat[0].payload.delta, HEIST.heat);
   assert.equal(heat[0].payload.reason, 'whole_string_heist');
   assert.equal(h.bus.find('jobs13:wholeString:pursuit').length, 1);
   tick(h, 10);

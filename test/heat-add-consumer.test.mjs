@@ -3,17 +3,17 @@
  * Before this consumer existed the four plants shouted into a bus with no listener, so a clean
  * hull could steal Vane's own ship and not one hunter noticed.
  *
- * Payload shape is exactly what the plants send: { delta, reason }
- *   heistVanesOwnHull.js:155        { delta: 3, reason: 'vanes_hull_stolen' }
- *   heistWarshipPourPlate.js:104    { delta: 2, reason: 'warship_plate_heist' }
- *   heistWholeString.js:112         { delta: 2, reason: 'whole_string_heist' }
- *   jobBorrowedAccordingToYou.js:78 { delta: 1, reason: 'line_cut_theft' }
+ * Payload shape is exactly what the plants send: { delta: TUNING.heat, reason }.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createRunState } from '../src/core/runState.js';
-import { heat } from '../src/systems/heat.js';
+import { heat, wantedTierFor, WANTED_TIER } from '../src/systems/heat.js';
+import { J13_BORROWED_TUNING } from '../src/systems/plants/jobBorrowedAccordingToYou.js';
+import { J13_STRING_TUNING } from '../src/systems/plants/heistWholeString.js';
+import { J13_WARSHIP_TUNING } from '../src/systems/plants/heistWarshipPourPlate.js';
+import { J13_VANES_HULL_TUNING } from '../src/systems/plants/heistVanesOwnHull.js';
 
 function makeBus() {
   const handlers = {};
@@ -78,9 +78,24 @@ test('heat:add ignores zero, negative, torn and missing deltas', () => {
   assert.equal(state.player.heat, 0);
 });
 
-test('heat:add clamps at 1 after two big heist adds', () => {
+test('a bigger heist is hotter, and even the biggest leaves the next crime something to add', () => {
+  let last = 0;
+  for (const { heat: delta } of [J13_BORROWED_TUNING, J13_STRING_TUNING, J13_WARSHIP_TUNING, J13_VANES_HULL_TUNING]) {
+    const { state, bus } = boot();
+    bus.emit('heat:add', { delta, reason: 'heist' });
+    const first = state.player.heat;
+    assert.ok(first > last, `${first} after ${last}`);
+    assert.notEqual(wantedTierFor(first), WANTED_TIER.NONE);
+    assert.notEqual(wantedTierFor(first), WANTED_TIER.IMPOUND);
+    bus.emit('heat:add', { delta: J13_BORROWED_TUNING.heat, reason: 'line_cut_theft' });
+    assert.ok(state.player.heat < 1);
+    assert.ok(Math.abs(state.player.heat - first - J13_BORROWED_TUNING.heat) < 1e-9, 'the second theft counts in full');
+    last = first;
+  }
+});
+
+test('heat:add clamps at 1 after two oversized adds', () => {
   const { state, bus } = boot();
-  // Exactly heistVanesOwnHull.js:155's payload.
   bus.emit('heat:add', { delta: 3, reason: 'vanes_hull_stolen' });
   assert.equal(state.player.heat, 1);
   bus.emit('heat:add', { delta: 3, reason: 'vanes_hull_stolen' });
