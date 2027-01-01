@@ -15,18 +15,20 @@ function surfaceCounts(model) {
   ])).sort();
 }
 
-test('monolith landmarks share a mapped stone texture and retain their geometry', () => {
+test('monoliths share mapped stone and preserve their lamps through the Triton frame refit', () => {
   const images = [];
-  for (const [key, stone, signal, triangles] of [
-    ['orcus-signal-plinth', 'PlinthStone', 'SignalLamp', [1200, 212]],
-    ['triton-aperture-monolith', 'MonolithStone', 'ApertureLamp', [48, 8]],
+  for (const [key, stone, signal, sourceStone, packedStone, lamp] of [
+    ['orcus-signal-plinth', 'PlinthStone', 'SignalLamp', 1200, 1200, 212],
+    // frontierStone builds a through-opening from thirteen octagonal
+    // sections and adds a 44-triangle brow around the existing lens.
+    ['triton-aperture-monolith', 'MonolithStone', 'ApertureLamp', 48, 13 * 8 * 2 + 44, 8],
   ]) {
     const source = readModel(`parts/places/place_${key.replaceAll('-', '_')}.glb`);
     const gltf = readModel(`release/render-packages/${key}/render.glb`);
     const primitives = gltf.meshes.flatMap((mesh) => mesh.primitives);
-    const expected = [[stone, triangles[0]], [signal, triangles[1]]].sort();
-    assert.deepEqual(surfaceCounts(source), expected, `${key} authored surfaces`);
-    assert.deepEqual(surfaceCounts(gltf), expected, `${key} packed surfaces`);
+    const expected = count => [[stone, count], [signal, lamp]].sort();
+    assert.deepEqual(surfaceCounts(source), expected(sourceStone), `${key} authored surfaces`);
+    assert.deepEqual(surfaceCounts(gltf), expected(packedStone), `${key} packed surfaces`);
     const stoneIndex = gltf.materials.findIndex((material) => material.name === stone);
     const signalMaterial = gltf.materials.find((material) => material.name === signal);
     assert.notEqual(stoneIndex, -1, stone);

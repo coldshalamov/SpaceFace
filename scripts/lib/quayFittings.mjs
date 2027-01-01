@@ -255,10 +255,12 @@ function gantry(get, level) {
     }
   }
   bed.box([0, 9.814, 9], [3.471, .454, .609]);
-  mach.box([0, 10.057, 9], [.688, .353, .55]);
+  // Keep all lamp seats on the frame. The Foundry replaces Armor
+  // with its own pressed steel and seats, but retains the hoist motor.
+  bed.box([0, 10.057, 9], [.688, .353, .55]);
   for (const s of [-1, 1]) {
     for (const z of [-5.4, 3]) {
-      mach.box([s * 1.35, 5.726, z], [.386, .219, .388]);
+      bed.box([s * 1.35, 5.726, z], [.386, .219, .388]);
       bed.beam([s * 1.87, 4.732, z + .33], [s * 1.224, 5.663, z + .235], .12, 4);
     }
   }
