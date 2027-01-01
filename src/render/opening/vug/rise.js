@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { collar } from './collar.js';
 import { strata } from './strata.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -8,14 +9,12 @@ export async function rise(root,rock,v) {
   shaft.visible=false;
   root.add(shaft);
   shaft.add(floor);
-  const slab=new T.Mesh(new T.RingGeometry(5.8,28,48).rotateX(-Math.PI/2),rock.lump.material.clone());
-  slab.material.side=T.DoubleSide;
-  floor.add(slab);
+  floor.add(collar(rock.lump.material));
   for(const key of ['post','flap','tub','rail','chalk','carpet']){
     const m=scene.getObjectByName(key);
     m.rotation.y=Math.PI;
-    m.position.x*=-1;
-    m.position.z=8-m.position.z+(key==='rail'?2:0);
+    m.position.x=-m.position.x-3;
+    m.position.z=13-m.position.z+(key==='rail'?2:0);
     floor.add(m);
   }
   const cut=strata(rock.passage.material);
@@ -37,6 +36,7 @@ export async function rise(root,rock,v) {
   const grate=new T.InstancedMesh(new T.BoxGeometry(.17,.33,10),steel,23);
   grate.frustumCulled=false;
   shaft.add(grate);
+  const red=new T.Color(0xff3919);
   const o=new T.Object3D();
   return (p,t,warm,camera)=>{
     shaft.visible=t>=19;
@@ -50,8 +50,12 @@ export async function rise(root,rock,v) {
     camera.updateMatrixWorld();
     if(up>3) rock.cave.visible=false;
     warm.position.set(p.x+2,6,p.z+4);
-    warm.intensity=220;
-    warm.distance=15;
+    const hall=T.MathUtils.smoothstep(up,27,34);
+    warm.color.setHex(0xffdf9e).lerp(red,hall);
+    warm.intensity=220+hall*465;
+    warm.distance=15+hall*11;
+    warm.position.z-=hall*1.4;
+    warm.position.y-=hall*1.6;
     cut.position.y=-up;
     for(const m of chunks) m.count=0;
     let lid, grains=0;
