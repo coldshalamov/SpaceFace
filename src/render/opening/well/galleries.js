@@ -78,7 +78,7 @@ function gallery(w, k, bay, index, first) {
     }
   }
   if (!well || dz === 0) return 0;
-  w.slab(k.rock, 0xafa79c, 0, 36, 12, span + 7, 72, 20);
+  w.slab(k.rock, 0xafa79c, 0, 49, 12, span + 7, 98, 20);
   w.beam(iron, -span / 2, 13, -6, 2.7, 111, 6, 0, STEEL.column);
   w.pipe(ochre, span / 2 - 2, 13, -9, 109, 1.5, Math.PI / 2);
   const cells = bankLayout(span, first, index);
@@ -97,17 +97,18 @@ function crown(section, k, w) {
     const scar = 3 * Math.sin(17 * u + 29 * v);
     const x = u / r * (38 + t * 180 + scar);
     const z = v / r * (33 + t * 153 + scar);
-    position.setXYZ(i, x, 67 + 33 * (1 - t) ** 3 + scar, z);
+    position.setXYZ(i, x, 92 + 33 * (1 - t) ** 3 + scar, z);
     uv.setXY(i, x / 46, z / 46);
   }
   vault.computeVertexNormals();
+  vault.name = 'Well crown';
   mesh(section, vault, k.rock, 0, 0, -325);
   const sky = mesh(section, new T.CircleGeometry(54, 48),
-    new T.MeshBasicMaterial({ color: 0xc9ad80 }), 0, 109, -325);
+    new T.MeshBasicMaterial({ color: 0xc9ad80 }), 0, 134, -325);
   sky.rotation.x = Math.PI / 2;
   w.origin(0, 0, -485);
   w.fitting('gallery/haulway/lintel');
-  w.slab(k.rock, 0x746958, 0, 43, 0, 54, 54, 16);
+  w.slab(k.rock, 0x746958, 0, 57, 0, 54, 82, 16);
   w.beam(iron, 0, 16, -6, 51, 4, 12, 0, STEEL.cheek);
   w.fitting();
 }

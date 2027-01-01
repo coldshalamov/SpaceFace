@@ -22,6 +22,9 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   const lamps = Array.from({ length: 200 }, (_, i) => roomLamp(i)).filter(Boolean);
   assert.equal(lamps.length, 67);
   assert.equal(new Set(lamps.map(lamp => lamp.g)).size, lamps.length);
+  const vault = root.getObjectByProperty('name', 'Tare well').children.find(m => m.geometry?.name === 'Well crown');
+  vault.geometry.computeBoundingBox();
+  assert.ok(vault.geometry.boundingBox.min.y > 130 * Math.sin(34 * Math.PI / 180) + 12);
   const fire = root.getObjectByProperty('isPointLight', true);
   update(site, 1);
   assert.ok(fire.intensity > 0);
