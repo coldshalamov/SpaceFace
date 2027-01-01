@@ -208,6 +208,8 @@ ${F} :where(.sx-fac-reading, .orr-fac-orbit) {
 
 /* the stage and its two plates (later rules) */
 @media (min-width:1100px) and (min-height:640px) {
+  /* Keep the dial radius and targets fixed as readings change length. */
+  ${D} :where(.sx-fac__stage) { grid-template-rows:minmax(0, 1fr); align-content:stretch; }
   ${D} :where(.orr-fac-orbit) {
     position:relative; height:100%; background:radial-gradient(ellipse closest-side, #05080c 64%, #05080ce6 92%, transparent 142%); border:0;
     border-radius:0; box-shadow:none; align-self:stretch; max-height:none; min-height:0;
@@ -363,7 +365,7 @@ ${F} :where(.sx-fac-node:is(:hover, :focus-visible)) { outline:none; }
 ${F} :where(.sx-fac-network__empty) { font-size:12.5px; color:rgb(236 230 216 / .6); flex-basis:100%; }
 ${F} :where(.sx-fac-network__toggle) {
   font-stretch:112%; font-family:var(--dp-face-label, "Archivo"); background:none; border:0; border-image:none; padding:3px 0; font-size:12px;
-  font-weight:650; color:rgb(248 244 234); box-shadow:none; font-variation-settings:"wdth" 112, "wght" 650; min-height:0; min-width:0; height:auto;
+  font-weight:650; color:rgb(248 244 234); box-shadow:none; font-variation-settings:"wdth" 112, "wght" 650; min-height:30px; min-width:0; height:auto;
 }
 ${F} :where(.sx-fac-network__toggle)::after { display:none; }
 ${F} :where(.sx-fac-network__toggle)::before { content:"› "; color:rgb(236 230 216 / .55); }

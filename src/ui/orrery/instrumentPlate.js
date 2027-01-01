@@ -44,9 +44,14 @@ export function instrumentPlate(x, y, radius, kind) {
     disk(67, '#172532', '#624723', 2);
     cut(ticks(63, 64, 8, 4, 7), gold, 1.5);
   } else if (kind === 'route') {
-    // Survey graticule and folded points on a blue-black chart.
+    // A fixed bearing scale. The gold wedges meet the indexed points on the rim.
+    disk(196, 'none', ink, 12);
+    cut(tracks(195, 8, 1.5), steel, 6);
+    cut(tracks(195, 8, 3), ink, 2);
+    solid(repeat(8, a => `M${pt(197,a-1.3)} L${pt(197,a+1.3)} L${pt(185,a)}Z`), gold, .96);
     cut(repeat(8, a => `M${pt(24,a)} L${pt(194,a)}`), '#859ea5', 1.3, .4);
     cut(tracks(86, 8, 3), '#5f838e', 1, .6);
+    cut(ticks(81, 64, 8, 2, 6), '#8cb0ba', 1.25, .61);
     cut(tracks(182, 8, 2), '#7a9aa4', 1.6, .65);
     cut(ticks(178, 120, 15, 4, 12), '#88afbf', 1.7, .62);
     for (const side of [-1, 1]) {

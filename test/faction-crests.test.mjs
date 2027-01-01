@@ -12,9 +12,23 @@ import { readFile, readdir } from 'node:fs/promises';
 import { FACTION_META } from '../src/data/factions.js';
 import { CREST_KEYS, crestKey, crestParts, crestSvg } from '../src/ui/orrery/crests.js';
 import { LINE } from '../src/ui/orrery/insignia.js';
+import { factionSealUrl } from '../src/ui/orrery/crestOrbit.js';
 
 const IDS = FACTION_META.map((f) => f.id);
 const KEYS = IDS.map((id) => String(id).replace(/^faction_/, ''));
+
+test('each selectable faction has its own full-size seal in the shipped art', async () => {
+  const designs = new Set();
+  for (const id of IDS) {
+    const url = new URL(factionSealUrl(id));
+    assert.match(url.pathname, /\/assets\/ui\/kit\/.*\.svg$/, id);
+    const file = new URL('..' + url.pathname.slice(url.pathname.indexOf('/assets/')), import.meta.url);
+    const art = await readFile(file, 'utf8');
+    assert.match(art, /<svg\b/, id);
+    assert.ok(!designs.has(art), id + ' duplicates another seal');
+    designs.add(art);
+  }
+});
 
 test('every power has one crest, and no crest speaks for two powers', () => {
   assert.equal(IDS.length, 14, 'the fourteen powers');

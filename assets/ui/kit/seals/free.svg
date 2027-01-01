@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-64 -64 128 128">
+  <defs>
+    <linearGradient id="m" x1=".22" y1="0" x2=".69" y2="1"><stop offset="0" stop-color="#fff3c5"/><stop offset="0.28" stop-color="#b97b38"/><stop offset="0.49" stop-color="#f4c67a"/><stop offset="0.52" stop-color="#ffead0"/><stop offset="0.76" stop-color="#bb7836"/><stop offset="1" stop-color="#ffd588"/></linearGradient>
+  </defs>
+  <g fill="url(#m)" stroke-linejoin="round" color="#7edbdc">
+    <circle r="43" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="48 19.55" transform="rotate(14)"/>
+    <circle r="49" fill="none" stroke="#9b9674" stroke-width="6" stroke-dasharray="1.5 3.31"/>
+    <g transform="rotate(24)">
+    <defs><g id="point"><path d="M-8-10 0-53 9-10 0 0Z"/><path d="M0-53V0L9-10Z" fill="#805127"/><path d="M9-9 26-26 15-4Z" fill="currentColor"/></g></defs>
+    <use href="#point" transform="rotate(0)"/>
+    <use href="#point" transform="rotate(90)"/>
+    <use href="#point" transform="rotate(180)"/>
+    <use href="#point" transform="rotate(270)"/>
+    <path d="M0-62 5-40 0-45-5-40Z" fill="#fff6d0"/>
+    <circle r="10" fill="#122535" stroke="#f9d186" stroke-width="3"/>
+    <circle r="4" fill="currentColor"/>
+    </g>
+  </g>
+</svg>

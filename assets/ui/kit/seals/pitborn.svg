@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-64 -64 128 128">
+  <defs>
+    <linearGradient id="m" x1=".22" y1="0" x2=".69" y2="1"><stop offset="0" stop-color="#ffedd1"/><stop offset="0.28" stop-color="#947a5c"/><stop offset="0.49" stop-color="#e1d3b6"/><stop offset="0.52" stop-color="#f9f6e8"/><stop offset="0.76" stop-color="#877868"/><stop offset="1" stop-color="#ffe8ca"/></linearGradient>
+  </defs>
+  <g fill="url(#m)" stroke-linejoin="round" color="#f27137">
+    <defs><g id="tooth"><path d="M-14-37-16-48-10-49-9-58H9L11-49 17-48 14-37Z"/><circle cy="-46" r="3" fill="#37281f"/></g></defs>
+    <use href="#tooth" transform="rotate(0)"/>
+    <use href="#tooth" transform="rotate(45)"/>
+    <use href="#tooth" transform="rotate(90)"/>
+    <use href="#tooth" transform="rotate(135)"/>
+    <use href="#tooth" transform="rotate(180)"/>
+    <use href="#tooth" transform="rotate(225)"/>
+    <use href="#tooth" transform="rotate(270)"/>
+    <use href="#tooth" transform="rotate(315)"/>
+    <circle r="38" stroke="currentColor" stroke-width="4" stroke-dasharray="47 12.69" fill="none"/>
+    <path d="M-6 46V-26L7-47 23-40 9-34 5-23V46Z" stroke="#221714" stroke-width="2"/>
+    <path d="M-25-14-13-19-9-10 17-22 26-7 22 9 8 20-10 18-22 7Z" stroke="#281b15" stroke-width="3"/>
+    <path d="M-12-12-6 1M-3-15 2-3M6-18 12-7M-20 1 5-10 12 0-2 5 6 13" fill="none" stroke="#37241a" stroke-width="3"/>
+  </g>
+</svg>

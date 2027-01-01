@@ -40,10 +40,10 @@ const buildStyles = () => `
 .orr-route.is-off::before, .orr-route.is-off > svg, .orr-route.is-off > .orr-route__caption { display:none; }
 .orr-route.is-tether > .orr-route__caption { display:none; }
 /* weight, not wire: every ring of depth is a luminous band under a crisp edge; the near ring is the brighter */
-.orr-svg .orr-route__ring { --orr-edge-a:.34; --orr-band-a:.29; --orr-w-band:7px; --orr-w-edge:1.5px; }
-.orr-svg .orr-route__ring--near { --orr-edge-a:.42; --orr-band-a:.32; }
+.orr-svg .orr-route__ring { --orr-edge-a:.36; --orr-band-a:.1; --orr-w-band:5px; --orr-w-edge:1.2px; }
+.orr-svg .orr-route__ring--near { --orr-edge-a:.52; --orr-band-a:.16; }
 /* the band's edge is light, not a tube: a wider faint stroke under it takes the last pixels down to the glass */
-.orr-svg .orr-route__ring-halo { fill:none; stroke:rgb(${BONE} / .1); stroke-width:11px; vector-effect:non-scaling-stroke; }
+.orr-svg .orr-route__ring-halo { fill:none; stroke:#02050873; stroke-width:9px; vector-effect:non-scaling-stroke; }
 .orr-svg .orr-route__lane { stroke:rgb(${BONE} / .26); }
 .orr-svg .orr-route__beam { stroke:var(--dp-hand, #f2b950); }
 /* the Hand is the heaviest line on the dial: its glow outweighs every ring of rest light */
@@ -57,7 +57,7 @@ const buildStyles = () => `
 .orr-svg .orr-route__pulse-bloom { fill:var(--dp-ice, #8fcbff); opacity:.28; }
 .orr-svg .orr-route__node { fill:rgb(6 8 11 / .9); stroke:rgb(${BONE} / .85); stroke-width:1.8; }
 /* a sector off the route: a filled body with a lit rim, never a pinprick */
-.orr-svg .orr-route__dot { fill:rgb(${BONE} / .5); stroke:rgb(248 244 234 / .88); stroke-width:1.2; }
+.orr-svg .orr-route__dot { fill:#162b34; stroke:#bfd3d2; stroke-width:1.6; }
 .orr-svg .orr-route__dot-bloom { fill:rgb(${BONE}); opacity:.12; }
 .orr-svg .orr-route__node--here { stroke:rgb(248 244 234); }
 .orr-svg .orr-route__here-core { fill:rgb(248 244 234); }
@@ -73,14 +73,16 @@ const buildStyles = () => `
 .orr-svg .orr-route__threat-bloom { stroke:var(--dp-danger, #ff5038); opacity:.22; }
 .orr-svg text.orr-route__name { font-size: 12px; font-weight:650; letter-spacing:.1em; fill:rgb(${BONE} / .78); text-transform:uppercase;
   paint-order:stroke; stroke:rgb(4 6 9 / .85); stroke-width:3px; stroke-linejoin:round; }
-.orr-svg text.orr-route__name--faint { fill:rgb(${BONE} / .58); font-size: 12px; }
+.orr-svg text.orr-route__name--faint { fill:#adc0c4; font-size:12px; letter-spacing:.06em; }
 .orr-svg text.orr-route__name--live { fill:rgb(248 244 234); }
 .orr-svg text.orr-route__name--berth { fill:rgb(${BONE} / .7); font-size: 12px; letter-spacing:.1em; }
 .orr-svg text.orr-route__tag { font-size: 12px; font-weight:650; letter-spacing:.28em; fill:rgb(${BONE} / .5); }
 .orr-svg .orr-route__crosshair { stroke:rgb(248 244 234); opacity:.78; }
-.orr-route__fade { opacity:0; animation:orr-route-fade .46s var(--dp-ease-out, ease-out) forwards; animation-delay:var(--orr-delay, 0ms); }
-@keyframes orr-route-fade { to { opacity:1; } }
-html.sf-reduce-motion .orr-route__fade { animation:none; opacity:1; }
+/* End at each mark's painted opacity. Forcing a final 1 turned quiet
+   survey halos into opaque discs and inflated the danger arcs on arrival. */
+.orr-route__fade { animation:orr-route-fade .46s var(--dp-ease-out, ease-out) backwards; animation-delay:var(--orr-delay, 0ms); }
+@keyframes orr-route-fade { from { opacity:0; } }
+html.sf-reduce-motion .orr-route__fade { animation:none; }
 html.sf-reduce-motion .orr-route__pulse-g { display:none; }
 `;
 
@@ -289,9 +291,9 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       surveyFace = { cx, cy, R, node: instrumentPlate(cx, cy, R, 'route') };
     }
     layer.appendChild(surveyFace.node);
-    // the rings of depth; the outermost carries a tick scale that drifts
+    // the rings of depth; the outermost carries the fixed bearing scale
     const ringsG = svg('g', { class: 'orr-route__rings' });
-    const bandHalf = 3.5; // half the ring's band (--orr-w-band)
+    const bandHalf = 2.5; // half the ring's band (--orr-w-band)
     for (let k = 1; k <= rings; k += 1) {
       const ringCls = `orr-route__ring${k === 1 ? ' orr-route__ring--near' : ''}`;
       ringsG.appendChild(svg('path', { d: arcD(cx, cy, ringR(k), 0, 360), class: 'orr-route__ring-halo' }));
@@ -300,15 +302,15 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     }
     // The scale hangs off the outermost band with its feet ON the band's edge, eight majors to the
     // turn over the fine ticks. A scale that floats clear of its ring reads as specks on the glass.
-    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:640s` });
+    const scale = svg('g', { class: 'orr-route__scale' });
     const scaleR = R + bandHalf;
     const majorLen = 10;
-    drift.appendChild(svg('path', { d: ticksD(cx, cy, scaleR, 72, { len: 4, major: 0, inward: false }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .3)' }));
-    drift.appendChild(svg('path', {
+    scale.appendChild(svg('path', { d: ticksD(cx, cy, scaleR, 72, { len: 4, major: 0, inward: false }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .3)' }));
+    scale.appendChild(svg('path', {
       d: Array.from({ length: 8 }, (_, i) => { const [x0, y0] = polar(cx, cy, scaleR, i * 45); const [x1, y1] = polar(cx, cy, scaleR + majorLen, i * 45); return `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`; }).join(' '),
       class: 'orr-tick orr-tick--major', style: 'stroke:rgb(236 230 216 / .58)',
     }));
-    ringsG.appendChild(drift);
+    ringsG.appendChild(scale);
     layer.appendChild(fade(ringsG, 0));
 
     // the route: a beam of light the way you will fly, a pulse travelling it
@@ -582,11 +584,12 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       const hg = svg('g', { class: 'orr-route__hand' });
       hg.append(
         svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: 13, class: 'orr-route__hand-glow' }),
-        svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: local ? 6 : 7, class: 'orr-core orr-route__hand-ring', 'stroke-width': 2, fill: 'none' }),
-        svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: 3.8, class: 'orr-route__hand-bead' }),
+        svg('path', { d: local ? 'M0 -8 8 0 0 8 -8 0Z' : 'M0 -10 10 0 0 10 -10 0Z',
+          transform: `translate(${round2(endPoint.x)} ${round2(endPoint.y)})`, class: 'orr-route__hand-ring', 'stroke-width': 2, fill: '#160f06' }),
+        svg('path', { d: 'M0 -4.5 4.5 0 0 4.5 -4.5 0Z', transform: `translate(${round2(endPoint.x)} ${round2(endPoint.y)})`, class: 'orr-route__hand-bead' }),
       );
       beamG.appendChild(fade(hg, 520));
-      berthLeader(destSpot, local ? 8 : 9, 540);
+      berthLeader(destSpot, local ? 9 : 11, 540);
       if (destSpot && destLines) layer.appendChild(fade(textLines(destSpot, destLines), 560));
     }
 

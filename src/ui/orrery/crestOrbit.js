@@ -7,8 +7,7 @@ import { instrumentPlate } from './instrumentPlate.js';
 // the nine tiers as ticks from Sworn Enemy to Hero, the aggro line in red, a light cursor at your rep.
 //
 // The rim wears the crest every small surface draws (orrery/crests.js, cut in the instrument hand):
-// at 38 px the produced emblem is a grey blob. The centre holds the produced hero from
-// assets/ui/generated/crests/, where it has the size to be read. A screen hands in the host, calls
+// at 38 px the produced emblem is a grey blob. The selected power wears its full seal in the centre. A screen hands in the host, calls
 // `set()` with the powers and the chosen one, and keeps its own click handling: every crest is a
 // button carrying `data-fac`, the same hook the screen's rail rows carry.
 
@@ -31,6 +30,15 @@ export function crestUrl(factionId) {
   return id ? `${CREST_ROOT}faction_${id}.webp` : '';
 }
 
+// The selected seal and every link belong to the same power, even away from home.
+const SEALS = new Set('mts dmc reach quiet vael free choir helix understory fulfillment archive pitborn verge_layers'.split(' '));
+export function factionSealUrl(factionId) {
+  const id = String(factionId || '').replace(/^faction[_-]/, '');
+  if (id === 'scn') return runtimeAssetUrl('assets/ui/kit/solar-authority.svg', import.meta.url);
+  if (SEALS.has(id)) return runtimeAssetUrl(`assets/ui/kit/seals/${id}.svg`, import.meta.url);
+  return crestUrl(factionId);
+}
+
 const buildStyles = () => `
 .orr-crestorbit { position:relative; width:100%; height:100%; min-height:240px; isolation:isolate; }
 .orr-crestorbit::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:112%; height:112%; transform:translate(-50%, -50%); pointer-events:none;
@@ -41,7 +49,7 @@ const buildStyles = () => `
   transition:transform .28s var(--dp-ease-over, ease-out); }
 /* the rim's crest is line work, so it needs none of the emblem's dimming to sit back on the ring —
    and it carries its own bone: the button's inherited colour is the faint one its words are reset from */
-.orr-crestorbit:not(.is-pivoted) .orr-crest.is-chosen > svg { opacity:1; color:rgb(248 244 234); }
+.orr-crestorbit .orr-crest.is-chosen > svg { opacity:1; color:rgb(248 244 234); }
 .orr-crest > svg { position:relative; display:block; width:32px; height:32px; margin:9px; opacity:.94; color:rgb(${BONE} / .92); transition:opacity .18s linear, transform .28s var(--dp-ease-over, ease-out); pointer-events:none; }
 .orr-crest:is(:hover, :focus-visible) > svg { opacity:1; transform:scale(1.12); }
 .orr-crest__seat { display:block; position:absolute; inset:0; border-radius:50%; pointer-events:none; background:radial-gradient(circle at 45% 28%,#26343c,#0a1219 66%,#04080c 67%); box-shadow:inset 0 1px 0 #8a969a,inset 0 -2px 0 #363d40,0 2px 5px #000; }
@@ -49,12 +57,14 @@ const buildStyles = () => `
 .orr-crest:focus-visible { outline:2px solid #fff; outline-offset:3px; }
 .orr-crest.is-chosen > svg { opacity:1; }
 /* a power with no crest in the hand wears its produced emblem small, as before */
-.orr-crestorbit:not(.is-pivoted) .orr-crest.is-chosen > img { opacity:1; }
+.orr-crestorbit .orr-crest.is-chosen > img { opacity:1; }
 .orr-crest > img { position:relative; display:block; width:38px; height:38px; margin:6px; opacity:.52; transition:opacity .18s linear, transform .28s var(--dp-ease-over, ease-out); pointer-events:none;
   filter:brightness(1.18) drop-shadow(0 0 4px rgb(0 0 0 / .8)); }
 .orr-crest:is(:hover, :focus-visible) > img { opacity:.82; transform:scale(1.12); }
 .orr-crest.is-chosen > img { opacity:1; }
-.orr-crest.is-authority::after { display:none; }
+.orr-crest.is-authority:not(.is-chosen) > .orr-crest__seat {
+  box-shadow:inset 0 1px #eed0a2, inset 0 -2px #dea258, 0 2px 5px #000;
+}
 .orr-crest__words { position:absolute; display:flex; flex-direction:column; gap:1px; pointer-events:none; white-space:nowrap; hyphens:none; word-break:keep-all; }
 .orr-crest.is-south .orr-crest__words { left:50%; top:calc(100% + 14px); transform:translateX(-50%); align-items:center; }
 .orr-crest.is-north .orr-crest__words { left:50%; top:auto; bottom:calc(100% + 14px); transform:translateX(-50%); align-items:center; flex-direction:column-reverse; }
@@ -70,8 +80,6 @@ const buildStyles = () => `
 .orr-crest__rep.is-zero { color:rgb(${BONE} / .5); }
 .orr-crestorbit__centre { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); pointer-events:none; }
 .orr-crestorbit__centre > img { display:block; width:100%; height:100%; opacity:1; filter:drop-shadow(0 3px 2px #020508); transition:opacity .22s linear; }
-.orr-crestorbit__centre.is-pivot > img { opacity:.3; }
-.orr-crestorbit.is-pivoted .orr-crestorbit__sunrings { opacity:.28; }
 .orr-svg .orr-crestorbit__sunring { --orr-edge-a:.58; --orr-band-a:.34; --orr-w-band:6px; }
 /* the sun's inner ring is a band too (it was a 2px wire at 1.3:1) */
 .orr-svg .orr-crestorbit__sunring--inner { --orr-edge-a:.5; --orr-band-a:.34; --orr-w-band:5px; --orr-w-edge:1.5px; }
@@ -82,11 +90,9 @@ const buildStyles = () => `
 .orr-crest.is-previewed .orr-crest__name { color:rgb(248 244 234); }
 .orr-crestorbit__armlayer { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:2; }
 .orr-crestorbit__centre { z-index:1; }
-.orr-crestorbit.is-armunder .orr-crestorbit__armlayer { z-index:2; }
 .orr-svg .orr-hand { stroke:var(--dp-hand, #f2b950); }
 .orr-crest > img { filter:grayscale(1) brightness(1.25); mix-blend-mode:screen; }
 .orr-crestorbit__centre > img { mix-blend-mode:screen; }
-.orr-crestorbit__centre.is-swapping > img { opacity:0; }
 /* weight, not wire: the orbit is a luminous band under a crisp edge, broken at every emblem */
 .orr-svg .orr-crestorbit__ring { --orr-edge-a:.62; --orr-band-a:.28; --orr-w-band:7px; stroke-linecap:butt; }
 .orr-svg .orr-crestorbit__standing { stroke:rgb(248 244 234); }
@@ -187,7 +193,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
   let crestEls = new Map();
   let arrived = false;
   let handDeg = 0;
-  let armFromRim = false;
+  let reveal = null;
   let relG = null;
   // the set of chords last drawn: they are built (and drawn in) once per set, and only moved on later frames
   let relKey = '';
@@ -224,12 +230,11 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     hand.seat.setAttribute('r', round2(cs0 / 2 + 11));
     // the arm's footing: a short bone arc on the sun's ring, centred on the arm
     hand.tip.setAttribute('d', r0 > 0 ? arcD(cx, cy, r0, deg - 12, deg + 12) : '');
-    paintRelations(deg);
   }
 
-  // the relations: from the sun's ring (the authority chosen) or the chosen crest's seat to each related crest's
-  // emblem edge; a rim-to-rim beam bows toward the centre so it clears the sun; hostile ones red, all under the Hand
-  function paintRelations(deg) {
+  // Only selection, standings and layout affect the spokes. No DOM work for
+  // these links on each frame of the spring that moves the selection arm.
+  function paintRelations() {
     if (!relG || !geo || !data) return;
     // allies draw first, rivals last; each chord draws from its origin out to the crest, its bead lands after it
     const rels = (Array.isArray(data.relations) ? data.relations : []).slice().sort((a, b) => Number(a.weight < 0) - Number(b.weight < 0));
@@ -239,8 +244,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     let order = 0;
     const n = data.items.length;
     const chosenIdx = Math.max(0, data.items.findIndex((i) => i.id === data.selectedId));
-    const fromSun = !!(data.authorityId && data.items[chosenIdx] && data.items[chosenIdx].id === data.authorityId);
-    const { cx, cy, R, cs, centreNow } = geo;
+    const { cx, cy, R } = geo;
     const related = new Set();
     for (const rel of rels) {
       const k = data.items.findIndex((i) => i.id === rel.id);
@@ -248,20 +252,10 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       related.add(rel.id);
       const tDeg = (360 * k) / n;
       const [tx, ty] = polar(cx, cy, R - 36, tDeg);
-      let d;
-      if (fromSun) {
-        const [sx, sy] = polar(cx, cy, geo.socketR, tDeg);
-        d = `M ${round2(sx)} ${round2(sy)} L ${round2(tx)} ${round2(ty)}`;
-      } else {
-        // from the chosen crest's seat, bowing through the interior with a minimum radius that clears the sun's ring
-        const [ox, oy] = polar(cx, cy, R - cs / 2 - 11, deg);
-        const mid = (deg + tDeg) / 2 + (Math.abs(((tDeg - deg) % 360 + 540) % 360 - 180) > 180 ? 180 : 0);
-        const rc = Math.max(centreNow / 2 + 40, R * 0.45);
-        const [mx, my] = polar(cx, cy, rc, mid);
-        d = `M ${round2(ox)} ${round2(oy)} Q ${round2(mx)} ${round2(my)} ${round2(tx)} ${round2(ty)}`;
-      }
+      const [sx, sy] = polar(cx, cy, geo.socketR, tDeg);
+      const d = `M ${round2(sx)} ${round2(sy)} L ${round2(tx)} ${round2(ty)}`;
       const hostile = rel.weight < 0;
-      const [bx, by] = polar(cx, cy, R - 36, tDeg);
+      const bx = tx, by = ty;
       if (!rebuild) {
         for (const el of relG.querySelectorAll(`[data-rel="${rel.id}"]`)) {
           if (el.tagName.toLowerCase() === 'circle') { el.setAttribute('cx', round2(bx)); el.setAttribute('cy', round2(by)); } else el.setAttribute('d', d);
@@ -384,8 +378,8 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       R = Math.max(90, fit);
     }
     // The enamel recess and the link sockets scale with the engraved face.
-    const centreNow = R >= 165 ? R * .60 : small ? Math.round(centreSize * .7) : centreSize;
-    const socketR = R >= 165 ? R * .42 : centreNow / 2 + 18;
+    const centreNow = R >= 126 ? R * .60 : small ? Math.round(centreSize * .7) : centreSize;
+    const socketR = R >= 126 ? R * .42 : centreNow / 2 + 18;
     geo = { cx, cy, R, cs, centreNow, socketR };
     host.classList.toggle('is-small', small);
     const arriveNow = !arrived && !reducedMotion();
@@ -398,7 +392,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       armLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
       // the ring, its drifting scale
       const rings = svg('g', {});
-      if (R >= 165) rings.appendChild(instrumentPlate(cx, cy, R, 'authority'));
+      if (R >= 126) rings.appendChild(instrumentPlate(cx, cy, R, 'authority'));
       // the ring breaks 5px short of every crest, so the emblem stands on the ring instead of on a disc over it
       // the ring breaks at the emblem's own edge (the art is 38/50 of the button), not at the old plate's
       const gapDeg = Math.asin(Math.min(0.9, (cs * 0.38 + 3) / R)) * 180 / Math.PI;
@@ -411,7 +405,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       // the drift field runs inside the crests, under the arm, where it cuts no figure and no name
       drift.appendChild(svg('path', { d: ticksD(cx, cy, R - cs / 2 - 12, 56, { len: 3, major: 4, majorLen: 8, inward: true }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .26)' }));
       rings.appendChild(drift);
-      if (R < 165) {
+      if (R < 126) {
         const sunRings = svg('g', { class: 'orr-crestorbit__sunrings' });
         sunRings.appendChild(svg('path', { d: arcD(cx, cy, centreNow / 2 + 4, 0, 360), class: 'orr-band orr-crestorbit__sunring--inner' }));
         sunRings.appendChild(svg('path', { d: arcD(cx, cy, centreNow / 2 + 4, 0, 360), class: 'orr-edge orr-crestorbit__sunring--inner' }));
@@ -533,20 +527,17 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     const idx = Math.max(0, data.items.findIndex((i) => i.id === data.selectedId));
     const chosen = data.items[idx];
     for (const [id, el] of crestEls) el.classList.toggle('is-chosen', id === (chosen && chosen.id));
-    // the centre holds the station's authority (its sun); the chosen power's crest stands in the reading
-    const centreId = data.authorityId || (chosen && chosen.id);
-    const pivoted = !!(data.authorityId && chosen && chosen.id !== data.authorityId);
-    centre.classList.toggle('is-pivot', pivoted);
-    host.classList.toggle('is-pivoted', pivoted);
-    armFromRim = !!(data.authorityId && chosen && chosen.id === data.authorityId);
-    host.classList.toggle('is-armunder', armFromRim);
-    const url = centreId === 'faction_scn' || centreId === 'scn'
-      ? runtimeAssetUrl('assets/ui/kit/solar-authority.svg', import.meta.url)
-      : centreId ? crestUrl(centreId) : '';
+    paintRelations();
+    const url = factionSealUrl(chosen?.id || data.authorityId);
     if (centreImg.getAttribute('src') !== url) {
-      centre.classList.add('is-swapping');
-      const swap = () => { centreImg.src = url; centre.classList.remove('is-swapping'); };
-      if (reducedMotion() || typeof setTimeout !== 'function') swap(); else setTimeout(swap, 120);
+      reveal?.cancel();
+      centreImg.src = url;
+      if (!reducedMotion()) {
+        reveal = centreImg.animate?.([
+          { opacity: 0.45, transform: 'scale(.85) rotate(-9deg)' },
+          { opacity: 1, transform: 'scale(1) rotate(0deg)' },
+        ], { duration: 210, easing: 'cubic-bezier(.19,.83,.29,1)' });
+      }
     }
     const target = (360 * idx) / n;
     let t = target;
@@ -567,6 +558,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     active: () => on,
     dispose() {
       if (ro) ro.disconnect();
+      reveal?.cancel();
       spring.stop();
       if (frame) cancelUiFrame(frame);
       frame = 0;
