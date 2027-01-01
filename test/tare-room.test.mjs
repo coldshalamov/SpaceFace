@@ -23,9 +23,20 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   update(site, 4);
   assert.equal(fire.intensity, 0);
   root.updateMatrixWorld();
+  const ids = new Set();
   root.traverse(m => {
+    const g = m.geometry;
+    if (g?.attributes.color) assert.ok(g.attributes.color.array.every(Number.isFinite));
+    for (const part of m.userData.tareParts ?? []) {
+      ids.add(part.id);
+      if ('slot' in part) assert.ok(part.slot >= 0 && part.slot < m.count);
+      else assert.ok(part.first >= 0 && part.count > 0 &&
+        part.first + part.count <= (g.index?.count ?? g.attributes.position.count));
+    }
     if (m.isInstancedMesh) assert.ok(m.instanceMatrix.array.every(Number.isFinite));
   });
+  for (let i = 0; i < 200; i++) assert.ok(ids.has('cell/' + i + '/frame'));
+  for (let i = 0; i < 11; i++) assert.ok(ids.has('hearth/grate/' + i));
 });
 
 test('two catches share one Rope surface and releasing both clears the strip', () => {

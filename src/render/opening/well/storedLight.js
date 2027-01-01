@@ -46,7 +46,9 @@ export function storeLight(root, k, batches) {
     for (let i = 0; i < position.count; i++) {
       const u = (position.getX(i) + 224) / width, v = (position.getZ(i) + 544) / height;
       uv.setXY(i, u, v);
-      const a = layers[4 * (Math.floor(v * height) * width + Math.floor(u * width)) + 3] / 255;
+      const x = T.MathUtils.clamp(Math.floor(u * width), 0, width - 1);
+      const z = T.MathUtils.clamp(Math.floor(v * height), 0, height - 1);
+      const a = layers[4 * (z * width + x) + 3] / 255;
       color.setXYZ(i, a * color.getX(i), a * color.getY(i), a * color.getZ(i));
     }
     g.setAttribute('uv1', uv);

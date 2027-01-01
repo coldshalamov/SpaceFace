@@ -5,12 +5,19 @@ import { frameExtent } from '../../frameView.js';
 import { SpaceRenderGraph } from '../../post/spaceRenderGraph.js';
 import { rendererSectorPost } from '../../rendererSectorPost.js';
 import { loadFoundryIblTexture } from '../../foundryEnvironment.js';
+import { bootstrapProfileSettingsBeforeRegistry, applyFirstRunGraphicsPreset } from '../../../core/graphicsProfileBootstrap.js';
 import { detectGpu } from '../../../core/videoSettingsDefaults.js';
 import { resolveLookPost } from '../../../data/lookMoods.js';
 
 // The dev shortcut runs before title startup. The title can instead lend its
 // live surface while it is parked, keeping its last frame until first paint.
 export async function roomStage(state, canvas, flight, inbound) {
+  if (flight?.state?.settings?.video) {
+    state.settings.video = { ...flight.state.settings.video };
+  } else if (!flight) {
+    const profile = { settings: state.settings };
+    if (bootstrapProfileSettingsBeforeRegistry(profile)) state.settings.video = profile.settings.video;
+  }
   const renderer = flight?.renderer ?? createFlightRenderer(canvas,
     resolveWebGlRendererFlags({ video: state.settings.video }));
   const previous = {
@@ -20,6 +27,7 @@ export async function roomStage(state, canvas, flight, inbound) {
   const reset = renderer.info.autoReset;
   const shadows = renderer.shadowMap.enabled;
   state.render.gpu = detectGpu(renderer);
+  if (!flight) applyFirstRunGraphicsPreset(state, state.render.gpu);
   const post = { ...rendererSectorPost, state, renderer, _foundrySet: true,
     _sectorPost: resolveLookPost({ look: 'foundry' }) };
   const scene = new T.Scene();
