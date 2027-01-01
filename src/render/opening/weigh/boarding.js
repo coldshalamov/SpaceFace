@@ -40,6 +40,24 @@ export function boarding(road, steel, site, cast) {
     m.setColorAt(0, new T.Color());
     return m;
   }
+  const lamps = at(group,new T.InstancedMesh(new T.PlaneGeometry(1,2),new T.ShaderMaterial({
+    transparent:true, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide,
+    vertexShader:`
+      varying vec2 beam;
+      void main(){
+        beam=uv;
+        vec3 q=vec3(-uv.x*9.,.21-uv.x*2.52,(uv.y-.5)*(.27+uv.x*3.6));
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(q,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 beam;
+      void main(){
+        float a=(1.-smoothstep(.08,.5,abs(beam.y-.5)))*(.31-.2*beam.x);
+        gl_FragColor=vec4(1.,.74,.39,a);
+      }`,
+  }),9));
+  lamps.material.forceSinglePass=true;
+  lamps.frustumCulled=false;
   const rings = cast.repeat(group,'bow',Array.from({length:5},()=>[0,0,0,0]));
   rings.frustumCulled = false;
   const bulbs = batch(new T.SphereGeometry(1,10,6),5);
@@ -118,6 +136,15 @@ export function boarding(road, steel, site, cast) {
     const ride = site.ride;
     group.visible = !!ride;
     if (!ride) return;
+    lamps.count=0;
+    for (const d of ride.riders) if (!d.caught) {
+      pose.position.copy(d.pos);
+      pose.rotation.set(0,Math.PI-d.rot,0);
+      pose.scale.setScalar(1);
+      pose.updateMatrix();
+      lamps.setMatrixAt(lamps.count++,pose.matrix);
+    }
+    lamps.instanceMatrix.needsUpdate=true;
     lantern.intensity = 0;
     rings.count = bulbs.count = strands.count = grit.count = 0;
     for (const w of ride.wagons) {

@@ -37,7 +37,7 @@ export function buildRide(site) {
     r.wagons.push(body(site, 'wagon', -17, 1060, i ? 90 : 260, 4, { fixed: true, hook: i > 0, car: i, vel: { x: 0, z: 0 } }));
   }
   // The platform. Nine who do this every morning, Wick, who has missed twice, and 577.
-  for (let i = 0; i < 9; i++) r.riders.push(tin(site, -11, 940 - i * 7, { car: 1 + Math.floor(i / 2), short: !!(i % 2), early: i % 3 * 0.05 }));
+  for (let i = 0; i < 9; i++) r.riders.push(tin(site, i ? -11 : -3, 940 - i * 7, { car: 1 + Math.floor(i / 2), short: !!(i % 2), early: i % 3 * 0.05 }));
   r.wick = tin(site, -10, 956, { number: 611 });
   r.third = tin(site, -10, 872, { number: 577 });
   for (const [x, y] of LEGS) body(site, 'leg', x, y, 400, 2, { fixed: true, hit: 0 });
@@ -135,7 +135,12 @@ function rider(r, d, now, dt) {
   if (d.gone) return;
   const w = r.wagons[d.car];
   if (!d.line && !d.flying) {
-    if (now > r.called) drive(d, clamp(-10 - d.pos.x, -1.5, 1.5), 0, dt * 2);
+    d.rot = Math.PI - .11 * Math.cos(d.early * 46 + now);
+    const first = d === r.riders[0];
+    if (now > r.called - (first ? .49 : 0)) {
+      const limit = first ? 5 : 1.5;
+      drive(d, clamp((-10 - d.pos.x)*2, -limit, limit), 0, dt * 4);
+    }
     else drive(d, 0, 0, dt * 2);
     if (w.s > 0 && w.pos.z > d.pos.z - 2 - d.early * 60 && distance(w.pos, d.pos) < 16) { d.line = w; d.caught = now; }
     return;
