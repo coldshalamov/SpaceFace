@@ -585,6 +585,7 @@ export const onboarding = {
     const bus = this.bus;
     bindHour(this);
     this._unsubs.push(bus.on('game:newGame', p => {
+      if (this.state.onboarding?.hour) delete this.state.onboarding.hour;
       this._hourStart = SF_DEV && p?.opening === 'hour' && !p.crucibleLaunch;
     }));
     // The first-run splash is the sole opening line. B0 waits until it is physically removed.

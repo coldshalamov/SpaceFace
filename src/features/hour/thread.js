@@ -3,6 +3,11 @@ import { stampHaulWreck } from '../../combat/haulState.js';
 import { marketRowsFor } from '../../economy/marketModel.js';
 import { addSalvage } from '../../systems/cargo.js';
 import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { SWARM_SHOVE_CARD_ID } from '../../data/swarmRanks.js';
+import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
+import { insertDressingRow } from '../../world/dressingTable.js';
+import { passageBarSpec, passageLoad } from '../../world/flightPassageLayout.js';
 
 const HOME = 'sector_helios_prime';
 const BERTH = 'station_helios';
@@ -11,6 +16,40 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const offset = (p, x, z) => ({ x: p.x + x, z: p.z + z });
 const find = (state, role) => state.entityList.find(e => e.alive && e.data?.hourRole === role);
 const port = state => state.entityList.find(e => e.alive && e.data?.stationId === BERTH && e.type === 'station');
+
+// The lean is a bearing, never a waypoint override. Charting a detour keeps it.
+export function hourLean(state) {
+  const h = state.onboarding?.hour;
+  if (!h) return null;
+  switch (h.beat) {
+    case 'lean': case 'meal': return find(state, 'engine')?.pos || h.first;
+    case 'job': return find(state, 'load')?.pos;
+    case 'raid': return find(state, 'raider')?.pos;
+    case 'feed': return h.core;
+    case 'wall': return find(state, PARTS[1])?.pos;
+    case 'beyond': return state.entityList.find(e => e.alive && e.data?.isGate)?.pos;
+    default: return port(state)?.pos;
+  }
+}
+
+// A split hold with two exits. Use the vault's surveyed colliders, keeping
+// the loose intake a saleable hull instead of a mission-pinned resource.
+function intake(owner, station) {
+  const { state } = owner;
+  const pos = offset(station.pos, 2400, 0);
+  const local = globalToSectorLocalForSector(pos, HOME);
+  const site = {
+    id: 'hour_intake', name: 'Berth 9', sectorId: HOME, center: [local.x, local.z], rot: 0, cos: 1, sin: 0,
+    load: ['cage', 0, 0, 42, 'Blocked intake'], walls: true,
+    bars: [['rib', -90, -49, 250, 0], ['rib', -90, 49, 250, 0]],
+  };
+  if (!state.world.dressing?.rows.some(row => row.data?.vaultId === site.id)) {
+    for (let i = 0; i < site.bars.length; i++) insertDressingRow(state, passageBarSpec(site, i));
+  }
+  const cargo = passageLoad(site);
+  const body = find(state, 'load') || wreck(owner, 'load', cargo.name, pos, cargo.physicalBody.mass, cargo.radius);
+  markLoad(state, body);
+}
 
 // The existing onboarding section owns this alternative route. v1 and v2 are
 // ordinary campaigns, including a v2 rail loaded over a running hour.
@@ -39,6 +78,7 @@ export function startHour(owner) {
   const { state, registry } = owner;
   registry.get('missions')?._withdrawContract47aColdStartForCrucible();
   registry.get('economy').chargeCredits(state.player.credits, 'impound');
+  state.fuel.current = Math.min(state.fuel.current, 8);
   const start = state.entities.get(state.playerId).pos;
   state.onboarding = { active: false, finished: true, hour: {
     beat: 'lean', mood: 'hungry', meals: 0, eaten: 0, shoves: 0, delay: null,
@@ -59,12 +99,11 @@ function stage(owner) {
   const station = port(state);
   if (!station) return;
   if (['job', 'tow', 'raid', 'feed', 'return'].includes(h.beat)) {
-    const load = find(state, 'load') || wreck(owner, 'load', 'Berth 9 • blocked intake', offset(station.pos, 2400, 0), 42, 12);
-    markLoad(state, load);
+    intake(owner, station);
   }
   if (h.beat === 'wall') {
     for (const [i, id] of PARTS.entries()) {
-      if (!find(state, id)) wreck(owner, id, id, offset(station.pos, station.radius + 90, (i - 1) * 55), 4, 5);
+      if (!find(state, id)) wreck(owner, id, MODULE_BY_ID.get(id).name, offset(station.pos, station.radius + 90, (i - 1) * 55), 4, 5);
     }
   }
 }
@@ -80,11 +119,14 @@ export function bindHour(owner) {
   on('dock:docked', (h, p) => {
     if (h.beat !== 'berth' || p.stationId !== BERTH) return;
     const bank = registry.get('economy');
+    const previous = state.player.debt || 0;
     const fuel = marketRowsFor(state, BERTH).cmdty_fuel_cells;
     const bill = 180 + Math.round(fuel?.lastBuy || 97);
     const paid = Math.min(state.player.credits, bill);
     bank.chargeCredits(paid, 'service:berth');
-    h.note = bank._fileDebt(bill - paid);
+    bank._fileDebt(bill - paid);
+    if (state.fuel.current < state.fuel.max) bank.handleService({ type: 'refuel', amount: 8 });
+    h.note = (state.player.debt || 0) - previous;
     h.beat = 'job';
     stage(owner);
   });
@@ -92,6 +134,7 @@ export function bindHour(owner) {
     if (h.beat !== 'raid') return;
     const target = state.entities.get(p.id);
     if (target?.data?.hourRole !== 'raider' && !(p.targetHostileToPlayer && p.killerId === state.playerId)) return;
+    if (!target?.pos && !p.pos) return;
     h.core = offset(target?.pos || p.pos, 0, 0);
     h.beat = 'feed';
     h.eaten = 0;
@@ -109,21 +152,24 @@ export function stepHour(owner, dt) {
   const h = state.onboarding.hour;
   const pilot = state.entities.get(state.playerId);
   if (!pilot?.alive || state.world.currentSectorId !== HOME) return;
-  const held = state.player.tether?.active && state.entities.get(state.player.tether.targetId);
-  if (h.beat === 'wall' && PARTS.includes(held?.data.hourRole)) {
-    const defId = held.data.hourRole;
+  const held = state.player.tether?.active ? state.entities.get(state.player.tether.targetId) : null;
+  const role = held?.data?.hourRole;
+  if (h.beat === 'wall' && PARTS.includes(role)) {
+    const defId = role;
     if (!owner.registry.get('ships').grantModule({ defId, reason: 'wreck-wall' })) return;
     h.part = defId;
     h.beat = 'beyond';
     h.mood = 'curious';
+    owner.registry.get('missions')?._installContract47aColdStart();
     for (const id of PARTS) {
       const body = find(state, id);
       if (body) owner.helpers.removeEntity(body.id);
     }
     return;
   }
-  if (h.beat === 'job' && held?.data.hourRole === 'load') h.beat = 'tow';
-  if (h.beat === 'tow' && held?.data.hourRole === 'load' && distance(held.pos, port(state).pos) <= 1200) {
+  if (h.beat === 'job' && role === 'load') h.beat = 'tow';
+  const station = h.beat === 'tow' && role === 'load' && port(state);
+  if (station && distance(held.pos, station.pos) <= 1200) {
     for (const side of [-1, 1]) {
       const spec = makeEnemySpawnSpec('wasp_swarmer', 1, offset(pilot.pos, -240, side * 55));
       Object.assign(spec.data.ai, { spawnContext: 'encounter', huntPlayer: true, forcePlayerTarget: true });
@@ -146,6 +192,7 @@ export function stepHour(owner, dt) {
   h.mood = first ? 'quiet' : 'hot';
   h.beat = first ? 'berth' : 'return';
   bus.emit('pilot:xpEarned', { xp: first ? 3 : 6, source: 'engine' });
+  if (!first) owner.registry.get('runSession')._fitAdventureRank(SWARM_SHOVE_CARD_ID);
   if (first) {
     addSalvage(state, 'cmdty_ore_goldium', 1);
     bus.emit('economy:grantCredits', { amount: 41, reason: 'cash_tin' });

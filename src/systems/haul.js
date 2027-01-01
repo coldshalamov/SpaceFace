@@ -919,6 +919,7 @@ export const haul = {
     const stationId = p && p.stationId, sale = stationId ? this._forSale() : null;
     if (!sale) return;
     const { line, sellsCore, ships } = sale, wanted = isPlayerWanted(state);
+    const hourLoad = state.onboarding?.hour && ships.some(s => s.entity.data?.hourRole === 'load');
     const { count, mass, credits } = haulSale(ships.map(ship => ship.mass), wanted);
     // Out of the haul first, or whoever hears that the Rope let go would put them down again.
     const sold = new Set(ships.map(ship => ship.entity.id));
@@ -936,7 +937,7 @@ export const haul = {
     }
     this.bus.emit('economy:grantCredits', { amount: credits, reason: 'haul:sold' });
     const told = { count, mass, credits, stationId, wanted };
-    if (state.onboarding?.hour && ships.some(s => s.entity.data?.hourRole === 'load')) told.hourLoad = true;
+    if (hourLoad) told.hourLoad = true;
     let text = haulSaleLine(told);
     const offer = this._firstBuy(stationId, wanted);
     if (offer) {
