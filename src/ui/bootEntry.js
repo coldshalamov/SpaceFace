@@ -1,4 +1,5 @@
 import { bootMark } from '../core/bootTimeline.js';
+import { SF_DEV } from '../core/devMode.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { afterPresent } from '../core/pacedSlice.js';
@@ -76,6 +77,10 @@ function lateSheets(doc) {
 }
 
 async function start() {
+  if (SF_DEV && new URLSearchParams(window.location.search).get('opening') === 'tare') {
+    const { startTare } = await import('./tareOpening.js');
+    return startTare(new URLSearchParams(window.location.search).get('beat'));
+  }
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
   const workerRestart = createWorkerRestartSession(window);

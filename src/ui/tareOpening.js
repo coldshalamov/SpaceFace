@@ -1,0 +1,77 @@
+import { enterTare, leaveTare, tickTare } from '../features/tare/runtime.js';
+import { createWellView } from '../render/opening/well/view.js';
+import { startBrowserFrameHost } from './uiFrameClock.js';
+
+export async function startTare(beat) {
+  const site = enterTare(beat);
+  const canvas = document.createElement('canvas');
+  const view = await createWellView(site, canvas);
+  const hud = document.createElement('div');
+
+  const caption = document.createElement('div');
+  const mass = document.createElement('div');
+  hud.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:none;color:#f4f7ff;user-select:none';
+
+  caption.style.cssText = 'position:absolute;bottom:9%;width:100%;text-align:center;font:600 18px monospace;text-shadow:0 1px 4px black';
+  mass.style.cssText = 'position:absolute;right:3%;bottom:5%;text-align:right;white-space:pre;color:#a9e4ff;font:16px monospace;text-shadow:0 1px 4px black';
+  mass.textContent = '1,899.0 t\n1.9 t';
+  hud.append(canvas, caption, mass);
+  document.body.replaceChildren(hud);
+  document.body.classList.remove('sf-boot-open');
+  const events = new AbortController();
+  const listen = (type, fn) => window.addEventListener(type, fn, { signal: events.signal });
+  const keys = new Set();
+  let x = innerWidth / 2, y = innerHeight / 3;
+  let rope = false, shove = false, fire = false;
+  listen('resize', view.resize);
+  listen('pointermove', e => { x = e.clientX; y = e.clientY; });
+  listen('pointerdown', e => { if (e.button === 0) fire = true; });
+  listen('pointerup', e => { if (e.button === 0) fire = false; });
+  listen('keydown', e => {
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (e.code === 'KeyF') rope = true;
+    if (e.code === 'Digit2') shove = true;
+    if (e.code === 'Escape') location.assign(location.pathname);
+  });
+  listen('keyup', e => keys.delete(e.code));
+  listen('blur', () => {
+    keys.clear();
+    rope = shove = fire = false;
+  });
+  const host = startBrowserFrameHost(window);
+  let last, pending = 0;
+  function frame(ms) {
+    const dt = Math.min(0.25, (ms - (last ?? ms)) / 1000);
+    last = ms;
+    pending += dt * 60;
+    while (pending >= 1) {
+      const input = site.state.input;
+      input.aimWorld = view.aim(x, y);
+      input.moveX = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+      input.moveZ = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
+      input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      input.brake = keys.has('Space');
+      input.pull = keys.has('Digit1');
+      Object.assign(input, { fire, rope, shove });
+      tickTare(site);
+      rope = shove = false;
+      pending--;
+    }
+    view.draw(dt, site.state.simTime, x, y);
+
+    const now = site.state.simTime;
+    caption.textContent = site.out ? '' : now >= 6 && now < 12
+      ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
+      : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
+    mass.hidden = !!site.out && now - site.out < 4;
+    host.requestFrame(frame);
+  }
+  listen('pagehide', () => {
+    host.stop();
+    events.abort();
+    view.dispose();
+    leaveTare(site);
+  });
+  host.requestFrame(frame);
+}
