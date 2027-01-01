@@ -464,6 +464,16 @@ export function anvilArcTarget(state, worker, angle, laneRadius, native = null) 
   return null;
 }
 
+// The empty tender's way back to its berth. Nereid's gate stands on the 2800 orbit it follows, so it goes round
+// that outside, as the loaded collector does. No open way: null, and it waits.
+export function anvilTenderReturnTarget(state, tender, native = null) {
+  const center = itinerary(tender)?.center, home = homeBerth(itinerary(tender));
+  if (!home || !finitePose(tender)) return null;
+  const angle = Math.atan2(tender.pos.z - center.z, tender.pos.x - center.x);
+  return Math.abs(angle) <= 0.35 ? home
+    : anvilArcTarget(state, tender, angle - Math.sign(angle) * 0.22, ANVIL_WORK.berthRadius, native);
+}
+
 export function anvilCollectionTarget(state, worker, native = null) {
   const center = itinerary(worker)?.center;
   if (!finitePose(worker) || !Number.isFinite(center?.x) || !Number.isFinite(center?.z)) return null;
@@ -955,7 +965,10 @@ export const anvilTrafficMethods = {
       }
       // Station approach radius is not a safe planet-wide lane: its tracking sweep
       // clips Nereid's gate. Use the authored2800 work orbit after clearing forecourt.
-      if (steerOutsideBand(this, receiver, home, 20, 35, ANVIL_WORK.berthRadius, 55)
+      const target = anvilTenderReturnTarget(this.state, receiver, this._registry?.get?.('physics')?._sg02);
+      if (!target) { hold(receiver); return; }
+      const arriving = target.x === home.x && target.z === home.z;
+      if (steer(this, receiver, target, arriving ? 20 : 0, arriving ? 55 : 35) && arriving
         && Math.hypot(finite(receiver.vel?.x), finite(receiver.vel?.z)) <= ANVIL_WORK.transferSpeed) {
         route.phase = 'receiving'; persist(this, receiver);
       }

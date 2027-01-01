@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { anvilReceiverFixture } from './fixtures/anvil-receiver-native.mjs';
-import { ANVIL_WORK, anvilArcTarget, anvilBandExitTarget, anvilCollectionTarget } from '../src/systems/anvilWork.js';
+import { ANVIL_WORK, anvilArcTarget, anvilBandExitTarget, anvilBuyerIngress, anvilCollectionTarget, anvilTenderReturnTarget } from '../src/systems/anvilWork.js';
 import { proxyOuterRadiusWu, resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 
 // Three-tick production fixture supplies real actor/catalog proxy definitions.
@@ -148,4 +148,29 @@ test('radial escape does not exempt approaching, crossing, or physically overlap
  }
  const behind={...gate,pos:point(0,1350)};c.vel={x:-25,z:0};
  assert.notDeepEqual(anvilBandExitTarget(c,state(behind)),nominal,'closing velocity still requires tracking room');
+});
+
+test('the empty tender leaves Tethys for its berth without touching the station or the Nereid gate', () => {
+  const tender = f.actor('receiver'), hull = proxyOuterRadiusWu(resolveCollisionProxyManifest(tender), tender);
+  const stations = f.state.entityList.filter(e => e.type === 'station' && e.alive !== false);
+  const buyer = stations.find(e => e.data.stationId === ANVIL_WORK.buyerId);
+  const nereid = stations.find(e => e.data.isGate && Math.hypot(e.pos.x - 14518, e.pos.z - 8722) < 1);
+  assert.ok(buyer && nereid);
+  const home = point(0, ANVIL_WORK.berthRadius), exit = anvilBuyerIngress(tender, buyer);
+  const t = { ...tender, pos: { ...exit }, vel: { x: 0, z: 0 },
+    data: { ...tender.data, itinerary: { ...tender.data.itinerary, phase: 'return_berth' } } };
+  const room = solid => Math.hypot(t.pos.x - solid.pos.x, t.pos.z - solid.pos.z)
+    - proxyOuterRadiusWu(resolveCollisionProxyManifest(solid), solid) - hull;
+  const atExit = room(buyer);
+  let seconds = 0;
+  for (; seconds < 180 && Math.hypot(t.pos.x - home.x, t.pos.z - home.z) > 20; seconds++) {
+    const target = anvilTenderReturnTarget(f.state, t);
+    assert.ok(target, `it still has a way home after ${seconds} s`);
+    const dx = target.x - t.pos.x, dz = target.z - t.pos.z, far = Math.hypot(dx, dz), go = Math.min(35, far);
+    t.vel = { x: dx / far * go, z: dz / far * go };
+    t.pos = { x: t.pos.x + t.vel.x, z: t.pos.z + t.vel.z };
+    assert.ok(room(nereid) > 0, `gate room ${room(nereid).toFixed(1)} after ${seconds} s`);
+    assert.ok(room(buyer) >= Math.min(0, atExit) - 1, `it does not back into the station after ${seconds} s`);
+  }
+  assert.ok(seconds < 180, 'it reaches its berth');
 });
