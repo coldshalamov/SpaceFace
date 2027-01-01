@@ -33,7 +33,7 @@ import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
 import {
   STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, publishedLineAcquisition, resolveMasslineBracketRead,
 } from './line/model.js';
-import { displayedPlayerLine } from '../core/inputCapture.js';
+import { displayedPlayerLine, flightPointerOnCanvas } from '../core/inputCapture.js';
 
 // Use the renderer's frame-local matrices throughout. In particular, an
 // instanced rock's proxy may still be parked at an old world position.
@@ -609,7 +609,13 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (pt) lastPoint = pt;
   }
 
-  function onCanvasLeave() {
+  function onCanvasLeave(event) {
+    // Releasing capture over a HUD plate sends a canvas leave even without
+    // another mouse move. The pointer still covers the same patch of sky.
+    if (event?.relatedTarget && flightPointerOnCanvas(event, canvas)) {
+      onPointerMove(event);
+      return;
+    }
     insideCanvas = false;
     lastPoint = null;
     clearPointer();
