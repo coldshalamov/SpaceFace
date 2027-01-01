@@ -1,11 +1,11 @@
-// node tools/art/tessera/tessera.mjs 5. Source Forge GLBs, never the compressed release.
+// node tools/art/tessera/tessera.mjs 7. Source Forge GLBs, never the compressed release.
 import * as T from 'three';
 import {dedup,prune,unpartition} from '@gltf-transform/functions';
 import {foundry,job,V} from './cast.mjs';
 import {paint,reel} from './reel.mjs';
 import {shop} from './shop.mjs';
 import {hull,cork} from './hitch.mjs';
-const r=Number(process.argv[2]||5),f=foundry(),pi=Math.PI,tau=pi*2;
+const r=Number(process.argv[2]||7),f=foundry(),pi=Math.PI,tau=pi*2;
 const olive=0x69702e,iron=0x4b4643,black=0x191818,bare=0xb4a695,orange=0xcc4b19;
 const chalk=0xf6e6c3,gold=0xe49826,red=0x873524;
 const primers=[0x975342,0x79877d,0xb89759,0x495e56];
@@ -56,35 +56,39 @@ async function refit(level,label){
   const shell=far?box:plate;
   shell(iron,x,y,-4.51,3.49,2.13,2.24);
   shell(black,x,y,-5.72,2.84,1.79,.45);
-  shell(orange,x,y,-6.51,2.29,1.21,1.48);
-  pin(iron,x,y-.18,-7.49,.321,1.27,far?6:13);
-  pin(bare,x,y-.18,-8.014,.388,.25,far?6:12);
-  if(!far){
-    if(near)await cork(s,level);
-    box(iron,x,y,-7.274,2.04,.96,.144);
-    box(black,x,y+.296,-7.357,.94,.164,.032);
-    box(bare,x,y+.403,-7.365,1.02,.048,.056);
-    for(let j=0;j<9;j++)box(black,x-.68,y-.36+j*.088,-7.366,.46,.052,.068);
-    pin(chalk,x+.71,y+.094,-7.392,.195,.129,12);
-    box(red,x+.71,y+.094,-7.465,.041,.29,.042,.54);
-    box(gold,x+.71,y-.27,-7.379,.39,.172,.068);
-    for(const d of [-1,1]){
-      pin(bare,x+d*1.82,y,z-.087,.109,.73,7,'y');
-      box(iron,x+d*1.84,y-.33,z-.12,.212,.22,.204);
-    }
-    if(detail){
-      wire(bare,.057,[[x-1.76,y+.04,z-.04],[x-1.78,y+.14,z-.31],[x-1.78,y+.59,z-.31],[x-1.78,y+.66,z]]);
+  // In the close shot the pilot's own machine now seats in this receiver.
+  const live=near&&r>=7;
+  if(!live){
+    shell(orange,x,y,-6.51,2.29,1.21,1.48);
+    pin(iron,x,y-.18,-7.49,.321,1.27,far?6:13);
+    pin(bare,x,y-.18,-8.014,.388,.25,far?6:12);
+    if(!far){
+      if(near)await cork(s,level);
+      box(iron,x,y,-7.274,2.04,.96,.144);
+      box(black,x,y+.296,-7.357,.94,.164,.032);
+      box(bare,x,y+.403,-7.365,1.02,.048,.056);
+      for(let j=0;j<9;j++)box(black,x-.68,y-.36+j*.088,-7.366,.46,.052,.068);
+      pin(chalk,x+.71,y+.094,-7.392,.195,.129,12);
+      box(red,x+.71,y+.094,-7.465,.041,.29,.042,.54);
+      box(gold,x+.71,y-.27,-7.379,.39,.172,.068);
       for(const d of [-1,1]){
-        box(bare,x+.496*d,y+.287,-7.384,.041,.203,.048);
-        pin(bare,x+.71+d*.16,y-.27,-7.415,.024,.026,5);
+        pin(bare,x+d*1.82,y,z-.087,.109,.73,7,'y');
+        box(iron,x+d*1.84,y-.33,z-.12,.212,.22,.204);
       }
-      for(let i=0;i<9;i++){
-        const a=i*pi/6-pi/6;
-        box(iron,x+.71+.152*Math.cos(a),y+.094+.152*Math.sin(a),-7.464,.042,.012,.012,a);
+      if(detail){
+        wire(bare,.057,[[x-1.76,y+.04,z-.04],[x-1.78,y+.14,z-.31],[x-1.78,y+.59,z-.31],[x-1.78,y+.66,z]]);
+        for(const d of [-1,1]){
+          box(bare,x+.496*d,y+.287,-7.384,.041,.203,.048);
+          pin(bare,x+.71+d*.16,y-.27,-7.415,.024,.026,5);
+        }
+        for(let i=0;i<9;i++){
+          const a=i*pi/6-pi/6;
+          box(iron,x+.71+.152*Math.cos(a),y+.094+.152*Math.sin(a),-7.464,.042,.012,.012,a);
+        }
+        text(black,'612',x+.71,y-.27,-7.419,.123,'back');
+        add(bare,new T.TorusGeometry(.414,.057,5,15).rotateX(pi*.34).translate(x,y-.53,-7.71));
+        for(let j=0;j<6;j++)pin(bare,x+.283*Math.cos(j*tau/6),y-.18+.283*Math.sin(j*tau/6),-8.151,.045,.103,5);
       }
-      text(black,'612',x+.71,y-.27,-7.419,.123,'back');
-      add(bare,new T.TorusGeometry(.414,.057,5,15).rotateX(pi*.34).translate(x,y-.53,-7.71));
-      for(let j=0;j<6;j++)pin(bare,x+.283*Math.cos(j*tau/6),y-.18+.283*Math.sin(j*tau/6),-8.151,.045,.103,5);
     }
   }
   if(far){
@@ -118,14 +122,14 @@ async function refit(level,label){
         if(near)for(let j=0;j<7;j++)box(j%3?bare:iron,x+1.61*d,2.61,-5.22+j*.226,.061,.049,.131);
       }
       box(iron,x,2.594,-5.475,3.16,.119,.164);
-      box(red,x+.16,2.102,-6.928,1.33,.14,.153);
-      if(near){
+      if(!live)box(red,x+.16,2.102,-6.928,1.33,.14,.153);
+      if(near&&!live){
         for(let j=0;j<5;j++)box(black,x-.68+j*.121,2.124,-6.53,.064,.109,.51);
         wire(gold,.028,[[x-1.64,2.44,-5.247],[x-1.4,2.75,-5.56],[x-.91,2.51,-5.96],[x-.85,2.02,-6.62]],5,7);
         for(let j=0;j<8;j++)box(bare,x+.45+j*.084,1.01,-7.45,.033,.09,.054);
       }
     }
-    for(let j=0;j<2;j++){
+    if(!live)for(let j=0;j<2;j++){
       box(j?gold:chalk,x+.19+.32*j,2.145+j*.021,-6.54+j*.129,.75,.101,.34);
       if(near)text(black,j?'612':'110',x+.19+.32*j,2.201+j*.021,-6.54+j*.129,.194,'port');
     }
