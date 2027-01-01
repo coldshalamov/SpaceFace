@@ -15,6 +15,9 @@ const UP = new T.Vector3(0, 1, 0);
 
 // Sodium tubes, one along each row. Worked out as the lines they are: a row of bulbs would cost six lights and look like one.
 const tubes = { outbound: { value: false }, tube: { value: Array.from({ length: ROWS }, () => new T.Vector2()) }, tubeColor: { value: new T.Color(1, 0.46, 0.13) } };
+const fire = new T.Vector4(), alarm = new T.Vector4();
+tubes.ventFire = { value: fire };
+tubes.alarmSweep = { value: alarm };
 export function underTubes(material) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -28,10 +31,17 @@ export function underTubes(material) {
       #endif
       tubeAt = (modelMatrix*w).xyz; }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 tubeAt; uniform bool outbound; uniform vec2 tube[${ROWS}]; uniform vec3 tubeColor;`)
+      varying vec3 tubeAt; uniform bool outbound; uniform vec2 tube[${ROWS}]; uniform vec3 tubeColor;
+      uniform vec4 ventFire, alarmSweep;`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { vec3 n = inverseTransformDirection(normal, viewMatrix), v = normalize(cameraPosition - tubeAt), back = reflect(-v, n);
       float gloss = 1. - material.roughness, sharp = 8. + 90.*gloss*gloss;
+      if (outbound) {
+        vec3 f = ventFire.xyz - tubeAt, a = alarmSweep.xyz - tubeAt;
+        vec3 spill = vec3(1.,.18,.036) * ventFire.w / (45. + dot(f,f))
+                   + vec3(1.,.045,.008) * alarmSweep.w / (80. + dot(a,a));
+        reflectedLight.directDiffuse += spill * diffuseColor.rgb * (.35 + .65*abs(n.z));
+      }
       for (int i = 0; i < ${ROWS}; i++) {
         if (tube[i].y <= 0.) continue;
         vec3 l = vec3(clamp(tubeAt.x, ${WEST}., ${EAST}.) - tubeAt.x, ${TUBE_Y.toFixed(1)} - tubeAt.y, tube[i].x - tubeAt.z);
@@ -172,6 +182,13 @@ export async function rack(scene, kit, people, camera, site) {
     /** gains: how hard each row burns, 0 to 1. */
     step(now, gains, height, lid) {
       tubes.outbound.value = !!site;
+      if (site) {
+        const h = site.hall, vent = h.vents.at(-1);
+        alarm.set(90 * Math.sin(now * 2.4), 12, site.pilot.pos.z - 32, h.release && !h.open ? 3800 : 0);
+        if (vent) fire.set(vent.x * .85, vent.y + 4, vent.z + 8,
+          (4400 + 1100 * Math.sin(now * 27)) * Math.exp((vent.at - now) * .4));
+        else fire.w = 0;
+      }
       update.draw(now, lives);
       open(now, lid, site?.hall, camera.position.z);
       pit.visible = lives.visible = tubeMesh.visible = !(site?.hall?.open && camera.position.z < -1335);

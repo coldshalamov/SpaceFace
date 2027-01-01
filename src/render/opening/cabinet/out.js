@@ -17,7 +17,7 @@ export async function outbound(scene, kit, site, drone, camera) {
   const stars = new T.BufferGeometry(), xyz = [], light = [];
   for (let i = 1; i <= 3100; i++) {
     const x = (i * .754877666 % 1 - .5) * 920;
-    const y = (i * .569840291 % 1 - .5) * 570 - 170;
+    const y = (i * .569840291 % 1 - .5) * 570;
     const flux = .14 + 2.8 * Math.pow(Math.abs(Math.sin(i * 94.17)), 70);
     xyz.push(x, y, -490);
     light.push(flux, flux * (.96 + .12 * Math.sin(i)), flux * (1 + .28 * Math.cos(i)));
@@ -30,8 +30,6 @@ export async function outbound(scene, kit, site, drone, camera) {
   const sky = at(room, new T.HemisphereLight(0xffd6a1, 0xae4113, .38));
   const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
   const flash = at(room, new T.PointLight(0xffc780, 0, 38));
-  const fire = at(room, new T.PointLight(0xff6a28, 0, 95));
-  const alarm = at(room, new T.PointLight(0xff3413, 0, 100));
   const haze = new T.FogExp2(0x715342, .0023);
   drone.root.updateMatrixWorld(true);
   const fleet = drone.root.clone();
@@ -56,14 +54,10 @@ export async function outbound(scene, kit, site, drone, camera) {
     if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
     flash.color.setHex(e?.make && now - e.at < .1 ? 0xd7eeff : 0xffc780);
     flash.intensity = e ? 8600 * Math.exp(-16 * (now - e.at)) : 0;
-    const vent = h.vents.at(-1);
-    if (vent) fire.position.set(vent.x * .85, vent.y + 4, vent.z + 8);
-    fire.intensity = vent ? (16000 + 3900 * Math.sin(now * 27)) * Math.exp((vent.at - now) * .4) : 0;
-    alarm.position.set(90 * Math.sin(now * 2.4), 12, site.pilot.pos.z - 32);
-    alarm.intensity = h.release && !h.open ? 18500 : 0;
     if (outside) {
-      fire.position.set(0, 2, -1263);
-      fire.intensity = 32000 + 9400 * Math.sin(now * 22);
+      flash.position.set(0, 2, -1263);
+      flash.color.setHex(0xff6a28);
+      flash.intensity = 32000 + 9400 * Math.sin(now * 22);
     }
     const lit = h.bays.filter(t => !t.failing).length / 54;
     sky.intensity = .58 + .21 * lit;
