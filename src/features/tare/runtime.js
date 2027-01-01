@@ -23,6 +23,7 @@ export const beats = [
   { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
   { id: 'haulway', start: [0, 510], goal: 'cabinet-out', done: s => s.pilot.pos.z < -1005,
+    build(site) { site.doors[1].open = true; },
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
   { id: 'cabinet-out', start: [0, 1042], done: s => !!s.hall.title, build: buildHall,
     camera: 30, controls: ['flight', 'rope', 'fire'] },
@@ -40,8 +41,8 @@ export function enterTare(beatId = 'cabinet') {
     held(b) { return this.lines.some(l => l.b === b); } };
   site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
   state.playerId = site.pilot.id;
-  if (beat.build) beat.build(site);
-  else buildWell(site);
+  if (!beat.inbound && beat.id !== 'cabinet-out') buildWell(site);
+  beat.build?.(site);
   if (beat.id === 'haulway') {
     site.out = site.caught = site.fist.end = -10;
     site.doors[2].broken = true;

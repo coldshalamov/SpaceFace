@@ -29,12 +29,18 @@ function fly(first = north, rest = north) {
 }
 
 test('hold W through all nine rows, dent the gate, hit it again and ride the air out', () => {
-  const { h, stops } = fly();
+  const { h, stops, site } = fly();
+  assert.equal(site.guards.length, 6);
+  assert.ok(site.guards.some(b => b.broken));
   assert.ok(h.title > 15 && h.title < 35);
   assert.ok(h.release > 0 && h.bays.every(b => b.at > h.release));
   assert.ok(h.roof.every(t => t.at));
   assert.ok(stops >= 5);
   assert.ok(h.dent && h.open - h.dent > .5);
+  assert.equal(h.teeth.length, 9);
+  assert.ok(h.teeth.every(b => b.at && b.at < h.open));
+  assert.ok(h.teeth[4].at < h.teeth[0].at);
+  assert.equal(h.teeth[0].at, h.teeth[8].at);
   assert.ok(h.bridges.every(b => b.at && b.held <= 1));
 });
 
@@ -53,4 +59,12 @@ test('one east throw frees the bank, with exactly the same wreck on replay', () 
     return [h.breakage.things.map(t => t.at), h.breakage.pieces];
   }
   assert.deepEqual(wreck(), wreck());
+});
+
+test('the way out of the Well reaches the hall without a beat link', () => {
+  const s = enterTare('haulway');
+  for (let i = 0; i < 360 && !s.hall; i++) tickTare(s, north);
+  assert.equal(s.beat.id, 'cabinet-out');
+  assert.equal(s.lines[0].b.kind, 'head');
+  assert.equal(s.pilot.mass, 1900);
 });
