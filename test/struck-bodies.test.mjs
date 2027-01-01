@@ -27,7 +27,7 @@ import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 const speed = b => Math.hypot(b.vel.x, b.vel.z);
 
 /** The pilot flies up +X with boost held; `bodies` are [kind, x, z, friend?] and sit still, engines and guns off. */
-async function charge(t, { hull, swarm = false, from = 330, bodies, seconds = 2 }) {
+async function charge(t, { hull, swarm = false, from = 330, bodies, seconds = 2, keys = ['KeyW', 'ShiftLeft'], each }) {
   const sim = createSimulation({ seed: 4, systems: [input, actions, flightV3, tumbleStates, collisionConsequences,
     physics, combat, aftermathWrecks, tetherGameplay, haul, mining] });
   const { state, registry, bus } = sim, system = registry.get('physics');
@@ -59,10 +59,10 @@ async function charge(t, { hull, swarm = false, from = 330, bodies, seconds = 2 
   bus.on('combat:collisionConsequence', p => out.hits.push(p));
   bus.on('entity:spawned', ({ entity: e }) => { if (e?.type === 'wreck') out.pieces.push({ e, life: e.occupantGeneration, at: state.tick }); });
   const send = code => registry.get('input').ingestLaneDomEvent(flightKeyDownDescriptor(state, { code }, () => null));
-  send('KeyW');
-  send('ShiftLeft');
+  keys.forEach(send);
   for (let i = 0; i < seconds * 60; i++) {
     sim.step(SIM_DT);
+    each?.(out, send);
     if (out.hits.some(h => h.otherId === pilot.id)) {
       out.first ??= speed(ships[0]);
       out.after.push(speed(pilot));
@@ -85,19 +85,58 @@ for (const swarm of [false, true]) {
     const blow = g.hits.find(h => h.otherId === g.pilot.id);
     assert.ok(blow.feelDeltaV > 380, `met at ${blow.feelDeltaV}`);
     assert.ok(g.first > 200, `it left at ${g.first}`);
-    // The old limit left it in the way, and the second meeting cost the pilot again.
-    assert.ok(g.after[3] >= g.after[0], `the pilot kept ${g.after}`);
+    // The old limit left it in the way, and the second meeting cost the pilot again. The step after the blow is
+    // the two parting, which costs him once. From there he only gains.
+    assert.ok(g.after[1] > 100 && g.after[4] >= g.after[1] && g.after[20] > g.after[4], `the pilot kept ${g.after}`);
   });
 
   test(`what the struck ship goes on to kill is the pilot's, once each, and so is its own end (${mode})`, async t => {
     const g = await charge(t, { hull: 'ship_kestrel', swarm, from: 390,
-      bodies: [['reaver_pirate', 160, 0], ['wasp_swarmer', 260, 0], ['wasp_swarmer', 340, 4]], seconds: 2 });
+      bodies: [['reaver_pirate', 160, 0], ['wasp_swarmer', 215, 4], ['wasp_swarmer', 340, 4]], seconds: 2 });
     const ids = g.ships.map(s => s.id), dead = g.kills.filter(k => ids.includes(k.id));
+    assert.ok(g.hits.some(h => h.targetId === ids[1] && h.otherId === ids[0]), 'the Reaver did land on the first Wasp');
     assert.equal(dead.length, 3);
     assert.equal(new Set(dead.map(k => k.id)).size, 3, 'nobody is counted twice');
     for (const k of dead) assert.equal(k.killerId, g.pilot.id);
   });
 }
+
+/** The longest he sits on one ship's nose going its speed, in steps, and how far he gets. */
+async function throughRow(t, kind, { swarm, off = 0, keys = ['KeyW', 'ShiftLeft'], from = 390 }) {
+  let still = 0, worst = 0;
+  const last = new Map();
+  const g = await charge(t, { hull: 'ship_kestrel', swarm, from, keys, seconds: 2.6,
+    bodies: Array.from({ length: 6 }, (_, i) => [kind, 160 + i * 55, off + (i % 2 ? 4 : -4)]),
+    each: ({ pilot, ships }) => {
+      let on = false;
+      for (const s of ships) {
+        const gap = s.alive === false ? Infinity : Math.hypot(s.pos.x - pilot.pos.x, s.pos.z - pilot.pos.z);
+        if (gap < 32 && s.pos.x > pilot.pos.x && Math.abs(gap - last.get(s)) < 0.1) on = true;
+        last.set(s, gap);
+      }
+      still = on ? still + 1 : 0;
+      worst = Math.max(worst, still);
+    } });
+  return { worst, x: g.pilot.pos.x, v: speed(g.pilot) };
+}
+
+test('a ship too heavy for the bow throws him off or lets him by. It never sticks to his nose', async t => {
+  for (const swarm of [false, true]) for (const kind of ['reaver_pirate', 'bruiser_brawler']) for (const off of [0, 8]) {
+    const g = await throughRow(t, kind, { swarm, off }), name = `${kind} ${off} ${swarm ? 'Swarm' : 'Adventure'}`;
+    assert.ok(g.worst <= 8, `${name}: stuck for ${g.worst} steps`);
+    assert.ok(g.x > 500 && g.v > 190, `${name}: at ${g.x}, doing ${g.v}`);
+  }
+});
+
+test('square on, he goes round it on the side he is steering for', async t => {
+  for (const [key, side] of [['KeyD', 1], ['KeyA', -1]]) {
+    let down = false;
+    const g = await charge(t, { hull: 'ship_kestrel', from: 195, keys: ['KeyW'], bodies: [['bruiser_brawler', 120, 0]], seconds: 0.7,
+      each: ({ pilot, ships }, send) => { if (!down && ships[0].pos.x - pilot.pos.x < 50) { down = true; send(key); } } });
+    assert.ok(g.hits.some(h => h.otherId === g.pilot.id), key);
+    assert.ok(side * g.ships[0].vel.z < -3 && side * (g.pilot.pos.z - g.ships[0].pos.z) > 0, `${key}: it leaves at ${g.ships[0].vel.z}`);
+  }
+});
 
 test('pieces go the way of the blow, and never more of them than the limit', async t => {
   for (const hull of ['ship_ironback', 'ship_atlas']) {

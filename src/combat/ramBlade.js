@@ -12,7 +12,8 @@ import { HAUL } from '../data/haul.js';
 import { SWARM_PLATING_BLADE, SWARM_PLATING_BLADE_RANK, SWARM_RANK_PLATING_ID, swarmRunRank } from '../data/swarmRanks.js';
 import { noteHaulScrap } from './haulState.js';
 
-import { BOW, bowForFit } from '../core/flight/bow.js';
+import { BOW, GLANCE, bowForFit } from '../core/flight/bow.js';
+import { heldTurn } from '../core/flight/kick.js';
 import { pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
 
 // Both solvers leave the first ship alive for what it hits next.
@@ -140,6 +141,26 @@ function carryOn(charge, player, x, z, tick) {
 const BURST_LIGHT = 1.4;
 function bursts(blade, speed, mass, own) {
   return blade.burstSpeed > 0 && speed * Math.min(BURST_LIGHT, Math.sqrt(own / mass)) >= blade.burstSpeed;
+}
+
+/**
+ * The pilot drove into a ship too heavy for his bow. The two part by one equal and opposite push: a little back
+ * off each other, and more to the sides, so he goes past. A blow that is already sliding them past is left alone.
+ * Square on, he goes to the side he is steering for, or the one he is on. (nx, nz) points from him to it.
+ */
+export function glanceOff(player, target, closing, nx, nz, tick) {
+  const own = massOf(player), mass = massOf(target), shared = own * mass / (own + mass);
+  if (!(closing >= GLANCE.minClosing) || mass <= own * BOW.maxMassRatio) return;
+  const vx = num(target.vel?.x) - num(player.vel?.x), vz = num(target.vel?.z) - num(player.vel?.z);
+  const beside = (num(target.pos.z) - num(player.pos.z)) * nx - (num(target.pos.x) - num(player.pos.x)) * nz;
+  const slide = vz * nx - vx * nz, want = closing * GLANCE.aside; // where it goes, seen along the blow: + is right
+  if (Math.abs(slide) >= want) return;
+  const side = -heldTurn(player) || Math.sign(beside) || 1;
+  const back = Math.max(0, closing * GLANCE.back - (vx * nx + vz * nz)) * shared;
+  const aside = (want * side - slide) * shared;
+  const x = nx * back - nz * aside, z = nz * back + nx * aside, actorId = String(player.id);
+  queuePhysicsImpulse(target, { x, y: 0, z }, { tick, kind: 'glance', actorId });
+  queuePhysicsImpulse(player, { x: -x, y: 0, z: -z }, { tick, kind: 'glance', actorId });
 }
 
 /**

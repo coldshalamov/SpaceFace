@@ -90,6 +90,11 @@ export function forgetKickKeys(ship) {
   b.stick = null;
 }
 
+/** The turn key he is holding: 1 right, -1 left, 0 neither. */
+export function heldTurn(ship) {
+  return books.get(ship)?.side || 0;
+}
+
 /** Once a flight step: which way the keys point, when the last one landed, and how far the nose has turned since. */
 export function readKickKeys(ship, raw, now) {
   const b = bookOf(ship);
