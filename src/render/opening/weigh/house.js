@@ -1,3 +1,5 @@
+import { coldStore } from './window.js';
+import { contents } from './effects.js';
 import { ledger } from './board.js';
 import { balance } from './balance.js';
 import { castings } from './castings.js';
@@ -12,6 +14,8 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
   const hall = at(root, new T.Group());
   const { box, finish } = stock(hall, steel);
   const cast = await castings(steel);
+  const wet = coldStore(hall, cast);
+  const details = contents(hall, steel, cast, site);
   const instrument = await balance(hall, steel, cast, site);
   const throat = intake(hall, steel, drawer);
   const amber = [], white = [];
@@ -27,7 +31,8 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
       box(0, 5.4 * sign, roof - .4, z, .62, .83, 5);
       if (i === 4 || i === 7) {
         const end = z + (i === 4 ? -2.5 : 2.5);
-        box(3, sign * 17, 3, end, 16, 9.2, .34);
+        if (i === 7) box(3, sign * 17, 3, end, 16, 9.2, .34);
+        else box(0, sign * 21, 3, end, 8, 9.2, .34);
         box(0, sign * 12.5, 12.75, end, 25, 10.5, .34);
       }
       if (i === 9) box(0, 16 * sign, 3, z - 2.5, 14, 9.3, .46);
@@ -37,13 +42,19 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
       const x = spread * s;
       if (i === 5 || i === 6) box(0, 7.15 * s, -1.9, z, .3, .5, 4.98);
       box(3, x * .98, 6.8, z, .41, 1.35, 4.99);
-      box(0, x, 2.8, z - 2.39, .58, 9, .22);
+      if (s < 0 || i !== 3) box(0, x, 2.8, z - 2.39, .58, 9, .22);
       box(1, x, -.99, z, .36, 1.33, 5);
       if (works) {
         box(4, x, 12.58, z, .64, 11, 5);
         box(0, x * .96, 11.6, z, 1.08, 12.8, .8);
         box(0, x * .82, 14, z, .7, 10.6, .71, .86 * s);
         box(0, 16 * s, -1.93, z, 18, .45, 4.99);
+      }
+      if (works && s > 0) {
+        box(7, 16.8, 2.67, z, .32, 7.41, 5);
+        box(7, 13, 5.04, z, 8, .31, 5);
+        box(0, 9, -.94, z, .3, 1.35, 5);
+        white.push([10.12, 4.67, z, .32, .13, 4.68]);
       }
       const office = s > 0 && i < 4;
       if (office) {
@@ -64,8 +75,8 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
   lights(hall, 0xffac49, amber);
   lights(hall, 0xd9ffde, white);
   at(root, new T.PointLight(0xd2ffda, 345, 22), 8, 3, -1037);
-  at(root, new T.PointLight(0xff9034, 235, 22), -7, 4, -1041);
-  at(root, new T.PointLight(0xffbc6c, 215, 23), 0, 6.1, -1021);
+  at(root, new T.PointLight(0xff9034, 178, 19), -7, 4, -1041);
+  at(root, new T.PointLight(0xffbc6c, 88, 18), 3, 6.1, -1023);
   const door = at(hall, new T.Group(), 0, 0, -1005);
   const gate = stock(door, steel);
   for (let i = 0; i < 9; i++) gate.box(0, 0, i - 1.15, 0, 46, .97, .48);
@@ -84,7 +95,11 @@ export async function weighhouse(root, inside, site, camera, rock, drawer) {
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
     const clear = T.MathUtils.smoothstep(z, -1038, -1026);
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
-    if (hall.visible) instrument(now);
+    if (hall.visible) {
+      instrument(now);
+      wet(now);
+      details(now);
+    }
     road.visible = open && z < -470;
   };
 }

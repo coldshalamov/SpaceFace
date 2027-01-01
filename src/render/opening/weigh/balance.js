@@ -16,9 +16,9 @@ export async function balance(hall, steel, cast, site) {
   mount('saddle', -5, 12, -1035);
   const hoist = ['weight', 'chain'].map(k => mount(k, -21, 12, -1035));
   const deck = ['plate', 'linkage', 'shim'].map(k => mount(k, 0, -1.45, -1035));
-  mount('dial', -9, 7, -1031);
-  mount('glass', -9, 7, -1031);
-  const needle = mount('needle', -9, 7, -1031);
+  mount('dial', -10.3, 5.26, -1031);
+  mount('glass', -10.3, 5.26, -1031);
+  const needle = mount('needle', -10.3, 5.26, -1031);
   const bar = mount('bar', 0, 0, -1027);
   const ballast = mount('ballast', 0, 0, -1027);
   mount('guide', 0, 0, -1027);
@@ -34,10 +34,10 @@ export async function balance(hall, steel, cast, site) {
       box(1, -23 + 3.18 * i, 8.64, -1035 + 1.39 * s, .21, 3.57, .22, i % 2 ? 1.21 : -1.21);
     }
   }
-  box(0, -9, 7, -1034, 1.11, 1.11, 4.35);
-  box(0, -9, 8, -1033, .8, 2.7, 1.4);
+  box(0, -10.3, 5.26, -1034, 1.11, 1.11, 4.35);
+  box(0, -10.3, 7.25, -1033, .8, 4.4, 1.4);
   finish();
-  at(hall, new T.PointLight(0xffcf89, 420, 19), -9, 9, -1038);
+  at(hall, new T.PointLight(0xffcf89, 92, 16), -15.5, 5.2, -1035);
   at(hall, new T.PointLight(0xffa158, 280, 18), -18, 12, -1040);
   at(hall, new T.PointLight(0xffda98, 36, 8), 5.4, -2.42, -1039.8);
   const booth = k => mount(k, 9, -.25, -1047.5, -Math.PI / 2);
@@ -45,9 +45,17 @@ export async function balance(hall, steel, cast, site) {
   const staff = ['clerk0', 'clerk1', 'clerk2'].map(booth);
   const fan = mount('fan', 9.4, 3.45, -1044, -Math.PI / 2);
   const lamp = at(hall, new T.PointLight(0xffd491, 65, 7), 10, 2, -1047);
-  let last = 0, reading = 0, speed = 0;
+  const prints = at(hall, new T.InstancedMesh(new T.SphereGeometry(1, 12, 7),
+    new T.MeshStandardMaterial({ color: 0x423725, roughness: .74 }), 9));
+  for (let i = 0; i < 9; i++) {
+    const a = i * Math.PI * 2 / 9;
+    prints.setMatrixAt(i, new T.Matrix4().makeScale(.17, .022, .17).setPosition(1.32 * Math.sin(a), .034, 1.32 * Math.cos(a)));
+  }
+  let last = 0, reading = 0, speed = 0, contact = -5, loaded = false;
   return now => {
     const s = site.scale, amount = s?.gross ?? 0;
+    if (amount > 1 && !loaded) contact = now;
+    loaded = amount > 1;
     const dt = T.MathUtils.clamp(now - last, 0, .066);
     last = now;
     // Damped movement of the instrument only. The real reading belongs to stepScale.
@@ -59,7 +67,11 @@ export async function balance(hall, steel, cast, site) {
     beam.rotation.z = .055 * travel;
     for (const part of hoist) part.position.y = 12 + .88 * travel;
     for (const part of deck) part.position.y = -1.45 - .49 * travel;
-    needle.rotation.z = -Math.max(0, reading) * Math.PI / 8;
+    const since = now - contact;
+    const kick = Math.sin(7.9 * since) * Math.exp(-2.3 * since) * 2.52;
+    needle.rotation.z = -T.MathUtils.clamp(reading + (loaded ? kick : 0), 0, 6) * Math.PI / 8;
+    prints.position.y = deck[0].position.y;
+    prints.visible = !!s?.ghost;
     const lift = s?.bar || 0;
     bar.position.y = 4.1 * lift - .22 * Math.sin(lift * Math.PI) ** 12;
     ballast.position.y = -bar.position.y;

@@ -8,7 +8,7 @@ function message(s) {
   const count = s?.count ?? 613;
   const rows = [['ROLL', '612'], ['COUNT', count], count === 613 ? ['OVER', 1] : ['CORRECT', ''],
     ['GROSS', s ? format(s.gross) : '1.9'], ['TARE', s ? format(s.tare) : '1.9'], ['NET', s ? format(s.net) : '0.0']];
-  return rows.map(([label, n]) => label.padEnd(8) + String(n).padStart(4)).join('');
+  return rows.map(([label, n]) => label.padEnd(8) + String(n).padStart(3) + ' ').join('');
 }
 
 export function ledger(hall, cast) {
@@ -16,7 +16,7 @@ export function ledger(hall, cast) {
   board.rotation.y = Math.PI;
   cast.place(board, 'counter', 0, 0, 0, 0);
   lights(board, 0xffbb6c, [[0, 2.22, 1.16, 15.9, .115, .24]]);
-  const ink = punches(board, 1800, 0xffedc8);
+  const ink = punches(board, 1800, 0xded1af);
   const tin = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .64, metalness: .29 });
   const leaves = at(board, new T.InstancedMesh(new T.BoxGeometry(.642, .574, .046), tin, 216));
   leaves.frustumCulled = false;
@@ -32,7 +32,7 @@ export function ledger(hall, cast) {
     leaves.setMatrixAt(leaves.count, centre);
     color.setHex(col >= 8 ? 0x473621 : 0x222320).multiplyScalar(shade);
     leaves.setColorAt(leaves.count++, color);
-    ink.stamp(letter, 0, 0, turn ? .071 : .043, .655, 1.04, pivot.matrix, side);
+    ink.stamp(letter, 0, 0, turn ? .071 : .043, .597, .98, pivot.matrix, side);
   }
   return (s, now, lift) => {
     board.position.y = 4.62 + lift;
