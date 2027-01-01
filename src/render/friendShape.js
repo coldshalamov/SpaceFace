@@ -16,7 +16,7 @@ const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.54
 export const FRIEND = Object.freeze({
   arms: 5,
   gap: 14,            // nothing but the finger comes this near the eye, px
-  reach: 62,          // an arm, root to tip, px on a 720 line screen
+  reach: 80,          // an arm, root to tip, px on a 720 line screen
   fanRad: 55 * Math.PI / 180,
   curlRad: 62 * Math.PI / 180,
   driftPx: 6,
