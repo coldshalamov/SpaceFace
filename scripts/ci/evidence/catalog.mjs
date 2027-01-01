@@ -42,6 +42,7 @@ export const pilots = [
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
   { id: 'delivery', question: 'R12 can a stock Hornet pull a loaded freight box loose, carry out its rider and collect 60 Scrap?', helper: 'swarmDelivery' },
   { id: 'passage', question: 'Can a stock Hornet clear Round 16 without hitting live freight and earn 80 Scrap?', helper: 'swarmPassage' },
+  { id: 'large-bills', question: 'R17 can a Hornet break a Screen with a heavy hull and collect 85 Scrap?', helper: 'swarmRound17' },
   { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 
