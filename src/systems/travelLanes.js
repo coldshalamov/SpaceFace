@@ -1205,6 +1205,7 @@ export const travelLanes = {
         role: 'hauler',
         parentType: 'sling_ring_traffic',
         slingRingId: CERES_SLING_RING.id,
+        homeSectorId: CERES_SLING_RING.sectorId, sectorId: CERES_SLING_RING.sectorId,   // leaves with Ceres
         scanLabel: 'Ceres sling hauler',
         intent: { moveZ: 1, aimAngle: this._slingHaulerHeading },
       },
