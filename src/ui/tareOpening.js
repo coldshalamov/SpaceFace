@@ -1,9 +1,10 @@
+import { adventureDoor, morningControls, shiftCaption } from './tareTitle.js';
 import { enterTare, leaveTare, tickTare } from '../features/tare/runtime.js';
 import { createWellView } from '../render/opening/well/view.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 
 export async function startTare(beat) {
-  const site = enterTare(beat);
+  const site = enterTare(beat || 'cabinet');
   const canvas = document.createElement('canvas');
   const view = await createWellView(site, canvas);
   const hud = document.createElement('div');
@@ -21,7 +22,20 @@ export async function startTare(beat) {
   const events = new AbortController();
   const listen = (type, fn) => window.addEventListener(type, fn, { signal: events.signal });
   const keys = new Set();
-  let x = innerWidth / 2, y = innerHeight / 3;
+  const morning = site.beat.inbound;
+  mass.hidden = !!morning;
+  let x = innerWidth * (morning ? 0.85 : 0.5), y = innerHeight * (morning ? 0.89 : 1 / 3);
+  let door = !beat && adventureDoor(hud);
+  let hooked = false;
+  if (door) door.onclick = e => {
+    x = e.detail ? e.clientX : innerWidth * 0.85;
+    y = e.detail ? e.clientY : innerHeight * 0.89;
+    site.cabinet.hand = { x, y };
+    view.draw(0, 0, x, y);
+    door.parentElement.remove();
+    door = null;
+    last = undefined;
+  };
   let rope = false, shove = false, fire = false;
   listen('resize', view.resize);
   listen('pointermove', e => { x = e.clientX; y = e.clientY; });
@@ -44,6 +58,13 @@ export async function startTare(beat) {
   function frame(ms) {
     const dt = Math.min(0.25, (ms - (last ?? ms)) / 1000);
     last = ms;
+    const controls = morning && morningControls(site.state, keys, dt, x, y);
+    if (door) {
+      if (controls.accept) door.click();
+      host.requestFrame(frame);
+      return;
+    }
+    if (morning) ({ x, y } = controls);
     pending += dt * 60;
     while (pending >= 1) {
       const input = site.state.input;
@@ -54,6 +75,14 @@ export async function startTare(beat) {
       input.brake = keys.has('Space');
       input.pull = keys.has('Digit1');
       Object.assign(input, { fire, rope, shove });
+      if (morning) {
+        input.pointer = { x, y };
+        input.moveX = controls.moveX;
+        input.moveZ = controls.moveZ;
+        input.brake = controls.brake;
+        input.rope = controls.rope && !hooked;
+        hooked = controls.rope;
+      }
       tickTare(site);
       rope = shove = false;
       pending--;
@@ -61,10 +90,10 @@ export async function startTare(beat) {
     view.draw(dt, site.state.simTime, x, y);
 
     const now = site.state.simTime;
-    caption.textContent = site.out ? '' : now >= 6 && now < 12
+    caption.textContent = morning ? shiftCaption(site, now) : site.out ? '' : now >= 6 && now < 12
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
       : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
-    mass.hidden = !!site.out && now - site.out < 4;
+    mass.hidden = !!morning || !!site.out && now - site.out < 4;
     host.requestFrame(frame);
   }
   listen('pagehide', () => {
