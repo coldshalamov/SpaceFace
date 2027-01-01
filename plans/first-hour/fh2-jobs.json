@@ -2418,9 +2418,7 @@
       "src/data/swarmJuice.js",
       "test/orbit-sling.test.mjs"
     ],
-    "dependsOn": [
-      "fh2-orbit-sling"
-    ],
+    "dependsOn": [],
     "budgetMin": 90,
     "wave": 4,
     "playerValue": 4,
@@ -35513,7 +35511,7 @@
         ],
         "technique": [
           "First make the haul code work for two owners and change nothing else. All haul tests must stay green. This is half the work and the only hard half: pass the record in, never read state.haul by name inside.",
-          "Then give him one wreck by hand in a test and let him hold it. Then swing. Then let go. Then the catch. Each is a day one thing that runs.",
+          "Then give him one wreck by hand in a test and let him hold it. Then swing. Then let go. Then the catch. Run the test after each one.",
           "His plan is three states and a clock. Print state, ships aboard and ticks for 30 seconds of fight, and read it.",
           "The swing is the ordinary orbit: 110 out at 160. Push his haul to that circle with impulses, like the pilot's, and never write its place.",
           "For the catch look at how F takes back your own haul in flight, and let it accept the other record."
