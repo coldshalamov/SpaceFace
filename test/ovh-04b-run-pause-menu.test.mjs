@@ -8,7 +8,7 @@ import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 // Photo joins too (fh2-converge-photo-mode-way-in): framing a held moment works in a run
 // exactly as it does in Adventure — it advances neither the sim nor its RNG.
 // The bench seeds a kept checkpoint for this seed, so leaving without losing the run is offered too.
-const RUN = ['Resume flight', 'Settings', 'More', 'Leave, keep the run', 'End run'];
+const RUN = ['Resume flight', 'Settings', 'More', 'Leave at checkpoint', 'End run'];
 const BANNED = /^(Save(?! session note)|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
 
 async function pauseView(page, base, run) {

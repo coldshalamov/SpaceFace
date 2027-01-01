@@ -15,19 +15,30 @@ test('leaving names the save slot in words, not as a bare key', () => {
 test('leaving keeps a cleared Swarm round for this seed only, retiring discards it', () => {
   useCrucibleMetaStorage({ values: new Map(), getItem(k) { return this.values.get(k) ?? null; }, setItem(k, v) { this.values.set(k, v); }, removeItem(k) { this.values.delete(k); } });
   try {
-    const run = { phase: 'active', kind: 'survival', ruleset: 'swarm', seed: 7 };
-    assert.equal(swarmRetireBody({ run }), 'Only cleared rounds count.');
+    const run = { phase: 'active', kind: 'survival', ruleset: 'swarm', seed: 7, credits: 12, telemetry: { scrapEarned: 1550, swarmPurse: 8 } };
+    assert.equal(swarmRetireBody({ run }), 'Keep 1550 Scrap. This run will be unranked.');
     assert.equal(pauseResumeRound({ run }), null);
-    assert.equal(pauseExitSaveFact({ run }), 'Leave now and this run is over. Runs keep from round 2.');
+    assert.equal(pauseExitSaveFact({ run }), 'Clear a round to save a checkpoint.');
     assert.equal(pauseExitSaveFact({ run: { ...run, kind: 'lab' } }), 'This run ends when you leave.');
     assert.equal(writeSwarmResume({
       wave: 3, seed: 7, arenaId: 'arena_foundry', ruleset: 'swarm', ship: { defId: 'ship_mule', loadout: [] },
-      run: { wave: 2, credits: 0, telemetry: {} },
+      run: { wave: 2, credits: 0, telemetry: { scrapEarned: 1240, swarmPurse: 8 } },
     }), true);
     assert.equal(pauseResumeRound({ run }), 3);
-    assert.equal(pauseExitSaveFact({ run }), 'Leave now and round 3 starts again when you come back.');
+    assert.equal(pauseResumeRound({ run: { ...run, telemetry: { swarmPurse: 9 } } }), null);
+    assert.equal(pauseExitSaveFact({ run: { ...run, telemetry: { scrapEarned: 1240 } } }),
+      'Leave to resume at round 3 with 1240 Scrap earned.');
+    assert.equal(pauseExitSaveFact({ run }), 'Leave to restart round 3 with 1240 Scrap earned. Lose 310 Scrap.');
     assert.equal(pauseExitConfirmNote({ run }), pauseExitSaveFact({ run }));
-    assert.equal(swarmRetireBody({ run }), 'Retire and see your charges. You cannot come back to this run.');
-    assert.equal(swarmRetireBody({ run: { ...run, seed: 8 } }), 'Only cleared rounds count.');
+    assert.equal(swarmRetireBody({ run }), 'Keep 1550 Scrap. This run will be unranked.');
+    assert.equal(swarmRetireBody({ run: { ...run, seed: 8 } }), 'Keep 1550 Scrap. This run will be unranked.');
   } finally { useCrucibleMetaStorage(null); }
+});
+
+test('End run counts earned Scrap and Threats but never pays practice', () => {
+  const run = { kind: 'survival', phase: 'active', ruleset: 'swarm', credits: 2,
+    telemetry: { scrapEarned: 100, threats: ['thick_pack'] } };
+  assert.equal(swarmRetireBody({ run }), 'Keep 112 Scrap. This run will be unranked.');
+  assert.equal(swarmRetireBody({ run: { ...run, practice: true } }), 'This run earns no Scrap.');
+  assert.equal(swarmRetireBody({ run: { ...run, recordRules: { mode: 'practice' } } }), 'This run earns no Scrap.');
 });

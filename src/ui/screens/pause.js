@@ -31,7 +31,8 @@ import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/pres
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { runToastAction } from '../toastAction.js';
-import { loadCrucibleMeta, swarmResumeFor } from '../../systems/survivalRecords.js';
+import { loadCrucibleMeta, recordRulesFor, swarmResumeFor } from '../../systems/survivalRecords.js';
+import { runScrapEarned, scrapKept } from '../../data/swarmScrap.js';
 import { strangerLogText } from '../../observability/strangerLog.js';
 import { detectGpu } from '../../core/videoSettingsDefaults.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
@@ -338,22 +339,37 @@ export function pauseRetireToken(state) {
   return Number.isSafeInteger(token) && token > 0 ? token : null;
 }
 
-export function pauseResumeRound(state) {
+function pauseCheckpoint(state) {
   if (!pauseSurvivalRunActive(state) || state.run.ruleset !== 'swarm') return null;
   const kept = swarmResumeFor(loadCrucibleMeta());
-  return kept && kept.seed === (state.run.seed >>> 0) ? kept.wave : null;
+  if (!kept || kept.seed !== (state.run.seed >>> 0)) return null;
+  const current = state.run.telemetry?.swarmPurse;
+  const saved = kept.run?.telemetry?.swarmPurse;
+  return current != null && saved != null && current !== saved ? null : kept;
 }
 
-function saveLine(state, round) {
+export function pauseResumeRound(state) {
+  return pauseCheckpoint(state)?.wave ?? null;
+}
+
+function noPayout(run) {
+  return run.telemetry?.saucerFlight || recordRulesFor({}, run).mode === 'practice';
+}
+
+function saveLine(state, kept) {
   if (state.run.ruleset !== 'swarm' || state.run.kind !== 'survival') return 'This run ends when you leave.';
-  return round == null ? 'Leave now and this run is over. Runs keep from round 2.'
-    : 'Leave now and round ' + round + ' starts again when you come back.';
+  if (noPayout(state.run)) return 'This run earns no Scrap.';
+  if (!kept) return 'Clear a round to save a checkpoint.';
+  const saved = runScrapEarned(kept.run);
+  const lost = runScrapEarned(state.run) - saved;
+  if (lost > 0) return `Leave to restart round ${kept.wave} with ${saved} Scrap earned. Lose ${lost} Scrap.`;
+  return `Leave to resume at round ${kept.wave} with ${saved} Scrap earned.`;
 }
 
 export function pauseExitSaveFact(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return saveLine(state, pauseResumeRound(state));
+    return saveLine(state, pauseCheckpoint(state));
   }
   const slot = state && state.save && state.save.currentSlot;
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
@@ -367,7 +383,7 @@ export function pauseExitSaveFact(state) {
 export function pauseExitConfirmNote(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return saveLine(state, pauseResumeRound(state));
+    return saveLine(state, pauseCheckpoint(state));
   }
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
   return savedWhen ? 'Progress since then will be lost.' : 'All progress this session will be lost.';
@@ -379,8 +395,11 @@ export function pauseExitConfirmBody(state) {
 
 /** A run with a cleared round behind it can be closed and picked up again; ending it cannot. */
 export function swarmRetireBody(state) {
-  return pauseResumeRound(state) == null ? 'Only cleared rounds count.'
-    : 'Retire and see your charges. You cannot come back to this run.';
+  const run = state.run;
+  if (noPayout(run)) return 'This run earns no Scrap.';
+  const threats = Array.isArray(run.telemetry?.threats) ? run.telemetry.threats : [];
+  const amount = scrapKept(runScrapEarned(run), { threats });
+  return `Keep ${amount} Scrap. This run will be unranked.`;
 }
 
 // PRO-19 — the pause footer names the running session's seed beside the build mark so a bug
@@ -1108,10 +1127,11 @@ export const pauseScreen = {
     // Main Menu discards the current session entirely — confirm with the live run context first.
     this._retireAtMount = inRun;
     page = 'home';
-    this._resumeRoundAtMount = pauseResumeRound(ctx.state);
-    if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, this._resumeRoundAtMount)));
+    const checkpoint = pauseCheckpoint(ctx.state);
+    this._resumeRoundAtMount = checkpoint?.wave ?? null;
+    if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, checkpoint)));
     if (this._resumeRoundAtMount != null) {
-      mk('Leave, keep the run', () => this._toMenu(ctx), { icon: 'back' });
+      mk('Leave at checkpoint', () => this._toMenu(ctx), { icon: 'back' });
     }
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;
@@ -1122,8 +1142,8 @@ export const pauseScreen = {
         const ok = await confirm({
           title: 'End this run?',
           body: swarmRetireBody(ctx.state),
-          note: 'You keep the Scrap you earned. The run is not ranked.',
-          confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
+          note: 'You cannot resume this run.',
+          confirmLabel: 'End run', danger: true, holdToConfirm: true,
         });
         if (ok && showToken === pauseShowToken && pauseRetireToken(ctx && ctx.state) === token
           && ctx.helpers?.workerReadGeneration?.() === generation) {
