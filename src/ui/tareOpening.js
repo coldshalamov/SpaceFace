@@ -8,7 +8,9 @@ import { startBrowserFrameHost } from './uiFrameClock.js';
 export async function startTare(beat, flight = null) {
   const site = enterTare(beat || 'cabinet');
   const canvas = flight?.renderer.domElement ?? document.createElement('canvas');
-  const view = await createWellView(site, canvas, flight);
+  const view = site.vug
+    ? await (await import('../render/opening/vug/view.js')).vugView(site, canvas, flight)
+    : await createWellView(site, canvas, flight);
   const hud = document.createElement('div');
 
   const caption = document.createElement('div');
@@ -18,7 +20,7 @@ export async function startTare(beat, flight = null) {
   caption.style.cssText = 'position:absolute;bottom:9%;width:100%;text-align:center;font:600 18px "Spline Sans Mono",monospace;text-shadow:0 1px 4px black';
   mass.style.cssText = 'position:absolute;right:3%;bottom:5%;text-align:right;white-space:pre;color:#ffe4b9;font:16px "Spline Sans Mono",monospace;text-shadow:0 1px 4px black';
   mass.textContent = '1,899.0 t\n1.9 t';
-  hud.append(caption, mass);
+  if (!site.vug) hud.append(caption, mass);
   if (flight) document.body.append(hud);
   else {
     hud.prepend(canvas);
@@ -98,8 +100,8 @@ export async function startTare(beat, flight = null) {
       input.isolate = keys.has('KeyV');
       input.pull = keys.has('Digit1');
       Object.assign(input, { fire, rope, shove });
+      if (controls || site.vug) input.pointer = { x, y };
       if (controls) {
-        input.pointer = { x, y };
         // The camera looks the way out, south: forward is away from it.
         input.moveX = morning ? -controls.moveX : controls.moveX;
         input.moveZ = morning ? -controls.moveZ : controls.moveZ;

@@ -1,0 +1,165 @@
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VUG } from '../../../features/tare/vug.js';
+import { at } from '../well/kit.js';
+import { roomStage } from '../well/stage.js';
+import { prisonRopes } from '../well/ropes.js';
+import { fitDrawer } from '../thing/drone.js';
+import { garden } from './garden.js';
+import { hollow } from './rock.js';
+
+const ease = T.MathUtils.smoothstep, pi = Math.PI;
+
+function miner(model, number) {
+  const drone = fitDrawer(model,number);
+  model.traverse(m => {
+    if (!m.isMesh) return;
+    m.material.emissiveIntensity = 0;
+    if (/Lights_Cyan|Beacon|HOOK_/.test(m.name)) m.visible = false;
+  });
+  if (number === '612') {
+    const [,glass,halo] = drone.lamp.children;
+    glass.material.color.setHex(0xffefbd);
+    halo.material.color.setRGB(2.8,1.1,.47);
+  }
+  return drone;
+}
+
+// The pointer strikes the floor or the inside of the elliptical wall, whichever comes first.
+export function strike(origin, ray, out) {
+  const x = (origin.x-VUG.x)/VUG.a, z = (origin.z+VUG.y)/VUG.b;
+  const u = ray.x/VUG.a, w = ray.z/VUG.b;
+  const a = u*u+w*w, b = x*u+z*w;
+  const wall = (Math.sqrt(Math.max(0,b*b-a*(x*x+z*z-1)))-b)/Math.max(1e-7,a);
+  const floor = ray.y < 0 ? -origin.y/ray.y : Infinity;
+  out.copy(origin).addScaledVector(ray,Math.min(wall,floor));
+  out.y = T.MathUtils.clamp(out.y,0,19);
+  return out;
+}
+
+export async function vugView(site, canvas, flight) {
+  const v = site.vug, pilot = site.pilot;
+  const [stage,asset] = await Promise.all([roomStage(site.state,canvas,flight,true),
+    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
+  const {scene} = stage;
+  scene.background.setHex(0);
+  scene.environmentIntensity = .018;
+  const root = at(scene,new T.Group());
+  const copy = asset.scene.clone();
+  copy.traverse(m => {
+    if (!m.isMesh) return;
+    m.geometry = m.geometry.clone();
+    m.material = m.material.clone();
+  });
+  const player = miner(asset.scene,'612'), pell = miner(copy,'588');
+  const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v)]);
+  const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
+  const blue = new T.PointLight(0x479dff,25,5);
+  const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));
+  const axis = new T.Vector3(0,0,1).applyQuaternion(rock.passage.quaternion);
+  wick.position.copy(rock.passage.position).addScaledVector(axis,27.8);
+  root.add(player.root,pell.root,blue,warm,wick);
+  const camera = new T.PerspectiveCamera(64,1,.08,110);
+  const target = new T.Vector3(), ray = new T.Vector3(), hit = new T.Vector3();
+  const tether = { state:site.state, pilot:{ pos:player.root.position }, guards:[], lines:[] };
+  const line = { b:{}, runtime:{restLength:9} };
+  const rope = prisonRopes(root,tether);
+  function resize() {
+    stage.resize();
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  const toPell = new T.Vector3();
+  function aim(x,y) {
+    ray.set(2*x/innerWidth-1,1-2*y/innerHeight,.5).unproject(camera).sub(camera.position).normalize();
+    if (v.phase === 'pell') {
+      const b = v.pell.pos;
+      toPell.set(b.x,1.2,b.z).sub(camera.position);
+      const depth = toPell.dot(ray);
+      if (depth > 0 && toPell.lengthSq()-depth*depth < 2.56) {
+        return hit.copy(camera.position).addScaledVector(ray,depth);
+      }
+    }
+    return strike(camera.position,ray,hit);
+  }
+  function pose(now,x,y) {
+    const p = pilot.pos, b = v.pell.pos;
+    const swing = ease(now,4.75,6.6), drift = ease(now,6,8.35);
+    camera.position.copy(rock.passage.position).addScaledVector(axis,24-26*Math.min(1,now/5));
+    camera.position.lerp(target.set(p.x,9.5,p.z-11.4),swing);
+    target.copy(wick.position).lerp(ray.set(p.x,1,p.z+5),swing);
+    camera.lookAt(target);
+    camera.rotateZ(.16*Math.sin(now*1.25)*(1-swing));
+    camera.updateMatrixWorld();
+    rock.passage.visible = now < 6.6;
+    rock.cave.visible = now > 4.8;
+    wick.visible = now < 6;
+    warm.position.copy(camera.position).addScaledVector(axis,1.3);
+    warm.position.lerp(target.set(6,2.7,31),swing);
+    const spot = aim(x,y);
+    target.copy(spot);
+    if (spot.y < .1) target.y = 2.2;
+    else {
+      target.lerp(camera.position, .065);
+      target.y = Math.max(2.2,target.y);
+    }
+    warm.position.lerp(target,ease(now,7.2,8));
+    warm.intensity = 14+78*swing;
+    blue.position.copy(wick.position);
+    blue.intensity = 28*(1-swing);
+    rock.lump.visible = now>4.9 && now<8.35;
+    rock.lump.position.set(3+13*drift,2.15-1.3*drift,32-drift);
+    rock.lump.rotation.set(now*.45,drift*2,now*.22);
+    player.root.visible = now>5.25;
+    player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
+    player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
+    player.update(now,0);
+    pell.root.visible = v.phase === 'pell';
+    if (pell.root.visible) {
+      const age = now-v.at;
+      const nod = now-(v.nodded ?? -10);
+      const dip = nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
+      pell.root.position.set(b.x,1.03-.15*dip,b.z);
+      pell.root.rotation.set(0,-pi/2,.23-.52*dip,'YXZ');
+      pell.update(now,1,-dip);
+      blue.position.set(b.x,1.9-.42*dip,b.z+.76);
+      blue.intensity = 27*ease(age,0,.7);
+    }
+    tether.lines.length = 0;
+    if (rock.lump.visible || v.line) {
+      line.b.pos = v.line ? b : rock.lump.position;
+      line.pull = v.line ? Math.min(1,v.tug) : 1-ease(now,5.92,6.2);
+      tether.lines.push(line);
+    }
+    rope(now,camera);
+    heads.update(camera.position);
+    heads.visible(now>4.8);
+  }
+  resize();
+  pose(0,innerWidth/2,innerHeight/2);
+  await stage.rehearse(camera);
+  stage.draw(camera);
+  return {
+    resize, aim,
+    draw(dt,now,x,y) {
+      pose(now,x,y);
+      stage.draw(camera);
+    },
+    dispose() {
+      heads.dispose();
+      player.dispose();
+      pell.dispose();
+      const resources = new Set();
+      root.traverse(o => {
+        if (o.isInstancedMesh) resources.add(o);
+        if (!o.geometry) return;
+        resources.add(o.geometry);
+        resources.add(o.material);
+        for (const t of Object.values(o.material)) if (t?.isTexture) resources.add(t);
+      });
+      for (const r of resources) r.dispose();
+      root.removeFromParent();
+      stage.dispose();
+    },
+  };
+}
