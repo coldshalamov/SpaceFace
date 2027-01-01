@@ -1,22 +1,6 @@
 import * as T from 'three';
-import { cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
+import { brokenSteel, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
 import { hallBays } from '../../../features/tare/hallLayout.js';
-
-// Keep the baked vertex streams. Each broken length draws just its own indices.
-function cut(part, names, choose) {
-  const { geometry, material } = part, pos = geometry.attributes.position;
-  const indices = names.map(() => []);
-  for (let i = 0; i < pos.count; i += 3) {
-    const mean = f => (f(i) + f(i + 1) + f(i + 2)) / 3;
-    const j = choose(mean(k => pos.getX(k)), mean(k => pos.getY(k)), mean(k => pos.getZ(k)));
-    indices[j].push(i, i + 1, i + 2);
-  }
-  return Object.fromEntries(names.map((name, i) => {
-    const g = new T.BufferGeometry();
-    for (const [key, attr] of Object.entries(geometry.attributes)) g.setAttribute(key, attr);
-    return [name, { geometry: g.setIndex(indices[i]), material }];
-  }));
-}
 
 export async function fittings(root, camera, cells, site, underTubes, steel, welder) {
   const mill = await rackSteel(underTubes);
@@ -32,11 +16,14 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
   faces.forEach((face, i) => batch('cell' + i, face, Math.ceil(cells.length / 3)));
   for (const [name, part] of Object.entries({ ...parts, ...span })) batch(name, part, 224);
   if (site) {
-    const bridge = cut(span.crossing, ['length0', 'length1', 'length2', 'strap0', 'strap1', 'strap2'],
-      (x, y) => (y > 1.7 ? 3 : 0) + (x < -10 ? 0 : x > 10 ? 2 : 1));
-    const front = cut(faces[3], ['frame', 'door', 'grating', 'railFront', 'pipe', 'rock'],
-      (x, y, z) => y < .1 ? 2 : z > 3 ? 3 : y > 4.8 && z > 1.4 ? 4 : x > 3 && x < 5 ? 1 : z < 0 ? 5 : 0);
-    for (const [name, part] of Object.entries({ ...bridge, ...front })) batch(name, part);
+    const [bridge, front, shards] = await Promise.all(['crossing', 'cell', 'shards'].map(name => brokenSteel(mill, name)));
+    for (const [name, part] of Object.entries({ ...bridge, ...front })) {
+      const id = name === 'rail' ? 'railFront' : name;
+      batch(id, part);
+      batches[id].userData.pivot = part.pivot;
+    }
+    batch('glass', { geometry: shards.whole.geometry,
+      material: new T.MeshStandardMaterial({ color: 0xc1b9ab, metalness: .76, roughness: .18, side: T.DoubleSide }) });
     const bar = (name, x, y, z, material = steel) => {
       const w = welder();
       w.box(0, 0, 0, x, y, z);
@@ -47,8 +34,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     bar('post', 2, 13, 3);
     bar('lamp', 1, .45, .6, new T.MeshBasicMaterial({ color: new T.Color(5, 3, 1) }));
     bar('tooth', 5, 2, 3);
-    batch('glass', { geometry: new T.PlaneGeometry(5.5, 4.3),
-      material: new T.MeshStandardMaterial({ color: 0xc1b9ab, metalness: .76, roughness: .18, side: T.DoubleSide }) });
+    bar('hot', 14, .16, .24, new T.MeshBasicMaterial({ color: new T.Color(7, 3.6, 1.4) }));
   }
   const frustum = new T.Frustum(), bound = new T.Sphere(new T.Vector3(), 10);
   function put(name, x, y, z, yaw = 0, roll = 0, pitch = 0, offset) {
@@ -63,13 +49,24 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
   function piece(p, pos = p, turn = p.turn + p.ay) {
     const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
     const name = p.make === 'bay' ? bay[p.index] : p.name === 'rail' ? 'railFront'
+      : p.name === 'rock' ? (p.index === 6 ? 'west' : 'east') : p.name === 'strap' ? 'strap1'
       : p.name === 'length' ? 'length' + p.index : p.name;
     const part = batches[name];
     if (!part) return;
+    if (p.size) pose.scale.set(p.size, 1.55, 1.45);
+    if (part.userData.pivot || name === 'glass') {
+      put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax);
+      pose.scale.setScalar(1);
+      return;
+    }
     const g = part.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
     const mid = g.boundingBox.getCenter(bound.center);
     put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax, local.makeTranslation(-mid.x, -mid.y, -mid.z));
+  }
+  function attached(name, x, y, z, angle, roll = 0) {
+    const v = batches[name].userData.pivot;
+    put(name, x, y, z, angle, roll, 0, local.makeTranslation(v.x, v.y, v.z));
   }
   return (now, lives) => {
     const h = site?.hall, time = now - (h?.start || 0);
@@ -81,7 +78,15 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
       const hidden = h && angle === Math.PI && Math.abs(x - camera.position.x) < 50 && camera.position.z > z - 5;
       if (!hidden && frustum.intersectsSphere(bound) && t?.at == null) {
         const near = camera.position.distanceToSquared(bound.center) < 625;
-        put('cell' + (i % 3 + (near ? 0 : 3)), x, y, z, angle, t?.failing ? (time - t.failing) * .38 : 0);
+        if (!t?.failing) put('cell' + (i % 3 + (near ? 0 : 3)), x, y, z, angle);
+        else {
+          const a = Math.max(0, time - t.failing - .07) ** 2 * 5;
+          for (const name of ['west', 'east', 'frame', 'door', 'pipe']) attached(name, x, y, z, angle);
+          for (const name of ['grating', 'railFront']) {
+            const dx = 6 * (Math.cos(a) - 1);
+            attached(name, x + dx * Math.cos(angle), y - 6 * Math.sin(a), z - dx * Math.sin(angle), angle, -a);
+          }
+        }
       }
       if (h) {
         const step = t.at == null ? 0 : T.MathUtils.smoothstep(time - t.at, .6, 2.1) * 4;
@@ -108,15 +113,31 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     if (!h) {
       for (const x of [36, 60, 84]) for (const part of ['crossing', 'cabin']) put(part, x, 8.3, -1142, -Math.PI / 2);
     } else {
+      for (const b of h.roof) {
+        if (b.at !== null) continue;
+        const q = b.failing ? T.MathUtils.clamp((time - b.failing) / b.delay, 0, 1) : 0;
+        const roll = q * q * .19 * (b.row === 3 ? -1 : 1);
+        for (let i = -1; i <= 1; i++) {
+          const x = i * 21 * b.size, y = b.y - 21 * q * q + roll * x + Math.abs(i) * 2 * q;
+          const a = roll + i * .2 * q;
+          pose.scale.set(b.size, 1.55, 1.45);
+          put('length' + (i + 1), x, y, b.z, 0, a);
+          put('hot', x, y - 1.9, b.z + 1.9, 0, a);
+          pose.scale.set(.7, .56, .7);
+          put('strap1', x, y - 10, b.z, 0, q * Math.sin(i + 16 * q));
+          pose.scale.setScalar(1);
+        }
+      }
       for (const b of h.bridges) {
         if (b.at !== null) continue;
-        const pivot = b.straps.find(s => !s.failing)?.x ?? 24;
-        const a = b.failing ? Math.sign(pivot || 1) * (time - b.failing) ** 2 * .95 : 0;
+        const pivot = b.pivot ?? 0, a = b.angle ?? 0;
+        const x = pivot * (1 - Math.cos(a)), y = 8 - pivot * Math.sin(a);
         for (const [i, pin] of b.straps.entries()) {
-          if (!pin.failing) put('strap' + i, 0, 8, b.z);
-          put('length' + i, pivot * (1 - Math.cos(a)), 8 - pivot * Math.sin(a), b.z, 0, a);
+          if (!pin.failing) attached('strap' + i, 0, 8, b.z, 0);
+          attached('length' + i, x, y, b.z, 0, a);
         }
-        put('cabin', 0, 8 - Math.abs(pivot * Math.sin(a)), b.z, 0, a);
+        attached('ladder', x, y, b.z, 0, a);
+        put('cabin', x, y, b.z, 0, a);
       }
       if (h.mouth.at === null) {
         put('lintel', 0, 5, -1065);

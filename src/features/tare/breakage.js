@@ -8,9 +8,13 @@ const CELL = 8, FALL = 9, MOST = 160, FLOOR = -84;
 export const MAKE = {
   front: { take: 260, each: [['frame', 7, 0, 3, 0.4, 0.5], ['glass', 0.6, 0, 2.7, 0.5, 1.6], ['door', 1.4, 4.6, 2.4, 0.5, 1.2],
     ['grating', 3.2, 0, -0.3, 2.6, 0.8], ['rail', 0.5, 0, 0.8, 4.2, 1.5], ['pipe', 0.8, 0, 5.5, 1.9, 1.1], ['rock', 4.2, -4.4, 4, -0.5, 0.35], ['rock', 3.3, 3.6, 5.6, -0.5, 0.35]], loose: ['door', 'rock'] },
+  truss: { take: 2000, each: [-1, 0, 1].map(side => ['length', 25, side * 21, 0, 0, .82]) },
+  strap: { take: 80, each: [['strap', 0.8, 0, 17, 0, 1]] },
+  mouth: { take: 900, each: [['lintel', 9, 0, 5, 0, 1], ['post', 4, -9, 0, 0, 1], ['post', 4, 9, 0, 0, 1], ['lamp', .6, -8, 4, 1, 2], ['lamp', .6, 8, 4, 1, 2]] },
+  lid: { take: 40000, each: Array.from({ length: 9 }, (_, i) => ['tooth', 8, 0, (i - 4) * 11, 0, 1]) },
   glass: { take: 5, each: [['glass', 0.6, 0, 0, 0, 1.4]] },
-  bay: { take: 190, each: [['rail', 4.4, 0, 0.4, 0, 0.5], ['trolley', 1.6, 0, 0, 0, 0.8], ['jaw', 0.9, -1.2, -1.6, 0, 1.3], ['jaw', 0.9, 1.2, -1.6, 0, 1.3], ['cage', 0.7, 4, -0.4, 0, 1]], loose: ['trolley', 'jaw'] },
-  girder: { take: 1500, each: [['length', 20, -20, 0, 0, 0.2], ['length', 20, 0, 0, 0, 0.3], ['length', 20, 20, 0, 0, 0.2], ['cabin', 4, 3, 0.6, 2, 0.6]], loose: ['cabin'] },
+  bay: { take: 190, each: [['rail', 4.4, 0, 0.4, 0, 0.5], ['trolley', 1.6, 0, 0, 0, 0.8], ['jaw', 0.9, -1.2, -1.6, 0, 1.3], ['jaw', 0.9, 1.2, -1.6, 0, 1.3], ['cage', 0.7, 4, -0.4, 0, 1], ['hose', .3, 0, -1, 0, 1.3]], loose: ['trolley', 'jaw'] },
+  girder: { take: 1500, each: [['length', 20, -20, 0, 0, 0.2], ['length', 20, 0, 0, 0, 0.3], ['length', 20, 20, 0, 0, 0.2], ['cabin', 4, 3, 0.6, 2, 0.6], ['ladder', 1, -1.9, 1.25, 1.3, .9]], loose: ['cabin'] },
   drawer: { take: 210, each: [['box', 7, 0, 0, 0, 0.5], ['door', 1.5, -1.2, 0, 0, 1.3], ['tray', 1.3, -0.4, -1.6, 0, 0.9]], loose: ['door', 'tray'] },
   plate: { take: 5200, each: [['plate', 70, 0, 3, 0, 0.15], ['plate', 56, 0, -4, 0, 0.2], ['knee', 4, 4, 0, 2, 0.8]], loose: ['knee'] },
 };
@@ -26,7 +30,7 @@ export function createBreakage(random, loose = () => {}) {
       for (let j = Math.floor((z - rz) / CELL); j <= Math.floor((z + rz) / CELL); j++)
         for (let k = Math.floor((y - ry) / CELL); k <= Math.floor((y + ry) / CELL); k++) visit((i * 4096 + j) * 256 + k);
   }
-  const look = k => { const list = grid.get(k); if (list) for (const t of list) if (t.at === null && t.seen !== turn) { t.seen = turn; near.push(t); } };
+  const look = k => { const list = grid.get(k); if (list) for (const t of list) if (t.at === null && !t.failing && t.seen !== turn) { t.seen = turn; near.push(t); } };
   function around(x, y, z, r) {
     near.length = 0;
     turn++;
@@ -44,36 +48,93 @@ export function createBreakage(random, loose = () => {}) {
   /** b comes down when the last thing that holds it is gone. */
   function holds(a, b) { a.holds.push(b); b.held++; }
 
-  function burst(t, from, v) {
-    if (t.at !== null) return;
-    t.at = time;
+  function scatter(t, from, v, glassOnly = false) {
     const spec = MAKE[t.make], c = [1, 0, -1, 0][t.quarter & 3], s = [0, 1, 0, -1][t.quarter & 3];
-    events.push({ kind: 'break', make: t.make, id: t.id, x: from.x, y: from.y, z: from.z, hard: Math.hypot(v.x, v.y, v.z) });
-    for (const [name, mass, px, py, pz, fly] of spec.each) {
-      const x = t.x + px * c + pz * s, z = t.z - px * s + pz * c, y = t.y + py;
+
+    for (const [index, [name, mass, px, py, pz, fly]] of spec.each.entries()) {
+      if (name === 'cage' && t.end) continue;
+      if (t.occupant && (name === 'glass') !== glassOnly) continue;
+      const arm = t.swing ? px - t.pivot : 0;
+      const x = t.x + px * c * (t.size || 1) + pz * s + arm * (Math.cos(t.angle || 0) - 1);
+      const z = t.z - px * s + pz * c, y = t.y + py + arm * Math.sin(t.angle || 0);
       let dx = x - from.x, dy = y - from.y, dz = z - from.z;
       const d = Math.hypot(dx, dy, dz) || 1, near = 1 / (1 + d * 0.12), kick = fly * near * Math.min(30, 2 + Math.hypot(v.x, v.z) * 0.22);
-      const p = { name, make: t.make, of: t.id, mass, x, y, z, turn: t.quarter * Math.PI / 2, age: 0, hit: 0, rest: false,
+      const p = { name, index, source: t.id, make: t.make, of: t.id, mass, x, y, z, turn: t.quarter * Math.PI / 2, age: 0, hit: 0, rest: false,
         vx: v.x * 0.45 * near * fly + dx / d * kick, vy: v.y * 0.4 + dy / d * kick * 0.6 + random() * 2, vz: v.z * 0.45 * near * fly + dz / d * kick,
         ax: 0, ay: 0, az: 0, sx: (random() - 0.5) * 4 * fly, sy: (random() - 0.5) * 3 * fly, sz: (random() - 0.5) * 4 * fly };
+      if (t.size) {
+        p.size = t.size;
+        p.y = 5 + px * .18;
+        p.vy = 6 + 10 * random();
+        p.vz = 14 + 12 * random();
+        p.vx = px * .76;
+      } else if (t.delay && (t.make === 'bay' || t.make === 'mouth')) {
+        p.vy += 9 + random() * 16;
+        p.vz += 12 + random() * 19;
+      }
+      if (t.swing) {
+        p.az = t.angle;
+        p.vy -= Math.abs(arm) * .9;
+      }
       // A door or a claw that is thrown about level stays up with you, and is yours.
-      if (spec.loose?.includes(name) && Math.abs(y) < 3.2) { loose(p); continue; }
+      if (spec.loose?.includes(name) && (Math.abs(y) < 3.2 || t.swing && name === 'cabin')) { loose(p); continue; }
       if (pieces.length >= MOST) pieces.shift();
       pieces.push(p);
     }
-    for (const b of t.holds) if (--b.held === 0 && b.at === null) giving.push({ b, at: time + 0.18 + random() * 0.5 });
+  }
+  function burst(t, from, v) {
+    if (t.at !== null) return;
+    t.at = time;
+    events.push({ kind: 'break', make: t.make, id: t.id, x: from.x, y: from.y, z: from.z, hard: Math.hypot(v.x, v.y, v.z) });
+    scatter(t, from, v);
+    for (const b of t.holds) if (--b.held === (b.spare ?? 0) && b.at === null) {
+      giving.push({ b, at: time + 0.18 + random() * 0.5 });
+    }
   }
   function hurt(t, energy, from, v) {
+    if (t.at !== null || t.failing) return true;
+    if (t.lock && (time < t.lock || energy < 1200)) return false;
+    if (t.make === 'lid') {
+      if (energy < 1200) return false;
+      if (!t.lock && energy < t.left) {
+        t.lock = time + .75;
+        events.push({ kind: 'dent', make: t.make, id: t.id, x: from.x, y: from.y, z: from.z });
+        return false;
+      }
+      energy = t.left;
+    }
     t.left -= energy;
+    if (t.left <= 0 && t.delay) {
+      t.failing = time || Number.EPSILON;
+      if (t.occupant) scatter(t, from, v, true);
+      if (t.swing) {
+        t.pivot = t.straps.find(s => !s.failing)?.x ?? 24;
+        t.angle = 0;
+      }
+      giving.push({ b: t, at: time + t.delay, from: { x: from.x, y: from.y, z: from.z }, v });
+      events.push({ kind: 'yield', make: t.make, id: t.id, x: from.x, y: from.y, z: from.z, energy });
+      return true;
+    }
     if (t.left <= 0) burst(t, from, v);
     else if (energy > MAKE[t.make].take * 0.08) events.push({ kind: 'dent', make: t.make, id: t.id, x: from.x, y: from.y, z: from.z, left: t.left / MAKE[t.make].take });
     return t.at !== null;
   }
 
+  function recoil(b, impulse, dv, x, z) {
+    if (impulse) return impulse(b, dv * x * b.mass, dv * z * b.mass);
+    b.vel.x += dv * x;
+    b.vel.z += dv * z;
+  }
+
   return {
     things, pieces, events, add, holds, hurt,
+    strain(b, delay, energy, v) {
+      if (b.failing || b.at !== null || b.strained) return;
+      b.strained = true;
+      giving.push({ b, at: time + delay, energy, v });
+    },
     /** A body against whatever stands in its way. It pays for what it breaks with its own speed. */
-    strike(b) {
+    strike(b, impulse) {
       const v = Math.hypot(b.vel.x, b.vel.z);
       if (v < 1) return 0;
       let broke = 0;
@@ -86,15 +147,14 @@ export function createBreakage(random, loose = () => {}) {
         if (d > 0) { nx /= d; nz /= d; } else { const s = Math.hypot(b.vel.x, b.vel.z); nx = -b.vel.x / s; nz = -b.vel.z / s; }
         const into = -(b.vel.x * nx + b.vel.z * nz);
         if (into <= 0) continue;
-        const energy = 0.5 * b.mass * into * into, need = Math.max(0, t.left);
+        const raw = 0.5 * b.mass * into * into;
+        const energy = t.make === 'lid' && !b.thrown ? Math.min(raw, 30000) : raw, need = Math.max(0, t.left);
         if (hurt(t, energy, { x: qx, y: 0, z: qz }, { x: b.vel.x, y: 0, z: b.vel.z })) {
           const after = Math.sqrt(Math.max(0, into * into - 2 * need / b.mass));
-          b.vel.x += (into - after) * nx;
-          b.vel.z += (into - after) * nz;
+          recoil(b, impulse, into - after, nx, nz);
           broke++;
         } else {
-          b.vel.x += into * 1.15 * nx;
-          b.vel.z += into * 1.15 * nz;
+          recoil(b, impulse, into * 1.15, nx, nz);
           b.pos.x += (b.radius - d) * nx;
           b.pos.z += (b.radius - d) * nz;
         }
@@ -105,10 +165,13 @@ export function createBreakage(random, loose = () => {}) {
       time += dt;
       tick++;
       for (let i = giving.length - 1; i >= 0; i--) {
+        const { b, from, v, energy } = giving[i];
+        if (b.swing && from) b.angle = Math.sign(b.pivot || 1) * (time - b.failing) ** 2 * .95;
         if (giving[i].at > time) continue;
-        const { b } = giving[i];
         giving.splice(i, 1);
-        burst(b, { x: b.x, y: b.y + b.hy, z: b.z }, { x: 0, y: -3, z: 0 });
+        if (energy) hurt(b, energy, b, v);
+        else if (from) burst(b, from, v);
+        else hurt(b, b.left, { x: b.x, y: b.y + b.hy, z: b.z }, { x: 0, y: -3, z: 0 });
       }
       for (let i = pieces.length - 1; i >= 0; i--) {
         const p = pieces[i];

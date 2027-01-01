@@ -15,7 +15,7 @@ const rowZ = i => -1160 + i * 7;
 const UP = new T.Vector3(0, 1, 0);
 
 // Sodium tubes, one along each row. Worked out as the lines they are: a row of bulbs would cost six lights and look like one.
-const tubes = { tube: { value: Array.from({ length: ROWS }, () => new T.Vector2()) }, tubeColor: { value: new T.Color(1, 0.46, 0.13) } };
+const tubes = { outbound: { value: false }, tube: { value: Array.from({ length: ROWS }, () => new T.Vector2()) }, tubeColor: { value: new T.Color(1, 0.46, 0.13) } };
 export function underTubes(material) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -29,13 +29,14 @@ export function underTubes(material) {
       #endif
       tubeAt = (modelMatrix*w).xyz; }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 tubeAt; uniform vec2 tube[${ROWS}]; uniform vec3 tubeColor;`)
+      varying vec3 tubeAt; uniform bool outbound; uniform vec2 tube[${ROWS}]; uniform vec3 tubeColor;`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { vec3 n = inverseTransformDirection(normal, viewMatrix), v = normalize(cameraPosition - tubeAt), back = reflect(-v, n);
       float gloss = 1. - material.roughness, sharp = 8. + 90.*gloss*gloss;
       for (int i = 0; i < ${ROWS}; i++) {
         vec3 l = vec3(clamp(tubeAt.x, ${WEST}., ${EAST}.) - tubeAt.x, ${TUBE_Y.toFixed(1)} - tubeAt.y, tube[i].x - tubeAt.z);
-        float d = length(l); l /= d;
+        if (outbound) l = vec3(17.5 - float(i)*7. - tubeAt.x, l.y, clamp(tubeAt.z,-1161.,-1097.) - tubeAt.z);
+        float d = max(.001,length(l)); l /= d;
         float e = tube[i].y*26./(3. + d*d*.5);
         reflectedLight.directDiffuse += e*(.08 + .92*max(0., dot(n, l)))*tubeColor*diffuseColor.rgb*(1. - .5*metalnessFactor);
         vec2 a = normalize(back.yz + 1e-4), b = normalize(l.yz + 1e-4);
@@ -186,12 +187,13 @@ export async function rack(scene, kit, people, camera, site) {
   root.add(wallOf);
   const open = gate(root, steel, welder), deep = below(root, steel, welder, girder);
 
-  const air = dust();
+  const air = dust(site);
   root.add(air.points);
   return {
     root, slot,
     /** gains: how hard each row burns, 0 to 1. */
     step(now, gains, height, lid) {
+      tubes.outbound.value = !!site;
       update(now, lives);
       open(now, lid, site?.hall);
       deep(now, lid);
@@ -207,20 +209,41 @@ export async function rack(scene, kit, people, camera, site) {
 }
 
 // What hangs in the air of a place nobody airs.
-function dust(n = 2600) {
+function dust(site, n = site ? 12500 : 2600) {
   const g = new T.BufferGeometry(), pos = new Float32Array(n * 3), seed = new Float32Array(n);
   const h = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-  for (let i = 0; i < n; i++) { pos.set([44 + 76 * h(i, 1), -9 + 19 * h(i, 2), -1168 + 66 * h(i, 3)], i * 3); seed[i] = h(i, 4); }
+  for (let i = 0; i < n; i++) { pos.set(site ? [(h(i, 1) - .5) * 205, -26 + 59 * h(i, 2), -1249 + 209 * h(i, 3)] : [44 + 76 * h(i, 1), -9 + 19 * h(i, 2), -1168 + 66 * h(i, 3)], i * 3); seed[i] = h(i, 4); }
   g.setAttribute('position', new T.BufferAttribute(pos, 3));
   g.setAttribute('seed', new T.BufferAttribute(seed, 1));
-  const u = { t: { value: 0 }, high: { value: 900 }, ...tubes };
+  const u = { eye: { value: new T.Vector3() }, wind: { value: 0 }, t: { value: 0 }, high: { value: 900 }, ...tubes };
   const points = new T.Points(g, new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
-    vertexShader: `attribute float seed; uniform float t, high; uniform vec2 tube[${ROWS}]; varying float a;
+    vertexShader: `attribute float seed; uniform float t, high, wind; uniform bool outbound; uniform vec3 eye; varying vec3 tint; uniform vec2 tube[${ROWS}]; varying float a;
       void main(){ vec3 p = position; p.x += 1.6*sin(t*.11*(1.+seed) + seed*40.); p.y += 1.2*sin(t*.17 + seed*90.) ; p.z += 1.3*cos(t*.13 + seed*60.);
       float e = .03; for (int i = 0; i < ${ROWS}; i++) { vec2 d = vec2(p.y - ${TUBE_Y.toFixed(1)}, p.z - tube[i].x); e += tube[i].y/(1. + dot(d,d)*.5); }
+      tint = vec3(1.,.72,.42);
+      if (outbound) {
+        vec3 toGate = vec3(0.,0.,-1249.) - p;
+        float travel = wind*(.65 + seed*.7) * 96. / (24. + length(toGate));
+        p += toGate * min(1.,travel);
+        p.z -= max(0., travel-1.)*45.;
+        float r = length(eye - p);
+        float pulse = exp(-abs(r-14.)*.14);
+        float light = 1. / (1. + r*r*.003);
+        tint = tint*(.15+light*3.) + vec3(.09,.54,1.)*pulse*3. + min(1.,wind)*vec3(2.4,2.2,1.8);
+        e = .3 + .55*light + pulse*.6;
+      }
       vec4 v = modelViewMatrix*vec4(p,1.); gl_Position = projectionMatrix*v;
       float s = (.018 + .03*seed*seed)*high*1.1/-v.z; gl_PointSize = max(1.2, s*2.); a = min(1., s*1.6)*e*(.4 + .6*sin(t*(.6+seed) + seed*70.)*.5 + .3); }`,
-    fragmentShader: `varying float a; void main(){ float d = length(gl_PointCoord - .5)*2.; gl_FragColor = vec4(vec3(1.,.72,.42)*a*(1. - smoothstep(.3, 1., d)), 1.); }` }));
+    fragmentShader: `varying vec3 tint; varying float a; void main(){ float d = length(gl_PointCoord - .5)*2.; gl_FragColor = vec4(tint*a*(1. - smoothstep(.3, 1., d)), 1.); }` }));
   points.frustumCulled = false;
-  return { points, step(now, height) { u.t.value = now; u.high.value = height; } };
+  return { points, step(now, height) {
+    u.t.value = now;
+    u.high.value = height;
+    if (site) {
+      const { dent, open } = site.hall;
+      u.eye.value.copy(site.pilot.pos);
+      u.wind.value = open ? .09 + now - open : dent ? Math.min(.09, (now - dent) * .09) : 0;
+    }
+  } };
+
 }

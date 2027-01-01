@@ -52,9 +52,10 @@ export function effects(scene, site, smokeSheet) {
         if (spent.has(e)) continue;
         spent.add(e);
         const seed = hash32(e.at, e.x, e.z);
-        spawnImpactSparks(pool, e.x, 3, e.z, seed, Math.PI, 22, 86, e.size, seed, 1.5);
-        pool.fragments.spawnCollisionSpall(e.x, 3, e.z, 0, 1, 0, 10);
-        puff(e.x, 1, e.z, seed, e.size * 1.8);
+        const y = site.hall ? e.y ?? 0 : 3;
+        spawnImpactSparks(pool, e.x, y, e.z, seed, Math.PI, 22, 86, e.size, seed, 1.5);
+        pool.fragments.spawnCollisionSpall(e.x, y, e.z, 0, 1, 0, 10);
+        puff(e.x, site.hall ? y : 1, e.z, seed, e.size * 1.8);
       }
       const tick = Math.floor(now * 12);
       if (tick !== last && !site.out) {

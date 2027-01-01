@@ -1,0 +1,53 @@
+import * as T from 'three';
+import { rack } from './rack.js';
+import { distantDrones } from './rackDrones.js';
+import { at } from '../well/kit.js';
+
+export async function outbound(scene, kit, site, drone, camera) {
+  const room = at(scene, new T.Group());
+  room.visible = false;
+  const inside = await rack(room, kit, kit.people, camera, site);
+  const sky = at(room, new T.HemisphereLight(0xffd6a1, 0xae4113, .38));
+  const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
+  const flash = at(room, new T.PointLight(0xffc780, 0, 38));
+  drone.root.updateMatrixWorld(true);
+  const cans = distantDrones(drone.root, 2).map(p => at(room, new T.InstancedMesh(p.geometry, p.material, 54)));
+  const bulbs = at(room, new T.InstancedMesh(new T.SphereGeometry(.32, 8, 5), kit.white, 54));
+  const pose = new T.Object3D(), gains = new Array(6);
+  return now => {
+    room.visible = true;
+    scene.fog = null;
+    const h = site.hall;
+    const lid = h.open ? .14 + .86 * T.MathUtils.smoothstep(now - h.open, 0, 1.6) : h.dent ? .14 : .046;
+    const e = site.bursts.at(-1);
+    if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
+    flash.intensity = e ? 4600 * Math.exp(-22 * (now - e.at)) : 0;
+    const lit = h.bays.filter(t => !t.failing).length / 54;
+    sky.intensity = .08 + .46 * lit;
+    key.intensity = .13 + lit * .52 + lid * 3;
+    scene.environmentIntensity = .046 + .19 * lit + lid * .3;
+    for (let i = 0; i < 6; i++) {
+      let count = 0;
+      for (let j = 0; j < 8; j++) if (!h.bays[i * 9 + j].failing) count++;
+      gains[i] = count / 8;
+    }
+    const age = e ? now - e.at : 2;
+    inside.root.position.y = Math.sin(age * 53) * Math.exp(-age * 12) * .24;
+    inside.step(now, gains, innerHeight, lid);
+    h.tins.forEach((tin, i) => {
+      const s = Math.sign(tin.x);
+      const a = h.release ? T.MathUtils.smoothstep(now - h.release, .1 + i % 5 * .08, 3 + i % 8 * .31) : 0;
+      pose.position.set(tin.x + s * a * (58 + i % 7 * 4), -a * (i % 5 * 2), tin.z - 9 * a);
+      pose.rotation.set(0, -Math.PI / 2 - s * a * 1.56, a * .24);
+      pose.updateMatrix();
+      for (const batch of cans) batch.setMatrixAt(i, pose.matrix);
+      pose.position.y += 1.4;
+      pose.updateMatrix();
+      bulbs.setMatrixAt(i, pose.matrix);
+    });
+    for (const batch of [...cans, bulbs]) {
+      batch.frustumCulled = false;
+      batch.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
