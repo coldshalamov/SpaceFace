@@ -1,0 +1,30 @@
+import { advance, drive, remove } from './bodies.js';
+import { createBreakage } from './breakage.js';
+
+export function buildClimb(site) {
+  const { state, pilot } = site;
+  for (const b of state.entities.values()) if (b !== pilot) remove(site, b);
+  site.lines.length = 0;
+  site.bursts.length = 0;
+  pilot.pos.set(0, 0, -1340);
+  pilot.rot = -Math.PI / 2;
+  pilot.angVel = 0;
+  drive(pilot, 0, -15);
+  const w = createBreakage(state.rng);
+  const towers = [-1, 1].map(side => w.add({ make: 'leg', x: side*32, y: 0, z: -1560 + side*33, half: [4,24,4] }));
+  site.climb = { start: state.simTime, w, towers, lamps: 0, distance: 0 };
+}
+
+export function climb(site, dt, input) {
+  const { pilot: p, climb: c } = site;
+  if (c.done) return;
+  const x = p.pos.x;
+  const edge = Math.max(0, Math.abs(x)-47);
+  drive(p, 21*input.moveX - Math.sign(x)*edge*3, -15 + 5*input.moveZ, dt*4);
+  advance(p, dt);
+  c.distance = -p.pos.z - 1340;
+  for (const t of c.towers) {
+    if (Math.hypot(t.x-x,t.z-p.pos.z) < 12) c.w.hurt(t, 5000, p.pos, p.vel);
+  }
+  c.w.step(dt);
+}

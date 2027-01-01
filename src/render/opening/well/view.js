@@ -8,6 +8,7 @@ import { chamber } from './chamber.js';
 import { roomStage } from './stage.js';
 import { followDrawer } from './camera.js';
 import { mill } from './mill.js';
+import { climbView } from '../climb/view.js';
 import { actors } from './actors.js';
 
 export async function createWellView(site, canvas, flight) {
@@ -39,7 +40,10 @@ export async function createWellView(site, canvas, flight) {
   const iron = well ? await mill(kit) : kit;
   const lights = well && chamber(well, iron, site);
   const hall = !inbound && await (await import('../cabinet/out.js')).outbound(scene, kit, site, drone, camera);
-  const play = !inbound && actors(scene, iron, site);
+  const cast = !inbound && at(scene, new T.Group());
+  const play = !inbound && actors(cast, iron, site);
+  const yard = !inbound && await climbView(scene, kit, site, hall, drone);
+  if (hall) hall.room.visible = !!site.hall;
   const p = site.pilot;
   const chase = !inbound && followDrawer(camera, site);
   function resize() {
@@ -63,9 +67,13 @@ export async function createWellView(site, canvas, flight) {
       }
       chase.follow(dt, now);
       if (well) well.visible = !site.hall;
-      if (site.hall) hall(now);
-      else lights(now, camera);
-      play.draw(now, dt, camera);
+      cast.visible = !site.climb;
+      if (site.climb) yard(now, camera);
+      else {
+        if (site.hall) hall(now);
+        else lights(now, camera);
+        play.draw(now, dt, camera);
+      }
       const pos = this.aim(x, y);
       const hand = { x: pos.x, y: -pos.z, nx: 2 * x / innerWidth - 1, ny: 1 - 2 * y / innerHeight };
       const afterFire = site.out ? now - site.out : 0;
@@ -80,17 +88,18 @@ export async function createWellView(site, canvas, flight) {
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(site.hall ? 1.55 : 1.75);
       drone.root.position.copy(p.pos);
-      const settled = site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
+      const settled = !site.climb && site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93, now);
-        play.highlight(renderer, camera);
+        if (!site.climb) play.highlight(renderer, camera);
         renderer.render(thing.mesh, camera);
       });
     },
     dispose() {
       const resources = new Set();
+      yard?.dispose?.();
       if (play) play.dispose();
       if (hall) hall.dispose();
       if (inbound) inbound.dispose();

@@ -7,6 +7,14 @@ export function followDrawer(camera, site) {
   const focus = new T.Vector3(pos.x, 0, pos.z);
   let swing = 0, cleared = 0;
   function follow(dt, now) {
+    const turn = site.climb ? 1 : site.hall?.title ? T.MathUtils.smoothstep(now - site.hall.title, 5.1, 6.35) : 0;
+    if (turn) {
+      const a = (1-turn)*2.82;
+      camera.position.set(pos.x + 54*Math.sin(a), -17 + 53*turn, pos.z + (54+17*turn)*Math.cos(a));
+      camera.lookAt(pos.x, 6*(1-turn), pos.z-31*turn);
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(pos);
+    }
     if (site.hall?.drift && camera.position.z < -1335) return camera.position.distanceTo(pos);
     if (site.hall) {
       // Cut on the frame filled by the daylight beyond the plate.

@@ -8,6 +8,7 @@ import { buildWell, machines, contacts } from './well.js';
 import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
 import { buildScale, scaleDone, stepScale } from './scale.js';
 
+import { buildClimb, climb } from './climb.js';
 import { buildHall, flyHall, hallContact, afterHall } from './hall.js';
 
 export const beats = [
@@ -25,7 +26,12 @@ export const beats = [
   { id: 'haulway', start: [0, 510], goal: 'cabinet-out', done: s => s.pilot.pos.z < -1005,
     build(site) { site.doors[1].open = true; },
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
-  { id: 'cabinet-out', start: [0, 1042], done: s => !!s.hall.title, build: buildHall,
+  { id: 'cabinet-out', start: [0, 1042], goal: 'climb', done: s => s.hall.title && s.state.simTime - s.hall.title >= 6.35, build: buildHall,
+    camera: 30, controls: ['flight', 'rope', 'fire'] },
+  { id: 'climb', start: [0, 1340], done: s => !!s.climb.done, build(site) {
+      if (!site.hall) buildHall(site);
+      buildClimb(site);
+    },
     camera: 30, controls: ['flight', 'rope', 'fire'] },
 ];
 
@@ -41,7 +47,7 @@ export function enterTare(beatId = 'cabinet') {
     held(b) { return this.lines.some(l => l.b === b); } };
   site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
   state.playerId = site.pilot.id;
-  if (!beat.inbound && beat.id !== 'cabinet-out') buildWell(site);
+  if (!beat.inbound && !['cabinet-out', 'climb'].includes(beat.id)) buildWell(site);
   beat.build?.(site);
   if (beat.id === 'haulway') {
     site.out = site.caught = site.fist.end = -10;
@@ -94,6 +100,7 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
+  if (site.climb) return climb(site, dt, input);
   if (site.hall?.dent && state.simTime - site.hall.dent < .5) {
     site.hall.start += dt;
     return;
