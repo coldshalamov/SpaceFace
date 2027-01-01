@@ -137,7 +137,11 @@ async function run(throughClear) {
     }
     const follow = { caught, castOff: caught != null && line() == null, heldAfter: line(),
       hits: 0, blocked: {}, changes: [], bombs: [], passes: [] };
-    let side = -1, stopped = 0, lastChange = -Infinity;
+    let side = -1, stopped = 0, lastChange = -Infinity, rocks = 0;
+    follow.shoves = [];
+    bus.on('fields:deployed', e => {
+      if (e.kind === 'repulsor') follow.shoves.push(age());
+    });
     const startPos = { ...pilot.pos };
     const at = e => [Math.round(e.pos.x - startPos.x), Math.round(e.pos.z - startPos.z)];
     bus.on('entity:killed', e => {
@@ -161,8 +165,9 @@ async function run(throughClear) {
     bus.on('charge:stuck', e => follow.bombs.push({ tick: age(), host: e.hostId, boss: e.hostId === maw.id }));
     bus.on('projectile:hit', hit => {
       if (hit.ownerId !== pilot.id) return;
-      if (hit.targetId === maw.id) { follow.hits++; stopped = 0; return; }
+      if (hit.targetId === maw.id) { follow.hits++; stopped = rocks = 0; return; }
       const wall = state.entities.get(hit.targetId);
+      rocks = wall?.type === 'asteroid' ? rocks + 1 : 0;
       const name = wall?.data?.hazardTotemSpot || wall?.data?.foundryHallPieceId || wall?.type || 'other';
       if (wall?.type === 'station' || wall?.type === 'prop') stopped++;
       follow.blocked[name] = (follow.blocked[name] || 0) + 1;
@@ -173,7 +178,13 @@ async function run(throughClear) {
     while (pilot.alive && state.run.phase === 'active' && age() < 75 * 60) {
       if (maw.alive) {
         const elapsed = age() - started;
-        if (stopped >= 5 && elapsed - lastChange > 150) {
+        if (rocks >= 3 && elapsed - lastChange > 90) {
+          // Kick the rock along the firing line. Back away if it stays put.
+          h.tap('Digit2', pilot.pos);
+          lastChange = elapsed;
+          rocks = stopped = 0;
+          side *= -1;
+        } else if (stopped >= 5 && elapsed - lastChange > 150) {
           stopped = 0;
           lastChange = elapsed;
           side *= -1;

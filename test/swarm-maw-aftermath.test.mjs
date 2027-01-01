@@ -204,6 +204,27 @@ test('a floor full of fighter debris still leaves two halves and a usable jaw', 
   assert.equal(livePiecesFit(h.state, 1), false, 'the physical cap still holds');
 });
 
+test('the jaw can stay inside a ring of stones while both halves drift apart outside', t => {
+  const h = fightFixture(t);
+  h.start();
+  const stones = [84, 220].flatMap(r => Array.from({ length: r === 84 ? 16 : 48 }, (_, i) => {
+    const angle = i * Math.PI / (r === 84 ? 8 : 24);
+    return h.sim.spawn({ type: 'asteroid', pos: { x: r * Math.cos(angle), z: r * Math.sin(angle) },
+      vel: { x: 0, z: 0 }, radius: 10, mass: 45, hull: 80, collides: true });
+  }));
+  h.killBoss();
+  const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(record.mawDeath.halves.length, 2);
+  const jaw = h.state.entities.get(record.swarmAmmoChunks[0]);
+  assert.ok(Math.hypot(jaw.pos.x, jaw.pos.z) < 48);
+  for (const id of record.mawDeath.halves) {
+    const half = h.state.entities.get(id);
+    assert.ok(Math.hypot(half.pos.x, half.pos.z) > 120);
+    for (const rock of stones) assert.ok(!sweptDiscsOverlap(half.pos, half.radius, rock,
+      { velocity: half.vel, clearance: 4 }));
+  }
+});
+
 test('a narrow lane still kicks the two halves apart when the loose plates would hit the walls', t => {
   const h = fightFixture(t);
   h.player.pos.x = 0;

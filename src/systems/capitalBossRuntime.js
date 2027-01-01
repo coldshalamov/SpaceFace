@@ -406,29 +406,41 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
   if (keelCount !== 2 || specs.length !== 3) return false;
   const source = { pos: { ...boss.pos }, vel: boss.vel, angVel: boss.angVel,
     physicsBody: boss.physicsBody, radius: boss.radius };
-  const gap = specs[0].radius + jaw.radius + 6;
+  const closeGap = specs[0].radius + jaw.radius + 6;
   // Try the hull's own bearing, then the hall's lanes even if the Maw
   // died askew. Keep the halves on their respective sides of the keel.
   const heading = boss.rot || 0;
   const bearings = [heading, 0, Math.PI / 2, Math.PI / 4, -Math.PI / 4];
-  for (let site = 0; site <= 16; site++) {
-    const bearing = (site - 1) * Math.PI / 4;
-    const shift = Math.ceil(site / 8) * boss.radius * 0.75;
-    source.pos.x = boss.pos.x + shift * Math.cos(bearing);
-    source.pos.z = boss.pos.z + shift * Math.sin(bearing);
-    for (const angle of bearings) {
-      const sign = Math.cos(angle - heading) < 0 ? -1 : 1;
-      const x = -sign * Math.sin(angle), z = sign * Math.cos(angle);
-      for (let i = 0; i < specs.length; i++) {
-        const p = specs[i], side = i === 2 ? 0 : i === 0 ? -1 : 1;
-        p.pos.x = source.pos.x + side * gap * x;
-        p.pos.z = source.pos.z + side * gap * z;
-        p.vel.x = (boss.vel?.x || 0) + side * 70 * x;
-        p.vel.z = (boss.vel?.z || 0) + side * 70 * z;
-        p.angVel = initial[i].spin;
+  const wideBearings = bearings.concat([1, 3, 5, 7].map(i => i * Math.PI / 8));
+  // A belt of little rocks can block both departing halves while the jaw
+  // still fits at the kill. Try a wider split with the original slow drift
+  // after exhausting the fast kick. Keep the jaw close to the impact.
+  for (const gap of [closeGap, closeGap + specs[0].radius, closeGap + 2 * specs[0].radius]) {
+    const fast = gap === closeGap;
+    const speed = fast ? 70 : 12;
+    for (let site = 0; site <= 16; site++) {
+      const bearing = (site - 1) * Math.PI / 4;
+      const shift = Math.ceil(site / 8) * boss.radius * (fast ? 0.75 : 0.375);
+      source.pos.x = boss.pos.x + shift * Math.cos(bearing);
+      source.pos.z = boss.pos.z + shift * Math.sin(bearing);
+      // The two halves have equal mass, so rotating them cannot move
+      // the central jaw out of an overlap. Skip that whole fan of poses.
+      if (!seatIsOffSlabs(hall, slabs, source.pos, jaw.radius, 4)
+          || !swarmPlacementIsClear(field, source.pos, jaw.radius, { horizon: 0, clearance: 4 })) continue;
+      for (const angle of fast ? bearings : wideBearings) {
+        const sign = Math.cos(angle - heading) < 0 ? -1 : 1;
+        const x = -sign * Math.sin(angle), z = sign * Math.cos(angle);
+        for (let i = 0; i < specs.length; i++) {
+          const p = specs[i], side = i === 2 ? 0 : i === 0 ? -1 : 1;
+          p.pos.x = source.pos.x + side * gap * x;
+          p.pos.z = source.pos.z + side * gap * z;
+          p.vel.x = (boss.vel?.x || 0) + side * speed * x;
+          p.vel.z = (boss.vel?.z || 0) + side * speed * z;
+          p.angVel = initial[i].spin;
+        }
+        balanceFracture(source, specs);
+        if (fits()) return true;
       }
-      balanceFracture(source, specs);
-      if (fits()) return true;
     }
   }
   return false;
