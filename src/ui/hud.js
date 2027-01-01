@@ -1603,6 +1603,12 @@ export function splitTrackerActionKey(actionLine) {
 }
 // Show the active Line binding even if a saved tracker line carries an older key.
 const TRACKER_LATCH_LINE = /\b(?:latch|rope)\b/i;
+// Opening lessons can include an inline binding as well as a trailing keycap.
+const TOUCH_BINDING = new RegExp(String.raw`\s*\[${TRACKER_KEY_TOKEN}(?:\s*/\s*${TRACKER_KEY_TOKEN})*\](?=\s+(again|or)\b|[.!?]?$)`, 'g');
+export function touchTrackerLine(line) {
+  if (!TRACKER_LATCH_LINE.test(line) && !/\bswing it\b/i.test(line)) return line;
+  return line.replace(TOUCH_BINDING, (_, next) => next === 'again' ? ' Rope' : '');
+}
 export function resolveTrackerActionKey(state, actionLine) {
   const keyed = splitTrackerActionKey(actionLine);
   if (!keyed || !TRACKER_LATCH_LINE.test(keyed.text)) return keyed;
@@ -5547,11 +5553,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
       const actionLine = words.action.replace(/\. · /g, ' — ');
+      const touchFlight = document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
       const keyed = resolveTrackerActionKey(state, actionLine);
-      setTextSwap(mtActionText, keyed ? keyed.text : actionLine);
+      setTextSwap(mtActionText, touchFlight ? touchTrackerLine(keyed?.text ?? actionLine) : keyed?.text ?? actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');
       // Touch has no keyboard cap to show ("RMB / F"); the chip is for keyboard and controller play.
-      setHidden(mtActionKey, !keyed || document.documentElement.getAttribute('data-sf-mobile-flight') === '1');
+      setHidden(mtActionKey, !keyed || touchFlight);
       // The dial already carries the bearing. Retain the glyph off the dial.
       const compactReadings = bearingDeg != null
         ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
@@ -5567,7 +5574,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         trackerDeadline = dest.deadline || '';
         paintTrackerTravel();
       } else setText(mtReadings, fightGlassOn(state, root) ? '' : compactReadings.join('\n'));
-      setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
+      setText(mtDetailsText, [touchFlight ? touchTrackerLine(actFull) : actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }
   }

@@ -1675,8 +1675,9 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     if (has) return;
     const g = svg('g');
     const dur = Math.max(1.6, Math.min(3.6, bm.len / 70));
-    // each link's pulse starts at its own phase, taken from its ends (no ambient randomness)
-    const begin = `${(phaseOf(`${bm.from}>${bm.to}`) * dur).toFixed(2)}s`;
+    // Start partway along the link. A positive delay paints every waiting
+    // circle at SVG origin, leaving a blue dot over the heading.
+    const begin = `-${(phaseOf(`${bm.from}>${bm.to}`) * dur).toFixed(2)}s`;
     for (const [cls, r] of [['con-pulse-bloom', 5.5], ['con-pulse', 2.1]]) {
       const c = svg('circle', { r, class: cls });
       const m = svg('animateMotion', { dur: `${dur.toFixed(2)}s`, repeatCount: 'indefinite', path: bm.d, begin, calcMode: 'spline', keyTimes: '0;1', keySplines: '.45 0 .55 1' });

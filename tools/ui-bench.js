@@ -1691,6 +1691,7 @@ async function goto(rawId) {
   }
   window.__BENCH_OVERLAY = '';
   window.__BENCH_OVERLAY_EL = null;
+  document.querySelector('#ui-root > .sf-save-retry')?.remove();
   if (window.__benchMobile) { try { window.__benchMobile.destroy(); } catch { /* already gone */ } window.__benchMobile = null; }
   const shot = resolveShot(rawId) || { id: rawId, screen: rawId, backdrop: 'title' };
   const id = shot.screen;
@@ -2204,6 +2205,12 @@ async function mountMobileDeck(shot) {
   }));
   const field = document.getElementById('hud');
   const pose = shot.mobile || 'idle';
+  if (pose === 'retry') {
+    const { saveRetryNotice } = await import('../src/ui/saveFeedback.js');
+    // A synthetic failure, never a write to the browser's actual save slots.
+    const retry = saveRetryNotice({ emit: () => retry(null) }, field);
+    retry({ slot: 'auto', trigger: 'autosave', reason: 'write_failed' });
+  }
   const toward = Number(params.get('deg') || 38) * Math.PI / 180;   // 0 = up, clockwise
   const ox = w * 0.3, oy = h * 0.64;
   const reach = (k) => [ox + Math.sin(toward) * radius * k, oy - Math.cos(toward) * radius * k];
@@ -3772,15 +3779,22 @@ function flightHudAudit() {
   const required = [
     touch ? ['Rope', '.mf-tether', document] : ['line ratchet', '.orr-ratchet'],
     touch ? ['Boost', '.mf-boost', document] : ['power row', '.orr-cluster__keys'],
-    ['minimap dock', '.sf-rightdock'],
   ];
+  // Opening Ship controls replaces the navigation instruments with a live panel.
+  // Verify its controls instead, only while the panel is actually painted.
+  const panel = touch && document.documentElement.dataset.sfMobileWheel === '1'
+    && document.querySelector('#sf-touch-overlay .mf-wheel[data-pinned="1"]:not([hidden]) .mf-wheel-panel');
+  const panelOpen = panel && shownRect(panel);
+  if (panelOpen) {
+    required.push(['ship controls close', '.mf-wheel-close', document], ['power choice', '.mf-node', document]);
+  } else required.push(['minimap dock', '.sf-rightdock']);
   if (swarm) {
     required.push(
       ['LV chip', '.sf-swhud__lv'],
       ['round plate', '.sf-swhud__centre'],
       ['Scrap', '.sf-swhud__purse'],
     );
-  } else {
+  } else if (!panelOpen) {
     required.push(['objective card', '.sf-mission-tracker']);
   }
   for (const [name, selector, scope = hud] of required) {

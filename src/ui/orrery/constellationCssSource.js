@@ -688,6 +688,20 @@ ${R2} > .k-foot .con-back.sf-back.k-word::after { content:"Esc" / "" !important;
   box-shadow:var(--dp-fin-well) !important; border-radius:4px !important; }
 html.sf-reduce-motion ${R2} > .k-foot .con-back.sf-back.k-word { transition:none !important; }
 html.sf-reduce-motion ${R2} > .k-foot .con-back.sf-back.k-word:is(:hover, :focus-visible, :active) { transform:none !important; }
+/* Put the useful decision before the unlock inventory on shallow displays. */
+${RD} > .con-dossier__state[data-state="available"] { color:#90e6ce !important; }
+${RD} > .con-dossier__state[data-state="funding"] { color:#ffd185 !important; }
+@media (orientation:landscape) and (max-height:740px) {
+  ${RD} { padding:clamp(9px,2vh,14px) 14px !important; }
+  ${RD} > * { margin-top:4px !important; }
+  ${RD} > .con-dossier__name { margin-top:3px !important; font-size:clamp(19px,3.5vh,24px) !important; }
+  ${RD} > .con-dossier__state, ${RD} .con-sentence { font-size:14px !important; line-height:1.25 !important; }
+  ${RD} > .con-dossier__cost { margin-top:6px !important; order:4; }
+  ${RD} .con-cost dd { font-size:clamp(18px,3vh,22px) !important; }
+  ${RD} > .con-actions { order:4; margin-top:8px !important; }
+  ${RD} > .con-caps { margin-top:10px !important; }
+  ${R2} > .k-corner.con-corner .con-read { padding:5px 9px !important; }
+}
 `;
 
 export const CONSTELLATION_CSS = RESEARCH + ACHIEVEMENTS;

@@ -673,3 +673,17 @@ html body #screens#screens > .k-screen.con-research.con-research.con-research > 
   box-shadow:var(--dp-fin-well) !important; border-radius:4px !important; }
 html.sf-reduce-motion html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-foot .con-back.sf-back.k-word { transition:none !important; }
 html.sf-reduce-motion html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-foot .con-back.sf-back.k-word:is(:hover, :focus-visible, :active) { transform:none !important; }
+/* Put the useful decision before the unlock inventory on shallow displays. */
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__state[data-state="available"] { color:#90e6ce !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__state[data-state="funding"] { color:#ffd185 !important; }
+@media (orientation:landscape) and (max-height:740px) {
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier { padding:clamp(9px,2vh,14px) 14px !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > * { margin-top:4px !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__name { margin-top:3px !important; font-size:clamp(19px,3.5vh,24px) !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__state, html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-sentence { font-size:14px !important; line-height:1.25 !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__cost { margin-top:6px !important; order:4; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-cost dd { font-size:clamp(18px,3vh,22px) !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-actions { order:4; margin-top:8px !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps { margin-top:10px !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-corner.con-corner .con-read { padding:5px 9px !important; }
+}

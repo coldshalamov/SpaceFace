@@ -887,8 +887,8 @@ function stateSentence(readiness) {
   const s = readiness && readiness.state;
   if (s === 'researched') return 'Researched.';
   if (s === 'locked') return 'Locked.';
-  if (s === 'funding') return 'Open, not yet affordable.';
-  return 'Open, and you hold what it costs.';
+  if (s === 'funding') return 'Insufficient funds';
+  return 'Ready to research';
 }
 
 /**

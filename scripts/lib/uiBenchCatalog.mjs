@@ -109,6 +109,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'flight-boost-dry', screen: 'flight', backdrop: 'world', boostTank: { hull: 'ship_mule', energy: 0.12 } },
   // The phone deck over the flight HUD (ui-bench --phone). `mobile` is the pose a thumb holds.
   { id: 'mobile-flight', screen: 'mobileFlight', backdrop: 'world', mobile: 'idle' },
+  { id: 'mobile-save-retry', screen: 'mobileFlight', backdrop: 'world', mobile: 'retry' },
   { id: 'mobile-stick', screen: 'mobileFlight', backdrop: 'world', mobile: 'stick' },
   { id: 'mobile-boost', screen: 'mobileFlight', backdrop: 'world', mobile: 'boost' },
   { id: 'mobile-brake', screen: 'mobileFlight', backdrop: 'world', mobile: 'brake' },

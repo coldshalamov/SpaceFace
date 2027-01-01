@@ -78,6 +78,26 @@ export const MOBILE_SCREEN_CSS = `
     ${N} .sf-ng-options .orr-ng-label { font-size:14px !important; line-height:1.3 !important; }
   }
 
+  /* Fit the whole launch choice above the fixed footer in landscape.
+     The ship rendering must never extend under the options or launch bar. */
+  @media (orientation:landscape) and (max-height:500px) {
+    ${N} { gap:6px !important; padding-block:10px 8px !important; }
+    ${N} > .sf-ng-scroll { grid-template-columns:minmax(190px,34%) minmax(0,1fr);
+      grid-template-rows:auto minmax(min-content,1fr) auto; gap:5px 16px; }
+    ${N} .sf-ng-header .k-t-title { font-size:clamp(24px,7.5vh,32px) !important; }
+    ${N} .sf-ng-ships { gap:5px !important; }
+    ${N} .sf-ng-ships .k-word { min-height:44px !important; height:clamp(44px,14vh,60px) !important;
+      padding:2px 10px !important; gap:10px; border:1px solid #c0d7ea42 !important; }
+    ${N} .sf-ng-ships .k-word::before { width:clamp(60px,9vw,84px); height:clamp(36px,11vh,46px); }
+    ${N} .sf-ng-ships .k-word[aria-pressed=true] { border-color:#ffdc94 !important; box-shadow:inset 4px 0 #fff2ca !important; }
+    ${N} .sf-ng-body { align-self:start; }
+    ${N} .sf-ng-options__sum { display:flex; align-items:center; }
+    ${N} .orr-ng-caption { background:linear-gradient(100deg,#060b10df,transparent); }
+    ${N} .sf-slot-card-title { font-size:clamp(23px,7vh,32px) !important; }
+    ${N} .k-stage { overflow:hidden; }
+    ${N} .k-stage > .k-stage__poster { inset:72px 0 0 !important; height:calc(100% - 72px) !important; transform:none !important; }
+  }
+
   /* The navigation bar has its own space. It stays reachable while scrolling
      long settings pages, including when the phone turns sideways. */
   ${S} { display:flex !important; flex-direction:column; gap:10px !important; overflow-y:auto !important;
@@ -90,7 +110,7 @@ export const MOBILE_SCREEN_CSS = `
   ${S} .sf-tabbar > li { width:auto !important; flex:0 0 auto; }
   ${S} .sf-tabbar > li::before { display:none !important; }
   ${S} .sf-tabbar .sf-tab { width:auto !important; min-height:44px !important; padding:8px 12px !important;
-    letter-spacing:.12em !important; }
+    letter-spacing:.04em !important; }
   ${S} .sf-tabbar .sf-tab::before, ${S} .sf-tabbar .sf-tab::after { display:none !important; }
   ${S} .sf-tabbar .sf-tab[aria-selected="true"] { color:var(--menu-ink) !important; }
   ${S} #sf-settings-pane { max-height:none !important; overflow:visible !important; padding:0 !important;
@@ -115,6 +135,22 @@ export const MOBILE_SCREEN_CSS = `
     ${S} #sf-settings-pane .k-row:is([data-orr-kind="slider"], [data-orr-kind="choice"]) {
       display:grid !important; grid-template-columns:minmax(160px,.8fr) minmax(0,1.4fr) !important; padding:5px 6px !important; }
     ${S} #sf-settings-pane .k-row:is([data-orr-kind="slider"], [data-orr-kind="choice"]) > .k-words--row { grid-column:2 !important; }
+  }
+
+  @media (orientation:landscape) and (min-width:700px) and (max-height:520px) {
+    ${S}[data-tab="audio"] #sf-settings-pane .k-rows {
+      display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px !important;
+    }
+    ${S}[data-tab="audio"] #sf-settings-pane .k-row[data-orr-kind="choice"] {
+      display:grid !important; grid-template-columns:minmax(0,1fr) auto !important;
+    }
+    ${S}[data-tab="audio"] #sf-settings-pane .k-row[data-orr-kind="slider"] {
+      grid-template-columns:72px minmax(0,1fr) !important;
+    }
+    ${S}[data-tab="audio"] #sf-settings-pane .k-row[data-sf-row="master"] {
+      grid-column:1/-1; background:linear-gradient(90deg,#f7b83d1c,transparent);
+    }
+    ${S}[data-tab="audio"] #sf-settings-pane .k-row > label { letter-spacing:0 !important; }
   }
 
   /* Short landscape phone: Back/Close is pinned in the header (sticky, top right, 44px) so a long list
@@ -485,6 +521,20 @@ export const MOBILE_SCREEN_CSS = `
     display:block !important; font-size:14px !important; max-height:none !important; overflow:visible !important; }
   ${W} .sx-sw__side .k-row { grid-template-columns:minmax(0,1fr) auto !important; min-height:44px !important; }
 
+  /* Ship management in flight. Keep the hull in view while choosing a ship. */
+  @media (orientation:landscape) and (max-height:560px) and (min-width:660px) {
+    ${P}#sf-ship .sx-sw { display:grid !important; grid-template:none / minmax(196px,32%) minmax(0,1fr) !important;
+      grid-auto-rows:max-content; align-items:start; gap:12px !important; }
+    ${P}#sf-ship .sx-sw > .sx-sw__main { display:contents !important; }
+    ${P}#sf-ship .sx-sw > *, ${P}#sf-ship .sx-sw__main > * { grid-area:auto / 1 / auto / -1 !important; }
+    ${P}#sf-ship .sx-sw .sx-sw__stats { grid-area:4 / 1 / 5 / -1 !important; }
+    ${P}#sf-ship .sx-sw > .sx-sw__rail { grid-area:1 / 1 !important; }
+    ${P}#sf-ship .sx-sw .sx-sw__nameplate { grid-area:2 / 1 !important; }
+    ${P}#sf-ship .sx-sw .sx-sw__stage { grid-area:1 / 2 / 3 / 3 !important; height:72dvh !important;
+      background:radial-gradient(ellipse at center,#182936ed,#090e16e8) !important;
+      border:1px solid #b5c9dc30 !important; box-sizing:border-box; }
+  }
+
   /* Chart keeps a real viewport, then an inspector. The map owns gestures, the page owns scroll. */
   ${C} { overflow-y:auto !important; overflow-x:hidden !important; --gm-inspector-w:100%; }
   /* Five head rows: title+CONTROLS/CLOSE, search, QUIET reading, LOCAL/SYSTEM/GALAXY, then the
@@ -824,6 +874,13 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
     padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
+  ${C} .gm-search-container { position:relative; min-height:44px; }
+  ${C} .gm-search-container .gm-search-input { height:44px !important; padding-right:86px !important; }
+  ${C} .gm-search-container .gm-places-btn { top:0 !important; right:0 !important; bottom:auto !important;
+    height:44px !important; padding-inline:12px !important; margin:0 !important; }
+  ${C}[data-layout="compact"] .gm-head { row-gap:4px !important; padding:5px 9px !important; }
+  ${C}[data-layout="compact"] .gm-scale-buttons { gap:3px !important; }
+  ${C}[data-layout="compact"] .gm-scale-btn { padding-inline:9px !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
   ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
     grid-template-areas:"hang stage" "inspector inspector" !important; gap:8px !important; }
@@ -843,21 +900,33 @@ export const MOBILE_SCREEN_CSS = `
 /* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
    own cap rule outranked it. */
 ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word::after { content:none !important; display:none !important; }
-/* A phone on its side: the Pilot Tree / Research dial and the Achievements ring take the whole left side,
-   and the heading joins the reading column. Sharing the heading's corner, the dial shrank to ~185px (it
-   stands clear of the heading) and its branch names ran into each other; the ring ran over the title and
-   its filters sat on its rim. */
+/* A landscape phone has two columns. Neither the upright dial height nor
+   the large credit figures should determine the height of the reading. */
 @media (orientation:landscape) and (max-height:520px) {
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research.k-screen { grid-template-columns:minmax(0,1fr) minmax(250px, 33vw) !important;
-    grid-template-rows:auto auto minmax(0,1fr) auto !important; grid-template-areas:"stage title" "stage corner" "stage side" "stage foot" !important;
-    column-gap:16px !important; row-gap:6px !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title.con-head { grid-area:title !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-title { font-size:26px !important; line-height:1 !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-sub { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-corner { grid-area:corner !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-stage.con-stage { grid-area:stage !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research.k-screen {
+    grid-template-columns:minmax(0,1fr) minmax(266px, 36vw) !important;
+    grid-template-rows:auto minmax(0,1fr) auto !important;
+    grid-template-areas:"stage corner" "stage side" "stage foot" !important;
+    padding-block:max(10px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-bottom)) !important;
+    column-gap:14px !important; row-gap:4px !important;
+  }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title.con-head { grid-area:1 / 1 !important; display:grid; grid-template-columns:auto 1fr; gap:2px 12px; align-items:center; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-title { font-size:23px !important; line-height:1 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-sub { font-size:13px !important; line-height:1.2 !important; margin:0 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-curve { grid-column:1/-1; margin:0 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner { grid-area:corner !important; padding:0; gap:4px !important; border:0 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner .con-read { flex:1 1 auto; gap:3px; padding:4px 7px !important; min-width:0; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-read__n { font-size:18px !important; font-weight:650; font-variant-numeric:tabular-nums; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-read__w { font-size:12px !important; letter-spacing:0; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-stage.con-stage { grid-area:stage !important; height:auto !important; margin:0; min-height:300px; align-self:stretch; }
   ${P}:is(#sf-techtree, #sf-pilottree).con-research > .con-side { grid-area:side !important; min-height:0 !important; overflow-y:auto !important; }
-  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot.con-foot { grid-area:foot !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot.con-foot { grid-area:foot !important; padding:0; margin:0; align-items:center; box-shadow:none; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-dossier__cost:not(.con-dossier__paid) {
+    grid-template-columns:repeat(2,minmax(0,1fr)) !important; column-gap:8px;
+  }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-cost { grid-template-columns:minmax(0,1fr); }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-cost__gauge { display:none; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-cost__sub { letter-spacing:0; white-space:normal; }
   /* at this size the inner orbits' stars overlap and some cannot be tapped at all, so the skill list
      (on a desktop it sleeps until focused) stands beside Back, as it does when the dial cannot stand */
   ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-picker,

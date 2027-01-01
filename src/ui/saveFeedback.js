@@ -93,19 +93,24 @@ export function saveRetryNotice(bus, root) {
       notice?.remove();
       readOnly = blocked;
       notice = root.ownerDocument.createElement(readOnly ? 'div' : 'button');
-      notice.className = 'sf-toast sf-toast--warn sf-toast--in';
+      notice.className = 'sf-toast sf-toast--warn sf-toast--in sf-save-retry';
       notice.setAttribute('aria-live', 'assertive');
       if (!readOnly) {
         notice.type = 'button';
         notice.style.pointerEvents = 'auto';
         notice.addEventListener('click', () => bus.emit('game:save', { slot }));
       }
-      root.prepend(notice);
+      // The receipt lane moves with combat messages. Keep a stable retry target.
+      (root.closest?.('#ui-root') ?? root).prepend(notice);
     }
     const full = reason === 'quota' || reason === 'backup_quota';
     notice.textContent = readOnly ? saveErrorText(payload)
-      : (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage')
-      + ' · Try again · ' + saveSlotLabel(slot);
+      : (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage');
+    if (!readOnly) {
+      const action = root.ownerDocument.createElement('span');
+      action.textContent = ' Try again · ' + saveSlotLabel(slot);
+      notice.appendChild(action);
+    }
     return true;
   };
 }

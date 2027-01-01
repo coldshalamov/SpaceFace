@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { alertVoiceChannel, resolveVoiceSeat, VOICE_SEAT_ORDER } from '../src/ui/hudAttention.js';
-import { splitTrackerActionKey } from '../src/ui/hud.js';
+import { splitTrackerActionKey, touchTrackerLine } from '../src/ui/hud.js';
 import { createThreatHalo } from '../src/ui/threatHalo.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
@@ -276,4 +276,11 @@ test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
+});
+
+test('touch lessons use the Rope control and preserve mission annotations', () => {
+  assert.equal(touchTrackerLine('Rope the loose rock. [F]'), 'Rope the loose rock.');
+  assert.equal(touchTrackerLine('Swing it at the rock. [RMB / G] again'), 'Swing it at the rock. Rope again');
+  assert.equal(touchTrackerLine('Rope the cargo [optional]'), 'Rope the cargo [optional]');
+  assert.equal(touchTrackerLine('Take cargo [F]'), 'Take cargo [F]');
 });
