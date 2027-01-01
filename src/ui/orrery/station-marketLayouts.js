@@ -292,7 +292,12 @@ ${M} :where(.sx-mkt__quote.is-arriving > *, .sx-mkt__decision.is-arriving > *) {
   ${D} :where(.sx-mkt-browser) { grid-template-rows:auto minmax(0, 1fr); gap:6px; }
   ${D} :where(.sx-mkt-browser__filters) { flex-wrap:nowrap; overflow:auto hidden; scrollbar-width:none; }
   ${D} :where(.sx-mkt-search, .sx-mkt-browser__rail + .orr-extent--foot) { display:none; }
-  ${D} :where(.sx-mkt__stage) { gap:6px 18px; padding-top:10px; }
+  ${D} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"lot lot" "qty total" "note note" "terms terms" "keys keys" "offer offer" "more more"; gap:6px 16px; padding-top:8px; }
+  ${D} :where(.sx-market-history, .sx-qty__k) { display:none; }
+  ${D} :where(.sx-qty) { grid-template-columns:38px minmax(44px, 1fr) 38px auto; }
+  ${D} :where(.sx-qty__b, .sx-qty__max, .sx-qty__in) { height:36px; }
+  ${D} :where(.so-trade-total) { align-self:center; padding:0; }
+  ${D} :where(.so-trade-total > strong) { font-size:20px; }
   ${D} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:52px; }
   ${D} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:24px; }
   ${D} :where(.sx-mkt__price) { font-size:36px; }
@@ -318,12 +323,12 @@ ${PHONE} {
   ${P} :where(.sx-mkt-browser__filters) { flex-wrap:nowrap; gap:0 18px; padding:0 14px; overflow:auto hidden; scrollbar-width:none; }
   ${P} :where(.sx-mkt-filter) { min-height:44px; }
   ${P} :where(.sx-mkt-search) { height:44px; margin:0 14px; font-size:16px; }
-  ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 5 * var(--mk-row)); }
+  ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 4 * var(--mk-row)); }
   ${P} :where(.sx-mkt-table th:nth-child(1), .sx-mkt-row > .sx-mkt-row__name) { padding-left:14px; }
   ${P} :where(.sx-mkt-table th:nth-child(4), .sx-mkt-row td:last-child) { padding-right:14px; }
   ${P} :where(.sx-mkt-table th:is(:nth-child(2), :nth-child(3))) { width:52px; }
   ${P} :where(.sx-mkt-table th:nth-child(4)) { width:80px; }
-  ${P} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1fr); grid-template-areas:"dealer" "lot" "terms" "qty" "total" "note" "keys" "offer" "more"; gap:10px; }
+  ${P} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1fr); grid-template-areas:"lot" "qty" "total" "terms" "note" "keys" "offer" "more"; gap:10px; padding-top:10px; }
   ${P} :where(.sx-mkt__dealer) { display:none; }
   ${P} :where(.sx-mkt__quote) { column-gap:12px; }
   ${P} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:60px; }
@@ -340,10 +345,15 @@ ${PHONE} {
 /* on its side the phone sets them beside each other: the list waits while the ticket scrolls */
 @media (orientation:landscape) and (min-width:700px) and (max-height:540px) {
   ${P} { display:grid; grid-template-columns:minmax(280px, 42%) minmax(0, 1fr); grid-template-rows:auto; align-items:start; }
-  ${P} :where(.sx-mkt__list) { position:sticky; top:0; }
+  ${P} :where(.sx-mkt__list) { position:sticky; top:0; padding:0 0 4px; }
+  ${P} :where(.sx-mkt-browser) { gap:2px; }
   ${P} :where(.sx-mkt-search) { display:none; }
   ${P} :where(.sx-mkt-browser__rail) { max-height:calc(var(--mk-head) + 3 * var(--mk-row)); }
-  ${P} :where(.sx-mkt__stage) { padding-top:10px; gap:6px; }
+  /* how many to trade comes before the small print, above the keys; the price history waits for the phone upright */
+  ${P} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"lot lot" "qty total" "note note" "terms terms" "keys keys" "offer offer" "more more"; padding-top:10px; gap:6px 16px; }
+  ${P} :where(.sx-market-history) { display:none; }
+  ${P} :where(.so-trade-total) { flex-direction:column; align-items:flex-end; align-self:center; padding:0; }
+  ${P} :where(.so-trade-total > strong) { font-size:22px; }
   ${P} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:22px; }
   ${P} :where(.sx-mkt__price) { font-size:36px; }
   ${P} :where(.sx-mkt-term) { padding-block:4px; }
