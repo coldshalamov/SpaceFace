@@ -26,7 +26,8 @@
 // the armory draft uses — and waits for the synchronous `run:spent` receipt before fitting.
 // Fitting goes through `ships.fitModule`, the same armory seam as every other module: the gun
 // replaces the occupied primary mount that takes it, or fills an empty compatible slot when
-// that mount is unavailable or already carries the same gun. A refused fit refunds through `run:awardRequested`.
+// that mount is unavailable or already carries the same gun. On a full rack, a second copy
+// replaces the first different compatible gun. A refused fit refunds through `run:awardRequested`.
 //
 // Short of the price, the pad refuses visibly: `swarm:floorPadRefused` (the label layer flashes
 // red over it), the one-line `Need N more` toast, and the ordinary deny cue.
@@ -168,8 +169,8 @@ export function createSwarmFloorDirector(ctx) {
    * Where a bought gun lands: the occupied PRIMARY mount that takes it (the same
    * lowest-index rule the Forge's held-gun read uses - the displaced gun goes to the
    * hold), else, when no occupied mount can take it (or the primary already carries this exact
-   * def, so there is nothing to replace), the first empty mount that does. Null when neither
-   * exists.
+   * def, so there is nothing to replace), the first empty mount that does, else the
+   * lowest-index mount holding a different gun. Null when none exists.
    */
   function padSlotIndex(def) {
     const loadout = activeLoadout();
@@ -181,7 +182,13 @@ export function createSwarmFloorDirector(ctx) {
       (slot) => fits(slot, def));
     if (primary >= 0 && fittings[primary] !== def.id) return primary;
     const empty = mountable.find((slot) => !fittings[slot.index]);
-    return empty ? empty.index : null;
+    if (empty) return empty.index;
+    // Keep the matching primary and swap the first different gun.
+    const other = mountable.find((slot) => {
+      const id = fittings[slot.index];
+      return id && id !== def.id && WEAPON_BY_ID.has(id);
+    });
+    return other ? other.index : null;
   }
 
   /**
