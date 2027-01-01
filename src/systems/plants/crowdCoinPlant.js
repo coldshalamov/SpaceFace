@@ -22,6 +22,7 @@
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
+import { isEarnedScrap } from '../../data/swarmScrap.js';
 import { killCauseFromPayload, KillCause, impactLinkFromPresentation, isThrownMassTag } from '../../combat/killCausality.js';
 
 export const PLANTS_CROWD_COIN_EVENT = 'plants:crowdCoin';
@@ -164,7 +165,8 @@ export const crowdCoinPlant = {
     const run = this._liveRun();
     if (!run || run.phase !== 'active') return;
     const credits = payload && Number.isFinite(payload.credits) ? payload.credits : 0;
-    this._roundPaid += credits;
+    // A thief returning the pilot's purse did not earn the pilot another crowd bonus.
+    if (credits > 0 && isEarnedScrap(payload.reason)) this._roundPaid += credits;
   },
 
   _onKilled(payload) {
@@ -257,7 +259,9 @@ export const crowdCoinPlant = {
     if (typeof spawnEntity !== 'function') return [];
     const now = this._now();
     const n = CROWD_COIN_TUNING.scrapPickups;
-    const each = Math.max(1, Math.ceil(totalCredits / n));
+    // Split the announced amount exactly, assigning the odd Scrap in spawn order.
+    const each = Math.floor(totalCredits / n);
+    const remainder = totalCredits % n;
     const ids = [];
     for (let i = 0; i < n; i += 1) {
       const angle = ((hash32(String(run.seed), this.state.tick, 'pl322', i) % 6283) / 1000);
@@ -271,7 +275,7 @@ export const crowdCoinPlant = {
         data: {
           kind: 'scrap',
           amount: 1,
-          credits: each,
+          credits: each + (i < remainder ? 1 : 0),
           wallet: 'run',
           grantReason: 'plants:pl322:crowds_coin',
           swarmFloorPad: { label: "CROWD'S COIN" },

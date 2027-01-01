@@ -307,6 +307,7 @@ test('PL-322: a stunt clear throws scrap worth more than the round paid at your 
   assert.equal(gift.pickupIds.length, CROWD_COIN_TUNING.scrapPickups);
   const chips = gift.pickupIds.map((id) => env.state.entities.get(id));
   assert.ok(chips.every((c) => c && c.type === 'pickup' && c.data.wallet === 'run' && c.data.credits > 0));
+  assert.deepEqual(chips.map(c => c.data.credits), [13, 13, 12, 12], 'four chips split the promised 50 Scrap exactly');
 
   // take the bow: stand by the pile, still
   me.vel = { x: 0, z: 0 };
@@ -317,6 +318,25 @@ test('PL-322: a stunt clear throws scrap worth more than the round paid at your 
   for (const id of gift.pickupIds) env.state.entities.delete(id);
   env.advance(0.5, 0.25);
   assert.ok(receiptsFor(env, PLANTS_CROWD_COIN_EVENT).some((r) => r.kind === 'scrap_scooped'));
+});
+
+test('PL-322: recovering stolen Scrap in round 18 does not inflate the stunt gift', () => {
+  const wave = 18;
+  const env = makeEnv({ run: swarmRun({ seed: 43, wave }) });
+  pilot(env, { x: 0, z: 0 });
+  env.emit('run:waveStarted', { wave, tick: 0 });
+  env.emit('run:awarded', { wave, credits: 40, reason: 'kill' });
+  env.emit('run:awarded', { wave, credits: 150, reason: 'swarm:theft' });
+  env.emit('entity:killed', {
+    id: 810, killerId: 7, type: 'ship', cause: 'ship_collision', impactorId: 33,
+    pos: { x: 40, z: 0 }, presentation: {},
+  });
+  env.emit('run:waveCleared', { wave, completionKind: 'clear', durationTicks: 600 });
+  const gifts = receiptsFor(env, PLANTS_CROWD_COIN_EVENT).filter(r => r.kind === 'scrap_gift');
+  assert.equal(gifts.length, 1);
+  assert.equal(gifts[0].credits, 60, 'only the 40 Scrap kill counts as pay');
+  const chips = gifts[0].pickupIds.map(id => env.state.entities.get(id).data.credits);
+  assert.equal(chips.reduce((sum, credits) => sum + credits, 0), 60);
 });
 
 test('PL-322: taunt the crowd for more and the gift is repossessed — the next throw lands at the other fighter', () => {
@@ -341,6 +361,7 @@ test('PL-322: taunt the crowd for more and the gift is repossessed — the next 
   env.emit('run:waveCleared', { wave: 4, completionKind: 'clear', durationTicks: 600 });
   const away = receiptsFor(env, PLANTS_CROWD_COIN_EVENT).find((r) => r.kind === 'thrown_to_other_fighter');
   assert.ok(away, 'the next throw lands at the other fighter');
+  assert.equal(away.pickupIds.reduce((sum, id) => sum + env.state.entities.get(id).data.credits, 0), away.credits);
   const landAt = otherFighterPos(me.pos, 44);
   assert.equal(away.center.x, landAt.x);
   assert.equal(away.center.z, landAt.z);
