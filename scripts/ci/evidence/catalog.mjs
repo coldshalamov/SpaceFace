@@ -46,6 +46,7 @@ export const pilots = [
   { id: 'wasp-wall', question: 'R21 can a Hornet sling a Wasp through a Bruiser or Anchor and earn 105 Scrap?', helper: 'swarmRound21', wave: 21, plays: ['gun', 'sling'] },
   { id: 'chain-gang', question: 'R22 can a Hornet swing a shackled ship into its partner and collect 110 Scrap?', helper: 'swarmRound22', wave: 22, plays: ['gun', 'swing'] },
   { id: 'choir', question: 'R23 can the Hornet pick out the singer before any other zealot falls for 115 Scrap?', helper: 'swarmRound23', wave: 23, plays: ['gun', 'singer'] },
+  { id: 'sale', question: 'R24 can a stock Hornet pay at two different pads before the sale ends and collect the bonus?', helper: 'swarmRound24', wave: 24, plays: ['gun', 'buy'] },
   { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 
