@@ -129,7 +129,7 @@ function cutFace(steel, rock, lamp) {
       vec3 sodium = vec3(1.,.46,.13)*(steel + .16*shine);
       vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
       if (floorSlab) light = steel*(.75+.23*passage)+sodium*falloff*.4;
-      if (dist<65. || (engine.w>0. && abs(tubeAt.z-engine.z)<150.)) light += spill(tubeAt,n,steel+(floorSlab?.012:.076));
+      if (dist<65. || (engine.w>0. && abs(tubeAt.z-engine.z)<150.)) light += spill(tubeAt,n,steel+.008);
       if (floorSlab) {
         vec2 under = (tubeAt.xz-pilot.xz+aim.xz*1.86)/vec2(2.7,3.6);
         light *= 1.-.78*exp(-dot(under,under));

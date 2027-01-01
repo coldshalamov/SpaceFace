@@ -8,6 +8,32 @@ export function workLight(road) {
   const uniforms = {
     returning: { value: false }, pilot: { value: pilot }, aim: { value: aim }, engine: { value: engine }, time: { value: 0 },
   };
+  const axis = new T.Vector3(0,0,1);
+  uniforms.axis = { value: axis };
+  const haze = at(road, new T.Mesh(new T.PlaneGeometry(1,2).translate(.5,0,0),new T.ShaderMaterial({
+    uniforms, transparent:true, depthWrite:false, side:T.DoubleSide, blending:T.AdditiveBlending,
+    vertexShader: `
+      uniform vec4 engine;
+      uniform vec3 axis;
+      varying vec2 uvBeam;
+      void main(){
+        vec3 side=normalize(cross(axis,cameraPosition-engine.xyz));
+        float z=position.x*76.;
+        uvBeam=position.xy;
+        gl_Position=projectionMatrix*viewMatrix*vec4(engine.xyz+axis*z+side*position.y*(.67+.116*z),1.);
+      }`,
+    fragmentShader: `
+      uniform vec4 engine;
+      uniform float time;
+      varying vec2 uvBeam;
+      void main(){
+        float mist=.76+.17*sin(uvBeam.x*49.+time*26.)+.07*sin(132.*uvBeam.x-uvBeam.y*7.);
+        float core=1.-smoothstep(.14,.99,abs(uvBeam.y));
+        gl_FragColor=vec4(1.,.84,.59,engine.w*core*mist*pow(1.-uvBeam.x,3.)*.54);
+      }`,
+  })));
+  haze.frustumCulled=false;
+  haze.material.forceSinglePass=true;
   const geometry = new T.PlaneGeometry(1, 2).translate(.5, 0, 0);
   const beam = at(road, new T.Mesh(geometry, new T.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
@@ -32,7 +58,7 @@ export function workLight(road) {
   beam.material.forceSinglePass = true;
   return {
     uniforms,
-    engine,
+    engine, axis,
     step(now, p, hand, spot, back) {
       uniforms.time.value = now;
       uniforms.returning.value = back;
@@ -56,6 +82,7 @@ export function workLight(road) {
 export const passage = `
   uniform vec3 pilot, aim;
   uniform bool returning;
+  uniform vec3 axis;
   uniform vec4 engine;
   uniform float time;
   float shake(float z) {
@@ -102,7 +129,12 @@ export const passage = `
     float wireY = p.y-v.y*wireT-7.02+1.31*sag;
     float wires = 1.-smoothstep(.08,.18,min(abs(wireY),abs(abs(wireY)-.42*sag)));
     float shade = max(.84*bars*smoothstep(.1,.94,height),.76*wires*smoothstep(20.3,22.,wall));
-    float flood = 5300.*front/(98.+dot(v,v))*(1.-shadow)*(1.-shade);
+    float along = max(0.,dot(axis,v));
+    vec2 offset = vec2(dot(v,vec3(axis.z,0.,-axis.x)),v.y*1.72);
+    float beam = 1.-smoothstep(.68,1.,length(offset)/(.96+.21*along));
+    float rake = max(0.,dot(n,-normalize(v)));
+    float flood = front*(.032+beam*(.34+rake))*3900./(65.+dot(v,v))
+      *(1.-shadow)*(1.-min(1.,1.21*shade));
     float windows = wake*(.14+gaps*3.8)/(1.+abs(v.x)*.085);
     vec3 lit = color*(flood*vec3(1.,.91,.72)+windows*vec3(1.,.56,.21));
     // Roll off the highlights except for the twelve metres at the nose.

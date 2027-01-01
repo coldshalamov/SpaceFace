@@ -54,9 +54,9 @@ export function vapour(root, smoke) {
         const ore = j % 2 === 0;
         const t = (engine.z - depth + (ore ? -18 : 74)) / (ore ? 146 : 99);
         if (t <= 0 || t >= 1) continue;
-        const x = centre(depth) + (ore ? -12 + t * 9 : 14 * Math.sin(j * 4.2));
-        puff(t, x, ore ? -2 + 4 * t : 15 - 17 * t * t, depth + (ore ? 24 : 5) * t, 4 + 10 * t,
-          .92, .81, .61, engine.w * (ore ? .56 : .29));
+        const x = centre(depth) + (ore ? -12 + t * 9 : -17 + 3 * Math.sin(j * 4.2));
+        puff(t, x, ore ? -2 + 4 * t : 4 - 6 * t * t, depth + (ore ? 24 : 5) * t, ore ? 4 + 10 * t : 1.3 + t * 3,
+          .92, .81, .61, engine.w * (ore ? .36 : .64));
       }
     }
     cloud.visible = i > 0;
