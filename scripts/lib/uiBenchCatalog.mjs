@@ -348,6 +348,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // is the same claim with the build palette open.
   { id: 'drill-claimed', screen: 'drill', backdrop: 'world', drill: 'claimed' },
   { id: 'drill-build', screen: 'drill', backdrop: 'world', drill: 'build' },
+  // The same claim with the drawer open on Site: the machines, what they earn and what is wrong.
+  { id: 'drill-site', screen: 'drill', backdrop: 'world', drill: 'site' },
   // Same claim with every ring dug hollow and the site ticked live, so the seeded machines sit in
   // thermal throttle/fault and the 3D heat tick ring (fh2-u-site-heat-machines fix round) is in frame.
   { id: 'drill-heat', screen: 'drill', backdrop: 'world', drill: 'heat' },

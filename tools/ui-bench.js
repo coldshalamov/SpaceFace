@@ -933,6 +933,7 @@ function seedGameOverShot(gameState, shot) {
  */
 let benchDrillOwner = null;
 let benchSitesOwner = null;
+let worksBoard = null; // the display canvas a Works board draws on, opened by the first claimed shot
 let drillBaseline = null;
 /** Bench rock id: nowhere near the seeded hull (0/1), the contacts, or the chart's traffic. */
 const BENCH_DRILL_ASTEROID_ID = 5001;
@@ -1036,12 +1037,10 @@ async function seedDrillShot(gameState, kind = 'claimed') {
   const site = benchSitesOwner.getSite(core.siteId);
   benchSitesOwner.setOverlay(site.id, 'lane', 15, 1, true);
   benchSitesOwner.setOverlay(site.id, 'lane', 17, 1, true);
-  // Heat variant: run the real thermal tick so the hollow-ringed machines fault/throttle live
-  // and their status carries the band the 3D heat ring reads.
-  if (kind === 'heat') {
-    benchSitesOwner._tickSite(site, 1, gameState);
-    benchSitesOwner._tickSite(site, 1, gameState);
-  }
+  // Two real ticks, so each machine carries the status the game would give it. In the heat
+  // variant this is also what makes the hollow-ringed machines fault.
+  benchSitesOwner._tickSite(site, 1, gameState);
+  benchSitesOwner._tickSite(site, 1, gameState);
   // (d) heat ~40%, charge ~65%, half-full hold, one ledger event. The build-row bore paid
   // ore — the crest yield reads it, and the ore sits in the half-full hold below.
   d.drillTemp = 40;
@@ -1071,6 +1070,7 @@ function settleDrillShot(gameState, shot, screen, ctx) {
     // The console's own build toggle (asteroidController: KeyB), the way a player opens it.
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true, cancelable: true }));
   }
+  if (shot.drill === 'site') document.querySelector('.ast-screen .aw-drawer-tab[data-tab="site"]')?.click();
   screen.refresh?.(ctx);
 }
 
@@ -1831,8 +1831,11 @@ async function goto(rawId) {
       }
       // A drill shot with `drill:` mounts over a worked claim, a base shot with `base:` over a
       // managed body; every other shot over the seeded state.
-      if (id === 'drill' && shot.drill) await seedDrillShot(state, shot.drill);
-      else unseedDrillShot(state);
+      if (id === 'drill' && shot.drill) {
+        await seedDrillShot(state, shot.drill);
+        worksBoard ||= await import('./ui-bench-works-board.js');
+        await worksBoard.openWorksDisplay(state);
+      } else { unseedDrillShot(state); worksBoard?.closeWorksDisplay(); }
       if (id === 'base' && shot.base) await seedBaseShot(state, shot.base);
       else unseedBaseShot(state);
       if (id === 'automation' && shot.outposts === 'stocked') seedAutomationShot(state);
