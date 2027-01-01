@@ -91,6 +91,10 @@ export async function returnNine(scene,kit,site,drawer) {
   quarry(root,kit,s,true);
   const benches=batch(join(s.lumps.slice(4,8)),s.lumps[0].material,18);
   const marks=batch(s.chalk.geometry,s.chalk.material,20);
+  const flash=at(root,new T.PointLight(0xfff9e4,0,39));
+  const shards=batch(new T.BoxGeometry(.27,.14,1.1),new T.MeshStandardMaterial({
+    roughness:.23,metalness:.58,emissive:0x432311,
+  }),48);
   const rim=at(root,new T.PointLight(0x388eff,550,31));
   const red=at(root,new T.PointLight(0xff3414,670,29),9,4,-21);
   let lean=0, last=0;
@@ -106,6 +110,12 @@ export async function returnNine(scene,kit,site,drawer) {
     const far=n.flight ? Math.sin(Math.PI*clamp((t-n.flight)/1.4,0,1)) : 0;
     camera.position.set(x-lean*2.3,5.35+7*lift+6*far,z+16+6*lift+4*far);
     camera.lookAt(x+lean*6,.35+lift,z-13);
+    const hit=n.impact, age=hit?t-hit.at:Infinity;
+    if(age<.6){
+      const kick=Math.exp(-7*age);
+      camera.position.y+=1.5*kick*Math.cos(44*age);
+      camera.rotateZ(.051*kick*Math.cos(35*age));
+    }
     camera.updateMatrixWorld();
     const breath=Math.sin(3.8*t)+.23*Math.sin(9*t);
     rim.position.set(x+3*Math.sin(t),2.8,z-6+breath);
@@ -218,6 +228,22 @@ export async function returnNine(scene,kit,site,drawer) {
     if(peel===1)close(n.wick.x,.72,n.wick.z+1.12,.44,t*.6);
     roll.clear();
     roll(6,-1,-21,t/8,7);
+    flash.intensity=0;
+    if(age<6){
+      const {x,y,z}=hit;
+      flash.position.set(x,y+2,z+5);
+      flash.intensity=24000*(1-smoothstep(age,.075,.29));
+      if(age<.14)put(light,x,y,z+2,0xfffdfa,15*(1-age/.14));
+      const u=Math.max(0,age-.085);
+      if(u<1.85)for(let i=0;i<48;i++){
+        const radius=(8+i%17)*u;
+        const height=y+u*(i%18)-16*u*u;
+        if(height>floor)put(shards,x+radius*Math.cos(i*7),height,z+radius*Math.sin(i*7),
+          i%6?0xece3c9:0xff7818,1+i%3*.48,u*i,i,19*u);
+      }
+      roll(x,y,z,age/3,6);
+      roll(x,0,z-6,(age-.34)/5,12);
+    }
     for(const q of n.yard.pieces){
       if(q.y < -6)continue;
       const tier=q.index%9;

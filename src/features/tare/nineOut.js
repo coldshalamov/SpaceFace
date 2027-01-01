@@ -59,6 +59,15 @@ export function stepNine(site,dt,input) {
   const t=n.time=site.state.simTime-n.from;
   const aim=input.aimWorld;
   if(t<n.freeze)return;
+  if(n.impact && t>=n.impact.fall && !n.impact.fallen){
+    const impact=n.impact;
+    impact.fallen=true;
+    for(const d of n.people){
+      const wall=d.wall;
+      if(wall.joint.at===null && Math.hypot(wall.x-impact.x,wall.z-impact.z)<21)
+        crack(n,wall,impact);
+    }
+  }
   const k=56/Math.max(1,Math.hypot(input.moveX,input.moveZ));
   drive(p,k*input.moveX,k*input.moveZ,dt*12);
   advance(p,dt);
@@ -124,6 +133,7 @@ export function stepNine(site,dt,input) {
       const hit=n.items.find(b=>b!==q && b.kind!=='slab' && (!q.high || b.kind==='guard') && b.joint.at===null && b!==n.held &&
         Math.hypot(q.x-b.x,q.z-b.z)<q.r+b.r);
       if(hit || Math.abs(q.x)>72 || q.z<-130 || q.z>-13) {
+        n.impact={x:q.x,z:q.z,y:q.high?5:2,at:t,fall:t+.34,vx:q.vx,vz:q.vz};
         if(hit) crack(n,hit,q);
         crack(n,q,q);
         n.freeze=t+.085;
@@ -141,7 +151,7 @@ function crack(n,q,by) {
   Object.assign(joint,{x:q.x,z:q.z});
   n.yard.hurt(joint,10000,joint,{x:by.vx*.43,y:7,z:by.vz*.43});
   if (q.kind==='guard' && q.id===4) n.pod={x:q.x,z:q.z,at:n.time};
-  if(q.kind==='rock') {
+  if(q.kind==='rock' && !by.thrown) {
     const wall=n.people[Math.floor(q.id/3)].wall;
     if(wall.joint.at===null)crack(n,wall,by);
   }
