@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "98f2caf9c8902494f366d3beb288f3a5401ab5b719499902c2b9263cb950f3d9",
+  "contentHash": "58ab01ae69021dc2bcc5d96fea032516aedb9bd07e38e2c951c6cc68caddf01f",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.070528488302775,
-          0.229928947882851,
-          3.4260218143463135
+          3.2889134998589586,
+          0.22794655305148548,
+          3.4230000972747803
         ],
         "min": [
-          0.22947147891467035,
-          0.13007105152110254,
-          0.1539781242609024
+          0.16708650037945993,
+          0.015053450457737996,
+          0.2919999659061432
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec77dcc98ff7267363ff665e9f24a244d268d2a853d78a6b9b7c698131fabc79",
+      "geometryHash": "2c3cdf12151e977d923304f0e08056b62a17d97b02bc257e0a8d2c2eae27e73e",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-hull-merged.primitive.0",
-      "indexCount": 1296,
+      "indexCount": 576,
       "indexed": true,
       "materialHash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
       "materialPipelineKey": "opaque",
       "meshName": "fin_radiator_grid_Material_Hull_Merged",
       "nodeId": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 486
+      "vertexCount": 384
     },
     {
       "bounds": {
         "max": [
-          3.600033514362873,
-          0.27993285870747703,
+          3.6000335233037033,
+          0.27347030187640786,
           3.799999952316284
         ],
         "min": [
-          -0.00003358118308516289,
-          -0.11993285483317512,
+          -0.00003357224225486455,
+          -0.11990107292924526,
           0
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c9400e2e42b1c495b1cfe9823de7ed322e0c1e81faf2f5b718aa7165165d36c4",
+      "geometryHash": "3e7724f76d4bef366a8fddb726df7866a469cfae0cad9788a9bb628b910098ed",
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-mechanical-merged.primitive.0",
-      "indexCount": 516,
+      "indexCount": 744,
       "indexed": true,
       "materialHash": "ab1b5311607095f9a867ba792acf5b6e7ea845be51b4ec138399294833ae65e0",
       "materialPipelineKey": "opaque",
       "meshName": "fin_radiator_grid_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 178
+      "vertexCount": 444
     },
     {
       "bounds": {
@@ -159,21 +159,21 @@
     {
       "id": "sf.render.fin-radiator-grid.mesh.fin-radiator-grid-material-hull-merged",
       "localTransform": [
-        1.6360218450427055,
+        1.5655000656843185,
         0,
         0,
         0,
         0,
-        1.6360218450427055,
+        1.5655000656843185,
         0,
         0,
         0,
         0,
-        1.6360218450427055,
+        1.5655000656843185,
         0,
-        1.6499999836087227,
-        0.17999999970197678,
-        1.789999969303608,
+        1.7280000001192093,
+        0.12150000175461173,
+        1.8575000315904617,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -187,21 +187,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.fin-radiator-grid.body",
       "worldTransform": [
-        1.6360218450427055,
+        1.5655000656843185,
         0,
         0,
         0,
         0,
-        1.6360218450427055,
+        1.5655000656843185,
         0,
         0,
         0,
         0,
-        1.6360218450427055,
+        1.5655000656843185,
         0,
-        1.6499999836087227,
-        0.17999999970197678,
-        1.789999969303608,
+        1.7280000001192093,
+        0.12150000175461173,
+        1.8575000315904617,
         1
       ]
     },
@@ -220,8 +220,8 @@
         0,
         1.899999976158142,
         0,
-        1.799999966589894,
-        0.08000000193715096,
+        1.7999999755307243,
+        0.07678461447358131,
         1.899999976158142,
         1
       ],
@@ -248,8 +248,8 @@
         0,
         1.899999976158142,
         0,
-        1.799999966589894,
-        0.08000000193715096,
+        1.7999999755307243,
+        0.07678461447358131,
         1.899999976158142,
         1
       ]
@@ -369,7 +369,7 @@
     }
   },
   "render": {
-    "bytes": 20612,
+    "bytes": 19288,
     "resources": [
       {
         "bytes": 36615,
@@ -408,29 +408,29 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "91427d0a14f83a5c47f786d4021b8eeb38b687f7c7eb1bdd7b76c35063ac7e4c",
+    "sha256": "42548e296065f118f910fa11870870ce3a6497f16905c5e0739d36a5c3de8268",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        1.799999966589894,
-        0.10002502606016397,
+        1.7999999755307243,
+        0.1000409170121289,
         1.899999976158142
       ],
       "max": [
-        3.600033514362873,
+        3.6000335233037033,
         0.31998290695350307,
         3.799999952316284
       ],
       "min": [
-        -0.00003358118308516289,
-        -0.11993285483317512,
+        -0.00003357224225486455,
+        -0.11990107292924526,
         0
       ],
       "size": [
         3.600067095545958,
-        0.4399157617866782,
+        0.4398839798827483,
         3.799999952316284
       ]
     },
@@ -530,8 +530,8 @@
           0,
           1.899999976158142,
           0,
-          1.799999966589894,
-          0.08000000193715096,
+          1.7999999755307243,
+          0.07678461447358131,
           1.899999976158142,
           1
         ],
@@ -544,21 +544,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.6360218450427055,
+          1.5655000656843185,
           0,
           0,
           0,
           0,
-          1.6360218450427055,
+          1.5655000656843185,
           0,
           0,
           0,
           0,
-          1.6360218450427055,
+          1.5655000656843185,
           0,
-          1.6499999836087227,
-          0.17999999970197678,
-          1.789999969303608,
+          1.7280000001192093,
+          0.12150000175461173,
+          1.8575000315904617,
           1
         ],
         "name": "fin_radiator_grid_Material_Hull_Merged",
@@ -572,19 +572,19 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_radiator_grid.glb"
   },
-  "runtimeHash": "eff855a8c6e0ba2e55c5c161a7e6adf4f19342ebc9549b3abe78460844ca4b25",
+  "runtimeHash": "4547c2411ebd9237426b06228e39931a1b626dda0e3c83b3c8766a55957c1509",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.600033514362873,
+          3.6000335233037033,
           0.31998290695350307,
           3.799999952316284
         ],
         "min": [
-          -0.00003358118308516289,
-          -0.11993285483317512,
+          -0.00003357224225486455,
+          -0.11990107292924526,
           0
         ]
       },

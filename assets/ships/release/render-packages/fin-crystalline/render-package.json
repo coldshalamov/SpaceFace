@@ -6,83 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "caf7dc547d2944fbc6026750537bdcaae286a4d1f9c535ae7d1a45ab9ed42fe3",
+  "contentHash": "068a1d4e6b4960e6986522610957bcf5c372cea85c1143331d4a56bbb97a7cc9",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.8000030980793364,
-          0.10997040192375913,
+          3.80000314278282,
+          0.18397714863269662,
           4.300000190734863
         ],
         "min": [
-          -0.3000031874863036,
-          -0.10997040192375913,
+          -0.30000314278282003,
+          -0.10997714767902231,
           0
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f9a6a14614441aa13a0b06806805decd4a756a43aa73d11bfe4a157618016aa4",
+      "geometryHash": "a3db43d28ac434c2a617b3946203fe4c0daffead28075edb1a8106f0efa34743",
       "id": "sf.render.fin-crystalline.mesh.crystal-plane.primitive.0",
-      "indexCount": 132,
+      "indexCount": 456,
       "indexed": true,
       "materialHash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
       "materialPipelineKey": "opaque",
       "meshName": "Crystal_Plane",
       "nodeId": "sf.render.fin-crystalline.mesh.crystal-plane",
       "primitiveIndex": 0,
-      "vertexCount": 42
+      "vertexCount": 280
     },
     {
       "bounds": {
         "max": [
-          3.4291655806623957,
-          0.19490478872908615,
-          3.75
+          3.34515529519627,
+          0.199529813985362,
+          3.516594409942627
         ],
         "min": [
-          0.07083461305269956,
-          0.10509520084010102,
-          0.16123077273368835
+          0.08794822895219379,
+          0.030589872588381833,
+          0.1657136231660843
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9e86b5213d0e87bd2fe1ccdea38a7aeadea6331c6b5872cdb2caccee1e8eb747",
+      "geometryHash": "e8b08db6107c9ad59c57c3d8f2ca359628fb29648754ef31fcbb3eec2be94225",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2.primitive.0",
-      "indexCount": 288,
+      "indexCount": 336,
       "indexed": true,
       "materialHash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "materialPipelineKey": "opaque",
       "meshName": "fin_crystalline_Material_Accent_Merged",
       "nodeId": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2",
       "primitiveIndex": 0,
-      "vertexCount": 54
+      "vertexCount": 210
     },
     {
       "bounds": {
         "max": [
-          3.1950409235822983,
-          0.20008944324091965,
-          3.792797565460205
+          3.4332525730133057,
+          0.1998889248463559,
+          3.579061345878791
         ],
         "min": [
-          0.15495898105026984,
-          0.11991054960652296,
-          0.40720245242118835
+          0.011747538112103939,
+          0.016111073305900114,
+          0.4294639958704001
         ]
       },
       "drawMode": 4,
-      "geometryHash": "287551ba40856b6b048d7b2971598c51992529462a1767961afc5df785444042",
+      "geometryHash": "d5d54b827d488fb6839d148945f14493b7b5a1ca00fc25d3a37b82edb57fc38d",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged.primitive.0",
-      "indexCount": 1200,
+      "indexCount": 312,
       "indexed": true,
       "materialHash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "materialPipelineKey": "opaque",
       "meshName": "fin_crystalline_Material_Accent_Merged",
       "nodeId": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 210
+      "vertexCount": 200
     }
   ],
   "hlods": [],
@@ -145,8 +145,8 @@
         0,
         2.1500000953674316,
         0,
-        1.7499999552965164,
-        0,
+        1.75,
+        0.03700000047683716,
         2.1500000953674316,
         1
       ],
@@ -173,8 +173,8 @@
         0,
         2.1500000953674316,
         0,
-        1.7499999552965164,
-        0,
+        1.75,
+        0.03700000047683716,
         2.1500000953674316,
         1
       ]
@@ -182,21 +182,21 @@
     {
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged",
       "localTransform": [
-        1.6927975565195084,
+        1.7107525174506009,
         0,
         0,
         0,
         0,
-        1.6927975565195084,
+        1.7107525174506009,
         0,
         0,
         0,
         0,
-        1.6927975565195084,
+        1.7107525174506009,
         0,
-        1.6749999523162842,
-        0.1599999964237213,
-        2.1000000089406967,
+        1.7225000555627048,
+        0.107999999076128,
+        2.0042626708745956,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -210,42 +210,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.fin-crystalline.body",
       "worldTransform": [
-        1.6927975565195084,
+        1.7107525174506009,
         0,
         0,
         0,
         0,
-        1.6927975565195084,
+        1.7107525174506009,
         0,
         0,
         0,
         0,
-        1.6927975565195084,
+        1.7107525174506009,
         0,
-        1.6749999523162842,
-        0.1599999964237213,
-        2.1000000089406967,
+        1.7225000555627048,
+        0.107999999076128,
+        2.0042626708745956,
         1
       ]
     },
     {
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2",
       "localTransform": [
-        1.7943846136331558,
+        1.6754403933882713,
         0,
         0,
         0,
         0,
-        1.7943846136331558,
+        1.6754403933882713,
         0,
         0,
         0,
         0,
-        1.7943846136331558,
+        1.6754403933882713,
         0,
-        1.7500000968575478,
-        0.14999999478459358,
-        1.9556153863668442,
+        1.716551762074232,
+        0.11505984328687191,
+        1.8411540165543556,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -259,21 +259,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.fin-crystalline.body",
       "worldTransform": [
-        1.7943846136331558,
+        1.6754403933882713,
         0,
         0,
         0,
         0,
-        1.7943846136331558,
+        1.6754403933882713,
         0,
         0,
         0,
         0,
-        1.7943846136331558,
+        1.6754403933882713,
         0,
-        1.7500000968575478,
-        0.14999999478459358,
-        1.9556153863668442,
+        1.716551762074232,
+        0.11505984328687191,
+        1.8411540165543556,
         1
       ]
     },
@@ -342,7 +342,7 @@
     }
   },
   "render": {
-    "bytes": 14556,
+    "bytes": 16116,
     "resources": [
       {
         "bytes": 36615,
@@ -363,29 +363,29 @@
         "uri": "../_shared/images/a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e.ktx2"
       }
     ],
-    "sha256": "f96a78a45648ca2bf4a95cd9268572cc592b459438cd2891238a3eaf5a9ba390",
+    "sha256": "12e7a328dee3ba98d42a9386436292b8ef566be95987b12b09c32b2f1368c3c4",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        1.7499999552965164,
-        0.04505952065858026,
+        1.75,
+        0.044955888583666795,
         2.1500000953674316
       ],
       "max": [
-        3.8000030980793364,
-        0.20008944324091965,
+        3.80000314278282,
+        0.1998889248463559,
         4.300000190734863
       ],
       "min": [
-        -0.3000031874863036,
-        -0.10997040192375913,
+        -0.30000314278282003,
+        -0.10997714767902231,
         0
       ],
       "size": [
         4.10000628556564,
-        0.31005984516467877,
+        0.30986607252537823,
         4.300000190734863
       ]
     },
@@ -458,8 +458,8 @@
           0,
           2.1500000953674316,
           0,
-          1.7499999552965164,
-          0,
+          1.75,
+          0.03700000047683716,
           2.1500000953674316,
           1
         ],
@@ -472,21 +472,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.7943846136331558,
+          1.6754403933882713,
           0,
           0,
           0,
           0,
-          1.7943846136331558,
+          1.6754403933882713,
           0,
           0,
           0,
           0,
-          1.7943846136331558,
+          1.6754403933882713,
           0,
-          1.7500000968575478,
-          0.14999999478459358,
-          1.9556153863668442,
+          1.716551762074232,
+          0.11505984328687191,
+          1.8411540165543556,
           1
         ],
         "name": "fin_crystalline_Material_Accent_Merged_2",
@@ -498,21 +498,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.6927975565195084,
+          1.7107525174506009,
           0,
           0,
           0,
           0,
-          1.6927975565195084,
+          1.7107525174506009,
           0,
           0,
           0,
           0,
-          1.6927975565195084,
+          1.7107525174506009,
           0,
-          1.6749999523162842,
-          0.1599999964237213,
-          2.1000000089406967,
+          1.7225000555627048,
+          0.107999999076128,
+          2.0042626708745956,
           1
         ],
         "name": "fin_crystalline_Material_Accent_Merged",
@@ -526,19 +526,19 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
-  "runtimeHash": "bc104f485af63592b9d20eb9f11d66e4e2c2c2b71e89ecbc798693ddfcd53115",
+  "runtimeHash": "6628c3a6a15011a209d6db4f72dae868c69a32a5e0ff3b5240a99a5e22e4b778",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.8000030980793364,
-          0.20008944324091965,
+          3.80000314278282,
+          0.1998889248463559,
           4.300000190734863
         ],
         "min": [
-          -0.3000031874863036,
-          -0.10997040192375913,
+          -0.30000314278282003,
+          -0.10997714767902231,
           0
         ]
       },

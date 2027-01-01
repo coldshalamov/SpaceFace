@@ -6,83 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2baac8e9d982485b52aaa498373f3fbaeb007dfaa5795f8dbb17e35b412bc246",
+  "contentHash": "e3288149c7eecb6da663b59ab07159b978033f12e737d59165a15e9f049994e8",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.274993154441382,
-          0.6000778184360146,
-          1.524999976158142
+          3.1420278912493984,
+          0.6140617431547112,
+          1.4539999961853027
         ],
         "min": [
-          2.9250068932423336,
-          0.4999221756035209,
-          -1.524999976158142
+          2.5619721049359043,
+          0.5519382654283577,
+          -1.4539999961853027
         ]
       },
       "drawMode": 4,
-      "geometryHash": "96f4ea7e8309602ecac9d96f413182fdadbc8a91eab8a25dae0d0ed1c8bb527b",
+      "geometryHash": "3e8dcc4a35c2ae7310b5814546f8088ab479fd2478b5fbe9a3c92ca72539d9dc",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-accent-merged.primitive.0",
-      "indexCount": 288,
+      "indexCount": 168,
       "indexed": true,
       "materialHash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "materialPipelineKey": "opaque",
       "meshName": "fin_stabilator_Material_Accent_Merged",
       "nodeId": "sf.render.fin-stabilator.mesh.fin-stabilator-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 108
+      "vertexCount": 96
     },
     {
       "bounds": {
         "max": [
           4.599999904632568,
-          0.5698746359689459,
+          0.5988593257079828,
           1.7999084098281344
         ],
         "min": [
           -0.20000000298023224,
-          -0.17487464014127102,
+          0.3451406502117406,
           -1.7999084098281344
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ed4f2c9d6d554b865adc8105f3df0b0d29008ea40689861da19c86557e9f2620",
+      "geometryHash": "a892ed856a051119324006ccf14895bc082e050214d5bfde44afd778b00878b4",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-hull-merged.primitive.0",
-      "indexCount": 408,
+      "indexCount": 228,
       "indexed": true,
       "materialHash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
       "materialPipelineKey": "opaque",
       "meshName": "fin_stabilator_Material_Hull_Merged",
       "nodeId": "sf.render.fin-stabilator.mesh.fin-stabilator-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 160
+      "vertexCount": 142
     },
     {
       "bounds": {
         "max": [
-          2.6399731830503264,
-          0.6600433490991002,
-          1.600000023841858
+          3.801105499267578,
+          0.6598643979446661,
+          1.603946682128596
         ],
         "min": [
-          0.5600268646333895,
-          0.37995667235857183,
-          -1.600000023841858
+          -0.19999997317790985,
+          -0.17486435383722898,
+          -1.603946682128596
         ]
       },
       "drawMode": 4,
-      "geometryHash": "470ad943caa5f6736fdb484475fb7c32a802d3478ec91efc875f546c5eac2c7d",
+      "geometryHash": "6457884a67d2caa848802175b75f9118d6205d30d3ee2958084e62262490c170",
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged.primitive.0",
-      "indexCount": 864,
+      "indexCount": 684,
       "indexed": true,
       "materialHash": "ab1b5311607095f9a867ba792acf5b6e7ea845be51b4ec138399294833ae65e0",
       "materialPipelineKey": "opaque",
       "meshName": "fin_stabilator_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 270
+      "vertexCount": 408
     }
   ],
   "hlods": [],
@@ -159,20 +159,20 @@
     {
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-accent-merged",
       "localTransform": [
-        1.524999976158142,
+        1.4539999961853027,
         0,
         0,
         0,
         0,
-        1.524999976158142,
+        1.4539999961853027,
         0,
         0,
         0,
         0,
-        1.524999976158142,
+        1.4539999961853027,
         0,
-        3.100000023841858,
-        0.5499999970197678,
+        2.8519999980926514,
+        0.5830000042915344,
         0,
         1
       ],
@@ -187,20 +187,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.fin-stabilator.body",
       "worldTransform": [
-        1.524999976158142,
+        1.4539999961853027,
         0,
         0,
         0,
         0,
-        1.524999976158142,
+        1.4539999961853027,
         0,
         0,
         0,
         0,
-        1.524999976158142,
+        1.4539999961853027,
         0,
-        3.100000023841858,
-        0.5499999970197678,
+        2.8519999980926514,
+        0.5830000042915344,
         0,
         1
       ]
@@ -221,7 +221,7 @@
         2.3999999538064003,
         0,
         2.199999950826168,
-        0.19749999791383743,
+        0.47199998795986176,
         0,
         1
       ],
@@ -249,7 +249,7 @@
         2.3999999538064003,
         0,
         2.199999950826168,
-        0.19749999791383743,
+        0.47199998795986176,
         0,
         1
       ]
@@ -257,20 +257,20 @@
     {
       "id": "sf.render.fin-stabilator.mesh.fin-stabilator-material-mechanical-merged",
       "localTransform": [
-        1.600000023841858,
+        2.000552736222744,
         0,
         0,
         0,
         0,
-        1.600000023841858,
+        2.000552736222744,
         0,
         0,
         0,
         0,
-        1.600000023841858,
+        2.000552736222744,
         0,
-        1.600000023841858,
-        0.5200000107288361,
+        1.8005527630448341,
+        0.24250002205371857,
         0,
         1
       ],
@@ -285,20 +285,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.fin-stabilator.body",
       "worldTransform": [
-        1.600000023841858,
+        2.000552736222744,
         0,
         0,
         0,
         0,
-        1.600000023841858,
+        2.000552736222744,
         0,
         0,
         0,
         0,
-        1.600000023841858,
+        2.000552736222744,
         0,
-        1.600000023841858,
-        0.5200000107288361,
+        1.8005527630448341,
+        0.24250002205371857,
         0,
         1
       ]
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 20952,
+    "bytes": 16460,
     "resources": [
       {
         "bytes": 36615,
@@ -407,29 +407,29 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "817faee9257289d9671932092199d67a5b4b12d1614610f3c7c6b0a7a4c7ad78",
+    "sha256": "84eff897921c7b4414b64a3835492f661a6e1dce8ab1ad58ebcc917ee9c7c6b6",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         2.199999950826168,
-        0.2425843544789146,
+        0.24250002205371857,
         0
       ],
       "max": [
         4.599999904632568,
-        0.6600433490991002,
+        0.6598643979446661,
         1.7999084098281344
       ],
       "min": [
         -0.20000000298023224,
-        -0.17487464014127102,
+        -0.17486435383722898,
         -1.7999084098281344
       ],
       "size": [
         4.799999907612801,
-        0.8349179892403713,
+        0.8347287517818951,
         3.5998168196562688
       ]
     },
@@ -504,7 +504,7 @@
           2.3999999538064003,
           0,
           2.199999950826168,
-          0.19749999791383743,
+          0.47199998795986176,
           0,
           1
         ],
@@ -517,20 +517,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.600000023841858,
+          2.000552736222744,
           0,
           0,
           0,
           0,
-          1.600000023841858,
+          2.000552736222744,
           0,
           0,
           0,
           0,
-          1.600000023841858,
+          2.000552736222744,
           0,
-          1.600000023841858,
-          0.5200000107288361,
+          1.8005527630448341,
+          0.24250002205371857,
           0,
           1
         ],
@@ -543,20 +543,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.524999976158142,
+          1.4539999961853027,
           0,
           0,
           0,
           0,
-          1.524999976158142,
+          1.4539999961853027,
           0,
           0,
           0,
           0,
-          1.524999976158142,
+          1.4539999961853027,
           0,
-          3.100000023841858,
-          0.5499999970197678,
+          2.8519999980926514,
+          0.5830000042915344,
           0,
           1
         ],
@@ -571,19 +571,19 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_stabilator.glb"
   },
-  "runtimeHash": "1f5203749b692be8cdd0860a3af72b8070d956154c39928db8a2fa1d77694713",
+  "runtimeHash": "7771a42861cf6d59464781ce44f2fb857ecae60c73eb735773a5fcc5cf245a0c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.599999904632568,
-          0.6600433490991002,
+          0.6598643979446661,
           1.7999084098281344
         ],
         "min": [
           -0.20000000298023224,
-          -0.17487464014127102,
+          -0.17486435383722898,
           -1.7999084098281344
         ]
       },
