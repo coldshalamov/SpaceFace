@@ -410,12 +410,7 @@ for (const mode of ['low', 'reducedMotion', 'reducedFlash']) {
       const cone = t.state.fields.active.find(f => f.kind === 'cone' && f.ownerId === t.player.id);
       assert.notEqual(cone.dir.z, start);
       assert.equal(fx.plow.dz, cone.dir.z);
-      const end = fx.sheets.straight.geometry.getAttribute('fB');
-      for (const [tip, side] of [[1, -1], [3, 1]]) {
-        const theta = Math.atan2(cone.dir.z, cone.dir.x) + side * cone.halfAngleRad;
-        assert.ok(Math.abs(end.getX(tip) - cone.center.x - cone.radius * Math.cos(theta)) < 0.001);
-        assert.ok(Math.abs(end.getZ(tip) - cone.center.z - cone.radius * Math.sin(theta)) < 0.001);
-      }
+      assert.equal(fx.sheets.sustainedCursor, 0);
       t.sim.registry.get('input').ingestLaneDomEvent({ type: 'cursorProjection', x: -120, z: -110 });
       const first = fx.sparks.cursor;
       tap('Digit5');
@@ -424,11 +419,7 @@ for (const mode of ['low', 'reducedMotion', 'reducedFlash']) {
       assert.equal(root.userData.powerPlowRim, 0);
       assert.equal(fx.stats.plowHeldBodies, 0);
       assert.equal(fx.stats.plowTrailBodies, 1);
-      assert.equal(fx.sparks.cursor, first + 2);
-      const v = fx.sparks.attrs[1], speed = mode === 'reducedMotion' ? 0 : Math.min(320, launch.speed);
-      assert.equal(v.getX(first), Math.fround(launch.dir.x * speed));
-      assert.equal(v.getZ(first), Math.fround(launch.dir.z * speed));
-      assert.equal(fx.sparks.attrs[2].getX(first), mode === 'reducedFlash' ? 1 : 2);
+      assert.equal(fx.sparks.cursor, first, 'the throw is the friend’s (friendJaws.js)');
     } finally { fx.dispose(); t.cleanup(); }
   });
 }
@@ -448,9 +439,7 @@ test('Rig disruption relaxes at rest and an empty sweep carries nothing', async 
     assert.equal(events.has('fields:plowLaunched'), false);
     assert.equal(root.userData.powerPlowRim, 0);
     assert.equal(fx.stats.plowTrailBodies, 0);
-    assert.equal(fx.sparks.cursor, first + 1);
-    assert.equal(fx.sparks.attrs[1].getX(first), 0);
-    assert.equal(fx.sparks.attrs[1].getZ(first), 0);
+    assert.equal(fx.sparks.cursor, first);
     t.player.rot = Math.PI;
     tap('Digit5');
     checkResult(t, 'opened');

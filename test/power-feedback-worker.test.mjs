@@ -213,14 +213,14 @@ test('A delayed stake does not replay its four-second hold as flight or bind a r
   assert.equal(fx.activeStakes.size, 0);
 });
 
-test('Plow keeps packet-only cargo arcs and its launch wake until the receipt expires', t => {
+test('Plow keeps packet-only cargo and its launch wake until the receipt expires', t => {
   const { state, fx, actor, deliver, step } = fixture(t);
   actor.type = 'asteroid';
   state.fields.active.push({ id: 'cone', kind: 'cone', ownerId: 1, center: { x: 10, z: 0 }, radius: 220,
     dir: { x: 1, z: 0 }, halfAngleRad: 0.6 });
   state.fields.plow = { held: [{ id: actor.id, generation: actor.occupantGeneration, f: 40, l: 0 }] };
   step(61);
-  assert.equal(fx.stats.plowArcSegments, 8);
+  assert.equal(fx.stats.plowHeldBodies, 1);
   deliver('fields:plowLaunched', { count: 1, ids: [actor.id], dir: { x: 1, z: 0 }, speed: 180, energisedUntil: 4 });
   state.fields.active.length = 0;
   state.fields.plow.held.length = 0;

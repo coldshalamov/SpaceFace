@@ -219,7 +219,7 @@ test('Pin on a body: the kit lights the dart and the hold, and leaves the drawin
   fx.dispose();
 });
 
-test('Plow: the two bow rails and cargo grip share a light with the launch', () => {
+test('Plow: the friend draws the jaws and the hands, and one light at the bow serves the scoop and the throw', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 10, rot: 0 };
@@ -230,8 +230,8 @@ test('Plow: the two bow rails and cargo grip share a light with the launch', () 
   s.fields.plow = { held: [{ id: 5, f: 60, l: 10 }] };
   fx.update(0.016, s);
   assert.equal(arcs(fx), 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
-  assert.equal(fx.stats.plowArcSegments, 8, 'two two-span rails and one four-span cargo grip');
-  assert.equal(fx.sheets.sustainedCursor, 11, 'two prong markers, one open leading edge and eight ribbon spans');
+  assert.equal(fx.stats.plowHeldBodies, 1);
+  assert.equal(fx.sheets.sustainedCursor, 0, 'no rail, no grip and no wall: they are friendJaws.js now');
   assert.equal(fx._powerLights.size, 1);
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);
@@ -239,7 +239,7 @@ test('Plow: the two bow rails and cargo grip share a light with the launch', () 
   const beforeLaunch = fx.stats.particles;
   fx.plowLaunched({ count: 1, ids: [5], dir: { x: 1, z: 0 }, speed: 180, energisedUntil: s.simTime + 2 }, s);
   assert.equal(fx._powerLights.size, 1, 'launch refreshes the retained source at the bow');
-  assert.equal(fx.stats.particles - beforeLaunch, 2, 'release kicks two pooled streaks off each load');
+  assert.equal(fx.stats.particles - beforeLaunch, 0);
   fx.dispose();
 });
 

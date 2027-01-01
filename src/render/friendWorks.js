@@ -400,7 +400,7 @@ export function createFriendWorks(material = null) {
         for (let k = 0; k < PIN.grains; k += k < 6 ? 1 : step) put(p.speck(speck, k));
       }
     }
-    drawBombs(time, step, put);
+    drawBombs(time, step, put); drawPlow(step, put);
   }
 
   return {
@@ -414,7 +414,7 @@ export function createFriendWorks(material = null) {
       lens.on = !!m; if (m) { lens.x = m[12]; lens.y = m[13]; lens.z = m[14]; }
       if (wpp > 0) env.wpp = wpp;
       time = worldNowFor(state);
-      readPins(state, toLocal, time); readCharges(state, toLocal, time);
+      readPins(state, toLocal, time); readCharges(state, toLocal, time); readPlow(state, toLocal, time);
     },
     /** All three of these arms go by way of your ship, and the Bomb's is not back until the charge is. `a` is the frame's own. */
     arms(a) {

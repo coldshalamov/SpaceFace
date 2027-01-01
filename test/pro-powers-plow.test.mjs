@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
-import { PLOW_LOOK, sustainPlowPower, writePlowGrip, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
-import { sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
+import { PLOW_LOOK, writePlowGrip, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 import { installIllustratedSurface, ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
@@ -48,88 +47,29 @@ test('an environmental cone leaves the bow dark until the player casts Plow', ()
 
     f.state.fields.active.push(playerCone);
     f.step(1);
-    assert.equal(f.fx.sheets.sustainedCursor, 3);
     assert.equal(f.lights.size, 1);
-    assert.equal(f.distortions[0].x, playerCone.center.x);
-    assert.equal(f.distortions[0].z, playerCone.center.z);
+    assert.equal(f.fx.sheets.sustainedCursor + f.distortions.length, 0, 'the jaws are the friend’s (friendJaws.js)');
   } finally {
     f.fx.dispose();
   }
 });
 
-test('Plow keeps just two long rails at either density and seats a curved grip on every load', () => {
+test('Plow lights its bow once and warms every load it holds, at either density, and lays down no sheet', () => {
   for (const count of [1, 50]) {
     const f = fixture(count), before = JSON.stringify(f.state.entityList);
     f.step(0); f.step(1);
-    const mockRenderer = { compile(scene) { let draws = 0; scene.traverse(node => { if (node.isMesh && node.geometry) { assert.ok(node.material); draws++; } }); return draws; } };
-    assert.ok(mockRenderer.compile(f.scene) >= count);
     assert.equal(f.fx.stats.plowHeldBodies, count);
-    const spans = 4 + count * 4;
-    assert.equal(f.fx.stats.plowArcSegments, spans);
-    assert.equal(f.fx.sheets.sustainedCursor, spans + 3, 'two bow prongs and an open leading edge around the cargo');
-    const draws = visibleSheetDraws(f.scene);
-    assert.deepEqual(draws.map(({ geometry }) => [geometry.instanceCount, geometry.index.count / 3]),
-      [[2, 384], [spans, 4], [1, 384]], 'draw the detailed prongs, four-triangle cables, and detailed wall in order');
-    const ribbon = draws[1];
-    const style = ribbon.geometry.getAttribute('fF');
-    const start = ribbon.geometry.getAttribute('fA'), end = ribbon.geometry.getAttribute('fB');
-    for (let i = 0; i < spans; i++) {
-      const rail = i < 4, segment = rail ? i % 2 : i % 4;
-      assert.equal(style.getZ(i), (rail ? -5 : -1) - segment, 'the phase resets at each new rail or grip');
-      if (segment) {
-        assert.equal(start.getX(i), end.getX(i - 1));
-        assert.equal(start.getY(i), end.getY(i - 1));
-        assert.equal(start.getZ(i), end.getZ(i - 1));
-      }
-      if (rail) {
-        assert.ok(start.getZ(i) * end.getZ(i) > 0, 'each rail stays on its own side of the bow');
-        assert.ok(style.getX(i) < 0.5);
-        if (segment) assert.ok(Math.abs(Math.hypot(end.getX(i), end.getZ(i)) - 260) < 0.001);
-      } else {
-        const body = f.rocks[(i - 4) >> 2];
-        for (const point of [start, end]) {
-          const d = Math.hypot(point.getX(i) - body.pos.x, point.getZ(i) - body.pos.z);
-          assert.ok(d > body.radius && d < body.radius * 1.3, 'grips never fan back out to the bow or rim');
-        }
-      }
-    }
-    ribbon.onBeforeRender({ getCurrentViewport(out) { out.set(0, 0, 960, 540); } });
-    assert.equal(ribbon.material.uniforms.uRasterHeight.value, 540);
-    assert.equal(ribbon.material, f.fx.sheets.material, 'the ribbon shares the force shader and blend state');
-    assert.deepEqual(Array.from(ribbon.geometry.getAttribute('position').array), [
-      0, -1, 0, 0, 0, 0, 0, 1, 0,
-      1, -1, 0, 1, 0, 0, 1, 1, 0,
-    ], 'keep both UV endpoints and the center interpolation seam');
+    assert.equal(f.fx.sheets.sustainedCursor, 0);
+    assert.equal(visibleSheetDraws(f.scene).length, 0);
+    assert.equal(f.distortions.length, 0);
     assert.equal(f.lights.size, 1);
     assert.equal([...f.lights.values()][0].color.getHex(), 0x8fd8ff);
     assert.equal(JSON.stringify(f.state.entityList), before);
-    assert.equal(f.fx.sheets.material.depthTest, true);
     for (const root of f.state.render.meshes.values()) assert.equal(root.userData.powerPlowRim, .3);
-    const distortion = f.distortions.at(-1);
-    assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 5.5);
     f.state.fields.active = [];
     f.step(2);
-    assert.equal(visibleSheetDraws(f.scene).length, 0, 'releasing Plow clears all frame-immediate sheets');
+    for (const root of f.state.render.meshes.values()) assert.equal(root.userData.powerPlowRim, 0);
     f.fx.dispose(); assert.equal(f.lights.size, 0);
-  }
-});
-
-test('P8: saturated sheets preserve the first prong and first cable slot', () => {
-  const f = fixture(1);
-  try {
-    const { sheets } = f.fx;
-    const prefix = sheetSpec();
-    for (let i = 0; i < sheets.sustainedCapacity - 2; i++) sheets.emitSustained(prefix);
-    sustainPlowPower(f.fx, f.state, () => 1);
-    sheets.update(f.fx.time);
-    assert.equal(sheets.sustainedCursor, sheets.sustainedCapacity);
-    const draws = visibleSheetDraws(f.scene);
-    assert.deepEqual(draws.map(({ geometry }) => geometry.instanceCount), [sheets.sustainedCapacity - 1, 1]);
-    const cable = draws[1].geometry.getAttribute('fC');
-    assert.equal(cable.getX(0), Math.fround(0.68));
-    assert.equal(cable.getY(0), cable.getX(0), 'last slot is the first equal-width arc, before the second prong');
-  } finally {
-    f.fx.dispose();
   }
 });
 
