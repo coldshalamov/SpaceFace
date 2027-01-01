@@ -75,6 +75,9 @@ const reach = async ([step, frames, ms, right, spots]) => {
   return { log: film.log.slice(-60), screen: document.body.dataset.kScreen || '', at };
 };
 
+/** In the page: how finely the world is drawn before it is put on the glass. The HUD stays at its own size. */
+const drawAt = scale => { window.SF.state.render.dynResScale = scale; };
+
 /** The number in a picture's top left corner. The first pixel of a PNG has nothing before it to be stored against. */
 export function frameNumber(png) {
   let at = 8;
@@ -139,7 +142,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   });
   const right = await onPage(openLog);
   const film = await startRecorder(page);
-  let rows = [], frameMs = 1_200, saving = Promise.resolve();
+  let rows = [], frameMs = 1_200, sharp = 1, saving = Promise.resolve();
 
   /** So many steps of the simulation to each frame the browser manages. */
   const pace = steps => inWorker('pace', { scale: Math.min(1, Math.max(0.02, steps * 1000 / 60 / frameMs)) });
@@ -151,8 +154,8 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   const see = async ({ step = null, frames = 1, spots = [], ms = 9_000 } = {}) => {
     const { log: fresh, screen, at } = await onPage(reach, [step, frames, ms, right, spots], ms + 3_000);
     rows = [...rows.filter(row => row.n < (fresh[0]?.n ?? Infinity)), ...fresh].slice(-120);
-    const [a, b] = [rows.at(-5), rows.at(-1)];
-    if (a) frameMs = Math.min(2_500, Math.max(50, (b.at - a.at) / 4));
+    const last = rows.slice(-5), span = last.length - 1;
+    if (span > 0) frameMs = Math.min(5_000, Math.max(50, (last[span].at - last[0].at) / span));
     if (screen === 'pilotCards') await cards();
     return at;
   };
@@ -170,7 +173,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   };
   /** Keep the frames that fulfil these wishes, { name: { step } or { n } }, while the next scene is being laid. */
   const keep = async (wishes, from = null) => {
-    const names = Object.keys(wishes), body = await inWorker('readPower');
+    const names = Object.keys(wishes), drawnAt = sharp, body = await inWorker('readPower');
     let chosen = chooseFrames(rows, Object.values(wishes));
     // A frame slower than the last ones can step over two moments at once.
     for (let more = 0; more < 2 && chosen.includes(null); more++) {
@@ -187,7 +190,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
         if (!png) continue;
         taken.add(name);
         await shot(name, { ...(from != null && { step: row.step - from }), fastest: body.fastest, alive: `${body.alive}/${body.of}`,
-          held: body.held, lock: body.lock }, png);
+          held: body.held, lock: body.lock, ...(drawnAt < 1 && { sharpness: drawnAt }) }, png);
       }
     }).catch(error => log(`  swarm: a picture was not kept: ${String(error?.message || error).slice(0, 120)}`));
   };
@@ -222,6 +225,9 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     const { set } = await lay('rope', () => [], { move: true });
     await pace(4);
     await restAndSweep('overhead');
+    // The same job has drawn a frame in 1.2 s on one machine and in over 3 s on the next, where the last half of the
+    // pictures never came. On a slow one the rest are softer, and say so.
+    if (frameMs > 1_300) await onPage(drawAt, sharp = 0.7);
     const [rock] = await see({ spots: [set.rocks[0]] });
     await pace(8);
     point(rock);
@@ -317,6 +323,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   press('Backslash');
   await inWorker('strikePowers').catch(() => {});
   await saving;
+  if (sharp < 1) await onPage(drawAt, 1).catch(() => {});
   await film.stop();
   log(`  swarm: the powers took ${Math.round((now() - started) / 1000)} s`);
 }
