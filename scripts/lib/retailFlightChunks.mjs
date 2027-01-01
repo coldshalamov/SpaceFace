@@ -9,6 +9,8 @@ import { dirname, posix, relative } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import staticCachePolicy from './staticCachePolicy.cjs';
+import { EAGER_COMPILE } from './eagerCompile.mjs';
+import { RUNTIME_WORKERS } from '../../src/core/runtimeWorkerUrls.js';
 
 const { HASHED_CHUNK_HASH_LENGTH, asciiSource, isHashedChunkPath } = staticCachePolicy;
 
@@ -257,13 +259,29 @@ function foldImportLists(files, groups, inputs, codeOf) {
   }
 }
 
+// The linked modules only the simulation worker can load, now or through a later import(). Their chunks are
+// compiled whole as they load (eagerCompile.mjs). Anything another entry can reach stays lazy: the page would
+// pay for it on its own thread.
+function simWorkerOnly(files) {
+  const reach = (roots) => {
+    const seen = new Set(roots);
+    for (const file of seen) for (const edge of files[file].imports) if (files[edge.path]) seen.add(edge.path);
+    return seen;
+  };
+  const sim = RUNTIME_WORKERS.find(worker => worker.id === 'simLane').source;
+  const entries = Object.keys(files).filter(file => files[file].entryPoint);
+  const own = reach(entries.filter(file => files[file].entryPoint === sim));
+  const others = reach(entries.filter(file => files[file].entryPoint !== sim && !own.has(file)));
+  return new Set([...own].filter(file => !others.has(file)));
+}
+
 export async function linkFlightChunks(result, { root, outdir, entries, write }) {
   const { outputs } = result.metafile;
   const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), asciiSource(f.text)]));
   const prefix = relative(root, outdir).replaceAll('\\', '/') + '/';
   const input = Object.fromEntries(Object.keys(entries).map(name => [name, prefix + name + '.js']));
   const groups = flightGroups(outputs, { inputs: new Set(Object.values(input)), codeOf: file => js.get(file) });
-  const output = await renderLinkedChunks({ js, input, groups });
+  const output = await renderLinkedChunks({ js, input, groups, eager: simWorkerOnly(outputs) });
   // The web host caches a hashed name forever and revalidates everything else, so a stable file that looks
   // hashed would pin a player to stale code, and a chunk that does not would be re-fetched every launch.
   const misnamed = output.filter(file => isHashedChunkPath(file.fileName) !== (file.type === 'chunk' && !file.isEntry));
@@ -299,7 +317,7 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
 // rollup holds an AST for every module of the ~41 MB bundle, gigabytes in all. Render the chunks and keep only
 // what the build reads (names, code, edges), so the graph and its output objects are garbage once this returns.
 // The graph is never rebuilt, so it keeps no cache (rollup would otherwise pin a module's AST once anything reads it).
-async function renderLinkedChunks({ js, input, groups }) {
+async function renderLinkedChunks({ js, input, groups, eager }) {
   const graph = await rollup({
     input, treeshake: false, cache: false,
     plugins: [{
@@ -321,6 +339,7 @@ async function renderLinkedChunks({ js, input, groups }) {
       format: 'es', entryFileNames: '[name].js', hashCharacters: 'hex',
       chunkFileNames: c => c.name.replace(/-[A-Z0-9]{8}$/, '').replace(/[^A-Za-z0-9_.-]/g, '_') + `-[hash:${HASHED_CHUNK_HASH_LENGTH}].js`,
       experimentalMinChunkSize: 65000, onlyExplicitManualChunks: true, manualChunks: id => groups.get(id), compact: true,
+      banner: c => (c.moduleIds.length && c.moduleIds.every(id => eager.has(id)) ? EAGER_COMPILE : ''),
     });
     return output.map(({ type, fileName, code, isEntry, facadeModuleId, moduleIds, exports, imports, dynamicImports }) =>
       ({ type, fileName, code, isEntry, facadeModuleId, moduleIds, exports, imports, dynamicImports }));

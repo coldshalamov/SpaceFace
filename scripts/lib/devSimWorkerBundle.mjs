@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import esbuild from 'esbuild';
 import { createSourceModuleUrlRewritePlugin } from './sourceModuleUrlRewrite.mjs';
 import staticCachePolicy from './staticCachePolicy.cjs';
+import { EAGER_COMPILE } from './eagerCompile.mjs';
 
 function containedPath(root, candidate) {
   const absRoot = resolve(root);
@@ -192,7 +193,7 @@ export function createDevSimWorkerBundleProvider({
   const cache = buildApi === esbuild ? join(projectRoot, 'node_modules/.cache/spaceface/dev-sim.bin') : null;
   let toolKey;
   function cacheKey() {
-    return toolKey ??= Promise.all(['devSimWorkerBundle.mjs', 'sourceModuleUrlRewrite.mjs', 'staticCachePolicy.cjs']
+    return toolKey ??= Promise.all(['devSimWorkerBundle.mjs', 'eagerCompile.mjs', 'sourceModuleUrlRewrite.mjs', 'staticCachePolicy.cjs']
       .map(name => readFile(new URL(name, import.meta.url))))
       .then(files => sha256(JSON.stringify([entry, importMapFile, esbuild.version, ...files.map(sha256)])));
   }
@@ -240,6 +241,9 @@ export function createDevSimWorkerBundleProvider({
       format: 'esm',
       platform: 'browser',
       target: ['es2022'],
+      // First line of the file: compile the whole simulation while the title is up, not one function at
+      // a time during the first fight (see EAGER_COMPILE).
+      banner: { js: EAGER_COMPILE },
       treeShaking: true,
       // The page keeps a worker's whole source text alive for as long as the worker runs. One
       // character outside ASCII makes the browser hold all of it at two bytes per character, so
