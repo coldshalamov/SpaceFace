@@ -262,8 +262,10 @@ ${PHONE} {
   ${P} { display:grid; grid-template-columns:minmax(260px, 38%) minmax(0, 1fr); grid-template-rows:auto; align-items:start; gap:10px; }
   /* so the pay and the risk are both read above Accept before a thumb moves */
   ${P} :where(.sx-dossier:has(.sx-dossier__foot)) {
-    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(60px,1fr) auto;
-    height:calc(100dvh - 150px); padding-block:8px 0; gap:4px; overflow:hidden auto;
+    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto clamp(78px,calc(100dvh - 296px),196px) auto;
+    /* Keep the route below the action in normal flow. Its 260px track
+       would otherwise squeeze the scrollable terms to their minimum. */
+    height:auto; padding-block:8px 0; gap:4px; overflow:visible;
   }
   ${P} :where(.sx-dossier:has(.sx-dossier__foot) .sx-dossier__body) { overflow:auto; scrollbar-width:thin; }
   ${P} :where(.sx-dossier .sx-dossier__foot) { position:static; margin:0; padding-inline:0; }
@@ -275,6 +277,8 @@ ${PHONE} {
   ${P} :where(.sx-dossier__terms > li) { padding-block:4px; }
   @media (max-height:365px) {
     ${P} :where(.sx-dossier__title) { font-size:18px; }
+    ${P} :where(.sx-dossier:has(.sx-dossier__foot)) { grid-template-rows:auto 62px auto; padding-top:4px; gap:2px; }
+    ${P} :where(.sx-dossier .sx-dossier__foot) { padding-block:4px; }
     ${P} :where(.sx-dossier__head) { row-gap:1px; }
     ${P} :where(.sx-dossier__body) { gap:2px; }
     ${P} :where(.k-hero) { --jb-pay:28px; }

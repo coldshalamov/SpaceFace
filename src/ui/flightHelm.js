@@ -332,9 +332,9 @@ export function createFlightHelm(root, state, hooks = {}) {
     // The desktop contact stack occupies the same edge as the chart. Its rows
     // can reach the top of the safe field. Reserve it only while mounted,
     // without a layout read on every frame or changing the station bearing.
-    const roster = w >= 1100 && h >= 640 && hooks.rosterMounted?.()
+    const roster = w >= 960 && h >= 600 && hooks.rosterMounted?.()
       && doc.documentElement?.getAttribute('data-sf-mobile-flight') !== '1';
-    const right = roster ? w - Math.min(480, Math.max(400, w * .31)) : w - 24;
+    const right = roster ? w - Math.min(480, Math.max(344, w * .32)) : w - 24;
     const onScreen = !at.behind && at.onScreen !== false && at.x >= left && at.x <= w - 24 && at.y >= top && at.y <= bottom;
     const column = Math.min(380, w * 0.3);
     const COLUMN_DEPTH = 320;

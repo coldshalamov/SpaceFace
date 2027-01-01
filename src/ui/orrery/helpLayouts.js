@@ -751,7 +751,8 @@ ${HF} .orr-help__tabs > li::before { content:none !important; display:none !impo
 ${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { display:none !important; }
 ${HF} .orr-hrig__devword { padding:8px 12px !important; font-size:14px !important; }
 ${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
-${HF} .orr-hreg__secword { padding:9px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
+${HF} .orr-hreg__secs { gap:2px; justify-content:space-between; flex-wrap:wrap; }
+${HF} .orr-hreg__secword { padding:9px 7px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
   border:1px solid transparent !important; border-radius:2px !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-hreg__secword::after { content:none !important; display:none !important; }
