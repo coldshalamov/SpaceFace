@@ -80,7 +80,12 @@ function cutFace(steel, rock, lamp) {
       }
       vec3 eye = normalize(cameraPosition-tubeAt);
       vec2 footprint = max(vec2(.0008),fwidth(tubeAt.xz)*vec2(.031,.017));
-      if (floorSlab && dist < 40.) steel = mix(roadway(tubeAt,boreX,footprint,eye,steel),steel, smoothstep(34.,40.,dist));
+      if (floorSlab && dist >= 40.) steel *= .44;
+      if (floorSlab && dist < 40.) steel = mix(roadway(tubeAt,boreX,footprint,eye,steel),steel*.44, smoothstep(34.,40.,dist));
+      if (tile==3. && tubeAt.y < -3.31 && boreX>12.) {
+        float stripe = smoothstep(.43,.52,fract((tubeAt.z+tubeAt.x)*.43));
+        steel = mix(steel*.46,vec3(.38,.22,.043),stripe*smoothstep(.035,.17,steel.r));
+      }
       if (tile==6.) {
         float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
         if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
@@ -124,7 +129,7 @@ function cutFace(steel, rock, lamp) {
       vec3 sodium = vec3(1.,.46,.13)*(steel + .16*shine);
       vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
       if (floorSlab) light = steel*(.75+.23*passage)+sodium*falloff*.4;
-      if (dist<65. || (engine.w>0. && abs(tubeAt.z-engine.z)<150.)) light += spill(tubeAt,n,steel+.076);
+      if (dist<65. || (engine.w>0. && abs(tubeAt.z-engine.z)<150.)) light += spill(tubeAt,n,steel+(floorSlab?.012:.076));
       if (floorSlab) {
         vec2 under = (tubeAt.xz-pilot.xz+aim.xz*1.86)/vec2(2.7,3.6);
         light *= 1.-.78*exp(-dot(under,under));

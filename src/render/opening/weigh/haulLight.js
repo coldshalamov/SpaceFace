@@ -64,7 +64,8 @@ export const passage = `
   vec3 spill(vec3 p,vec3 n,vec3 color) {
     vec3 d = p-pilot;
     float r = length(d);
-    float spot = smoothstep(.945,.995,dot(aim,d/max(.01,r)))*1500./(42.+r*r);
+    float cone = dot(aim,d/max(.01,r));
+    float spot = smoothstep(.971,.991,cone)*(.44+.56*smoothstep(.99,1.,cone))*2200./(42.+r*r);
     float rim = .4+.6*max(0.,dot(n,-normalize(d)));
     vec3 light = color*vec3(1.,.89,.68)*spot*rim;
     if (returning) {
@@ -121,14 +122,18 @@ export const concrete = `
     float ore = textureGrad(rockColor,fract(p.xz*vec2(.031,.017)),vec2(foot.x,0.),vec2(0.,foot.y)).r;
     float pool = .44+.31*sin(x*.57+p.z*.16)+.24*sin(p.z*.43-x*.23)+ore*.74;
     float wet = smoothstep(.71,.94,pool)*(.86-.36*track);
-    float oil = smoothstep(.81,1.,pool)*track;
-    vec3 base = mix(vec3(.092,.104,.102),color,.34)*(.72+.24*track-.39*wet);
+    float oil = (1.-smoothstep(.45,2.8,abs(x+jitter)+ore))*smoothstep(.1,.48,pool);
+    float scrape = 1.-smoothstep(.015,.078,abs(abs(x+jitter)-3.43));
+    float groove = smoothstep(.48,.88,sin(x*61.+jitter*7.+p.z*.08))*track;
+    vec3 base = mix(vec3(.059,.064,.058),color,.22)*(.68-.32*track-.33*wet);
+    base *= 1.-.73*oil;
+    base += vec3(.052,.042,.031)*(scrape+.36*groove)*smoothstep(.1,.65,pool);
     float crossing = 1.-smoothstep(.22,.35,abs(mod(p.z+17.,50.)-25.));
     float paint = max(apron,crossing*(1.-.91*track)*step(abs(x),7.5));
     base = mix(base,vec3(.42,.24,.056),paint*clamp(.27+ore*4.,0.,1.));
-    base *= (1.-seam*.65)*(1.-grate*(.9-.53*slots));
+    base *= (1.-seam*clamp(.98-ore*3.,.18,.91))*(1.-grate*(.9-.53*slots));
     float band = 1.-smoothstep(.22,1.9,abs(mod(p.z+eye.z*9./max(.19,eye.y)+10.,20.)-10.));
-    return base + wet*vec3(.039,.048,.045) + oil*vec3(.076,.045,.018)
-      + vec3(.28,.154,.054)*wet*band*(1.-.87*track);
+    return base + wet*vec3(.013,.016,.015) + oil*vec3(.005,.006,.005)
+      + vec3(.17,.097,.041)*wet*band*(1.-.87*track);
   }
 `;

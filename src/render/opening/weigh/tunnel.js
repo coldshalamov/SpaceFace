@@ -32,41 +32,6 @@ function services(box, side, z, pitch) {
   }
 }
 
-function runoff(road) {
-  const g = new T.PlaneGeometry(3.71, 520, 2, 104).rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i) - 745;
-    p.setXYZ(i, p.getX(i) + centre(z) + 16.4 + .43 * Math.sin(i), -3.36, z);
-  }
-  const time = { value: 0 };
-  const mat = new T.ShaderMaterial({
-    uniforms: { time },
-    vertexShader: `
-      varying vec3 stream;
-      void main(){
-        stream = position;
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      uniform float time;
-      varying vec3 stream;
-      void main(){
-        vec3 v = normalize(cameraPosition-stream);
-        float ripples = sin(stream.z*1.4+time*.81)+sin(stream.x*2.-stream.z*.62+time);
-        vec3 ray = reflect(-v, normalize(vec3(.012*ripples,1.,.005*ripples)));
-        vec3 ceiling = stream + ray*min(60.,10./max(.02,ray.y));
-        float light = .42*(1.-smoothstep(.1,2.6,abs(mod(ceiling.z+15.,20.)-10.)));
-        vec3 c = vec3(.028,.036,.037)+vec3(.71,.37,.105)*light + .028*ripples;
-        gl_FragColor = vec4(c*exp(-.018*length(cameraPosition-stream)),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  road.add(new T.Mesh(g, mat));
-  return time;
-}
-
 // Ribs and track are ordered along the road. Skip those behind the eye and beyond
 // the second bend without paying another draw for every ten metres of hardware.
 function lengths(mesh, poses, distant = false) {
@@ -143,6 +108,8 @@ export function tunnel(root, steel, cast, site, rock) {
         box(1, 6.1+d, -3.29, z-3.61, .15, .13, 3.05, 0, .13);
       }
     } else box(4, x, -4, z, 54, 1, 10);
+    const a = centre(z-5), b = centre(z+5);
+    box(3, (a+b)/2 + 16.4, -3.51, z, 2.3, .32, Math.hypot(b-a,10), 0, Math.atan2(b-a,10));
     ribs.push([centre(z - 5), 0, z - 5, Math.PI]);
     if (!alcove(i)) ribs.push([x, 0, z, Math.PI]);
     for (const side of [-1, 1]) {
@@ -194,7 +161,6 @@ export function tunnel(root, steel, cast, site, rock) {
   lights(road, 0xffb353, amber);
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
-  const water = runoff(road);
   const train = site.beat.id === 'haulway' ? () => false : freight(road, cast.fleet, site, lamp.engine);
   return (now, visible, z, hand, spot) => {
     road.visible = visible;
@@ -203,7 +169,6 @@ export function tunnel(root, steel, cast, site, rock) {
     lamp.step(now, site.pilot.pos, hand, spot, back);
     sleepers(z, back);
     for (const trim of arches) trim(z, back);
-    water.value = now;
     signal.material.emissiveIntensity = train(now, z) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
     paper(lamp.engine);
     return lamp.engine;
