@@ -36281,7 +36281,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Run Over has a Save clip button. It gives you a short video you can post, or a picture on a machine that cannot record one.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You broke nine of them with one swing. Two presses later it is in the chat, and somebody writes: what is this.",
+        "sparks": [
+          "The title of the clip is your charge. ACT OF GOD over a ball of wrecks needs no other joke.",
+          "The clip ends half a second after the last piece stops, not when the music does. Let the silence be in it."
+        ],
+        "technique": [
+          "Make the silent clip work from press to file first. Add the sound as the second commit."
+        ],
+        "bar": [
+          "A stranger who sees it with the sound off laughs or asks for the name."
+        ],
+        "traps": [
+          "Never record a live fight. That killed the picture on some machines."
+        ],
+        "level": "strong"
+      }
     },
     {"id":"GATE-STRANGER-LOG","title":"After a playtest, one page says where the player got stuck","domain":"GATE","fullRowAt":"c0196beddb"},
     {
@@ -36333,7 +36350,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "A free download with the Foundry, every tool and ten rounds. It ends on a boss and one plate.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Round 10 is done. Behind the last door you hear the next room working. Kiln holds the key and looks at you.",
+        "sparks": [
+          "The end is a door with something moving behind it, not a wall of text. Let the light under it flicker.",
+          "Everything you broke in the free rounds is still broken when you buy the game."
+        ],
+        "technique": [
+          "Use the real ending of round 10. Add only what differs in this edition."
+        ],
+        "bar": [
+          "Nobody feels cheated at round 10. They feel stopped at the best moment."
+        ],
+        "traps": [
+          "Nothing dimmed, nothing locked, no \"buy to unlock\" anywhere in the ten rounds."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "DIRECT-FIRST-STRANGERS",
@@ -36438,7 +36472,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Someone scrolling past stops, and knows what the game is before any words.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "A thumb is scrolling. It stops on a ball of wrecks with one pilot still waving.",
+        "sparks": [
+          "The first still is the burst, one frame before it: everything still whole and already too late.",
+          "In one still there is a person you can find: a stuck pilot, a mechanic on the gantry. People look for people."
+        ],
+        "technique": [
+          "Lay the five stills side by side at the size the store shows them, 120 pixels high. If you cannot tell what happens, take another frame."
+        ],
+        "bar": [
+          "Three people who have never heard of it can say what you do in it after two seconds."
+        ],
+        "traps": [
+          "Real play only. No painted picture stands in for the game."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-ROUND-TITLE-CARD","title":"Every round opens on a title card","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-BAND-DROPS-OUT","title":"When a big haul lands, everything stops but the bass","domain":"FX","fullRowAt":"c0196beddb"},
@@ -37437,7 +37488,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "Swarm can be sold in German or Chinese without first translating every shop in Adventure.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "A translator opens one file and it is short, and it is funny.",
+        "sparks": [
+          "Beside each line stands who says it and when. Nobody can translate a joke without knowing who is annoyed.",
+          "Lines that turn out to be said nowhere are a gift. List them for deletion."
+        ],
+        "technique": [
+          "Work the list out from what the code mounts and runs, never from a list typed by hand."
+        ],
+        "bar": [
+          "Play ten rounds and every line you read is in it."
+        ],
+        "traps": [
+          "The number printed today (18,735 for the whole game) will have moved. Print the new one."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "DIRECT-SWARM-LANGUAGES",
@@ -37494,7 +37562,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "A player in Berlin or São Paulo reads LARCENY, laughs, and never thinks about translation.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "She reads her charge, in her own language, in the words of her own courts, and snorts.",
+        "sparks": [
+          "The four charges must climb: from something a neighbour complains about to something only weather does.",
+          "The stuck pilots can have a region. In German one of them complains like somebody from Cologne."
+        ],
+        "technique": [
+          "Write the page of voice first and read ten lines aloud before you go on."
+        ],
+        "bar": [
+          "It reads as if the game had been written there."
+        ],
+        "traps": [
+          "Never translate word for word. A placeholder in braces must survive."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"STRUCT-LAND-WALL-BANK","title":"Walls you bank off are in the game","domain":"STRUCT","fullRowAt":"c0196beddb"},
     {"id":"STRUCT-LAND-FOUNDRY","title":"The Foundry's press shops are drawn as machines, and the hall is prepared once","domain":"STRUCT","fullRowAt":"c0196beddb"},
@@ -38266,7 +38351,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Later, Kiln has a real voice: one woman, one afternoon, dry as a bill.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "She reads your bill aloud, and for the first time you know how old she is.",
+        "sparks": [
+          "Record the breath before the line as well. She has to look for her glasses for the big sums.",
+          "One take of each line said to somebody she likes. Use it once, in the last stage."
+        ],
+        "technique": [
+          "Ask for dry, near, and slower than feels right. Three takes, no music in her ears."
+        ],
+        "bar": [
+          "You could pick her voice out of a bus."
+        ],
+        "traps": [
+          "No generated voice, not even to try the timing. She is silent until she is real."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-MIX-LEVELS","title":"The game is loud enough","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-MIX-LISTEN","title":"Three short recordings show whether the mix is right","domain":"FX","fullRowAt":"c0196beddb"},
@@ -38379,7 +38481,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The bass, the drums and the guitar that come in with your haul are played by people.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The fifth wreck sticks, and somebody's real hands come in on the bass.",
+        "sparks": [
+          "Ask the band for the mistakes too: a string squeak, a stick click. Put the squeak on the moment the Rope takes the strain.",
+          "When you let go, the band stops with you for one beat. Players have been waiting all night to do that."
+        ],
+        "technique": [
+          "All four files start together, always, and only their loudness changes. Never start one late."
+        ],
+        "bar": [
+          "You hear your haul grow with your eyes shut."
+        ],
+        "traps": [
+          "Nothing is built before the first four files are in the repo."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-CLIP-SOUND",
@@ -38650,7 +38769,24 @@
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "references": [
         "runtime-choice"
-      ]
+      ],
+      "craft": {
+        "moment": "You move from the free game to the full one, and your best round is already on the wall.",
+        "sparks": [
+          "The crash note says which edition it was. One glance saves an evening.",
+          "A stamp nobody in the game can change is also the simplest rule there is."
+        ],
+        "technique": [
+          "One candidate, three stamps. Compare the packages: only the stamp may differ."
+        ],
+        "bar": [
+          "The build that was flown is the build that is given away."
+        ],
+        "traps": [
+          "Nothing inside the game may set the edition."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "DIRECT-STEAM-ACCOUNT",
@@ -38683,7 +38819,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The game can be on sale on the day it is ready, because the waiting periods started early.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The form takes ten minutes. The waiting takes weeks, and it has already begun.",
+        "sparks": [
+          "Search the name as a tired person would type it: space face, spaceface game.",
+          "If a band has the name, write to the director. It might even be a good band."
+        ],
+        "technique": [
+          "One message with the whole list, in the order the forms ask for it."
+        ],
+        "bar": [
+          "Robin never has to look anything up."
+        ],
+        "traps": [
+          "Agents enter nothing, sign nothing, pay nothing. Robin has said no Steam yet, so send it when he asks."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "GATE-STEAM-CLOUD",
@@ -38721,7 +38874,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Install the game on a second computer and your saves, best rounds and achievements are there. Your screen settings stay with each computer.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "A different computer, the same wall, and your name still on it.",
+        "sparks": [
+          "Steam asks you when two computers disagree. Write in the README which answer a tired player should pick.",
+          "Settings stay behind on purpose: the other screen is not this screen."
+        ],
+        "technique": [
+          "The steps are complete. The table in the README is what the test reads, so there is one truth."
+        ],
+        "bar": [
+          "Seven rows, no more."
+        ],
+        "traps": [
+          "Never list settings, backups, temporary files or quarantine."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "GATE-STEAM-BUILD",
@@ -38769,7 +38939,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "What you buy is the build that was flown and checked, and it lists only achievements you can earn in it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "What you bought is the evening somebody tested.",
+        "sparks": [
+          "The command says in one line which checked build it is packing and on which day it was flown.",
+          "Without a named build it refuses and says what to type."
+        ],
+        "technique": [
+          "The steps are complete. Delete the old path that packs the working folder first, so it cannot be used by mistake."
+        ],
+        "bar": [
+          "Nothing unfinished can be in the package."
+        ],
+        "traps": [
+          "The working folder on this machine always holds somebody's half-done work."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "GATE-DARES-ARE-ACHIEVEMENTS",
@@ -38816,7 +39003,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Keep a dare and its mark is yours for good, on your own list and on Steam.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You did it with one hand on the wall, as she said you could not. The mark is yours.",
+        "sparks": [
+          "The list of thirty is also Kiln's handwriting: read in order it tells you what she thinks is impressive.",
+          "A dare you have never been offered is still on the list. It is a promise."
+        ],
+        "technique": [
+          "The steps are complete. The thirty rows are made from SWARM_DARES, never typed again."
+        ],
+        "bar": [
+          "Keeping the dare and getting the mark happen in the same second."
+        ],
+        "traps": [
+          "Never pay a mark for playing long."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "GATE-AI-DISCLOSURE",
@@ -38866,7 +39070,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "One honest paragraph in the credits, and the same words on the store page.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "One paragraph, no excuses, and it is true.",
+        "sparks": [
+          "Say what people made as well. That half is longer.",
+          "Where nobody wrote it down, the page says \"not recorded\"."
+        ],
+        "technique": [
+          "Make the lists first, then write the paragraph from the lists."
+        ],
+        "bar": [
+          "The credits and the store say the same words."
+        ],
+        "traps": [
+          "Never invent a date, a prompt or a maker."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-SMILEY-OWN-FACE",
@@ -38964,7 +39185,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Three seconds in, with the sound off, you know what this game does that no other does.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Black. A creak of rope. Then twelve ships go through fifteen.",
+        "sparks": [
+          "The film has one rule you can feel: the ball is never smaller in the next shot.",
+          "Hold the last shot after the boss breaks until one small wreck drifts slowly past the lens, still complaining. Then the name."
+        ],
+        "technique": [
+          "Cut on the hits, in time with the game's own sound. Play for an hour and use forty-five seconds."
+        ],
+        "bar": [
+          "With the sound off, after three seconds, you know what nobody else does."
+        ],
+        "traps": [
+          "No speed-up, no words over the picture, no logo first."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "DIRECT-STREAMER-KIT",
@@ -39002,7 +39240,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The person you watch shows the game well, because everything they needed was in one place.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Her chat has just watched itself being stuck to a wrecking ball, one name after another.",
+        "sparks": [
+          "The kit opens with one sentence: type your channel here, and your viewers are the cargo.",
+          "Give them the three moments that make a chat shout, and the round each comes in."
+        ],
+        "technique": [
+          "Write it so that it can be read while the game is starting."
+        ],
+        "bar": [
+          "A streamer needs to ask nothing."
+        ],
+        "traps": [
+          "Say only what is in the edition they get. Check the music sentence track by track."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "PLAY-CHAT-ON-THE-ROPE",
@@ -40518,7 +40773,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The metal looks exactly the same and the game arrives sooner.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The hall lights up, and you did not wait for the light.",
+        "sparks": [
+          "If this works, look for the next largest file the first round wants, and name it in the receipt with its size.",
+          "The load bar should not know about it: it simply gets there earlier."
+        ],
+        "technique": [
+          "The steps are complete. Unpacked bytes must match the sum in the manifest."
+        ],
+        "bar": [
+          "The picture is the same to the last bit."
+        ],
+        "traps": [
+          "Do not bake the picture again."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "GATE-WEB-PLAIN-HOST",
@@ -40606,7 +40878,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Click a link and the Foundry arrives in the tab: no store, no download, no account.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "A friend sends a link. Before you have sat back you are holding a wreck.",
+        "sparks": [
+          "The command prints the ten largest files. Next time somebody knows where to look.",
+          "A failed run leaves the last good folder where it was."
+        ],
+        "technique": [
+          "The steps are complete. It compiles nothing: it takes files from a checked build."
+        ],
+        "bar": [
+          "No file the Foundry asks for is missing, none it never asks for is there."
+        ],
+        "traps": [
+          "Publishing it is Robin's step, never this job's."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-WEB-FIRST-CLICK",
@@ -40710,7 +40999,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "In a tab, no flying key reloads the page, scrolls it, opens a menu or a search box. The Swarm door offers full screen. In a fight Escape always pauses.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You hammer Space, Tab and Ctrl in the middle of the worst round, and the browser never once thinks you mean it.",
+        "sparks": [
+          "Escape always pauses, even when the browser takes full screen away with the same press.",
+          "When you leave the tab, the fight is waiting, not lost."
+        ],
+        "technique": [
+          "The steps are complete. One function says whether flight owns the keys; everything asks it."
+        ],
+        "bar": [
+          "Play ten rounds in a tab and forget that it is one."
+        ],
+        "traps": [
+          "A text field in use keeps all its keys. Outside flight the browser keeps its own."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-GRAPHICS-LET-GO",
@@ -40748,7 +41054,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "If the graphics card gives up and does not come back, the game tells you, says what happens to your run, and reloads with one press.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The picture is gone. A plain plate says what happened, and that round 6 is waiting.",
+        "sparks": [
+          "It says \"The graphics card let go.\" In this game that is nearly a compliment.",
+          "If the run is saved, the round number on the plate is the real one. That number is the whole comfort."
+        ],
+        "technique": [
+          "The steps are complete. The plate is ordinary page text. It may not need the thing that has just died."
+        ],
+        "bar": [
+          "One press, and you are back where the plate said you would be."
+        ],
+        "traps": [
+          "Do not show it while the card may still come back: wait the twelve seconds."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-BEAT-LINK",
@@ -40901,7 +41224,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Open the link on a phone and you see the thing itself, one honest line, and a key that sends the link to where you will play it. Or play right there.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The clip made you tap. Now the real thing hangs there on your phone, turning slowly, and one key says: send this to my computer.",
+        "sparks": [
+          "The picture on the card moves with the phone when you tilt it, the ball a little behind the chain.",
+          "\"Or play right here. It is heavier than it looks.\""
+        ],
+        "technique": [
+          "The steps are complete. The card must be there before anything large is asked for."
+        ],
+        "bar": [
+          "The card is up in one second on a bad connection."
+        ],
+        "traps": [
+          "No big download before they have said yes."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "PLAY-WEB-WISHLIST",
@@ -40950,7 +41290,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "If you liked it, the way to the store is where you would look for it. It never interrupts.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You look for it, and it is where you looked.",
+        "sparks": [
+          "On the last plate the key sits beside Kiln's door, as if it were hers.",
+          "If you have already pressed it once, it does not ask again."
+        ],
+        "technique": [
+          "The steps are complete. While the store number is empty nothing is drawn."
+        ],
+        "bar": [
+          "It is never in the way of Again."
+        ],
+        "traps": [
+          "Never in a fight, never in the breath, never as a window."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "GATE-STORE-KEY-SHELL",
@@ -40995,7 +41352,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "In the free download, \"Wishlist SpaceFace\" opens the store in your browser.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "One press, and your own browser opens at the right page. The game keeps its place.",
+        "sparks": [
+          "When you come back the game is paused exactly where you were.",
+          "If the browser cannot open, the key shows the name to search for, in plain letters."
+        ],
+        "technique": [
+          "The address is made in the shell from digits it checked. The page only says \"open it\"."
+        ],
+        "bar": [
+          "No other address can ever be opened."
+        ],
+        "traps": [
+          "Keep both refusals in installWindowSecurity as they are."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "DIRECT-WEB-GOES-PUBLIC",
@@ -41038,7 +41412,24 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The link is quick, works on the machine you have, and is up because the owner chose to put it up.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The link works on the oldest laptop in the house.",
+        "sparks": [
+          "The first picture of the page is the frame where the ball comes apart. If the game never starts, they have still seen that.",
+          "Write beside the time how it felt. \"Nine seconds, and I looked away once.\""
+        ],
+        "technique": [
+          "Time it on a real slow connection and a real phone, not in a simulated one only."
+        ],
+        "bar": [
+          "Robin has everything in one message and presses the button himself."
+        ],
+        "traps": [
+          "Opens no account, uploads nothing, makes nothing public."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "GATE-FRIENDS-YEARS",
@@ -41054,11 +41445,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "GATE-STEAM-BUILD",
-        "PLAY-SCORE-IN-YEARS",
-        "PLAY-BEAT-MY-SENTENCE"
-      ],
+      "dependsOn": [],
       "files": [
         "electron/steamworks.cjs",
         "electron/main.cjs",
@@ -41085,7 +41472,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Run Over and the door show how long your friends got in that room: \"Dez: 455. You: 412.\" Only friends, only on Steam.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): the Steam library it needs had no leaderboard calls when it was last read, so the job would stop at its first step. PLAY-BEAT-MY-SENTENCE lets friends compete by link, on every edition."
     },
     {
       "id": "FX-TORCHES-FIND-THE-HAUL",
@@ -41407,7 +41795,24 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "They saw a ball of wrecks go through a crowd on their phone, and looked for the name.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Six seconds. One wreck becomes two, two become five, and it stops exactly when you want to see what happens.",
+        "sparks": [
+          "End every clip one beat early. They play it again.",
+          "Once a week show a failure. Being flattened by your own ball is funnier than winning."
+        ],
+        "technique": [
+          "The first frame is already moving. Keep the ball in the middle third."
+        ],
+        "bar": [
+          "Somebody asks what the game is called."
+        ],
+        "traps": [
+          "One idea in one clip."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "SIM-STAKES-KNOW-THE-HAUL",
@@ -41573,9 +41978,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "GATE-FRIEND-ZIP"
-      ],
+      "dependsOn": [],
       "files": [
         "plans/first-hour/briefs/dir.hit-game.md"
       ],
@@ -41592,7 +41995,8 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "People who do not know us played it a second evening because they wanted to.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "DIRECT-FIVE-MORE-STRANGERS"
     },
     {
       "id": "DIRECT-SWARM-CHINESE",
@@ -41790,7 +42194,7 @@
       ],
       "tests": [],
       "player": "What the public gets was already played by five people who owed us nothing.",
-      "design": "DIRECT-FIRST-STRANGERS asked whether the first ten minutes work. This asks whether anybody comes back, and whether anybody sends it to somebody.\n1. The owner sends the free edition to five people who have not seen the game, with one line: \"Play it as much or as little as you like. I will ask you three things on <the day after tomorrow>.\" Nobody watches and nobody reminds them.\n2. Two days later, the three things: How many times did you start it, and on how many days? What is the best thing that happened? Did you show it to anyone, or send anyone anything from it?\n3. The director writes five lines at the end of section 1 of the sheet. No name and nothing that identifies them.\n4. Two of five on a second day, without being asked, is a pass. Fewer: the place where most of them stopped goes to priority 1. If nobody showed it to anyone, read their answers to the second question and say which of them the game failed to save as a clip or a sheet; that is one job.\n5. No builder waits for this, and the first build can already be with Valve. It decides what is in the next one.\nNever invent an answer. The row stays open until five people have answered.",
+      "design": "DIRECT-FIRST-STRANGERS asked whether the first ten minutes work. This asks whether anybody comes back, and whether anybody sends it to somebody.\n1. The owner sends the free edition to five people who have not seen the game, with one line: \"Play it as much or as little as you like. I will ask you three things on <the day after tomorrow>.\" Nobody watches and nobody reminds them.\n2. Two days later, the three things: How many times did you start it, and on how many days? What is the best thing that happened? Did you show it to anyone, or send anyone anything from it?\n3. The director writes five lines at the end of section 1 of the sheet. No name and nothing that identifies them.\n4. Two of five on a second day, without being asked, is a pass. Fewer: the place where most of them stopped goes to priority 1. If nobody showed it to anyone, read their answers to the second question and say which of them the game failed to save as a clip or a sheet; that is one job.\n5. No builder waits for this, and the first build can already be with Valve. It decides what is in the next one.\nNever invent an answer. The row stays open until five people have answered.\n5. The sale itself waits for this answer as well: if fewer than two of five came back, the two rounds where most of them stopped are made again, the sale moves a month, and nothing new is added in that month.",
       "check": "Five lines with three answers each stand in section 1 of the sheet. No name, address or picture of a tester is in the repo.",
       "deletes": [],
       "firmness": "direct",
@@ -41801,7 +42205,24 @@
         "Turnaround director, 21 December 2026: somebody plays the free ten rounds as a whole before the public does."
       ],
       "outcome": "What the public gets was already played by five people who owed us nothing.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Tuesday, nobody asked them, and the game was started at 21:40 again.",
+        "sparks": [
+          "The best answer to \"what is the best thing that happened\" is a sentence about something nobody designed. Write that sentence down word for word. It is the next trailer.",
+          "If they sent somebody a clip, ask which second they wanted them to see."
+        ],
+        "technique": [
+          "Ask the three questions in the same order and words for all five. Write numbers first, then one line of what they said."
+        ],
+        "bar": [
+          "Two of five come back on a second day without a reminder."
+        ],
+        "traps": [
+          "No helping, no explaining, no \"did you see the\". If they missed it, it is not there."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "SIM-CELLMATES-PAD",
@@ -42715,7 +43136,24 @@
       ],
       "leadNotes": [],
       "outcome": "The card on the wall and the bass line under your haul were made by somebody with a name.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "On the card in your hand, in the corner, small: a name.",
+        "sparks": [
+          "Let the artist draw the smiley badly on purpose, eleven times, and use all eleven.",
+          "The band plays in the Foundry, as far as anyone there knows. A poster for them hangs in the yard."
+        ],
+        "technique": [
+          "Two questions, once, with prices found that week. Show what there is today beside what the money buys."
+        ],
+        "bar": [
+          "Robin can answer in one message."
+        ],
+        "traps": [
+          "The agent contacts nobody, orders nothing and signs nothing."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"PLAY-BENCH-SELLS-SHIPS","title":"The Bench sells ships, patches and stores","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"PLAY-ROPE-SECOND-TRY","title":"Three short lines for a pilot who gets stuck on the first swing","domain":"PLAY","fullRowAt":"c0196beddb"},
