@@ -338,6 +338,53 @@ test('a pick measures the intact hand, moves its prints and restores them on ref
   view.destroy();
 });
 
+test('a Swarm pick prints the chosen poster ink once, from its button, only on acceptance', () => {
+  for (const index of [0, 1, 2]) {
+    const state = runState();
+    const { view, doc, bus } = mountView(state);
+    doc.defaultView = { innerWidth: 900, innerHeight: 600 };
+    const card = view.cards[index];
+    card.getBoundingClientRect = () => ({ left: index * 300, top: 100, width: 300, height: 400 });
+    if (index === 0) card.click();
+    else if (index === 1) view.key(key('2'));
+    else { card.focus(); doc.activeElement.click(); } // shared pad accept
+    assert.equal(bus.of(PILOT_CARD_INTENT)[0]?.index, index);
+    assert.equal(doc.body.children.length, 0);
+    bus.emit('run:pilotCardChosen', { nodeId: 'different-card' });
+    assert.equal(doc.body.children.length, 0);
+    bus.emit('run:pilotCardChosen', { nodeId: card.dataset.nodeId });
+    state.run.pilot.banked = 0;
+    state.run.pilot.offer = null;
+    view.tick(1100);
+    assert.equal(doc.body.children.length, 1);
+    const ink = doc.body.firstElementChild;
+    assert.equal(ink.inert, true);
+    assert.equal(ink.getAttribute('aria-hidden'), 'true');
+    assert.equal(ink.styleProps['--print'], card.styleProps['--pc-flood'] || card.styleProps['--pc']);
+    assert.equal(ink.styleProps['--x'], (100 * (index * 300 + 150) / 900) + '%');
+    assert.equal(ink.styleProps['--y'], '50%');
+    view.destroy();
+  }
+});
+
+test('an accepted worker hand prints on bank change while a refused pick stays quiet', () => {
+  const state = runState({ banked: 2 });
+  const { view, doc, bus } = mountView(state);
+  doc.defaultView = { innerWidth: 900, innerHeight: 600 };
+  view.cards[0].getBoundingClientRect = () => ({ left: 30, top: 75, width: 240, height: 450 });
+  view.choose(0);
+  bus.emit('run:pilotCardRejected', { reason: 'not_eligible' });
+  assert.equal(doc.body.children.length, 0);
+  view.choose(0);
+  state.run.pilot.banked = 1;
+  state.run.pilot.offer = { cards: ['gunner_drum', 'ghost_cloak'], rerolls: 0 };
+  view.tick(1100);
+  assert.equal(doc.body.firstElementChild.className, 'pc__ink');
+  assert.equal(view.cards[0].dataset.nodeId, 'gunner_drum');
+  assert.equal(view.choose(1), true);
+  view.destroy();
+});
+
 test('the final strike survives a synchronous close without taking input', () => {
   const state = runState();
   const { view, doc, bus } = mountView(state);

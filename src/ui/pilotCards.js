@@ -31,7 +31,7 @@ import { getPromptDeck } from './promptDeck.js';
 import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
-import { sendHandAway } from './pilotCardsHang.js';
+import { preparePickPrint, sendHandAway } from './pilotCardsHang.js';
 import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { arsenalIcon } from './orrery/arsenalGlyphs.js';
@@ -671,10 +671,18 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   kilnTake.addEventListener('click', () => { takeKilnBet(); });
   kilnPass.addEventListener('click', () => { takeKilnBet('pass'); });
 
+  function confirmPrint() {
+    const print = pending?.print;
+    if (!print) return;
+    pending.print = null;
+    print();
+  }
+
   function render() {
     if (closed) return false;
     const pilot = state.run?.pilot;
     const accepted = pending?.kind === 'card' && pilot?.banked < current.banked;
+    if (accepted) confirmPrint();
     // A Swarm break deals its next hand in the same answer, and may leave a spare pick banked with
     // no hand: close at once. Elsewhere the next hand can arrive a moment after the pick.
     if (accepted && pilot.banked > 0 && !pilot.offer?.cards?.length && now() - pending.at < 300
@@ -751,6 +759,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed || !current || !Number.isInteger(index) || index < 0 || index >= current.faces.length) return false;
     if (pending) return false;
     pending = { kind: 'card', at: now(), index };
+    if (state.run?.ruleset === 'swarm') {
+      const face = current.faces[index];
+      pending.print = preparePickPrint(doc, cards[index], pilotCardInk(face) || face.color, face.name);
+    }
     // Answer the press immediately while waiting for the owner.
     pending.finishStrike = sendHandAway(cards, doc, cards[index]);
     cards[index].dataset.chosen = '1';
@@ -806,6 +818,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') unsubs.push(off); };
     if (firstSwarmBreak) listen('settings:changed', refreshControls);
+    listen('run:pilotCardChosen', (p) => {
+      if (!closed && pending?.print && p?.nodeId === current.faces[pending.index].id) confirmPrint();
+    });
     listen('run:pilotCardRejected', (p) => {
       if (closed || !pending || pending.kind !== 'card') return;
       clearChosenState();

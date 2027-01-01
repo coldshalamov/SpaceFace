@@ -2,6 +2,7 @@
 // falling plate or its final seat reaches the same button from frame one.
 export const COMPACT_HAND = '(max-width:999px), (max-height:599px)';
 const LEAVE_MS = 260;
+const PRINT_MS = 340;
 
 export const HAND_MOTION = `
 .pc__plate { transform-origin:50% -32px; }
@@ -67,12 +68,12 @@ html:is(.sf-reduce-motion,.sf-reduce-flash) .pc__hand .pc__plate { rotate:none; 
 .pc__exits, .pc__exits * { pointer-events:none !important; }
 .pc__exits > .pc__card { position:absolute; }
 .pc__exits .pc__card:not([data-chosen]) .pc__plate::before { display:none; }
-.pc__exits [data-chosen] .pc__plate { outline-color:#ffe178; }
+.pc__exits [data-chosen] .pc__plate { outline-color:var(--pc-flood,var(--pc)); }
 .pc__exits [data-chosen] .pc__art { position:relative; }
 .pc__exits [data-chosen] .pc__art::after {
   content:"TAKEN"; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-12deg);
   padding:.1em .24em; font:400 clamp(22px,3vw,48px)/1 var(--dp-face-stencil);
-  background:#110f0a; color:#ffdc56; border:.11em double; box-shadow:0 0 0 4px #110f0a;
+  background:#110f0a; color:var(--pc-flood,var(--pc)); border:.11em double; box-shadow:0 0 0 4px #110f0a;
 }
 html:not(.sf-reduce-motion) .pc__exits .pc__card[data-chosen] { animation:pc-haul ${LEAVE_MS}ms both; }
 html:not(.sf-reduce-motion) .pc__exits [data-chosen] .pc__art::after { animation:pc-strike 110ms ease-out both; }
@@ -103,7 +104,103 @@ html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:
 @keyframes pc-seat { from { transform:scale(.96); } }
 @keyframes pc-taken { 55% { transform:scale(.96); } to { opacity:0; transform:scale(.94); } }
 @keyframes pc-clear { to { opacity:0; } }
+
+/* The next hand may already be live. Keep its lettering out of the
+   speed lines at the peak, then uncover it without delaying input. */
+.pc__ink {
+  position:fixed; inset:0; z-index:102; pointer-events:none !important; overflow:hidden;
+  background:#10131a; opacity:0; animation:pc-sheet ${PRINT_MS}ms both;
+}
+@keyframes pc-sheet {
+  0%, 100% { opacity:0; }
+  22%, 44% { opacity:1; }
+  78% { opacity:.12; }
+}
+.pc__ink * { pointer-events:none !important; }
+.pc__ink::before, .pc__ink::after {
+  content:""; position:absolute; inset:0; transform-origin:var(--x) var(--y);
+  animation:pc-ink ${PRINT_MS}ms both;
+}
+.pc__ink::before {
+  background:
+    radial-gradient(ellipse at var(--x) var(--y), var(--print) 4%, transparent 65%),
+    radial-gradient(circle,#10131a 1.4px,transparent 1.7px) 0 0 / 8px 8px,
+    radial-gradient(circle,#10131a 1.4px,transparent 1.7px) 4px 4px / 8px 8px,
+    var(--print);
+  clip-path:polygon(0 16%,38% 11%,8% 7%,92% 0,78% 6%,100% 3%,100% 81%,71% 89%,96% 88%,9% 100%,22% 93%,0 96%);
+}
+.pc__ink::after {
+  background:repeating-conic-gradient(from 13deg at var(--x) var(--y),
+    #10131a 0deg 1.8deg,transparent 1.9deg 3deg,#10131a 3.1deg 3.5deg,transparent 3.6deg 10deg,
+    #fff2c9 10.1deg 10.8deg,transparent 11deg 18deg,#10131a 18.2deg 23deg,transparent 23.1deg 31deg);
+  mask-image:radial-gradient(ellipse at var(--x) var(--y), transparent 12%, black 59%);
+  animation-name:pc-rays;
+}
+@keyframes pc-ink {
+  0% { transform:scale(.05,.5); opacity:0; }
+  24% { transform:scale(1); opacity:1; }
+  47% { transform:scale(1.03,1.08); opacity:.94; }
+  85%, 100% { transform:scale(1.12,.04); opacity:0; }
+}
+@keyframes pc-rays {
+  0% { transform:scale(.2); opacity:0; }
+  29% { transform:scale(1); opacity:1; }
+  85%, 100% { transform:scale(1.28); opacity:0; }
+}
+.pc__ink > span {
+  position:absolute; z-index:1; top:clamp(20%,var(--y),80%); left:clamp(23%,var(--x),77%);
+  translate:-50% -50%; rotate:-7deg; transform:skewX(-9deg);
+  background:#10131a; color:#fff4d6; font:400 clamp(24px,4vw,72px)/1 var(--dp-face-stencil);
+  text-transform:uppercase; text-align:center; text-wrap:balance; width:max-content; max-width:40vw;
+  padding:.14em .36em; border:.055em solid #10131a; box-shadow:-.09em .09em var(--print),-.15em .15em #10131a;
+  animation:pc-imprint ${PRINT_MS}ms both;
+}
+@keyframes pc-imprint {
+  0% { scale:.6; opacity:0; }
+  19% { scale:1.07; opacity:1; }
+  31%,70% { scale:1; opacity:1; }
+  100% { scale:.94; opacity:0; }
+}
+html:is(.sf-reduce-motion,.sf-reduce-flash) .pc__ink {
+  animation:none; background:none; opacity:1;
+  &::before, &::after { content:none; }
+  & > span {
+    left:auto; top:4px; right:4px; translate:none; rotate:none; transform:none; animation:none;
+    color:var(--print); border:2px solid; font-size:16px; box-shadow:none;
+  }
+  & > span::before { content:"✓ "; }
+}
+@media (orientation:portrait) {
+  .pc__ink > span { left:50%; max-width:75vw; }
+}
+@media (forced-colors:active) { .pc__ink { display:none; } }
 `;
+
+// Read the button while the hand is intact. The receipt can arrive after
+// the modal has left the screen or while the next hand is already playable.
+export function preparePickPrint(doc, card, ink, name) {
+  const view = doc.defaultView;
+  if (!view?.innerWidth || !view.innerHeight) return;
+  const box = card.getBoundingClientRect?.();
+  if (!box?.width || !box.height) return;
+  const x = 100 * (box.left + box.width / 2) / view.innerWidth;
+  const y = 100 * (box.top + box.height / 2) / view.innerHeight;
+  return () => {
+    doc.querySelector?.('.pc__ink')?.remove();
+    const layer = doc.createElement('div');
+    layer.className = 'pc__ink';
+    layer.inert = true;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.setProperty('--print', ink);
+    layer.style.setProperty('--x', x + '%');
+    layer.style.setProperty('--y', y + '%');
+    const mark = doc.createElement('span');
+    mark.textContent = name;
+    layer.appendChild(mark);
+    doc.body.appendChild(layer);
+    setTimeout(() => layer.remove(), PRINT_MS + 10);
+  };
+}
 
 // The last pick can unmount the modal synchronously. Put inert impressions
 // outside the screen stack before sending the intent. A refusal cancels them.
