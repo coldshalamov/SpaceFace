@@ -67,6 +67,30 @@ if (/stat:(?:haze|chromeshell|grimeshell)/.test(visualFactorySrc)) {
   }, { releaseMode: true });
   station.updateMatrixWorld(true);
   const size = new THREE.Box3().setFromObject(station).getSize(new THREE.Vector3());
+  // Looking down the dock axis, each fork must reach both the hub
+  // and the rim. The previous tangential bars floated between them.
+  let spars = 0;
+  station.traverse(part => {
+    if (!part.isMesh || !part.name.includes('_DockSpar_')) return;
+    spars++;
+    const pos = part.geometry.attributes.position;
+    const point = new THREE.Vector3();
+    let inner = Infinity, outer = 0;
+    for (let i = 0; i < pos.count; i++) {
+      point.fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld);
+      const distance = Math.hypot(point.x, point.z);
+      inner = Math.min(inner, distance);
+      outer = Math.max(outer, distance);
+    }
+    if (!(inner < 72 * .375 && outer > 72 * .82 && outer < 72)) {
+      console.error('station docking fork does not span the hub and ring', part.name);
+      failures++;
+    }
+  });
+  if (spars !== 4) {
+    console.error('expected four station docking forks');
+    failures++;
+  }
   if (size.x < 100 || size.z < 100) {
     console.error(`station fallback must size from dock/visual radius, not collision radius; got ${size.x.toFixed(1)} x ${size.z.toFixed(1)}`);
     failures++;

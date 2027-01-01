@@ -3487,7 +3487,8 @@ function buildFallbackStationArchetype(entity, placeFile) {
   };
   const color = fallbackPlaceColor(placeId, data.paletteClass);
   const material = new THREE.MeshStandardMaterial({
-    color,
+    vertexColors: true,
+    color: new THREE.Color(color).lerp(new THREE.Color(0x97acbf), .38),
     roughness: 0.68,
     metalness: 0.35,
     emissive: new THREE.Color(color).multiplyScalar(0.18),
@@ -3515,7 +3516,7 @@ function buildFallbackStationArchetype(entity, placeFile) {
     const spar = new THREE.Mesh(getFallbackStationSparGeometry(), material);
     const a = i * Math.PI / 2;
     spar.name = `SF_StationArchetypeFallback_${placeId}_DockSpar_${i}`;
-    spar.position.set(Math.cos(a) * radius * 0.45, 0, Math.sin(a) * radius * 0.45);
+    spar.position.set(Math.cos(a) * radius * 0.55, 0, Math.sin(a) * radius * 0.55);
     spar.rotation.y = -a;
     spar.scale.set(radius, radius, radius);
     spar.castShadow = true;
@@ -5706,18 +5707,55 @@ function getFallbackPlaceGeometry() {
   return fallbackPlaceGeometry;
 }
 
+// Bake the shadow of the lip and the dark service steel once. All six
+// pieces still use the same material, including the four repeated forks.
+function stationMetal(geometry, valueAt) {
+  const p = geometry.attributes.position;
+  const colors = new Float32Array(3 * p.count);
+  for (let i = 0; i < p.count; i++) colors.fill(valueAt(p.getX(i), p.getY(i), p.getZ(i), i), i * 3, i * 3 + 3);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
+}
+
 function getFallbackStationCoreGeometry() {
-  if (!fallbackStationCoreGeometry) fallbackStationCoreGeometry = markSharedFallbackGeometry(new THREE.CylinderGeometry(0.42, 0.5, 0.72, 10));
+  if (!fallbackStationCoreGeometry) {
+    // A recessed berth inside a stepped armoured drum.
+    const profile = [
+      [.001, -.36], [.31, -.36], [.5, -.145], [.5, .017],
+      [.411, .084], [.411, .227], [.357, .321], [.213, .321],
+      [.177, .24], [.177, .149], [.001, .149],
+    ].map(([r, h]) => new THREE.Vector2(r, h));
+    const tones = [.14, .18, .54, .76, .19, .25, 1, .97, .23, .09, .07];
+    fallbackStationCoreGeometry = markSharedFallbackGeometry(stationMetal(
+      new THREE.LatheGeometry(profile, 12), (x, y, z, i) => tones[i % profile.length]));
+  }
   return fallbackStationCoreGeometry;
 }
 
 function getFallbackStationRingGeometry() {
-  if (!fallbackStationRingGeometry) fallbackStationRingGeometry = markSharedFallbackGeometry(new THREE.TorusGeometry(0.82, 0.055, 10, 36));
+  if (!fallbackStationRingGeometry) {
+    fallbackStationRingGeometry = markSharedFallbackGeometry(stationMetal(
+      new THREE.TorusGeometry(.82, .055, 6, 32), (x, y) => Math.hypot(x, y) < .82 ? .31 : .69));
+  }
   return fallbackStationRingGeometry;
 }
 
 function getFallbackStationSparGeometry() {
-  if (!fallbackStationSparGeometry) fallbackStationSparGeometry = markSharedFallbackGeometry(new THREE.BoxGeometry(0.16, 0.12, 0.72));
+  if (!fallbackStationSparGeometry) {
+    // Local X points out along the radius. The fork bites into both
+    // the drum and the ring, with a docking shoe straddling the rim.
+    const fork = [-1, 1].map(side => new THREE.CylinderGeometry(.041, .074, .558, 6)
+      .rotateZ(-Math.PI / 2).rotateY(side * .163).translate(0, 0, side * .092));
+    const shoe = new THREE.CylinderGeometry(.129, .152, .158, 8)
+      .scale(.78, 1, 1.41).translate(.257, 0, 0);
+    const cap = new THREE.CylinderGeometry(.068, .087, .026, 8)
+      .scale(.76, 1, 1.52).translate(.257, .09, 0);
+    const parts = [...fork, shoe, cap];
+    for (const piece of parts) {
+      stationMetal(piece, (x, y) => piece === cap ? .16 : piece === shoe ? (y > 0 ? .96 : .37) : .28);
+    }
+    fallbackStationSparGeometry = markSharedFallbackGeometry(mergeCompatibleGeometries(parts));
+  }
   return fallbackStationSparGeometry;
 }
 
