@@ -2,6 +2,7 @@
 // throw at the first wall ship the load can actually break.
 import { pathToFileURL } from 'node:url';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
+import { finishRaiders } from './swarmChargeFight.mjs';
 import { HAUL } from '../../src/data/haul.js';
 import { haulReturnPending, readHaulStamp } from '../../src/combat/haulState.js';
 import { compareHaul, flyHaul, haulResult, kindOf, packedKill, watchReceipts } from './swarmHaulPilot.mjs';
@@ -10,7 +11,7 @@ const WASP = 'wasp_swarmer', LAW = 'patrol_lawman';
 const heavy = kind => kind === 'bruiser_brawler' || kind === 'field_anchor_controller';
 const rule = swarmCourseFor(21, 'helios_core').flourish;
 const spec = {
-  wave: 21, play: 'sling', limit: 6000, credits: 105, rule, cargo: [WASP], target: heavy,
+  wave: 21, play: 'sling', limit: 9000, follow: finishRaiders, credits: 105, rule, cargo: [WASP], target: heavy,
   wrongPay: 'paid without a Wasp kill', miss: 'no heavy broken by a Wasp',
   finished: row => rule.test({ killOrder: row.downed }),
   observe({ bus, pilot }, row, time) {

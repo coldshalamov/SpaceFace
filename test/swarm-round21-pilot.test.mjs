@@ -8,6 +8,7 @@ import { createRunState } from '../src/core/runState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { packedImpact } from './helpers/swarmHaulPilot.mjs';
 import { packedWasp, waspWallResult, watchWallReceipts } from './helpers/swarmRound21.mjs';
 
 const wave = 21, seed = 73311, arenaId = 'helios_core';
@@ -42,6 +43,15 @@ test('the stock Wall pays the pilot 105 for a Wasp punch, independent of the Ree
   bus.flush();
   assert.deepEqual(result.bonuses, [award]);
   assert.equal(waspWallResult(result), null);
+});
+
+test('a lethal delivery remains visible after death without claiming a payout', () => {
+  const lost = { ...row, alive: false, phase: 'ended', ledger: undefined, bonuses: [] };
+  const spec = { cargo: [wasp], target: loot => loot === punch.loot };
+  assert.equal(packedImpact(lost, spec), true);
+  assert.equal(packedWasp(lost), false);
+  assert.equal(packedImpact({ ...lost, releases: [{ ...release, gen: 8 }] }, spec), false);
+  assert.equal(packedImpact({ ...lost, downed: [{ ...hit, loot: 'patrol_lawman' }] }, spec), false);
 });
 
 test('direct Wasp hits and loaded releases both pay on either heavy, only one proves packed cargo', () => {

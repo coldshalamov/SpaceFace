@@ -23,15 +23,18 @@ export function haulResult({ alive, phase, clear, ledger, bonuses }, spec) {
     ? null : 'missing or incorrect payment';
 }
 
-// Direct hits can earn the same bonus. For a packed throw match a lethal
-// contact note, the precise release and the round's own kill record.
-export function packedKill(row, spec) {
-  return haulResult(row, spec) === null && row.downed.some(hit =>
+// A lethal impact survives in the report even if the pilot dies before payout.
+export function packedImpact(row, spec, paid = false) {
+  return row.downed.some(hit => spec.target(hit.loot ?? spec.singleTarget) &&
     hit.cls === 'room' && spec.cargo.includes(hit.carried) && hit.core != null
     && Number.isInteger(hit.launch) && hit.launch <= hit.tick
     && row.releases.some(r => r.tick === hit.launch && r.core === hit.core && r.gen === hit.gen && r.cargo.includes(hit.carried))
-    && row.ledger.some(k => k.loot === (hit.loot ?? spec.singleTarget) && spec.target(k.loot)
-      && k.cls === 'room' && k.carried === hit.carried));
+    && (!paid || row.ledger.some(k => k.loot === (hit.loot ?? spec.singleTarget) && spec.target(k.loot)
+      && k.cls === 'room' && k.carried === hit.carried)));
+}
+
+export function packedKill(row, spec) {
+  return haulResult(row, spec) === null && packedImpact(row, spec, true);
 }
 
 export function watchReceipts({ state, bus }, row, { wave, target }) {
@@ -91,7 +94,7 @@ export async function flyHaul(play, spec) {
     const nearest = (a, b) => range(a) - range(b);
     // Choose our own first catch instead of the sweep's fixed opening F.
     const sweep = waspSweep({ ...h, tap: (...args) => { if (time()) tap(...args); } });
-    let nextCatch = 0, firing = false, turn = 'KeyA';
+    let follow, nextCatch = 0, firing = false, turn = 'KeyA';
     for (let i = 0; i < spec.limit && state.run.phase === 'active' && pilot.alive; i++) {
       const foes = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival').sort(nearest);
       // Leave time to clear the fight even if the loaded throw missed.
@@ -100,6 +103,12 @@ export async function flyHaul(play, spec) {
           row.gunsAt = i;
           for (const key of ['KeyW', 'KeyA', 'KeyD', 'KeyX']) h.up(key);
           if (play !== 'gun') send({ type: 'mouseup', button: 0, cursorWorld: aimAt(pilot.pos) });
+        }
+        if (play !== 'gun' && spec.follow && spec.finished(row)) {
+          follow ??= spec.follow(h, time, row);
+          if (foes.length) follow(foes[0], foes);
+          step();
+          continue;
         }
         if (foes.length) {
           const cursorWorld = aimAt(gunLead(h, foes[0]));
@@ -155,12 +164,13 @@ export async function flyHaul(play, spec) {
       hull: Math.round(pilot.hull), credits: state.run.credits });
     row.missed = haulResult(row, spec);
     row.earned = row.missed === null;
+    row.packedImpact = packedImpact(row, spec);
     row.packed = packedKill(row, spec);
-    const reason = play !== 'gun' && !row.packed && spec.diagnose(row);
+    const reason = play !== 'gun' && !row.packedImpact && spec.diagnose(row);
     if (reason) row[play + 'Miss'] = reason;
     const summary = ['R' + wave + ' ' + play, row.phase, row.kills + ' kills', row.catches.length + ' catches',
       row.loads.length + ' matching wrecks aboard', row.releases.length + ' releases', row.downed.length + ' targets down',
-      row.missed ?? rule.line + ' +' + spec.credits + ' Scrap', row.packed ? 'packed throw confirmed' : reason].filter(Boolean).join(' · ');
+      row.missed ?? rule.line + ' +' + spec.credits + ' Scrap', row.packed ? 'packed throw confirmed' : row.packedImpact ? 'packed kill confirmed, payment unverified' : reason].filter(Boolean).join(' · ');
     return { summary, ...row };
   } finally { h.close(); }
 }
