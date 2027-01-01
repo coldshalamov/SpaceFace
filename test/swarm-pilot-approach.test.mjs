@@ -106,6 +106,31 @@ test('after bowling a Raider load, change flank for repeated cover and stay when
   assert.ok(keys.has('KeyD'), 'leave a second long dry spell even without a wall receipt');
 });
 
+test('Raiders swapping range do not hide three hits on the same wall', () => {
+  let now = 0, onHit;
+  const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
+  const a = { id: 10, pos: { x: 140, z: 0 }, vel: { x: 0, z: 0 }, hull: 30, shield: 0 };
+  const b = { ...a, id: 11, pos: { x: 150, z: 0 } };
+  const wall = { id: 20, type: 'prop' };
+  const state = { playerId: 1, player: {}, entities: new Map([[20, wall]]), entityList: [wall] };
+  const result = {};
+  const pass = finishRaiders({ pilot, state,
+    bus: { on(name, fn) { if (name === 'projectile:hit') onHit = fn; } },
+    hold() {}, up() {}, aimAt: p => p, send() {}, tap() {},
+  }, () => now, result);
+  pass(a, [a, b]);
+  for (const distance of [130, 150, 130]) {
+    onHit({ ownerId: pilot.id, targetId: wall.id });
+    b.pos.x = distance;
+    now += 32;
+    pass(distance < 140 ? b : a, [a, b]);
+  }
+  assert.deepEqual(result.follow.turns.map(t => t.id), [a.id]);
+  now = 120;
+  pass(b, [b]);
+  assert.equal(result.follow.last.id, b.id, 'retired targets lose focus immediately');
+});
+
 test('a second blocked pass reels a caught Raider into range without cutting it again', () => {
   let now = 0, shot;
   const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };

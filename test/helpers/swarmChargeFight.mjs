@@ -52,8 +52,14 @@ export function finishRaiders(h, time, result) {
   bus.on('charge:stuck', e => follow.sticks.push([time(), e.hostId]));
   bus.on('tether:latched', e => follow.catches.push([time(), e.targetId]));
   for (const key of ['KeyW', 'KeyA', 'KeyX']) h.up(key);
-  return foe => {
+  return (nearest, live) => {
     const now = time(), elapsed = now - started;
+    // R9's packed fighters cross one another every few ticks. Changing aim
+    // every time also resets the wall-hit count, hiding a blocked pass.
+    const inReach = target && live?.includes(target)
+      && Math.hypot(target.pos.x - pilot.pos.x, target.pos.z - pilot.pos.z)
+        <= Math.hypot(nearest.pos.x - pilot.pos.x, nearest.pos.z - pilot.pos.z) + 75;
+    const foe = inReach && now - lastHit < 180 ? target : nearest;
     const aim = aimAt(gunLead(h, foe));
     if (!target) h.send({ type: 'mousedown', button: 0, cursorWorld: aim });
     if (target !== foe) {
@@ -214,7 +220,7 @@ async function play(wave, repeat = null) {
       }
       if (result.break && foes.length) {
         gunner ??= finishRaiders(h, time, result);
-        gunner(foes[0]);
+        gunner(foes[0], raider ? foes : null);
         step();
         continue;
       }
