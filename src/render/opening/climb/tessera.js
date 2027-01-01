@@ -1,9 +1,48 @@
 import * as T from 'three';
 import { runner } from './rail.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gateLamps } from '../gateParts.js';
 import { chaseLights } from './chase.js';
 import { tessera as loadShip } from '../tessera.js';
 import { at,mesh } from '../well/kit.js';
+
+// Cut a single fitting from the centre of the five-lamp casting. Keep its
+// cage, lens and wire separate so the glass still sorts after the steel.
+function navigation(ship,bank) {
+  const tips=at(ship,new T.Group());
+  const horn=at(ship,new T.Group());
+  for(const mesh of bank.children[0].children) {
+    const g=mesh.geometry;
+    const ids=[];
+    const p=g.attributes.position;
+    for(let i=0;i<(g.index?.count??p.count);i+=3) {
+      const a=g.index ? g.index.getX(i) : i;
+      if(Math.abs(p.getX(a))<1.45) ids.push(a,g.index?g.index.getX(i+1):i+1,g.index?g.index.getX(i+2):i+2);
+    }
+    const source=g.clone().setIndex(ids);
+    const lamp=source.toNonIndexed();
+    source.dispose();
+    const {color}=lamp.attributes;
+    const glass=mesh.name==='lens', wire=mesh.name==='wicks';
+    const pair=(group,x,y,width,size)=>{
+      const copies=[-1,1].map(side=>{
+        const copy=lamp.clone();
+        if(glass || wire) for(let j=0;j<color.count;j++){
+          copy.attributes.color.setXYZ(j,1,side<0 ? .025:.89,side<0 ? .009:.72);
+          copy.attributes.finishData.setXYZ(j,.32,glass ? .39:1,glass ? .84:5);
+        }
+        return copy.scale(size,size,size).rotateX(-Math.PI/2+side*.55).translate(x,y,side*width);
+      });
+      const part=at(group,new T.Mesh(mergeGeometries(copies),mesh.material));
+      part.renderOrder=mesh.renderOrder;
+      for(const copy of copies) copy.dispose();
+    };
+    pair(tips,-9.2,.75,6.3,.146);
+    pair(horn,12,1.2,1.4,.24);
+    lamp.dispose();
+  }
+  return {tips,horn};
+}
 
 export async function tessera(root,kit) {
   const ship=at(root,new T.Group());
@@ -44,8 +83,8 @@ export async function tessera(root,kit) {
     return arm;
   });
   const blades=[-1,1].map(side=>box(ship,green,2.9,.32,1.14,-11.8,1.94,side*3.2));
-  const nose=at(ship,new T.Group());
-  for(const side of [-1,1]) box(nose,kit.white,.58,.44,.88,12,1.2,side*1.4);
+  const {tips,horn}=navigation(ship,bank);
+  const oldTips=model.tiers[0].children.filter(m=>m.name.includes('HOOK_NAV'));
   const motes=at(port,new T.InstancedMesh(new T.IcosahedronGeometry(.15,1),
     new T.MeshBasicMaterial({color:new T.Color(.1,1,4)}),12));
   motes.frustumCulled=false;
@@ -105,7 +144,9 @@ export async function tessera(root,kit) {
       spill.color.setHex(0xffb550);
       spill.intensity=9;
     }
-    nose.visible=now-s.horn<.48;
+    for(const m of oldTips) m.visible=false;
+    tips.visible=!!s.ignition;
+    horn.visible=now-s.horn<.48;
     motes.visible=!!s.docked;
     for(let i=0;i<12;i++) {
       const a=i*Math.PI/6+(s.drill?now*5:now);
