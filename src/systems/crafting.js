@@ -17,7 +17,7 @@ import { MODULE_BY_ID } from '../data/modules.js';
 import { techDisplayName } from '../data/tech.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { inShipStores, storeCapacity } from './shipStores.js';
-import { addCargo, ensureSlots, removeCargo, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from './cargo.js';
+import { addCargo, ensureSlots, removeCargo, slotFitAfterRemoval, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from './cargo.js';
 import { getDerivedStats } from './ships.js';
 import { instanceIdentityText } from './shipLedger.js';
 
@@ -78,14 +78,17 @@ function packedSlotsFor(state, items) {
   return count;
 }
 
-/** Instant refine consumes inputs first. Slot law: the post-swap contents must still pack into the
- *  bag — inputs eaten up front can only free stacks, so a packed fit is the exact admission test. */
-function cargoCanFitBlueprintSwap(state, bp) {
+// Timed jobs can wait to unload. Instant jobs need a real stack to land
+// in after consumption, even if the pilot split a commodity across slots.
+function cargoCanFitBlueprintSwap(state, bp, instant) {
   const out = bp && bp.outputs;
   if (!out || out.kind !== 'commodity') return true;
   const cargo = state && state.player && state.player.cargo;
   if (!cargo) return false;
   ensureSlots(state, cargo);
+  if (instant && !inShipStores(out.id)) {
+    return slotFitAfterRemoval(state, bp.inputs, out.id) >= out.qty;
+  }
   const items = { ...(cargo.items || {}) };
   for (const id of Object.keys(bp.inputs || {})) {
     const left = (Number(items[id]) || 0) - (Number(bp.inputs[id]) || 0);
@@ -325,11 +328,12 @@ export const crafting = {
     }
     // queue capacity gate: one job per station at a time (the strategic constraint)
     const sid = stationId || (this.state.ui && this.state.ui.dockedStationId) || '__any__';
-    if (this.buildTime(bp) > 0 && this.isBusy(sid)) {
+    const total = this.buildTime(bp);
+    if (total > 0 && this.isBusy(sid)) {
       this.bus.emit('toast', { text: 'Fab busy — finish the current job first', kind: 'error', ttl: 3 });
       return false;
     }
-    if (bp.outputs && bp.outputs.kind === 'commodity' && !cargoCanFitBlueprintSwap(this.state, bp)) {
+    if (bp.outputs && bp.outputs.kind === 'commodity' && !cargoCanFitBlueprintSwap(this.state, bp, total <= 0)) {
       this.bus.emit('toast', { text: 'Cargo hold cannot take the finished goods', kind: 'error', ttl: 3 });
       return false;
     }
@@ -342,18 +346,27 @@ export const crafting = {
     }
 
     // 1) consume input materials from cargo NOW (committed up front; you don't get them back on cancel)
+    const removedInputs = total <= 0 ? [] : null;
     for (const id in bp.inputs) {
-      removeCargo(this.state, id, bp.inputs[id]);
+      const removed = removeCargo(this.state, id, bp.inputs[id]);
+      if (removedInputs && removed > 0) removedInputs.push({ id, qty: removed });
     }
     // 2) for augments, consume one instance of the source module (prefer unfitted inventory)
+    let consumedModule = null;
     if (bp.category === 'augment' && bp.fromModule) {
-      this.consumeOneModule(p, bp.fromModule);
+      consumedModule = this.consumeOneModule(p, bp.fromModule);
     }
 
-    const total = this.buildTime(bp);
     if (total <= 0) {
       // instant path (basic refining): grant immediately, same as before
       if (!this._grantProduct({ bp })) {
+        // Restore materials if a change listener filled the hold during removal.
+        for (let i = removedInputs.length - 1; i >= 0; i--) {
+          addCargo(this.state, removedInputs[i].id, removedInputs[i].qty);
+        }
+        if (consumedModule && consumedModule.defId === bp.fromModule && Array.isArray(p.moduleInventory)) {
+          p.moduleInventory.push(consumedModule);
+        }
         this.bus.emit('toast', { text: 'Cargo hold cannot take the finished goods', kind: 'error', ttl: 3 });
         return false;
       }

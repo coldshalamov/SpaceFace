@@ -705,6 +705,16 @@ function removeUnitsFromSlots(cargo, commodityId, qty, slotIndex = null) {
   return removed;
 }
 
+/** Simulate the same stack order as removeCargo without changing the hold. */
+export function slotFitAfterRemoval(state, inputs, productId) {
+  const cargo = state.player.cargo;
+  const bag = { slots: cargo.slots.map(s => ({ ...s })) };
+  for (const [id, qty] of Object.entries(inputs || {})) {
+    if (!inShipStores(id)) removeUnitsFromSlots(bag, id, qty);
+  }
+  return slotUnitsFit(bag.slots, cargo.slotCount, productId, unitsPerSlotFor(state, productId));
+}
+
 /** Commit a slot removal: mirror, caches, rich lots, the changed event. Shared by removeCargo
  *  and the slot-scoped jettison path. */
 function settleRemoval(state, cargo, commodityId, removed, def) {
