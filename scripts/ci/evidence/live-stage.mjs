@@ -268,6 +268,13 @@ export async function runUpAtlas(host, options) {
   const { state, pilot, system } = bodies(host), trick = trickOf(host);
   trick.seen = {};
   hold(host);
+  // A sling that was never let go leaves its rock on the line, and the Atlas would tow it through the row.
+  const roped = () => state.player.tether?.active === true;
+  if (roped() && state.entities.get(trick.load)) {
+    const up = tapRope(host);
+    await stepUntil(host, () => !roped(), { ticks: 30, ms: 2000, ...options });
+    up();
+  }
   if (pilot.data.defId !== 'ship_atlas') system('ships').buyShip({ defId: 'ship_atlas', setActive: true, grant: true });
   if (pilot.data.defId !== 'ship_atlas') throw Error('no Atlas');
   hold(host, 'W', 'shift');

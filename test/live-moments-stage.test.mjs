@@ -107,3 +107,15 @@ test('the staged kick, sling and ram are flown on real keys and really happen', 
     handsOff(h.host);
   } finally { await h.dispose(); }
 });
+
+test('a sling that ran out of time does not leave its rock on the Atlas', async () => {
+  const h = await bootSimHost({ seed: 4242 });
+  try {
+    await h.enterFlight({ steps: 30 });
+    const { state } = h, wait = () => h.step(1);
+    await assert.rejects(windSling(h.host, { wait, ticks: 60 }), /rad round/);
+    assert.equal(state.player.tether.active, true);
+    await runUpAtlas(h.host, { wait, ticks: 60 });
+    assert.equal(state.player.tether.active, false, 'the rock is let go first');
+  } finally { await h.dispose(); }
+});
