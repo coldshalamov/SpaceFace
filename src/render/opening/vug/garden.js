@@ -75,7 +75,9 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       const angle = Math.PI/2+l.yaw, c = Math.cos(angle), s = Math.sin(angle);
       pose.position.set(l.x,wall ? l.h-1.4*size : -.08,-l.y);
       pose.rotation.set(0,angle,0);
-      pose.scale.setScalar(size);
+      const fall=v.answer ? T.MathUtils.smoothstep(now-v.answer,8.6,9.52) : 0;
+      pose.scale.setScalar(size*(1-.995*fall));
+      pose.position.y-=fall*fall*(wall ? 3 : .3);
       pose.updateMatrix();
       const batch = far ? 2 : 0;
       const i = colony.batches[batch].count;

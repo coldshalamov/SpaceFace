@@ -6,6 +6,8 @@ const CELL = 8, FALL = 9, MOST = 160, FLOOR = -84;
 /** What each thing is made of. take: how much it stands before it goes. each: [name, mass, x, y, z, how far it flies].
  *  loose: pieces that can stay in your plane and be roped. */
 export const MAKE = {
+  basalt: { take: 2850, each: Array.from({length: 12}, (_,i) =>
+    ['rock', 9+i%4, 3.6*Math.cos(i*2.4), .63*(i%3-1), 3.6*Math.sin(i*2.4), 1.7]) },
   oreHold: { take: 6200, each: Array.from({length: 48}, (_,i) =>
     ['ore', 6, 3*Math.sin(i*3), 4*Math.cos(i*2), (i%12-5.5)*2, 1]) },
   front: { take: 260, each: [['frame', 7, 0, 3, 0.4, 0.5], ['glass', 0.6, 0, 2.7, 0.5, 1.6], ['door', 1.4, 4.6, 2.4, 0.5, 1.2],

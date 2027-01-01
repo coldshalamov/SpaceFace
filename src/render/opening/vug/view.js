@@ -7,6 +7,7 @@ import { prisonRopes } from '../well/ropes.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
 import { crystal, shaft } from './crystal.js';
+import { rise } from './rise.js';
 import { answer } from './answer.js';
 import { windows } from './rows.js';
 import { dip } from '../../../features/tare/roll.js';
@@ -70,6 +71,7 @@ export async function vugView(site, canvas, flight) {
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
+  const ascend=await rise(root,rock,v);
   const birth=answer(stage.renderer);
   const rows=windows(rock.cave,v);
   const facets = crystal(rock.cave,warm), beam = shaft(root);
@@ -145,8 +147,13 @@ export async function vugView(site, canvas, flight) {
       const nod = now-(v.nodded ?? -10);
       const bow = v.pulled && now-v.pulled<.55 ? .64*Math.sin((now-v.pulled)*pi/.55) : silent ? dip(v.roll,588,now) : nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
       pell.lamp.visible=!silent || bow>0;
-      pell.root.position.set(b.x,1.25-.15*bow,b.z);
-      pell.root.rotation.set(0,-pi/2,.23-.52*bow,'YXZ');
+      const since=v.answer ? now-v.answer : 0;
+      const depart=ease(since,13.6,17.8);
+      const lastNod=since>=12 && since<12.9 ? Math.sin((since-12)*Math.PI/.45)**2 : 0;
+      pell.root.position.set(b.x,(since>12 ? b.y : 1.25)-.15*bow,b.z);
+      pell.root.scale.setScalar(1-.99*depart);
+      rock.shade.visible=since<12;
+      pell.root.rotation.set(0,-pi/2,.23-.52*bow-.46*lastNod,'YXZ');
       pell.update(now,1,-bow);
       blue.position.set(b.x,1.9-.42*bow,b.z+.76);
       blue.intensity = silent ? 28*bow : 27*ease(age,0,.7);
@@ -159,7 +166,7 @@ export async function vugView(site, canvas, flight) {
     }
     rope(now,camera);
     heads.update(camera.position,now);
-    heads.visible(now>4.8);
+    heads.visible(now>4.8 && (!v.answer || now-v.answer<9.55));
   }
   resize();
   pose(0,innerWidth/2,innerHeight/2);
@@ -183,6 +190,7 @@ export async function vugView(site, canvas, flight) {
           blue.intensity=58*ease(t,7.38,8.24);
         }
       }
+      ascend(pilot.pos,t,warm,camera);
       facets(dt);
       stage.draw(camera);
       birth.draw(camera,v,pilot.pos,t,dt,x,y);

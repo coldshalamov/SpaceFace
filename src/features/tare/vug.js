@@ -1,6 +1,7 @@
 // The Vug. Three hundred lamps, one roll, and a question that your own hand answers.
 // Nothing in this room attacks. Nothing jumps.
 import { body, clamp, distance, drive, push } from './bodies.js';
+import { createBreakage } from './breakage.js';
 import { makeRoll, stepRoll } from './roll.js';
 import { wire } from './ridein.js';
 
@@ -64,7 +65,7 @@ export function stepVug(site, dt, input) {
     // You hold quite still. A stalk grows up in front of your window, and it is your lamp, and it nods for you.
     if (v.roll.waited !== null && v.roll.answered === null && now - v.roll.waited > 7) v.copy ??= now;
     if (v.roll.answered !== null) { v.answer = now; to(v, 'answer', now); }
-  } else if (v.phase === 'answer') answer(v, p, now, dt, input, t);
+  } else if (v.phase === 'answer') answer(v, p, now, dt, input, t, site.state.rng);
   look(v, now, dt);
   fly(v, p, dt, input);
 }
@@ -124,23 +125,35 @@ function pell(v, p, now, dt, input) {
 
 function out(v, now) { v.line = false; v.crack = 1; to(v, 'out', now); }
 
-function answer(v, p, now, dt, input, t) {
+function answer(v, p, now, dt, input, t, random) {
   if (t > ANSWER.pell && !v.pell.gone) {
     const b = v.pell;
     b.fixed = false;
-    drive(b, t < ANSWER.pell + 1.6 ? 0 : 5, t < ANSWER.pell + 1.6 ? 0 : -4, dt * 2);
+    b.pos.y = 1.25 + Math.min(1,t-ANSWER.pell)*1.65;
+    b.pos.z = -PELL.y + clamp((t-13.6)/3.9,0,1)*1.17;
     if (t > ANSWER.shut) b.gone = true;
   }
   if (t < ANSWER.ready) return;
-  // It sets its arms; you push. It waits three times, and then it goes without you.
   const push = input.moveX || input.moveZ || input.boost;
-  v.breath = ((t - ANSWER.ready) % 7) < 6 ? 1 : 0;
-  if (v.going === undefined && (push || t > ANSWER.ready + 21)) { v.going = now; v.alone = !push; }
-  if (v.going === undefined) return;
-  if (push) v.alone = false;
-  // Thirty-four metres of rock. Slowly for the first ten, and then it goes.
-  v.up = Math.min(34, v.up + dt * (v.alone ? 0.5 : 1) * (1.6 + Math.max(0, v.up - 6) * 1.4));
-  if (v.up >= 34) v.done = true;
+  if (!v.ceiling) {
+    v.ceiling = createBreakage(random);
+    for (let i=0;i<9;i++) v.ceiling.add({make:i===8?'grate':'basalt',
+      x:p.pos.x,y:2+i*4,z:p.pos.z,half:[5,1.9,5]});
+  }
+  v.breath = push ? 1 : .5;
+  if (v.going === undefined && (push || t >= ANSWER.ready+.65)) {
+    v.going = now;
+    v.alone = !push;
+  }
+  if (v.going === undefined || v.done) return;
+  const u = clamp((now-v.going)/(25-(v.going-v.answer)),0,1);
+  v.up = 9*u*u + 25*u**4;
+  for (const slab of v.ceiling.things) {
+    if (slab.y > v.up+1 || slab.at !== null) continue;
+    v.ceiling.hurt(slab,9000,{x:p.pos.x,y:v.up-1,z:p.pos.z},{x:0,y:12+18*u,z:0});
+  }
+  v.ceiling.step(dt);
+  if (u===1) v.done=true;
 }
 
 function fly(v, p, dt, input) {
