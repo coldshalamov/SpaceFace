@@ -4,6 +4,8 @@ import { stampHaulWreck } from '../../combat/haulState.js';
 import { marketRowsFor } from '../../economy/marketModel.js';
 import { addSalvage } from '../../systems/cargo.js';
 import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../../systems/ships.js';
+import { TRAFFIC_ROLES } from '../../data/trafficPresentationReads.js';
 import { MODULE_BY_ID } from '../../data/modules.js';
 import { SWARM_SHOVE_CARD_ID } from '../../data/swarmRanks.js';
 import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
@@ -18,12 +20,12 @@ const HOME = 'sector_helios_prime';
 // the loose intake a saleable hull instead of a mission-pinned resource.
 function intake(owner, station) {
   const { state } = owner;
-  const pos = offset(station.pos, 2400, 0);
+  const pos = offset(station.pos, 1200, 0);
   const local = globalToSectorLocalForSector(pos, HOME);
   const site = {
     id: 'hour_intake', name: 'Berth 9', sectorId: HOME, center: [local.x, local.z], rot: 0, cos: 1, sin: 0,
     load: ['cage', 0, 0, 42, 'Blocked intake'], walls: true,
-    bars: [['rib', -90, -49, 250, 0], ['rib', -90, 49, 250, 0]],
+    bars: [['rib', -151, -49, 250, 0], ['rib', -151, 49, 250, 0]],
   };
   if (!state.world.dressing?.rows.some(row => row.data?.vaultId === site.id)) {
     for (let i = 0; i < site.bars.length; i++) insertDressingRow(state, passageBarSpec(site, i));
@@ -31,6 +33,42 @@ function intake(owner, station) {
   const cargo = passageLoad(site);
   const body = find(state, 'load') || wreck(owner, 'load', cargo.name, pos, cargo.physicalBody.mass, cargo.radius);
   markLoad(state, body);
+  for (const role of ['courier', 'shuttle']) {
+    if (find(state, role)) continue;
+    const def = TRAFFIC_ROLES[role];
+    const spec = makeShipEntitySpec(def.ship, {
+      team: def.team, factionId: 'faction_free', rot: Math.PI / 2,
+      pos: offset(pos, 8, role === 'courier' ? -76 : -152),
+      ai: { archetype: def.archetype, passive: true, spawnContext: 'convoy_civilian' },
+    });
+    Object.assign(spec.data, { hourRole: role, waiting: true });
+    owner.helpers.spawnEntity(spec);
+  }
+}
+
+function crossLane(owner, pilot, dt) {
+  const { state, bus } = owner;
+  const berth = port(state);
+  if (!berth) return;
+  const crossing = offset(berth.pos, 1200, 0);
+  const load = find(state, 'load');
+  const clear = load ? distance(load.pos, crossing) : Infinity;
+  for (const role of ['courier', 'shuttle']) {
+    const hull = find(state, role);
+    if (!hull || hull.pos.z > crossing.z + 500) continue;
+    const fast = role === 'courier';
+    if (hull.data.waiting) {
+      if (!hull.data.hoot && distance(pilot.pos, crossing) < (fast ? 350 : 180)) {
+        hull.data.hoot = true;
+        bus.emit('audio:cue', { id: 'sfx_hauler_foghorn', position: hull.pos, rate: fast ? 1.3 : 0.9 });
+      }
+      if (clear <= (fast ? 24 : 145) || (!fast && distance(pilot.pos, crossing) < 115)) continue;
+      hull.data.waiting = false;
+    }
+    const drive = hull.mass * dt * 2;
+    queuePhysicsImpulse(hull, { x: -drive * hull.vel.x, y: 0, z: drive * ((fast ? 64 : 34) - hull.vel.z) },
+      { tick: state.tick, kind: 'traffic' });
+  }
 }
 
 // The existing onboarding section owns this alternative route. v1 and v2 are
@@ -170,9 +208,10 @@ export function stepHour(owner, dt) {
     }
     return;
   }
+  if (['job', 'tow', 'raid', 'feed', 'return'].includes(h.beat)) crossLane(owner, pilot, dt);
   if (h.beat === 'job' && role === 'load') h.beat = 'tow';
   const station = h.beat === 'tow' && role === 'load' && port(state);
-  if (station && distance(held.pos, station.pos) <= 1200) {
+  if (station && distance(held.pos, station.pos) <= 600) {
     for (const side of [-1, 1]) {
       const spec = makeEnemySpawnSpec('wasp_swarmer', 1, offset(pilot.pos, -240, side * 55));
       Object.assign(spec.data.ai, { spawnContext: 'encounter', huntPlayer: true, forcePlayerTarget: true });

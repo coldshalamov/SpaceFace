@@ -173,6 +173,9 @@ async function fly(t, seed, away = false) {
   dock();
   assert.ok(state.player.debt > 0);
   await resume('job');
+  assert.ok(find('courier') && find('shuttle'));
+  const horns = [];
+  bus.on('audio:cue', p => { if (p.id === 'sfx_hauler_foghorn') horns.push(p); });
   const load = find('load');
   go({ pos: { x: pilot.pos.x, z: station.pos.z - 220 } }, 44);
   go({ pos: { x: station.pos.x + 480, z: station.pos.z } }, 60);
@@ -182,8 +185,12 @@ async function fly(t, seed, away = false) {
   assert.equal(state.player.tether?.targetId, load.id);
   row(thread().beat);
   await resume('tow');
+  assert.equal(horns.length, 2);
+  assert.ok(find('shuttle').data.waiting);
   assert.ok(firstHaulProtectionActive(state));
-  go({ pos: { x: 1050, z: -700 } }, 80);
+  go({ pos: { x: 520, z: -700 } }, 80);
+  assert.ok(find('courier').pos.z > station.pos.z);
+  assert.equal(find('shuttle').data.waiting, false);
   row(thread().beat);
   await resume('raid');
   assert.equal(state.entityList.filter(e => e.alive && e.data?.hourRole === 'raider').length, 2);
@@ -216,6 +223,7 @@ async function fly(t, seed, away = false) {
     step(300);
   }
   assert.ok(casts[0][1] < casts[1][1] && casts[1][1] < casts[2][1]);
+  go({ pos: { x: station.pos.x - 100, z: station.pos.z - 170 } }, 40);
   dock();
   assert.equal(state.player.debt, 0);
   assert.ok(state.player.credits > 41);

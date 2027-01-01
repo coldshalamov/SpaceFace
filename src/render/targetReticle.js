@@ -663,7 +663,7 @@ export function createTargetReticle({
   let updates = 0; let lastFlightOn = false;
   function update(state, localize, opts = null) {
     stateRef = state; toLocal = localize;
-    if (signs) F.lean = signs.update(state, localize);
+    if (signs) F.lean = signs.update(state, localize, F.t);
     updates++;
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.

@@ -25,23 +25,24 @@ export function hourMarks(group) {
   const tags = new Map();
   const local = {};
   return {
-    update(state, toLocal) {
+    update(state, toLocal, t) {
       for (const tag of tags.values()) tag.visible = false;
       const h = state?.onboarding?.hour;
       if (!h) return null;
-      function mark(role, text, width) {
+      function mark(role, text, width, lamp = false) {
         const body = find(state, role);
-        if (!body) return;
+        if (!body || (lamp && !body.data.waiting)) return;
         if (!tags.has(role)) {
           tags.set(role, inscription(text, width));
           group.add(tags.get(role));
         }
         const tag = tags.get(role);
         toLocal(body.pos.x, body.pos.z, local);
-        tag.position.set(local.x, body.radius, local.z);
+        tag.position.set(local.x, body.radius, local.z + (lamp ? body.radius : 0));
         tag.visible = true;
       }
       mark('cab', 'M. VENN', 27);
+      if (t % 1.5 < 0.65) mark('shuttle', '●     ●', 16, true);
       const target = hourLean(state);
       if (!target) return null;
       const lid = h.beat === 'meal' && find(state, 'casing');
