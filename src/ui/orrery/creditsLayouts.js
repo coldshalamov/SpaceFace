@@ -107,6 +107,49 @@ ${C} .of-credits-rows .k-row::before {
   html:root body #screens > .k-screen.of-credits.orr-credits {
     grid-template-areas:"title title" "hang stage" "foot stage" !important; }
 }
+/* The imprint sits beside a cover engraving. Its text is live, including
+   the credited name, the current version and the two-line pitch. */
+${C} .orr-cr-reel .orr-cr-sec[data-credits-section="made"] {
+  position:relative; isolation:isolate; overflow:hidden;
+  background:linear-gradient(120deg,#162534,#0a1119 80%) !important;
+  border-color:#63747a !important; border-left:3px solid #ffb83e !important;
+  padding:clamp(12px,2vh,22px) 16px !important;
+}
+${C} .orr-cr-reel .orr-cr-print { position:absolute; width:34%; top:50%; right:1%; transform:translateY(-50%); z-index:-1; }
+${C} .orr-cr-reel .orr-cr-print svg { display:block; width:100%; height:auto; }
+${C} .orr-cr-reel [data-credits-section="made"] > :not(.orr-cr-print) { width:66%; max-width:66%; }
+${C} .orr-cr-reel [data-credits-section="made"] .of-credits-made {
+  display:flex !important; align-items:flex-start !important; flex-direction:column; gap:6px;
+}
+${C} .orr-cr-reel [data-credits-section="made"] .of-credits-name {
+  font:400 clamp(24px,2.85vw,46px)/1 var(--dp-face-stencil) !important;
+  color:#ffbf47 !important; letter-spacing:0 !important; text-transform:uppercase !important; margin:0 !important;
+}
+${C} .orr-cr-reel [data-credits-section="made"] .of-credits-ver {
+  color:#b5d5df !important; font:660 14px/1.2 var(--dp-face-read) !important; margin:0 !important;
+}
+${C} .orr-cr-reel [data-credits-section="made"] .k-sentence {
+  font:500 clamp(14px,1.12vw,20px)/1.33 var(--dp-face-read) !important; margin-top:12px !important;
+}
+@media (max-height:460px) and (orientation:landscape) {
+  ${C}.orr-credits { row-gap:8px !important; }
+  ${C}.orr-credits .k-hang, ${C}.orr-credits .k-hang > .k-words { mask-image:none !important; }
+  ${C}.orr-credits .k-hang .k-word[aria-current="true"] { box-shadow:none !important; }
+  ${C} .k-hang .k-words .k-word { padding:0 11px !important; min-height:44px !important; font:660 14px/1 var(--dp-face-read) !important; }
+  ${C} .k-hang .k-words .k-word::before, ${C} .k-hang .k-words .k-word::after { display:none !important; }
+  ${C} .k-hang .k-words .k-word[aria-current="true"] {
+    background:#ffbd3b !important; color:#0d1419 !important; clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%); }
+  ${C} .k-hang .k-words .k-word:focus-visible { outline:2px solid #fff5d1 !important; outline-offset:-3px !important; }
+  ${C} .orr-cr-reel .orr-cr-print { max-width:clamp(108px,44vh,170px); }
+  ${C} > .k-title .fh-body { display:none !important; }
+  ${C} .orr-cr-reel [data-credits-section="made"] .orr-cr-head { margin-bottom:6px !important; }
+  ${C} .orr-cr-reel [data-credits-section="made"] .k-sentence { margin-top:5px !important; }
+  ${C} .orr-cr-reel [data-credits-section="made"] .of-credits-made { gap:2px; }
+}
+@media (max-width:560px) {
+  ${C} .orr-cr-reel [data-credits-section="made"] > :not(.orr-cr-print) { width:100%; max-width:none; }
+  ${C} .orr-cr-reel .orr-cr-print { display:none; }
+}
 @media (max-height:460px) {
   ${C} .orr-cr-sec:not(:has(> .of-credits-notice)) {
     padding:8px 10px;

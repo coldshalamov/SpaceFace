@@ -206,6 +206,34 @@ ${ST} > .k-foot .k-word.sf-back:focus-visible::after {
 @media (forced-colors:active) {
   ${ST} > .sf-statistics.k-stage::before { display:none; }
 }
+/* The headings and tally rails stay together when the sheet reflows. */
+${ST} .orr-statistics__stage :is(.orr-statistics__mark-group,.sf-statistics__group) > .k-caps {
+  display:flex !important; align-items:center; gap:10px !important; text-align:left !important;
+  min-height:36px; margin-bottom:6px !important;
+}
+${ST} .orr-statistics__stamp { order:-1; flex:none; display:block; width:clamp(30px,4.8vh,48px); }
+${ST} .orr-statistics__stamp svg { width:100%; height:auto; display:block; }
+${ST} .orr-statistics__stage .orr-statistics__mark-group { break-inside:avoid; }
+${ST} .orr-statistics__stage .orr-statistics__mark-value { font:720 clamp(15px,1.24vw,24px)/1.1 var(--dp-face-read) !important; font-variant-numeric:tabular-nums !important; }
+${ST} .orr-statistics__stage .orr-statistics__mark-next { color:#b6c5cc !important; }
+${ST} .orr-statistics__career .orr-statistics__hero-n .orr-statistics__hero-v {
+  line-height:1.05 !important; font-variant-numeric:tabular-nums; letter-spacing:-.02em !important;
+}
+@media (min-width:600px) and (max-height:540px) and (orientation:landscape) {
+  ${ST} .orr-statistics__stage .orr-statistics__marks,
+  ${ST} .orr-statistics__stage .orr-statistics__sheet {
+    display:block !important; columns:2 !important; column-gap:16px !important;
+  }
+  ${ST} .orr-statistics__stage :is(.orr-statistics__mark-group,.sf-statistics__group) {
+    break-inside:avoid !important; margin:0 0 14px !important; padding:8px 12px !important;
+    border:0 !important; border-top:2px solid #f4ae33 !important;
+    background:linear-gradient(135deg,#15232e,#0b131c) !important;
+  }
+  ${ST} .orr-statistics__stage .orr-statistics__mark { padding:5px 0; }
+  ${ST} .orr-statistics__stage .orr-statistics__mark-name { font-size:15px !important; }
+  ${ST} .orr-statistics__stage .orr-statistics__mark-next { font-size:14px !important; }
+  ${ST} .orr-statistics__stage .orr-statistics__empty { margin:0 0 10px; }
+}
 `;
 
 export function injectStatisticsLayouts(doc = globalThis.document) {

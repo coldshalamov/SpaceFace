@@ -19,6 +19,24 @@ import { injectMetaLedgerLayouts } from '../orrery/achievementsLayouts.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { recordsWall } from '../../chronicler/recordsWall.js';
 
+// One print per discipline, shared by the first-flight milestones and
+// the lived career sheet. No extra text in each accessible heading.
+const careerMarks = {
+  flight: '<path d="M3 22 25 8l10-1-3 7-9 5-5 11-5 1 1-10-6 4Z" fill="#f6efdc"/><path d="m21 11 7 1-10 6-7 1zM15 16 7 8l5-2 10 6" fill="#91cfe6"/><path d="M23 14l8-4" stroke="#151b24" stroke-width="2"/><path d="m11 24-9 8 5-8zM2 19l10-4-9 1" fill="#ffb63f"/>',
+  line: '<path d="M4 31Q14 29 20 19M14 12Q5 3 3 15q-1 6 6 6l7-4" fill="none" stroke="#efe5cb" stroke-width="2.5"/><path d="m15 6 8-3 9 4 2 9-7 8-11-3-4-8z" fill="#ffbe4b"/><path d="m15 7 7-2 9 3-8 6-7-2Z" fill="#fff3cf"/><path d="m14 13 9 3 8-6-5 10-9-1Z" fill="#a45327"/>',
+  fight: '<path d="m1 19 9-4-6-9 10 4L17 1l3 9L33 4l-6 10 8 2-10 4 6 11-11-5-4 8-3-8-10 6 6-11z" fill="#ef5d3a"/><path d="m9 18 7-2 1-7 3 6 7-3-5 7 3 5-7-3-5 4 1-5z" fill="#fff2c8"/>',
+  trade: '<path d="M3 12 18 4l15 7-15 8ZM3 14l14 7v12L3 26Z" fill="#f2e8ce"/><path d="m19 21 14-7v12l-14 7Z" fill="#e8a43d"/><path d="m8 12 12-6m-8 8 13-6m-9 8 13-6M7 18v8m5-5v8m12-8v8m5-11v8" stroke="#252832" stroke-width="2"/>',
+  law: '<path d="m18 1 5 7 10 1v12l-5 7-10 6L8 28l-5-7V9l10-1Z" fill="#ffbd48"/><path d="m18 6 4 5 8 1-2 10-10 8L8 22 6 12l8-1z" fill="#192533"/><path d="m18 8 3 7 7 1-6 4 1 6-5-4-5 4 1-6-6-4 7-1Z" fill="#f8f1db"/>',
+};
+function stampDiscipline(heading, id) {
+  const art = careerMarks[id];
+  if (typeof art !== 'string') return;
+  const stamp = el('span', 'orr-statistics__stamp');
+  stamp.setAttribute('aria-hidden','true');
+  stamp.innerHTML = `<svg viewBox="0 0 36 36" width="36" height="36" focusable="false">${art}</svg>`;
+  heading.appendChild(stamp);
+}
+
 export const STATISTICS_LABEL = 'Records Wall';
 
 function statisticsTitle() {
@@ -140,6 +158,7 @@ export function renderStatistics(model, { withTitle = true } = {}) {
     const band = el('section', 'sf-statistics__group');
     band.dataset.group = group.id;
     const heading = el('p', 'k-caps', group.label);
+    stampDiscipline(heading, group.id);
     heading.setAttribute('role', 'heading');
     heading.setAttribute('aria-level', '2');
     band.appendChild(heading);
@@ -197,7 +216,16 @@ function careerColumn(career, { zeros = false } = {}) {
   const hero = el('div', 'orr-statistics__hero');
   hero.appendChild(el('p', 'orr-statistics__hero-label', 'Distance flown'));
   const numeral = el('p', 'orr-statistics__hero-n');
-  numeral.appendChild(el('span', 'orr-statistics__hero-v', distance.toLocaleString('en-US')));
+  const reading = distance.toLocaleString('en-US');
+  const value = el('span', 'orr-statistics__hero-v', reading);
+  // Leave a full digit for the unit. The room sets a large display size
+  // on short readings, but the right margin has a fixed physical width.
+  if (reading.length > 3) {
+    numeral.style?.setProperty?.('container-type', 'inline-size');
+    numeral.style?.setProperty?.('width', '100%');
+    value.style?.setProperty?.('font-size', `clamp(14px,${(101/(reading.length+1)).toFixed(2)}cqi,76px)`, 'important');
+  }
+  numeral.appendChild(value);
   if (distance > 0 || zeros) numeral.appendChild(el('span', 'orr-statistics__hero-u', 'm'));
   hero.appendChild(numeral);
   aside.appendChild(hero);
@@ -240,6 +268,7 @@ function milestoneBoard(rows) {
       group = row.group;
       const band = el('section', 'orr-statistics__mark-group');
       const heading = el('p', 'k-caps', group);
+      stampDiscipline(heading, group === 'Rope' ? 'line' : group.toLowerCase());
       heading.setAttribute('role', 'heading');
       heading.setAttribute('aria-level', '2');
       band.appendChild(heading);

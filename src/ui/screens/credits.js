@@ -148,6 +148,41 @@ function noticeBlock(notice) {
   return block;
 }
 
+// The colophon is a miniature cover print. The cable and its tumbling
+// freight stay legible at the size of a thumb on a landscape phone.
+function coverPrint() {
+  const print = el('div', 'orr-cr-print');
+  print.setAttribute('aria-hidden', 'true');
+  const shade = Array.from({length:10}, (_,i) => {
+    const y = 6 + i * 3.6, half = Math.sqrt(43 * 43 - y * y);
+    return `<path d="M${100-half} ${54+y}h${2*half}" stroke-width="${.75+i*.23}"/>`;
+  }).join('');
+  print.innerHTML = `<svg viewBox="0 0 184 134" fill="none" stroke="#0a1119" stroke-linejoin="round" stroke-width="2" focusable="false">
+    <circle cx="100" cy="54" r="43" fill="#ffb83e"/>
+    <circle cx="100" cy="54" r="48" stroke="#ffd98d" stroke-width=".7" stroke-dasharray="1 3"/>
+    ${shade}
+    <path d="M16 73Q55 86 101 67T177 19" stroke="#ecdfb9" stroke-width="1"/>
+    <path d="m38 40 1 5 5 1-5 1-1 5-1-5-5-1 5-1zM168 70l2 5 4 1-4 1-2 5-1-5-4-1 4-1z" fill="#fff8cd" stroke="none"/>
+    <g transform="rotate(-25 115 56)">
+      <path d="M65 53 43 43h35v11L29 62l49-3v8L53 75h29" fill="#67cbe7" stroke-width="1"/>
+      <path d="m66 50 25-15 18 1 11 8 34 4 14 11-31 6-26 14-5-3 2-10-41 7-6-9 5-5Z" fill="#eee5cb"/>
+      <path d="m66 50 31-6 14 6-14 7-30 3zM78 68l16-7 40-4-18 8z" fill="#be3923"/>
+      <path d="M66 50h13l-4 10H63ZM88 41l7-7h11l14 10-17 1zM95 69l19-4-7 12-17 3z" fill="#273745"/>
+      <path d="m96 36 8 1 8 5H99z" fill="#99daee" stroke="none"/>
+      <path d="m119 48 14 1m-17 3 23 1m4 4 17-1M76 64l9-1"/>
+      <circle cx="98" cy="58" r="6" fill="#263545"/><circle cx="98" cy="58" r="2" fill="#ffca67" stroke="none"/>
+    </g>
+    <path d="M110 73q-13 39-64 33" stroke-width="4"/><path d="M110 73q-13 39-64 33" stroke="#ffd254" stroke-width="1.6"/>
+    <g transform="rotate(18 37 103)">
+      <path d="M15 90h34l9 10v13H24l-9-8Z" fill="#92604c"/>
+      <path d="M15 90h34v15H15z" fill="#eac58e"/><path d="M19 93v9m5-9v9m5-9v9m5-9v9m6-9v9m6-9v9"/>
+      <path d="m21 109 26-1m2-3 9 8"/>
+    </g>
+    <path d="m71 122 5-6 6 4-4 3zm63-32 2-4 5 4-6 4zM9 84l3-6 5 3-1 4z" fill="#b2d9e5"/>
+  </svg>`;
+  return print;
+}
+
 /** A section's head on the reel: its index and its name, which decrypts as it arrives. */
 function sectionHead(index, label) {
   const head = el('h2', 'orr-cr-head orr-cr-line');
@@ -307,6 +342,7 @@ export const creditsScreen = {
           const made = el('div', 'of-credits-made orr-cr-line');
           made.appendChild(el('h2', 'of-credits-name fh-hero', c.madeBy || 'SpaceFace'));
           if (c.version) made.appendChild(el('p', 'of-credits-ver fh-data', 'v' + c.version));
+          sec.appendChild(coverPrint());
           sec.appendChild(made);
           sec.appendChild(el('p', 'k-sentence k-measure fh-body orr-cr-line',
             PITCH_LINE + ' ' + PITCH_UNDER));
