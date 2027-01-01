@@ -4731,9 +4731,7 @@
     "src/core/newGameBoot.js:resetRunState"
   ],
   "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/pro-06-exit-to-menu-autosave.test.mjs test/run-reset-production-coverage.test.mjs test/fresh-run-reset-owners.test.mjs test/new-game-seed-input.test.mjs test/new-game-plus.test.mjs test/swarm-again-session-recook.test.mjs (add cases: cold and prepared launches give the same first input tick, first deadline and 600-tick digest for Again, NG+ and campaign to Swarm to campaign). npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
-  "dependsOn": [
-    "LIFE-W6"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": true,
   "firmness": "direct",
@@ -4822,7 +4820,8 @@
     "test/run-reset-production-coverage.test.mjs",
     "test/fresh-run-reset-owners.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): every new run already starts in a fresh simulation. test/run-cycle-flat-counts.test.mjs compares six Agains with a cold start, and the behaviour lock does the same. The rest was inside rearrangement."
 },
 {"id":"TIME-20","title":"UI screens read one UI dt","domain":"TIME","fullRowAt":"c0196beddb"},
 {"id":"FX-10","title":"Retain stationary world cues across frames and origin changes","domain":"FX","fullRowAt":"c0196beddb"},
@@ -4839,10 +4838,7 @@
     "src/core/newGameBoot.js:resetRunUiState"
   ],
   "check": "Deliver a launch from each origin, including duplicate confirms and a settings change while the worker is preparing. Verify one command, one committed UI and the correct loadout.",
-  "dependsOn": [
-    "LIFE-43",
-    "STRUCT-26"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -4902,22 +4898,17 @@
     "test/launch-intent.test.mjs",
     "test/new-game-start-transition.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): an inside rearrangement of how a launch travels. Every door launches correctly today and a player would not notice."
 },
 {
   "id": "LIFE-45",
-  "title": "Restore every save in an isolated worker before handoff",
+  "title": "After loading, the world waits for your hands",
   "phase": "transitions",
-  "design": "Intercept game:load including quick F9 and the saveLoad facade at the page host. Resolve Continue, manual, backup, death and Swarm resume through one verified revision. Use the same fresh constructor with restore intent and no starter grants. In B restore time and entropy, durable sector records, memberships, jobs, custody, references, physics and motion. Finish required residency, native contacts and the first complete picture with B held. Validate at the page before LIFE-35 commit. Publish save:loaded only after commit. On failure tear down B, resume A without elapsed catch-up or rearm Title and offer the valid backup. Superseded attempts cannot write or emit awards. A returns to its prior pause state on refusal. Keep issuing setup and load commands to the candidate only, with one owner for the first post-commit input.",
-  "deletes": [
-    "src/save/saveSystem.js:_clearEntitiesChunked",
-    "src/runtime/laneSimulationService.js:continueGate.begin"
-  ],
-  "check": "Drive F9 from input and manual load from the facade, including a missing slot, corrupt payload, fault after sector entry, late native failure and Back after staging. Compare A’s next accepted tick with control. Success has one pilot, held tow, correct camera and one public completion.",
-  "dependsOn": [
-    "LIFE-33",
-    "LIFE-43"
-  ],
+  "design": "The plan below replaces the old one, which rebuilt the loading code. Loading itself is safe today: a save that will not open leaves the running game untouched, and a damaged newest autosave falls back to the one before it (test/save-staged-validate-swap.test.mjs, test/save-restore-atomicity.test.mjs). What is missing is the moment after. You come back at 190 units a second with a rock on the Rope and no idea where your hand should be.\n1. When a restore commits into flight (save:restoreCommitted in src/save/saveSystem.js) and the ship is not docked, look at the moment: ship faster than 20, or a body on the Rope, or an enemy within 1,500. If none is true, start as today.\n2. Otherwise hold the simulation with its own time source, the way prepareForQuit does: createTimeEffects(state).set('load:hands', { scale: 0 }). The picture is live: the camera, the pointer, the stars and the Rope are drawn.\n3. The first key, button, click or stick past its dead zone clears the hold and is used as input in the same step. Moving the pointer alone aims but does not start the world.\n4. Nothing counts while it is held: no cooldown, no autosave, no missed shot.\n5. Swarm's Resume run gets the same.",
+  "deletes": [],
+  "check": "A Node test: restore a save with a moving ship and a roped rock, step 120 ticks with no input (nothing has moved), then press thrust (the world moves on that tick and the thrust is in it). A docked save starts at once. One short look in the game with the next batch.",
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": true,
   "firmness": "direct",
@@ -4940,33 +4931,11 @@
   "seat": "astra-high",
   "budgetMin": 110,
   "files": [
-    "src/systems/world.js",
-    "test/restore-session-open-failure.test.mjs",
-    "test/save-staged-validate-swap.test.mjs",
-    "test/save-tether-reference-restore.test.mjs",
-    "src/main.js",
-    "src/core/wholeSimBrowserWorker.js",
-    "src/runtime/simWorkerChannel.js",
-    "src/core/simLaneMain.js",
-    "src/runtime/laneSimulationService.js",
-    "src/runtime/workerContinueTransition.js",
-    "src/runtime/laneSystemFacades.js",
-    "src/ui/input.js",
     "src/save/saveSystem.js",
-    "src/core/runTransitionGuard.js",
-    "src/ui/screens/saveLoad.js",
-    "src/ui/screens/mainMenu.js",
-    "src/ui/screens/gameOver.js",
-    "src/core/mainToSimEventSurface.js",
-    "src/core/sg02DynamicBodyOwner.js",
-    "src/core/loadSession.js",
-    "test/save-jump-boundary.test.mjs",
-    "test/save-restore-worker-seed-mirror.test.mjs",
-    "test/launch-continue.test.mjs",
-    "src/core/simLaneCommands.js",
-    "src/ui/screens/pause.js",
-    "src/systems/runSession.js",
-    "src/testing/simTestHost.js"
+    "src/systems/input.js",
+    "src/core/timeEffects.js",
+    "src/render/livingPointer.js",
+    "test/load-waits-for-hands.test.mjs"
   ],
   "serialOn": [
     "replays",
@@ -5002,13 +4971,38 @@
     "worker-save"
   ],
   "outcome": "run continuity",
-  "priority": 92,
+  "priority": 27,
   "tests": [
-    "test/restore-session-open-failure.test.mjs",
-    "test/save-staged-validate-swap.test.mjs",
-    "test/save-tether-reference-restore.test.mjs"
+    "test/save-tether-reference-restore.test.mjs",
+    "test/save-staged-validate-swap.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "player": "You load into the middle of a swing and nothing moves until you do. Your first touch of the stick starts the world, and that touch already counts.",
+  "craft": {
+    "moment": "The picture comes up. Your ship hangs in the dark with its engine lit, the Rope straight as a rod, eighty tons of ore at the end of it, sparks standing still in the air. You look around. You find the stick. You breathe in, and go.",
+    "sparks": [
+      "The stillness is a photograph you can look around in. The pointer moves, the camera leans after it, and everything else waits.",
+      "The alien swarm at your pointer is the one thing that is awake. It knows you are there before the world does. It turns to look at you.",
+      "When you touch the stick, time does not snap on. It winds up from nothing to full in a fifth of a second, like a flywheel taking hold."
+    ],
+    "technique": [
+      "Ease the release with the time source's own ease if it has one; otherwise step the scale 0.25, 0.5, 0.75, 1 over 12 drawn frames.",
+      "Input is read in the simulation, in src/systems/input.js. Clear the hold there, before the step uses the sample, so the first press is not eaten.",
+      "The opening of a New Game already has a cousin: openingDriftGraceLive in src/systems/flightV3.js ends on the pilot's first input. Use the same test for \"the pilot touched something\".",
+      "Say nothing on the glass. If a player is still for 4 seconds, let the three flight keys glow once where they already are."
+    ],
+    "bar": [
+      "Load the same swing ten times and you can save it ten times.",
+      "Nobody thinks the game has frozen: something on the picture is always moving.",
+      "The first press is never lost."
+    ],
+    "traps": [
+      "A real pause and this hold can overlap. Pause closes, and the world must still be waiting.",
+      "Blur clears held keys. Coming back to the window must not start the world.",
+      "The friend at the pointer belongs to .devshots/companion-1231/PLAN.md. Use the pointer that is in the game; add no new behaviour to it here."
+    ],
+    "level": "claude"
+  }
 },
 {"id":"SIM-3","title":"Record pose changes and deaths where the world writes them","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"FX-11","title":"Use one admission and fade policy for effect lights","domain":"FX","deletes":["src/render/vfx.js:_initEventLights","src/render/vfx.js:_lights","src/render/vfx.js:_freeLights","src/render/vfx.js:_freeLightCount","src/render/vfx.js:_lightCur","src/render/vfx.js:_activeLightCount","src/render/vfx.js:_retireEventLightSlot","src/render/vfx.js:EVENT_LIGHT_POOL_SIZE"],"fullRowAt":"c0196beddb"},
@@ -5530,7 +5524,8 @@
     "test/save-unload-home.test.mjs",
     "test/save-exit-quota.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already true. Quit holds the world still, waits for the save and keeps the window open if it fails (prepareForQuit in src/save/saveSystem.js, test/quit-dead-worker.test.mjs)."
 },
 {"id":"SIM-16","title":"Every piece producer pays through the fracture ledger","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"FX-22","title":"Cancel scheduled audio and replace session state at run boundaries","domain":"FX","deletes":["src/audio/audioSystem.js:_sessionBoundaryReset"],"fullRowAt":"c0196beddb"},
@@ -5900,10 +5895,7 @@
   "design": "Use the existing _nextAdventureSector lease and adoption in prepareAdventureSector. Attach its prepared resource set to the destination requirement and admit only the delta for changed fittings, drops, wreck state and tow endpoints. Validate destination, active session, device and recipe identity before committing. Hold the departure assets until destination submission. Release stale diversions and cancellation exactly once while preserving shared resources. The last good lease now survives prepare failure. Keep it until successful destination submission, handle supersession and device loss. Do not rebuild adoption or add a competing cache.",
   "deletes": [],
   "check": "Run test/adventure-sector-residency.test.mjs and test/asset-residency-sector-claims.test.mjs and test/sector-cast-manifest.test.mjs through own-tree. Start a crossing, divert it and then successfully jump with a tow and changed gear. Only the changed resources re-enter work, the old view remains usable on failure, and both endpoints stay visible.",
-  "dependsOn": [
-    "LOAD-11",
-    "LOAD-16"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -5948,7 +5940,8 @@
   "retire": "Remove duplicate claim and preparation for the same bank cast during handoff. Keep the existing sector bank and entry points.",
   "outcome": "streaming",
   "priority": 92,
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already true in what a player sees. The next sector is prepared on the way in, the old one stays until the new one is ready, and a failed one gives it back. How a jump looks is FX-GATE-TRANSIT."
 },
 {"id":"GATE-24","title":"One coherent player graph in the release build","domain":"GATE","references":["w2-labs-out","w2-flags-by-family","w2-retail-recorder"],"fullRowAt":"c0196beddb"},
 {"id":"DRAW-29","title":"Keep the full-resolution composite sharp with a single edge neighbourhood","domain":"DRAW","fullRowAt":"c0196beddb"},
@@ -9536,14 +9529,11 @@
 },
 {
   "id": "LIFE-W9",
-  "title": "Recover a dead worker without replacing the page",
+  "title": "If the game falls over, it tells you exactly what it kept",
   "phase": "session",
-  "design": "Route both initial Retry and flight faults through the supervisor. If only B failed, resume A. For failed A detach its channels, keep the GPU and page store, and offer the last verified campaign slot or Swarm checkpoint or the recorded launch intent and Back. Disclose any lost unsaved play. Require deliberate retry after repeated failure. Never replay a pending award or stale save acknowledgement. Retain the separate shell renderer-crash policy.",
-  "deletes": [
-    "src/main.js:restartSimWorker",
-    "src/core/gameStartRecovery.js:createWorkerRestartSession"
-  ],
-  "check": "Crash before ready, in combat, and while B prepares. Repeat Retry and Back. Check slot identity, one new worker, no location reload, no automatic retry loop and no claim that an unsaved world was recovered.",
+  "design": "Recovery exists and works: workerRecoveryCheckpoint in src/main.js picks the last save or the last Swarm round, presentWorkerRestartFailure in src/ui/bootStartupFailure.js reloads once and then shows a last screen. Keep all of it, the limit of 2 tries included. The words are the problem. \"Unsaved progress may be lost\" is a shrug.\n1. One pure function, recoveryLine(checkpoint, meta, nowMs). A campaign slot: \"Kept: docked at Helios, 4 minutes ago.\" or \"Kept: in flight near Ceres, 40 seconds ago.\" A Swarm run: \"Kept: the start of round 6.\" Nothing: \"Nothing was saved yet in this run.\"\n2. The slot's facts are those the Load screen prints (saveSlotIdentity.js, fmtLastFlown in src/ui/screens/saveLoad.js). The time is wall clock since savedAt.\n3. Show it in both places a player can land: FLIGHT_FAILURE_DEFAULTS.fills in src/ui/runtimeFailurePresenter.js, and fills on the last screen (SIM_WORKER_RESTART_FAILED).\n4. After a recovery that worked, one comms line on the first docked or flying second, from the nearest station: \"You dropped off the scope. Last fix, four minutes back.\"",
+  "deletes": [],
+  "check": "npm test -- test/game-start-recovery.test.mjs test/boot-sim-worker-failure.test.mjs plus one small test for recoveryLine: each of the four sentences, and 59 seconds, 60 seconds, 3 hours.",
   "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
@@ -9566,18 +9556,11 @@
   "seat": "astra-high",
   "budgetMin": 80,
   "files": [
-    "src/main.js",
-    "src/runtime/simWorkerChannel.js",
-    "src/core/gameStartRecovery.js",
-    "src/core/simLaneMain.js",
-    "src/core/runTransitionGuard.js",
-    "src/runtime/laneSystemFacades.js",
+    "src/ui/runtimeFailurePresenter.js",
     "src/ui/bootStartupFailure.js",
-    "src/ui/loadingPresenter.js",
-    "test/game-start-recovery.test.mjs",
-    "test/game-start-recovery-manual-save.test.mjs",
-    "test/boot-sim-worker-failure.test.mjs",
-    "test/quit-dead-worker.test.mjs"
+    "src/main.js",
+    "src/save/saveSlotIdentity.js",
+    "test/recovery-line.test.mjs"
   ],
   "serialOn": [
     "src/main.js",
@@ -9593,13 +9576,34 @@
     "FND:LIFE-W9"
   ],
   "outcome": "run continuity",
-  "priority": 92,
+  "priority": 46,
   "tests": [
     "test/game-start-recovery.test.mjs",
-    "test/game-start-recovery-manual-save.test.mjs",
     "test/boot-sim-worker-failure.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "player": "If the simulation ever stops, the game says what it has: \"Docked at Helios, four minutes ago.\" One press and you are there.",
+  "craft": {
+    "moment": "The picture stops. Your stomach drops: an hour of hauling. Then one line: \"Kept: docked at Helios, 4 minutes ago.\" You breathe out and press the button.",
+    "sparks": [
+      "The world noticed too. Helios control saw you vanish from the scope and says so when you come back, in the voice of somebody who has seen it before.",
+      "If the fall came in the middle of a fight, the line names what you will have to do again: \"Kept: the start of round 6.\" It sounds like a dare."
+    ],
+    "technique": [
+      "Under a minute, print seconds rounded to ten. Under an hour, minutes. Above, hours.",
+      "If a fact is missing leave that part out. Never print a guess, a slot number or a code on this screen. The report keeps the codes.",
+      "The comms line goes through comms:popup, as src/systems/practiceYard.js does it."
+    ],
+    "bar": [
+      "Everything on the screen is true.",
+      "You can read it in two seconds while annoyed."
+    ],
+    "traps": [
+      "The time comes from the save that will really be loaded, not from the newest file in the list. They can differ when the newest is damaged.",
+      "Do not touch the retry count or add an automatic retry. An endless loop of restarts is worse than a stop."
+    ],
+    "level": "any"
+  }
 },
 {
   "id": "LIFE-W10",
