@@ -4,38 +4,39 @@ import { walls } from '../../../features/tare/rock.js';
 import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
 import { works } from './works.js';
 import { deck } from './deck.js';
-import { at } from './kit.js';
+import { at, mesh } from './kit.js';
 
 const iron = 0xa39a8b, dark = 0x37302c, ochre = 0xd59846;
 
 
-// Two banks step back from the lip. Interrupt the run at both gates.
-function drawers(w, k, span, count, start) {
-  const pitch = span / count;
-  for (let i = 0; i < count; i++) {
-    const u = (i + .5) * pitch - span / 2;
-    for (let tier = 0; tier < 2; tier++) {
-      const n = start + 2 * i + tier;
-      const z = tier * 8 - 5;
-      const y = tier * 6 - 9;
-      const open = n % 17 === 3 || n % 29 === 0;
-      const width = pitch - .74;
-      w.fitting('cell/' + n + '/frame');
-      w.beam(dark, u, y, z, width, 3, 8, 0, STEEL.shutter);
-      w.beam(iron, u - pitch / 2, y + 1.6, z, .58, 5, 8.8);
-      if (k.cells) {
-        const front = k.cells[(n * 7 + Math.floor(n / 5)) % k.cells.length];
-        w.fitting('cell/' + n + '/door');
-        w.cell(front, u, y + 1.8, z + (open ? -.5 : -2.2), width / 12.6, open ? .44 : .8);
-      }
-      w.beam(iron, u, y + 2, z - 3.9, width, 1, .64);
-      w.fitting('cell/' + n + '/lamp');
-      if (n % 7 === 1 || open) w.lamp(u - 1, y + 2.6, z - 3.8, 2.1, .65);
-    }
+// The two staggered banks share thirteen landings. The north and south
+// gates cut the run short. Keep the original two hundred cell numbers.
+function drawers(w, k, span, count, start, index) {
+  const width = Math.min(15, span * .45);
+  for (let tier = -5; tier < 8; tier++) {
+    const y = tier * 8;
+    w.fitting('gallery/' + start + '/landing/' + tier);
+    w.beam(tier % 3 ? dark : iron, 0, y - 1, -4, span + .4, 1.4, 9, 0, STEEL.rail);
+    w.pipe(iron, 0, y + 1.35, -8, span, .3);
+    if (!(tier % 3)) w.pipe(ochre, 0, y - 2.5, -6, span, .86);
   }
-  w.fitting('gallery/' + start + '/rail');
-  for (const y of [-6, -3.8]) w.pipe(iron, 0, y, -10, span, .47);
-  for (let i = -1; i <= 1; i++) w.pipe(iron, i * span * .45, -7, -10, 7, .52, Math.PI / 2);
+  for (let i = 0; i < count; i++) {
+    const n = start + i;
+    const tier = ((2 * i + index * 5) % 13) - 5;
+    const y = tier * 8;
+    const u = ((i + index) % 2 ? 1 : -1) * span * .225;
+    const open = n % 17 === 3 || n % 29 === 0;
+    w.fitting('cell/' + n + '/frame');
+    w.beam(dark, u, y + 3, -1, width, 6, 3, 0, STEEL.shutter);
+    w.beam(iron, u - width / 2, y + 3, -4, .58, 7.6, 8);
+    if (k.cells) {
+      const front = k.cells[(n * 7 + Math.floor(n / 5)) % k.cells.length];
+      w.fitting('cell/' + n + '/door');
+      w.cell(front, u, y, open ? -3 : -5, width / 12.6, 1);
+    }
+    w.fitting('cell/' + n + '/lamp');
+    if (n % 7 === 1 || open) w.lamp(u - 1, y + 6.2, -6, 2.1, .65);
+  }
   w.fitting();
 }
 
@@ -72,9 +73,38 @@ function gallery(w, k, bay, index, first) {
     }
   }
   if (!well || dz === 0) return 0;
-  const count = first < 80 ? 4 : 3;
-  drawers(w, k, span, count, first);
-  return count * 2;
+  w.slab(k.rock, 0xafa79c, 0, 36, 12, span + 7, 72, 20);
+  w.beam(iron, -span / 2, 13, -6, 2.7, 111, 6, 0, STEEL.column);
+  w.pipe(ochre, span / 2 - 2, 13, -9, 109, 1.5, Math.PI / 2);
+  const count = first < 80 ? 8 : 6;
+  drawers(w, k, span, count, first, index);
+  return count;
+}
+
+// A cut through the crown of the shaft. The bore narrows towards the
+// daylight. The outer rim overlaps the rock backing of the upper storey.
+function crown(section, k, w) {
+  const vault = new T.RingGeometry(1, 2, 64, 8);
+  const { position, uv } = vault.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const u = position.getX(i), v = position.getY(i);
+    const r = Math.hypot(u, v), t = r - 1;
+    const scar = 3 * Math.sin(17 * u + 29 * v);
+    const x = u / r * (38 + t * 180 + scar);
+    const z = v / r * (33 + t * 153 + scar);
+    position.setXYZ(i, x, 67 + 33 * (1 - t) ** 3 + scar, z);
+    uv.setXY(i, x / 46, z / 46);
+  }
+  vault.computeVertexNormals();
+  mesh(section, vault, k.rock, 0, 0, -325);
+  const sky = mesh(section, new T.CircleGeometry(54, 48),
+    new T.MeshBasicMaterial({ color: 0xc9ad80 }), 0, 109, -325);
+  sky.rotation.x = Math.PI / 2;
+  w.origin(0, 0, -485);
+  w.fitting('gallery/haulway/lintel');
+  w.slab(k.rock, 0x746958, 0, 43, 0, 54, 54, 16);
+  w.beam(iron, 0, 16, -6, 51, 4, 12, 0, STEEL.cheek);
+  w.fitting();
 }
 
 export function stone(root, k, site) {
@@ -93,8 +123,10 @@ export function stone(root, k, site) {
       first += gallery(w, k, bay, index++, first);
     }
     section.userData.drawers = first;
-    if (room.id === 'well') field = w.finish(true);
-    else w.finish();
+    if (room.id === 'well') {
+      crown(section, k, w);
+      field = w.finish(true);
+    } else w.finish();
   }
   if (!burn) return;
   return (site, now, camera) => {

@@ -45,7 +45,7 @@ export function works(parent, k) {
       if (!fronts.has(front)) fronts.set(front, []);
       pose.position.set(x, y, z);
       pose.scale.set(sx, sy, .72);
-      pose.rotation.set(-1.32, Math.PI, 0, 'YXZ');
+      pose.rotation.set(-.045, Math.PI, 0, 'YXZ');
       pose.updateMatrix();
       fronts.get(front).push({ matrix: pose.matrix.clone().premultiply(frame), id: fitting, slot: -1 });
     },
