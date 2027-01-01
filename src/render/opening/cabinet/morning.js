@@ -39,7 +39,8 @@ export async function morning(scene, camera, kit, site, drawer) {
   const lampsNear = lampPool(room, scene);
   const shoot = shots(camera, site), ray = new T.Vector3(), hand = new T.Vector3(), gains = new Array(6).fill(0);
   const p = site.pilot.pos;
-  let hall = 1;
+  let hall = 1, close=0;
+  const shoulder=new T.Vector3(), chase=new T.Vector3();
   // Where the pointer touches the plane they hang in.
   function aim(x, y) {
     ray.set(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight, 0.5).unproject(camera).sub(camera.position).normalize();
@@ -50,7 +51,18 @@ export async function morning(scene, camera, kit, site, drawer) {
     const c = site.beat.id === 'cabinet' && site.cabinet, age = c ? now - c.at : 0, dark = c && c.phase === 'dark';
     scene.background.setHex(dark ? 0 : 0x07090c);
     room.visible = !dark;
+    if(close)camera.position.copy(chase);
     shoot(dt, now);
+    chase.copy(camera.position);
+    const f=site.face;
+    const working=f && (f.shaking || f.stuck || f.held || f.lamp?.on)
+      && site.state.input.moveZ>=0 && p.z>-26 && !f.last;
+    close=damp(close,working?1:0,working?5:8,dt);
+    if(close>.001){
+      camera.position.lerp(shoulder.set(p.x+2.1,2.68,p.z-7.65),close);
+      camera.lookAt(shoulder.set(p.x,.35,p.z+19-15*close));
+      camera.updateMatrixWorld();
+    }else close=0;
     spots.draw(site, camera, x, y, now);
     aim(x, y);
     looks.step(site, now, innerHeight, cans.lens, hand, dark ? 0.8 : 1);

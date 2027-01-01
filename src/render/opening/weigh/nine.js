@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { dust } from './fall.js';
 import { shafts } from './shafts.js';
 import { quarry, floor, join } from './quarry.js';
 import { lampShapes } from '../vugLamps.js';
@@ -66,6 +67,11 @@ export async function nine(room, kit, site) {
     const {x,z}=lamp.position;
     beams.cast(x,6.35,z+2,x,floor,z,6.1);
   }
+  const plume=dust(root);
+  const sparks=at(root,new T.InstancedMesh(new T.BoxGeometry(.026,.026,.33),
+    new T.MeshBasicMaterial({color:0xffb237}),36));
+  sparks.frustumCulled=false;
+  const sockets=cuts.map(i=>s.lumps[i].position.clone());
   const chips = at(root,new T.InstancedMesh(new T.DodecahedronGeometry(1),kit.rock,96));
   chips.frustumCulled=false;
   const pose = new T.Object3D();
@@ -123,6 +129,27 @@ export async function nine(room, kit, site) {
     tow(g,g?.load);
     tow(f.wick,f.wick.line);
     cables.instanceMatrix.needsUpdate=true;
+    plume.clear();
+    sparks.count=0;
+    if(f.shaking||f.stuck){
+      const x=p.pos.x, z=p.pos.z+2.94;
+      for(let j=0;j<2;j++)plume(x,.35,z,(now*.8+j*.5)%1,1.34);
+      for(let i=0;i<36;i++){
+        const age=(now*2.3+i*.618)%1;
+        pose.position.set(x+age*Math.sin(i*7)*2.5,.41+age*(i%6)-5*age*age,z-age*2);
+        pose.rotation.set(age*3,i,0);
+        pose.scale.setScalar(1-age);
+        pose.updateMatrix();
+        sparks.setMatrixAt(sparks.count++,pose.matrix);
+      }
+      sparks.instanceMatrix.needsUpdate=true;
+    }
+    if(f.shaking && f.freed<cuts.length){
+      const m=s.lumps[cuts[f.freed]];
+      m.position.copy(sockets[f.freed]);
+      m.position.z+=.37*f.cut/4.7+.045*Math.sin(76*now);
+      m.rotation.x=.06*Math.sin(now*24)*f.cut/4.7;
+    }
     for (const [i,l] of f.lumps.entries()) {
       const m=s.lumps[cuts[i]];
       m.visible=!l.gone;
@@ -130,7 +157,9 @@ export async function nine(room, kit, site) {
       const x=l.inTub ? TUB.x+(i-1)*.64 : l.pos.x;
       const z=l.inTub ? -TUB.y : l.pos.z;
       m.position.set(-x,l.inTub ? 2.1 : 1.95+l.pos.y,-z-STALL.seam);
-      m.scale.setScalar(l.inTub ? .39 : .69);
+      const loose=T.MathUtils.smoothstep(now-(l.glitter??now-1),0,.41);
+      m.position.lerp(sockets[i],1-loose);
+      m.scale.setScalar(l.inTub ? .39 : 1-.31*loose);
       m.rotation.z=.18*l.vel.x;
     }
     chips.count=0;
