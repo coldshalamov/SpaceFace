@@ -4125,7 +4125,8 @@
   "tagAliases": [
     "FND:LIFE-12"
   ],
-  "priority": 99
+  "priority": 99,
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done in the code."
 },
 {"id":"SIM-5","title":"Carve contact response, CCD and floor law out of the body owner","domain":"SIM","deletes":["src/core/sg02DynamicBodyOwner.js:_applyPlayerStructuralGive","src/core/sg02DynamicBodyOwner.js:_applyStructuralGive","src/core/sg02DynamicBodyOwner.js:_captureContactImpacts","src/core/sg02DynamicBodyOwner.js:_floorKinematics","src/core/sg02DynamicBodyOwner.js:_captureFloorExpected","src/core/sg02DynamicBodyOwner.js:_enforcePlane"],"fullRowAt":"c0196beddb"},
 {"id":"LIFE-5","title":"Traffic maintenance on the schedule cadence","domain":"LIFE","fullRowAt":"c0196beddb"},
@@ -4724,18 +4725,7 @@
   ],
   "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/pro-06-exit-to-menu-autosave.test.mjs test/run-reset-production-coverage.test.mjs test/fresh-run-reset-owners.test.mjs test/new-game-seed-input.test.mjs test/new-game-plus.test.mjs test/swarm-again-session-recook.test.mjs (add cases: cold and prepared launches give the same first input tick, first deadline and 600-tick digest for Again, NG+ and campaign to Swarm to campaign). npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
   "dependsOn": [
-    "LIFE-14",
-    "LIFE-35",
-    "LIFE-W5",
-    "LIFE-W6",
-    "GATE-14",
-    "LIFE-36",
-    "LIFE-37",
-    "LIFE-38",
-    "LIFE-39",
-    "LIFE-40",
-    "LIFE-41",
-    "LIFE-42"
+    "LIFE-W6"
   ],
   "parallelSafe": true,
   "movesReplays": true,
@@ -4843,10 +4833,8 @@
   ],
   "check": "Deliver a launch from each origin, including duplicate confirms and a settings change while the worker is preparing. Verify one command, one committed UI and the correct loadout.",
   "dependsOn": [
-    "LIFE-7",
-    "LIFE-9",
-    "LOAD-17",
-    "LIFE-43"
+    "LIFE-43",
+    "STRUCT-26"
   ],
   "parallelSafe": true,
   "movesReplays": false,
@@ -4920,13 +4908,8 @@
   ],
   "check": "Drive F9 from input and manual load from the facade, including a missing slot, corrupt payload, fault after sector entry, late native failure and Back after staging. Compare A’s next accepted tick with control. Success has one pilot, held tow, correct camera and one public completion.",
   "dependsOn": [
-    "LIFE-4",
-    "LIFE-15",
     "LIFE-33",
-    "LIFE-43",
-    "LIFE-44",
-    "SAVE-S4",
-    "SAVE-S6"
+    "LIFE-43"
   ],
   "parallelSafe": true,
   "movesReplays": true,
@@ -5212,7 +5195,8 @@
     "test/save-worker-async-restore.test.mjs",
     "test/save-stale-restore-error.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "LIFE-45"
 },
 {"id":"SIM-17","title":"Isolate projectile slots and attack budgets by live world","domain":"SIM","deletes":["src/core/projectileFlight.js:export const projectileStore"],"references":["bolt-store"],"fullRowAt":"c0196beddb"},
 {
@@ -5379,7 +5363,8 @@
     "test/load-stall-watch.test.mjs",
     "test/launch-worker.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "LIFE-44"
 },
 {"id":"SIM-18","title":"Resolve each projectile impact before notifying listeners","domain":"SIM","deletes":["src/systems/weapons.js:suppressHitPayload","src/systems/weapons.js:scaleHitPayload"],"references":["impact-route"],"fullRowAt":"c0196beddb"},
 {"id":"SIM-19","title":"Use a stable projectile sequence for full-volley readers","domain":"SIM","deletes":["src/core/projectileStore.js:visitActive"],"fullRowAt":"c0196beddb"},
@@ -5475,14 +5460,7 @@
     "src/save/saveSystem.js:_epochOpenedByNew"
   ],
   "check": "Use the real prepare-quit bridge. Exercise an in-flight write, quota failure, retry, duplicate token, close during F9, dead worker and Swarm quit. No stale slot overwrite, false success or missing checkpoint.",
-  "dependsOn": [
-    "LIFE-21",
-    "LIFE-49",
-    "LIFE-48",
-    "SAVE-S2",
-    "LIFE-W7",
-    "SAVE-S3"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -5619,7 +5597,8 @@
   "priority": 92,
   "tests": [],
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a new check for ourselves. No player would notice it."
 },
 {"id":"SIM-2","title":"Run each faction idle decision once per scheduled update","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"FX-19","title":"Remove obsolete flight skin switches while preserving mounted previews","domain":"FX","deletes":["src/ui/floatingText.js:hudSkin","src/ui/masslineHud.js:hudSkin","src/ui/worldObjectInteraction.js:hudSkin"],"fullRowAt":"c0196beddb"},
@@ -5682,7 +5661,8 @@
   "retire": "Remove repeated saved-roster construction and a second request for an already prepared sector. Keep keepGpu where existing cross-run recovery still consumes it.",
   "outcome": "streaming",
   "priority": 92,
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "LOAD-34"
 },
 {
   "id": "LIFE-51",
@@ -5755,7 +5735,8 @@
     "test/run-state-tick-gate.test.mjs",
     "test/launch-intent.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "LIFE-44"
 },
 {"id":"SIM-24","title":"Resolve pilot control before computing a maneuver","domain":"SIM","deletes":["src/systems/aiPorts.js:_pendingFlushScratch"],"references":["pack-orders","wasp-pass","dart-pass","choir"],"fullRowAt":"c0196beddb"},
 {"id":"SIM-21","title":"Keep ordinary shots out of unrelated world updates","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -5924,7 +5905,8 @@
     "test/input-device-robustness.test.mjs"
   ],
   "outcome": "input and motion",
-  "board": "ui"
+  "board": "ui",
+  "supersededBy": "FX-R-CONTENT-FIRST-HOUR-INPUT-REACH-NEW-SCREENS"
 },
 {"id":"STRUCT-5","title":"Retire the overhaul program pages after one salvage read","domain":"STRUCT","deletes":["design/overhaul/11_ORDER_OF_WORK.md","design/overhaul/14_PERF_HANDOFF.md","design/overhaul/14_PERF_PLAN.md","design/overhaul/17_AGENTIC_CAMPAIGN.md","design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md","design/overhaul/19_PERFORMANCE_EXECUTION_GUIDE.md","design/overhaul/20_POLISH_PASS_HANDOFF.md","design/overhaul/21_ONE_OWNER_PLAN.md","design/overhaul/22_UNIFIED_SYSTEMS.md","design/overhaul/23_BACKEND_PROGRAM.md","design/overhaul/24_FINISH_PROGRAM.md","design/overhaul/25_FIRST_HOUR_PLAN.md","design/overhaul/27_DUPLICATE_SYSTEMS.md","design/overhaul/29_MATURITY_MAP.md","design/overhaul/30_SHOW_RUN_SHEET.md"],"fullRowAt":"c0196beddb"},
 {"id":"SIM-13a","title":"Move mining, claims and hazards off direct hash access","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -6127,7 +6109,8 @@
   "retire": "Remove competing hull decision clocks and premature removal on a pending tier. Keep retry and proxy construction where needed.",
   "outcome": "rendering",
   "priority": 92,
-  "board": "art"
+  "board": "art",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): the visible part is done: a hull keeps its old body until the new one is ready and does not flicker between sizes."
 },
 {
   "id": "LOAD-35",
@@ -6188,7 +6171,8 @@
   "retire": "Replace independent entry-count and estimated-size decisions for allocations with known byte and ownership records. Keep the remaining live residency services and yield helpers in their current owner.",
   "outcome": "streaming",
   "priority": 92,
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): an inside tidy of leases after a change that has not been made. LOAD-34 carries what a player would see."
 },
 {"id":"LOAD-36","title":"Exact pop-in gate on both doors and the jump","domain":"LOAD","absorbedInto":"GATE-23","fullRowAt":"c0196beddb"},
 {
@@ -6401,7 +6385,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {
   "id": "LIFE-57",
@@ -6515,7 +6500,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {"id":"DRAW-20","title":"Keep canopy sorting and lamp phases intact while sharing eligible trim","domain":"DRAW","fullRowAt":"c0196beddb"},
 {
@@ -6625,7 +6611,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {
   "id": "STRUCT-29",
@@ -6635,13 +6622,7 @@
   "design": "Launch the existing practice yard with its normal simulation, current hull and actual device bindings. Keep the Range UI a guide to that session. Use the supported return path, restore focus and leave the campaign untouched. Replace the imitation flight equations as their callers move.",
   "deletes": [],
   "check": "Drive a real practice turn and brake and compare the resulting pose with flight under the same input. Exit during a drill with held input. No inventory, progression or focus leakage.",
-  "dependsOn": [
-    "LIFE-43",
-    "LIFE-50",
-    "TIME-20",
-    "TIME-25",
-    "LIFE-56"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "vision",
   "sources": [
@@ -6787,7 +6768,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {"id":"DRAW-19","title":"Resolve rock and industrial surface identity before cloning a finish","domain":"DRAW","fullRowAt":"c0196beddb"},
 {
@@ -6885,7 +6867,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {
   "id": "STRUCT-30",
@@ -6992,7 +6975,8 @@
   "retire": "Stop splitting eligible carrier materials solely by wrapper object IDs for the same canonical maps. Do not change the sampler type on unrelated families.",
   "outcome": "rendering",
   "priority": 92,
-  "board": "art"
+  "board": "art",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): an unmeasured speed idea. DRAW-HALL-FEW-MATERIALS is the live job for fewer materials on screen."
 },
 {"id":"LOAD-31","title":"Reserve the actual fitted hull carriers before a wave enters view","domain":"LOAD","references":["departure-roster","nearby-ships","opening-cast"],"fullRowAt":"c0196beddb"},
 {
@@ -7088,7 +7072,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {
   "id": "LIFE-59",
@@ -7188,7 +7173,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames the event a group of systems resets on. The old resets work and nothing a player sees would change. LIFE-43 checks that a second run is as clean as the first."
 },
 {"id":"DRAW-24","title":"Prepare shared carrier materials during admitted layout construction","domain":"DRAW","fullRowAt":"c0196beddb"},
 {"id":"DRAW-15","title":"Keep pickup pulses and recovery ghosts on retained draw records","domain":"DRAW","deletes":["src/render/instanceLayer/bodyArchetypes.js:looseParts"],"fullRowAt":"c0196beddb"},
@@ -7302,7 +7288,8 @@
     "test/ear-session-lifecycle.test.mjs",
     "test/presentation-registry.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames inside the interface. The old resets work and nothing a player sees would change."
 },
 {"id":"STRUCT-32","title":"Delete the orphan modules GATE-4 lists: simulation, data and runtime half","domain":"STRUCT","deletes":["src/systems/world.js:_despawnSectorEntities"],"builtButOff":[{"title":"Dead simulation and data modules","remaining":"Remove the unused world despawn helper and retire orphan data including asteroidMotion if its last tool reader is gone. Keep the live simSnapshot used by laneSimulationService."}],"fullRowAt":"c0196beddb"},
 {
@@ -7381,7 +7368,8 @@
     "display-time"
   ],
   "outcome": "input and motion",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The effect presenters it lists run on the world clock or only fall back to it."
 },
 {"id":"SIM-30a","title":"Index arena, wave and boss membership","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"SIM-30b","title":"Bind site and workfleet actors by durable identity","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -7463,7 +7451,8 @@
     "test/render-package-pilots.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying a very busy file for its own sake. It would collide with every ship job and no player would notice."
 },
 {
   "id": "GATE-21",
@@ -7507,7 +7496,8 @@
   "priority": 92,
   "tests": [],
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a new check for ourselves. No player would notice it."
 },
 {
   "id": "LIFE-60",
@@ -7636,7 +7626,8 @@
     "test/ear-session-lifecycle.test.mjs",
     "test/presentation-registry.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): renames inside the drawing side. The old resets work and nothing a player sees would change."
 },
 {
   "id": "LIFE-52a",
@@ -7690,7 +7681,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52b",
@@ -7744,7 +7736,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52c",
@@ -7798,7 +7791,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52d",
@@ -7852,7 +7846,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "supersededBy": "STRUCT-HUD-DECISION-LINE"
 },
 {
   "id": "LIFE-52e",
@@ -7906,7 +7901,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52f",
@@ -7960,7 +7956,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52g",
@@ -8014,7 +8011,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52h",
@@ -8068,7 +8066,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52i",
@@ -8122,7 +8121,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52j",
@@ -8176,7 +8176,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "supersededBy": "STRUCT-HUD-DECISION-LINE"
 },
 {
   "id": "LIFE-52k",
@@ -8230,7 +8231,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52l",
@@ -8269,7 +8271,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "ember"
+  "board": "ember",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The old route it deletes is gone."
 },
 {
   "id": "LIFE-52",
@@ -8330,7 +8333,8 @@
     "test/plants-tug-and-pod-after-reset.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "STRUCT-HUD-DECISION-LINE"
 },
 {"id":"STRUCT-17","title":"The dead flight model goes; flightDynamics keeps only the flight profile","domain":"STRUCT","deletes":["scripts/check-helm-leash.mjs","scripts/flight-lab-sim.mjs","src/core/flightDynamics.js:stepPlayerFlight","src/core/flightDynamics.js:stepNpcFlight","src/core/flightDynamics.js:computeFlightFrame","src/core/flightDynamics.js:stepPhysicsDamping","src/core/flightDynamics.js:stepPlayerYaw","src/core/flightDynamics.js:stepPlayerTranslation","src/core/flightDynamics.js:stepBankPose","src/core/flightDynamics.js:settleBankPose","src/core/flightDynamics.js:npcBankPose","src/core/flightDynamics.js:effectivePlayerTurnRate"],"builtButOff":[{"title":"Retire old hosts and flight code","remaining":"Finish deleting the unused flight model in flightDynamics after the production profile and physics backend consolidation."}],"fullRowAt":"c0196beddb"},
 {
@@ -8341,10 +8345,7 @@
   "design": "Move the lobby door state and results presentation out of the monolithic screen. Keep the existing import and localization surface stable while callers switch to a single results owner. Dispose the old mount before the new lobby.",
   "deletes": [],
   "check": "Check keyboard and pad focus, reward, replay and title return. Confirm only one live results tree and one action handler.",
-  "dependsOn": [
-    "LIFE-44",
-    "TIME-25"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -8516,7 +8517,8 @@
     "test/render-buffer-resize.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying the busiest file in the game for its own sake. It would collide with every drawing job and no player would notice."
 },
 {"id":"FX-25","title":"Separate score, ambience and Elementary voice lifetimes","domain":"FX","fullRowAt":"c0196beddb"},
 {
@@ -8627,7 +8629,8 @@
     "test/hud-flight-helm.test.mjs"
   ],
   "outcome": "maintenance",
-  "board": "ui"
+  "board": "ui",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying for its own sake. No waiting job needs it."
 },
 {
   "id": "FX-24",
@@ -8946,7 +8949,8 @@
   "priority": 92,
   "tests": [],
   "outcome": "maintenance",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying one of the busiest files for its own sake. Few waiting jobs touch this part."
 },
 {"id":"SIM-29a","title":"Resolve station and mercy encounters by station id","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"SIM-29b","title":"Index cargo, route and station challenges","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -8999,7 +9003,8 @@
   ],
   "outcome": "maintenance",
   "priority": 92,
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "STRUCT-31"
 },
 {"id":"SIM-31a","title":"Use indexed pilot and combat queries","domain":"SIM","fullRowAt":"c0196beddb"},
 {"id":"SIM-31b","title":"Bind workshop and shipyard parts through the existing identity index","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -9012,21 +9017,7 @@
   "design": "The lead runs this after the last foundation row of every domain lands. Remove each 'target, <row id>' marker whose row landed and state the code as built. Point ORIENTATION, MODULE_MAP and the docs/systems pages the domains changed at the surviving owners. Lower every largeFiles ceiling and ratchet baseline in ratchets.json to today's counts, including the files STRUCT-20 through STRUCT-26 cut. Report any root AGENTS.md line that is out of date to the director.",
   "deletes": [],
   "check": "Every path and symbol the pages cite resolves at HEAD; no 'target' marker names a landed row; npm run -s check:arch passes with lowered baselines.",
-  "dependsOn": [
-    "STRUCT-2",
-    "STRUCT-8",
-    "STRUCT-6",
-    "STRUCT-32",
-    "FX-24-EVENT",
-    "STRUCT-21",
-    "STRUCT-22",
-    "FX-25",
-    "STRUCT-25",
-    "STRUCT-26",
-    "STRUCT-33",
-    "STRUCT-19",
-    "STRUCT-34"
-  ],
+  "dependsOn": [],
   "parallelSafe": false,
   "firmness": "direct",
   "sources": [
@@ -9153,7 +9144,8 @@
     "test/main-to-sim-forward-covers-subscribers.test.mjs",
     "test/run-reset-production-coverage.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "supersededBy": "LIFE-43"
 },
 {
   "id": "GATE-20a",
@@ -9227,7 +9219,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20b",
@@ -9298,7 +9291,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20c",
@@ -9369,7 +9363,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20d",
@@ -9440,7 +9435,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20e",
@@ -9511,7 +9507,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20f",
@@ -9582,7 +9579,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20g",
@@ -9653,7 +9651,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-20h",
@@ -9725,7 +9724,8 @@
   ],
   "priority": 92,
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a check written after the work is over. Each job already carries the smallest check that answers its question."
 },
 {
   "id": "GATE-22",
@@ -9778,7 +9778,8 @@
     "test/check-ci-report.test.mjs"
   ],
   "outcome": "release",
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): a closing ceremony for checks that are cut."
 },
 {"id":"SAVE-S1","title":"One save store in one folder, crash-safe, with mode handles","domain":"SAVE","fullRowAt":"c0196beddb"},
 {"id":"SAVE-S2","title":"Adventure campaigns write and list through the store and one save I/O worker","domain":"SAVE","deletes":["src/save/saveBlobStore.js","src/save/saveStoreGeneration.js"],"fullRowAt":"c0196beddb"},
@@ -10045,7 +10046,8 @@
     "test/swarm-keep-going.test.mjs",
     "test/swarm-run-over.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): an inside rearrangement of how the spare simulation is warmed. What a player would feel of it is in LIFE-W8 (Play Again answers at once)."
 },
 {
   "id": "LIFE-W8",
@@ -10054,9 +10056,7 @@
   "design": "Keep the existing held-key guard of 280 ms after defeat and 700 ms on cold plates. Route a deliberate click or allowed confirm through one pending intent keyed by result revision. Disable repeat activation immediately, preserve the setup across refresh and show real stage progress in the loading veil on the next frame. Reuse the single warmup promise. Launch once when settlement and prepare finish. Back cancels the request and failed prepare restores controls. Ignore repeat, held Space and stale film callbacks.",
   "deletes": [],
   "check": "Click at 100 ms and press a fresh Enter at 290 ms in separate defeat fixtures with prepare delayed 2 s. Try held Enter, Space, duplicate click, Back, error and warm success. Assert first visible response and exactly one accepted launch per valid action.",
-  "dependsOn": [
-    "LIFE-W7"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -10118,10 +10118,7 @@
     "src/core/gameStartRecovery.js:createWorkerRestartSession"
   ],
   "check": "Crash before ready, in combat, and while B prepares. Repeat Retry and Back. Check slot identity, one new worker, no location reload, no automatic retry loop and no claim that an unsaved world was recovered.",
-  "dependsOn": [
-    "LIFE-47",
-    "LIFE-W8"
-  ],
+  "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
   "firmness": "direct",
@@ -10262,7 +10259,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/checkpoint-tow.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): proof work for inside parts that are cut. Each kept job carries its own small check."
 },
 {
   "id": "LIFE-W11",
@@ -10323,7 +10321,8 @@
     "test/run-cycle-flat-counts.test.mjs",
     "test/electron-shell-lifecycle.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): the 64 MB setting it removes is a deliberate choice with its reason written beside it in electron/main.cjs."
 },
 {"id":"CAM-1","title":"the camera never lets the player's ship sit under the HUD","domain":"CAM","tagAliases":["fix:camera-clear-of-hud","CAM-1","CAM-1-ship-stays-clear-of-hud"],"packetId":"CAM-1-ship-stays-clear-of-hud","fullRowAt":"c0196beddb"},
 {"id":"CAM-2","title":"in steady flight the camera holds the ship still on screen","domain":"CAM","tagAliases":["CAM-2","CAM-2-the-camera-holds-the-ship-steady"],"packetId":"CAM-2-the-camera-holds-the-ship-steady","fullRowAt":"c0196beddb"},
@@ -10697,7 +10696,8 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/stations/station-faces.md (changes to existing rows). stationLife.js words belong to CONTENT-STATION-PA."
       ],
-      "outcome": "A refusal at a counter sounds like a clerk, not a receipt. No station screen tells the player to select, inspect or manage."
+      "outcome": "A refusal at a counter sounds like a clerk, not a receipt. No station screen tells the player to select, inspect or manage.",
+      "supersededBy": "CONTENT-STATION-COUNTER-WORDS"
     },
     {"id":"PLAY-BREAK-ROLL","title":"Space rolls you out of the way","domain":"PLAY","fullRowAt":"c0196beddb"},
     {
@@ -12881,7 +12881,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying for its own sake. One waiting job touches this file."
     },
     {
       "id": "STRUCT-SPLIT-RESIDENCY",
@@ -12916,7 +12917,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying for its own sake, in code where a slip makes ships vanish."
     },
     {
       "id": "STRUCT-SPLIT-NPCJOBS",
@@ -12986,7 +12988,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): tidying for its own sake. Few waiting jobs touch this file."
     },
     {
       "id": "STRUCT-SPLIT-SHIPWORKS",
@@ -15296,7 +15299,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Hear one strained line versus two taut lines"
+      "outcome": "Hear one strained line versus two taut lines",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already in the game. Both lines of a bridle have their own voice."
     },
     {"id":"FX-R-MIX-REFUSAL-CAPTION-MUTED","title":"Read why an action was refused when sound is off","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -15336,7 +15340,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Tell wells from repulsors behind you"
+      "outcome": "Tell wells from repulsors behind you",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already in the game. Fields of one kind share the ear."
     },
     {"id":"FX-R-CONTENT-FIRST-HOUR-SOUND-BEATS","title":"Every content moment has a sound","domain":"FX","closed":"Cut on 23 December 2026 (whole-game review by both directors): sound carries force, danger and consequence; a sound on everything is noise.","fullRowAt":"c0196beddb"},
     {"id":"FX-R-GAP-MUSIC-DIRECTOR","title":"The score follows the fight: title, Foundry, round, boss and Run Over each have a bed, and hero beats duck it","domain":"FX","fullRowAt":"c0196beddb"},
@@ -21296,7 +21301,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Each bend is heard as well as seen: the Tripwire twangs when strung and snaps on a trip, a Harpoon cracks through, a juggled rock ratchets home, Orbit hums, Implode breathes in and claps, Berm booms on a bounce, Knock-On thumps a second time higher.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): sound is low priority, and it voices many bends that are not in the game yet. A bend gets its sound in the job that builds it."
     },
     {
       "id": "FX-BEND-SOUNDS-B",
@@ -21338,7 +21344,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "Rivet double-hits, Bumper pops like a pinball table, Fetch winches; Flypaper slaps, Rocket hisses, Blast Jump booms and whooshes; Snowball rumbles louder as it grows, Hopper chunks per rock, Wake clatters out, Plaster thuds.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): sound is low priority, and it voices many bends that are not in the game yet. A bend gets its sound in the job that builds it."
     },
     {
       "id": "STRUCT-RELIC-BEND-LEDGER",
@@ -27273,8 +27280,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-YARD-LADDER-PALETTE",
-        "STRUCT-YARD-RETIRE-PUZZLE"
+        "SIM-YARD-DEFENCE-PLACE",
+        "PLAY-YARD-LADDER-PALETTE"
       ],
       "files": [
         "src/data/sites.js",
@@ -27353,7 +27360,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "Nothing visible changes; the yard code stops carrying eleven machines that no longer exist.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "supersededBy": "STRUCT-YARD-RETIRE-SAVES"
     },
     {
       "id": "STRUCT-YARD-RETIRE-READERS-2",
@@ -27396,7 +27404,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "Nothing visible changes; the field-build panels, the structural model, the belt data and the build palette stop naming machines that no longer exist.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "supersededBy": "STRUCT-YARD-RETIRE-SAVES"
     },
     {
       "id": "STRUCT-YARD-RETIRE-PUZZLE",
@@ -27438,7 +27447,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "Nothing visible changes for a new pilot; the builder skills and the rock's interior puzzle stop counting the ten rate-only machines the palette no longer offers (STRUCT-YARD-RETIRE-SAVES then deletes them with a refund).",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "supersededBy": "STRUCT-YARD-RETIRE-SAVES"
     },
     {
       "id": "CONTENT-QUIET-MOON-NAME",
@@ -33077,7 +33087,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Nothing visible changes: fitted ships keep drawing through the crowd renderer with their recoil, stencils and shadows, and loading no longer walks a ship batch that never switches on."
+      "outcome": "Nothing visible changes: fitted ships keep drawing through the crowd renderer with their recoil, stencils and shadows, and loading no longer walks a ship batch that never switches on.",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. Nothing but the small compatibility file and its tests still reads the old table."
     },
     {
       "id": "DRAW-10-DELETE",
@@ -33132,7 +33143,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Nothing visible changes; the game loads three fewer modules and authored part pools keep batching by material."
+      "outcome": "Nothing visible changes; the game loads three fewer modules and authored part pools keep batching by material.",
+      "supersededBy": "STRUCT-HUD-DECISION-LINE"
     },
     {
       "id": "LIFE-8-HOME",
@@ -33189,7 +33201,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Nothing visible changes: the world keeps drawing the frame the lane accepted, now read through one module."
+      "outcome": "Nothing visible changes: the world keeps drawing the frame the lane accepted, now read through one module.",
+      "supersededBy": "STRUCT-HUD-DECISION-LINE"
     },
     {
       "id": "LIFE-8-RETIRE",
@@ -33240,7 +33253,8 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
         "2026-12-25: removed src/core/wholeSimBrowserWorker.js:poseWriter from deletes (already removed by b9a3e974da); src/core/simPoseTable.js still survives."
       ],
-      "outcome": "A held frame (pause, focus loss, a delayed worker publication) keeps showing exactly the pair of ticks the lane admitted; there is one picture codec instead of two."
+      "outcome": "A held frame (pause, focus loss, a delayed worker publication) keeps showing exactly the pair of ticks the lane admitted; there is one picture codec instead of two.",
+      "supersededBy": "STRUCT-HUD-DECISION-LINE"
     },
     {
       "id": "FX-23-LINE",
@@ -33435,7 +33449,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "LIFE-8-RETIRE",
         "LIFE-W1",
         "TIME-27"
       ],
@@ -34781,8 +34794,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "STRUCT-SWARM-TEXT-LIST",
-        "DIRECT-SWARM-CHINESE"
+        "STRUCT-SWARM-TEXT-LIST"
       ],
       "files": [
         "src/localization/catalogs",
@@ -35556,7 +35568,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "When a haul bursts it sounds like a skip full of scrap being dropped, because it is one.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): sound is low priority, and the made hits already differ by weight and by material. A library of recordings is a large job for a small gain."
     },
     {"id":"FX-BAND-PLAYS-PIT","title":"A band plays the round, not a drum machine","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-BAND-PLAYS-PIT-EDGES","title":"The same band plays the title, the boss and Run Over","domain":"FX","fullRowAt":"c0196beddb"},
@@ -35650,7 +35663,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The video you send your friend has the clanks, the burst and the band in it, exactly as you heard them.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "PLAY-SAVE-CLIP"
     },
     {
       "id": "FX-SEEKER-INBOUND-TONE",
@@ -37195,7 +37209,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "A Bank Plate on an old claim is now a Reflector Fin standing in the same place and facing the same way, and you can tow it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "STRUCT-YARD-RETIRE-SAVES"
     },
     {
       "id": "CONTENT-DACE-HOLM-TOLL",
@@ -37515,7 +37530,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The page opens on a picture and one line, and tells you honestly how much is left. It is never blank.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): the title already opens quickly and answers the first click. The browser edition is not being sold yet."
     },
     {
       "id": "PLAY-BROWSER-KEEPS-OFF",
@@ -37532,7 +37548,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-WEB-FIRST-CLICK",
         "PLAY-FIRST-DOOR"
       ],
       "files": [
@@ -37584,9 +37599,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-WEB-FIRST-CLICK"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/graphicsLostWatch.js",
         "src/main.js",
@@ -38442,7 +38455,8 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "A player in Chengdu reads LARCENY on the glass, laughs, and never thinks about translation.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "supersededBy": "DIRECT-SWARM-LANGUAGES"
     },
     {
       "id": "FX-LEGEND-EMBLEMS-UPDATE",
@@ -39662,7 +39676,8 @@
       "leadNotes": [
         "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
       ],
-      "outcome": "Nothing visible changes; a number that looks tunable and is not goes away."
+      "outcome": "Nothing visible changes; a number that looks tunable and is not goes away.",
+      "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): already done. The warnings share one clock."
     },
     {
       "id": "STRUCT-ACTION-VFX-DEAD-TELLS",
@@ -39700,7 +39715,8 @@
       "leadNotes": [
         "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
       ],
-      "outcome": "Nothing visible changes; wind-ups are already drawn by the newer effects."
+      "outcome": "Nothing visible changes; wind-ups are already drawn by the newer effects.",
+      "supersededBy": "STRUCT-HUD-DECISION-LINE"
     },
     {"id":"LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE","title":"The title keeps preparing the fight while the mouse moves","domain":"LOAD","fullRowAt":"c0196beddb"},
     {"id":"LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM","title":"Opening Settings early does not leave Swarm cold","domain":"LOAD","fullRowAt":"c0196beddb"},
