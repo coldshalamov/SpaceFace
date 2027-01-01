@@ -38,6 +38,9 @@ const fits = [
   ['cockpits/cockpit_slab', 600],
   ['cockpits/cockpit_recessed', 450],
   ['cockpits/cockpit_dome', 1900],
+  ['hazard-totems/heat-core', 1400],
+  ['hazard-totems/arc-coil', 3050, 'LOD0_coil-core-band'],
+  ['hazard-totems/induction-crucible', 2900, 'LOD0_crucible-neon-lip'],
 ];
 
 for (const [file, budget, preserved] of fits) {
@@ -59,6 +62,21 @@ for (const [file, budget, preserved] of fits) {
       const prims = n.getMesh()?.listPrimitives() || [];
       assert.equal(prims.length, materials.length);
       prims.forEach((p, i) => assert.equal(p.getMaterial(), materials[i]));
+    }
+    if (file === 'hazard-totems/heat-core') {
+      // A split UV triangle would sample unrelated hot cells on its way
+      // across the atlas. Both maps must stay within a single trim tile.
+      const [p] = root.listMeshes()[0].listPrimitives();
+      const uv = p.getAttribute('TEXCOORD_0'), ix = p.getIndices().getArray();
+      const tile = i => uv.getElement(i, []).map(v => Math.floor(v * 4)).join(',');
+      const cells = new Set();
+      for (let i = 0; i < ix.length; i += 3) {
+        const cell = tile(ix[i]);
+        assert.equal(tile(ix[i + 1]), cell);
+        assert.equal(tile(ix[i + 2]), cell);
+        cells.add(cell);
+      }
+      assert.ok(cells.has('1,3'), 'the seams still use the warm emission cell');
     }
     const after = measure(root);
     assert.ok(after.tris <= budget, file + ' ' + after.tris);

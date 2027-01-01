@@ -2,6 +2,7 @@
 // existing rigid surface at packaging time. No extra material slots, scene
 // nodes or runtime traversal. Each rig keeps its detachable hardware.
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { arenaHardware } from './arenaHardware.mjs';
 import { bridgeFittings } from './bridgeFittings.mjs';
 import { shipEquipment } from './shipEquipment.mjs';
 import { recorderCases } from './recorderCases.mjs';
@@ -11,7 +12,7 @@ import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
 const sides = [-1, 1];
 const iron = [.09, .12, .16], enamel = [.49, .65, .68], copper = [1, .52, .23], black = .055;
 
-function attach(node, metal, replace) {
+function attach(node, metal, replace, mapped) {
   if (!metal.positions.length) return;
   const [p] = node.getMesh().listPrimitives();
   const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
@@ -45,7 +46,7 @@ function attach(node, metal, replace) {
     const sign = Math.sign(yFace ? -y : xFace ? -x : z);
     // New cases use the full panel grain. Narrow fittings need only a
     // continuous strip, to keep the grain from breaking up small edges.
-    const uv = replace ? [.5 + metal.uvs[u] * scale, .5 + metal.uvs[u + 1] * scale]
+    const uv = mapped ? [metal.uvs[u], metal.uvs[u + 1]] : replace ? [.5 + metal.uvs[u] * scale, .5 + metal.uvs[u + 1] * scale]
       : [.25 + metal.uvs[u] * .003, .93 + metal.uvs[u + 1] * .003];
     const row = {
       POSITION: pos.toArray(), NORMAL: normal.toArray(), TANGENT: [...tangent, sign], TEXCOORD_0: uv,
@@ -549,6 +550,7 @@ const fittings = new Map([
   ...recorderCases,
   ...shipEquipment,
   ...bridgeFittings,
+  ...arenaHardware,
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
   ['SF_SWARM_WARDEN', warden],
@@ -575,12 +577,13 @@ export function fitWorkingShips(document, assetId) {
     const prefix = asset.lod ? 'LOD' + tier + '_' : '';
     const nodeAt = name => nodes.get(prefix + name);
     const pieces = new Map();
-    const shells = new Set();
-    build((name, replace = false) => {
+    const shells = new Set(), mapped = new Set();
+    build((name, replace = false, atlas = false) => {
+      if (atlas) mapped.add(name);
       if (replace) shells.add(name);
       if (!pieces.has(name)) pieces.set(name, new Metal());
       return pieces.get(name);
     }, level, nodeAt);
-    for (const [name, metal] of pieces) attach(nodeAt(name), metal, shells.has(name));
+    for (const [name, metal] of pieces) attach(nodeAt(name), metal, shells.has(name), mapped.has(name));
   }
 }

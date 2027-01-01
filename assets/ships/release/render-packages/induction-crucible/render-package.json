@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "af6cf0d3162491712f34262f982a19347435a7f4e8f69d1579fbf816b1a60ab6",
+  "contentHash": "0a774a3c853d5b7442a244aa90ecb0bfb10cd0e11be2a8756e72e2d38b5ab025",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,16 +120,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a3788c337dddc8579b1aad8310012499ee27b0c0f94c252a04ff3f51468e83b1",
+      "geometryHash": "97a6f194764de768291caaf5fa879285c7f4bd2e6b0abfb5cc6ae68bc26f1c87",
       "id": "sf.render.induction-crucible.node.lod0-brushedmetal.primitive.0",
-      "indexCount": 1008,
+      "indexCount": 1296,
       "indexed": true,
       "materialHash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.induction-crucible.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 624
+      "vertexCount": 816
     },
     {
       "bounds": {
@@ -185,26 +185,26 @@
       "bounds": {
         "max": [
           23.200000762939453,
-          6.499449782497109,
+          11.171148208243643,
           23.200000762939453
         ],
         "min": [
           -23.200000762939453,
-          -22.07945065987748,
+          -22.080746558768546,
           -23.200000762939453
         ]
       },
       "drawMode": 4,
-      "geometryHash": "71ace0481d471c8804484dd49cbb0cdb34f94a648a24aee89735f298fe2125e8",
+      "geometryHash": "ee67c078e58f9aa6df285cc6527a5a6ad4a81fc09ad75f07c722cc1ff33ac4bf",
       "id": "sf.render.induction-crucible.node.lod0-deadmetal-recess.primitive.0",
-      "indexCount": 864,
+      "indexCount": 1152,
       "indexed": true,
       "materialHash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_recess",
       "nodeId": "sf.render.induction-crucible.node.lod0-deadmetal-recess",
       "primitiveIndex": 0,
-      "vertexCount": 470
+      "vertexCount": 662
     },
     {
       "bounds": {
@@ -755,7 +755,7 @@
         23.200000762939453,
         0,
         0,
-        -7.7900004386901855,
+        -5.454799175262451,
         0,
         1
       ],
@@ -783,7 +783,7 @@
         23.200000762939453,
         0,
         0,
-        -7.7900004386901855,
+        -5.454799175262451,
         0,
         1
       ]
@@ -1000,15 +1000,15 @@
     }
   },
   "render": {
-    "bytes": 120832,
-    "sha256": "92f3a298a744c9e54bc1965591b9685e44a9bae46e33db9ff842314648141f4d",
+    "bytes": 125972,
+    "sha256": "bf605f636fbbc9bf45d725e8c7ca595154d5390867c206ca70007adc97e87bf6",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        -5.0395517082207375,
+        -5.04019965766627,
         0
       ],
       "max": [
@@ -1018,12 +1018,12 @@
       ],
       "min": [
         -24,
-        -22.07945065987748,
+        -22.080746558768546,
         -24
       ],
       "size": [
         48,
-        34.079797903313484,
+        34.08109380220455,
         48
       ]
     },
@@ -1284,7 +1284,7 @@
           23.200000762939453,
           0,
           0,
-          -7.7900004386901855,
+          -5.454799175262451,
           0,
           1
         ],
@@ -1354,7 +1354,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/hazard-totems/induction-crucible.glb"
   },
-  "runtimeHash": "f9930724befe34bd26ee3d918cf6e9cdd25ec489055cca3a643a36c1835a03a2",
+  "runtimeHash": "dd6b434f5ad4a8d4c18bd056bbab26066ae7a5ee725bc65b210a116d25101213",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1366,7 +1366,7 @@
         ],
         "min": [
           -24,
-          -22.07945065987748,
+          -22.080746558768546,
           -24
         ]
       },

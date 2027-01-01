@@ -53,58 +53,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dcc26f12c2c68c2d5812158ee6e99ee98729b31bc2c9f5200a617b83a438dcc7",
+  "contentHash": "d847d6c9dd7d625e1af420156981390610dfa37780fbcf6a9caef285ca8c0b92",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           21,
-          5.398803626744826,
+          10.731446740464811,
           21
         ],
         "min": [
           -21,
-          -11.798803722112257,
+          -11.799636361436491,
           -21
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1124a6d64af03e7b19eb600389e4c15c56224589ddb9737e08621250681ae056",
+      "geometryHash": "9bb7318e3ade2e569d8867d4590afe90d1b5d2dc4db33b30271d9da35940571b",
       "id": "sf.render.arc-coil.node.lod0-brushedmetal-copper.primitive.0",
-      "indexCount": 1692,
+      "indexCount": 1884,
       "indexed": true,
       "materialHash": "a1669fad9638dd7a6c4e85775dcbbb3ceee3c0ae40112c75d25e9587376714ed",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal_copper",
       "nodeId": "sf.render.arc-coil.node.lod0-brushedmetal-copper",
       "primitiveIndex": 0,
-      "vertexCount": 600
+      "vertexCount": 720
     },
     {
       "bounds": {
         "max": [
-          14.137366671563214,
-          10.200497212355984,
-          14.301475524902344
+          17.23468017578125,
+          10.910267166336538,
+          17.23468017578125
         ],
         "min": [
-          -14.137366671563214,
-          9.149502215439426,
-          -14.301475524902344
+          -17.23468017578125,
+          5.044574447432993,
+          -17.23468017578125
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f8150be0296531dd9a42a48c8d80e703653710a5f7c053c0d349fb4104ad7f1",
+      "geometryHash": "d600c6438a4976eafb2f6ece48a5031402327159bfe264e35ea19cefb53f683e",
       "id": "sf.render.arc-coil.node.lod0-brushedmetal.primitive.0",
-      "indexCount": 240,
+      "indexCount": 720,
       "indexed": true,
       "materialHash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_BrushedMetal",
       "nodeId": "sf.render.arc-coil.node.lod0-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 432
     },
     {
       "bounds": {
@@ -440,20 +440,20 @@
     {
       "id": "sf.render.arc-coil.node.lod0-brushedmetal",
       "localTransform": [
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
         0,
         0,
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
         0,
         0,
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
-        9.674999713897705,
+        7.977420806884766,
         0,
         1
       ],
@@ -468,20 +468,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.arc-coil.body",
       "worldTransform": [
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
         0,
         0,
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
         0,
         0,
-        14.301475524902344,
+        17.23468017578125,
         0,
         0,
-        9.674999713897705,
+        7.977420806884766,
         0,
         1
       ]
@@ -502,7 +502,7 @@
         21,
         0,
         0,
-        -3.200000047683716,
+        -0.5340948104858398,
         0,
         1
       ],
@@ -530,7 +530,7 @@
         21,
         0,
         0,
-        -3.200000047683716,
+        -0.5340948104858398,
         0,
         1
       ]
@@ -894,8 +894,8 @@
     }
   },
   "render": {
-    "bytes": 119364,
-    "sha256": "bcec6ac0752c6bdf3f3984072b9beedaf23931b289ef20950e71f43187f396df",
+    "bytes": 124680,
+    "sha256": "683fce6eb49fa95cb50dbbadad4ca35c722178cd5b46e9af4230b32cb95765db",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1026,20 +1026,20 @@
       {
         "canopy": false,
         "matrix": [
-          14.301475524902344,
+          17.23468017578125,
           0,
           0,
           0,
           0,
-          14.301475524902344,
+          17.23468017578125,
           0,
           0,
           0,
           0,
-          14.301475524902344,
+          17.23468017578125,
           0,
           0,
-          9.674999713897705,
+          7.977420806884766,
           0,
           1
         ],
@@ -1066,7 +1066,7 @@
           21,
           0,
           0,
-          -3.200000047683716,
+          -0.5340948104858398,
           0,
           1
         ],
@@ -1217,7 +1217,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
   },
-  "runtimeHash": "1d672839bc84075e49aa0d6686647ba62b9157a92985847ef5e2e7a3b15b9da2",
+  "runtimeHash": "f41defc181f08fbd588f47b1c9ddcfc289762a1d922898b6f76d0902e85b3b7d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

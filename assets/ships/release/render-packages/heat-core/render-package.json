@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1ea50558401c25f4aeb80462b83480cbabab64c4b1ee12d65bc9e43152bd9213",
+  "contentHash": "8929c2fd635360c8f2490085e4651c6f59325e4c67bad4b36a84b8fbdadd458e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "44f47a103a5951f11eb84b14b00ca1a14db800d052a1d8bee917766fc66d7424",
+      "geometryHash": "3297e16751df9d7561070f78eb149050c503826b88a7848f70df36328cc3f126",
       "id": "sf.render.heat-core.node.lod0-heat-core.primitive.0",
-      "indexCount": 1800,
+      "indexCount": 3924,
       "indexed": true,
       "materialHash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
       "materialPipelineKey": "opaque",
       "meshName": "heat-core",
       "nodeId": "sf.render.heat-core.node.lod0-heat-core",
       "primitiveIndex": 0,
-      "vertexCount": 952
+      "vertexCount": 2360
     }
   ],
   "hlods": [],
@@ -138,8 +138,8 @@
     }
   },
   "render": {
-    "bytes": 35036,
-    "sha256": "14b408db403f1863dcd12e7e77f775c82c5682dacdb2e72f9131cf05127b5d88",
+    "bytes": 47816,
+    "sha256": "329906468c13b98f0b5f2e2dd6c1404051b1ad59d352871175e8e6c784373df4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -212,7 +212,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/hazard-totems/heat-core.glb"
   },
-  "runtimeHash": "1b67b7e805d47f795a4af1000e8a7078f3e830de58bbb93fcee6a133344ef552",
+  "runtimeHash": "1189dc834f0f3a0022a851220737527e47fc8b373822f69c7b08a2d2949d9849",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
