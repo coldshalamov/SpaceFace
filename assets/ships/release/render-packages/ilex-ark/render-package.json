@@ -457,7 +457,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0ae3d51e5e3abd746a666b5970e4243599e5a7fdf4be61c73be20184e617010e",
+  "contentHash": "706055c83056fd4c8921ede8f155bf1a7adee96a6429aaaf9cdb049379f4d6fd",
   "dynamicGroups": [
     {
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-canopy.dynamic",
@@ -841,25 +841,25 @@
         "max": [
           21,
           3.679649802564276,
-          3.7991882076479384
+          7.2708822901089505
         ],
         "min": [
           -21,
           -1.6935610498176938,
-          -3.7991882076479384
+          -7.2708822901089505
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dfa96cf5f0c02da9ab4548e372a43026115110d5e92088c8490c8f36da6664c9",
+      "geometryHash": "568c3359257da4e29d2cc3349810b7cd2c246385f13ba2ce5177c0ae5beb8714",
       "id": "sf.render.ilex-ark.node.lod0-hull.primitive.0",
-      "indexCount": 4590,
+      "indexCount": 7326,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1301
+      "vertexCount": 2945
     },
     {
       "bounds": {
@@ -900,16 +900,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5291c3f9d0a66e35625ccaabf3335385e5edaa96b9dc1d5fac69b53ebe94f997",
+      "geometryHash": "cc22b76c2b3f35090cd4ab3856c82c76e75173cbb6f1665e1c9c788d294064e6",
       "id": "sf.render.ilex-ark.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 13536,
+      "indexCount": 16560,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 4684
+      "vertexCount": 6484
     },
     {
       "bounds": {
@@ -940,26 +940,26 @@
       "bounds": {
         "max": [
           -7.5,
-          1.979727285103369,
+          1.9798636083765508,
           -7.499710074159978
         ],
         "min": [
           -16.5,
-          -1.279191749290991,
+          -1.279055426017809,
           -12.500289925840022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd2b2a5be6b3df8742ce59361b0aa8527e94378d0ecf52049c3bf7628042a6da",
+      "geometryHash": "b0fcca020580b0bec1960c0b6b61a51f9c2c36af19e1902d55cf0e414f3b6de9",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_1_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1593
+      "vertexCount": 1200
     },
     {
       "bounds": {
@@ -990,26 +990,26 @@
       "bounds": {
         "max": [
           -7.510021209716797,
-          1.9449622250637943,
-          -7.679576987986213
+          1.9658951903756445,
+          -7.524645810549448
         ],
         "min": [
           -16.489978790283203,
-          -1.5478677369198734,
-          -12.320423012013787
+          -1.5477629455672826,
+          -12.49874261792517
         ]
       },
       "drawMode": 4,
-      "geometryHash": "20e9438262404dee7f2ee7a676fc82afedd64665a46593147eec6b367db43dbd",
+      "geometryHash": "87a9228fcb7bdae093f90e4ec41c528e81c8693c695fea3cb99bd126c37f5460",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_1_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3389
+      "vertexCount": 1646
     },
     {
       "bounds": {
@@ -1040,26 +1040,26 @@
       "bounds": {
         "max": [
           -7.5,
-          1.979727285103369,
+          1.9798636083765508,
           12.500289925840022
         ],
         "min": [
           -16.5,
-          -1.279191749290991,
+          -1.279055426017809,
           7.499710074159978
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a4249666435819878ac5ecaf2206cb5aebfaeb67d3382b76dacaea8697428e2",
+      "geometryHash": "838a793525ab6f9a752e32bdc26f8dc200daf6e0f6fcacee0110d9d6003cdb45",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_2_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1591
+      "vertexCount": 1198
     },
     {
       "bounds": {
@@ -1090,26 +1090,26 @@
       "bounds": {
         "max": [
           -7.510021209716797,
-          1.9449622250637943,
-          12.320423012013787
+          1.9658951903756445,
+          12.475354189450552
         ],
         "min": [
           -16.489978790283203,
-          -1.5478677369198734,
-          7.679576987986213
+          -1.5477629455672826,
+          7.501257382074829
         ]
       },
       "drawMode": 4,
-      "geometryHash": "816977b574099ed99db7ec1b70149d128fbd793a076f486703cea15966946a39",
+      "geometryHash": "ab185270fc0dd814c08bd981d733ebad7d9a3ab1dce9c29a10be110919442280",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_2_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3389
+      "vertexCount": 1646
     },
     {
       "bounds": {
@@ -1140,26 +1140,26 @@
       "bounds": {
         "max": [
           4.5,
-          1.979727285103369,
+          1.9798636083765508,
           -7.499710074159978
         ],
         "min": [
           -4.5,
-          -1.279191749290991,
+          -1.279055426017809,
           -12.500289925840022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f65d15419a0b4fc75e91200e71e88fd907aa1501562c41886200828933f7e04d",
+      "geometryHash": "92b0036116b087e82ab8aa615f681e13b94522193c00c7aefd2eeba4f5c2202b",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_3_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1579
+      "vertexCount": 1186
     },
     {
       "bounds": {
@@ -1190,26 +1190,26 @@
       "bounds": {
         "max": [
           4.489978790283203,
-          1.9449622250637943,
-          -7.679576987986213
+          1.9658951903756445,
+          -7.524645810549448
         ],
         "min": [
           -4.489978790283203,
-          -1.5478677369198734,
-          -12.320423012013787
+          -1.5477629455672826,
+          -12.49874261792517
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f10f93a7dbbfad61f1439eb950c178ab50f074b9de0c4de92afe2d6fc55b7dfd",
+      "geometryHash": "045a84e5e6c529bbd0fd05975d95b4aac7baf5626278077807db34b20b6cc69f",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_3_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3385
+      "vertexCount": 1642
     },
     {
       "bounds": {
@@ -1240,26 +1240,26 @@
       "bounds": {
         "max": [
           4.5,
-          1.979727285103369,
+          1.9798636083765508,
           12.500289925840022
         ],
         "min": [
           -4.5,
-          -1.279191749290991,
+          -1.279055426017809,
           7.499710074159978
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe47afd839a3c7ad23ec2ed7b220a34a60ac180c1ead705af0db1e862b018310",
+      "geometryHash": "be5cfeadcfc96459ecc849eaf2d37f279057efd824c54faa90177c7417ec4cce",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_4_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1579
+      "vertexCount": 1186
     },
     {
       "bounds": {
@@ -1290,26 +1290,26 @@
       "bounds": {
         "max": [
           4.489978790283203,
-          1.9449622250637943,
-          12.320423012013787
+          1.9658951903756445,
+          12.475354189450552
         ],
         "min": [
           -4.489978790283203,
-          -1.5478677369198734,
-          7.679576987986213
+          -1.5477629455672826,
+          7.501257382074829
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2f2fffb431f300a59d9cc14c4198224710f27cb6a04f6f7169bca0812c691d6b",
+      "geometryHash": "2ab72e29b5542c6bce1873119ea14c894146e8eea6512a20fdf1466f4b12fd1f",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_4_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3385
+      "vertexCount": 1642
     },
     {
       "bounds": {
@@ -1340,26 +1340,26 @@
       "bounds": {
         "max": [
           16.5,
-          1.979727285103369,
+          1.9798636083765508,
           -7.499710074159978
         ],
         "min": [
           7.5,
-          -1.279191749290991,
+          -1.279055426017809,
           -12.500289925840022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "945c18f5ba40503519ac486a0d07c77acaee01f195bb959a39ee59610761c772",
+      "geometryHash": "7e9b715648d4409a808c6b0a833b9c20e3c609edd9cdaba4ccb2e7f35bc30710",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_5_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1593
+      "vertexCount": 1200
     },
     {
       "bounds": {
@@ -1390,26 +1390,26 @@
       "bounds": {
         "max": [
           16.489978790283203,
-          1.9449622250637943,
-          -7.679576987986213
+          1.9658951903756445,
+          -7.524645810549448
         ],
         "min": [
           7.510021209716797,
-          -1.5478677369198734,
-          -12.320423012013787
+          -1.5477629455672826,
+          -12.49874261792517
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d25b07147c84fec3c6794b483f464d5269f6a63d10764c6ac10eff8b44216035",
+      "geometryHash": "127dc384fb3046f352a1ec8e0003605a53e37601c24c4b6a5f985f3cc6a91f31",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_5_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3389
+      "vertexCount": 1646
     },
     {
       "bounds": {
@@ -1440,26 +1440,26 @@
       "bounds": {
         "max": [
           16.5,
-          1.979727285103369,
+          1.9798636083765508,
           12.500289925840022
         ],
         "min": [
           7.5,
-          -1.279191749290991,
+          -1.279055426017809,
           7.499710074159978
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ceb2e8c1e806092ceebcca6098d7f5faa967c66e5b913d4eff13f01d482697b",
+      "geometryHash": "af2d2c3d65b55ded562b822fe44f93263d9623af5ce0b721032631a12235596b",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-hull.primitive.0",
-      "indexCount": 5178,
+      "indexCount": 3345,
       "indexed": true,
       "materialHash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_6_Hull",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1593
+      "vertexCount": 1200
     },
     {
       "bounds": {
@@ -1490,26 +1490,26 @@
       "bounds": {
         "max": [
           16.489978790283203,
-          1.9449622250637943,
-          12.320423012013787
+          1.9658951903756445,
+          12.475354189450552
         ],
         "min": [
           7.510021209716797,
-          -1.5478677369198734,
-          7.679576987986213
+          -1.5477629455672826,
+          7.501257382074829
         ]
       },
       "drawMode": 4,
-      "geometryHash": "83b0aeec1abef49cf51b02ea48f55609d5ce95332eb810e014103b92a9b45e4a",
+      "geometryHash": "01058308a083dd33347dd7f846cc9e0db985a8a2e512ff13e930bf1aa7a43196",
       "id": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_ILEX_VAULT_6_MechanicalDark",
       "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3389
+      "vertexCount": 1646
     }
   ],
   "hlods": [],
@@ -4191,7 +4191,7 @@
     }
   },
   "render": {
-    "bytes": 615464,
+    "bytes": 480628,
     "resources": [
       {
         "bytes": 5381,
@@ -4230,7 +4230,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d3f37908f8f804bdf5e132a3be2d985f70b3459b38fa083a83da07a0abbaca4b",
+    "sha256": "cea7a912590945141c8e44e75468927fedc5f366cb4a696527c860e6b2c37bde",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6263,7 +6263,7 @@
           4.5,
           0,
           -12,
-          0.35026776790618896,
+          0.3504040911793709,
           -10,
           1
         ],
@@ -6350,8 +6350,8 @@
           4.489978790283203,
           0,
           -12,
-          0.19854724407196045,
-          -10,
+          0.209066122404181,
+          -10.011694214237309,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_1_MechanicalDark_1",
@@ -6379,7 +6379,7 @@
           4.5,
           0,
           -12,
-          0.35026776790618896,
+          0.3504040911793709,
           10,
           1
         ],
@@ -6466,8 +6466,8 @@
           4.489978790283203,
           0,
           -12,
-          0.19854724407196045,
-          10,
+          0.209066122404181,
+          9.988305785762691,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_2_MechanicalDark_1",
@@ -6495,7 +6495,7 @@
           4.5,
           0,
           0,
-          0.35026776790618896,
+          0.3504040911793709,
           -10,
           1
         ],
@@ -6582,8 +6582,8 @@
           4.489978790283203,
           0,
           0,
-          0.19854724407196045,
-          -10,
+          0.209066122404181,
+          -10.011694214237309,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_3_MechanicalDark_1",
@@ -6611,7 +6611,7 @@
           4.5,
           0,
           0,
-          0.35026776790618896,
+          0.3504040911793709,
           10,
           1
         ],
@@ -6698,8 +6698,8 @@
           4.489978790283203,
           0,
           0,
-          0.19854724407196045,
-          10,
+          0.209066122404181,
+          9.988305785762691,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_4_MechanicalDark_1",
@@ -6727,7 +6727,7 @@
           4.5,
           0,
           12,
-          0.35026776790618896,
+          0.3504040911793709,
           -10,
           1
         ],
@@ -6814,8 +6814,8 @@
           4.489978790283203,
           0,
           12,
-          0.19854724407196045,
-          -10,
+          0.209066122404181,
+          -10.011694214237309,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_5_MechanicalDark_1",
@@ -6843,7 +6843,7 @@
           4.5,
           0,
           12,
-          0.35026776790618896,
+          0.3504040911793709,
           10,
           1
         ],
@@ -6930,8 +6930,8 @@
           4.489978790283203,
           0,
           12,
-          0.19854724407196045,
-          10,
+          0.209066122404181,
+          9.988305785762691,
           1
         ],
         "name": "LOD0_MOTION_ILEX_VAULT_6_MechanicalDark_1",
@@ -7099,10 +7099,733 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          21,
+          3.7160778553422493,
+          12.500289925840022
+        ],
+        "min": [
+          -21.399999618530273,
+          -1.8985779793199105,
+          -12.500289925840022
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1.5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -21.299999237060547,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -21.299999237060547,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -21.399999618530273,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -21.399999618530273,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-1",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12,
+            0,
+            -10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_1",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12,
+            0,
+            -10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-2",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12,
+            0,
+            10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_2",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12,
+            0,
+            10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-3",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            -10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_3",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            -10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-4",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_4",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-5",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12,
+            0,
+            -10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_5",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12,
+            0,
+            -10,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ilex-ark.anchor.socket-vault-6",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12,
+            0,
+            10,
+            1
+          ],
+          "nodeName": "SOCKET_Vault_6",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12,
+            0,
+            10,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.ilex-ark.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_1_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_1_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_1_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_1_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_2_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_2_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_2_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_2_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_3_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_3_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_3_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_3_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_4_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_4_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_4_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_4_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_5_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_5_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_5_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_5_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-canopy",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_6_CANOPY"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-hull",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_6_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-lights-warm",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_6_Lights_Warm"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-mechanicaldark",
+              "nodeName": "LOD0_MOTION_ILEX_VAULT_6_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-1",
+              "nodeName": "MOTION_ILEX_VAULT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-2",
+              "nodeName": "MOTION_ILEX_VAULT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-3",
+              "nodeName": "MOTION_ILEX_VAULT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-4",
+              "nodeName": "MOTION_ILEX_VAULT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-5",
+              "nodeName": "MOTION_ILEX_VAULT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-6",
+              "nodeName": "MOTION_ILEX_VAULT_6"
+            }
+          ],
+          "indexCount": 83526,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "19dce9a2caef3ad2474b08727987110a038825d0f0d044866b2b9d61650e9b3d",
+              "indexCount": 7980,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 7,
+              "triangleCount": 2660,
+              "vertexCount": 2236
+            },
+            {
+              "hash": "2928a9466f7a70b3794ba9e4a77af25f1f9e311fd8622356f797b0144a73c3e1",
+              "indexCount": 7332,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 2444,
+              "vertexCount": 2376
+            },
+            {
+              "hash": "a7a627f83a267d38fc2d8b671ce03472c0fca38c662aa451c988182b70bc3ad4",
+              "indexCount": 27396,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 9132,
+              "vertexCount": 10115
+            },
+            {
+              "hash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
+              "indexCount": 39402,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 7,
+              "triangleCount": 13134,
+              "vertexCount": 16352
+            },
+            {
+              "hash": "f6d728a95abef4b57bc593dbd60ef356f726c8b41cc1c7ca61785ab6beb30c4a",
+              "indexCount": 1416,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 472,
+              "vertexCount": 512
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ilex-ark.node.lod0-canopy",
+            "sf.render.ilex-ark.node.lod0-hook-drive-core",
+            "sf.render.ilex-ark.node.lod0-hull",
+            "sf.render.ilex-ark.node.lod0-lights-warm",
+            "sf.render.ilex-ark.node.lod0-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-1-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-2-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-3-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-4-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-5-mechanicaldark",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-canopy",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-hull",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-lights-warm",
+            "sf.render.ilex-ark.node.lod0-motion-ilex-vault-6-mechanicaldark"
+          ],
+          "primitiveCount": 29,
+          "range": {
+            "max": [
+              21,
+              3.7160778553422493,
+              12.500289925840022
+            ],
+            "min": [
+              -21.299999237060547,
+              -1.8985779793199105,
+              -12.500289925840022
+            ]
+          },
+          "triangleCount": 27842,
+          "vertexCount": 31591
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-1",
+              "nodeName": "MOTION_ILEX_VAULT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-2",
+              "nodeName": "MOTION_ILEX_VAULT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-3",
+              "nodeName": "MOTION_ILEX_VAULT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-4",
+              "nodeName": "MOTION_ILEX_VAULT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-5",
+              "nodeName": "MOTION_ILEX_VAULT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-6",
+              "nodeName": "MOTION_ILEX_VAULT_6"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-1",
+              "nodeName": "MOTION_ILEX_VAULT_1"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-2",
+              "nodeName": "MOTION_ILEX_VAULT_2"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-3",
+              "nodeName": "MOTION_ILEX_VAULT_3"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-4",
+              "nodeName": "MOTION_ILEX_VAULT_4"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-5",
+              "nodeName": "MOTION_ILEX_VAULT_5"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ilex-ark.node.motion-ilex-vault-6",
+              "nodeName": "MOTION_ILEX_VAULT_6"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ilex_ark.glb"
   },
-  "runtimeHash": "a31d7ce1553fd1180bdc436a5f4a0e0fd2a9ac20b527e658645aa903b9720ed5",
+  "runtimeHash": "5c09d4a3f1a69810d45319fa77665e712d2a63904a4be3c32263e6368ff50558",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

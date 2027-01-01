@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "86342fa00d9fa9c22ba9656caa275b8de6b48ab1ac44496fbbed356a659da42e",
+  "contentHash": "f2ba3bfbe8e02fe90b56eab60e0ce307d77a8f4fe380eccadcaac94c45fce0e7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -237,26 +237,26 @@
       "bounds": {
         "max": [
           4.497013568878174,
-          1.9439172113014869,
+          1.947105631273645,
           2.3204102889878904
         ],
         "min": [
           -4.497767448425293,
-          -1.5480902755333594,
+          -1.5481959432777344,
           -2.3204102889878904
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64c035eb84466ec1100ca0ca68332bd7844a0ea46e57c944f6e72c2318b3f2cd",
+      "geometryHash": "f30a5c55693d34285b9e76f9841b154f8b2d71e070b489baaeeac102195531c2",
       "id": "sf.render.ilex-vault-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1596,
+      "indexCount": 1572,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.ilex-vault-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 666
+      "vertexCount": 590
     }
   ],
   "hlods": [],
@@ -636,7 +636,7 @@
         4.497390508651733,
         0,
         -0.0003769397735595703,
-        0.19791346788406372,
+        0.19945484399795532,
         0,
         1
       ],
@@ -664,7 +664,7 @@
         4.497390508651733,
         0,
         -0.0003769397735595703,
-        0.19791346788406372,
+        0.19945484399795532,
         0,
         1
       ]
@@ -832,7 +832,7 @@
     }
   },
   "render": {
-    "bytes": 44396,
+    "bytes": 42392,
     "resources": [
       {
         "bytes": 5381,
@@ -871,14 +871,14 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "362501efff4291b599bf51ba4018b12bbb5a93e3dd59d7ed9a03e3cb47df9bb1",
+    "sha256": "2ee5ded9699d66320bbc3b49ac343697877d681eef03466280a921244d99ac87",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.00008606910705566406,
-        0.21383300165590602,
+        0.21378016778371856,
         0
       ],
       "max": [
@@ -888,12 +888,12 @@
       ],
       "min": [
         -4.500972747802734,
-        -1.5480902755333594,
+        -1.5481959432777344,
         -2.500233140831286
       ],
       "size": [
         9.001773357391357,
-        3.523846554378531,
+        3.523952222122906,
         5.000466281662572
       ]
     },
@@ -1166,7 +1166,7 @@
           4.497390508651733,
           0,
           -0.0003769397735595703,
-          0.19791346788406372,
+          0.19945484399795532,
           0,
           1
         ],
@@ -1182,7 +1182,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/ilex_vault_lod2.glb"
   },
-  "runtimeHash": "eed61aca888fe8c3d0b0e7e4d80a55875723a82ca7332543ae1ca6a59dae4d16",
+  "runtimeHash": "729791e315fa7af4162cd9f3c919c5f53f5a42838331582f18458c867022c932",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1194,7 +1194,7 @@
         ],
         "min": [
           -4.500972747802734,
-          -1.5480902755333594,
+          -1.5481959432777344,
           -2.500233140831286
         ]
       },

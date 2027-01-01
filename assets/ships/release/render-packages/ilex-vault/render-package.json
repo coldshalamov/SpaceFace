@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8c2e72fbd543fee63a21735861c899aac85a37412d40a214f0723ad80464e674",
+  "contentHash": "09dd6de8bc5d0fddfa30b5176768a91045204123e3056cfafb40c31ccd7a6396",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -137,26 +137,26 @@
       "bounds": {
         "max": [
           2.052500009536743,
-          1.980089171454399,
+          1.9800891118497543,
           1.2799702504005193
         ],
         "min": [
           -2.052500009536743,
-          1.8999109429865189,
+          1.899910883381874,
           -1.2799702504005193
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6356fe89013fadf4ab0e910ebd27c78275c73bb3c862098994ced8703c2b7cf0",
+      "geometryHash": "846fd531516b656b1fca9b01fedc32b06d1827db29cad339810fa4ce5593a624",
       "id": "sf.render.ilex-vault.node.lod0-armor.primitive.0",
-      "indexCount": 2256,
+      "indexCount": 144,
       "indexed": true,
       "materialHash": "4287d042a4cd6321d2e8adbbeb95dc41d664aefaeba7b05b4aa1417ecaa4114c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.ilex-vault.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 688
+      "vertexCount": 96
     },
     {
       "bounds": {
@@ -187,26 +187,26 @@
       "bounds": {
         "max": [
           4.5,
-          1.9001755137833838,
+          1.9660477583509568,
           2.500289925840022
         ],
         "min": [
           -4.5,
-          -1.279639544049192,
+          -1.2796872799497727,
           -2.500289925840022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f3f81dbac47b64e252f908b7c1a2ceef4e9b23f32550349ab019f520056d918a",
+      "geometryHash": "addb7be60dcfd017449c4834e187980b05db6729e0e340e12994ab81c1ab33fa",
       "id": "sf.render.ilex-vault.node.lod0-hull.primitive.0",
-      "indexCount": 1794,
+      "indexCount": 2073,
       "indexed": true,
       "materialHash": "0343aaac5043db28c78b561ec4b84e454b3fa5e8291c2b701ae60869499956e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ilex-vault.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 553
+      "vertexCount": 736
     },
     {
       "bounds": {
@@ -237,26 +237,26 @@
       "bounds": {
         "max": [
           4.489978790283203,
-          1.9449622250637943,
-          2.3204230120137868
+          1.9658952205440954,
+          2.475354091592219
         ],
         "min": [
           -4.489978790283203,
-          -1.5478677369198734,
-          -2.3204230120137868
+          -1.5477629153988317,
+          -2.498742715783503
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84a7b3082798db03e2a7cd1aa75bfab6dd123c253605956795949f67cd455df3",
+      "geometryHash": "1ab04ba87f0f56020a9a35f31c87a8980826339872deb3e18aa8b0fcdebe31d8",
       "id": "sf.render.ilex-vault.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 10926,
+      "indexCount": 3807,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.ilex-vault.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3341
+      "vertexCount": 1646
     }
   ],
   "hlods": [],
@@ -440,7 +440,7 @@
         2.052500009536743,
         0,
         0,
-        1.940000057220459,
+        1.9399999976158142,
         0,
         1
       ],
@@ -468,7 +468,7 @@
         2.052500009536743,
         0,
         0,
-        1.940000057220459,
+        1.9399999976158142,
         0,
         1
       ]
@@ -538,7 +538,7 @@
         4.5,
         0,
         0,
-        0.31026798486709595,
+        0.34318023920059204,
         0,
         1
       ],
@@ -566,7 +566,7 @@
         4.5,
         0,
         0,
-        0.31026798486709595,
+        0.34318023920059204,
         0,
         1
       ]
@@ -636,8 +636,8 @@
         4.489978790283203,
         0,
         0,
-        0.19854724407196045,
-        0,
+        0.20906615257263184,
+        -0.01169431209564209,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -664,8 +664,8 @@
         4.489978790283203,
         0,
         0,
-        0.19854724407196045,
-        0,
+        0.20906615257263184,
+        -0.01169431209564209,
         1
       ]
     },
@@ -832,7 +832,7 @@
     }
   },
   "render": {
-    "bytes": 102948,
+    "bytes": 69972,
     "resources": [
       {
         "bytes": 5381,
@@ -871,29 +871,29 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "f693043519457d7dbfa233c86e7bb6a27268f288ab003fb9ff526fa5fb076e7a",
+    "sha256": "63b9eaae57a332551016b6246c2eb63444858ec94e43e9beb63261f266eebdfc",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.00008606910705566406,
-        0.21611071726726283,
+        0.21616309822546131,
         0
       ],
       "max": [
         4.500800609588623,
-        1.980089171454399,
+        1.9800891118497543,
         2.500289925840022
       ],
       "min": [
         -4.500972747802734,
-        -1.5478677369198734,
+        -1.5477629153988317,
         -2.500289925840022
       ],
       "size": [
         9.001773357391357,
-        3.5279569083742723,
+        3.527852027248586,
         5.000579851680044
       ]
     },
@@ -1058,7 +1058,7 @@
           2.052500009536743,
           0,
           0,
-          1.940000057220459,
+          1.9399999976158142,
           0,
           1
         ],
@@ -1112,7 +1112,7 @@
           4.5,
           0,
           0,
-          0.31026798486709595,
+          0.34318023920059204,
           0,
           1
         ],
@@ -1166,8 +1166,8 @@
           4.489978790283203,
           0,
           0,
-          0.19854724407196045,
-          0,
+          0.20906615257263184,
+          -0.01169431209564209,
           1
         ],
         "name": "LOD0_MechanicalDark",
@@ -1182,19 +1182,19 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/ilex_vault.glb"
   },
-  "runtimeHash": "1cd43e4b2f5756a425ae6b943a7aeb11ec72b001607a649fe8b2b81c7549e856",
+  "runtimeHash": "8add1bcb26c1a8a7410353cea9eb6d4bb78f6a5faaf899bd9a8ba64f6ffd60f3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.500800609588623,
-          1.980089171454399,
+          1.9800891118497543,
           2.500289925840022
         ],
         "min": [
           -4.500972747802734,
-          -1.5478677369198734,
+          -1.5477629153988317,
           -2.500289925840022
         ]
       },

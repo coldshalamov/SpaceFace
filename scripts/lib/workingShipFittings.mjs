@@ -12,6 +12,7 @@ import { claimWheels } from './claimWheels.mjs';
 import { heavyCradles } from './heavyCradles.mjs';
 import { spanCargo } from './spanCargo.mjs';
 import { furnaceDeck } from './furnaceDeck.mjs';
+import { seedBanks } from './ilexSeedBanks.mjs';
 import { laneHardware } from './laneHardware.mjs';
 import { quayFittings } from './quayFittings.mjs';
 import { yardPods } from './yardPodFittings.mjs';
@@ -612,6 +613,7 @@ const fittings = new Map([
   ...claimWheels,
   ...heavyCradles,
   ...spanCargo,
+  ...seedBanks,
   ['SF_SHIP_IRON_MAW', furnaceDeck],
   ...laneHardware,
   ...quayFittings,
