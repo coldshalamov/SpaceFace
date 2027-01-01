@@ -54,6 +54,7 @@ import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physics
 import { passageLoadSurface } from '../world/passageBank.js';
 import { takeSlagImpact } from '../combat/passageTraps.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { friendHoldNoHurt } from '../core/friendHoldFlag.js';
 import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
@@ -651,7 +652,7 @@ export const collisionConsequences = {
   },
 
   _resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, lineHullId = null) {
-    if (haulNoHurt(this.state, a, b)) return;
+    if (haulNoHurt(this.state, a, b) || friendHoldNoHurt(this.state, a, b)) return;
     // Who is loose is read ONCE, before either side resolves: resolving one side tumbles it, and
     // reading the flag afterwards would let the striker take its own projectile knock whenever it
     // happened to be resolved second (id order), which is neither symmetric nor intended.

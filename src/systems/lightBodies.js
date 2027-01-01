@@ -337,6 +337,7 @@ export function createLightBodies(battle) {
   /** Lines, grips and throws still on it, or still flying faster than its kind can. */
   function busy(entry) {
     const s = state(), e = entry.body, now = s.simTime || 0;
+    if (s.fields?.hold?.held.some((rec) => rec.id === e.id)) return true;
     // Pin follows this life from launch through release. A calm hull must
     // not fall back into its row while the bolt is in flight or holding it.
     if (s.massSeedStakes?.list?.some(rec => rec.targetId === e.id && rec.targetGeneration === entry.life)) return true;

@@ -75,11 +75,11 @@ function collectHeld(fx, state) {
   return rows;
 }
 
-function gripBody(fx, row, load) {
+function gripBody(fx, row, load, scoop = fx.plow) {
   const { body, compression, bias } = row;
   const { x, z } = fx._toLocal(body.pos.x, body.pos.z);
   const radius = body.radius || 8, hitY = (body.pos.y || 0) + 0.6;
-  writePlowGrip(scratchArc, x, z, radius, fx.plow, compression, bias);
+  writePlowGrip(scratchArc, x, z, radius, scoop, compression, bias);
   const { r, g, b } = arcColor;
   const width = Math.min(radius * 0.2, 0.85 + 0.55 * compression);
   const alpha = (0.62 + 0.13 * compression) * (1 - 0.28 * load);
@@ -136,7 +136,46 @@ function grindingContacts(fx, rows, tick) {
   }
 }
 
+const holdRows = [], holdScoop = { dx: 1, dz: 0 };
+/** The trial of the friend's hold (?friendHold=1), in the Plow's own amber: each body cupped from outside, one line
+ *  from the bow to the knot. Its own look waits for the friend. */
+function sustainHoldPower(fx, state) {
+  const hold = state.fields.hold, rims = fx._holdRims || (fx._holdRims = new Map());
+  if (hold?.threwAt > (fx._holdThrew ?? -1)) {
+    fx._holdThrew = hold.threwAt;
+    emitPlowLaunchedPower(fx, { ids: hold.thrown.map((row) => row.id), dir: hold.dir, speed: 260, energisedUntil: hold.glowUntil }, state);
+  }
+  let n = 0;
+  for (const held of hold?.held || EMPTY) {
+    const row = holdRows[n] || (holdRows[n] = { body: { pos: {} }, compression: 0.5, bias: 0 });
+    if (powerBody(state, held.id, row.body) && row.body.generation === held.generation) n++;
+  }
+  for (const [id, root] of rims) {
+    let live = false;
+    for (let i = 0; i < n && !live; i++) live = holdRows[i].body.id === id && state.render?.meshes?.get(id) === root;
+    if (!live) { markPlowRim(root, 0); rims.delete(id); }
+  }
+  const player = n ? powerBody(state, state.playerId, playerPose) : null;
+  if (!player) return;
+  let cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) { cx += holdRows[i].body.pos.x / n; cz += holdRows[i].body.pos.z / n; }
+  for (let i = 0; i < n; i++) {
+    const row = holdRows[i], { body } = row, root = state.render?.meshes?.get(body.id);
+    if (root && rims.get(body.id) !== root) { markPlowRim(root, PLOW_RIM_STRENGTH); rims.set(body.id, root); }
+    let dx = cx - body.pos.x, dz = cz - body.pos.z, d = Math.hypot(dx, dz);
+    // Alone in the grip, it is cupped from the far side, as if drawn toward the ship.
+    if (d < 1) { dx = player.pos.x - body.pos.x; dz = player.pos.z - body.pos.z; d = Math.hypot(dx, dz) || 1; }
+    holdScoop.dx = dx / d; holdScoop.dz = dz / d;
+    gripBody(fx, row, Math.min(1, n / 16), holdScoop);
+  }
+  const from = fx._toLocal(player.pos.x, player.pos.z), x = from.x, z = from.z, to = fx._toLocal(cx, cz);
+  const dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, bow = (player.radius || 12) + 2;
+  const { r, g, b } = arcColor;
+  emitSustainedStraightCable(fx, x + dx / d * bow, (player.pos.y || 0) + 1, z + dz / d * bow, to.x, 1, to.z, 0.9, r, g, b, 0.4, 0, 4);
+}
+
 export function sustainPlowPower(fx, state, hashString) {
+  if (state?.fields?.hold || fx._holdRims?.size) sustainHoldPower(fx, state);
   let cone = null;
   // Environmental cones have their own visuals. Bow prongs follow the player's cast.
   for (const field of state?.fields?.active || EMPTY) if (field?.kind === 'cone' && field.center && field.radius > 0

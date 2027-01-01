@@ -46,6 +46,7 @@ import { DOCTRINE_TIMINGS } from '../ai/combatDoctrine.js';
 import { playerTowedLure } from '../ai/towedLure.js';
 import { BLADE_SPARES, chargeBursts, fittedBladeCharge, noteBladeThrow, ordinaryBowArmed } from '../combat/ramBlade.js';
 import { playerOwnsBody } from '../combat/playerOwnsBody.js';
+import { FRIEND_HOLD_RAM, friendHoldCarries } from '../core/friendHoldFlag.js';
 import { haulCarriedBy, haulStrengthNow, haulVelocityBefore, readHaul } from '../combat/haulState.js';
 import { HAUL } from '../data/haul.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -731,7 +732,10 @@ export const battle = {
       const kick = kind === 1 ? e === player && pileDriver : kickStampQualifies(stamp)
         && (wreckingBall || stamp.record.tag === 'plow_launch');
       // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
-      put(e, kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, ram,
+      // Light ships steer round kinds 2 and up. They do not see what the friend carries or throws coming, or every
+      // Reaver would step aside. 1.5 is still a ship to the collision pass (only with ?friendHold=1).
+      const friends = kind !== 1 && friendHoldCarries(state, e);
+      put(e, friends ? 1.5 : kind, 1 / (Number(e.mass) > 0 ? e.mass : 1), null, true, owned ? 1 : 0, friends && ram ? FRIEND_HOLD_RAM : ram,
         cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team),
         cruising ? 0 : LIGHT_LAW.ploughHull, kick);
       if (owned && kind !== 1 && base < rows.n) {

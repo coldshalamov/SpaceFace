@@ -83,8 +83,9 @@ import { lockedBody } from '../combat/aimPoint.js';
 import { shoveFrontDv, shoveHitsFor, shovePunchAt } from '../combat/hullTopple.js';
 import { shoveLightFront } from '../core/battle/shoveFront.js';
 import { shoveSeekers } from './seekerReturn.js';
-import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
+import { ensurePlow, launchPlow, tickPlow } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
+import { friendHoldKeys, heldExclusions, knotJustThrown, letHoldGo, stepFriendHold } from './friendHold.js';
 
 const EMITTER_MATERIAL = 'projectile'; // ghost collider: projectile sweeps can hit it, ships don't broadphase against it
 // PQ-147.01 — NPC tools share the kernel but not the player's four-slot cap.
@@ -934,6 +935,7 @@ export const fields = {
       // Not flying (docked / station): apply no forces, but still tick expiry + destruction so a
       // field never outlives its bounded lifetime while the player is away, and keep the cone off.
       if (rt.coneActive) this._setConeActive(state, rt, false, FIELD_END_REASONS.toggledOff);
+      letHoldGo(this, state, rt);
       if (this._comboQueue) this._comboQueue.length = 0;
       this._syncSkimSheet(state, rt);
       this._syncEmitters(state, rt, /*applyForces*/ false, dt);
@@ -949,6 +951,7 @@ export const fields = {
       return;
     }
     const casts = this._handleInput(state, rt);
+    if (rt.hold) stepFriendHold(this, state, rt, dt);
     // The receiving brake rides input like the cone: it must run before the idle-quiet
     // latch below, or a long quiet tow would pause the brake the player is holding.
     syncRookReceivingBrake(this, state, dt);
@@ -1239,6 +1242,7 @@ export const fields = {
     if (!actions) return;
     if (!actions.deployWell && !actions.deployRepulsor && !actions.toggleClearingCone) return;
     const casts = [];
+    friendHoldKeys(this, state, rt, actions);
     if (actions.deployWell) { actions.deployWell = false; this._deployRadial(state, rt, 'well', { casts }); }
     if (actions.deployRepulsor) { actions.deployRepulsor = false; this._deployRadial(state, rt, 'repulsor', { casts }); }
     if (actions.toggleClearingCone) { actions.toggleClearingCone = false; this._toggleCone(state, rt, casts); }
@@ -1317,7 +1321,7 @@ export const fields = {
     const captured = contacts.some(c => c.effect === 'capture');
     const result = cast.blockedLock ? 'immune' : captured ? 'captured' : contacts.length ? 'hit' : immune ? 'immune'
       : power === 'rig' ? 'opened' : cast.collector ? 'deployed' : 'miss';
-    powerOutcome(this.bus, state, power, result, cast);
+    if (result !== 'miss' || power !== 'shove' || !knotJustThrown(state)) powerOutcome(this.bus, state, power, result, cast);
   },
 
   /**
@@ -2348,7 +2352,7 @@ export const fields = {
     const membership = accelerator.runMembershipPass(
       this, state, rt, fieldsList, metaSummary, affectedIds,
       pilotHas(state, 'conjurer_combo'), ph, phOn, phT,
-      plowFieldExclusionIds(rt, state.tick, this._plowExclusions ??= new Set()),
+      heldExclusions(rt, state.tick, this._plowExclusions ??= new Set()),
       state.haul && state.haul.coreId != null && state.haul.ships && state.haul.ships.length > 0
         ? state.haul.coreId : null,
     );

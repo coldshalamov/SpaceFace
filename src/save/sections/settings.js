@@ -13,6 +13,8 @@ export function serializeSettings(save) {
     if (settings && settings.gameplay && Object.prototype.hasOwnProperty.call(settings.gameplay, 'runtimeProfile')) {
       delete settings.gameplay.runtimeProfile;
     }
+    // ?friendHold=1 belongs to one launch: a save made during the trial must not turn it on later.
+    delete settings?.gameplay?.friendHoldLaunch;
     stampIronmanLatch(settings, save.state && save.state.simTime);
     return settings;
   }

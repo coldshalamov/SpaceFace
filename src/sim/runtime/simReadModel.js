@@ -571,6 +571,10 @@ function projectDomainLeaf(rule, v, state) {
       plow: v.plow ? { held: Array.isArray(v.plow.held)
         ? v.plow.held.map(item => selectPresentationFields(item, ['id','generation','f','l','at','mass'])) : [],
         launchedAt: v.plow.launchedAt, launchedCount: v.plow.launchedCount } : null,
+      // Only once the friend's hold has been tried (?friendHold=1).
+      ...(v.hold && { hold: { ...selectPresentationFields(v.hold, ['x','z','dir','threwAt','glowUntil']),
+        held: v.hold.held.filter(item => item.landed).map(item => selectPresentationFields(item, ['id','generation'])),
+        thrown: v.hold.thrown.map(item => selectPresentationFields(item, ['id','generation'])) } }),
       active: Array.isArray(v.active) ? v.active.map(item => selectPresentationFields(item, FIELD_PRESENTATION_FIELDS)) : [],
       snapshot: Array.isArray(v.snapshot) ? v.snapshot.map(item => selectPresentationFields(item, FIELD_PRESENTATION_FIELDS)) : [],
       familyRead: selectPresentationFields(v.familyRead, ['edge','pin','bend','breakout']),
