@@ -8,7 +8,7 @@ export function startTow(site) {
   drive(bus,0,-38);
   const alder=body(site,'alder',p.pos.x+4,-p.pos.z-12,1.9,2);
   drive(alder,p.vel.x,p.vel.z);
-  c.tow={start:state.simTime,origin:p.pos.z,bus,alder,armed:{},spent:{},next:{}};
+  c.tow={start:state.simTime,origin:p.pos.z,height:-p.pos.z-1335,bus,alder,armed:{},spent:{},next:{}};
 }
 
 export function tow(site,dt,input) {

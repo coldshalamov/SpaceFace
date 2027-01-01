@@ -37,7 +37,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   for(let i=0; i<10500 && !site.climb.tow?.end; i++) {
     input.rope=i===1300;
     tickTare(site,input);
-    if(i%30) continue;
+    if(i%30 && site.climb.tow?.start!==site.state.simTime) continue;
     chase.follow(1/60,site.state.simTime);
     yard(site.state.simTime,camera);
     scene.updateMatrixWorld();

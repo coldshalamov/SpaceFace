@@ -50,8 +50,10 @@ export async function towView(root,kit) {
   const wire=kit.yellow.clone();
   wire.emissive.setHex(0x693007);
   const tail=new T.CatmullRomCurve3([[1,.7,0],[.5,.9,1.6],[-.8,.5,2.4],[-1.4,-.4,2.7]].map(v=>new T.Vector3(...v)));
-  mesh(alder,new T.TubeGeometry(tail,16,.045,6),wire);
-  mesh(alder,new T.SphereGeometry(.15,8,5),kit.amber,-1.4,-.4,2.7);
+  const pendant=at(alder,new T.Group(),1,.7,0);
+  for(const point of tail.points) point.sub(pendant.position);
+  mesh(pendant,new T.TubeGeometry(tail,16,.045,6),wire);
+  mesh(pendant,new T.SphereGeometry(.15,8,5),kit.amber,-2.4,-1.1,2.7);
   at(scene,boot);
   boot.scale.setScalar(2.4);
   const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
@@ -62,13 +64,14 @@ export async function towView(root,kit) {
     const s=site.climb.tow;
     scene.visible=!!s;
     if(!s) return;
-    const p=site.pilot.pos,age=now-s.start;
+    const p=site.pilot.pos,age=(s.end??now)-s.start;
     bus.position.copy(s.bus.pos);
     bus.rotation.y=Math.PI+.16*Math.sin(age*.7);
     bus.rotation.z=.014*s.bus.vel.x;
     alder.position.copy(s.alder.pos);
     alder.position.y=2.4+2*T.MathUtils.smoothstep(s.height,4100,4500);
     alder.rotation.set(.23,1.57,.48+.15*Math.sin(age));
+    pendant.rotation.x=.18*Math.sin(age*3.1)+.32*Math.sin(5*Math.max(0,(s.end??now)-(s.parted??now)));
     const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);
     const send=T.MathUtils.smoothstep(now-(s.thrown??now),0,.62);
     boot.visible=!!s.boot && !s.parted;
