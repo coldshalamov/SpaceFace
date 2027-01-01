@@ -4,19 +4,25 @@ import * as T from 'three';
 export async function windows(root,v,rock){
   const map=await new T.TextureLoader().loadAsync('./assets/opening/vug/rows.webp');
   map.colorSpace=T.SRGBColorSpace;
-  const pos=[],uv=[],indices=[];
+  const pos=[],uv=[],section=[],indices=[];
   const b=v.pell.pos;
   function split(x,y,z,width,phase){
     for(let i=0;i<=42;i++){
       const u=i/42, k=pos.length/3;
       const jag=.17*Math.sin(i*21)+.26*Math.sin(i*.7);
-      for(const side of [-1.4,-1,1,1.4]){
-        const d=side*width*(.85+.15*Math.cos(i*1.13))*(1.-u*.68);
-        const lip=Math.abs(side)>1 ? .48+.25*Math.sin(i*1.94) : 0;
-        pos.push(x(u)+jag+d,y(u)+lip*.42,z(u)-lip);
-        uv.push(side,phase+u*.29);
+      const half=width*(.85+.15*Math.cos(i*1.13))*(1.-u*.68);
+      // Each bank has a broken throat, a shoulder, and a return into the host rock.
+      for(const side of [-1,1]){
+        const cut=.32+.12*Math.sin(i*1.94+side)+.06*Math.cos(i*.6);
+        const profile=[[0,0],[.048,cut*.62],[.15,cut],[.36+cut*.4,-.045]];
+        for(let j=0;j<4;j++){
+          const [out,depth]=profile[side<0 ? 3-j : j];
+          pos.push(x(u)+jag+side*out,y(u)+depth*.42,z(u)-depth);
+          uv.push(side,phase+u*.29);
+          section.push(side*half,out);
+        }
       }
-      if(i) for(let a=k;a<k+3;a++) indices.push(a-4,a-3,a,a,a-3,a+1);
+      if(i) for(let a=k;a<k+7;a++) indices.push(a-8,a-7,a,a,a-7,a+1);
     }
   }
   split(()=>b.x,u=>u*9,()=>b.z+1.12,1.55,0);
@@ -28,28 +34,53 @@ export async function windows(root,v,rock){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('section',new T.Float32BufferAttribute(section,2));
   g.setIndex(indices);
+  g.computeBoundingSphere();
+  g.boundingSphere.radius+=3;
   const stone=rock.lump.material;
-  const uniforms={ rows:{value:map},stone:{value:stone.map},clock:{value:0},open:{value:0},turnAt:{value:-1} };
+  const uniforms={ rows:{value:map},stone:{value:stone.map},relief:{value:stone.normalMap},clock:{value:0},open:{value:0},turnAt:{value:-1} };
   const m=new T.ShaderMaterial({uniforms,side:T.DoubleSide,
-    vertexShader:`varying vec2 st; varying vec4 clip;
-      void main(){st=uv; clip=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=clip;}`,
+    vertexShader:`
+      attribute vec2 section;
+      uniform float open;
+      varying vec2 st;
+      varying vec4 clip;
+      varying vec3 p;
+      varying float bank;
+      void main(){
+        st=uv;
+        float gap=smoothstep(uv.y-.15,uv.y+.055,open);
+        p=position;
+        p.x+=section.x*gap;
+        bank=section.y;
+        clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_Position=clip;
+      }`,
     fragmentShader:`
-      uniform sampler2D rows,stone;
+      uniform sampler2D rows,stone,relief;
       uniform float open,clock,turnAt;
-      varying vec2 st; varying vec4 clip;
+      varying vec2 st;
+      varying vec4 clip;
+      varying vec3 p;
+      varying float bank;
       void main(){
         float gap=smoothstep(st.y-.15,st.y+.055,open);
         if(gap<.001) discard;
-        float lip=abs(st.x)-gap;
-        if(lip>.4) discard;
-        if(lip>0.){
-          float cut=texture2D(stone,st*vec2(.61,17.)).r;
-          float shade=abs(dot(normalize(cross(dFdx(clip.xyz),dFdy(clip.xyz))),vec3(.42,.2,.84)));
-          gl_FragColor=vec4(vec3(.17,.32,.49)*cut*(.2+shade)*(1.-lip),1.);
+        vec2 screen=clip.xy/clip.w*.5+.5;
+        if(bank>0.){
+          vec2 coord=vec2(p.x+.47*p.z,p.y+.63*p.z)*.55;
+          vec3 chip=texture2D(relief,coord).xyz*2.-1.;
+          vec3 n=normalize(normalize(cross(dFdx(p),dFdy(p)))+.32*chip);
+          float cut=texture2D(stone,coord).r;
+          float shade=max(0.,dot(n,normalize(vec3(-st.x,.24,.55))));
+          float spill=1.-smoothstep(0.,.115,bank);
+          float back=texture2D(rows,screen,3.).b;
+          vec3 rock=vec3(.032,.035,.038)*(.31+cut)*( .37+abs(n.y));
+          vec3 bounce=vec3(.21,.39,.68)*spill*gap*(.07+back*2.)*(.13+shade)*cut;
+          gl_FragColor=vec4(rock+bounce,1.);
           return;
         }
-        vec2 screen=clip.xy/clip.w*.5+.5;
         vec3 row=texture2D(rows,screen).rgb;
         row+=.28*texture2D(rows,screen+vec2(.003*sin(clock),.001)).rgb;
         float wave=smoothstep(.0,.19,turnAt-.2-1.32*(1.-screen.y));
