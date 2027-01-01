@@ -1801,11 +1801,11 @@ export const collisionConsequences = {
       startedAt: finite(state.simTime), startedTick: tick, hops: 0 });
   },
 
-  /** A ship his own blow may move: no boss, and not the one on his line. */
-  _canPart(ship) {
+  /** An enemy his own blow may move: no boss, and not the one on his line. A friend he leans on is being pushed on purpose. */
+  _canPart(ship, player) {
     const line = this.state.player?.tether;
     return ship?.alive !== false && DAMAGEABLE_MOTION.has(ship.type) && isDynamicPhysicsBodyEntity(ship) && !isPilotBossBody(ship)
-      && !(line?.active && line.targetId === ship.id);
+      && !(line?.active && line.targetId === ship.id) && isHaulPrey(this.state, ship, player);
   },
 
   /** He drove into a ship and it was not thrown: neither stays stuck to the other, unless it breaks on him. */
@@ -1821,11 +1821,11 @@ export const collisionConsequences = {
     const player = entityById(state, state.playerId), hit = this._parting, { tick } = state;
     this._parting = null;
     if (!player || player.alive === false) return;
-    if (hit && hit.target.occupantGeneration === hit.life && tick - hit.tick <= 1 && this._canPart(hit.target)) {
+    if (hit && hit.target.occupantGeneration === hit.life && tick - hit.tick <= 1 && this._canPart(hit.target, player)) {
       glanceOff(player, hit.target, hit.closing, hit.nx, hit.nz, tick);
     }
     this.registry?.get?.('physics')?.eachTouching?.(player.id, ship => {
-      if (ship !== hit?.target && this._canPart(ship)) slipOff(player, ship, tick);
+      if (ship !== hit?.target && this._canPart(ship, player)) slipOff(player, ship, tick);
     });
   },
 

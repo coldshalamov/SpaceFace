@@ -127,6 +127,13 @@ test('a ship too heavy for the bow throws him off or lets him by. It never stick
   }
 });
 
+test('a friend too heavy for the bow can still be pushed along, and he does not slide off it', async t => {
+  const g = await charge(t, { hull: 'ship_kestrel', from: 40, keys: ['KeyW'], bodies: [['mule_trader', 60, 0, true]], seconds: 3 });
+  const [tug] = g.ships;
+  assert.ok(tug.pos.x > 300 && tug.vel.x > 120, `it is at ${tug.pos.x}, doing ${tug.vel.x}`);
+  assert.ok(Math.abs(tug.pos.z - g.pilot.pos.z) < 5 && g.pilot.pos.x < tug.pos.x, 'he is still behind it');
+});
+
 test('square on, he goes round it on the side he is steering for', async t => {
   for (const [key, side] of [['KeyD', 1], ['KeyA', -1]]) {
     let down = false;
