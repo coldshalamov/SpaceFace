@@ -391,6 +391,7 @@ test('end twice emits run:ended once and unknown outcome is a no-op', () => {
     reason: 'act_complete',
     seed: 7,
     phase: 'victory',
+    previousPhase: 'cleanup',
   });
   assert.ok(validateRunState(state.run).ok);
 
