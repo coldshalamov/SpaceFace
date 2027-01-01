@@ -27,6 +27,19 @@ function cutFace(steel, rock, lamp) {
         tubeAt = (modelMatrix*p).xyz;
         face = normalize(mat3(modelMatrix)*n);
         roll = uv;
+        #ifdef USE_INSTANCING
+          // The replacement and two sprung arches are identified by their
+          // permanent station along the line, independent of the culling window.
+          float station = instanceMatrix[3].z;
+          if (abs(position.x)>8. && abs(position.x)<25. && abs(position.z)<1.5) {
+            float bow = max(0.,1.-abs(position.y-6.)*.12);
+            if (station==-965. || station==-885. || station==-625.) tubeAt.x += bow*bow*1.16;
+            if (station==-935.) {
+              tubeAt.x += position.x*.068;
+              tubeAt.y -= 1.33*smoothstep(5.,15.,position.y);
+            }
+          }
+        #endif
         float x = abs(tubeAt.x-30.*max(0.,1.-abs(tubeAt.z+745.)/85.));
         float tile = floor(uv.x/128.);
         if ((tile==3. || tile==6.) && x>19.6 && x<20.56 && tubeAt.y>3.2 && tubeAt.y<7.18) {
@@ -53,7 +66,7 @@ function cutFace(steel, rock, lamp) {
       vec3 steel = stone ? textureGrad(rockColor,p,a,b).rgb : textureGrad(mill,p,a,b).rgb;
       if (stone) steel = vec3(.76,.82,.84)*dot(steel,vec3(.32,.5,.18));
       float boreX = tubeAt.x - 30.*max(0.,1.-abs(tubeAt.z+745.)/85.);
-      vec3 n = face;
+      vec3 n = normalize(face);
       float gloss = 12.;
       float occlusion = 1.;
       if (dist<40. && !floorSlab) {
@@ -72,6 +85,27 @@ function cutFace(steel, rock, lamp) {
         float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
         if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
         if (section==4.) steel *= vec3(1.2,1.7,.83);
+      }
+      if (!floorSlab && dist<40.) {
+        float height = tubeAt.y;
+        float side = abs(boreX);
+        float grit = clamp(steel.r*1.8 + .26*n.y,0.,1.);
+        float seam = abs(mod(tubeAt.z+2.5,5.)-2.5);
+        float soot = smoothstep(6.8,8.2,height)*(1.-smoothstep(8.2,13.,height));
+        float run = (1.-smoothstep(.1,.58,seam+.14*n.x))*(1.-smoothstep(5.,7.6,height));
+        float blend = 1.-smoothstep(32.,40.,dist);
+        if (stone) {
+          float cut = abs(mod(tubeAt.z+.09*height,1.46)-.73);
+          float drill = (1.-smoothstep(.03,.092,cut))*smoothstep(21.,23.,side)
+            *smoothstep(.1,1.,height)*(1.-smoothstep(4.,6.,height));
+          steel *= 1.-blend*(.49*drill+.31*run);
+        } else if (side>18.) {
+          float chipped = smoothstep(.36,.67,grit+.16*sin(height*5.+tubeAt.z));
+          float rust = tile==6. ? chipped*.78 : .37*run+.46*(1.-smoothstep(-3.,-.7,height));
+          steel = mix(steel,vec3(.19,.065,.018)*(.6+grit),blend*rust);
+        }
+        steel *= 1.-blend*(.61*soot+.19*run);
+        steel += blend*run*vec3(.047,.046,.038)*max(0.,n.y);
       }
       vec2 left = vec2(boreX+22., mod(tubeAt.z+1030.,80.)-40.);
       vec2 right = vec2(boreX-22., mod(tubeAt.z+990.,80.)-40.);
@@ -133,9 +167,7 @@ export function excavate(root, steel, rock, lamp) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
-  const quarry = g.toNonIndexed();
-  quarry.computeVertexNormals();
-  root.add(new T.Mesh(quarry, material));
-  g.dispose();
+  g.computeVertexNormals();
+  root.add(new T.Mesh(g, material));
   return material;
 }
