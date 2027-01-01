@@ -4,7 +4,7 @@ import { VUG } from '../../../features/tare/vug.js';
 import { at } from '../well/kit.js';
 import { roomStage } from '../well/stage.js';
 import { towWire } from './towWire.js';
-import { fitDrawer } from '../thing/drone.js';
+import { box612 } from '../thing/box612.js';
 import { garden } from './garden.js';
 import { lampBeam } from '../lampBeam.js';
 import { crystal, lampDust } from './crystal.js';
@@ -16,28 +16,6 @@ import { dip } from '../../../features/tare/roll.js';
 import { hollow } from './rock.js';
 
 const ease = T.MathUtils.smoothstep, pi = Math.PI;
-
-function miner(model, number) {
-  const drone = fitDrawer(model,number);
-  model.traverse(m => {
-    if (!m.isMesh) return;
-    m.material.emissiveIntensity = 0;
-    if (/Lights_Cyan|Beacon|HOOK_/.test(m.name)) m.visible = false;
-  });
-  if (number === '612') {
-    model.traverse(m => {
-      if (!m.isMesh || !m.visible) return;
-      const paint=m.material;
-      paint.emissiveMap=paint.map;
-      paint.emissive.copy(paint.color).multiply(new T.Color(0xffc997));
-      paint.emissiveIntensity=/Hull|Armor/.test(m.name) ? .27 : .075;
-    });
-    const [,glass,halo] = drone.lamp.children;
-    glass.material.color.setHex(0xffefbd);
-    halo.visible=false;
-  }
-  return drone;
-}
 
 // The pointer strikes the floor or the inside of the elliptical wall, whichever comes first.
 export function strike(origin, ray, out) {
@@ -53,20 +31,13 @@ export function strike(origin, ray, out) {
 
 export async function vugView(site, canvas, flight) {
   const v = site.vug, pilot = site.pilot;
-  const [stage,asset,stall] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
-    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb'),
+  const [stage,player,pell,stall] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
+    box612(), box612({far:true,twin:true,side:true,numbered:false}),
     new GLTFLoader().loadAsync('./assets/opening/face/stall.glb')]);
   const {scene} = stage;
   scene.background.setHex(0);
   scene.environmentIntensity = .018;
   const root = at(scene,new T.Group());
-  const copy = asset.scene.clone();
-  copy.traverse(m => {
-    if (!m.isMesh) return;
-    m.geometry = m.geometry.clone();
-    m.material = m.material.clone();
-  });
-  const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
   const shift=await lastShift(rock,stall.scene,warm);
@@ -157,16 +128,16 @@ export async function vugView(site, canvas, flight) {
         }
       }
     }
-    player.lamp.visible=!silent;
-    if(v.answer && now-v.answer>=2.4) player.lamp.visible=false;
-    beam(player.lamp,spot,now,now>5.8);
+    const on=!silent && !(v.answer && now-v.answer>=2.4);
+    player.light(.19,on?2.1:0);
+    beam(player.lamp,spot,now,on && now>5.8);
     pell.root.visible = v.phase !== 'dark' && !v.pell.gone;
     rock.shade.visible = pell.root.visible;
     if (pell.root.visible) {
       const age = now-v.at;
       const nod = now-(v.nodded ?? -10);
       const bow = v.pulled && now-v.pulled<.55 ? .64*Math.sin((now-v.pulled)*pi/.55) : silent ? dip(v.roll,588,now) : nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
-      pell.lamp.visible=!silent || bow>0;
+      pell.light(.075,!silent || bow>0 ? 2.1 : 0);
       const since=v.answer ? now-v.answer : 0;
       const depart=ease(since,13.6,17.8);
       const lastNod=since>=12 && since<12.9 ? Math.sin((since-12)*Math.PI/.45)**2 : 0;
@@ -217,7 +188,7 @@ export async function vugView(site, canvas, flight) {
         warm.position.lerp(v.pell.pos,drain);
         warm.intensity*=1-drain;
         blue.intensity*=1-drain;
-        player.lamp.visible=false;
+        player.light(.19,0);
         if(t>=7.38){
           blue.position.copy(player.root.position);
           blue.position.y+=1.7;
