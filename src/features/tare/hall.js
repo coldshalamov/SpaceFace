@@ -1,6 +1,6 @@
 import { body, clamp, drive, push, remove } from './bodies.js';
 import { createBreakage } from './breakage.js';
-import { hallBays, hallCells } from './hallLayout.js';
+import { drawerSockets, hallBays, hallCells } from './hallLayout.js';
 import { cast, rope } from './rope.js';
 import { buildHallPatrol, hallPatrol } from './hallPatrol.js';
 
@@ -52,7 +52,10 @@ export function buildHall(site) {
   });
   h.roof = [0, 3, 8].map((row, i) => w.add({ make: 'truss', x: 0, y: 26, z: [-1109, -1144, -1197][i],
     half: [32 + 6 * i, 2, 2], row, size: 1 + .22 * i, delay: [1.35, 1.12, 1.65][i] }));
-  h.lid = w.add({ make: 'lid', x: 0, y: 0, z: -1249, half: [28, 63, 3], delay: .08 });
+  h.drawers = drawerSockets().map(b => w.add({ ...b, make: 'drawer', half: [2, 3, 4], delay: .12 }));
+  h.teeth = Array.from({ length: 9 }, (_, i) => w.add({ make: 'tooth', internal: true,
+    x: 0, y: (i - 4) * 11, z: -1244, half: [2, 1, 1] }));
+  h.lid = w.add({ make: 'lid', x: 0, y: 0, z: -1249, half: [28, 63, 3], delay: .39 });
   buildHallPatrol(site);
 }
 
@@ -69,6 +72,14 @@ function answer(site, e) {
   }
   if (e.kind === 'yield') {
     // Tear along the splice, not through empty air.
+    if (e.make === 'lid') {
+      for (const tooth of h.teeth) w.strain(tooth, .025 + Math.abs(tooth.y) / 140, 500, { x: 0, y: 2, z: -18 });
+    }
+    if (e.make === 'drawer' && e.energy > 500000) {
+      for (const d of h.drawers) w.strain(d, Math.abs(t.z - d.z) * .018 + Math.abs(t.y - d.y) * .02, 370, { x: -18, y: 3, z: 1 });
+      const seam = h.fronts.find(b => b.quarter === -1 && b.y === 2);
+      w.strain(seam, .23, e.energy, { x: -21, y: 3, z: 0 });
+    }
     if (e.make === 'truss') {
       if (t.row === 3) {
         const top = h.fronts.find(b => b.x === -122 && b.y === 37 && Math.abs(b.z - t.z) < 7);
@@ -94,8 +105,8 @@ function answer(site, e) {
       }
     }
   }
-  if (e.kind !== 'break' || e.make === 'bay' || e.make === 'lid') {
-    site.bursts.push({ x: e.x, y: e.y, z: e.z, at: now, size: e.make === 'lid' ? 19 : 5 });
+  if (e.kind !== 'break' || e.make === 'bay' || e.make === 'lid' || e.make === 'tooth') {
+    site.bursts.push({ x: e.x, y: e.y, z: e.z, at: now, make: e.make, size: e.make === 'lid' ? 19 : 5 });
   }
 }
 
@@ -107,7 +118,7 @@ export function flyHall(site, dt, input) {
   hallPatrol(site, dt);
   if (input.fire) {
     for (const t of w.things) {
-      if (t.at !== null || t.failing || Math.abs(t.y) > 11 || Math.abs(aim.x - t.x) > t.hx + 1 || Math.abs(aim.z - t.z) > t.hz + 2) continue;
+      if (t.internal || t.at !== null || t.failing || Math.abs(t.y) > 11 || Math.abs(aim.x - t.x) > t.hx + 1 || Math.abs(aim.z - t.z) > t.hz + 2) continue;
       w.hurt(t, dt * 450, t, { x: 0, y: -3, z: -12 });
       break;
     }

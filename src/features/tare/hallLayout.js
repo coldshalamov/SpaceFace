@@ -19,3 +19,11 @@ export function hallBays(out) {
       : { x: 48.65 + row * 8, z: -1160 + line * 7, quarter: 0, row, end: row === 8 };
   });
 }
+
+export function drawerSockets() {
+  const sockets = [];
+  for (let j = -8; j <= 7; j++) for (let i = -4; i <= 7; i++) {
+    sockets.push({ x: 122.4 + .5 * Math.abs(Math.sin(i * 7.3 + j * 3.1)), y: j * 6.1, z: -1125 + i * 8.25 });
+  }
+  return sockets;
+}

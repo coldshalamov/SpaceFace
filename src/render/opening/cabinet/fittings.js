@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { brokenSteel, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
-import { hallBays } from '../../../features/tare/hallLayout.js';
+import { brokenSteel, drawer613, gateLeaf, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
+import { drawerSockets, hallBays } from '../../../features/tare/hallLayout.js';
 
 export async function fittings(root, camera, cells, site, underTubes, steel, welder) {
   const mill = await rackSteel(underTubes);
@@ -12,16 +12,20 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     m.frustumCulled = false;
     root.add(m);
   }
-  const bays = hallBays(!!site);
+  const bays = hallBays(!!site), drawers = drawerSockets();
+  const [near, far, leaf] = await Promise.all([drawer613(mill), drawer613(mill, true), gateLeaf(mill)]);
+  batch('drawer', near, 192);
+  batch('drawerFar', far, 192);
   faces.forEach((face, i) => batch('cell' + i, face, Math.ceil(cells.length / 3)));
   for (const [name, part] of Object.entries({ ...parts, ...span })) batch(name, part, 224);
   if (site) {
-    const [bridge, front, shards] = await Promise.all(['crossing', 'cell', 'shards'].map(name => brokenSteel(mill, name)));
+    const [bridge, front, shards, drawer] = await Promise.all(['crossing', 'cell', 'shards', 'drawer'].map(name => brokenSteel(mill, name)));
     for (const [name, part] of Object.entries({ ...bridge, ...front })) {
       const id = name === 'rail' ? 'railFront' : name;
       batch(id, part);
       batches[id].userData.pivot = part.pivot;
     }
+    for (const [name, part] of Object.entries(drawer)) batch('drawer' + name, part);
     batch('glass', { geometry: shards.whole.geometry,
       material: new T.MeshStandardMaterial({ color: 0xc1b9ab, metalness: .76, roughness: .18, side: T.DoubleSide }) });
     const bar = (name, x, y, z, material = steel) => {
@@ -48,7 +52,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
   }
   function piece(p, pos = p, turn = p.turn + p.ay) {
     const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
-    const name = p.make === 'bay' ? bay[p.index] : p.name === 'rail' ? 'railFront'
+    const name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? bay[p.index] : p.name === 'rail' ? 'railFront'
       : p.name === 'rock' ? (p.index === 6 ? 'west' : 'east') : p.name === 'strap' ? 'strap1'
       : p.name === 'length' ? 'length' + p.index : p.name;
     const part = batches[name];
@@ -68,7 +72,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     const v = batches[name].userData.pivot;
     put(name, x, y, z, angle, roll, 0, local.makeTranslation(v.x, v.y, v.z));
   }
-  return (now, lives) => {
+  function draw(now, lives) {
     const h = site?.hall, time = now - (h?.start || 0);
     for (const m of Object.values(batches)) m.count = 0;
     frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -99,6 +103,11 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
       }
     });
     if (h) lives.instanceMatrix.needsUpdate = true;
+    drawers.forEach(({ x, y, z }, i) => {
+      if (h?.drawers[i].at != null) return;
+      bound.center.set(x, y, z);
+      if (frustum.intersectsSphere(bound)) put(camera.position.distanceToSquared(bound.center) < 625 ? 'drawer' : 'drawerFar', x, y, z);
+    });
     const release = h?.release ? (now - h.release) * 2 : 0;
     for (const [i, b] of bays.entries()) {
       const t = h?.bays[i];
@@ -146,7 +155,7 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
           put('lamp', side * 8, 4, -1063);
         }
       }
-      if (!h.open) for (let i = -4; i <= 4; i++) put('tooth', 0, 11 * i, -1244);
+      for (const t of h.teeth) if (t.at === null) put('tooth', t.x, t.y, t.z);
       for (const p of h.breakage.pieces) piece(p);
       for (const b of site.state.entities.values()) if (b.piece) piece(b.piece, b.pos, -b.rot);
     }
@@ -154,5 +163,6 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
       m.visible = !!m.count;
       if (m.count) m.instanceMatrix.needsUpdate = true;
     }
-  };
+  }
+  return { draw, leaf, dispose: mill.dispose };
 }

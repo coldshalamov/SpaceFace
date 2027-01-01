@@ -1,34 +1,17 @@
 // The far end of the Cabinet: two leaves that part, and the light that comes in between them.
 import * as T from 'three';
 import { at as put } from '../well/kit.js';
-import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
 
-const Z = -1250, LOW = -66, HIGH = 60, HALF = 27.5;
+const Z = -1250, LOW = -66, HIGH = 60;
 
-export function gate(scene, steel, welder) {
+export function gate(scene, casting) {
   const root = new T.Group();
   put(scene, root);
-  const w = welder(), tall = HIGH - LOW, mid = (HIGH + LOW) / 2;
-  // One leaf, its closing edge at x = 0, reaching out along +x. Hull plate on knees, and a ram down the edge.
-  for (let j = 0; j < 9; j++) for (let i = 0; i < 2; i++) {
-    const y = LOW + (j + 0.5) * tall / 9, thick = (i + j) % 2 ? 1.6 : 2.1;
-    w.box(7 + i * 13.6, y, 0, 13.3, tall / 9 - 0.35, thick, STEEL.cheekSide, (i * 3 + j) % 4 ? STEEL.column : STEEL.shutter);
-  }
-  for (let j = 0; j <= 9; j++) w.box(14, LOW + j * tall / 9, 1.9, 28, 1.5, 2.6, STEEL.flange, STEEL.rail);
-  for (const x of [3.4, 13.8, 24.5]) w.box(x, mid, 2.7, 1.5, tall, 2.4, STEEL.flange, STEEL.rolled);
-  for (let j = 0; j < 9; j++) {
-    const y = LOW + j * tall / 9;
-    w.bar([3.4, y + 1, 3], [13.8, y + tall / 9 - 1, 3], 0.55);
-    w.bar([13.8, y + tall / 9 - 1, 3], [24.5, y + 1, 3], 0.55);
-  }
-  w.box(0.7, mid, 1.3, 1.4, tall, 4.4, STEEL.hub, STEEL.hub);
-  const g = w.done();
+  const tall = HIGH - LOW, mid = (HIGH + LOW) / 2;
   const leaves = [-1, 1].map(s => {
-    const leaf = new T.Mesh(g, steel);
-    leaf.rotation.y = s < 0 ? Math.PI : 0;
-    // Turned round it would show its back: the other leaf is the same casting hung the other way.
-    if (s < 0) { leaf.rotation.y = 0; leaf.scale.x = -1; }
-    leaf.position.z = Z;
+    const leaf = new T.InstancedMesh(casting.geometry, casting.material, 3);
+    for (let i = 0; i < 3; i++) leaf.setMatrixAt(i, new T.Matrix4().makeTranslation(0, i * 44 - 47, 0));
+    leaf.scale.x = s;
     root.add(leaf);
     return { s, leaf };
   });
@@ -66,12 +49,14 @@ export function gate(scene, steel, welder) {
     u.open.value = k;
     day.visible = fan.visible = k > 0.002;
     day.scale.x = Math.max(0.01, 24 * k);
+    const bend = hall?.dent ? T.MathUtils.smoothstep(now - hall.dent, 0, .4) : 0;
+    fan.rotation.y = bend * Math.sin((now - (hall?.dent || 0)) * 2.6) * .028;
     const age = hall?.open ? now - hall.open : 0;
     if (hall) day.scale.x = .35 + 56 * k;
     for (const { s, leaf } of leaves) {
       leaf.position.x = s * (hall ? .18 + 28 * k : 12 * k);
-      leaf.position.z = Z - age * 20;
-      leaf.rotation.y = s * (age * .31 - (hall?.dent ? .09 : 0));
+      leaf.position.z = Z - age * 20 - bend * 2;
+      leaf.rotation.y = s * (age * .31 - bend * .09);
     }
   };
 }

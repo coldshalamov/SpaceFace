@@ -15,7 +15,8 @@ export const MAKE = {
   grate: { take: 240, each: [['grating', 3.2, 0, 0, 0, .75]] },
   strap: { take: 80, each: [['strap', 0.8, 0, 17, 0, 1]] },
   mouth: { take: 900, each: [['lintel', 9, 0, 5, 0, 1], ['post', 4, -9, 0, 0, 1], ['post', 4, 9, 0, 0, 1], ['lamp', .6, -8, 4, 1, 2], ['lamp', .6, 8, 4, 1, 2]] },
-  lid: { take: 40000, each: Array.from({ length: 9 }, (_, i) => ['tooth', 8, 0, (i - 4) * 11, 0, 1]) },
+  lid: { take: 40000, each: [], mass: 4000 },
+  tooth: { take: 360, each: [['tooth', 8, 0, 0, 0, 1]] },
   glass: { take: 5, each: [['glass', 0.6, 0, 0, 0, 1.4]] },
   bay: { take: 190, each: [['rail', 4.4, 0, 0.4, 0, 0.5], ['trolley', 1.6, 0, 0, 0, 0.8], ['jaw', 0.9, -1.2, -1.6, 0, 1.3], ['jaw', 0.9, 1.2, -1.6, 0, 1.3], ['cage', 0.7, 4, -0.4, 0, 1], ['hose', .3, 0, -1, 0, 1.3]], loose: ['trolley', 'jaw'] },
   girder: { take: 1500, each: [['length', 20, -20, 0, 0, 0.2], ['length', 20, 0, 0, 0, 0.3], ['length', 20, 20, 0, 0, 0.2], ['cabin', 4, 3, 0.6, 2, 0.6], ['ladder', 1, -1.9, 1.25, 1.3, .9]], loose: ['cabin'] },
@@ -23,7 +24,7 @@ export const MAKE = {
   plate: { take: 5200, each: [['plate', 70, 0, 3, 0, 0.15], ['plate', 56, 0, -4, 0, 0.2], ['knee', 4, 4, 0, 2, 0.8]], loose: ['knee'] },
 };
 
-for (const m of Object.values(MAKE)) m.mass = m.each.reduce((a, e) => a + e[1], 0);
+for (const m of Object.values(MAKE)) m.mass ??= m.each.reduce((a, e) => a + e[1], 0);
 
 export function createBreakage(random, loose = () => {}) {
   const things = [], grid = new Map(), pieces = [], events = [], giving = [];
@@ -46,6 +47,7 @@ export function createBreakage(random, loose = () => {}) {
     const odd = quarter & 1, t = { id: things.length, make, x, y, z, hx: half[odd ? 2 : 0], hy: half[1], hz: half[odd ? 0 : 2],
       quarter, left: MAKE[make].take, at: null, held, holds: [], seen: 0, ...rest };
     things.push(t);
+    if (t.internal) return t;
     cells(x, y, z, t.hx, t.hy, t.hz, k => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); });
     return t;
   }
@@ -66,6 +68,10 @@ export function createBreakage(random, loose = () => {}) {
       const p = { name, index, source: t.id, make: t.make, of: t.id, mass, x, y, z, turn: t.quarter * Math.PI / 2, age: 0, hit: 0, rest: false,
         vx: v.x * 0.45 * near * fly + dx / d * kick, vy: v.y * 0.4 + dy / d * kick * 0.6 + random() * 2, vz: v.z * 0.45 * near * fly + dz / d * kick,
         ax: 0, ay: 0, az: 0, sx: (random() - 0.5) * 4 * fly, sy: (random() - 0.5) * 3 * fly, sz: (random() - 0.5) * 4 * fly };
+      if (name === 'tooth') {
+        p.vz = -21;
+        p.vx = (random() - .5) * 40;
+      }
       if (t.size) {
         p.size = t.size;
         p.y = 5 + px * .18;

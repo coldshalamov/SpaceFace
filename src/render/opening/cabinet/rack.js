@@ -8,7 +8,6 @@ import { hallCells } from '../../../features/tare/hallLayout.js';
 import { fittings } from './fittings.js';
 import { gate } from './gate.js';
 import { below } from './below.js';
-import { place, CARRY } from '../../../features/tare/cabinet.js';
 
 const ROWS = 6, TUBE_Y = 4.5, WEST = 40, EAST = 117;
 const rowZ = i => -1160 + i * 7;
@@ -160,41 +159,16 @@ export async function rack(scene, kit, people, camera, site) {
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
   root.add(lives);
 
-  // Six hundred and thirteen. A drawer like the others, shut, with nobody's name on it.
-  const slot = new T.Group(), w = welder();
-  const p = place(CARRY);
-  slot.position.set(p.x + 2.4, 0, -p.y);
-  for (const [y, h] of [[2.5, 1], [-2.5, 1]]) w.box(0, y, 0, 3, h, 8.2, STEEL.flange, STEEL.flange);
-  for (const s of [-1, 1]) w.box(0, 0, s * 3.7, 3, 4.2, 0.9, STEEL.column, STEEL.column);
-  w.box(0.5, 0, 0, 0.6, 4, 6.5, STEEL.cheekSide, STEEL.cheekSide);
-  w.box(-0.1, 1.55, 0, 0.5, 0.25, 4.6);
-  for (const s of [-1, 1]) w.bar([-0.9, -1.4, s * 2.4], [-0.9, 1.4, s * 2.4], 0.16);
-  const drawer = w.done();
-  slot.add(new T.Mesh(drawer, steel));
-  root.add(slot);
-  // It is one of a wall of them.
-  const wallOf = new T.InstancedMesh(drawer, steel, 200);
-  wallOf.frustumCulled = false;
-  let n = 0;
-  for (let j = -8; j <= 7; j++) for (let i = -4; i <= 7; i++) {
-    if (!i && !j) continue;
-    pose.position.set(slot.position.x + 0.5 * Math.abs(Math.sin(i * 7.3 + j * 3.1)), j * 6.1, slot.position.z + i * 8.25);
-    pose.rotation.set(0, 0, 0);
-    pose.updateMatrix();
-    wallOf.setMatrixAt(n++, pose.matrix);
-  }
-  wallOf.count = n;
-  root.add(wallOf);
-  const open = gate(root, steel, welder), deep = below(root, steel, welder, girder);
+  const open = gate(root, update.leaf), deep = below(root, steel, welder, girder);
 
   const air = dust(site);
   root.add(air.points);
   return {
-    root, slot,
+    root, dispose: update.dispose,
     /** gains: how hard each row burns, 0 to 1. */
     step(now, gains, height, lid) {
       tubes.outbound.value = !!site;
-      update(now, lives);
+      update.draw(now, lives);
       open(now, lid, site?.hall);
       deep(now, lid);
       life.uniforms.t.value = now;
