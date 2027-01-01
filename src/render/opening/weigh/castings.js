@@ -4,7 +4,7 @@ import { at } from '../well/kit.js';
 // The same interleaved stock and fracture ranges as rackParts.brokenSteel.
 export async function castings(steel) {
   const parts = {};
-  await Promise.all(['bay', 'cage', 'counter', 'press', 'refuge', 'rib', 'signal', 'tariff', 'track'].map(async name => {
+  await Promise.all(['bay', 'cage', 'counter', 'desk', 'press', 'refuge', 'rib', 'signal', 'tariff', 'track'].map(async name => {
     const url = './assets/opening/cabinet/w' + name;
     const response = await fetch(url + '.bin');
     if (!response.ok) throw new Error('Missing casting ' + name);

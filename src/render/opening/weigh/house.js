@@ -1,4 +1,5 @@
 import { vapour } from './air.js';
+import { desk } from './desk.js';
 import { coldStore } from './window.js';
 import { contents } from './effects.js';
 import { ledger } from './board.js';
@@ -18,7 +19,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
   const steam = vapour(root, kit.smoke);
   const wet = coldStore(hall, cast);
   const details = contents(hall, steel, cast, site);
-  const instrument = await balance(hall, steel, cast, site, kit.map);
+  const [instrument, shade] = await Promise.all([balance(hall, steel, cast, site, kit.map), desk(hall, cast)]);
   const throat = intake(hall, steel, drawer);
   const amber = [], white = [];
   for (let i = 2; i < 12; i++) {
@@ -120,6 +121,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
     if (hall.visible) {
       instrument(now);
+      shade(site.scale?.lampOut);
       wet(now);
       details(now);
     }
