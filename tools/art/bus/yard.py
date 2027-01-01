@@ -82,7 +82,7 @@ def face(R):
 def build(R):
     forms.parts.clear()
     face(R)
-    finish(R)
+    if R in (-3,0,5):finish(R)
     path=job/(str(R)+'.obj')
     proc=subprocess.run(['sculta','eval','--scene','-o',str(path),'-'],input='\n'.join(forms.parts),capture_output=True,text=True)
     if proc.returncode:raise ValueError(proc.stderr[:600])
