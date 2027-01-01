@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"a4-gate-throws","scope":"foundation","direction":"A gate is a machine that throws you, and your load.","parts":["FX-GATE-ARMS","SIM-GATE-BRINGS-LOAD"]},
     {"id":"a4-stern-steel","scope":"foundation","direction":"The parts of a ship the player looks at all day.","parts":["FX-STERN-STEEL"]},
     {"id":"feel-1-january","scope":"foundation","direction":"The throw, the ram and the quiet after them: three things seen in the pictures of 1 January, and one enemy that wants your haul.","parts":["FX-SLING-LEAVES-METAL","PLAY-BERTH-OFFER-WAITS","PLAY-RAM-FILLS-THE-GLASS","SIM-LANCER-AIMS-AT-THE-HAUL"]},
     {"id":"own-metal-pays","scope":"foundation","direction":"Enemies become metal and metal becomes your next ship.","parts":["PLAY-OWN-METAL-PAYS"]},
@@ -8411,17 +8412,13 @@
 {"id":"FX-41","title":"Stage the fuel explosion as ignition, rolling volume, secondary rupture and cooling residue","domain":"FX","fullRowAt":"c0196beddb"},
 {
   "id": "FX-42",
-  "title": "Separate instant small-craft rupture from progressive capital and reactor failure",
+  "title": "A big ship dies from one end to the other, and leaves you its pieces",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Begin at the single committed destruction receipt. Preserve the real kill, collision cutoff, reward time and any actual wreck. Capture the bounded final pose and existing section or socket positions before disposal. Keep effects separate from the live entity after death. Never keep a dead target selectable or delay results.\n2. For small hulls rupture immediately with the material family. For capitals distribute the existing phase envelope across the damaged section, neighbouring conduit or moving assembly and final structural spine. Cut power progressively, break connections only between known junctions and vent from real seams. Reserve the largest thermal beat for a confirmed energetic core. Keep visible structural separation even without fuel. Use inherited linear and angular motion and the actual hull finish.\n3. Use the existing phased owner and schedule only the next due beat. Never allocate a second complete ship or animate independent centre blasts. Under pressure keep the leading split and final wreck silhouette, collapse incidental intermediate detail. If a real wreck is already visible, hand the last outline directly to it.\n4. On skip, restart, destroyed view or generation loss retire queued phases without replay or reward. Do not change encounter scheduling or invent a final attack.",
+  "design": "What already works: small, ordinary, heavy and capital ships have their own timetables (EXPLOSION_SCHEDULES in src/render/combat/phasedExplosions.js, about line 80; capital runs 3.4 s with eight beats), fuel and reactor fires are kept apart from plain tearing, and the pieces are real bodies made by src/systems/hullFracture.js, hot for their first seconds (CAPITAL_HOT_DEBRIS_LAW). What is missing: every one of those eight beats happens at the centre of the ship.\n1. Give a dying capital a line. At the kill, take the hull's length and heading and the point of the last blow in the hull's own frame (the kill receipt has it; fall back to the stern). Make five stations along the hull, ordered by distance from that point.\n2. Put each beat at its station: ignition at the wound; internal at the second; internal-secondary at the third; breakup at the joint between third and fourth, which is where the fracture really splits it; rupture at the fourth; debris and pressure at the last. Keep the times as they are.\n3. Lights. At each beat the hull's lit windows and lamps behind the line go dark. Use the damage tier switch the hull has (updateDamageState in the fitted hull) where it exists; otherwise dim the emissive of the drawn body in five steps.\n4. Gas leaves through the joint, along the hull's plane, both ways at once, for 0.5 s: two flat sheets, not a ball.\n5. Hand-over. The real pieces appear at 'breakup'. From that moment every later effect rides on the piece nearest its station and takes its speed and spin.\n6. A hull with no reactor and no fuel gets steps 1 to 5 with no fireball at all.\nOrder of work: Iron Maw first (src/render/ironMawFirebox.js, its two halves), then the Kraken (src/render/ironKrakenMotion.js), then any hull of 700 tonnes or more.",
   "deletes": [],
-  "check": "Exercise a small kill, an existing capital failure and real wreck creation through the committed kill path. Include repeated delivery and pause between phases. Expect one kill and payout, correct phase order, no additional game threat and no old beat on replay.",
-  "dependsOn": [
-    "FX-26",
-    "FX-40",
-    "FX-41"
-  ],
+  "check": "test/capital-death-line.test.mjs (new): a capital killed at the stern gives five stations running to the bow; killed at the bow, the other way; the beats fire once each and not again after a repeat of the same message; a small ship's timetable is unchanged. npm test -- test/capital-death-line.test.mjs test/explosion-rupture.test.mjs test/main-event-maw.test.mjs test/physical-kill-causality.test.mjs. One game clip of the Maw dying, from a stern kill and from a side kill.",
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -8440,31 +8437,52 @@
   "budgetMin": 85,
   "files": [
     "src/render/combat/phasedExplosions.js",
-    "src/render/combat/arcadeStructuralFx.js",
-    "src/render/combat/causalStructuralBurst.js",
+    "src/render/combat/explosionRupture.js",
     "src/render/vfx/explosionPresentationVfx.js",
     "src/render/ironMawFirebox.js",
     "src/render/ironKrakenMotion.js",
-    "test/wreck-rupture-fired.test.mjs",
-    "test/physical-kill-causality.test.mjs",
+    "test/capital-death-line.test.mjs",
+    "test/explosion-rupture.test.mjs",
     "test/main-event-maw.test.mjs",
-    "test/explosion-rupture.test.mjs"
+    "test/physical-kill-causality.test.mjs"
   ],
   "serialOn": [],
   "tagAliases": [
     "FND:FX-42"
   ],
   "tests": [
-    "test/wreck-rupture-fired.test.mjs",
-    "test/physical-kill-causality.test.mjs",
+    "test/explosion-rupture.test.mjs",
     "test/main-event-maw.test.mjs",
-    "test/explosion-rupture.test.mjs"
+    "test/physical-kill-causality.test.mjs",
+    "test/wreck-rupture-fired.test.mjs"
   ],
-  "player": "A large hull visibly loses structure from the first failed section to the last moving wreck. A small craft dies promptly. The player can read the moment danger ends.",
+  "player": "The last blow lands at the stern of a capital ship and the death starts there. Lights go out section by section toward the bow. Then it lets go at the joints, and what drifts past you is not smoke: it is a bow, a keel and a gun deck, and every one can be roped.",
   "retire": "Remove duplicate event and picture death shows, global size-only fireballs and delayed decorative beats following an unrelated respawn.",
-  "outcome": "feedback",
-  "priority": 92,
-  "board": "art"
+  "outcome": "A capital's death starts where it was hit, runs along the hull and hands over to real, ropeable pieces.",
+  "priority": 70,
+  "board": "art",
+  "craft": {
+    "level": "claude",
+    "moment": "You put a wreck through its engines. Nothing, for a heartbeat. Then the lights at the stern go out, and the next row, and the next, walking away from you up the hull. Everybody in the room has time to look. Then it opens at the waist and half of it starts, slowly, to come your way.",
+    "sparks": [
+      "The death is your receipt. It starts exactly where you hit it, so a bow kill and a stern kill are two different sights, and a player will want to see the other one.",
+      "The corpse is the next round's best weapon. The bow of a 1,200 tonne ship on the end of your Rope, still hot, with the rest of the wave coming in.",
+      "The last window. One lit window near the far end stays on for two seconds after everything else, then goes. Nobody says anything about it."
+    ],
+    "technique": [
+      "A station is a point in the ship's own frame: (x along the hull, 0, 0). Turn it into the world with the ship's drawn position and heading each time a beat fires, because the ship is still moving.",
+      "Keep the eight beats and their times. You are changing WHERE they happen. That keeps every test on the timetable honest.",
+      "To find which piece a beat rides on, take the piece whose middle is nearest to the station. Pieces carry data.fracturePiece and the id of the body they came from.",
+      "Slow is heavy. If it looks light, spread the lights further apart; do not add fire."
+    ],
+    "bar": "With the sound off, a viewer points at where the killing blow landed. Three seconds later the room holds at least two pieces bigger than the player's ship, moving, and the player's next throw can use one.",
+    "traps": [
+      "No ring of light and no white ball in the middle. Both hide the pieces, which are the prize.",
+      "Reward and round timing come from the simulation and do not wait for the picture.",
+      "A restart in the middle of a death must drop every beat still to come.",
+      "Ordinary and heavy ships keep today's look. If a Bruiser takes three seconds to die the fight clogs up."
+    ]
+  }
 },
 {"id":"FX-43","title":"Animate hull weight, fitted machinery and hit recovery on one presented pose","domain":"FX","fullRowAt":"c0196beddb"},
 {"id":"FX-44","title":"Make thrust, retro braking, side jets and drift preserve flight history","domain":"FX","fullRowAt":"c0196beddb"},
@@ -10604,12 +10622,12 @@
     {
       "id": "FX-GATE-TRANSIT",
       "board": "art",
-      "title": "A jump is something you ride",
+      "title": "A jump is a throw: the gate winds you up and flings you, and you fly the whole way",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 60,
       "seat": "codex",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -10618,12 +10636,20 @@
         "replays"
       ],
       "dependsOn": [
-        "FX-MACHINE-CATCH"
+        "FX-GATE-ARMS",
+        "FX-HELIOS-ONE-SKY-SHADER"
       ],
       "files": [
         "src/systems/world.js",
-        "src/render/vfx.js",
-        "src/render/camera.js"
+        "src/ui/input.js",
+        "src/render/infrastructureMotion.js",
+        "src/render/vfx/gateAperture.js",
+        "src/render/sectorVisualTransition.js",
+        "src/render/cameraDirector.js",
+        "src/render/feel.js",
+        "src/render/gateEmergenceRead.js",
+        "src/render/gateLane.js",
+        "test/gate-lane.test.mjs"
       ],
       "tests": [
         "test/ruckus.test.mjs",
@@ -10631,9 +10657,9 @@
         "test/action-vfx.test.mjs",
         "test/vfx-trails.test.mjs"
       ],
-      "player": "Flying into a gate, its clockwork catches the ship, winds, and throws it down a lit lane with the next sector's sky ahead. The pilot keeps the stick the whole way and comes out fast. There is no black screen.",
-      "design": "Travel between sectors is a 1.2 s blackout and a 6 s cooldown (src/systems/world.js:7391-7466, tunnel time at :402): nothing marks the crossing and the way is not a place. Owner rule R27: smooth play over fast load. Build the transit as the cover the loading hides behind, in the house style. 1. Catch: on entering the gate the escapement arms close on the hull with a clack and the gate winds for one second. 2. Throw: the ship is fired down a lane of instanced ribs with the destination's sky colour and largest body growing ahead; the pilot may roll and slide inside the lane (no fail state); the transit lasts until the destination is ready, never less than four seconds, never more than ten. 3. Arrival: the ship leaves the far gate at 1.3 times cruise with the same launch streak the Rope uses, into a frame composed on the sector's landmark. 4. A ship under tow or carrying a roped body brings it along. 5. Sound: wind, release, lane rush, arrival crack; captions for each. The simulation's sector change stays one owner; only the tunnel's duration changes from fixed to ready-gated, which moves Adventure replays. No new loading screen may appear on a gate jump.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The catch is two escapement arms, 70 degrees each, closing in an 80 ms DROP 120 ms apart, one `ui_latch` clack at gain 0.8 per arm. The wind is 1.0 s, with the gate's ring 2 stepping at 4x its escapement rate through `escapementAngle` (exported from src/render/infrastructureMotion.js by FX-MACHINE-CATCH). The throw: the arms open in one 60 ms step on the launch frame.",
-      "check": "world-stills or a short clip of one Helios to Ceres jump, opened: no black frame, sky ahead, arrival composed; own-tree the world tests the inserter lists; npm run -s check:sim:quick; name the moved replays.",
+      "player": "The gate catches you, winds, and throws you as hard as you have ever thrown anything. For five seconds you slide and roll down a lit lane with the next sky growing ahead, and you come out fast, aimed by your own hand, with the sector's great landmark in front.",
+      "design": "Today a committed gate jump is 1.2 s with the controls switched off (src/ui/input.js about 473 ignores input while the jump state is CHARGING or JUMPING), a widening of the view and a pulse in the gate. Then you are somewhere else. Nothing is black, but nothing happens either.\nThe pieces and where they live:\n- src/systems/world.js: JUMPING_DURATION = 1.2 (line 430), _tickJumping (about 7100). It already ranks the destination while the crossing runs, and at the end it already waits if the destination is not ready. Keep that single owner.\n- Followers of the 1.2: GATE_JUMP_WINDOW_S in src/render/infrastructureMotion.js (122), src/render/vfx/gateAperture.js (about 84), src/render/sectorVisualTransition.js (51 to 83), src/render/cameraDirector.js (about 549), src/render/feel.js (1107 to 1125), src/render/gateEmergenceRead.js. Make them read one exported number before you change it.\n1. Time. Wind 1.0 s (FX-GATE-ARMS draws it), then the lane: at least 4 s, until the destination is ready, at most 10 s. Write jump.blend from the lane's own progress so that it slows as it nears the end and never stops dead.\n2. The lane. Instanced steel ribs 60 WU apart, each a torn and mended hoop of the kind the gate itself is made of, with one work lamp per rib in the colour of the destination's owner. They stream past; you do not really travel. The destination's sky comes up through the old one (uPaintedSkyBlend, from FX-HELIOS-ONE-SKY-SHADER).\n3. Hands. Left and right slide the ship across the lane, up to 60 WU each way, with its normal bank; the nose is free. Let input through for the crossing and nothing else: no firing, no Rope.\n4. Arrival. The ship leaves the far gate at 1.3 times cruise, on a heading the slide chose: full left comes out 20 degrees left of the gate's axis. The far gate already rebounds (gateEmergenceRead.js). Hold the camera on the sector's landmark for the first 0.6 s.\nThis changes the length of a crossing, so it moves Adventure replays. Name the ones that moved.",
+      "check": "test/gate-lane.test.mjs: a destination ready at once takes 4 s; one ready after 7 s takes 7 s; one never ready is released at 10 s by the same path as today; a full-left slide comes out 20 degrees left. Then npm run -s check:sim:quick and one clip of Helios to Ceres and back.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -10643,7 +10669,30 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows). dependsOn FX-MACHINE-CATCH added because the ring uses its escapementAngle."
       ],
-      "outcome": "Flying into a gate, its clockwork catches the ship, winds, and throws it down a lit lane with the next sector's sky ahead. The pilot keeps the stick the whole way and comes out fast. There is no black screen."
+      "outcome": "Crossing between sectors is a ride the pilot steers, with no dead second and no loading screen.",
+      "craft": {
+        "level": "claude",
+        "moment": "The arms clang shut on your hull. Something under you winds up, tooth by tooth. Then they let go, all at once, and you are the thing that got thrown. Ribs whip past. You lean left, hard, because you want to come out on the left of that gate, and you do, at a speed you could not have made yourself.",
+        "sparks": [
+          "You have spent an hour throwing wrecks. Now a machine the size of a town does it to you. It is the game's one verb from the other side.",
+          "Where you lean is where you come out. A pilot being chased picks the side with the rocks; a pilot with a date at the station picks the straight line.",
+          "The ribs are patched by whoever owns this stretch: Concord's are whole and blue-lit, the run to Ceres has gaps and a lamp that flickers, and on one rib somebody has painted a smiley that you can only just read at speed."
+        ],
+        "technique": [
+          "First make every follower read one shared number, with no change to what the player sees. Commit that. Only then change the number.",
+          "The ribs are one instanced mesh of about 24, moved toward the camera and wrapped to the far end when they pass. The player's ship stays where it is; the lane does the moving.",
+          "Speed is told by the ribs near the edge of the picture, so keep them just outside the slide range. Ribs in the middle distance only confuse.",
+          "The last rib is the far gate's own ring. Blend to the real scene as it passes the camera and nobody sees the change."
+        ],
+        "bar": "A player who has done it five times still does not want to skip it. The pilot has the stick for every frame after the throw. In the clip there is no frame without the ship in it.",
+        "traps": [
+          "No tunnel of light, no swirling vortex, no stars stretched to lines. It is a chute made of steel by people who were paid by the metre.",
+          "The crossing must end itself at 10 s whatever happens. A stuck jump with the controls off is the worst bug in the game.",
+          "Saving during a crossing must not store half a jump. Check how the save treats jump.state today and keep it.",
+          "Reduced motion: half as many ribs, no camera roll, same steering.",
+          "The swarm friend crosses with you. Keep it on the pointer; its behaviour belongs to .devshots/companion-1231/PLAN.md."
+        ]
+      }
     },
     {
       "id": "CONTENT-FINDS-OPEN-DOORS",
@@ -13693,12 +13742,12 @@
     {
       "id": "FX-R-METAL-VAEL-SNIPER-LONG-NOSE-READ",
       "board": "art",
-      "title": "Vael sniper nose line reads instantly at range",
+      "title": "The Lancer gets a body of its own: a gun with an engine on the back",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 74,
+      "priority": 58,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -13706,19 +13755,23 @@
       "serialOn": [],
       "dependsOn": [],
       "files": [
-        "src/render/ships/vaelSniper.js",
-        "src/render/ships/shipKit.js",
-        "src/render/spectrum/silhouettes.js"
+        "tools/blender/forge/ships/ashline_lancer.py",
+        "src/render/partsLibrary.js",
+        "src/render/ships/hostileFittings.js",
+        "src/render/ships/driveIris.js",
+        "src/data/enemies.js",
+        "src/render/assetIndex.json",
+        "src/data/wholeShipReleases.json",
+        "src/data/modelTruthCensus.json"
       ],
       "tests": [
-        "test/ship-kit-shared-roles.test.mjs",
-        "test/combat-feel-bench.test.mjs",
-        "test/ship-kit-merge-uv.test.mjs",
-        "test/spectrum-geometry.test.mjs"
+        "test/drive-iris.test.mjs",
+        "test/live-ship-visual-package-coverage.test.mjs",
+        "test/whole-ship-lod-policy.test.mjs"
       ],
-      "player": "Vael sniper nose line reads instantly at range",
-      "design": "This shipped once (commit tag [fh2:metal-vael-sniper-long-nose-read]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-metal-vael-sniper-long-nose-read.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/ships/vaelSniper.js:67. Left to do: The hull is deliberately tapered at both ends (\"ambiguous front\", §8.7), so a long nose contradicts it. Change to a pale tip band on the existing forward section (VAEL_SECTIONS, loft at :76). Drop src/render/spectrum/silhouettes.js unless the first read shows it is needed. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
+      "player": "You can pick the Lancer out of a crowd by its shape: one long rail with a tiny cab hung under it, like a crane arm that learned to shoot. Before it fires the whole rail slides back a ship's length. That is your moment.",
+      "design": "This id used to ask for a pale tip on a spare hull nobody meets (src/render/ships/vaelSniper.js). The sniper players do meet is the Lancer Sniper, from round 7 of Swarm on, and it flies the same Wasp body as the Shiv you can buy, with two rails bolted on (hostileFittings.js, 'lancer_sniper').\n1. Who it is: a salvage crew took the induction rail off a mass driver that used to shoot ore to orbit, hung the smallest cab they had under it, and now one person lives under a gun. The cab is an afterthought. It is on the left side only.\n2. Shape from above, in Forge metres, total length 20: the rail from x = +11 to x = -9, two bars 0.5 wide with a 0.35 gap you can see stars through; four clamps along it at x = 7.5, 3, -2 and -6.5; the cab, 3.2 long, at x = -2, y = +1.5; one drive, radius 0.9, at x = -9.4, on the rail's own line; two short trim fins at x = -7, span 5. The rail is two thirds of the outline. Nothing else is longer than 3.5.\n3. Colours: bars bare dark steel, clamps the vermilion it wears today (VERMILION in hostileFittings.js), one pale ceramic cap (0xdfffe9) on the front 0.8 of each bar. Only the gap glows, and only while winding up.\n4. The move: put both bars and the clamps in one motion group. Over the wind-up (the 'charge_cue' it has today) the rail slides back 3.5 along x with a hard stop at each clamp: four clicks. On the shot it slams forward in 0.08 s and the whole ship is shoved back.\n5. Route it: a new file name beside the other ashline bodies in partsLibrary.js, the id lancer_sniper in enemies.js, one line in driveIris.js for the drive disc (x is the nozzle's back end plus 0.45 of its length), and take its old carriage out of hostileFittings.js. setAttackStroke(charge) drives the slide.\n6. Hit shape, hull points, weight and behaviour stay the same.",
+      "check": "Preview and pictures: blender -b --python tools/blender/forge/ships/ashline_lancer.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/ashline_lancer.glb --views=chase,close,inspect. Publish with node tools/blender/forge/publish.mjs ashline_lancer. Then one still of round 7 with a Lancer, a Wasp and a Dart in it, all painted flat black in a copy: a stranger must point at the sniper first try.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -13727,7 +13780,29 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Vael sniper nose line reads instantly at range"
+      "outcome": "The Lancer Sniper flies its own hull, and its wind-up can be read from its outline at the edge of the screen.",
+      "craft": {
+        "level": "claude",
+        "moment": "Round seven. Something is standing still out past the crowd, which nothing ever does. It is mostly barrel. The barrel moves back. Click. Click. You have two clicks left to put somebody else in the way.",
+        "sparks": [
+          "The clicks are a count, like the lamps on a Dart. Four stops, and a player who has learned them moves on the third.",
+          "The rail is the best pole in the game. Kill the cab and the wreck is a twenty metre steel bar: swing it and it sweeps the room.",
+          "Through the gap between the bars you can see stars. When it is loaded you cannot."
+        ],
+        "technique": [
+          "Start from ashline_dart.py as a pattern for a small hostile hull: reset, Ship, parts, motion_group, export.",
+          "Build the black outline first: rail, cab and drive, no detail, and look at it at 60 pixels long. If it does not say \"gun\" at that size no detail will save it.",
+          "s.motion_group(name, pivot, parts, parent='hull_core') makes the sliding part; mule.py does it for the blade (about line 380).",
+          "For the wreck, the two fracture halves are optional. If you make them, follow dart_frag_bow.py and split at x = -2, just behind the cab."
+        ],
+        "bar": "At 70 pixels long, in a crowd of thirty, the eye finds it in under a second. A player who has died to it once can say how they will know next time.",
+        "traps": [
+          "The Mothlight also draws the Wasp through this path. Leave it on the Wasp.",
+          "Keep the draw radius the Wasp had, so that it still touches where it seems to. The bars may stick out in front by up to 0.4 of the radius, and shots pass through that part: check it does not feel unfair.",
+          "Do not make it pretty. Rails from a mine, weld beads, a cab with a dented door.",
+          "Publishing touches JSON files other people edit. Commit only your lines, with scripts/fleet/own-commit.sh if they are dirty."
+        ]
+      }
     },
     {
       "id": "FX-R-METAL-MERIDIAN-TRADER-BROAD-CARGO-READ",
@@ -23245,25 +23320,25 @@
     {
       "id": "FX-HELIOS-ONE-SKY-SHADER",
       "board": "art",
-      "title": "One sky shader draws the sky, and each sector's sky colour settings reach the screen",
+      "title": "Space gets its colour back: the deep indigo and the next sector's sky finally reach the screen",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 76,
+      "priority": 42,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HELIOS-FIRST-FRAME"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/deepFieldDesign.js",
         "src/render/spaceBackground.js",
-        "scripts/engine/world-stills.mjs",
-        "src/render/flightPrograms.generated.js"
+        "src/render/flightPrograms.generated.js",
+        "test/deep-field-renderer.test.mjs",
+        "test/dust-sky-hero-frame.test.mjs",
+        "test/space-background-nebula-conditional-bake.test.mjs"
       ],
       "tests": [
         "test/look-moods.test.mjs",
@@ -23273,9 +23348,9 @@
         "test/dust-sky-hero-frame.test.mjs",
         "test/space-background-nebula-conditional-bake.test.mjs"
       ],
-      "player": "Each sector's sky keeps its own saturation and deep tone (a grey industrial sky stays grey, Helios stays deep navy and amber) because the setting that controls it finally reaches the shader that draws it.",
-      "design": "Two sky shaders exist for one material. spaceBackground.js builds `this.layerMaterial` (~:2373) with LAYER_COMPOSITE_VERT/LAYER_COMPOSITE_FRAG (:538/:548) and gives it uPaintedSkySat (:2386, set per sector at :4160) and uDeepTone/uDeepGain (:2405-2406). deepFieldPresentation.js then patches _buildLayers (:173) to swap that same material onto a fullscreen triangle with DEEP_FIELD_VERTEX/DEEP_FIELD_FRAGMENT (src/render/deepFieldDesign.js:85) plus uTravelEdge and the camera uniforms. DEEP_FIELD_FRAGMENT never declares the saturation or deep-tone uniforms, so per-sector paintedSky.saturation and the deep tone are dead data.\n1. deepFieldDesign.js DEEP_FIELD_FRAGMENT: declare `uniform float uPaintedSkySat; uniform vec3 uDeepTone; uniform float uDeepGain;`. In main(), the painted mix `color = mix(color, texture2D(uPaintedSky, skyUv).rgb, uPaintedSkyStrength);` becomes `vec3 plate = texture2D(uPaintedSky, skyUv).rgb; plate = mix(vec3(dot(plate, vec3(0.2126, 0.7152, 0.0722))), plate, uPaintedSkySat); color = mix(color, plate, uPaintedSkyStrength);` (the same luma mix LAYER_COMPOSITE_FRAG uses at ~:620). Just before `gl_FragColor =` add the deep band: `float sfDeepBand = 0.36 + 0.64 * (1.0 - smoothstep(-0.30, 1.05, vSkyUv.y * 2.0 - 1.0)); color += uDeepTone * (uDeepGain * sfDeepBand);` (the uniforms already exist on the material; no setter moves).\n2. One sky shader: spaceBackground.js creates layerMaterial (~:2373) with DEEP_FIELD_VERTEX/DEEP_FIELD_FRAGMENT imported from ./deepFieldDesign.js (it already imports SKY_BASE_GLSL from there; no cycle) instead of LAYER_COMPOSITE_VERT/LAYER_COMPOSITE_FRAG, and deletes those two strings. Keep every uniform and setter. The deepFieldPresentation.js override (:173) is unchanged: it still owns the fullscreen geometry, uTravelEdge and the camera uniforms. test/dust-sky-hero-frame.test.mjs (:170-173) builds the background without the override and then finds 'color += uDeepTone' in the new shader.\n3. scripts/engine/world-stills.mjs STILLS: add `{ id: 'helios-arrival', place: 'sector_helios_prime', tick: 60, covers: 'Helios arrival sky: deep navy and amber, sector saturation reaching the shader' }` with the real spawn pose and no look override.\n4. Rebake the flight program table (node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs programs --bake) and include src/render/flightPrograms.generated.js.\nJudge two stills by opening them: helios-arrival, and belt-rock-near (Ceres Belt, paintedSky saturation 0.68), which must read greyer than at HEAD.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/deepFieldDesign.js,src/render/spaceBackground.js -- node --test test/look-moods.test.mjs test/harbour-underlay.test.mjs test/opaque-state-sort.test.mjs test/deep-field-renderer.test.mjs test/dust-sky-hero-frame.test.mjs test/space-background-nebula-conditional-bake.test.mjs; node --check on each changed file; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show helios-arrival and ... show belt-rock-near, both PNGs opened and looked at; programs --bake output committed.",
+      "player": "Helios is not black any more. Behind your small teal ship lies a deep indigo that thins toward the top of the picture, and the broken ring stands out against it. When you jump, the next sector's sky comes up through this one before you arrive.",
+      "design": "There are two sky shaders and the wrong one runs. src/render/spaceBackground.js builds the sky material with LAYER_COMPOSITE_FRAG (line 505) and sets five values on it. src/render/deepFieldPresentation.js (_buildLayers, about line 181) then swaps in DEEP_FIELD_FRAGMENT from src/render/deepFieldDesign.js (line 166), which has never heard of them: uPaintedSkySat, uDeepTone, uDeepGain, uPaintedSkyBlend, uPaintedSkyNext. So the indigo floor somebody tuned for Helios, the grey of the industrial sectors and the sky fade on a jump are all set every frame and never drawn.\n1. In DEEP_FIELD_FRAGMENT declare the five: uniform float uPaintedSkySat; uniform vec3 uDeepTone; uniform float uDeepGain; uniform float uPaintedSkyBlend; uniform sampler2D uPaintedSkyNext;\n2. In its main(), replace the one painted-sky mix line with these steps, copied from LAYER_COMPOSITE_FRAG: read the plate; if uPaintedSkyBlend > 0.0 mix in uPaintedSkyNext at the same place; pull the plate toward its own grey by uPaintedSkySat; mix the plate over the sky by uPaintedSkyStrength.\n3. Just before \"gl_FragColor =\" add the deep band: float sfDeepBand = 0.36 + 0.64 * (1.0 - smoothstep(-0.30, 1.05, vSkyUv.y * 2.0 - 1.0)); color += uDeepTone * (uDeepGain * sfDeepBand);\n4. The gain was tuned against a shader nobody saw. DUST_DEEP_TONE_GAIN in spaceBackground.js (line 284) is 0.85. Take stills at 0.20, 0.35 and 0.55 and choose by eye. Start from 0.35.\n5. Build the material in spaceBackground.js with DEEP_FIELD_VERTEX and DEEP_FIELD_FRAGMENT straight away, and delete LAYER_COMPOSITE_VERT and LAYER_COMPOSITE_FRAG. Keep the swap in deepFieldPresentation.js: it still owns the full-screen triangle and uTravelEdge.\n6. Bake the shader list once at the end: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs programs --bake.",
+      "check": "npm test -- test/deep-field-renderer.test.mjs test/dust-sky-hero-frame.test.mjs test/look-moods.test.mjs test/space-background-nebula-conditional-bake.test.mjs. Add one assertion to test/deep-field-renderer.test.mjs: every uniform the sky material carries whose name starts with uPainted or uDeep is declared in DEEP_FIELD_FRAGMENT. Then, in one game session, the stills helios-opening, belt-rock-near and adv-helios-traffic (node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show <id>), before and after, side by side.",
       "deletes": [
         "src/render/spaceBackground.js:LAYER_COMPOSITE_FRAG",
         "src/render/spaceBackground.js:LAYER_COMPOSITE_VERT"
@@ -23288,7 +23363,28 @@
         "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): uPaintedSkyBlend / uPaintedSkyNext (the sector cross-fade) are also set on the material but unread by DEEP_FIELD_FRAGMENT; same dead-data shape, left for a follow-up row."
       ],
-      "outcome": "Each sector's sky keeps its own saturation and deep tone (a grey industrial sky stays grey, Helios stays deep navy and amber) because the setting that controls it finally reaches the shader that draws it."
+      "outcome": "The sky settings each sector already has (tone, saturation, cross-fade on a jump) reach the one shader that draws the sky.",
+      "craft": {
+        "level": "claude",
+        "moment": "The first frame of Adventure. You are a small lit ship low on the screen, and the dark round you has a bottom to it: indigo, deep as water, with the broken ring of Helios cut out against it. It feels like a place and not like a missing picture.",
+        "sparks": [
+          "A jump has a horizon. The next sector's sky seeps up through the old one during the crossing, so Ceres arrives as grey-green dusk before the first rock does.",
+          "Sectors get a temperature. Helios is deep and clean, Ceres is dust, Io is bruised. A player blinks at a screenshot and names the sector from the sky alone."
+        ],
+        "technique": [
+          "Do steps 1 to 3 first and take one still. If Helios looks exactly as before, the swap is using a cached shader: set material.needsUpdate and change material.name.",
+          "The band is a gradient up the screen, not a texture: brightest in the lower third where the play is, gone at the top. It costs almost nothing.",
+          "Judge the gain with a hostile ship in the frame. The sky is right when it is clearly not black and the darkest hull is still darker than it.",
+          "The fade on a jump is set in code about lines 4145 to 4197 of spaceBackground.js. Jump once from Helios to Ceres and save a clip; the fade must be finished when control returns."
+        ],
+        "bar": "Mean brightness of an empty patch of Helios sky rises from near 0 to between 8 and 20 out of 255. Stars still sparkle. No visible stripes in the gradient at 1280x720. No ship is harder to see than before.",
+        "traps": [
+          "A lighter sky can eat the dark hulls. This is the real risk: look at raiders against it before you choose the number.",
+          "If stripes show, add a very small per-pixel dither (one 255th), not more colour.",
+          "Do not add clouds, noise or new art. The settings were made; only the wire was cut.",
+          "test/dust-sky-hero-frame.test.mjs builds the background without the swap and looks for the deep tone in the text. It should pass unchanged once step 5 is done."
+        ]
+      }
     },
     {"id":"STRUCT-OPENING-DEAD-HELPERS","title":"The opening keeps one way to find what it draws","domain":"STRUCT","deletes":["src/render/residencyManager.js:collectFirstFlightEffectRootsSteps","src/render/residencyManager.js:collectFirstFlightLayerDrawables","src/render/residencyManager.js:drawableHideSession","src/render/runtime/openingAdmissionPlanning.js:collectOpeningShadowCasterRootCandidates"],"fullRowAt":"c0196beddb"},
     {
@@ -30874,12 +30970,12 @@
     {
       "id": "FX-LOAD-SHOWS-PODS",
       "board": "art",
-      "title": "A loaded Pelican wears its cargo as pods",
+      "title": "A Pelican wears its hold: the pod you see is the pod that drops",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 73,
+      "priority": 56,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -30888,19 +30984,18 @@
       "dependsOn": [],
       "files": [
         "src/render/cargoPodRacks.js",
-        "src/render/renderer.js",
+        "src/render/partsLibrary.js",
+        "src/render/shipMicroMotion.js",
         "src/runtime/representativeCombatActors.js",
         "test/cargo-pod-racks.test.mjs"
       ],
       "tests": [
         "test/instance-appearance-ships.test.mjs",
-        "test/crowd-draw.test.mjs",
-        "test/tidal-engine-boss-hull.test.mjs",
-        "test/lamp-bus.test.mjs"
+        "test/crowd-draw.test.mjs"
       ],
-      "player": "A Pelican, yours or a hauler you meet, carries cargo pods along its flanks: none when empty, two when light, four when valuable, eight when rich. A full hauler is visibly worth robbing.",
-      "design": "New src/render/cargoPodRacks.js: POD_RACKS = { ship_pelican: 8 slots }, two flank rows of 4 at hull-local z = +/-0.55 x radius, x evenly from -0.35 x radius to +0.35 x radius. Pod model places/place_cargo_pod_standard.glb loaded once via loadAuthoredPart(url, { renderer, slot: 'place' }) (src/render/assetLoader.js:838, as fleetLook.js:541 does) and cloned per slot. The sim runs in a worker, so the renderer cannot rely on entity.data.derived.cargoMass: in src/runtime/representativeCombatActors.js carry a 2-bit cargo band per ship beside the dressing code (:55-61 table pattern), computed from data.derived.cargoMass with the aiPorts thresholds (src/systems/aiPorts.js:2367): < 1 empty, < 10 light, < 40 valuable, else rich; the render entity reads it back as data.cargoBand. Pods shown: empty 0, light 2, valuable 4, rich 8. Export podCountForBand(band) (pure) and syncCargoPods(entity, group). The test feeds a Pelican with cargo through the representative encode and decode, not a hand-set field. src/render/renderer.js: call syncCargoPods beside syncHullHitFlash (~:24144); pods are children of the drawn group so they move, bank and die with the ship.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/cargoPodRacks.js,src/render/renderer.js,src/runtime/representativeCombatActors.js,test/cargo-pod-racks.test.mjs -- node --test test/cargo-pod-racks.test.mjs test/instance-appearance-ships.test.mjs test/crowd-draw.test.mjs test/tidal-engine-boss-hull.test.mjs; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show adv-helios-traffic-t800, open the PNG and look at any Pelican in frame.",
+      "player": "Your Pelican carries up to eight real pods along its flanks. Tap Drop and the rearmost one unclips and falls away behind you. A miner you meet with six pods is worth a fight; one with none is not. And when somebody gets shot, the pod that comes off is missing from the rack afterwards.",
+      "design": "Only the Pelican (ship_pelican): the player's, and the traffic roles that fly it (miner, salvor, sweeper in src/data/trafficRoles.js). Ordinary haulers fly the Helios Span, whose containers are part of its model: leave them.\n1. src/render/cargoPodRacks.js. Eight places, two rows of four, at z = plus and minus 0.55 of the draw radius, x = 0.35, 0.12, -0.12 and -0.35 of it. Fill from the front, so the rearmost filled place is always the next to go. Model: places/place_cargo_pod_standard.glb through loadAuthoredPart(url, { renderer, slot: 'place' }) (src/render/assetLoader.js, about 850), loaded once, drawn as instances per ship.\n2. How many. The player's own: one pod per full hold slot, at most eight. Anyone else: the bands the sim already uses (src/systems/aiPorts.js, about 2265): under 1 tonne none, under 10 two, under 40 four, otherwise eight. Export podCount(slots) and podCountForBand(band).\n3. Traffic. The simulation runs in a worker, so the drawing side does not see a stranger's cargo. Send two bits per ship with the other small flags in src/runtime/representativeCombatActors.js (FLAG_DETAIL_RADIX at line 57 is what bosses and rocks use; find two free bits in the low 16 first and say in the receipt which).\n4. Leaving. Bus message cargo:jettisoned for the player and freight:cargoSpilled { carrierId, podIds } for the others. On either, hide the rearmost pod in the same frame the loose pod appears. The clip that held it stays open and lit dull amber for 2 s.\n5. Weight. With a load the pods lag behind the hull: in src/render/shipMicroMotion.js the load rate (LOAD_RATE 10, LOAD_RETURN_RATE 5) is divided by 1 + load, load being 0 to 1 of eight pods. A full Pelican rolls into a turn late and comes back slowly. Picture only; flight is not changed.",
+      "check": "test/cargo-pod-racks.test.mjs: band to count; eight slots give eight pods; a drop hides exactly the rearmost; a traffic Pelican's band survives the trip through the encode and decode in representativeCombatActors.js (drive the real functions, do not set the field by hand). npm test -- test/cargo-pod-racks.test.mjs test/instance-appearance-ships.test.mjs test/crowd-draw.test.mjs. One game run: fill the hold, drop three, save a clip.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -30909,7 +31004,28 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "A Pelican, yours or a hauler you meet, carries cargo pods along its flanks: none when empty, two when light, four when valuable, eight when rich. A full hauler is visibly worth robbing."
+      "outcome": "The hold of a Pelican, the player's or a traffic one, can be counted from outside, and cargo that leaves it leaves the picture too.",
+      "craft": {
+        "level": "claude",
+        "moment": "They are gaining. You are fat with iron and you turn like a house. You tap Drop, feel the clip let go, and watch your own pod tumble back along your wake into the nose of the one behind. Six left. You tap again.",
+        "sparks": [
+          "You can see what you are about to lose. Dropping cargo stops being a number going down and becomes throwing something you can point at.",
+          "A robbed miner flies on with a gap in its rack. You did that, and anyone who meets it later can tell.",
+          "The full ship wallows. Before you know its stats you know it is the one to chase."
+        ],
+        "technique": [
+          "Draw the racks first with a fixed six pods and get them to sit right on the hull: open clamps, pod straps toward the rail. Only then wire the count.",
+          "The loose pod must start where the racked one was. Ask the jettison message for its position and put the pod there on its first frame; if it comes out elsewhere, move the rack place, not the simulation.",
+          "Use one mesh for all clamps of a ship and one instanced mesh for its pods: two draws per Pelican."
+        ],
+        "bar": "At play size a stranger counts the pods on a passing Pelican to within one. The dropped pod seems to come off the ship and not out of the air beside it.",
+        "traps": [
+          "A pod as wide as the ship's collision shape will look as if it should hit things. Keep the racks inside the radius 16 circle.",
+          "A rebuilt ship (repair, new paint, save) must come back with the right count at once, with no pods popping in.",
+          "Do not touch FLAG_DETAIL_RADIX itself: bosses' dress codes live above it.",
+          "Contract cargo cannot be dropped. Show it in the front places with a tied-down strap, so the player sees why Drop skips it."
+        ]
+      }
     },
     {
       "id": "FX-LOAD-SHOWS-HEAVY",
@@ -31173,32 +31289,30 @@
     {
       "id": "FX-WORLD-EVENT-LOADS",
       "board": "art",
-      "title": "Caskets, ingot sleds, crane loads, freight pods and ore skips each look like what they are",
+      "title": "A casket is a casket: the three loads that world events tow look like themselves",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 55,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-WORLD-EVENT-KIT"
-      ],
+      "dependsOn": [],
       "files": [
+        "src/render/worldEventLoads.js",
         "src/render/visualFactory.js",
         "test/world-event-load-looks.test.mjs"
       ],
       "tests": [
         "test/foundry-spill-crate-look.test.mjs",
-        "test/ruud.test.mjs",
-        "test/ruckus.test.mjs"
+        "test/world-events-kit.test.mjs"
       ],
-      "player": "The grave goods on the barge's stern are black caskets with a brass band and one candle; the ingot sleds carry glowing bars; the crane loads wear hazard stripes. Today every world-event load would draw as the same grey canister.",
-      "design": "Template: `buildFoundrySpillCrate` (src/render/visualFactory.js:3266) and its decal `buildSpillCrateDecal` (:3313), landed in commit f86a28fef7 with test/foundry-spill-crate-look.test.mjs. Use the same material, texture and merge helpers it uses.\n1. `buildPayload` (~:8690): first line `if (typeof e?.data?.payloadType === 'string' && e.data.payloadType.startsWith('world_event_')) return buildWorldEventLoad(e);`.\n2. `export function buildWorldEventLoad(e)` beside buildFoundrySpillCrate; r = e.radius (default 10); group name `world-event-load:<payloadType>`; each look at most 6 meshes and 400 triangles. Merge parts that share a material into one mesh with `mergeCompatibleGeometries` (as the spill crate's four straps are merged), so the sled is two meshes (the deck and both runners in one rust mesh, the four bars in one orange mesh) and the skip is two (the floor and four walls in one rust mesh, the six rocks in one dark mesh). House style: riveted plate and stencil lit by one neon accent; never fantasy, never steam pipes.\n- world_event_casket: box 2.4r x 0.8r x r (long along local x), graphite #2B2B30 matte; a brass #B08A3A band 0.12r wide round the middle; one warm-white #F2E6C8 emissive (2.0) octahedron of radius 0.18r on top at one end (the candle).\n- world_event_sled: deck 2r x 0.12r x 1.4r rust #8A4B24 on two runners 2.2r x 0.15r x 0.2r at z = +/-0.6r; four ingot bars 0.9r x 0.25r x 0.3r in a 2 x 2 stack, forge orange #E8812F emissive 0.6.\n- world_event_crane_load: crate cube 1.6r with amber #F2B233 and black #141414 45-degree hazard stripes on its +z and -z faces (one canvas decal like buildSpillCrateDecal on two shared PlaneGeometry meshes, as the spill crate's front and back) and a hook eye on top: `new THREE.TorusGeometry(0.3 * r, 0.06 * r, 6, 12)` (144 triangles).\n- world_event_freight: capsule along x, `new THREE.CylinderGeometry(0.6 * r, 0.6 * r, 1.8 * r, 10, 1, true)` with two hemisphere caps `new THREE.SphereGeometry(0.6 * r, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2)` (all merged into one cream mesh), cream #D9D2C0, an amber #F2B233 band at the middle: `new THREE.CylinderGeometry(0.62 * r, 0.62 * r, 0.3 * r, 10, 1, true)`. Both cylinders lie along local x (rotate them a quarter turn about z).\n- world_event_skip: an open-top bin 1.8r x 0.9r x 1.4r (floor and four walls 0.1r thick) in rust #C9772E holding six dark #3A3530 icosahedron rocks (detail 0, radius 0.3r) that show above the rim.\n- any other world_event_ type: the casket without the candle.\n3. +test/world-event-load-looks.test.mjs, copying the canvas stub of test/foundry-spill-crate-look.test.mjs: for each of the five types, `buildWorldEventLoad({ id: 1, type: 'payload', radius: 12, data: { payloadType } })` returns a group named `world-event-load:<type>` with at most 6 meshes and at most 400 triangles summed; through the live factory (buildPayload is not exported), `createVisualFactory().build({ id: 2, type: 'payload', radius: 12, data: { payloadType: 'world_event_sled' } })` returns an object whose `name` is 'world-event-load:world_event_sled' (the factory call of test/foundry-spill-crate-look.test.mjs:68-71).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,test/world-event-load-looks.test.mjs -- node --test test/world-event-load-looks.test.mjs test/foundry-spill-crate-look.test.mjs",
+      "player": "Behind the candle barge trails a long black casket with a brass band and one candle burning on the lid. Behind the ingot train come sleds stacked with bars still glowing from the pour. You can rope either one, and you know what it means to.",
+      "design": "Three payload types are really spawned by src/systems/plants/worldEventsPlant.js: world_event_casket (radius 9), world_event_sled (radius 10, four in a row) and world_event_vent (radius 7). All three draw as the plain canister. (The old order also asked for crane loads, freight pods and ore skips. Nothing spawns those. Do not build them.)\n1. New file src/render/worldEventLoads.js with export function buildWorldEventLoad(e). Take the materials and the merge helper the way buildFoundrySpillCrate in src/render/visualFactory.js does: one mesh per material. r = e.radius. x is the long way. Name the group 'world-event-load:' + payloadType.\nCASKET, about 2.4r long: a six-sided coffin outline drawn from above with THREE.Shape: points (x, z) in r: (1.2, .28) (.55, .5) (-1.2, .34) (-1.2, -.34) (.55, -.5) (1.2, -.28). Extrude it 0.5r high with a 0.05r bevel, colour 0x2b2b30. A lid: the same outline at 0.9 size, 0.1r high, on top, 0x3a3b42. Two brass straps across it, 0.1r wide, 0xb08a3a, rough. Three pairs of rope handles on the long sides: short half rings (TorusGeometry, radius .1r, tube .025r, arc PI), 0x8a7a5c. On the lid above the wide end, a stub of candle (cylinder .07r by .14r, 0xd8ccb0) with a flame: one small cone .05r by .16r, glowing 0xffe2b0 at strength 2.4.\nSLED, about 2.2r long: two runners turned up at the front (a flat bar plus a short bar tilted up 35 degrees), 0x4a3f38; a deck of five loose planks with gaps, 0x6a4a34; eight ingots in two layers (five below, three above, each .5r by .18r by .22r, each turned 2 to 5 degrees so no two are square), glowing 0xe8812f at strength .6 on their lower faces and dark scale 0x3a2a22 on top; a chain hook at the front.\nVENT, about 1.8r across: a round plate 0.16r thick, bent: lift every point with x > .3r by (x - .3r) * .8. Six bolt holes round the edge, two with the torn bolt still in. Underside scorched 0x1a1512; top hazard paint 0xc8a032 worn to steel at the rim.\n2. In buildPayload in visualFactory.js (about 6710) add as the first line: if (e?.data?.payloadType === 'world_event_casket' || e?.data?.payloadType === 'world_event_sled' || e?.data?.payloadType === 'world_event_vent') return buildWorldEventLoad(e);\n3. Limits: 5 meshes and 900 triangles each.",
+      "check": "test/world-event-load-looks.test.mjs, with the canvas stub from test/foundry-spill-crate-look.test.mjs: each of the three types builds a group of the right name within the limits; createVisualFactory().build({ id: 2, type: \"payload\", radius: 10, data: { payloadType: \"world_event_sled\" } }) gives the sled; an unknown type still gives the canister. npm test -- test/world-event-load-looks.test.mjs test/foundry-spill-crate-look.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -31207,8 +31321,28 @@
       "leadNotes": [
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
-      "outcome": "The grave goods on the barge's stern are black caskets with a brass band and one candle; the ingot sleds carry glowing bars; the crane loads wear hazard stripes. Today every world-event load would draw as the same grey canister.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "outcome": "The casket, the ingot sled and the blown vent cover each have their own body in place of the grey canister.",
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "craft": {
+        "level": "any",
+        "moment": "You came for salvage. You throw the Rope at the thing behind the barge, reel it round, and there is a candle on it. Somebody is in there. The whole procession has stopped. What you do next is yours.",
+        "sparks": [
+          "The candle leans. Tilt the flame back against the casket's speed, up to 35 degrees at 120 WU/s, and it goes out above that. Tow it gently or carry a dark box.",
+          "The bars cool. A sled that leaves the Forge glowing at .6 is down to .1 two minutes later, so a pilot can see how long ago the train left."
+        ],
+        "technique": [
+          "THREE.Shape plus THREE.ExtrudeGeometry makes a solid from an outline: draw the outline from above, give it a height, then turn it to lie flat (rotateX by -PI / 2).",
+          "Merge all parts of one colour with mergeCompatibleGeometries, as the spill crate merges its straps.",
+          "The leaning flame and the cooling bars are read from e.vel and from simTime in userData.updateRuntimeState(entity, simNow), which the renderer calls every frame. Do them last; the loads are already better without them."
+        ],
+        "bar": "From the play camera, as a black outline, the three are different: a long box with shoulders, a low stack on skis, a bent disc.",
+        "traps": [
+          "No plain boxes with a colour on. If a part could be a shoe box, it needs its bevel, its strap or its bend.",
+          "The loads are ropeable and get hit. Keep everything inside the radius so the picture touches where the body does.",
+          "Glow only on the flame and the bars.",
+          "Give every shared geometry and material one module-level copy. Making new ones per load leaks memory."
+        ]
+      }
     },
     {
       "id": "CONTENT-WORLD-EVENT-BELLS",
@@ -42954,6 +43088,128 @@
           "Leave the Hitch alone. Its model still has two bright blue drum ends, but in flight src/render/ships/hitchTowRig.js swaps them for a real drum that turns with the Rope; a steel one in the model would poke through it.",
           "Skip step 3 and the glow hangs in empty space in front of the nozzle.",
           "Blender prints many warnings and still works. What matters is that the .glb file has a new time."
+        ]
+      }
+    },
+    {
+      "id": "FX-GATE-ARMS",
+      "board": "engine",
+      "title": "The gate grabs you: two steel arms close on the ship and the lights wind up",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 47,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx/gateAperture.js",
+        "src/render/vfx/gateArms.js",
+        "test/gate-arms.test.mjs"
+      ],
+      "tests": [
+        "test/inf-gate-departure.test.mjs",
+        "test/infrastructure-motion.test.mjs",
+        "test/gate-aperture.test.mjs"
+      ],
+      "player": "When a jump starts, two arms swing in from the sides of the gate and clang shut on your ship, one, two. The contact lights tick round the ring, faster and faster. Then the arms fly open and you are gone.",
+      "design": "Picture only. The jump keeps its present length (1.2 s); nothing in the simulation changes. The owner is GateAperture in src/render/vfx/gateAperture.js: it already knows which gate is used, where its ring is and how far the jump has got.\nIts mesh is laid in the ring. In the mesh's own frame: 1 unit is the radius of the ring of emitter tips; z runs sideways across the opening; x runs up and down; y points out of the throat. So an arm hinged at the side of the ring and turned about x swings like a door.\n1. New file src/render/vfx/gateArms.js, export function buildGateArms(). It returns { root, arms: [left, right] }. Each arm is a THREE.Group at (0, 0, 1) or (0, 0, -1): that point is the hinge. Inside each group, reaching toward the middle (toward z = 0): two side plates 0.50 long, 0.10 tall (x) and 0.03 thick (y), 0.07 apart; five short cross struts between them; at the free end a fork of two prongs 0.14 long spread 30 degrees up and down; outside the hinge a counterweight block 0.14 by 0.12 by 0.12. Colours: plates 0x3a4652, struts 0x59636d, fork pads 0x15181c with a bright worn inner edge 0x9aa4ac, one hazard band 0xc8a032 just behind the fork. Material: machineryMaterial from src/render/ships/shipKit.js. Merge by colour, 4 meshes an arm.\n2. Same file, export function gateArmAngles(t), t in seconds since the jump began, returning [left, right] in degrees, where 70 is open and 0 is closed. eo(u) = 1 - (1 - u) ** 3.\n   t < 0: both 70.\n   left closes from t = 0 to 0.08: 70 * (1 - eo(t / 0.08)). right does the same from t = 0.12 to 0.20.\n   Just after an arm closes it springs back 2 degrees and settles, over 0.06 s: 2 * sin(PI * (t - closedAt) / 0.06).\n   From t = 1.0 to 1.06 both go back to 70: 70 * eo((t - 1.0) / 0.06). After that 70.\n3. In GateAperture: build the arms once in the constructor and add root to this.mesh. Each update set arms[0].rotation.x and arms[1].rotation.x from gateArmAngles(firing ? jump.blend * 1.2 : -1), left positive and right negative, in radians. Open must fold them away from the ship's side of the ring: if the arms open toward the ship, change both signs.\n4. The wind-up you can count: the contact lights now slide round with \"time * 3.7\" in the pulse line. While firing, replace time * 3.7 by PI / 6 * Math.floor(windSteps(t)), with windSteps(t) = t < 0.2 ? 0 : 4 * (t - 0.2) + 7.5 * (t - 0.2) ** 2. That ticks from 4 a second up to 16.\n5. Reduced motion: each arm takes 0.3 s to close and does not spring; the lights do as they do today. Free the geometry where the class frees its own.",
+      "check": "test/gate-arms.test.mjs: gateArmAngles(-1) is [70, 70]; at 0.05 the left is under 10 and the right is 70; at 0.5 both are 0; at 1.1 both are 70; over 300 samples none is below 0 or above 72. Build the arms and turn them closed: no point comes nearer to the middle than 0.30 and none lies farther out than 1.2. npm test -- src/render/vfx/gateAperture.js test/gate-arms.test.mjs and the gate tests the command names. One clip of a jump out of Helios.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-GATE-ARMS"
+      ],
+      "leadNotes": [
+        "Area 4 plan review, 1 January 2027: split from FX-GATE-TRANSIT so that the gate itself moves first and the load on the Rope crosses too."
+      ],
+      "outcome": "When a jump starts, two arms swing in from the sides of the gate and clang shut on your ship, one, two. The contact lights tick round the ring, faster and faster. Then the arms fly open and you are gone.",
+      "craft": {
+        "level": "any",
+        "moment": "You nose into the gate as you have before. This time it takes hold of you. Clang. Clang. Under your feet something starts to count, quicker and quicker, and you have just time to think: oh, it is going to throw me.",
+        "sparks": [
+          "One, then two. The gap of a tenth of a second between the arms is what makes them two machines and not one picture.",
+          "The fork pads are worn to bare metal where ten thousand ships have been held. Leave the pads dark and their inner edges bright.",
+          "It is the player's own Rope trick done by a building: catch, wind, let go."
+        ],
+        "technique": [
+          "Write gateArmAngles and its test before you draw anything. It is pure arithmetic.",
+          "A hinge is a group placed at the hinge. Draw the arm inside it, off to one side, then turn the group.",
+          "Look at it from the play camera, high and a little behind. The ring stands upright, so from up there you see mostly the two arms coming in from left and right. That is the picture you are making.",
+          "Everything you need to know about the jump is in state.jump: via, state and blend. The class reads them already."
+        ],
+        "bar": "In a clip at normal speed you see two separate closings. In a still at t = 0.5 both forks touch the sides of the ship's place in the middle of the gate.",
+        "traps": [
+          "Only the gate you leave from moves. The class already follows one gate; do not add arms to every gate in the sector.",
+          "Your ship is about 0.4 units from nose to middle. If a fork goes through it, shorten the plates, not the prongs.",
+          "The batch this mesh draws is see-through light. The arms are solid steel with their own material. Do not put them into the batch.",
+          "Nothing here may hold, slow or push the real ship."
+        ]
+      }
+    },
+    {
+      "id": "SIM-GATE-BRINGS-LOAD",
+      "board": "engine",
+      "title": "What is on your Rope comes through the gate with you",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 62,
+      "seat": "astra-high",
+      "budgetMin": 150,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/world.js",
+        "src/systems/tetherGameplay.js",
+        "test/gate-brings-load.test.mjs"
+      ],
+      "tests": [
+        "test/continue-tow-line-restore.test.mjs",
+        "test/mop.test.mjs",
+        "test/ruckus.test.mjs",
+        "test/haul.test.mjs"
+      ],
+      "player": "You have a wreck on the Rope worth more than your ship, and the buyer is one sector over. So you drag it into the gate. The gate groans, throws you both, and you come out with it still swinging behind you.",
+      "design": "Today a jump cuts the Rope: src/systems/tetherGameplay.js (about line 321) resets on 'sector:exit' and again on 'sector:enter', and the load stays behind. For a game about hauling that is a wall in the middle of the world.\n1. At the commit of a gate jump (not a drive jump), if the player has a live Rope on a loose body of 400 tonnes or less that is not a ship with a living crew, note { id, generation, its place and speed relative to the ship, line length }. Refuse nothing: if the body does not qualify the Rope is cut as today, and the pilot is told once: \"Too heavy for the gate. It stays.\"\n2. On arrival, before the old sector is put away, give that one body to the new sector (syncEntitySectorMembership in src/core/entityIndex.js is how other systems move a body's home), place it where it was relative to the ship, turned to the way the ship now faces, with the ship's speed.\n3. Fasten the Rope again the way Continue does. A saved game already restores a tow line: read test/continue-tow-line-restore.test.mjs and use that path. Do not write a second one.\n4. Make room: if the spot is taken, slide the body back along the line until it is clear. Never inside the gate ring.\n5. The body keeps its owner, its price, its contract and its heat with the law. If it is stolen in Helios it is stolen in Ceres.\n6. An enemy on your Rope comes too, if it is under the weight limit and its drive is dead. A live one breaks loose at the throw.",
+      "check": "test/gate-brings-load.test.mjs: tow a 60 tonne wreck through a gate, step the real world and tether systems, and find the same id, the same price and a live Rope of the same length on the far side; the same at 900 tonnes stays behind and says so; a save made after arrival reloads with the Rope on. npm test -- test/gate-brings-load.test.mjs test/continue-tow-line-restore.test.mjs. Then npm run -s check:sim:quick; name any replay that moved.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-GATE-BRINGS-LOAD"
+      ],
+      "leadNotes": [
+        "Area 4 plan review, 1 January 2027: split from FX-GATE-TRANSIT so that the gate itself moves first and the load on the Rope crosses too."
+      ],
+      "outcome": "You have a wreck on the Rope worth more than your ship, and the buyer is one sector over. So you drag it into the gate. The gate groans, throws you both, and you come out with it still swinging behind you.",
+      "craft": {
+        "level": "claude",
+        "moment": "You found it in Ceres: a whole engine block, still good. Helios pays double. It takes you ten minutes to drag it to the gate. You line up, hold your breath, and go through. You look back. It is still there.",
+        "sparks": [
+          "The gate becomes part of the haul. You can plan a job across two sectors with one load, and the crossing is the tense part, not the break in it.",
+          "You come out with a wrecking ball already swinging. If somebody was waiting for you at the far gate, they should have thought of that.",
+          "One of the endings of the story is a jump with the great load on the Rope. This is the rule that makes it a thing the pilot has done a hundred times before."
+        ],
+        "technique": [
+          "Start with the test and a body that does not cross. Then make it cross without the Rope. Then the Rope.",
+          "In world.js the crossing ends in _tickJumping (about 7100). \"jump:arrive\" goes out after the ship is placed; fasten the Rope after that, or the reset on \"sector:enter\" cuts it again.",
+          "Positions in this game are global. The offset is (body - ship), turned by the difference between the two headings."
+        ],
+        "bar": "Ten crossings in a row with a load: no lost body, no double, no Rope to nothing. The load arrives behind the ship and not on top of it.",
+        "traps": [
+          "A body that lives in two sectors at once is the classic fault here. After arrival, count bodies with that id across the whole state: exactly one.",
+          "The old sector may later want to put its wreck back. Mark its record as taken, the way a wreck that was sold is marked.",
+          "Only the one body on the Rope. Chains of things tied to it stay, or a clever player brings a station.",
+          "Does not wait for FX-GATE-TRANSIT. When that lands, the load is drawn behind the ship in the lane."
         ]
       }
     }
