@@ -6,6 +6,7 @@ import { compareHaul } from './swarmHaulPilot.mjs';
 import { flyOpeningTarget, openingResult, watchOpeningKills } from './swarmRound11.mjs';
 
 const ghost = {
+  observeSetup: watchLights,
   wave: 13, play: 'ghost', focus: 'quiet_ghost', deadline: 15, count: 1, target: kind => kind === 'quiet_ghost',
   rule: swarmCourseFor(13, 'helios_core').flourish, credits: 65,
   miss: 'first Ghost not claimed by 15 seconds', wrongPay: 'paid without an early first Ghost',
@@ -15,14 +16,18 @@ const ghost = {
   },
 };
 
-export function watchGhostReceipts(h) {
-  const watch = watchOpeningKills(h, ghost);
-  // In flight the checkpoint joins after the initial dim request. Report
-  // only the lighting requests actually seen by this observer.
-  watch.row.lights = [];
-  h.bus.on('swarm:arenaLights', e => {
-    if (e.wave === ghost.wave) watch.row.lights.push({ level: e.level, fadeS: e.fadeS, reason: e.reason });
+// The dim command is sent before the pilot gets the controls.
+export function watchLights(bus) {
+  const lights = [];
+  bus.on('swarm:arenaLights', e => {
+    if (e.wave === ghost.wave) lights.push({ level: e.level, fadeS: e.fadeS, reason: e.reason });
   });
+  return lights;
+}
+
+export function watchGhostReceipts(h, lights = watchLights(h.bus)) {
+  const watch = watchOpeningKills(h, ghost);
+  watch.row.lights = lights;
   return watch;
 }
 

@@ -121,7 +121,7 @@ async function preparedSetup(sim, setup, wave) {
 // The comparison pilot is the Hornet. Passing the door's first ship also
 // brings its own opening gun, independent of a returning pilot's profile.
 export async function openingFlight({ seed = 73311, course = true, production = false, wave = 1, big = false,
-    hullId = 'ship_hornet' } = {}) {
+    hullId = 'ship_hornet', observeSetup } = {}) {
   assert.ok(course || !production, 'the production door always includes the course');
   assert.ok(!big || production, 'Big swarm needs the production battle system');
   assert.ok(wave === 1 || (production && Number.isSafeInteger(wave) && wave > 1), 'a checkpoint uses the production course');
@@ -167,6 +167,7 @@ export async function openingFlight({ seed = 73311, course = true, production = 
     assert.equal(state.run.phase, 'active', 'could not enter the next fight');
   };
   try {
+    observeSetup?.(bus);
     const ready = production ? await preparedSetup(sim, setup, wave) : applySandboxSetup(sim, crucibleLaunchConfig(setup, 'swarm', setup));
     assert.ok(ready?.ok, ready?.reason);
     assert.equal(state.player.combatProfile, 'crucible', 'exclude Adventure shield assist');

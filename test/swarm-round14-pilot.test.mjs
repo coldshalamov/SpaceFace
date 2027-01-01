@@ -84,6 +84,8 @@ test('aim across drift and reject an immovable body or a box that grabs the Anch
   const body = { id: 2, type: 'asteroid', pos: { x: 0, z: 0 }, vel: { x: 0, z: 15 }, radius: 12, mass: 16 };
   const cast = anchorThrow(state, target, body);
   assert.ok(cast.aim.z < cast.from.z && cast.aim.x > cast.from.x);
+  const pair = { ...state, entityList: [body, { ...body, id: 3, pos: { x: 26, z: 0 } }] };
+  assert.deepEqual(anchorThrow(pair, target, body).aim, target.pos);
   assert.equal(anchorThrow(state, target, { ...body, physicsBody: { dynamic: false } }), undefined);
   assert.equal(anchorThrow(state, target, { ...body, pos: { x: 80, z: 0 } }), undefined);
 });

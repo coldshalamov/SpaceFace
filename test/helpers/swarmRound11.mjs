@@ -75,10 +75,12 @@ export function openingResult(row, spec) {
 export async function flyOpeningTarget(play, spec, watch) {
   assert.ok(play === 'gun' || play === spec.play);
   const { openingFlight } = await import('./swarmOpeningFlight.mjs');
-  const h = await openingFlight({ production: true, wave: spec.wave, seed, hullId });
+  let opening;
+  const h = await openingFlight({ production: true, wave: spec.wave, seed, hullId,
+    observeSetup(bus) { opening = spec.observeSetup?.(bus); } });
   const { state, pilot, step, aimAt, send } = h;
   try {
-    const { row, elapsed } = watch(h);
+    const { row, elapsed } = watch(h, opening);
     const start = state.tick, finish = watchKills(h, row), flank = passAcross(h);
     const range = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
     let firing = false, focus;

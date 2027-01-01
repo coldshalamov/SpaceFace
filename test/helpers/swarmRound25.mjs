@@ -4,8 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { TICKS_PER_SECOND } from '../../src/core/clock.js';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import {
-  telekinesisBoxBudget, telekinesisBoxCatches, telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, telekinesisPlateBody,
+  telekinesisBoxBudget, telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, telekinesisPlateBody,
 } from '../../src/data/telekinesis.js';
+import { throwsTogether } from './swarmThrowAim.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { compareHaul, watchReceipts } from './swarmHaulPilot.mjs';
 import { watchKills } from './swarmLoadApproach.mjs';
@@ -87,9 +88,7 @@ export function sternThrow(state, boss, body, ticks) {
   if (!(speed > 0) || 4 + TICKS_PER_SECOND * d / speed >= ticks) return;
   // A salvo already spends the lateral part of its push cancelling drift.
   // Correcting the pointer as well would drive the body past the seam.
-  const salvo = state.player?.telekinesis?.orbit?.length > 0 || state.entityList?.some(other =>
-    other !== body && !other._haul && telekinesisEligible(other, state.playerId)
-      && telekinesisBoxCatches(box, other) && !telekinesisPlateBody(other, state.playerId));
+  const salvo = throwsTogether(state, body, box);
   return { box, from: { x, z }, momentum: body.mass * speed * facing,
     aim: salvo ? { x: x + dx, z: z + dz } : { x: x + d * (forward * ux + side * uz) / push, z: z + d * (forward * uz - side * ux) / push } };
 }

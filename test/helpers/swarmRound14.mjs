@@ -8,6 +8,7 @@ import { SWARM_WAVE_DURATION_TICKS } from '../../src/data/swarmMode.js';
 import { telekinesisBoxCatches, telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor,
   telekinesisPlateBody } from '../../src/data/telekinesis.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
+import { throwsTogether } from './swarmThrowAim.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { compareHaul, watchReceipts } from './swarmHaulPilot.mjs';
 import { watchKills } from './swarmLoadApproach.mjs';
@@ -78,7 +79,7 @@ export function anchorThrow(state, target, body) {
   const closing = forward + vx * ux + vz * uz;
   if (!(closing > 60 && d / closing < 1.5)) return;
   return { box, from: { x, z }, score: body.mass * closing / d,
-    aim: { x: x + d * (forward * ux + side * uz) / push, z: z + d * (forward * uz - side * ux) / push } };
+    aim: throwsTogether(state, body, box) ? { ...target.pos } : { x: x + d * (forward * ux + side * uz) / push, z: z + d * (forward * uz - side * ux) / push } };
 }
 
 export async function roundFourteen(play = 'throw') {

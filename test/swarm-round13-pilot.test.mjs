@@ -9,7 +9,7 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
-import { ghostResult, watchGhostReceipts } from './helpers/swarmRound13.mjs';
+import { ghostResult, watchGhostReceipts, watchLights } from './helpers/swarmRound13.mjs';
 
 const wave = 13, seed = 73311, arenaId = 'helios_core';
 const paid = { wave, line: 'Caught the first Ghost early.', credits: 65 };
@@ -38,6 +38,7 @@ function haunt(play) {
     assert.ok(plan.schedule.some(e => e.enemyId === 'quiet_ghost' && e.count > 0));
     const ghost = add(2), wasp = add(3, 'wasp_swarmer'), other = add(4);
     bus.emit('run:wavePlanned', { wave, plan });
+    const lights = watchLights(bus);
     if (play === 'joined') {
       bus.emit('run:waveStarted', { wave });
       const mark = { wave, simTime: state.simTime };
@@ -45,7 +46,7 @@ function haunt(play) {
       state.tick++;
       state.simTime += 1 / 60;
     }
-    const { row } = watchGhostReceipts(ctx);
+    const { row } = watchGhostReceipts(ctx, lights);
     if (play !== 'joined') bus.emit('run:waveStarted', { wave });
     function sink(victim, cls, ticks) {
       state.tick = 600 + ticks;
@@ -87,7 +88,7 @@ test('Lights Out pays a first Ghost at the fifteen-second boundary, by gun or ro
 test('joining after the dim request preserves the wave clock and only reports the light change seen', () => {
   const row = haunt('joined');
   assert.equal(row.opening[0].t, 5);
-  assert.deepEqual(row.lights.map(e => e.reason), ['swarm_lights_restore']);
+  assert.deepEqual(row.lights.map(e => e.reason), ['swarm_lights_out', 'swarm_lights_restore']);
   assert.equal(ghostResult(row).earned, true);
 });
 
