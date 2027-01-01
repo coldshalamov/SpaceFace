@@ -6,7 +6,7 @@ import { VAULT_BY_SECTOR, WRECK_VAULTS } from '../src/data/wreckVaults.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildAuthoredPlaceProp, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createPassageView, lowPassageEye, passageApproach, seatWreckEye } from '../src/render/flightPassageView.js';
-import { buildHoldGeometry, CAVITY_DEPTH, FRAME_PITCH, PLATE_DEPTH, TRIM } from '../src/render/wreckHoldKit.js';
+import { buildHoldGeometry, CAVITY_DEPTH, FRAME_PITCH, LIGHT_ROWS, PLATE_DEPTH, RAIL_ROWS, TRIM } from '../src/render/wreckHoldKit.js';
 import { passageBarSpec } from '../src/world/flightPassageLayout.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createChaseCamera } from '../src/render/camera.js';
@@ -474,6 +474,9 @@ test('wreck plates take the bow light while the live strips stay lit across all 
     };
     assert.ok(power(73,0) > power(66,0) && power(66,0) > power(42,0));
     assert.equal(power(73,1), power(42,1), 'the far face does not see the rail');
+    for (let j = 0; j < attributes.position.count; j++) if (attributes.position.getY(j) < -84) {
+      assert.ok(attributes.uv1.getY(j) * LIGHT_ROWS < RAIL_ROWS, 'the lamps inside the walls do not light the floor');
+    }
     // Ice, stone and slag are a third draw, with the field rock's own picture on the plates' shader.
     const rocky = vault.bars.some(([key,,,,, low]) => !low && ['ice', 'stone', 'slag'].includes(key));
     assert.equal(groups.length, rocky ? 3 : 2, vault.name);

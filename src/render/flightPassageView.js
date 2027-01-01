@@ -17,7 +17,7 @@ import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialR
 import { standardMaterial } from './ships/shipKit.js';
 import { refreshStaticTransform } from './staticChildMatrices.js';
 import { worldNowFor } from './worldFrame.js';
-import { holdLight, holdParts, HOLDS, LIGHT_ROWS } from './wreckHoldKit.js';
+import { holdLight, holdParts, HOLDS, LIGHT_GAIN, LIGHT_ROWS } from './wreckHoldKit.js';
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -542,6 +542,7 @@ function finish(strip, rough, metal, gain, relief) {
   neutral.needsUpdate = true;
   surface.map = surface.bumpMap = neutral;
   surface.bumpScale = relief;
+  surface.lightMapIntensity = LIGHT_GAIN;
   surface.color.setScalar(gain);
   const owner = new AbortController();
   /** Take a sheet when it comes. The field rock's belongs to its library and is only lent. */

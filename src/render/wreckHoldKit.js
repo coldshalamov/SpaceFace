@@ -49,8 +49,10 @@ const TALL = { panel: [776, 8, 240, 496], door: [520, 8, 240, 496] };
 
 // The light map: the glow of the safe rail by depth, then a ramp for light that somebody left burning
 // inside the hull. The left column is the hold's own lamp, the right one a sodium work light.
-export const RAIL_ROWS = 85, GLOW_ROW = 88, LIGHT_ROWS = 104;
-const railLight = (y, far) => [far ? .75 : .25, (.5 - y) / LIGHT_ROWS];
+// A lamp a few units off is far brighter than the sky, so the material multiplies the whole map by LIGHT_GAIN.
+export const RAIL_ROWS = 85, GLOW_ROW = 88, LIGHT_ROWS = 104, LIGHT_GAIN = 5;
+/** The floor hangs below the foot of the walls and must not run on into the ramp. */
+const railLight = (y, far) => [far ? .75 : .25, (.5 - Math.max(FOOT, y)) / LIGHT_ROWS];
 const glow = (level, sodium = false) => [sodium ? .75 : .25, (GLOW_ROW + .5 + 15 * Math.min(1, level)) / LIGHT_ROWS];
 /** Its two columns of RGBA bytes for one hold. */
 export function holdLight(strip) {
@@ -59,10 +61,10 @@ export function holdLight(strip) {
     const ramp = Math.max(0, (y - GLOW_ROW) / 15), inside = y >= RAIL_ROWS;
     const color = inside && side ? sodium : strip;
     // Light on the wall just behind the recessed rail. The second column faces the open keel, away from it.
-    const gain = inside ? ramp * ramp : side ? 0 : .68 / (1 + ((y - 73) / 3.8) ** 2), i = (y * 2 + side) * 4;
-    pixels[i] = 5 + 250 * color.r * gain;
-    pixels[i + 1] = 8 + 247 * color.g * gain;
-    pixels[i + 2] = 13 + 242 * color.b * gain;
+    const gain = inside ? ramp * ramp : side ? 0 : .68 / LIGHT_GAIN / (1 + ((y - 73) / 3.8) ** 2), i = (y * 2 + side) * 4;
+    pixels[i] = 1 + 254 * color.r * gain;
+    pixels[i + 1] = 2 + 253 * color.g * gain;
+    pixels[i + 2] = 3 + 252 * color.b * gain;
     pixels[i + 3] = 255;
   }
   return pixels;
@@ -130,7 +132,6 @@ export function* holdParts(vault) {
   }
   /** Light by height between two levels: for the inside of a hole with a lamp at the bottom. */
   function shaft(a, b, d, e, tint, k, low, high, part, sodium) {
-    k *= 1.8; // It is lit by the light map alone, and that lies far below daylight.
     const w = Math.hypot(b[0] - a[0], b[2] - a[2]), h = Math.abs(d[1] - b[1]), stood = h > w;
     const at = (s, t) => stood ? [s, t * .5] : [s, t];
     sheet([[a, ...at(0, 0), k, glow(low, sodium)], [b, ...at(1, 0), k, glow(low, sodium)], [d, ...at(1, 1), k, glow(high, sodium)], [e, ...at(0, 1), k, glow(high, sodium)]], tint, part, stood);
@@ -302,7 +303,7 @@ export function* holdParts(vault) {
         // Bent out and back over the plate, so that its bright torn edge catches the lamp.
         const lift = .45 + .45 * chance(seed, j, 5), far = .3 + .35 * chance(seed, j, 7);
         const tip = on(hole[j][0] + (hole[j][0] - u) * far, hole[j][1] + (hole[k][1] - hole[j][1]) * .2, -deep * (1 - lift));
-        quad(q, p, tip, null, bright, .5, 1.3, PART.bare);
+        quad(q, p, tip, null, bright, .3, .8, PART.bare);
         quad(p, q, tip, null, rust, .3, .8, PART.bare);
       }
       // The far skin, lit from a tube that still burns low down in the wall.
