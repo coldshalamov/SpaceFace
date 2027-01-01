@@ -450,11 +450,11 @@ function fractureSwarmBoss(ctx, record, boss) {
     : min + Math.floor((ctx.state.rng?.() ?? 0.5) * (max - min + 1));
   const mass = boss.physicsBody?.mass || boss.mass;
   const canKeepJaw = halves.length === 2 && mass > SWARM_MAW_OFFCUT.mass;
-  let admission = reserveFracture(ctx.state, halves.length + count, { removals: 1 });
+  let admission = reserveFracture(ctx.state, halves.length + count, { removals: 1, bossBreakId: boss.id });
   // Both halves and the jaw form one complete break. Keep the remaining
   // plating on the halves if the native step cannot mint the full scatter.
   const compact = !admission && canKeepJaw;
-  if (compact) admission = reserveFracture(ctx.state, 3, { removals: 1 });
+  if (compact) admission = reserveFracture(ctx.state, 3, { removals: 1, bossBreakId: boss.id });
   if (!admission) return empty(livePiecesFit(ctx.state, compact ? 3 : halves.length + count)
     ? 'step budget' : 'live piece limit');
   const chunks = seams ? planSwarmBossSeams(record, boss, seams)
@@ -478,7 +478,7 @@ function fractureSwarmBoss(ctx, record, boss) {
   if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
     admission.cancel();
     if (!jaw) return empty('no clear space');
-    admission = reserveFracture(ctx.state, 3, { removals: 1 });
+    admission = reserveFracture(ctx.state, 3, { removals: 1, bossBreakId: boss.id });
     if (!admission) return empty('retry budget');
     specs = planMawHalves(record, boss);
     for (const half of specs) half.mass = (mass - jaw.mass) / 2;

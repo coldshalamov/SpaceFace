@@ -11,7 +11,7 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { HAUL, haulStrength, haulBreaks } from '../src/data/haul.js';
-import { reserveFracture, livePiecesFit, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
+import { reserveFracture, livePiecesFit, observeFracturePiece, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -185,6 +185,23 @@ test('a packed death site spends slots rather than spawning inside a solid', (t)
   h.killBoss();
   const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
   assert.deepEqual(record.swarmAmmoChunks, [], 'no seat inside the band means no spawn');
+});
+
+test('a floor full of fighter debris still leaves two halves and a usable jaw', t => {
+  const h = fightFixture(t);
+  h.start();
+  for (let i = 0; i < PHYSICAL_BREAKUP_LAW.livePieceCap - 3; i++) {
+    const piece = h.sim.spawn({ type: 'wreck', pos: { x: 800, z: 10 * i },
+      radius: 3, mass: 4, hull: 10, data: { fracturePiece: true } });
+    observeFracturePiece(h.state, piece);
+  }
+  assert.equal(reserveFracture(h.state, 1), null, 'an incidental tear-off would spend the jaw');
+  h.killBoss();
+  const record = h.state.capitalBossEncounters.fights[FIGHT_ID];
+  assert.equal(record.mawDeath.halves.length, 2);
+  assert.equal(record.swarmAmmoChunks.length, 1);
+  assert.equal(h.state.entities.get(record.swarmAmmoChunks[0]).mass, SWARM_MAW_OFFCUT.mass);
+  assert.equal(livePiecesFit(h.state, 1), false, 'the physical cap still holds');
 });
 
 test('a narrow lane still kicks the two halves apart when the loose plates would hit the walls', t => {

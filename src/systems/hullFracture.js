@@ -13,6 +13,7 @@ import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
+import { liveSwarmIronMaw, hasSwarmIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { ownBodyOf, ownMassOf } from '../combat/haulState.js';
 import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, recordImpulseProvenance, stampAssistChain } from '../combat/impulseKernel.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
@@ -151,9 +152,16 @@ function nativeWindow(state, ledger) {
 // Budget a complete group before the source gives up mass, custody or its life.
 // The native owner still handles reuse and final disposal. Only a marker-bound
 // primary occupies the arena wreck pool. Loose children all pay the physical cap.
-export function reserveFracture(state, count, { removals = 0, primary = false, plating = false } = {}) {
+export function reserveFracture(state, count, { removals = 0, primary = false, plating = false, bossBreakId } = {}) {
   if (!livePiecesFit(state, count)) return null;
   const ledger = fractureLedger(state);
+  // Leave room for both halves and the throwable jaw. Ordinary fragments
+  // can use the last three slots again as soon as the fight ends.
+  if (ledger.live.size + ledger.pending + count > PHYSICAL_BREAKUP_LAW.livePieceCap - 3) {
+    const maw = liveSwarmIronMaw(state);
+    const boss = maw && state.entities.get(maw.bossId);
+    if (boss?.alive && bossBreakId !== boss.id && hasSwarmIronMawMouth(maw, boss)) return null;
+  }
   nativeWindow(state, ledger);
   if (ledger.mints + count > SG02_SYNC_NATIVE_MINT_BUDGET
       || ledger.removals + removals > SG02_SYNC_NATIVE_REMOVE_BUDGET) return null;

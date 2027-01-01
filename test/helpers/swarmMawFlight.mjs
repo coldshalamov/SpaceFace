@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { ironMawRecoveryInstruction, liveSwarmIronMaw, readIronMawMouth } from '../../src/combat/capitalBossGeometry.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
+import { SWARM_MAW_OFFCUT } from '../../src/data/swarmMawOffcut.js';
 import { queryPlacementObstacles } from '../../src/systems/spawnClearance.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
@@ -25,6 +26,12 @@ async function run(throughClear) {
     const timeline = [], bites = [], casts = [], awards = [], facts = [];
     const tells = new Set();
     let shells = [], shots = 0, lockedAt;
+    const damage = {};
+    bus.on('combat:damage', e => {
+      if (e.targetId !== pilot.id) return;
+      const kind = e.origin?.kind ?? 'other';
+      damage[kind] = (damage[kind] ?? 0) + 1;
+    });
     bus.on('combat:fire', e => { if (e.ownerId === pilot.id && !e.detonation) shots++; });
     for (const name of ['telegraph', 'mawSlugs', 'recovery']) bus.on('capitalBoss:' + name, e => {
       // The same warning republishes every six ticks as the battery tracks, then locks.
@@ -112,11 +119,14 @@ async function run(throughClear) {
     const [bite] = fed();
     assert.deepEqual([bite.bite, bite.credit, bite.rootVerb], ['slugOrSlag', 'full', 'power_field']);
     assert.ok(Math.abs(bite.damage - maw.hullMax * 0.14) < 0.001, 'the power pays one full shell, without a Rope multiplier');
-    console.log(JSON.stringify({ timeline, lockedAt, held: rope.held, shell: id, cue, fedAt: bite.tick, damage: bite.damage }));
+    assert.equal(ironMawRecoveryInstruction(state), 'Armor open. Fire.');
+    assert.equal(maw.data.weaponDamageMult, 1);
+    console.log(JSON.stringify({ timeline, lockedAt, held: rope.held, shell: id, cue, fedAt: bite.tick,
+      damage: bite.damage, incomingHits: damage, lineType: state.entities.get(line())?.type }));
     if (!throughClear) return checkRope();
 
-    // A shell can take the line during the throw. Cast off what the pilot
-    // actually holds, then cross the bow with the gun on the lead point.
+    // The line may now hold torn wreckage. Cast off and cross the open
+    // side of the bow instead of firing through the steel on the other side.
     const flank = passAcross(h);
     const caught = line();
     if (caught != null) {
@@ -127,7 +137,7 @@ async function run(throughClear) {
     }
     const follow = { caught, castOff: caught != null && line() == null, heldAfter: line(),
       hits: 0, blocked: {}, changes: [], bombs: [], passes: [] };
-    let side = 1, stopped = 0, lastChange = -Infinity;
+    let side = -1, stopped = 0, lastChange = -Infinity;
     const startPos = { ...pilot.pos };
     const at = e => [Math.round(e.pos.x - startPos.x), Math.round(e.pos.z - startPos.z)];
     bus.on('entity:killed', e => {
@@ -181,13 +191,16 @@ async function run(throughClear) {
       }
       step();
     }
-    const jaw = state.entityList.find(e => e.alive && e.data?.fractureVisual?.partId === 'maw_jaw');
+    const jaw = state.entityList.find(e => e.alive && e.data?.fractureVisual?.partId === SWARM_MAW_OFFCUT.partId);
     const halves = state.entityList.filter(e => e.alive && e.data?.mawHalf).map(at);
     console.log(JSON.stringify({ tick: age(), phase: state.run.phase, pilot: pilot.hull, boss: maw.hull, shots, awards,
-      halves, jaw: jaw ? { mass: jaw.mass, at: at(jaw) } : null, follow }));
+      halves, jaw: jaw ? { mass: jaw.mass, at: at(jaw) } : null, follow, damage }));
     assert.ok(shots > 0, 'the pilot took up the gun after the return');
     assert.deepEqual(facts.map(f => f.module?.mawFed), [true]);
     assert.deepEqual(awards, [[5, 25]]);
+    assert.equal(follow.split?.halves?.length, 2, follow.death?.break?.reason || 'the hull split');
+    assert.equal(halves.length, 2, 'both halves stayed in the room');
+    assert.equal(jaw?.mass, SWARM_MAW_OFFCUT.mass, 'the next round has a usable jaw');
     checkRope();
   } finally { h.close(); }
 }
