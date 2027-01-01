@@ -1897,9 +1897,12 @@ export const audio = {
       if (!p?.slackDrop) this._onMasslineInstrument('release', p);
     });
     bus.on('tether:broken', (p) => {
+      const pilotLine = elementary.isPilotLine(this.state, p);
       // A snapped / cut / lost line ends any reel bout by failure: the seat click stands down.
-      this._clearReelSeatBout();
-      this._releaseLineVoices();
+      if (pilotLine) {
+        this._clearReelSeatBout();
+        this._releaseLineVoices();
+      }
       const reason = String((p && p.reason) || '').toLowerCase();
       // A chosen cut stamps the release window so a later releaseRated does not snap.
       // Presentation's quiet set (sector changes, accepted handoff, flight exit) is the
@@ -1907,7 +1910,7 @@ export const audio = {
       // 'cut' and 'release' stay quiet here even though presentation still names a generic
       // break for them — they are the player's let-go, and the stamp depends on them.
       const deliberate = reason === 'tether_cut' || reason === 'cut' || reason === 'release';
-      if (deliberate && this.rt) this.rt._masslinePlayerCutTick = Number(this.state && this.state.tick);
+      if (deliberate && pilotLine && this.rt) this.rt._masslinePlayerCutTick = Number(this.state && this.state.tick);
       if (deliberate || !tetherBreakCueForReason(reason)) return;
       this._onMasslineInstrument('break', p);
     });

@@ -400,7 +400,7 @@ async function run47a({
     }
   });
   bus.on('tether:nearBreak', (event) => {
-    if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineNearBreak++;
+    if (event?.attachmentDefId === 'attachment_massline' && event.actorId === state.playerId) metrics.masslineNearBreak++;
   });
   bus.on('economy:tick', () => { metrics.economyTicks++; });
   bus.on('scenario:loaded', () => { metrics.scenarioLoaded++; });

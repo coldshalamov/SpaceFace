@@ -681,7 +681,33 @@ export function syncBridleChord(host) {
   host._onMasslineInstrument('bridle', { pos: host.state.entities?.get(remote.targetId)?.pos });
 }
 
+/**
+ * Whether a line receipt speaks for the pilot's own work: a line they fly, one they command, or
+ * one thrown onto their hull. A receipt that names no owner keeps the pilot's voice.
+ */
+export function isPilotLine(state, payload) {
+  const pilot = state?.playerId;
+  const owner = payload?.ownerId ?? payload?.actorId;
+  if (pilot == null || owner == null || owner === pilot || payload.targetId === pilot) return true;
+  const line = state.combat?.attachments?.byId?.[payload.attachmentId];
+  return (payload.controllerId ?? line?.controllerId) === pilot;
+}
+
+// Another ship's line sounds where it is. It never borrows the pilot's load, captions, reel bout or
+// warning cadence: "Easy — she's straining." is only ever about the pilot's own Rope.
+function playOtherShipsLine(host, event, payload) {
+  const body = host.state.entities?.get?.(payload.targetId);
+  const pos = payload.pos || (body?.pos && { ...body.pos });
+  if (event === 'reel' || !pos) return;
+  const load = Number(payload.ratio) || 0;
+  const voice = resolveMasslineInstrument({
+    event, payload, tension: load, strain: load, towMass: event === 'attach' ? body?.mass : undefined,
+  });
+  if (voice?.play) host.play(voice.recipeId, { gain: voice.gain, rate: voice.rate, position: pos, captionOwned: true });
+}
+
 export function onMasslineInstrument(host, event, payload) {
+  if (!isPilotLine(host.state, payload)) return playOtherShipsLine(host, event, payload);
   // The release voice is the chosen let-go. A break or a lost target still emits the rated
   // receipt for the grade readout with deliberate:false — the break snap already owns that
   // ear, so a failed line must not also sing the successful-release whoosh, hush the world

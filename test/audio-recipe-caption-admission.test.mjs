@@ -93,6 +93,31 @@ test('a muted crowd speaks one line at a time, and an urgent one is never held b
   } finally { h.host.destroy(); }
 });
 
+test("another ship's straining line never warns the pilot or uses up the pilot's own warning", () => {
+  const h = ear();
+  const said = () => { h.bus.flush(); return h.captions.splice(0).map(p => p.text); };
+  h.state.entities.set(7, { id: 7, pos: { x: 120, z: 0 }, mass: 40 });
+  h.state.entities.set(2, { id: 2, pos: { x: 30, z: 0 }, mass: 40 });
+  h.state.player.tether = { active: true, targetId: 2, phase: 'swing', load: 0.3, strain: 0.3 };
+  const heard = [];
+  const play = h.host.play;
+  h.host.play = function (id, opts) { heard.push({ id, opts }); return play.call(this, id, opts); };
+  try {
+    h.bus.emit('tether:attached', { actorId: 5, targetId: 7, attachmentId: 'theirs' });
+    h.bus.emit('tether:nearBreak', { actorId: 5, targetId: 7, attachmentId: 'theirs', ratio: 0.8 });
+    h.bus.emit('tether:broken', { actorId: 5, ownerId: 5, targetId: 7, attachmentId: 'theirs', reason: 'threshold' });
+    assert.deepEqual(said(), []);
+    assert.deepEqual(heard.map(row => row.opts.position?.x), [120, 120, 120], 'each sounds at the other line');
+    assert.equal(h.host.rt._masslineStrainLastS, -Infinity);
+
+    h.bus.emit('tether:nearBreak', { actorId: 1, targetId: 2, attachmentId: 'mine', ratio: 0.8 });
+    assert.deepEqual(said(), ["Easy — she's straining, 12 o'clock."]);
+    h.host.rt.ctx.currentTime += 1;
+    h.bus.emit('tether:nearBreak', { actorId: 5, targetId: 1, attachmentId: 'thrown', ratio: 0.8 });
+    assert.equal(said().length, 1, 'a line thrown onto the pilot still speaks');
+  } finally { h.host.destroy(); }
+});
+
 for (const how of ['muted', 'suspended']) test(`a latch, a break and a radio line each read once while ${how}`, async () => {
   const h = ear();
   if (how === 'muted') h.state.settings.audio.muted = true;
