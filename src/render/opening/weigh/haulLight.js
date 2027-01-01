@@ -1,0 +1,107 @@
+import * as T from 'three';
+import { at } from '../well/kit.js';
+
+// The same three coordinates light rock, cable and wet concrete. The spot already
+// hung by the Cabinet lights the equivalent surfaces on standard-material wagons.
+export function workLight(road) {
+  const pilot = new T.Vector3(), aim = new T.Vector3(), engine = new T.Vector4(0, 0, -2000, 0);
+  const uniforms = {
+    pilot: { value: pilot }, aim: { value: aim }, engine: { value: engine }, time: { value: 0 },
+  };
+  const geometry = new T.PlaneGeometry(1, 2).translate(.5, 0, 0);
+  const beam = at(road, new T.Mesh(geometry, new T.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform vec3 pilot, aim;
+      varying vec2 beamAt;
+      void main(){
+        vec3 side = normalize(cross(aim,cameraPosition-pilot));
+        float span = position.x*39.;
+        vec3 q = pilot + aim*span + side*(.19+span*.173)*position.y;
+        beamAt = position.xy;
+        gl_Position = projectionMatrix*viewMatrix*vec4(q,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 beamAt;
+      void main(){
+        float a = max(0.,1.-abs(beamAt.y))*(1.-beamAt.x);
+        gl_FragColor = vec4(vec3(.83,.75,.59),a*a*.16);
+      }`,
+  })));
+  beam.frustumCulled = false;
+  beam.material.forceSinglePass = true;
+  return {
+    uniforms,
+    engine,
+    step(now, p, hand, spot, back) {
+      uniforms.time.value = now;
+      pilot.set(p.x, .44, p.z);
+      if (hand) {
+        aim.subVectors(hand, pilot);
+        aim.y = T.MathUtils.clamp((hand.y - .7) * 1.42 - 1.9, -4, 7);
+        aim.z = back ? Math.min(-3, aim.z) : Math.max(3, aim.z);
+        aim.normalize();
+      } else aim.set(0, -.13, back ? -.99 : .99).normalize();
+      pilot.addScaledVector(aim, 1.86);
+      if (spot) {
+        spot.position.copy(pilot);
+        spot.target.position.copy(pilot).addScaledVector(aim, 30);
+        spot.intensity = 420;
+      }
+    },
+  };
+}
+
+export const passage = `
+  uniform vec3 pilot, aim;
+  uniform vec4 engine;
+  uniform float time;
+  float shake(float z) {
+    return engine.w*(1.-smoothstep(0.,85.,abs(engine.z-z-45.)));
+  }
+  vec3 spill(vec3 p,vec3 n,vec3 color) {
+    vec3 d = p-pilot;
+    float r = length(d);
+    float spot = smoothstep(.945,.995,dot(aim,d/max(.01,r)))*1500./(42.+r*r);
+    float rim = .4+.6*max(0.,dot(n,-normalize(d)));
+    vec3 light = color*vec3(1.,.89,.68)*spot*rim;
+    if (engine.w<=0.) return light;
+    vec3 v = p-engine.xyz;
+    // Project the pilot and the two drums away from the locomotive, in the
+    // receiving material. No shadow map, extra view or screen copy.
+    vec3 axle = pilot-aim*1.86-engine.xyz;
+    float k = dot(axle,v)/max(.01,dot(v,v));
+    vec3 silhouette = axle-v*k;
+    silhouette.y *= 1.8;
+    float shadow = (1.-smoothstep(1.1,2.7,length(silhouette)))*step(0.,k)*step(k,1.);
+    float front = smoothstep(-3.,11.,v.z);
+    float wake = smoothstep(0.,6.,-v.z)*(1.-smoothstep(120.,148.,-v.z));
+    float gaps = pow(max(0.,cos(.2618*(v.z+1.))),6.);
+    float flood = 10400.*front/(64.+dot(v,v))*(1.-shadow);
+    float windows = wake*(.26+gaps*6.)/(1.+abs(v.x)*.085);
+    return light + color*(flood*vec3(1.,.97,.86)+windows*vec3(1.,.64,.26))*engine.w;
+  }
+`;
+
+export const concrete = `
+  vec3 roadway(vec3 p, float x, vec3 n, vec3 eye, vec3 color) {
+    float jitter = .24*sin(p.z*.17)+.12*sin(p.z*.039);
+    float track = 1.-smoothstep(.48,1.48,abs(abs(x+jitter)-3.7));
+    float seam = 1.-smoothstep(.01,.09,abs(mod(p.z+2.5,5.)-2.5));
+    float apron = 1.-smoothstep(.07,.15,abs(abs(x)-7.48));
+    float grate = 1.-smoothstep(.32,.39,abs(x-9.));
+    float slots = smoothstep(.11,.16,abs(mod(p.z,.46)-.23));
+    float ore = texture2D(rockColor,fract(p.xz*vec2(.045,.019))).r;
+    float film = smoothstep(.14,.31,ore+.06*sin(p.z*.36+x*.57));
+    float wet = max(.47*track,film);
+    vec2 cell = mod(p.xz,vec2(4.,7.))-vec2(2.,3.5);
+    float rings = sin(36.*length(cell)-time*18.)*shake(p.z);
+    vec3 mirror = reflect(-eye,normalize(mix(n,vec3(0.,1.,0.),.88)+vec3(.027*rings,0.,.015*rings)));
+    float z = p.z+mirror.z*min(80.,8./max(.025,mirror.y));
+    float band = pow(max(0.,cos((z+5.)*.6283)),17.);
+    vec3 base = mix(vec3(.12,.135,.132),color,.47)*(.76+.34*track-.38*wet);
+    base = mix(base,vec3(.46,.27,.062),apron*clamp(ore*4.,0.,1.));
+    base *= (1.-seam*.73)*(1.-grate*(.9-.53*slots));
+    return base + wet*(vec3(.038,.05,.055)+vec3(.58,.37,.13)*band);
+  }
+`;

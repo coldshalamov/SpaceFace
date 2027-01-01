@@ -3,6 +3,8 @@ import { at } from '../well/kit.js';
 import { stock, lights } from './stock.js';
 import { centre, excavate, alcove, verge } from './bore.js';
 import { railAt, WELL } from '../../../features/tare/ridein.js';
+import { workLight } from './haulLight.js';
+import { shoulder, slips } from './verge.js';
 import { freight } from './train.js';
 
 function services(box, side, z, pitch) {
@@ -70,10 +72,10 @@ function lengths(mesh, poses) {
   const stock = mesh.instanceMatrix.array.slice();
   mesh.frustumCulled = false;
   let first = -1, end = -1;
-  return z => {
+  return (z, back) => {
     let a = 0, b = poses.length;
-    while (a < b && poses[a][2] < z - 11) a++;
-    while (b > a && poses[b - 1][2] > z + 255) b--;
+    while (a < b && poses[a][2] < z - (back ? 200 : 11)) a++;
+    while (b > a && poses[b - 1][2] > z + (back ? 11 : 200)) b--;
     if (a === first && b === end) return;
     first = a;
     end = b;
@@ -85,8 +87,10 @@ function lengths(mesh, poses) {
 
 export function tunnel(root, steel, cast, site, rock) {
   const road = at(root, new T.Group());
-  const stone = excavate(road, steel, rock);
+  const lamp = workLight(road), paper = slips(road);
+  const stone = excavate(road, steel, rock, lamp);
   const { box, finish } = stock(road, stone);
+  shoulder(road, box);
   const amber = [], pale = [], ribs = [], bays = [], rails = [];
   for (let i = 0; i < 52; i++) {
     const z = -1000 + i * 10;
@@ -111,7 +115,7 @@ export function tunnel(root, steel, cast, site, rock) {
       const s = verge(i);
       bays.push([x + s * 24.41, .05, z, -s * Math.PI / 2]);
       box(4, x + s * 25, 5.37, z, 6, 3.53, 10);
-      amber.push([x + s * 22.66, 2.36, z, .52, .16, 3.2]);
+      if (i === 1) amber.push([x + s * 22.66, 2.36, z, .52, .16, 3.2]);
     }
   }
   for (let i = 0; i < WELL; i += 10) {
@@ -128,13 +132,17 @@ export function tunnel(root, steel, cast, site, rock) {
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
   const water = runoff(road);
-  const train = freight(road, steel, cast, site);
-  return (now, visible, z) => {
+  const train = freight(road, steel, cast, site, lamp.engine);
+  return (now, visible, z, hand, spot) => {
     road.visible = visible;
     if (!visible) return;
-    sleepers(z);
-    arches(z);
+    const back = site.beat.id === 'haulway';
+    lamp.step(now, site.pilot.pos, hand, spot, back);
+    sleepers(z, back);
+    arches(z, back);
     water.value = now;
     signal.material.emissiveIntensity = train(now) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+    paper(lamp.engine);
+    return lamp.engine;
   };
 }

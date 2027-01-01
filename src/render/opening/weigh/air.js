@@ -16,7 +16,7 @@ export function vapour(root, smoke) {
   const at = field('Position', 3), size = field('Scale', 2), roll = field('Roll', 1);
   const color = field('Color', 3), alpha = field('Opacity', 1), phase = field('Phase', 2);
   root.add(cloud);
-  return (now, z, lift) => {
+  return (now, z, lift, engine) => {
     let i = 0;
     function puff(t, x, y, depth, w, red, green, blue, opacity) {
       if (depth < z + 1 || depth > z + 88) return;
@@ -43,6 +43,16 @@ export function vapour(root, smoke) {
         const t = (now * .57 + k / 8) % 1;
         puff(t, centre(depth) + 20.3 - t * 6.2, 7.62 - Math.sin(t * 2.7) * 2.5, depth + 2.3 * t,
           1 + t * 4.5, .76, .85, .79, .38);
+      }
+    }
+    if (engine?.w > 0) {
+      for (let j = 0; j < 24; j++) {
+        const depth = engine.z + 68 - j * 8;
+        const t = (now * .68 + j * .37) % 1;
+        const ore = j > 8;
+        const x = centre(depth) + (ore ? -12 + t * 11 : 14 * Math.sin(j * 37.7 + j));
+        puff(t, x, ore ? -2 + 4 * t : 15 - 17 * t, depth, 4 + 10 * t,
+          .92, .81, .61, engine.w * (ore ? .56 : .29));
       }
     }
     cloud.visible = i > 0;

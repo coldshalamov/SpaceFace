@@ -107,7 +107,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
 
   const road = tunnel(root, steel, cast, site, kit.rock);
   let openAt;
-  return now => {
+  return (now, hand, spot) => {
     const z = camera.position.z;
     if (site.beat.id !== 'cabinet') inside.visible = false;
     for (const o of rock) if (z < -510) o.visible = false;
@@ -116,7 +116,8 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
     const open = site.doors[1].open;
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
-    steam(now, z, door.position.y);
+    const engine = road(now, open && z < -470, z, hand, spot);
+    steam(now, z, door.position.y, engine);
     const clear = T.MathUtils.smoothstep(z, -1038, -1026);
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
     if (hall.visible) {
@@ -125,6 +126,5 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
       wet(now);
       details(now);
     }
-    road(now, open && z < -470, z);
   };
 }

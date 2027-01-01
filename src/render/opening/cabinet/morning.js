@@ -60,7 +60,7 @@ export async function morning(scene, camera, kit, site, drawer) {
     if (inside.root.visible) inside.step(now, gains, innerHeight, day);
     // The next room is a third of a million triangles. Nobody sees it before its door opens.
     next.visible = !c || c.phase === 'file';
-    weigh(now);
+    weigh(now, hand, looks.spot);
     lampsNear(now, camera);
     // Day comes in low, from the gate.
     key.position.set(-4, 5, -6).lerp(ray.set(-7, 1.6, -9), day);

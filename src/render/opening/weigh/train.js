@@ -31,7 +31,7 @@ function wagon(steel, cast) {
   return root;
 }
 
-export function freight(road, steel, cast, site) {
+export function freight(road, steel, cast, site, engine) {
   const cars = [], model = wagon(steel, cast);
   for (let i = 0; i < 6; i++) cars.push(at(road, i ? model.clone() : model));
   const nose = at(cars[0], new T.PointLight(0xffe5b8, 800, 29), 0, 1, 13);
@@ -41,7 +41,13 @@ export function freight(road, steel, cast, site) {
     // The standalone inbound preview currently opens the shutter without building the ride.
     // Keep the preview on the same line and relinquish it as soon as there are real wagons.
     start ??= now;
-    const preview = ((now - start) % 50 - 13) * 60 - 40;
+    const preview = site.beat.id === 'haulway-in' ? (now - start - 6.2) * 50 : -300;
+    const head = site.ride ? site.ride.s : preview;
+    const front = railAt(head);
+    const strength = site.ride ? T.MathUtils.smoothstep(now - site.ride.called, 0, 3)
+      : T.MathUtils.smoothstep(head, -106, -26);
+    engine.set(front.x, 1.3, -front.y + 11 + Math.min(0, head),
+      strength * (1 - T.MathUtils.smoothstep(head, WELL, WELL + 140)));
     for (let i = 0; i < cars.length; i++) {
       const body = site.ride?.wagons[i];
       const s = site.ride ? body?.s : preview - 24 * i;

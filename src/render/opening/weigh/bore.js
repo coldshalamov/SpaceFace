@@ -1,17 +1,20 @@
 import * as T from 'three';
+import { passage, concrete } from './haulLight.js';
 
 // Keep the clear width even at the point of the dogleg. The rail curves inside it.
 export const centre = z => 30 * Math.max(0, 1 - Math.abs(z + 745) / 85);
 export const alcove = i => i % 4 === 1 && i < 48;
 export const verge = i => i % 8 === 1 ? -1 : 1;
 
-function cutFace(steel, rock) {
+function cutFace(steel, rock, lamp) {
   return new T.ShaderMaterial({
     uniforms: {
+      ...lamp.uniforms,
       rockColor: { value: rock.map }, rockHeight: { value: rock.normalMap }, rockWear: { value: rock.roughnessMap },
       mill: { value: steel.map }, relief: { value: steel.normalMap }, orm: { value: steel.roughnessMap },
     },
     vertexShader: `
+      ${passage}
       varying vec3 tubeAt, face;
       varying vec2 roll;
       void main(){
@@ -24,12 +27,19 @@ function cutFace(steel, rock) {
         tubeAt = (modelMatrix*p).xyz;
         face = normalize(mat3(modelMatrix)*n);
         roll = uv;
+        float x = abs(tubeAt.x-30.*max(0.,1.-abs(tubeAt.z+745.)/85.));
+        float tile = floor(uv.x/128.);
+        if ((tile==3. || tile==6.) && x>19.6 && x<20.56 && tubeAt.y>3.2 && tubeAt.y<7.18) {
+          tubeAt.x += shake(tubeAt.z)*(.19*(7.18-tubeAt.y))*sin(8.*time+tubeAt.z*.21);
+        }
         gl_Position = projectionMatrix*viewMatrix*vec4(tubeAt,1.);
       }`,
     fragmentShader: `
+      ${passage}
       varying vec3 tubeAt, face;
       varying vec2 roll;
       uniform sampler2D mill, relief, orm, rockColor, rockHeight, rockWear;
+      ${concrete}
       void main(){
       float tile = floor(roll.x/128.);
       vec2 span = vec2(.49,.245);
@@ -51,10 +61,17 @@ function cutFace(steel, rock) {
       vec3 n = normalize(face + (tangent*tooth.x+cross(face,tangent)*tooth.y)*.69);
       vec3 eye = normalize(cameraPosition-tubeAt);
       float boreX = tubeAt.x - 30.*max(0.,1.-abs(tubeAt.z+745.)/85.);
+      bool floorSlab = stone && face.y>.95 && tubeAt.y < -3.4;
+      if (floorSlab) steel = roadway(tubeAt,boreX,n,eye,steel);
+      if (tile==6.) {
+        float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
+        if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
+        if (section==4.) steel *= vec3(1.2,1.7,.83);
+      }
       vec2 left = vec2(boreX+22., mod(tubeAt.z+1030.,80.)-40.);
       vec2 right = vec2(boreX-22., mod(tubeAt.z+990.,80.)-40.);
       float nearBulb = min(dot(left,left),dot(right,right));
-      float falloff = 125./(6.+nearBulb+pow(abs(tubeAt.y-3.),2.));
+      float falloff = (tubeAt.z < -965. ? 125. : 13.)/(6.+nearBulb+pow(abs(tubeAt.y-3.),2.));
       float crown = smoothstep(1.,17., tubeAt.y);
       float dist = length(cameraPosition-tubeAt);
       float damp = 1. - .6*smoothstep(0.,1.,(-tubeAt.y-1.5)*.55);
@@ -65,6 +82,8 @@ function cutFace(steel, rock) {
       vec3 base = steel*wear.r*(1.15-.73*crown)*damp*passage*vec3(.72,.84,.94);
       vec3 sodium = vec3(1.,.46,.13)*(steel + .16*shine);
       vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
+      if (floorSlab) light = steel*(.75+.23*passage)+sodium*falloff*.4;
+      light += spill(tubeAt,n,steel+.076);
       gl_FragColor = vec4(light*exp(-.008*dist),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -72,8 +91,8 @@ function cutFace(steel, rock) {
   });
 }
 
-export function excavate(root, steel, rock) {
-  const material = cutFace(steel, rock);
+export function excavate(root, steel, rock, lamp) {
+  const material = cutFace(steel, rock, lamp);
   const pos = [], uv = [], indices = [];
   const profile = [[24,-4],[24,0],[24,4],[24,7],[22,10],[19,13],[15,15],[10,16],[5,16.6],[0,17]];
   const noise = (i, j) => .5 + .5 * Math.sin(i * 731.96 + j * 19.21 + Math.sin(i * 31 + j) * 7);
