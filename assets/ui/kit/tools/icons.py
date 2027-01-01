@@ -44,6 +44,11 @@ class G:
 
     # ---- primitives (coordinates are given in 24-grid units and scaled here)
 
+    def profile(self, d):
+        """One closed contour per solid or hole. Absolute M/L/H/V/Q only."""
+        import re
+        self.body.append(re.sub(r'[0-9.]+', lambda m: f'{float(m[0]) * self.k:g}', d))
+
     def _s(self, v):
         return v * self.k
 
@@ -184,26 +189,19 @@ def _arrow_box(g, dy, ring_open):
 
 @glyph("buy")
 def _(g):
-    g.rect(4, 7, 16, 13, r=2)
-    g.body += g.cut(g.bar(8, 13.5, 16, 13.5, w=g.detail / g.k, to=[]))
-    g.rect(8, 3.5, 8, 4.5, r=2)
-    g.acc(g.rect, 10.6, 10.2, 2.8, 6.8, r=1.2)
+    g.profile('M2 4H6L7 7H21L18 15H6L4 7H2Z M8 9L9 12H16L17 9Z M7 17H11V21H7Z M14 17H18V21H14Z')
 
 
 @glyph("sell")
 def _(g):
-    g.rect(4, 7, 16, 13, r=2)
-    g.rect(8, 3.5, 8, 4.5, r=2)
-    g.body.append(g.bar(8, 16.6, 16, 16.6, to=[]))
-    g.acc(g.poly, [(12, 9.0), (15.2, 13.4), (8.8, 13.4)])
+    g.profile('M2 12L12 2H21V11L11 22Z')
+    g.circle(16.5, 6.5, 1.9)
 
 
 @glyph("accept")
 def _(g):
-    g.circle(12, 12, 9)
-    g.body.append(g.bar(8.2, 12.2, 11, 15.2, to=[]))
-    g.body.append(g.bar(11, 15.2, 16.2, 8.8, to=[]))
-    g.acc(g.circle, 12, 12, 2.0)
+    g.circle(12, 12, 10)
+    g.profile('M6 12L8 10 11 13 16 7 18 9 11 17Z')
 
 
 @glyph("abandon")
@@ -222,48 +220,38 @@ def _(g):
 
 @glyph("install")
 def _(g):
-    g.rect(4, 11, 16, 9, r=2)
-    g.bar(12, 3, 12, 9.4)
-    g.poly([(8.4, 7.2), (15.6, 7.2), (12, 11.6)])
+    g.profile('M10 2H14V9H18L12 15 6 9H10Z M3 13H6V18H18V13H21V21H3Z')
 
 
 @glyph("remove")
 def _(g):
-    g.rect(4, 11, 16, 9, r=2)
-    g.bar(12, 9.4, 12, 3)
-    g.poly([(8.4, 5.4), (15.6, 5.4), (12, 1.0)])
+    g.profile('M12 2L19 9H14V16H10V9H5Z M3 13H6V18H18V13H21V21H3Z')
 
 
 @glyph("undock")
 def _(g):
-    _arrow_box(g, -1, ring_open=True)
+    g.profile('M2 3H5V17H19V3H22V18L19 21H5L2 18Z M12 2L17 8H14V15H10V8H7Z')
 
 
 @glyph("dock")
 def _(g):
-    _arrow_box(g, 1, ring_open=False)
+    g.profile('M2 3H5V17H19V3H22V18L19 21H5L2 18Z M10 2H14V9H17L12 15 7 9H10Z')
 
 
 @glyph("repair")
 def _(g):
-    g.poly([(4.2, 6.0), (7.4, 2.8), (9.8, 5.2), (7.6, 7.4), (17.4, 17.2), (19.6, 19.4),
-            (17.2, 21.8), (15.0, 19.6), (5.2, 9.8), (3.0, 7.6)])
-    g.acc(g.circle, 17.2, 19.4, 1.5)
+    g.profile('M14 3Q16 2 18 2L14 6 15 9 18 10 22 6Q22 14 15 14L8 21Q5 23 3 21Q1 19 3 16L10 9Q10 5 14 3Z')
+    g.circle(5.7, 18.3, 1.3)
 
 
 @glyph("refuel")
 def _(g):
-    g.rect(5, 4, 10, 16, r=2)
-    g.rect(16.4, 7.5, 3.2, 9.5, r=1.2)
-    g.body.append(g.bar(7.4, 8.6, 12.6, 8.6, to=[]))
-    g.acc(g.rect, 7.2, 11.4, 5.6, 5.6, r=1.2)
+    g.profile('M2 3H13V21H2Z M4 6H11V10H4Z M6 12H9V14H11V17H9V19H6V17H4V14H6Z M15 4L21 9V18Q21 21 15 20V17H18V11L15 9Z')
 
 
 @glyph("resupply")
 def _(g):
-    g.rect(3.5, 8, 17, 12, r=2)
-    g.body.append(g.bar(3.5, 11.6, 20.5, 11.6, to=[]))
-    g.poly([(12, 2.2), (16.0, 6.6), (8.0, 6.6)])
+    g.profile('M2 9L12 3 22 9 12 15Z M2 12L10 17V22L2 17Z M14 17L22 12V17L14 22Z')
 
 
 @glyph("record")
@@ -282,9 +270,7 @@ def _(g):
 
 @glyph("scan")
 def _(g):
-    for i, r in enumerate((3.2, 5.8, 8.4)):
-        g.ring(12, 13.6, r, t=g.detail / g.k * (1.0 if i else 1.4))
-    g.body.append(g.rect(2, 14.4, 20, 8, r=0, to=[]))
+    g.profile('M2 10V3H9V6H5V10Z M15 3H22V10H19V6H15Z M2 14H5V18H9V21H2Z M19 14H22V21H15V18H19Z M6 12L12 7 18 12 12 17Z M10 12L12 14 14 12 12 10Z')
 
 
 @glyph("hail")
@@ -326,18 +312,12 @@ def _(g):
 
 @glyph("tow")
 def _(g):
-    g.rect(2.6, 9.0, 6.4, 6.0, r=1.6)
-    g.rect(15.0, 9.0, 6.4, 6.0, r=1.6)
-    g.body.append(g.bar(9.0, 12.0, 15.0, 12.0, w=1.3, to=[]))
-    g.acc(g.circle, 12.0, 12.0, 1.9)
+    g.profile('M2 4H7L10 7V10H14V7L17 4H22V19H17L14 16V13H10V16L7 19H2Z M5 8V15H7V8Z M17 8V15H19V8Z')
 
 
 @glyph("line")
 def _(g):
-    g.circle(5.2, 18.8, 3.0)
-    g.circle(18.8, 5.2, 3.0)
-    g.body.append(g.bar(5.2, 18.8, 18.8, 5.2, w=1.2, to=[]))
-    g.acc(g.circle, 12.0, 12.0, 2.2)
+    g.profile('M2 15L6 11H9L5 16V19H8L13 15V18L9 22H5L2 19Z M22 9L18 13H15L19 8V5H16L11 9V6L15 2H19L22 5Z M7 15L15 7 17 9 9 17Z')
 
 
 @glyph("seed")
@@ -399,9 +379,7 @@ def _(g):
 
 @glyph("credits")
 def _(g):
-    g.ring(12, 12, 9.0)
-    g.body.append(g.bar(9.2, 7.6, 9.2, 16.4, to=[]))
-    g.acc(g.rect, 11.4, 9.8, 5.2, 4.4, r=1.2)
+    g.profile('M6 3H18L22 7V17L18 21H6L2 17V7Z M8 7H17V10H10V14H17V17H8L6 15V9Z')
 
 
 @glyph("hull")
@@ -414,9 +392,7 @@ def _(g):
 
 @glyph("fuel")
 def _(g):
-    g.rect(5.4, 3.0, 13.2, 18.0, r=2.4)
-    g.body.append(g.rect(8.0, 6.2, 8.0, 5.4, r=1.2, to=[]))
-    g.acc(g.rect, 8.0, 13.6, 8.0, 4.4, r=1.2)
+    g.profile('M3 3H14V21H3Z M5 6H12V11H5Z M16 4L21 9V18Q21 21 16 20V17H18V11L16 9Z')
 
 
 @glyph("cargo")
@@ -451,59 +427,37 @@ def _(g):
 
 @glyph("weapon")
 def _(g):
-    g.rect(2.6, 9.6, 14.0, 4.8, r=1.4)
-    g.poly([(16.6, 8.2), (21.8, 12.0), (16.6, 15.8)])
-    g.rect(6.0, 14.4, 4.0, 5.6, r=1.2)
-    g.acc(g.rect, 2.6, 9.6, 2.6, 4.8, r=1.0)
+    g.profile('M2 8L5 5H16V7H22V11H16L14 14H10L8 20H3L5 13H2Z M6 8H12V10H6Z')
 
 
 @glyph("shield")
 def _(g):
-    g.poly([(12, 2.0), (20.4, 5.6), (20.4, 12.6), (12, 22.0), (3.6, 12.6), (3.6, 5.6)])
-    g.body.append(g.poly([(12, 6.4), (16.8, 8.4), (16.8, 12.2), (12, 17.6), (7.2, 12.2),
-                          (7.2, 8.4)], to=[]))
-    g.acc(g.rect, 10.6, 9.2, 2.8, 5.2, r=1.2)
+    g.profile('M12 2L21 5V11Q20 18 12 22Q4 18 3 11V5Z M12 5V18Q17 15 18 10V7Z')
 
 
 @glyph("engine")
 def _(g):
-    g.rect(3.6, 7.4, 11.0, 9.2, r=1.8)
-    g.poly([(14.6, 5.4), (20.8, 8.6), (20.8, 15.4), (14.6, 18.6)])
-    g.acc(g.rect, 20.0, 10.2, 2.6, 3.6, r=1.2)
+    g.profile('M3 7L7 4H15V6H19V18H15V20H7L3 17Z M6 8H13V10H6Z M6 14H13V16H6Z M21 7H23V17H21Z')
 
 
 @glyph("mining")
 def _(g):
-    # a drill: the shaft, the bit, one flute cut round the bit, and the hot tip as the accent
-    g.rect(9.6, 2.6, 4.8, 7.8, r=1.0)
-    g.poly([(9.4, 10.4), (14.6, 10.4), (12.0, 21.6)])
-    g.body.append(g.bar(9.9, 12.0, 12.0, 14.0, to=[]))
-    g.body.append(g.bar(12.0, 14.0, 14.1, 12.0, to=[]))
-    g.acc(g.poly, [(11.3, 18.2), (12.7, 18.2), (12.0, 21.6)])
+    g.profile('M2 13Q5 4 15 3L21 5Q15 5 12 8L21 18 18 21 9 10 5 15Z')
 
 
 @glyph("utility")
 def _(g):
-    g.ring(12, 12, 8.6)
-    for a in range(0, 360, 90):
-        r = math.radians(a + 45)
-        g.rect(12 + math.cos(r) * 7.0 - 1.6, 12 + math.sin(r) * 7.0 - 1.6, 3.2, 3.2, r=1.0)
-    g.acc(g.circle, 12, 12, 2.6)
+    g.profile('M12 2L21 7V17L12 22 3 17V7Z M10 6H14V10H18V14H14V18H10V14H6V10H10Z')
 
 
 @glyph("energy-core")
 def _(g):
-    g.poly([(12, 1.8), (20.0, 7.0), (20.0, 17.0), (12, 22.2), (4.0, 17.0), (4.0, 7.0)])
-    g.body.append(g.poly([(12, 6.6), (13.8, 11.0), (12, 17.4), (10.2, 11.0)], to=[]))
-    g.acc(g.poly, [(12, 7.6), (13.2, 11.2), (12, 15.6), (10.8, 11.2)])
+    g.profile('M12 2L21 7V17L12 22 3 17V7Z M13 5L7 13H11L10 19L17 10H13Z')
 
 
 @glyph("heat")
 def _(g):
-    g.rect(9.4, 2.2, 5.2, 12.4, r=2.6)
-    g.circle(12, 17.6, 4.4)
-    g.body.append(g.rect(10.8, 5.0, 2.4, 10.6, r=1.2, to=[]))
-    g.acc(g.circle, 12, 17.6, 2.4)
+    g.profile('M12 2Q19 6 18 12L21 10Q22 20 13 22Q17 17 12 12Q12 16 9 17L10 22Q1 19 4 10L6 12Q6 8 10 6L10 10Q13 7 12 2Z')
 
 
 @glyph("energy")
@@ -514,31 +468,19 @@ def _(g):
 
 @glyph("drive")
 def _(g):
-    g.ring(12, 12, 8.4)
-    for a in range(0, 360, 45):
-        r = math.radians(a)
-        g.bar(12 + math.cos(r) * 6.4, 12 + math.sin(r) * 6.4,
-              12 + math.cos(r) * 3.0, 12 + math.sin(r) * 3.0, w=1.4)
-    g.acc(g.circle, 12, 12, 2.2)
+    g.profile('M7 2H17L21 7V17L17 21H7L3 17V7Z M6 8L9 5H15L18 8V16L15 18H9L6 16Z M8 9H16L14 15H10Z')
 
 
 # --- destinations ----------------------------------------------------------------------
 
 @glyph("market")
 def _(g):
-    g.poly([(2.6, 8.4), (5.6, 3.6), (18.4, 3.6), (21.4, 8.4)])
-    g.rect(4.2, 9.6, 15.6, 11.0, r=1.6)
-    g.body.append(g.rect(9.6, 13.4, 4.8, 7.2, r=1.2, to=[]))
-    g.acc(g.rect, 2.6, 8.4, 18.8, 1.8, r=0.8)
+    g.profile('M2 9L5 3H19L22 9V12H2Z M4 14H7V18H11V14H20V21H4Z')
 
 
 @glyph("shipworks")
 def _(g):
-    g.rect(2.6, 16.4, 18.8, 4.4, r=1.4)
-    g.bar(6.0, 16.0, 6.0, 4.4, w=1.5)
-    g.bar(6.0, 5.2, 18.4, 5.2, w=1.5)
-    g.rect(13.0, 8.0, 7.0, 6.4, r=1.4)
-    g.acc(g.rect, 15.2, 5.4, 2.6, 3.0, r=0.9)
+    g.profile('M2 4H5V16L8 19H16L19 16V4H22V17L17 22H7L2 17Z M12 2L17 13 14 12 14 16H10V12L7 13Z')
 
 
 @glyph("industry")
@@ -551,17 +493,12 @@ def _(g):
 
 @glyph("missions")
 def _(g):
-    g.rect(4.0, 3.0, 16.0, 18.0, r=2.2)
-    g.body.append(g.bar(7.6, 9.0, 16.4, 9.0, w=1.3, to=[]))
-    g.body.append(g.bar(7.6, 13.0, 16.4, 13.0, w=1.3, to=[]))
-    g.acc(g.rect, 7.6, 16.0, 5.4, 2.2, r=1.0)
+    g.profile('M4 4H7V7H17V4H20V22H4Z M9 2H15V5H9Z M7 10H17V12H7Z M7 15H14V17H7Z')
 
 
 @glyph("factions")
 def _(g):
-    g.poly([(12, 2.2), (20.4, 6.2), (20.4, 13.0), (12, 21.8), (3.6, 13.0), (3.6, 6.2)])
-    g.body.append(g.bar(12, 6.4, 12, 17.6, w=1.4, to=[]))
-    g.acc(g.poly, [(12, 7.4), (16.4, 9.6), (16.4, 12.8), (12, 17.0)])
+    g.profile('M12 2L21 6 12 10 3 6Z M3 9L10 12V22L3 17Z M21 9L14 12V22L21 17Z')
 
 
 @glyph("bar")
@@ -574,10 +511,7 @@ def _(g):
 
 @glyph("ledger")
 def _(g):
-    g.rect(3.4, 3.4, 17.2, 17.2, r=2.2)
-    g.body.append(g.bar(3.4, 9.0, 20.6, 9.0, w=1.3, to=[]))
-    g.body.append(g.bar(12.0, 9.0, 12.0, 20.6, w=1.3, to=[]))
-    g.acc(g.rect, 14.6, 11.6, 4.2, 4.2, r=1.2)
+    g.profile('M3 3H18L21 6V21H3Z M6 7H16V9H6Z M6 11H18V13H6Z M6 15H13V17H6Z')
 
 
 # --- contact classes (must read at 10 px on the radar) ----------------------------------
@@ -644,16 +578,12 @@ def _(g):
 
 @glyph("station")
 def _(g):
-    g.ring(12, 12, 8.8, t=2.6)
-    g.rect(9.4, 9.4, 5.2, 5.2, r=1.4)
-    g.body.append(g.bar(12, 3.2, 12, 20.8, w=1.2, to=[]))
+    g.profile('M6 2H18V6H6Z M2 7H6V17H2Z M18 7H22V17H18Z M6 18H18V22H6Z M8 8H16V16H8Z')
 
 
 @glyph("gate")
 def _(g):
-    g.ring(12, 12, 9.0, t=2.4)
-    g.body.append(g.rect(2.0, 10.6, 20.0, 2.8, r=0, to=[]))
-    g.acc(g.rect, 10.4, 10.4, 3.2, 3.2, r=1.2)
+    g.profile('M2 21V9L8 3H16L22 9V21H18V10L15 7H9L6 10V21Z M12 10L16 16H13V21H11V16H8Z')
 
 
 @glyph("beacon")
@@ -683,9 +613,8 @@ def _(g):
 
 @glyph("ready")
 def _(g):
-    g.circle(12, 12, 8.8)
-    g.body.append(g.bar(8.2, 12.2, 11.0, 15.0, to=[]))
-    g.body.append(g.bar(11.0, 15.0, 16.0, 9.2, to=[]))
+    g.circle(12, 12, 10)
+    g.profile('M6 12L8 10 11 13 16 7 18 9 11 17Z')
 
 
 @glyph("cooling")
@@ -746,8 +675,7 @@ MARK_W = 3.0   # standalone marks: the form is the glyph, so it carries the fami
 
 @glyph("close")
 def _(g):
-    g.bar(5.4, 5.4, 18.6, 18.6, w=MARK_W)
-    g.bar(18.6, 5.4, 5.4, 18.6, w=MARK_W)
+    g.profile('M3 6L6 3 12 9 18 3 21 6 15 12 21 18 18 21 12 15 6 21 3 18 9 12Z')
 
 
 @glyph("chevron-left")
@@ -772,8 +700,7 @@ def _(g):
 
 @glyph("plus")
 def _(g):
-    g.bar(12, 4.6, 12, 19.4, w=MARK_W)
-    g.bar(4.6, 12, 19.4, 12, w=MARK_W)
+    g.profile('M10 3H14V10H21V14H14V21H10V14H3V10H10Z')
 
 
 @glyph("minus")
@@ -783,9 +710,7 @@ def _(g):
 
 @glyph("check")
 def _(g):
-    g.bar(4.4, 12.2, 9.6, 17.6, w=MARK_W, cap=False)
-    g.bar(9.6, 17.6, 19.6, 6.4, w=MARK_W, cap=False)
-    g.poly([(8.1, 16.1), (11.1, 19.1), (11.1, 16.1)])
+    g.profile('M2 12L5 9 10 14 19 4 22 7 10 20Z')
 
 
 @glyph("search")

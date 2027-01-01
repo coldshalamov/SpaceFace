@@ -201,134 +201,51 @@ def crest_field(m: M, shape):
 
 
 CRESTS = {
-    # key: (plate silhouette, emblem fn, the subject kept from src/ui/station/icons.js)
-    "scn": (plate_shield, "concord star over a doubled rank chevron"),
-    "mts": (plate_hex, "eight-tooth industrial cog bored by the trade meridian"),
-    "dmc": (plate_disc, "cut crystal prism, faulted on one vertical and one horizontal seam"),
-    "reach": (plate_shield, "salvage cross under a recovery arc"),
-    "quiet": (plate_disc, "concentric resonance rings, silent at the core"),
-    "vael": (plate_shield, "faceted stealth dart, radar-deflecting creases"),
-    "free": (plate_disc, "a ring broken open, and the line that broke it"),
-    "choir": (plate_hex, "radiant burst fanning from one held note"),
-    "helix": (plate_hex, "two crossing strands, three rungs"),
-    "understory": (plate_shield, "root system reaching up out of the dark"),
-    "fulfillment": (plate_hex, "sealed hexagonal shipment, check struck through it"),
-    "archive": (plate_disc, "a closed record, three sealed lines"),
-    "pitborn": (plate_shield, "jagged forge-flame off a broken rim"),
-    "verge_layers": (plate_hex, "stacked strata, each thinner than the one below"),
+    # Plate silhouettes for the large kit badges.
+    "scn": plate_shield,
+    "mts": plate_hex,
+    "dmc": plate_disc,
+    "reach": plate_shield,
+    "quiet": plate_disc,
+    "vael": plate_shield,
+    "free": plate_disc,
+    "choir": plate_hex,
+    "helix": plate_hex,
+    "understory": plate_shield,
+    "fulfillment": plate_hex,
+    "archive": plate_disc,
+    "pitborn": plate_shield,
+    "verge_layers": plate_hex,
+}
+
+
+# The small device sits inside the plate groove, with clear air on all sides.
+# Every stroke is a closed silhouette. Crossings would punch holes in even-odd ink.
+DEVICES = {
+    "scn": "M120 51L131 84H166L138 105L149 138L120 118L91 138L102 105L74 84H109Z M94 148L120 132L146 148L120 165Z",
+    "mts": "M115 63H125V78H166V88H125V146H141V156H99V146H115V88H74V78H115Z M77 95L54 126Q77 147 100 126Z M77 111L86 124H68Z M163 95L140 126Q163 147 186 126Z M163 111L172 124H154Z",
+    "dmc": "M61 118Q84 51 174 65L157 80Q131 77 114 92L157 135L143 149L99 104L75 131Z",
+    "reach": "M111 86L111 133Q97 132 92 117L101 116L78 96L72 128L81 124Q89 150 120 165Q151 150 159 124L168 128L162 96L139 116L148 117Q143 132 129 133V86Q154 53 120 50Q86 53 111 86Z M111 68L120 59L129 68L120 77Z",
+    "quiet": "M62 104Q120 27 178 104Q120 181 62 104Z M80 104Q120 55 160 104Q120 153 80 104Z M120 83L128 104L120 125L112 104Z",
+    "vael": "M120 104Q75 78 122 47Q102 76 120 104Q135 55 178 90Q145 78 120 104Q172 105 151 140Q147 115 120 104Q137 140 109 169Q126 137 120 104Q88 152 68 112Q89 127 120 104Z",
+    "free": "M120 51L130 89L165 66L143 100L179 109L133 119L120 161L107 119L64 109L108 99Z M120 96L132 108L120 120L108 108Z",
+    "choir": "M82 159V111Q82 81 120 53Q158 81 158 111V159Z M96 145H114V93Q96 108 96 126Z M144 145H126V93Q144 108 144 126Z M65 84L76 68L82 76L70 93Z M175 84L164 68L158 76L170 93Z",
+    "helix": "M87 59H101Q101 88 124 101Q153 119 153 164H139Q139 130 115 114Q87 96 87 59Z M139 59H153Q153 86 138 99L127 90Q139 78 139 59Z M87 164Q87 136 103 119L115 129Q101 141 101 164Z M110 65H130V75H110Z M110 149H130V159H110Z",
+    "understory": "M66 105Q73 70 111 62L103 87L122 59Q163 62 174 105Z M110 114H130V131L149 139L141 148L126 142L120 166L114 142L99 148L110 131Z",
+    "fulfillment": "M120 53L165 78L120 102L75 78Z M69 90L112 113V165L69 141Z M128 113L171 90V141L128 165Z",
+    "archive": "M65 65L113 82V152L65 134Z M175 65L127 82V152L175 134Z M77 85L102 94V104L77 95Z M163 85L138 94V104L163 95Z",
+    "pitborn": "M71 85L83 68L110 89V56H130V89L157 68L169 85L130 112V160L110 144V112Z M71 99L98 119V134L71 115Z M169 99L142 119V134L169 115Z",
+    "verge_layers": "M66 104L120 58L174 104L172 120L120 80L68 120Z M77 132L120 98L163 132L152 142L120 119L88 142Z M95 151L120 133L145 151L120 169Z",
 }
 
 
 def emblem(key: str, m: M):
-    """The interior emblem. Each keeps its faction's existing subject, redrawn filled."""
-    if key == "scn":
-        pts = []
-        for i in range(10):
-            a = math.radians(-90 + i * 36)
-            r = 40 if i % 2 == 0 else 17
-            pts.append((120 + math.cos(a) * r, 100 + math.sin(a) * r))
-        m.poly(pts)
-        m.poly([(120, 138), (176, 172), (176, 190), (120, 156), (64, 190), (64, 172)])
-        m.acc(m.poly, [(120, 160), (160, 184), (160, 194), (120, 172), (80, 194), (80, 184)])
-    elif key == "mts":
-        m.ring(120, 124, 52, 20)
-        for i in range(8):
-            a = math.radians(i * 45)
-            m.rect(120 + math.cos(a) * 58 - 11, 124 + math.sin(a) * 58 - 11, 22, 22, r=5)
-        m.bar(120, 58, 120, 190, w=12)
-        m.acc(m.circle, 120, 124, 16)
-    elif key == "dmc":
-        m.poly([(120, 62), (172, 104), (152, 186), (88, 186), (68, 104)])
-        m.body.append(M().poly([(120, 88), (150, 112), (136, 166), (104, 166), (90, 112)],
-                               to=[])[0] if False else
-                      "M120.00,88.00 L150.00,112.00 L136.00,166.00 L104.00,166.00 L90.00,112.00Z")
-        m.body.append("M118.00,62.00 L122.00,62.00 L122.00,186.00 L118.00,186.00Z")
-        m.acc(m.bar, 68, 124, 172, 124, 9)
-    elif key == "reach":
-        m.bar(120, 96, 120, 192, w=24)
-        m.bar(74, 138, 166, 138, w=24)
-        m.ring(120, 96, 54, 16)
-        m.body.append("M60.00,96.00 L180.00,96.00 L180.00,160.00 L60.00,160.00Z")
-        m.acc(m.circle, 120, 138, 13)
-    elif key == "quiet":
-        for r, t in ((66, 13), (46, 11), (28, 9)):
-            m.ring(120, 124, r, t)
-        m.acc(m.circle, 120, 124, 11)
-    elif key == "vael":
-        m.poly([(120, 56), (174, 154), (146, 196), (120, 176), (94, 196), (66, 154)])
-        m.body.append("M120.00,86.00 L152.00,148.00 L120.00,132.00 L88.00,148.00Z")
-        m.acc(m.poly, [(120, 96), (142, 140), (120, 128), (98, 140)])
-    elif key == "free":
-        m.ring(120, 124, 60, 19)
-        m.body.append("M132.00,52.00 L200.00,52.00 L200.00,104.00 L132.00,104.00Z")
-        m.bar(72, 178, 176, 68, w=17)
-        m.acc(m.circle, 176, 68, 13)
-    elif key == "choir":
-        m.circle(120, 186, 19)
-        for i in range(7):
-            a = math.radians(-90 + (i - 3) * 22)
-            m.bar(120, 172, 120 + math.cos(a) * 116, 172 + math.sin(a) * 116,
-                  w=13 if i % 2 == 0 else 9)
-        m.acc(m.circle, 120, 186, 10)
-    elif key == "helix":
-        for s in (1, -1):
-            pts = []
-            for i in range(15):
-                t = i / 14.0
-                y = 62 + t * 124
-                x = 120 + s * math.sin(t * math.pi * 1.6) * 44
-                pts.append((x, y))
-            for i in range(14, -1, -1):
-                t = i / 14.0
-                y = 62 + t * 124
-                x = 120 + s * math.sin(t * math.pi * 1.6) * 44
-                pts.append((x + 11, y))
-            m.poly(pts)
-        for y in (90, 124, 158):
-            m.bar(84, y, 156, y, w=11)
-        m.acc(m.bar, 84, 124, 156, 124, 11)
-    elif key == "understory":
-        m.bar(120, 56, 120, 130, w=17)
-        for s in (1, -1):
-            m.poly([(120, 126), (120 + s * 58, 194), (120 + s * 42, 198), (120, 142)])
-            m.poly([(120, 96), (120 + s * 46, 148), (120 + s * 32, 154), (120, 116)])
-        m.acc(m.circle, 120, 62, 14)
-    elif key == "fulfillment":
-        m.poly([(120, 58), (180, 92), (180, 160), (120, 194), (60, 160), (60, 92)])
-        m.body.append("M120.00,82.00 L160.00,104.00 L160.00,148.00 L120.00,170.00 "
-                      "L80.00,148.00 L80.00,104.00Z")
-        m.bar(92, 128, 112, 150, w=14)
-        m.bar(112, 150, 154, 98, w=14)
-        m.acc(m.bar, 112, 150, 154, 98, 14)
-    elif key == "archive":
-        m.rect(62, 58, 116, 132, r=8)
-        m.body.append("M86.00,58.00 L92.00,58.00 L92.00,190.00 L86.00,190.00Z")
-        for y in (96, 124, 152):
-            m.bar(106, y, 160, y, w=11)
-        m.acc(m.bar, 106, 152, 134, 152, 11)
-    elif key == "pitborn":
-        m.poly([(58, 190), (78, 56), (110, 122), (142, 46), (182, 118), (164, 190)])
-        m.body.append("M90.00,178.00 L120.00,120.00 L142.00,150.00 L160.00,130.00 "
-                      "L152.00,178.00Z")
-        m.acc(m.poly, [(112, 136), (132, 108), (146, 140), (128, 162)])
-    elif key == "verge_layers":
-        for i, (y, t) in enumerate(((186, 22), (150, 17), (116, 13), (86, 9))):
-            span = 78 - i * 13
-            pts = []
-            for j in range(13):
-                u = j / 12.0
-                pts.append((120 - span + 2 * span * u, y - math.sin(u * math.pi) * 30))
-            for j in range(12, -1, -1):
-                u = j / 12.0
-                pts.append((120 - span + 2 * span * u, y - math.sin(u * math.pi) * 30 + t))
-            m.poly(pts)
-        m.acc(m.bar, 62, 186, 178, 186, 12)
+    m.path(DEVICES[key])
 
 
 def crest(key: str) -> str:
     m = M()
-    shape, _subject = CRESTS[key]
-    crest_field(m, shape)
+    crest_field(m, CRESTS[key])
     emblem(key, m)
     return m.svg()
 
@@ -432,18 +349,17 @@ def arena_mark(key: str) -> str:
 
 
 def insignia(step: int) -> str:
-    """Four difficulty steps in one system: a bar-stack that gains a chevron per step."""
     m = M()
     for i in range(4):
-        y = 186 - i * 38
-        filled = i < step
-        if filled:
-            m.poly([(120, y - 30), (188, y), (120, y + 14), (52, y)])
-        else:
-            m.poly([(120, y - 30), (188, y), (120, y + 14), (52, y)])
-            m.poly([(120, y - 16), (166, y), (120, y + 2), (74, y)])
-    m.acc(m.poly, [(120, 186 - (step - 1) * 38 - 30), (188, 186 - (step - 1) * 38),
-                   (120, 186 - (step - 1) * 38 + 14), (52, 186 - (step - 1) * 38)])
+        y = 187 - i * 44
+        points = [(48, y), (120, y - 30), (192, y), (192, y + 24),
+                  (120, y - 6), (48, y + 24)]
+        m.poly(points)
+        if i >= step:
+            m.poly([(56, y + 5), (120, y - 22), (184, y + 5),
+                    (184, y + 12), (120, y - 14), (56, y + 12)])
+        elif i == step - 1:
+            m.acc(m.poly, points)
     return m.svg()
 
 
