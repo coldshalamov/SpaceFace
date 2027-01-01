@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { openLightKillReceipt } from '../src/combat/rewardEligibility.js';
-import { stampHaulWreck } from '../src/combat/haulState.js';
+import { noteHaulHit, stampHaulWreck } from '../src/combat/haulState.js';
 import { resolveKillCauseLabel } from '../src/ui/killFeed.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -755,6 +755,42 @@ test('Rush Hour calls the first loaded departure once and needs a clean crossing
   }
 });
 
+test('a released haul can break a screen with a heavy or punch the wall with a Wasp', () => {
+  for (const [wave, kind, target, line] of [
+    [17, 'bruiser_brawler', 'pd_screen_escort', 'Paid in large bills.'],
+    [17, 'field_anchor_controller', 'pd_screen_escort', 'Paid in large bills.'],
+    [21, 'wasp_swarmer', 'field_anchor_controller', 'Punched through with a Wasp.'],
+    [21, 'wasp_swarmer', 'bruiser_brawler', 'Punched through with a Wasp.'],
+  ]) {
+    for (const move of ['released', 'held', 'oldHit', 'wrongCore', 'newWreck', 'unowned']) {
+      const h = boot(wave, true);
+      try {
+        h.start(0);
+        const core = h.addShip(null);
+        core.type = 'asteroid';
+        core.occupantGeneration = 7;
+        const wreck = h.addShip(null);
+        wreck.type = 'wreck';
+        wreck.occupantGeneration = 3;
+        stampHaulWreck(h.state, wreck, { victimId: 300, victimKind: kind, mass: 150 });
+        const victim = h.addShip(target);
+        victim.occupantGeneration = 1;
+        if (move !== 'held') h.state.haulFlying = { coreId: core.id, coreGen: 7, ships: [{ id: wreck.id, gen: 3 }] };
+        if (move === 'newWreck') wreck.occupantGeneration++;
+        h.setClock(1);
+        noteHaulHit(h.state, { victimId: victim.id, victimGen: 1, coreId: core.id, coreGen: 7,
+          tick: h.state.tick - Number(move === 'oldHit'), x: 0, z: 0 });
+        h.kill(victim, 1, { killerId: move === 'unowned' ? null : h.player.id,
+          impactorId: move === 'wrongCore' ? h.addShip(null).id : core.id, impactorGeneration: 7,
+          presentation: { cause: 'body_collision' } });
+        h.clear(2);
+        if (move === 'released') assert.equal(h.factsList[0].facts.killOrder[0].by, 'rock');
+        assert.deepEqual(tricks(h), move === 'released' ? [[line, wave * 5]] : [], kind + ' ' + move);
+      } finally { h.destroy(); }
+    }
+  }
+});
+
 test('No Small Change pays for a heavy hull killing a screen, not a gun or a recycled hull', () => {
   for (const move of ['bruiser_brawler', 'field_anchor_controller', 'wasp_swarmer', 'gun', 'stale', 'other']) {
     const h = boot(17, true);
@@ -966,4 +1002,45 @@ for (const [wave, line] of [[1, 'The room drew first blood.'], [16, 'Clean throu
     const paid = h.emitted.filter(e => e.event === 'run:awarded' && e.payload.reason === 'swarm:flourish');
     assert.deepEqual(paid.map(e => [e.payload.causePhrase, e.payload.credits]), [[line, wave * 5]]);
   });
+}
+
+for (const wave of [21, 22, 23, 24, 25]) {
+  for (const earn of [false, true]) {
+    test('R' + wave + (earn ? ' pays once for the move' : ' withholds the bonus on a near miss'), t => {
+      const h = boot(wave, true);
+      t.after(h.destroy);
+      const singer = wave === 23 && h.addShip('choir_zealot');
+      h.start(0);
+      if (wave === 21 || wave === 22) {
+        const body = h.addShip('wasp_swarmer');
+        body.occupantGeneration = 3;
+        const victim = wave === 21 ? h.addShip(earn ? 'field_anchor_controller' : 'patrol_lawman')
+          : h.addShip('reaver_pirate', { swarmGangPartner: body.id, swarmGangPartnerGeneration: earn ? 3 : 2 });
+        h.kill(victim, 2, { killerId: h.player.id, impactorId: body.id, impactorGeneration: 3,
+          presentation: { cause: 'body_collision' } });
+      }
+      if (wave === 23) {
+        h.kill(singer, 3, earn ? { killerId: h.player.id, cause: 'player_gun' } : {});
+      }
+      if (wave === 24) {
+        const buy = (padId, price) => h.bus.emit('swarm:floorPadBought', { padId, price });
+        buy('before', 10);
+        h.bus.emit('swarm:floorRepriced', { factor: 0.5 });
+        buy('tap', 10);
+        buy('tap', 15);
+        buy('swap', 0);
+        h.setClock(earn ? 89 : 90);
+        buy('repair', 20);
+      }
+      if (wave === 25) {
+        const hit = { wave, bossId: 'the_anvil', seam: true, applied: 30, playerThrown: true };
+        for (const change of [{ applied: 0 }, { seam: false }, { wave: 20 }, { playerThrown: earn }]) {
+          h.bus.emit('swarmBoss:anvilHit', { ...hit, ...change });
+        }
+      }
+      h.clear(91);
+      const paid = h.emitted.filter(e => e.event === 'run:awarded' && e.payload.reason === 'swarm:flourish');
+      assert.deepEqual(paid.map(e => e.payload.credits), earn ? [wave * 5] : []);
+    });
+  }
 }

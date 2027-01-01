@@ -232,7 +232,8 @@ export const SWARM_COURSE = Object.freeze([
       turnOn: 'half',
       flourish: { line: 'Paid in large bills.',
         test: f => f.killOrder.some(k => k.loot === 'pd_screen_escort' && k.cls === 'room'
-          && (k.by === 'bruiser_brawler' || k.by === 'field_anchor_controller')) },
+          && (k.by === 'bruiser_brawler' || k.by === 'field_anchor_controller'
+            || k.carried === 'bruiser_brawler' || k.carried === 'field_anchor_controller')) },
     }),
   // The chase crosses alternating pull and shove lanes instead of camping one exit.
   courseRound(18, 'Highway Robbery', 'They steal Scrap. Chase them down.', 'highway_robbery', null,
@@ -258,24 +259,37 @@ export const SWARM_COURSE = Object.freeze([
     }),
   // The far end of the wall has a firing lane beside the loose Wasps.
   courseRound(21, 'The Wall', 'Shoot the flank. Or sling a Wasp.', 'reef_surge', null,
-    roomSpec('furnace_active', ['furnace'])),
+    roomSpec('furnace_active', ['furnace']), {
+      flourish: { line: 'Punched through with a Wasp.', test: f => f.killOrder.some(k =>
+        k.cls === 'room' && (k.by === 'wasp_swarmer' || k.carried === 'wasp_swarmer')
+        && (k.loot === 'field_anchor_controller' || k.loot === 'bruiser_brawler')) },
+    }),
   // Swinging linked bodies needs cover geometry, not another active machine.
   courseRound(22, 'Chain Gang', "Swing one. You'll swing them all.", 'chain_gang', null,
-    roomSpec('loose_plate')),
+    roomSpec('loose_plate'), {
+      flourish: { line: 'Swung one into the other.', test: f => f.module?.partnerHit === true },
+    }),
   // The choir's song stays readable while the absorbent floor keeps the pack from scattering.
   courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'choir', null,
     roomSpec('absorbent_screen'), {
       kiln: { turn: 'Silence. Finally. Carry on.', clear: 'No encore.' },
       turnOn: 'twist',
-      flourish: { line: 'Shot the conductor.', test: f => f.killOrder.find(k => k.loot === 'choir_zealot')?.singer === true },
+      flourish: { line: 'Shot the conductor.', test: f => {
+        const first = f.killOrder.find(k => k.loot === 'choir_zealot');
+        return first?.singer === true && (first.cls === 'gun' || first.cls === 'room');
+      } },
       music: { open: ['pulse', 'harmony'], cut: 'harmony' },
     }),
   // Ninety seconds of trade pressure uses the furnace as the obvious disposal valve.
   courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go', null,
-    roomSpec('furnace_active', ['furnace'])),
+    roomSpec('furnace_active', ['furnace']), {
+      flourish: { line: 'Bought low under fire.', test: f => f.module?.saleStops >= 2 },
+    }),
   // The Anvil is fed into the crusher corridor rather than moved by guns.
   courseRound(25, 'The Anvil', "It won't move. Feed it everything else.", null, null,
-    roomSpec('boss', ['crusher'])),
+    roomSpec('boss', ['crusher']), {
+      flourish: { line: 'Split the seam.', test: f => f.module?.anvilSeam === true },
+    }),
   // One Warden on either side. Drop one to open an escape through its battery.
   courseRound(26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.', null, null,
     roomSpec('loose_plate'), {
@@ -296,7 +310,7 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(27, 'Tailgate', 'He rides freight. Hit him from the lane.', 'tailgate', null,
     roomSpec('shutter_lane_close'), {
       turnOn: 'twist',
-      kiln: { turn: 'Big lad. No ticket.', clear: 'End of the line.' },
+      kiln: { turn: 'Big lad. No ticket.', clear: 'Last stop.' },
       flourish: { line: 'Caught him in his seat.', test: f => f.module?.riderKilledSeated === true },
     }),
   // Everything falling at once needs both disposal machines visible and feared.

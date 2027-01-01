@@ -12,6 +12,11 @@
 import { HAUL_THROW_TAG, haulKillTag, playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
 import { readHaulStamp, thrownHaulBrokeWith } from '../combat/haulState.js';
 import { swarmBossFor } from '../data/swarmMode.js';
+import { occupantGenerationOf } from '../core/entity.js';
+
+function gangMates(a, b) {
+  return a.data?.swarmGangPartner === b.id && a.data.swarmGangPartnerGeneration === occupantGenerationOf(b);
+}
 
 function simSeconds(state, payload) {
   if (state && Number.isFinite(state.simTime)) return state.simTime;
@@ -136,6 +141,10 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         facts.ordnanceKills += 1;
       }
       if (cls === 'room') {
+        // A third ship can join an existing pair. Either end can remember the link.
+        if (wave === 22 && impactor && impactor !== victim && (gangMates(victim, impactor) || gangMates(impactor, victim))) {
+          facts.module.partnerHit = true;
+        }
         const link = payload.presentation?.impactLink;
         const returnedImpact = by === 'detonator_dart'
           && ((link?.tag === 'field_repulsor' && link.actorId === state.playerId) || playerThrowKind(payload, state.playerId));
@@ -171,6 +180,15 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
         burn: burnActive(state, victim.id),
         t: elapsedS(state, payload),
       };
+      // Keep the actual impactor in by. The wreck inside a released haul
+      // also counts, but only on the core's lethal contact with this life.
+      if (cls === 'room' && impactor && impactor.id === state.haulFlying?.coreId) {
+        if (wave === 17 && entry.loot === 'pd_screen_escort') {
+          if (thrownHaulBrokeWith(state, victim, 'bruiser_brawler')) entry.carried = 'bruiser_brawler';
+          else if (thrownHaulBrokeWith(state, victim, 'field_anchor_controller')) entry.carried = 'field_anchor_controller';
+        } else if (wave === 21 && (entry.loot === 'field_anchor_controller' || entry.loot === 'bruiser_brawler')
+            && thrownHaulBrokeWith(state, victim, 'wasp_swarmer')) entry.carried = 'wasp_swarmer';
+      }
       facts.killOrder.push(entry);
       entryByVictim.set(victim.id, entry);
       return true;
