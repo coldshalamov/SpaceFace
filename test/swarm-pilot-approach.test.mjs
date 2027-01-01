@@ -6,7 +6,7 @@ import { COLLISION_PROXY_SCHEMA_VERSION } from '../src/data/collisionProxyManife
 import { FOUNDRY_PRESS_TRAP } from '../src/data/foundryMachineCycle.js';
 import { salvoImpulse, telekinesisDirection, telekinesisImpulse } from '../src/data/telekinesis.js';
 import { cutIntoCharge, firstHit } from './helpers/swarmBruiserFight.mjs';
-import { finishRaiders } from './helpers/swarmChargeFight.mjs';
+import { chargeRepeat, finishRaiders } from './helpers/swarmChargeFight.mjs';
 import { throwLine } from './helpers/swarmAcePressFight.mjs';
 
 test('a slow present touch on the Rope differs from a new interception after F', () => {
@@ -62,6 +62,18 @@ test('keep the pull through the turn, release before the Bruiser hits', () => {
     'the next physics solve precedes the Rope cut');
 });
 
+test('repeat the hard held hit before the wreck comes off the Rope', () => {
+  const hits = [
+    { tick: 3384, id: 362, held: true, closing: 29, hull: 199 },
+    { tick: 3426, id: 415, held: true, closing: 77, hull: 233 },
+    { tick: 3447, id: 415, held: false, closing: 160, hull: 233 },
+    { tick: 3509, id: 362, held: true, closing: 120, hull: 0 },
+  ];
+  assert.equal(chargeRepeat({ hits }), undefined);
+  hits.push({ tick: 3606, id: 362, held: true, closing: 127, hull: 199 });
+  assert.deepEqual(chargeRepeat({ hits }), { tick: 3601, target: 362, impact: 3606 });
+});
+
 test('after bowling a Raider load, change flank for repeated cover and stay when shots land', () => {
   let tick = 0;
   const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
@@ -92,6 +104,38 @@ test('after bowling a Raider load, change flank for repeated cover and stay when
   tick = 432;
   pass(foe);
   assert.ok(keys.has('KeyD'), 'leave a second long dry spell even without a wall receipt');
+});
+
+test('a second blocked pass reels a caught Raider into range without cutting it again', () => {
+  let now = 0, shot;
+  const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
+  const foe = { id: 426, pos: { x: 188, z: 0 }, vel: { x: 0, z: 0 }, hull: 8, shield: 0 };
+  const wall = { id: 77, type: 'prop' };
+  const state = { playerId: 1, player: {}, entities: new Map([[77, wall]]), entityList: [wall] };
+  const keys = new Set(), taps = [];
+  const pass = finishRaiders({ pilot, state,
+    bus: { on(name, fn) { if (name === 'projectile:hit') shot = fn; } },
+    hold: key => keys.add(key), up: key => keys.delete(key), aimAt: p => p, send() {}, tap: key => taps.push(key),
+  }, () => now, {});
+  pass(foe);
+  const screened = () => {
+    for (let i = 0; i < 3; i++) shot({ ownerId: pilot.id, targetId: wall.id });
+    now += 90;
+    pass(foe);
+  };
+  screened();
+  state.player.tether = { active: true, targetId: foe.id };
+  screened();
+  assert.deepEqual(taps, ['KeyF']);
+  assert.ok(keys.has('BracketLeft'));
+  foe.pos.x = 65;
+  pass(foe);
+  assert.ok(!keys.has('BracketLeft'));
+  foe.pos.x = 188;
+  pass(foe);
+  state.player.tether.targetId = wall.id;
+  pass(foe);
+  assert.ok(!keys.has('BracketLeft'));
 });
 
 test('one ace needs lead, two in one box already cancel their drift', () => {

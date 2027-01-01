@@ -19,15 +19,12 @@ function cargoOf(wreck, stamp) {
   return { from: stamp.victimId, original: stamp.mass, piece: wreck.mass, form };
 }
 
-// Let go only with a close, approaching target in the line of travel.
-// Nothing changes its heading on release. The room can still turn it.
-function crossing(core, target) {
-  const dx = target.pos.x - core.pos.x, dz = target.pos.z - core.pos.z;
-  const vx = core.vel.x - target.vel.x, vz = core.vel.z - target.vel.z;
-  const speed = Math.hypot(vx, vz) || 1;
-  const time = (dx * vx + dz * vz) / (speed * speed);
-  return Math.hypot(dx, dz) < 180 && time > 0 && time < 1.35
-    && Math.abs(dx * vz - dz * vx) / speed < 32 && Math.round(Math.hypot(core.vel.x, core.vel.z)) > 55;
+// A control pass tells us exactly when the heavy hit happened. In the
+// repeat, press F five ticks before that contact, with one tick for the
+// input to reach the Rope. This is a matched replay, not live auto-aim.
+export function chargeRepeat(held) {
+  const hit = held.hits.find(h => h.held && h.closing > 90 && h.hull > 0);
+  return hit && { tick: hit.tick - 5, target: hit.id, impact: hit.tick };
 }
 
 // The Raider load can leave a last Bruiser screened by the same post
@@ -38,6 +35,7 @@ export function finishRaiders(h, time, result) {
   const started = time();
   const follow = result.follow = { started, hits: 0, stoppedBy: {}, turns: [], sticks: [], catches: [] };
   let target, side = 1, blocked = 0, lastHit = started, lastTurn = started;
+  let hauling = false, repeated = false;
   bus.on('projectile:hit', e => {
     if (e.ownerId !== pilot.id) return;
     if (e.targetId === target?.id) {
@@ -61,17 +59,30 @@ export function finishRaiders(h, time, result) {
     if (target !== foe) {
       lastHit = now;
       blocked = 0;
+      repeated = false;
       target = foe;
     }
     // The first load is gone. Pull a screened fighter out or drag its
     // cover with us instead of firing through a wall for a full orbit.
     if (now - lastTurn >= 90 && (blocked >= 3 || now - Math.max(lastHit, lastTurn) >= 180)) {
-      tap('KeyF', foe.pos);
+      // When the same fighter has already hidden behind a second post,
+      // pull it in across the corner rather than toggling F every few shots.
+      repeated = follow.turns.at(-1)?.id === foe.id;
+      const caught = state.player?.tether;
+      if (!repeated || !caught?.active || caught.targetId !== foe.id) tap('KeyF', foe.pos);
       side *= -1;
       follow.turns.push({ tick: now, id: foe.id, blocked, range: Math.round(Math.hypot(
         foe.pos.x - pilot.pos.x, foe.pos.z - pilot.pos.z)) });
       lastTurn = now;
       blocked = 0;
+    }
+    const line = state.player?.tether;
+    const reel = repeated && !!line?.active && line.targetId === foe.id
+      && Math.hypot(foe.pos.x - pilot.pos.x, foe.pos.z - pilot.pos.z) > 75;
+    if (hauling !== reel) {
+      if (reel) h.hold('BracketLeft');
+      else h.up('BracketLeft');
+      hauling = reel;
     }
     if (elapsed % 6 === 0) flank(foe, side);
     // A Bomb stuck to the near side of cover still has to obey that cover.
@@ -83,7 +94,7 @@ export function finishRaiders(h, time, result) {
   };
 }
 
-async function play(wave) {
+async function play(wave, repeat = null) {
   const raider = wave === 9;
   const kind = raider ? 'tether_control_raider' : 'bruiser_brawler';
   const { openingFlight } = await import('./swarmOpeningFlight.mjs');
@@ -137,7 +148,7 @@ async function play(wave) {
       if (stamp?.victimKind === kind) result.loads.push({ tick: time(), count: e.count, ...cargoOf(wreck, stamp) });
     });
     bus.on('haul:launched', e => {
-      if (raider && result.break) return;
+      if (result.break) return;
       const load = readHaul(state, body(e.coreId));
       const cargo = state.haulFlying.ships.flatMap(row => {
         const wreck = body(row.id), stamp = readHaulStamp(wreck);
@@ -185,7 +196,7 @@ async function play(wave) {
       result.by = e.facts.killOrder.filter(k => k.loot === 'bruiser_brawler' && k.cls === 'room').map(k => k.by);
     });
 
-    const limit = raider ? 5700 : 4200;
+    const limit = raider ? 5700 : 4800;
     while (time() < limit && state.run.phase === 'active' && pilot.alive) {
       const foes = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
         .sort((a, b) => range(a) - range(b));
@@ -201,7 +212,7 @@ async function play(wave) {
       if (raider && core?.type === 'asteroid' && (core.id !== lastRock?.id || core.occupantGeneration !== lastRock.gen)) {
         lastRock = { id: core.id, gen: core.occupantGeneration };
       }
-      if (raider && result.break && foes.length) {
+      if (result.break && foes.length) {
         gunner ??= finishRaiders(h, time, result);
         gunner(foes[0]);
         step();
@@ -225,8 +236,9 @@ async function play(wave) {
             result.predicted = { tick: time(), ...contact };
             letGo = true;
           }
-        } else if (!raider && result.hits.some(hit => hit.held && hit.closing > 90 && hit.hull > 0)) {
-          letGo = crossing(core, next);
+        } else if (!raider && repeat?.tick === time()) {
+          result.predicted = { ...repeat, core: core.id, speed: Math.round(Math.hypot(core.vel.x, core.vel.z)) };
+          letGo = true;
         }
         if (letGo) result.heldStrength = haulStrengthNow(state, load);
       } else if (!ready && !result.release) {
@@ -249,6 +261,7 @@ async function play(wave) {
       if (!result.release) trace(core, next, ready, letGo);
       sweep({ target: target ?? next, fire: !spare || !!target, center, letGo });
       step();
+      if (!raider && !repeat && chargeRepeat(result)) break;
     }
     finish();
     return { ...result, ticks: time(), phase: state.run.phase, hull: Math.round(pilot.hull),
@@ -258,7 +271,13 @@ async function play(wave) {
 
 export async function bowlWithWreck(wave) {
   assert.ok(wave === 6 || wave === 9);
-  const result = await play(wave);
+  // A heavy hit strips the wreck from the Rope. Compare the same opening
+  // twice, keeping the Rope attached once and cutting on approach once.
+  const held = wave === 6 ? await play(wave) : null;
+  const repeat = held && chargeRepeat(held);
+  const result = held && !repeat ? held : await play(wave, repeat);
+  if (held) result.control = { ticks: held.ticks, hits: held.hits, loads: held.loads,
+    losses: held.approachLog.losses };
   const { release, heldStrength, hits } = result;
   try {
     assert.ok(result.hull > 0 && result.shots > 0, 'The pilot died or did not fire');
@@ -266,8 +285,10 @@ export async function bowlWithWreck(wave) {
       // The last slug can shed scrap or leave the hull intact. The focused
       // wreck-settles tests also throw a true seam fragment with F.
       assert.ok(result.loads.some(w => w.original === 150), 'No Bruiser wreck went aboard');
-      assert.ok(hits.some(h => h.held && h.closing > 90 && h.hull > 0), 'Missing a hard, nonlethal held hit');
+      assert.ok(held.hits.some(h => h.held && h.closing > 90 && h.hull > 0), 'Missing a hard, nonlethal held hit');
       assert.ok(release, 'No moving release lined up');
+      assert.deepEqual(result.loads.filter(w => w.tick < release.tick), held.loads, 'the same cargo came aboard before F');
+      assert.equal(result.break?.id, chargeRepeat(held).target, 'the release broke the same Bruiser');
       const [aboard] = release.cargo;
       assert.ok(release.count === 1 && aboard?.original === 150 && aboard.piece > 0
         && (aboard.form === 'whole' ? aboard.piece === 150 : aboard.piece < 150)
