@@ -82,6 +82,18 @@ test('the escape view welds the tin, clears the leaves and holds on a backlit br
     chase.follow(1 / 60, site.state.simTime);
     if (i % 30) continue;
     view(site.state.simTime);
+    const crew = scene.getObjectByName('linked-workers');
+    if (!site.hall.outside) assert.equal(crew.count, 0);
+    if (site.hall.title) {
+      assert.equal(crew.count, 8);
+      const left = new T.Vector3(), right = new T.Vector3(), matrix = new T.Matrix4();
+      for (let j = 0; j < crew.count; j++) {
+        crew.getMatrixAt(j, matrix);
+        left.set(-.94, 0, 0).applyMatrix4(matrix);
+        if (j % 4) assert.ok(left.distanceTo(right) < 1e-4);
+        right.set(.94, 0, 0).applyMatrix4(matrix);
+      }
+    }
     if (!site.hall.drift) continue;
     assert.ok(scene.background?.isTexture);
     hold ??= camera.matrixWorld.clone();

@@ -3,7 +3,7 @@ import { at } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The hands are the pivot. The prisoner's weight settles below the grab bar.
-function survivor() {
+export function survivor(linked = false) {
   const parts = [];
   function limb(a, b, radius, color) {
     const from = new T.Vector3(...a), to = new T.Vector3(...b);
@@ -22,7 +22,7 @@ function survivor() {
   limb([0,.42,-.16], [0,.94,.04], .235, skin);
   for (const side of [-1,1]) {
     limb([side*.27,.32,-.15], [side*.58,-.15,-.23], .14, coat);
-    limb([side*.58,-.15,-.23], [side*.44,.07,.08], .105, skin);
+    limb([side*.58,-.15,-.23], linked ? [side*.94,0,0] : [side*.44,.07,.08], .105, skin);
     limb([side*.19,-.39,-.32], [side*.26,-.94,side*.26], .17, boot);
     limb([side*.26,-.94,side*.26], [side*.27,-1.54,side*.24-.3], .135, boot);
   }

@@ -3,11 +3,47 @@ import { rack } from './rack.js';
 import { distantDrones } from './rackDrones.js';
 import { at } from '../well/kit.js';
 import { HELIOS_ORBIT } from '../../deepFieldDesign.js';
+import { survivor } from '../well/fallingIron.js';
+
+function rescue(room) {
+  const { geometry, material } = survivor(true);
+  const crew = at(room, new T.InstancedMesh(geometry, material, 8));
+  const lamps = at(room, new T.InstancedMesh(new T.SphereGeometry(.16, 8, 5),
+    new T.MeshBasicMaterial({ color: new T.Color(9, 6.2, 2.9) }), 8));
+  crew.name = 'linked-workers';
+  crew.frustumCulled = lamps.frustumCulled = false;
+  const pose = new T.Object3D(), hand = new T.Vector3(), grip = new T.Vector3();
+  return (h, now) => {
+    crew.count = lamps.count = 0;
+    if (!h.outside) return;
+    for (let row = 0; row < 2; row++) {
+      const t = now - h.outside - .7 - 1.5 * row;
+      if (t < 0) continue;
+      const side = row ? -1 : 1;
+      hand.set(side * (9 + t * .85), 2 + 8 * row + t * .65, -1242 - t * (6.6 - row));
+      for (let i = 0; i < 4 && crew.count < h.freed; i++) {
+        const swing = t * .9 - i * .74 + row;
+        pose.rotation.set(.42 * Math.sin(swing), Math.PI + .14 * Math.sin(swing), side * .34 + .28 * Math.cos(swing), 'YXZ');
+        grip.set(.94, 0, 0).applyQuaternion(pose.quaternion);
+        pose.position.copy(hand).add(grip);
+        hand.copy(pose.position).add(grip);
+        pose.updateMatrix();
+        crew.setMatrixAt(crew.count++, pose.matrix);
+        pose.translateY(.78);
+        pose.translateZ(.25);
+        pose.updateMatrix();
+        lamps.setMatrixAt(lamps.count++, pose.matrix);
+      }
+    }
+    crew.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true;
+  };
+}
 
 export async function outbound(scene, kit, site, drone, camera) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);
+  const workers = rescue(room);
   const space = await new T.TextureLoader().loadAsync('./assets/background/deep-sky/sky-helios-sundered-orbit.png');
   space.colorSpace = T.SRGBColorSpace;
   space.repeat.y = HELIOS_ORBIT.originalHeight / HELIOS_ORBIT.height;
@@ -42,6 +78,7 @@ export async function outbound(scene, kit, site, drone, camera) {
   function draw(now) {
     room.visible = true;
     const h = site.hall;
+    workers(h, now);
     const outside = h.outside;
     if (outside) {
       const coast = T.MathUtils.clamp((now - outside) / 1.45, 0, 1);
