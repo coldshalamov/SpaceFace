@@ -168,6 +168,24 @@ test('Cargo port hierarchy binds, stages five crates, and isolates only the thru
   assert.ok(thrusterShells.every((m) => m.emissiveIntensity === 2.4));
   assert.equal(structure[0].emissiveIntensity, 0);
   assert.ok(authored.dyn.pod, 'berthed courier pod_root must be exposed');
+  const bell = group.getObjectByName('pod_thruster');
+  assert.equal(bell.parent, pod);
+  const scene = new THREE.Scene();
+  scene.add(group);
+  pod.position.set(-.22, .18, .04);
+  const berth = pod.parent, position = pod.position.clone();
+  for (let i = 0; i < 2; i++) {
+    const lift = authored.dyn.launch(scene);
+    assert.equal(pod.parent, scene);
+    lift.fly(.48, 1, 12, 3);
+    assert.ok(pod.position.y > 3 && pod.visible);
+    assert.equal(bell.parent, pod);
+    lift.dock();
+    assert.equal(pod.parent, berth);
+    assert.ok(position.distanceTo(pod.position) < 1e-8);
+    assert.equal(pod.visible, false);
+    assert.ok(thrusterShells.every(m => m.emissiveIntensity === 0));
+  }
   loader.releaseWorksPart(group);
 });
 

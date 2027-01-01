@@ -262,7 +262,193 @@ function refinery(get, _level, nodeAt) {
   }
 }
 
+function port(get) {
+  // Match the three existing work lights in the runtime berth. A rotating
+  // collar would fight the elevator, so the cheeks stay fixed on the deck.
+  const iron = [218, 216], brown = [164, 239], plate = [91, 219], dark = [74, 62], sand = [33, 104];
+  for (const level of [0, 1]) {
+    const part = name => get('LOD' + level + '_' + name, true, true);
+    const apron = part('cargo_port'), cradle = part('cradle'), pod = part('pod');
+    const cuts = level ? 8 : 16;
+    const die = (target, tile, center, rows) => stamp(target, tile, m => m.section(1, center, rows));
+    const turn = (target, tile, center, rows) => stamp(target, tile, m => m.radial(1, center, rows, cuts));
+    const center = [-.22, 0, .04];
+    die(apron, iron, [-.383, 0, .047], [
+      [0, .646, .599, .213], [.094, .747, .625, .154], [.182, .695, .588, .205],
+    ]);
+    die(apron, dark, [.668, 0, .09], [[.011, .77, .394, .093], [.097, .79, .413, .154]]);
+    for (const z of [-.505, -.032, .386, .697]) {
+      stamp(apron, plate, m => m.box([.687, .09, z], [.71, .034, .217]));
+    }
+    turn(cradle, brown, center, [[.119, .51], [.201, .493], [.311, .415], [.307, .273], [.135, .177]]);
+    stamp(cradle, dark, m => duct(m, center, [[.244, .482], [.354, .459], [.37, .377], [.29, .356]], cuts, 0, Math.PI * 2, 1));
+    for (const d of sides) {
+      die(cradle, iron, [-.22 + d * .345, 0, .04], [
+        [.24, .152, .122, .056], [.489, .112, .082, .035], [.662, .081, .067, .049],
+      ]);
+      die(cradle, plate, [-.22 + d * .334, 0, .04], [[.549, .117, .073, .034], [.637, .079, .078, .051]]);
+    }
+    for (const [x, z] of [[-.76, -.56], [.22, -.56], [.22, .62]]) {
+      die(apron, iron, [x, 0, z], [[.074, .138, .132, .053], [.361, .112, .11, .055], [.458, .082, .08, .031]]);
+    }
+    if (!level) for (const z of [-.376, .468]) {
+      stamp(apron, plate, m => m.beam([-.839, .177, z], [-.331, .177, z], .059, 1, 8));
+      for (const x of [-.719, -.552]) stamp(apron, dark, m => m.box([x, .224, z], [.049, .066, .166]));
+    }
+    // A pressure vessel, six raised longitudinal ribs and a return
+    // plug. The engine bell stays attached below the launch collar.
+    const bell = part('pod_thruster');
+    turn(bell, plate, center, [[.212, .072], [.16, .084], [.16, .141], [.248, .115], [.31, .128]]);
+    turn(pod, plate, center, [[.228, .123], [.31, .184], [.422, .222],
+      [.766, .222], [.892, .17], [.983, .081], [1.002, .069]]);
+    turn(pod, dark, center, [[.717, .23], [.815, .214], [.83, .203]]);
+    turn(pod, sand, center, [[.837, .201], [.89, .182]]);
+    turn(pod, brown, center, [[.367, .212], [.469, .233]]);
+    if (!level) for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, x = -.22 + .217 * Math.cos(a), z = .04 + .217 * Math.sin(a);
+      stamp(pod, iron, m => m.beam([x, .434, z], [x, .739, z], .022, 1, 5));
+    }
+    // The stack is cumulative. Keep the five footprints independent
+    // so a partly filled port never shows a parcel without a support.
+    const loads = [
+      [.78, .697, .354, .114, .309], [.726, .366, .159, .172, .443],
+      [.982, .084, .085, .406, .24], [.602, -.485, .166, .164, .357], [.921, -.535, .127, .128, .317],
+    ];
+    for (const [i, [x, z, w, d, h]] of loads.entries()) {
+      const crate = part('crate_' + i);
+      if (i === 3 || i === 4) {
+        turn(crate, i === 3 ? brown : plate, [x, 0, z], [[.087, w * .84], [.135, w], [h - .042, w], [h, w * .71]]);
+        turn(crate, dark, [x, 0, z], [[h * .67, w * 1.035], [h * .8, w * 1.035]]);
+        continue;
+      }
+      die(crate, i === 2 ? iron : plate, [x, 0, z], [
+        [.089, d * .914, w * .914, .035], [.131, d, w, .049],
+        [h - .033, d, w, .056], [h, d * .843, w * .887, .031],
+      ]);
+      for (const side of sides) {
+        const strap = i === 2 ? [x, (h + .093) / 2, z + side * d * .62] : [x + side * w * .598, (h + .093) / 2, z];
+        stamp(crate, dark, m => m.box(strap, [i === 2 ? .181 : .049, h - .072, i === 2 ? .041 : d * 2.04]));
+      }
+      if (!level) stamp(crate, sand, m => m.box([x, h, z], [.075, .012, .059]));
+    }
+  }
+}
+
+// The handwheel, gauge needle and lamp are live on both models. Fit the
+// plumbing to their pivots, including a dial facing up the actual shaft.
+function tap(get) {
+  const shadow = [22, 103], cold = [100, 9], brushed = [91, 26], enamel = [158, 221];
+  for (const level of [0, 1]) {
+    const body = get('LOD' + level + '_gas_tap', true, true);
+    const cuts = level ? 8 : 16;
+    const die = (tile, center, rows) => stamp(body, tile, m => m.section(1, center, rows));
+    const turn = (tile, c, rows) => stamp(body, tile, m => m.radial(1, c, rows, cuts));
+    const pipe = (tile, a, b, r) => stamp(body, tile, m => m.beam(a, b, r, 1, level ? 6 : 10));
+    const valve = [.52, 0, -.08], gauge = [.56, 0, .54];
+    die(brushed, [.6225, 0, 0], [
+      [0, .779, .477, .149], [.096, .86, .5375, .204], [.196, .812, .486, .176],
+    ]);
+    die(shadow, [.958, 0, 0], [
+      [.162, .736, .162, .089], [.396, .709, .169, .066], [.697, .635, .131, .079],
+    ]);
+    pipe(cold, [.97, .694, -.642], [.97, .694, .642], .079);
+    turn(brushed, valve, [[.132, .348], [.31, .355], [.477, .236], [.544, .114]]);
+    turn(shadow, valve, [[.411, .293], [.516, .298], [.567, .228]]);
+    turn(enamel, valve, [[.518, .161], [.611, .148], [.648, .097]]);
+    turn(cold, valve, [[.579, .059], [.768, .059], [.787, .093], [.811, .086]]);
+    pipe(enamel, [.261, .299, -.091], [.261, .299, -.593], .091);
+    pipe(enamel, [.246, .299, -.581], [.91, .299, -.581], .096);
+    turn(brushed, gauge, [[.149, .214], [.353, .198], [.418, .113], [.659, .095]]);
+    turn(shadow, gauge, [[.578, .164], [.688, .188], [.732, .166]]);
+    turn(cold, gauge, [[.675, .181], [.752, .176], [.756, .143], [.727, .134]]);
+    const from = body.uvs.length;
+    body.radial(1, gauge, [[.724, .137], [.748, .137]], level ? 12 : 24);
+    // The face carries a printed scale, centered in the leftmost cell
+    // of row three. Keep the needle hub over the center of the print.
+    for (let i = from; i < body.uvs.length; i += 2) {
+      body.uvs[i] = .125 + (body.uvs[i] * 3 - gauge[0]) * .854;
+      body.uvs[i + 1] = .625 + (body.uvs[i + 1] * 3 - gauge[2]) * .854;
+    }
+    turn(shadow, gauge, [[.731, .016], [.766, .016]]);
+    pipe(brushed, [.536, .291, .525], [.938, .291, .525], .073);
+    const lamp = [.94, 0, -.58];
+    turn(brushed, lamp, [[.631, .133], [.829, .104], [.926, .088]]);
+    turn(cold, lamp, [[.917, .034], [.969, .034]]);
+    turn(shadow, lamp, [[.902, .096], [.982, .098], [.982, .064], [.947, .04]]);
+    if (!level) {
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        turn(cold, [.52 + .238 * Math.cos(a), 0, -.08 + .238 * Math.sin(a)], [[.532, .025], [.579, .025]]);
+      }
+      for (let i = 0; i < 5; i++) {
+        const z = -.373 + i * .203;
+        stamp(body, shadow, m => m.radial(2, [.97, .694, 0], [[z, .093], [z + .064, .093]], 10));
+      }
+      for (const x of [.327, .694]) pipe(shadow, [x, .299, -.581], [x + .065, .299, -.581], .112);
+    }
+  }
+}
+
+// Twin rails frame the entire 1.4 unit stroke of the print carriage.
+// Footings and crossbars support both ends even at the site register.
+function fabricator(get) {
+  for (const level of [0, 1]) {
+    const track = get('LOD' + level + '_fabricator', true, true);
+    const head = get('LOD' + level + '_Gantry', true, true);
+    const [iron, dark, bone, ash] = level
+      ? [[61, 64], [106, 153], [111, 13], [115, 87]]
+      : [[34, 89], [113, 54], [146, 84], [75, 105]];
+    const beam = (m, tile, a, b, r) => stamp(m, tile, metal => metal.beam(a, b, r, 1, level ? 5 : 8));
+    const caseAt = (m, tile, axis, point, rows) => stamp(m, tile, metal => metal.section(axis, point, rows));
+    caseAt(track, dark, 1, [0, 0, 0], [[0, .782, .953, .155], [.153, .879, .993, .161], [.224, .804, .961, .111]]);
+    caseAt(track, iron, 1, [0, 0, 0], [[.208, .722, .841, .085], [.269, .687, .794, .087]]);
+    for (const d of sides) {
+      const z = d * .881;
+      caseAt(track, dark, 0, [0, .418, z], [[-.961, .077, .073, .032], [.961, .077, .073, .032]]);
+      beam(track, ash, [-.96, .484, z], [.96, .484, z], .047);
+      for (const e of sides) {
+        const x = e * .882;
+        caseAt(track, iron, 1, [x, 0, z], [
+          [.061, .139, .138, .061], [.274, .123, .132, .065], [.539, .078, .094, .029],
+        ]);
+        if (!level) {
+          stamp(track, dark, m => m.radial(1, [x, 0, z], [[.504, .067], [.565, .06]], 8));
+          beam(track, ash, [x, .387, z], [x * .69, .186, z * .898], .04);
+        }
+      }
+      caseAt(head, ash, 1, [-.632, 0, z], [[.419, .074, .121, .046], [.551, .095, .131, .048], [.701, .069, .104, .032]]);
+      if (!level) stamp(head, dark, m => m.box([-.635, .677, z], [.169, .068, .121]));
+    }
+    // Offset lamp post clears the moving tool, even at full extension.
+    caseAt(track, iron, 1, [.52, 0, -.97], [
+      [.105, .044, .079, .02], [.597, .048, .041, .026], [.811, .05, .05, .025],
+    ]);
+    beam(track, dark, [.52, .793, -.981], [.52, .793, -.888], .043);
+    stamp(track, dark, m => m.radial(1, [.52, 0, -.884], [[.772, .026], [.817, .026]], 8));
+    if (!level) {
+      for (let j = -3; j <= 3; j++) {
+        const z = j * .181;
+        stamp(track, dark, m => m.box([0, .265, z], [1.497, .018, .041]));
+        for (const d of sides) stamp(track, ash, m =>
+          m.radial(1, [d * .699, 0, z], [[.251, .033], [.289, .031]], 6));
+      }
+    }
+    caseAt(head, dark, 2, [-.632, .637, 0], [[-.889, .085, .071, .035], [.889, .085, .071, .035]]);
+    caseAt(head, iron, 1, [-.632, 0, 0], [
+      [.414, .134, .092, .056], [.593, .221, .171, .085], [.741, .194, .147, .068], [.797, .117, .106, .062],
+    ]);
+    stamp(head, ash, m => m.radial(1, [-.632, 0, 0], [[.313, .062], [.488, .104]], level ? 6 : 12));
+    if (!level) {
+      for (const x of [-.719, -.545]) beam(head, ash, [x, .691, -.79], [x, .691, .79], .029);
+      for (const z of [-.064, .03]) stamp(head, dark, m => m.box([-.632, .782, z], [.174, .046, .027]));
+    }
+  }
+}
+
 export const worksCastings = [
+  ['place_works_fabricator', fabricator],
+  ['place_works_gas_tap', tap],
+  ['place_works_cargo_port', port],
   ['place_works_refinery', refinery],
   ['place_works_massline_core', massline],
   ['place_works_extractor', extractor],

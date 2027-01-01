@@ -726,6 +726,11 @@ export function bindAuthoredCargoPort(group) {
     }
   });
   if (!thrusterMaterials.length) throw new Error('Cargo port hooks own no thruster materials');
+  const pod = hooks.pod_root;
+  const thrust = intensity => {
+    for (const material of thrusterMaterials) material.emissiveIntensity = intensity;
+  };
+  thrust(0);
   const crates = [hooks.crate_0, hooks.crate_1, hooks.crate_2, hooks.crate_3, hooks.crate_4];
   group.rotation.x = Math.PI / 2;
   group.position.set(0, 0, 0);
@@ -733,14 +738,41 @@ export function bindAuthoredCargoPort(group) {
   return {
     group,
     dyn: {
-      pod: hooks.pod_root,
+      pod,
+      launch(scene) {
+        const berth = pod.parent;
+        const position = pod.position.clone(), rotation = pod.quaternion.clone(), scale = pod.scale.clone();
+        scene.attach(pod);
+        const start = pod.position.clone(), seat = pod.quaternion.clone();
+        pod.visible = true;
+        thrust(.78);
+        return {
+          pod,
+          fly(t, shaftX, endY, height) {
+            // Clear the launch collar before turning into the shaft.
+            const lift = Math.min(1, t * 3);
+            const turn = lift * lift * (3 - 2 * lift);
+            const rise = t * t * (3 - 2 * t);
+            pod.position.set(start.x + (shaftX - start.x) * turn, start.y + (endY - start.y) * rise,
+              start.z + (height - start.z) * turn);
+            pod.quaternion.slerpQuaternions(seat, rotation, turn);
+            pod.rotateZ(Math.sin(t * 7) * .03);
+          },
+          dock() {
+            berth.add(pod);
+            pod.position.copy(position);
+            pod.quaternion.copy(rotation);
+            pod.scale.copy(scale);
+            pod.visible = false;
+            thrust(0);
+          },
+        };
+      },
       crates,
       setCrateStage(stage) {
         for (let i = 0; i < crates.length; i++) crates[i].visible = i < stage;
       },
-      setThruster(intensity) {
-        for (const material of thrusterMaterials) material.emissiveIntensity = intensity;
-      },
+      setThruster: thrust,
       // The authored port carries no lamp hook; the shared machine drive lights nothing here.
       setLamp() {},
     },
@@ -5247,6 +5279,12 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function removeMachine(id) {
     const rec = machines.get(id);
     if (!rec) return;
+    if (climbPod && rec.dyn.pod === climbPod.pod) {
+      // Return the bell and shell to the loader before releasing the port.
+      climbPod.dock();
+      climbPod = null;
+      podT = -1;
+    }
     if (rec.authoredGroup) {
       if (worksLoader) worksLoader.releaseWorksPart(rec.authoredGroup);
       else if (rec.authoredGroup.parent) rec.authoredGroup.parent.remove(rec.authoredGroup);
@@ -6923,20 +6961,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // capsule stays only as a fallback for a site whose port has not finished loading.
     const portRec = [...machines.values()].find((r) => r.defId === 'sm_cargo_port'
       && r.authoredGroup && r.dyn?.pod);
-    if (portRec && !climbPod) {
-      const pod = portRec.dyn.pod;
-      climbPod = {
-        pod,
-        parent: pod.parent,
-        position: pod.position.clone(),
-        quaternion: pod.quaternion.clone(),
-        scale: pod.scale.clone(),
-      };
-      scene.attach(pod);
-      // The detached courier climbs along board +Y in its authored flight pose.
-      pod.quaternion.copy(climbPod.quaternion);
-      pod.visible = true;
-    } else {
+    if (climbPod) climbPod.dock();
+    climbPod = portRec ? portRec.dyn.launch(scene) : null;
+    if (podMesh) podMesh.visible = false;
+    if (!climbPod) {
       if (!podMesh) {
         podMesh = new THREE.Mesh(podGeo, podMat);
         podMesh.castShadow = true;
@@ -7747,24 +7775,12 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (podT >= 0) {
       podT += dt / POD_RISE_S;
       if (climbPod) {
-        const pod = climbPod.pod;
         if (podT >= 1) {
-          // Redock: return the berthed courier to its authored cradle pose.
-          climbPod.parent.add(pod);
-          pod.position.copy(climbPod.position);
-          pod.quaternion.copy(climbPod.quaternion);
-          pod.scale.copy(climbPod.scale);
-          pod.visible = false;
-          pod.position.set(0, 0, 0);
+          climbPod.dock();
           climbPod = null;
           podT = -1;
         } else {
-          const e = podT * podT * (3 - 2 * podT);
-          const y0 = worldY(ROWS - 1);
-          const y1 = derrickBaseY + S * 3.4;
-          pod.position.set(worldX(ENTRY_COL), y0 + (y1 - y0) * e, Z.rover + 0.3);
-          pod.rotation.z = Math.sin(podT * 7) * 0.03;
-          pod.visible = true;
+          climbPod.fly(podT, worldX(ENTRY_COL), derrickBaseY + S * 3.4, Z.rover + .3);
         }
       } else if (podT >= 1) { podT = -1; if (podMesh) podMesh.visible = false; }
       else if (podMesh) {

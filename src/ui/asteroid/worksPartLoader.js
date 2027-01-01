@@ -827,6 +827,11 @@ export function bindWorksCargoPortHookHierarchy(group) {
     }
     bound[hookName] = pivot;
   }
+  // The courier leaves this group during the climb. Flattening put
+  // the bell alongside the pod, so restore it before the pod can move.
+  if (bound.pod_thruster.parent !== bound.pod_root) {
+    attachPreservingWorld(bound.pod_root, bound.pod_thruster);
+  }
   group.userData.worksCargoPortBoundMeshes = names;
   group.userData.worksCargoPortHooks = Object.freeze(bound);
   return group.userData.worksCargoPortHooks;
