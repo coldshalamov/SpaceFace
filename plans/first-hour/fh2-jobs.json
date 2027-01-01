@@ -9818,7 +9818,14 @@
     "test/checkpoint-tow.test.mjs"
   ],
   "board": "engine",
-  "closed": "Cut on 1 January 2027 (screens, words, sound and engineering review): proof work for inside parts that are cut. Each kept job carries its own small check."
+  "craft": {
+    "level": "claude",
+    "moment": "Save a busy tow, reload and turn. The line should pull the same body through the same gap as if you had kept flying.",
+    "sparks": "Use the first disagreement as the lead. Look for a newly allocated bystander taking an ID or an extra draw from the simulation RNG before the pilot even acts.",
+    "technique": "Start with adv-sector-traffic at tick 450 and its next 60 ticks. Compare the first differing entity, scheduler and event with uninterrupted play. The partial fix in 43cd02f7be already stabilised some IDs. Check adv-47a and adv-econ-mining from the same manifest too.",
+    "bar": "Keep this job open while any reloadExact.todo names it. Reproduce on the existing references, repair the owning path, then remove those temporary exceptions with the verified fix. Check both reloads against straight play, including custody. Coordinate the pinned parity manifest with the replay lead. Keep old recordings until the owner authorises changes.",
+    "traps": "Closing a plan counts as landing it. Run 53140886852 then rejected the live Adventure exception before it could compare the pilot. Repeating the same wrong reload twice cannot settle this."
+  }
 },
 {
   "id": "LIFE-W11",
