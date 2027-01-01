@@ -40,6 +40,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FREIGHT_SPACING_WU, FREIGHT_SPEED_WU_S, FREIGHT_STRING_COUNT } from './freightLane.js';
+import { FOUNDRY_FREIGHT_HALF_LENGTH, FOUNDRY_PORTAL_HALF_WIDTH } from '../data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { carriedCryoLock } from '../combat/cryoLock.js';
 import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.js';
@@ -201,13 +202,22 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
       const dir = lane.dir === -1 ? -1 : 1;
       const midX = (finite(lane.x0) + finite(lane.x1)) / 2;
       const half = Math.abs(finite(lane.x1, 400) - finite(lane.x0, -400)) / 2;
+      // The hall has end caps. Use the train's own retirement line inside
+      // the tunnel, with time for a loose box to cross the second half.
+      const tunnel = !keepRiding && host.state.run?.arenaId === FOUNDRY_ARENA_ID
+        && half === FOUNDRY_FREIGHT_HALF_LENGTH;
+      const extraTicks = tunnel ? Math.ceil(60 * half / FREIGHT_SPEED_WU_S) : 0;
       for (const [riderId, rec] of riders) {
         if (rec.released) continue;
         const rider = entityAt(host.state, riderId);
         if (rider !== rec.rider || occupantGenerationOf(rider) !== rec.riderLife) { rec.released = true; continue; }
         const member = entityAt(host.state, rec.memberId);
         if (member !== rec.member || occupantGenerationOf(member) !== rec.memberLife) { release(riderId, rec, 'member_lost'); continue; }
-        if (finite(host.state.tick) >= rec.offTick) { release(riderId, rec, 'overdue'); continue; }
+        const onString = member.data && member.data.freightString != null;
+        if (finite(host.state.tick) >= rec.offTick + (onString ? 0 : extraTicks)) {
+          release(riderId, rec, 'overdue');
+          continue;
+        }
         // The seat: the rider is wherever its box is, sharing its motion.
         rider.pos.x = finite(member.pos && member.pos.x);
         rider.pos.z = finite(member.pos && member.pos.z);
@@ -215,7 +225,6 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
           rider.vel.x = finite(member.vel && member.vel.x);
           rider.vel.z = finite(member.vel && member.vel.z);
         }
-        const onString = member.data && member.data.freightString != null;
         if (onString) {
           // Still riding the string — step off at the midpoint along the travel direction.
           // Tailgate's heavy keeps its seat for the whole pass instead.
@@ -228,7 +237,10 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         rec.stillTicks = speed < 25 ? rec.stillTicks + 1 : 0;
         if (rec.stillTicks >= SWARM_RIDER_STILL_TICKS) {
           release(riderId, rec, 'stalled');
-        } else if (Math.abs(member.pos.x - midX) > half * SWARM_RIDER_CARRY_EXIT_SCALE) {
+        } else if (tunnel
+          ? Math.abs(member.pos.x - midX) >= half && (member.pos.x - midX) * member.vel.x > 0
+            && Math.abs(member.pos.z - lane.z0) <= FOUNDRY_PORTAL_HALF_WIDTH
+          : Math.abs(member.pos.x - midX) > half * SWARM_RIDER_CARRY_EXIT_SCALE) {
           release(riderId, rec, 'carried');
         }
       }

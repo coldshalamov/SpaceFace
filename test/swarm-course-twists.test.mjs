@@ -266,8 +266,12 @@ test('Delivery: a container cut loose before the midpoint carries its rider out 
     h.tick();
     assert.ok(Math.abs(rider.pos.x - member.pos.x) < 60, 'the seat follows the box as it sails');
     // The box sails; once it leaves the room the rider is routed, not a fight blocker.
-    for (let i = 0; i < 60 * Math.ceil(2 * LANE_HALF / 400 + 2) && !rider.data.ai.forceFlee; i++) {
-      member.vel.x = 400; // ballistic carry — a box thrown hard keeps its momentum
+    // At ordinary train speed this takes longer than the original midpoint
+    // timeout. Stop at the real tunnel exit, before reaching its solid cap.
+    const end = h.events.departures[0].x1;
+    for (let i = 0; i < 60 * Math.ceil(CROSSING_S + 2) && member.pos.x < end; i++) {
+      assert.ok(rider.data.swarmFreightRider, 'a moving rider stays aboard until the exit');
+      member.vel.x = FREIGHT_SPEED_WU_S;
       member.pos.x += member.vel.x * DT;
       h.tick();
     }
