@@ -52,10 +52,10 @@ ${M} :where(.sx-mkt-search) {
 ${M} :where(.sx-mkt-search)::placeholder { color:var(--mk-dim); opacity:1; }
 ${M} :where(.sx-mkt-search:focus) { border-bottom-color:var(--mk-lamp); outline:none; }
 
-/* the list ends on a whole row; what it leaves is said under it */
+/* the list starts and ends on a whole row; what it leaves is said under it */
 ${M} :where(.sx-mkt-browser__rail) {
   align-self:start; max-height:100%; max-height:calc(var(--mk-head) + round(down, 100% - var(--mk-head), var(--mk-row)));
-  overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; scroll-padding-top:var(--mk-head);
+  overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; scroll-padding-top:var(--mk-head); scroll-snap-type:y mandatory;
 }
 ${M} :where(.sx-mkt-table) { width:100%; table-layout:fixed; border-collapse:collapse; border-spacing:0; }
 ${M} :where(.sx-mkt-table th) {
@@ -66,7 +66,7 @@ ${M} :where(.sx-mkt-table th:nth-child(1)) { padding-left:20px; text-align:left;
 ${M} :where(.sx-mkt-table th:is(:nth-child(2), :nth-child(3))) { width:clamp(56px, 4.6vw, 88px); }
 ${M} :where(.sx-mkt-table th:nth-child(4)) { width:clamp(84px, 6.4vw, 112px); padding-right:20px; }
 ${M} :where(.sx-mkt-unit) { opacity:.72; }
-${M} :where(.sx-mkt-row) { height:var(--mk-row); cursor:pointer; }
+${M} :where(.sx-mkt-row) { height:var(--mk-row); scroll-snap-align:start; cursor:pointer; }
 ${M} :where(.sx-mkt-row td) {
   box-sizing:border-box; height:var(--mk-row); padding:0 0 0 8px; background:none; border:0; border-bottom:1px solid var(--mk-rule);
   font:500 15px/1.2 var(--mk-read); letter-spacing:0; text-align:right; white-space:nowrap; vertical-align:middle; color:var(--mk-dim);
@@ -89,7 +89,7 @@ ${M} :where(.sx-mkt-row__under > * + *) { margin-left:8px; }
 ${M} :where(.sx-mkt-row__profit) { color:var(--mk-good); }
 ${M} :where(.sx-mkt-row:hover td) { background:rgb(243 234 214 / .08); }
 /* the good you picked is lit, and so is everything printed on it */
-${M} :where(.sx-mkt-row[aria-selected="true"] td) { background:var(--mk-lamp); border-bottom-color:transparent; color:var(--mk-dark); }
+${M} :where(.sx-mkt-row[aria-selected="true"] td) { background:var(--mk-lamp); border-bottom-color:var(--mk-lamp); color:var(--mk-dark); }
 ${M} :where(.sx-mkt-row[aria-selected="true"] td *) { color:var(--mk-dark); }
 /* the row the keys or the pad stand on: a frame inside its own edge, never cut by the list's */
 ${M} :where(.sx-mkt-row:focus-visible) { outline:3px solid #fff6dc; outline-offset:-3px; }
@@ -102,7 +102,7 @@ ${M} :where(.sx-mkt-browser__rail:not([data-overflow="1"]) + .orr-extent--foot) 
 /* ==== the good you picked: the words, the ticket and its two keys share one column of the plate ==== */
 ${M} :where(.sx-mkt__stage) {
   grid-area:auto; position:relative; box-sizing:border-box; display:grid; align-content:start; align-items:start; min-width:0; min-height:0; height:auto;
-  grid-template-columns:minmax(0, 1.22fr) minmax(236px, 1fr); grid-template-rows:none;
+  grid-template-columns:minmax(0, 1.22fr) minmax(236px, 1fr); grid-template-rows:none; grid-auto-rows:max-content;
   grid-template-areas:"dealer dealer" "lot lot" "terms qty" "terms total" "note note" "keys keys" "offer offer" "more more";
   gap:clamp(9px, 1.5vh, 20px) clamp(18px, 2.2vw, 40px); margin:0; padding:clamp(14px, 2vh, 26px) var(--mk-pad) 0; overflow:hidden auto; scrollbar-width:thin;
   background:var(--mk-plate); border:0; border-radius:0; box-shadow:0 18px 40px rgb(0 0 0 / .45);
@@ -136,10 +136,9 @@ ${M} :where(.sx-mkt__quote > .sx-mkt__hero) { grid-area:1 / 3 / 3 / 4; text-alig
 ${M} :where(.sx-mkt__price) { font:400 clamp(42px, 5vw, 88px)/.9 var(--dp-face-stencil); color:var(--mk-lamp); white-space:nowrap; }
 ${M} :where(.sx-mkt__unit) { margin-top:4px; font:600 15px/1.2 var(--mk-read); color:var(--mk-dim); }
 ${M} :where(.sx-mkt__hero--na .sx-mkt__price) { font-size:clamp(20px, 1.8vw, 30px); color:var(--mk-dim); }
-${M} :where(.is-bad) { color:var(--mk-bad); }
-${M} :where(.is-lit) { color:var(--mk-lamp); }
-${M} :where(.is-good, .is-gain) { color:var(--mk-good); }
-${M} :where(.is-loss) { color:var(--mk-bad); }
+${M} :where(.sx-mkt__stage :is(.is-bad, .is-loss)) { color:var(--mk-bad); }
+${M} :where(.sx-mkt__stage .is-lit) { color:var(--mk-lamp); }
+${M} :where(.sx-mkt__stage :is(.is-good, .is-gain)) { color:var(--mk-good); }
 ${M} :where(.sx-mkt-tracked, .sx-mkt-disposition) { padding:8px 12px; background:rgb(247 184 61 / .1); box-shadow:inset 4px 0 0 var(--mk-lamp); font:500 15px/1.4 var(--mk-read); color:var(--mk-ink); }
 
 /* what this dock's price has done: opened by the pilot who wants it */
@@ -283,6 +282,20 @@ ${M} :where(.sx-mkt__quote.is-arriving > *, .sx-mkt__decision.is-arriving > *) {
   ${D} :where(.sx-mkt__stage) { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas:"dealer dealer" "lot lot" "terms terms" "qty total" "note note" "keys keys" "offer offer" "more more"; }
   ${D} :where(.so-trade-total) { flex-direction:column; align-items:flex-end; }
   ${D} :where(.sx-mkt__quote) { column-gap:14px; }
+}
+/* ==== a window hardly taller than a hand: the goods keep three rows, the ticket scrolls behind its two keys ==== */
+@media (min-width:761px) and (max-height:540px) {
+  ${D} :where(.sx-mkt__list) { padding:6px 0; }
+  ${D} :where(.sx-mkt-browser) { grid-template-rows:auto minmax(0, 1fr); gap:6px; }
+  ${D} :where(.sx-mkt-browser__filters) { flex-wrap:nowrap; overflow:auto hidden; scrollbar-width:none; }
+  ${D} :where(.sx-mkt-search, .sx-mkt-browser__rail + .orr-extent--foot) { display:none; }
+  ${D} :where(.sx-mkt__stage) { gap:6px 18px; padding-top:10px; }
+  ${D} :where(.sx-mkt__quote > .sx-mkt__specimen) { width:52px; }
+  ${D} :where(.sx-mkt__quote > .sx-mkt-title) { font-size:24px; }
+  ${D} :where(.sx-mkt__price) { font-size:36px; }
+  ${D} :where(.sx-mkt-term) { padding-block:4px; }
+  ${D} :where(.sx-trade__words) { padding-bottom:8px; }
+  ${D} :where(.sx-trade__go) { height:44px !important; }
 }
 /* ==== a narrow window: the list over the ticket, one scroll ==== */
 @media (max-width:760px) {

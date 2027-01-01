@@ -148,6 +148,13 @@ ${ARRIVING} :where(.sx-cc__name) { animation:sf-door-name 380ms cubic-bezier(.2,
   ${D} :where(.sx-cc__note) { display:none; }
   ${D} :where(.sf-journal-strip, .sx-cc__news) { margin-top:8px; }
 }
+/* hardly taller than a hand: the doors stand above the services, and the Jobs door already says what is tracked */
+@media (min-width:761px) and (max-height:540px) {
+  ${D} :where(.sf-journal-strip) { display:none; }
+  ${D} :where(.sx-cc__lower) { flex-direction:column-reverse; }
+  ${D} :where(.sx-cc-door) { min-height:96px; }
+  ${D} :where(.sx-cc-door__summary) { display:-webkit-box; min-height:0; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+}
 @media (max-width:700px) {
   ${D} :where(.sx-cc__hero) { flex-wrap:wrap; }
   ${D} :where(.sx-cc__purse) { align-items:flex-start; }
@@ -183,6 +190,7 @@ ${P} :where(.sx-cc-door__summary) { min-height:0; font-size:14px; }
 }
 /* on its side the doors stand in one row, first under the thumb; the services follow them */
 @media (orientation:landscape) and (max-height:540px) {
+  ${P} :where(.sf-journal-strip) { display:none; }
   ${P} :where(.sx-cc__lower) { flex-direction:column-reverse; }
   ${P} :where(.sx-cc__doors) { grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); grid-auto-rows:minmax(108px, auto); }
   ${P} :where(.sx-cc-door__title) { font-size:20px; }
