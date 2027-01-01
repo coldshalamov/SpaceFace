@@ -83,6 +83,23 @@ export function machines(site, dt, input) {
   if (!fist.start && heads[0].fixed) drive(heads[0], breaker.vel.x, 0);
   if (heads[1].fixed && !site.held(heads[1])) drive(heads[1], breaker.vel.x, 0);
   punch(site, dt, now);
+  // A shove kicks the arm clear. A direct hit throws scale from the hinge.
+  for (const head of heads) {
+    if (!head.fixed) continue;
+    const side = -head.side;
+    const joint = { x:breaker.pos.x+side*53, z:(breaker.pos.z+9+head.pos.z)/2+33 };
+    const near = distance(pilot.pos,joint) < 48 || distance(pilot.pos,head.pos) < 28;
+    const struck = input.fire && (distance(input.aimWorld,joint) < 22 || distance(input.aimWorld,head.pos) < 14);
+    if ((near && (input.shove || input.pull)) || struck) {
+      if (!(now-head.kick < .45)) {
+        head.kick = now;
+        site.bursts.push({ ...joint, y:1, at:now, size:10 });
+      }
+    }
+    const lean = near && (input.moveX || input.moveZ);
+    const lift = lean || now-head.kick < .42 ? 1 : 0;
+    head.give = (head.give ?? 0) + (lift-(head.give ?? 0))*Math.min(1,dt*8);
+  }
   if (site.tornAt && !pot.thrown && !site.held(pot) && !site.craneDown) {
     drive(pot, 24 * Math.cos(2 * (now - site.tornAt)), 0);
   }

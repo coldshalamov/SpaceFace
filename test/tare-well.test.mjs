@@ -51,6 +51,20 @@ function tear() {
   return s;
 }
 
+test('forward thrust pays out a fixed catch and a shove moves the arm', () => {
+  const { s } = meet();
+  run(s,300);
+  const h = s.heads[0];
+  run(s,1,{rope:true,aimWorld:h.pos});
+  const start = s.pilot.pos.z;
+  run(s,1,{shove:true,moveZ:-1});
+  run(s,20,{moveZ:-1});
+  assert.ok(s.pilot.pos.z < start-10);
+  assert.ok(h.give > .5);
+  assert.ok(h.fixed);
+  leaveTare(s);
+});
+
 test('three distinct pulls, a full turn at each speed and a pass through a patrol', () => {
   const s = tear(), p = s.pilot, h = s.heads[0];
   let a = -Math.PI / 2;

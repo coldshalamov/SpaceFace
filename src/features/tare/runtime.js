@@ -82,7 +82,16 @@ function fly(site, dt, input) {
   const cruise = inside ? 39 : 170;
   const rate = (input.boost ? (inside ? 65 : 420) : cruise) / Math.max(1, moving);
   let vx = input.moveX * rate, vz = input.moveZ * rate;
-  if (site.lines.some(l => l.b.fixed)) vx = vz = 0;
+  // Pay out a fixed catch under thrust. The winch still takes the
+  // strain, but holding a head cannot pin the pilot in both axes.
+  if (site.lines.some(l => l.b.fixed)) {
+    vx *= .48;
+    vz *= .48;
+  }
+  // Round the two square shoulders into the shutter under forward thrust.
+  if (!inside && input.moveZ < 0 && !input.moveX && p.pos.z < -418 && Math.abs(p.pos.x) > 15) {
+    vx = -Math.sign(p.pos.x)*Math.min(rate*.64, (Math.abs(p.pos.x)-15)*6);
+  }
   // Unpowered, brake the pair's drift without damping its orbit.
   if (!moving && !input.brake) {
     let m = p.mass, x = 0, z = 0;

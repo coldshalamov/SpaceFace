@@ -35,6 +35,9 @@ export function breakerArms(root, k, site) {
       const start = { x: shoulder.x + side * 21, z: shoulder.z + 9 };
       const end = head.fixed ? head.pos : { x: start.x + side * 43, z: start.z + 25 };
       const elbow = { x: start.x + side * 32, z: (start.z + end.z) / 2 + 33 };
+      const give = head.fixed ? head.give ?? 0 : 0;
+      elbow.x += side*give*17;
+      elbow.z -= give*26;
       let prev = start;
       for (let i = 0; i < 6; i++) {
         const t = (i % 3 + 1) / 3;
@@ -45,10 +48,15 @@ export function breakerArms(root, k, site) {
         const point = { x: T.MathUtils.lerp(a.x, b.x, t) + shake, z: T.MathUtils.lerp(a.z, b.z, t) };
         pose.rotation.set(0, 0, 0, 'YXZ');
         span(pose, prev, point);
-        pose.position.y = -2;
+        const dip = give*16*Math.sin(Math.PI*i/6);
+        const next = give*16*Math.sin(Math.PI*(i+1)/6);
+        pose.position.y = -2-(dip+next)/2;
+        pose.rotation.z = Math.atan2(dip-next,pose.scale.x);
+        pose.scale.x = Math.hypot(pose.scale.x,dip-next);
         pose.updateMatrix();
         links.put(pose.matrix);
-        joints.put(pivot.makeTranslation(prev.x, -1, prev.z));
+        joints.put(pivot.makeTranslation(prev.x, -1-dip, prev.z));
+        pose.rotation.order = 'YZX';
         pose.rotation.x = .16 * Math.sin(now * 1.65 - i * .7) + (shock ? Math.cos(13 * age) * shock : 0);
         pose.updateMatrix();
         cables.put(pose.matrix);
