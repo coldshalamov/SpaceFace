@@ -205,7 +205,11 @@ export async function climbView(scene,kit,site,hall,drone) {
     count(b?.stand,now);
     rock(b?.stand,p);
     scrap(b,now,camera);
-    ground.visible=!b || now-b.start<5;
+    // The reverse looks straight down the stepped quarry. Let the
+    // tailings swallow it while the convoy is still gathering.
+    const settle=b ? 1 : T.MathUtils.smoothstep(now-(site.climb.quiet??now),6,16);
+    ground.position.y=-190*settle;
+    ground.visible=settle<1;
     if(ground.visible) pit(camera);
     bridges(p);
     search(site.climb,p,now);
