@@ -131,6 +131,26 @@ test('Raiders swapping range do not hide three hits on the same wall', () => {
   assert.equal(result.follow.last.id, b.id, 'retired targets lose focus immediately');
 });
 
+test('three shots into cover let the Raider pilot turn on an exposed flank', () => {
+  let now = 0, hit;
+  const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
+  const foe = { ...pilot, id: 10, pos: { x: 140, z: 0 } };
+  const flank = { ...foe, id: 11, pos: { x: 0, z: 235 } };
+  const wall = { id: 20, type: 'station' }, result = {};
+  const state = { playerId: 1, player: {}, entities: new Map([[20, wall]]), entityList: [wall] };
+  const pass = finishRaiders({ pilot, state, bus: { on(name, fn) { if (name === 'projectile:hit') hit = fn; } },
+    hold() {}, up() {}, aimAt: p => p, send() {}, tap() {},
+  }, () => now, result);
+  pass(foe, [foe, flank]);
+  for (let i = 0; i < 3; i++) hit({ ownerId: 1, targetId: 20 });
+  now = 60;
+  pass(foe, [foe, flank]);
+  now = 120;
+  pass(foe, [foe, flank]);
+  assert.equal(result.follow.last.id, flank.id);
+  assert.deepEqual(result.follow.switches, [{ tick: 60, from: 10, to: 11, blocked: 3 }]);
+});
+
 test('a second blocked pass reels a caught Raider into range without cutting it again', () => {
   let now = 0, shot;
   const pilot = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };

@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { haulStrengthNow, readHaul, readHaulStamp, thrownHaulBrokeWith } from '../../src/combat/haulState.js';
 import { armedOrdnanceCounts } from '../../src/data/impulseChargeReadModel.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { foundryHallRoute } from '../../src/data/foundryHall.js';
 import { gunLead, passAcross } from './swarmGunPass.mjs';
 import { contactAhead, flightRow, watchKills, watchLoad } from './swarmLoadApproach.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
@@ -32,6 +34,8 @@ export function chargeRepeat(held) {
 export function finishRaiders(h, time, result) {
   const { pilot, state, bus, aimAt, tap } = h;
   const flank = passAcross(h);
+  const hall = activeFoundryHall(state), waypoint = {};
+  let exposedUntil = 0;
   const started = time();
   const follow = result.follow = { started, hits: 0, stoppedBy: {}, turns: [], sticks: [], catches: [] };
   let target, side = 1, blocked = 0, lastHit = started, lastTurn = started;
@@ -59,7 +63,25 @@ export function finishRaiders(h, time, result) {
     const inReach = target && live?.includes(target)
       && Math.hypot(target.pos.x - pilot.pos.x, target.pos.z - pilot.pos.z)
         <= Math.hypot(nearest.pos.x - pilot.pos.x, nearest.pos.z - pilot.pos.z) + 75;
-    const foe = inReach && now - lastHit < 180 ? target : nearest;
+    let foe = (inReach || (now < exposedUntil && live?.includes(target))) && now - lastHit < 180 ? target : nearest;
+    // Don't spend a second magazine on a post while a different fighter
+    // has an open shot at us. Keep the original pass if all lie behind it.
+    if (live && blocked >= 3 && target === foe && now - lastHit >= 45) {
+      const x = foe.pos.x - pilot.pos.x, z = foe.pos.z - pilot.pos.z;
+      const range = Math.hypot(x, z);
+      const open = live.find(other => {
+        if (other === foe) return false;
+        const dx = other.pos.x - pilot.pos.x, dz = other.pos.z - pilot.pos.z;
+        const d = Math.hypot(dx, dz);
+        return d < 320 && x * dx + z * dz < 0.7 * d * range
+          && !foundryHallRoute(hall, pilot.pos.x, pilot.pos.z, other.pos.x, other.pos.z, waypoint);
+      });
+      if (open) {
+        (follow.switches ??= []).push({ tick: now, from: foe.id, to: open.id, blocked });
+        foe = open;
+        exposedUntil = now + 90;
+      }
+    }
     const aim = aimAt(gunLead(h, foe));
     if (!target) h.send({ type: 'mousedown', button: 0, cursorWorld: aim });
     if (target !== foe) {
