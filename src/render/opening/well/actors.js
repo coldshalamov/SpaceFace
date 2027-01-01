@@ -89,7 +89,7 @@ export function actors(scene, k, site) {
     if (!site.hall) arms(now, lights.shadow);
     lights.finish();
     ropes(now, camera);
-    fx.draw(dt, now);
+    fx.draw(dt, now, lights.spots);
   }
   return { draw, dispose: fx.dispose };
 }

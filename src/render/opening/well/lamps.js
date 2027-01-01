@@ -53,7 +53,7 @@ export function lightsAndContacts(root, k) {
     spots[i].intensity = 5700;
   }
   return {
-    shadow, search,
+    shadow, search, spots,
     begin(site) {
       for (const batch of batches) batch.count = 0;
       for (const spot of spots) spot.intensity = 0;

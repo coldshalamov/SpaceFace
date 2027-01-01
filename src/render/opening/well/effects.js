@@ -46,7 +46,7 @@ export function effects(scene, site, smokeSheet) {
       .34, .26, .19, seed * .7, seed, 1.2, .4, 7);
   }
   return {
-    draw(dt, now) {
+    draw(dt, now, spots) {
       pool.advance(dt);
       for (const e of site.bursts) {
         if (spent.has(e)) continue;
@@ -82,18 +82,26 @@ export function effects(scene, site, smokeSheet) {
           2, 6, .88, 0, 2.1, .35, .03, tick, tick, 1.4, .8, -12);
       }
       if (tick !== last && !site.out) {
-        const x = 70 + Math.sin(tick * 2.4) * 19;
-        pool.spawnSpark(x, -9, -300, 4, 23, Math.cos(tick) * 10, tick, 1.25);
+        const draft = Math.sin(now * .79) * 5;
+        const x = 70 + Math.sin(tick * 2.4) * 17;
+        pool.spawnSpark(x, -9, -300, draft, 31 + 11 * Math.sin(tick), Math.cos(tick) * 10, tick, 1.25);
+        pool.spawnEmber(70 + draft, -8, -300 + 9 * Math.cos(tick), draft - 2, 24 + 8 * Math.cos(tick), -6, tick);
+        // One draft through the roof. The lower roll catches the furnace
+        // light, then the much slower soot spreads and shuts out the wall.
         if (!(tick % 3)) {
-          pool.spawnPuff(x, -8, -300, -6, Math.cos(tick) * 3, 3.5, 7, 35,
-            .31, 0, 1, .35, .079, tick, tick, 1.4, .5, 13);
+          const pulse = .5 + .5 * Math.cos(now * 1.22);
+          pool.spawnPuff(70 + draft, -8, -300, draft - 3, -2, 2.25, 11, 34,
+            .43, 0, 1.18, .31, .048, tick, tick, 1.3, .6, 13);
+          pool.spawnPuff(69 + draft, 4, -302, draft - 5, -4, 7.7, 17, 43 + 33 * pulse,
+            .21 + .37 * pulse, 0, .21, .125, .073, tick * .71, tick, 1.54, .5, 10);
         }
-        if (!(tick % 2) && site.guards.length) {
-          const guard = site.guards[(tick >> 1) % Math.min(2, site.guards.length)];
-          const a = guard.rot + .29 * Math.sin(now * 1.3 + guard.index);
-          const r = 15 + 28 * (.5 + .5 * Math.sin(7 * tick));
-          pool.spawnPuff(guard.pos.x + Math.cos(a) * r, 5 - r * .71, guard.pos.z + Math.sin(a) * r,
-            -2, 3, 2.1, 7, 18, .18, 0, .86, .72, .49, tick, tick, 1.2, .3, 2);
+        if (!(tick % 2)) {
+          const spot = spots[(tick >> 1) % spots.length];
+          if (spot.intensity) {
+            const point = spot.position.clone().lerp(spot.target.position, .55 + .32 * Math.sin(7 * tick));
+            pool.spawnPuff(point.x, point.y, point.z, -2, 3, 1.6, 6, 17,
+              .25, 0, .86, .72, .49, tick, tick, 1.2, .3, 2);
+          }
         }
       }
       let started = false;
