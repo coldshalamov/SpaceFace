@@ -16,6 +16,38 @@ function rootInStone(mesh) {
   return root;
 }
 
+// The viewer mostly sees the backs of the near lamps. Give their stone
+// housings eight flats without replacing the recessed glass or the nick.
+function budShell(mesh) {
+  const bud=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1);
+  mesh.geometry.setAttribute('bud',bud.setUsage(T.DynamicDrawUsage));
+  const m=mesh.material;
+  m.vertexShader='attribute float bud; varying float bloom;\n'+m.vertexShader.replace('vec3 objectNormal = n.xyz;',`
+    bloom=0.;
+    if(bud>.5 && n.w>0.){
+      float unit=growth.x==1.?4.:1.;
+      vec2 radial=(p.xy-vec2(0.,n.w))/unit;
+      float r=length(radial);
+      float signedDepth=p.z/unit;
+      if(r>.025 && r<.35 && radial.y>-.33){
+        vec2 side=abs(radial);
+        float oct=max(max(side.x,side.y),.70710678*(side.x+side.y));
+        float shell=smoothstep(.15,.31,r);
+        p.xy+=unit*radial*shell*(.944*r/oct-1.);
+      }
+      float neck=smoothstep(.03,.98,p.y/n.w);
+      float rimLight=smoothstep(-.33,.17,signedDepth);
+      bloom=neck*(.14+.48*rimLight+.38*smoothstep(-.25,.31,radial.y));
+    }
+    vec3 objectNormal = n.xyz;
+  `);
+  m.fragmentShader='varying float bloom;\n'+m.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight+=vec3(.032,.124,.29)*bloom*bloom*(.21+.79*shine.x);
+    #include <opaque_fragment>
+  `);
+  return bud;
+}
+
 function optic(mesh, pool, far) {
   const m=mesh.material;
   m.uniforms.pool={value:pool};
@@ -80,6 +112,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
   optic(colony.batches[1],pool,false);
   optic(colony.batches[3],pool,true);
   const roots = colony.batches.map(rootInStone);
+  const buds=budShell(colony.batches[0]);
   const pose = new T.Object3D();
   const variants = new Map([[210,1],[213,2],[222,3],[224,4],[232,5],[245,6],[259,7],[260,8],[269,9]]);
   const order = v.lamps.map(l => {
@@ -99,7 +132,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       slot.distance2 = (l.x-camera.x)**2 + (l.h-camera.y)**2 + (l.y+camera.z)**2;
     }
     order.sort((a,b) => a.distance2-b.distance2);
-    let near = 0;
+    let near = 0, floorCount=0;
     for (const {l,shape,size,wall,dx,dz,distance2} of order) {
       if (-l.y < camera.z+2) continue;
       // The chase camera sits outside the near wall. Its lamps would
@@ -107,7 +140,8 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       if (wall && -l.y < -v.me.y-1) continue;
       const clearance=T.MathUtils.smoothstep(distance2,3.5**2,6.5**2);
       if (!clearance && !(v.copy && l.id===279)) continue;
-      const far = distance2>22**2 || near>=48;
+      const bud=!wall && floorCount++<12;
+      const far = !bud && (distance2>22**2 || near>=48);
       if (!far) near++;
       const angle = Math.PI/2+l.yaw, c = Math.cos(angle), s = Math.sin(angle);
       pose.position.set(l.x,wall ? l.h-1.4*size : -.08,-l.y);
@@ -118,6 +152,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       pose.updateMatrix();
       const batch = far ? 2 : 0;
       const i = colony.batches[batch].count;
+      if(!far) buds.setX(i,bud ? 1 : 0);
       for (let j=batch;j<batch+2;j++) roots[j].setXYZ(i,c*dx-s*dz,0,s*dx+c*dz);
       const away = Math.cos(l.yaw-Math.atan2(l.y-v.me.y,l.x-v.me.x));
       const pitch = (wall ? -.05-l.h*.024 : .06*(l.neck-2))-.58*dip(v.roll,l.id,now);
@@ -131,6 +166,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
       colony.put(l.id,pose.matrix,shape,far,l.lit*(.18+.82*Math.abs(Math.sin(l.id*17.3))),pitch+.74*l.lean*(away<0 ? -1 : 1));
     }
     for (const root of roots) root.needsUpdate = true;
+    buds.needsUpdate=true;
     colony.end();
   }
   return {
