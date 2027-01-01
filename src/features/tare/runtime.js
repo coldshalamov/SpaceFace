@@ -11,9 +11,9 @@ import { buildScale, scaleDone, stepScale } from './scale.js';
 export const beats = [
   { id: 'cabinet', inbound: true, start: [112, 1125], goal: 'scale', done: cabinetDone,
     camera: 54, controls: ['flight'], build: buildCabinet },
-  { id: 'scale', inbound: true, start: [0, 1062], goal: 'ride', done: scaleDone,
+  { id: 'scale', inbound: true, start: [0, 1062], goal: 'haulway-in', done: scaleDone,
     camera: 54, controls: ['flight', 'rope'], build: buildScale },
-  { id: 'ride', inbound: true, start: [0, 1004], done: () => false,
+  { id: 'haulway-in', inbound: true, start: [0, 1004], done: () => false,
     camera: 54, controls: ['flight'], build(site) {
       site.pilot.mass = 1.9;
       site.doors[1].open = true;
