@@ -85,7 +85,8 @@ test('one east throw frees the bank, with exactly the same wreck on replay', () 
 
 test('the way out of the Well reaches the hall without a beat link', () => {
   const s = enterTare('haulway');
-  for (let i = 0; i < 360 && !s.hall; i++) tickTare(s, north);
+  // At the haulway's 39 m/s, 495 m takes 12.7 s before acceleration.
+  for (let i = 0; i < 15 * 60 && !s.hall; i++) tickTare(s, north);
   assert.equal(s.beat.id, 'cabinet-out');
   assert.equal(s.lines[0].b.kind, 'head');
   assert.equal(s.pilot.mass, 1900);
