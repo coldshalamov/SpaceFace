@@ -105,6 +105,13 @@ test('R25 throws from behind the stern, compensates drift and leaves time for th
   assert.ok(cast.aim.x > body.pos.x && cast.aim.z < 0);
   const plate = { ...body, type: 'wreck', data: { detachedBossPlate: true } };
   assert.equal(sternThrow(state, boss, plate, 180), undefined);
+  const companion = { ...body, id: 3, pos: { x: -150, z: 26 } };
+  const group = { ...state, entityList: [body, companion] };
+  assert.equal(sternThrow(group, boss, body, 180).aim.z, 0, 'the second hull overlaps the corner');
+  const solo = { ...state, entityList: [body, { ...plate, id: 4 }] };
+  assert.deepEqual(sternThrow(solo, boss, body, 180).aim, cast.aim, 'a new plate stays behind');
+  const orbit = { ...state, player: { telekinesis: { orbit: [{ id: 4 }] } } };
+  assert.equal(sternThrow(orbit, boss, body, 180).aim.z, 0, 'an existing plate joins the throw');
   assert.equal(sternThrow(state, boss, { ...body, pos: { x: 150, z: 0 } }, 180), undefined);
   assert.equal(sternThrow(state, boss, body, 4), undefined);
   assert.equal(seamTicks({ ...fight, clock: 280 }), 0);
