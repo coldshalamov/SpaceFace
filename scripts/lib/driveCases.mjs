@@ -1,30 +1,9 @@
+import { duct } from './fittingDuct.mjs';
+
 // All the work here is on the static cases. The drive hooks carry fan
 // rotation, throttle colour and exhaust scaling. Leave their vertices and
 // local axes alone, including the reversed bell on the vector unit.
 const sides = [-1, 1], origin = [0, 0, 0];
-
-// Open-ended shroud. Trace a closed profile in the axial plane, with an
-// optional sector cut for split cowlings. Never cap across the fan.
-function duct(metal, center, profile, count = 16, start = 0, arc = 2 * Math.PI) {
-  const station = (i) => {
-    const a = start + arc * i / count;
-    return profile.map(([x, r]) => [center[0] + x, center[1] + r * Math.cos(a), center[2] + r * Math.sin(a)]);
-  };
-  // The shell audit welds exact positions. Reuse the first cross section
-  // so sin(2π) cannot leave a microscopic slit at the closing seam.
-  const first = station(0);
-  let last = first;
-  if (arc < 2 * Math.PI) metal.face(last);
-  for (let i = 1; i <= count; i++) {
-    const next = i === count && arc === 2 * Math.PI ? first : station(i);
-    for (let j = 0; j < last.length; j++) {
-      const n = (j + 1) % last.length;
-      metal.face([last[j], next[j], next[n], last[n]]);
-    }
-    last = next;
-  }
-  if (arc < 2 * Math.PI) metal.face(last.reverse());
-}
 
 function ion(get) {
   const bell = get('LOD0_ENGINE_ION_SMALL_MAIN', true);

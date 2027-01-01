@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c94a74f953c17ef6eafc597f3d53ec129a8601b8c9f4a6efe3f630b9c0a05789",
+  "contentHash": "a913f6b6c49c409766e54b590518f6f32cd7c30175831dcf628894c81b41f724",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -62,27 +62,27 @@
     {
       "bounds": {
         "max": [
-          0.9213700294494629,
-          1.2000216490075972,
-          0.5999888276931593
+          0.9210000038146973,
+          1.1999628366655914,
+          0.5999894767875045
         ],
         "min": [
-          -0.8001000285148621,
-          -0.000021658711178096368,
-          -0.946218798148329
+          -0.800000011920929,
+          0.00003710774637055714,
+          -0.9539894491309493
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a4eceda4eb295db80b67593a6cf3b9773eb32765da4d3fcdee80b04ff28a41d",
+      "geometryHash": "bffc3d9d84d61c277c50b2430a58efa185b2d760908db2cf991e0d88a2f82cc5",
       "id": "sf.render.works-refinery.mesh.lod0-refinery.primitive.0",
-      "indexCount": 22074,
+      "indexCount": 6468,
       "indexed": true,
-      "materialHash": "766bf6702030db7e2adb162aac965b167b2a88d389216f1da3ae6e75d1eef777",
+      "materialHash": "3792fd3dafdee0cc7ff9bff9521a16b548567b126cffb10f0f304a91c61c06b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_refinery",
       "nodeId": "sf.render.works-refinery.mesh.lod0-refinery",
       "primitiveIndex": 0,
-      "vertexCount": 9779
+      "vertexCount": 3768
     },
     {
       "bounds": {
@@ -137,27 +137,27 @@
     {
       "bounds": {
         "max": [
-          0.9202499985694885,
-          1.2000478399527617,
-          0.6000104600063237
+          0.9210000038146973,
+          1.1999628375746358,
+          0.5999894767875045
         ],
         "min": [
-          -0.7919999957084656,
-          -0.00004778578616759788,
-          -0.9540104323497686
+          -0.800000011920929,
+          0.00003710865541495245,
+          -0.9539894491309493
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e2f0f1b2e39910046f91fe4f0dbc9a1ccd0bc29f9803f662998a4b2c02084a88",
+      "geometryHash": "2d0303b2cd5eef57afed41d47243e27a03e6ea0d75c3f95b36363bb34fa2d3f4",
       "id": "sf.render.works-refinery.mesh.lod1-refinery.primitive.0",
-      "indexCount": 5364,
+      "indexCount": 2616,
       "indexed": true,
-      "materialHash": "ccf7e529a99bc72515f2234b5d0df167db1468316818c553c68ba6ffbc4fa606",
+      "materialHash": "3792fd3dafdee0cc7ff9bff9521a16b548567b126cffb10f0f304a91c61c06b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_refinery",
       "nodeId": "sf.render.works-refinery.mesh.lod1-refinery",
       "primitiveIndex": 0,
-      "vertexCount": 2823
+      "vertexCount": 1580
     }
   ],
   "hlods": [],
@@ -179,43 +179,10 @@
       "textures": []
     },
     {
-      "hash": "39e9fb1479c2b922e51349e4d2da9760e91cf916b6f698f5bc65e9d0fb1e08f4",
-      "id": "material:39e9fb1479c2b922e51349e4",
-      "name": "Material_slit_LOD1",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "766bf6702030db7e2adb162aac965b167b2a88d389216f1da3ae6e75d1eef777",
-      "id": "material:766bf6702030db7e2adb162a",
-      "name": "Material_Refinery_LOD0",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "refinery_lod0_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "refinery_lod0_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "refinery_lod0_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "ccf7e529a99bc72515f2234b5d0df167db1468316818c553c68ba6ffbc4fa606",
-      "id": "material:ccf7e529a99bc72515f2234b",
+      "hash": "3792fd3dafdee0cc7ff9bff9521a16b548567b126cffb10f0f304a91c61c06b7",
+      "id": "material:3792fd3dafdee0cc7ff9bff9",
       "name": "Material_Refinery_LOD1",
-      "pipelineKey": "opaque:double",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
@@ -236,6 +203,13 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "39e9fb1479c2b922e51349e4d2da9760e91cf916b6f698f5bc65e9d0fb1e08f4",
+      "id": "material:39e9fb1479c2b922e51349e4",
+      "name": "Material_slit_LOD1",
+      "pipelineKey": "opaque:front",
+      "textures": []
     },
     {
       "hash": "d00d55432450ca18fc986b4bdbb5fd64ac72718b227d3f2bd06b5cecec43d5db",
@@ -349,21 +323,21 @@
     {
       "id": "sf.render.works-refinery.mesh.lod0-refinery",
       "localTransform": [
-        0.8607350289821625,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.8607350289821625,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.8607350289821625,
+        0.8605000078678131,
         0,
-        0.060635000467300415,
-        0.5999999951482096,
-        -0.17311498522758484,
+        0.060499995946884155,
+        0.599999972205981,
+        -0.1769999861717224,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -377,21 +351,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-refinery.body",
       "worldTransform": [
-        0.8607350289821625,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.8607350289821625,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.8607350289821625,
+        0.8605000078678131,
         0,
-        0.060635000467300415,
-        0.5999999951482096,
-        -0.17311498522758484,
+        0.060499995946884155,
+        0.599999972205981,
+        -0.1769999861717224,
         1
       ]
     },
@@ -498,20 +472,20 @@
     {
       "id": "sf.render.works-refinery.mesh.lod1-refinery",
       "localTransform": [
-        0.856124997138977,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.856124997138977,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.856124997138977,
+        0.8605000078678131,
         0,
-        0.06412500143051147,
-        0.600000027083297,
+        0.060499995946884155,
+        0.5999999731150254,
         -0.1769999861717224,
         1
       ],
@@ -526,20 +500,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-refinery.body",
       "worldTransform": [
-        0.856124997138977,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.856124997138977,
+        0.8605000078678131,
         0,
         0,
         0,
         0,
-        0.856124997138977,
+        0.8605000078678131,
         0,
-        0.06412500143051147,
-        0.600000027083297,
+        0.060499995946884155,
+        0.5999999731150254,
         -0.1769999861717224,
         1
       ]
@@ -609,31 +583,31 @@
     }
   },
   "render": {
-    "bytes": 2845748,
-    "sha256": "f5a8695f70e858b0258c186bb93c11974a0c3409139fe543ced300b4fbc99cb9",
+    "bytes": 1396240,
+    "sha256": "b64a3984b2bab0129ecc13ebaf693e4d489678d4b9c35c834e64f6b99b0b031d",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.060635000467300415,
-        0.600000027083297,
+        0.060499995946884155,
+        0.5999999726605032,
         -0.1769999861717224
       ],
       "max": [
-        0.9213700294494629,
-        1.2000478399527617,
-        0.6000104600063237
+        0.9210000038146973,
+        1.1999628375746358,
+        0.5999894767875045
       ],
       "min": [
-        -0.8001000285148621,
-        -0.00004778578616759788,
-        -0.9540104323497686
+        -0.800000011920929,
+        0.00003710774637055714,
+        -0.9539894491309493
       ],
       "size": [
-        1.721470057964325,
-        1.2000956257389293,
-        1.5540208923560923
+        1.7210000157356262,
+        1.1999257298282653,
+        1.5539789259184538
       ]
     },
     "hidden": [],
@@ -894,21 +868,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.8607350289821625,
+          0.8605000078678131,
           0,
           0,
           0,
           0,
-          0.8607350289821625,
+          0.8605000078678131,
           0,
           0,
           0,
           0,
-          0.8607350289821625,
+          0.8605000078678131,
           0,
-          0.060635000467300415,
-          0.5999999951482096,
-          -0.17311498522758484,
+          0.060499995946884155,
+          0.599999972205981,
+          -0.1769999861717224,
           1
         ],
         "name": "LOD0_refinery",
@@ -921,20 +895,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.856124997138977,
+          0.8605000078678131,
           0,
           0,
           0,
           0,
-          0.856124997138977,
+          0.8605000078678131,
           0,
           0,
           0,
           0,
-          0.856124997138977,
+          0.8605000078678131,
           0,
-          0.06412500143051147,
-          0.600000027083297,
+          0.060499995946884155,
+          0.5999999731150254,
           -0.1769999861717224,
           1
         ],
@@ -950,20 +924,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_refinery.glb"
   },
-  "runtimeHash": "9ab0b670233aef504fccdd56a97a7213c505f7771ee77d6042ac595f7c4d1796",
+  "runtimeHash": "01016a1326a84bbcaee3b0c267955c0794955abd8c13a03d9977ade7a3b56d16",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          0.9213700294494629,
-          1.2000478399527617,
-          0.6000104600063237
+          0.9210000038146973,
+          1.1999628375746358,
+          0.5999894767875045
         ],
         "min": [
-          -0.8001000285148621,
-          -0.00004778578616759788,
-          -0.9540104323497686
+          -0.800000011920929,
+          0.00003710774637055714,
+          -0.9539894491309493
         ]
       },
       "id": "sf.render.works-refinery.body",

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fcf00d30fe9a03e5692c74c3cce2dcb0f49ca4c5532005359f7b74b5dd6fc285",
+  "contentHash": "f4ab03d63d5b714fdb9b5281eb8e8a3e0ff94cddb34dc28013b3f7cece0d90bd",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -38,51 +38,51 @@
       "bounds": {
         "max": [
           0.34459442449786765,
-          0.3470004803466707,
+          0.3790041452766745,
           0.3449999988079071
         ],
         "min": [
           -0.344984417688633,
-          0.2999995344352812,
+          0.29999538673745707,
           -0.3449999988079071
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9568d8bc98ffc13e9099968ce2c4d1d790c81ab16dfc616c3ce74e2d5626c061",
+      "geometryHash": "63831d9081a1e612a11fa19a13a4c326de08ad60de948272ee5749d75ef9209c",
       "id": "sf.render.works-massline-core.mesh.lod0-massline-core-spin.primitive.0",
-      "indexCount": 2394,
+      "indexCount": 2574,
       "indexed": true,
       "materialHash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_massline_core_spin",
       "nodeId": "sf.render.works-massline-core.mesh.lod0-massline-core-spin",
       "primitiveIndex": 0,
-      "vertexCount": 1202
+      "vertexCount": 1322
     },
     {
       "bounds": {
         "max": [
           1.0399999618530273,
-          0.8671898664993227,
+          0.8430289551915628,
           1.0399999618530273
         ],
         "min": [
           -1.0399999618530273,
-          0.000010113767964503584,
+          -0.000028968534750706265,
           -1.0399999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28e45e3893cc85e5ba67e53f2ea44552f71eaf2a8af17b6509bbfdd655fa5d6b",
+      "geometryHash": "3c6a21d715b66a9945c25cc3d72028b24811890f4bae975add36b5f09892c4b3",
       "id": "sf.render.works-massline-core.mesh.lod0-massline-core.primitive.0",
-      "indexCount": 17154,
+      "indexCount": 8112,
       "indexed": true,
       "materialHash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_massline_core",
       "nodeId": "sf.render.works-massline-core.mesh.lod0-massline-core",
       "primitiveIndex": 0,
-      "vertexCount": 8689
+      "vertexCount": 5104
     },
     {
       "bounds": {
@@ -113,51 +113,51 @@
       "bounds": {
         "max": [
           0.3449999988079071,
-          0.3449896903885991,
+          0.37900952459586545,
           0.3449999988079071
         ],
         "min": [
           -0.3449999988079071,
-          0.30001029053791456,
+          0.30000076605664805,
           -0.3449999988079071
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2236b6fcb6ca64bacd0357c46bb75f8dac182c820fe8c4bc2f1cd259be510af4",
+      "geometryHash": "e293ab5321856ec14beb4262362e8d05a1c254ae2ea6edba381913b3673ea620",
       "id": "sf.render.works-massline-core.mesh.lod1-massline-core-spin.primitive.0",
-      "indexCount": 198,
+      "indexCount": 306,
       "indexed": true,
       "materialHash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_massline_core_spin",
       "nodeId": "sf.render.works-massline-core.mesh.lod1-massline-core-spin",
       "primitiveIndex": 0,
-      "vertexCount": 136
+      "vertexCount": 208
     },
     {
       "bounds": {
         "max": [
           1.0399999618530273,
-          0.8110323981388192,
+          0.8430289642208357,
           1.0399999618530273
         ],
         "min": [
           -1.0399999618530273,
-          -0.00003236290711911005,
+          -0.000028959505477821335,
           -1.0399999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eaa7df82737e14797043540ad03509ad91487007448f2d53a9e88be8c03574f6",
+      "geometryHash": "6b66cdcc13d4cb8130aba77f6c557c17dbc28560cbfac91fea79ae6d6f32dca4",
       "id": "sf.render.works-massline-core.mesh.lod1-massline-core.primitive.0",
-      "indexCount": 3354,
+      "indexCount": 3720,
       "indexed": true,
       "materialHash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_massline_core",
       "nodeId": "sf.render.works-massline-core.mesh.lod1-massline-core",
       "primitiveIndex": 0,
-      "vertexCount": 1810
+      "vertexCount": 2320
     }
   ],
   "hlods": [],
@@ -258,7 +258,7 @@
         1.0399999618530273,
         0,
         0,
-        0.4335999901336436,
+        0.42149999332840604,
         0,
         1
       ],
@@ -286,7 +286,7 @@
         1.0399999618530273,
         0,
         0,
-        0.4335999901336436,
+        0.42149999332840604,
         0,
         1
       ]
@@ -357,7 +357,7 @@
         0.3449999988079071,
         0,
         -0.00019499659538269043,
-        0.0010000169277191162,
+        0.016999775543808937,
         0,
         1
       ],
@@ -386,7 +386,7 @@
         0.3449999988079071,
         0,
         -0.00019499659538269043,
-        0.32350000739097595,
+        0.3394997660070658,
         0,
         1
       ]
@@ -407,7 +407,7 @@
         1.0399999618530273,
         0,
         0,
-        0.4055000176158501,
+        0.4215000023576789,
         0,
         1
       ],
@@ -435,7 +435,7 @@
         1.0399999618530273,
         0,
         0,
-        0.4055000176158501,
+        0.4215000023576789,
         0,
         1
       ]
@@ -506,7 +506,7 @@
         0.3449999988079071,
         0,
         0,
-        0,
+        0.017005154862999916,
         0,
         1
       ],
@@ -535,7 +535,7 @@
         0.3449999988079071,
         0,
         0,
-        0.32249999046325684,
+        0.33950514532625675,
         0,
         1
       ]
@@ -605,15 +605,15 @@
     }
   },
   "render": {
-    "bytes": 1092212,
-    "sha256": "6c0fabf6ae8c533e90207e1463a9307008808ff37d16187f8915c67eebc3ca08",
+    "bytes": 1049312,
+    "sha256": "5770d5ccdd6e21056facd27ad744f312302ff1db075826861777c04b038f2ff8",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.46398380228407343,
+        0.4639854994702576,
         -0.0009956699307294148
       ],
       "max": [
@@ -623,12 +623,12 @@
       ],
       "min": [
         -1.0399999618530273,
-        -0.00003236290711911005,
+        -0.000028968534750706265,
         -1.0419913017144862
       ],
       "size": [
         2.0799999237060547,
-        0.928032330382385,
+        0.9280289360100167,
         2.0819912635675135
       ]
     },
@@ -815,7 +815,7 @@
           1.0399999618530273,
           0,
           0,
-          0.4335999901336436,
+          0.42149999332840604,
           0,
           1
         ],
@@ -842,7 +842,7 @@
           1.0399999618530273,
           0,
           0,
-          0.4055000176158501,
+          0.4215000023576789,
           0,
           1
         ],
@@ -869,7 +869,7 @@
           0.3449999988079071,
           0,
           -0.00019499659538269043,
-          0.32350000739097595,
+          0.3394997660070658,
           0,
           1
         ],
@@ -896,7 +896,7 @@
           0.3449999988079071,
           0,
           0,
-          0.32249999046325684,
+          0.33950514532625675,
           0,
           1
         ],
@@ -912,7 +912,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_massline_core.glb"
   },
-  "runtimeHash": "49402468e35fa669d59daddd24f7a487648496f66a62cebb2005cacacc5e98f6",
+  "runtimeHash": "d346cf2d99c91827705d7df9c3b3fe82d3f4f203a978fe12ac5c9d418062cca9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -924,7 +924,7 @@
         ],
         "min": [
           -1.0399999618530273,
-          -0.00003236290711911005,
+          -0.000028968534750706265,
           -1.0419913017144862
         ]
       },

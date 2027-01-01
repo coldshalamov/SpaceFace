@@ -15,9 +15,33 @@ import { appendVertices, expandPositionRange } from './shipTierSurfaces.mjs';
 const sides = [-1, 1];
 const iron = [.09, .12, .16], enamel = [.49, .65, .68], copper = [1, .52, .23], black = .055;
 
+function layerSampler(p, names) {
+  const old = p.getAttribute('TEXCOORD_0');
+  const layers = names.map(name => [name, p.getAttribute(name)]);
+  const points = Array.from({ length: old.getCount() }, (_, i) => old.getElement(i, []));
+  const cache = new Map();
+  return ([u, v]) => {
+    const key = Math.floor(u * 256) + ':' + Math.floor(v * 256);
+    if (!cache.has(key)) {
+      let best = Infinity, nearest = 0;
+      for (let i = 0; i < points.length; i++) {
+        const [x, y] = points[i];
+        const distance = (u - x) ** 2 + (v - y) ** 2;
+        if (distance < best) { nearest = i; best = distance; }
+      }
+      cache.set(key, Object.fromEntries(layers.map(([name, attr]) => [name, attr.getElement(nearest, [])])));
+    }
+    return cache.get(key);
+  };
+}
+
 function attach(node, { metal, replace, mapped, slot }) {
   if (!metal.positions.length) return;
   const p = node.getMesh().listPrimitives()[slot];
+  const layerNames = p.listSemantics().filter(key => /^COLOR_[1-9]/.test(key));
+  // Some Works atlases retain the artist's secondary paint layers. Pick
+  // their values on the same atlas patch, before replacing the shell.
+  const paintAt = layerNames.length ? layerSampler(p, layerNames) : null;
   const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
   const normals = new Matrix3().getNormalMatrix(local);
   // A replacement is a complete shell. Clear only this primitive's local
@@ -55,6 +79,7 @@ function attach(node, { metal, replace, mapped, slot }) {
       POSITION: pos.toArray(), NORMAL: normal.toArray(), TANGENT: [...tangent, sign], TEXCOORD_0: uv,
     };
     if (secondUv) row.TEXCOORD_1 = uv;
+    if (paintAt) Object.assign(row, paintAt(uv));
     if (colorSize) {
       row.COLOR_0 = metal.colors.slice(i, i + 3).map(byte => byte / 255);
       if (colorSize === 4) row.COLOR_0.push(1);
