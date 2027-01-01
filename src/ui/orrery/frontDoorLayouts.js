@@ -12,11 +12,28 @@ const G = '.k-screen.orr-gameover';
 const L = '.k-screen.orr-saveload';
 const Z = '.orr-pause.of-pause';
 
+// Four marks on the launch rail. A cut line, a dock and a work order should still
+// read when the last job changes with the hull. The live captions own the words.
+const routeMarks = [
+  '<path d="M2 25l10-10m-8 3 5 5M8 9l6-6 11 2 4 10-8 9-10-2"/><path d="m15 9 6 2 1 5-4 3-5-3Z" fill="white" stroke="none"/>',
+  '<path d="M2 26l7-7m-6 0 6 6M18 9l5-6 6 3-1 7-7 2ZM15 5l-1 5m-9 2 5 1m4 5 1 5m4-4 5 1"/>',
+  '<path d="M3 6h6v6H7v12h18V12h-2V6h6m-13-3v14m-5-5 5 5 5-5M10 28h12"/>',
+  '<path d="M11 6H5v22h22V6h-6M12 3h8v6h-8Zm-2 12h12m-12 6h7"/>',
+].map(path => 'url("data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="bevel">' + path + '</svg>',
+) + '")');
+
 const buildStyles = () => `
 @media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
 /* what a screen hides stays hidden, whatever a layout rule below says about its display */
 @layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
 @layer base {
+  html[data-sf-mobile="1"] body #screens :is(.orr-newgame,.orr-saveload) .k-word.sf-back {
+    min-height:44px !important; box-sizing:border-box !important;
+  }
+  html[data-sf-mobile="1"] body #screens .orr-gameover .sf-go-recovery .sf-entity-link {
+    display:inline-flex !important; align-items:center; min-height:44px !important; margin-block:-10px;
+  }
   /* Same amber selection plate on touch, keyboard and pad. */
   ${Z} .sf-pause-words > li::before { background:#f7b83d !important; clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%) !important; }
   html[data-sf-mobile="1"] ${Z} .sf-pause-words .dp-lit__item { ${STENCIL} }
@@ -70,9 +87,41 @@ ${WIDE} {
 
   @media (max-height:800px) { ${N} .orr-ng-title { font-size:clamp(50px, 5.6vw, 72px) !important; } ${N} .orr-ng-caption > .sf-ng-sheet { top:198px !important; } ${N} .sfs__verdict { display:none !important; }
     ${N} .sf-ng-pitch { line-height:1.34 !important; } }
-  ${N} .sf-ng-route > .k-caps { ${STENCIL} font-size:16px !important; color:#f7b83d !important; }
+  /* The floor stripes sit directly behind this rail. Let the light fall away
+     locally, with no hard panel edge over the ship or the hull selectors. */
+  ${N} .orr-ng-caption > .sf-ng-route { isolation:isolate; }
+  ${N} .orr-ng-caption > .sf-ng-route::before { content:""; position:absolute; inset:-12px -24px -26px; z-index:-1;
+    pointer-events:none; background:linear-gradient(90deg,#04080cee 0%,#080f16dd 70%,#070c11ba); mask-image:linear-gradient(0deg,transparent,#000 24%,#000 86%,transparent); }
+  ${N} .sf-ng-route > .k-caps { ${STENCIL} font-size:14px !important; color:#f7b83d !important; margin-bottom:6px !important; }
+  ${N} .sf-ng-route .sf-ng-route__steps { padding-top:0 !important; gap:16px !important; }
+  ${N} .sf-ng-route .sf-ng-route__steps::before, ${N} .sf-ng-route .sf-ng-route__steps::after { display:none !important; }
+  ${N} .sf-ng-route .sf-ng-route__step { position:relative !important; display:block !important; padding:30px 0 0 !important; }
+  ${N} .sf-ng-route .sf-ng-route__step::before { content:"" !important; inset:0 auto auto 0 !important; height:25px !important; width:25px !important;
+    border-radius:0 !important; background:#e3ded1 !important; box-shadow:none !important; mask:var(--beat) center/contain no-repeat; }
+  ${routeMarks.map((mark, i) => `${N} .sf-ng-route__step:nth-child(${i+1}) { --beat:${mark}; }`).join('\n  ')}
+  ${N} .sf-ng-route .sf-ng-route__step:not(:last-child)::after { content:""; display:block !important; position:absolute; left:36px; right:0; top:9px;
+    height:8px; background:linear-gradient(90deg,#9b9c94,#e6e1d7); clip-path:polygon(0 44%,calc(100% - 7px) 44%,calc(100% - 7px) 0,100% 50%,calc(100% - 7px) 100%,calc(100% - 7px) 56%,0 56%); }
+  ${N} .sf-ng-route .sf-ng-route__step:first-child::before, ${N}.is-launching .sf-ng-route .sf-ng-route__step::before { background:#ffbe43 !important; }
   ${N} .sf-ng-route .sf-ng-route__step .k-row__name { font-size:16px !important; font-weight:700 !important; color:#f6f1e4 !important; }
   ${N} .sf-ng-route .sf-ng-route__step .k-row__sub { font-size:14px !important; }
+
+  @media (min-height:701px) and (max-height:800px) and (max-width:1250px) {
+    ${N} > .k-stage > .k-stage__poster { height:30% !important; }
+  }
+  /* Short hangars lose two lines to the launch rail and its wrapped captions.
+     The yard measures the poster to size every hull, including the broad Mule. */
+  @media (max-height:700px) {
+    ${N} .orr-ng-title { font-size:50px !important; }
+    ${N} .sf-ng-pitch { font-size:15px !important; margin-top:9px !important; }
+    ${N} .orr-ng-caption > .sf-ng-sheet { top:158px !important; }
+    ${N} .sf-ng-sheet .sfs { padding-top:7px !important; }
+    ${N} .sfs__stats { gap:4px 18px !important; margin-block:6px !important; }
+    ${N} .sfs__line { font-size:15px !important; }
+    ${N} .orr-ng-caption > .sf-slot-card-title { font-size:64px !important; }
+    ${N} .orr-ng-caption > .k-sentence { margin-top:6px !important; font-size:15px !important; }
+    ${N} > .k-stage > .k-stage__poster { height:25% !important; top:40% !important; }
+    ${N} .sf-ng-route .sf-ng-route__step .k-row__name { font-size:14px !important; }
+  }
 
   /* ── SHIP LOST: the wreck on the winch ── */
   ${G} { padding:clamp(30px, 5.4vh, 72px) var(--gut) clamp(16px, 2.6vh, 34px) !important; display:grid !important; grid-template-columns:minmax(0, 1fr) !important; align-content:stretch !important; row-gap:0 !important;
@@ -166,6 +215,9 @@ ${WIDE} {
 
   ${L} > .k-hang.orr-film { grid-area:film !important; position:relative !important; width:auto !important; max-width:none !important; margin:0 calc(var(--gut) * -.72) !important; height:auto !important; min-height:0 !important; }
   ${L} :is(.orr-film__rail, .orr-film__spot, .sf-slot-berth) { display:none !important; }
+  /* Keep the frame inside its keyboard perimeter. Selection is the amber bay lip. */
+  ${L} .orr-film__list > .sf-slot[aria-selected="true"] .sf-slot-frame {
+    transform:translateY(-2px) !important; width:calc(100% - 10px) !important; }
   ${L} .sf-slot .sf-slot-frame::before, ${L} .sf-slot .sf-slot-frame::after { display:none !important; }
   ${L} .orr-film__list { position:relative !important; inset:auto !important; height:auto !important; max-height:none !important; overflow:visible !important; display:flex !important; align-items:flex-start !important; padding:0 2% !important; }
   ${L} .orr-film__list > .k-row.sf-slot { position:relative !important; left:0 !important; top:0 !important; width:auto !important; flex:1 1 0 !important; min-width:0 !important; margin:0 clamp(5px, .5vw, 12px) !important; cursor:pointer !important; background:none !important; }
@@ -175,7 +227,7 @@ ${WIDE} {
   ${L} .sf-slot .sf-slot-frame { width:100% !important; height:auto !important; aspect-ratio:16 / 9 !important; display:block !important; background:url("assets/ui/generated/places/save-bay-open.webp") center / 100% 100% no-repeat !important; border:0 !important; border-radius:0 !important; box-shadow:0 12px 26px rgb(0 0 0 / .55) !important; filter:saturate(.45) brightness(.62) !important; }
   ${L} .sf-slot.empty .sf-slot-frame { background-image:url("assets/ui/generated/places/save-bay-shut.webp") !important; filter:brightness(.66) !important; }
   ${L} .sf-slot:is(:hover, :focus-within) .sf-slot-frame { filter:saturate(.9) brightness(.95) !important; }
-  ${L} .sf-slot:is(.is-selected, .is-active, [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [aria-current="true"]) .sf-slot-frame { filter:none !important; box-shadow:0 0 0 4px #f7b83d, 0 14px 34px rgb(0 0 0 / .6) !important; }
+  ${L} .sf-slot:is(.is-selected, .is-active, [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [aria-current="true"]) .sf-slot-frame { filter:none !important; box-shadow:inset 0 -3px #f7b83d, 0 0 0 2px #f7b83d, 0 14px 34px rgb(0 0 0 / .6) !important; }
   ${L} .sf-slot .sf-slot-thumb { position:absolute !important; left:14% !important; top:20% !important; width:72% !important; height:62% !important; object-fit:contain !important; }
   ${L} .sf-slot :is(.sf-slot-name) { font-size:16px !important; line-height:1.2 !important; font-weight:700 !important; color:#f6f1e4 !important; }
   ${L} .sf-slot.empty .sf-slot-name { color:rgb(243 234 214 / .76) !important; }

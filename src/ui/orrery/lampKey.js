@@ -47,7 +47,10 @@ const buildStyles = () => `
 .orr-lampkey:focus-visible { outline:2px solid rgb(255 217 140 / .85) !important; outline-offset:3px !important; }
 /* consoleStandard's #screens focus rule (1,1,1) outranks the line above and sets border-radius:2px, so the ring
    was square and cut across the hold track's rounded corners; it follows the rounded field instead. */
-#screens .orr-lampkey:focus-visible { border-radius:2px !important; }
+#screens .orr-lampkey:focus-visible {
+  border-radius:2px !important; outline:2px solid #fff6d9 !important; outline-offset:2px !important;
+  box-shadow:0 0 0 7px #080b10 !important;
+}
 .orr-lampkey:not(:disabled):active, .orr-lampkey.is-holding { transform:scale(.985); }
 .orr-lampkey:not(:disabled):active::before, .orr-lampkey.is-holding::before {
   box-shadow:var(--dp-fin-lamp-down) !important; }

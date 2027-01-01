@@ -74,9 +74,10 @@ ${SL} .k-foot .k-word:focus-visible { outline:2px solid rgb(${BONE}); outline-of
 ${SL} .sf-slot { transition:none !important; }
 /* In the finish layer like the tab rings: unlayered !important loses to layered sheets. */
 @layer sf-finish {
-  ${SL} .sf-slot:focus { outline:2px solid rgb(${BONE}) !important; outline-offset:2px;
-    border-color:rgb(${BONE}) !important; background:rgb(${BONE} / .10) !important;
-    box-shadow:0 0 0 3px rgb(${BONE}) !important; }
+  ${SL} .sf-slot:focus-visible {
+    outline:2px solid #fff6d9 !important; outline-offset:2px !important;
+    background:rgb(8 15 20 / .82) !important;
+    box-shadow:0 0 0 7px #060a0e !important; }
 }
 ${SL} .sf-save-ledger .sf-slot-detail { ${BODY} margin:0; max-width:44ch; font-weight:500; font-size:max(12.5px, calc(15.5px * var(--sv))); line-height:1.42; color:rgb(${BONE} / .9); }
 ${SL}[data-slot-state="empty"] .sf-save-ledger .sf-slot-detail, ${SL}[data-slot-state="open"] .sf-save-ledger .sf-slot-detail { color:rgb(${BONE} / .92); font-weight:500; }
@@ -531,8 +532,11 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
     overflow:hidden !important; text-overflow:ellipsis !important; white-space:normal !important; overflow-wrap:normal !important;
     word-break:normal !important; hyphens:auto; letter-spacing:0 !important; line-height:1.2 !important; max-width:100%;
     font-size:12px !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 650; }
-  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot > .k-row__num {
-    font-size:12px !important; letter-spacing:0 !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 560; white-space:nowrap; }
+  /* Credits already have a full reading above. At this width keep a legible name. */
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot > .k-row__num { display:none !important; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__name.sf-slot-name {
+    overflow-wrap:anywhere !important; -webkit-line-clamp:3 !important; line-clamp:3 !important;
+  }
 }
 /* review: a narrow and short window (≤739 × ≤460) stacks too; the title keeps the short-desktop size so LOAD stays above the fold */
 @media (max-width:739px) and (max-height:460px) {

@@ -187,9 +187,7 @@ ${DOOR} {
   transition:transform var(--dp-d-pop, .18s) ${EASE} !important; }
 ${DOOR} > * { pointer-events:none !important; user-select:none; }
 ${DOOR}::before, ${DOOR}::after { display:none !important; content:none !important; }
-/* THE THRESHOLD: the picture (::before, overscanned for the pointer parallax) under the door's printed
-   frame (::after): dark jambs and lintel with a bone hairline inside them, the lamp bar over the opening
-   and its light falling in, and the hazard sill along the floor. */
+/* The painting moves inside a stationary sill. */
 ${DOOR} > .of-door__art {
   position:relative; order:0; flex:1 1 auto; align-self:stretch; min-height:0; margin:0 0 14px;
   overflow:hidden; border-radius:0; background:#07080a; pointer-events:none; }
@@ -203,24 +201,16 @@ ${DOOR} > .of-door__art::before {
 ${DOOR} > .of-door__art::after {
   content:""; position:absolute; inset:0; pointer-events:none;
   --door-edge:transparent;
-  /* top to bottom of the paint order: the lamp bar on the lintel, the jamb indicator lamps, the lit
-     inner edge (awake only), the hazard sill, the hazard faces on the jambs, the steel frame, and the
-     lamp's light falling into the opening */
+  /* One live threshold. Leave the opening clear of the old fake LED dots
+     and use the small hazard stamps only at the ends of the sill. */
+  --sill:repeating-linear-gradient(-55deg, var(--door-lamp,#ceb17d) 0 5px, #161719 5px 10px);
   background:
-    linear-gradient(var(--door-lamp, rgb(150 220 255 / .8)), var(--door-lamp, rgb(150 220 255 / .8))) 50% 5px / 34% 4px no-repeat,
-    radial-gradient(circle, rgb(255 86 60) 0 2px, rgb(255 86 60 / .4) 3px, transparent 6px) left 1px top 46% / 12px 12px no-repeat,
-    radial-gradient(circle, rgb(255 86 60) 0 2px, rgb(255 86 60 / .4) 3px, transparent 6px) right 1px top 46% / 12px 12px no-repeat,
-    linear-gradient(var(--door-edge), var(--door-edge)) left 14px top 14px / 2px calc(100% - 24px) no-repeat,
-    linear-gradient(var(--door-edge), var(--door-edge)) right 14px top 14px / 2px calc(100% - 24px) no-repeat,
-    linear-gradient(var(--door-edge), var(--door-edge)) left 14px top 14px / calc(100% - 28px) 2px no-repeat,
-    repeating-linear-gradient(-45deg, rgb(242 185 80 / .92) 0 8px, rgb(16 16 18 / .95) 8px 16px) left 0 bottom 0 / 100% 10px no-repeat,
-    repeating-linear-gradient(-45deg, rgb(${BONE} / .42) 0 5px, transparent 5px 10px) left 4px bottom 14px / 6px 38% no-repeat,
-    repeating-linear-gradient(-45deg, rgb(${BONE} / .42) 0 5px, transparent 5px 10px) right 4px bottom 14px / 6px 38% no-repeat,
-    linear-gradient(${WALL}, ${WALL}) left 0 top 0 / 14px 100% no-repeat,
-    linear-gradient(${WALL}, ${WALL}) right 0 top 0 / 14px 100% no-repeat,
-    linear-gradient(${WALL}, ${WALL}) left 0 top 0 / 100% 14px no-repeat,
-    radial-gradient(60% 46% at 50% 0%, var(--door-wash, rgb(150 220 255 / .14)), transparent 74%);
-  box-shadow:inset 0 0 0 1px rgb(${BONE} / .14); }
+    var(--sill) left bottom / 42px 6px no-repeat,
+    var(--sill) right bottom / 42px 6px no-repeat,
+    linear-gradient(var(--door-edge),var(--door-edge)) center bottom / 100% 3px no-repeat,
+    linear-gradient(0deg,#070c11 0%,#070c1170 9%,transparent 27%),
+    radial-gradient(60% 46% at 50% 0%, var(--door-wash, rgb(150 220 255 / .08)), transparent 74%);
+  box-shadow:inset 0 0 0 1px rgb(${BONE} / .28); }
 ${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); }
 ${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); }
 /* the name: the stencil, big, on the wall under its door */
@@ -249,7 +239,7 @@ ${DOOR} > .of-door__line {
   /* no orphan on the second line ("…in Madame Kiln's / Foundry"): the browser evened the break out */
   text-wrap:pretty;
   font:400 clamp(13px, 1.8vh, 15px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
-  color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:${DOOR_INK} !important; }
+  color:rgb(${BONE} / .87) !important; opacity:1 !important; text-shadow:${DOOR_INK} !important; }
 ${ADVENTURE_LINE} { max-width:${adventureLine(24)}; }
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
    door never changes height when it fills in. */
@@ -262,13 +252,13 @@ ${DESK} > li.of-title-door > button.of-door > .of-door__status { order:0; margin
 ${DOOR} > .of-door__go { order:5; display:none; }
 /* awake — the pointer moves focus, so exactly one door is ever lit: its threshold lights up, the inner
    edge of its frame turns lamp amber and the amber swipe sprays in behind its name. */
-${DOOR}[data-awake] > .of-door__art::before {
+${DOOR}:is([data-awake],:focus-visible) > .of-door__art::before {
   filter:none; transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.1); }
-${DOOR}[data-awake] > .of-door__art::after {
+${DOOR}:is([data-awake],:focus-visible) > .of-door__art::after {
   --door-lamp:rgb(255 214 140); --door-wash:rgb(255 200 120 / .22); --door-edge:${GOLD}; }
 ${DOOR}[data-awake] > .of-door__name { color:#15120d; text-shadow:none; }
 ${DOOR}[data-awake] > .of-door__name::before { opacity:1; transform:none; }
-${DOOR}[data-awake] > .of-door__kicker { color:${INK}; }
+${DOOR}:is([data-awake],:focus-visible) > .of-door__kicker { color:${GOLD}; }
 /* The print opens on the two pictures in sequence. Never clip the button,
    its focus ring or the description, even on the very first frame. */
 @media (forced-colors:none) {

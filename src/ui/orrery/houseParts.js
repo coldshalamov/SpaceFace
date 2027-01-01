@@ -23,7 +23,7 @@ export const KEY = (sel) => `
   ${sel} .orr-lampkey__word { ${STENCIL} font-size:inherit !important; line-height:1 !important; color:#110f0a !important; }
   ${sel} .orr-lampkey__rim { display:none !important; }
   ${sel}:is(:hover, :focus-visible) { background:#ffcf5c !important; }
-  ${sel}:focus-visible { outline:4px solid #fff !important; outline-offset:-8px !important; }`;
+  ${sel}:focus-visible { outline:2px solid #17140e !important; outline-offset:-5px !important; }`;
 /** Every other press. */
 export const QUIET = (sel) => `
   ${sel} { padding:0 clamp(14px, 1.3vw, 24px) !important; background:rgb(8 10 13 / .9) !important; border:2px solid rgb(243 234 214 / .42) !important; border-radius:0 !important; box-shadow:none !important; color:#f3ead6 !important; font-size:clamp(15px, 1.15vw, 19px) !important; font-weight:700 !important; }

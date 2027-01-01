@@ -172,7 +172,17 @@ const CSS = `
   transition:background-color .12s ease,border-color .12s ease,color .12s ease;
 }
 .sf-bag button:not(:disabled):where(:hover) { color:#fff; background-color:#243541; border-color:#95bfce; }
-.sf-bag button:focus-visible { outline:2px solid var(--cold); outline-offset:1px; z-index:1; }
+#hud .sf-bag button:focus-visible, .sf-bag.sf-bag button:focus-visible {
+  outline:2px solid #fff6d9 !important; outline-offset:-3px !important; z-index:1;
+  box-shadow:inset 0 0 0 6px #080b10 !important;
+}
+/* On the selected brass tab the thin light outline disappeared into the
+   bevel. Leave two bright pixels between the key edge and the ink cursor. */
+@layer base {
+  .sf-bag .sf-bag__tab[aria-selected="true"]:focus-visible {
+    outline:2px solid #14110a !important; outline-offset:-5px !important; box-shadow:none !important;
+  }
+}
 .sf-bag kbd {
   display:inline-grid; place-items:center; min-width:21px; min-height:21px; padding:1px 4px;
   border:1px solid #687985; background:#0c131b; color:var(--ink); border-radius:2px;
