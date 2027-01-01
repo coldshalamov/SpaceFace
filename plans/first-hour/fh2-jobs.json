@@ -35533,7 +35533,7 @@
     {
       "id": "FX-SEEKER-INBOUND-TONE",
       "board": "sound",
-      "title": "You hear a missile coming, from where it is, and when to roll",
+      "title": "Hear the first incoming missile over a busy fight",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -35549,30 +35549,32 @@
         "FX-VERB-SOUNDS-WHOLE"
       ],
       "files": [
+        "src/render/seekerTell.js",
+        "src/render/vfx/updates/trailUpdates.js",
+        "src/render/vfx.js",
+        "src/audio/handlers/ui.js",
+        "src/systems/seekerReturn.js",
         "src/data/audioRecipes.js",
-        "src/audio/fieldAudio.js",
-        "src/audio/combatVerbCues.js",
-        "src/audio/recipeCaptions.js",
-        "test/seeker-inbound-tone.test.mjs"
+        "src/audio/recipeCaptions.js"
       ],
       "tests": [
-        "test/sf-230-field-loop-direction.test.mjs",
-        "test/combat-verb-cues.test.mjs",
+        "test/seeker-inbound-tone.test.mjs",
+        "test/seeker-tell-worker-consumer.test.mjs",
         "test/fb-every-cue-captioned.test.mjs",
         "test/audio-recipe-integrity.test.mjs"
       ],
-      "player": "A thin tone rises as a missile closes on you, from its side. At its highest, roll. Turn it away and it falls in two notes.",
-      "design": "1. One tone, for the one missile that will arrive first, however many there are. src/audio/fieldAudio.js, collectFieldLoopSpecs already does this for the nearest rolling ball; do the same for missiles, pushed before the fields so the cap never drops it. Walk entityIndexLane(state, \"projectiles\") (src/core/entityIndexRead.js), or state.entityList when that gives null, and take only alive ones for which seekerTellHuntsPlayer(data, state.playerId, the pilot's occupantGeneration) and seekerTellOfProjectile(data) hold (both in src/render/seekerTell.js, which imports nothing). Those read what the missile's lamp reads, so ear and eye agree.\n2. Time to impact t = distance / closing speed, from both velocities. Skip a missile that is not closing or is more than 3 s out. The smallest t wins.\n3. The spec: key FIELD_LOOP_PREFIX + \"seeker\", fieldId -4, kind \"seeker\", recipeId \"sfx_seeker_inbound\", gain 0.26, trackId the missile's id, position its place, envelope 1. Pitch rises evenly in semitones from 420 Hz at 3 s to 980 Hz at 0.35 s, which is when a roll shakes it off, and stays there: pitch = (980 / 420) to the power (3 - t) / 2.65, held between 1 and 2.333. fieldLoopPitch multiplies by 1.2 at envelope 1, so the recipe's baseFreq is 350, wave triangle, of type continuous_oscillator like the other loops, attack 0.03 s, release 0.05 s, with loopPriority \"beam\", so quieter loops give way to it.\n4. A missile that is shoved, held or sent home stops hunting the pilot, and its tone ends with that by itself. src/audio/combatVerbCues.js: one row, \"seeker:turned\" plays sfx_seeker_turned at payload.pos: two square notes, 880 then 587 Hz, 0.07 s each, gain 0.4.\n5. Captions. Loops do not pass through the caption code in play(), so src/audio/fieldAudio.js says it: when the seeker tone starts, host._emitPresentationCaption(\"Missile inbound.\", { channel: \"cue\", position, assertive: true }), and not again until there has been no tone for 1.5 s, so a pair says it once. The chirp has a row in HERO_RECIPE_CAPTIONS (src/audio/recipeCaptions.js): \"Missile turned.\", normal, seeker:turned.\nSIM-SEEKERS-ANSWERED gives the launch its flash. It makes no sound of its own for a missile in flight.\nMust not change: the sound of the pilot's own missiles.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/audioRecipes.js,src/audio/fieldAudio.js,src/audio/combatVerbCues.js,src/audio/recipeCaptions.js,test/seeker-inbound-tone.test.mjs -- node --test test/seeker-inbound-tone.test.mjs test/sf-230-field-loop-direction.test.mjs test/combat-verb-cues.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-recipe-integrity.test.mjs\nThe new test runs the real simulation with a Picket firing its pair at the pilot, and the real loop code on it with a stub host: one tone for two missiles; its rate rises as they close and stops rising inside 0.35 s; a roll that shakes them off ends it; a shove ends it and asks one chirp at the missile; the pilot's own missile makes none; \"Missile inbound.\" is said once for the pair.",
+      "player": "I can hear which side the first missile is coming from, when to dodge and whether my Shove turned it away.",
+      "design": "The first closing threat already drives one directional warning. On 35951f6c4d and 5a38e963ce the pulse starts within three seconds, tightens in the last 1.2 seconds and answers a successful Shove once per front. Keep this path and the caption together. Play two arrivals from opposite sides over guns and music, swap which one arrives first, then turn both away. Check side, urgency, relief and clarity with the lamps busy. Tune the existing warning where a pilot misses it. A second continuous tracking loop would duplicate targeting and compete for space in the mix.",
+      "check": "npm test -- test/seeker-inbound-tone.test.mjs test/seeker-tell-worker-consumer.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-recipe-integrity.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-SEEKER-INBOUND-TONE"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
+        "The worker and cue tests cover selection and dispatch. In-mix listening is still open."
       ],
-      "outcome": "A thin tone rises as a missile closes on you, from its side. At its highest, roll. Turn it away and it falls in two notes.",
+      "outcome": "I can hear which side the first missile is coming from, when to dodge and whether my Shove turned it away.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {"id":"GATE-FRIEND-ZIP","title":"A zip you can hand to a friend, and it opens","domain":"GATE","references":["player-build"],"fullRowAt":"c0196beddb"},

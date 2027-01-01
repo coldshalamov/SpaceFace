@@ -38,7 +38,7 @@ Try this before adding another enemy or weapon. Hold a turn with Shift. Swing a 
 
 **What should a missed throw cost?** An intact Crucible still burns a path. Damage it first to risk a blast under tow. Keep that choice while comparing the same swing one tick before and after the rope goes slack. Watch for a sling sound on a drop, or a hard-earned release disappearing for a single step.
 
-**Which way is safe?** The nearest closing impact owns the [warning](../../../test/seeker-tell-worker-consumer.test.mjs), even outside the lamp budget. Listen from each side with a second missile following. A single Shove that turns both should answer once. Compare it against the familiar lock sound. Retire the proposed second warning loop if the pulse carries direction clearly in the mix.
+**Which way is safe?** The nearest closing impact owns the [warning](../../../test/seeker-tell-worker-consumer.test.mjs), even outside the lamp budget. Listen from each side with a second missile following. A single Shove that turns both should answer once. Compare it against the familiar lock sound. Use the existing pulse for that comparison. A second warning loop is off the build list.
 
 **What can I keep?** A pilot can compare checkpoint loss against ending a run before leaving. After defeat, Back points to the way out and a fresh acceptance leaves. In Adventure, compare the recovery quote to the actual cargo bill and restore a completed chart twice. A chart pays once. These checks cover choices and transactions. A pad in hand, a muted phone and the live mix still have separate things to tell us.
 
@@ -57,7 +57,9 @@ Follow the weapon through a change of state. Can the player still use the thing 
 
 On `79f2039d83` the Maw pilot shoved rocks and changed direction after three blocked shots. Asteroid hits fell from 85 to 24, but station hits rose from 17 to 48. The pilot finished in 50.15 s with 135 hull instead of 66. The second kill site needed a wider split. The halves can drift apart with the jaw still near the kill, using the same collision checks.
 
-The Raider pilot spent 17.1 s without a kill near the end. Holding a flank longer cut that gap to 15.1 s but put eight more shots into steel and added 1.7 s overall. Keep the quicker recovery. Next compare what the enemy does when steel separates both ships. Let it move to a firing angle the pilot can see and interrupt. Keep the gun aimed where the player pointed it.
+**Raider recovery, 1 January.** With the same [round-nine pilot](../../../test/helpers/swarmRaiderFight.mjs), compare 4d9305e498 with 8366b0c3b2. Raiders now move around the press to find a firing angle. The longest gap between kills fell from 17.1 to 8.9 seconds, shots in the gap from 69 to 35 and clear time from 87.5 to 70.4 seconds. Both runs bowled a Bruiser, killed 32 and earned 45 Scrap. Hull fell from 198 to 86. The new run took a sustained burst from close Bruisers and 48 from the press. Check whether a pilot sees the closing burst and the press bed in time to peel away. A scripted route cannot settle that.
+
+**What to keep between waves.** A full rack can buy a second copy of the primary at the pad. Heavy Hands follows the pilot through refits. Heavy Hands, Dead Weight, Double Scrap and Loose Cannon wait through shopping and resume with the next fight. Magnet still gathers loose loot. Check the [break clock](../../../test/swarm-drop-break.test.mjs) and [actual gun swap](../../../test/swarm-pad-mount.test.mjs) together before adding another timed pickup.
 
 ### What changed in the same fight
 
