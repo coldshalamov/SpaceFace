@@ -112,9 +112,9 @@ export async function fittings(root, camera, cells, site, underTubes) {
     const mid = g.boundingBox.getCenter(bound.center);
     put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax, local.makeTranslation(-mid.x, -mid.y, -mid.z));
   }
-  function attached(name, x, y, z, angle, roll = 0) {
+  function attached(name, x, y, z, angle, roll = 0, pitch = 0) {
     const v = batches[name].userData.pivot;
-    put(name, x, y, z, angle, roll, 0, local.makeTranslation(v.x, v.y, v.z));
+    put(name, x, y, z, angle, roll, pitch, local.makeTranslation(v.x, v.y, v.z));
   }
   function boundAt(b) {
     bound.center.set(b.x, 4, b.z);
@@ -125,27 +125,34 @@ export async function fittings(root, camera, cells, site, underTubes) {
     for (const m of Object.values(batches)) m.count = 0;
     frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     bound.radius = 10;
-    cells.forEach(([x, y, z, angle], i) => {
+    cells.forEach(([sx, sy, sz, angle], i) => {
       const t = h?.fronts[i];
+      const x = t?.x ?? sx, y = t?.y ?? sy, z = t?.z ?? sz, lean = t?.lean || 0;
       bound.center.set(x, y + 3, z);
       const hidden = h && angle === Math.PI && Math.abs(x - camera.position.x) < 50 && camera.position.z > z - 5;
       if (!hidden && frustum.intersectsSphere(bound) && t?.at == null) {
         const d2 = camera.position.distanceToSquared(bound.center);
         const level = h && d2 > 120 ** 2 ? 'far-cellFar0' : 'cell' + (i % 3 + (d2 < 625 ? 0 : 3));
-        if (!t?.failing) put(level, x, y, z, angle);
+        if (!t?.failing && lean < .35) put(level, x, y, z, angle, 0, lean);
         else {
-          const a = Math.max(0, time - t.failing - .07) ** 2 * 5;
-          for (const name of ['west', 'east', 'frame', 'door', 'pipe']) attached(name, x, y, z, angle);
+          const a = t.failing ? Math.max(0, time - t.failing - .07) ** 2 * 5 : 0;
+          for (const name of ['west', 'east', 'frame', 'pipe']) attached(name, x, y, z, angle, 0, lean);
+          const swing = lean * (.9 + .45 * Math.sin(time * 5 + i));
+          const v = batches.door.userData.pivot;
+          local.makeRotationY(-swing).setPosition(5.6, 0, 0);
+          local.multiply(pose.matrix.makeTranslation(v.x - 5.6, v.y, v.z));
+          put('door', x, y, z, angle, 0, lean, local);
+          if (lean) put('lamp', x + 3 * Math.sin(lean), y + 3 * Math.cos(lean), z, angle, swing);
           for (const name of ['grating', 'railFront']) {
             const dx = 6 * (Math.cos(a) - 1);
-            attached(name, x + dx * Math.cos(angle), y - 6 * Math.sin(a), z - dx * Math.sin(angle), angle, -a);
+            attached(name, x + dx * Math.cos(angle), y - 6 * Math.sin(a), z - dx * Math.sin(angle), angle, -a, lean);
           }
         }
       }
       if (h) {
         const step = !t.failing ? 0 : t.at == null ? -.8 * T.MathUtils.smoothstep(time - t.failing, 0, .4)
           : -.8 + T.MathUtils.smoothstep(time - t.at, .6, 2.1) * 5;
-        pose.position.set(x + Math.sin(angle) * step, y, z + Math.cos(angle) * step);
+        pose.position.set(sx + Math.sin(angle) * step, sy, sz + Math.cos(angle) * step);
         pose.rotation.set(0, angle, 0);
         pose.scale.setScalar(hidden ? 0 : 1);
         pose.updateMatrix();

@@ -38,6 +38,8 @@ export function buildHall(site) {
   h.fronts = hallCells().map(([x, y, z, angle]) => w.add({ make: 'front', x, y, z,
     half: [6.25, 3.5, 3], quarter: Math.round(angle * 2 / Math.PI), delay: .48, occupant: { safe: true } }));
   // The shoes are shared vertically. A torn bank takes the next bank down with it.
+  h.bank = h.fronts.filter(t => t.quarter === 1 && t.y >= 2 && t.z < -1165 && t.z > -1220)
+    .map(t => ({ t, height: t.y - 2, z: t.z }));
   const stacks = new Map();
   for (const t of h.fronts) {
     const key = t.x + '/' + t.z;
@@ -80,6 +82,11 @@ function answer(site, e) {
       }
     }
     if (e.make === 'lid') h.open = now;
+    if (t === h.roof[1]) h.shear = now;
+    if (t === h.roof[0] && Math.abs(site.pilot.pos.x) < 24 && Math.abs(site.pilot.pos.z - t.z) < 27) {
+      h.catch = now;
+      h.beam = w.pieces.filter(p => p.of === t.id);
+    }
     if (e.make === 'mouth') h.release ??= now;
   }
   if (e.kind === 'yield') {
@@ -129,6 +136,50 @@ function answer(site, e) {
   }
 }
 
+function foldBank(h, now) {
+  const w = h.breakage;
+  const age = now - h.shear;
+  if (age < .75 || age > 10) return;
+  const q = clamp((age - .75) / 5.6, 0, 1);
+  const turn = 1.27 * q * q;
+  // The foot shears free, then the top overtakes it. Leave the people in their sockets.
+  for (const { t, height, z } of h.bank) {
+    if (t.failing || t.at !== null) continue;
+    const x = -122 + 84 * q * q * (3 - 2 * q) + height * Math.sin(turn);
+    const y = 2 + 8 * q + height * Math.cos(turn);
+    t.lean = turn;
+    w.move(t, x, y, z + 12 * q);
+    if (age > 5.65 + height * .019 + (-1166 - z) * .023) {
+      w.hurt(t, 720, t, { x: 24, y: -11, z: 18 });
+    }
+  }
+}
+
+function deflect(h, pilot, now) {
+  const age = now - h.catch;
+  if (age > 1.1) return;
+  const hold = clamp(age / .62, 0, 1);
+  if (age >= .48 && !h.braced) {
+    h.braced = now;
+    h.pause = 3;
+    h.kick = 21;
+  }
+  for (const b of h.beam) {
+    const side = b.index - 1;
+    b.braced = age < .95;
+    if (b.braced) {
+      b.x = side * (21 - 1.4 * hold);
+      b.z = -1109 + (pilot.pos.z + 1112 + 2 * side) * hold;
+      b.y = 5 + 5 * hold + 4 * Math.sin(hold * Math.PI) - Math.abs(side) * 5 * hold;
+      b.az = -side * hold * .48;
+      b.ax = b.ay = 0;
+      b.vx = side * 22;
+      b.vy = 23;
+      b.vz = 26;
+    }
+  }
+}
+
 export function flyHall(site, dt, input) {
   const { pilot: p, hall: h, state } = site, now = state.simTime;
   const aim = input.aimWorld;
@@ -147,6 +198,22 @@ export function flyHall(site, dt, input) {
   }
   const w = h.breakage;
   w.events.length = 0;
+  if (h.shear) {
+    foldBank(h, now);
+    // A tin flees the shearing bank, skips over the bell and recovers on the east.
+    const tin = h.tins[51];
+    const q = clamp((now - h.shear - 1) / 3.8, 0, 1);
+    if (q > 0 && !tin.escaped) {
+      const s = q * q * (3 - 2 * q);
+      tin.x = -87.5 + 175 * s;
+      tin.z = -1154 + Math.sin(q * Math.PI) * 50;
+      tin.lift = 20 * Math.sin(q * Math.PI);
+      tin.spin = s * Math.PI * 4;
+      if (q > .44) h.glance ??= now;
+      tin.escaped = q === 1;
+    }
+  }
+  if (h.catch) deflect(h, p, now);
   hallPatrol(site, dt);
   if (input.fire) {
     for (const t of w.things) {
@@ -163,9 +230,9 @@ export function flyHall(site, dt, input) {
   p.rot = a;
   if (!h.open) rope(site, dt, input);
   if (h.rebound) {
-    const speed = Math.min(48, (h.rebound - p.pos.z) / dt);
+    const speed = Math.min(60, (h.rebound - p.pos.z) / dt);
     drive(p, 0, speed);
-    if (speed < 48) {
+    if (speed < 60) {
       h.rebound = 0;
       h.kick = 21;
     }
@@ -173,7 +240,8 @@ export function flyHall(site, dt, input) {
     h.pause--;
     drive(p, 0, 0);
   } else if (!h.open) {
-    const rate = (input.boost ? 45 : h.dent && !h.lid.failing ? 24 : 9 + h.kick) / Math.max(1, Math.hypot(input.moveX, input.moveZ));
+    const cruise = p.pos.z < -1180 ? 13 : 9;
+    const rate = (input.boost ? 45 : h.dent && !h.lid.failing ? 34 : cruise + h.kick) / Math.max(1, Math.hypot(input.moveX, input.moveZ));
     const centre = clamp((-p.pos.z - 1205) / 25, 0, 1);
     const response = input.boost || input.brake || h.dent ? 8 : 2.75;
     drive(p, input.moveX * rate - centre * p.pos.x * 1.7, input.moveZ * rate, dt * response);

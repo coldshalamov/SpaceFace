@@ -29,7 +29,7 @@ for (const m of Object.values(MAKE)) m.mass ??= m.each.reduce((a, e) => a + e[1]
 export function createBreakage(random, loose = () => {}) {
   const things = [], grid = new Map(), pieces = [], events = [], giving = [];
   let time = 0, turn = 0, tick = 0;
-  const near = [];
+  const near = [], moving = [];
   function cells(x, y, z, rx, ry, rz, visit) {
     for (let i = Math.floor((x - rx) / CELL); i <= Math.floor((x + rx) / CELL); i++)
       for (let j = Math.floor((z - rz) / CELL); j <= Math.floor((z + rz) / CELL); j++)
@@ -40,6 +40,10 @@ export function createBreakage(random, loose = () => {}) {
     near.length = 0;
     turn++;
     cells(x, y, z, r, r, r, look);
+    for (const t of moving) {
+      if (t.at !== null || t.failing || t.seen === turn) continue;
+      if (Math.abs(t.x - x) <= r + t.hx && Math.abs(t.y - y) <= r + t.hy && Math.abs(t.z - z) <= r + t.hz) near.push(t);
+    }
     return near;
   }
   /** turn is a quarter turn count about y. half is [x, y, z] before turning; y is its middle. */
@@ -88,7 +92,11 @@ export function createBreakage(random, loose = () => {}) {
       }
       // A door or a claw that is thrown about level stays up with you, and is yours.
       if (spec.loose?.includes(name) && (Math.abs(y) < 3.2 || t.swing && name === 'cabin') && loose(p) !== false) continue;
-      if (pieces.length >= MOST) pieces.shift();
+      if (pieces.length >= MOST) {
+        // Keep the load on the bell and the nine locks through the rush of lighter scrap.
+        const oldest = pieces.findIndex(q => !q.braced && q.name !== 'tooth');
+        pieces.splice(Math.max(0, oldest), 1);
+      }
       pieces.push(p);
     }
   }
@@ -138,6 +146,13 @@ export function createBreakage(random, loose = () => {}) {
 
   return {
     things, pieces, events, add, holds, hurt,
+    // A bank can still be struck while its anchor is swinging out of its socket.
+    move(t, x, y, z) {
+      if (!t.moving) { t.moving = true; moving.push(t); }
+      t.x = x;
+      t.y = y;
+      t.z = z;
+    },
     strain(b, delay, energy, v) {
       if (b.failing || b.at !== null || b.strained) return;
       b.strained = true;
@@ -186,6 +201,7 @@ export function createBreakage(random, loose = () => {}) {
       for (let i = pieces.length - 1; i >= 0; i--) {
         const p = pieces[i];
         p.age += dt;
+        if (p.braced) continue;
         if (!p.weightless) p.vy -= FALL * dt;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         p.ax += p.sx * dt; p.ay += p.sy * dt; p.az += p.sz * dt;

@@ -24,6 +24,9 @@ export async function outbound(scene, kit, site, drone, camera) {
   const sky = at(room, new T.HemisphereLight(0xffd6a1, 0xae4113, .38));
   const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
   const flash = at(room, new T.PointLight(0xffc780, 0, 38));
+  const fire = at(room, new T.PointLight(0xff6a28, 0, 95));
+  const alarm = at(room, new T.PointLight(0xff3413, 0, 100));
+  const haze = new T.FogExp2(0x715342, .0023);
   drone.root.updateMatrixWorld(true);
   const fleet = drone.root.clone();
   fleet.updateMatrixWorld(true);
@@ -34,20 +37,25 @@ export async function outbound(scene, kit, site, drone, camera) {
   const pose = new T.Object3D(), gains = new Array(6);
   function draw(now) {
     room.visible = true;
-    scene.fog = null;
     const h = site.hall;
+    scene.fog = h.open ? null : haze;
     skyfield.visible = !!h.open;
     skyfield.position.copy(camera.position);
     skyfield.material.opacity = T.MathUtils.smoothstep(-camera.position.z, 1249, 1270);
     const lid = h.open ? .14 + .86 * T.MathUtils.smoothstep(now - h.open, 0, 1.6) : h.dent ? .14 : .046;
     const e = site.bursts.at(-1);
     if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
-    flash.color.setHex(e?.make === 'bay' && now - e.at < .018 ? 0xf4f8ff : 0xffc780);
-    flash.intensity = e ? 4600 * Math.exp(-22 * (now - e.at)) : 0;
+    flash.color.setHex(e?.make && now - e.at < .1 ? 0xd7eeff : 0xffc780);
+    flash.intensity = e ? 8600 * Math.exp(-16 * (now - e.at)) : 0;
+    const vent = h.vents.at(-1);
+    if (vent) fire.position.set(vent.x * .85, vent.y + 4, vent.z + 8);
+    fire.intensity = vent ? (16000 + 3900 * Math.sin(now * 27)) * Math.exp((vent.at - now) * .4) : 0;
+    alarm.position.set(90 * Math.sin(now * 2.4), 12, site.pilot.pos.z - 32);
+    alarm.intensity = h.release && !h.open ? 18500 : 0;
     const lit = h.bays.filter(t => !t.failing).length / 54;
-    sky.intensity = .08 + .46 * lit;
-    key.intensity = .13 + lit * .52 + lid * 3;
-    scene.environmentIntensity = .046 + .19 * lit + lid * .3;
+    sky.intensity = .58 + .21 * lit;
+    key.intensity = .73 + lit * .25 + lid * 3;
+    scene.environmentIntensity = .24 + .08 * lit + lid * .3;
     for (let i = 0; i < 6; i++) {
       let count = 0;
       for (let j = 0; j < 8; j++) if (!h.bays[i * 9 + j].failing) count++;
@@ -55,16 +63,18 @@ export async function outbound(scene, kit, site, drone, camera) {
     }
     const age = e ? now - e.at : 2;
     inside.root.position.y = Math.sin(age * 53) * Math.exp(-age * 12) * .24;
+    const kick = now - (h.glance || h.braced || -10);
+    inside.root.position.y += .3 * Math.sin(38 * kick) * Math.exp(-10 * kick);
     inside.step(now, gains, innerHeight, lid);
     view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let visible = 0;
     h.tins.forEach((tin, i) => {
       const s = Math.sign(tin.x);
       const a = tin.clear;
-      pose.position.set(tin.x, -a * (i % 5 * 2), tin.z);
+      pose.position.set(tin.x, (tin.lift || 0) - a * (i % 5 * 2), tin.z);
       bounds.center.copy(pose.position);
       if (!view.intersectsSphere(bounds)) return;
-      pose.rotation.set(0, -Math.PI / 2 - s * a * 1.56, a * .24);
+      pose.rotation.set(0, -Math.PI / 2 - s * a * 1.56, a * .24 + (tin.spin || 0));
       pose.updateMatrix();
       for (const batch of cans) batch.setMatrixAt(visible, pose.matrix);
       pose.position.y += 1.4;

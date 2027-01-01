@@ -200,7 +200,8 @@ function dust(site, n = site ? 12500 : 2600) {
       if (outbound) {
         vec3 toGate = vec3(0.,0.,-1249.) - p;
         float travel = wind*(.65 + seed*.7) * 96. / (24. + length(toGate));
-        p += toGate * min(1.,travel);
+        p += toGate * min(.88,travel);
+        p.xy += max(0.,travel-1.) * 5. * vec2(sin(seed*654.),cos(seed*654.));
         p.z -= max(0., travel-1.)*45.;
         float r = length(eye - p);
         float pulse = exp(-abs(r-14.)*.14);

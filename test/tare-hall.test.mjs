@@ -43,11 +43,14 @@ test('hold W through all nine rows, dent the gate, hit it again and ride the air
   assert.ok(h.tins.every(t => Math.abs(t.x) > 55));
   assert.ok(h.breakage.pieces.some(p => p.weightless && p.z < -1335));
   assert.ok(site.guards.some(b => b.broken));
-  assert.ok(h.title > 25 && h.title < 30);
+  assert.ok(h.title > 24 && h.title < 30);
   assert.ok(h.release > 0 && h.bays.every(b => b.at > h.release));
   assert.ok(h.roof.every(t => t.at));
   assert.ok(stops >= 5);
-  assert.ok(h.dent && Math.abs(h.open - h.dent - 2.5) < .15);
+  assert.ok(Math.abs(h.dent - 17.5) < .35 && Math.abs(h.open - 19.5) < .35);
+  assert.equal(h.bank.length, 40);
+  assert.ok(h.bank.every(({ t }) => t.occupant.out && t.at < h.dent));
+  assert.ok(h.braced && h.glance && h.tins[51].escaped);
   assert.ok(Math.abs(rebound - 20) < .1);
   assert.equal(h.teeth.length, 9);
   assert.ok(h.teeth.every(b => b.at && b.at < h.open));
