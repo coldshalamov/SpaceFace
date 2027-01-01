@@ -43,6 +43,11 @@ export function followDrawer(camera, site) {
           const follow=T.MathUtils.smoothstep(h.travel,0,1.25);
           camera.lookAt(pos.x+4*(1-wide),0,T.MathUtils.lerp(pos.z-12*(1-wide),aim,follow));
         }
+        const breath=now-h.arrival-4.8;
+        if(breath>=0 && breath<3.25) {
+          camera.position.set(pos.x+.18, .57,pos.z+5.36-.14*breath);
+          camera.lookAt(pos.x,.27,pos.z+2.42);
+        }
         if(f<1) {
           camera.rotation.x=T.MathUtils.lerp(gapPitch,camera.rotation.x,f);
           camera.rotation.y=T.MathUtils.lerp(gapYaw,camera.rotation.y,f);

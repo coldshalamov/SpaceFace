@@ -128,7 +128,11 @@ export async function createWellView(site, canvas, flight) {
       const isolating = now<tow?.cloakUntil;
       const work = tow ? attempt : climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
         : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;
-      thing.update({ t: now, tight, work, strength, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
+      const breath=now-stand?.arrival-4.8;
+      const fading=breath>=0 && breath<3.25;
+      const rate=fading ? Math.exp(-.96*breath) : 1;
+      const clock=fading ? now-breath+(1-rate)/.96 : now;
+      thing.update({ t: clock, tight, work, strength, dt:dt*rate, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: tow ? [] : site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
         wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.nine ? 18 : tight ? hullRadius*scale*(.6+.4*strength)*(1.13+(tow ? -.38 : .12)*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.

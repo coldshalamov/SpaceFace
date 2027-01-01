@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { lastBreath } from './window.js';
 import { countView } from './count.js';
 import { tessera } from './tessera.js';
 import { gap } from './gap.js';
@@ -163,6 +164,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const [ship,scrap,tow,parts,rock]=await Promise.all([
     tessera(root,kit),spoil(root,kit),towView(root,kit),yard(kit),gap(root,kit)
   ]);
+  const glass=lastBreath(root,kit);
   const count=countView(root,kit,parts);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
@@ -201,6 +203,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       scene.environmentIntensity=.12;
     }
     ship(b?.stand,site.pilot,now);
+    glass(b?.stand,p,now);
     count(b?.stand,now);
     rock(b?.stand,p);
     scrap(b,now,camera);
@@ -226,7 +229,13 @@ export async function climbView(scene,kit,site,hall,drone) {
       beacon.position.copy(b.bus.pos);
       beacon.position.y+=8;
       beacon.intensity=430;
+      if(b.stand?.arrival && !b.stand.blind) {
+        beacon.color.setHex(0xffbb48);
+        beacon.position.set(p.x-1,-3,p.z+4);
+        beacon.intensity=205;
+      }
       if(b.stand?.blind) {
+        beacon.color.setHex(0x93bcff);
         beacon.position.copy(p);
         beacon.position.y=9;
         beacon.intensity=b.stand.cough ? 1400 : 660;
