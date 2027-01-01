@@ -6,8 +6,8 @@ are cut in raster (a real stencil bridges the counters, it does not slice every 
 result is traced back to polygons with OpenCV. What ships is paths — never a `<text>` element
 with a font-family, which is the fake P14 names.
 
-The crests keep each faction's existing subject from `src/ui/station/icons.js` and are redrawn
-to one construction: three plate silhouettes, one interior emblem, one accent slot.
+The kit uses large cut-metal plates. Small live faction marks are drawn by
+src/ui/orrery/crests.js at their own optical sizes.
 
     python marks.py [--out DIR]
 """

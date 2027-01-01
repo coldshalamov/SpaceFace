@@ -1,13 +1,8 @@
-"""icons — the Field Hardware icon family, emitted from one construction grammar.
+"""Field Hardware icons at three optical sizes.
 
-86 glyphs at three optical sizes from a single rule set, so no glyph can drift out of the
-family: every icon is a **filled silhouette plus exactly one stroke detail** on a
-rounded-square grid, with an optional `accent` path where the amber light sits.
-
-Writing 86 SVGs by hand is how a set ends up with three stroke weights and four corner radii.
-Here the shapes are composed from a handful of primitives whose radius and detail weight come
-from the size's own metrics, and the optical sizes are real: the detail does not scale linearly,
-because a 1.75 px cut scaled to 48 would read as a gash.
+The body renders in even-odd ink. Use a continuous profile for joined
+solids and reserve overlapping contours for actual cutouts. Colour accents
+are optional, so the silhouette must also read in one colour.
 
     python icons.py [--out DIR]
 """
@@ -206,9 +201,8 @@ def _(g):
 
 @glyph("abandon")
 def _(g):
-    g.circle(12, 12, 9)
-    g.body.append(g.bar(8.4, 8.4, 15.6, 15.6, to=[]))
-    g.body.append(g.bar(15.6, 8.4, 8.4, 15.6, to=[]))
+    g.circle(12, 12, 10)
+    g.profile('M6 8L8 6 12 10 16 6 18 8 14 12 18 16 16 18 12 14 8 18 6 16 10 12Z')
 
 
 @glyph("track")

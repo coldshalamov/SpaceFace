@@ -2,7 +2,7 @@
 // Do not edit by hand: re-run the script. Path data is the produced kit family, verbatim.
 
 export const DP_ICON_24 = Object.freeze({
-  'icon-abandon': '<path fill="currentColor" fill-rule="evenodd" d="M3.00,12.00a9.00,9.00 0 1 0 18.00,0a9.00,9.00 0 1 0 -18.00,0ZM7.16,8.40 L15.60,16.84 L16.84,15.60 L8.40,7.16ZM15.60,7.16 L7.16,15.60 L8.40,16.84 L16.84,8.40Z"/>',
+  'icon-abandon': '<path fill="currentColor" fill-rule="evenodd" d="M2.00,12.00a10.00,10.00 0 1 0 20.00,0a10.00,10.00 0 1 0 -20.00,0ZM6 8L8 6 12 10 16 6 18 8 14 12 18 16 16 18 12 14 8 18 6 16 10 12Z"/>',
   'icon-accept': '<path fill="currentColor" fill-rule="evenodd" d="M2.00,12.00a10.00,10.00 0 1 0 20.00,0a10.00,10.00 0 1 0 -20.00,0ZM6 12L8 10 11 13 16 7 18 9 11 17Z"/>',
   'icon-asteroid': '<path fill="currentColor" fill-rule="evenodd" d="M12.00,2.80 L15.88,6.66 L20.94,9.10 L19.99,14.60 L17.29,19.28 L12.00,20.20 L6.36,19.77 L3.63,14.72 L3.25,9.16 L6.95,5.04ZM17.20,2.60 L20.40,4.80 L18.60,7.00ZM6.60,10.20a2.40,2.40 0 1 0 4.80,0a2.40,2.40 0 1 0 -4.80,0ZM13.30,14.60a1.30,1.30 0 1 0 2.60,0a1.30,1.30 0 1 0 -2.60,0ZM8.80,16.40a1.00,1.00 0 1 0 2.00,0a1.00,1.00 0 1 0 -2.00,0Z"/>',
   'icon-bar': '<path fill="currentColor" fill-rule="evenodd" d="M3.40,4.00 L20.60,4.00 L13.40,12.60 L10.60,12.60ZM11.25,11.65 L11.25,19.75 L12.75,19.75 L12.75,11.65ZM8.40,19.00H15.60A1.20,1.20 0 0 1 16.80,20.20V20.40A1.20,1.20 0 0 1 15.60,21.60H8.40A1.20,1.20 0 0 1 7.20,20.40V20.20A1.20,1.20 0 0 1 8.40,19.00Z"/><path fill="currentColor" class="accent" d="M6.60,6.00 L17.40,6.00 L14.00,10.00 L10.00,10.00Z"/>',
@@ -91,7 +91,7 @@ export const DP_ICON_24 = Object.freeze({
 });
 
 export const DP_ICON_48 = Object.freeze({
-  'icon-abandon': '<path fill="currentColor" fill-rule="evenodd" d="M6.00,24.00a18.00,18.00 0 1 0 36.00,0a18.00,18.00 0 1 0 -36.00,0ZM14.68,16.80 L31.20,33.32 L33.32,31.20 L16.80,14.68ZM31.20,14.68 L14.68,31.20 L16.80,33.32 L33.32,16.80Z"/>',
+  'icon-abandon': '<path fill="currentColor" fill-rule="evenodd" d="M4.00,24.00a20.00,20.00 0 1 0 40.00,0a20.00,20.00 0 1 0 -40.00,0ZM12 16L16 12 24 20 32 12 36 16 28 24 36 32 32 36 24 28 16 36 12 32 20 24Z"/>',
   'icon-accept': '<path fill="currentColor" fill-rule="evenodd" d="M4.00,24.00a20.00,20.00 0 1 0 40.00,0a20.00,20.00 0 1 0 -40.00,0ZM12 24L16 20 22 26 32 14 36 18 22 34Z"/>',
   'icon-asteroid': '<path fill="currentColor" fill-rule="evenodd" d="M24.00,5.60 L31.76,13.32 L41.88,18.19 L39.98,29.19 L34.58,38.56 L24.00,40.40 L12.71,39.53 L7.26,29.44 L6.50,18.31 L13.89,10.08ZM34.40,5.20 L40.80,9.60 L37.20,14.00ZM13.20,20.40a4.80,4.80 0 1 0 9.60,0a4.80,4.80 0 1 0 -9.60,0ZM26.60,29.20a2.60,2.60 0 1 0 5.20,0a2.60,2.60 0 1 0 -5.20,0ZM17.60,32.80a2.00,2.00 0 1 0 4.00,0a2.00,2.00 0 1 0 -4.00,0Z"/>',
   'icon-bar': '<path fill="currentColor" fill-rule="evenodd" d="M6.80,8.00 L41.20,8.00 L26.80,25.20 L21.20,25.20ZM22.50,23.30 L22.50,39.50 L25.50,39.50 L25.50,23.30ZM16.80,38.00H31.20A2.40,2.40 0 0 1 33.60,40.40V40.80A2.40,2.40 0 0 1 31.20,43.20H16.80A2.40,2.40 0 0 1 14.40,40.80V40.40A2.40,2.40 0 0 1 16.80,38.00Z"/><path fill="currentColor" class="accent" d="M13.20,12.00 L34.80,12.00 L28.00,20.00 L20.00,20.00Z"/>',
