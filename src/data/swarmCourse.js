@@ -160,7 +160,7 @@ export const SWARM_COURSE = Object.freeze([
       flourish: { line: 'Swept three mines.', test: f => f.module?.minesSwept >= 3 },
     }),
   // The drag cushion keeps latched bodies close enough for the pull-and-throw lesson.
-  courseRound(9, 'Tug of War', 'Throw a Raider at a Bruiser.', null,
+  courseRound(9, 'Tug of War', 'Throw a Raider at a Bruiser. Wrecks count.', null,
     'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen'), {
       kiln: { turn: 'He thinks he’s towing you.', clear: 'Rope goes both ways.' },
       turnOn: 'half',

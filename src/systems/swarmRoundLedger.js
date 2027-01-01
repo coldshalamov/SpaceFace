@@ -10,7 +10,7 @@
 // at every boundary, so an old save simply has no ledger until its next round.
 
 import { HAUL_THROW_TAG, haulKillTag, playerThrowKind, returnedDartBlast } from '../combat/killCausality.js';
-import { thrownHaulBrokeWith } from '../combat/haulState.js';
+import { readHaulStamp, thrownHaulBrokeWith } from '../combat/haulState.js';
 import { swarmBossFor } from '../data/swarmMode.js';
 
 function simSeconds(state, payload) {
@@ -74,6 +74,10 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
     if (impactorData && impactorData.seeker === true) return 'missile';
     if (payload.cause === 'crusher' || crushedLethal.has(victim.id)) return 'crusher';
     if (impactor?.type === 'asteroid') return 'rock';
+    // A dead fighter can still be the pilot's weapon. Its drop table is
+    // gone, but the stamp identifies the original hull for this wreck life.
+    const wreck = impactor?.type === 'wreck' && readHaulStamp(impactor);
+    if (wreck?.victimKind) return wreck.victimKind;
     if (impactorData && typeof impactorData.lootTableId === 'string') return impactorData.lootTableId;
     return null;
   }

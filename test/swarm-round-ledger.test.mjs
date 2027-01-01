@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { openLightKillReceipt } from '../src/combat/rewardEligibility.js';
+import { stampHaulWreck } from '../src/combat/haulState.js';
 import { resolveKillCauseLabel } from '../src/ui/killFeed.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -504,21 +505,28 @@ test('Mind the Gap rewards a physical Bruiser kill and turns at the actual quota
 test('two bowling rounds pay only for the right pair and a pilot-driven blow', () => {
   for (const [wave, kind, line] of [[6, 'bruiser_brawler', 'Bowled one Bruiser with another.'],
     [9, 'tether_control_raider', 'Bowled a Bruiser with a Raider.']]) {
-    for (const play of ['throw', 'shove', 'ball', 'stray', 'reused', 'other weight', 'other victim', 'gun']) {
+    for (const play of ['throw', 'shove', 'wreck', 'recycled wreck', 'stray wreck', 'ball', 'stray', 'reused', 'other weight', 'other victim', 'gun']) {
       const h = boot(wave, true);
       try {
         h.start(0);
         const body = h.addShip(play === 'other weight' ? 'wasp_swarmer' : kind);
         body.occupantGeneration = play === 'reused' ? 2 : 1;
+        if (play.endsWith('wreck')) {
+          body.type = 'wreck';
+          delete body.data.lootTableId;
+          if (play === 'recycled wreck') body.occupantGeneration = 0;
+          stampHaulWreck(h.state, body, { victimId: 300, victimKind: kind, mass: wave === 6 ? 150 : 78 });
+          body.occupantGeneration = 1;
+        }
         const victim = h.addShip(play === 'other victim' ? 'wasp_swarmer' : 'bruiser_brawler');
         const tag = play === 'shove' ? 'field_repulsor' : 'line_throw';
-        const link = { tag, actorId: play === 'stray' ? body.id : h.player.id };
+        const link = { tag, actorId: play.startsWith('stray') ? body.id : h.player.id };
         sink(h, victim, { impactorId: body.id, impactorGeneration: 1,
           provenance: play === 'ball' ? { tag: 'haul_ball' } : null,
           presentation: { cause: play === 'gun' ? 'player_gun' : 'body_collision',
             impactLink: play === 'ball' ? null : link } });
         h.clear(3);
-        assert.deepEqual(tricks(h), ['throw', 'shove'].includes(play) ? [[line, wave * 5]] : [], wave + ' ' + play);
+        assert.deepEqual(tricks(h), ['throw', 'shove', 'wreck'].includes(play) ? [[line, wave * 5]] : [], wave + ' ' + play);
       } finally { h.destroy(); }
     }
   }
