@@ -805,42 +805,45 @@ async function releaseGeometryFixture(t, packageName) {
   return { decoded, geometries };
 }
 
-test('the shipped habitat pod retains shared normal buffers while sibling primitives retire and refill', async t => {
-  const { geometries } = await releaseGeometryFixture(t, 'habitat-pod');
-  const active = geometries[4], sibling = geometries[5], another = geometries[7];
-  const normal = active.getAttribute('normal');
-  assert.ok(normal.isInterleavedBufferAttribute);
-  assert.equal(normal.data, sibling.getAttribute('normal').data);
-  assert.equal(normal.data, another.getAttribute('normal').data);
-  const before = normal.data.array;
-  const { WebGLAttributes } = nativeBufferOwners();
-  const gl = { ARRAY_BUFFER: 0x8892, BYTE: 0x1400, FLOAT: 0x1406, createBuffer: () => ({}), bindBuffer() {},
-    bufferData() {}, bufferSubData(_target, _offset, source) { assert.ok(source.byteLength > 0); } };
-  const info = { spacefaceSubmission() {} };
-  const live = stubRenderer(), preview = stubRenderer();
-  const liveBuffers = WebGLAttributes(gl, info, live);
-  const previewBuffers = WebGLAttributes(gl, info, preview);
-  const submit = (buffers, geometry) => {
-    for (const attribute of Object.values(geometry.attributes)) buffers.update(attribute, gl.ARRAY_BUFFER);
-  };
-  submit(liveBuffers, active);
-  assert.equal(detachPackageGeometry(active, live), true);
-  assert.equal(active.getAttribute('uv').array.byteLength, 0, 'the private UVs still retire');
-  await rehydrateDetachedGeometries([active]);
-  const release = retainPackageGeometryCpu([active]);
-  try {
-    submit(previewBuffers, sibling);
-    assert.equal(detachPackageGeometry(sibling, preview), true);
-    assert.equal(sibling.getAttribute('uv').array.byteLength, 0);
-    assert.equal(isPackageGeometryDetached(active), false);
-    // A real update under the previous context must never see a resized VBO here.
+// The cabin refit leaves two sibling trims on the pod. The passenger
+// platform still exercises three owners of the same normal buffer.
+for (const [name, ordinals] of [['habitat-pod', [4, 5]], ['passenger-platform', [4, 5, 6]]]) {
+  test(`the shipped ${name} retains shared normal buffers while sibling primitives retire and refill`, async t => {
+    const { geometries } = await releaseGeometryFixture(t, name);
+    const [active, sibling, ...others] = ordinals.map(i => geometries[i]);
+    const normal = active.getAttribute('normal');
+    assert.ok(normal.isInterleavedBufferAttribute);
+    for (const owner of [sibling, ...others]) assert.equal(normal.data, owner.getAttribute('normal').data);
+    const before = normal.data.array;
+    const { WebGLAttributes } = nativeBufferOwners();
+    const gl = { ARRAY_BUFFER: 0x8892, BYTE: 0x1400, FLOAT: 0x1406, createBuffer: () => ({}), bindBuffer() {},
+      bufferData() {}, bufferSubData(_target, _offset, source) { assert.ok(source.byteLength > 0); } };
+    const info = { spacefaceSubmission() {} };
+    const live = stubRenderer(), preview = stubRenderer();
+    const liveBuffers = WebGLAttributes(gl, info, live);
+    const previewBuffers = WebGLAttributes(gl, info, preview);
+    const submit = (buffers, geometry) => {
+      for (const attribute of Object.values(geometry.attributes)) buffers.update(attribute, gl.ARRAY_BUFFER);
+    };
     submit(liveBuffers, active);
-    assert.equal(normal.data.array, before);
-    assert.equal(liveBuffers.get(normal).size, before.byteLength);
-    assert.equal(packageGeometryUploadDiagnostics([active]).rows[0].manifestShapeMatches, true,
-      'the pre-upload position split is expected, while the raw donor keeps its stride');
-  } finally { release(); }
-});
+    assert.equal(detachPackageGeometry(active, live), true);
+    assert.equal(active.getAttribute('uv').array.byteLength, 0, 'the private UVs still retire');
+    await rehydrateDetachedGeometries([active]);
+    const release = retainPackageGeometryCpu([active]);
+    try {
+      submit(previewBuffers, sibling);
+      assert.equal(detachPackageGeometry(sibling, preview), true);
+      assert.equal(sibling.getAttribute('uv').array.byteLength, 0);
+      assert.equal(isPackageGeometryDetached(active), false);
+      // A real update under the previous context must never see a resized VBO here.
+      submit(liveBuffers, active);
+      assert.equal(normal.data.array, before);
+      assert.equal(liveBuffers.get(normal).size, before.byteLength);
+      assert.equal(packageGeometryUploadDiagnostics([active]).rows[0].manifestShapeMatches, true,
+        'the pre-upload position split is expected, while the raw donor keeps its stride');
+    } finally { release(); }
+  });
+}
 
 test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on the same renderer', async (t) => {
   const { decoded, geometries } = await releaseGeometryFixture(t, 'wasp-scn-patrol');
