@@ -1596,6 +1596,8 @@
       "asset_id": "SF_SHIP_PALLET_JACK",
       "part_id": "wholeship_pallet_jack",
       "npc_root": "SF_SHIP_PALLET_JACK_ROOT",
+      "separate_lods": true,
+      "dynamic_name_includes": ["MOTION_PALLET_JACK_CLAMP"],
       "note": "Original SF20 source with measured native collision and causal runtime presentation."
     },
     "mothlight": {

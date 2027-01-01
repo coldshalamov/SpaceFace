@@ -35,8 +35,8 @@
     "metadataUrl": "assets/ships/release/render-packages/pallet-jack-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/pallet-jack-lod1",
     "releaseAssetId": "wholeship_pallet_jack_lod1",
-    "releaseBytes": 407808,
-    "releaseSha256": "195852e50e17a2a282ddd57377c2278c66ebd0476f871862abd3b167e5f73335",
+    "releaseBytes": 420800,
+    "releaseSha256": "08f1111c79baa8b8b95a8d5c3a6993642de9da83332cd9017f92d644b7d109e5",
     "runtimeAssetId": "SF_SHIP_PALLET_JACK",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -57,11 +57,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 49,
     "release": "assets/ships/release/parts/wholeships/pallet_jack_lod1.glb",
-    "releaseBytes": 407808,
-    "releaseSha256": "195852e50e17a2a282ddd57377c2278c66ebd0476f871862abd3b167e5f73335",
+    "releaseBytes": 420800,
+    "releaseSha256": "08f1111c79baa8b8b95a8d5c3a6993642de9da83332cd9017f92d644b7d109e5",
     "source": "assets/ships/parts/wholeships/pallet_jack_lod1.glb",
-    "sourceBytes": 531372,
-    "sourceSha256": "7201bcce005081e09315d232606684232d8b4d207e6e2fe02fd1ad0730c6a3e9",
+    "sourceBytes": 586696,
+    "sourceSha256": "a192898560488ed1a693b9dc38e699aceacdf2b4301d956f5a48249f850a50e1",
     "textures": 6
   },
   "runtime": {
@@ -69,7 +69,7 @@
     "motionBank": {
       "bytes": 1206,
       "rigId": "pallet_jack_controls",
-      "sha256": "7d5f9cdda4e48ccf467ad28674f92c933ff064be175e93b0c29c170420dc277e",
+      "sha256": "7ed4e7249b040a52edf6530204515a5e3eb53401b4b880197b2daae160fa54c3",
       "uri": "assets/ships/motions/pallet-jack.motion.json"
     },
     "slot": "hull",
@@ -470,8 +470,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 407808,
-    "sha256": "195852e50e17a2a282ddd57377c2278c66ebd0476f871862abd3b167e5f73335",
+    "bytes": 420800,
+    "sha256": "08f1111c79baa8b8b95a8d5c3a6993642de9da83332cd9017f92d644b7d109e5",
     "uri": "assets/ships/release/parts/wholeships/pallet_jack_lod1.glb"
   }
 }

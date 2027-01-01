@@ -437,7 +437,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9118e94e22a71ac18d6cb7afcca64e75db721955b9464e0facdfd1398d29f24c",
+  "contentHash": "7746b34d91344136440e2a224e48e069fa56253dd9d869dbb7ea79d8f7c2b5b5",
   "dynamicGroups": [
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-brushedmetal.dynamic",
@@ -540,151 +540,151 @@
       "bounds": {
         "max": [
           9.294299125671387,
-          2.729871657159391,
-          7.619377062711949
+          2.7153117985199993,
+          7.619040189170785
         ],
         "min": [
-          -9.597466468811035,
-          0.6058668825363485,
-          -7.619377062711949
+          -10.165000915527344,
+          0.6058897047568259,
+          -7.619040189170785
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d3aace2a8a611cbfe50c42f101240da6cf83a1b39950fd433ad14d6e77bebbb",
+      "geometryHash": "f4143c9717edfe026a077d5e5d66170ae53661b2b8c5723dd4eef97f8a07e5a0",
       "id": "sf.render.pallet-jack-lod2.node.lod2-brushedmetal.primitive.0",
-      "indexCount": 396,
+      "indexCount": 480,
       "indexed": true,
       "materialHash": "fbbcd3ced96a1bc91b8b165d4a559727a0c00e1d1d1eab95c183e5d33fe48caa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_BrushedMetal",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 264
+      "vertexCount": 308
     },
     {
       "bounds": {
         "max": [
-          -6.798728942871094,
-          3.319914366148482,
-          -1.3008117943399138
+          -6.797894477844238,
+          3.3122620955994106,
+          -1.2950561832391365
         ],
         "min": [
-          -9.401399612426758,
-          2.599249337769975,
-          -3.4999799460775667
+          -9.40248966217041,
+          2.601238690228226,
+          -3.495850484470214
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6d01d71b9fd021d62f1a8b1324be7bb0b84044506875d45d1ed7285a6d5a1cbc",
+      "geometryHash": "5afa120c3c81d75f2c2966e198735669884fab10cffca9f8de95ba9250b57d30",
       "id": "sf.render.pallet-jack-lod2.node.lod2-canopy.primitive.0",
-      "indexCount": 366,
+      "indexCount": 210,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_CANOPY",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 117
+      "vertexCount": 77
     },
     {
       "bounds": {
         "max": [
-          -13.784723532684817,
-          0.17608021608533564,
-          2.7601304054260254
+          -13.78499984741211,
+          -0.10242529778901349,
+          2.4976000785827637
         ],
         "min": [
-          -14.121663796416746,
-          -0.9755816053503961,
-          -2.7601304054260254
+          -13.78499984741211,
+          -0.6975747290330767,
+          -2.4976000785827637
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e2f7f3b00081f5c3200d4dbdbbc0490fb7e34af7975a3a24b009752323d3ceb",
+      "geometryHash": "dcb010a24ff9b8e418eb08e86b69e5ae263d6173daf610a24ae251c897c45b62",
       "id": "sf.render.pallet-jack-lod2.node.lod2-hook-drive-core.primitive.0",
-      "indexCount": 261,
+      "indexCount": 84,
       "indexed": true,
       "materialHash": "63b85f6c99cbf912dd66a59b87f4e8e39e4308f2a0f01aea9fc590fa870691d1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 107
+      "vertexCount": 32
     },
     {
       "bounds": {
         "max": [
-          11.99160385131836,
-          2.4999308527802024,
-          8.000454784891234
+          11.991394996643066,
+          2.74335469006146,
+          7.999817227998565
         ],
         "min": [
-          -13.997382164001465,
-          -2.128864044079641,
-          -8.000454784891234
+          -13.993133544921875,
+          -2.500021350370298,
+          -7.9888318535478815
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8ecdd05ba1678def1c81dc24b7305a70660b2636ea4f6ba679d0b0449428d5ec",
+      "geometryHash": "119bdf0b0c4c839a4d2064267800cd1761a3c1b22849acbdfca78be8b274fb44",
       "id": "sf.render.pallet-jack-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 1104,
+      "indexCount": 1512,
       "indexed": true,
-      "materialHash": "9e8f6e2779fc1ed37d3f92d3c735b633e10e8b8800b84a956674184482688ecb",
+      "materialHash": "ba7dc1dc127c6b0b38cdfc3a72f6ec150ab9dc1ccd9b272a51f9fbe2b79b5286",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 397
+      "vertexCount": 698
     },
     {
       "bounds": {
         "max": [
-          -7.254702568054199,
-          2.7711955928244407,
-          -1.7799000890049714
+          -7.249122142791748,
+          2.775897292093693,
+          -1.7798855890159433
         ],
         "min": [
           -9.825247764587402,
-          1.8749133921227639,
-          -3.7376000731196624
+          1.8748390398460046,
+          -3.720451058017748
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4e7d55478204beb9df9012ee2241a0aae4ac7b28ac0973aabe2855b17809a439",
+      "geometryHash": "569faef5911232335a3dc704ea4de0e238d6a3b39e35f624db588fabf3100875",
       "id": "sf.render.pallet-jack-lod2.node.lod2-lights-warm.primitive.0",
-      "indexCount": 72,
+      "indexCount": 48,
       "indexed": true,
       "materialHash": "b0c8eb3db1f36a870c7817b5b5f80ec6b76e4c7eb77ccaa68d51be95af108376",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Warm",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 32
     },
     {
       "bounds": {
         "max": [
-          6.393879413604736,
-          2.687489569178069,
-          7.1210517611826525
+          11.828973770141602,
+          2.729565359200237,
+          7.869825866234241
         ],
         "min": [
-          -14.121664047241211,
-          -2.499780476084197,
-          -7.122809859784947
+          -14.116351127624512,
+          -2.499565340126751,
+          -7.869825866234241
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a44cd12c139de77384afea743525cd44f5449360ff6fedd71fabac133b7c187",
+      "geometryHash": "3c1fca2b6b47c3161c96674db7c11374ca3431b8c17879ff52b8e891cc15ccff",
       "id": "sf.render.pallet-jack-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 2160,
+      "indexCount": 1920,
       "indexed": true,
       "materialHash": "41a3449cecfa0dd32b6c9e0b6bdde3afaf873105c395dbb1f9d9478ebd75894c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 849
+      "vertexCount": 1049
     },
     {
       "bounds": {
@@ -700,7 +700,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9e11764725cfc74a2920107bf753a4e197491d51ccb34ebba421eff21bfb774a",
+      "geometryHash": "dedd72b16a30221ad057f903d27a79a6bb9491363af541a747a853c7cb29e8c1",
       "id": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-brushedmetal.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -725,16 +725,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d5e60b2d9c2e545d0801ce9d4b437ac108eb79901352f326b053d0084069d139",
+      "geometryHash": "5b3da3cc363a470565d0144533969b5e9e6b91a842038ee8624faff5d3d36621",
       "id": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-hull.primitive.0",
-      "indexCount": 408,
+      "indexCount": 360,
       "indexed": true,
-      "materialHash": "9e8f6e2779fc1ed37d3f92d3c735b633e10e8b8800b84a956674184482688ecb",
+      "materialHash": "ba7dc1dc127c6b0b38cdfc3a72f6ec150ab9dc1ccd9b272a51f9fbe2b79b5286",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_PALLET_JACK_CLAMP_Hull",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-hull",
       "primitiveIndex": 0,
-      "vertexCount": 177
+      "vertexCount": 240
     },
     {
       "bounds": {
@@ -750,7 +750,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a92d8d417231f67fb4d8b10cb57775b4c36293b00e2a0080dc708f2d88ba6861",
+      "geometryHash": "68b9aba566651588f76b10295fdef7c22f2390eec8786900b85ca76c0f7f1058",
       "id": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-mechanicaldark.primitive.0",
       "indexCount": 486,
       "indexed": true,
@@ -759,32 +759,32 @@
       "meshName": "LOD2_MOTION_PALLET_JACK_CLAMP_MechanicalDark",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 231
+      "vertexCount": 334
     },
     {
       "bounds": {
         "max": [
-          -0.8977415290983951,
-          1.7442515878404221,
-          4.2584028244018555
+          -0.8974999785423279,
+          1.7467001211575188,
+          4.246799945831299
         ],
         "min": [
-          -0.8987812074509823,
-          -1.775319555255278,
-          -4.258382320404053
+          -0.8974999785423279,
+          -1.7467001211575188,
+          -4.246799945831299
         ]
       },
       "drawMode": 4,
-      "geometryHash": "22923707070a35f1694522204055bdcb57053319dfc3bd84ab6bdb24b635c871",
+      "geometryHash": "090bc7603cc7bb7ecc8174757eb273714fb835ce9bbc2ff43f807b872b75e381",
       "id": "sf.render.pallet-jack-lod2.node.lod2-thruster.primitive.0",
-      "indexCount": 39,
+      "indexCount": 216,
       "indexed": true,
       "materialHash": "63b85f6c99cbf912dd66a59b87f4e8e39e4308f2a0f01aea9fc590fa870691d1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Thruster",
       "nodeId": "sf.render.pallet-jack-lod2.node.lod2-thruster",
       "primitiveIndex": 0,
-      "vertexCount": 21
+      "vertexCount": 80
     }
   ],
   "hlods": [],
@@ -838,8 +838,15 @@
       "textures": []
     },
     {
-      "hash": "9e8f6e2779fc1ed37d3f92d3c735b633e10e8b8800b84a956674184482688ecb",
-      "id": "material:9e8f6e2779fc1ed37d3f92d3",
+      "hash": "b0c8eb3db1f36a870c7817b5b5f80ec6b76e4c7eb77ccaa68d51be95af108376",
+      "id": "material:b0c8eb3db1f36a870c7817b5",
+      "name": "Material_Emissive_Warm",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "ba7dc1dc127c6b0b38cdfc3a72f6ec150ab9dc1ccd9b272a51f9fbe2b79b5286",
+      "id": "material:ba7dc1dc127c6b0b38cdfc3a",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -868,13 +875,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "b0c8eb3db1f36a870c7817b5b5f80ec6b76e4c7eb77ccaa68d51be95af108376",
-      "id": "material:b0c8eb3db1f36a870c7817b5",
-      "name": "Material_Emissive_Warm",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "fbbcd3ced96a1bc91b8b165d4a559727a0c00e1d1d1eab95c183e5d33fe48caa",
@@ -1060,20 +1060,20 @@
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-brushedmetal",
       "localTransform": [
-        9.445882797241211,
+        9.729650020599365,
         0,
         0,
         0,
         0,
-        9.445882797241211,
+        9.729650020599365,
         0,
         0,
         0,
         0,
-        9.445882797241211,
+        9.729650020599365,
         0,
-        -0.15158367156982422,
-        1.6678692698478699,
+        -0.4353508949279785,
+        1.6606007516384125,
         0,
         1
       ],
@@ -1088,20 +1088,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        9.445882797241211,
+        9.729650020599365,
         0,
         0,
         0,
         0,
-        9.445882797241211,
+        9.729650020599365,
         0,
         0,
         0,
         0,
-        9.445882797241211,
+        9.729650020599365,
         0,
-        -0.15158367156982422,
-        1.6678692698478699,
+        -0.4353508949279785,
+        1.6606007516384125,
         0,
         1
       ]
@@ -1109,21 +1109,21 @@
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-canopy",
       "localTransform": [
-        1.301335334777832,
+        1.302297592163086,
         0,
         0,
         0,
         0,
-        1.301335334777832,
+        1.302297592163086,
         0,
         0,
         0,
         0,
-        1.301335334777832,
+        1.302297592163086,
         0,
-        -8.100064277648926,
-        2.9595818519592285,
-        -2.4003958702087402,
+        -8.100192070007324,
+        2.9567503929138184,
+        -2.3954533338546753,
         1
       ],
       "materialPipelineKey": "blend",
@@ -1137,41 +1137,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        1.301335334777832,
+        1.302297592163086,
         0,
         0,
         0,
         0,
-        1.301335334777832,
+        1.302297592163086,
         0,
         0,
         0,
         0,
-        1.301335334777832,
+        1.302297592163086,
         0,
-        -8.100064277648926,
-        2.9595818519592285,
-        -2.4003958702087402,
+        -8.100192070007324,
+        2.9567503929138184,
+        -2.3954533338546753,
         1
       ]
     },
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-hook-drive-core",
       "localTransform": [
-        2.7601304054260254,
+        2.4976000785827637,
         0,
         0,
         0,
         0,
-        2.7601304054260254,
+        2.4976000785827637,
         0,
         0,
         0,
         0,
-        2.7601304054260254,
+        2.4976000785827637,
         0,
-        -13.953193664550781,
-        -0.3997506946325302,
+        -13.78499984741211,
+        -0.4000000134110451,
         0,
         1
       ],
@@ -1186,20 +1186,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        2.7601304054260254,
+        2.4976000785827637,
         0,
         0,
         0,
         0,
-        2.7601304054260254,
+        2.4976000785827637,
         0,
         0,
         0,
         0,
-        2.7601304054260254,
+        2.4976000785827637,
         0,
-        -13.953193664550781,
-        -0.3997506946325302,
+        -13.78499984741211,
+        -0.4000000134110451,
         0,
         1
       ]
@@ -1207,21 +1207,21 @@
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-hull",
       "localTransform": [
-        12.994493007659912,
+        12.99226427078247,
         0,
         0,
         0,
         0,
-        12.994493007659912,
+        12.99226427078247,
         0,
         0,
         0,
         0,
-        12.994493007659912,
+        12.99226427078247,
         0,
-        -1.0028891563415527,
-        0.18553340435028076,
-        0,
+        -1.0008692741394043,
+        0.12166666984558105,
+        0.005492687225341797,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1235,42 +1235,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        12.994493007659912,
+        12.99226427078247,
         0,
         0,
         0,
         0,
-        12.994493007659912,
+        12.99226427078247,
         0,
         0,
         0,
         0,
-        12.994493007659912,
+        12.99226427078247,
         0,
-        -1.0028891563415527,
-        0.18553340435028076,
-        0,
+        -1.0008692741394043,
+        0.12166666984558105,
+        0.005492687225341797,
         1
       ]
     },
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-lights-warm",
       "localTransform": [
-        1.2852725982666016,
+        1.2880628108978271,
         0,
         0,
         0,
         0,
-        1.2852725982666016,
+        1.2880628108978271,
         0,
         0,
         0,
         0,
-        1.2852725982666016,
+        1.2880628108978271,
         0,
-        -8.5399751663208,
-        2.3230544924736023,
-        -2.758750081062317,
+        -8.537184953689575,
+        2.3253681659698486,
+        -2.7501683235168457,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1284,42 +1284,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        1.2852725982666016,
+        1.2880628108978271,
         0,
         0,
         0,
         0,
-        1.2852725982666016,
+        1.2880628108978271,
         0,
         0,
         0,
         0,
-        1.2852725982666016,
+        1.2880628108978271,
         0,
-        -8.5399751663208,
-        2.3230544924736023,
-        -2.758750081062317,
+        -8.537184953689575,
+        2.3253681659698486,
+        -2.7501683235168457,
         1
       ]
     },
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-mechanicaldark",
       "localTransform": [
-        10.257771730422974,
+        12.972662448883057,
         0,
         0,
         0,
         0,
-        10.257771730422974,
+        12.972662448883057,
         0,
         0,
         0,
         0,
-        10.257771730422974,
+        12.972662448883057,
         0,
-        -3.8638923168182373,
-        0.09385454654693604,
-        -0.0008790493011474609,
+        -1.143688678741455,
+        0.11500000953674316,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1333,21 +1333,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        10.257771730422974,
+        12.972662448883057,
         0,
         0,
         0,
         0,
-        10.257771730422974,
+        12.972662448883057,
         0,
         0,
         0,
         0,
-        10.257771730422974,
+        12.972662448883057,
         0,
-        -3.8638923168182373,
-        0.09385454654693604,
-        -0.0008790493011474609,
+        -1.143688678741455,
+        0.11500000953674316,
+        0,
         1
       ]
     },
@@ -1504,21 +1504,21 @@
     {
       "id": "sf.render.pallet-jack-lod2.node.lod2-thruster",
       "localTransform": [
-        4.258392572402954,
+        4.246799945831299,
         0,
         0,
         0,
         0,
-        4.258392572402954,
+        4.246799945831299,
         0,
         0,
         0,
         0,
-        4.258392572402954,
+        4.246799945831299,
         0,
-        -0.8982613682746887,
-        -0.015533983707427979,
-        0.000010251998901367188,
+        -0.8974999785423279,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1532,21 +1532,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.pallet-jack-lod2.body",
       "worldTransform": [
-        4.258392572402954,
+        4.246799945831299,
         0,
         0,
         0,
         0,
-        4.258392572402954,
+        4.246799945831299,
         0,
         0,
         0,
         0,
-        4.258392572402954,
+        4.246799945831299,
         0,
-        -0.8982613682746887,
-        -0.015533983707427979,
-        0.000010251998901367188,
+        -0.8974999785423279,
+        0,
+        0,
         1
       ]
     },
@@ -2094,18 +2094,18 @@
       "sha256": "2befbb5ceaf49034c4166c65db91fa38a917dac6c6e496d3c1bfaf2409bcf50d"
     },
     "sourceGlb": {
-      "bytes": 378408,
-      "sha256": "34c8cdddfa5c7949551f4697996c1f58413041886d68db1a5c2df8344d1f1cbf",
+      "bytes": 385080,
+      "sha256": "80cdf31f211f260ac97a54662332ea3a928a1caf1f65df253d09915948da5c5c",
       "uri": "pallet_jack_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 19264,
-      "sha256": "adde68dd826e7a824b89969752cc3007679f9ed91c6e6cc93fbf8e05da60a58a",
+      "sha256": "c55668752f7d96da998572f5181e934984004ecd8c8e566fe6eb1ee46992268e",
       "uri": "assets/ships/render-packages/inputs/pallet-jack-lod2.json"
     }
   },
   "render": {
-    "bytes": 85208,
+    "bytes": 91760,
     "resources": [
       {
         "bytes": 5381,
@@ -2144,30 +2144,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "057afb882c522a564815a7dfccb388d5b12e9c17ba21beb04676ec53a7655ca7",
+    "sha256": "b2761275466515c93311c31dcc4d919da641dc68411b77c8c2715a4d35aba656",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -1.0608320236206055,
+        -1.0581755638122559,
         0.601954277751378,
-        0
+        0.000015428782448534406
       ],
       "max": [
         12,
         3.704255575850612,
-        8.000454784891234
+        7.999817227998565
       ],
       "min": [
-        -14.121664047241211,
+        -14.116351127624512,
         -2.500347020347856,
-        -8.000454784891234
+        -7.999786370433668
       ],
       "size": [
-        26.12166404724121,
+        26.11635112762451,
         6.204602596198468,
-        16.00090956978247
+        15.999603598432234
       ]
     },
     "hidden": [
@@ -2903,7 +2903,7 @@
     "motionBank": {
       "bytes": 1206,
       "rigId": "pallet_jack_controls",
-      "sha256": "7d5f9cdda4e48ccf467ad28674f92c933ff064be175e93b0c29c170420dc277e",
+      "sha256": "7ed4e7249b040a52edf6530204515a5e3eb53401b4b880197b2daae160fa54c3",
       "uri": "assets/ships/motions/pallet-jack.motion.json"
     },
     "nodeCount": 28,
@@ -2998,21 +2998,21 @@
       {
         "canopy": false,
         "matrix": [
-          12.994493007659912,
+          12.99226427078247,
           0,
           0,
           0,
           0,
-          12.994493007659912,
+          12.99226427078247,
           0,
           0,
           0,
           0,
-          12.994493007659912,
+          12.99226427078247,
           0,
-          -1.0028891563415527,
-          0.18553340435028076,
-          0,
+          -1.0008692741394043,
+          0.12166666984558105,
+          0.005492687225341797,
           1
         ],
         "name": "LOD2_Hull",
@@ -3025,20 +3025,20 @@
       {
         "canopy": false,
         "matrix": [
-          9.445882797241211,
+          9.729650020599365,
           0,
           0,
           0,
           0,
-          9.445882797241211,
+          9.729650020599365,
           0,
           0,
           0,
           0,
-          9.445882797241211,
+          9.729650020599365,
           0,
-          -0.15158367156982422,
-          1.6678692698478699,
+          -0.4353508949279785,
+          1.6606007516384125,
           0,
           1
         ],
@@ -3052,21 +3052,21 @@
       {
         "canopy": true,
         "matrix": [
-          1.301335334777832,
+          1.302297592163086,
           0,
           0,
           0,
           0,
-          1.301335334777832,
+          1.302297592163086,
           0,
           0,
           0,
           0,
-          1.301335334777832,
+          1.302297592163086,
           0,
-          -8.100064277648926,
-          2.9595818519592285,
-          -2.4003958702087402,
+          -8.100192070007324,
+          2.9567503929138184,
+          -2.3954533338546753,
           1
         ],
         "name": "LOD2_CANOPY",
@@ -3079,20 +3079,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.7601304054260254,
+          2.4976000785827637,
           0,
           0,
           0,
           0,
-          2.7601304054260254,
+          2.4976000785827637,
           0,
           0,
           0,
           0,
-          2.7601304054260254,
+          2.4976000785827637,
           0,
-          -13.953193664550781,
-          -0.3997506946325302,
+          -13.78499984741211,
+          -0.4000000134110451,
           0,
           1
         ],
@@ -3102,20 +3102,20 @@
           "canopy": false,
           "drive": "core",
           "driveAnchorMatrix": [
-            2.7601304054260254,
+            2.4976000785827637,
             0,
             0,
             0,
             0,
-            2.7601304054260254,
+            2.4976000785827637,
             0,
             0,
             0,
             0,
-            2.7601304054260254,
+            2.4976000785827637,
             0,
-            -13.953193664550781,
-            -0.3997506946325302,
+            -13.78499984741211,
+            -0.4000000134110451,
             0,
             1
           ],
@@ -3125,21 +3125,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.258392572402954,
+          4.246799945831299,
           0,
           0,
           0,
           0,
-          4.258392572402954,
+          4.246799945831299,
           0,
           0,
           0,
           0,
-          4.258392572402954,
+          4.246799945831299,
           0,
-          -0.8982613682746887,
-          -0.015533983707427979,
-          0.000010251998901367188,
+          -0.8974999785423279,
+          0,
+          0,
           1
         ],
         "name": "LOD2_Thruster",
@@ -3152,21 +3152,21 @@
       {
         "canopy": false,
         "matrix": [
-          10.257771730422974,
+          12.972662448883057,
           0,
           0,
           0,
           0,
-          10.257771730422974,
+          12.972662448883057,
           0,
           0,
           0,
           0,
-          10.257771730422974,
+          12.972662448883057,
           0,
-          -3.8638923168182373,
-          0.09385454654693604,
-          -0.0008790493011474609,
+          -1.143688678741455,
+          0.11500000953674316,
+          0,
           1
         ],
         "name": "LOD2_MechanicalDark",
@@ -3179,21 +3179,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.2852725982666016,
+          1.2880628108978271,
           0,
           0,
           0,
           0,
-          1.2852725982666016,
+          1.2880628108978271,
           0,
           0,
           0,
           0,
-          1.2852725982666016,
+          1.2880628108978271,
           0,
-          -8.5399751663208,
-          2.3230544924736023,
-          -2.758750081062317,
+          -8.537184953689575,
+          2.3253681659698486,
+          -2.7501683235168457,
           1
         ],
         "name": "LOD2_Lights_Warm",
@@ -3205,10 +3205,543 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          12,
+          3.704255575850612,
+          7.999817227998565
+        ],
+        "min": [
+          -14.116351127624512,
+          -2.500347020347856,
+          -7.999786370433668
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            1.2000000476837158,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1,
+            1.2000000476837158,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-cargo-cradle",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Cradle",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            -2.200000047683716,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            -2.200000047683716,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            -2.200000047683716,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            -2.200000047683716,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-reverse-1",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            -1.350000023841858,
+            3.8499999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Reverse_1",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            -1.350000023841858,
+            3.8499999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-reverse-2",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            1.350000023841858,
+            3.8499999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Reverse_2",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            1.350000023841858,
+            3.8499999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-reverse-3",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            -1.350000023841858,
+            -3.8499999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Reverse_3",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            -1.350000023841858,
+            -3.8499999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-reverse-4",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            1.350000023841858,
+            -3.8499999046325684,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Reverse_4",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.20000000298023224,
+            1.350000023841858,
+            -3.8499999046325684,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.pallet-jack-lod2.anchor.socket-engine-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            2.200000047683716,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.100000381469727,
+            -0.4000000059604645,
+            2.200000047683716,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.motion-pallet-jack-clamp",
+              "nodeName": "MOTION_PALLET_JACK_CLAMP"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod0",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.motion-pallet-jack-clamp",
+              "nodeName": "MOTION_PALLET_JACK_CLAMP"
+            }
+          ],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.pallet-jack-lod2.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-brushedmetal",
+              "nodeName": "LOD2_MOTION_PALLET_JACK_CLAMP_BrushedMetal"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-hull",
+              "nodeName": "LOD2_MOTION_PALLET_JACK_CLAMP_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-mechanicaldark",
+              "nodeName": "LOD2_MOTION_PALLET_JACK_CLAMP_MechanicalDark"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.pallet-jack-lod2.node.motion-pallet-jack-clamp",
+              "nodeName": "MOTION_PALLET_JACK_CLAMP"
+            }
+          ],
+          "indexCount": 5388,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 210,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 70,
+              "vertexCount": 77
+            },
+            {
+              "hash": "41a3449cecfa0dd32b6c9e0b6bdde3afaf873105c395dbb1f9d9478ebd75894c",
+              "indexCount": 2406,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 802,
+              "vertexCount": 1383
+            },
+            {
+              "hash": "63b85f6c99cbf912dd66a59b87f4e8e39e4308f2a0f01aea9fc590fa870691d1",
+              "indexCount": 300,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 100,
+              "vertexCount": 112
+            },
+            {
+              "hash": "b0c8eb3db1f36a870c7817b5b5f80ec6b76e4c7eb77ccaa68d51be95af108376",
+              "indexCount": 48,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 16,
+              "vertexCount": 32
+            },
+            {
+              "hash": "ba7dc1dc127c6b0b38cdfc3a72f6ec150ab9dc1ccd9b272a51f9fbe2b79b5286",
+              "indexCount": 1872,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 624,
+              "vertexCount": 938
+            },
+            {
+              "hash": "fbbcd3ced96a1bc91b8b165d4a559727a0c00e1d1d1eab95c183e5d33fe48caa",
+              "indexCount": 552,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 184,
+              "vertexCount": 356
+            }
+          ],
+          "nodeIds": [
+            "sf.render.pallet-jack-lod2.node.lod2-brushedmetal",
+            "sf.render.pallet-jack-lod2.node.lod2-canopy",
+            "sf.render.pallet-jack-lod2.node.lod2-hook-drive-core",
+            "sf.render.pallet-jack-lod2.node.lod2-hull",
+            "sf.render.pallet-jack-lod2.node.lod2-lights-warm",
+            "sf.render.pallet-jack-lod2.node.lod2-mechanicaldark",
+            "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-brushedmetal",
+            "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-hull",
+            "sf.render.pallet-jack-lod2.node.lod2-motion-pallet-jack-clamp-mechanicaldark",
+            "sf.render.pallet-jack-lod2.node.lod2-thruster"
+          ],
+          "primitiveCount": 10,
+          "range": {
+            "max": [
+              11.991394996643066,
+              3.704255575850612,
+              7.999817227998565
+            ],
+            "min": [
+              -14.116351127624512,
+              -2.500021350370298,
+              -7.9888318535478815
+            ]
+          },
+          "triangleCount": 1796,
+          "vertexCount": 2898
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/pallet_jack_lod2.glb"
   },
-  "runtimeHash": "76f28c38d46d26e808908880f497cb83d807263a250d84a37dafe9fc48ea3660",
+  "runtimeHash": "e921aa005dfe0f596c89d38ec6f38860366686a5a2297533e4a40b6c86125774",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3216,12 +3749,12 @@
         "max": [
           12,
           3.704255575850612,
-          8.000454784891234
+          7.999817227998565
         ],
         "min": [
-          -14.121664047241211,
+          -14.116351127624512,
           -2.500347020347856,
-          -8.000454784891234
+          -7.999786370433668
         ]
       },
       "id": "sf.render.pallet-jack-lod2.body",

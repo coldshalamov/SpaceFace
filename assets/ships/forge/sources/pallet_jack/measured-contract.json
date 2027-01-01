@@ -2,31 +2,31 @@
   "schema": "spaceface.conceptSourceGeometry.v1",
   "assetId": "SF_SHIP_PALLET_JACK",
   "renderScale": 1,
-  "recipeSha256": "a4c55129372631488c6a838f38d4525ad7d1bf0b031aa19b0281387fe0262fa5",
+  "recipeSha256": "01553ab89d4014fafbd393456931f98fab280dcddc74f93003b9ec6ab04c586e",
   "lods": {
     "0": {
       "file": "pallet_jack.glb",
-      "sha256": "bd9249db504f5789fcf218ae8dabc2f2a9fa17812a608eec451430b77406c570",
-      "bytes": 860220,
-      "triangles": 9902,
+      "sha256": "b123ab0a392b75d0c9f10590dbcdd5a72c93ddca6273e235437f702ee774a978",
+      "bytes": 843008,
+      "triangles": 9970,
       "drawPrimitives": 24,
       "materials": 8,
       "sharedImages": 6
     },
     "1": {
       "file": "pallet_jack_lod1.glb",
-      "sha256": "063b5833ab345633ba40d9f0effa9bf90b3591d7229acc68244b63cbe821822e",
-      "bytes": 556520,
-      "triangles": 3962,
+      "sha256": "b07c01b0a11094b9338e527d9aa9220f328c653b7660410b5ac75fb1a5c5cc71",
+      "bytes": 586040,
+      "triangles": 3986,
       "drawPrimitives": 24,
       "materials": 8,
       "sharedImages": 6
     },
     "2": {
       "file": "pallet_jack_lod2.glb",
-      "sha256": "02f9795a737b784137e7a31ce140e03b61b75dd7dc284d69cfe4d9bf71ee7264",
-      "bytes": 443280,
-      "triangles": 1788,
+      "sha256": "2100a35fec042c630571595a060a7774ec20fa674cf407325dcb22d52e79d239",
+      "bytes": 462644,
+      "triangles": 1796,
       "drawPrimitives": 24,
       "materials": 8,
       "sharedImages": 6
@@ -40,12 +40,12 @@
     ],
     "maxGltf": [
       12.0,
-      3.7,
+      3.704,
       8.0
     ],
     "sizeMetres": [
       26.12,
-      6.2,
+      6.204,
       16.0
     ],
     "maxRootDistanceMetres": 14.517437
@@ -6410,7 +6410,7 @@
   "preflight": {
     "idea": "Mustard forklift steals real freight",
     "authority": [
-      "design/archive/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/09_pallet_jack.md"
+      "design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/09_pallet_jack.md"
     ],
     "supportedViews": [
       "chase",

@@ -39,6 +39,38 @@ def build():
         F.box(s,'TelescopingRailSleeve_'+label,(2.6,side*6.8,.91),(7.6,.62,.58),material='dark',bevel=.06)
         F.box(s,'RailSleeveCrown_'+label,(2.6,side*6.8,1.22),(7.0,.42,.07),material='bare',bevel=.008)
         F.boxes(s,'TineWearShoes_'+label,[((x,side*7,.64),(1.6,1.25,.08)) for x in (2.3,8.5)],material='bare',bevel=.018)
+        # The counterweight skin steps out into the fork roots. Keep the
+        # actual bearing plate and both contact tines as separate solids.
+        def cheek(name, outline, z, height, finish):
+            F.plate(s, name+'_'+label, [(x,side*y) for x,y in outline],
+                    z0=z, thickness=height, material=finish, chamfer=.055, bevel=0)
+        cheek('CastForkHeel', [(-5.4,3.82),(-1.7,3.84),(1.12,6.14),
+              (1.12,7.49),(-.52,7.49),(-4.46,5.36)], -.42, 1.46, 'dark')
+        cheek('HeelGusset', [(-5.16,3.93),(-2.39,3.93),(.16,6.25),
+              (-.48,7.12),(-4.22,5.13)], 1.01, .28, 'stripe')
+        F.cylinder(s,'PivotSeat_'+label,(-1.49,side*5.67,1.21),(-1.49,side*5.67,1.42),
+                   .64,.54,material='dark',segments=10,cap_material='bare',bevel=0)
+        F.cylinder(s,'PivotNut_'+label,(-1.49,side*5.67,1.41),(-1.49,side*5.67,1.54),
+                   .27,material='dark',segments=6,bevel=0)
+        # A pair of exposed lift rams meet the pins behind the crosshead.
+        F.cylinder(s,'LiftBarrel_'+label,(-6.7,side*3.97,1.61),(-3.61,side*4.98,1.49),
+                   .39,.342,material='paint2',segments=10,bevel=0)
+        F.cylinder(s,'LiftPiston_'+label,(-3.64,side*4.97,1.49),(-1.51,side*5.67,1.32),
+                   .186,material='bare',segments=8,bevel=0)
+        cheek('TineEndCap', [(9.84,6.14),(10.95,6.14),(11.83,6.59),
+              (11.83,7.41),(10.95,7.86),(9.84,7.86)], .566, .118, 'dark')
+        F.boxes(s,'EndWearMarks_'+label,[((x,side*7,.692),(.192,1.35,.024))
+                for x in (10.21,10.64)],material='stripe')
+    # The rear iron casting cradles the cab and the radiator, leaving a
+    # walkable channel down the middle and a deep tow recess at the back.
+    F.plate(s,'CounterweightApron',[(-13.11,-2.87),(-11.48,-3.77),(-10.61,-3.77),
+            (-10.61,3.77),(-11.48,3.77),(-13.11,2.87),(-13.11,1.31),
+            (-12.18,.83),(-12.18,-.83),(-13.11,-1.31)],
+            z0=1.84,thickness=.89,material='dark',chamfer=.11,bevel=0)
+    F.boxes(s,'RearCautionTabs',[((-11.42,y,2.737),(.97,.35,.038))
+            for y in (-2.78,-2.13,2.13,2.78)],material='stripe')
+    F.boxes(s,'ServiceWalk',[((x,0,2.51),(.29,1.35,.054))
+            for x in (-10.02,-9.38,-8.74,-8.10,-7.46,-6.82)],material='bare')
     start = len(s.objects)
     F.box(s,'SlidingCargoClampBridge',(2,0,3.1),(1.4,14,1.2),material='stripe',bevel=.14)
     # Flush warning stripes: nine double-triangulated quads in the existing dark clamp batch.
@@ -64,14 +96,14 @@ def build():
     for index,(side,z) in enumerate([(-1,-1.35),(-1,1.35),(1,-1.35),(1,1.35)],1):
         center=(-.20,side*3.85,z)
         F.box(s,'ReverseBankSeat'+str(index),(-1.45,side*3.85,z),(1.9,1.65,1.65),material='dark',bevel=.12)
-        nozzle=F.nozzle(s,'ForwardReverseBell'+str(index),center,.64,1.55,material='paint2',segments=28)
+        nozzle=F.nozzle(s,'ForwardReverseBell'+str(index),center,.64,1.55,material='paint2',segments=20)
         # Forge's nozzle is authored facing -X. Reflect the actual mesh for a
         # forward-facing reverse bank; a socket alone must not claim that geometry.
         for vertex in nozzle.data.vertices:vertex.co.x=2*center[0]-vertex.co.x
         s.hook_part('HOOK_REVERSE_'+str(index),nozzle)
         s.socket('SOCKET_Engine_Reverse_'+str(index),center,(1,0,0))
     for side,label in [(-1,'Starboard'),(1,'Port')]:
-        F.nozzle(s,'SmallAftDrive'+label,(-14.1,side*2.2,-.4),.48,.7,material='dark',segments=24)
+        F.nozzle(s,'SmallAftDrive'+label,(-14.1,side*2.2,-.4),.48,.7,material='dark',segments=16)
         s.socket('SOCKET_Engine_'+label,(-14.1,side*2.2,-.4),(-1,0,0))
     s.socket('SOCKET_Engine_Main',(-14.1,2.2,-.4),(-1,0,0))
     s.socket('SOCKET_Cargo_Cradle',(7,0,0));s.socket('SOCKET_Camera_Focus',(-1,0,1.2))

@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "pallet_jack_controls",
   "sourceAssetId": "SF_SHIP_PALLET_JACK",
-  "sourceGlbSha256": "e0ab43e5ead36ad713e07aeeb15f6b05cddae16d29f12c84cc16cf508c9f9041",
+  "sourceGlbSha256": "ff48b035a9347de7a8dcbf5b83f9cf4d51ae663f18f52bd136474af82c6710c9",
   "fps": 60,
   "bindings": [
     {

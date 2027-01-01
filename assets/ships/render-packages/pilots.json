@@ -5804,8 +5804,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_pallet_jack",
       "sourceUrl": "assets/ships/release/parts/wholeships/pallet_jack.glb",
-      "releaseSha256": "f7c3f1a7c9578add44dca14ea123409490018df88f27f81a7ffd6ac198d5b12d",
-      "releaseBytes": 478224,
+      "releaseSha256": "ad195e28aa954b283cc07689f2e36ef5a70e9ce97cd5e7b15e1962f6e1ca2bdb",
+      "releaseBytes": 483940,
       "dynamicNameIncludes": [
         "MOTION_PALLET_JACK_CLAMP"
       ],
@@ -5829,8 +5829,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_pallet_jack_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/pallet_jack_lod1.glb",
-      "releaseSha256": "195852e50e17a2a282ddd57377c2278c66ebd0476f871862abd3b167e5f73335",
-      "releaseBytes": 407808,
+      "releaseSha256": "08f1111c79baa8b8b95a8d5c3a6993642de9da83332cd9017f92d644b7d109e5",
+      "releaseBytes": 420800,
       "dynamicNameIncludes": [
         "MOTION_PALLET_JACK_CLAMP"
       ],
@@ -5854,8 +5854,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_pallet_jack_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/pallet_jack_lod2.glb",
-      "releaseSha256": "34c8cdddfa5c7949551f4697996c1f58413041886d68db1a5c2df8344d1f1cbf",
-      "releaseBytes": 378408,
+      "releaseSha256": "80cdf31f211f260ac97a54662332ea3a928a1caf1f65df253d09915948da5c5c",
+      "releaseBytes": 385080,
       "dynamicNameIncludes": [
         "MOTION_PALLET_JACK_CLAMP"
       ],

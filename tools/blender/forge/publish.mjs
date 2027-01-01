@@ -87,7 +87,7 @@ for (const shipId of shipIds) {
   const entry = FLEET.ships[shipId];
   const place = entry.layout === 'place';
   const dir = place ? (entry.parts_dir || 'places') : 'wholeships';
-  const files = entry.layout === 'player' || shipId === 'sable_patchwork'
+  const files = entry.layout === 'player' || entry.separate_lods || shipId === 'sable_patchwork'
     ? [entry.file, `${entry.file}_lod1`, `${entry.file}_lod2`]
     : [entry.file];
   const cook = runBlender && !place ? cookedState(dir, files) : null;
@@ -167,7 +167,10 @@ const flightStaticKeys = new Set(
 for (const key of pilotKeys) {
   const pilot = list.find((p) => p.key === key);
   if (!pilot) throw new Error(`no render-package pilot ${key}`);
-  const entry = Object.values(FLEET.ships).find(row => row.file === pilot.sourceUrl.split('/').pop().replace('.glb', ''));
+  const file = pilot.sourceUrl.split('/').pop().replace('.glb', '');
+  // Separate working-ship exports still carry the mechanical pivot at distance.
+  const entry = Object.values(FLEET.ships).find(row => row.file === file ||
+    (row.separate_lods && row.file === file.replace(/_lod[12]$/, '')));
   pilot.dynamicNameIncludes = entry?.dynamic_name_includes || (flightStaticKeys.has(key)
     ? []
     : ['HOOK_DRIVE', 'HOOK_NAV', 'HOOK_SECONDARY', 'HOOK_SENSOR', 'HOOK_ARMOR']);

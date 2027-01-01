@@ -10,6 +10,7 @@ const pivots = new Map([
   ['sable_patchwork', 4],
   ['iron_maw', 2],
   ['salvage_cutter', 4],
+  ['pallet_jack', 1],
 ]);
 
 export function sealCookedRig(root, entry, files) {
@@ -21,7 +22,7 @@ export function sealCookedRig(root, entry, files) {
   const bank = JSON.parse(source);
   strictEqual(bank.bindings.length, count);
   strictEqual(bank.sourceAssetId, entry.asset_id);
-  strictEqual(files.length, entry.file === 'sable_patchwork' ? 3 : 1);
+  strictEqual(files.length, entry.separate_lods || entry.file === 'sable_patchwork' ? 3 : 1);
   strictEqual(files[0], entry.file);
   let digest;
   for (const name of files) {
