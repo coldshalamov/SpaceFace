@@ -233,7 +233,7 @@ function counterBatches(scene, slot, parts) {
 export function bus(scene, k, model) {
   const root = at(scene, new T.Group());
   root.add(model);
-  const rope = lit(0xb4ff3a);
+  const rope = paint(0x8d7a55);
   block(root, k.iron, 7.3, 0.2, 0, 2, 4.6, 11);
   block(root, k.dark, 7.6, 2.54, 0, 2.7, 0.19, 10.8);
   const points = [];
