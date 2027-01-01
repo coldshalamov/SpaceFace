@@ -583,7 +583,9 @@ export function createFreightLaneDirector(ctx) {
   }
 
   function _driveCar(car, x, z, vx, ax, speed) {
-    const catchUp = (gap) => Math.max(-FREIGHT_TRAIN_CATCH_UP, Math.min(FREIGHT_TRAIN_CATCH_UP, 4 * gap));
+    // A side impact needs a strong restoring force even as the engine brakes.
+    // The body speed limit below still holds the whole car near cruise.
+    const catchUp = (gap) => Math.max(-60, Math.min(60, 4 * gap));
     let fx = ax + 12 * (vx + catchUp(x - car.pos.x) - finite(car.vel?.x));
     let fz = 12 * (catchUp(z - car.pos.z) - finite(car.vel?.z));
     const mass = positiveMass(car);
