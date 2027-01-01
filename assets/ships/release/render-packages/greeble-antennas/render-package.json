@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f957081c7d8af0adfdb33d73da012c00dc7cf4503fe0c11e996291263c0f7a0d",
+  "contentHash": "17a0ce0d53d2efc39eb3c94761956f1328236da0dc77f96606fea84e05e1f7eb",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -62,52 +62,52 @@
     {
       "bounds": {
         "max": [
-          2.4000000953674316,
-          2.0299070612047228,
-          1.2000306546547104
+          2.400041701349781,
+          2.8544235229492188,
+          1.1999815319664122
         ],
         "min": [
-          -0.4000000059604645,
-          -0.039907155976108166,
-          -1.4386363923408676
+          -0.4000416119428134,
+          -0.039999958127737045,
+          -1.4389814947731139
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b00892a2f2304c1bbcd8eead8bea53c41e0f29908b70513c8994a59e31607ace",
+      "geometryHash": "eaff73b3416f8873afd4b03a9492c4d274f2dd38d3e941f201a4c972f04abb46",
       "id": "sf.render.greeble-antennas.mesh.greeble-antennas-material-hull-merged.primitive.0",
-      "indexCount": 1692,
+      "indexCount": 1008,
       "indexed": true,
       "materialHash": "965f2b1d986cdae4044817250ecd3dff3a9ad8cfb52cbb62cc4c9a91249a9c38",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_antennas_Material_Hull_Merged",
       "nodeId": "sf.render.greeble-antennas.mesh.greeble-antennas-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 652
+      "vertexCount": 592
     },
     {
       "bounds": {
         "max": [
-          2.046613295982452,
-          3,
-          0.9443147087051146
+          2.0259374285555465,
+          3.197000026702881,
+          0.8909050897550539
         ],
         "min": [
-          -0.04661343009290286,
-          0.23999999463558197,
-          -0.9443147087051146
+          -0.2759373987532241,
+          0.10300000756978989,
+          -1.4019050077390627
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d423140193ffb6ec7c080f7ff6edaf459c240bd3c69eabb4b8a99202b28c82d8",
+      "geometryHash": "39b086e470d6da7862cb54a3b36946321da739177c9d91e27fe38f1c240f3fea",
       "id": "sf.render.greeble-antennas.mesh.greeble-antennas-material-mechanical-merged.primitive.0",
-      "indexCount": 2544,
+      "indexCount": 1440,
       "indexed": true,
       "materialHash": "c4d2f6e9a3e387258adee7f65b671df4b6f0f32428dad86ec97456cc3d3e244a",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_antennas_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-antennas.mesh.greeble-antennas-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 699
+      "vertexCount": 820
     }
   ],
   "hlods": [],
@@ -283,21 +283,21 @@
     {
       "id": "sf.render.greeble-antennas.mesh.greeble-antennas-material-hull-merged",
       "localTransform": [
-        1.400000050663948,
+        1.447211740538478,
         0,
         0,
         0,
         0,
-        1.400000050663948,
+        1.447211740538478,
         0,
         0,
         0,
         0,
-        1.400000050663948,
+        1.447211740538478,
         0,
         1.0000000447034836,
-        0.9949999526143074,
-        -0.11930286884307861,
+        1.4072117824107409,
+        -0.11949998140335083,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -311,42 +311,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-antennas.body",
       "worldTransform": [
-        1.400000050663948,
+        1.447211740538478,
         0,
         0,
         0,
         0,
-        1.400000050663948,
+        1.447211740538478,
         0,
         0,
         0,
         0,
-        1.400000050663948,
+        1.447211740538478,
         0,
         1.0000000447034836,
-        0.9949999526143074,
-        -0.11930286884307861,
+        1.4072117824107409,
+        -0.11949998140335083,
         1
       ]
     },
     {
       "id": "sf.render.greeble-antennas.mesh.greeble-antennas-material-mechanical-merged",
       "localTransform": [
-        1.380000002682209,
+        1.5470000095665455,
         0,
         0,
         0,
         0,
-        1.380000002682209,
+        1.5470000095665455,
         0,
         0,
         0,
         0,
-        1.380000002682209,
+        1.5470000095665455,
         0,
-        0.9999999329447746,
-        1.619999997317791,
-        0,
+        0.8750000149011612,
+        1.6500000171363354,
+        -0.2554999589920044,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -360,21 +360,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-antennas.body",
       "worldTransform": [
-        1.380000002682209,
+        1.5470000095665455,
         0,
         0,
         0,
         0,
-        1.380000002682209,
+        1.5470000095665455,
         0,
         0,
         0,
         0,
-        1.380000002682209,
+        1.5470000095665455,
         0,
-        0.9999999329447746,
-        1.619999997317791,
-        0,
+        0.8750000149011612,
+        1.6500000171363354,
+        -0.2554999589920044,
         1
       ]
     },
@@ -443,7 +443,7 @@
     }
   },
   "render": {
-    "bytes": 53072,
+    "bytes": 40216,
     "resources": [
       {
         "bytes": 2939,
@@ -482,30 +482,30 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "17e46beba71438a872e02b20767237be09b89d4689ab8e1d678811eaf5e01eb8",
+    "sha256": "a9cba964cb2cf49801ac7812cb203fcba522b21a7c0414bb36e9737d3bfaed88",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         1.0000000447034836,
-        1.635046512611006,
-        -0.11930286884307861
+        1.6350001115351915,
+        -0.11949998140335083
       ],
       "max": [
-        2.4000000953674316,
+        2.400041701349781,
         3.31000018119812,
-        1.2000306546547104
+        1.1999815319664122
       ],
       "min": [
-        -0.4000000059604645,
-        -0.039907155976108166,
-        -1.4386363923408676
+        -0.4000416119428134,
+        -0.039999958127737045,
+        -1.4389814947731139
       ],
       "size": [
-        2.800000101327896,
-        3.349907337174228,
-        2.638667046995578
+        2.8000833132925944,
+        3.350000139325857,
+        2.638963026739526
       ]
     },
     "hidden": [],
@@ -597,21 +597,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.400000050663948,
+          1.447211740538478,
           0,
           0,
           0,
           0,
-          1.400000050663948,
+          1.447211740538478,
           0,
           0,
           0,
           0,
-          1.400000050663948,
+          1.447211740538478,
           0,
           1.0000000447034836,
-          0.9949999526143074,
-          -0.11930286884307861,
+          1.4072117824107409,
+          -0.11949998140335083,
           1
         ],
         "name": "greeble_antennas_Material_Hull_Merged",
@@ -623,21 +623,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.380000002682209,
+          1.5470000095665455,
           0,
           0,
           0,
           0,
-          1.380000002682209,
+          1.5470000095665455,
           0,
           0,
           0,
           0,
-          1.380000002682209,
+          1.5470000095665455,
           0,
-          0.9999999329447746,
-          1.619999997317791,
-          0,
+          0.8750000149011612,
+          1.6500000171363354,
+          -0.2554999589920044,
           1
         ],
         "name": "greeble_antennas_Material_Mechanical_Merged",
@@ -677,20 +677,20 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_antennas.glb"
   },
-  "runtimeHash": "b5b67c5ace5ebc9653a91033c5cb57fb95deb12d954ef01e59ed3a1bdd50d141",
+  "runtimeHash": "16aba48c29d41cd5be9fb42a122daf1498fb2a4993e1196a85a0b664965a77d8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          2.4000000953674316,
+          2.400041701349781,
           3.31000018119812,
-          1.2000306546547104
+          1.1999815319664122
         ],
         "min": [
-          -0.4000000059604645,
-          -0.039907155976108166,
-          -1.4386363923408676
+          -0.4000416119428134,
+          -0.039999958127737045,
+          -1.4389814947731139
         ]
       },
       "id": "sf.render.greeble-antennas.body",

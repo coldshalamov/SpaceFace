@@ -5,6 +5,7 @@ import { Matrix3, Matrix4, Vector3 } from 'three';
 import { rover } from './worksRover.mjs';
 import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
+import { deckFittings } from './deckFittings.mjs';
 import { mountedOrdnance } from './mountedOrdnance.mjs';
 import { arenaHardware } from './arenaHardware.mjs';
 import { bridgeFittings } from './bridgeFittings.mjs';
@@ -581,6 +582,7 @@ const fittings = new Map([
   ...bridgeFittings,
   ...arenaHardware,
   ...mountedOrdnance,
+  ...deckFittings,
   ...driveCases,
   ...worksCastings,
   ['place_works_rover', rover],
@@ -599,7 +601,7 @@ export function fitWorkingShips(document, assetId) {
   const build = fittings.get(assetId);
   if (!build) return;
   const root = document.getRoot();
-  const asset = root.getDefaultScene()?.getExtras().spacefaceAsset;
+  const asset = root.getDefaultScene()?.getExtras().spacefaceAsset ?? root.getAsset().extras;
   if (asset?.assetId !== assetId) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.

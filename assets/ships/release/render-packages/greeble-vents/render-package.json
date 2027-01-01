@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bea914274077308315d6eb9cd4ecd0cabc6c235cb6a5cc98a5cfb01900074070",
+  "contentHash": "9758ffec2aca99bea5ca1fa430b901cdbf819ee944b19e8e8d1d06c53c2ed078",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.799999952316284,
-          1.1000134074314052,
-          1.2999664151113193
+          3.511000156402588,
+          1.0999108005648064,
+          1.2189188229342631
         ],
         "min": [
-          -0.20000000298023224,
-          -0.260013433657449,
-          -1.2999664151113193
+          -0.09600003063678741,
+          -0.2599107671862053,
+          -1.2189188229342631
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ab991570d0b5afa4959a5749b851065020c5e22ccf38f2459e3dbac67d036722",
+      "geometryHash": "36fbb29cb8fba7fa5573d9fe2434f5e5cd9f82ef83cb3ae1a5e293eeb26c0277",
       "id": "sf.render.greeble-vents.mesh.greeble-vents-material-hull-merged.primitive.0",
-      "indexCount": 648,
+      "indexCount": 768,
       "indexed": true,
       "materialHash": "a14227c44d00744fa2b9c1985d205a0e67c313a57a75d01c304f6e860cb5ebe0",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_vents_Material_Hull_Merged",
       "nodeId": "sf.render.greeble-vents.mesh.greeble-vents-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 236
+      "vertexCount": 440
     },
     {
       "bounds": {
         "max": [
-          3.1965887546539307,
-          0.4596355806287624,
-          0.9349624770757006
+          3.799999952316284,
+          1.0619262683867525,
+          1.299966410268567
         ],
         "min": [
-          0.05999999865889549,
-          0.04036440074478606,
-          -1.1880046981450365
+          -0.19999998807907104,
+          -0.22192636911860208,
+          -1.299966410268567
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fadd5de7418e7bf3e1985e3fce3920f1f6ff886a783444d4096c5e984306343d",
+      "geometryHash": "ff07b892f4b6fa1b3c9e8df3cac787084a251a55403feff24a8e12ca77b4c3d1",
       "id": "sf.render.greeble-vents.mesh.greeble-vents-material-mechanical-merged.primitive.0",
-      "indexCount": 2256,
+      "indexCount": 1032,
       "indexed": true,
       "materialHash": "ab1b5311607095f9a867ba792acf5b6e7ea845be51b4ec138399294833ae65e0",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_vents_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-vents.mesh.greeble-vents-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 654
+      "vertexCount": 584
     }
   ],
   "hlods": [],
@@ -127,20 +127,20 @@
     {
       "id": "sf.render.greeble-vents.mesh.greeble-vents-material-hull-merged",
       "localTransform": [
-        1.9999999776482582,
+        1.8035000935196877,
         0,
         0,
         0,
         0,
-        1.9999999776482582,
+        1.8035000935196877,
         0,
         0,
         0,
         0,
-        1.9999999776482582,
+        1.8035000935196877,
         0,
-        1.799999974668026,
-        0.41999998688697815,
+        1.7075000628829002,
+        0.42000001668930054,
         0,
         1
       ],
@@ -155,20 +155,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-vents.body",
       "worldTransform": [
-        1.9999999776482582,
+        1.8035000935196877,
         0,
         0,
         0,
         0,
-        1.9999999776482582,
+        1.8035000935196877,
         0,
         0,
         0,
         0,
-        1.9999999776482582,
+        1.8035000935196877,
         0,
-        1.799999974668026,
-        0.41999998688697815,
+        1.7075000628829002,
+        0.42000001668930054,
         0,
         1
       ]
@@ -176,21 +176,21 @@
     {
       "id": "sf.render.greeble-vents.mesh.greeble-vents-material-mechanical-merged",
       "localTransform": [
-        1.5682943779975176,
+        1.9999999701976776,
         0,
         0,
         0,
         0,
-        1.5682943779975176,
+        1.9999999701976776,
         0,
         0,
         0,
         0,
-        1.5682943779975176,
+        1.9999999701976776,
         0,
-        1.628294376656413,
-        0.24999999068677425,
-        -0.12652111053466797,
+        1.7999999821186066,
+        0.41999994963407516,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -204,21 +204,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-vents.body",
       "worldTransform": [
-        1.5682943779975176,
+        1.9999999701976776,
         0,
         0,
         0,
         0,
-        1.5682943779975176,
+        1.9999999701976776,
         0,
         0,
         0,
         0,
-        1.5682943779975176,
+        1.9999999701976776,
         0,
-        1.628294376656413,
-        0.24999999068677425,
-        -0.12652111053466797,
+        1.7999999821186066,
+        0.41999994963407516,
+        0,
         1
       ]
     },
@@ -287,7 +287,7 @@
     }
   },
   "render": {
-    "bytes": 22460,
+    "bytes": 18484,
     "resources": [
       {
         "bytes": 3198,
@@ -326,30 +326,30 @@
         "uri": "../_shared/images/f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac.ktx2"
       }
     ],
-    "sha256": "51bd9b6a603e72c5f57a517a14b674f32fb5d26f5285390053ff9af067d7b589",
+    "sha256": "e08261ad5fc48c17835579fd6416fb107a17fade5b1c9b6490cefbefb62d5b62",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        1.799999974668026,
-        0.4199999868869781,
+        1.7999999821186066,
+        0.42000001668930054,
         0
       ],
       "max": [
         3.799999952316284,
-        1.1000134074314052,
-        1.2999664151113193
+        1.0999108005648064,
+        1.299966410268567
       ],
       "min": [
-        -0.20000000298023224,
-        -0.260013433657449,
-        -1.2999664151113193
+        -0.19999998807907104,
+        -0.2599107671862053,
+        -1.299966410268567
       ],
       "size": [
-        3.9999999552965164,
-        1.360026841088854,
-        2.5999328302226385
+        3.9999999403953552,
+        1.3598215677510117,
+        2.599932820537134
       ]
     },
     "hidden": [],
@@ -376,20 +376,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.9999999776482582,
+          1.8035000935196877,
           0,
           0,
           0,
           0,
-          1.9999999776482582,
+          1.8035000935196877,
           0,
           0,
           0,
           0,
-          1.9999999776482582,
+          1.8035000935196877,
           0,
-          1.799999974668026,
-          0.41999998688697815,
+          1.7075000628829002,
+          0.42000001668930054,
           0,
           1
         ],
@@ -402,21 +402,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.5682943779975176,
+          1.9999999701976776,
           0,
           0,
           0,
           0,
-          1.5682943779975176,
+          1.9999999701976776,
           0,
           0,
           0,
           0,
-          1.5682943779975176,
+          1.9999999701976776,
           0,
-          1.628294376656413,
-          0.24999999068677425,
-          -0.12652111053466797,
+          1.7999999821186066,
+          0.41999994963407516,
+          0,
           1
         ],
         "name": "greeble_vents_Material_Mechanical_Merged",
@@ -430,20 +430,20 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_vents.glb"
   },
-  "runtimeHash": "7766c1a86ee881acf65b5c8e4228e5a35e0b47d18866ae7f3696686102d21bae",
+  "runtimeHash": "2bc73e66b8a25ba50cc0d162585fbc935d4799e5f5f6bd90a3035564fd090211",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           3.799999952316284,
-          1.1000134074314052,
-          1.2999664151113193
+          1.0999108005648064,
+          1.299966410268567
         ],
         "min": [
-          -0.20000000298023224,
-          -0.260013433657449,
-          -1.2999664151113193
+          -0.19999998807907104,
+          -0.2599107671862053,
+          -1.299966410268567
         ]
       },
       "id": "sf.render.greeble-vents.body",

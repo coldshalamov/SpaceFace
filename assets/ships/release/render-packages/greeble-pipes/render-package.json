@@ -6,83 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "099ca8ea5d9b259dd08c8befd92b84fbe59db745dd54b1c46449250f38bb6e88",
+  "contentHash": "430bdfe52627ee7347442c212a558f8fb2bf0656fea9790bc25b1e5553368b9a",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.073300838470459,
-          0.5200509794601447,
-          1.1228110409287835
+          2.6610000133514404,
+          0.5159280803490573,
+          0.952658237588414
         ],
         "min": [
-          0.22337041795253754,
-          0.055949025546645464,
-          -1.040359816601696
+          0.6630000472068787,
+          0.11007195147982296,
+          -0.952658237588414
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a038a4861c7105721f0675ae6cbc49a478b5ec2babf1ae6901ca34ede13be758",
+      "geometryHash": "9c28b12bcf43ed2a5ebe4047cff70013da9d7cc1ec46d4644043381248a56333",
       "id": "sf.render.greeble-pipes.mesh.greeble-pipes-material-accent-merged.primitive.0",
-      "indexCount": 1680,
+      "indexCount": 396,
       "indexed": true,
       "materialHash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_pipes_Material_Accent_Merged",
       "nodeId": "sf.render.greeble-pipes.mesh.greeble-pipes-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 280
+      "vertexCount": 216
     },
     {
       "bounds": {
         "max": [
-          3.731304883956909,
-          0.43995437111177904,
-          1.0698293313046625
+          3.2750000953674316,
+          0.48390365036869376,
+          1.06106756068408
         ],
         "min": [
-          -0.10000000149011612,
-          0.12004561637124556,
-          -1.288094626333349
+          0.07500002533197403,
+          0.14209633675670297,
+          -1.06106756068408
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4906e87ef1aed881d37c3b2b8422d51216ebd8677edd7a173efcd7aee7511c1b",
+      "geometryHash": "ffc8a6b8ebb709c0be44caead45f1834e13c972f28a9dfb63716885fdab747d6",
       "id": "sf.render.greeble-pipes.mesh.greeble-pipes-material-mechanical-merged.primitive.0",
-      "indexCount": 1536,
+      "indexCount": 492,
       "indexed": true,
       "materialHash": "5b2610fb0c4c37466f609fa62e98a489bcb6202d1714bef75cf1fe4938449d8c",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_pipes_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-pipes.mesh.greeble-pipes-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 462
+      "vertexCount": 276
     },
     {
       "bounds": {
         "max": [
           3.799999952316284,
-          0.48994445516319574,
+          0.5200694090255482,
           1.4000854081137921
         ],
         "min": [
           -0.3999999165534973,
-          -0.02994444123061002,
+          -0.03006943301641779,
           -1.4000854081137921
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df58d0ce364249b088e924f2597bd9c0b581ed202ec5af237cc633afe3573bdc",
+      "geometryHash": "ae5b41650d2103bf178a1a07ea43ce710fbfac0b729fb6a0c33bdbbed4e4c7cc",
       "id": "sf.render.greeble-pipes.mesh.pipe-base.primitive.0",
-      "indexCount": 1008,
+      "indexCount": 2088,
       "indexed": true,
       "materialHash": "a14227c44d00744fa2b9c1985d205a0e67c313a57a75d01c304f6e860cb5ebe0",
       "materialPipelineKey": "opaque",
       "meshName": "Pipe_Base",
       "nodeId": "sf.render.greeble-pipes.mesh.pipe-base",
       "primitiveIndex": 0,
-      "vertexCount": 552
+      "vertexCount": 1264
     }
   ],
   "hlods": [],
@@ -159,21 +159,21 @@
     {
       "id": "sf.render.greeble-pipes.mesh.greeble-pipes-material-accent-merged",
       "localTransform": [
-        1.4249652102589607,
+        0.9989999830722809,
         0,
         0,
         0,
         0,
-        1.4249652102589607,
+        0.9989999830722809,
         0,
         0,
         0,
         0,
-        1.4249652102589607,
+        0.9989999830722809,
         0,
-        1.6483356282114983,
-        0.2880000025033951,
-        0.0412256121635437,
+        1.6620000302791595,
+        0.31300001591444016,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -187,42 +187,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-pipes.body",
       "worldTransform": [
-        1.4249652102589607,
+        0.9989999830722809,
         0,
         0,
         0,
         0,
-        1.4249652102589607,
+        0.9989999830722809,
         0,
         0,
         0,
         0,
-        1.4249652102589607,
+        0.9989999830722809,
         0,
-        1.6483356282114983,
-        0.2880000025033951,
-        0.0412256121635437,
+        1.6620000302791595,
+        0.31300001591444016,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.greeble-pipes.mesh.greeble-pipes-material-mechanical-merged",
       "localTransform": [
-        1.9156524427235126,
+        1.6000000350177288,
         0,
         0,
         0,
         0,
-        1.9156524427235126,
+        1.6000000350177288,
         0,
         0,
         0,
         0,
-        1.9156524427235126,
+        1.6000000350177288,
         0,
-        1.8156524412333965,
-        0.2799999937415123,
-        -0.10913264751434326,
+        1.6750000603497028,
+        0.31299999356269836,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -236,21 +236,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.greeble-pipes.body",
       "worldTransform": [
-        1.9156524427235126,
+        1.6000000350177288,
         0,
         0,
         0,
         0,
-        1.9156524427235126,
+        1.6000000350177288,
         0,
         0,
         0,
         0,
-        1.9156524427235126,
+        1.6000000350177288,
         0,
-        1.8156524412333965,
-        0.2799999937415123,
-        -0.10913264751434326,
+        1.6750000603497028,
+        0.31299999356269836,
+        0,
         1
       ]
     },
@@ -270,7 +270,7 @@
         2.0999999344348907,
         0,
         1.7000000178813934,
-        0.23000000696629286,
+        0.24499998800456524,
         0,
         1
       ],
@@ -298,7 +298,7 @@
         2.0999999344348907,
         0,
         1.7000000178813934,
-        0.23000000696629286,
+        0.24499998800456524,
         0,
         1
       ]
@@ -368,7 +368,7 @@
     }
   },
   "render": {
-    "bytes": 30876,
+    "bytes": 27188,
     "resources": [
       {
         "bytes": 3198,
@@ -407,29 +407,29 @@
         "uri": "../_shared/images/f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac.ktx2"
       }
     ],
-    "sha256": "5dc847be8b278ce9a92dfab72582960092872a7db2fcea26a361c6e93b557076",
+    "sha256": "362c5b467f492ffb2b037ac8f891cb7f484784d4dcd96cd8b4ac3426bc5050fb",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         1.7000000178813934,
-        0.24505326911476732,
+        0.2449999880045652,
         0
       ],
       "max": [
         3.799999952316284,
-        0.5200509794601447,
+        0.5200694090255482,
         1.4000854081137921
       ],
       "min": [
         -0.3999999165534973,
-        -0.02994444123061002,
+        -0.03006943301641779,
         -1.4000854081137921
       ],
       "size": [
         4.1999998688697815,
-        0.5499954206907547,
+        0.550138842041966,
         2.8001708162275842
       ]
     },
@@ -476,7 +476,7 @@
           2.0999999344348907,
           0,
           1.7000000178813934,
-          0.23000000696629286,
+          0.24499998800456524,
           0,
           1
         ],
@@ -489,21 +489,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.9156524427235126,
+          1.6000000350177288,
           0,
           0,
           0,
           0,
-          1.9156524427235126,
+          1.6000000350177288,
           0,
           0,
           0,
           0,
-          1.9156524427235126,
+          1.6000000350177288,
           0,
-          1.8156524412333965,
-          0.2799999937415123,
-          -0.10913264751434326,
+          1.6750000603497028,
+          0.31299999356269836,
+          0,
           1
         ],
         "name": "greeble_pipes_Material_Mechanical_Merged",
@@ -515,21 +515,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.4249652102589607,
+          0.9989999830722809,
           0,
           0,
           0,
           0,
-          1.4249652102589607,
+          0.9989999830722809,
           0,
           0,
           0,
           0,
-          1.4249652102589607,
+          0.9989999830722809,
           0,
-          1.6483356282114983,
-          0.2880000025033951,
-          0.0412256121635437,
+          1.6620000302791595,
+          0.31300001591444016,
+          0,
           1
         ],
         "name": "greeble_pipes_Material_Accent_Merged",
@@ -543,19 +543,19 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_pipes.glb"
   },
-  "runtimeHash": "22308016c084df6e3268ad98fce4dc10f5915555e972c7fb4dbcc0d66467673e",
+  "runtimeHash": "56f77c6db64fcac3d4e1a3ae9ffad1e3664e1d5011b004eb3c6e3a75e5dd1a5b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           3.799999952316284,
-          0.5200509794601447,
+          0.5200694090255482,
           1.4000854081137921
         ],
         "min": [
           -0.3999999165534973,
-          -0.02994444123061002,
+          -0.03006943301641779,
           -1.4000854081137921
         ]
       },
