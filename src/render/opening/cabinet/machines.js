@@ -14,7 +14,8 @@ const lampStock = [[1,1,1], [.92,1.28,.92], [1.15,.96,.84], [.89,1.14,1.07], [1.
 const wear = [0xffe8c9, 0xd9c3ae, 0xcc9471, 0xaca5a2, 0xe4ac82, 0xfff5de].map(v => new T.Color(v));
 
 // One batch per part, including the drawer's repairs. Only the owner's docket says 612.
-export function machines(scene, kit, site, drawer) {
+export function machines(scene, kit, site, drawer, owner) {
+  at(scene, owner.root);
   drawer.update(0, 0);
   drawer.root.updateMatrixWorld(true);
   function instances({ geometry, material }) {
@@ -111,6 +112,7 @@ export function machines(scene, kit, site, drawer) {
     for (const { batch } of all) batch.count = 0;
     for (const root of details.values()) root.visible = false;
     if (camera) view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    owner.root.visible = false;
     poses.clear();
     repairs.count = 0;
     meters?.begin(now, c);
@@ -176,7 +178,14 @@ export function machines(scene, kit, site, drawer) {
       const tier = id === YOU || range < 20 ? 0 : range < 30 ? 1 : range < 60 ? 2 : 3;
       bounds.center.copy(pose.position);
       const visible = !camera || view.intersectsSphere(bounds);
-      if (visible) stamp(levels[tier]?.length ? levels[tier] : batches, id, light);
+      if (visible && id === YOU) {
+        pose.updateMatrix();
+        owner.root.visible = true;
+        owner.root.position.copy(pose.position);
+        owner.root.quaternion.copy(pose.quaternion);
+        owner.update(now, 0, 0, !!site.face?.shaking);
+        owner.light(.043 * light, light);
+      } else if (visible) stamp(levels[tier]?.length ? levels[tier] : batches, id, light);
       else pose.updateMatrix();
       let eye = lens.get(id);
       if (!eye) lens.set(id, eye = { at: new T.Vector3(), ahead: new T.Vector3() });
@@ -184,6 +193,7 @@ export function machines(scene, kit, site, drawer) {
       eye.ahead.set(1, 0, 0).transformDirection(pose.matrix);
       if (!visible) continue;
       meters?.put(pose.matrix, id === YOU, light);
+      if (id === YOU) continue;
       patch.position.set(-1.45 + (id * 13 % 11) / 9, 0.62, id % 2 ? 0.64 : -0.64);
       patch.scale.set(0.25 + (id * 19 % 9) / 10, 0.045, id % 3 ? 0.075 : 0.32);
       patch.rotation.y = 0.18 * Math.sin(id * 29);
@@ -206,7 +216,7 @@ export function machines(scene, kit, site, drawer) {
     }
   };
   sets.set(scene, { fitBerths, release });
-  return Object.assign(draw, { fitBerths, lens, materials: [...new Set(all.map(v => v.batch.material))], trays: trays.map(v => v.batch) });
+  return Object.assign(draw, { fitBerths, lens, materials: [...new Set([...all.map(v => v.batch.material), ...owner.root.children.map(m => m.material)])], trays: trays.map(v => v.batch) });
 }
 
 function counterBatches(scene, slot, parts) {

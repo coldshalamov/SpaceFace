@@ -3,6 +3,7 @@ import { at } from '../well/kit.js';
 import { lampPool } from '../lampPool.js';
 import { stone } from '../well/chamber.js';
 import { lamps } from './lamps.js';
+import { box612 } from '../thing/box612.js';
 import { machines, bus } from './machines.js';
 import { depthFirst } from '../depthFirst.js';
 import { nine } from '../weigh/nine.js';
@@ -23,7 +24,8 @@ export async function morning(scene, camera, kit, site, drawer) {
   const rock = [...room.children];
   const well = rock.find(o => o.name === 'Tare well');
   const hearth = well?.children.find(o => o.isSpotLight);
-  const cans = machines(room, kit, site, drawer);
+  const owner = await box612();
+  const cans = machines(room, kit, site, drawer, owner);
   const teague = bus(room, kit);
   // Lamps hang in the scene, so their number is the same with the room dark: a new number rebuilds every material.
   const key = at(scene, new T.DirectionalLight(0xffca8b, 0.3));
@@ -106,5 +108,5 @@ export async function morning(scene, camera, kit, site, drawer) {
   // Begin a direct visit in its own light set, clear of the furnace.
   if (!site.cabinet) camera.position.set(p.x,5.9,p.z-15);
   frame(0, 0, innerWidth * 0.85, innerHeight * 0.89);
-  return Object.assign(frame, { dispose() { shift.dispose(); inside.dispose(); }, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
+  return Object.assign(frame, { dispose() { owner.dispose(); shift.dispose(); inside.dispose(); }, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
 }
