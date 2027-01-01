@@ -29,7 +29,7 @@ function warnings(root, steel) {
 
 // Reuse one set of buffers across casts. The drums and wagon eyes stay in
 // world space, including while the pilot is being pulled across the camera.
-export function boarding(road, steel, site) {
+export function boarding(road, steel, site, cast) {
   const group = at(road, new T.Group());
   warnings(group, steel);
   const pose = new T.Object3D(), up = new T.Vector3(0,1,0);
@@ -40,7 +40,10 @@ export function boarding(road, steel, site) {
     m.setColorAt(0, new T.Color());
     return m;
   }
-  const rings = batch(new T.TorusGeometry(.86,.155,8,24),5);
+  const rings = cast.repeat(group,'bow',Array.from({length:5},()=>[0,0,0,0]));
+  rings.frustumCulled = false;
+  const bulbs = batch(new T.SphereGeometry(1,10,6),5);
+  const lantern = at(group,new T.PointLight(0xffad55,0,5));
   const strands = batch(new T.CylinderGeometry(1,1,1,6), 12*12+5);
   const grit = batch(new T.OctahedronGeometry(), 128);
   const tint = new T.Color();
@@ -59,7 +62,7 @@ export function boarding(road, steel, site) {
     const length = Math.hypot(dx,dz);
     const age = now-d.caught;
     const draw = T.MathUtils.smoothstep(age,0,.064);
-    const ring = target.eye ? 1.13 : .32;
+    const ring = target.eye ? 1.67 : .32;
     const vibration = .34*Math.exp(-5*age)+.041;
     const sag = Math.min(1.8, Math.max(0,14-length)*.16);
     a.set(x,.32,z);
@@ -89,28 +92,31 @@ export function boarding(road, steel, site) {
     const ride = site.ride;
     group.visible = !!ride;
     if (!ride) return;
-    rings.count = strands.count = grit.count = 0;
+    lantern.intensity = 0;
+    rings.count = bulbs.count = strands.count = grit.count = 0;
     for (const w of ride.wagons) {
       if (!w.hook || !(w.s>0) || w.pos.z > -480) continue;
       pose.position.set(w.socket.x,1.13,w.socket.z);
-      pose.rotation.set(0,Math.PI*1.25-w.rot,0);
-      const hot = w === ride.target || w === site.pilot.line;
-      pose.scale.setScalar(hot ? 1.09 : 1);
-      put(rings,hot ? 0xffd477 : 0xda8633,hot ? 2.1+.5*Math.sin(now*17) : .72);
-      a.set(w.pos.x,-.49,w.pos.z).lerp(pose.position,.85);
-      a.y = -.49;
-      b.copy(pose.position);
-      b.y = .39;
-      pose.position.lerpVectors(a,b,.5);
-      dir.subVectors(b,a);
-      pose.scale.set(.21,dir.length(),.21);
-      pose.quaternion.setFromUnitVectors(up,dir.normalize());
-      put(strands,0x95714c,.86);
+      pose.rotation.set(0,Math.PI-w.rot,0);
+      pose.scale.setScalar(1);
+      pose.updateMatrix();
+      rings.setMatrixAt(rings.count++,pose.matrix);
+      const hot = w === ride.target && !site.pilot.line;
+      pose.translateZ(.22);
+      pose.position.y += 1.16;
+      if (hot) {
+        lantern.position.copy(pose.position);
+        lantern.position.x += Math.sin(w.rot)*.67;
+        lantern.intensity = 34;
+      }
+      pose.scale.set(.4,.156,.19);
+      put(bulbs,hot ? 0xffcd75 : 0x694028,hot ? 4 : .47);
     }
     cable(site.pilot,now);
     for (const d of ride.riders) cable(d,now);
     cable(ride.wick,now);
-    for (const m of [rings,strands,grit]) {
+    rings.instanceMatrix.needsUpdate = true;
+    for (const m of [bulbs,strands,grit]) {
       m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
     }
   };

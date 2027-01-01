@@ -163,7 +163,7 @@ export function tunnel(root, steel, cast, site, rock) {
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
   const train = site.beat.inbound ? freight(road, cast.fleet, site, lamp.engine, lamp.axis) : null;
-  const riders = train && boarding(road, steel, site);
+  const riders = train && boarding(road, steel, site, cast);
   return (now, visible, z, hand, spot) => {
     road.visible = visible;
     if (!visible) return;
