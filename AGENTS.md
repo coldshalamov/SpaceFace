@@ -13,6 +13,7 @@ you know now, would you keep it, change it or do without it? A small comparison
 on the same move can settle more than another rule.
 
 The [build map](build_map.md) suggests work. Nearby `AGENTS.md` files cover local quirks.
+[What good looks like](docs/CRAFT.md) is worth reading before you build anything.
 For callers and tests, try `node scripts/sf.mjs where flight` with the relevant name.
 Scope historical searches, e.g. `git grep -n swarmTellFloor HEAD -- 'src/*.js'`.
 Unscoped searches and whole-tree archives can each read gigabytes of art.
