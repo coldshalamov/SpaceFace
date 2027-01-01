@@ -242,11 +242,10 @@ test('craft.level decides which seats are offered a row, and an old row keeps it
     job('CLAUDE', ['src/c.js'], { craft: { level: 'claude' }, seat: 'deepseek' }), job('OLD', ['src/d.js']),
     job('OLD-LOOK', ['src/ui/e.js']), job('OLD-SMALL', ['src/f.js'], { seat: 'deepseek' })];
   const offered = worker => ids(planBatch({ jobs, worker, width: 9 }));
-  for (const seat of ['kimi', 'glm54', 'qwen', 'minimax']) assert.deepEqual(offered(seat), ['ANY', 'STRONG', 'OLD', 'OLD-SMALL'], seat);
   assert.deepEqual(offered('deepseek'), ['ANY', 'OLD-SMALL']);
   assert.deepEqual(offered('codex'), ['ANY', 'STRONG', 'OLD', 'OLD-LOOK']);
   assert.equal(offered().length, 6);
-  assert.throws(() => offered('kimmi'), /kimi/);
+  for (const other of ['kimi', 'glm54', 'qwen', 'minimax']) assert.throws(() => offered(other), /deepseek/, other);
 });
 
 test('a plan that quotes an old packet never creates new assignment headers', () => {

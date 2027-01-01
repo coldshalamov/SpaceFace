@@ -253,7 +253,7 @@ async function main(args) {
     return;
   }
   if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain|turns)|--only=[\w,-]+|--board=[a-z]+|--worker=[\w]+)$/.test(a))) {
-    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=inference|ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek|kimi|glm54|qwen|minimax] [--claim] [--turns] [--briefs|--json] [--explain]');
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=inference|ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek] [--claim] [--turns] [--briefs|--json] [--explain]');
   }
   const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
   const claim = args.includes('--claim');

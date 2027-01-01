@@ -11,9 +11,8 @@
 //   fusion1..fusion6           Devin CLI LOCAL on acct3, Fusion: Gemini 4 Neon XHigh + SWE-2.1 sidekick (owner 12-07:
 //                              acct3 has full usage until it ends 12-08; spend it). Never Devin cloud.
 //   deepseek | deepseek2       OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision); deepseek2 = go2 account
-//   kimi | glm54 | qwen | minimax   OpenCode 2.x on the owner's own account, like deepseek: Kimi K3.1 Pro, GLM 5.4,
-//                              Qwen4 Max, MiniMax M4. Stronger than DeepSeek Flash and Ember. A row whose craft.level is
-//                              claude is refused on all five, and one marked strong is refused on deepseek and Ember.
+//                              The owner's Go account runs this model only (2027-01-01). A row whose craft.level is
+//                              claude or strong is refused on deepseek and Ember.
 //   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
 //                              work; no reasoning variants). hungerg = the shared background service (account 1),
 //                              hungerg2 = the go2 profile below (account 2) — alternate them to spread rate limits.
@@ -49,7 +48,7 @@ import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decide
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 import { receiptBlocksFailover, writeFallbackReceipt } from './fallback-receipt.mjs';
 import { jobForPacket, landingChecker, packetTextForJob } from '../../plans/first-hour/fh2-status.mjs';
-import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, GO_MODELS, seatMayBuild, shouldResumeOnLimit } from './run-policy.mjs';
+import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, GO_MODELS, goModelAllowed, seatMayBuild, shouldResumeOnLimit } from './run-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
@@ -109,7 +108,7 @@ const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').
 const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|kimi|glm54|qwen|minimax|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 // A run snapshots its brief privately. Never write generated work back
@@ -152,6 +151,7 @@ if (backend === '--preview' || args.includes('--preview')) {
   process.exit(0);
 }
 
+if (backend === 'glm') refuse('The glm seat bills GLM 5.3 to Robin\'s OpenCode Go account, which runs DeepSeek V4.1 Flash only. Use deepseek.');
 if (!seatMayBuild(backend, job?.craft?.level)) {
   refuse(packetId + ' is marked ' + job.craft.level + ', so ' + backend + ' may not build it. See craft in plans/first-hour/foundation/BUILD-RULES.md.');
 }
@@ -307,12 +307,9 @@ if (devin) {
   cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel}${fusion ? ' --process-model in-process' : ''} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
 } else if (backend in OPENCODE_MODELS) {
+  if (!goModelAllowed(OPENCODE_MODELS[backend])) throw Error(OPENCODE_MODELS[backend] + ' may not run on the OpenCode Go account');
   cmd = OPENCODE;
   cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
-} else if (backend === 'glm') {
-  // OpenCode Go, GLM 5.3 at max reasoning (owner 2026-11-20): the default outside coder. No vision.
-  cmd = OPENCODE;
-  cmdArgs = ['run', '-m', 'opencode-go/glm-5.3#max', '--auto', prompt];
 } else if (backend === 'neon1' || backend === 'neon2') {
   // Gemini Neon XHigh via agy under an isolated account profile (owner 2026-11-20): a different mind for
   // second opinions, frontend and frames. Each has its own account.

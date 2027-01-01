@@ -10,8 +10,8 @@ Check [work in progress](../../../build_map.md#work-in-progress) before assignin
 | Choose related rows | Add `--only=ID,ID` to select by name, including deferred work. Use `--explain` for notes. |
 | Remember a handoff | Add `--claim` to record it locally. End it with `node scripts/fleet/fnd-next.mjs --release=ID,ID`. |
 | Preview a worker's exact task without launching | `node scripts/fleet/run.mjs FND-ID --preview` |
-| Start an OpenCode worker | `node scripts/fleet/run.mjs FND-ID kimi --timeout-min=90`, in the background. Seats on Robin's Go account: `kimi`, `glm54`, `qwen`, `minimax` and the lighter `deepseek`. |
-| See what a seat may take | `node scripts/fleet/fnd-next.mjs 5 --worker=kimi` |
+| Start an OpenCode worker | `node scripts/fleet/run.mjs FND-ID deepseek --timeout-min=90`, in the background. Robin's Go account runs DeepSeek V4.1 Flash only. Never start another paid model on it. |
+| See what a seat may take | `node scripts/fleet/fnd-next.mjs 5 --worker=deepseek` |
 | Update the board | Use `scripts/fleet/fnd-add.mjs` or `scripts/fleet/fnd-edit.mjs` to avoid clobbering other rows. |
 
 The worker gets the whole plan from the row, so the row has to be good. Fill `craft` with

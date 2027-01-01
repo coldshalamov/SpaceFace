@@ -5,17 +5,17 @@
 import { receiptBlocksFailover, stripAnsi } from './fallback-receipt.mjs';
 import { receiptIsDone } from './zcode-policy.mjs';
 
-// Robin's OpenCode Go account (owner 2027-01-01), on the shared background service, each at its highest effort.
-// All of them read pictures.
+// Robin's paid OpenCode Go account runs the newest DeepSeek Flash and nothing else (owner 2027-01-01). Larger models
+// emptied its five-hour allowance in twenty minutes that morning. Add another only when Robin names it.
 export const GO_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
-  kimi: 'opencode-go/kimi-k3.1-pro#max',
-  glm54: 'opencode-go/glm-5.4#max',
-  qwen: 'opencode-go/qwen4-max#xhigh',
-  minimax: 'opencode-go/minimax-m4#max',
 };
+/** May this model be started on the Go account? Models marked free do not draw on the allowance. */
+export function goModelAllowed(model) {
+  return !/^opencode-go\//.test(String(model)) || /-free(?:#|$)/.test(model) || model === GO_MODELS.deepseek;
+}
 // A row's craft.level says who may build it. Seats that are not listed here are never refused.
-const STRONG = ['kimi', 'glm54', 'qwen', 'minimax', 'glm', 'zcode54'];
+const STRONG = ['glm', 'zcode54'];
 const LIGHT = ['deepseek', 'deepseek2', 'dsx', 'ember', 'ember11', 'ember11b', 'ember11c', 'ember11m', 'muse11', 'hungerg', 'hungerg2', 'flash', 'savant', 'zcode'];
 export function seatMayBuild(seat, level) {
   if (level === 'claude') return !STRONG.includes(seat) && !LIGHT.includes(seat);
