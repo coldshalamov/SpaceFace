@@ -90,7 +90,8 @@ test('the escape view welds the tin, clears the leaves and holds on a backlit br
       for (let j = 0; j < crew.count; j++) {
         crew.getMatrixAt(j, matrix);
         left.set(-.94, 0, 0).applyMatrix4(matrix);
-        if (j % 4) assert.ok(left.distanceTo(right) < 1e-4);
+        // At z = -1300 one Float32 instance translation step is 0.122 mm.
+        if (j % 4) assert.ok(left.distanceTo(right) < .00013);
         right.set(.94, 0, 0).applyMatrix4(matrix);
       }
     }
