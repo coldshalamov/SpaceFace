@@ -1278,6 +1278,7 @@ function abandonTelekinesisGesture(host) {
   // Pad/touch throw drags are the same gesture: a stale held-fire memory would swallow the
   // first fresh press after refocus (or replay a stale arrow release into a later cast).
   host._tkDevLeft = false;
+  host._tkPadThrow = null;
   host._tkDevFirePrev = false;
   host._tkDevice = null;
   host._tkTouchEnd = null;
@@ -2374,19 +2375,33 @@ export const input = {
       this._tkDevLeft = true;
       this._tkDevice = tpFire || lifted ? 'touch' : 'gamepad';
       edges.push({ kind: 'left', pressed: true, x: p.pos.x, z: p.pos.z });
+      this._tkPadThrow = this._tkDevice === 'gamepad' ? { x: p.pos.x, z: p.pos.z, dx: null, dz: null } : null;
     }
+    if (!this._tkDevLeft) return;
     const touchDrag = this._tkDevice === 'touch';
-    if (!this._tkDevLeft || (touchDrag ? tpFire && !lifted : gpFire)) return;
+    if (touchDrag && tpFire && !lifted) return;
+    // The system throws along release minus press. A pad measures both from the ship at RT down, and a
+    // resting right stick keeps its last direction, so flying with RT held is never a drag.
+    const pad = touchDrag ? null : this._tkPadThrow;
+    let dx, dz;
+    if (pad && pad.dx != null && inp.aimFromIdleStick) {
+      dx = pad.dx; dz = pad.dz;
+    } else {
+      // Touch axes are already projected by the deck. A steering finger
+      // cannot redirect the release during a later sample.
+      dx = touchDrag && lifted ? end.rightX : aim.x - p.pos.x;
+      dz = touchDrag && lifted ? -end.rightY : aim.z - p.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 1e-6) { dx /= len; dz /= len; } else { dx = Math.cos(p.rot || 0); dz = Math.sin(p.rot || 0); }
+      if (pad) { pad.dx = dx; pad.dz = dz; }
+    }
+    if (!touchDrag && gpFire) return;
     this._tkDevLeft = false;
     this._tkDevice = null;
-    // Touch axes are already projected by the deck. A steering finger (or a pad)
-    // cannot redirect the release during a later sample.
-    let dx = touchDrag && lifted ? end.rightX : aim.x - p.pos.x;
-    let dz = touchDrag && lifted ? -end.rightY : aim.z - p.pos.z;
-    let len = Math.hypot(dx, dz);
-    if (!(len > 1e-6)) { dx = Math.cos(p.rot || 0); dz = Math.sin(p.rot || 0); len = 1; }
+    this._tkPadThrow = null;
+    const from = pad || p.pos;
     edges.push({ kind: 'left', pressed: false,
-      x: p.pos.x + dx / len * TELEKINESIS_DEVICE_THROW_WU, z: p.pos.z + dz / len * TELEKINESIS_DEVICE_THROW_WU });
+      x: from.x + dx * TELEKINESIS_DEVICE_THROW_WU, z: from.z + dz * TELEKINESIS_DEVICE_THROW_WU });
   },
 
   _updateCountermeasureHold(held, inp, press = false) {
