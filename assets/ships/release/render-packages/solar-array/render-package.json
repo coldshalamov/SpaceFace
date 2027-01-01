@@ -99,69 +99,69 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f9a26a230521d737adebe81d02b51e90c9e75c5302e73c2746784e5432ecc03c",
+  "contentHash": "2fe63eaa76f043336a832b9d67845fd7e8949353d0e1b9e2e863aa467ab95bb4",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           1.2993756513496333,
-          0.7994952945577964,
+          0.799493219695701,
           1.2993756513496333
         ],
         "min": [
           -1.2993756513496333,
-          0.0004840573367517198,
+          0.00048198247465625066,
           -1.2993756513496333
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bc7169972e66714ec9b6c79c0f581067e0ade22fedd5e5dc31ef066d9e3a36ed",
+      "geometryHash": "795df5d142ebbfe97a4856d8a1255fe3d5591add43c00a3d6d9752392eac64e3",
       "id": "sf.render.solar-array.mesh.base.primitive.0",
-      "indexCount": 36,
+      "indexCount": 228,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
       "primitiveIndex": 0,
-      "vertexCount": 24
+      "vertexCount": 144
     },
     {
       "bounds": {
         "max": [
-          2.0996967430579256,
-          3.699513129324015,
-          1.1998267103188147
+          2.1298233962646207,
+          3.6995110544619196,
+          1.2404321994234908
         ],
         "min": [
-          -0.6994622961902262,
-          0.0004840573367517198,
-          -1.1998267103188147
+          -0.8094900731190258,
+          0.00048198247465625066,
+          -1.2404321994234908
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f7d05fa5cc0d72561991f614829d8daccfe5f54a72ca600154973fe483394908",
+      "geometryHash": "7f8611ad2057bb70e624b9e3c37bf78b5639e4db02391f4e0fed5e86528745e9",
       "id": "sf.render.solar-array.mesh.base.primitive.1",
-      "indexCount": 168,
+      "indexCount": 1248,
       "indexed": true,
       "materialHash": "0e0982e9b54111ebabe5561f5b8100d8913e9e0dbb560efbc654398dcbd7eb46",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
       "primitiveIndex": 1,
-      "vertexCount": 96
+      "vertexCount": 784
     },
     {
       "bounds": {
         "max": [
           2.300104479606811,
-          3.5095842286731105,
+          3.509582153811015,
           10.000411546513725
         ],
         "min": [
           -2.300104479606811,
-          3.390387470333578,
+          3.3903853954714824,
           -10.000411546513725
         ]
       },
@@ -180,38 +180,38 @@
     {
       "bounds": {
         "max": [
-          0.39295634617428427,
-          3.399556451744311,
-          9.621863599699163
+          2.300104479606811,
+          3.5253004076579866,
+          10.54007159525974
         ],
         "min": [
-          -0.39295634617428427,
-          2.600545214523266,
-          -9.621863599699163
+          -2.300104479606811,
+          2.810119857620789,
+          -10.54007159525974
         ]
       },
       "drawMode": 4,
-      "geometryHash": "71446657b8b93bdb5d00d9d5892fed000b2fb85fb743c11f2f2bc45f6c658f08",
+      "geometryHash": "2cc9e5670ae92415fca1a3b4e881e5f849469c0e4d5f789569297e3613ccba27",
       "id": "sf.render.solar-array.mesh.base.primitive.3",
-      "indexCount": 2160,
+      "indexCount": 2016,
       "indexed": true,
       "materialHash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
       "primitiveIndex": 3,
-      "vertexCount": 1296
+      "vertexCount": 1320
     },
     {
       "bounds": {
         "max": [
           2.1900767026780112,
-          0.7903263131470633,
+          0.7903242382849678,
           0.200407736548885
         ],
         "min": [
           2.0499222725425166,
-          0.6095663939068925,
+          0.609564319044797,
           -0.200407736548885
         ]
       },
@@ -231,12 +231,12 @@
       "bounds": {
         "max": [
           0.12312632180127575,
-          3.1297264273713026,
+          3.129724352509207,
           -10.470649307435616
         ],
         "min": [
           -0.12312632180127575,
-          2.870375238896275,
+          2.8703731640341794,
           -10.730000495910645
         ]
       },
@@ -256,12 +256,12 @@
       "bounds": {
         "max": [
           0.12312632180127575,
-          3.1297264273713026,
+          3.129724352509207,
           10.730000495910645
         ],
         "min": [
           -0.12312632180127575,
-          2.870375238896275,
+          2.8703731640341794,
           10.470649307435616
         ]
       },
@@ -280,27 +280,27 @@
     {
       "bounds": {
         "max": [
-          0.9745317385122251,
-          2.600545214523266,
-          0.9994189737699297
+          0.9404755218437871,
+          2.559937650556495,
+          0.9404755218437871
         ],
         "min": [
-          -0.9745317385122251,
-          0.7994952945577964,
-          -0.9994189737699297
+          -0.9404755218437871,
+          0.7601975850782727,
+          -0.9404755218437871
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d4e59eb1d0e02382901c54f90380df24140bc3bf40d5c427b240ea17362e351c",
+      "geometryHash": "f92cac9c60b1ebacc2cfbc0361306f366fd97bd140b1331870677caf6b177fe1",
       "id": "sf.render.solar-array.mesh.base.primitive.7",
-      "indexCount": 156,
+      "indexCount": 492,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.solar-array.static-opaque-lane.1",
       "nodeId": "sf.render.solar-array.mesh.base",
       "primitiveIndex": 7,
-      "vertexCount": 84
+      "vertexCount": 312
     }
   ],
   "hlods": [],
@@ -440,7 +440,7 @@
         10.730000495910645,
         0,
         0,
-        1.8499985933303833,
+        1.8499965184682878,
         0,
         1
       ],
@@ -468,7 +468,7 @@
         10.730000495910645,
         0,
         0,
-        1.8499985933303833,
+        1.8499965184682878,
         0,
         1
       ]
@@ -1311,18 +1311,18 @@
       "sha256": "3a3000b7971f03efdb9e159146e3a61491430eed76673970aff5a0c8aa3daf80"
     },
     "sourceGlb": {
-      "bytes": 402952,
-      "sha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+      "bytes": 419132,
+      "sha256": "33e1d77d9c2861e214152164ee8cd72a9110883afc08bb4c7a4e3f5e46ffec78",
       "uri": "place_solar_array.glb"
     },
     "sourceManifest": {
       "bytes": 11659,
-      "sha256": "28e429a531c9101b9d1935135dc1f6fc59db1e88e3a4884decd699883075c538",
+      "sha256": "1e945ffe02713c210a350b562e5a41d0d707f6391e68f2ea767bb2fd608321ea",
       "uri": "assets/ships/render-packages/inputs/solar-array.json"
     }
   },
   "render": {
-    "bytes": 124720,
+    "bytes": 139044,
     "resources": [
       {
         "bytes": 161643,
@@ -1331,24 +1331,24 @@
         "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
       }
     ],
-    "sha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
+    "sha256": "4e5707c535bd872e9d262743a06a86f050ff9683a9f58e3efcdf58aa614569fb",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        1.8499985933303833,
+        1.8499965184682878,
         0
       ],
       "max": [
         2.300104479606811,
-        3.699513129324015,
+        3.6995110544619196,
         10.730000495910645
       ],
       "min": [
         -2.300104479606811,
-        0.0004840573367517198,
+        0.00048198247465625066,
         -10.730000495910645
       ],
       "size": [
@@ -1500,7 +1500,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1527,7 +1527,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1554,7 +1554,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1581,7 +1581,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1608,7 +1608,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1635,7 +1635,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1662,7 +1662,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1689,7 +1689,7 @@
           10.730000495910645,
           0,
           0,
-          1.8499985933303833,
+          1.8499965184682878,
           0,
           1
         ],
@@ -1705,19 +1705,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_solar_array.glb"
   },
-  "runtimeHash": "d5e903758b7cc46e7182e2cde6b6482131abd653ac1e9470f6fec8441a65e8b8",
+  "runtimeHash": "6e330a367a9fc79445d0993241f0c46b8ebc5985c3777fb17d83effc1aec2173",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           2.300104479606811,
-          3.699513129324015,
+          3.6995110544619196,
           10.730000495910645
         ],
         "min": [
           -2.300104479606811,
-          0.0004840573367517198,
+          0.00048198247465625066,
           -10.730000495910645
         ]
       },

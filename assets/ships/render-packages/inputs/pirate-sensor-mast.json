@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/pirate-sensor-mast/render-package.json",
     "outputDir": "assets/ships/release/render-packages/pirate-sensor-mast",
     "releaseAssetId": "place_pirate_sensor_mast",
-    "releaseBytes": 410032,
-    "releaseSha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "releaseBytes": 437604,
+    "releaseSha256": "a121d88e2476224b96de61ee2184320ca60adf52968f483f12a25808267a49d2",
     "rootNode": "pirate_sensor_mast",
     "runtimeAssetId": "place_pirate_sensor_mast",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_pirate_sensor_mast",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 41,
+    "meshoptBufferViews": 56,
     "release": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb",
-    "releaseBytes": 410032,
-    "releaseSha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "releaseBytes": 437604,
+    "releaseSha256": "a121d88e2476224b96de61ee2184320ca60adf52968f483f12a25808267a49d2",
     "source": "assets/incubator/everyday_space_kit/source/pirate_sensor_mast.glb",
     "sourceBytes": 1349608,
     "sourceSha256": "ab566f0e22f0b1d16790761127a6669a219535b9d56deddbb16cf28b05dac9db",
@@ -365,8 +365,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 410032,
-    "sha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+    "bytes": 437604,
+    "sha256": "a121d88e2476224b96de61ee2184320ca60adf52968f483f12a25808267a49d2",
     "uri": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
   }
 }

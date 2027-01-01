@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/construction-frame/render-package.json",
     "outputDir": "assets/ships/release/render-packages/construction-frame",
     "releaseAssetId": "place_construction_frame",
-    "releaseBytes": 459412,
-    "releaseSha256": "b2fd6989f995846e38b459ddb71deaa5a6953ceab38f287b2ace1aa77cc20c24",
+    "releaseBytes": 489316,
+    "releaseSha256": "b5207fe40e4d282e6084c6497cf57cd1caa0af3b81b4a5407dcc14c93e9cf145",
     "rootNode": "construction_frame",
     "runtimeAssetId": "place_construction_frame",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_construction_frame",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 57,
+    "meshoptBufferViews": 74,
     "release": "assets/ships/release/parts/places/place_construction_frame.glb",
-    "releaseBytes": 459412,
-    "releaseSha256": "b2fd6989f995846e38b459ddb71deaa5a6953ceab38f287b2ace1aa77cc20c24",
+    "releaseBytes": 489316,
+    "releaseSha256": "b5207fe40e4d282e6084c6497cf57cd1caa0af3b81b4a5407dcc14c93e9cf145",
     "source": "assets/incubator/everyday_space_kit/source/construction_frame.glb",
     "sourceBytes": 1526256,
     "sourceSha256": "6677e1dc1df91dfd87a3b5740df7fc8011e6e1458705f3bc769d8810770fc7ae",
@@ -553,8 +553,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 459412,
-    "sha256": "b2fd6989f995846e38b459ddb71deaa5a6953ceab38f287b2ace1aa77cc20c24",
+    "bytes": 489316,
+    "sha256": "b5207fe40e4d282e6084c6497cf57cd1caa0af3b81b4a5407dcc14c93e9cf145",
     "uri": "assets/ships/release/parts/places/place_construction_frame.glb"
   }
 }

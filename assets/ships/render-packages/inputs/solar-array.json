@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/solar-array/render-package.json",
     "outputDir": "assets/ships/release/render-packages/solar-array",
     "releaseAssetId": "place_solar_array",
-    "releaseBytes": 402952,
-    "releaseSha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "releaseBytes": 419132,
+    "releaseSha256": "33e1d77d9c2861e214152164ee8cd72a9110883afc08bb4c7a4e3f5e46ffec78",
     "rootNode": "solar_array",
     "runtimeAssetId": "place_solar_array",
     "sharedKtx2Hashes": [
@@ -43,10 +43,10 @@
     "id": "place_solar_array",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 25,
+    "meshoptBufferViews": 32,
     "release": "assets/ships/release/parts/places/place_solar_array.glb",
-    "releaseBytes": 402952,
-    "releaseSha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "releaseBytes": 419132,
+    "releaseSha256": "33e1d77d9c2861e214152164ee8cd72a9110883afc08bb4c7a4e3f5e46ffec78",
     "source": "assets/incubator/everyday_space_kit/source/solar_array.glb",
     "sourceBytes": 1543640,
     "sourceSha256": "ac5d684d979ad8c237e8e7ea7a971ebe9186b28f13096119f7cb82d7bba34e71",
@@ -330,8 +330,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 402952,
-    "sha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+    "bytes": 419132,
+    "sha256": "33e1d77d9c2861e214152164ee8cd72a9110883afc08bb4c7a4e3f5e46ffec78",
     "uri": "assets/ships/release/parts/places/place_solar_array.glb"
   }
 }

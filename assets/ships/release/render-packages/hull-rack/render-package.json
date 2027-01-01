@@ -53,44 +53,44 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7a00b7d087c31235b7dba2839b43df5aa9b14c000ae0836ccc4e1b1e1bcc0773",
+  "contentHash": "184238c6d36b289f134b1e8d9fdeb524158eff5511931ba692b5859b736e29df",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           8.560433387756348,
-          6.536614401006253,
+          6.536661607884915,
           3.570004035880322
         ],
         "min": [
           -8.560433387756348,
-          -0.5699534573191403,
+          -0.5699062504404782,
           -3.570004035880322
         ]
       },
       "drawMode": 4,
-      "geometryHash": "314f710f56479f19fe4aa1743cb147adde37fe4caa2a5490a124acbe80903e3e",
+      "geometryHash": "aa3991beebbe323abe92d2a7c10b0eeb4529a561cd056251d7b5738523617333",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.0",
-      "indexCount": 8640,
+      "indexCount": 6840,
       "indexed": true,
       "materialHash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 0,
-      "vertexCount": 5184
+      "vertexCount": 4128
     },
     {
       "bounds": {
         "max": [
           8.199906086657567,
-          6.7403907016273035,
+          6.740437908505966,
           0.19959627394164403
         ],
         "min": [
           7.799668532104427,
-          6.659925188048735,
+          6.659972394927397,
           -0.19959627394164403
         ]
       },
@@ -109,102 +109,102 @@
     {
       "bounds": {
         "max": [
-          8.350387047116188,
-          6.914906815492511,
-          3.1206511678441595
+          8.370242173843367,
+          6.914954022371173,
+          3.3202474417858037
         ],
         "min": [
           -8.000309812715923,
-          6.360008273801343,
-          -3.1206511678441595
+          4.508042410035615,
+          -3.3192024351159524
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21f36e2360cd351c83d3e913686dee1d2a2969fc4bac5212630838c42ac22247",
+      "geometryHash": "6173494f242c0b08326c770de795bfd9f959d1e548bebffd1e0caa2db4e72518",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.2",
-      "indexCount": 156,
+      "indexCount": 1020,
       "indexed": true,
       "materialHash": "278427ef2e1f1010144df969ceee459a539f871ef46e8b15c388d2cca6ac6915",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 2,
-      "vertexCount": 96
+      "vertexCount": 656
     },
     {
       "bounds": {
         "max": [
-          7.419286104278466,
-          5.630593618244969,
-          2.902244773845188
+          7.48930155115852,
+          5.690206205305168,
+          2.9628551606965767
         ],
         "min": [
-          -7.019048549725327,
-          0.769745093430533,
-          -2.902244773845188
+          -7.090109003275232,
+          0.7196319801563216,
+          -2.9628551606965767
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6465c47812571bf99628411c7fd1bd71e59673414c2ca3d124b1389c2c6c4393",
+      "geometryHash": "99039c1bbc093ef28591a05587431d81750ed54f003de85d3278a550ea4cb250",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.3",
-      "indexCount": 1800,
+      "indexCount": 2232,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 3,
-      "vertexCount": 1080
+      "vertexCount": 1476
     },
     {
       "bounds": {
         "max": [
-          6.914547882740173,
-          1.2496644065598528,
-          2.8238692736063222
+          7.350315664068265,
+          1.8474554285935954,
+          2.9628551606965767
         ],
         "min": [
-          -6.514310328187034,
-          0.8502106070091018,
-          2.3379411721253565
+          -6.951123116184977,
+          0.8502578138877639,
+          2.010592832794362
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2756ff13bb68293e738c99f662fc63b425d652ff06e7587be375ea7994b1656e",
+      "geometryHash": "c1e2e48a740015704a8e9e7dbb49a1c8cd7b74a6db9b7677416b8cf5b5d1a699",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.4",
-      "indexCount": 108,
+      "indexCount": 324,
       "indexed": true,
       "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 4,
-      "vertexCount": 72
+      "vertexCount": 216
     },
     {
       "bounds": {
         "max": [
-          6.584325775067087,
-          3.499563766750217,
-          2.8499944403526105
+          6.879017655965221,
+          5.519870118119368,
+          2.819689246926916
         ],
         "min": [
-          -6.811092222424871,
-          1.2998247267127265,
-          -2.8499944403526105
+          -6.797507135716801,
+          1.249711613438515,
+          -2.819689246926916
         ]
       },
       "drawMode": 4,
-      "geometryHash": "614fe975bd132fc57f86e835051c32d8418f2e5b2ff20e447276b96751b660d5",
+      "geometryHash": "8dec602616e70994c6b648ed168bf980463f7e4a24ed2fbf6df0b12f8addde2b",
       "id": "sf.render.hull-rack.mesh.bed-p.primitive.5",
-      "indexCount": 72,
+      "indexCount": 360,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.hull-rack.static-opaque-lane.1",
       "nodeId": "sf.render.hull-rack.mesh.bed-p",
       "primitiveIndex": 5,
-      "vertexCount": 48
+      "vertexCount": 240
     }
   ],
   "hlods": [],
@@ -336,7 +336,7 @@
         8.560433387756348,
         0,
         0,
-        3.172476679086685,
+        3.1725238859653473,
         0,
         1
       ],
@@ -364,7 +364,7 @@
         8.560433387756348,
         0,
         0,
-        3.172476679086685,
+        3.1725238859653473,
         0,
         1
       ]
@@ -1814,18 +1814,18 @@
       "sha256": "0372ce078ce86f8af011ec4354385af81e2d7ddbdce177dadb10f188bddd37ca"
     },
     "sourceGlb": {
-      "bytes": 457528,
-      "sha256": "edeb2ac1e3e9d175554902a15c0cbd0f685703b28f77551de090fc528f66bb3a",
+      "bytes": 493656,
+      "sha256": "7fc63a051f7f2ff617750706c4c9985f0cdc7425966e421602487f753aad94a9",
       "uri": "place_hull_rack.glb"
     },
     "sourceManifest": {
       "bytes": 16934,
-      "sha256": "87f00e28fe6b8f502107cf54bd61265c59594a13d00f627e3fa40b87f485474b",
+      "sha256": "bb8f05576d896c7f549d007e318f1602daa76c84bd4aeccf8fd0b5078400d20c",
       "uri": "assets/ships/render-packages/inputs/hull-rack.json"
     }
   },
   "render": {
-    "bytes": 101184,
+    "bytes": 108080,
     "resources": [
       {
         "bytes": 161643,
@@ -1840,24 +1840,24 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+    "sha256": "db6f6323563193935d6d46ce1991977e796c4c3f1e24ebc1d9b5fbe148829578",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        3.172476679086685,
+        3.1725238859653473,
         0
       ],
       "max": [
         8.560433387756348,
-        6.914906815492511,
+        6.914954022371173,
         3.570004035880322
       ],
       "min": [
         -8.560433387756348,
-        -0.5699534573191403,
+        -0.5699062504404782,
         -3.570004035880322
       ],
       "size": [
@@ -1964,7 +1964,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -1991,7 +1991,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -2018,7 +2018,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -2045,7 +2045,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -2072,7 +2072,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -2099,7 +2099,7 @@
           8.560433387756348,
           0,
           0,
-          3.172476679086685,
+          3.1725238859653473,
           0,
           1
         ],
@@ -2115,19 +2115,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hull_rack.glb"
   },
-  "runtimeHash": "682a65907d0cb1e172e5c64436f11ee7ef017779c924d3394d5b1e0b003e467c",
+  "runtimeHash": "6df69268c2a2902293abc0c1cfa8ac7507f367e159cd0f25215ae76e856c164c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           8.560433387756348,
-          6.914906815492511,
+          6.914954022371173,
           3.570004035880322
         ],
         "min": [
           -8.560433387756348,
-          -0.5699534573191403,
+          -0.5699062504404782,
           -3.570004035880322
         ]
       },

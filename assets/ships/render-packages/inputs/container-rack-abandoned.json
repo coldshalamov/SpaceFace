@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/container-rack-abandoned/render-package.json",
     "outputDir": "assets/ships/release/render-packages/container-rack-abandoned",
     "releaseAssetId": "place_container_rack_abandoned",
-    "releaseBytes": 400824,
-    "releaseSha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "releaseBytes": 438188,
+    "releaseSha256": "ff7381d8da39f04df7ec46c72b90c4e779ac8e6169bf05f363bf42fd97482dca",
     "rootNode": "container_rack_abandoned",
     "runtimeAssetId": "place_container_rack_abandoned",
     "sharedKtx2Hashes": [
@@ -45,10 +45,10 @@
     "id": "place_container_rack_abandoned",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 23,
+    "meshoptBufferViews": 43,
     "release": "assets/ships/release/parts/places/place_container_rack_abandoned.glb",
-    "releaseBytes": 400824,
-    "releaseSha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "releaseBytes": 438188,
+    "releaseSha256": "ff7381d8da39f04df7ec46c72b90c4e779ac8e6169bf05f363bf42fd97482dca",
     "source": "assets/incubator/everyday_space_kit/source/container_rack_abandoned.glb",
     "sourceBytes": 1402848,
     "sourceSha256": "46cedd3c38dd0e963de5f2429232ec117b45a6a8b128144f48c1a6867974b295",
@@ -280,8 +280,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 400824,
-    "sha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "bytes": 438188,
+    "sha256": "ff7381d8da39f04df7ec46c72b90c4e779ac8e6169bf05f363bf42fd97482dca",
     "uri": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
   }
 }

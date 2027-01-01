@@ -6,83 +6,83 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "98965dab5df959be8a913b9d7e7dbc2b619b01c5c964a286939bee02aac94190",
+  "contentHash": "91bb00003159dd74d46a1352ad294281c7e7960e017a8390e5a57e8f87fe461a",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           6.769488334655762,
-          7.270181220710036,
-          4.180454471337078
+          7.2699687897560565,
+          4.1804487492911795
         ],
         "min": [
           -6.7750444412231445,
-          -4.191022437751052,
-          -4.879547035719225
+          -4.191234868705031,
+          -4.879552757765124
         ]
       },
       "drawMode": 4,
-      "geometryHash": "85dfb3f77c6afee94f09107729e2447187fa339bd1fbad08b6dc5003886c0161",
+      "geometryHash": "bf4f3bb94d181f43878b130058d0d8a4631c36631822202fef29c3ccf37aa596",
       "id": "sf.render.container-rack-abandoned.mesh.leg-ap-hi.primitive.0",
-      "indexCount": 15360,
+      "indexCount": 13512,
       "indexed": true,
       "materialHash": "bab0da6b4ba17ead6d3ef1502f116558292a6f63fe9a9c378098b18fff49caa6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.container-rack-abandoned.static-opaque-lane.1",
       "nodeId": "sf.render.container-rack-abandoned.mesh.leg-ap-hi",
       "primitiveIndex": 0,
-      "vertexCount": 9216
+      "vertexCount": 8384
     },
     {
       "bounds": {
         "max": [
-          1.1000636303017732,
-          4.100131418829628,
-          4.0597536573914415
+          1.6399104214421845,
+          4.370255742397722,
+          4.178795313483705
         ],
         "min": [
-          -1.0998327115429956,
-          3.099596075831645,
-          4.000229968322361
+          -1.6396795026834068,
+          2.8298736082593283,
+          3.7803172838823595
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21f1da68600ce1ac2cfab8d50c8cd348a6c6c7673d183d07fedfe8c8726f9f88",
+      "geometryHash": "12001d3fd445618759cc8f11fea38f984e1d951d1127ae97b7c1c1f19b8ea2bb",
       "id": "sf.render.container-rack-abandoned.mesh.leg-ap-hi.primitive.1",
-      "indexCount": 36,
+      "indexCount": 240,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.container-rack-abandoned.static-opaque-lane.1",
       "nodeId": "sf.render.container-rack-abandoned.mesh.leg-ap-hi",
       "primitiveIndex": 1,
-      "vertexCount": 24
+      "vertexCount": 152
     },
     {
       "bounds": {
         "max": [
-          -4.880000326381479,
-          0.9459959365961611,
-          -3.6855597032467307
+          -4.111979393809593,
+          1.6534540312412505,
+          -3.6400959405870816
         ],
         "min": [
-          -6.319522876263931,
-          -0.5464365591254734,
-          -4.914269187676189
+          -6.469985534744106,
+          -0.5896383210737888,
+          -4.914274909722088
         ]
       },
       "drawMode": 4,
-      "geometryHash": "974d2c7c6b6f3c66bd23ec8bcef6060da0858bf31367230df6d0b3983571f1c5",
+      "geometryHash": "a5d77752642ac1bc37f557024415f4ca099153d84a09845df92705ac41449614",
       "id": "sf.render.container-rack-abandoned.mesh.leg-ap-hi.primitive.2",
-      "indexCount": 36,
+      "indexCount": 252,
       "indexed": true,
       "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.container-rack-abandoned.static-opaque-lane.1",
       "nodeId": "sf.render.container-rack-abandoned.mesh.leg-ap-hi",
       "primitiveIndex": 2,
-      "vertexCount": 24
+      "vertexCount": 160
     }
   ],
   "hlods": [],
@@ -167,8 +167,8 @@
         6.772266387939453,
         0,
         -0.0027780532836914062,
-        1.5395793914794922,
-        -0.36690735816955566,
+        1.5393669605255127,
+        -0.3669130802154541,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -195,8 +195,8 @@
         6.772266387939453,
         0,
         -0.0027780532836914062,
-        1.5395793914794922,
-        -0.36690735816955566,
+        1.5393669605255127,
+        -0.3669130802154541,
         1
       ]
     },
@@ -891,18 +891,18 @@
       "sha256": "b132e3e37400a15f0b81aa420e9474f48b434cd4b26a972584422bfbb8ee0437"
     },
     "sourceGlb": {
-      "bytes": 400824,
-      "sha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+      "bytes": 438188,
+      "sha256": "ff7381d8da39f04df7ec46c72b90c4e779ac8e6169bf05f363bf42fd97482dca",
       "uri": "place_container_rack_abandoned.glb"
     },
     "sourceManifest": {
       "bytes": 11072,
-      "sha256": "616d5532f7f50ca05ae4ac9b025ec91faf80dc76979e4ba36cd9384d2e193727",
+      "sha256": "1c242c52280eb48ec5baaa8d955fbe47310b769aeec5e7c10b10e51ce421c834",
       "uri": "assets/ships/render-packages/inputs/container-rack-abandoned.json"
     }
   },
   "render": {
-    "bytes": 131544,
+    "bytes": 123596,
     "resources": [
       {
         "bytes": 161643,
@@ -917,25 +917,25 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+    "sha256": "6025fa9b133ceba4c0199d7b042c70d8496ca97b1210be98acee95e0440af78e",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.0027780532836914062,
-        1.5395793914794922,
-        -0.36690735816955566
+        1.5393669605255127,
+        -0.3669130802154541
       ],
       "max": [
         6.769488334655762,
-        7.270181220710036,
-        4.180454471337078
+        7.2699687897560565,
+        4.1804487492911795
       ],
       "min": [
         -6.7750444412231445,
-        -4.191022437751052,
-        -4.914269187676189
+        -4.191234868705031,
+        -4.914274909722088
       ],
       "size": [
         13.544532775878906,
@@ -986,8 +986,8 @@
           6.772266387939453,
           0,
           -0.0027780532836914062,
-          1.5395793914794922,
-          -0.36690735816955566,
+          1.5393669605255127,
+          -0.3669130802154541,
           1
         ],
         "name": "rendersfrendercontainer-rack-abandonedstatic-opaque-lane1",
@@ -1013,8 +1013,8 @@
           6.772266387939453,
           0,
           -0.0027780532836914062,
-          1.5395793914794922,
-          -0.36690735816955566,
+          1.5393669605255127,
+          -0.3669130802154541,
           1
         ],
         "name": "rendersfrendercontainer-rack-abandonedstatic-opaque-lane1_1",
@@ -1040,8 +1040,8 @@
           6.772266387939453,
           0,
           -0.0027780532836914062,
-          1.5395793914794922,
-          -0.36690735816955566,
+          1.5393669605255127,
+          -0.3669130802154541,
           1
         ],
         "name": "rendersfrendercontainer-rack-abandonedstatic-opaque-lane1_2",
@@ -1056,20 +1056,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
   },
-  "runtimeHash": "a9f934988349d2eea72e42a131fbb0b522560da4448c245d270b698c9f23f6cb",
+  "runtimeHash": "66364844fb3c8ac6b56c8059b0738d0b6997088877c9eb8f86365c25b0ab5989",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           6.769488334655762,
-          7.270181220710036,
-          4.180454471337078
+          7.2699687897560565,
+          4.1804487492911795
         ],
         "min": [
           -6.7750444412231445,
-          -4.191022437751052,
-          -4.914269187676189
+          -4.191234868705031,
+          -4.914274909722088
         ]
       },
       "id": "sf.render.container-rack-abandoned.body",
