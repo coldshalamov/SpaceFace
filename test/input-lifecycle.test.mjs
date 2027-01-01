@@ -218,6 +218,26 @@ test('right mouse is telekinesis, not the Line: no tether edge from the right bu
   } finally { host.destroy(); }
 });
 
+test('a buffered F keeps the displayed catch or cut even if the scene changes before the next tick', () => {
+  for (const attachment of [null, { targetId: 31, occupantGeneration: 2 }]) {
+    const host = Object.create(input);
+    const state = makeDomInputState();
+    Object.assign(state.input, { mouseNdc: { x: 0, y: 0 }, aimWorld: { x: 1, z: 2 }, aimAngle: 0 });
+    host.init({ state, bus: createBus(), helpers: {} });
+    try {
+      state.input.blocked = true;
+      const preview = { displayed: true, aim: { x: 15, z: 17, active: true } };
+      applyFlightKeyEvent(host, { code: 'KeyF', pressed: true, tetherAttachment: attachment, tetherPreview: preview });
+      assert.equal(host._edgeBuffer.size(), 1);
+      state.input.blocked = false;
+      host.update(1 / 60, state);
+      const actions = state.input.actions;
+      assert.equal(actions.tetherFire, !attachment, 'a cut cannot grab something else after the line breaks');
+      if (!attachment) assert.deepEqual(actions.tetherPreview, preview);
+    } finally { host.destroy(); }
+  }
+});
+
 test('a full discrete flight queue faults and releases every held control', () => {
   const host = Object.create(input);
   const state = makeDomInputState();

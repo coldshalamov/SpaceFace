@@ -21,10 +21,15 @@ export function createInputEdgeBuffer({ windowS = INPUT_EDGE_BUFFER_WINDOW_S, ma
   // oldest press, never the newest.
   const entries = [];
 
-  function record(action, nowS, code = null, cursorWorld = null) {
+  function record(action, nowS, code = null, cursorWorld = null, linePress = null) {
     if (!VERB_SET.has(action) || !Number.isFinite(nowS)) return false;
     const entry = { action, at: nowS, code };
     if (cursorWorld) entry.cursorWorld = cursorWorld;
+    // The pilot pressed on this mark or this line, even if it disappears during the transition.
+    if (action === 'tether' && linePress) {
+      entry.attachment = linePress.attachment;
+      entry.tetherPreview = linePress.tetherPreview;
+    }
     entries.push(entry);
     while (entries.length > maxQueued) entries.shift();
     return true;
@@ -52,6 +57,10 @@ export function createInputEdgeBuffer({ windowS = INPUT_EDGE_BUFFER_WINDOW_S, ma
       if (activeSet && activeSet.has(entry.action)) continue;
       const press = { action: entry.action, code: entry.code };
       if (entry.cursorWorld) press.cursorWorld = entry.cursorWorld;
+      if ('attachment' in entry) {
+        press.attachment = entry.attachment;
+        press.tetherPreview = entry.tetherPreview;
+      }
       out.push(press);
     }
     entries.length = 0;

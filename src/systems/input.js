@@ -684,7 +684,7 @@ export function applyFlightKeyEvent(host, event = {}) {
       && shouldNeutralizeFlightInput(host.state, modalInputActive())) {
     const nowS = Number.isFinite(host.state.simTime) ? host.state.simTime : 0;
     if (!host._edgeBuffer) host._edgeBuffer = createInputEdgeBuffer();
-    host._edgeBuffer.record(action, nowS, code, sampledPower ? edge.cursorWorld : null);
+    host._edgeBuffer.record(action, nowS, code, sampledPower ? edge.cursorWorld : null, edge);
     return true;
   }
   return appendFlightEdge(host, edge);
@@ -2479,7 +2479,7 @@ export const input = {
         const due = this._edgeBuffer.consumeDue(nowS, activeSet);
         for (const press of due) {
           appendFlightEdge(this, { code: press.code || '', pressed: true, action: press.action, buffered: true,
-            cursorWorld: press.cursorWorld });
+            cursorWorld: press.cursorWorld, attachment: press.attachment, tetherPreview: press.tetherPreview });
         }
       }
     }
