@@ -298,6 +298,30 @@ test('PL-88: the crowd gathers, cheers the win, or eyes the wreck', () => {
   h2.inst.destroy();
 });
 
+test('PL-88: the crowd judges only the fight it can see', () => {
+  const h = boot(pl88Crowd, 'sector_ceres_belt');
+  h.player.team = 0;
+  h.state.simTime = 25;
+  const raider = (x) => h.helpers.spawnEntity({ type: 'ship', team: 1, mass: 60, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, data: { ai: { huntPlayer: true } } });
+  h.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
+  const near = raider(200);
+  raider(6000);
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_GATHERED_EVENT).length, 1);
+  // Running away is not a win, and dying far off is not the crowd's business.
+  h.player.pos.x = 5000;
+  near.alive = false;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_WIN_EVENT).length, 0, 'no cheer for a pilot who left');
+  h.bus.emit('player:death', {});
+  assert.equal(h.bus.find(PL88_LOSE_EVENT).length, 0, 'nobody at the town saw that wreck');
+  // Back at the town with its raider gone, a hostile far away does not hold the cheer.
+  h.player.pos.x = 100;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_WIN_EVENT).length, 1);
+  h.inst.destroy();
+});
+
 test('PL-88: a neutral worker beside a town draws no crowd', () => {
   const h = boot(pl88Crowd, 'sector_ceres_belt');
   h.player.team = 0;

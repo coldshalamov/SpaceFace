@@ -29,9 +29,11 @@ export const pl88Crowd = {
     this._gathered = false;
     this._spectatorIds = [];
     this._outcome = null;
+    this._town = null;
+    this._atTown = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const off = this.bus.on('player:death', () => {
-      if (!this._gathered || this._outcome) return;
+      if (!this._gathered || this._outcome || !this._atTown) return;
       this._outcome = 'lose';
       if (this.bus) {
         this.bus.emit(PL88_LOSE_EVENT, {});
@@ -67,6 +69,8 @@ export const pl88Crowd = {
       if (Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z) > T.townRangeWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._gathered = true;
+      this._town = { x: station.pos.x, z: station.pos.z };
+      this._atTown = true;
       this._spectatorIds = [];
       for (let i = 0; i < T.spectators; i++) {
         const ang = (i / T.spectators) * Math.PI * 2 + 0.7;
@@ -84,11 +88,15 @@ export const pl88Crowd = {
     }
 
     if (this._outcome) return;
+    // The crowd judges only what it can see: the pilot and the hostiles around this town.
+    const inSight = (e) => Math.hypot(e.pos.x - this._town.x, e.pos.z - this._town.z) <= T.townRangeWu;
+    this._atTown = inSight(player);
+    if (!this._atTown) return;
     // Win check: every hostile near the fight is gone.
     let anyHostile = false;
     for (const e of list) {
       if (!e || e.alive === false || !e.pos) continue;
-      if (fights(e)) { anyHostile = true; break; }
+      if (fights(e) && inSight(e)) { anyHostile = true; break; }
     }
     if (!anyHostile) {
       this._outcome = 'win';
@@ -113,5 +121,7 @@ export const pl88Crowd = {
     this._gathered = false;
     this._spectatorIds = [];
     this._outcome = null;
+    this._town = null;
+    this._atTown = false;
   },
 };
