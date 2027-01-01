@@ -10,6 +10,7 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
+import { combat } from '../src/systems/combat.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -21,6 +22,8 @@ import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
 import { FREIGHT_SPACING_WU, FREIGHT_SPEED_WU_S, FREIGHT_STRING_COUNT } from '../src/systems/freightLane.js';
+import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { noteSwarmPilotAction, swarmPilotIsActing } from '../src/systems/swarmSafety.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { makeFields } from './helpers/cryoFields.mjs';
 
@@ -256,6 +259,50 @@ test('The Yardmaster: both throws count from the round\'s own start, not the run
 });
 
 // ── FIX-R5b #3 (MED): Law reinforcements observe an already-active warning ──────────────
+
+test('The Law counts a Rope release into a moving train once, from contact through clear', () => {
+  const h = boot(19);
+  try {
+    // The kernel's fallback kill omits hostility and collision provenance.
+    // Install the same kill publisher that owns both in flight.
+    Object.create(combat).init(h.ctx);
+    h.state.entities.get(h.state.playerId).team = 0;
+    h.tickUntil(18);
+    const victim = h.entities().find(e => e.data?.runCohort === 'survival'
+      && e.data.lootTableId === 'patrol_lawman' && e.data.ai.activity.kind === 'hail_hold');
+    assert.ok(victim, 'one of the wave’s Lawmen stopped for amber');
+    h.tickUntil(35);
+    const lead = h.freightMembers().find(e => e.data.freightIndex === 0);
+    assert.ok(lead);
+    assert.ok(victim.alive && !victim.data.freightCrushedBy, 'first crossing for this Lawman');
+    // A stock Lawman is heavy. A car takes 60% of maximum hull, enough to finish a wounded one.
+    victim.hull = 30;
+    victim.pos.x = lead.pos.x + 80;
+    victim.pos.z = lead.pos.z;
+    // The combat writer protects the cohort until the first pilot input.
+    // A throw stamp alone credits the impact but cannot open combat.
+    h.state.input.actions = { tetherCut: true };
+    assert.ok(swarmPilotIsActing(h.state));
+    noteSwarmPilotAction(h.state);
+    h.state.input.actions.tetherCut = false;
+    recordImpulseProvenance(victim, { tag: 'tether_release', actorId: h.state.playerId, appliedTick: h.state.tick, at: h.state.simTime });
+    h.tickN(60);
+    const kill = h.events.killed.find(k => k.id === victim.id);
+    const contact = h.emitted.find(e => e.event === 'freight:contact' && e.payload.targetId === victim.id)?.payload;
+    assert.ok(contact, 'the train crossed the waiting Lawman');
+    assert.equal(contact.creditActorId, h.state.playerId, 'Rope release credits the pilot');
+    assert.ok(contact.killed, 'the train crushed the wounded Lawman');
+    assert.equal(kill?.killerId, h.state.playerId);
+    assert.equal(kill.targetHostileToPlayer, true);
+    assert.equal(kill.provenance?.kind, 'collision');
+    assert.equal(kill.provenance?.id, lead.data.freightString);
+    h.bus.emit('run:waveCleared', { wave: 19 });
+    h.tick();
+    const facts = h.emitted.find(e => e.event === 'swarm:roundFacts').payload.facts;
+    assert.equal(facts.module.lawUnderFreight, true);
+    assert.equal(facts.freightKills, 1);
+  } finally { h.destroy(); }
+});
 
 test('The Law: a hull materializing under amber holds at the corridor edge until clear', () => {
   const h = boot(19);
