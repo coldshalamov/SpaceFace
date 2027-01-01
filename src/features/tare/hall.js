@@ -34,7 +34,7 @@ export function buildHall(site) {
   const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0, salvage: 0, vents: [] };
   h.mouth = w.add({ make: 'mouth', x: 0, y: 0, z: -1065, half: [11, 7, 1], delay: .05 });
   h.bays = hallBays(true).map(b => w.add({ ...b, make: 'bay', y: 4, half: [4, 2, 1], delay: .06 }));
-  h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, clear: 0, safe: true }));
+  h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, clear: 0, safe: !site.missing?.has(559+i) }));
   h.fronts = hallCells().map(([x, y, z, angle]) => w.add({ make: 'front', x, y, z,
     half: [6.25, 3.5, 3], quarter: Math.round(angle * 2 / Math.PI), delay: .48, occupant: { safe: true } }));
   // The shoes are shared vertically. A torn bank takes the next bank down with it.

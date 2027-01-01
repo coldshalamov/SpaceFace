@@ -142,6 +142,8 @@ export function tickTare(site, input = site.state.input) {
   if (site.nine) {
     stepNine(site,dt,input);
     if (site.nine.done) {
+      site.missing = new Set(site.nine.slabs.flatMap(s => s.people)
+        .map(d => d.number).filter(id => !site.rescued.has(id)));
       site.nine=null;
       site.beat=beats.find(b=>b.id==='well');
       site.wellStart=state.simTime;

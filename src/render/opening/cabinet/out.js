@@ -149,6 +149,7 @@ export async function outbound(scene, kit, site, drone, camera) {
     view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let visible = 0;
     h.tins.forEach((tin, i) => {
+      if (tin.safe === false) return;
       const s = Math.sign(tin.x);
       const a = tin.clear;
       pose.position.set(tin.x, (tin.lift || 0) - a * (i % 5 * 2), tin.z);
