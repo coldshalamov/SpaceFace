@@ -19,6 +19,18 @@ function miner(model, number) {
     if (/Lights_Cyan|Beacon|HOOK_/.test(m.name)) m.visible = false;
   });
   if (number === '612') {
+    model.traverse(m => {
+      if (!m.isMesh || !m.visible) return;
+      const paint=m.material;
+      paint.emissiveMap=paint.map;
+      paint.emissive.copy(paint.color).multiply(new T.Color(0xffc997));
+      paint.emissiveIntensity=/Hull|Armor/.test(m.name) ? .27 : .075;
+    });
+    const mist = new T.Sprite(new T.SpriteMaterial({map:drone.lamp.children[2].material.map,blending:T.AdditiveBlending,
+      color:0xffdbac,depthWrite:false,opacity:.28}));
+    mist.scale.setScalar(12);
+    drone.root.add(mist);
+    drone.mist = mist;
     const [,glass,halo] = drone.lamp.children;
     glass.material.color.setHex(0xffefbd);
     halo.material.color.setRGB(2.8,1.1,.47);
@@ -116,6 +128,7 @@ export async function vugView(site, canvas, flight) {
     player.root.position.set(p.x,1.2+1.2*(1-swing),p.z);
     player.root.rotation.y = -pi/2 + (1-swing)*pi + ease(now,7.2,8)*Math.atan2(spot.x-p.x,spot.z-p.z);
     player.update(now,0);
+    player.mist.position.set(0,0,3.2).applyQuaternion(player.root.quaternion.clone().invert());
     beam(player.lamp,spot,now);
     pell.root.visible = v.phase === 'pell';
     if (pell.root.visible) {
