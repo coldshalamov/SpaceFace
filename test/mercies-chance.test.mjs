@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { hash32 } from '../src/core/rng.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 
@@ -387,6 +388,36 @@ test('PL-293: send them a bill and the tugs bill back, once, with interest', () 
   assert.ok(eventsOf(rec, SILENT_MECHANICS_EVENT, 'billed_back').length === 1, 'the tug bills back, once');
   assert.ok(eventsOf(rec, SILENT_MECHANICS_EVENT, 'set_safe').length === 1, 'the work still gets done');
   assert.equal(rec.events.filter((e) => e.event === 'comms:popup').length, 0, 'still wordless');
+});
+
+test('PL-293: the tugs move a stalled load aside and stop it, and let go of a pilot who flies on', () => {
+  const swing = leaveAt => {
+    const { state, player, body, rec, bus } = pl293Setup();
+    body.mass = 960;
+    enterSector(bus);
+    bus.emit('tether:snapCatch', { targetId: body.id });
+    sweep(silentMechanicsPlant, state, 5, 1);
+    for (const tug of spawnedBy(rec, 'pl293', 'silent_tug')) tug.pos = { x: body.pos.x + 10, z: body.pos.z };
+    const from = { ...body.pos };
+    let top = 0;
+    for (let i = 0; i < 60; i++) {
+      if (i === leaveAt) player.vel = { x: 24, z: 0 };
+      sweep(silentMechanicsPlant, state, 1, 1 / 6);
+      for (const push of consumePhysicsCommand(body)?.impulses ?? []) {
+        body.vel.x += push.x / body.mass; body.vel.z += push.z / body.mass;
+      }
+      body.pos.x += body.vel.x / 6; body.pos.z += body.vel.z / 6;
+      top = Math.max(top, Math.hypot(body.vel.x, body.vel.z));
+    }
+    return { top, speed: Math.hypot(body.vel.x, body.vel.z), moved: Math.hypot(body.pos.x - from.x, body.pos.z - from.z),
+      left: eventsOf(rec, SILENT_MECHANICS_EVENT, 'left_wordless').map(e => e.payload.reason) };
+  };
+  const done = swing();
+  assert.ok(done.top <= SILENT_MECHANICS_TUNING.swingSpeedWu + .01, `no faster than a person can follow (${done.top})`);
+  assert.ok(done.moved > 40, `off the lane (${done.moved})`);
+  assert.ok(done.speed < .5, `and set down (${done.speed})`);
+  assert.deepEqual(done.left, ['done']);
+  assert.deepEqual(swing(12).left, ['under_way']);
 });
 
 test('PL-293: rotate impulse is perpendicular to the lane', () => {

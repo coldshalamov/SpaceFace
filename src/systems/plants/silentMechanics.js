@@ -5,8 +5,8 @@
 // A chance meeting on the ordinary route: the player is TOWING something (a live tow through
 // the shared towWatch view) and is stalled (speed under stalledSpeedWu for stalledForS of
 // sweeps). Two tugs spawn beside the towed body, steer to it, and physically rotate it off
-// the lane — bounded perpendicular impulses through the physics authority — then set it
-// somewhere safe (a data stamp on the body) and despawn WITHOUT A WORD on any channel.
+// the lane — bounded perpendicular impulses through the physics authority — stop it there
+// (and stamp the body) and despawn WITHOUT A WORD on any channel.
 //
 // - Let them work: keep clear (outside interfereRangeWu of a tug) and never snap a line on
 //   a tug. The work completes; the body carries the set-safe stamp.
@@ -41,7 +41,10 @@ export const SILENT_MECHANICS_TUNING = Object.freeze({
   workRangeWu: 60,             // tug within this of the body is on the job
   interfereRangeWu: 45,        // stay outside this of a tug to let them work
   workWindowS: 8,              // the rotate-off takes this long
-  rotateImpulsePerSec: 70,     // perpendicular push on the towed body
+  swingSpeedWu: 12,            // the line comes off the lane this fast
+  setDownS: 2,                 // the last of the window stops the body again
+  rotateImpulsePerSec: 12,     // the most either does to the body's speed in a second
+  underWayWu: 18,              // the pilot is flying again: let go of his tow
   billInterestMult: 1.5,       // "tugs bill back, once, with interest"
   billImpulsePerSec: 80,       // the billing yank on the player's hull
   billWindowS: 1.2,
@@ -113,6 +116,10 @@ export const silentMechanicsPlant = {
     if (!job) return;
     const body = this._entity(job.bodyId);
     if (!body || body.alive === false) { this._endJob('body_gone'); return; }
+    if (Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) >= SILENT_MECHANICS_TUNING.underWayWu) {
+      this._endJob('under_way');
+      return;
+    }
 
     // Tug steering: each tug closes on the body through the reaction lease.
     let onSite = 0;
@@ -142,11 +149,14 @@ export const silentMechanicsPlant = {
     }
     if (job.workUntil != null) {
       if (now < job.workUntil) {
-        // Bounded perpendicular impulses: the line swings off the lane.
-        const perTick = tugRotateImpulse(player.pos, body.pos,
-          SILENT_MECHANICS_TUNING.rotateImpulsePerSec * Math.max(dt, 1 / 60));
+        // Swing the body off the lane, then bring it to rest. A push with no speed to stop at threw a
+        // pilot's 960-ton load away at 225.
+        const T = SILENT_MECHANICS_TUNING;
+        const want = tugRotateImpulse(player.pos, body.pos, job.workUntil - now > T.setDownS ? T.swingSpeedWu : 0);
+        const dvx = want.x - finite(body.vel?.x), dvz = want.z - finite(body.vel?.z);
+        const share = Math.min(1, T.rotateImpulsePerSec * Math.max(dt, 1 / 60) / (Math.hypot(dvx, dvz) || 1));
         const mass = finite(body.mass, 1) || 1;
-        queuePhysicsImpulse(body, { x: perTick.x * mass, z: perTick.z * mass }, { tick: s.tick });
+        queuePhysicsImpulse(body, { x: dvx * share * mass, z: dvz * share * mass }, { tick: s.tick });
       } else if (!job.settled) {
         // Set somewhere safe: the stamp is the work order's receipt.
         job.settled = true;
