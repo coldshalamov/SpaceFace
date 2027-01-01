@@ -16,6 +16,13 @@ export async function createWellView(site, canvas, flight) {
   const thing = createCreature(), grade = createTaking();
   const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
+  // Its own paint has to read inside a blue creature and against a red floor.
+  asset.scene.traverse(({ material }) => {
+    if (!/Hull|Warning/.test(material?.name)) return;
+    material.emissive.setHex(material.name.includes('Hull') ? 0xff3604 : 0xffa020);
+    material.emissiveMap = material.map;
+    material.emissiveIntensity = material.name.includes('Hull') ? 1.15 : 0.7;
+  });
   if (!site.beat.inbound) {
     at(scene, drone.root);
     at(scene, thing.light);
@@ -66,9 +73,11 @@ export async function createWellView(site, canvas, flight) {
       const input = site.state.input;
       thing.update({ t: now, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
-        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 15, dark: darkness }, camera, innerWidth, innerHeight);
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 12.5, dark: darkness }, camera, innerWidth, innerHeight);
+      // It lights the floor, not the machine. Blue light on red paint is grey.
+      thing.light.position.y = -4;
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
-      drone.root.scale.setScalar(site.hall ? 1.55 : 1.4);
+      drone.root.scale.setScalar(site.hall ? 1.55 : 1.75);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
       drone.update(now, 0.12, 0.25, true);
