@@ -9,11 +9,20 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
-import { lawResult, watchLawReceipts } from './helpers/swarmRound19.mjs';
+import { acrossRail, lawResult, watchLawReceipts } from './helpers/swarmRound19.mjs';
 
 const wave = 19, seed = 73311, arenaId = 'helios_core';
 const paid = { wave, line: 'Booked the law under freight.', credits: 95 };
 const freightId = 'freight-w19-s1';
+
+test('the Law hold point still needs a shove on either side of the track', () => {
+  for (const side of [-1, 1]) {
+    const hull = offset => ({ radius: 12, pos: { z: 800 + side * offset } });
+    assert.equal(acrossRail(hull(70), 800), false);
+    assert.equal(acrossRail(hull(33), 800), false);
+    assert.equal(acrossRail(hull(32), 800), true);
+  }
+});
 
 function conduct(play) {
   const state = createGameState(seed), bus = createBus();

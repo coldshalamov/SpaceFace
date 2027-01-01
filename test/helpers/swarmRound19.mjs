@@ -7,6 +7,7 @@ import { foundryHallRoute } from '../../src/data/foundryHall.js';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
+import { FREIGHT_CONTAINER_RADIUS } from '../../src/systems/freightLane.js';
 import { lethalFreight } from '../../src/systems/swarmRoundLedger.js';
 import { gunLead, passAcross, steer } from './swarmGunPass.mjs';
 import { compareHaul } from './swarmHaulPilot.mjs';
@@ -59,6 +60,12 @@ export function watchLawReceipts({ state, bus }, row) {
   return row;
 }
 
+// A Lawman waiting 70 units off the rail is still safe. Stay on the
+// outside until the hull overlaps the car's path.
+export function acrossRail(quarry, laneZ) {
+  return Math.abs(quarry.pos.z - laneZ) <= FREIGHT_CONTAINER_RADIUS + 2 + Math.max(2, quarry.radius ?? 4);
+}
+
 export async function roundNineteen(play = 'bait') {
   assert.ok(play === 'gun' || play === 'bait');
   const { openingFlight } = await import('./swarmOpeningFlight.mjs');
@@ -81,7 +88,7 @@ export async function roundNineteen(play = 'bait') {
       const foe = baiting ? foes.find(e => !law(e.data.lootTableId)) : foes[0];
       if (quarry && laneZ != null) {
         const side = Math.sign(quarry.pos.z - laneZ) || 1;
-        const active = !!row.lane, placed = Math.abs(quarry.pos.z - laneZ) < 80;
+        const active = !!row.lane, placed = acrossRail(quarry, laneZ);
         if (i % 5 === 0) drive(active && placed ? { x: pilot.pos.x, z: laneZ + side * 200 }
           : active && range(quarry) < 170 ? { x: quarry.pos.x, z: laneZ }
           : { x: quarry.pos.x, z: quarry.pos.z + side * 140 });
