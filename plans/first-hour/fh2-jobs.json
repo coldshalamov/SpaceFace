@@ -18213,32 +18213,29 @@
     {
       "id": "FX-WORK-KIND-LOOKS",
       "board": "art",
-      "title": "Each work kind shows what it is doing: tow bars, weld beam, ballast chain, VALID stencil and the weight dial",
+      "title": "The Tug throws a hook over its load, and you see the cable go tight",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 24,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-WELDER-SEAM",
-        "FX-WELDER-HULL"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/swarmSpecialistPresentation.js",
         "src/render/swarmSpecialistVisuals.js",
         "test/work-kind-looks.test.mjs"
       ],
       "tests": [
-        "test/swarm-specialist-presentation.test.mjs"
+        "test/work-kind-looks.test.mjs"
       ],
-      "player": "The pilot sees the Tug's amber tow bar on its barge, the Welder's white weld beam on its patient (or on the pilot), the Scale's brass chain to its ballasted packmate and its weight dial filling while held, and a pink VALID stencil riding over whichever ship holds the stamp.",
-      "design": "Presentation only. The sim writes the view `data.swarmSpecialist` (kind, phase, phaseStartedAt, phaseEndsAt, targetId, targetX, targetZ). The Stamp adds validTargetId, validActive and validEnding; the Scale adds massRatio. The render file already reads the view for the warden, jackal and anchor (`attachSwarmSpecialistVisual`, :149). This row lands before CONTENT-WORK-KINDS, so each kind shows its tell on the round it debuts.\n0. The worker ships the view to the renderer through src/data/swarmSpecialistPresentation.js. Today that file drops every kind but warden, jackal and anchor, and every field not in its list. Add `'tug', 'stamp', 'scale', 'welder'` to `KINDS` (:11) and `'validTargetId', 'validActive', 'validEnding', 'massRatio'` to the end of `FIELDS` (:3). Without this step nothing below reaches the screen in the worker build.\n1. src/render/swarmSpecialistVisuals.js `NODES` (:3): add `tug: ['MOTION_TUG_JAW_PORT', 'MOTION_TUG_JAW_STARBOARD']`, `stamp: ['MOTION_STAMP_ARM']`, `scale: ['MOTION_SCALE_PAN']` and `welder: ['MOTION_WELDER_ARM_PORT', 'MOTION_WELDER_ARM_STARBOARD']`. In `KINDS` (:8) add `tug: 'tug', stamp: 'stamp', scale: 'scale', welder: 'welder'`. Replace the two-way `emitterName` (:155) with the lookup `{ warden: 'SOCKET_LINK_EMITTER', jackal: 'SOCKET_MINE_EJECTOR', anchor: 'SOCKET_MINE_EJECTOR', tug: 'SOCKET_TOW_EMITTER', stamp: 'SOCKET_STAMP_BLOCK', scale: 'SOCKET_PAN_HOOK', welder: 'SOCKET_TORCH' }`; the anchor keeps today's value. In the same `traverse` that finds the emitter, also keep the first node whose upper-case name ends with 'SOCKET_DIAL' as `dialSocket` (the Scale only).\n2. Pivots. Today every node turns about UP by a per-kind angle. Add a per-kind axis and angle. The GLB is Y-up with the nose on +X and port on -Z, so a positive turn about +Z lifts the +X end.\n   - Tug jaws: about UP, port positive and starboard negative, open to 35 degrees each (RATCHET 2 over the wind-up, then CATCH; on active they DROP shut in 80 ms).\n   - Welder arms: about SIDE, 15 degrees down (-15; COCK over the wind-up, held while active).\n   - Stamp arm: about `SIDE = new THREE.Vector3(0, 0, 1)`, up from 0 to +90 (vertical) in RATCHET 3 over the wind-up; on active a DROP from 90 to 0 in 80 ms, a 6 degree bounce over 60 ms, then rest.\n   - Scale pan: about SIDE, +25 (the trailing pan drops: DROP in 300 ms, then two pendulum swings of +/-6 and then +/-3 degrees at 1.6 Hz, and rest).\n   `phaseWeight` already gives windup 0..1, active 1 and recovery 1..0.\n3. Links. Give `buildLink(root, color = 0x59cbbd, name = 'SF_SWARM_WARDEN_LINK')` colour and name parameters; the warden call keeps its values. Each link draws from the emitter to (targetX, targetZ) through `writeLink`.\n   - Tug: `buildLink(root, 0xffb02e, 'SF_SWARM_TUG_TOW')`, strength 1 while active, weight x .35 in windup and 0 otherwise.\n   - Welder: `buildLink(root, 0xf4fbff, 'SF_SWARM_WELDER_BEAM')`, strength `0.6 + 0.4 * Math.abs(Math.sin(now * 40))` while active (a torch flicker on the presentation clock `now`, in seconds) and 0 otherwise.\n   - Scale: `buildLink(root, 0xc9a227, 'SF_SWARM_SCALE_CHAIN')`, strength 1 while active and 0 otherwise.\n4. Stamp VALID. Build one plane per root: `new THREE.Mesh(new THREE.PlaneGeometry(26, 10), material)` named `SF_SWARM_STAMP_VALID`, added to root.\n   - Material: MeshBasicMaterial({ color: 0xff2d6f, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }).\n   - Texture: when `typeof document !== 'undefined'`, draw a module-level CanvasTexture once and set it as `map` with color 0xffffff. The canvas is 256 x 100, transparent, with the word VALID in bold 72px monospace in #ff2d6f, centred, and a 4 px #ff2d6f border. Node tests have no DOM, and there the plane keeps the plain pink material.\n   - It shows while `view.validActive === true && view.validTargetId != null`.\n   - Position: the valid target's live position `state?.entities?.get(view.validTargetId)?.pos` when present, else (targetX, targetZ). Place it through `localSimPoint(root, live, x, z, plane.position, 3)`.\n   - It lies flat in the world: `root.getWorldQuaternion(Q); plane.quaternion.copy(Q).invert().multiply(FLAT)`, with the module constant `FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -8 * Math.PI / 180))`. Undo the root scale as the ring does: `root.getWorldScale(DELTA); plane.scale.setScalar(1 / Math.max(Math.abs(DELTA.x), .0001))`.\n   - While `view.validEnding === true` (the last 60 ticks) it blinks at 4 Hz: visible when `Math.floor(now * 8) % 2 === 0`.\n5. Scale dial, only when `kind === 'scale'` and `dialSocket` exists. Build a group `SF_SWARM_SCALE_DIAL` once, as a child of root, holding 8 boxes. Size it in the hull's own units: `root.getWorldScale(U); dialSocket.getWorldScale(V); const k = V.x / U.x`.\n   - Each box is `BoxGeometry(.22 * k, .08 * k, .22 * k)` with its own MeshBasicMaterial({ color: 0xc9a227, transparent: true }). Box i sits at `(Math.cos(i * Math.PI / 4) * .8 * k, 0, Math.sin(i * Math.PI / 4) * .8 * k)`.\n   - Each frame, set the group position to the socket's root-local point: `dialSocket.getWorldPosition(POINT); root.worldToLocal(POINT)`, plus .08 * k on y.\n   - Set `lit = Math.round(clamp01(view.massRatio) * 8)`. Boxes with index < lit have opacity 1, the rest .15. The dial is visible in every phase of a scale view.\n6. `clear()` hides every new mesh and group, as it does the link, wake and ring.\n7. New test/work-kind-looks.test.mjs, in the style of test/swarm-specialist-presentation.test.mjs:26-36 (a bare THREE.Group root, `attachSwarmSpecialistVisual(root, actor)`, then `root.userData.swarmSpecialistVisual.update(actor, 1)`). Assert:\n   - Stamp: a root holds an Object3D `MOTION_STAMP_ARM` with a child Object3D at (2, 0, 0), plus an Object3D `SOCKET_STAMP_BLOCK`. The actor has `data.lootTableId = 'stamp'` and the view `{ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9, targetX: 40, targetZ: 0 }`. `SF_SWARM_STAMP_VALID` is visible. The same actor at the end of the wind-up (phase 'windup', weight 1) has the arm child's world y above 1 (the arm raised); 200 ms into active the arm is back at rest (world y within 0.05 of 0).\n   - With `validActive: false`, the plane is hidden.\n   - Scale: a root holding an Object3D `SOCKET_DIAL` and the view `{ kind: 'scale', phase: 'idle', massRatio: .5 }` shows exactly 4 dial boxes at opacity 1.\n   - Worker round trip: `const frame = swarmSpecialistPresentationFrame({ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9 }); const row = {}; foldSwarmSpecialistPresentation(row, { swarmSpecialistFrame: frame });` leaves `row.data.swarmSpecialist.validActive === true` and `.validTargetId === 9`.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Part motions on the wind-up, over the `data.swarmSpecialist` windup phase (`phaseStartedAt` to `phaseEndsAt`); item 2's pivots and item 7's Stamp check above already carry these numbers. Tug jaws `MOTION_TUG_JAW_PORT/STARBOARD`: RATCHET 2 open to 35 degrees each, then CATCH; on active the jaws DROP shut in 80 ms. Stamp arm `MOTION_STAMP_ARM`: RATCHET 3 up from 0 to 90 degrees, then on active a DROP from 90 to 0 degrees in 80 ms, a 6 degree bounce over 60 ms, and rest; the \"ka-chunk\" lands on the drop. Scale pan `MOTION_SCALE_PAN`: DROP 25 degrees down in 300 ms, then two pendulum swings of +/-6 and then +/-3 degrees at 1.6 Hz, and rest. Welder arms `MOTION_WELDER_ARM_PORT/STARBOARD`: COCK 15 degrees down over the wind-up, held while active. Reduced motion: x 0.3, no swings.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmSpecialistPresentation.js,src/render/swarmSpecialistVisuals.js,test/work-kind-looks.test.mjs -- node --test test/work-kind-looks.test.mjs test/swarm-specialist-presentation.test.mjs. One still is the lead's at the batch play: round 18's Stamp with its VALID on a Reaver.",
+      "player": "The Tug backs up to a dead crate, its winch spins, and a heavy cable snaps on. From then on you can see who is holding that wreck and which way it is about to come. When you rope it away from him his cable parts and whips back at his own stern.",
+      "design": "The Tug (enemy id load_tug) fetches a loose wreck, holds it between himself and the pilot, then draws it in and shoves it. All of that is in src/ai/kinds/tug.js and none of it is drawn: the worker drops every kind but warden, jackal and anchor before the picture sees it. Players meet him in stage 4 of the Foundry level and again in 9, 10 and 13.\n1. src/data/swarmSpecialistPresentation.js: add 'tug' to KINDS and 'draw' to PHASES. 'draw' is the Tug's own phase, the warning just before the shove; without it the view vanishes at the one moment it matters.\n2. src/render/swarmSpecialistVisuals.js: NODES.tug = ['MOTION_YARD_TUG_WINCH', 'MOTION_YARD_TUG_HOOK', 'MOTION_YARD_TUG_FAIRLEAD'], KINDS.load_tug = 'tug', and the emitter for the tug is 'SOCKET_TETHER_MASSLINE' (in yard_tug.glb today). phaseWeight must answer for 'draw': 1.\n3. The cable. buildLink takes a colour and a name; the Warden's call keeps its own. The Tug's is worn steel, 0x8f8a80, with hazard yellow 0xd8a01c for the last fifth at the load. It runs from the emitter to targetX, targetZ.\n   - windup: it is thrown. Draw it from the winch out to weight x the whole distance.\n   - active: it hangs with a sag of 6 WU at the middle.\n   - draw: the sag goes to 0 in 0.1 s and the line trembles 0.6 WU at 14 Hz.\n   - recovery, when the last phase was active or draw: it parts. The load half vanishes, the Tug's half flicks back to him in 0.18 s.\n4. Turn the winch: one turn a second while active, three a second in draw, backwards for the recovery whip.\n5. clear() hides the cable and puts every node back.\nThe looks of the Stamp, Scale and Welder now belong to FX-STAMP-HULL, FX-SCALE-HULL and FX-WELDER-HULL.",
+      "check": "npm test -- test/work-kind-looks.test.mjs test/swarm-specialist-presentation.test.mjs test/swarm-specialists.test.mjs\nThe new test follows test/swarm-specialist-presentation.test.mjs: a bare root with the nodes above and a tug view. The cable is hidden when idle, grows through windup, is straight in draw and is gone 0.2 s into recovery; the Warden's link is unchanged; a 'draw' frame survives the trip through swarmSpecialistPresentationFrame. Look at a round 4 picture from node scripts/ci/look.mjs pilots once captured.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -18249,7 +18246,28 @@
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "The pilot sees the Tug's amber tow bar on its barge, the Welder's white weld beam on its patient (or on the pilot), the Scale's brass chain to its ballasted packmate and its weight dial filling while held, and a pink VALID stencil riding over whichever ship holds the stamp.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "level": "claude",
+        "moment": "A squat yard tug is hiding behind a dead freighter's door. You see his cable jerk straight. One heartbeat. Then the door is coming at you, and you already had your Rope out because the cable told you.",
+        "sparks": [
+          "Two ropes on one wreck. When you latch the load he is holding, both lines go tight for a tick before his parts: a tug of war you always win, and you feel that you won it.",
+          "His cable and yours must look like cousins. Yours is clean blue light; his is greasy steel with a yellow shackle. Same trade, worse pay."
+        ],
+        "technique": [
+          "Do step 1 alone and log the view in the picture's update. If you never see kind \"tug\", the fold on the other side (foldSwarmSpecialistPresentation) is still refusing it.",
+          "writeLink builds a 9-station tube. Give it a sag argument: lower each station by 4 x sag x t x (1 - t). The Warden passes 0.",
+          "For the thrown cable, multiply the far end by the wind-up weight before the tube is written. For the whip, lerp the far end from the load back to the winch and lift the middle by 8 WU.",
+          "The tremble is a sideways offset of sin(time x 2 pi x 14) x 0.6 x 4t(1 - t).",
+          "Allocate nothing per frame: reuse the module's vectors, as the file does now."
+        ],
+        "bar": "From one still at play size you can say which wreck the Tug owns. From a one-second clip you can say when he is about to shove it. Six Tugs on screen still read as six cables, not a web.",
+        "traps": [
+          "Do not light the cable. It is steel. Only the pilot's Rope glows.",
+          "Do not pass through the hull: start at the winch end, not at the ship's centre.",
+          "With reduced motion keep the straight and sagging states and drop the tremble and the whip."
+        ]
+      }
     },
     {
       "id": "FX-WORK-KIND-SOUNDS",
@@ -18397,15 +18415,14 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 23,
       "seat": "deepseek",
-      "budgetMin": 45,
+      "budgetMin": 30,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-KILN-LINE-BANK",
-        "CONTENT-WORK-KIND-DEFS"
+        "CONTENT-KILN-LINE-BANK"
       ],
       "files": [
         "src/data/kilnLines.js",
@@ -18418,8 +18435,8 @@
         "test/fleet-fnd-add.test.mjs"
       ],
       "player": "The first time in a run you throw a Bruiser, a Lancer or a Picket and it kills something, Kiln says that kind's own dry line (\"Big ones fall loud.\"), if it is the one thing she says that round.",
-      "design": "Text rows only, in the one Kiln table, `KILN_LINES` in src/data/kilnLines.js (CONTENT-KILN-LINE-BANK speaks it). src/systems/survivalAnnounce.js already speaks the run's first thrown kill of each thing (rows throw:first:crate, :rock, :wasp_swarmer and :detonator_dart) and subscribes to every event in the table. All of Kiln's deed lines share one slot: one line a round, and a refused line is dropped. So these are chances, not promises. This row adds rows only. It writes no new producer or subscriber. Kiln speaks only in the Pit. Every line is 8 words or fewer, dry, and never cheering or explaining.\n1. Find the bank's first-thrown-kill rows (search src/data/kilnLines.js for \"That was his friend.\"). Add one row per kind in exactly the form of the Wasp row (key throw:first:<id>, thrown: <id>, perRun 1, afterS 0, one line), with the kind's enemy id where the Wasp row has wasp_swarmer:\n   - lancer_sniper: \"Rock beats rifle.\"\n   - picket: \"Mail's in.\"\n   - bruiser_brawler: \"Big ones fall loud.\"\n   - choir_zealot: \"Bodyguard, meet body.\"\n   - warden_escort: \"No more umbrella.\"\n   - pd_screen_escort: \"Shot down? Not that one.\"\n   - mine_layer_jackal: \"Mined his own business.\"\n   - corsair_raider: \"Ace. Was.\"\n   - reaver_pirate: \"Caller's down. Watch them run.\"\n   - quiet_ghost: \"Found him.\"\n   - customs_cutter: \"Customs closed early.\"\n   - patrol_lawman: \"Assaulting an officer. Counted.\"\n   - tether_control_raider: \"Hooked on his own cable.\"\n   - field_anchor_controller: \"His pull. Your aim.\"\n   Leave the Wasp and Dart rows as the bank wrote them. Every id above is in ENEMY_TYPES (src/data/enemies.js).\n2. Add four event-keyed rows, one line each, keyed on the bus event names the four work kinds emit:\n   - swarm:tugBargeLost: \"Salvage rights: yours.\"\n   - swarm:stampStolen: \"Paperwork's in order.\"\n   - swarm:scaleFull: \"Heavy is honest.\"\n   - swarm:welderSeam: \"Free repairs. Don't tip.\"\n   Each has when null, perRun 1, foundryOnly false, afterS 0 and one line. The four new kinds get no first-thrown-kill row; their moment line covers them.\n3. New test/kiln-kind-lines.test.mjs. Drive the first thrown kill exactly as the Wasp case in test/kiln-speaks.test.mjs does. Assert:\n   - A run whose first thrown kill is a bruiser_brawler hears \"Big ones fall loud.\" once, and a second thrown Bruiser kill in the same run hears nothing from this table.\n   - Emitting `swarm:scaleFull` twice in one run speaks \"Heavy is honest.\" once.\n   - Every line this row added has 8 words or fewer (split on whitespace).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/kilnLines.js,test/kiln-kind-lines.test.mjs -- node --test test/kiln-kind-lines.test.mjs test/encounter-barks.test.mjs test/pulse-08-barks.test.mjs. Then `npm run -s check:player-facing-labels`.",
+      "design": "Text rows only, in the one Kiln table, KILN_LINES in src/data/kilnLines.js. src/systems/survivalAnnounce.js already speaks the run's first thrown kill of a crate, a rock, a Wasp and a Dart (rows throw:first:crate, :rock, :wasp_swarmer, :detonator_dart). This adds the same row for fifteen more kinds. It writes no code. All of Kiln's deed lines share one slot, one a round, so these are chances and not promises.\nCopy the whole 'throw:first:wasp_swarmer' row, change its key and its `thrown` to the kind's id, and replace its lines with the one line below. Every id is in ENEMY_TYPES (src/data/enemies.js).\n   - lancer_sniper: \"Rock beats rifle.\"\n   - picket: \"Mail's in.\"\n   - bruiser_brawler: \"Big ones fall loud.\"\n   - choir_zealot: \"Bodyguard, meet body.\"\n   - warden_escort: \"No more umbrella.\"\n   - pd_screen_escort: \"Shot down? Not that one.\"\n   - mine_layer_jackal: \"Mined his own business.\"\n   - corsair_raider: \"Ace. Was.\"\n   - reaver_pirate: \"Caller's down. Watch them run.\"\n   - quiet_ghost: \"Found him.\"\n   - customs_cutter: \"Customs closed early.\"\n   - patrol_lawman: \"Assaulting an officer. Counted.\"\n   - tether_control_raider: \"Hooked on his own cable.\"\n   - field_anchor_controller: \"His pull. Your aim.\"\nAlso load_tug: \"Towed. Finally.\"\nLeave the Wasp and Dart rows alone. The Stamp, Scale and Welder bring their own line with their own row.",
+      "check": "npm test -- test/kiln-kind-lines.test.mjs test/kiln-lines.test.mjs test/kiln-speaks.test.mjs\nThe new test copies the Wasp case in test/kiln-speaks.test.mjs: a first thrown Bruiser kill says its line once and a second says nothing; every new line has eight words or fewer and every `thrown` id exists in ENEMY_TYPES.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -18430,7 +18447,28 @@
         "Row edit 21 Dec: changed by docs/worldbuilding/vibe/LINE-BANKS.md section 9 (Changes to existing rows)."
       ],
       "outcome": "The first time in a run a Bruiser, Lancer, Picket or any other kind is thrown and kills something, Kiln says that kind's own dry line (\"Big ones fall loud.\"). The four new kinds get a line on their abuse moment (\"Heavy is honest.\").",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "level": "any",
+        "moment": "You have just put a Bruiser through four of his own men. There is half a second of quiet, and a bored woman on the loudspeaker says \"Big ones fall loud.\" You laugh, and you want to know what she says about the next kind.",
+        "sparks": [
+          "She is the landlady, not a commentator. Every line should sound like somebody reading a repair bill, never like a cheer.",
+          "If a better line comes to you, use it: eight words or fewer, about this one ship and this one death. \"Ace. Was.\" works because it is a correction to paperwork."
+        ],
+        "technique": [
+          "Open src/data/kilnLines.js and find the text wasp_swarmer. That row is your pattern. Note its fields: on, when, thrown, perRun, foundryOnly, afterS, lines.",
+          "Paste it fifteen times below the Dart row. Change three things in each: the key, thrown, lines. Keep the trailing commas and Object.freeze.",
+          "Lines with an apostrophe go in double quotes. Run node --check src/data/kilnLines.js after pasting.",
+          "Open test/kiln-speaks.test.mjs, find the Wasp case and copy its set-up into the new test. Change only the thrown enemy and the expected text.",
+          "For the word count: split the line on spaces and assert eight or fewer. For the ids: import ENEMY_TYPES and look each one up."
+        ],
+        "bar": "Read the fifteen lines aloud in one flat voice. None explains the game, none praises the player, no two have the same shape.",
+        "traps": [
+          "quiet_ghost lives in the dark round, where Kiln may be silent on purpose. Do not force her to speak there.",
+          "Do not add a new event or listener. If a line never plays, the row is wrong, not the speaker.",
+          "Do not rewrite the existing lines."
+        ]
+      }
     },
     {"id":"CONTENT-BOSS-QUIET","title":"Bosses stop talking in the Pit; Kiln's boss lines move into the one line bank","domain":"CONTENT","deletes":["src/data/swarmJuice.js:KILN_FIGHT_LINES"],"fullRowAt":"c0196beddb"},
     {"id":"CONTENT-BOSS-WORDS","title":"Kiln speaks each boss's two lines once","domain":"CONTENT","fullRowAt":"c0196beddb"},
@@ -18439,14 +18477,14 @@
     {
       "id": "SIM-MAW-INHALE",
       "board": "engine",
-      "title": "Watch a real missed throw",
+      "title": "The Maw breathes in, and the draught bends your throw into its jaw",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 23,
       "seat": "astra-high",
-      "budgetMin": 75,
+      "budgetMin": 110,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
@@ -18455,21 +18493,20 @@
       "dependsOn": [],
       "files": [
         "src/data/encounters/capital-boss/iron-maw.js",
+        "src/combat/capitalBossScore.js",
         "src/combat/capitalBossGeometry.js",
-        "src/combat/capitalBossFields.js",
-        "src/sim/runtime/simReadModel.js",
-        "plans/first-hour/briefs/dir.bosses.md",
+        "src/systems/capitalBossEncounters.js",
+        "src/render/ironMawFirebox.js",
         "test/maw-inhale.test.mjs"
       ],
       "tests": [
-        "test/rc-02-iron-maw-boss-score.test.mjs",
-        "test/main-event-maw.test.mjs",
-        "test/capital-boss-score-contract.test.mjs",
-        "test/w2-maw-feed.test.mjs"
+        "test/maw-inhale.test.mjs",
+        "test/capital-boss-fields.test.mjs",
+        "test/main-event-maw.test.mjs"
       ],
-      "player": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
-      "design": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
-      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/rc-02-iron-maw-boss-score.test.mjs test/main-event-maw.test.mjs test/capital-boss-score-contract.test.mjs test/w2-maw-feed.test.mjs",
+      "player": "Half way through the fight the Iron Maw stops, its jaw cranks wide and the fire goes white. Everything loose in front of it starts to slide toward the mouth: crates, wrecks, its own Wasps, you. Swing a load into the draught and it flies home faster than you could ever throw it. What the room feeds it for free it spits back red hot, and that is yours to throw too.",
+      "design": "One new attack for the Swarm Iron Maw (stage 6 of the Foundry level, round 5). The pull itself is built: a beat may carry a `field` and src/combat/capitalBossFields.js drags the room with it. No shipped boss uses it yet, so this is its first use.\n1. The beat, in src/data/encounters/capital-boss/iron-maw.js: id 'inhale', title 'INHALE', cue 'maw.inhale', requires [], swarmOnly true, trackTicks 0, tellTicks 120, activeTicks 60, recoverTicks 240, motion { forward: 0, brake: true }, shapes [sector(0, 0.52, 42, 420)], packet({ thermal: 0 }) or the smallest the score accepts, field { kind: 'pull', shape: 'cone', halfAngle: 0.52, radius: 420, accel: 160, maxMass: 120, pilotScale: 0.25, toward: 'mouth', mouthAhead: 96, ticks: 150 }, counter 'Throw into the draught.'\n2. Act II ('the_broken_rudder'): opening ['inhale'], pattern ['keelbreaker', 'port_battery', 'inhale', 'crossing_fire']. Its callout becomes 'FEED THE DRAUGHT'.\n3. Adventure flies the same score and has no mouth. In src/combat/capitalBossScore.js `usable` also refuses a beat with swarmOnly when r.mode is not 'swarm'.\n4. readIronMawMouth (src/combat/capitalBossGeometry.js): the jaw also counts as open while fight.field?.beatId === 'inhale' and fight.clock < fight.field.until. Report it as its own flag, out.inhaling.\n5. Spit back. swallowMawPayload (src/systems/capitalBossEncounters.js) already gives credit 'none' to anything the pilot did not send. While inhaling, count those meals on the fight record (mawFreeMeals). When the draught ends with one or more, call spawnMawSlugs for the forward sector and clear the count. Give that function two optional arguments, count (meals, at most 3) and speed (120; today every shell rolls out at 8). Nothing eaten for free: nothing comes out.\n6. Look, src/render/ironMawFirebox.js: see the craft notes.\nThe pilot always escapes on full thrust: he feels 40 WU/s2 of the 160. No damage in the cone; only the jaw itself bites. A missed throw stays a readable miss: the draught bends a path, it never teleports or homes.\nOriginal numbers: plans/first-hour/briefs/dir.bosses.md, B1.",
+      "check": "npm test -- test/maw-inhale.test.mjs test/capital-boss-fields.test.mjs test/main-event-maw.test.mjs test/capital-boss-score-contract.test.mjs\nThe new test flies the real round 5: in the draught a 20 t shell 200 WU ahead reaches the mouth; a shell the pilot threw bites and one that drifted does not; a pilot on full thrust gets out; an Adventure Maw never inhales; free meals come back as shells, at most three. Name boss-iron_maw as a replay that moves on purpose. Look: node scripts/ci/look.mjs --find=maw once GitHub has captured the commit.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -18479,7 +18516,30 @@
         "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
       "outcome": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
-      "brief": "plans/first-hour/briefs/dir.bosses.md"
+      "brief": "plans/first-hour/briefs/dir.bosses.md",
+      "craft": {
+        "level": "claude",
+        "moment": "The furnace stops shooting and inhales. Your Rope goes taut toward its teeth, the wreck on the end wants to go, and for two and a half seconds the monster does half your throw for you. You let go. It goes in like a cork down a drain.",
+        "sparks": [
+          "Ride the breath: the draught adds speed to whatever is swinging through it. A wreck swung across the cone and released on the inward arc arrives far faster than any plain throw.",
+          "It chokes on bait. A live Dart caught in the draught is the best meal in the room (bite 0.25), so a pilot who stops shooting Darts when the jaw cranks open gets paid for nerve.",
+          "Free meals come back as ammunition: three white-hot cases coughed out with a belch of soot."
+        ],
+        "technique": [
+          "Add the beat and the act change first and print fight.field for ten ticks after the attack. capitalBossEncounters.js starts it on the \"attack\" command.",
+          "Add the jaw rule next. Aim, HUD, firebox and intake all ask readIronMawMouth, so one line opens them together.",
+          "Jaw picture: updateIronMawFirebox already turns both mandibles by one angle. During the 120-tick tell raise that angle from rest to 1.3 times its normal open angle in three stops with a short hold between them, like a ratchet. During the pull hold it there with a 3 degree shudder at 9 Hz.",
+          "Fire: mix the throat emissive colour from its orange to near white (0xfff1d6) over the tell, and its light to 1.6 times. When the pull ends slam the jaw in 0.12 s and drop the light to dull red.",
+          "The draught is seen by what it moves. Use gpuParticlePoolForScene (see reclaimBillet in foundrySet.js): about 40 embers and soot flecks a second, born at random points in the cone 150 to 420 WU out, flying to the mouth and speeding up as they near it."
+        ],
+        "bar": "In a one-second clip with the sound off, a stranger says \"it is sucking everything in\". The pilot can name the one thing to do. A throw that would have missed by half a ship goes in; a throw the wrong way still misses.",
+        "traps": [
+          "Do not draw a cone, arrows or streak lines in the air. The existing warning paint is enough; the dust and the sliding wrecks do the rest.",
+          "Do not stamp the pilot's own load as the boss's: capitalBossFields already leaves the throw credit alone. Keep it that way or the best throw pays nothing.",
+          "The field takes only bodies of 120 t or less and the 24 nearest. That is meant: keel ballast and the Maw's own halves stay put.",
+          "New spawned shells must use the existing ledger and ttl, or a long fight fills the hall with them."
+        ]
+      }
     },
     {
       "id": "SIM-WING-PHASES",
