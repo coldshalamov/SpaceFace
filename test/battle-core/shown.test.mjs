@@ -7,7 +7,7 @@ import { battle } from '../../src/systems/battle.js';
 import * as L from '../../src/core/battle/battleLayout.js';
 import { createLightBodies } from '../../src/systems/lightBodies.js';
 import { projectBridgeEvent } from '../../src/sim/runtime/simEventBridge.js';
-import { showFieldContacts } from '../../src/render/vfx/kit/powerVisualShared.js';
+import { createTargetReticle } from '../../src/render/targetReticle.js';
 import { createLightSwarm } from '../../src/render/lightSwarm.js';
 import { createLightRowView } from '../../src/render/lightCrowd.js';
 import * as crowd from '../../src/render/lightCrowd.js';
@@ -17,24 +17,27 @@ import { lightBody, lightTick } from '../helpers/lightRows.mjs';
 const row = ({ slot = 0, gen = 0, x = 0, z = 0, radius = 10 } = {}) =>
   [slot, gen, x, z, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, radius, 0, 0, 0, 0];
 
-test('a Brood row in a deployed well gets the mark, and a reused slot refuses the old contact', () => {
+test('a Brood row in a deployed well is taken hold of, and a reused slot refuses the old contact', (t) => {
   const slot = 3, gen = 7, tick = 63; // (slot + tick) % 6 === 0
   const tickB = lightTick([row({ slot, gen, x: 60, radius: 8 })], 2, { lightOriginX: 1000, lightOriginZ: 500 });
   const pair = { slotA: tickB, slotB: tickB, alpha: 1, spanS: 1 / 60 };
   const view = createLightRowView(() => pair);
   const state = { tick, simTime: tick / 60, playerId: 1, entities: new Map(),
-    settings: {}, render: { rowBody: view.body } };
-  // The page side of a deployed well: the field showFieldContacts looks up, and a spark sink.
-  const sparks = [];
-  const fx = { time: 1, reduced: { motion: false, flash: false },
-    wells: new Map([['well', { releaseAt: null, heading: 0, sampleStep: 0, recipe: { shape: { reaches: [1, 2, 3, 4] } } }]]),
-    echoes: new Map(), host: { wuPerPx: () => 1.5 },
-    _toLocal: (x, z) => ({ x: x - 1000, z: z - 500 }),
-    _spark: (...args) => sparks.push(args) };
+    settings: { video: {}, accessibility: {} }, render: { rowBody: view.body }, player: {},
+    fields: { active: [{ id: 'field_well_60_1', kind: 'well', center: { x: 1000, z: 500 }, radius: 190 }] } };
+  const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget(), resolve: () => null, raycast: () => null });
+  t.after(() => reticle.dispose());
+  const draw = () => {
+    globalThis.document = { body: { classList: { contains: () => true } } };
+    try { reticle.update(state, (x, z, out) => { out.x = x - 1000; out.z = z - 500; return out; }, { wallDt: 1 / 60, wallT: state.simTime }); } finally { delete globalThis.document; }
+  };
+  draw();
+  reticle.noteField({ fieldId: 'field_well_60_1', kind: 'well', center: { x: 1000, z: 500 }, radius: 190 });
+  const haul = reticle.swarm.hauls.find((v) => v.on);
   const deliver = (data) => {
     const receipt = projectBridgeEvent('fields:contacts', data);
     assert.equal(receipt.dropped, false, 'the packet crosses the bridge');
-    showFieldContacts(fx, state, receipt.flat);
+    reticle.noteContacts(receipt.flat);
     return receipt.flat;
   };
 
@@ -46,32 +49,32 @@ test('a Brood row in a deployed well gets the mark, and a reused slot refuses th
   const table = { world: { f, mark, body: { TUMBLE: new Float32Array(4) } },
     dead: () => false, x: () => 1060, z: () => 500 };
   const sent = [];
-  const self = { _kinds: { broodFirst: 2 }, _reported: [{ id: 'well', kind: 'well' }], bus: { emit: (name, p) => sent.push([name, p]) } };
+  const self = { _kinds: { broodFirst: 2 }, _reported: [{ id: 'field_well_60_1', kind: 'well' }], bus: { emit: (name, p) => sent.push([name, p]) } };
   battle._fieldReport.call(self, table, { tick }, 1 / 60);
   assert.equal(sent.length, 1);
   assert.equal(sent[0][0], 'fields:contacts');
   const [contact] = sent[0][1].contacts;
   assert.equal(contact.targetId, `light:${slot}:${gen}`);
   assert.equal(contact.generation, gen);
-  assert.equal(contact.fieldId, 'well');
+  assert.equal(contact.fieldId, 'field_well_60_1');
   assert.equal(contact.kind, 'well');
   assert.equal(contact.surface, undefined, 'no nested surface for the bridge to cut');
   assert.ok(contact.dx < 0 && contact.dz === 0, 'pulled towards the throat');
 
-  const before = sparks.length;
   deliver(sent[0][1]);
-  assert.equal(sparks.length - before, 2, 'the mark reaches the light hull');
-  for (const [x, , z, vx] of sparks.slice(before)) {
-    assert.ok(Math.abs(Math.hypot(x - 60, z) - 8) < 1e-3, 'on the drawn hull edge');
-    assert.ok(vx < 0, 'tension leaves the leading face');
-  }
+  draw();
+  const i = haul.id.indexOf(`light:${slot}:${gen}`);
+  assert.ok(i >= 0 && haul.used[i], 'the light hull is held');
+  assert.ok(Math.abs(haul.x[i] - 60) < 1e-3 && Math.abs(haul.r[i] - 8) < 1e-3, 'where and as big as it is drawn');
 
-  // The slot is reused by a new life: the old receipt must not mark it.
+  // The slot is reused by a new life: the old hold opens and the old receipt takes nothing.
   tickB.light[1] = gen + 1;
-  const stale = sparks.length;
+  draw();
+  assert.equal(haul.holds(`light:${slot}:${gen}`), false);
+  const used = haul.used.filter(Boolean).length;
   deliver({ tick: tick + 6, contacts: [
-    { fieldId: 'well', kind: 'well', targetId: `light:${slot}:${gen}`, generation: gen, dx: -2, dz: 0 }] });
-  assert.equal(sparks.length, stale, 'a reused slot refuses the old contact');
+    { fieldId: 'field_well_60_1', kind: 'well', targetId: `light:${slot}:${gen}`, generation: gen, dx: -2, dz: 0 }] });
+  assert.equal(haul.used.filter(Boolean).length, used, 'a reused slot refuses the old contact');
 });
 
 test('the pointer means the body under it, not the small body whose centre is nearer', () => {

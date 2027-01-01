@@ -36,6 +36,7 @@ import { wreckIsSeated } from './haulPresentation.js';
 import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
 import { SHOVE } from './friendShove.js';
+import { PULL } from './friendPull.js';
 import { powerBody } from './vfx/kit/powerVisualShared.js';
 import { pilotViewMix, pointerAsleep } from '../presentation/flightOptics.js';
 import { canMarkSwarmBody } from '../presentation/shipMarker.js';
@@ -508,6 +509,41 @@ export function createTargetReticle({
     }
   }
 
+  // ---- Pull: the friend has hold of whoever the force has, for as long as it has them ----
+  const haulOf = (fieldId) => { for (const v of swarm.hauls) if (v.on && v.letGo < 0 && v.fieldId === fieldId) return v; return null; };
+  function readHauls(state) {
+    const now = worldNowFor(state), active = state.fields?.active;
+    for (const v of swarm.hauls) {
+      if (!v.on) continue;
+      v.age = now - v.born;
+      const c = v.centre;
+      let field = null;
+      if (active) for (const f of active) if (f?.id === v.fieldId && f.kind === 'well' && f.center) { field = f; break; }
+      if (field) { v.seen = true; c.gx = field.center.x; c.gz = field.center.z; v.reach = field.radius || v.reach; }
+      else if (v.letGo < 0 && (v.seen || v.age > 0.2)) v.letGo = v.age;
+      if (v.age < -0.05 || (v.letGo >= 0 && (F.reduced || v.age - v.letGo > PULL.total))) { v.end(); continue; }
+      toLocal(c.gx, c.gz, tl); c.x = tl.x; c.z = tl.z;
+      for (let i = 0; i < v.used.length; i++) {
+        if (!v.used[i]) continue;
+        const body = v.let[i] >= 0 ? null : hitBody(v.id[i], v.gen[i]); // the hands open on it, wherever it has got to
+        if (body) {
+          const dx = body.pos.x - c.gx, dz = body.pos.z - c.gz, d = Math.hypot(dx, dz);
+          v.gx[i] = body.pos.x; v.gz[i] = body.pos.z; v.y[i] = body.pos.y || 0; v.r[i] = body.radius || 5;
+          v.closing[i] = d > 1 && body.vel ? Math.max(0, -((body.vel.x || 0) * dx + (body.vel.z || 0) * dz) / d) : 0;
+          if (v.letGo < 0 && d - v.r[i] > v.reach * 1.04) v.drop(i); // out of reach, and the force is off it
+        } else if (v.letGo < 0) v.drop(i);
+        toLocal(v.gx[i], v.gz[i], tl); v.x[i] = tl.x; v.z[i] = tl.z;
+      }
+    }
+  }
+  function pulled(p) {
+    if (p.planted || !(p.radius > 0) || !p.center || !toLocal) return;
+    const id = String(p.fieldId), hx = F.core.x - F.ship.x, hz = F.core.z - F.ship.z;
+    const v = swarm.pull({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId,
+      free: !!p.collector || id.includes('oneoff') || !id.startsWith('field_well_'), axis: Math.atan2(hz, hx) });
+    v.seen = false; v.tick = Number(id.split('_').at(-2));
+  }
+
   // ---- being born: the opening of a run, and the find ----
   let armed = true, wasAsleep = null, scoutT = -1, scoutId = null;
   function readLife(state, marks) {
@@ -694,6 +730,7 @@ export function createTargetReticle({
     if (render && (render.friendFinger ?? null) !== F.reach.id) render.friendFinger = F.reach.id;
     readArms(state, opts?.preview || null);
     readVolleys(state);
+    readHauls(state);
     look(state, step);
     F.crowd = near >= RETICLE.crowd;
     setMark(sub, camera);
@@ -748,6 +785,16 @@ export function createTargetReticle({
         const v = swarm.volleys.find((one) => one.on && !one.free && one.tick === receipt.tick);
         if (v && !v.struck()) v.aim(receipt.contacts.map((c) => hitRow(c.targetId, c.targetGeneration, c.x, c.z, c.y, hitBody(c.targetId, c.targetGeneration))));
       }
+      if (receipt?.power === 'pull' && receipt.contacts?.length && stateRef) {
+        const v = swarm.hauls.find((one) => one.on && one.letGo < 0 && one.tick === receipt.tick);
+        if (v) {
+          const { gx, gz } = v.centre, off = (c) => (c.x - gx) ** 2 + (c.z - gz) ** 2;
+          for (const c of [...receipt.contacts].sort((a, b) => off(a) - off(b))) {
+            const body = hitBody(c.targetId, c.targetGeneration);
+            if (body && c.targetId !== stateRef.playerId) v.feed(v.take(hitRow(c.targetId, c.targetGeneration, c.x, c.z, c.y, body)), Math.hypot(c.dx || 0, c.dz || 0));
+          }
+        }
+      }
       const arm = receipt?.accepted ? ARM_OF[receipt.power] : undefined;
       if (arm === undefined || !toLocal) return;
       const p = receipt.pos, far = arm === 0; // the rest go by way of your ship
@@ -756,8 +803,9 @@ export function createTargetReticle({
         swarm.send(arm, false, tl.x, Number.isFinite(p.y) ? p.y : 0, tl.z);
       } else swarm.send(arm, true);
     },
-    /** One of your own Shoves has gone off: strokes leave your hull in this very frame, whoever is there. */
+    /** One of your own Shoves has gone off, or a Pull has been cast. Shove: strokes leave your hull in this very frame, whoever is there. */
     noteField(p) {
+      if (p?.kind === 'well') { pulled(p); return; }
       if (p?.kind !== 'repulsor' || p.planted || !(p.radius > 0) || !p.center || !toLocal || !String(p.fieldId).startsWith('field_repulsor_')) return;
       const free = String(p.fieldId).includes('oneoff'), hx = F.core.x - F.ship.x, hz = F.core.z - F.ship.z;
       const v = swarm.shove({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId, free,
@@ -768,6 +816,11 @@ export function createTargetReticle({
     /** The force as it arrives: small Brood the cast could not name, and all who are hit by a Shove nobody pressed. */
     noteContacts(packet) {
       for (const c of packet?.contacts || []) {
+        if (c.kind === 'well') {
+          const v = haulOf(c.fieldId), body = v && c.targetId !== stateRef.playerId && hitBody(c.targetId, c.generation);
+          if (body) v.feed(v.take(hitRow(c.targetId, c.generation, 0, 0, 0, body)), Math.hypot(c.dx, c.dz));
+          continue;
+        }
         if (c.kind !== 'repulsor') continue;
         const v = castOf(c.fieldId), body = v && hitBody(c.targetId, c.generation);
         if (body) v.adopt(hitRow(c.targetId, c.generation, 0, 0, 0, body));

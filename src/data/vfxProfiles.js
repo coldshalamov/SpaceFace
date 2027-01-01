@@ -104,16 +104,14 @@ export function projectileSkipsVisualFactoryMesh(entityOrWeaponId, weaponData = 
 //     body      the contact also draws its own authored body (see _onProjectileHit's mode switch)
 //     damage    how damage sets spark count and reach
 //
-// Example, Pull (POWER_IDENTITIES.pull.recipe), drawn by render/vfx/kit/powerPull.js:
+// Example, Pull (POWER_IDENTITIES.pull.recipe): the friend draws it (render/friendPull.js), and vfx/kit/powerPull.js lights it:
 //
 //   composeEffect('gravity', {
-//     variant: 'pull-well', source: 'throat', path: 'inward', receiver: 'accepted-impulse',
-//     stages: { igniteS: 0.15, releaseS: 0.2 },
-//     inputs: { radiusWU: { throatFraction: 0.235, throatMaxWU: 54 } },
-//     primitives: { stream: 'ACCRETION', throat: 'LENS_THROAT' }, ...
+//     variant: 'friend-hands', source: 'hand', path: 'inward', receiver: 'accepted-impulse',
+//     stages: { igniteS: 0.15, releaseS: 0.2 }, light: { ... }
 //   })
 //
-// The source ignites with zero receivers. Each accepted contact row then adds its own stroke pair.
+// The source ignites with zero receivers. Each body named by an accepted contact row then gets a hand of its own.
 // To vary an effect, compose over a recipe: composeEffect(pull.recipe, { stages: { igniteS: 0.3 } }).
 // Add a field only with the presenter that reads it. family, layers, verb and variant name the row.
 
@@ -795,13 +793,8 @@ function buildWeaponIdentities() {
 export const WEAPON_IDENTITIES = buildWeaponIdentities();
 
 const PULL_EFFECT = composeEffect('gravity', {
-  variant: 'pull-well', source: 'throat', path: 'inward', receiver: 'accepted-impulse',
+  variant: 'friend-hands', source: 'hand', path: 'inward', receiver: 'accepted-impulse',
   stages: { igniteS: 0.15, releaseS: 0.2 },
-  inputs: { radiusWU: { throatFraction: 0.235, throatMaxWU: 54 } },
-  primitives: { stream: 'ACCRETION', throat: 'LENS_THROAT' },
-  shape: { reaches: [1, 0.74, 0.89, 0.54], twist: 4.85, mouthFraction: 0.34, bankFraction: 0.17, bankMaxWU: 28 },
-  motion: { spinRadS: 0.52, throatRest: 0.54 },
-  material: { edge: [0.19, 1.64, 2.22], hot: [2.16, 1.79, 3.1], cool: [0.59, 0.49, 0.85] },
   light: { color: '#d9c8ff', intensity: 36, castYWU: 26, holdYWU: 22 },
   contact: null,
 });
@@ -817,10 +810,8 @@ export const POWER_IDENTITIES = Object.freeze({
     aliases: Object.freeze(['well']),
     delivery: 'field',
     recipe: PULL_EFFECT,
-    // What the shared field-contact stroke reads (powerVisualShared.showFieldContacts).
     picture: Object.freeze({ family: 'well', variant: PULL_EFFECT.variant, physical: PULL_EFFECT.family,
-      source: PULL_EFFECT.source, receiver: PULL_EFFECT.receiver,
-      hot: PULL_EFFECT.material.hot, cool: PULL_EFFECT.material.cool, reducedGain: PULL_EFFECT.reduced.flash }),
+      source: PULL_EFFECT.source, receiver: PULL_EFFECT.receiver, color: PULL_EFFECT.light.color }),
     voice: Object.freeze({ cast: 'sfx_field_deploy_well', loop: 'sfx_field_loop_well', finish: null }),
     icon: 'thumb:fortify_gravity_beacon',
     iconTone: 'exotic',

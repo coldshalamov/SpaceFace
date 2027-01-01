@@ -5,7 +5,6 @@ import { vfx } from '../src/render/vfx.js';
 import { createDamagePose } from '../src/render/ships/shipDamage.js';
 import { BreakawayHardware, breaksFitting } from '../src/render/vfx/breakawayHardware.js';
 import { FragmentBursts } from '../src/render/vfx/fragmentBursts.js';
-import { emitPullPower, sustainPullPower } from '../src/render/vfx/kit/powerPull.js';
 import { onMasslineInstrument } from '../src/audio/elementaryVoices.js';
 
 test('a salvaged Mule uses its old tow socket on both paths without changing the joint', async () => {
@@ -82,27 +81,6 @@ test('a fitting never survives its resources, clock rewind or slot reset', () =>
     if (age == null) pool.clear(); else pool.update(1 + age);
     assert.equal(scene.children.length, 1); assert.equal(pool.live, 0);
   }
-});
-
-test('a released pull drains at its held angle and height after the receiver slot changes', () => {
-  const field = { kind: 'well', id: 7, radius: 96, center: { x: 0, z: 0 } };
-  const rock = { occupantGeneration: 4, radius: 8, alive: true, pos: { x: 0, y: 11, z: 47 } };
-  const state = { fields: { active: [field] }, entities: new Map([[8, rock]]) };
-  const sheets = [];
-  const fx = { _toLocal: (x,z) => ({x,z}), time: 0, sheet: {}, stats: {casts:0},
-    sheets: { emitSustained: s => sheets.push({...s}) }, wells: new Map(), reduced: {}, host: {} };
-  emitPullPower(fx, 0, 0, 96, 7, state, { seed: 31 });
-  fx.time = .5;
-  fx.wells.get(7).loads = [{ time: .5, id: 8, generation: 4, dv: 20 }];
-  sustainPullPower(fx, state);
-  const held = sheets[0];
-  assert.ok(Math.abs(Math.cos(held.p1)) < 1e-6);
-  assert.ok(held.y0 > 11 && held.p2 < 60);
-  sheets.length = 0; rock.pos.x = 1200; rock.occupantGeneration++; state.fields.active.length = 0;
-  sustainPullPower(fx, state);
-  assert.deepEqual(sheets[0], held);
-  fx.time += .6; sustainPullPower(fx, state);
-  assert.equal(fx.wells.size, 0);
 });
 
 test('the drill follows the last local bite and never follows the next occupant during shutdown', () => {

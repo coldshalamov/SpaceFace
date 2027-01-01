@@ -286,7 +286,7 @@ import { SWING_HAUL_EVENTS, clearSwingHaul } from './masslineSwingTrace.js';
 
 
 import { PowerFx } from './vfx/kit/powerFx.js';
-import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
+import { hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { WORKS_EVENTS } from './friendWorks.js';
 
@@ -2282,10 +2282,7 @@ export const vfx = {
     add('swarm:smartBomb', (p) => this._onCallinStrike('bomb', p));
     add('swarm:callinTelegraph', (p) => this._onCallinStrike('paint', p));
     add('swarm:callinStrike', (p) => this._onCallinStrike('strike', p));
-    add('fields:contacts', (p) => {
-      showFieldContacts(this._powerFx, this.state, p);
-      this._targetReticle?.noteContacts(p);
-    });
+    add('fields:contacts', (p) => this._targetReticle?.noteContacts(p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
     add('presentation:powerOutcome', (p) => {
       this._ensurePowerFx()?.onOutcome(p, this.state);
@@ -2295,7 +2292,6 @@ export const vfx = {
       this._ensurePowerFx()?.onFieldDeployed(p, this.state);
       this._targetReticle?.noteField(p);
     });
-    add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));
     add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p, this.state));
     add('massSeed:stakeCast', (p) => this._ensurePowerFx()?.stakeCast(p, this.state));
     add('pilot:levelUp', (p) => this._ensurePowerFx()?.levelUp(p, this.state));

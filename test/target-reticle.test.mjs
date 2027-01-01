@@ -229,6 +229,50 @@ test('Shove: strokes leave your hull in the same frame for everyone named, ride 
   reticle.dispose();
 });
 
+test('Pull: a hand on everyone the force has, for as long as it has them', () => {
+  flight = true;
+  const { reticle, state, move, run } = rig(), ship = (id, x, z, more) => {
+    const e = { id, type: 'ship', alive: true, occupantGeneration: 1, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 6, rot: 0, ...more };
+    state.entities.set(id, e); return e;
+  };
+  state.playerId = 1; state.simTime = 10; state.tick = 600; state.fields = { active: [] };
+  ship(1, -60, 0, { radius: 10 });
+  const a = ship(2, 90, 0), b = ship(3, 50, -60, { mass: 400, radius: 20 });
+  move(760, 400); run(0.8);
+  const rest = reticle.swarm.body.geometry.instanceCount, live = () => reticle.swarm.hauls.filter((v) => v.on);
+  const cast = (fieldId, more) => {
+    reticle.noteField({ fieldId, kind: 'well', center: { x: 50, z: 0 }, radius: 190, ...more });
+    if (!more?.planted) state.fields.active.push({ id: fieldId, kind: 'well', center: { x: 50, z: 0 }, radius: 190 });
+  };
+  cast('arena_7', { planted: true });
+  assert.equal(live().length, 0, 'the Hall has its own');
+  cast('field_well_600_1');
+  reticle.notePower({ power: 'pull', accepted: true, tick: 600, pos: { x: 50, z: 0 }, contacts: [
+    { targetId: 3, targetGeneration: 1, x: 50, z: -60, dx: 0, dz: 1 }, { targetId: 2, targetGeneration: 1, x: 90, z: 0, dx: -4, dz: 0 },
+    { targetId: 1, targetGeneration: 1, x: -60, z: 0, dx: 1, dz: 0 }, { targetId: 'brood:44', x: 0, z: 20 }] });
+  run(STEP);
+  const [v] = live();
+  assert.deepEqual([v.id[0], v.id[1], v.used.filter(Boolean).length], [2, 3, 2], 'nearest first, never you, nobody it cannot find');
+  assert.ok(v.heavy[1] > 0.9 && v.heavy[0] === 0);
+  assert.ok(reticle.swarm.body.geometry.instanceCount > rest + 250, 'in this very frame');
+  const go = (seconds) => { for (let i = 0; i < Math.round(seconds / STEP); i++) { state.simTime += STEP; run(STEP); } };
+  go(0.25);
+  assert.ok(v.land[0] >= 0 && v.land[1] >= 0);
+  a.pos.x = 80; go(STEP);
+  assert.equal(v.x[0], 80, 'it rides what it holds');
+  a.alive = false; go(STEP);
+  assert.equal(v.holds(2), false, 'nothing is held that is gone');
+  b.pos.z = -260; go(STEP);
+  assert.equal(v.holds(3), false, 'nor what the force no longer reaches');
+  run(0.5);
+  assert.equal(live().length, 1, 'the world stood still, so it did');
+  state.fields.active.length = 0; go(0.1);
+  assert.ok(v.letGo >= 0);
+  go(1);
+  assert.equal(live().length, 0);
+  reticle.dispose();
+});
+
 test('in third person the body stays, out at the depth of what is pointed at, and the eye does not move', () => {
   flight = true;
   const { reticle, state, move, run, lock } = rig();

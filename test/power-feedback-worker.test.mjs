@@ -5,7 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { vfx } from '../src/render/vfx.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { composeEffect, powerIdentity } from '../src/data/vfxProfiles.js';
 import { hitFactPipeline, powerOutcome } from '../src/systems/powerVerbs.js';
@@ -64,107 +63,22 @@ test('one worker outcome strokes the chosen life along the accepted impulse, eve
   assert.equal(fx.activeStakes.size, 0);
 });
 
-test('Pull follows the Swarm packet once at the visible hull, across a stale structural mirror', t => {
-  const { state, fx, actor, deploy, step, deliver } = fixture(t);
-  const mirror = { ...actor, pos: { x: 1020, z: 500 }, vel: { x: 0, z: 0 } };
-  state.entityList.push(mirror); state.entities.set(mirror.id, mirror);
-  deploy('well');
-  const before = fx.sparks.emitted;
-  actor.vel.x = 20; mirror.vel.x = 70; step(61);
-  assert.equal(fx.sparks.emitted, before);
-  const packet = { tick: 61, contacts: [{ fieldId: 'well', kind: 'well',
-    targetId: actor.id, generation: actor.occupantGeneration, dx: -20, dz: 0 }] };
-  deliver('fields:contacts', packet);
-  assert.equal(fx.sparks.emitted - before, 2);
-  const [position, velocity, size] = fx.sparks.attrs;
-  for (const i of [before, before + 1]) {
-    assert.ok(position.getX(i) < 40, 'on the leading face');
-    assert.ok(Math.abs(Math.hypot(position.getX(i) - 40, position.getZ(i)) - actor.radius) < 1e-4, 'on the drawn hull');
-    assert.ok(velocity.getX(i) < 0 && velocity.getZ(i) === 0, 'inwards, despite lateral drift');
-    assert.ok(size.getX(i) >= 3.5);
-  }
-  actor.occupantGeneration++; actor.vel.x = 100; step(68);
-  deliver('fields:contacts', packet);
-  assert.equal(fx.sparks.emitted - before, 2, 'a new occupant does not inherit the old force receipt');
-});
-
-test('Pull grips a packet-only target on accepted contact, independently of velocity', t => {
-  const { fx, actor, deliver, deploy, step } = fixture(t);
-  deploy('well');
-  deliver('fields:pullMarked', { fieldId: 'well', targetId: actor.id });
-  deliver('fields:contacts', { tick: 60, contacts: [{ fieldId: 'well', kind: 'well',
-    targetId: actor.id, generation: actor.occupantGeneration, dx: -2, dz: 0 }] });
-  step(60);
-  const [position, velocity, , color] = fx.sparks.attrs;
-  let streaks = 0;
-  for (let i = 0; i < fx.sparks.highWater; i++) if (color.getW(i) === SPARK_SHAPE.STREAK) {
-    // Tension leaves the leading face of the hull (178656e576).
-    assert.ok(position.getX(i) < 40); assert.ok(velocity.getX(i) < 0);
-    assert.ok(Math.abs(Math.hypot(position.getX(i) - 40, position.getZ(i)) - 9) < 1e-4);
-    streaks++;
-  }
-  assert.equal(streaks, 2);
-  const count = fx.sparks.emitted;
-  step(60);
-  assert.equal(fx.sparks.emitted, count, 'a held frame does not replay the mark');
-});
-
-function sustainedKinds(fx) {
-  const material = fx.sheets.arrays[3];
-  return Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => material[i * 4 + 3]);
-}
-
-test('Pull burns with nobody in it; each field then answers once for each life it moves', t => {
+test('Pull and Shove leave their contacts to the swarm: no spark, no sheet, one light each', t => {
   const { state, fx, actor, deliver, deploy, step } = fixture(t);
-  const other = { ...actor, id: 3, pos: { x: 960, z: 500 }, vel: { x: 0, z: 0 } };
-  state.render.combatActors.entities.set(other.id, other);
-  const row = (kind, body, dx) => ({ fieldId: kind, kind, targetId: body.id, generation: body.occupantGeneration, dx, dz: 0 });
+  const row = kind => ({ fieldId: kind, kind, targetId: actor.id, generation: actor.occupantGeneration, dx: -2, dz: 0 });
   const start = fx.sparks.emitted;
-  deploy('well');
-  step(66);
-  const { shape } = powerIdentity('pull').recipe;
-  const kinds = sustainedKinds(fx);
-  assert.equal(kinds.filter(k => k === SHEET_KIND.ACCRETION).length, shape.reaches.length, 'the intake is the picture');
-  assert.equal(kinds.filter(k => k === SHEET_KIND.LENS_THROAT).length, 1, 'around one throat');
-  assert.equal(fx.sparks.emitted, start, 'an empty cast claims no contact');
-
-  deliver('fields:contacts', { tick: 66, contacts: [row('well', actor, -2), row('well', other, 2)] });
-  assert.equal(fx.sparks.emitted - start, 4, 'two lives, one stroke pair each');
-  const [position, velocity] = fx.sparks.attrs;
-  assert.ok(position.getX(start) > 0 && velocity.getX(start) < 0);
-  assert.ok(position.getX(start + 2) < 0 && velocity.getX(start + 2) > 0, 'both bodies are drawn inward');
+  deploy('well'); deploy('repulsor'); step(66);
+  deliver('fields:contacts', { tick: 66, contacts: [row('well'), row('repulsor')] });
   step(67);
-  assert.equal(fx.sparks.emitted - start, 4, 'a held frame adds nothing');
-
-  deploy('repulsor');
-  const both = fx.sparks.emitted;
-  deliver('fields:contacts', { tick: 67, contacts: [row('well', actor, -2), row('repulsor', actor, 3)] });
-  assert.equal(fx.sparks.emitted - both, 2, 'a Shove on the same life adds none here: its strokes are the swarm');
-  assert.ok(velocity.getX(both) < 0);
-});
-
-test('a released Pull drains, and a new cast on its id owes nothing to the old receipt', t => {
-  const { state, fx, actor, deliver, deploy, step } = fixture(t);
-  const packet = { tick: 66, contacts: [{ fieldId: 'well', kind: 'well', targetId: actor.id,
-    generation: actor.occupantGeneration, dx: -2, dz: 0 }] };
-  deploy('well');
-  step(66);
+  assert.equal(fx.sparks.emitted, start);
+  assert.equal(fx.sheets.sustainedCursor, 0);
+  assert.equal(fx.wells.size, 1);
   state.fields.active.length = 0;
-  step(67);
-  assert.ok(sustainedKinds(fx).length > 0, 'the current is still draining');
-  const start = fx.sparks.emitted;
-  deliver('fields:contacts', packet);
-  assert.equal(fx.sparks.emitted, start, 'a released field grips nothing');
-  step(90);
+  step(68); step(90);
   assert.equal(fx.wells.size, 0);
-  deploy('well');
-  step(91);
-  assert.equal(fx.sparks.emitted, start, 'the reused id starts with no contact');
-  deliver('fields:contacts', { ...packet, tick: 91 });
-  assert.equal(fx.sparks.emitted - start, 2);
 });
 
-test('the live Pull draws what its recipe says', t => {
+test('the live Pull light follows its recipe', t => {
   const { fx, deploy, step } = fixture(t);
   const recipe = powerIdentity('pull').recipe;
   deploy('well');
@@ -172,13 +86,9 @@ test('the live Pull draws what its recipe says', t => {
   assert.equal(well.recipe, recipe, 'the cast resolves the public Pull row');
   step(69); // 0.15 s
   assert.ok(Math.abs(well.light.intensity - recipe.light.intensity) < 1e-3, 'lit at the end of ignition');
-  const authored = sustainedKinds(fx).length;
-  well.recipe = composeEffect(recipe, { stages: { igniteS: 0.6 }, shape: { reaches: [1, 0.74] },
-    primitives: { stream: 'LENS_THROAT' } });
+  well.recipe = composeEffect(recipe, { stages: { igniteS: 0.6 } });
   step(69);
   assert.ok(Math.abs(well.light.intensity - recipe.light.intensity / 4) < 1e-3, 'a slower ignition is a quarter lit');
-  assert.equal(sustainedKinds(fx).length, authored - 2, 'two fewer streams');
-  assert.ok(sustainedKinds(fx).every(k => k === SHEET_KIND.LENS_THROAT), 'on the other primitive');
 });
 
 test('Pin uses remaining world flight time and ignores the previous anchor’s delayed collapse', t => {

@@ -1,4 +1,3 @@
-import { powerIdentity } from '../../../data/vfxProfiles.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../../data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 // PowerVisuals — the five powers' three-beat physical force choreography (POWERS-LOOK-1).
@@ -13,7 +12,6 @@ import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 // Hard law (owner 2026-11-28): ZERO rings ("Sonic rings" forbidden). Every shockwave is an open,
 // broken directional crest or sculpted 3D bow wall; every glow has a visible physical source and
 // throws real light onto nearby hulls and asteroid faces.
-import { SPARK_SHAPE, SPARK_ADD } from './sparkLook.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { frameViewOf } from '../../frameView.js';
 import { representativeActorForId } from '../../representativeCombatActors.js';
@@ -39,66 +37,6 @@ export function powerBody(state, id, out) {
   out.rot = pose.rot ?? body.rot;
   out.radius = body.radius; out.vel = body.vel;
   return out;
-}
-
-const receiver = { pos: {} };
-// Pull's own strokes, one pair to each body it has hold of: no body search, no inferred velocity.
-// (Shove's hits are drawn by the pointer's swarm: render/friendShove.js.)
-export function showFieldContacts(fx, state, packet) {
-  if (!fx || !packet?.contacts || !Number.isSafeInteger(packet.tick)) return;
-  const step = packet.tick;
-  for (const hit of packet.contacts) {
-    const recipe = powerIdentity(hit.kind)?.picture;
-    if (recipe?.receiver !== 'accepted-impulse') continue;
-    const field = fx.wells.get(hit.fieldId);
-    if (!field || field.releaseAt != null || hit.generation == null || hit.targetId == null) continue;
-    const body = powerBody(state, hit.targetId, receiver);
-    if (!body || body.generation !== hit.generation || !(body.radius > 0)) continue;
-    const dv = Math.hypot(hit.dx, hit.dz);
-    if (!(dv > 0 && Number.isFinite(dv))) continue;
-    // Receipts are ordered by simulation step. Keep only that step's bounded
-    // receiver set on the deployment, including when the bridge repeats it.
-    if (step < field.sampleStep) continue;
-    const seen = field.receivers ??= new Map();
-    if (field.sampleStep !== step) { seen.clear(); field.sampleStep = step; }
-    if (seen.get(hit.targetId) === hit.generation) continue;
-    seen.set(hit.targetId, hit.generation);
-    const ux = hit.dx / dv, uz = hit.dz / dv;
-    const { x, z } = fx._toLocal(body.pos.x, body.pos.z);
-    const width = Math.min(6, Math.max(1.8, (fx.host.wuPerPx?.(x, z) || 0) * 2.4));
-    const radius = body.radius;
-    // Tension leaves the leading face.
-    const angle = Math.atan2(-uz, -ux), count = field.recipe.shape.reaches.length;
-    const sector = (Math.round((angle - field.heading) * count / TAU) % count + count) % count;
-    const loads = field.loads ??= [];
-    const load = loads[sector] ??= {};
-    if (load.step !== step || dv > load.dv) {
-      load.step = step; load.dv = dv; load.angle = angle; load.time = fx.time;
-      load.id = hit.targetId; load.generation = hit.generation;
-    }
-    const y = (body.pos.y || 0) + Math.max(2, radius * 0.22);
-    const speed = fx.reduced.motion ? 0 : Math.min(280, width * 20 + 38 * Math.log1p(dv));
-    const gain = fx.reduced.flash ? recipe.reducedGain : 1;
-    const { hot, cool } = recipe;
-    for (let side = -1; side <= 1; side += 2) {
-      const lateral = side * Math.min(width * 0.55, radius * 0.25);
-      const support = Math.sqrt(radius * radius - lateral * lateral);
-      fx._spark(x + ux * support - uz * lateral, y, z + uz * support + ux * lateral, ux * speed, 0, uz * speed,
-        fx.time, 0.18, width, 0.4, 0, 0.12,
-        hot[0] * gain, hot[1] * gain, hot[2] * gain, cool[0], cool[1], cool[2],
-        SPARK_SHAPE.STREAK, SPARK_ADD);
-    }
-  }
-}
-
-// The solver staggers continuous receipts over six steps. Modulate only the
-// existing sheet in that sector. Never re-emit a strike from a retained load.
-export function sheetLoad(fx, state, field, i, out = receiver) {
-  const load = field.loads?.[i];
-  if (!load || field.releaseAt != null) return 0;
-  const fade = 1 - (fx.time - load.time) / 0.14;
-  if (fade <= 0 || powerBody(state, load.id, out)?.generation !== load.generation) return 0;
-  return fade * Math.min(1, Math.log1p(load.dv) * 0.55);
 }
 
 export function unit(seed, i) {

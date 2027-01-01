@@ -20,6 +20,7 @@
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
 //   POUR    the swarm running up the Rope into your ship, the once it is found.
 //   SHOVE   strokes of the same specks, out of your hull at everything in reach (friendShove.js).
+//   PULL    an arm to a knot of light, and from the knot a hand on every body the force has (friendPull.js).
 //
 // Every place a grain can be is worked out live each frame. Only the distance still to go eases, so a
 // mark never lags the ship it is on. Nothing here reads game state: the caller (targetReticle.js) fills
@@ -34,6 +35,7 @@ import {
   armPoint, createLimbs, FINGER, foldNear, FRIEND, JOINTS, onLimb, smoothstep, stepTrip, swoopPoint, SWOOP, TAIL, tick,
 } from './friendShape.js';
 import { createVolley, SHOVE, VOLLEY_GRAINS } from './friendShove.js';
+import { createHaul, HAUL_GRAINS } from './friendPull.js';
 
 export const GRAINS = 320;
 const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, VISIT = 4, STRAND = 5, POUR = 6, BRACE = 7;
@@ -82,6 +84,7 @@ const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * ARC_
 const FLOATS = 16;
 const VOLLEYS = 2; // a card fires Shove again half a second later
 const SHOVE_ARM = 1;
+const PULL_ARM = 0, HAULS = 2; // and Pull too
 const EXTRA = 4; // lead glyph, hit tick, the eye and the light between the seated facets
 const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4, SHAPE_IRIS = 5;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
@@ -371,7 +374,7 @@ export function createLivingPointer() {
     mesh.onBeforeRender = onBeforeRender;
     return { geometry, mesh, data, buffer, range: { start: 0, count: 0 }, used: 0 };
   }
-  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body', VOLLEYS * VOLLEY_GRAINS);
+  const top = createLayer('sf-target-reticle'), under = createLayer('sf-friend-body', VOLLEYS * VOLLEY_GRAINS + HAULS * HAUL_GRAINS);
   const { geometry, mesh } = top;
   function commit(layer) {
     layer.geometry.instanceCount = layer.used;
@@ -530,7 +533,7 @@ export function createLivingPointer() {
     const dist = Math.hypot(F.home.x, F.home.y), near = F.ship.on ? foldNear(dist / ui) : 0;
     fold = Math.max(near, small, 0.8 * tucked);
     dim = 1 - 0.38 * small;
-    const asked = Math.max(F.effort, striking() ? 1 : 0, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
+    const asked = Math.max(F.effort, striking() || hauling() ? 1 : 0, biteT >= 0 && biteT < SWOOP.total ? 1 : 0, F.grip.on ? 0.2 + 0.5 * F.grip.load : 0);
     for (let j = 0; j < FRIEND.arms; j++) if (sent[j] > 0) { sent[j] = Math.max(0, sent[j] - dt); }
     order = still ? asked : asked > order ? Math.min(asked, order + dt / FRIEND.snapS) : Math.max(asked, order - dt / FRIEND.loosenS);
 
@@ -764,7 +767,10 @@ export function createLivingPointer() {
     const j = (i / ARM_GRAINS) | 0, go = trip[j];
     if (go <= 0) return;
     const lane = (i % ARM_GRAINS) / ARM_GRAINS, q = clamp01(go * 1.45 - 0.45 * lane), e = q * q * (3 - 2 * q);
-    const a = F.arms, home = a.atShip[j] && F.winch.on, tx = home ? F.winch.x : a.x[j], ty = home ? F.winch.y : a.y[j], tz = home ? F.winch.z : a.z[j];
+    const a = F.arms, home = a.atShip[j] && F.winch.on;
+    let tx = home ? F.winch.x : a.x[j], ty = home ? F.winch.y : a.y[j], tz = home ? F.winch.z : a.z[j];
+    // Pull's arm swam home into the hand when it let go. It rests there and grows out again as the power comes back.
+    if (j === PULL_ARM && !hauling()) { tx = F.body.x; ty = F.body.y; tz = F.body.z; }
     const dx = tx - X, dy = ty - Y, dz = tz - Z, px = F.body.wpp, l = Math.hypot(dx, dy, dz) || 1;
     const { right: r, up: u } = F, ax = (r.x * dx + r.y * dy + r.z * dz) / l, ay = (u.x * dx + u.y * dy + u.z * dz) / l;
     const sway = Math.sin(e * Math.PI) * l * 0.1 * (j & 1 ? -1 : 1) + Math.sin(e * 9 + lane * 6) * 3 * px * Math.sin(e * Math.PI);
@@ -809,6 +815,15 @@ export function createLivingPointer() {
         for (let k = F.sparse ? i & 1 : 0; k < SHOVE.grains; k += F.sparse && k > 1 ? 2 : 1) lash(v.speck(speck, k), lens, into);
       }
     }
+  }
+  // ---- Pull --------------------------------------------------------------------------------------------------
+  const hauls = Array.from({ length: HAULS }, createHaul);
+  const hauling = () => { for (const v of hauls) if (v.on && !v.free && v.letGo < 0) return true; return false; };
+  const holding = { hand: null, arm: true, ship: null, wpp: 0.3, scale: 1, still: false };
+  function haulIn() {
+    const e = holding;
+    e.hand = F.body; e.arm = F.core.on && !F.asleep; e.ship = F.ship; e.scale = Math.max(0.9, scale); e.still = F.reduced; e.wpp = F.ship.on ? F.ship.wpp : F.body.wpp;
+    for (const v of hauls) if (v.on) v.draw(e, speck, lash, F.lens, F.into, F.sparse);
   }
   function lash(o, lens, into) {
     let a = o.a * F.fade;
@@ -1422,7 +1437,7 @@ export function createLivingPointer() {
     claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
     under.used = top.used = 0;
-    strike();
+    strike(); haulIn();
     copy(under, 1); copy(under, 2);
     const m = F.mark;
     if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
@@ -1450,6 +1465,7 @@ export function createLivingPointer() {
   function settle() {
     gripWasOn = false; gripAge = 0; diveT = runT = biteT = -1;
     for (const v of volleys) v.end();
+    for (const v of hauls) v.end();
     for (let i = 0; i < GRAINS; i++) { run[i] = 1; if (role[i] !== LOOSE) { owner[role[i]][slot[i]] = -1; role[i] = LOOSE; } }
     moved = false; visitT = -1;
   }
@@ -1480,6 +1496,13 @@ export function createLivingPointer() {
       latest = (latest + 1) % VOLLEYS;
       volleys[latest].begin(cast);
       return volleys[latest];
+    },
+    hauls,
+    /** Pull has been cast. Answers its haul, for the caller to say who the force has. */
+    pull(cast) {
+      const v = hauls.find((one) => !one.on) || (hauls[0].born <= hauls[1].born ? hauls[0] : hauls[1]);
+      v.begin(cast);
+      return v;
     },
     /** A run opens: out of the hull and on to the cursor, spiralling, in about a second. */
     open(frame) {

@@ -4,16 +4,15 @@ import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
-import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { massSeed } from '../src/systems/massSeed.js';
 import { fields } from '../src/systems/fields.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { sheetLoad } from '../src/render/vfx/kit/powerVisualShared.js';
 import { vfx } from '../src/render/vfx.js';
 import { createTargetReticle } from '../src/render/targetReticle.js';
 import { SHOVE } from '../src/render/friendShove.js';
+import { PULL } from '../src/render/friendPull.js';
 
 // The real key, the real field pass, the worker bridge and the live presenter.
 function scene(t, onEvent, systems = [input, fields], reticle = null) {
@@ -80,31 +79,47 @@ test('Shove input sends a stroke of the swarm to the rock really hit', t => {
   assert.equal(s.fx.sparks.emitted, 0);
 });
 
-test('Pull input opens a visible intake on empty space, then grips two rocks on accepted force only', t => {
+test('Pull input sends the arm out to empty space, then hands to two rocks on accepted force only', t => {
+  const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget(), resolve: () => null, raycast: () => null });
+  t.after(() => reticle.dispose());
   let center = null;
   const pulled = new Map();
-  const s = scene(t, (name, p, before, fx) => {
+  const s = scene(t, (name, p) => {
     if (name === 'fields:deployed') { center = { x: p.center.x, z: p.center.z }; return; }
-    assert.equal(fx.sparks.emitted - before, p.contacts.length * 2, 'one stroke pair per accepted contact');
-    for (const hit of p.contacts) if (!pulled.has(hit.targetId)) pulled.set(hit.targetId, { dx: hit.dx, dz: hit.dz });
-  });
+    if (name === 'fields:contacts') for (const hit of p.contacts) pulled.set(hit.targetId, { dx: hit.dx, dz: hit.dz });
+  }, [input, fields], reticle);
+  const draw = () => {
+    globalThis.document = { body: { classList: { contains: () => true } } };
+    try { reticle.update(s.state, (x, z, out) => { out.x = x; out.z = z; return out; }, { wallDt: 1/60, wallT: s.state.simTime }); } finally { delete globalThis.document; }
+  };
+  draw();
   s.press('Digit1');
-  for (let i = 0; i < 4; i++) s.sim.step();
-  assert.ok(center, 'the key cast a Pull');
-  const empty = s.fx.sparks.emitted;
-  s.fx.update(1 / 60, s.state);
-  assert.ok(s.fx.sheets.sustainedCursor > 1, 'the intake and its throat draw with no victim');
-  assert.equal(s.fx.sparks.emitted, empty);
-  assert.equal(pulled.size, 0);
+  const live = () => reticle.swarm.hauls.find(v => v.on);
+  for (let i = 0; i < 4 && !live(); i++) s.sim.step();
+  const haul = live();
+  assert.ok(center && haul, 'on the very step the key was taken');
+  draw();
+  assert.ok(reticle.swarm.body.geometry.instanceCount > 120, 'and it is drawn in that frame');
+  assert.equal(haul.used.some(Boolean), false, 'nobody there, nobody held');
 
   const rocks = [s.rock(center.x + 70, center.z), s.rock(center.x, center.z + 70)];
-  const spots = rocks.map(r => ({ x: r.pos.x, z: r.pos.z }));
-  for (let i = 0; i < 12; i++) s.sim.step();
-  for (const [i, rock] of rocks.entries()) {
-    const hit = pulled.get(rock.id);
-    assert.ok(hit, 'each rock has its own receipt');
-    assert.ok(hit.dx * (center.x - spots[i].x) + hit.dz * (center.z - spots[i].z) > 0, 'towards the throat');
+  const immune = s.rock(center.x - 60, center.z, 0);
+  for (let i = 0; i < 20; i++) { s.sim.step(); draw(); }
+  for (const rock of rocks) {
+    assert.ok(pulled.has(rock.id), 'each rock has its own receipt');
+    const i = haul.id.indexOf(rock.id);
+    assert.ok(i >= 0 && haul.used[i] && haul.land[i] >= 0, 'and a hand on it');
+    assert.equal(haul.gx[i], rock.pos.x, 'that rides it');
   }
+  assert.equal(haul.holds(immune.id), false, 'the force is not on this one');
+  applyFlightKeyEvent(s.sim.registry.get('input'), { code: 'Digit1', pressed: false });
+  const mine = haul.fieldId;
+  const lives = () => s.state.fields.active.some(f => f.id === mine);
+  for (let i = 0; i < 600 && lives(); i++) { s.sim.step(); draw(); if (lives()) assert.ok(haul.on && haul.letGo < 0, 'for as long as it pulls'); }
+  assert.equal(lives(), false);
+  for (let i = 0; i < 60 * PULL.total + 6; i++) { s.sim.step(); draw(); }
+  assert.ok(!haul.on || haul.fieldId !== mine, 'let go, and home');
+  assert.equal(s.fx.sparks.emitted, 0);
 });
 
 test('Pin holds an entrant under opposing loads, cancellation drains only the picture and recycled ids reject old hits', t => {
@@ -112,23 +127,12 @@ test('Pin holds an entrant under opposing loads, cancellation drains only the pi
   const s = scene(t, (name, packet, before, fx) => {
     if (name !== 'fields:contacts') return;
     assert.ok(!packet.contacts.some(h => h.targetId === immune.id));
-    const wells = packet.contacts.filter(h => h.kind === 'well');
-    assert.equal(fx.sparks.emitted - before, wells.length * 2, 'the Pull strokes, and none for the Shove');
+    assert.equal(fx.sparks.emitted, before, 'both are drawn by the swarm');
     const hits = packet.contacts.filter(h => h.targetId === rock.id);
     if (hits.length !== 2) return;
     assert.notEqual(hits[0].fieldId, hits[1].fieldId);
     assert.ok(hits[0].dx * hits[1].dx + hits[0].dz * hits[1].dz < 0);
-    const [origin, velocity] = fx.sparks.attrs;
-    for (const h of hits.filter(h => h.kind === 'well')) {
-      const i = before + 2 * wells.indexOf(h);
-      assert.equal(h.generation, rock.occupantGeneration);
-      const x = origin.getX(i) - rock.pos.x, z = origin.getZ(i) - rock.pos.z;
-      assert.ok(Math.abs(Math.hypot(x, z) - rock.radius) < 1e-4);
-      assert.ok(x*h.dx + z*h.dz > 0);
-      assert.ok(velocity.getX(i)*h.dx + velocity.getZ(i)*h.dz > 0);
-      assert.ok(Math.abs(velocity.getX(i)*h.dz - velocity.getZ(i)*h.dx) < 1e-4);
-      assert.equal(origin.getW(i), Math.fround(fx.time));
-    }
+    for (const h of hits) assert.equal(h.generation, rock.occupantGeneration);
     pair = packet;
   }, [massSeed, fields]);
   const { sim, state, fx, bus } = s;
@@ -138,7 +142,7 @@ test('Pin holds an entrant under opposing loads, cancellation drains only the pi
   state.input.actions = { deployWell: true };
   for (let i = 0; i < 10; i++) step();
   assert.equal(fx.sparks.emitted, 0);
-  assert.ok(fx.sheets.sustainedCursor > 1);
+  assert.equal(fx.wells.size, 1);
   rock = s.rock(85, 0);
   immune = s.rock(85, 45, 0);
   state.input.aimWorld = { x: 85, z: 0 };
@@ -148,14 +152,6 @@ test('Pin holds an entrant under opposing loads, cancellation drains only the pi
   state.input.actions.deployRepulsor = true;
   for (let i = 0; i < 14 && !pair; i++) step();
   assert.ok(pair, 'both accepted sources reached the same pinned occupant in one step');
-  const well = fx.wells.get(pair.contacts.find(h => h.kind === 'well').fieldId);
-  const loaded = well.loads.findIndex(load => load?.id === rock.id);
-  assert.ok(loaded >= 0);
-  const held = () => sheetLoad(fx, state, well, loaded);
-  const weight = held();
-  assert.ok(weight > 0);
-  fx.update(0, state);
-  assert.equal(held(), weight, 'paused sample holds the loaded stream');
   const oldLife = rock.occupantGeneration, id = rock.id;
   sim.helpers.removeEntity(id, { immediate: true });
   const next = s.rock(85, 0);
@@ -166,8 +162,6 @@ test('Pin holds an entrant under opposing loads, cancellation drains only the pi
   const afterReuse = fx.sparks.emitted;
   bus.emit('fields:contacts', pair);
   assert.equal(fx.sparks.emitted, afterReuse);
-  fx.update(0, state);
-  assert.equal(held(), 0, 'the next occupant carries no retained pressure');
   sim.bus.emit('sector:exit', {});
   fx.update(0, state);
   assert.equal(fx.echoes.size, 0);
@@ -180,24 +174,4 @@ test('Pin holds an entrant under opposing loads, cancellation drains only the pi
   assert.equal(fx.wells.size, 0);
   assert.equal(fx.sheets.sustainedCursor, 0);
   assert.equal(fx.sparks.emitted, count);
-});
-
-test('empty powered silhouettes stay distinct without distortion or flash lights', t => {
-  const s = scene(t, () => {});
-  s.state.settings.video = { motionReduce: true, flashReduce: true };
-  s.press('Digit1');
-  for (let i = 0; i < 10; i++) { s.sim.step(); s.fx.update(1/60, s.state); }
-  const sheets = s.fx.sheets;
-  const [, B, , D, , F] = sheets.arrays;
-  assert.equal(sheets.sustainedCursor, 5);
-  assert.equal(D[19], SHEET_KIND.LENS_THROAT);
-  assert.equal(new Set([B[1], B[5], B[9], B[13]]).size, 4);
-  for (let i = 0; i < 16; i += 4) {
-    assert.equal(D[i+3], SHEET_KIND.ACCRETION);
-    assert.ok(B[i+1] > B[i+2] && F[i] > 0);
-  }
-  s.press('Digit2');
-  for (let i = 0; i < 24; i++) { s.sim.step(); s.fx.update(1/60, s.state); }
-  assert.equal(sheets.sustainedCursor, 5, 'Shove adds no sheet: the swarm is its picture');
-  assert.equal(s.fx.sparks.emitted, 0);
 });

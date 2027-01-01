@@ -25,7 +25,6 @@ import {
   emitPinStakeReleased,
   emitPlowLaunchedPower,
   emitPullPower,
-  emitPullReleaseAfterglow,
   emitShovePower,
   sustainShovePower,
   sustainEnergisedTrails,
@@ -43,21 +42,18 @@ test('a power lifecycle reset retires old sheets and keeps a cast received befor
     mode: 'flight', simTime: 10, entities: new Map(), entityList: [],
     fields: { active: [] }, settings: { video: {} },
   };
-  const cast = (fieldId, x) => {
-    fx.onFieldDeployed({ fieldId, kind: 'well', center: { x, z: 0 }, radius: 100 }, state);
-    state.fields.active = [{ id: fieldId, kind: 'well', center: { x, z: 0 }, radius: 100 }];
-  };
+  const cast = (x) => fx.sheets.emit(Object.assign(sheetSpec(), {
+    x0: x, birth: fx.time, life: 5, p1: 0, p2: 1, p3: 2, w0: 4, w1: 4, height: 2, alpha: 1, kind: SHEET_KIND.BOW_WALL, speed: 1, ease: 2,
+  }));
   const { root, material, transient } = fx.sheets;
   const { geometry } = transient;
-  // A Pull publishes through the sustained slice: every sheet of one cast stands at its throat.
-  const anchors = () => [...new Set(Array.from({ length: fx.sheets.geometry.instanceCount }, (_, i) => fx.sheets.attrs[0].getX(i)))];
+  const anchors = () => Array.from({ length: geometry.instanceCount }, (_, i) => transient.attrs[0].getX(i));
 
-  cast('old', 200);
+  cast(200);
   fx.update(0, state);
   assert.deepEqual(anchors(), [200]);
   fx.update(1 / 60, state);
   assert.deepEqual(anchors(), [200], 'a pinned world clock leaves active sheets alone');
-  state.fields.active = [];
 
   fx.resetLifecycle();
   assert.deepEqual(anchors(), []);
@@ -70,13 +66,12 @@ test('a power lifecycle reset retires old sheets and keeps a cast received befor
 
   fx.resetLifecycle();
   state.simTime = 0;
-  cast('new', 400);
+  cast(400);
   fx.update(0, state);
   assert.deepEqual(anchors(), [400], 'the first new-world frame publishes the early receipt');
 
   state.simTime = 0.05;
   fx.update(0, state);
-  state.fields.active = [];
   state.simTime = 0;
   fx.update(0, state);
   assert.deepEqual(anchors(), [], 'unannounced clock rewinds still clear existing sheets');
@@ -346,9 +341,9 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
   emitShovePower(fx, 0, 0, 170, 's1');
   sustainShovePower(fx, state);
   assert.equal(fx.stats.sheets || 0, 0, 'Shove is drawn by the swarm (friendShove.js), not by sheets');
-  // 2. Pull + release afterglow
-  emitPullPower(fx, 90, 20, 190, 'w1', state, { seed: 202 });
-  emitPullReleaseAfterglow(fx, { x: 90, z: 20, R: 190, seed: 202 }, fx.time + 1.0);
+  // 2. Pull
+  emitPullPower(fx, 90, 20, 190, 'w1');
+  assert.equal(fx.stats.sheets || 0, 0, 'so is Pull (friendPull.js)');
   // 3. Pin (stake + anchor)
   fx.sheets.beginSustained();
   emitPinStakeCast(fx, { from: { x: 0, z: 0 }, to: { x: 80, z: 12 }, startAt: 1, endAt: 1.15 }, state);

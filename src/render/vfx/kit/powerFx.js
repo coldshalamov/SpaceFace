@@ -27,7 +27,6 @@ import {
   emitPlowLaunchedPower,
   emitPullPower,
   sustainPullPower,
-  emitPullReleaseAfterglow,
   emitShovePower,
   sustainShovePower,
   sustainEnergisedTrails,
@@ -412,26 +411,15 @@ export class PowerFx {
     if (payload.kind === 'repulsor' && R > 0) {
       this.shove(payload.center.x, payload.center.z, R, payload.fieldId);
     } else if (payload.kind === 'well' && R > 0) {
-      this.pull(payload.center.x, payload.center.z, R, payload.fieldId, state);
+      this.pull(payload.center.x, payload.center.z, R, payload.fieldId);
     }
   }
 
   /** Shove's light. The strokes themselves are the friend's (render/friendShove.js). */
   shove(gx, gz, R, fieldId) { emitShovePower(this, gx, gz, R, fieldId); }
 
-  pull(gx, gz, R, fieldId, state) {
-    const seed = hashString(String(fieldId) + ':' + Math.round(this.time * 1000));
-    emitPullPower(this, gx, gz, R, fieldId, state, { seed });
-  }
-
-  pullMarked(p, state) {
-    const well = this.wells.get(String(p?.fieldId));
-    if (!well || p.targetId == null || this.reduced.motion) return;
-    const body = powerBody(state, p.targetId, _powerDrawn);
-    if (!body || (p.targetGeneration != null && p.targetGeneration !== body.generation)) return;
-    well.markedId = body.id;
-    well.markedLife = body.generation;
-  }
+  /** Pull's light. The arm, the knot and the hands are the friend's (render/friendPull.js). */
+  pull(gx, gz, R, fieldId) { emitPullPower(this, gx, gz, R, fieldId); }
 
   _pullMotes(x, z, R, seed, base, n, t0, y = 0) {
     // Motes start on the rim and fall the whole radius in ~0.9 s (r(t) = R - a t^2 / 2), spiralling.
@@ -1269,7 +1257,6 @@ export class PowerFx {
     this.sparks.reproject(dx, dz);
     this.sheets.reproject(dx, dz);
     for (const echo of this.echoes.values()) { echo.x += dx; echo.z += dz; }
-    for (const w of this.wells.values()) { w.x += dx; w.z += dz; }
     if (this.pin) { this.pin.x += dx; this.pin.z += dz; }
     if (this.plow) { this.plow.x += dx; this.plow.z += dz; }
   }

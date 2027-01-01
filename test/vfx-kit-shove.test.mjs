@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, shoveFrontDelay, SHOVE_FRONT_S, POWER_FIELD_MAX_RADIUS } from '../src/render/vfx/kit/powerFx.js';
-import { showFieldContacts } from '../src/render/vfx/kit/powerVisualShared.js';
 import { sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkLook.js';
 import { createKitSparks } from '../src/render/vfx/gpuParticlePool.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
@@ -32,14 +31,6 @@ function host() {
 function state(extra = {}) {
   return { tick: 60, simTime: 1, playerId: 1, settings: { video: {}, accessibility: {} }, fields: { active: [] }, entityList: [], ...extra };
 }
-// FX-30 seam: one accepted field-sample packet, the same shape the sim publishes on
-// fields:contacts and vfx.js forwards to showFieldContacts. Bodies carry the life the
-// packet is checked against (occupantGeneration), as the row tests assert.
-function accepted(fx, s, fieldId, kind, body, dx, dz) {
-  showFieldContacts(fx, s, { tick: s.tick, contacts: [{ fieldId, kind, targetId: body.id,
-    generation: body.occupantGeneration, dx, dz }] });
-}
-
 const arcs = (fx) => {
   const D = fx.sheets.arrays[3];
   let n = 0;
@@ -67,7 +58,6 @@ test('Shove throws one violet-white light and no matter of its own: the strokes 
   assert.equal(h.calls.light.length, 1, 'one light per cast');
   assert.ok(h.calls.light[0].peak >= 8, 'a real flash, not a glow');
   assert.equal(h.calls.light[0].color, '#cfc0ff');
-  accepted(fx, s, 'f1', 'repulsor', body, 90, 0);
   assert.equal(fx.stats.particles, 0);
   assert.equal(fx.sheets.sustainedCursor, 0);
   assert.equal(h.calls.distortion.length, 0);
@@ -106,9 +96,7 @@ test('origin rebase moves live particles and echoes together', () => {
   const body = { id: 11, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 20, z: 10 }, vel: { x: 0, z: 0 }, radius: 8 };
   const s = state({ entityList: [body], entities: new Map([[11, body]]) });
   fx.onFieldDeployed({ fieldId: 'f3', kind: 'repulsor', center: { x: 10, z: 10 }, radius: 120 }, s);
-  fx.onFieldDeployed({ fieldId: 'w3', kind: 'well', center: { x: 60, z: 10 }, radius: 120 }, s);
-  accepted(fx, s, 'w3', 'well', body, 40, 0);
-  assert.equal(fx.stats.particles, 2, 'one accepted sample, one stroke pair live in the pool');
+  fx._spark(20, 2, 10, 0, 0, 0, fx.time, 0.5, 2, 1, 0, 0, 1, 1, 1, 1, 1, 1, SPARK_SHAPE.GLOW);
   const x0 = fx.sparks.attrs[0].getX(0);
   fx.reproject(-500, 250);
   assert.equal(fx.sparks.attrs[0].getX(0), x0 - 500);
@@ -116,24 +104,7 @@ test('origin rebase moves live particles and echoes together', () => {
   fx.dispose();
 });
 
-test('reduced motion stills the strokes of a Pull without thinning them', () => {
-  const cast = (settings) => {
-    const body = { id: 21, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
-    const s = state({ entityList: [body], entities: new Map([[21, body]]), settings });
-    const h = host(), fx = new PowerFx(new THREE.Scene(), h);
-    fx.onFieldDeployed({ fieldId: 'a', kind: 'well', center: { x: 200, z: 0 }, radius: 170 }, s);
-    accepted(fx, s, 'a', 'well', body, 60, 0);
-    return fx;
-  };
-  const full = cast({ video: {}, accessibility: {} }), calm = cast({ video: { motionReduce: true }, accessibility: {} });
-  assert.equal(full.stats.particles, 2);
-  assert.equal(calm.stats.particles, 2);
-  assert.ok(full.sparks.attrs[1].getX(0) > 0);
-  assert.deepEqual([calm.sparks.attrs[1].getX(0), calm.sparks.attrs[1].getZ(0)], [0, 0]);
-  full.dispose(); calm.dispose();
-});
-
-test('Pull sustains sheet intake on empty space and drains the last arc on release, with no contracting rings (no rings around things, owner 2026-11-23)', () => {
+test('Pull lights the room while it lives and for 0.2 s after, and draws nothing else here: its hands are the swarm (friendPull.js)', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   const s = state();
@@ -141,23 +112,15 @@ test('Pull sustains sheet intake on empty space and drains the last arc on relea
   fx.onFieldDeployed({ fieldId: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }, s);
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
-  assert.equal(arcs(fx), 0, 'no rings around things, owner 2026-11-23');
-  // The old rule admitted sixteen inward spiral motes per 0.2 s as speculative matter.
-  // FX-30 clauses 2-3 retire cast-well motes: with no accepted samples the well sheds no
-  // particles, and the inward current lives in the ACCRETION sheets' advection instead.
-  assert.equal(fx.sparks.emitted, 0, 'FX-30: an empty cast well emits no mote matter without accepted samples');
-  assert.equal(fx.sheets.sustainedCursor, 5, 'four intake streams and the throat draw on empty space');
   assert.equal(h.calls.light.length, 1);
-  s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   for (let i = 0; i < 40; i++) { s.simTime += 0.05; fx.update(0.05, s); }
   assert.equal(fx.wells.size, 1, 'sustained while the field lives');
   s.fields.active = [];
   s.simTime += 0.05; fx.update(0.05, s);
-  assert.equal(fx.wells.size, 1, 'the removed field retains only its 0.2 s implosion light');
-  assert.equal(fx.sheets.sustainedCursor, 5, 'the draining intake keeps drawing its last arc while it contracts');
+  assert.equal(fx.wells.size, 1, 'the light fades');
   for (let i = 0; i < 5; i++) { s.simTime += 0.05; s.tick += 3; fx.update(0.05, s); }
-  assert.equal(fx.wells.size, 0, 'the release light retires after 0.2 s');
-  assert.equal(fx.sheets.sustainedCursor, 0, 'no sheets survive the drained well');
+  assert.equal(fx.wells.size, 0, 'over 0.2 s');
+  assert.deepEqual([fx.sheets.sustainedCursor, fx.sparks.emitted, arcs(fx)], [0, 0, 0]);
   fx.dispose();
 });
 

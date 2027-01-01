@@ -161,7 +161,8 @@ POWERS-PHYSICS-1 no longer exists: its Pull, Shove and Pin tuning is the only la
   that deploys a field must set it.
 - The old action names stay valid aliases because saved bindings and every owner still use them.
   Rename nothing in `POWER_VERB_ALIASES` without a save migration.
-- Look law, already shipped: Pull is an inward refraction lens with motes and no ring; each power
+- Look law: Pull is the pointer's own arm, a knot of lights with a hand on each body the force has
+  (`src/render/friendPull.js`), and no ring; each power
   uses one light and at most 6 draws; the first cast of each power compiles nothing. Powers lease
   Nocturne's critical light tier (`_setPowerLight` in `vfx.js`, shaped by `applyPowerLight` in
   `powerVisualShared.js`). A new power material must join `createPowerFxPrecompileGroup` or it

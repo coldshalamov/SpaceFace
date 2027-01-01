@@ -59,35 +59,17 @@ test('P4: lens takes the live field radius and peaks smoothly inside the throat 
   field.dispose();
 });
 
-test('P4: unrelated acceleration stays dark and a well has no more than 64 live debris motes',()=>{
-  const f=fixture(50);
-  for(const body of f.bodies){body.vel.x=-body.pos.x;body.vel.z=-body.pos.z;}
-  f.step(1);
-  const [A,V,,C]=f.fx.sparks.attrs;
-  let streaks=0;for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===0)streaks++;
-  assert.equal(streaks,0,'velocity alone is not a contact');
-  for(let tick=2;tick<=72;tick++){
-    f.step(tick);let motes=0;
-    for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===4&&A.getW(i)<=f.fx.time&&A.getW(i)+V.getW(i)>f.fx.time)motes++;
-    assert.ok(motes<=64,`live debris=${motes} at tick ${tick}`);
-  }
-  assert.equal(f.lights.size,1);f.fx.dispose();
-});
-
-test('P4: empty Pull drains the existing current and light over .2 s without spawning debris',()=>{
-  const f=fixture();f.step(3);
-  const initial=[...f.lights.values()][0].intensity;f.step(9);
-  assert.ok([...f.lights.values()][0].intensity>initial);assert.equal(PULL_LOOK.rampS,.15);
-  const particles=f.fx.stats.particles,sheets=f.fx.stats.sheets;
+test('P4: Pull is a light in the room and nothing else here: it lights over .15 s and goes over .2 s',()=>{
+  const f=fixture(50);f.step(3);
+  const lamp=()=>[...f.lights.values()][0].intensity,initial=lamp();f.step(9);
+  assert.ok(lamp()>initial);assert.equal(PULL_LOOK.rampS,.15);
+  const full=lamp();
   f.state.fields.active=[];f.step(10);assert.equal(f.lights.size,1);
-  assert.ok(f.fx.stats.sheets > sheets, 'the streams drain with the light');
-  const outer = f.fx.sheets.arrays[1][1];
-  const start = [...f.lights.values()][0].intensity;
   for(let t=11;t<=16;t++)f.step(t);
-  assert.ok([...f.lights.values()][0].intensity < start);
-  assert.ok(f.fx.sheets.arrays[1][1] < outer, 'last arc contracts toward the iris');
+  assert.ok(lamp()<full);
   for(let t=17;t<=23;t++)f.step(t);
-  assert.equal(f.fx.stats.particles,particles);
+  assert.equal(f.fx.stats.sheets||0,0,'the swarm draws the hands (friendPull.js)');
+  assert.equal(f.fx.sparks.emitted,0);
   assert.equal(f.fx.wells.size,0);
   assert.equal(f.lights.size,0);f.fx.dispose();
 });
