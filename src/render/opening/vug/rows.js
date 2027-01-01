@@ -7,13 +7,34 @@ export async function windows(root,v,rock){
   const pos=[],uv=[],section=[],indices=[];
   const b=v.pell.pos;
   function split(x,y,z,width,phase){
-    for(let i=0;i<=42;i++){
-      const u=i/42, k=pos.length/3;
-      const jag=.17*Math.sin(i*21)+.26*Math.sin(i*.7);
-      const half=width*(.85+.15*Math.cos(i*1.13))*(1.-u*.68);
+    const wall=phase>.6, seed=x(0)*2.37;
+    // Widely separated breaks interrupt the long runs of the seam.
+    const teeth=[];
+    if(wall){
+      const sizes=[1,3,1.6,2.2];
+      let start=.04+.05*Math.sin(seed)**2;
+      for(let j=0;j<4;j++){
+        const size=sizes[(j+Math.floor(Math.abs(seed)))%4];
+        const span=.044*size;
+        const height=.13*size*Math.sign(Math.cos(seed+2.1*j));
+        teeth.push([start,start+.31*span,start+span,height]);
+        start+=span+.108+.055*Math.sin(seed+j)**2;
+      }
+    }
+    const steps=wall?96:42;
+    for(let i=0;i<=steps;i++){
+      const u=i/steps, k=pos.length/3;
+      let jag=.17*Math.sin(i*21)+.26*Math.sin(i*.7);
+      if(wall){
+        jag=.48*Math.sin(8*u+seed)+.2*Math.sin(16*u-seed);
+        for(const [a,b,c,h] of teeth) if(u>a&&u<c)
+          jag+=h*(u<b?(u-a)/(b-a):(c-u)/(c-b));
+      }
+      const half=width*(.85+.15*Math.cos(wall?11*u+seed:i*1.13))*(1.-u*.68);
       // Each bank has a broken throat, a shoulder, and a return into the host rock.
       for(const side of [-1,1]){
-        const cut=.32+.12*Math.sin(i*1.94+side)+.06*Math.cos(i*.6);
+        const cut=wall ? .33+.13*Math.sin(17*u+seed+side)+.08*jag :
+          .32+.12*Math.sin(i*1.94+side)+.06*Math.cos(i*.6);
         const profile=[[0,0],[.048,cut*.62],[.15,cut],[.36+cut*.4,-.045]];
         for(let j=0;j<4;j++){
           const [out,depth]=profile[side<0 ? 3-j : j];
