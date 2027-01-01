@@ -2,7 +2,7 @@ import * as T from 'three';
 import { walls } from '../../../features/tare/rock.js';
 import { at, block, drum, lit, mesh, ring } from './kit.js';
 
-function stone(scene, kit, site) {
+export function stone(scene, kit, site) {
   const lamps = [];
   for (const room of site.rooms) {
     const shape = new T.Shape(room.outline.map(([x, y]) => new T.Vector2(x, y)));

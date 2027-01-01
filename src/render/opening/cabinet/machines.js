@@ -1,0 +1,144 @@
+import * as T from 'three';
+import { at, block, mesh, lit, paint } from '../well/kit.js';
+import { place, YOU } from '../../../features/tare/cabinet.js';
+
+const smooth = T.MathUtils.smoothstep;
+const wear = [0xffe8c9, 0xd9c3ae, 0xcc9471, 0xaca5a2, 0xe4ac82, 0xfff5de].map(v => new T.Color(v));
+
+// One batch per part, including the drawer's repairs. Only the owner's docket says 612.
+export function machines(scene, kit, site, drawer) {
+  drawer.update(0, 0);
+  drawer.root.updateMatrixWorld(true);
+  const batches = [];
+  drawer.root.traverseVisible(m => {
+    if (!m.isMesh || m.geometry.type === 'CircleGeometry') return;
+    const plate = m.geometry.type === 'PlaneGeometry';
+    const batch = at(scene, new T.InstancedMesh(m.geometry, m.material, 54));
+    batch.frustumCulled = false;
+    batches.push({ batch, local: m.matrixWorld.clone(), plate });
+  });
+  const poses = new Map();
+  const pose = new T.Object3D(), matrix = new T.Matrix4(), shade = new T.Color();
+  const details = new Map();
+  function detail(id) {
+    const root = at(scene, new T.Group());
+    details.set(id, root);
+    return root;
+  }
+  const film = detail(611);
+  block(film, paint(0xacc8d9), -1.84, 0.68, 0, 0.57, 0.1, 1.25);
+  block(film, kit.white, -1.63, 0.8, 0.48, 0.23, 0.04, 0.27).rotation.z = 0.6;
+  const ines = detail(603);
+  for (let i = -3; i <= 3; i++) block(ines, paint(i % 2 ? 0xb08d5f : 0xe4caa1), -2, 0.55, i * 0.2, 0.9, 0.13, 0.2);
+  const eyes = detail(594);
+  for (const side of [-1, 1]) {
+    mesh(eyes, new T.CylinderGeometry(0.24, 0.25, 0.04), paint(0xc89967), 1.19, 0.75, side * 0.53);
+    block(eyes, kit.dark, 1.22, 0.78, side * 0.53, 0.18, 0.05, 0.17);
+  }
+  const broom = detail(140);
+  block(broom, kit.iron, 3, 0, 0, 6, 0.12, 0.12);
+  block(broom, kit.yellow, 6, 0, 0, 0.4, 0.2, 2.4);
+  const tray = new T.Group();
+  block(tray, paint(0x65432b), 0, -1.56, 0, 4.85, 0.54, 6.7);
+  block(tray, kit.wall, 0, -1.23, 0, 4.24, 0.15, 6.52);
+  for (const side of [-1, 1]) {
+    block(tray, kit.iron, side * 2.2, -1.17, 0, 0.23, 0.43, 6.5);
+    block(tray, kit.dark, side * 1.7, -1.13, 0, 0.13, 0.1, 6);
+    block(tray, kit.yellow, side * 2.17, -0.92, 2.75, 0.26, 0.1, 0.52);
+  }
+  const trays = tray.children.map(m => {
+    m.updateMatrix();
+    const batch = at(scene, new T.InstancedMesh(m.geometry, m.material, 54));
+    batch.frustumCulled = false;
+    return { batch, local: m.matrix };
+  });
+  function stamp(list, id, light) {
+    pose.updateMatrix();
+    shade.copy(wear[id % 6]).multiplyScalar(light);
+    for (const { batch, local, plate } of list) {
+      if (plate && id !== YOU) continue;
+      batch.setMatrixAt(batch.count, matrix.multiplyMatrices(pose.matrix, local));
+      batch.setColorAt(batch.count++, shade);
+    }
+  }
+  const all = [...batches, ...trays];
+  return now => {
+    const c = site.beat.id === 'cabinet' && site.cabinet;
+    const t = c ? now - c.at : 0;
+    for (const { batch } of all) batch.count = 0;
+    for (const root of details.values()) root.visible = false;
+    poses.clear();
+    if (c) {
+      for (const { id, drone } of c.people.values()) {
+        if (id > YOU || drone?.gone) continue;
+        const age = c.phase === 'lamps' ? t - Math.floor((id - 559) / 9) * 0.15 : 2;
+        if (age < 0) continue;
+        const light = age < 0.11 ? (age < 0.055 ? 0.4 : 0.045) : 1;
+        const fall = c.phase === 'vacate' ? t - (id === 580 ? 0.48 : 0) : 2;
+        const fold = c.phase === 'lamps' ? 0 : smooth(fall, 0.05, 0.9);
+        if (fold < 1) {
+          const home = place(id);
+          pose.position.set(home.x, -fold * 5, -home.y - fold * 3);
+          pose.rotation.set(-fold * 1.45, 0, 0);
+          pose.scale.set(1, 1, 1 - fold * 0.96);
+          stamp(trays, id, light);
+        }
+        if (drone) poses.set(id, { drone, light: light * ((id - 558) % 9 ? 1 : 0.55), fall });
+      }
+    } else {
+      poses.set(YOU, { drone: site.pilot });
+      const s = site.scale;
+      if (s) for (const [id, drone] of [[610, s.lead], [611, s.wick], [140, s.sump]]) {
+        if (drone && !drone.gone) poses.set(id, { drone });
+      }
+    }
+    pose.scale.setScalar(1);
+    for (const [id, { drone, light = 1, fall = 2 }] of poses) {
+      const drop = Math.sin(Math.PI * smooth(fall, 0, 0.72));
+      pose.position.copy(drone.pos);
+      pose.position.y -= drop * (id === YOU ? 0.6 : 0.4);
+      let lean = id === YOU ? -0.12 - drop * 0.21 : 0.035 * Math.sin(id + now * (1 + id % 5 * 0.15));
+      if (id === 594 && now > 14 && now < 16) lean += Math.sin((now - 14) * Math.PI / 2) * 0.42;
+      pose.rotation.set(lean, -drone.rot + (id === YOU ? drop * 0.21 : 0), drop * 0.1, 'YXZ');
+      stamp(batches, id, light);
+      const root = details.get(id);
+      if (root) {
+        root.visible = true;
+        root.position.copy(pose.position);
+        root.quaternion.copy(pose.quaternion);
+      }
+    }
+    for (const { batch } of all) {
+      batch.instanceMatrix.needsUpdate = true;
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+    }
+  };
+}
+
+// Teague's Mule faces into the row. The rope is stitched through the plow.
+export function bus(scene, k, model) {
+  const root = at(scene, new T.Group());
+  root.add(model);
+  const rope = lit(0xb4ff3a);
+  block(root, k.iron, 7.3, 0.2, 0, 2, 4.6, 11);
+  block(root, k.dark, 7.6, 2.54, 0, 2.7, 0.19, 10.8);
+  const points = [];
+  for (let i = -8; i <= 8; i++) {
+    const z = i * 0.61, x = 8.5 - i * i * 0.034;
+    block(root, i % 3 ? k.iron : paint(0xc4501b), x - 0.4, 2.71, z, 1.26, 0.2, 0.48);
+    points.push(new T.Vector3(x, 2.91, z));
+    if (i % 2) block(root, rope, x - 0.45, 2.92, z, 1.32, 0.14, 0.11);
+  }
+  mesh(root, new T.TubeGeometry(new T.CatmullRomCurve3(points), 40, 0.12, 6), rope);
+  const flash = k.pool(root, 0xf4f7ff, 7, 3, 0, 18);
+  const eye = block(root, k.white, 4.3, 3, 0, 1.2, 0.32, 1.2);
+  return b => {
+    root.visible = !!b;
+    if (!b) return;
+    root.position.copy(b.pos);
+    const target = b.low && b.bumps.length ? Math.PI / 2 : -Math.atan2(b.vel.z, b.vel.x);
+    root.rotation.y += Math.atan2(Math.sin(target - root.rotation.y), Math.cos(target - root.rotation.y)) * 0.21;
+    flash.material.opacity = b.backs > 0 ? 1 : 0.22;
+    eye.scale.x = b.backs > 0 ? 2 : 1;
+  };
+}

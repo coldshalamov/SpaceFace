@@ -14,7 +14,7 @@ const models = {
   aft: ['places/place_wasp_frag_aft', 11],
 };
 
-async function hull(path, length) {
+export async function hull(path, length) {
   const { scene } = await new GLTFLoader().loadAsync('./assets/ships/parts/' + path + '.glb');
   const meshes = [];
   scene.traverse(node => { if (node.isMesh && node.name.startsWith('LOD0')) meshes.push(node); });

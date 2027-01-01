@@ -25,10 +25,11 @@ export async function createWellView(site, canvas) {
   scene.background = new T.Color(0x030609);
   const camera = new T.PerspectiveCamera(61, 1, 2, 780);
   camera.rotation.x = -Math.PI / 2;
-  const lights = chamber(scene, kit, site);
-  const play = actors(scene, kit, site);
+  const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
+  const lights = !inbound && chamber(scene, kit, site);
+  const play = !inbound && actors(scene, kit, site);
   const p = site.pilot;
-  camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
+  if (!inbound) camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     target.setSize(innerWidth, innerHeight);
@@ -44,6 +45,12 @@ export async function createWellView(site, canvas) {
         z: camera.position.z + (y - innerHeight / 2) * scale };
     },
     draw(dt, now, x, y) {
+      if (inbound) {
+        inbound(dt, now, x, y);
+        renderer.clear();
+        renderer.render(scene, camera);
+        return;
+      }
       const intro = site.beat.id === 'well' ? 1 - T.MathUtils.smoothstep(now, 2, 4) : 0;
       const age = now - site.fist.end;
       const punch = site.fist.impulse && age < 0.45 ? Math.sin(age * Math.PI / 0.45) * 16 : 0;
