@@ -17,6 +17,12 @@ export function freedFleet(root,kit,cans) {
   const glow=batch(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({
     map:kit.map,color:0xffbb62,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   }),400);
+  const tint=new T.Color();
+  for(let i=0;i<400;i++) {
+    tint.setScalar(i<40?1:1/3);
+    lamps.setColorAt(i,tint);
+    glow.setColorAt(i,tint);
+  }
   const cone=batch(new T.ConeGeometry(.97,8,7,1,true).translate(0,-4,0).rotateZ(Math.PI/2),
     new T.ShaderMaterial({
       transparent:true,depthWrite:false,blending:T.AdditiveBlending,
@@ -24,7 +30,7 @@ export function freedFleet(root,kit,cans) {
         void main(){
           vec4 v=modelViewMatrix*instanceMatrix*vec4(position,1.);
           vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*normal);
-          light=uv.y*uv.y*abs(dot(normalize(v.xyz),n));
+          light=(gl_InstanceID<40?1.:.333)*uv.y*uv.y*abs(dot(normalize(v.xyz),n));
           gl_Position=projectionMatrix*v;
         }`,
       fragmentShader:`varying float light;
@@ -33,26 +39,29 @@ export function freedFleet(root,kit,cans) {
   const pose=new T.Object3D();
   const groups=Array.from({length:40},(_,k)=>{
     const lead=k<4;
-    const depth=lead ? -22+18*k : 100+285*(k*.618%1);
-    const x=lead ? [-24,29,-43,57][k] : Math.sin(k*7.4)*(.4*depth+15);
-    const y=lead ? [8,18,-3,29][k] : depth*(.15+.21*Math.cos(k*17));
+    const depth=lead ? 4+14*k : 72+7.6*k+12*Math.sin(k*5);
+    const x=lead ? [-16,21,-24,28][k] : 18*Math.sin(k*.36)+11*Math.cos(k*4.2);
+    const y=lead ? [8,18,-3,29][k] : 18+depth*.062+12*Math.cos(k*.65);
     return {depth,x,y};
   });
   return (c,p,now,camera)=>{
-    crowd.visible=!!c.lamps;
+    const elapsed=c.tow ? now-c.tow.start : 0;
+    crowd.visible=!!c.lamps && elapsed<10;
     if(!crowd.visible) return;
     for(let i=0;i<c.lamps;i++) {
       const k=Math.floor(i/10), group=groups[k], j=i%10;
       const t=Math.max(0,now-c.quiet-2-i/30);
       const a=i*2.4, spread=Math.sqrt(j)*3.7;
-      const ascent=1-Math.exp(-t*.56);
+      const ascent=1-Math.exp(-t*.48);
+      const fray=T.MathUtils.smoothstep(t,1,11);
       const travel=T.MathUtils.smoothstep(t,0,k<4?14:7);
       // All flights cross the same physical throat before they fan out.
       pose.position.set(
-        group.x*ascent+spread*Math.cos(a)+2*Math.sin(t*.51+k),
+        group.x*fray+spread*(.38+.62*fray)*Math.cos(a)+2*Math.sin(t*.51+k),
         -81+(81+group.y)*ascent+spread*Math.sin(a)+1.5*Math.sin(t+i),
-        T.MathUtils.lerp(-2520+38*Math.sin(k*4),p.z+group.depth,travel)+j*4);
+        T.MathUtils.lerp(-2520+38*Math.sin(k*4),(c.tow ? c.tow.origin-8*elapsed : p.z)+group.depth,travel)+j*4);
       pose.rotation.set(.12*Math.cos(t+i),Math.PI/2+.31*Math.sin(k+t*.33),.62*(1-ascent)+.16*Math.sin(t+i),'YXZ');
+      if(i===0) pose.rotation.y+=1.56*T.MathUtils.smoothstep(elapsed,.4,1.6);
       pose.scale.setScalar(i<40?1.22:1.6);
       pose.updateMatrix();
       if(i<40) for(const b of near) b.setMatrixAt(i,pose.matrix);
