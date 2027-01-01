@@ -587,6 +587,7 @@ export function createTargetReticle({
     const id = String(p.fieldId), hx = F.core.x - F.ship.x, hz = F.core.z - F.ship.z;
     const v = swarm.pull({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId,
       free: !!p.collector || id.includes('oneoff') || !id.startsWith('field_well_'), axis: Math.atan2(hz, hx) });
+    if (blue) v.duration = p.expireAt - v.born;
     v.seen = false; v.tick = Number(id.split('_').at(-2));
   }
 

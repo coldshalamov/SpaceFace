@@ -7,6 +7,7 @@ import { GRIP } from '../friendGrip.js';
 import { FIELD_DEFS } from '../../data/fields.js';
 import { SHOVE } from '../friendShove.js';
 
+const well = oneFeelPhaseTable('well');
 const frontS = oneFeelPhaseTable('repulsor').punchS;
 const unit = x => Math.min(1, Math.max(0, x));
 const idle = { x: 0, y: 0, r: 1, light: 0 };
@@ -120,13 +121,15 @@ export function createPowers(rings, wants, crew) {
   function pull(v, F) {
     if (!v.on || v.letGo>=0) return;
     const key = 'well'+v.fieldId+'/', c = v.centre;
-    const grow = unit(v.age/.24), rim = Math.min(108,v.reach*.67);
+    const grow = unit(v.age/.24), rim = Math.min(86,v.reach*.5,F.height*F.core.wpp*.23);
+    const duration = v.duration > 0 ? v.duration : well.punchS + well.fadeS;
+    const outer = unit((.5-v.age/duration)*6)/3;
     const mouth = 15*F.core.wpp;
     put(key+'mouth', 7, c, mouth*(1+.48*grow), 1.2, { hole:.62, rise:7, spin:-2.1, lamp:2.2 });
-    for (let j=0;j<4;j++) {
+    for (let j=0;outer>0 && j<4;j++) {
       const k = (v.age*.57+j/4)%1;
       const radius = mouth + grow*rim*(1-k*k);
-      put(key+j, 9, c, radius, (.76+.46*k)*Math.sqrt(Math.max(0,Math.sin(k*Math.PI))),
+      put(key+j, 5, c, radius, outer*(.76+.46*k)*Math.sqrt(Math.max(0,Math.sin(k*Math.PI))),
         { spin: 1.6+3*k, ripple:1.35, hole:.79, high:6-13*k, rise:11, arrive:.072, mode:7, a:k });
     }
     for (let i=0;i<v.used.length;i++) {
