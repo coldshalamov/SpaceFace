@@ -459,6 +459,17 @@ export function createFlightHelm(root, state, hooks = {}) {
       const above = Math.floor(ship.y - 50 - offerH);
       y = above >= top && !overlapsDeck(x, above) ? above : Math.ceil(ship.y + 50);
     }
+    // A short display can leave no vertical gap between a conversation
+    // and the centre flight cue. Use the clear shelf below the left readout.
+    if (roster && w < 1100 && onScreen && x < w / 2 + 64 && x + offerW > w / 2 - 64
+        && y < h / 2 + 60 && y + offerH > h / 2 - 60) {
+      const shelfX = Math.floor(Math.min(w / 2 - 70, (ship?.x ?? w / 2) - 70) - offerW);
+      const shelfY = Math.max(COLUMN_DEPTH, Math.min(y, bottom - offerH));
+      if (shelfX >= left && shelfY + offerH <= bottom && !overlapsDeck(shelfX, shelfY) && !overlapsStation(shelfX, shelfY)) {
+        x = shelfX;
+        y = shelfY;
+      }
+    }
     setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
     if (rot != null) {
       clearAttr(arrow, 'hidden');

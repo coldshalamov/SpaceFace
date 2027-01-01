@@ -371,6 +371,13 @@ test('at 720p the full berth offer clears the Ceres replies and follows the stat
     at.x = 744;
     at.y = 390;
     assert.ok(place() + chip.offsetWidth < 895, 'the Helios prompt clears the roster during a hail');
+    at.x = 594;
+    at.y = 364;
+    helm.frame(1 / 30, 1024, 640);
+    const position = /translate3d\((\d+)px,(\d+)px/.exec(chip.style.transform);
+    assert.ok(Number(position[1]) + chip.offsetWidth <= 442 && Number(position[2]) >= 320,
+      'the short-screen prompt clears both the central warning and the top-left readout');
+    at.x = 744;
     roster = false;
     assert.ok(place() > at.x, 'an empty roster returns the preferred side');
     helm.destroy();
