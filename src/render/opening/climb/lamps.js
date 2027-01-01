@@ -14,14 +14,14 @@ export async function freedFleet(root,kit,cans) {
   const fleet=await escapeFleet(crowd,kit);
   // The same stamped hulls, one paint and no material maps beyond the leaders.
   const far=cans.length && batch(mergeGeometries(cans.map(b=>b.geometry)),
-    new T.MeshLambertMaterial({color:0xbf7956,emissive:0x261511}),360);
+    new T.MeshLambertMaterial({color:0x312f32,emissive:0x070607}),360);
   const lamps=batch(new T.OctahedronGeometry(.27),kit.white,400);
   const glow=batch(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({
     map:kit.map,color:0xffbb62,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   }),400);
   const tint=new T.Color();
   for(let i=0;i<400;i++) {
-    tint.setScalar(i<40?1:1/3);
+    tint.setScalar(i<40?1:.44+.52*(i*.618%1));
     lamps.setColorAt(i,tint);
     glow.setColorAt(i,tint);
   }
@@ -41,9 +41,9 @@ export async function freedFleet(root,kit,cans) {
   const pose=new T.Object3D();
   const groups=Array.from({length:40},(_,k)=>{
     const lead=k<4;
-    const depth=lead ? 4+14*k : 72+7.6*k+12*Math.sin(k*5);
-    const x=lead ? [-16,21,-24,28][k] : 18*Math.sin(k*.36)+11*Math.cos(k*4.2);
-    const y=lead ? [8,18,-3,29][k] : 18+depth*.062+12*Math.cos(k*.65);
+    const depth=lead ? 4+14*k : 48+13.7*k+9*Math.sin(k*5);
+    const x=lead ? [-16,21,-24,28][k] : 8*Math.sin(k*.31)+6*Math.cos(k*4.2);
+    const y=lead ? [8,18,-3,29][k] : 13-depth*.148+5*Math.cos(k*.65);
     return {depth,x,y};
   });
   const draw=(c,p,now,camera)=>{
@@ -65,13 +65,17 @@ export async function freedFleet(root,kit,cans) {
         T.MathUtils.lerp(-2520+38*Math.sin(k*4),(c.tow ? c.tow.origin-8*elapsed : p.z)+group.depth,travel)+j*4);
       pose.rotation.set(.12*Math.cos(t+i),Math.PI/2+.31*Math.sin(k+t*.33),.62*(1-ascent)+.16*Math.sin(t+i),'YXZ');
       if(i===0) pose.rotation.y+=1.56*T.MathUtils.smoothstep(elapsed,.4,1.6);
-      pose.scale.setScalar(i<40?1.22:1.6);
+      pose.scale.setScalar(i<40?1.22:.54+.51*(i*.37%1));
       pose.updateMatrix();
       if(i<40) fleet.put(i,pose.matrix);
       else if(far) far.setMatrixAt(i-40,pose.matrix);
       pose.translateX(1.9*pose.scale.x);
       pose.translateY(.68*pose.scale.x);
       pose.updateMatrix();
+      if(i>=40) {
+        pose.scale.setScalar(1.13+.27*Math.sin(i));
+        pose.updateMatrix();
+      }
       lamps.setMatrixAt(i,pose.matrix);
       cone.setMatrixAt(i,pose.matrix);
       pose.quaternion.copy(camera.quaternion);
