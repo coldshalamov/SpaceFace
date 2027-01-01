@@ -823,6 +823,12 @@ export const ships = {
         });
         return false;
       }
+      // The lot never offers a hull the pilot already owns. A second click can land before the
+      // screen hears about the first, and it used to pay for the same ship twice.
+      if (this.state.player.ownedShips.some((ship) => ship.defId === defId)) {
+        this.bus.emit('toast', { text: `You already own the ${def.name}.`, kind: 'info', ttl: 3 });
+        return false;
+      }
       return this.buyShip({ defId });
     }));
     bus.on('ui:setActiveShip', withShipworksAccess('hull', (p) => this.setActiveShip(p && p.index)));

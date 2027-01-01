@@ -124,6 +124,15 @@ test('the counter refuses an exclusive hull at the wrong yard, and sells it at t
   assert.deepEqual(home.charges.map((c) => c.amount), [32000]);
 });
 
+test('a double click on Buy pays for one ship', () => {
+  const yard = runtime(HELIOS);
+  yard.bus.emit('ui:buyShip', { defId: 'ship_pelican' });
+  yard.bus.emit('ui:buyShip', { defId: 'ship_pelican' });
+  assert.deepEqual(yard.state.player.ownedShips.map((s) => s.defId), ['ship_kestrel', 'ship_pelican']);
+  assert.deepEqual(yard.charges.map((c) => c.amount), [12000]);
+  assert.match(yard.toasts.at(-1).text, /already own/);
+});
+
 test('a yard offer sets the price on the chit below catalog', () => {
   const atHelios = runtime(HELIOS);
   const pelicanCatalog = ship('ship_pelican').price;
