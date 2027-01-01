@@ -65,5 +65,5 @@ export async function morning(scene, camera, kit, site, drawer) {
     teague(c?.bus);
   }
   frame(0, 0, innerWidth * 0.85, innerHeight * 0.89);
-  return Object.assign(frame, { aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
+  return Object.assign(frame, { dispose: inside.dispose, aim: (x, y) => { aim(x, y); return { x: hand.x, z: hand.z }; } });
 }

@@ -23,12 +23,17 @@ export function buildHall(site) {
   site.heads = [head];
   cast(site, head.pos);
 
+  let salvage = 0;
   const w = createBreakage(state.rng, piece => {
+    // Retain accessible wreckage without turning a whole falling wall into ships.
+    if (piece.name !== 'cabin' && salvage >= 24) return false;
+    salvage++;
     const b = body(site, 'salvage', piece.x, -piece.z, piece.mass, piece.name === 'cabin' ? 3 : 1.3,
       { hook: true, piece, rot: -piece.turn, angVel: -piece.sy });
     drive(b, piece.vx, piece.vz);
+    b.retire = () => { salvage--; };
   });
-  const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0 };
+  const h = site.hall = { breakage: w, start: state.simTime, pause: 0, kick: 0, open: 0, dent: 0, freed: 0, vents: [] };
   h.mouth = w.add({ make: 'mouth', x: 0, y: 0, z: -1065, half: [11, 7, 1], delay: .05 });
   h.bays = hallBays(true).map(b => w.add({ ...b, make: 'bay', y: 4, half: [4, 2, 1], delay: .06 }));
   h.tins = h.bays.map((b, i) => ({ id: 559 + i, x: b.x, z: b.z, safe: true }));
@@ -66,6 +71,10 @@ function answer(site, e) {
     if (t.occupant) {
       t.occupant.out = now;
       h.freed++;
+      if (t.id % 3 === 0) {
+        if (h.vents.length === 12) h.vents.shift();
+        h.vents.push({ x: t.x, y: t.y, z: t.z, angle: t.quarter * Math.PI / 2, at: now });
+      }
     }
     if (e.make === 'lid') h.open = now;
     if (e.make === 'mouth') h.release = now;
@@ -142,8 +151,8 @@ export function flyHall(site, dt, input) {
   if (h.open) {
     site.lines.length = 0;
     for (const b of state.entities.values()) {
-      const d = Math.hypot(b.pos.x, Math.max(0, b.pos.z + 1249));
-      const k = dt * 3 / (1 + d * d / 3500);
+      const d2 = b.pos.x ** 2 + Math.max(0, b.pos.z + 1249) ** 2;
+      const k = dt * 3 / (1 + d2 / 3500);
       drive(b, -b.pos.x * 2, b === p ? -24 : -84, k);
     }
     for (const b of w.pieces) {
@@ -187,7 +196,10 @@ export function afterHall(site, dt) {
     b.piece.age += dt;
     if (b.piece.age > 4 && b.piece.name !== 'cabin') {
       b.pos.y -= dt * 14;
-      if (b.pos.y < -80) remove(site, b);
+      if (b.pos.y < -80) {
+        b.retire();
+        remove(site, b);
+      }
     }
   }
   for (const e of h.breakage.events) answer(site, e);

@@ -72,6 +72,8 @@ export async function createWellView(site, canvas, flight) {
     dispose() {
       const resources = new Set();
       if (play) play.dispose();
+      if (hall) hall.dispose();
+      if (inbound) inbound.dispose();
       drone.dispose();
       kit.sinter.dispose();
       scene.traverse(o => {

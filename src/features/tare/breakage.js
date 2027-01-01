@@ -87,7 +87,7 @@ export function createBreakage(random, loose = () => {}) {
         p.vy -= Math.abs(arm) * .9;
       }
       // A door or a claw that is thrown about level stays up with you, and is yours.
-      if (spec.loose?.includes(name) && (Math.abs(y) < 3.2 || t.swing && name === 'cabin')) { loose(p); continue; }
+      if (spec.loose?.includes(name) && (Math.abs(y) < 3.2 || t.swing && name === 'cabin') && loose(p) !== false) continue;
       if (pieces.length >= MOST) pieces.shift();
       pieces.push(p);
     }

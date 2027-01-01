@@ -14,13 +14,14 @@ export async function outbound(scene, kit, site, drone, camera) {
   const cans = distantDrones(drone.root, 2).map(p => at(room, new T.InstancedMesh(p.geometry, p.material, 54)));
   const bulbs = at(room, new T.InstancedMesh(new T.SphereGeometry(.32, 8, 5), kit.white, 54));
   const pose = new T.Object3D(), gains = new Array(6);
-  return now => {
+  function draw(now) {
     room.visible = true;
     scene.fog = null;
     const h = site.hall;
     const lid = h.open ? .14 + .86 * T.MathUtils.smoothstep(now - h.open, 0, 1.6) : h.dent ? .14 : .046;
     const e = site.bursts.at(-1);
     if (e) flash.position.set(e.x, (e.y || 0) + 2, e.z + 2);
+    flash.color.setHex(e?.make === 'bay' && now - e.at < .018 ? 0xf4f8ff : 0xffc780);
     flash.intensity = e ? 4600 * Math.exp(-22 * (now - e.at)) : 0;
     const lit = h.bays.filter(t => !t.failing).length / 54;
     sky.intensity = .08 + .46 * lit;
@@ -49,5 +50,6 @@ export async function outbound(scene, kit, site, drone, camera) {
       batch.frustumCulled = false;
       batch.instanceMatrix.needsUpdate = true;
     }
-  };
+  }
+  return Object.assign(draw, { dispose: inside.dispose });
 }
