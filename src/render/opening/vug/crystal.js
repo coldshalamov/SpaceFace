@@ -23,7 +23,7 @@ export function crystal(root, lamp, stone) {
   slabs.computeVertexNormals();
   const aim=new T.Vector3(), lead=new T.Vector3();
   const m=new T.ShaderMaterial({
-    uniforms:{ pool:{value:lamp.position}, flash:{value:lead}, power:{value:1},
+    uniforms:{ pool:{value:lamp.position}, flash:{value:lead}, power:{value:1}, reach:{value:9},
       pigment:{value:stone.map}, relief:{value:stone.normalMap} },
     vertexShader: `
       varying vec3 p,N;
@@ -37,7 +37,7 @@ export function crystal(root, lamp, stone) {
       varying vec2 st;
       uniform sampler2D pigment,relief;
       uniform vec3 pool,flash;
-      uniform float power;
+      uniform float power,reach;
       void main(){
         vec3 eye=normalize(cameraPosition-p);
         vec3 plane=normalize(N);
@@ -54,13 +54,14 @@ export function crystal(root, lamp, stone) {
         float gloss=pow(max(0.,dot(reflect(-L,n),eye)),8.+76.*glaze);
         float reflection=(.12+fleck*2.8+layer*.7)*(.15+abs(dot(n,L)))+2.7*gloss;
         float skip=step(.875,glaze)*(1.-smoothstep(1.,14.,distance(flash,p)));
-        vec3 light=vec3(1.,.68,.32)*power*(reflection*(1.-smoothstep(0.,9.,d))+skip*(.23+layer));
+        vec3 light=vec3(1.,.68,.32)*power*(reflection*(1.-smoothstep(0.,reach,d))+skip*(.23+layer));
         gl_FragColor=vec4(dark+fog+light,1.);
       }`
   });
   root.add(new T.Mesh(slabs,m));
   return dt=>{
-    m.uniforms.power.value=Math.min(1,lamp.intensity/55);
+    m.uniforms.power.value=Math.min(1.38,lamp.intensity/55);
+    m.uniforms.reach.value=Math.max(9,lamp.distance);
     lead.copy(lamp.position).sub(aim).clampLength(0,6).add(lamp.position);
     aim.lerp(lamp.position,1-Math.exp(-dt*9));
   };

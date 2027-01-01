@@ -42,7 +42,7 @@ test('sweep, pull him three times, and it takes the roll of three hundred and st
   assert.equal(v.pulls, 3);
   assert.equal(v.roll.nods.size, 290, 'every lamp, Pell, and you');
   const took = v.roll.waited - log.roll;
-  assert.ok(took > 11 && took < 14, `${took.toFixed(1)} s of roll`);
+  assert.ok(took > 9.9 && took < 10.1, `${took.toFixed(1)} s of roll`);
   assert.ok(v.done, `and up through the rock by ${t.toFixed(0)}`);
 });
 

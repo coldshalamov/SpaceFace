@@ -103,12 +103,18 @@ export async function vugView(site, canvas, flight) {
     }
     return strike(camera.position,ray,hit);
   }
-  function pose(now,x,y) {
+  const call=new T.Vector3();
+  const rolling=new T.Vector3(36,16,40);
+  function pose(now,x,y,frameTime=0) {
     const p = pilot.pos, b = v.pell.pos;
     const swing = ease(now,4.75,6.6), drift = ease(now,6,8.35);
     camera.position.copy(rock.passage.position).addScaledVector(axis,24-26*Math.min(1,now/5));
     camera.position.lerp(target.set(p.x,9.5,p.z-11.4),swing);
     target.copy(wick.position).lerp(ray.set(p.x,1,p.z+5),swing);
+    const close=v.phase==='roll' ? ease(now-v.at,0,10) : v.answer ? 1-ease(now-v.answer,0,2.38) : 0;
+    camera.position.lerp(ray.set(p.x,3.24,p.z-3.55),close);
+    if(v.phase==='roll') target.y+=5.8*ease(now-v.at,0,1.3)*(1-close);
+    target.lerp(ray.set(p.x,1.5,p.z+.82),close);
     camera.lookAt(target);
     camera.rotateZ(.16*Math.sin(now*1.25)*(1-swing));
     camera.updateMatrixWorld();
@@ -137,7 +143,23 @@ export async function vugView(site, canvas, flight) {
     player.update(now,0);
     player.mist.position.set(-3.2*Math.sin(player.root.rotation.y),0,3.2*Math.cos(player.root.rotation.y));
     const silent=v.phase==='roll'||v.phase==='out';
-    if(silent) warm.intensity=0;
+    warm.distance=5.15;
+    if(silent){
+      warm.intensity=0;
+      if(v.roll && v.roll.waited===null){
+        const l=v.lamps[v.roll.order[Math.max(0,v.roll.i-1)]];
+        if(l) {
+          const wall=l.id<210;
+          call.set(l.x,l.h,-l.y);
+          if(wall) call.lerp(ray.set(6,l.h,40),.09);
+          else call.y+=2.1;
+          warm.position.lerpVectors(rolling,call,1-Math.exp(-frameTime*19));
+          rolling.copy(warm.position);
+          warm.intensity=wall ? 420 : 128;
+          warm.distance=wall ? 14 : 8;
+        }
+      }
+    }
     player.lamp.visible=player.mist.visible=!silent;
     if(v.answer && now-v.answer>=2.4) player.lamp.visible=false;
     beam(player.lamp,spot,now);
@@ -159,6 +181,10 @@ export async function vugView(site, canvas, flight) {
       blue.position.set(b.x,1.9-.42*bow,b.z+.76);
       blue.intensity = silent ? 28*bow : 27*ease(age,0,.7);
     }
+    if(silent){
+      blue.position.set(p.x+1.6,2.35,p.z+1.4);
+      blue.intensity=18;
+    }
     tether.lines.length = 0;
     if (rock.lump.visible || v.line) {
       line.b.pos = v.line ? b : rock.lump.position;
@@ -176,7 +202,7 @@ export async function vugView(site, canvas, flight) {
   return {
     resize, aim,
     draw(dt,now,x,y) {
-      pose(now,x,y);
+      pose(now,x,y,dt);
       const t=v.answer ? now-v.answer : -1;
       rows.update(now,t,dt);
       if(t>=1.7){

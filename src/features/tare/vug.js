@@ -57,11 +57,14 @@ export function stepVug(site, dt, input) {
     if (t >= 2) {
       to(v, 'roll', now);
       // Down the walls in a long slow spiral, drawing in, and it ends on you.
-      const order = [...v.lamps].sort((a, b) => b.h - a.h).map(l => l.id);
-      v.roll = makeRoll({ order: [...order, 588, YOU], hand: YOU, step: 0.042, cover: 8, last: 'copy', after: 0.02 });
+      const distance2 = l => (l.x-p.pos.x)**2+(l.y+p.pos.z)**2;
+      const order = [...v.lamps].sort((a,b) => a.id<210 || b.id<210 ?
+        a.id-b.id : distance2(b)-distance2(a)).map(l=>l.id);
+      v.roll = makeRoll({ order: [...order, 588, YOU], hand: YOU, step: 10 / (HEADS + 1), cover: 8, last: 'copy', after: 0.02 });
     }
   } else if (v.phase === 'roll') {
-    stepRoll(v.roll, now, dt, travel);
+    const rate = v.roll.waited === null ? .55+.9*clamp(t/10,0,1) : 1;
+    stepRoll(v.roll, now, dt*rate, travel);
     // You hold quite still. A stalk grows up in front of your window, and it is your lamp, and it nods for you.
     if (v.roll.waited !== null && v.roll.answered === null && now - v.roll.waited > 7) v.copy ??= now;
     if (v.roll.answered !== null) { v.answer = now; to(v, 'answer', now); }
