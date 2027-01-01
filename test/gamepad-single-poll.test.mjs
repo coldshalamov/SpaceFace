@@ -7,6 +7,7 @@ import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGamepad, sampleGamepadFrame, setCommsReplayPadHandler } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
+import { getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { createInputEcho } from '../src/ui/orrery/helpRig.js';
 import { createTitleInput } from '../src/ui/titleEntry.js';
 import { createContractsScreen } from '../src/ui/station/screens/contracts.js';
@@ -125,6 +126,13 @@ test('focus and screen handoff refresh dormant pads, and a synthetic override ne
 
 test('the idle title wakes on the first pad press and releases only its own listeners on adoption', t => {
   const { ctx, doc, win, pad, devices, adopt, reads } = page(t, true);
+  const before = getPromptDevice();
+  t.after(() => setPromptDevice(before));
+  setPromptDevice('kbm');
+  const classes = new Set();
+  doc.documentElement.classList = {
+    add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
+  };
   devices[0] = null;
   let clicks = 0;
   doc.activeElement = { matches: () => true, click() { clicks++; } };
@@ -132,6 +140,7 @@ test('the idle title wakes on the first pad press and releases only its own list
   t.after(title.stop);
   for (let i = 0; i < 120; i++) title.poll(i * 16);
   assert.equal(reads(), 1);
+  assert.equal(classes.has('sf-gamepad-focus'), false);
   const plug = type => win.dispatchEvent(Object.assign(new Event(type), { gamepad: pad }));
   pad.buttons[0].pressed = true;
   devices[0] = pad;
@@ -139,11 +148,13 @@ test('the idle title wakes on the first pad press and releases only its own list
   assert.equal(reads(), 1);
   title.poll(1920);
   assert.equal(clicks, 1);
+  assert.equal(classes.has('sf-gamepad-focus'), true, 'the cold title uses the pad focus ring immediately');
   assert.equal(reads(), 2);
   const ui = adopt();
   title.stop();
   ui.tick(1 / 60);
   assert.equal(ctx.gamepad.actions.accept.held, false);
+  assert.equal(getPromptDevice(), 'gamepad', 'carry the device, without replaying the press into the new screen');
   assert.equal(reads(), 3);
   devices[0] = null;
   plug('gamepaddisconnected');
@@ -154,6 +165,38 @@ test('the idle title wakes on the first pad press and releases only its own list
   for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
     assert.equal(getEventListeners(win, type).length, 0);
   }
+});
+
+test('a touch after title navigation takes the hints back from the pad on adoption', t => {
+  const { ctx, doc, win, pad, adopt } = page(t);
+  const before = getPromptDevice();
+  t.after(() => setPromptDevice(before));
+  doc.activeElement = { matches: () => true, click() {} };
+  const title = createTitleInput({ document: doc, window: win, ctx });
+  t.after(title.stop);
+  title.poll(0);
+  pad.buttons[0].pressed = true;
+  title.poll(16);
+  pad.buttons[0].pressed = false;
+  title.poll(32);
+  doc.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  const ui = adopt();
+  title.stop();
+  ui.tick(1 / 60);
+  assert.equal(getPromptDevice(), 'touch');
+});
+
+test('a controller switched off in Settings cannot open a cold title door', t => {
+  const { ctx, doc, win, pad } = page(t);
+  ctx.state.settings.controls.gamepad = { enabled: false };
+  let clicks = 0;
+  doc.activeElement = { matches: () => true, click() { clicks++; } };
+  const title = createTitleInput({ document: doc, window: win, ctx });
+  t.after(title.stop);
+  title.poll(0);
+  pad.buttons[0].pressed = true;
+  title.poll(16);
+  assert.equal(clicks, 0);
 });
 
 for (const departing of ['title', 'UI']) {

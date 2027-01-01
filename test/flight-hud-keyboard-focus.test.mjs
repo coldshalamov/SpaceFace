@@ -37,7 +37,10 @@ function setup() {
   function control(kind='summary') {
     const el={tagName:kind.toUpperCase(),parentNode:hud,style:{opacity:''},isConnected:true,hidden:false,
       getAttribute(name){return name==='tabindex'?null:null;}, getClientRects(){reads.rects++;return [{}];},
-      closest(selector){ if(selector.startsWith('input, textarea'))return kind==='input'?this:null; return this; },
+      closest(selector){
+        if(selector.startsWith('input, textarea'))return kind==='input'?this:null;
+        return selector.startsWith('button, summary') ? this : null;
+      },
       focus(){const previous=doc.activeElement;doc.activeElement=this;doc.dispatch('focusin',{target:this,relatedTarget:previous});},
       blur(){if(doc.activeElement===this)doc.activeElement=doc.body;}};
     hud.children.push(el);return el;
@@ -120,6 +123,43 @@ test('world Tab stays out of DOM focus (the flight input turns it into a select 
     const exit=f.key('F10');assert.equal(exit.prevented,true);assert.equal(f.doc.activeElement,f.doc.body);
     f.key('Tab');assert.deepEqual(f.cycles,[]);
   } finally {f.close();}
+});
+
+for (const mode of ['Adventure', 'Swarm']) {
+  test(`${mode}: Escape from a focused HUD button pauses on the first press`, () => {
+    const f = setup();
+    try {
+      if (mode === 'Swarm') f.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+      const button = f.control('button');
+      f.key('F10');
+      assert.equal(f.doc.activeElement, button);
+      assert.equal(f.key('Escape').prevented, true);
+      assert.equal(f.doc.activeElement, f.doc.body);
+      assert.deepEqual(f.screens, ['pause']);
+    } finally { f.close(); }
+  });
+}
+
+test('Escape from a focused HUD button dismisses the current layer before pausing', () => {
+  const f = setup();
+  try {
+    const button = f.control('button');
+    f.key('F10');
+    const details = { hidden: false, querySelector: () => ({ click() { details.hidden = true; } }) };
+    const byId = f.doc.getElementById;
+    f.doc.getElementById = id => id === 'sf-objective-details' ? details : byId(id);
+    f.key('Escape');
+    assert.equal(details.hidden, true);
+    assert.equal(f.doc.activeElement, button);
+    assert.deepEqual(f.screens, []);
+    f.state.ui.cargoPanelOpen = true;
+    f.bus.on('ui:closeCargo', () => { f.state.ui.cargoPanelOpen = false; });
+    f.key('Escape');
+    assert.equal(f.state.ui.cargoPanelOpen, false);
+    assert.deepEqual(f.screens, []);
+    f.key('Escape');
+    assert.deepEqual(f.screens, ['pause']);
+  } finally { f.close(); }
 });
 
 test('an existing F10 flight rebind keeps F10 and provides Ctrl+F10 HUD access',()=>{

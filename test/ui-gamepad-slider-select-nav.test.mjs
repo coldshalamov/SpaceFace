@@ -154,9 +154,9 @@ function layOut(controls) {
 function clearPane() { pane.children.length = 0; }
 
 // ---- shipped modules (after the globals exist) ---------------------------------------------------
-function installPad(pressedIdx) {
+function installPad(pressedIdx, x = 0, y = 0) {
   const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === pressedIdx, value: i === pressedIdx ? 1 : 0, touched: i === pressedIdx }));
-  const pad = { id: 'SpaceFace Synthetic Pad', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0], buttons };
+  const pad = { id: 'SpaceFace Synthetic Pad', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [x, y, 0, 0], buttons };
   const getGamepads = () => [pad];
   if (!globalThis.navigator) Object.defineProperty(globalThis, 'navigator', { value: { getGamepads }, configurable: true });
   else Object.defineProperty(globalThis.navigator, 'getGamepads', { value: getGamepads, configurable: true });
@@ -289,6 +289,29 @@ test('Up and Down still walk focus between slider rows and leave values alone', 
   assert.equal(master.value, '1');
   assert.equal(rig.settingsEvents.length, 0);
   rig.input.dispose();
+});
+
+test('a diagonal tilt can reach Music without accidentally changing it', t => {
+  const rig = makeRig();
+  t.after(() => rig.input.dispose());
+  const { master, music } = buildAudioPane(rig);
+  master.focus();
+  installPad(-1, 0.62, 0.7);
+  rig.input.tick(0.016);
+  assert.equal(doc.activeElement, music);
+  assert.equal(music.value, '0.7');
+  assert.equal(rig.settingsEvents.length, 0);
+  // Moving the stick to the right should only edit the selected slider.
+  installPad(-1, 0.9, 0.25);
+  rig.input.tick(0.016);
+  assert.equal(doc.activeElement, music);
+  assert.equal(music.value, '0.71');
+  // The D-pad still works before the thumbstick returns to centre.
+  installPad(DPAD.up, 0.74, 0);
+  rig.input.tick(0.016);
+  assert.equal(doc.activeElement, master);
+  assert.equal(music.value, '0.71');
+  assert.equal(master.value, '1');
 });
 
 test('a dropdown steps to the previous/next option, emits change, and clamps at its ends', () => {

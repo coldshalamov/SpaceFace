@@ -296,16 +296,33 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     repeatDelay: 0.12,
   };
   const directions = ['up', 'down', 'left', 'right'];
-  const navNow = {};
+  let navNow = null;
   function resetPadNavigation() {
     _nav.up = _nav.down = _nav.left = _nav.right = false;
     _nav.holdT = _nav.repeatT = 0;
+    navNow = null;
+  }
+  // One tilt gets one step. Taking both axes can wrap a two-button
+  // confirmation back to Cancel or change a slider we just moved onto.
+  function menuDirection(buttons, x, y, dz) {
+    if (buttons?.[12]?.pressed || buttons?.[13]?.pressed || buttons?.[14]?.pressed || buttons?.[15]?.pressed) {
+      // A deliberate D-pad step takes precedence over a stick still returning to centre.
+      y = Number(!!buttons[13]?.pressed) - Number(!!buttons[12]?.pressed);
+      x = Number(!!buttons[15]?.pressed) - Number(!!buttons[14]?.pressed);
+    }
+    const horizontal = Math.abs(x) > dz ? (x < 0 ? 'left' : 'right') : null;
+    const vertical = Math.abs(y) > dz ? (y < 0 ? 'up' : 'down') : null;
+    if (!horizontal || !vertical) return horizontal || vertical;
+    // A small lead near 45 degrees is thumb wobble. Keep the current
+    // direction until the other axis clearly takes over.
+    if (navNow === horizontal && Math.abs(y) < Math.abs(x) * 1.25) return horizontal;
+    if (navNow === vertical && Math.abs(x) < Math.abs(y) * 1.25) return vertical;
+    return Math.abs(x) > Math.abs(y) ? horizontal : vertical;
   }
   // A dialog takes fresh edges. Menus and vertical radio scrolling also accept repeats.
-  // Their shared clock preserves the timing and direction order of diagonal holds.
   function directionStep(dir, repeatDt = null) {
     const first = !_nav[dir];
-    const down = _nav[dir] = navNow[dir];
+    const down = _nav[dir] = navNow === dir;
     if (!down || repeatDt === null) return down && first;
     if (first) {
       _nav.holdT = _nav.repeatT = 0;
@@ -387,7 +404,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   function noteDevice(d) {
     _deviceOrder[d] = ++_deviceCounter;
   }
-  noteDevice(_lastPromptDevice);
+  noteDevice(ctx.titlePromptDevice ?? _lastPromptDevice);
+  if (ctx.titlePromptDevice) delete ctx.titlePromptDevice;
   function syncPromptDevice() {
     let dev = 'kbm';
     if (_deviceOrder.gamepad > _deviceOrder.kbm && _deviceOrder.gamepad >= _deviceOrder.touch) dev = 'gamepad';
@@ -656,12 +674,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       ev.stopPropagation?.();
       return;
     }
-    if (control && ev.key === 'Escape') {
-      control.blur?.();
-      flightHudFocus = null;
-      ev.preventDefault();
-      ev.stopPropagation?.();
-    }
+    // Escape continues to onKeyDown so a focused HUD button cannot
+    // swallow the press that closes a flight overlay or pauses the game.
   }
 
   function closeActiveModal(def) {
@@ -1693,10 +1707,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     return host.scrollTop !== before;
   }
 
-  function activateFocused(root = activeScreenEl()) {    const active = document.activeElement;
-    // A declared primary (Run Over's Again / Keep going) still answers pad A when focus
-    // missed the plate — the same first-press race that swallowed Enter on the demo.
-    const target = (active && root && root.contains(active))
+  function activateFocused(root = activeScreenEl()) {
+    const active = document.activeElement;
+    // The screen manager can focus the plate itself before its buttons mount.
+    // In that case A still belongs to the declared primary (Again / Keep going).
+    const target = (active && root && active !== root && root.contains(active))
       ? active
       : (root && typeof root.querySelector === 'function' ? root.querySelector('[data-pad-primary="true"]') : null);
     if (!target) return;
@@ -1818,11 +1833,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Ordinary flight has no navigation owner. Leave the pilot's stick with the helm.
     if (modalOpen || confirming || popup || state.ui?.commsBacklogOpen || state.ui?.cargoPanelOpen || promptDeck?.size) {
       const dz = typeof cfg.deadzone === 'number' ? cfg.deadzone : 0.12;
-      const buttons = rawPad?.buttons;
-      navNow.up = gp.axes.leftY < -dz || !!buttons?.[12]?.pressed;
-      navNow.down = gp.axes.leftY > dz || !!buttons?.[13]?.pressed;
-      navNow.left = gp.axes.leftX < -dz || !!buttons?.[14]?.pressed;
-      navNow.right = gp.axes.leftX > dz || !!buttons?.[15]?.pressed;
+      navNow = menuDirection(rawPad?.buttons, gp.axes.leftX, gp.axes.leftY, dz);
     }
 
     // A shared confirm owns the whole pad grammar while it is up: A clicks the focused

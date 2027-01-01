@@ -59,6 +59,14 @@ export function createTitleInput({ document: doc, window: win = doc.defaultView,
   let previous = null;
   let direction = null;
   let nextRepeat = Infinity;
+  // The cold title cannot import the full gamepad mapper. Hand its last
+  // deliberate input to the live prompt owner when the game adopts this page.
+  function used(device) {
+    if (ctx.titlePromptDevice === device) return;
+    ctx.titlePromptDevice = device;
+    if (device === 'gamepad') doc.documentElement?.classList?.add('sf-gamepad-focus');
+    else doc.documentElement?.classList?.remove('sf-gamepad-focus');
+  }
   function blur() {
     capture.blur();
     previous = direction = null;
@@ -66,9 +74,17 @@ export function createTitleInput({ document: doc, window: win = doc.defaultView,
   }
   const detach = registerScreenHandler({
     getScreenId: () => 'mainMenu', onBlur: blur, onFocus: capture.focus,
+    onKeyCapture(event) {
+      // A pad move sends a synthetic arrow to the title ladder below.
+      if (event.isTrusted) used('kbm');
+    },
+    onPointerCapture(event, type) {
+      if (type === 'pointerdown') used(event.pointerType === 'touch' ? 'touch' : 'kbm');
+    },
   }, win);
 
   function activate(key) {
+    used('gamepad');
     const active = doc.activeElement;
     if (!active || active === doc.body || !active.matches?.('button[data-action], [data-action][tabindex], a[href]')) {
       if (key === 'Escape') return;
@@ -82,7 +98,7 @@ export function createTitleInput({ document: doc, window: win = doc.defaultView,
   }
 
   function poll(now) {
-    if (stopped) return;
+    if (stopped || ctx.state?.settings?.controls?.gamepad?.enabled === false) return;
     // A browser can deliver blur and never the matching focus.
     if (capture.blurred && doc.hasFocus?.() === true) capture.focus();
     if (capture.blurred) return;

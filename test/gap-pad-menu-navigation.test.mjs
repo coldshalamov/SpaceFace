@@ -53,8 +53,35 @@ function padMenu(t, simLane) {
     pad.buttons.forEach((b, i) => { b.pressed = i === index; b.value = Number(b.pressed); });
     for (let i = 0; i < ticks; i++) { state.tick++; ui.tick(dt); }
   };
-  return { document, state, manager, press };
+  return { document, state, manager, press, pad };
 }
+
+test('Run Over pad A uses Play Again from screen focus and respects a deliberate second choice', t => {
+  const { document, state, press } = padMenu(t);
+  state.ui.screenStack.push('runOver');
+  const screens = document.createElement('div');
+  screens.id = 'screens';
+  document.body.appendChild(screens);
+  const panel = document.createElement('div');
+  panel.setAttribute('data-screen', 'runOver');
+  panel.setAttribute('tabindex', '-1');
+  screens.appendChild(panel);
+  panel.focus(); // screenManager's fallback when the actions have not mounted yet
+  press(-1);
+  const answers = [];
+  const again = document.createElement('button');
+  again.setAttribute('data-pad-primary', 'true');
+  again.addEventListener('click', () => answers.push('again'));
+  const leave = document.createElement('button');
+  leave.addEventListener('click', () => answers.push('leave'));
+  panel.appendChild(again);
+  panel.appendChild(leave);
+  press(0, 2);
+  press(-1);
+  leave.focus();
+  press(0);
+  assert.deepEqual(answers, ['again', 'leave']);
+});
 
 test('a failed launch answers the pad and Escape: A tries again, B and Escape go back to the menu', (t) => {
   for (const [how, expected] of [['a', 'game:retryStart'], ['b', 'game:exitToMenu'], ['escape', 'game:exitToMenu']]) {
@@ -214,6 +241,29 @@ test('a controller walks Reset, cancels with B, then commits only a fresh full h
   }
   assert.equal(await choose(true), false);
   assert.equal(await choose(false), true);
+});
+
+test('a single diagonal stick nudge moves a confirmation once, even if the stick wobbles', async t => {
+  const { document, press, pad } = padMenu(t, 'worker');
+  const result = settingsScreen._askBindingReset('pad layout');
+  t.after(() => dismissConfirm());
+  const ok = document.querySelector('.sf-confirm__ok');
+  const onOk = () => document.activeElement === ok;
+  press(-1);
+  assert.equal(onOk(), false);
+  pad.axes[0] = 0.62;
+  pad.axes[1] = 0.7;
+  press(-1);
+  assert.equal(onOk(), true, 'moving down-right must not wrap straight back to Cancel');
+  pad.axes[0] = 0.7;
+  pad.axes[1] = 0.62;
+  press(-1, 10);
+  assert.equal(onOk(), true, 'a wobble near the diagonal is still one tilt');
+  pad.axes[1] = 0;
+  press(-1);
+  assert.equal(onOk(), false, 'rolling to a clear horizontal direction is a fresh step');
+  press(1);
+  assert.equal(await result, false);
 });
 
 test('title B routes one Escape to the focused surface and never double-accepts', () => {
