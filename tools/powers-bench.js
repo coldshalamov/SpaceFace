@@ -29,7 +29,7 @@ const steel = await new T.TextureLoader().loadAsync('/assets/background/foundry-
 steel.colorSpace = T.SRGBColorSpace;
 steel.wrapS = steel.wrapT = T.RepeatWrapping;
 steel.repeat.set(4,3);
-const deck = new T.Mesh(new T.PlaneGeometry(720,540),new T.MeshStandardMaterial({map:steel,color:0x555556,roughness:.86}));
+const deck = new T.Mesh(new T.PlaneGeometry(720,540),new T.MeshStandardMaterial({map:steel,color:0x353a40,roughness:.86}));
 deck.rotation.x = -Math.PI/2;
 deck.position.y = -16;
 deck.receiveShadow = true;
@@ -37,7 +37,8 @@ scene.add(deck);
 const models = [];
 for (const name of ['kestrel','wasp_production_v1','hornet_production_v1']) {
   const { scene: model } = await new GLTFLoader().loadAsync('/assets/ships/parts/wholeships/'+name+'.glb');
-  model.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  model.traverse(o => { if (o.userData.nonRender || o.userData.collision || o.name==='COLLISION_HULL') o.visible = false;
+    else if (o.isMesh) o.castShadow = true; });
   models.push(model);
 }
 const names = ['Shove','Pin','Bomb','Pull','Plow','Telekinesis'];
@@ -58,12 +59,12 @@ function reset() {
   animal = createEverywhere();
   scene.add(animal.mesh);
   F = createPointerFrame();
-  Object.assign(F,{ width:1280,height:720,fade:1,dt:1/60 });
+  Object.assign(F,{ width:canvas.width,height:canvas.height,fade:1,dt:1/60 });
   for (const h of ships || []) scene.remove(h.model);
   const layout = [[0,0,12,0],[64,-32,10,1],[108,51,14,2],[-84,40,11,1],[-175,-46,14,2]];
   let seed = 613;
-  if (q.has('crowd')) for (let i=0;i<26;i++) {
-    const a = i*2.39996, d = 39+3.95*i;
+  if (q.has('crowd')) for (let i=0;i<35;i++) {
+    const a = i*2.39996, d = 42+3.4*i;
     layout.push([d*Math.cos(a),d*Math.sin(a),7,1]);
   }
   ships = layout.map(([x,z,r,type],id) => {
@@ -161,8 +162,8 @@ function frame(t) {
     swarm.lift = g;
     F.charge = aiming ? 1 : Math.min(1,since/8);
   }
-  const wpp = .5/camera.zoom;
-  Object.assign(F.core,{on:true,x,z,y:0,nx:x/(640*wpp),ny:-z/(360*wpp),wpp});
+  const wpp = 640/canvas.width/camera.zoom;
+  Object.assign(F.core,{on:true,x,z,y:0,nx:x/(canvas.width*.5*wpp),ny:-z/(canvas.height*.5*wpp),wpp});
   Object.assign(F.ship,{on:true,x:ship.x,z:ship.z,y:0,r:ship.r,wpp});
   for (const h of ships) h.model.position.set(h.x,0,h.z);
   animal.update(F,camera,swarm,works);

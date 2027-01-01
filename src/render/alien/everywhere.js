@@ -2,6 +2,7 @@
 // itself behind when you move. What you choose, it goes and closes round. What is on your Rope, it holds. What you throw
 // out of your hull is a part of it. The rest of it sleeps on your ship.
 // Nothing here decides anything: targetReticle.js fills one record a frame (createPointerFrame in livingPointer.js).
+import { PointLight } from 'three';
 import { createPowers } from './powers.js';
 import { AT_HAND, AT_HULL, createBell, FLIGHT_SLOTS } from './bell.js';
 import { roundOnGlass } from './aboard.js';
@@ -14,6 +15,9 @@ export function createEverywhere() {
   const bell = createBell(true);
   const rings = Array.from({ length: 8 }, () => ({ x: 0, y: 0, r: 1, hole: 0.85, at: 0, light: 0, draw: 0, ripple: 1, sx: 0, sy: 0, whole: 1, spin: 0.2, grow: 0, rise: 0, high: 0 }));
   const wants = new Array(FLIGHT_SLOTS).fill(0), hand = { x: 0, y: 0, nx: 0, ny: 0 }, hull = { x: 0, y: 0 };
+  // Keep one lamp in the pass from warm-up. Changing the number of lamps recompiles ship materials.
+  const lamp = new PointLight(0x267fff,0,80,1.65);
+  bell.mesh.add(lamp);
   const powers = createPowers(rings, wants, bell.crew);
   const lens = { x: 0, z: 0, on: false }, wave = { on: false, centre: {x:0,z:0}, fieldId:'demo', age:9 };
   let fatigue = 0, beat = 0, cooling = false;
@@ -90,7 +94,15 @@ export function createEverywhere() {
       const Z = rings[ASLEEP];
       Z.x = hull.x; Z.y = hull.y; Z.high = s.y; Z.r = s.r; Z.light = 0;
       const { press, spare } = powers.update(F, swarm, works);
-      const working = wants.slice(8).some(Boolean);
+      let source = B, strength = 0;
+      for (let i=8;i<rings.length;i++) if (wants[i]) {
+        const q = rings[i], power = q.lamp ?? q.light*Math.min(1,wants[i]/6);
+        if (power>strength) { source = q; strength = power; }
+      }
+      lamp.position.set(source.x,source.high + 14,-source.y);
+      lamp.distance = Math.min(285,55+source.r*1.4);
+      lamp.intensity = F.calm ? 0 : 740*strength*F.fade;
+      const working = strength>0;
       if (working) {
         wants[HAND] -= 4;
         wants[HULL] = Math.max(0, wants[HULL] - 7);

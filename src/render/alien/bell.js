@@ -4,6 +4,7 @@
 // The grains are packed like a sunflower head. Turn the packing by a hair and every spiral in it flows into another
 // one. All of that is worked out on the graphics chip: the caller only says which rings there are, and who goes where.
 import * as T from 'three';
+import { surface, skirtAt, skirt } from './mantle.js';
 
 export const GROUP = 192, GROUPS = 40, SLOTS = 8, TRAIL = 32, TRAIL_DT = 1 / 60;
 export const FREE = 0, AT_HAND = 1, AT_HULL = 2;
@@ -20,6 +21,7 @@ const grain = batch => /* glsl */`
   uniform float t, ppm;
   #ifdef FLIGHT
   uniform highp sampler2D book;
+  ${surface}
   vec4 readAt(int i, int j){ return texelFetch(book, ivec2(j,i), 0); }
   #else
   uniform vec4 shape[${SLOTS}]; // centre, radius, hole
@@ -109,20 +111,14 @@ const grain = batch => /* glsl */`
     run = (vec2(-dir.y, dir.x)*.8 + dir*slow*.9)*(body > .5 ? 1.1 : .9)/ppm*(.5 + lit) + go*(body > .5 ? .006 : max(.012*loose, .026*fling));
     #ifdef FLIGHT
     lit *= gap;
-    if (D.w == 1.) {
-      // A pressure front has an exact outside edge. Stragglers trail inside it.
-      p = dir*S.z*min(1., r + min(0., bend) - loose*.045*seed.w);
-      run = vec2(-dir.y,dir.x)*(.6 + seed.y)/ppm;
-    } else if (D.w == 2.) {
-      float arc = (fract(a/TAU) - .5)*A.y;
-      vec2 d = vec2(cos(A.x + arc), sin(A.x + arc));
-      p = d*S.z*(r + bend + loose*.09*seed.w);
-      run = vec2(-d.y,d.x)*(.5 + seed.z)/ppm;
-      lit *= 1. - smoothstep(.28,.5,abs(arc)/A.y);
-    } else if (D.w == 3.) {
-      vec2 axis = vec2(cos(A.x),sin(A.x)), side = vec2(-axis.y,axis.x);
-      p = axis*p.x + side*p.y*A.y;
-      lit *= .72 + .28*sin(a);
+    if (s >= 8 && D.w != 4.) {
+      float angle = TAU*fract(a/TAU);
+      float depth = .095*(1.-e) + loose*(.045+.25*seed.w)*(.68+.32*sin(t*3.+seed.x*42.));
+      float weight;
+      p = mantle(angle,depth,S,M,P,D,A,up,weight);
+      lit *= weight*(1.26-.82*loose);
+      run = vec2(-dir.y,dir.x)*(.55+seed.y*1.5)/ppm;
+      if (D.w == 1.) run += dir*loose*seed.z*2.4/ppm;
     } else if (D.w == 4.) {
       float f = fract(n + t*.28), wave = sin(f*3.14159);
       vec2 side = vec2(-A.y,A.x)/max(.01,length(A.xy));
@@ -130,25 +126,6 @@ const grain = batch => /* glsl */`
       up += A.w*f;
       run = A.xy*.012;
       lit *= .35 + .65*wave;
-    } else if (D.w == 5.) {
-      // Two currents follow the true perimeter, at equal speed even on a thin box.
-      float signum = seed.y < .5 ? -1. : 1.;
-      float halfWay = 2.*(A.x+A.y);
-      float f = fract(n + signum*t*.19)*2.*halfWay;
-      float opposite = f < halfWay ? 1. : -1.;
-      f = mod(f,halfWay);
-      vec2 lane = f < 2.*A.x ? vec2(1.,0.) : vec2(0.,1.);
-      p = opposite*(clamp(vec2(f,f-2.*A.x),vec2(0.),2.*A.xy)-A.xy);
-      p += opposite*vec2(-lane.y,lane.x)*(.8 + signum*.8 + seed.z + loose*seed.x*3.)/ppm;
-      run = lane*(.5+seed.w*1.7)/ppm;
-    } else if (D.w == 6.) {
-      // A very shallow double lip. At either tip it meets the capture boundary.
-      vec2 side = vec2(-A.y,A.x);
-      float across = sin(a), belly = 1.-across*across;
-      float depth = A.z*(1.-belly*(.78+.12*A.w)) + cos(a)*S.z*(.08+.09*A.w);
-      p = A.xy*(depth + (r-.95)*S.z*.31) + side*(across*S.z);
-      lit *= .51 + .45*smoothstep(.52,.96,r) + .22*abs(across);
-      run = normalize(side*cos(a)+A.xy*across)*(.65+seed.y)/ppm;
     }
     #endif
     return vec4(p, M.y*lit, clamp(1. - band + .5*loose, 0., 1.));
@@ -190,6 +167,9 @@ const grain = batch => /* glsl */`
     a.xy += ca;
     vec4 p = projectionMatrix*modelViewMatrix*vec4(a.x, ua, -a.y, 1.);
     float wide = C.w*(.5 + .7*seed.y*seed.y)*(.7 + .5*a.z);
+    #ifdef FLIGHT
+    if (C.x >= 8. || C.y >= 8.) wide *= 1.03 + .52*seed.z;
+    #endif
     vec2 run = ra*ppm;
     float len = min(length(run), 13.);
     vec2 h = len > .01 ? normalize(run) : vec2(1., 0.);
@@ -250,12 +230,19 @@ const light = /* glsl */`
 
 // The skin between the grains. Hardly there: enough to make them one animal, and to darken what is under it.
 const skinAt = /* glsl */`
+  #ifdef FLIGHT
+  ${skirtAt}
+  #endif
   attribute float slot;
   uniform vec4 shape[${SLOTS}], mood[${SLOTS}];
   uniform float rise[${SLOTS}], high[${SLOTS}];
   varying vec2 q; varying vec4 m; varying float hole, thin;
   void main(){
     int s = int(slot);
+    #ifdef FLIGHT
+    fold = vec4(0.);
+    if (s >= 8) { spread(s); return; }
+    #endif
     vec4 S = shape[s], M = mood[s];
     q = position.xy*1.25; m = M; hole = S.w; thin = rise[s] > 2. ? .42 : 1.;
     if (M.y <= 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
@@ -265,8 +252,14 @@ const skinAt = /* glsl */`
 const skin = /* glsl */`
   precision highp float;
   uniform float t;
+  #ifdef FLIGHT
+  ${skirt}
+  #endif
   varying vec2 q; varying vec4 m; varying float hole, thin;
   void main(){
+    #ifdef FLIGHT
+    if (fold.w > .5) { gl_FragColor = film(); return; }
+    #endif
     float r = length(q), a = atan(q.y, q.x), body = 1. - smoothstep(.45, .8, hole);
     float slow = sin(3.*a + t*1.1 - r*4.), rim = 1. + (.03*slow + .02*sin(5.*a - t*1.9 + r*7.))*m.w;
     float e = r/rim;
@@ -304,7 +297,7 @@ export function createBell(flight = false) {
   u.high = { value: new Float32Array(SLOTS) };
   const make = (vertexShader, fragmentShader) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: u, transparent: true,
     depthTest: false, depthWrite: false, toneMapped: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
-  const quad = new T.PlaneGeometry(2, 2), sheet = new T.PlaneGeometry(2, 2, 18, 18), grains = new T.InstancedBufferGeometry().copy(quad), plates = new T.InstancedBufferGeometry().copy(sheet);
+  const quad = new T.PlaneGeometry(2, 2), sheet = new T.PlaneGeometry(2, 2, flight ? 96 : 18, flight ? 3 : 18), grains = new T.InstancedBufferGeometry().copy(quad), plates = new T.InstancedBufferGeometry().copy(sheet);
   const seat = new Float32Array(GROUPS * GROUP * 2), seed = new Float32Array(GROUPS * GROUP * 4);
   const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < GROUPS * GROUP; i++) {
@@ -315,13 +308,16 @@ export function createBell(flight = false) {
   grains.setAttribute('seed', new T.InstancedBufferAttribute(seed, 4));
   const word = new T.InstancedBufferAttribute(new Float32Array(GROUPS * GROUP * 4).fill(-1), 4);
   grains.setAttribute('word', word);
-  plates.setAttribute('slot', new T.InstancedBufferAttribute(Float32Array.from({ length: SLOTS }, (_, i) => i), 1));
+  plates.setAttribute('slot', new T.InstancedBufferAttribute(Float32Array.from({ length: slots }, (_, i) => i), 1));
   plates.instanceCount = SLOTS;
   grains.instanceCount = GROUPS * GROUP;
   const group = new T.Group();
-  const parts = [[plates, skinAt, skin], [grains, (flight ? '#define FLIGHT\n' : '') + grain(batch), light], [quad, heartAt, heartOf]].map(([g, v, f], i) => {
+  const flag = flight ? '#define FLIGHT\n' : '';
+  const parts = [[plates, flag + skinAt, flag + skin], [grains, flag + grain(batch), light], [quad, heartAt, heartOf]].map(([g, v, f], i) => {
     const m = new T.Mesh(g, make(v, f));
     if (flight) {
+      // Ribbons turn back over themselves. One pass sees both faces.
+      if (i === 0) { m.material.side = T.DoubleSide; m.material.forceSinglePass = true; }
       m.userData.presentationRole = 'target-instrument';
       m.userData.spacefaceOpeningImmediateFirstUse = true;
     }
@@ -370,6 +366,7 @@ export function createBell(flight = false) {
         trail.unshift(last.copy(trail[0]));
       }
       trail[0].set(hand.x, hand.y, hull.x, hull.y);
+      if (flight) plates.instanceCount = SLOTS;
       rings.forEach((q, i) => {
         if (flight) {
           const j = i * 28;
@@ -378,7 +375,10 @@ export function createBell(flight = false) {
           data[j+8] = q.sx || 0; data[j+9] = q.sy || 0; data[j+10] = q.whole ?? 1; data[j+11] = q.spin ?? .35;
           data[j+12] = q.grow || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
           data[j+16] = q.a || 0; data[j+17] = q.b || 0; data[j+18] = q.c || 0; data[j+19] = q.d || 0;
-          if (i >= SLOTS) return;
+          if (i >= SLOTS) {
+            if (wants[i] && q.mode !== 4) plates.attributes.slot.setX(plates.instanceCount++,i);
+            return;
+          }
         }
         u.shape.value[i].set(q.x, q.y, q.r, q.hole ?? 0.8);
         u.grow.value[i] = q.grow ?? 0;
@@ -409,7 +409,7 @@ export function createBell(flight = false) {
         u.crew.value[i].set(c.from, c.to, c.way, size);
         u.rank.value[i].set(a[c.from]++, Math.max(1, before[c.from]), b[c.to]++, Math.max(1, after[c.to]));
       });
-      if (flight) u.book.value.needsUpdate = true;
+      if (flight) { u.book.value.needsUpdate = true; plates.attributes.slot.needsUpdate = true; }
       fresh = false;
     },
     dispose() { u.book?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
