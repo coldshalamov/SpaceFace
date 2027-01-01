@@ -210,11 +210,14 @@ function castBell(name, body = bell) {
 }
 
 function lightCage(k, tall = false) {
-  k.disc(IRON, 0, -.199, 0, .551, .426, .42, 8);
+  k.disc(IRON, 0, -.199, 0, .328, .426, .499, 10);
+  k.disc(INK, 0, -.097, 0, .504, .079, .532, 10);
+  k.disc(STEEL, 0, -.037, 0, .528, .054, .458, 10);
   k.disc(tall ? JADE : COPPER, 0, .112, 0, .414, .234, .372, 8);
   k.disc(INK, 0, .24, 0, .311, .085);
   for (const s of SIDES) {
-    k.box(IRON, s * .56, -.194, 0, .371, .172, .244);
+    k.strut(IRON, [s * .336, -.171, 0], [s * .739, -.171, 0], .197, .096);
+    k.strut(STEEL, [s * .34, .12, .196], [s * .252, .509, .163], .032);
     if (tall) {
       // A chain buoy has forked keepers for a line on either side.
       for (const z of [-.21, .21]) k.box(JADE, s * .746, -.144, z, .106, .146, .161);
@@ -222,9 +225,9 @@ function lightCage(k, tall = false) {
     k.box(STEEL, s * .746, -.173, 0, .079, .249, .367);
     k.strut(STEEL, [s * .34, .12, -.196], [s * .252, .509, -.163], .032);
   }
-  k.hoop(GOLD, 0, .496, 0, .31, .037);
+  k.hoop(GOLD, 0, .496, 0, .31, .037, false, 12);
   k.strut(COPPER, [0, -.254, -.382], [0, -.254, -.668], .09);
-  k.hoop(STEEL, 0, -.254, -.714, .126, .034);
+  k.hoop(STEEL, 0, -.254, -.714, .126, .034, false, 9);
 }
 
 function vigil(k) {

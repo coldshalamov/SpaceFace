@@ -152,14 +152,30 @@ function hatch(name, paint) {
   } };
 }
 
-function boot(k, jaw) {
-  k.plate(IRON, 0, -.097, 0, 1.317, .441, .733);
-  k.hoop(STEEL, -.698, .008, 0, .208, .061, false, 10);
+function boot(k, jaw, load = 'tow') {
+  // The shoe is open between the jaws. The ram runs back into the
+  // heel, where the tow eye passes through a pair of cheek plates.
+  k.plate(IRON, -.233, -.086, 0, .87, .377, .71, .218);
+  k.hoop(STEEL, -.698, .008, 0, .208, .061, false, 12);
   for (const s of sides) {
-    k.box(jaw, .293, .119, s * .346, .928, .342, .191);
-    k.box(INK, .594, .122, s * .231, .162, .303, .07);
+    const z = s * .346;
+    k.plate(jaw, .259, .032, z, 1.008, .415, .205, .089, s * .094);
+    k.strut(IRON, [-.521, .023, s * .14], [-.058, .023, z], .119, .154);
+    k.disc(INK, -.084, .25, s * .31, .114, .057, .105, 8);
+    k.disc(STEEL, -.084, .297, s * .31, .063, .054, .057, 6);
+    k.box(INK, .546, .096, s * .267, .231, .298, .079, s * .094);
+    k.box(PALE, .424, .248, s * .362, .057, .023, .202, s * .094);
   }
-  k.strut(STEEL, [-.611, .156, 0], [0, .156, 0], .097);
+  k.strut(STEEL, [-.54, .147, 0], [.198, .147, 0], .072);
+  k.strut(INK, [-.524, .147, 0], [-.2, .147, 0], .111, .122, 8);
+  if (load === 'mount') {
+    // A worn annular engine seat, still bolted in.
+    k.disc(IRON, .275, .075, 0, .309, .133, .272);
+    k.hoop(COPPER, .275, .172, 0, .204, .053, false, 10);
+  } else if (load === 'tow') {
+    k.plate(STEEL, .225, .125, 0, .115, .245, .512, .045);
+    k.box(GOLD, .227, .253, 0, .118, .026, .196);
+  }
 }
 
 function relic(k, paint) {
@@ -297,12 +313,12 @@ export const missionProps = {
       m.position.y = heat ? 0 : -.13;
     } },
   jobChopHull: { name: 'Stripped tug', body: k => skiff(k, MOSS, INK, true, 'chop') },
-  jobChopPart: { name: 'Loose engine mount', body: k => boot(k, ASH) },
+  jobChopPart: { name: 'Loose engine mount', body: k => boot(k, ASH, 'mount') },
   jobBlueCrate: crate('Tethys blue band', STEEL, BLUE),
   jobSwitchPaddle: { name: 'Red track paddle', body: k => { switchBase(k); lever(k, RUBY); } },
   tumblerPrototype: { name: 'Tumbler prototype', body: k => relic(k, JADE) },
   tumblerVault: hatch('Tumbler vault', WINE),
-  tumblerVaultClamp: { name: 'Tumbler locking dog', body: k => boot(k, GOLD),
+  tumblerVaultClamp: { name: 'Tumbler locking dog', body: k => boot(k, GOLD, 'lock'),
     detail: k => k.strut(RUBY, [.584, .161, -.472], [.584, .161, .472], .061),
     pose: (m, d) => { m.position.z = d.bolted === false ? .584 : 0; } },
   pl77Kite: { name: 'Scar kite', body: kite,
@@ -327,7 +343,12 @@ function pressurePod(k, paint) {
   k.strut(paint, [0, 0, -.913], [0, 0, -.529], .231, .476, 10);
   k.strut(paint, [0, 0, .453], [0, 0, .826], .502, .291, 10);
   k.strut(STEEL, [0, 0, .801], [0, 0, .904], .298, .327, 10);
-  for (const s of sides) k.box(paint, s * .423, 0, 0, .103, .262, .949);
+  for (const s of sides) {
+    k.strut(INK, [0, 0, s * .452], [0, 0, s * .534], .48, .488, 10);
+    k.plate(paint, s * .423, 0, 0, .13, .262, .931, .055);
+    k.strut(STEEL, [s * .317, .285, -.551], [s * .317, .285, .509], .04);
+  }
+  k.strut(INK, [0, 0, .896], [0, 0, .915], .25, .234, 10);
   k.disc(STEEL, 0, .429, -.102, .28, .12);
   k.disc(INK, 0, .491, -.102, .224, .025);
   k.box(BLUE, -.033, .51, -.163, .196, .012, .042, -.17);
@@ -403,15 +424,23 @@ export function numberedMascot(data) {
 }
 
 function drone(k) {
-  k.disc(IRON, 0, 0, 0, .393, .393, .304, 8);
+  // Swept twin booms and ducted motors flank the replaceable target.
+  k.disc(IRON, 0, -.058, 0, .286, .291, .394);
+  k.disc(INK, 0, .097, 0, .409, .08, .375);
+  k.disc(STEEL, 0, .159, 0, .367, .057, .321);
   for (const s of sides) {
-    k.box(STEEL, s * .499, 0, 0, .62, .107, .115);
-    k.strut(GOLD, [s * .718, 0, -.233], [s * .718, 0, .245], .184, .152);
-    k.strut(INK, [s * .718, 0, .203], [s * .718, 0, .352], .11, .091);
+    const x = s * .704;
+    k.plate(IRON, s * .466, -.016, -.011, .492, .148, .258, .107, s * .419);
+    k.strut(STEEL, [s * .226, .029, .219], [x, .029, .112], .052);
+    k.strut(GOLD, [x, 0, -.29], [x, 0, .144], .097, .181, 8);
+    k.strut(IRON, [x, 0, .129], [x, 0, .231], .189, .157, 8);
+    k.strut(STEEL, [x, 0, .226], [x, 0, .337], .114, .14, 8);
+    k.strut(INK, [x, 0, .325], [x, 0, .342], .098, .105, 8);
+    k.box(PALE, x, .132, -.048, .161, .027, .046);
   }
-  k.disc(PALE, 0, .208, 0, .291, .093);
-  k.disc(RUBY, 0, .261, 0, .19, .053);
-  k.disc(PALE, 0, .29, 0, .095, .027);
+  k.disc(PALE, 0, .208, 0, .291, .053);
+  k.disc(RUBY, 0, .247, 0, .19, .032);
+  k.disc(PALE, 0, .269, 0, .095, .019);
 }
 
 function bag(k) {
@@ -424,10 +453,29 @@ function bag(k) {
 }
 
 function mineral(k, tint, facet) {
-  k.add(new THREE.DodecahedronGeometry(.832).scale(1.047, .713, .91), tint, .018, -.049, -.011);
-  k.add(new THREE.IcosahedronGeometry(.418), tint, -.364, .059, .338);
-  k.add(new THREE.OctahedronGeometry(.339).scale(.925, 1.382, .649), facet, .133, .337, -.021);
-  k.add(new THREE.OctahedronGeometry(.274).rotateX(.49), facet, -.308, .368, .101);
+  // A core exposed along a split. Both lobes follow the same fault,
+  // but cool to different heights. The crystals grow out of the seam.
+  const core = facet === PALE ? [.24, .83, 1.27] : [.17, .112, .096];
+  k.add(new THREE.IcosahedronGeometry(1, 1).scale(.756, .463, .62), core, 0, -.082, 0);
+  for (const side of sides) {
+    const shell = new THREE.IcosahedronGeometry(1, 2);
+    const p = shell.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const ridge = Math.sin(x * 8 + z * 4) * Math.cos(y * 6 - z * 5);
+      const r = 1 + .114 * ridge;
+      const fault = .17 * z + .066 * Math.sin(z * 7);
+      const across = (x * side + 1) * .5;
+      p.setXYZ(i, side * (.045 + .752 * across * across * r) + fault,
+        .58 * y * r - .071 + side * .052, z * .686 * r);
+    }
+    shell.computeVertexNormals();
+    k.add(shell, side > 0 ? tint : tint.map(v => v * .71), 0, 0, 0);
+  }
+  for (const [x, z, h] of [[-.145, -.32, .255], [.082, .103, .321], [.24, .22, .159], [-.05, .35, .187]]) {
+    k.add(new THREE.OctahedronGeometry(h).scale(.49, 1, .61).rotateZ(x - .38).rotateX(.41),
+      facet, x, .401 - z * z, z);
+  }
 }
 
 function sapling(k) {
@@ -468,8 +516,17 @@ function suit(k, painter) {
 function cache(name, paint, contents) {
   return { name, body: k => {
     hold(k, paint, false);
-    for (let i = -1; i <= 1; i++) k.strut(contents, [.389 * i, .39, -.326], [.389 * i, .39, .322], .124);
+    for (let i = -1; i <= 1; i++) {
+      const x = .389 * i;
+      k.strut(contents, [x, .39, -.326], [x, .39, .251], .13, .13, 8);
+      k.strut(STEEL, [x, .39, .247], [x, .39, .327], .132, .074, 8);
+      k.strut(INK, [x, .39, -.236], [x, .39, -.178], .143, .143, 8);
+      k.box(PALE, x, .512, .082, .088, .016, .127);
+    }
     k.box(paint, 0, .565, -.466, 1.326, .537, .094, 0, -.184);
+    k.box(IRON, 0, .802, -.515, 1.351, .065, .128);
+    for (const s of sides) k.box(STEEL, .474 * s, .808, -.489, .124, .089, .164);
+
   } };
 }
 
@@ -570,7 +627,7 @@ export const clueDebris = {
   pl79Load: { name: 'Swinging cargo', body: k => poles(k, MOSS, false, 'sling') },
   plantsPl269Derelict: cache('Stocked rescue locker', MOSS, PALE),
   plantsPl106Sled: { name: 'Scrapper’s parts sled', body: k => poles(k, IRON, false, 'offcuts') },
-  plantsPl106Part: { name: 'Cradle fitting', body: k => boot(k, COPPER) },
+  plantsPl106Part: { name: 'Cradle fitting', body: k => boot(k, COPPER, 'bare') },
   plantsPl148Skiff: { name: 'Unlit skiff', body: k => skiff(k, INK, IRON) },
   plantsPl148Yours: { name: 'Silent skiff wreck', body: k => skiff(k, INK, IRON, true) },
   plantsPl149Seedling: { name: 'Seedling leaning into the dark', body: sapling },
@@ -609,7 +666,7 @@ export const clueDebris = {
   pl238Rey: { name: 'Coldburn half-painted racer', body: k => skiff(k, BLUE, RUBY, false, 'coldburn') },
   plantsPl253Dent: { name: 'Half-buried drive frame', body: k => skiff(k, STEEL, INK, true, 'dent'), pitch: -.444 },
   welder_work: { name: 'Slate’s broken fitting', byKind: true, body: k => {
-    boot(k, STEEL);
+    boot(k, STEEL, 'bare');
     k.box(COPPER, .184, .259, -.219, .296, .095, .116, .359);
     k.stroke(INK, .302, .033, [.088, .241, .153, .376, .263, .357, .279, .431]);
   } },
