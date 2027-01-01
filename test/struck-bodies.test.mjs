@@ -102,10 +102,10 @@ for (const swarm of [false, true]) {
 }
 
 /** The longest he sits on one ship's nose going its speed, in steps, and how far he gets. */
-async function throughRow(t, kind, { swarm, off = 0, keys = ['KeyW', 'ShiftLeft'], from = 390 }) {
+async function throughRow(t, kind, { swarm, off = 0, friend = false, keys = ['KeyW', 'ShiftLeft'], from = 390 }) {
   let still = 0, worst = 0;
   const g = await charge(t, { hull: 'ship_kestrel', swarm, from, keys, seconds: 2.6,
-    bodies: Array.from({ length: 6 }, (_, i) => [kind, 160 + i * 55, off + (i % 2 ? 4 : -4)]),
+    bodies: Array.from({ length: 6 }, (_, i) => [kind, 160 + i * 55, off + (i % 2 ? 4 : -4), friend]),
     each: ({ pilot, ships }) => {
       let on = false;
       for (const s of ships) {
@@ -124,6 +124,13 @@ test('a ship too heavy for the bow throws him off or lets him by. It never stick
     const g = await throughRow(t, kind, { swarm, off }), name = `${kind} ${off} ${swarm ? 'Swarm' : 'Adventure'}`;
     assert.ok(g.worst <= 8, `${name}: stuck for ${g.worst} steps`);
     assert.ok(g.x > 500 && g.v > 190, `${name}: at ${g.x}, doing ${g.v}`);
+  }
+});
+
+test('on boost he gets past ships that are no enemies of his as well', async t => {
+  for (const off of [0, 8]) {
+    const g = await throughRow(t, 'reaver_pirate', { off, friend: true });
+    assert.ok(g.worst <= 8 && g.x > 500 && g.v > 190, `${off}: stuck for ${g.worst} steps, at ${g.x}, doing ${g.v}`);
   }
 });
 

@@ -1801,11 +1801,13 @@ export const collisionConsequences = {
       startedAt: finite(state.simTime), startedTick: tick, hops: 0 });
   },
 
-  /** An enemy his own blow may move: no boss, and not the one on his line. A friend he leans on is being pushed on purpose. */
+  /** A ship his own blow may move: no boss, and not the one on his line. Without boost, leaning on a ship that is no enemy
+   *  is pushing it on purpose. */
   _canPart(ship, player) {
     const line = this.state.player?.tether;
     return ship?.alive !== false && DAMAGEABLE_MOTION.has(ship.type) && isDynamicPhysicsBodyEntity(ship) && !isPilotBossBody(ship)
-      && !(line?.active && line.targetId === ship.id) && isHaulPrey(this.state, ship, player);
+      && !(line?.active && line.targetId === ship.id)
+      && (player.flags?.boosting === true || isHaulPrey(this.state, ship, player));
   },
 
   /** He drove into a ship and it was not thrown: neither stays stuck to the other, unless it breaks on him. */
