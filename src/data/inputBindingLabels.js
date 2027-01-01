@@ -6,7 +6,7 @@
 
 import { powerVerbFor, POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from './powerVerbBindings.js';
 import { isSwarmControls, FLIGHT_CORE_KEYS, SWARM_FLIGHT_ACTIONS } from './swarmControls.js';
-import { CONTEXT_WHEEL_VERBS, contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS } from './inputContexts.js';
+import { CONTEXT_WHEEL_VERBS, contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS, inputContextFor, isLowHull } from './inputContexts.js';
 
 /** The fixed mouse seat of telekinesis. Callers print it through resolveActionLabel(state, 'telekinesis'). */
 export const TELEKINESIS_MOUSE_LABEL = 'RMB';
@@ -152,7 +152,15 @@ function bindingCache(cfg) {
       owners.add(powerOwner);
     }
   }
-  const entry = { byCode, snapshot, scheme: null, stock: null, table: null };
+  // Settings swaps owners, but imported bindings may overlap. Resolve only
+  // those collisions, in the same order as inputCapture.actionForCode.
+  let overlaps = null;
+  for (const [code, owners] of byCode) {
+    if (owners.size < 2) continue;
+    const ordered = OWNER_ORDER.filter(action => owners.has(action));
+    if (ordered.length > 1) (overlaps ??= new Map()).set(code, ordered);
+  }
+  const entry = { byCode, overlaps, snapshot, scheme: null, stock: null, context: null, table: null };
   explicitOwnerCache.set(cfg, entry);
   return entry;
 }
@@ -169,7 +177,7 @@ export function binding(state, action) {
   const power = powerVerbFor(action);
   // Adventure labels remain visible even at dock. Swarm publishes only its arcade set.
   if (isSwarmControls(state) && !contextActionAllowed(state, power)) return [];
-  return resolveCodes(cfg, action, power, SCHEME_BINDINGS[activeScheme(state)], contextStockBindings(state));
+  return resolveCodes(cfg, action, power, SCHEME_BINDINGS[activeScheme(state)], contextStockBindings(state), null, state);
 }
 
 // Sample once after device polling. Context and physical key state are live
@@ -179,27 +187,41 @@ export function flightBindingTable(state) {
   const cache = bindingCache(cfg);
   const scheme = SCHEME_BINDINGS[activeScheme(state)];
   const stock = contextStockBindings(state);
-  if (cache.table && scheme === cache.scheme && stock === cache.stock) return cache.table;
+  // A duplicated custom code resolves per context (see resolveCodes), and the
+  // low-hull flee toggles inside combat — both belong in the cache key.
+  const context = cache.overlaps ? inputContextFor(state) + (isLowHull(state) ? '-low' : '') : null;
+  if (cache.table && scheme === cache.scheme && stock === cache.stock && context === cache.context) return cache.table;
   const table = Object.create(null);
-  for (const action of SAMPLE_ACTIONS) table[action] = resolveCodes(cfg, action, action, scheme, stock, cache);
+  for (const action of SAMPLE_ACTIONS) table[action] = resolveCodes(cfg, action, action, scheme, stock, cache, state);
   cache.scheme = scheme;
   cache.stock = stock;
+  cache.context = context;
   return cache.table = table;
 }
 
-function resolveCodes(cfg, action, power, scheme, stock, cache) {
+const OWNER_ORDER = [...new Set([...Object.keys(DEFAULT_BINDINGS).map(key => powerVerbFor(key)), ...SAMPLE_ACTIONS])]
+  .filter(action => SAMPLE_ACTIONS.has(action));
+
+function resolveCodes(cfg, action, power, scheme, stock, cache, state) {
   const saved = power === action ? (cfg && cfg[action]) : undefined;
   const custom = saved || (POWER_VERBS.includes(power) ? savedCodesForPower(cfg, power) : undefined);
   const list = custom || stock?.[power] || scheme[power] || DEFAULT_BINDINGS[power];
   // A code another action explicitly owns never also fires its stock seat (was boost/tether
   // only): a saved Comma cycleBomb must not strafe, a saved Digit2 pull must not shove.
   const codes = Array.isArray(list) ? list : (list ? [list] : []);
-  if (custom || !cfg) return codes;
-  const byCode = (cache || bindingCache(cfg)).byCode;
-  return byCode.size ? codes.filter(code => {
+  if (!cfg) return codes;
+  const { byCode, overlaps } = cache || bindingCache(cfg);
+  if (!byCode.size) return codes;
+  if (!custom) return codes.filter(code => {
     const owners = byCode.get(code);
     return !owners || (owners.size === 1 && owners.has(power));
-  }) : codes;
+  });
+  if (!overlaps || !SAMPLE_ACTIONS.has(power)) return codes;
+  return codes.filter(code => {
+    const owners = overlaps.get(code);
+    if (!owners) return true;
+    return (owners.find(owner => contextActionAllowed(state, owner)) ?? owners[0]) === power;
+  });
 }
 
 export const DEFAULTS = { BINDINGS: DEFAULT_BINDINGS, SCHEMES: SCHEME_BINDINGS };
