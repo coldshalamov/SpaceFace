@@ -88,7 +88,9 @@ export async function towView(root,kit) {
     hook.copy(p);
     hook.y=.68;
     hook.z+=1.1;
-    winch(eye,hook,6*(1-T.MathUtils.smoothstep(age,3,4.45))+.14,s.parted ? 0 : T.MathUtils.smoothstep(age,1.1,3.5));
+    const strike=now-(s.ring??-10);
+    const ring=2*Math.exp(-strike*5)*Math.sin(48*strike);
+    winch(eye,hook,ring+6*(1-T.MathUtils.smoothstep(age,3,4.45))+.14,s.parted ? 0 : T.MathUtils.smoothstep(age,1.1,3.5));
     leash(hook,alder.position,.55,s.parted ? 0 : 1);
     tug.point(-.35,.21,age>3.6 && age<4.25);
     lamp.set(-3,5.87,2.51).applyQuaternion(bus.quaternion).add(bus.position);

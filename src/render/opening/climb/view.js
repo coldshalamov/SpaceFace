@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { spoil } from './spoil.js';
 import { towView } from './tow.js';
 import { freedFleet } from './lamps.js';
 import { bargeView } from './barges.js';
@@ -110,6 +111,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   root.visible = false;
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
+  const scrap=await spoil(root,kit);
   const tow=await towView(root,kit);
   const parts=await yard(kit);
   const bridges=crossings(root,kit,parts);
@@ -118,7 +120,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const search = searches(root,kit);
   const fleet = await freedFleet(root,kit,hall.cans);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
-  at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
+  const sun=at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
   const wake = at(root,new T.PointLight(0xff8740,330,22));
   const beacon = at(root,new T.PointLight(0x93bcff,0,45));
   const draw = (now,camera) => {
@@ -135,6 +137,12 @@ export async function climbView(scene,kit,site,hall,drone) {
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
     const b=site.climb.tow;
+    if(b?.caught) {
+      sun.position.set(62,19,-87);
+      sun.intensity=4.4;
+      scene.environmentIntensity=.12;
+    }
+    scrap(b,now);
     ground.visible=!b || now-b.start<5;
     if(ground.visible) pit(camera);
     bridges(p);
@@ -142,6 +150,8 @@ export async function climbView(scene,kit,site,hall,drone) {
     crane(site.climb,p,now,camera);
     barges(site.climb,p,now,camera,search.spots);
     fleet(site.climb,p,now,camera);
+    if(now-b?.blow<.14) wake.intensity=2100;
+    else wake.intensity=330;
     tow(site,now,search.spots);
     if (b) {
       beacon.position.copy(b.bus.pos);

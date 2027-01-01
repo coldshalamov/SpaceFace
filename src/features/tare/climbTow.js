@@ -1,5 +1,6 @@
 import { advance, body, drive } from './bodies.js';
 import { loseTools } from './climbLoss.js';
+import { scrape, spoilField } from './spoil.js';
 import { cast, rope } from './rope.js';
 
 export function startTow(site) {
@@ -8,7 +9,7 @@ export function startTow(site) {
   drive(bus,0,-38);
   const alder=body(site,'alder',p.pos.x+4,-p.pos.z-12,1.9,2);
   drive(alder,p.vel.x,p.vel.z);
-  c.tow={start:state.simTime,origin:p.pos.z,height:-p.pos.z-1335,bus,alder,armed:{},spent:{},next:{}};
+  c.tow={spoil:spoilField(),start:state.simTime,origin:p.pos.z,height:-p.pos.z-1335,bus,alder,armed:{},spent:{},next:{}};
 }
 
 export function tow(site,dt,input) {
@@ -40,6 +41,7 @@ export function tow(site,dt,input) {
     drive(p,steer*9,-8,dt*5);
     drive(bus,(p.pos.x-14-bus.pos.x)*2,-36,dt*4);
   } else {
+    scrape(b,p,now);
     loseTools(site,b,input);
     if(b.spent.hold) {
       site.lines.length=0;
