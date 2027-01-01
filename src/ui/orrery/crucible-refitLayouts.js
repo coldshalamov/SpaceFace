@@ -52,6 +52,7 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
 .sf-workshop .bench-key { border:1px solid #12121366; background:#12121312; border-radius:3px; padding:5px 7px;
   font:600 12px/1 var(--dp-face-read); text-transform:none; letter-spacing:0; }
 .sf-workshop .bench-key::before { content:attr(data-keycap) }
+${root} button.bench-launch, ${root} .bench-launch > span { color:#0c1319 !important; }
 .sf-workshop .bench-launch:disabled { opacity:.65 }
 @media (max-aspect-ratio: 6/5) {
   ${root}:not(:has(.sf-place)) { font-size:17px; background:linear-gradient(0deg,#070e14 72%,transparent 84%),
@@ -72,12 +73,40 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
 }
 @media (max-height:530px) and (min-aspect-ratio:6/5) {
   ${root} { font-size:14px }
-  .sf-workshop .bench-deck { padding:0 3vw; width:62%; gap:1vh }
+  .sf-workshop .bench-deck { padding:6px 3vw 0; width:62%; gap:1vh }
   ${root} .bench-title { font-size:8vh !important }
   .sf-workshop .bench-head { margin:0 }
   .sf-workshop .bench-action { padding:2px 4px; min-height:38px }
   .sf-workshop .bench-launch { height:44px; min-height:44px }
 }
+/* Mount and spare selectors share their baseline and reserve both arrows.
+   On a short deck the inventory scrolls above the fixed launch control. */
+${root} .bench-rows { min-width:0; scrollbar-width:thin; scrollbar-color:#c08e43 #10161c; }
+${root} .bench-rows > * { flex:none; }
+${root} .bench-line { gap:0; padding-inline:0; min-width:0; background:linear-gradient(90deg,#080f16d9,#121b24ef); }
+@media (min-aspect-ratio:1/1) {
+  ${root} .bench-line { grid-template-columns:17% max(44px,7%) minmax(0,1fr) max(44px,7%); }
+  ${root} .bench-label { padding-left:9px; font:700 clamp(12px,1.15vw,18px)/1.15 var(--dp-face-read); }
+}
+${root} .bench-line > button { box-sizing:border-box; min-width:0; max-width:100%; margin:0; }
+${root} .bench-line > .bench-action { gap:6px; min-height:44px; padding:clamp(7px,1.5vh,20px) 8px; }
+${root} .bench-line .bench-action span { white-space:normal; text-wrap:balance; }
+${root} .bench-line .bench-action strong { font:730 clamp(14px,1.42vw,24px)/1.1 var(--dp-face-read); }
+${root} .bench-arrow { min-height:44px; padding:0; font-size:0; display:grid; place-items:center; }
+${root} .bench-arrow::before { content:""; width:10px; height:10px; border:solid currentColor; border-width:0 3px 3px 0; transform:rotate(135deg); }
+${root} .bench-arrow:last-child::before { transform:rotate(-45deg); }
+${root} .bench-profile {
+  display:flex; gap:3%; align-items:center; padding:1.8vh 12px;
+  background:linear-gradient(110deg,#152431f2,#070e15ef); border-top:1px solid #648195;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+}
+${root} .bench-profile__art { flex:0 0 43%; position:relative; background:repeating-linear-gradient(90deg,#99d9ff10 0 1px,transparent 1px 10%),repeating-linear-gradient(0deg,#99d9ff10 0 1px,transparent 1px 25%); }
+${root} .bench-profile svg { display:block; width:100%; height:auto; filter:drop-shadow(0 4px 2px #0006); }
+${root} .bench-profile p { margin:0; color:#e0e6e5; font:520 clamp(14px,1.21vw,23px)/1.35 var(--dp-face-read); text-wrap:pretty; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion,.sf-reduce-flash) .sf-workshop .bench-profile svg { animation:bench-seat 185ms cubic-bezier(.18,.8,.33,1); }
+}
+@keyframes bench-seat { from { translate:-8px 0; opacity:.45; } }
 .sf-workshop .sf-cru-door { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   background:#04081099; padding:4vw; box-sizing:border-box; }
 .sf-workshop .sf-cru-door h2 { color:white; margin:0; font:normal clamp(34px,6vw,64px)/1 var(--face); text-transform:uppercase }

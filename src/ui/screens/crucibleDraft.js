@@ -782,6 +782,22 @@ export const crucibleRefitScreen = {
       sell.classList.add('bench-sale');
       this._rows.appendChild(sell);
     }
+    // The elevation follows the selected spare as well as the live mount.
+    // Keep it below the controls so swapping parts never moves an action.
+    if (part) {
+      const drawing = weaponProfile(part.defId);
+      const description = arsenalIdentity(part.defId)?.sentence || catalogBlurbFor(FITTING_BY_ID.get(part.defId));
+      if (drawing || description) {
+        const proof = el('div', 'bench-profile');
+        if (drawing) {
+          const art = el('div', 'bench-profile__art');
+          art.innerHTML = drawing;
+          proof.appendChild(art);
+        }
+        if (description) proof.appendChild(el('p', '', description));
+        this._rows.appendChild(proof);
+      }
+    }
   },
 
   refresh(ctx) {
