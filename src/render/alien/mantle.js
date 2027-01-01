@@ -1,6 +1,10 @@
 // One rippling surface shared by the grains and their translucent skirt.
 // x travels round the rim. Depth 0 is the lip, positive is behind it.
 export const surface = /* glsl */`
+  uniform highp sampler2D dents;
+  float pressure(float lane,float u) {
+    return texture(dents,vec2(u,(lane-.5)/3.)).r;
+  }
   vec2 mantle(float a, float depth, vec4 S, vec4 M, vec4 P, vec4 D, vec4 A, inout float up, out float lightness) {
     float lobe = sin(3.*a + t*1.1), curl = sin(7.*a - t*2. + 1.3*lobe);
     float comb = sin(15.*a + curl*1.8 - t*2.7);
@@ -10,7 +14,11 @@ export const surface = /* glsl */`
     up += D.y*(.12*curl + .08*lobe - 1.8*depth);
     vec2 p = vec2(cos(a),sin(a))*r;
     if (D.w == 1.) {
-      p = vec2(cos(a),sin(a))*min(1.,1. + min(0.,wave) - depth*(1.+.33*curl));
+      float hit = D.x > 0. ? pressure(D.x,a/6.2831853) : 0.;
+      float torn = depth*(1.18+.48*curl+.32*comb) + hit*.19;
+      p = vec2(cos(a),sin(a))*min(1.,1. + min(0.,wave) - torn);
+      lightness *= 1. - smoothstep(.14,.74,hit);
+      lightness *= 1. + .74*sin(3.14159*hit);
     } else if (D.w == 2.) {
       float arc = a/6.2831853 - .5;
       float face = A.x + arc*A.y;

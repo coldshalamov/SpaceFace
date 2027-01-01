@@ -13,6 +13,14 @@ const idle = { x: 0, y: 0, r: 1, light: 0 };
 export function createPowers(rings, wants, crew) {
   const first = rings.length, slots = new Map(), live = new Set();
   while (rings.length < FLIGHT_SLOTS) rings.push(idle);
+  const dents = Array.from({length:3}, () => new Uint8Array(128));
+  function dent(row,at,width,strength) {
+    const span = Math.max(2,Math.ceil(Math.min(.22,width)*row.length)), mid = Math.round(at*row.length);
+    for (let i=-span;i<=span;i++) {
+      const x = (mid+i+row.length)%row.length;
+      row[x] = Math.max(row[x],255*strength*(1-(i/span)**2)**2);
+    }
+  }
   let press = 0, fade = 1;
   function put(key, n, point, r, light, shape = {}) {
     let i = slots.get(key);
@@ -24,15 +32,16 @@ export function createPowers(rings, wants, crew) {
     rings[i] = { x: point.x, y: -point.z, high: point.y || 0, r, light: light * fade, arrive: .085, ...shape };
     wants[i] = n;
   }
-  function shove(v, ship) {
+  function shove(v, ship, lane) {
     const age = v.age, span = frontS;
     if (!v.on || age < 0 || age > span + .25) return;
-    const key = 'wave' + v.fieldId;
+    const key = 'wave' + v.fieldId, profile = dents[lane-1];
+    profile.fill(0);
     press = Math.max(press, Math.min(age / .1, unit(1 - (age - .1) / .12)));
     if (age < span + .08) {
       const k = unit(age / span);
-      put(key, 2 + Math.round(32*k), v.centre, Math.max(.01, v.reach*k), (.55 + .84*k)*unit(1 - (age-span)/.08),
-        { mode: 1, high: ship.y, hole: .96, ripple: .3, arrive: .001 });
+      put(key, 2 + Math.round(32*k), v.centre, Math.max(.01, v.reach*k), (.48 + 1.2*unit(age/.1))*unit(1 - (age-span)/.08),
+        { mode: 1, profile, lane, high: ship.y, hole: .88, ripple: .72, arrive: .001, lamp: 1.6+press*3 });
     }
     for (const h of v.impacts?.values() || []) {
       // Continuous-force samples can arrive at cast time. Keep them until
@@ -42,10 +51,14 @@ export function createPowers(rings, wants, crew) {
         if (distance <= v.reach*unit(age/span)) h.at = age;
       }
       if (h.at == null) continue;
+      if (!h.gone) {
+        const bearing = Math.atan2(v.centre.z-h.z,h.x-v.centre.x);
+        dent(profile,bearing/(2*Math.PI),.31*h.r/Math.max(1, v.reach*unit(h.at/span)),1);
+      }
       const k = (age - h.at) / SHOVE.clingS;
       if (k < 0 || k >= 1 || h.gone) continue;
-      put(key + '/' + h.id, 2, h, h.r*(1.18 - .21*k), 1.65 - .75*k,
-        { mode: 2, a: h.side, b: 3.7 - 1.5*k, hole: .78, arrive: .001 });
+      put(key + '/' + h.id, 4, h, h.r*(1.38 - .31*k), 1.65 - .75*k,
+        { mode: 2, a: h.side, b: 4.7 - 1.8*k, hole: .78, arrive: .001 });
     }
   }
   function pin(p) {
@@ -166,7 +179,8 @@ export function createPowers(rings, wants, crew) {
       for (const [key,i] of slots) if (!live.has(i) && !wants[i]) { slots.delete(key); rings[i] = idle; }
       wants.fill(0,first);
       press = 0; fade = F.fade * (F.calm ? .68 : 1);
-      for (const v of swarm?.volleys || []) shove(v,F.ship);
+      let lane = 0;
+      for (const v of swarm?.volleys || []) shove(v,F.ship,++lane);
       for (const p of works?.pins || []) pin(p);
       if (works) bomb(works);
       for (const v of swarm?.hauls || []) pull(v,F);

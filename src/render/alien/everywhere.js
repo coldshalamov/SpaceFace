@@ -108,8 +108,9 @@ export function createEverywhere() {
         wants[HULL] = Math.max(0, wants[HULL] - 7);
       }
       wants[ASLEEP] = spare + (working ? 4 + (s.on ? 7 : 0) : 0);
-      B.draw = press;
-      B.light = s.on ? F.fade * (.42 + press*.68 + .22*F.effort) * (working ? .64 : 1) : 0;
+      B.draw = press*1.42;
+      B.r *= 1-.36*press;
+      B.light = s.on ? F.fade * (.42 + press*1.6 + .22*F.effort) * (working ? .64 : 1) : 0;
       H.light *= working ? .78 : 1;
       const delay = Math.max(1-F.charge, ...F.arms.left);
       const spent = delay > .001;

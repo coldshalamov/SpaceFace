@@ -49,7 +49,7 @@ const grain = batch => /* glsl */`
   vec4 place(int s, float at, float of, out vec2 run, out vec2 c, out float up){
     #ifdef FLIGHT
     vec4 S = readAt(s,0), M = readAt(s,1), P = readAt(s,2), D = readAt(s,3), A = readAt(s,4);
-    float height = D.y, base = D.z, speed = D.x;
+    float height = D.y, base = D.z, speed = 0.;
     #else
     vec4 S = shape[s], M = mood[s], P = pull[s];
     float height = rise[s], base = high[s], speed = grow[s];
@@ -292,6 +292,13 @@ export function createBell(flight = false) {
   // Five texels per ring and two per group, independent of vertex uniform limits.
   const data = flight ? new Float32Array(slots * 28) : null;
   if (flight) u.book = { value: new T.DataTexture(data, 7, slots, T.RGBAFormat, T.FloatType) };
+  if (flight) {
+    const dents = new T.DataTexture(new Uint8Array(128*3),128,3,T.RedFormat);
+    dents.wrapS = T.RepeatWrapping;
+    dents.minFilter = dents.magFilter = T.LinearFilter;
+    dents.needsUpdate = true;
+    u.dents = { value:dents };
+  }
   u.grow = { value: new Float32Array(SLOTS) };
   u.rise = { value: new Float32Array(SLOTS) };
   u.high = { value: new Float32Array(SLOTS) };
@@ -373,7 +380,11 @@ export function createBell(flight = false) {
           data[j] = q.x; data[j+1] = q.y; data[j+2] = q.r; data[j+3] = q.hole ?? .9;
           data[j+4] = q.at || 0; data[j+5] = q.light; data[j+6] = q.draw || 0; data[j+7] = q.ripple ?? .5;
           data[j+8] = q.sx || 0; data[j+9] = q.sy || 0; data[j+10] = q.whole ?? 1; data[j+11] = q.spin ?? .35;
-          data[j+12] = q.grow || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
+          if (q.profile && wants[i]) {
+            u.dents.value.image.data.set(q.profile,(q.lane-1)*128);
+            u.dents.value.needsUpdate = true;
+          }
+          data[j+12] = q.lane || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
           data[j+16] = q.a || 0; data[j+17] = q.b || 0; data[j+18] = q.c || 0; data[j+19] = q.d || 0;
           if (i >= SLOTS) {
             if (wants[i] && q.mode !== 4) plates.attributes.slot.setX(plates.instanceCount++,i);
@@ -412,7 +423,7 @@ export function createBell(flight = false) {
       if (flight) { u.book.value.needsUpdate = true; plates.attributes.slot.needsUpdate = true; }
       fresh = false;
     },
-    dispose() { u.book?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
+    dispose() { u.book?.value.dispose(); u.dents?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
   };
 }
 
