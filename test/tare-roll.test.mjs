@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRoll, stepRoll, hushed } from '../src/features/tare/roll.js';
-import { body } from '../src/features/tare/bodies.js';
+import { body, damageService } from '../src/features/tare/bodies.js';
 import { createGameState } from '../src/core/gameState.js';
 import { buildCabinet, cabinetDone, place, stepCabinet, CARRY, YOU } from '../src/features/tare/cabinet.js';
 
@@ -38,7 +38,8 @@ test('a hand that never stops moving still gets its silence', () => {
 });
 
 test('if nobody answers, the empty place answers for you, and then for itself', () => {
-  const { seen } = call(() => 0);
+  const { seen, roll } = call(() => 0);
+  assert.ok(Math.abs(seen.at(-2).at - roll.waited - 4) < 0.02);
   assert.deepEqual(seen.slice(-2).map(n => n.at > 0 && n.id), [CARRY, CARRY]);
   assert.ok(!seen.some(n => n.id === YOU));
 });
@@ -46,9 +47,10 @@ test('if nobody answers, the empty place answers for you, and then for itself', 
 function cabinet(hand) {
   const state = createGameState(612);
   state.mode = 'flight';
-  const site = { state, lines: [], bursts: [], damage() {} };
+  const site = { state, lines: [], bursts: [], damage: damageService(state) };
   site.pilot = body(site, 'pilot', 0, 0, 1.9, 2.4, { hull: 20, maxHull: 20 });
   buildCabinet(site);
+  state.playerId = site.pilot.id;
   const log = [], c = site.cabinet;
   for (let i = 0; i < 60 * 70 && !cabinetDone(site); i++) {
     const now = state.simTime += DT;
@@ -89,4 +91,10 @@ test('do nothing at all and you are still pushed to work', () => {
   assert.equal(c.roll.covered, 'twice');
   assert.ok(-site.pilot.pos.z < 1090, `moved off, at ${(-site.pilot.pos.z).toFixed(0)}`);
   assert.equal(c.kissed, 3, 'and was still in his place to be kissed');
+});
+
+test('only travel beyond thirty screen pixels after the call counts', () => {
+  const { roll } = call(r => !hushed(r) ? 100 : r.moved < 30 ? 5 : 0);
+  assert.equal(roll.covered, 'twice');
+  assert.equal(call(r => hushed(r) && r.moved < 31 ? 1 : 0).roll.covered, false);
 });

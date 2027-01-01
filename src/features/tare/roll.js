@@ -12,7 +12,7 @@ export function makeRoll({ order, hand, last = null, step = 0.07, swaps = {}, co
     answered: null, covered: false, done: false };
 }
 
-/** `travel` is how far the pointer moved this tick, in pixels. Thirty is a nod, because it looks like one. */
+/** Accumulate screen pixels after the call. Camera motion never counts. */
 export function stepRoll(roll, now, dt, travel = 0) {
   if (roll.done) return;
   const nod = id => roll.nods.set(id, now);
@@ -32,7 +32,7 @@ export function stepRoll(roll, now, dt, travel = 0) {
     const waiting = now - roll.waited;
     roll.moved += travel;
     // A hand that was already moving still gets its silence.
-    if (roll.moved >= 30 && waiting >= roll.hold) {
+    if (roll.moved > 30 && waiting >= roll.hold) {
       nod(roll.hand);
       roll.answered = now;
     } else if (waiting >= roll.cover && roll.last !== null) {

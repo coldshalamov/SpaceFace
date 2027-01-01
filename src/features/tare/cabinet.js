@@ -23,7 +23,7 @@ export function buildCabinet(site) {
   }
   c.people.set(CARRY, { id: CARRY, drone: null, lamp: { ...place(CARRY) }, breath: 9, turn: 0 });
   const p = place(YOU);
-  Object.assign(site.pilot, { mass: SMALL.mass, radius: 2.4, rot: Math.PI / 2 });
+  Object.assign(site.pilot, { mass: SMALL.mass, radius: 2.4, hullMax: 20, rot: Math.PI / 2 });
   Object.assign(site.pilot.pos, { x: p.x, z: -p.y });
 }
 
@@ -35,10 +35,11 @@ export function stepCabinet(site, dt, input) {
   const was = c.hand, hand = c.hand = { ...input.pointer };
   const travel = was ? Math.hypot(hand.x - was.x, hand.y - was.y) : 0;
   if (c.phase === 'dark') {
-    if (travel > 4) c.seen ??= now;
-    if (c.seen !== null ? now - c.seen >= 1.2 : t >= 4) to(c, 'lamps', now);
+    c.travel = (c.travel || 0) + travel;
+    if (c.travel > 4) c.seen ??= now;
+    if (t >= 4 || (c.seen !== null && now - c.seen >= 1.2)) to(c, 'lamps', now);
   } else if (c.phase === 'lamps') {
-    if (t >= 1.8) {
+    if (t >= 0.95) {
       to(c, 'vacate', now);
       push(site.pilot, -0.6 * SMALL.mass, 1.2 * SMALL.mass);
     }
@@ -62,13 +63,17 @@ export function stepCabinet(site, dt, input) {
       drive(c.bus, 0, 26);
     }
     if (t >= 9) c.lid = 0;
-    if (t >= 18) to(c, 'file', now);
+    if (t >= 18 && c.bus.carries !== 'home' && c.bus.carries !== 'coming') {
+      to(c, 'file', now);
+      if (site.doors) site.doors[0].open = true;
+    }
   }
   lamps(site, c, now, input);
   if (c.phase !== 'file' && !['dark', 'lamps'].includes(c.phase)) keep(c, dt);
   if (c.bus) bus(site, c);
-  if (c.phase === 'file') file(site, c, t, dt);
-  fly(site, c, dt, input);
+  flyDrawer(site, dt, input);
+  if (c.phase === 'file') file(site, c, now - c.at, dt);
+  if (site.pilot.pos.z < -1242 && site.pilot.vel.z < 0) push(site.pilot, 0, -site.pilot.vel.z * SMALL.mass);
 }
 
 // Once the trays are gone they hold themselves up, and go back when something big has been past.
@@ -91,15 +96,25 @@ function lamps(site, c, now, input) {
     if (p.id === YOU) { Object.assign(p.lamp, mine, { dip: dip(c.roll, YOU, now) }); continue; }
     let { x, y } = at;
     const talk = c.phase !== 'roll';
+    const gossip = now - 5 - (p.id - 604) * 0.1;
+    const reply = now - 6 - (611 - p.id) * 0.1;
     if (!still && p.id !== CARRY) {
       x += 0.16 * Math.sin(now * 2 * Math.PI / p.breath + p.turn);
       y += 0.1 * Math.cos(now * 2 * Math.PI / p.breath + p.turn);
     }
     // You were seen moving: one look each, and back.
     const looks = (p.id === WICK || p.id === INES) && c.seen !== null && now - c.seen > 0.15 && now - c.seen < 0.55;
-    if (looks) { x = mine.x; y = mine.y; }
+    if (looks) {
+      const k = Math.sin((now - c.seen - 0.15) * Math.PI / 0.4);
+      x += (mine.x - x) * k;
+      y += (mine.y - y) * k;
+    }
+    else if (p.id >= 604 && p.id <= 611 && !still && gossip > 0 && reply < 0.2) {
+      if (gossip < 0.2) x += 1.2 * Math.sin(gossip * 5 * Math.PI);
+      if (reply > 0) x -= 1.2 * Math.sin(reply * 5 * Math.PI);
+    }
     // Wick does what you do, a little late. He thinks it is part of the job.
-    else if (p.id === WICK && talk && c.phase !== 'dark' && c.phase !== 'file') {
+    else if (p.id === WICK && talk && !c.lid && c.phase !== 'dark' && c.phase !== 'file') {
       x += old.x - home.x;
       y += old.y - home.y;
     } else if (c.lid > 0 && p.id !== 566 && p.id !== CARRY) y += 3 * c.lid;
@@ -116,7 +131,7 @@ function bus(site, c) {
     drive(b, dx * Math.min(3, v / (d || 1)), dz * Math.min(3, v / (d || 1)), 0.15);
     return d;
   };
-  if (!b.carries && p.pos.z < -1150 && b.pos.z > p.pos.z - 14) b.carries = 'coming';
+  if (!b.carries && c.phase === 'lid' && p.pos.z < -1150 && b.pos.z > p.pos.z - 14) b.carries = 'coming';
   if (b.carries === 'coming' && go(p.pos.x, -p.pos.z, 30) < b.radius + p.radius + 1) b.carries = 'home';
   if (b.carries === 'home') {
     const h = place(YOU);
@@ -135,7 +150,7 @@ function bus(site, c) {
   if (distance(b.pos, at.pos) < b.radius + at.radius && impact(b, at)) {
     drive(at, at.vel.x * 0.2, -4);
     at.shoved = site.state.simTime;
-    if (id === YOU) at.hull -= 2;
+    if (id === YOU) site.damage(at, 4); // Adventure's opening collision multiplier is one half.
     c.kissed++;
     b.bumps.shift();
     b.backs = 40;
@@ -149,17 +164,19 @@ function file(site, c, t, dt) {
     const d = p.drone;
     if (!d || p.id === YOU) continue;
     const row = 5 - Math.floor((p.id - 559) / 9), turn = row * 9 + (p.id - 559) % 9;
-    if (t < turn * 0.62 || d.gone) continue;
-    const you = site.pilot, slow = p.id === INES && t > 7 && -you.pos.z > 1082;
+    if (t < (p.id === INES ? 6 : turn * 0.62) || d.gone) continue;
+    const you = site.pilot, slow = p.id === INES && -you.pos.z > 1062;
     let aim = d.through ? { x: 0, y: 1040 } : mouth, v = 19;
     if (slow) {
       // Her nose goes in behind you, on the far side from the arch, and she leans.
-      const ax = mouth.x - you.pos.x, az = -mouth.y - you.pos.z, a = Math.hypot(ax, az) || 1;
+      const ax = mouth.x - you.pos.x, az = (Math.abs(ax) < 5 ? -1040 : -mouth.y) - you.pos.z;
+      const a = Math.hypot(ax, az) || 1;
       aim = { x: you.pos.x - 4.6 * ax / a, y: -(you.pos.z - 4.6 * az / a) };
-      if (distance(d.pos, you.pos) < 7) drive(you, 9 * ax / a, 9 * az / a, dt * 5);
+      if (distance(d.pos, you.pos) < 7 && speed(you) < 9) drive(you, 9 * ax / a, 9 * az / a, dt * 5);
     }
     const dx = aim.x - d.pos.x, dz = -aim.y - d.pos.z, k = Math.min(2, v / (Math.hypot(dx, dz) || 1));
     drive(d, dx * k, dz * k, dt * 5);
+    d.rot = Math.atan2(dz, dx);
     if (!slow && Math.hypot(dx, dz) < 5) {
       if (d.through) { d.gone = true; drive(d, 0, 0); } else d.through = true;
     }
@@ -167,20 +184,25 @@ function file(site, c, t, dt) {
 }
 
 // 1.9 tonnes of tin with one thought of its own: left.
-function fly(site, c, dt, input) {
-  const p = site.pilot, live = !['dark', 'lamps'].includes(c.phase) && c.bus?.carries !== 'home';
+export function flyDrawer(site, dt, input) {
+  const c = site.cabinet;
+  const p = site.pilot, live = !['dark', 'lamps'].includes(c?.phase) && c?.bus?.carries !== 'home';
   if (!live) return;
-  if (p.shoved && site.state.simTime - p.shoved < 0.9) return;
+  if (p.shoved && site.state.simTime - p.shoved < 0.9 && !input.moveX && !input.moveZ && !input.brake) return;
   const x = input.moveX, z = input.moveZ, n = Math.max(1, Math.hypot(x, z)), v = speed(p);
   const turn = SMALL.left * dt * (v > 2 ? 1 : 0), vx = p.vel.x, vz = p.vel.z;
-  p.vel.x = vx * Math.cos(turn) + vz * Math.sin(turn);
-  p.vel.z = vz * Math.cos(turn) - vx * Math.sin(turn);
+  push(p, p.mass * (vx * (Math.cos(turn) - 1) + vz * Math.sin(turn)),
+    p.mass * (vz * (Math.cos(turn) - 1) - vx * Math.sin(turn)));
   const idle = !x && !z, home = place(YOU);
   // Left alone in the line it hangs a metre left of where it should, for ever.
-  if (idle && c.phase !== 'file' && Math.hypot(p.pos.x - home.x, p.pos.z + home.y) < 7) {
+  if (idle && c && c.phase !== 'file' && Math.hypot(p.pos.x - home.x, p.pos.z + home.y) < 7) {
     return drive(p, home.x - 1 - p.pos.x, -home.y - p.pos.z, dt * 2);
   }
-  drive(p, x / n * SMALL.speed - (idle ? 0.5 : 0), z / n * SMALL.speed, dt * (input.brake ? 6 : idle ? 1.2 : 2.6));
+  if (!idle) {
+    const delta = Math.atan2(z, x) - p.rot;
+    p.rot += Math.atan2(Math.sin(delta), Math.cos(delta)) * dt * 8;
+  }
+  drive(p, x / n * SMALL.speed - (idle ? 0.5 : 0), z / n * SMALL.speed, dt * (input.brake ? 9 : idle ? 2 : 3.5));
 }
 
 export const cabinetDone = site => site.pilot.pos.z > -1062;
