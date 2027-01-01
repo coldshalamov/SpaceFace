@@ -57,12 +57,15 @@ export function windows(root,v){
       varying vec2 st; varying vec4 clip;
       void main(){
         float gap=smoothstep(st.y-.15,st.y+.055,open);
-        if(abs(st.x)>gap) discard;
+        if(gap<.001 || abs(st.x)>gap) discard;
         vec2 screen=clip.xy/clip.w*.5+.5;
         vec3 row=texture2D(rows,screen).rgb;
         row+=.28*texture2D(rows,screen+vec2(.003*sin(clock),.001)).rgb;
         float wave=smoothstep(.0,.19,turnAt-.2-1.32*(1.-screen.y));
-        gl_FragColor=vec4(row*(1.+wave*4.)+vec3(.009,.026,.057),1.);
+        float pass=smoothstep(14.,17.5,turnAt);
+        vec2 toSeat=vec2(st.x+.74*pass,st.y-.093);
+        float pell=exp(-dot(toSeat*vec2(13.,360.),toSeat*vec2(13.,360.)))*smoothstep(14.,15.1,turnAt);
+        gl_FragColor=vec4(row*(1.+wave*4.)+vec3(.009,.026,.057)+vec3(.15,.66,2.)*pell,1.);
       }`});
   const mesh=new T.Mesh(g,m);
   root.add(mesh);

@@ -44,7 +44,38 @@ function optic(mesh, pool, far) {
   `);
 }
 
+function powder(root, lamps) {
+  const g=new T.BufferGeometry(), pos=[];
+  for(const l of lamps) for(let j=0;j<17;j++) pos.push(l.x,l.h,-l.y);
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  const age={value:0};
+  const mesh=new T.Points(g,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{age},
+    vertexShader:`
+      uniform float age;
+      varying float light;
+      void main(){
+        float id=float(gl_VertexID);
+        float t=max(0.,age-.32*fract(id*.317));
+        vec3 p=position+vec3(sin(id*32.),cos(id*39.),sin(id*7.))*(.25+.72*t);
+        p.y=max(.12,p.y-4.5*t*t);
+        light=smoothstep(0.,.18,t)*(1.-smoothstep(.49,1.75,t));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_PointSize=clamp(42./gl_Position.w,1.,5.);
+      }`,
+    fragmentShader:`varying float light;
+      void main(){gl_FragColor=vec4(.54,.57,.59,light*(1.-smoothstep(.1,.5,length(gl_PointCoord-.5))));}`
+  }));
+  mesh.frustumCulled=false;
+  root.add(mesh);
+  return t=>{
+    age.value=t;
+    mesh.visible=t>0 && t<2.1;
+  };
+}
+
 export async function garden(scene, v, pool=new T.Vector3()) {
+  const shed=powder(scene,v.lamps);
   const colony = await vugLamps(scene);
   optic(colony.batches[1],pool,false);
   optic(colony.batches[3],pool,true);
@@ -61,6 +92,7 @@ export async function garden(scene, v, pool=new T.Vector3()) {
     return { l,shape,size,wall,dx:dx*reach/size,dz:dz*reach/size,distance2:0 };
   });
   function update(camera,now=0) {
+    shed(v.answer ? now-v.answer-8.6 : -1);
     colony.begin();
     for (const slot of order) {
       const l = slot.l;

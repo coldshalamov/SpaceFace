@@ -139,6 +139,7 @@ export async function vugView(site, canvas, flight) {
     const silent=v.phase==='roll'||v.phase==='out';
     if(silent) warm.intensity=0;
     player.lamp.visible=player.mist.visible=!silent;
+    if(v.answer && now-v.answer>=2.4) player.lamp.visible=false;
     beam(player.lamp,spot,now);
     pell.root.visible = v.phase !== 'dark' && !v.pell.gone;
     rock.shade.visible = pell.root.visible;
