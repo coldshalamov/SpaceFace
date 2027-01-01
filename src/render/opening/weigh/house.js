@@ -117,7 +117,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
     const engine = road(now, open && z < -470, z, hand, spot);
-    steam(now, z, door.position.y, engine);
+    steam(now, z, door.position.y, engine, site.pilot);
     const clear = T.MathUtils.smoothstep(z, -1038, -1026);
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
     if (hall.visible) {

@@ -175,8 +175,13 @@ export const concrete = `
     paint *= skids*(1.-.87*track)*(1.-.94*oil)*(1.-.55*wet);
     base = mix(base,vec3(.217,.142,.052),paint*.71);
     base *= (1.-seam*clamp(.98-ore*3.,.18,.91))*(1.-grate*(.9-.53*slots));
+    float drift = smoothstep(8.,22.,abs(x))+.46*smoothstep(11.,13.,-x);
+    float grains = textureGrad(rockHeight,fract(p.xz*.27),vec2(foot.x*8.,0.),vec2(0.,foot.y*16.)).g;
+    float scuff = smoothstep(.19,1.05,abs(x+11.8+jitter*2.));
+    float sand = smoothstep(.19,1.68,drift*(pool+.21+grains*.53))*scuff;
+    base=mix(base,vec3(.135,.087,.041)*(.4+grains+ore),sand);
     float band = 1.-smoothstep(.22,1.9,abs(mod(p.z+eye.z*9./max(.19,eye.y)+10.,20.)-10.));
     return base + wet*vec3(.013,.016,.015) + oil*vec3(.005,.006,.005)
-      + vec3(.17,.097,.041)*wet*band*(1.-.87*track);
+      + vec3(.028,.023,.017)*wet*band*(1.-.87*track);
   }
 `;

@@ -16,10 +16,10 @@ export function vapour(root, smoke) {
   const at = field('Position', 3), size = field('Scale', 2), roll = field('Roll', 1);
   const color = field('Color', 3), alpha = field('Opacity', 1), phase = field('Phase', 2);
   root.add(cloud);
-  return (now, z, lift, engine) => {
+  return (now, z, lift, engine, pilot) => {
     let i = 0;
     function puff(t, x, y, depth, w, red, green, blue, opacity) {
-      if (depth < z + 1 || depth > z + 88) return;
+      if (i >= 64 || depth < z + 1 || depth > z + 88) return;
       at.setXYZ(i, x, y, depth);
       size.setXY(i, w, .76 * w);
       roll.setX(i, i * 2.14 + .64 * t);
@@ -45,12 +45,20 @@ export function vapour(root, smoke) {
           1 + t * 4.5, .76, .85, .79, .38);
       }
     }
+    if (pilot && z < -485 && z > -1005) {
+      const speed = Math.min(1,Math.hypot(pilot.vel.x,pilot.vel.z)/38);
+      for (let k=0;k<8;k++) {
+        const t=(now*1.7+k*.125)%1;
+        puff(t,pilot.pos.x-pilot.vel.x*t*.17+Math.sin(k*13)*(1+t*3),
+          -3.34+t*1.38,pilot.pos.z-pilot.vel.z*t*.17,1.7+3*t,.52,.37,.2,.31*speed);
+      }
+    }
     if (engine?.w > 0) {
       // Each joint sheds once as the pressure wave reaches it. Leave the
       // falling dust at that joint while the carriages go past underneath.
       for (let j = 0; j < 104; j++) {
         const depth = -1000 + j * 5;
-        if (depth < z - 24 || depth > z + 88) continue;
+        if (i >= 64 || depth < z - 24 || depth > z + 88) continue;
         const ore = j % 2 === 0;
         const t = (engine.z - depth + (ore ? -18 : 74)) / (ore ? 146 : 99);
         if (t <= 0 || t >= 1) continue;
