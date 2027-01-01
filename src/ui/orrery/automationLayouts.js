@@ -138,6 +138,76 @@ ${P} :where(.au-title) { font-size:30px; }
 ${P} :where(.au-top) { margin-bottom:8px; }
 ${P} :where(.au-income) { padding:8px 14px; }
 ${P} :where(button) { min-height:44px; }
+/* The silhouette and the working name share a line of sight across the
+   deployed and purchase lists. Keep long orders free to wrap underneath. */
+${H} :where(.au-card:has(.au-machine)) {
+  position:relative; --machine:clamp(68px,7.8vw,116px); padding-left:calc(var(--machine) + 30px);
+  background:linear-gradient(108deg,#1c303fef,#0b131bf5 48%,#080e14ee); border-top:1px solid #829fb447; }
+${H} :where(.au-machine) {
+  position:absolute; left:12px; top:12px; width:var(--machine); height:var(--machine);
+  max-height:calc(100% - 24px); object-fit:contain; pointer-events:none;
+  filter:drop-shadow(0 4px 3px #0009); }
+${H} :where(.au-card.au-shop) { --machine:clamp(54px,5.2vw,88px); }
+${H} :where(.au-section-h) { display:flex; align-items:center; gap:14px; }
+${H} :where(.au-section-h)::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,#d6bb8870,transparent); }
+${H} :where(.au-income) { background:linear-gradient(110deg,#1c2a34f5,#0b141df5 66%); border-bottom:1px solid #96aebe59; }
+${H} :where(.au-gauge) { width:82px; height:auto; }
+${H} :where(.au-gauge__tick) { stroke:#f6f1e4ab; stroke-width:1.25; }
+${H} :where(.au-gauge__bead) { fill:#fff4d9; stroke:#0e1319; stroke-width:1; }
+${H} :where(.au-gauge__needle) { stroke:var(--ink); stroke-width:1.6; stroke-linecap:round; }
+${H} :where(.au-node) { padding-left:12px; border-left:1px solid #9ab5c845; }
+${H} :where(.au-card .meta) { gap:5px 14px; }
+${H} :where(.au-card .meta > span) { line-height:1.3; }
+${H} :where(.au-pill.ok,.au-operation-status.ok) { color:#92dbc1; }
+${H} :where(.au-pill.ok,.au-pill.warn,.au-pill.bad,.au-operation-status)::before {
+  content:""; display:inline-block; width:6px; height:6px; margin:0 7px 2px 0; background:currentColor; transform:rotate(45deg); }
+${H} :where(.au-minibar,.au-storebar) { height:7px; background:#52677780; }
+${H} :where(.au-minibar i,.au-storebar i) { mask:repeating-linear-gradient(90deg,#000 0 7px,transparent 7px 8px); }
+${H} :where(.au-program-row) { align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+${H} :where(.au-program) { min-height:38px; padding:6px 28px 6px 10px; color:#f4e9d1; background-color:#172935;
+  border:1px solid #5a7587; border-radius:0; font:600 14px/1.3 var(--dp-face-read); cursor:pointer; max-width:100%; }
+${H} :where(.au-program:is(:hover,:focus-visible)) { border-color:var(--accent); }
+${H} :where(${VERB}) { border-width:1px; border-radius:0; }
+${H} :where(.au-outpost-flow,.au-miner-ops) { border-block:1px solid #829fb447; padding-block:10px; }
+${H} :where(.au-flow-k) { color:#96b5c7; font-weight:650; }
+${H} :where(.au-flow-node strong) { font-weight:600; }
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  ${H} :where(.au-machine) { transition:transform .18s ease-out; }
+  ${H} :where(.au-card:is(:hover,:focus-within) .au-machine) { transform:translateY(-2px); }
+}
+@media (max-width:900px) {
+  ${H} :where(.au-card:has(.au-machine)) { --machine:64px; padding-left:86px; }
+  ${H} :where(.au-flow) { gap:8px; }
+  ${H} :where(.au-node) { padding-left:6px; }
+  ${H} :where(.au-gauge) { width:60px; }
+}
+@media (max-width:570px) {
+  ${H} :where(.au-card:has(.au-machine)) { --machine:44px; padding-left:12px; }
+  ${H} :where(.au-card:has(.au-machine) .grow > .nm) { padding-left:56px; min-height:44px; }
+  ${H} :where(.au-card:has(.au-machine) .grow) { flex-basis:100%; }
+}
+/* The enhanced select owns the field. Its wrapper positions the list only. */
+${H} :where(.sf-select.au-program) { padding:0; background:none; border:0; }
+${H} :where(.au-program .sf-select__field, input.au-program, select.au-program) {
+  min-height:40px; color:#f4e9d1; background:#162632; border:1px solid #678194;
+  border-radius:0; font:600 15px/1.2 var(--dp-face-read); max-width:100%; }
+${H} :where(.au-program .sf-select__field) { width:100%; padding-inline:12px; }
+${H} :where(.au-program .sf-select__field:is(:hover,:focus-visible,[aria-expanded="true"]),input.au-program:focus-visible) {
+  border-color:var(--accent); background:#243643; }
+${H} :where(input.au-program) { padding:0 10px; cursor:text; }
+${H} :where(input.au-program[type="number"]) { width:7em; }
+${H} :where(.au-loop) { padding:12px 18px; background:#0d1822f5; border-left:3px solid var(--accent); scroll-margin:10px; }
+${H} :where(.au-loop > ol) { list-style:none; margin:10px 0; padding:0; }
+${H} :where(.au-loop li) { display:flex; gap:6px 10px; align-items:flex-end; flex-wrap:wrap; padding:10px 0; border-block-start:1px solid #6a86955c; }
+${H} :where(.au-loop li .au-program-row) { display:grid; gap:5px; margin:0; flex:1 1 146px; min-width:0; color:#bfd2db; }
+${H} :where(.au-loop .au-order) { min-height:40px; }
+${H} :where(.au-loop > .au-order) { margin:4px 8px 4px 0; }
+${H} :where(.au-loop .au-order[data-act="loopApply"]) { background:#ffc34f; color:#121920; border-color:#ffc34f; }
+${H} :where(.au-loop .au-order[data-act="loopRemove"]) { color:#ffaa91; }
+${H} :where(.au-loop [role="alert"]:empty) { display:none; }
+${H} :where(.au-card button:disabled,.au-loop button:disabled) {
+  background:#10171e; color:#b3bec5; border-color:#40515d; opacity:1; }
+${P} :where(.au-program .sf-select__field, .au-loop .au-order, input.au-program) { min-height:44px; }
 @media (forced-colors:active) {
   ${H} :where(.au-card, .au-next, .au-income, .au-tab, .au-cta) { border:1px solid CanvasText; }
   ${H} :where(.au-tab.active) { outline:2px solid Highlight; }

@@ -6,6 +6,7 @@
 //
 // Export: automationScreen  (id 'automation'). No 'three' import.
 
+import { automationArt } from '../orrery/automationArt.js';
 import { injectAutomationLayout } from '../orrery/automationLayouts.js';
 import { DRONES, TRADERS, BUILDABLE_OUTPOSTS as OUTPOSTS, AUTO_BALANCE } from '../../data/automation.js';
 import { MODULES } from '../../data/modules.js';
@@ -387,6 +388,8 @@ export const automationScreen = {
               <line class="au-gauge__tick" x1="53" y1="18.7" x2="50.2" y2="20.8" />
               <line class="au-gauge__tick au-gauge__tick--ghost" x1="58" y1="34" x2="53" y2="34" />
             </g>
+            <path class="au-gauge__needle" data-needle d="M32 34H12"/>
+            <circle cx="32" cy="34" r="4" fill="#ffbf42" stroke="#08111b" stroke-width="1.5"/>
             <circle class="au-gauge__bead" data-gaugebead r="3" cx="6" cy="34" />
           </svg>
           <div class="au-meter">
@@ -407,6 +410,7 @@ export const automationScreen = {
       rate: rootEl.querySelector('[data-rate]'),
       gaugefill: rootEl.querySelector('[data-gaugefill]'),
       gaugeghost: rootEl.querySelector('[data-gaugeghost]'),
+      needle: rootEl.querySelector('[data-needle]'),
       gaugebead: rootEl.querySelector('[data-gaugebead]'),
       captxt: rootEl.querySelector('[data-captxt]'),
       flow: rootEl.querySelector('[data-flow]'),
@@ -578,6 +582,7 @@ export const automationScreen = {
     }
     const bead = this._els && this._els.gaugebead;
     if (bead) {
+      this._els.needle?.setAttribute('transform', `rotate(${(kept * 1.8).toFixed(2)} 32 34)`);
       const theta = (180 - kept * 1.8) * Math.PI / 180;
       bead.setAttribute('cx', (32 + 26 * Math.cos(theta)).toFixed(1));
       bead.setAttribute('cy', (34 - 26 * Math.sin(theta)).toFixed(1));
@@ -839,6 +844,7 @@ export const automationScreen = {
         const card = document.createElement('div');
         card.className = 'au-card';
         card.innerHTML = `
+          ${automationArt(def.id)}
           <div class="grow">
             <div class="nm">${prettyId(def.id)} ${statusPill(d.status)}${programBadge}</div>
             <div class="meta">
@@ -874,6 +880,7 @@ export const automationScreen = {
       const card = document.createElement('div');
       card.className = 'au-card au-shop au-shop--drones';
       card.innerHTML = `
+        ${automationArt(def.id)}
         <div class="grow">
           <div class="nm">${prettyId(def.id)}${locked ? `<span class="au-locked au-locked--mark" data-why="Locked — requires drone tier ${def.tier}" aria-hidden="true"></span>` : ''}</div>
           <div class="meta">
@@ -929,6 +936,7 @@ export const automationScreen = {
           : '';
         const receiptLine = formatTraderReceipt(t);
         card.innerHTML = `
+          ${automationArt(def.id)}
           <div class="grow">
             <div class="nm">${prettyId(def.id)} ${statusPill(t.status)}</div>
             <div class="meta">
@@ -985,6 +993,7 @@ export const automationScreen = {
       const card = document.createElement('div');
       card.className = 'au-card au-shop au-shop--traders';
       card.innerHTML = `
+        ${automationArt(def.id)}
         <div class="grow">
           <div class="nm">${prettyId(def.id)}</div>
           <div class="meta">
@@ -994,7 +1003,7 @@ export const automationScreen = {
             <span>loss/cycle ${Math.round(def.baseLossPerCycle * 100)}%</span>
             <span>upkeep ${def.upkeepPerMin} per minute</span>
           </div>
-          <div class="au-note">${hireUnlocked ? 'Auto-picks a profitable route now; use Route later to reset heat and find a fresh spread.' : 'Unlocks after Drone Swarm research.'}</div>
+          <div class="au-note">${hireUnlocked ? 'Auto-picks a profitable route now; use Route later to reset heat and find a fresh spread.' : 'Unlocks after Autonomous Fleets research.'}</div>
         </div>
         <button class="au-buy" data-act="hireTrader" data-ref="${automationRecordRefAttr(def.id)}" data-why="${escapeHtml(purchase.title)}" aria-label="${escapeHtml(purchase.title)}"${purchase.disabled ? ' disabled' : ''}>${escapeHtml(purchase.label)}</button>`;
       frag.appendChild(card);
@@ -1059,6 +1068,7 @@ export const automationScreen = {
         const card = document.createElement('div');
         card.className = 'au-card au-outpost';
         card.innerHTML = `
+          ${automationArt(def.id)}
           <div class="grow">
             <div class="nm">${outpostDisplayName(def.id)} <span class="au-pill au-operation-status ${escapeHtml(operation.tone)}">${escapeHtml(operation.statusLabel)}</span> <span class="au-pill">${o.sectorId ? entitySpanHtml('sector:' + o.sectorId, escapeHtml(prettyId(o.sectorId))) : 'unsited'} · level ${level}</span></div>
             ${operation.tone === 'ok' ? '' : `<div class="au-operation-reason">${escapeHtml(operation.detail)}</div>`}
@@ -1119,6 +1129,7 @@ export const automationScreen = {
       const card = document.createElement('div');
       card.className = 'au-card au-shop au-shop--outposts';
       card.innerHTML = `
+        ${automationArt(def.id)}
         <div class="grow">
           <div class="nm">${prettyId(def.id)}</div>
           <div class="meta">
@@ -1266,7 +1277,8 @@ export const automationScreen = {
   _renderComposer(group) {
     const draft = this._loopDraft;
     const root = document.createElement('div');
-    root.className = 'au-note';
+    root.className = 'au-loop';
+    root.setAttribute('role', 'group');
     root.setAttribute('aria-label', 'Write drone loop');
     const control = (parent, label, field, value, index, choices = null, bounds = {}) => {
       const wrap = document.createElement('label');
@@ -1324,7 +1336,11 @@ export const automationScreen = {
       // carries the slot (assigned tokens fail authored validation) and assignProgram
       // re-attaches the live program's reaction on Apply.
       delete this._loopDraft.program.reaction;
-      this.refresh(this._ctx, { forceBody: true }); return;
+      this.refresh(this._ctx, { forceBody: true });
+      const editor = this._els?.body?.querySelector?.('.au-loop');
+      editor?.scrollIntoView?.({ block: 'nearest' });
+      editor?.querySelector?.('input[data-loop-field="name"]')?.focus?.({ preventScroll: true });
+      return;
     }
     if (act.startsWith('loop')) {
       const draft = this._loopDraft;
