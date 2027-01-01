@@ -3,6 +3,13 @@ import { mergeStaticChunkGeometries } from '../../arenaSets/staticDeckGeometry.j
 import { releaseMatrix } from '../cabinet/rackParts.js';
 import { at, mesh } from './kit.js';
 
+// A permutation keeps exactly 67 of 200 rooms lit. Each lamp has its own
+// mix of aged sodium and replacement filament.
+export function roomLamp(n) {
+  const rank = (n * 83 + 19) % 200;
+  return rank < 67 ? new T.Color(1, .34 + rank * .008, .09 + rank * .007) : null;
+}
+
 // Window film belongs to the cell. One shared sheet of the same residents
 // seen in the Cabinet, recessed behind the pressure door of each drawer.
 export function fillWindows(parent, fronts, people) {
@@ -18,8 +25,9 @@ export function fillWindows(parent, fronts, people) {
       uv.setXY(j, (slot % 4 + .06 + .88 * uv.getX(j)) / 4,
         (3 - Math.floor(slot / 4) + .06 + .88 * uv.getY(j)) / 4);
     }
-    const light = .12 + .83 * Math.max(0, Math.sin(i * 3.74)) ** 2;
-    panes.push({ id: id.replace('/door', '/glass'), geometry, matrix, material: { color: new T.Color(0xffdbac).multiplyScalar(light) } });
+    const lamp = roomLamp(Number(id.split('/')[1]));
+    const color = lamp ? lamp.multiplyScalar(1.55 + Math.sin(i * 3.74) * .45) : new T.Color(.055, .033, .022);
+    panes.push({ id: id.replace('/door', '/glass'), geometry, matrix, material: { color } });
   }
   const windows = mesh(parent, mergeStaticChunkGeometries(panes, true), new T.MeshBasicMaterial({ map: people, vertexColors: true }));
   windows.userData.tareParts = panes.map(({ id, matrix }, i) => ({ id, matrix, first: i * 6, count: 6 }));

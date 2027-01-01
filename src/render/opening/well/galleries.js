@@ -3,6 +3,7 @@ import * as T from 'three';
 import { bankLayout } from '../../../features/tare/wellLayout.js';
 import { walls } from '../../../features/tare/rock.js';
 import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { roomLamp } from './carriers.js';
 import { works } from './works.js';
 import { deck } from './deck.js';
 import { at, mesh } from './kit.js';
@@ -20,7 +21,7 @@ function drawers(w, k, span, cells, start) {
     w.pipe(iron, 0, y + 1.35, -8, span, .3);
     if (!(tier % 3)) w.pipe(ochre, 0, y - 2.5, -6, span, .86);
   }
-  for (const { n, y, u, width, depth, open } of cells) {
+  for (const { n, y, u, width, depth } of cells) {
     w.fitting('cell/' + n + '/frame');
     w.beam(dark, u, y + 3, -1, width, 6, 3, 0, STEEL.shutter);
     w.beam(iron, u - width / 2, y + 3, -4, .58, 7.6, 8);
@@ -30,7 +31,14 @@ function drawers(w, k, span, cells, start) {
       w.cell(front, u, y, depth, width / 12.6, 1);
     }
     w.fitting('cell/' + n + '/lamp');
-    if (n % 7 === 1 || open) w.lamp(u - 1, y + 6.2, -6, 2.1, .65);
+    if (n % 9 === 2 || n % 17 === 5) {
+      w.fitting('cell/' + n + '/linen');
+      w.laundry(u + 1, y + 1.8, -8, n);
+      if (n % 3) w.laundry(u - 3, y + 1.8, -8, n + 1);
+      w.fitting('cell/' + n + '/lamp');
+    }
+    const lamp = roomLamp(n);
+    if (lamp) w.lamp(u - 1, y + 6.2, -6, 1.75, 1.3, lamp);
   }
   w.fitting();
 }

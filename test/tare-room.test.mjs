@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { rooms } from '../src/features/tare/rooms.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
+import { roomLamp } from '../src/render/opening/well/carriers.js';
 import { stone } from '../src/render/opening/well/galleries.js';
 import { prisonRopes } from '../src/render/opening/well/ropes.js';
 
@@ -17,6 +18,9 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   const site = { rooms: rooms.filter(room => ['well', 'haulway'].includes(room.id)), doors: [null, null, gate] };
   const update = stone(root, k, site);
   assert.equal(root.getObjectByName('Tare well').userData.drawers, 200);
+  const lamps = Array.from({ length: 200 }, (_, i) => roomLamp(i)).filter(Boolean);
+  assert.equal(lamps.length, 67);
+  assert.equal(new Set(lamps.map(lamp => lamp.g)).size, lamps.length);
   const fire = root.getObjectByProperty('isPointLight', true);
   update(site, 1);
   assert.ok(fire.intensity > 0);

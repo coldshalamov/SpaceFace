@@ -16,7 +16,23 @@ export function storeLight(root, k, batches) {
     layers[i + 1] = .59 * bulb + .17 * fire;
     layers[i + 2] = .26 * bulb + .018 * fire;
   }
-  const map = new T.DataTexture(layers, width, height);
+  // The last rows encode exposure on vertical steel. Horizontal position
+  // is the incoming fire, vertical position is the local work lamp.
+  const rows = 24;
+  const atlas = new Uint8Array(width * (height + rows) * 4);
+  atlas.set(layers);
+  function bank(gain) {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < width; i++) {
+      const o = 4 * (width * (height + j) + i);
+      const bulb = 255 * j / (rows - 1), fire = 208 * gain * i / (width - 1);
+      atlas[o] = Math.min(255, bulb + fire);
+      atlas[o + 1] = bulb * .59 + fire * .24;
+      atlas[o + 2] = bulb * .26 + fire * .044;
+      atlas[o + 3] = 255;
+    }
+  }
+  bank(1);
+  const map = new T.DataTexture(atlas, width, height + rows);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.channel = 1;
   map.needsUpdate = true;
@@ -41,23 +57,39 @@ export function storeLight(root, k, batches) {
     }
     if (mat.isMeshBasicMaterial) continue;
     part.castShadow = part.receiveShadow = true;
-    const { position, color } = g.attributes;
+    const { position, color, normal } = g.attributes;
     const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2);
     for (let i = 0; i < position.count; i++) {
       const u = (position.getX(i) + 224) / width, v = (position.getZ(i) + 544) / height;
-      uv.setXY(i, u, v);
+      uv.setXY(i, u, Math.min(height - .5, v * height) / (height + rows));
       const x = T.MathUtils.clamp(Math.floor(u * width), 0, width - 1);
       const z = T.MathUtils.clamp(Math.floor(v * height), 0, height - 1);
-      const a = layers[4 * (z * width + x) + 3] / 255;
+      const offset = 4 * (z * width + x);
+      const a = layers[offset + 3] / 255;
+      const px = position.getX(i), py = position.getY(i), pz = position.getZ(i);
+      if (py > -34 && (px / 190) ** 2 + ((pz + 325) / 160) ** 2 > .72) {
+        const dx = 70 - px, dy = -6 - py, dz = -300 - pz;
+        const d = Math.hypot(dx, dy, dz);
+        const facing = Math.max(0, (normal.getX(i) * dx + normal.getY(i) * dy + normal.getZ(i) * dz) / d);
+        const fire = facing * (1 - T.MathUtils.smoothstep(py, 3, 40)) / (1 + (d / 145) ** 2);
+        uv.setXY(i, (.5 + fire * (width - 1)) / width,
+          (height + .5 + layers[offset] / 255 * (rows - 1)) / (height + rows));
+      }
       color.setXYZ(i, a * color.getX(i), a * color.getY(i), a * color.getZ(i));
     }
     g.setAttribute('uv1', uv);
     mat.lightMap = map;
     lit.push(mat);
   }
+  let hot = true;
   return (site, now) => {
     const age = site.out ? now - site.out : 0;
     const gain = age > .85 && age < 3.85 ? 0 : 1;
-    for (const mat of lit) mat.lightMapIntensity = gain * (7.2 + .54 * Math.sin(7.6 * now));
+    if (hot === !!site.out) {
+      hot = !site.out;
+      bank(hot ? 1 : 0);
+      map.needsUpdate = true;
+    }
+    for (const mat of lit) mat.lightMapIntensity = gain * (7.2 + (hot ? .91 * Math.sin(2.35 * now) + .32 * Math.sin(4.12 * now) : 0));
   };
 }
