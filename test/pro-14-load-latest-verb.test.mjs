@@ -138,6 +138,19 @@ test('Game Over reads campaign headers on open and save changes, and discards st
   assert.equal(pending.length, 4);
 });
 
+// The death report waits for the blast before it opens (uiRoot.js). It once hid its own painting for another 0.4 s
+// under a scrim that is nearly solid, and eleven of eleven pictures from GitHub caught that as a black screen.
+test('the lost-ship screen shows its room from the moment it opens', () => {
+  const ctx = { ...ctxWith({}), bus: createBus(), registry: { get: () => null } };
+  ctx.state.settings = { ...ctx.state.settings, video: {}, accessibility: {} };
+  const doc = makeDocument(), root = doc.createElement('section'), room = doc.createElement('div');
+  root.appendChild(room);
+  const screen = { ...gameOverScreen, _rootEl: root, _loadButton: doc.createElement('button') };
+  screen.onShow(ctx);
+  assert.notEqual(room.style.opacity, '0');
+  screen.onHide();
+});
+
 // Go-beyond: the two unavailable reasons must not share a lie
 // ---------------------------------------------------------------------------------------
 

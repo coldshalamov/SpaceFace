@@ -567,7 +567,6 @@ export const gameOverScreen = {
     const refresh = () => this._refreshSaveHint(ctx);
     this._saveListeners = ['save:completed', 'save:deleted'].map(event => ctx.bus.on(event, refresh));
     refresh();
-    this._armDeathSlide(ctx);
     // The cause resolves out of telemetry noise once the report is on the glass (ORRERY §4 #4).
     if (this._titleEl) this._stopTitleDecrypt = decrypt(this._titleEl, this._titleEl.textContent, { duration: 560, delay: 420 });
     // The kit's settle needs a real frame clock; the after-action unit test runs under a fake document.
@@ -587,51 +586,14 @@ export const gameOverScreen = {
     this._saveRead = null;
     for (const off of this._saveListeners || []) off?.();
     this._saveListeners = null;
-    if (this._slideTimer) {
-      clearTimeout(this._slideTimer);
-      this._slideTimer = null;
-    }
-    this._endDeathSlide();
   },
 
-  // The bench already awaits this screen seam. WAAPI settling alone cannot finish the
-  // timer-owned death slide (400ms) or delayed headline decrypt (420ms + 560ms).
-  // Production keeps the same entrance; composition captures read the report at rest.
+  // The bench waits here for the headline to finish resolving (420ms + 560ms). The blast itself has already been
+  // seen: uiRoot's openDueDeathReport holds this screen back until it is over, so nothing here waits for it again.
   settled() {
-    return new Promise((resolve) => setTimeout(resolve, this._slideTimer ? 1100 : 0));
+    return new Promise((resolve) => setTimeout(resolve, this._stopTitleDecrypt ? 1100 : 0));
   },
 
-  _armDeathSlide(ctx) {
-    const settings = ctx && ctx.state && ctx.state.settings;
-    const root = this._rootEl;
-    if (!settings || !root) return;
-    const video = settings.video || {};
-    const access = settings.accessibility || {};
-    if (video.motionReduce || video.flashReduce || access.flashReduce) return;
-    if (this._slideTimer) clearTimeout(this._slideTimer);
-    root.classList.remove('k-screen--cold');
-    const hidden = [];
-    for (const child of root.children) {
-      if (!child || !child.style) continue;
-      hidden.push(child);
-      // opacity, not visibility: a hidden control cannot take focus, and a d-pad pressed during the
-      // slide moved nothing (the pad walk failed the screen); faded it stays reachable
-      child.style.opacity = '0';
-    }
-    this._slideHidden = hidden;
-    this._slideTimer = setTimeout(() => this._endDeathSlide(), 400);
-  },
-
-  _endDeathSlide() {
-    const root = this._rootEl;
-    if (root) root.classList.add('k-screen--cold');
-    const hidden = this._slideHidden;
-    if (hidden) {
-      for (const child of hidden) child.style.opacity = '';
-      this._slideHidden = null;
-    }
-    this._slideTimer = null;
-  },
   refresh(ctx) { this._refreshSummary(ctx); },
 
   /** The career record: lifetime figures the player earned before this loss. */
