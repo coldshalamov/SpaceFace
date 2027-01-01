@@ -8,6 +8,7 @@ import * as parts from '../../../src/render/opening/cabinet/rackParts.js';
 const nativeFetch = globalThis.fetch;
 globalThis.fetch = async url => new Response(await readFile(url));
 T.TextureLoader.prototype.loadAsync = async () => new T.Texture();
+T.TextureLoader.prototype.load = () => new T.Texture();
 const steel = await parts.rackSteel(m => m);
 const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader,
   fragmentShader: T.ShaderLib.standard.fragmentShader };
@@ -68,7 +69,7 @@ console.log(counts, triangles, 'triangles');
 assert(triangles < 650000);
 // Load the real three-tier GLB. Only image decoding and the canvas are stubbed.
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-const { machines } = await import('../../../src/render/opening/cabinet/machines.js');
+const { machines, bus } = await import('../../../src/render/opening/cabinet/machines.js');
 const { fitDrawer } = await import('../../../src/render/opening/thing/drone.js');
 const { place } = await import('../../../src/features/tare/cabinet.js');
 globalThis.self = globalThis;
@@ -118,6 +119,7 @@ const kit = Object.fromEntries(['white','dark','iron','yellow','wall'].map(k => 
 const site = { beat: { id:'cabinet' }, cabinet: { phase:'roll', people, at: 0 } };
 const room = new T.Group();
 const draw = machines(room,kit,site,fitDrawer(scene));
+const tug = bus(room, { pool: () => ({ material: {} }) });
 const { hallCells } = await import('../../../src/features/tare/hallLayout.js');
 const { fittings } = await import('../../../src/render/opening/cabinet/fittings.js');
 const { underTubes } = await import('../../../src/render/opening/cabinet/rack.js');
@@ -125,6 +127,12 @@ const camera = new T.PerspectiveCamera(48,16/9,.1,1000);
 const root = new T.Group();
 room.add(root);
 const rig = await fittings(root,camera,hallCells(),null,underTubes);
+tug({ pos: new T.Vector3(), vel: new T.Vector3(0,0,1), low:true, bumps:[606], backs:40 });
+let busLod;
+room.traverseVisible(o => { if (o.isLOD && o.levels.length === 3) busLod = o; });
+assert(busLod?.levels[0].object.children.some(o => o.material === rig.leaf.material));
+tug(null);
+assert.equal(busLod.parent.visible, false);
 const combined = { uniforms:{}, vertexShader:T.ShaderLib.standard.vertexShader,
   fragmentShader:T.ShaderLib.standard.fragmentShader };
 rig.leaf.material.onBeforeCompile(combined);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { teague } from './teague.js';
 import { distantDrones, weldStock } from './rackDrones.js';
 import { berthMeter, meterAngle } from './rackParts.js';
 import { at, block, mesh, lit, paint } from '../well/kit.js';
@@ -92,6 +93,7 @@ export function machines(scene, kit, site, drawer) {
     if (meters) return;
     const parts = await berthMeter(mill);
     meters = counterBatches(scene, slot, parts);
+    await machineSet(scene)?.fitBus?.(parts.meter.material);
   }
   function release(now) {
     const c = site.cabinet;
@@ -229,30 +231,31 @@ function counterBatches(scene, slot, parts) {
   };
 }
 
-// Teague's Mule faces into the row. The rope is stitched through the plow.
-export function bus(scene, k, model) {
+// The Cabinet supplies its existing mill when it fits the suspended berths.
+export function bus(scene, k) {
   const root = at(scene, new T.Group());
-  root.add(model);
-  const rope = paint(0x8d7a55);
-  block(root, k.iron, 7.3, 0.2, 0, 2, 4.6, 11);
-  block(root, k.dark, 7.6, 2.54, 0, 2.7, 0.19, 10.8);
-  const points = [];
-  for (let i = -8; i <= 8; i++) {
-    const z = i * 0.61, x = 8.5 - i * i * 0.034;
-    block(root, i % 3 ? k.iron : paint(0xc4501b), x - 0.4, 2.71, z, 1.26, 0.2, 0.48);
-    points.push(new T.Vector3(x, 2.91, z));
-    if (i % 2) block(root, rope, x - 0.45, 2.92, z, 1.32, 0.14, 0.11);
-  }
-  mesh(root, new T.TubeGeometry(new T.CatmullRomCurve3(points), 40, 0.12, 6), rope);
-  const flash = k.pool(root, 0xf4f7ff, 7, 3, 0, 18);
-  const eye = block(root, k.white, 4.3, 3, 0, 1.2, 0.32, 1.2);
+  root.visible = false;
+  const flash = k.pool(root, 0xffe0a8, 3.94, 5.87, 3.02, 12);
+  let tug;
+  machineSet(scene).fitBus = async steel => {
+    tug = await teague(steel);
+    tug.root.rotation.y = Math.PI / 2;
+    root.add(tug.root);
+    steel.addEventListener('dispose', tug.dispose);
+  };
   return b => {
     root.visible = !!b;
     if (!b) return;
     root.position.copy(b.pos);
     const target = b.low && b.bumps.length ? Math.PI / 2 : -Math.atan2(b.vel.z, b.vel.x);
-    root.rotation.y += Math.atan2(Math.sin(target - root.rotation.y), Math.cos(target - root.rotation.y)) * 0.21;
-    flash.material.opacity = b.backs > 0 ? 1 : 0.22;
-    eye.scale.x = b.backs > 0 ? 2 : 1;
+    root.rotation.y += Math.atan2(Math.sin(target - root.rotation.y), Math.cos(target - root.rotation.y)) * .21;
+    const blink = b.backs > 30;
+    flash.material.opacity = blink ? 1 : .17;
+    if (!tug) return;
+    const home = b.bumps.length ? place(b.bumps[0]) : null;
+    const angle = home ? Math.atan2(home.x - b.pos.x, -home.y - b.pos.z) - root.rotation.y - Math.PI / 2 : 0;
+    const range = home ? Math.hypot(home.x - b.pos.x, -home.y - b.pos.z) : 24;
+    tug.point(T.MathUtils.clamp(Math.atan2(Math.sin(angle), Math.cos(angle)), -1.1, 1.1),
+      Math.atan2(5.87, range), blink);
   };
 }
