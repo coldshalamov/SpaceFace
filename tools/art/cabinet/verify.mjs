@@ -20,7 +20,7 @@ async function count(key, promise, n) {
 }
 for (const i of [0,1,2]) {
   await count('cell' + i, parts.cellFront(steel,i,false),2);
-  await count('wall' + i, parts.cellFront(steel,i,true),i ? 196 : 197);
+  await count('wall' + i, parts.cellFront(steel,i,true),i ? 314 : 315);
 }
 for (const [name, part] of Object.entries(await parts.suspension(steel))) {
   await count(name, part, name === 'cage' ? 48 : 54);
@@ -41,6 +41,20 @@ const door = new T.Mesh(...Object.values(await parts.drawer613(steel)));
 assert.equal(new T.Raycaster(new T.Vector3(-4,.5,0),new T.Vector3(1,0,0)).intersectObject(door).length,0);
 assert.match(shader.fragmentShader,/cabinetRoll\( normalMap/);
 assert.match(shader.fragmentShader,/mapN.xy \+= tooth/);
+await count('gate',parts.gateLeaf(steel),6);
+for (const key of ['cell','cell1','cell2','shards','rail','rack','jawL','jawR','hose','tube','cage',
+                   'crossing','cabin','drawer','gate']) {
+  const cuts = await parts.brokenSteel(steel,key);
+  let total = 0;
+  for (const { geometry, pivot, stockCount } of Object.values(cuts)) {
+    geometry.computeBoundingBox();
+    assert(geometry.boundingBox.containsPoint(new T.Vector3()), key);
+    assert(pivot.toArray().every(Number.isFinite));
+    total += stockCount;
+    geometry.dispose();
+  }
+  assert.equal(total, (await steel.part(key)).geometry.attributes.position.count,key);
+}
 const triangles = Object.values(counts).reduce((a,b) => a+b);
 console.log(counts, triangles, 'triangles');
 assert(triangles < 650000);

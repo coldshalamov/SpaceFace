@@ -3,20 +3,25 @@ import bpy as b, sys, math
 import numpy as np
 from mathutils import Vector
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+from fractures import pack
 tmp,name,stage=sys.argv[-3:]
 out=Path('assets/opening/cabinet').resolve()
 job=Path('.devshots/opening-0101/build/p8-rack/rounds').resolve()
 b.ops.wm.read_factory_settings(use_empty=True)
 scene=b.context.scene
 def read(path):
-    verts,faces,tiles=[],[],[]
+    verts,faces,tiles,keys=[],[],[],[]
     for line in path.read_text().splitlines():
         k,*v=line.split()
-        if k=='o':tile=int(v[0].split('m')[-1])
+        if k=='o':
+            roll,key=v[0].split('_',1)
+            tile=int(roll.split('m')[-1])
         if k=='v':verts.append(tuple(map(float,v)))
         if k=='f':
             faces.append([int(a.split('/')[0])-1 for a in v])
             tiles.append(tile)
+            keys.append(key)
     mesh=b.data.meshes.new(path.stem)
     mesh.from_pydata(verts,[],faces)
     mesh.update()
@@ -40,25 +45,27 @@ def read(path):
             s=(x-lo)*scale+(lo*.73)%1
             r=(y-bot)*scale*2+(bot*.37)%1
             coords.data[j].uv=(s,r)
-            uv.data[j].uv=(128*t+s,r)
+            uv.data[j].uv=(128*t+1+s,r)
     print(path.stem,len(mesh.loop_triangles),flush=True)
     if int(stage)>=4:
-        data=[]
+        chunks={}
         for f in mesh.loop_triangles:
             a,c,d=f.normal
+            group=keys[f.polygon_index]
             if 'Far' in path.stem and c>.999:continue
+            if 'cellFar' in path.stem:
+                # Distant cells are viewed only from the shaft. Keep depth on the
+                # gallery and rock cheeks. Drop hidden caps on small fittings.
+                if group in ('rail','pipe','door','frame') and c>-.01:continue
+                if group in ('west','east') and c>-.01 and abs(a)<.9:continue
+            data=chunks.setdefault(group,[])
             for i in f.loops:
                 x,y,z=mesh.vertices[mesh.loops[i].vertex_index].co
                 if name=='drawer':
                     data.append((y,z,x,c,d,a,*uv.data[i].uv))
                 else:
                     data.append((x,z,-y,a,d,-c,*uv.data[i].uv))
-        target=out/(path.stem+'.bin')
-        packed=np.array(data,dtype='<f4').tobytes()
-        if not target.exists() or target.read_bytes()!=packed:
-            swap=target.with_suffix('.part')
-            swap.write_bytes(packed)
-            swap.replace(target)
+        pack(out,path.stem,chunks)
     return mesh
 mat=b.data.materials.new('Foundry')
 mat.use_nodes=True
@@ -114,7 +121,7 @@ for i in range(8):
     trims.append(m)
 for path in Path(tmp).glob('*.obj'):
     mesh=read(path)
-    if path.stem=='drawerFar':continue
+    if path.stem in ('drawerFar','shards'):continue
     if path.stem.startswith('cell') and path.stem!=name:continue
     if '--pack' in sys.argv:continue
     o=b.data.objects.new(path.stem,mesh)
@@ -156,6 +163,7 @@ dist,center,direction,span={
     'rack':(6,(.38,0,2.94),(.34,-1,-.21),8),
     'crossing':(22,(0,0,0),(.42,-1,-.24),60),
     'drawer':(8,(0,0,-.65),(.73,-1,.18),8),
+    'torn':(2,(0,0,0),(.23,-1,-.21),2),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]
 if compare:

@@ -100,3 +100,58 @@ export function crossingGirder(steel) {
 export function drawer613(steel, far = false) {
   return steel.part(far ? 'drawerFar' : 'drawer');
 }
+
+// Only needed on the way out. Ranges cover complete, closed castings. The sleeping
+// mesh and the individual pieces use identical vertices and one material.
+// For attached steel put the pivot back before applying the parent's transform.
+// Once free, draw directly at the body's position. Caller owns the new geometries.
+export async function brokenSteel(steel, name) {
+  const [{ geometry, material }, response] = await Promise.all([
+    steel.part(name), fetch(base + name + '.json'),
+  ]);
+  if (!response.ok) throw new Error(`Missing fracture table for ${name}`);
+  const pieces = {};
+  for (const [key, [start, count, x, y, z]] of Object.entries(await response.json())) {
+    const g = new T.BufferGeometry();
+    const stock = geometry.attributes.position.data.array.subarray(start * 8, (start + count) * 8);
+    const socket = sockets[name + '.' + key] ?? sockets[key === 'whole' ? name : key];
+    let data;
+    if (socket) {
+      const tip = (await steel.part('torn')).geometry.attributes.position.data.array;
+      data = new Float32Array(stock.length + tip.length);
+      data.set(stock);
+      data.set(tip, stock.length);
+      for (let j = stock.length; j < data.length; j += 8) {
+        for (let a = 0; a < 3; a++) data[j+a] = socket[a] + data[j+a] * socket[3];
+      }
+    } else data = stock.slice();
+    const buffer = new T.InterleavedBuffer(data, 8);
+    for (const [attr, source] of Object.entries(geometry.attributes)) {
+      g.setAttribute(attr, new T.InterleavedBufferAttribute(buffer, source.itemSize, source.offset));
+    }
+    const pivot = new T.Vector3(x, y, z);
+    g.translate(-x, -y, -z);
+    pieces[key] = { geometry: g, material, pivot, stockCount: count };
+  }
+  return pieces;
+}
+
+// Exposed only on release. Location of the ripped fixing in the parent casting and its width.
+const sockets = {
+  'rail.whole': [-3.71, 5.58, 0, .36], 'drawer.door': [-.86, 2.38, 2.72, .35],
+  frame: [-5.43, 4.82, 1.16, .32], door: [5, 3.99, .83, .25],
+  grating: [5.44, -.18, 1.49, .38], rail: [2.52, 1.12, 4.08, .15],
+  pipe: [-3.85, 5.87, 1.42, .28], rack: [0, 5.36, .57, .31],
+  jawL: [-1, 4.72, 0, .33], jawR: [1, 4.72, 0, .33],
+  cage: [2.2, 4.67, 0, .16], hose: [.33, 4.53, -.31, .13],
+  cabin: [1, 1.66, 1.45, .32], ladder: [-2.2, 3.79, 1.27, .13],
+  length0: [-11.71, 1.36, .94, .47], length1: [11.57, 1.36, .94, .44],
+  length2: [11.71, 1.36, .94, .47], tray: [-.12, -2.23, 2.74, .23],
+  knee0: [26, -10.5, 2.86, 1.6], knee1: [26, 21.5, 2.86, 1.6],
+};
+
+// One 44 m leaf with its closing edge at x=0. Mirror the left mesh with scale.x=-1.
+// In the 126 m shaft stack three courses on each side at -47, -3 and 41.
+export function gateLeaf(steel) {
+  return steel.part('gate');
+}

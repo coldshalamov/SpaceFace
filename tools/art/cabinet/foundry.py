@@ -8,8 +8,12 @@ blender = os.environ.get('BLENDER',r'C:\Program Files\Blender Foundation\Blender
 family, stage = sys.argv[1:3]
 R = int(stage)
 parts = []
+joint='whole'
+def mark(key):
+    global joint
+    joint=key
 def add(m,cmd):
-    parts.append(f'p{len(parts)}m{m} = {cmd}')
+    parts.append(f'p{len(parts)}m{m}_{joint} = {cmd}')
 def bevel(b):
     return f' | bevel(all,{b})' if b else ''
 def plate(m,x,y,z,w,h,d,b=0,c=0):
@@ -41,42 +45,63 @@ def cast(name,compare=False):
     if run.returncode:
         raise ValueError(run.stderr[:1200]+run.stdout[-300:])
     parts.clear()
+    mark('whole')
+
+def shards():
+    # Hairline gaps open up in the window as the retaining frame tears free.
+    perimeter=[(-2.75,-2.15),(-.7,-2.15),(.27,-2.15),(2.75,-2.15),(2.75,1.14),
+               (2.75,2.15),(.62,2.15),(-1.16,2.15),(-2.75,2.15),(-2.75,.73)]
+    for i,(a,b) in enumerate(zip(perimeter,perimeter[1:]+perimeter[:1])):
+        p=[(-.23,2.51),(a[0],a[1]+2.65),(b[0],b[1]+2.65)]
+        poly(1,p,.25+.04*math.sin(i),.027)
+    cast('shards')
 
 def cell(v=0,far=False,design=1):
     b=0 if far else .035
     # Basalt reveal, gallery cantilevers and recessed frame
     for s in [-1,1]:
+        mark('west' if s<0 else 'east')
         poly(4,[(s*x,y) for x,y in [(2.75,-.3),(6.3,-.3),(6.3,6.7),(3.59,6.7),(2.75,4.8)]],-.41,1.18)
+        mark('frame')
         plate(0,s*2.99,2.65,.4,.48,4.92,.81,b)
         poly(0,[(s*x,y) for x,y in [(4.98,0),(5.52,0),(5.78,4.7),(5.98,6.1),(5.06,5.9)]],.64,.91,b)
         tube(0,.14,(s*5.45,-1.6,.6),(s*5.45,-.22,3.96),n=4)
         if design!=0:
             poly(6 if design==1 else 0,[(s*x,y) for x,y in [(2.65,4.84),(3.37,3.58),(3.68,5.83),(1.36,5.83)]],.93,.41,b)
+    mark('east')
     poly(4,[(-4,4.85),(4,4.85),(4,6.7),(2.6,6.7),(2.1,6.44),(.72,6.63),(-1,6.23),(-3.21,6.61),(-4,6.7)],-.32,1)
+    mark('west')
     plate(4,0,6.29,-.48,12.6,.82,.42)
     if not far:
         for i,a in enumerate([-6.25,-5.73,-3.81,-1.72,-.98,1.42,2.2,4.81]):
             w=min(6.27-a,1.58+.72*math.cos(i*3.5))
             poly(4,[(a,6.69),(a+w*.22,5.67),(a+w*.78,5.1+.27*(i%3)),(a+w,6.29)],.14+.32*math.sin(i+v),.58)
+    mark('frame')
     plate(0,0,.08,.16,6,.84,.94,b)
     plate(7,0,5.18,.54,10.4,.76,.87,b)
+    mark('grating')
     if far:plate(0,0,-.23,2.06,12.6,.34,4.19)
     else:
         for z in [.13,1.52,3.12,4.05]:plate(0,0,-.21,z,12.6,.29,.16,.02)
         for i in range(17):plate(0,0,-.064,.23+i*.23,12.6,.032,.035)
     plate([6,0,2][v],0,-.13,4.16,12.6,.32,.16,b)
+    mark('door')
     plate([7,6,0][v],4.12,2.25,.45,1.9,4.48,.44,b,.16)
     plate(3,4.1,2.6,.72,1.33,.48,.12)
+    mark('frame')
     plate([0,7,6][v],-4.1,2.43,.43,1.84,4.86,.59,b)
     for i in [-2,-1,0,1,2]:
         plate(1,i*.98,2.65,.58,.095,4.4,.12,b*.45)
+    mark('rail')
     for y in ([1.13] if far else [.54,1.13]):
         pin(1,0,y,4.08,.067,12.6,4 if far else 10,'x')
     for i in [-2,-1,0,1,2]:
         plate(0,i*2.52,.52,4.08,.11,1.31,.12,b*.4)
+    mark('pipe')
     pin(6,0,5.73,1.42,.19,12.6,5 if far else 12,'x')
     if design==2:
         for i in range(6): plate(2,-5+i*2,5.9,1.18,.24,1.28,1.52)
+    mark('frame')
     # Washing draped over a line. Different lengths and folds by shift.
     x=[-1.65,1.42,-.82][v]
     y=[2.16,1.46,3.71][v]
@@ -93,29 +118,36 @@ def cell(v=0,far=False,design=1):
     for j in range(5):
         a=x-.32+j*.135
         tube(5,.029,(a,y,1.85),(a+.071*math.sin(j),y-.59,1.97),(a-.018,y-1.21+j*.029,1.88),n=4)
+    mark('door')
     plate(0,4.1,2.73,.78,1.27,.26,.14,.018)
     for a in [3.56,4.64]:pin(1,a,2.74,.88,.053,.097,6)
+    mark('grating')
     plate(0,0,.105,.58,6.34,.23,.28,.025)
     for i in range(46):
         plate(1,i*.273-6.14,-.035,2.07,.074,.07,3.89)
+    mark('frame')
     for s in [-1,1]:
         for y in [.41 if s<0 else 4.94]:
             plate(1,0,y,.79,6.41,.18,.23,.025)
         for y in [.36,2.82,4.63]:
             plate(0,s*5.43,y,1.14,.85,.47,.15,.03,.1)
             for j in [-1,1]:pin(1,s*5.43+j*.24,y,1.25,.071,.13,6)
+    mark('door')
     for y in [1,3.83]:
         plate(2 if y==1 else 0,4.78,y,.77,.74,.32,.13,.02)
         pin(5,5.01,y,.85,.105,.58,8,'z')
         for j in [-1,1]:pin(1,4.54,y+j*.083,.86,.046,.07,6)
     plate(1,4.1,2.34,.85,1.41,.088,.42,.02)
     tube(1,.055,(3.51,1.29,.65),(3.51,1.4,.89),(3.51,1.99,.89),(3.51,2.1,.65))
+    mark('frame')
     for i in range(9):plate(1,-4.1,3.96-i*.18,.79,1.54,.086,.18,.015)
+    mark('pipe')
     pin(1,0,5.31,1.36,.085,12.6,8,'x')
     for a in [-5.45,-3.85,2.99,5.45]:
         pin(0,a,5.73,1.42,.252,.32,10,'x')
     tube(6,.114,(-3.85,5.73,1.46),(-3.85,5.7,1.8),(-3.85,5.42,2),(-3.85,1.27,2))
     pin(1,-3.85,1.29,2,.16,.18,10,'z')
+    mark('grating')
     pin(7,-3.85,.26,2,.32,.52,14,'z')
     pin(3,-3.85,.52,2,.293,.01,14,'z')
     pin(1,-3.85,.51,2,.332,.017,14,'z')
@@ -165,9 +197,9 @@ def rack(design=1):
             for j in [-1,1]:
                 plate(3,s*x,y,j*.418,.144,.026,.009)
                 pin(5,s*x+.087,y+.17,j*.379,.032,.041,6)
-        for z in [-.218,.218]:
-            brace(6,(s*1.54,3.38),(s*1.31,3.75),z,.305,.063,.012)
-            for a,h in [(1.53,3.46),(1.34,3.71)]:
+        for z in [.225]:
+            brace(6,(s*1.68,3.38),(s*1.43,3.75),z,.305,.063,.012)
+            for a,h in [(1.63,3.46),(1.47,3.71)]:
                 pin(1,s*a,h,z*1.3,.049,.139,6)
         brace(1,(s*(knee-.16),2.86),(s*1.23,1.19),.21,.106,.102,.019)
         brace(3,(s*(knee-.16),2.86),(s*1.49,1.94),.23,.224,.168,.027)
@@ -189,28 +221,40 @@ def rack(design=1):
     for z in [-.22,.22]:
         pin(1,4,4.31,z,.026,3.55,6,'x')
         plate(7,4,4.619,z*1.46,3.58,.16,.053,.012)
-    if R:cast('cage')
+    if R:
+        cast('cage')
+        if R>=4:
+            pin(7,4,4.5,0,.096,3.43,10,'x')
+            cast('tube')
 
 def crossing(design=2):
+    spans=[(-21.3125,19.375),(0,23.25),(21.3125,19.375)]
+    def length(x):
+        mark('length'+str(0 if x<-11.625 else 2 if x>11.625 else 1))
     # Draw along X on the bench. Rotate -90 Y on site.
     for s in [-1,1]:
         z=s*.94
-        for y in [-1.3,1.3]:
-            plate(0,0,y,z,62,.38,.24,.042)
-            for side in [-1,1]:plate(1,0,y+side*.18,z,62,.083,.44,.014)
+        for x,w in spans:
+            length(x)
+            for y in [-1.3,1.3]:
+                plate(0,x,y,z,w,.38,.24,.042)
+                for side in [-1,1]:plate(1,x,y+side*.18,z,w,.083,.44,.014)
         for j in range(16):
             x=j*3.875-31
+            length(x+1.93)
             rise=1 if j%2 else -1
             if design==0:rise=1
             brace(7,(x,-rise*1.26),(x+3.875,rise*1.26),z,.239,.22,.028)
             if design==1:brace(0,(x,rise*1.26),(x+3.875,-rise*1.26),z,.16,.15)
             if design==2 and j%2==0:plate(6,x,0,z,.22,2.54,.26,.02)
-        for x in [-24,0,24]:
+        for index,x in enumerate([-24,0,24]):
+            mark('strap'+str(index))
             plate(0,x,19.47,z,.42,36.5,.26,.04)
             for h in [3.26,8,19,30]:
                 plate(6,x,h,z,.77,.69,.43,.025,.13)
                 pin(1,x,h,z,.232,.54,10)
                 pin(0,x,h,z,.127,.61,6)
+            length(x)
             for y in [-1.3,1.3]:
                 plate(0,x,y,z,2.28,.62,.39,.028,.19)
                 for j in [-.91,-.66,.66,.91]:pin(1,x+j,y,z+s*.243,.093,.129,8)
@@ -219,9 +263,15 @@ def crossing(design=2):
             plate(6,x,1.48,z,1.12,1.24,.43,.04,.31)
             for a in [-.31,.31]:
                 for h in [1.29,1.62]:pin(1,x+a,h,z+s*.253,.093,.125,6)
-    plate(0,0,-1.12,0,62,.146,2.1,.028)
-    for y in [-.48,.03]:pin(1,0,y,1.21,.057,62,6,'x')
-    for i in range(25):plate(7,(i-12)*2.56,-.56,1.21,.078,1.39,.09)
+    for x,w in spans:
+        length(x)
+        plate(0,x,-1.12,0,w,.146,2.1,.028)
+        for y in [-.48,.03]:pin(1,x,y,1.21,.057,w,6,'x')
+    for i in range(25):
+        x=(i-12)*2.56
+        length(x)
+        plate(7,x,-.56,1.21,.078,1.39,.09)
+    mark('ladder')
     for x in [-2.2,-1.56]:pin(1,x,1,1.47,.061,5.1,6,'z')
     for i in range(16):pin(2,-1.88,-1.32+i*.305,1.47,.041,.73,6,'x')
     for y in [-1.14,1.24]:
@@ -246,6 +296,7 @@ def crossing(design=2):
     split('cabin')
 
 def drawer(design=1):
+    mark('box')
     for s in [-1,1]:
         plate(0,0,s*2.96,-.08,8.2,1.08,2.72,.067,.29)
         plate(0,3.66*s,0,0,.88,5.92,2.59,.063,.35)
@@ -255,6 +306,7 @@ def drawer(design=1):
                 [(2.53,.82),(3.91,.82),(3.91,-.78),(3.34,-.78),(2.53,.24)]],1.43,.32,.046)
         plate(3,s*3.13,0,.86,.27,4.94,.17,.026)
         pin(1,s*3.19,0,1.14,.093,4.67,10,'z')
+    mark('door')
     # Separate castings leave the light path open through the shutter.
     plate(7,0,1.52,.64,6.19,1.83,.67,.046,.19)
     plate(0,0,-.99,.64,6.19,2.76,.67,.046,.21)
@@ -287,6 +339,7 @@ def drawer(design=1):
     plate(1,-1.76,-2.49,1.52,1.12,.26,.28,.041,.083)
     for j in range(8):
         brace(1,(-1.71,-2.36),(-2.19+j*.094,-2.16+.14*math.sin(j*.33)),.989,.021,.021)
+    mark('door')
     for s in [-1,1]:
         brace(1,(s*.61,-2.15),(s*2.52,.22),1.32,.094,.061,.018)
         for j in [0,1,5]:
@@ -299,19 +352,36 @@ def drawer(design=1):
             continue
         for j in range(5):
             plate(1,s*2.02,1.19+j*.136,1.11,.69,.058,.114,.012)
+    mark('tray')
+    mark('door')
+    # First fives, then a pair of crowded tens. A bent wire pilot lives on the lip.
+    for k in range(6):
+        x=-1.23+k*.34+(.14 if k>=2 else 0)
+        for j in range(4):
+            brace(1,(x+j*.058,-.82),(x+j*.058+.022,-.59+.025*math.sin(j+k)),.984,.017,.021)
+        brace(1,(x-.02,-.64),(x+.223,-.797),.992,.018,.025)
+    tube(5,.023,(1.31,.41,1.09),(1.31,.29,1.19),(1.26,.18,1.26),(1.34,.098,1.26),(1.44,.16,1.26),(1.42,.25,1.26),(1.36,.276,1.26))
+    tube(5,.022,(1.14,-.39,1.28),(1.33,-.21,1.23),(1.34,.097,1.26))
+    tube(5,.022,(1.31,-.19,1.24),(1.48,-.41,1.28))
+    tube(5,.021,(1.04,.14,1.28),(1.3,-.02,1.25),(1.54,.14,1.21))
+    mark('tray')
     for j in range(3):
         strand=[]
         for i in range(25):
             a=i*.78+j*2*math.pi/3
             strand.append((-1.63+i*.006+.078*math.cos(a),-2.74-i*.054,1.91+i*.004+.078*math.sin(a)))
         tube(1,.023,*strand,n=5)
+    mark('door')
     for i in range(14):
         x=-.73+i*.095
         y=-.18-.087*math.cos(i*.37)
         brace(1,(x,y),(x+.12+math.sin(i)*.085,y+.079),.982,.015,.016)
+    mark('tray')
     for i in range(4):
         pin(1,-1.6,-4.22+i*.068,2.03,.222,.037,12,'z')
     pin(0,-1.6,-4.11,2.03,.211,.29,10,'z')
+    mark('tray')
+    plate(0,0,-2.23,.08,5.99,.23,2.24,.029)
     tube(5,.083,(-1.76,-2.33,.88),(-1.76,-2.33,1.56),(-1.68,-2.43,1.82),
          (-1.63,-2.77,1.91),(-1.49,-3.75,1.97),(-1.53,-4.66,2.09),
          (-1.68,-4.88,2.16),(-1.86,-4.79,2.14),(-1.87,-4.56,2.11),(-1.71,-4.13,2.03),n=9)
@@ -330,27 +400,52 @@ def adjacent():
     plate(1,0,1.56,1.14,2.57,1.06,.082)
 
 def gate(design=2):
-    plate(0,13.75,0,-.19,27.48,43.98,1.17,.11)
     for i in range(6):
         y=-22+(i+.5)*44/6
+        mark('plate'+str(i))
+        plate(0,13.75,y,-.19,27.5,44/6,1.17,.064)
         seam=[10,18,14][i%3]
         for a,b in [(1,seam),(seam,27.44)]:
-            plate(6 if i==0 else 7 if i==3 else 0,(a+b)/2,y,.58,b-a-.081,7.23,.68,.071,.36)
-    for x in [1,24.41]:
-        plate(0,x,0,1.53,1.96,44,3.91,.14)
-        plate(1,x,0,3.53,1.66,44,.38,.068)
-    for y in [-16,0,16]:
+            plate(6 if i==0 else 0,(a+b)/2,y,.58,b-a-.081,7.23,.68,.071,.36)
+        for x in [1,24.41]:
+            plate(0,x,y,1.53,2,44/6,3.91,.14)
+            plate(1,x,y,3.53,1.66,44/6,.38,.068)
+        if i in (1,4):
+            plate(6,5.47,y,.96,5.41,2.26,.21,.061,.44)
+            for a in [3.56,7.39]:
+                for s in [-1,1]:pin(1,a,y+s*.71,1.124,.167,.23,6)
+        plate(6,1.47,y,3.74,.47,6.37,.23,.045)
+        for k in [-1,1]:pin(5,1.47,y+k*2.69,3.94,.16,.19,6)
+    for k,y in enumerate([-16,0,16]):
+        mark(['knee0','plate3','knee1'][k])
         for s in [-1,1]:
             if design==0:
                 brace(6,(2,y),(25,y+s*5.01),1.74,1.16,2.18,.11)
             if design==1:
                 plate(7,13.5,y+s*3.2,1.74,25,1.54,2.36,.18)
             if design==2:
-                poly(7,[(2,y+s*.34),(24,y+s*.34),(24,y+s*5.29),(17,y+s*2.41),(6,y+s*1.72),(2,y+s*1.72)],1.95,2.43,.145)
+                poly(0,[(2,y+s*.34),(24,y+s*.34),(24,y+s*5.29),(17,y+s*2.41),(6,y+s*1.72),(2,y+s*1.72)],1.95,2.43,.145)
+            brace(6,(3,y+s*.53),(23,y+s*.53),3.22,.29,.3,.042)
+            for x in [3,4,18.31,20.09,21.87]:
+                pin(1,x,y+s*1.08,3.28,.236,.39,8)
+        if y:
+            direction=-1 if y>0 else 1
+            brace(0,(3,y+direction*1.14),(23,y+direction*12.94),1.44,1.29,1.02,.097)
+            brace(1,(4,y+direction*1.73),(22,y+direction*12.35),1.98,.32,.23,.05)
+        plate(0,22.76,y,3.28,2.94,3.11,.48,.087,.52)
+        pin(6,22.61,y,3.78,1.06,.64,12)
+        pin(1,22.61,y,4.21,.62,.39,8)
         pin(0,26.1,y,2.86,2.57,9.82,16,'z')
         for s in [-1,1]:
             pin(1,26.1,y+s*3.22,2.86,2.92,2.69,16,'z')
             pin(6,26.1,y+s*5,2.86,2.14,1.24,16,'z')
+            pin(3,26.1,y+s*1.79,2.86,2.79,.26,16,'z')
+
+def torn():
+    # Sheared stud with a tongue of bare web still on the collar.
+    pin(1,0,0,0,.31,.39,9,'z')
+    poly(1,[(-.5,-.14),(.5,-.14),(.48,.5),(.31,.21),(.14,.77),
+            (.04,.39),(-.13,.53),(-.18,.25),(-.46,.87)],0,.16,.012)
 
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d)
@@ -370,6 +465,7 @@ with tempfile.TemporaryDirectory() as d:
             adjacent()
             cast('drawerFar')
         if R>=4 and family=='cell':
+            shards()
             for v in range(3):
                 for far in [False,True]:
                     if not v and not far:continue
