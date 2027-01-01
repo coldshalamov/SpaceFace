@@ -32,6 +32,17 @@ export function followDrawer(camera, site) {
         const ride=T.MathUtils.smoothstep(now-(h.ignition??now),0,2.5);
         camera.position.lerp(focus.set(pos.x-11*(1-ride),19+ride*36,pos.z+26),depart);
         camera.lookAt(pos.x+4*(1-wide),-13*inspect*(1-depart),pos.z-12*(1-wide)+41*inspect*(1-depart));
+        // Bisect the two sight lines so both the pilot and the last tooth
+        // fit inside the 50 degree frame while the barge is being weighed.
+        if(h.release && !h.arrival) {
+          const eye=camera.position;
+          const here=Math.atan2(eye.y,eye.z-pos.z);
+          const there=Math.atan2(eye.y,eye.z-h.z);
+          const mid=T.MathUtils.lerp(here,there,.56);
+          const aim=eye.z-eye.y/Math.tan(mid);
+          const follow=T.MathUtils.smoothstep(h.travel,0,1.25);
+          camera.lookAt(pos.x+4*(1-wide),0,T.MathUtils.lerp(pos.z-12*(1-wide),aim,follow));
+        }
         if(f<1) {
           camera.rotation.x=T.MathUtils.lerp(gapPitch,camera.rotation.x,f);
           camera.rotation.y=T.MathUtils.lerp(gapYaw,camera.rotation.y,f);

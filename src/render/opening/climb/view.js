@@ -181,7 +181,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     ship(b?.stand,site.pilot,now);
     count(b?.stand,now);
     rock(b?.stand,p);
-    scrap(b,now);
+    scrap(b,now,camera);
     ground.visible=!b || now-b.start<5;
     if(ground.visible) pit(camera);
     bridges(p);
