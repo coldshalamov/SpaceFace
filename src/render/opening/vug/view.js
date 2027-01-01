@@ -40,7 +40,7 @@ export function strike(origin, ray, out) {
 
 export async function vugView(site, canvas, flight) {
   const v = site.vug, pilot = site.pilot;
-  const [stage,asset] = await Promise.all([roomStage(site.state,canvas,flight,true),
+  const [stage,asset] = await Promise.all([roomStage(site.state,canvas,flight,true,false),
     new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
   const {scene} = stage;
   scene.background.setHex(0);

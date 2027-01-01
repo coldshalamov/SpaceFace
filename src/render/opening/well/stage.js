@@ -41,7 +41,7 @@ export function keepShadowSlots(scene) {
 
 // The dev shortcut runs before title startup. The title can instead lend its
 // live surface while it is parked, keeping its last frame until first paint.
-export async function roomStage(state, canvas, flight, inbound) {
+export async function roomStage(state, canvas, flight, inbound, warmSteel = true) {
   if (flight?.state?.settings?.video) {
     state.settings.video = { ...flight.state.settings.video };
   } else if (!flight) {
@@ -68,7 +68,7 @@ export async function roomStage(state, canvas, flight, inbound) {
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.autoClear = renderer.info.autoReset = false;
   const graph = post._renderGraph = new SpaceRenderGraph(renderer, {
-    ...post._worldGraphOptions(), warmSteel: true, linearOutput: !inbound,
+    ...post._worldGraphOptions(), warmSteel, linearOutput: !inbound,
   });
   const target = inbound ? null : new T.WebGLRenderTarget(1, 1, {
     colorSpace: T.SRGBColorSpace, depthBuffer: false,
