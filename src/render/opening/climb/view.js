@@ -233,9 +233,15 @@ export async function climbView(scene,kit,site,hall,drone) {
       beacon.position.y+=8;
       beacon.intensity=430;
       if(b.stand?.arrival && !b.stand.blind) {
-        beacon.color.setHex(0xffbb48);
-        beacon.position.set(p.x-1,-3,p.z+4);
-        beacon.intensity=205;
+        beacon.intensity=0;
+        const sill=search.spots[0];
+        sill.position.set(p.x-.53,-2.35,p.z+3.12);
+        sill.target.position.set(p.x,-.53,p.z+1.78);
+        sill.angle=.39;
+        sill.penumbra=.1;
+        sill.distance=3.55;
+        sill.color.setHex(0xffcd88);
+        sill.intensity=39;
       }
       if(now-b.stand?.arrival>=8.05 && !b.stand.portX) {
         count.wheel.updateWorldMatrix(true,false);
@@ -256,6 +262,7 @@ export async function climbView(scene,kit,site,hall,drone) {
           const z=s.runner.z;
           edge.position.set(p.x+3,10,z);
           edge.target.position.set(p.x,0,z);
+          edge.distance=156;
           edge.angle=.43;
           edge.penumbra=.68;
           edge.color.setHex(0xffcc74);
