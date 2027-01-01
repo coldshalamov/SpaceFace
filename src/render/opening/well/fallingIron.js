@@ -1,4 +1,26 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Spent ladle covers hung behind the first rank of drawers.
+function hangingLid() {
+  const parts = [
+    new T.CylinderGeometry(3.6, 3.8, .52, 18).rotateX(Math.PI/2),
+    new T.TorusGeometry(3.55, .27, 5, 18).translate(0, 0, .27),
+    new T.BoxGeometry(6.4, .55, .46).translate(0, .45, .43),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(new T.TorusGeometry(.45, .18, 4, 9).translate(side*2.76, 1, .62));
+    for (let i = 0; i < 5; i++) parts.push(new T.TorusGeometry(.27, .11, 4, 7)
+      .scale(1, 1.7, 1).rotateY(i%2*1.4).rotateZ(side*.48)
+      .translate(side*(2.55-i*.33), 1.49+i*.62, .62));
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = .73+i*.15;
+    parts.push(new T.SphereGeometry(.39, 5, 3).scale(1, .84+Math.sin(i)*.4, 1)
+      .translate(3.4*Math.cos(a), -3.4*Math.sin(a), .43));
+  }
+  return mergeGeometries(parts);
+}
 import { at } from './kit.js';
 
 // Retire only the affected range in the static draw. Its replacement
@@ -58,10 +80,8 @@ export function fallingIron(root, k, site) {
   }
   const fittings = {};
   const escaped = [];
-  // The exposed face is the same quarried stone as the cut below. A
-  // departing hand lamp sweeps across it and down the surviving ledge.
   if (k.rock) {
-    fittings.cut = { geometry: new T.IcosahedronGeometry(1, 1), material: k.rock };
+    fittings.cut = { geometry: hangingLid(), material: k.iron ?? k.rock };
     fittings.lamp = { geometry: new T.SphereGeometry(.33, 7, 4), material: k.white };
   }
   const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
@@ -111,7 +131,7 @@ export function fallingIron(root, k, site) {
       const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
       const age = now - t.occupant.out;
       mid.set(t.x - s * 2, t.y + 3, t.z - c * 2);
-      place('cut', mid, t.yaw, 0, .09 * Math.sin(t.id), 7.6, 4.4, 1.8);
+      place('cut', mid, t.yaw, 0, .09 * Math.sin(t.id), 1.12, 1, 1);
       if (age > 4) continue;
       const step = T.MathUtils.smoothstep(age, .3, 3.7) * (t.id % 2 ? 9 : -9);
       mid.set(t.x + c * step + s, t.y + 1.7 + .18 * Math.sin(age * 9), t.z - s * step + c);

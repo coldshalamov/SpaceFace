@@ -69,7 +69,25 @@ function shape(kind, k) {
     mesh(root, rock, k.rock);
   } else {
     drum(root, k.wall, 0, 0, 0, 1, 1, 14);
-    ring(root, k.yellow, 0, .5, 0, .95, .09);
+    if (kind === 'tub') {
+      // Keep the lid, bail and alternating links in the existing material batches.
+      mesh(root, new T.TorusGeometry(.94, .085, 5, 20), k.yellow, 0, .54, 0).rotation.x = Math.PI / 2;
+      drum(root, k.iron, 0, .57, 0, .74, .09, 16);
+      block(root, k.iron, 0, .69, 0, 1.91, .18, .14);
+      for (const side of [-1, 1]) {
+        mesh(root, new T.TorusGeometry(.14, .065, 4, 9), k.iron, side*.84, .79, 0);
+        for (let i = 0; i < 5; i++) {
+          const link = new T.TorusGeometry(.09, .034, 4, 7).scale(1, 1.64, 1);
+          const chain = mesh(root, link, k.iron, side*(.78-.156*i), .94+i*.166, 0);
+          chain.rotation.set(0, i%2*1.34, side*.75, 'ZXY');
+        }
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = .52 + i*.21;
+        const crust = new T.SphereGeometry(.115, 5, 3).scale(1.34, .8+.52*Math.sin(i*4), 1);
+        mesh(root, crust, k.dark, .85*Math.cos(a), .63, .85*Math.sin(a)).rotation.y = -a;
+      }
+    } else ring(root, k.yellow, 0, .5, 0, .95, .09);
     drum(root, kind === 'pot' ? k.amber : k.dark, 0, .51, 0, .83, .08);
     for (const side of [-1, 1]) block(root, k.iron, side, .3, 0, .3, .6, .58);
     if (kind === 'cage') for (let i = -2; i <= 2; i++) block(root, k.iron, i * .32, .7, 0, .09, .15, 1.4);
