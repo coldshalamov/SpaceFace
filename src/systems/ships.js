@@ -216,6 +216,30 @@ function dockedShopStationId(state) {
   return ui && ui.docked === true ? ui.dockedStationId : null;
 }
 
+// An actual rack offer at this dock also opens the research gate.
+export function shipworksResearchMet(state, def) {
+  return !def.requiresTech || !!state.player?.researchedNodes?.includes(def.requiresTech)
+    || !!stationShopOffer(def, dockedShopStationId(state), state);
+}
+
+/** One custody check for the berth controls and their transaction. */
+export function hullSwitchBlocker(state, index) {
+  const owned = state.player?.ownedShips?.[index];
+  if (!owned || index === state.player.activeShipIndex) return null;
+  if (owned.fleetAssignmentId != null && state.automation?.fleet?.some(row => row && row.id === owned.fleetAssignmentId)) {
+    return { label: 'Wingman assigned', text: 'Return this wingman to the hangar before flying its hull.', fleetId: owned.fleetAssignmentId };
+  }
+  const vessel = owned.vesselId && state.shipjack?.vesselsById?.[owned.vesselId];
+  if (!vessel) return null;
+  if (vessel.location?.kind !== 'berth') {
+    return { label: 'Hull in space', text: 'That hull is in space. Recover it or approach it for a physical helm transfer.' };
+  }
+  if (vessel.location.stationId !== state.ui?.dockedStationId) {
+    return { label: 'Berthed elsewhere', text: `That hull is berthed at ${shopStationName(vessel.location.stationId)}.` };
+  }
+  return null;
+}
+
 /** The one open impound listing, when it is this hull at the dock the player is standing in.
  *  The quote path takes the same normalize-on-read every other seam does — the price a
  *  screen shows is always the healed book's price, never a divergent raw field. */
@@ -1428,8 +1452,7 @@ export const ships = {
     // ledger. Only the research door opens, and only inside a live Swarm run; faction, earned and
     // line gates above and the physical fitting gates in moduleFitBlocker still apply.
     if (opts && opts.swarmGrant === true && this._swarmGrantLive()) return true;
-    if (this.state.player.researchedNodes.includes(def.requiresTech)) return true;
-    return !!stationShopOffer(def, dockedShopStationId(this.state), this.state);
+    return shipworksResearchMet(this.state, def);
   },
 
   /** Whether the state carries a live Swarm run (the only scope a swarm grant means anything in). */
@@ -1919,18 +1942,13 @@ export const ships = {
     const p = this.state.player;
     const owned = p.ownedShips[index];
     if (!owned) return false;
-    if (index !== p.activeShipIndex && owned.fleetAssignmentId != null
-      && (this.state.automation?.fleet || []).some((row) => row && row.id === owned.fleetAssignmentId)) {
-      this.bus.emit('toast', { text: 'Return this wingman to the hangar before flying its hull.', kind: 'warn', ttl: 4 });
-      this.bus.emit('automation:fleetChanged', { id: owned.fleetAssignmentId, action: 'hullSwitchRejected' });
+    const blocked = hullSwitchBlocker(this.state, index);
+    if (blocked) {
+      this.bus.emit('toast', { text: blocked.text, kind: 'warn', ttl: 4 });
+      if (blocked.fleetId != null) this.bus.emit('automation:fleetChanged', { id: blocked.fleetId, action: 'hullSwitchRejected' });
       return false;
     }
     const vessel = owned.vesselId && this.state.shipjack?.vesselsById?.[owned.vesselId];
-    if (index !== p.activeShipIndex && vessel
-      && (vessel.location?.kind !== 'berth' || vessel.location.stationId !== this.state.ui?.dockedStationId)) {
-      this.bus.emit('toast', { text: 'That hull is in space. Recover it or approach it for a physical helm transfer.', kind: 'warn', ttl: 4 });
-      return false;
-    }
     const isTransition = index !== p.activeShipIndex;
     const previousOwned = p.ownedShips[p.activeShipIndex] || null;
     const target = getDerivedStats(owned.defId, owned.fittings || [], p);

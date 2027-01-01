@@ -1,6 +1,7 @@
 import { numberOr as finite } from '../../../core/math.js';
 import { shipworksFrameHtml } from '../../views/stationFrames.js';
-import { hullRailIndex, injectOrreryShipworks, portraitSaleDial, PORTRAIT_SHIPYARD, powerDialSvg } from '../../orrery/shipworksLayouts.js';
+import { injectOrreryShipworks, portraitSaleDial, PORTRAIT_SHIPYARD, powerDialSvg } from '../../orrery/shipworksLayouts.js';
+import { bindHullRail, paintHullRail } from './shipworksRail.js';
 import { injectOrreryStationShipworks } from '../../orrery/station-shipworksLayouts.js';
 import { isPhoneLayout } from '../../phoneLayout.js';
 import { createHullSchematic } from '../../orrery/hullSchematic.js';
@@ -58,6 +59,9 @@ import {
   mountOutputFactor,
   mountRefusal,
   shipworksStationAccess,
+  shipworksResearchMet,
+  defLockReasonText,
+  hullSwitchBlocker,
   shipyardPurchaseQuote,
   stationShopOffer,
 } from '../../../systems/ships.js';
@@ -1112,9 +1116,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   function dressRail() {
     ensureInteriorStyle();
-    for (const row of railListEl.querySelectorAll('.sx-sw-row')) {
-      paintRow(row, row.classList.contains('is-active') || row.getAttribute('aria-selected') === 'true');
-    }
+    paintHullRail(railListEl, mode, mode === 'fleet' ? viewIdx : buyId);
     syncKeys(el.querySelector('.sx-seg'));
   }
 
@@ -2286,10 +2288,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       ? (((selectedPreset.applyState && selectedPreset.applyState.text) || 'Cannot apply this build'))
       : fitLabel;
     const makeActiveVisible = host === 'dock' && mode === 'fleet' && viewIdx !== activeFleetIndex();
-    const makeActiveEnabled = makeActiveVisible && model.availability && model.availability.hullEnabled;
+    const blocker = makeActiveVisible && model.availability?.hullEnabled && hullSwitchBlocker(ctx.state, viewIdx);
+    const makeActiveEnabled = makeActiveVisible && model.availability?.hullEnabled && !blocker;
     const makeActiveLabel = makeActiveEnabled
       ? 'Make active'
-      : (model.availability && model.availability.hullLabel ? model.availability.hullLabel : 'Make active');
+      : blocker?.label || model.availability?.hullLabel || 'Make active';
     const switchCargo = makeActiveVisible ? hullSwitchCargoGuidance(ctx.state, viewIdx) : '';
     // The paint rack is a berth verb like Make active: dock-side fleet hulls only, gated by the
     // same hull-service access (the yard mixes and cures while you are berthed).
@@ -4314,6 +4317,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // its full print without fetching a second one when the cursor moves away.
   const railPhotos = new Map();
   function renderRail() {
+    // A remembered preview may be exclusive to the yard we just left.
+    if (mode === 'buy' && !shipyardPurchaseQuote(ctx.state, buyId).listed) {
+      buyId = SHIPS.find(s => (s.price || 0) >= 0 && shipyardPurchaseQuote(ctx.state, s.id).listed)?.id ?? buyId;
+    }
+    if (mode === 'fleet' && !owned()[viewIdx]) viewIdx = activeFleetIndex();
     const stageId = mode === 'fleet' ? owned()[viewIdx]?.defId : buyId;
     const railThumb = hullId => {
       if (!railPhotos.has(hullId)) {
@@ -4363,14 +4371,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           (yard.usedHull ? `\u00a0\u00b7 used\u00a0hull` : yard.offer ? `\u00a0\u00b7 yard\u00a0offer` : '');
         const hullLabel = yard.usedHull ? `Used ${s.name}${yard.usedHull.callsign ? ' \u00b7 ' + yard.usedHull.callsign : ''}` : s.name;
         const price = yard.price;
-        const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'free' : 'owned';
+        const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'Free'
+          : owned().some(ship => ship.defId === s.id) ? 'Owned' : 'Starter';
         const hullThumb = railThumb(s.id);
         return (
           `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}${goalCls}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +
             `<span class="k-row__name sx-sw-row__body"><span class="sx-sw-row__name">${escapeHtml(hullLabel)}</span>` +
               `<span class="k-row__sub sx-sw-row__sub">${escapeHtml(subLabel)}</span></span>` +
-            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Owned'}</span>` +
+            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : priceWord}</span>` +
           `</button>`
         );
       }).join('');
@@ -4380,28 +4389,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     syncListFold();
     requestUiFrame(updateRailControls);
     requestUiFrame(syncListFold);
-  }
-
-  function selectRailButton(button, { focus = false } = {}) {
-    if (!button || !railListEl.contains(button)) return false;
-    const fleetIndex = button.getAttribute('data-fleet');
-    const buyShipId = button.getAttribute('data-buy');
-    if (fleetIndex == null && buyShipId == null) return false;
-    if (fleetIndex != null) viewIdx = Number(fleetIndex);
-    else buyId = buyShipId;
-    selectedSlot = -1;
-    rememberShipView();
-    renderRail();
-    renderCenter();
-    renderSide();
-    queueRevealSelectedShip({ focus });
-    // On the shortest screens the offer begins below the fold. A tap brings
-    // it into view. Arrow navigation keeps the focused hull on screen.
-    if (!focus && portraitSale()) {
-      sideEl.querySelector('.sx-sw-side__details > summary')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-    if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
-    return true;
   }
 
   // ---------- center: preview + stats ----------
@@ -4455,11 +4442,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const afford = price <= credits;
       const isOwned = !usedHull && owned().some((s) => s.defId === def.id);
       const availability = shipworksActionAvailability(ctx.state);
-      const canBuy = afford && availability.hullEnabled && yard.listed;
       // a key that cannot be pressed still says what it would do; why it cannot stands under it as a label
       const whyNot = !yard.listed
         ? 'Not built at this yard'
-        : !availability.hullEnabled ? availability.hullLabel : (afford ? '' : `${fmt(price - credits)} cr short`);
+        : !availability.hullEnabled ? availability.hullLabel
+        : !yard.free && !usedHull && price <= 0 ? 'Not for sale'
+        : !usedHull && !shipworksResearchMet(ctx.state, def) ? defLockReasonText(def)
+        : (afford ? '' : `${fmt(price - credits)} cr short`);
+      const canBuy = !whyNot;
       const buyAria = canBuy ? buyLabel : `${buyLabel}, ${whyNot}`;
       // The stage-right column: the hull's name and class, its price as the hero number, then the hull as
       // readings against the one you fly (each carries your hull's value as its ghost: ice where this hull
@@ -4605,10 +4595,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       `</div>`;
     // MAKE ACTIVE is a berth verb — it never renders on the flight host (SCREENS_B §1.2). While
     // docked it stays gated by hull service availability with the reason printed on the verb.
+    const blocker = host === 'dock' && availability.hullEnabled && hullSwitchBlocker(ctx.state, inspectedIndex);
     const switchCargo = host === 'dock' && inspectedIndex !== activeIndex
-      ? hullSwitchCargoGuidance(ctx.state, inspectedIndex) : '';
+      ? blocker?.text || hullSwitchCargoGuidance(ctx.state, inspectedIndex) : '';
+    const canSwitch = availability.hullEnabled && !blocker;
+    const switchLabel = blocker?.label || (canSwitch ? 'Make active' : availability.hullLabel);
     const activeControl = host === 'flight' ? '' : inspectedIndex !== activeIndex
-      ? `<li><button type="button" ${stationControlAttrs('make-active')} class="k-word k-word--emph sx-sw-circuit__activate" data-activate-ship="${inspectedIndex}" ${availability.hullEnabled ? '' : 'disabled'} aria-label="${escapeHtml(availability.hullEnabled ? 'Make active. ' + switchCargo : availability.hullLabel)}">${availability.hullEnabled ? 'Make active' : escapeHtml(availability.hullLabel)}</button></li>`
+      ? `<li><button type="button" ${stationControlAttrs('make-active')} class="k-word k-word--emph sx-sw-circuit__activate" data-activate-ship="${inspectedIndex}" ${canSwitch ? '' : 'disabled'} aria-label="${escapeHtml(switchLabel + '. ' + switchCargo)}">${escapeHtml(switchLabel)}</button></li>`
       : `<li><span class="k-word k-word--emph k-38 sx-sw-circuit__active">Active flight hull</span></li>`;
     sideEl.innerHTML =
       `<div class="sx-sw-circuit">` +
@@ -5746,25 +5739,22 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   railListEl.addEventListener('scroll', updateRailControls, { passive: true });
   railListEl.addEventListener('scroll', syncListFold, { passive: true });
 
-  railListEl.addEventListener('keydown', (ev) => {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
-    const rows = [...railListEl.querySelectorAll('.sx-sw-row')];
-    if (!rows.length) return;
-    const current = ev.target.closest('.sx-sw-row') || railListEl.querySelector('.sx-sw-row.is-active');
-    const currentIndex = Math.max(0, rows.indexOf(current));
-    const nextIndex = hullRailIndex(currentIndex, rows.length, ev.key, portraitSale() ? 2 : 1);
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (nextIndex === currentIndex) {
-      current?.focus({ preventScroll: true });
-      queueRevealSelectedShip({ focus: true });
-      return;
-    }
-    selectRailButton(rows[nextIndex], { focus: true });
-  });
-
-  railListEl.addEventListener('click', (ev) => {
-    selectRailButton(ev.target.closest('[data-fleet], [data-buy]'));
+  bindHullRail(railListEl, {
+    portraitSale,
+    preview(fleetIndex, buyShipId) {
+      if (fleetIndex != null) viewIdx = Number(fleetIndex);
+      else buyId = buyShipId;
+      selectedSlot = -1;
+      rememberShipView();
+      dressRail();
+      renderCenter();
+      renderSide();
+      queueRevealSelectedShip();
+      emitUiCue('ui_tab');
+    },
+    revealOffer() {
+      sideEl.querySelector('.sx-sw-side__details > summary')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    },
   });
 
   let lotDeskPending = null;
@@ -5853,19 +5843,33 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (buy && !buy.disabled && shipworksActionAvailability(ctx.state).hullEnabled) {
       buy.disabled = true;
       if (ctx.bus) {
+        // The purchase receipt owns the sound. A stale lot can still be refused.
         const listingId = buy.getAttribute('data-listing-id');
         ctx.bus.emit('ui:buyShip', { defId: buy.getAttribute('data-buyship'), ...(listingId ? { listingId } : {}) });
-        ctx.bus.emit('audio:cue', { id: 'ui_accept' });
       }
       setTimeout(refresh, 60);
     }
     const activate = ev.target.closest('[data-activate-ship]');
-    if (activate && !activate.disabled && ctx.bus && shipworksActionAvailability(ctx.state).hullEnabled) {
-      ctx.bus.emit('ui:setActiveShip', { index: Number(activate.getAttribute('data-activate-ship')) });
-      ctx.bus.emit('audio:cue', { id: 'ui_accept' });
-      setTimeout(refresh, 60);
+    if (activate && !activate.disabled) requestHullSwitch(Number(activate.getAttribute('data-activate-ship')));
+  });
+
+  const offHullSwitch = ctx.bus?.on?.('ship:roleContext', p => {
+    if (stageShown && host === 'dock' && p?.source === 'active_ship_changed') {
+      const replaceFocus = document.activeElement?.closest?.('[data-activate-ship], [data-verb="activate"]');
+      emitUiCue('ui_accept');
+      refresh();
+      if (replaceFocus) revealSelectedShip({ focus: true });
     }
   });
+  function requestHullSwitch(index) {
+    if (host !== 'dock' || mode !== 'fleet' || !shipworksActionAvailability(ctx.state).hullEnabled
+      || hullSwitchBlocker(ctx.state, index)) {
+      emitUiCue('ui_deny');
+      refresh();
+      return;
+    }
+    ctx.bus?.emit('ui:setActiveShip', { index });
+  }
 
   sideEl.addEventListener('input', (ev) => {
     const input = ev.target;
@@ -6000,16 +6004,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return true;
     }
     if (action === 'activate') {
-      const availability = shipworksActionAvailability(ctx.state);
-      if (host !== 'dock' || mode !== 'fleet' || !availability.hullEnabled) {
-        if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_deny' });
-        return true;
-      }
-      if (ctx.bus) {
-        ctx.bus.emit('ui:setActiveShip', { index: viewIdx });
-        ctx.bus.emit('audio:cue', { id: 'ui_accept' });
-      }
-      setTimeout(refresh, 60);
+      requestHullSwitch(viewIdx);
       return true;
     }
     if (action === 'paint') {
@@ -6509,6 +6504,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       compactInstrument.removeEventListener('change', syncCompactInstrument);
       compactFlightNameplate.removeEventListener('change', syncNameplatePlacement);
       blackFlagRegistry.dispose();
+      offHullSwitch?.();
       clearSableDemo(); for (const off of sableLifecycleUnsubs) off();
       if (chooserCloseTimer) clearTimeout(chooserCloseTimer);
       if (previewSettleTimer) clearTimeout(previewSettleTimer);

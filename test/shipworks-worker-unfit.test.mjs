@@ -10,7 +10,8 @@ import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { createShipStage } from '../src/ui/station/screens/shipworks.js';
 import { fakeDom } from '../test/helpers/fake-dom.mjs';
-import { makeShipEntitySpec, buildSlotList } from '../src/systems/ships.js';
+import { stubCanvas } from './helpers/canvasStub.mjs';
+import { makeShipEntitySpec, buildSlotList, ships } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
 import { addCargo, removeCargo } from '../src/systems/cargo.js';
 function shipworksDom() {
@@ -30,7 +31,7 @@ function shipworksDom() {
     node.after = () => {}; node.before = () => {};
     node.replaceChildren = (...children) => { node.children.length = 0; children.forEach((child) => node.appendChild(child)); };
     node.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
-    node.getContext = () => null;
+    node.getContext = tag === 'canvas' ? stubCanvas().getContext : () => null;
     node.contains = (child) => child?.parentNode === node;
     node.querySelector = (selector) => {
       if (node.className === 'sx-sw-lot-dialog') {
@@ -47,7 +48,7 @@ function shipworksDom() {
         if (!node.gaugeNodes.has(selector)) node.gaugeNodes.set(selector, doc.createElement('span'));
         return node.gaugeNodes.get(selector);
       }
-      const attr = selector.match(/^\[(data-(?:buyship|buy|mode))(?:="([^"]*)")?\]$/);
+      const attr = selector.match(/^\[(data-(?:buyship|buy|fleet|activate-ship|mode))(?:="([^"]*)")?\]$/);
       if (!attr) return null;
       const button = [...node.innerHTML.matchAll(/<button\b[^>]*>/g)]
         .find(([html]) => html.includes(`${attr[1]}="${attr[2] || ''}`));
@@ -56,7 +57,7 @@ function shipworksDom() {
       for (const [, key, value] of button[0].matchAll(/([\w-]+)="([^"]*)"/g)) control.setAttribute(key, value);
       control.disabled = /\sdisabled(?:\s|>)/.test(button[0]);
       control.parentNode = node;
-      control.closest = (sel) => sel === `[${attr[1]}]` ? control : null;
+      control.closest = (sel) => sel.split(', ').includes(`[${attr[1]}]`) || sel === '.sx-sw-row' ? control : null;
       return control;
     };
     node.fire = async (target) => {
@@ -71,6 +72,107 @@ function shipworksDom() {
   return { doc, regions };
 }
 
+
+test('docked hull previews follow pad focus, disclose locks and wait for a real switch', async t => {
+  const { doc, regions } = shipworksDom();
+  const globals = {
+    document: doc,
+    window: { innerWidth: 1920, innerHeight: 1080, addEventListener() {}, removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) },
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1,
+    getComputedStyle: () => ({ position: 'static' }),
+  };
+  const previous = new Map(Object.keys(globals).map(k => [k, globalThis[k]]));
+  Object.assign(globalThis, globals);
+  let stage;
+  t.after(() => {
+    stage?.dispose();
+    for (const [key, value] of previous) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; }
+  });
+  const state = createGameState(4242), bus = createBus(), cues = [], requests = [];
+  const counter = Object.assign(Object.create(ships), { state, bus });
+  state.ui.docked = true;
+  state.ui.dockedStationId = 'station_helios';
+  state.player.credits = 1000000;
+  state.player.researchedNodes = [];
+  state.player.ownedShips = ['ship_drifter', 'ship_pelican'].map(defId => ({ defId, fittings: [] }));
+  state.player.activeShipIndex = 0;
+  state.render = { renderer: { getContext: () => ({ isContextLost: () => true }) } };
+  bus.on('audio:cue', p => cues.push(p.id));
+  bus.on('ui:setActiveShip', p => requests.push(p.index));
+  bus.on('ui:buyShip', p => requests.push(p.defId));
+  stage = createShipStage({ state, bus, screenMemory: {
+    read: (_screen, key, fallback) => ({ mode: 'buy', buyId: 'ship_hornet' })[key] ?? fallback, set() {},
+  } });
+  stage.onShow();
+  const rail = regions.get('.sx-sw__list'), side = regions.get('.sx-sw__side');
+  const hornet = side.querySelector('[data-buyship="ship_hornet"]');
+  assert.equal(hornet.disabled, true);
+  assert.match(hornet.getAttribute('aria-label'), /Research required/);
+  assert.equal(counter.buyShip({ defId: 'ship_hornet' }), false);
+  await side.fire(hornet);
+  assert.deepEqual(requests, []);
+  state.player.researchedNodes.push('tech_strike_craft');
+  stage.refresh();
+  assert.equal(side.querySelector('[data-buyship="ship_hornet"]').disabled, false);
+  const rows = ['ship_kestrel', 'ship_hornet', 'ship_ironback'].map(id => rail.querySelector(`[data-buy="${id}"]`));
+  rail.querySelectorAll = sel => sel === '.sx-sw-row' ? rows : [];
+  for (const row of rows) row.focus = () => {
+    doc.activeElement = row;
+    for (const fn of rail.listeners.focusin || []) fn({ target: row });
+  };
+  stage.refresh();
+  assert.equal(rail.tabIndex, -1);
+  assert.equal(rail.getAttribute('data-pad-owns-arrows'), 'true');
+  assert.deepEqual(rows.map(r => r.tabIndex), [-1, 0, -1]);
+  rows[0].focus();
+  assert.equal(side.querySelector('[data-buyship="ship_kestrel"]').disabled, true, 'starter is not a free purchase');
+  for (const fn of rail.listeners.keydown) fn({ key: 'ArrowDown', target: rows[0], preventDefault() {}, stopPropagation() {} });
+  assert.equal(doc.activeElement, rows[1]);
+  assert.ok(side.querySelector('[data-buyship="ship_hornet"]'));
+  await rail.fire(rows[2]);
+  assert.equal(side.querySelector('[data-buyship="ship_ironback"]').disabled, true);
+  state.ui.dockedStationId = 'station_forge';
+  stage.refresh();
+  const offer = side.querySelector('[data-buyship="ship_ironback"]');
+  assert.equal(offer.disabled, false, 'a rack offer opens research at this yard');
+  await side.fire(offer);
+  assert.deepEqual(requests, ['ship_ironback']);
+  assert.ok(!cues.includes('ui_accept'), 'the purchase receipt owns the sound');
+  rail.querySelectorAll = () => [];
+  const other = state.player.ownedShips[1];
+  other.fleetAssignmentId = 'wing';
+  state.automation = { fleet: [{ id: 'wing' }] };
+  await regions.get('.sx-seg').fire({ closest: s => s === '[data-mode]' ? { getAttribute: () => 'fleet' } : null });
+  await rail.fire(rail.querySelector('[data-fleet="1"]'));
+  const activate = () => side.querySelector('[data-activate-ship="1"]');
+  assert.equal(activate().disabled, true);
+  assert.match(activate().getAttribute('aria-label'), /wingman.*hangar/i);
+  assert.equal(counter.setActiveShip(1), false);
+  state.automation.fleet = [];
+  other.vesselId = 'v';
+  const vessel = { location: { kind: 'space' } };
+  state.shipjack = { vesselsById: { v: vessel } };
+  stage.refresh();
+  assert.equal(activate().disabled, true);
+  assert.match(activate().getAttribute('aria-label'), /in space/);
+  assert.equal(counter.setActiveShip(1), false);
+  vessel.location = { kind: 'berth', stationId: 'station_helios' };
+  stage.refresh();
+  assert.equal(activate().disabled, true);
+  assert.match(activate().getAttribute('aria-label'), /berthed at .*Helios/i);
+  assert.equal(counter.setActiveShip(1), false);
+  vessel.location.stationId = 'station_forge';
+  stage.refresh();
+  assert.equal(activate().disabled, false, 'a stale assignment id cannot strand a returned vessel');
+  await side.fire(activate());
+  assert.deepEqual(requests, ['ship_ironback', 1]);
+  assert.ok(!cues.includes('ui_accept'));
+  assert.equal(counter.setActiveShip(1), true);
+  assert.equal(state.player.activeShipIndex, 1);
+  assert.equal(cues.filter(c => c === 'ui_accept').length, 1);
+  assert.match(side.innerHTML, /Active flight hull/);
+});
 
 test('worker Shipworks Remove checks packed slots and preserves the exact fitting', async () => {
 const host=createSimHost(),main=createGameState(4242),bus=createBus(),domains=new Map(Object.entries(main));let seq=0;
