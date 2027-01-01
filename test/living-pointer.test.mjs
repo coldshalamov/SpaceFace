@@ -402,6 +402,23 @@ test('a power sends its own arm out at once, and it is at the hand again on the 
   p.dispose();
 });
 
+test('before the first power it is already a whole body, and each power adds its bright arm', () => {
+  const light = (powers) => {
+    const { p, F, run } = rig();
+    F.arms.shown.fill(0); for (let j = 0; j < powers; j++) F.arms.shown[j] = 1;
+    run(1.5);
+    const body = strokes(p).filter((s) => s.body && Math.hypot(s.at.x - 80, s.at.z) > 15 && Math.hypot(s.at.x - 80, s.at.z) < 60);
+    const armed = [0, 1, 2, 3, 4].map((j) => { let n = 0; for (let i = j * 16; i < j * 16 + 16; i++) n += p.grain(i).drawn; return n > 8; });
+    p.dispose();
+    return { n: body.length, armed };
+  };
+  for (const powers of [0, 1, 3, 5]) {
+    const { n, armed } = light(powers);
+    assert.ok(n > 80, `${n} of them with ${powers} powers`);
+    assert.deepEqual(armed, [0, 1, 2, 3, 4].map((j) => j < powers));
+  }
+});
+
 test('the finger touches what F would take in the same frame, and never reaches past two hulls', () => {
   const { p, F, run } = rig();
   run(0.5);
@@ -413,7 +430,7 @@ test('the finger touches what F would take in the same frame, and never reaches 
   run(STEP);
   assert.deepEqual([touch().x, touch().z], [80, 190], 'the next one, at once');
   run(0.4);
-  assert.ok(elbow() < 205 * 0.5, `${elbow()} then it only points`);
+  assert.ok(elbow() < 80 * 0.5, `${elbow()} that far off it only points`);
   F.reach.on = false;
   run(0.5);
   assert.ok(elbow() < 30, 'folded away');

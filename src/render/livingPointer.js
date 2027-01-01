@@ -3,8 +3,9 @@
 // everything alive about it happens round that point and late. Its shape is worked out in friendShape.js.
 //
 //   EYE     one white point. Nothing else comes near it but the finger.
-//   ARMS    one for each power on the bar: streams of separate specks that turn about each other and step
-//           along like clockwork. An arm that is out on a job is missing, and is back when the power is.
+//   ARMS    five places for them, and a bright one in each for a power on the bar: streams of separate specks
+//           that turn about each other and step along like clockwork. An arm that is out on a job is missing,
+//           and is back when the power is. Where there is no power yet the crew alone keeps the shape.
 //   FINGER  rests on what F would take. On F it is the claw.
 //   TAIL    half a hull of it at the hand and half at the winch, pointing at each other, and nothing between:
 //           only the real Rope is ever a whole line.
@@ -409,8 +410,7 @@ export function createLivingPointer() {
   const trip = new Float32Array(FRIEND.arms);     // 0 at the hand, 1 out
   const sent = new Float32Array(FRIEND.arms);     // it has just left, whatever the bar has heard
   const greet = new Float32Array(FRIEND.arms);    // a glint as it comes back
-  const fanned = new Int8Array(FRIEND.arms);      // the arms that show, in order
-  let fans = 0, order = 0, heading = NaN, scale = 1, small = 0, tucked = 0, fold = 0, dim = 1, tailPx = 0, tailSeen = 0;
+  let order = 0, heading = NaN, scale = 1, small = 0, tucked = 0, fold = 0, dim = 1, tailPx = 0, tailSeen = 0;
   let velX = 0, velY = 0, lastX = 0, lastY = 0, moved = false;
   let biteT = -1;                                 // seconds since the catch
   let visitT = -1, quiet = 0, visitTurn = 1;
@@ -536,10 +536,8 @@ export function createLivingPointer() {
       else heading += Math.atan2(Math.sin(toward - heading), Math.cos(toward - heading)) * (1 - Math.exp(-dt / 0.07));
     }
 
-    fans = 0;
     for (let j = 0; j < FRIEND.arms; j++) {
       const shown = F.arms.shown[j] === 1;
-      if (shown) fanned[fans++] = j;
       grown[j] = still || F.snap ? +shown : shown ? Math.min(1, grown[j] + dt / 0.5) : Math.max(0, grown[j] - dt / 0.25);
       const was = trip[j];
       const away = F.arms.away[j] === 1 || sent[j] > 0, left = sent[j] > 0 && !(F.arms.left[j] > 0) ? sent[j] + 1 : F.arms.left[j];
@@ -553,24 +551,22 @@ export function createLivingPointer() {
     pose.spread = FRIEND.fanRad * (1 - 0.8 * fold);
     pose.order = order; pose.fold = fold; pose.t = still ? 0 : F.t;
     const ch = Math.cos(heading), sh = Math.sin(heading);
-    for (let n = 0; n < fans; n++) {
-      const j = fanned[n], whole = smooth(grown[j]), reach = pose.reach;
-      pose.reach = Math.max(0.5, reach * whole);
+    for (let j = 0; j < FRIEND.arms; j++) {
       for (let k = 0; k < JOINTS; k++) {
         const u = k / (JOINTS - 1);
-        armPoint(spot, n, fans, u, pose);
+        armPoint(spot, j, FRIEND.arms, u, pose);
         const x = spot.a * ch - spot.b * sh, y = spot.a * sh + spot.b * ch;
         if (k === 0) limbs.rigid(j, k, x, y);
-        else limbs.follow(j, k, x, y, lagAt(u), 8 + reach * 0.85 * u, dt);
+        else limbs.follow(j, k, x, y, lagAt(u), 8 + pose.reach * 0.85 * u, dt);
       }
-      pose.reach = reach;
     }
 
     // The finger. Its tip is on the thing in this very frame and the rest of it catches up.
     const r = F.reach, out = r.on && !F.grip.on && !F.asleep;
     const tipD = out ? Math.hypot(r.px, r.py) : 0, cap = FRIEND.fingerPx * ui;
     const fx = tipD > 1 ? r.px / tipD : ch, fy = tipD > 1 ? r.py / tipD : sh;
-    fingerLong = Math.min(tipD, cap);
+    // Past what it can reach it only points, and the further the thing the smaller the gesture.
+    fingerLong = tipD <= cap ? tipD : cap - (cap - 64 * ui) * smooth((tipD - cap) / (0.6 * cap));
     for (let k = 0; k < JOINTS; k++) {
       const u = k / (JOINTS - 1);
       let x, y;
@@ -630,7 +626,8 @@ export function createLivingPointer() {
     const z = Math.cos(spin), belly = Math.sin(Math.PI * Math.min(1, 0.12 + 0.9 * u));
     // One in six has come loose and is finding its way back.
     const stray = odd[i] > 0.83 ? Math.sin(t * (0.8 + odd[i]) + i) * 7 * u * (1 - order) * (1 - 0.7 * fold) : 0;
-    sit(j, u, (Math.sin(spin) * (1.1 + 4.6 * belly * (1 - 0.35 * order) * (1 - 0.45 * fold)) + stray) * scale, (1 + 1.5 * belly) * scale * (0.8 + 0.4 * odd[i]));
+    // A new one grows out of the eye.
+    sit(j, u * smooth(grown[j]), (Math.sin(spin) * (1.1 + 4.6 * belly * (1 - 0.35 * order) * (1 - 0.45 * fold)) + stray) * scale, (1 + 1.5 * belly) * scale * (0.8 + 0.4 * odd[i]));
     DZ = z * 5 * belly * scale;
     NEAR = z > 0 ? 1 : -1; INK = z > 0 ? 4 : 2;
     const glint = Math.max(0, Math.cos(TAU * (u * 0.9 - t * 0.55 - j * 0.2))) ** 6 * (F.calm || F.reduced ? 0.4 : 1);
@@ -690,7 +687,7 @@ export function createLivingPointer() {
   function placeCrew(i) {
     const m = i - CREW_0, t = F.reduced ? 0 : F.t;
     const cycle = trail[i] + t * (0.10 + 0.13 * odd[i]), v = cycle - Math.floor(cycle);
-    const a = fans ? fanned[m % fans] : 0, b = fans > 1 ? fanned[(m % fans + 1) % fans] : a;
+    const a = m % FRIEND.arms, b = (a + 1) % FRIEND.arms;
     const wide = scatter[i] * (1 - 0.55 * fold) * (1 - 0.45 * order);
     let u, k = 0;
     if (v < 0.42) u = v / 0.42; else if (v < 0.58) { u = 1; k = (v - 0.42) / 0.16; } else { u = 1 - (v - 0.58) / 0.42; k = 1; }
@@ -711,9 +708,10 @@ export function createLivingPointer() {
     const keen = odd[i] > 0.86;
     W = -(0.55 + 0.4 * odd[i] + 0.22 * z + (keen ? 0.35 : 0)) * Math.max(0.9, scale);
     const inward = k === 1 ? -1 : 1; SX *= inward; SY *= inward;
-    const fine = A;
+    const fine = A, alone = 1 - smooth(grown[k < 0.5 ? a : b]); // no arm here yet: they are all there is to see
+    W *= 1 + 0.25 * alone;
     glide(DEEP_BLUE, CYAN, 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(u * 2.4 + t * 0.5 + odd[i] * 3)));
-    A = fine * faint * (keen ? 0.85 : 0.2 + 0.34 * odd[i]) * smooth((u - 0.14) * 7) * (fans ? 1 : 0) * dim * (1 - 0.35 * small);
+    A = fine * faint * (keen ? 0.85 : 0.2 + 0.34 * odd[i] + 0.2 * alone) * smooth((u - 0.14) * 7) * dim * (1 - 0.35 * small);
     HEAT = keen ? 0.7 : 0.2;
     if (F.sparse && (i & 2)) A = 0; // a phone draws half of them
   }
