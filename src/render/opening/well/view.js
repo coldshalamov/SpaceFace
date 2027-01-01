@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createCreature } from '../../alien/aboard.js';
 import { createTaking } from '../thing/taking.js';
+import { box612 } from '../thing/box612.js';
 import { fitDrawer } from '../thing/drone.js';
 import { at, loadKit } from './kit.js';
 import { chamber } from './chamber.js';
@@ -13,12 +14,14 @@ import { actors } from './actors.js';
 import { depthFirst } from '../depthFirst.js';
 
 export async function createWellView(site, canvas, flight) {
-  const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(site.beat.inbound),
-    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
+  const [stage, kit, asset, drone] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(site.beat.inbound),
+    new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb'),
+    !site.beat.inbound && box612()]);
   const thing = createCreature(), grade = createTaking();
   const { scene, renderer } = stage;
-  const drone = fitDrawer(asset.scene);
-  drone.root.updateMatrixWorld(true);
+  // Retain the rack template for the crowd and the existing creature envelope.
+  const stock = fitDrawer(asset.scene);
+  stock.root.updateMatrixWorld(true);
   const hullPoint = new T.Vector3();
   let hullRadius = 0;
   asset.scene.traverseVisible(m => {
@@ -28,15 +31,6 @@ export async function createWellView(site, canvas, flight) {
       hullPoint.fromBufferAttribute(vertices,i).applyMatrix4(m.matrixWorld);
       hullRadius = Math.max(hullRadius,Math.hypot(hullPoint.x,hullPoint.z));
     }
-  });
-  // Its own paint has to read inside a blue creature and against a red floor.
-  const paint=new Set();
-  if (!site.beat.inbound) asset.scene.traverse(({ material }) => {
-    if (!/Hull|Warning/.test(material?.name)) return;
-    paint.add(material);
-    material.emissive.setHex(material.name.includes('Hull') ? 0xff3604 : 0xffa020);
-    material.emissiveMap = material.map;
-    material.emissiveIntensity = material.name.includes('Hull') ? 1.15 : 0.7;
   });
   if (!site.beat.inbound) {
     at(scene, drone.root);
@@ -49,17 +43,17 @@ export async function createWellView(site, canvas, flight) {
   }
   const camera = new T.PerspectiveCamera(50, innerWidth / innerHeight, 2, 780);
   camera.rotation.x = -Math.PI / 2;
-  const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
+  const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, stock);
   const well = !inbound && !site.hall && at(scene, new T.Group());
   const iron = well ? await mill(kit) : kit;
   const lights = well && chamber(well, iron, site);
-  const hall = !inbound && await (await import('../cabinet/out.js')).outbound(scene, kit, site, drone, camera);
+  const hall = !inbound && await (await import('../cabinet/out.js')).outbound(scene, kit, site, drone, camera, stock);
   const cast = !inbound && at(scene, new T.Group());
   const play = !inbound && actors(cast, iron, site);
   const yard = !inbound && await climbView(scene, kit, site, hall, drone);
   if (hall) hall.room.visible = !!site.hall;
   const p = site.pilot;
-  const nine = site.nine && await (await import('../weigh/out.js')).returnNine(scene,kit,site,drone);
+  const nine = site.nine && await (await import('../weigh/out.js')).returnNine(scene,kit,site,stock);
   const chase = !inbound && followDrawer(camera, site);
   function resize() {
     stage.resize();
@@ -161,7 +155,7 @@ export async function createWellView(site, canvas, flight) {
       drone.root.position.copy(p.pos);
       const settled = !site.climb && site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
-      if(tow) for(const m of paint) m.emissiveIntensity=.025;
+      drone.light(tow ? .025 : .43);
       drone.root.visible=!stand?.docked;
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
@@ -177,7 +171,8 @@ export async function createWellView(site, canvas, flight) {
       if (play) play.dispose();
       if (hall) hall.dispose();
       if (inbound) inbound.dispose();
-      drone.dispose();
+      stock.dispose();
+      if (drone) drone.dispose();
       kit.sinter.dispose();
       kit.steel?.dispose();
       scene.traverse(o => {

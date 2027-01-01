@@ -65,7 +65,7 @@ function rescue(room, people, camera) {
   };
 }
 
-export async function outbound(scene, kit, site, drone, camera) {
+export async function outbound(scene, kit, site, drone, camera, stock) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);
@@ -94,8 +94,8 @@ export async function outbound(scene, kit, site, drone, camera) {
   const key = at(room, new T.DirectionalLight(0xffecd4), 0, 30, -90);
   const flash = at(room, new T.PointLight(0xffc780, 0, 38));
   const haze = new T.FogExp2(0x715342, .0023);
-  drone.root.updateMatrixWorld(true);
-  const fleet = drone.root.clone();
+  stock.root.updateMatrixWorld(true);
+  const fleet = stock.root.clone();
   fleet.updateMatrixWorld(true);
   fleet.traverse(m => { if (inside.lod[m.name]) m.geometry = inside.lod[m.name]; });
   const cans = distantDrones(fleet, 2).map(p => at(room, new T.InstancedMesh(p.geometry, p.material, 54)));
