@@ -195,7 +195,8 @@ export class SquadCommander {
     const bestObjective = summary.bestObjective;
     const bestTether = summary.bestTether;
     const hostilesPresent = summary.hostileShips > 0;
-    const withdrawal = stepSquadWithdrawal(squad, tick, perceptions, focus?.best, leader);
+    const withdrawal = summary.unthreatened ? (squad.withdrawalCommit = null)
+      : stepSquadWithdrawal(squad, tick, perceptions, focus?.best, leader);
     const directives = new Map();
     const freeze = this.freeze;
     for (let index = 0; index < squad.members.length; index++) {
@@ -301,9 +302,11 @@ export class SquadCommander {
     let lowHullTotal = 0;
     let disabledTotal = 0;
     const hostilesPresent = hostileShips > 0;
+    let unthreatened = !hostilesPresent;
     for (const perception of perceptions) {
       const self = perception.self;
       lowHullTotal += 1 - self.hullFraction;
+      if (self.roe !== 'hold_fire') unthreatened = false;
       disabledTotal += self.disabled ? 1 : 0;
       capabilities |= tacticCapabilities(self.capabilities);
       if (self.moraleImmune) immune = true;
@@ -320,7 +323,10 @@ export class SquadCommander {
     const lowHull = lowHullTotal / denom;
     const disabled = disabledTotal / denom;
     const outnumbered = saturate((hostileShips - perceptions.length) / denom);
-    if (immune) profileRetreat = false;
+    // Workers told not to fire, with no enemy in sight, have nothing to run from. A rock that
+    // cracks one's hull must not send it out of the sector at full speed.
+    squad.contactSummaryScratch.unthreatened = unthreatened;
+    if (immune || unthreatened) profileRetreat = false;
     const urgent = profileRetreat || director?.command?.type === 'order_retreat';
     squad.contactSummaryScratch.urgentRetreat = urgent;
     // The deterministic perturbation is constant throughout this ten-second
@@ -362,7 +368,7 @@ export class SquadCommander {
     // leave the arena indefinitely and strand a finite round with unreachable survivors.
     if (!immune) push('fighting_retreat', urgent
       ? 1
-      : lowHull * 0.62 + disabled * 0.5 + outnumbered * 0.35,
+      : unthreatened ? 0 : lowHull * 0.62 + disabled * 0.5 + outnumbered * 0.35,
     profileRetreat ? 'sampled hull retreat threshold' : 'explicit director retreat or observed wing attrition');
     candidates.length = count;
     return candidates;
