@@ -54,12 +54,14 @@ export function lightsAndContacts(root, k) {
   }
   return {
     shadow, search, spots,
-    begin(site) {
+    begin(site, now) {
       for (const batch of batches) batch.count = 0;
       for (const spot of spots) spot.intensity = 0;
       const source = site.hall ? site.pilot : site.pot;
-      lamp.position.set(source.pos.x, 9, source.pos.z);
-      lamp.intensity = site.hall ? 460 : site.out || site.pot.sunk ? 0 : 630;
+      const sill = !site.hall && site.pilot.pos.z > -191;
+      if (sill) lamp.position.set(5, 2, -165);
+      else lamp.position.set(source.pos.x, 9, source.pos.z);
+      lamp.intensity = site.hall ? 460 : site.out || site.pot.sunk ? 0 : sill ? 1320 + 120 * Math.sin(now * 2.35) : 630;
     },
     finish() {
       for (const batch of batches) {

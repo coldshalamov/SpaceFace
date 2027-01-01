@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { rooms } from '../src/features/tare/rooms.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
+import { sill } from '../src/render/opening/well/sill.js';
 import { roomLamp } from '../src/render/opening/well/carriers.js';
 import { stone } from '../src/render/opening/well/galleries.js';
 import { prisonRopes } from '../src/render/opening/well/ropes.js';
@@ -88,4 +89,26 @@ test('off-centre pointer rays meet the flight plane through the reveal, chase an
       assert.ok(Math.abs(360 * (1 - p.y) - y) < .01);
     }
   }
+});
+
+test('the entry curtain parts around the bell and stays pinned at the lintel', () => {
+  const root = new T.Group();
+  const material = new T.MeshStandardMaterial();
+  const part = { geometry: new T.BoxGeometry(), material };
+  const site = { pilot: { pos: new T.Vector3(0, 0, -143) } };
+  const draw = sill(root, { carriers: { rail: part, hose: part, rack: part },
+    wall: material, hatch: material, trim: material }, site);
+  draw(0);
+  const links = root.getObjectByProperty('frustumCulled', false);
+  const pos = i => {
+    const matrix = new T.Matrix4();
+    links.getMatrixAt(i, matrix);
+    return new T.Vector3().setFromMatrixPosition(matrix);
+  };
+  const top = pos(90), end = pos(104);
+  site.pilot.pos.z = -163;
+  draw(.5);
+  assert.ok(top.distanceTo(pos(90)) < .01);
+  assert.ok(pos(104).x > end.x + 4 && pos(104).z < end.z - 5);
+  assert.equal(links.count, 195);
 });

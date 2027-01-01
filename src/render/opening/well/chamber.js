@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mountSectorLights } from '../../sectorPaletteRig.js';
 import { trackBay } from '../../../features/tare/wellLayout.js';
+import { sill } from './sill.js';
 import { fallingIron } from './fallingIron.js';
 import { carriers } from './carriers.js';
 import { at } from './kit.js';
@@ -54,12 +55,14 @@ export function chamber(scene, k, site) {
   crowd.frustumCulled = false;
   const mat = new T.Matrix4();
   at(scene, crowd);
+  const entry = sill(scene, k, site);
   const fall = site.well && fallingIron(scene, k, site);
   let last = 0;
   return (now, camera) => {
     handle(now - last);
     last = now;
     if (fall) fall(now);
+    entry(now);
     burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;

@@ -38,6 +38,9 @@ export function buildWellBreakage(site) {
       w.holds(foot, rail);
     }
   }
+  for (const side of [-1, 1]) mount('sill/' + side, {
+    make: 'bay', x: 16 * side, y: 3, z: -151, quarter: 1, half: [19, 6, 2], delay: .14,
+  });
   h.gallows = mount('carrier', { make: 'bay', x: 110, y: 13, z: -250, half: [12, 4, 5], delay: .18 });
   // Only the south-east leg carries the pot. The other three carry track.
   w.holds(h.mounts.get('leg/15'), h.gallows);

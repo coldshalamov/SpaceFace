@@ -54,6 +54,8 @@ function gallery(w, k, bay, index, first) {
   for (let j = 0; j < runs; j++) {
     const u = (j + .5) * pitch - span / 2;
     w.beam(dark, u, -41, 2, pitch + .5, 81, 5, 0, STEEL.shutter);
+    const throat = id === 'siding' || id === 'nine' && z === -125;
+    if (throat && k.carriers) continue;
     w.beam(iron, u, 3, 9, pitch, 6, 8, 0, STEEL.cheek);
     w.beam(0x746958, u - pitch / 2, -35, -1, 2.3, 80, 5, 0, STEEL.column);
     w.pipe(iron, u, 6, 15, pitch + 1, 2.6);

@@ -55,7 +55,7 @@ export function actors(scene, k, site) {
   const vp = new T.Matrix4();
   const oils = Array.from({ length: 4 }, () => block(scene, k.amber, 0, 6, 0, 1, .6, .42));
   function draw(now, dt, camera) {
-    lights.begin(site);
+    lights.begin(site, now);
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const b of site.state.entities.values()) {
       if (b.piece || b.kind === 'slug' || b.sunk || b.kind === 'shutter' || b.type === 'projectile') continue;
