@@ -8,7 +8,7 @@ import { wire } from './ridein.js';
 export const VUG = { x: 6, y: -40, a: 35, b: 25, pool: 4.5 };
 const PELL = { x: VUG.x + 4, y: VUG.y + 7.3 }, TIN = 1.9, YOU = 'you', HEADS = 288;
 // How it goes after you have said that you are here. Seconds from the hand moving.
-export const ANSWER = { turn: 0.2, breaks: 1.7, black: 2.4, moths: 4, run: 7, whole: 8.6, arms: 9, pell: 12, shut: 18, ready: 20 };
+export const ANSWER = { turn: 0.2, breaks: 1.7, black: 2.4, moths: 4, run: 7, whole: 8.6, arms: 9, pell: 12, shut: 18, ready: 19 };
 
 const hash = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -144,18 +144,29 @@ function answer(v, p, now, dt, input, t, random) {
       x:p.pos.x,y:2+i*4,z:p.pos.z,half:[5,1.9,5]});
   }
   v.breath = push ? 1 : .5;
-  if (v.going === undefined && (push || t >= ANSWER.ready+.65)) {
-    v.going = now;
-    v.alone = !push;
+  if (v.going===undefined) {
+    v.going=v.answer+ANSWER.ready;
+    v.alone=true;
   }
-  if (v.going === undefined || v.done) return;
-  const u = clamp((now-v.going)/(25-(v.going-v.answer)),0,1);
-  v.up = 9*u*u + 25*u**4;
+  if (push) v.alone=false;
+  if (v.done) return;
+  const u=clamp((now-v.going)/6,0,1);
+  v.up=9*u*u+25*u**4;
   for (const slab of v.ceiling.things) {
-    if (slab.y > v.up+1 || slab.at !== null) continue;
+    if (slab.y > v.up+(slab.make==='grate'?3:1) || slab.at !== null) continue;
     v.ceiling.hurt(slab,9000,{x:p.pos.x,y:v.up-1,z:p.pos.z},{x:0,y:12+18*u,z:0});
   }
   v.ceiling.step(dt);
+  for(const q of v.ceiling.pieces){
+    if(q.name!=='rock') continue;
+    const x=q.x-p.pos.x,z=q.z-p.pos.z,r=Math.hypot(x,z);
+    if(r<6.92) continue;
+    const out=(x*q.vx+z*q.vz)/r;
+    if(out<=0) continue;
+    q.vx-=1.54*out*x/r;
+    q.vz-=1.54*out*z/r;
+    q.sy+=out;
+  }
   if (u===1) v.done=true;
 }
 

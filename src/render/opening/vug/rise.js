@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { strata } from './strata.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export async function rise(root,rock,v) {
@@ -17,9 +18,21 @@ export async function rise(root,rock,v) {
     m.position.z=8-m.position.z+(key==='rail'?2:0);
     floor.add(m);
   }
-  const chunks=new T.InstancedMesh(rock.lump.geometry,rock.lump.material,300);
-  chunks.frustumCulled=false;
-  shaft.add(chunks);
+  const cut=strata(rock.passage.material);
+  shaft.add(cut);
+  const chunks=Array.from({length:4},(_,i)=>{
+    const source=scene.getObjectByName('lump'+i);
+    const mesh=new T.InstancedMesh(source.geometry,source.material,32);
+    mesh.frustumCulled=false;
+    shaft.add(mesh);
+    return mesh;
+  });
+  const grit=new T.BufferGeometry();
+  const dust=new Float32Array(97*12*3);
+  grit.setAttribute('position',new T.BufferAttribute(dust,3));
+  const fines=new T.Points(grit,new T.PointsMaterial({size:.052,color:0xcfb198,transparent:true,opacity:.53}));
+  fines.frustumCulled=false;
+  shaft.add(fines);
   const steel=new T.MeshStandardMaterial({color:0x927969,metalness:.66,roughness:.48});
   const grate=new T.InstancedMesh(new T.BoxGeometry(.17,.33,10),steel,23);
   grate.frustumCulled=false;
@@ -39,33 +52,37 @@ export async function rise(root,rock,v) {
     warm.position.set(p.x+2,6,p.z+4);
     warm.intensity=220;
     warm.distance=15;
-    chunks.count=0;
-    for(let i=0;i<144;i++){
-      const a=i*2.4, y=i/4-up;
-      const radius=8.7+.7*Math.sin(i);
-      if(y< -5 || y>13 || Math.cos(a)<-.59) continue;
-      o.position.set(radius*Math.sin(a),y,radius*Math.cos(a));
-      o.scale.set(3.3,2.9,2.7);
-      o.rotation.set(i,a,i*.32);
-      o.updateMatrix();
-      chunks.setMatrixAt(chunks.count++,o.matrix);
-    }
-    let lid;
+    cut.position.y=-up;
+    for(const m of chunks) m.count=0;
+    let lid, grains=0;
     for(const q of v.ceiling?.pieces??[]){
       if(q.name==='grating'){lid=q;continue;}
+      if(Math.abs(q.y-up)>14) continue;
+      const m=chunks[q.index%4];
+      const scale=.056+.51*((q.index*7+q.source*3)%13/12)**3;
       o.position.set(q.x-p.x,q.y-up,q.z-p.z);
-      o.scale.setScalar(.44+.19*(q.index%5));
+      o.scale.set(scale,scale*.64,scale);
       o.rotation.set(q.ax,q.ay,q.az);
       o.updateMatrix();
-      chunks.setMatrixAt(chunks.count++,o.matrix);
+      m.setMatrixAt(m.count,o.matrix);
+      m.count++;
+      for(let i=0;i<12;i++){
+        const r=.18+q.age*(i+1)*.24;
+        dust[grains++]=o.position.x+r*Math.sin(i*27+q.index);
+        dust[grains++]=o.position.y+r*Math.cos(i*3)-q.age*q.age;
+        dust[grains++]=o.position.z+r*Math.sin(i*11);
+      }
     }
-    chunks.instanceMatrix.needsUpdate=true;
+    grit.setDrawRange(0,grains/3);
+    grit.attributes.position.needsUpdate=true;
+    for(const m of chunks) m.instanceMatrix.needsUpdate=true;
     for(let i=0;i<23;i++){
-      const side=i<11?-1:1;
-      const kick=lid ? T.MathUtils.smoothstep(lid.age,0,.11) : 0;
-      o.position.set((i-11)*.47+side*kick*5.4,34-up+kick*1.25,0);
+      const kick=lid ? T.MathUtils.smoothstep(lid.age,0,.1) : 0;
+      const angle=kick*1.64;
+      const arm=(i-22)*.47;
+      o.position.set(5.17+arm*Math.cos(angle)+kick*3,34-up-arm*Math.sin(angle)+kick*2,0);
       o.scale.setScalar(1);
-      o.rotation.set(0,0,side*kick*.64);
+      o.rotation.set(0,0,-angle);
       o.updateMatrix();
       grate.setMatrixAt(i,o.matrix);
     }
