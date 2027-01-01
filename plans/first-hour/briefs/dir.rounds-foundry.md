@@ -205,7 +205,7 @@ The [course rows](../../../src/data/swarmCourse.js) decide which prompts, flouri
 
 Use the 36-tick flare. A pilot who breaks away early can miss the guns. A late dodge puts the bank or a trailing ship on the advertised bearing. A direct hit still hurts. Check the contact speed against the bank as well as the closest approach to the pilot.
 
-**Bowled one Bruiser with another.** The 30-Scrap award needs a Bruiser in the lethal release or the direct blow. A released core can carry the identifying wreck. An accidental scrape and a wreck shaken off earlier buy nothing. The original mass belongs to the wreck’s own life. The held load still steers at its normal weight.
+**Bowled one Bruiser with another.** The 30-Scrap award needs a Bruiser in the lethal release or the direct blow. A released core can carry the identifying wreck. An accidental scrape and a wreck shaken off earlier buy nothing. The original mass belongs to the wreck’s own life. The held load still steers at its normal weight. [The matched release](https://github.com/coldshalamov/SpaceFace/actions/runs/53119140001) cleared 26 ships in 69.6 seconds and paid 30 Scrap. Look at the 24 seconds between kills starting at 36.1 seconds before changing the charge.
 
 ### 7 · Long Shots
 
@@ -225,7 +225,7 @@ Read `node scripts/ci/look.mjs long-shots` for the gun and rock approaches. If t
 
 **32 new ships** • Four Wasps start the round. The solo Raider arrives at four seconds, followed by a group of four Raiders and three Bruisers. Another Bruiser closes. Allow for the previous round’s survivors when judging pressure.
 
-**Bowled a Bruiser with a Raider.** A 78-ton Raider on its own is light for a fresh 150-ton bow. Bring extra weight or find a target that has already taken a hit. Earn 45 for the lethal pilot release or redirected blow. Follow the Raider’s own generation through wreckage on a flying core. A Bruiser touching a stray Raider or dying to the gun is an ordinary kill.
+**Bowled a Bruiser with a Raider.** A 78-ton Raider on its own is light for a fresh 150-ton bow. Bring extra weight or find a target that has already taken a hit. Earn 45 for the lethal pilot release or redirected blow. Follow the Raider’s own generation through wreckage on a flying core. A Bruiser touching a stray Raider or dying to the gun is an ordinary kill. The [Raider pilot](https://github.com/coldshalamov/SpaceFace/actions/runs/53119140001) broke the Bruiser with the released core at tick 2,259. It was still fighting at 95 seconds with 28 kills. Inspect the long pause between kills from 40.7 seconds. The throw worked but this run did not reach the bonus.
 
 ### 10 · Corsair Wing
 
@@ -269,7 +269,7 @@ Each remaining round should give the pilot a new use for something they already 
 
 ### 16 · Rush Hour
 
-**Clean through traffic.** Watch a loaded train leave, then clear without getting hit by freight for 80 Scrap. Kiln calls the first departure. A warning, an empty lane or a train from another round cannot qualify. Compare the first departure with the pilot’s contact count in `node scripts/ci/look.mjs passage`.
+**Clean through traffic.** Watch a loaded train leave, then clear without getting hit by freight for 80 Scrap. Kiln calls the first departure. A warning, an empty lane or a train from another round cannot qualify. The [stock Hornet](https://github.com/coldshalamov/SpaceFace/actions/runs/53119140001) cleared after one departure with no freight collisions and earned 80 Scrap. Compare later runs with `node scripts/ci/look.mjs passage`.
 
 ### 17 · No Small Change
 
@@ -277,7 +277,7 @@ Each remaining round should give the pilot a new use for something they already 
 
 ### 18 · Highway Robbery
 
-**Robbed the robbers.** Survive a minute. Let a Reaver steal real Scrap, chase it down and recover every credit before the bell for a tenth of the timed purse. A thief still carrying money at the bell costs the bonus, even if nobody escaped.
+**Robbed the robbers.** Survive a minute. Let a Reaver steal real Scrap, chase it down and recover every credit before the bell for a tenth of the timed purse. A thief still carrying money at the bell costs the bonus, even if nobody escaped. A refund must leave the crowd gift unchanged. With 30 earned and 150 recovered the four pickups total 50, just as they do with 30 earned and no theft.
 
 ### 19 · The Law
 

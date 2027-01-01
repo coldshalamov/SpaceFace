@@ -623,6 +623,18 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
     const goods = h.entities().filter((e) => e.data && e.data.swarmDrop === true);
     assert.equal(goods.length, 8, 'the deal is on the floor');
     for (const g of goods) assert.ok(g.data.despawnAt > h.state.simTime, 'the deal lives under drop law');
+    const pilot = h.state.entities.get(h.state.playerId);
+    assert.equal(new Set(goods.map(g => g.pos.x + ',' + g.pos.z)).size, 8);
+    for (const g of goods) {
+      const radius = Math.hypot(g.pos.x - pilot.pos.x, g.pos.z - pilot.pos.z);
+      assert.ok(Math.abs(radius - 110) < 0.01, 'each pickup starts one short flight away');
+    }
+    const magnet = goods.find(g => g.data.dropId === 'magnet');
+    const claim = { pickupId: magnet.id, collectorId: pilot.id, kind: magnet.data.kind };
+    h.bus.emit('pickup:collected', claim);
+    h.tickN(1);
+    assert.equal(claim.acceptedAmount, 1);
+    assert.equal(h.emitted.filter(e => e.event === 'swarm:dropCollected' && e.payload.dropId === 'magnet').length, 1);
     // A duplicate cannot take another hull's seat. Check identities at
     // both ends, including delayed arrivals after the first seats free up.
     const roster = new Set(SWARM_CHARACTER_SHEET.map(row => row.enemyId));
@@ -672,6 +684,9 @@ test('Quiet: forty silent seconds on the chip, then every gate opens at once', (
     assert.ok(spawnTimes.filter((t) => t === spawnTimes[0]).length >= 8, 'the first row is through on one tick');
     assert.ok(spawnTimes.at(-1) - spawnTimes[0] <= 1.05, 'and the rest are in within a second');
     assert.ok(spawnTimes[0] >= 40, 'the flood owes the hold its forty seconds first');
+    const turns = h.emitted.filter(e => e.event === 'swarm:roundTurn');
+    assert.deepEqual(turns.map(e => [e.payload.wave, e.payload.turnOn]), [[29, 'twist']]);
+    assert.ok(Math.abs(turns[0].payload.atS - 40) <= DT, 'ten-kill window starts as the gates open');
     assert.ok(h.state.render.swarmTwistChip == null, 'the silence lets go the moment the flood lands');
   } finally { h.destroy(); }
 });
