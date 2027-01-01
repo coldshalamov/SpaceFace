@@ -85,7 +85,9 @@ export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority
   // need the full stroke near the Line.
   const span = pitch > 0 ? ceilingY : -floorY;
   const cushion = Math.min(36, span * 0.7);
-  const edge = cushion > 0 ? smoothstep(1 - room / cushion) : 1;
+  // A limit on the Line itself has no stroke of its own, as in the Dione pit.
+  // Ease over a short distance so a hull beneath it can still climb out.
+  const edge = smoothstep(1 - room / (cushion || 12));
   const target = pitch * 0.54 * (1 - edge);
   entity.pitch = damp(finite(entity.pitch), target, pitch ? 10 : 13, dt);
   if (Math.abs(entity.pitch) < 0.0005) entity.pitch = 0;
