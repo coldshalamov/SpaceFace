@@ -14,7 +14,7 @@ import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { SURVIVAL_PLANNER_MUTATORS } from './survivalMutators.js';
 
 /** Stages finished and played. 0: no player gets the level. `?foundryStages=N` overrides it in a dev build. */
-export const FOUNDRY_BUILT_THROUGH_STAGE = 0;
+export const FOUNDRY_BUILT_THROUGH_STAGE = 4;
 
 /**
  * Everything that can stand in the way. `stage` is the stage that opens it, null for a plate no stage
@@ -64,11 +64,11 @@ export const FOUNDRY_STAGE_PLACES = deepFreeze({
 
 /**
  * Where the level's one train stands on the freight rail, hall-local: `x` is the middle of its lead car,
- * and four more trail 37 apart behind it. It faces the Court. The `berth` is shut in behind door 1, nose to
+ * and four more trail 100 apart behind it. It faces the Court. The tail straddles the raised shutter, the plow up against
  * the crack. At the `wedge` it has come out over the yard into the middle of the Court.
  */
 export const FOUNDRY_TRAIN = deepFreeze({
-  berth: { x: -1204, facing: 1 },
+  berth: { x: -1240, facing: 1 },
   wedge: { x: 120, facing: 1 },
 });
 

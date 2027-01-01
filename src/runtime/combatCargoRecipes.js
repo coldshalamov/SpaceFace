@@ -16,6 +16,7 @@ const freightOwner = 'survival-freight';
 const freightFile = 'places/place_cargo_pod_standard.glb';
 const freightNames = ['FOUNDRY FREIGHT', 'EXCHANGE FREIGHT'];
 const candleFleetKey = FIRST_COMBAT_CARGO_KEY + 10_000_000;
+const trainKey = candleFleetKey + 1;
 const candleFleetFile = `places/${HELIOS_ROPE_CACHE.placeId}.glb`;
 const plainPayloadTypes = new Set([undefined, null, 'cut_panel', 'yard_net']);
 const cache = new Map();
@@ -39,6 +40,14 @@ export function payloadCommodityId(data) {
 export function combatCargoRecipe(key) {
   const cached = cache.get(key);
   if (cached) return cached;
+  if (key >= trainKey && key < trainKey + 16) {
+    const freightIndex = (key - trainKey) >> 1;
+    return recipe(key, 'container', null, {
+      roomOwner: freightOwner, name: freightNames[0], freightString: freightOwner,
+      scriptedTrain: true, freightIndex, trainLead: freightIndex === 0,
+      trainFacing: (key - trainKey) & 1 ? -1 : 1,
+    });
+  }
   if (key === candleFleetKey) {
     return recipe(key, 'payload', null, {
       kind: 'cargo',
@@ -105,6 +114,9 @@ export function combatCargoRecipeForEntity(entity) {
   }
   if (data.placeId || !plainPayloadTypes.has(data.payloadType)) return undefined;
 
+  if (data.scriptedTrain && data.roomOwner === freightOwner && entity.type === 'container') {
+    return combatCargoRecipe(trainKey + 2 * data.freightIndex + Number(data.trainFacing === -1));
+  }
   if (data.packagedPropFile) {
     const name = freightNames.indexOf(data.name);
     if (entity.type !== 'container' || data.roomOwner !== freightOwner || name < 0

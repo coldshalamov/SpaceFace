@@ -46,6 +46,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from '../data/swarmArenaLayout.js';
 import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
 import { OUT_OF_SIGHT_WU } from './foundryEndings.js';
+import { hearWorksHorn } from './foundryGate.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------
@@ -111,7 +112,8 @@ const FREIGHT_TRAIN_HOLD_REACH = 210;
 /** Pulls away and brakes at this rate: half a second to full speed. */
 export const FREIGHT_TRAIN_ACCEL = 280;
 /** From car to car. At the timetable's 30 the cars overlap, and at rest they push each other apart. */
-export const FREIGHT_TRAIN_SPACING_WU = 37;
+export const FREIGHT_TRAIN_SPACING_WU = 100;
+export const FREIGHT_TRAIN_RADIUS = 40;
 /** Under this speed a scripted car is a wall: it hurts and shoves nobody. */
 export const FREIGHT_TRAIN_HARM_SPEED = 40;
 /** What a scripted train writes on whatever it hits. Being a cause word (swarmJuice.js) makes it room pay. */
@@ -243,6 +245,7 @@ export function createFreightLaneDirector(ctx) {
 
   /** One car on the rail. `extra` is what this kind of train adds to its data. */
   function _spawnCar(id, index, pos, vel, name, extra) {
+    const radius = extra?.scriptedTrain ? FREIGHT_TRAIN_RADIUS : FREIGHT_CONTAINER_RADIUS;
     return helpers.spawnEntity({
       type: 'container',
       team: 0,
@@ -250,7 +253,7 @@ export function createFreightLaneDirector(ctx) {
       vel,
       rot: 0,
       angVel: 0,
-      radius: FREIGHT_CONTAINER_RADIUS,
+      radius,
       mass: FREIGHT_CONTAINER_MASS_T,
       hull: FREIGHT_CONTAINER_HULL,
       hullMax: FREIGHT_CONTAINER_HULL,
@@ -259,9 +262,9 @@ export function createFreightLaneDirector(ctx) {
         | Masks.PROJECTILE | Masks.DRONE | Masks.PAYLOAD,
       physicsBody: {
         schemaVersion: 1,
-        radius: FREIGHT_CONTAINER_RADIUS,
+        radius,
         mass: FREIGHT_CONTAINER_MASS_T,
-        inertiaY: Math.max(8, Math.round(FREIGHT_CONTAINER_MASS_T * FREIGHT_CONTAINER_RADIUS ** 2 * 0.4)),
+        inertiaY: Math.max(8, Math.round(FREIGHT_CONTAINER_MASS_T * radius ** 2 * 0.4)),
         dynamic: true,
         ccd: true,
         material: 'station',
@@ -276,9 +279,11 @@ export function createFreightLaneDirector(ctx) {
         // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
         // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
         transitCritical: true,
-        packagedPropFile: 'places/place_cargo_pod_standard.glb',
-        packagedPropSlot: 'place',
-        packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
+        ...(!extra?.scriptedTrain && {
+          packagedPropFile: 'places/place_cargo_pod_standard.glb',
+          packagedPropSlot: 'place',
+          packagedPropRadius: radius,
+        }),
         name,
       },
     });
@@ -389,7 +394,7 @@ export function createFreightLaneDirector(ctx) {
     for (let i = 0; i < cars; i++) {
       const home = at - facing * i * FREIGHT_TRAIN_SPACING_WU;
       const car = _spawnCar(id, i, { x: home, z: lane.z0 }, { x: 0, z: 0 }, 'FOUNDRY FREIGHT',
-        { scriptedTrain: true, ...(i === 0 && { trainLead: true, trainFacing: facing }) });
+        { scriptedTrain: true, trainFacing: facing, ...(i === 0 && { trainLead: true }) });
       if (!car) continue;
       train.members.push(car);
       train.homes.set(car, home);
@@ -464,9 +469,9 @@ export function createFreightLaneDirector(ctx) {
     const hall = activeFoundryHall(ctx.state);
     let shutter = false;
     for (const { wallId, local, halfX, halfZ } of hall?.innerWalls ?? []) {
-      if (Math.abs(hall.at.z + local.z - z) >= halfZ + FREIGHT_CONTAINER_RADIUS
-        || local.x + halfX <= Math.min(from, to) - FREIGHT_CONTAINER_RADIUS
-        || local.x - halfX >= Math.max(from, to) + FREIGHT_CONTAINER_RADIUS) continue;
+      if (Math.abs(hall.at.z + local.z - z) >= halfZ + FREIGHT_TRAIN_RADIUS
+        || local.x + halfX <= Math.min(from, to) - FREIGHT_TRAIN_RADIUS
+        || local.x - halfX >= Math.max(from, to) + FREIGHT_TRAIN_RADIUS) continue;
       if (wallId !== FOUNDRY_WEIGHBRIDGE_SHUTTER || !raiseShutter) return true;
       shutter = true;
     }
@@ -483,7 +488,7 @@ export function createFreightLaneDirector(ctx) {
     let back = Infinity;
     for (const car of members) back = Math.min(back, dir * (car.pos.x - mid));
     const front = move.toX == null ? Infinity : dir * move.toX;
-    return Math.max(dir * from, dir * to) > back - FREIGHT_CONTAINER_RADIUS && Math.min(dir * from, dir * to) < front + FREIGHT_CONTAINER_RADIUS;
+    return Math.max(dir * from, dir * to) > back - FREIGHT_TRAIN_RADIUS && Math.min(dir * from, dir * to) < front + FREIGHT_TRAIN_RADIUS;
   }
 
   function _onTrainSend(payload) {
@@ -510,13 +515,24 @@ export function createFreightLaneDirector(ctx) {
     const startAt = simTimeOf(ctx.state) + afterS;
     train.move = { toX, dist, speed, startAt, latest: startAt + FREIGHT_TRAIN_HOLD_S, away: false };
     const lead = train.members[0];
+    hearWorksHorn(ctx.state, lead);
+    emit('audio:cue', { id: 'sfx_hull_stress_groan', position: { ...lead.pos }, gain: .8, rate: .64 });
+    // The first kick comes through the rails, before anything is moving.
+    for (const scrap of ctx.state.entityList || []) {
+      if (!scrap.alive || !scrap.pos || scrap.data?.freightString || scrap.physicsBody?.dynamic === false
+        || !FREIGHT_LOOSE_TYPES.has(scrap.type) || Math.abs(scrap.pos.z - lane.z0) > FREIGHT_TRAIN_RADIUS
+        || Math.abs(scrap.pos.x - lead.pos.x) > 1400 || positiveMass(scrap) > 65) continue;
+      const mass = positiveMass(scrap);
+      queuePhysicsImpulse(scrap, { x: dir * 9 * mass, z: (scrap.pos.z < lane.z0 ? -24 : 24) * mass },
+        { tag: 'freight_shove', externalEffect: true });
+    }
     emit('audio:cue', { id: FREIGHT_HORN, position: { x: lead.pos.x, z: lead.pos.z }, gain: 0.9 });
   }
 
   function _pilotAhead(st, rec) {
     const pilot = st.entities?.get?.(st.playerId);
     if (!pilot || pilot.alive === false || !pilot.pos) return false;
-    const reach = contactReach + finite(pilot.radius, 4);
+    const reach = FREIGHT_TRAIN_RADIUS + 2 + finite(pilot.radius, 4);
     if (Math.abs(pilot.pos.z - rec.lane.z0) >= reach) return false;
     return rec.members.some((car) => {
       const ahead = rec.dir * (pilot.pos.x - car.pos.x);
@@ -536,8 +552,14 @@ export function createFreightLaneDirector(ctx) {
     const run = move ? freightTrainRun(t - move.startAt, move.dist, move.speed, runScratch) : null;
     for (let i = rec.members.length - 1; i >= 0; i--) {
       const car = rec.members[i];
-      const x = rec.homes.get(car) + (run ? dir * run.s : 0);
-      _driveCar(car, x, lane.z0, run ? dir * run.v : 0, run ? dir * run.a : 0, move ? move.speed : FREIGHT_SPEED_WU_S);
+      // Slack travels back through the couplers. Zero at both stops so the
+      // spring returns each body to its own berth, even on a short run.
+      const travel = run ? run.v / move.speed : 0;
+      const axle = car.data.freightIndex;
+      const slack = travel * axle * 2.6;
+      const x = rec.homes.get(car) + (run ? dir * (run.s - slack) : 0);
+      const sway = travel * (2 + axle) * Math.sin(x / 32 + axle * .6);
+      _driveCar(car, x, lane.z0 + sway, run ? dir * run.v : 0, run ? dir * run.a : 0, move ? move.speed : FREIGHT_SPEED_WU_S);
       if (move?.away && Math.abs(finite(car.vel?.x)) >= FREIGHT_TRAIN_HARM_SPEED) {
         _contactSweep(st, rec, car);
         _rowSweep(car);
@@ -575,7 +597,7 @@ export function createFreightLaneDirector(ctx) {
 
   /** The small insects are rows in the battle table, not entities. The timetable trains pass through them. */
   function _rowSweep(car) {
-    helpers.pack?.visit(car.pos, contactReach, (t, i) => {
+    helpers.pack?.visit(car.pos, FREIGHT_TRAIN_RADIUS + 2, (t, i) => {
       const body = t.world.body;
       if (1 / (body.INVM[i] || 1) > FREIGHT_LIGHT_KILL_MASS_T) return;
       t.hit(i, body.HULL[i] + body.SHIELD[i], C_CRASH, true);
@@ -726,7 +748,7 @@ export function createFreightLaneDirector(ctx) {
         || data.swarmFreightRider?.stringId === rec.id || data.freightCrushedBy === (rec.hitMark ?? rec.id)
         || (rec.arenaId === CRYO_ARENA_ID && data.swarmFreightRider))) return 0;
     const radius = Number.isFinite(e.radius) ? e.radius : finite(e.physicsBody?.radius, 4);
-    return contactReach + Math.max(2, radius);
+    return (rec.scripted ? FREIGHT_TRAIN_RADIUS + 2 : contactReach) + Math.max(2, radius);
   }
 
   function _touches(mx, mz, pos, radius) {
@@ -779,7 +801,7 @@ export function createFreightLaneDirector(ctx) {
     const mx = finite(member.pos?.x), mz = finite(member.pos?.z);
     const published = hasStepSpatialQuery(state);
     const entities = published
-      ? queryStepCandidates(state, member.pos, contactReach + 4, contactScratch, contactMask)
+      ? queryStepCandidates(state, member.pos, member.radius + 6, contactScratch, contactMask)
       : typeof state.entities?.values === 'function' ? state.entities.values() : state.entityList || [];
     for (const e of entities) {
       if (e === member) continue;

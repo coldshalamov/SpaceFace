@@ -2376,7 +2376,7 @@ function* createFoundrySetSteps(scene, {
         if (pilot) pilotFlying = true;
         else if (bossOf(entity)) bossHulls++;
         const data = entity.data;
-        if (data?.trainLead) openings?.observe(entity);
+        if (data?.scriptedTrain || data?.trainLead) openings?.observe(entity);
         if (data?.burnsThrough) craneStory?.observe(entity);
         if (!hallFound && data?.foundryHallPiece && entity.pos) {
           const seat = HALL_LOCAL.get(data.roomToyId);

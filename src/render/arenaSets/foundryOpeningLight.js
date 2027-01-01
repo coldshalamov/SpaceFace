@@ -192,7 +192,7 @@ export function createFoundryOpeningLight(geometry) {
      * The beam of a lamp at (x, z) that shines along `facing`. `leaves` are the door's: { x: hinge, z: middle, tilt }
      * with the tilt in radians, upright at a quarter turn. `shut` stops it at the fuel wall.
      */
-    beam(level, x = 0, z = 0, facing = 1, leaves = null, shut = false) {
+    beam(level, x = 0, z = 0, facing = 1, leaves = null, shut = false, yaw = 0) {
       if (!level && !lit.beam) return;
       lit.beam = level > 0;
       dirty = true;
@@ -202,7 +202,7 @@ export function createFoundryOpeningLight(geometry) {
         for (let i = 0; i < RAYS; i++) {
           const ray = RAY[i], v = BEAM_AT + r * RAYS + i;
           const px = x + facing * RINGS[r] * ray.along;
-          const pz = z + facing * RINGS[r] * ray.across;
+          const pz = z + facing * RINGS[r] * (ray.across + yaw * ray.along);
           at[v * 3] = px;
           at[v * 3 + 2] = pz;
           let seen = shut && px > FUEL.x - D ? 0 : 1;

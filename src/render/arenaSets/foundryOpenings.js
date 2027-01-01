@@ -31,7 +31,7 @@ const SPRAY_WINDOW_S = 0.2;
 /** The door lies flat and the flood has died back this long after the stamp. Then the train's lamp gives its warning. */
 const FLARE_AFTER_S = 0.35;
 /** The nose of a freight car, ahead of its middle. */
-const NOSE = 18;
+const NOSE = 49;
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const out3 = u => 1 - (1 - clamp01(u)) ** 3;
@@ -65,6 +65,9 @@ export function createFoundryOpenings({ steel, light }) {
   let glow = null, lampGlow = null;
   // The train's lead car, looked up again every frame. The light belongs to it and goes where it goes.
   let lead = null;
+  let nextSpray = 0;
+  let beamYaw = 0;
+  const cars = [];
   const lamp = { x: NaN, z: NaN, facing: 0 };
   // What the train has said, in sim time: that it will go, that it goes, and that it stands again.
   let warnedAt = null, wentAt = null, stoodAt = null, flaring = false;
@@ -171,12 +174,12 @@ export function createFoundryOpenings({ steel, light }) {
     // Behind a shut door the beam is only the blade. Out on the rail it is the train's own.
     const burning = lampGain(now, flashReduce);
     const level = lead === null || (berthed && !open) ? 0 : burning * (berthed ? lampFlood(held, sinceDoor - STAMP_S, flashReduce) : LAMP_REST);
-    sheet.beam(level, lamp.x, lamp.z, lamp.facing, shade, fuelAt === null);
+    sheet.beam(level, lamp.x, lamp.z, lamp.facing, shade, fuelAt === null, beamYaw);
     sheet.flare(lead === null ? 0 : Math.max(level, 0.45), lamp.x, lamp.z, lamp.facing);
     if (lampGlow) {
       // The lamp lights the walls of the doorway and any hull in front of it, once the leaves are out of its way.
       lampGlow.x = lamp.x + lamp.facing * 74;
-      lampGlow.z = lamp.z;
+      lampGlow.z = lamp.z + beamYaw * 74;
       lampGlow.level = level === 0 ? 0 : berthed ? Math.max(level * clamp01((sinceDoor - STAMP_S) / 0.08), 0.6 * leak * held * gain) : level;
     }
   }
@@ -198,7 +201,7 @@ export function createFoundryOpenings({ steel, light }) {
       const since = age(strapAt[k], now);
       if (sprayed.straps[k] || since < 0) continue;
       sprayed.straps[k] = true;
-      if (pool && since < SPRAY_WINDOW_S) sparks(pool, 12 * share, k, at.x + FACE, FLOOR + 66, at.z + straps[k][0].from.z, 8, 16, 95, 0, 70, 45);
+      if (pool && since < SPRAY_WINDOW_S) sparks(pool, (10 + 6 * k) * share, k, at.x + FACE, FLOOR + 66, at.z + straps[k][0].from.z, 8, 16, 95, 0, 70, 45);
     }
     if (!sprayed.door && sinceDoor >= 0) {
       sprayed.door = true;
@@ -225,6 +228,7 @@ export function createFoundryOpenings({ steel, light }) {
     set(walls) {
       staged = walls !== null;
       lead = null;
+      nextSpray = 0;
       warnedAt = wentAt = stoodAt = null;
       flaring = false;
       fuelAt = staged && (walls.fuel_wall ?? 'open') === 'open' ? -Infinity : null;
@@ -271,11 +275,35 @@ export function createFoundryOpenings({ steel, light }) {
       stale = true;
     },
     /** The room's bodies are read once a frame: `begin`, then every body that says it leads a train. */
-    begin() { lead = null; },
-    observe(car) { if (staged) lead = car; },
+    begin() { lead = null; cars.length = 0; },
+    observe(car) {
+      if (!staged) return;
+      if (car.data.trainLead) lead = car;
+      cars.push(car);
+    },
 
     /** `drawnNow` is the sim time this frame's bodies are drawn at, `center` the hall in the world, `local` in the picture. */
     frame(drawnNow, center, local, pool, { flashReduce = false, motionReduce = false } = {}) {
+      const speed = lead?.vel?.x || 0;
+      beamYaw = motionReduce ? 0 : Math.min(1, Math.abs(speed) / 100) * .11 * Math.sin(drawnNow * 4.5);
+      if (pool && !motionReduce && drawnNow >= nextSpray) {
+        // One pair of runners per burst, alternating down the string.
+        const beat = Math.floor(drawnNow * 12);
+        const car = cars[beat % cars.length];
+        if (car && Math.abs(car.vel?.x) > 35) {
+          const dir = Math.sign(car.vel.x);
+          const shoe = car.pos.x - center.x + local.x - dir * 26;
+          const rail = car.pos.z - center.z + local.z;
+          for (const side of [-1, 1]) {
+            sparks(pool, flashReduce ? 1 : 3, beat, shoe, FLOOR + 6, rail + side * 31, 6, 2, -dir * 94, side * 22, 24, 29);
+          }
+          if (beat % 2 === 0) dust(pool, 2, beat, shoe, rail, 70, -dir * 50, 65);
+          nextSpray = drawnNow + .075;
+        } else if (lead && warnedAt !== null && wentAt === null && stoodAt === null) {
+          dust(pool, 3, beat, local.x + FACE + 36 + beat % 6 * 54, local.z + DOOR.z, 76, 15, 28);
+          nextSpray = drawnNow + .18;
+        }
+      }
       const x = lead ? lead.pos.x - center.x + (lead.data.trainFacing === -1 ? -NOSE : NOSE) : NaN;
       const z = lead ? lead.pos.z - center.z : NaN;
       // A standing train rests on its springs. Only a real move redraws the beam.

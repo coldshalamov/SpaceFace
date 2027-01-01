@@ -1476,7 +1476,7 @@ export function packagedPropSpec(entity) {
   if (recorder) return recorder;
   const data = entity.data || {};
   if (data.authoredPayloadAssetId) return null;
-  if (data.precompileProbe === true) return null;
+  if (data.precompileProbe === true || data.scriptedTrain) return null;
   const totem = data.hazardTotem;
   if (totem && Object.hasOwn(TOTEM_MODELS, totem)) {
     return { file: TOTEM_MODELS[totem], slot: 'place', radius: entity.radius, hideImmediately: true, totem };

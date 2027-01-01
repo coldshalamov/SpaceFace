@@ -255,6 +255,14 @@ const SEAT_RINGS = Object.freeze([FOUNDRY_CAPITAL_SEAT_WU, 340, 420]);
 const SEAT_ANGLES = 16;
 const CAPITAL_BOXES = new WeakMap();
 const PRESS_APPROACHES = new WeakMap();
+const horns = new WeakMap();
+
+// The horn takes the pack's attention just long enough to turn them
+// toward the opening. Their own steering and collision rules still apply.
+export function hearWorksHorn(state, lead) {
+  const hall = activeFoundryHall(state);
+  if (hall && state.run?.wave === 4) horns.set(hall, { ...lead.pos, until: state.simTime + 1.25 });
+}
 const PRESS_APPROACH_SECONDS = 24;
 /** Loose enough that a pack arrives together and nobody queues for one spot. */
 const PRESS_APPROACH_ARRIVAL_WU = 40;
@@ -476,6 +484,12 @@ export function startFoundryPressApproach(state, entity, approach) {
 
 /** Gives the existing pack route a destination until the ingress leg reaches the press. */
 export function foundryPressApproachPoint(state, entity, out) {
+  const horn = horns.get(activeFoundryHall(state));
+  if (horn && state.simTime < horn.until && entity.data?.runCohort === 'survival') {
+    out.x = horn.x;
+    out.z = horn.z;
+    return true;
+  }
   const approach = PRESS_APPROACHES.get(entity);
   if (!approach) return false;
   if (state.run?.phase !== 'active' || state.simTime >= approach.until || activeFoundryHall(state) !== approach.hall

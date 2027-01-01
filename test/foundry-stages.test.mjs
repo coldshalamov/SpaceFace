@@ -53,11 +53,22 @@ function begin(carried, use, { bigSwarm = false } = {}) {
 }
 const stampOf = (carried, options) => begin(carried, ({ run }) => run.telemetry.foundryLevel ?? null, options);
 
-test('no player gets the level: at the built number a launch carries nothing and stamps nothing', () => {
-  assert.equal(FOUNDRY_BUILT_THROUGH_STAGE, 0);
-  assert.equal(foundryStagesForLaunch(''), 0);
-  assert.equal(foundryStagesForLaunch('?foundryStages=all'), 0);
+test('every ordinary player gets the level: a launch carries and stamps the stages that are built', () => {
+  assert.equal(FOUNDRY_BUILT_THROUGH_STAGE, 4);
+  assert.equal(foundryStagesForLaunch(''), 4);
+  assert.equal(foundryStagesForLaunch('?foundryStages=all'), 4);
+  assert.equal(foundryStagesForLaunch('?foundryStages=0'), 0);
   const carried = send(door());
+  assert.equal(carried.foundryStages, 4);
+  begin(carried, ({ run }) => {
+    assert.deepEqual(run.telemetry.foundryLevel, { through: 4 });
+    assert.deepEqual(foundryLevelOf(run), { through: 4 });
+    assert.ok(Object.values(foundryWallsOf(run)).every((state) => state === 'sleeping'));
+  });
+});
+
+test('the developer opt-out still plays the old rounds', () => {
+  const carried = send(door(), 0);
   assert.equal('foundryStages' in carried, false);
   begin(carried, ({ run }) => {
     assert.equal('foundryLevel' in run.telemetry, false);
@@ -119,7 +130,7 @@ test('a saved run comes back to its own level, and an old save to the old rounds
       { wave: run.wave, stamp: run.telemetry.foundryLevel ?? null, walls: foundryWallsOf(run) }));
   };
   const back = resume({ foundryLevel: { through: 4 } });
-  assert.deepEqual(back.stamp, { through: 4 }, 'kept, though the built number says 0');
+  assert.deepEqual(back.stamp, { through: 4 }, 'kept from the save');
   assert.equal(back.walls.fuel_wall, 'open', 'round 3 is won');
   assert.equal(back.wave, 4, 'the round it left off at has begun');
   assert.equal(back.walls.west_freight, 'live', 'and that round is about this door');

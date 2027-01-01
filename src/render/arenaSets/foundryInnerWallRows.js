@@ -134,6 +134,18 @@ function buildRows() {
         }
       }
       for (const end of [from + 7.5, to - 7.5]) bar('stands', end, top - 3, 0, 8, 7, 2 * D - 1, LEVEL_COLORS.rib, STEEL.flange, STEEL.rail);
+      // The charging ram is visible through the broken guard. Its
+      // crossheads interrupt the moving fire underneath the feed grate.
+      if (id === 'fuel_wall') {
+        for (let i = 1; i < count; i++) {
+          const seam = from + i * pitch;
+          bar('lit', seam, top - 4, 0, 11, 9, 42, RECESS, STEEL.flange, STEEL.rail);
+          bar('lit', seam, top + 1, -6, 6, 3, 31, STRAP, STEEL.strap, STEEL.rail);
+          bar('lit', seam, top + 3, -15, 14, 4, 12, SCRATCH, STEEL.hub, STEEL.rail);
+          bar('lit', seam + 11, top - 6, -26, 20, 6, 5, SCRATCH, STEEL.rail, STEEL.rail);
+          light('lit', seam + 16, top - 6, -31, 16, 4, 4);
+        }
+      }
       const salt = Math.round(x + z + mid);
       // Deep in the trough, dead before the ends of it. A fire stands under all of it: hot along the bottom, stronger here
       // and weaker there. A lamp is in the next room, and comes in only where a seam lets it: hard at the gap, across the

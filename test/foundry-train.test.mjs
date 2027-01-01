@@ -6,7 +6,7 @@ import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGES, FOUNDRY_TRAIN, FOUNDRY_WALLS, found
 import { FOUNDRY_FREIGHT_LANE_Z } from '../src/data/foundryHall.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { swarmKillClass } from '../src/systems/survivalRewards.js';
-import { FREIGHT_CONTAINER_RADIUS, FREIGHT_PLAYER_HULL_FRACTION, FREIGHT_TRAIN_SPACING_WU, FREIGHT_STRING_COUNT, FREIGHT_TRAIN_ACCEL,
+import { FREIGHT_TRAIN_RADIUS, FREIGHT_PLAYER_HULL_FRACTION, FREIGHT_TRAIN_SPACING_WU, FREIGHT_STRING_COUNT, FREIGHT_TRAIN_ACCEL,
   FREIGHT_TRAIN_HOLD_S, FREIGHT_TRAIN_WARN_S, freightTrainRun } from '../src/systems/freightLane.js';
 import { FOUNDRY_TRAIN_LEAVES_S } from '../src/systems/foundryEndings.js';
 import { FOUNDRY_DOOR_FALL_S, FOUNDRY_DOOR_HOLD_S } from '../src/render/arenaSets/foundryOpenings.js';
@@ -81,10 +81,10 @@ test('the stage alone says where the train stands, and its places are clear stee
     ['berth', 'berth', 'berth', 'berth', 'wedge', 'wedge', 'wedge', 'wedge', null, null, null, null, null, null]);
   assert.equal(foundryTrainPlace(null, 4), null, 'no stamp, no train');
   assert.equal(foundryTrainPlace({ through: 4 }, 5), null, 'a round after the built stages has today\'s trains on the rail');
-  const long = (FREIGHT_STRING_COUNT - 1) * FREIGHT_TRAIN_SPACING_WU + FREIGHT_CONTAINER_RADIUS;
+  const long = (FREIGHT_STRING_COUNT - 1) * FREIGHT_TRAIN_SPACING_WU + FREIGHT_TRAIN_RADIUS;
   const { berth, wedge } = FOUNDRY_TRAIN;
   const box = FOUNDRY_SAFE_ROOMS.weighbridge;
-  assert.ok(berth.x + FREIGHT_CONTAINER_RADIUS < box.x1 && berth.x - long > box.shutter, 'inside the Weighbridge, clear of its door and its shutter');
+  assert.ok(berth.x + FREIGHT_TRAIN_RADIUS < box.x1 && berth.x - long < box.shutter, 'nose clear of the door, tail through the raised shutter');
   const fuel = FOUNDRY_WALLS.find((wall) => wall.id === 'fuel_wall');
   assert.ok(wedge.x - long > fuel.x, 'the last car has cleared the yard');
 });
@@ -151,7 +151,7 @@ test('a standing train hurts nobody, however hard they fly into it', async (t) =
     nearest = Math.min(nearest, ...h.cars().map((car) => Math.hypot(car.pos.x - player.pos.x, car.pos.z - player.pos.z)));
     h.standsAt(FOUNDRY_TRAIN.wedge.x);
   });
-  assert.ok(nearest < FREIGHT_CONTAINER_RADIUS + player.radius + 4, `the pilot reached it (${nearest.toFixed(1)})`);
+  assert.ok(nearest < FREIGHT_TRAIN_RADIUS + player.radius + 4, `the pilot reached it (${nearest.toFixed(1)})`);
   assert.equal(heard['freight:contact'].length, 0);
   const byTrain = h.cars().map((car) => car.id);
   assert.ok(player.hull >= hull || !byTrain.includes(state.player.lastHitBy), `hull ${player.hull} of ${hull}`);
@@ -275,7 +275,7 @@ test('with nowhere to stop it runs off the end of the rail, and another can come
   assert.deepEqual(heard['freight:train'].slice(-1).map((p) => [p.phase, p.count]), [['gone', 0]]);
   bus.emit('freight:trainSend', { dir: -1, toX: 2000, cars: 3 });
   h.step(60 * 9, () => { player.hull = player.hullMax; });
-  assert.deepEqual(h.cars().map((car) => Math.round(local(h, car))), [2000, 2037, 2074], 'three cars from the east tunnel, facing west');
+  assert.deepEqual(h.cars().map((car) => Math.round(local(h, car))), [2000, 2100, 2200], 'three cars from the east tunnel, facing west');
   assert.ok(h.cars().every((car) => Math.abs(car.vel.x) < 1));
   bus.emit('freight:trainStand', { x: 500 });
   h.step();
