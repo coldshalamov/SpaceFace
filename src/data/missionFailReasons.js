@@ -16,6 +16,7 @@ export const FAIL_REASON_WORD = Object.freeze({
   deadline: 'you ran out of time',
   seed_asset_lost: 'you lost the drone',
   target_lost: 'the mark is gone',
+  wreck_lost: 'the wreck took its cargo with it',
   failed_external: 'the target’s already gone',
   busted: 'the lot was seized',
   heist_failed: 'the job fell apart',

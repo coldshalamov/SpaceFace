@@ -422,7 +422,7 @@ import { missionBoardOps } from './missionBoardOps.js';
 import { missionObjectiveOps } from './missionObjectiveOps.js';
 import { missionSpawningOps } from './missionSpawningOps.js';
 import { missionStoryOps } from './missionStoryOps.js';
-import { mutationRecoveryTarget } from './missionShared.js';
+import { holdWreckFuse, mutationRecoveryTarget, recoveryWreckSpent } from './missionShared.js';
 
 import {
   TYPE_BY_ID, TYPE_ORDER, SHIP_BY_ID, DESK_SERVICES, STATION_INFO, SECTOR_BY_ID, ALL_STATIONS, stationInfoFor, passengerIdentityFor, LEGAL_TRADE_CMDTYS, MINEABLE_CMDTYS, CONTRABAND_CMDTYS, MISSION_RECEIPT_LIMIT, BULK_HAUL_TYPE, BULK_HAUL_MIN_MASS_U, BULK_HAUL_PAY_MULT, BULK_HAUL_FEE, PHYSICAL_TYPE_SET, PHYSICAL_ROLE, CAPITAL_SUBSYSTEM_ORDER, CAPITAL_SUBSYSTEM_BY_ID, THROWN_MASS_SUBSYSTEM_DAMAGE, authoredDefinitionOf, authoredEncounterOf, isCampaign47aB2Rescue, b2RescueActorForRole, b2RescueActorCount, b2RescueActorIdentity, b2RescueActorIndexFromEntity, ensureB2RescueActorOutcomes, authoredMethodFor, authoredMethodDebriefPhrase, stampAuthoredTwist, stampCapitalBossTwist, isCapitalBossMission, completedEndgamePull, capitalSubsystemWorldPos, PHYSICAL_BERTH_WU, STORY_LATCH_DOCK_SLACK_WU, MISSION_WRECK_COLLISION_MASK, CONDITION_WARN_COOLDOWN_S, CONDITION_BRIEF_MAX, withClauseBriefSuffix, TICK_CONDITION_ID_SET, MISSION_HOSTILE_SPAWN_MIN_WU, MISSION_HOSTILE_SPAWN_MAX_WU, MISSION_HOSTILE_SPAWN_ATTEMPTS, MISSION_PORT_SAFE_RADIUS_WU, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_WORK_RANGE_WU, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_SCAN_LABEL, MUTATION_MAX_DEPTH, MUTATION_SALVAGE_CMDTYS, MISSION_MUTATIONS, ESCORT_TURN_DELAY_S, MUTATION_TOAST, missionMutationFor, escortLossSite, driveDisabledRuntime, mutationWreckRouting, isMutationRecovery, convoyClientVoice, CONVOY_WRECK_RING_WU, CONVOY_WRECK_DRIFT_WU_S, convoyWreckPocket, bountyTargetLost, externalTargetLoss, mutationPartialSettlement, partialDeliverySettlement, LONG_READ_RUMOR_EVENT, SET_PIECE_RECOVERY_OBJECTIVES, SET_PIECE_DISPOSITION_OBJECTIVES, CHOIR_RETURN_RADIUS_WU, CONTRACT_47A_B0_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, ONBOARDING_CHOICE_SOURCE, POSTED_BOARD_SOURCE, ONBOARDING_CHOICE_LOOPS, markCorridorFirstDock, CONTRACT_47A_REWARD_CR, contract47aPaidNote, CONTRACT_47A_B2_SCAN_RADIUS_WU, CONTRACT_47A_B2_CUSTODY_REEL_WU, SIZE_TIER, BRANCH_FACTION, BRANCH_INTRO_BY_FACTION, BRANCH_INTRO_BY_BRANCH, HOME_FACTION, clamp, round, cargoFootprint, fmtCargoUnits, signedRep, factionShortName, isStoryBranchIntroOffer, storyBranchIntroForOffer, missionOfferMinRep, setPieceCauseOf, isFingerprintBoardSource, isCompetingStarvedRow, isZeroPayLandmarkMission, setPieceEventFields, setPieceUpfrontCost, missionObservesClauseEvent, sectorDistanceWu, missionNavReason, plainFollowupPlace, B6_DEPLOYMENT_KINDS, b6DeploymentPayload, campaign47aEmbodiedEvidence, campaign47aRegisterResolved, campaign47aRouteKind, campaign47aOutcomeKey, normalizeMissionReceipts, setPieceEpochFrom, normalizeSetPieceSettlements, CLEAN_PHYSICAL_RELEASE, physicalRoleOf, contractClaimSiteOffer, contractClaimSiteMission, salvagePoolUnits, steerIntentToward, missionHostileSpawnPos, missionTargetSlotOf, completedMissionTargetSlots, lowestVacantSlot, ashfallCacheApproachPos, ashfallBlockadeDoorPos, stableEntityId, missionStoryTargetSpawnPos, outsideMissionPortSafety, capitalBossPlacementClear, CAPITAL_BOSS_PLACEMENT_ATTEMPTS, capitalBossAdjustedPlacement, distSq, BEAT_TRIGGER, STORY_SIGNAL_BY_KIND, BRANCH_CHAIN_TYPE, BRANCH_CHAIN_LEG_LABEL, BRANCH_CHAIN_COUNT, BEAT_HINT, storyBeatTitle, hasActiveMissionEntityIndex, missionIndexedEntities, sameNavWaypoint, sameStableBind, sameNavPos, wrapAngleLocal, mulberryLocal,
@@ -1514,6 +1514,7 @@ export const missions = {
       // WF-08: the contested salvage site is a live scene — the crew mills the hull, siphons
       // units while the player watches, and the claim lapses when nobody is left to hold it.
       if (m.type === 'salvage_retrieval' && m.needsTargets) {
+        if (isMutationRecovery(m)) holdWreckFuse(m, state);
         this._driveContractClaimSite(m, state, dt);
       }
       // PB-MIS-E: the Forge yard scenes settle on physical position alone — a net inside the
@@ -4933,6 +4934,10 @@ export const missions = {
           const have = m.preloadedCargo === true
             ? releasableContractUnits(this.state, m)
             : sellableCargoQuantity(this.state, m.params.cmdtyId);
+          if (have <= 0 && recoveryWreckSpent(m, this.state)) {
+            this._failMission(m, i, 'wreck_lost');
+            continue;
+          }
           if (have > 0 && have < need) {
             const deal = mutationPartialSettlement(have, need, m.reward_cr);
             if (deal && deal.partial) {
@@ -4944,11 +4949,7 @@ export const missions = {
                 ? this._drawSealedUnits(m, deliverQty)
                 : removeCargo(this.state, m.params.cmdtyId, deliverQty);
               if (removed <= 0) {
-                this.bus.emit('toast', {
-                  text: `You’re not carrying any ${this._cmdtyName(m.params.cmdtyId)}.`,
-                  kind: 'warn',
-                  ttl: 3,
-                });
+                this.bus.emit('toast', { text: `You’re not carrying any ${this._cmdtyName(m.params.cmdtyId)}.`, kind: 'warn', ttl: 3 });
                 continue;
               }
               this.bus.emit('cargo:delivered', {
@@ -4961,11 +4962,7 @@ export const missions = {
                 : (mutationPartialSettlement(removed, need, m.reward_cr) || deal);
               m.reward_cr = paid.payCr;
               m.params.completionMethod = 'partial_recovery';
-              this.bus.emit('toast', {
-                text: `${removed} of ${need} home. ${paid.payCr.toLocaleString('en-US')} cr for those.`,
-                kind: 'warn',
-                ttl: 4,
-              });
+              this.bus.emit('toast', { text: `${removed} of ${need} home. ${paid.payCr.toLocaleString('en-US')} cr for those.`, kind: 'warn', ttl: 4 });
               this._completeMission(m, i);
               continue;
             }

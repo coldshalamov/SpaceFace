@@ -188,3 +188,34 @@ test('real salvage work moves successor progress, and a short dock settles once 
     'a second dock does not settle again',
   );
 });
+
+test('the recovery wreck waits for its pilot, then burns, and an empty dock closes the job', () => {
+  const { state, bus, missionSystem, successor } = bootEscort();
+  state.ui.dockedStationId = null;
+  const pilot = { id: 1, type: 'ship', alive: true, pos: { x: 5000, z: 0 }, vel: { x: 0, z: 0 } };
+  const core = { dueAt: state.simTime + 8, vented: false, burst: false, towedClear: false };
+  const wreck = { id: 777, type: 'wreck', alive: true, pos: { ...LOSS_POS }, data: { unstableReactor: core, missionId: successor.id } };
+  for (const row of [pilot, wreck]) { state.entities.set(row.id, row); state.entityList.push(row); }
+  successor.targetEntityIds = [777];
+  successor.params.convoyWreckDueAt = core.dueAt;
+
+  state.simTime += 60;
+  missionSystem.update(1 / 60, state);
+  assert.ok(core.dueAt > state.simTime, 'the core has not burned down with nobody there');
+  assert.equal(successor.params.convoyWreckDueAt, core.dueAt);
+
+  pilot.pos = { x: LOSS_POS.x + 100, z: LOSS_POS.z };
+  missionSystem.update(1 / 60, state);
+  const due = core.dueAt;
+  pilot.pos = { x: 5000, z: 0 };
+  state.simTime = due + 1;
+  missionSystem.update(1 / 60, state);
+  assert.equal(core.dueAt, due, 'leaving does not wind the clock back');
+  assert.equal(successor.status, 'active');
+
+  core.burst = true;
+  missionSystem._onDockedObjectives(successor.destStationId);
+  assert.equal(successor.status, 'failed', 'nothing came home and nothing is left to fetch');
+  assert.equal(state.missions.active.includes(successor), false);
+  assert.equal(bus.log.some((e) => e.name === 'faction:repDelta' && /mission_failed:salvage/.test(e.payload.reason)), false, 'and nobody is blamed');
+});

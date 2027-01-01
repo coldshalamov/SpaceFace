@@ -786,6 +786,37 @@ export function convoyWreckPocket(m, opts = {}) {
   };
 }
 
+/** How close the pilot comes before the wreck's core starts to count. */
+const WRECK_FUSE_RANGE_WU = 260;
+
+/** A recovery job's wreck waits for its pilot. Its core used to burn from the moment it appeared,
+ *  so a job filed after a death was over before the pilot left the berth. Once the pilot has come
+ *  near, the clock runs for good: leaving does not stop it. */
+export function holdWreckFuse(m, state) {
+  const p = m.params;
+  if (!p || p.convoyWreckReached || !Number.isFinite(Number(p.convoyWreckDueAt ?? NaN))) return;
+  const wreck = state.entities.get(m.targetEntityIds?.[0]);
+  const core = wreck?.data?.unstableReactor;
+  if (core && (core.burst || core.vented || core.towedClear || core.triggeredBy != null)) return;
+  const pilot = state.entities.get(state.playerId);
+  if (core && pilot?.pos && pilot.alive !== false && !state.ui?.docked
+    && distSq(pilot.pos, wreck.pos) <= WRECK_FUSE_RANGE_WU ** 2) {
+    p.convoyWreckReached = true;
+    return;
+  }
+  // One second over the full fuse keeps traffic from fleeing a core that is not counting yet.
+  p.convoyWreckDueAt = (Number(state.simTime) || 0) + (Number(salvageActionById('vent_reactor')?.timerS) || 8) + 1;
+  if (core) core.dueAt = p.convoyWreckDueAt;
+}
+
+/** The wreck is gone and its clock has run out: nothing is left out there to bring home. */
+export function recoveryWreckSpent(m, state) {
+  const due = Number(m.params?.convoyWreckDueAt ?? NaN);
+  const wreck = state.entities.get(m.targetEntityIds?.[0]);
+  return Number.isFinite(due) && due <= (Number(state.simTime) || 0)
+    && (!wreck || wreck.alive === false || wreck.data?.unstableReactor?.burst === true);
+}
+
 /**
  * FB-068: is this kill-lane contract's objective dead under someone else's guns? Shared predicate
  * behind the non-player entity:killed lane. Bounty marks are named persons — dead is dead, so the
