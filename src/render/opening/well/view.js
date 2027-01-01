@@ -93,14 +93,18 @@ export async function createWellView(site, canvas, flight) {
       const input = site.state.input;
       const climb = site.climb;
       const loaded = climb?.jib.taken && !climb.jib.released;
-      const work = climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1)))) : 0;
-      thing.update({ t: now, tight: !!climb, work, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
+      const tight = !!climb || !site.hall;
+      const scale = site.hall ? 1.55 : 1.75;
+      const exertion = input.pull || input.fire || site.lines.some(l => l.pull > .08 || l.tension > 5000);
+      const work = climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
+        : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;
+      thing.update({ t: now, tight, work, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
-        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: climb ? hullRadius*1.55*(1.13+.12*work) : site.hall ? 11 : 12.5, dark: darkness }, camera, innerWidth, innerHeight);
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: tight ? hullRadius*scale*(1.13+.12*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
       thing.light.position.y = -4;
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
-      drone.root.scale.setScalar(site.hall ? 1.55 : 1.75);
+      drone.root.scale.setScalar(scale);
       drone.root.position.copy(p.pos);
       const settled = !site.climb && site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
