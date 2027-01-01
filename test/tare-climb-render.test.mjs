@@ -7,6 +7,7 @@ import { enterTare, tickTare } from '../src/features/tare/runtime.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
 import { loadKit } from '../src/render/opening/well/kit.js';
 import { hallLod } from '../src/render/opening/cabinet/hallLod.js';
+import { box612 } from '../src/render/opening/thing/box612.js';
 import { climbView } from '../src/render/opening/climb/view.js';
 
 test('the yard is built before flight, with constant lights and finite batches', async t => {
@@ -29,7 +30,9 @@ test('the yard is built before flight, with constant lights and finite batches',
   const site=enterTare('climb'), chase=followDrawer(camera,site);
   const cans=Object.entries(await hallLod()).filter(([name])=>name.startsWith('LOD2_'))
     .map(([,geometry])=>({geometry,material:kit.iron}));
-  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans,space:new T.Texture()},{root:new T.Group()});
+  const drawer=await box612();
+  t.after(()=>drawer.dispose());
+  const yard=await climbView(scene,kit,site,{room:new T.Group(),cans,space:new T.Texture()},drawer);
   const initial=new Set();
   scene.traverse(o=>initial.add(o));
   let peak=0, batches=0, leaders=0, towTris=0, towCalls=0;
