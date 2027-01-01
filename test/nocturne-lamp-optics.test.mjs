@@ -34,6 +34,35 @@ test('the breach responds to a pitched beam, not a matching floor bearing', t =>
   assert.equal(signal.lengthSq(), 0);
 });
 
+test('a pilot without a mountable bow still sweeps the lamp through a dive and climb', t => {
+  const lamps = new NocturneHeadlightSources(new NocturneRegistry());
+  t.after(() => lamps.dispose());
+  const root = new Group(), hull = new Group(), scene = new Scene();
+  scene.add(root);
+  root.add(hull);
+  root.userData.hull = hull;
+  root.position.set(23, 41, -38);
+  root.rotation.y = .61;
+  const pilot = { id: 7, type: 'ship', pos: { x: 23, y: 41, z: -38 }, radius: 12 };
+  const state = { playerId: 7, camera: { zoomView: 'racing' }, entities: new Map([[7, pilot]]) };
+  const options = { meshes: new Map([[7, root]]), npcLamps: false };
+  const frame = () => lamps.update(state, .1, { toLocal: (p, out) => Object.assign(out, p) }, options);
+  const { aimDistance, aimHeight, height, noseFactor } = LOOK_HEADLIGHT;
+  const row = lamps.rows[0];
+  for (const pitch of [-.7, .51, Math.PI / 2]) {
+    hull.rotation.z = pitch;
+    frame();
+    assert.equal(row.lampSize, 0);
+    const beam = row.source.target.clone().sub(row.source.position);
+    const expectedRise = aimDistance * Math.sin(pitch) + (aimHeight - height) * Math.cos(pitch);
+    assert.ok(Math.abs(beam.y - expectedRise) < 1e-6);
+    assert.ok(Math.abs(row.source.position.distanceTo(root.position) - Math.hypot(height, 12*noseFactor)) < 1e-6);
+  }
+  pilot.presentation = { tumble: { mode: 'tumbling' } };
+  frame();
+  assert.equal(row.source.target.y - row.source.position.y, aimHeight - height);
+});
+
 test('a split prow seats the projector on a real shoulder and keeps it through a dive', t => {
   const lamps = new NocturneHeadlightSources(new NocturneRegistry());
   const root = new Group(), hull = new Group(), scene = new Scene();

@@ -171,22 +171,32 @@ export class NocturneHeadlightSources {
         source.target.copy(this._forward).multiplyScalar(look.aimDistance).add(source.position);
         continue;
       }
-      if (row.lampSize) {
-        const pose = mountedPose(hull, row.lampPose);
-        source.position.copy(row.lampSeat).applyMatrix4(pose);
+      const pres = e.presentation, tumble = pres?.tumble;
+      const flying = isPlayer && !pres?.tumbleRecover && !tumble?.recovering && tumble?.mode !== 'tumbling'
+        && tumble?.mode !== 'drifting' && !pres?.externalShove && isChaseFlight(state);
+      const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
+      if (row.lampSize || (flying && root?.parent)) {
+        const pose = mountedPose(hull?.parent ? hull : root, row.lampPose || this._socketPose);
         const f = this._forward.set(1, 0, 0).transformDirection(pose);
         const horizontal = Math.hypot(f.x, f.z);
+        const fx = horizontal > 1e-6 ? f.x / horizontal : Math.cos(e.rot || 0);
+        const fz = horizontal > 1e-6 ? f.z / horizontal : Math.sin(e.rot || 0);
+        if (row.lampSize) source.position.copy(row.lampSeat).applyMatrix4(pose);
+        else {
+          // A batched or open prow can miss every mounting ray. Carry
+          // the proxy with the nose too, including its vertical travel.
+          source.position.setFromMatrixPosition(pose).addScaledVector(f, nose);
+          source.position.x -= fx * f.y * look.height;
+          source.position.y += horizontal * look.height;
+          source.position.z -= fz * f.y * look.height;
+        }
         // Steer with the presented nose in free flight. The reflector
         // keeps its dip relative to pitch, independent of roll. Overhead
         // and uncontrolled tumbles retain the level, road-following pool.
-        const pres = e.presentation, tumble = pres?.tumble;
-        const flying = !pres?.tumbleRecover && !tumble?.recovering && tumble?.mode !== 'tumbling'
-          && tumble?.mode !== 'drifting' && !pres?.externalShove && isChaseFlight(state);
         const dip = look.aimHeight - look.height;
         const reach = flying ? horizontal * look.aimDistance - f.y * dip : look.aimDistance;
         const rise = flying ? f.y * look.aimDistance + horizontal * dip : dip;
-        if (horizontal > 1e-6) source.target.set(f.x * reach / horizontal, rise, f.z * reach / horizontal);
-        else source.target.set(Math.cos(e.rot || 0) * reach, rise, Math.sin(e.rot || 0) * reach);
+        source.target.set(fx * reach, rise, fz * reach);
         source.target.add(source.position);
         continue;
       }
@@ -200,7 +210,6 @@ export class NocturneHeadlightSources {
         membrane.toLocal(e.pos, this._local);
         fx = Math.cos(e.rot || 0); fz = Math.sin(e.rot || 0);
       }
-      const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
       const y = root?.parent ? root.position.y : (Number.isFinite(e.pos.y) ? e.pos.y : 0);
       source.position.set(this._local.x + fx * nose, y + look.height, this._local.z + fz * nose);
       source.target.set(source.position.x + fx * look.aimDistance, y + look.aimHeight,
