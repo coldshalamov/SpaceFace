@@ -173,15 +173,15 @@ function file(site, c, t, dt) {
     const d = p.drone;
     if (!d || p.id === YOU) continue;
     const row = 5 - Math.floor((p.id - 559) / 9), turn = row * 9 + (p.id - 559) % 9;
-    if (t < (p.id === INES ? 4.5 : turn * 0.62) || d.gone) continue;
+    if (t < (p.id === INES ? 1.5 : turn * 0.62) || d.gone) continue;
     const you = site.pilot, slow = p.id === INES && -you.pos.z > 1062;
-    let aim = d.through ? { x: 0, y: 1040 } : mouth, v = 19;
+    let aim = d.through ? { x: 0, y: 1040 } : mouth, v = p.id === INES ? 27 : 19;
     if (slow) {
       // Her nose goes in behind you, on the far side from the arch, and she leans.
       const ax = mouth.x - you.pos.x, az = (Math.abs(ax) < 5 ? -1040 : -mouth.y) - you.pos.z;
       const a = Math.hypot(ax, az) || 1;
       aim = { x: you.pos.x - 4.6 * ax / a, y: -(you.pos.z - 4.6 * az / a) };
-      if (distance(d.pos, you.pos) < 7 && speed(you) < 11) drive(you, 12 * ax / a, 12 * az / a, dt * 9);
+      if (distance(d.pos, you.pos) < 7 && speed(you) < 19) drive(you, 20 * ax / a, 20 * az / a, dt * 9);
     }
     const dx = aim.x - d.pos.x, dz = -aim.y - d.pos.z, k = Math.min(slow ? 5 : 2, v / (Math.hypot(dx, dz) || 1));
     drive(d, dx * k, dz * k, dt * 5);
