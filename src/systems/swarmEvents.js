@@ -280,8 +280,8 @@ export function createSwarmEventDirector(ctx) {
           // Flank berms alongside the arrival lane: leaves the spawn corridor open so mines
           // survive long enough for the player to grab, throw, or shove enemies into them.
           if (!this._bus || !this._frame) break;
-          // The room and card share six slots. When the room already has four,
-          // spend the last pair on opposite flanks instead of filling one side.
+          // The room and card share six slots. Keep the authored placement
+          // order even when only the first pair fits. That leaves a free flank.
           const requested = Math.max(1, Math.min(4, Math.trunc(event.count) || 4));
           const before = countOwnerMines(state, SWARM_EVENT_MINE_OWNER);
           const count = Math.min(requested, Math.max(0, MINE_OWNER_CAP - before));
@@ -289,7 +289,7 @@ export function createSwarmEventDirector(ctx) {
           const flankOffsets = [-185, -125, 125, 185];
           const team = this._playerTeam(state);
           for (let i = 0; i < count; i++) {
-            const offset = count === 4 ? flankOffsets[i]
+            const offset = requested === 4 ? flankOffsets[i]
               : (i % 2 === 0 ? -1 : 1) * (125 + Math.floor(i / 2) * 60);
             this._bus.emit('mines:placeRequest', {
               ownerId: SWARM_EVENT_MINE_OWNER,

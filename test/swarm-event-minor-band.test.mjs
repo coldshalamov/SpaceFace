@@ -222,7 +222,7 @@ test('a minor wager telegraphs scaled terms quietly, and accept fires + pays', (
   h.director.destroy();
 });
 
-test('Breadcrumbs shares the last two mine slots across the lane and reports actual placements', () => {
+test('Breadcrumbs keeps the open flank when only two slots remain and reports actual placements', () => {
   for (const occupied of [0, 4, 6]) {
     const h = armedDirector({ arenaId: 'helios_core', wave: 8 });
     try {
@@ -249,7 +249,7 @@ test('Breadcrumbs shares the last two mine slots across the lane and reports act
       const { across } = swarmEventFrame({ laneGate: 'front', seed: SEED, wave: 8 });
       const launch = h.state.entities.get(h.state.playerId).pos;
       const offsets = placed.map(({ pos }) => Math.round((pos.x - launch.x) * across.x + (pos.z - launch.z) * across.z));
-      assert.deepEqual(offsets, occupied === 0 ? [-185, -125, 125, 185] : occupied === 4 ? [-125, 125] : []);
+      assert.deepEqual(offsets, occupied === 0 ? [-185, -125, 125, 185] : occupied === 4 ? [-185, -125] : []);
     } finally { h.director.destroy(); }
   }
 });
