@@ -201,3 +201,100 @@ export function pilotLens(radius) {
   return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(radius * x, radius * y)), 10)
     .rotateX(Math.PI / 2);
 }
+
+// The temporary port pile is often just four pixels per case. Carry the
+// webbing across the upper face, where it survives the overhead camera.
+export function makeWorksFreightCase(edge) {
+  const k = casting(edge);
+  k.die(outline(0, 0, 1, 1, .13), 0, 1, .09, 0x926f43, 0xb8935f, 0x594634, .11);
+  for (let i = 0; i < 4; i++) {
+    k.rotate(i * Math.PI / 2);
+    const strap = (y, z) => [[-.067, y, z], [.067, y, z]];
+    const run = [strap(-.508, .04), strap(-.508, .93), strap(-.435, 1.018), strap(-.053, 1.018)];
+    for (let j = 1; j < run.length; j++) {
+      const [a, b] = run[j - 1], [c, d] = run[j];
+      k.face([a, b, d, c], j === 2 ? 0xe4c599 : 0x382f29);
+    }
+  }
+  k.rotate(0);
+  k.paint(outline(0, 0, .24, .26, .042), 1.02, 0xe0ba77);
+  return k.build();
+}
+
+// The press and the jack have different silhouettes even at site zoom.
+// Bake the fixed iron into one casting. The reciprocating part still has
+// its own origin and a clear 0.09-cell stroke along X.
+export function makeWorksPressFrame(S) {
+  const k = casting(S);
+  for (const side of [-1, 1]) {
+    const x = .302 * side;
+    k.die(outline(x, -.011, .146, .697, .054), .14, .751, .023,
+      0x754c32, 0xb17d51, 0x3e3028);
+    k.paint(outline(x, -.069, .067, .34, .027), .752, 0x211d1a);
+    k.paint(outline(x, -.069, .027, .245, .012), .753, 0x978477);
+    k.paint(hex(x, -.292, .04), .753, 0xd6c29b);
+  }
+  // The crosshead is cut back at the corners to expose the tie rods.
+  k.die(outline(0, .245, .79, .233, .092), .637, .842, .029, 0x584b40, 0x978b77, 0x302722);
+  for (const side of [-1, 1]) {
+    k.paint(hex(.289 * side, .245, .056), .843, 0x282321);
+    k.paint(hex(.289 * side, .245, .031), .844, 0xbaa689);
+  }
+  k.paint(outline(0, .245, .334, .122, .028), .843, 0x201b18);
+  for (let i = -1; i <= 1; i++) {
+    const x = i * .082;
+    k.paint([[x - .04, .206], [x + .007, .206], [x + .04, .284], [x - .007, .284]], .845, 0xdb963d);
+  }
+  k.die(outline(0, -.183, .469, .392, .089), .139, .301, .033, 0x524840, 0x948272, 0x2b2521);
+  // A worn die pocket underneath the ram.
+  k.paint(outline(0, -.212, .286, .193, .064), .303, 0xb39b76);
+  k.paint(outline(0, -.212, .218, .129, .041), .304, 0x211e1b);
+  return k.build();
+}
+
+export function makeWorksBraceFrame(S) {
+  const k = casting(S);
+  for (const side of [-1, 1]) {
+    // The wide feet bite the rock. Two narrow ties keep the centre
+    // open so the load piston can be seen working through the frame.
+    k.rotate(side < 0 ? Math.PI : 0);
+    k.die([[.172, -.226], [.288, -.391], [.394, -.391], [.394, .391],
+      [.288, .391], [.172, .226]], .14, .682, .032, 0x544d41, 0x938775, 0x312d27);
+    k.paint(outline(.321, 0, .054, .583, .023), .684, 0x25211e);
+    k.paint(outline(.321, 0, .022, .467, .009), .685, 0xb29c76);
+    k.die(outline(0, .169, .812, .096, .037), .631, .776, .025,
+      0xa47033, 0xcd9a58, 0x554433, .075);
+    for (const x of [-.321, .321]) k.paint(hex(x, .169, .034), .778, 0x302a22);
+    k.die(outline(.22, 0, .098, .482, .041), .65, .805, .029,
+      0x484440, 0x837968, 0x302a28);
+    for (const y of [-.177, .177]) k.paint(hex(.22, y, .032), .807, 0xd1bd91);
+  }
+  return k.build();
+}
+
+// Ferrite shoes run in a row on either side of a captive launch sled.
+// The two rails climb together, following the original upward pitch.
+export function makeWorksDriverRails(S) {
+  const k = casting(S);
+  for (const side of [-1, 1]) {
+    const y = .18 * side;
+    k.die(outline(0, y, .784, .099, .037), -.082, .083, .021,
+      0x9c9389, 0xccc1a8, 0x383432, .049);
+    k.paint(outline(0, y, .707, .038, .012), .084, 0x322825);
+    // A forward wedge ties the elevated rail to the bed.
+    k.die(outline(.21, y, .19, .084, .022), -.263, -.072, .014,
+      0x645b53, 0x847968, 0x463836);
+    for (let i = 0; i < 4; i++) {
+      const x = -.285 + i * .143;
+      const z = .111, l = x - .048, r = x + .048, b = y - .072, t = y + .072;
+      k.face([[l,b,-.077],[r,b,-.077],[r,b,z],[l,b,z]], 0x69341f);
+      k.face([[r,t,-.077],[l,t,-.077],[l,t,z],[r,t,z]], 0x69341f);
+      k.face([[l,b,z],[r,b,z],[r,t,z],[l,t,z]], 0xbb6e41);
+      k.face([[l,t,-.077],[l,b,-.077],[l,b,z],[l,t,z]], 0x54301f);
+      k.face([[r,b,-.077],[r,t,-.077],[r,t,z],[r,b,z]], 0x884a2b);
+      k.face([[l,t,-.077],[r,t,-.077],[r,b,-.077],[l,b,-.077]], 0x382420);
+      k.paint(outline(x, y, .031, .125, .011), .112, 0x391f17);
+    }
+  }
+  return k.build();
+}

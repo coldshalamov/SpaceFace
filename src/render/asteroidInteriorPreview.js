@@ -12,7 +12,10 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { makeFrostPlates, makeWorksFooting, makeWorksImpeller, pilotLens, pilotSocket, pressedHousing, worksCollar } from './worksHardware.js';
+import {
+  makeFrostPlates, makeWorksBraceFrame, makeWorksDriverRails, makeWorksFooting, makeWorksFreightCase,
+  makeWorksImpeller, makeWorksPressFrame, pilotLens, pilotSocket, pressedHousing, worksCollar,
+} from './worksHardware.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -363,6 +366,14 @@ export function makeMachine(kind, S, envMap, footing = makeWorksFooting(S)) {
   const dyn = {};
   const mid = 0x2c2a28, steel = 0x6d7075, brass = 0x8a6b3a;
   let lampZ = S * 0.9;
+  function installFrame(geometry) {
+    const material = paintMat(0xffffff, envMap, .58);
+    material.vertexColors = true;
+    const frame = new THREE.Mesh(geometry, material);
+    frame.castShadow = frame.receiveShadow = true;
+    g.add(frame);
+    return frame;
+  }
 
   // Every machine is bolted to the rock on the same chamfered plinth — a shared silhouette cue
   // that reads "installed equipment" before you can tell which machine it is.
@@ -425,20 +436,7 @@ export function makeMachine(kind, S, envMap, footing = makeWorksFooting(S)) {
     dyn.cradleBot = bot;
   } else if (kind === 'charge_press') {
     // Twin upright columns, upper crosshead beam, reciprocating press ram, and ordnance anvil bed.
-    for (const side of [-1, 1]) {
-      const col = pressedHousing(S * 0.14, S * 0.7, S * 0.62, paintMat(0x4a3d2c, envMap, 0.64));
-      col.position.set(side * S * 0.3, 0, S * 0.45);
-      col.castShadow = true; col.receiveShadow = true;
-      g.add(col);
-    }
-    const crown = pressedHousing(S * 0.78, S * 0.24, S * 0.16, metalMat(steel, envMap));
-    crown.position.set(0, S * 0.22, S * 0.76);
-    crown.castShadow = true;
-    g.add(crown);
-    const anvil = pressedHousing(S * 0.42, S * 0.42, S * 0.16, metalMat(mid, envMap));
-    anvil.position.set(0, -S * 0.14, S * 0.22);
-    anvil.castShadow = true; anvil.receiveShadow = true;
-    g.add(anvil);
+    installFrame(makeWorksPressFrame(S));
     const ram = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.14, S * 0.1, S * 0.36, 8), metalMat(brass, envMap));
     ram.rotation.z = Math.PI / 2;
     ram.position.set(S * 0.05, 0, S * 0.48);
@@ -519,16 +517,7 @@ export function makeMachine(kind, S, envMap, footing = makeWorksFooting(S)) {
     dyn.orbit = rotor;
   } else if (kind === 'seismic_brace') {
     // Heavy structural H-beam ceiling truss, twin hydraulic columns, and dynamic load-bearing jack.
-    for (const side of [-1, 1]) {
-      const pillar = pressedHousing(S * 0.18, S * 0.72, S * 0.56, metalMat(mid, envMap));
-      pillar.position.set(side * S * 0.28, 0, S * 0.42);
-      pillar.castShadow = true; pillar.receiveShadow = true;
-      g.add(pillar);
-    }
-    const beam = pressedHousing(S * 0.84, S * 0.22, S * 0.18, paintMat(0x635746, envMap, 0.68));
-    beam.position.set(0, 0, S * 0.72);
-    beam.castShadow = true;
-    g.add(beam);
+    installFrame(makeWorksBraceFrame(S));
     const jack = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.11, S * 0.13, S * 0.44, 8), metalMat(brass, envMap));
     jack.rotation.z = Math.PI / 2;
     jack.position.set(0, 0, S * 0.45);
@@ -593,13 +582,9 @@ export function makeMachine(kind, S, envMap, footing = makeWorksFooting(S)) {
     cradle.position.set(0, 0, S * 0.26);
     cradle.castShadow = true; cradle.receiveShadow = true;
     g.add(cradle);
-    for (const side of [-1, 1]) {
-      const rail = pressedHousing(S * 0.78, S * 0.09, S * 0.16, metalMat(steel, envMap));
-      rail.position.set(0, side * S * 0.18, S * 0.54);
-      rail.rotation.y = -0.22;
-      rail.castShadow = true;
-      g.add(rail);
-    }
+    const rails = installFrame(makeWorksDriverRails(S));
+    rails.position.z = S * .54;
+    rails.rotation.y = -.22;
     const sled = pressedHousing(S * 0.24, S * 0.22, S * 0.18, metalMat(brass, envMap));
     sled.position.set(0, 0, S * 0.52);
     sled.castShadow = true;
@@ -1020,15 +1005,71 @@ export function makeGasCoreGeo() {
   return mergeCompatibleGeometries([cone, floor].map((gg) => (gg.index ? gg.toNonIndexed() : gg)));
 }
 
+// Broken strata and sheet metal share a folded section. Each station is
+// [x, low Y, high Y, height at low Y, height at high Y]. Close the ends
+// and underside too, since the rover can turn a scar into the key light.
+function fracturedStrip(sections, bottom) {
+  const xyz = [];
+  function quad(a, b, c, d) { xyz.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  let last;
+  for (const [x, low, high, left, right] of sections) {
+    const row = [[x, low, bottom], [x, high, bottom], [x, high, right], [x, low, left]];
+    if (last) {
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quad(last[i], last[j], row[j], row[i]);
+      }
+    } else quad(row[3], row[2], row[1], row[0]);
+    last = row;
+  }
+  quad(...last);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  const uv = new Float32Array(xyz.length / 3 * 2);
+  for (let i = 0, j = 0; i < xyz.length; i += 3) {
+    uv[j++] = xyz[i] + .5;
+    uv[j++] = xyz[i + 1] + .5;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A tumbling chip is seen from every direction, including in the ore
+// stream. Eight irregular corners give it a broken point for the same
+// twelve triangles as the old cube. Additive dust uses the thinner flake.
+export function makeWorksChipGeo(flake = false) {
+  const g = fracturedStrip([
+    [-.48, -.27, .29, .06, .35],
+    [.48, -.45, .42, .47, .19],
+  ], -.39);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (z < 0) p.setXYZ(i, x * .71 - .09, y * .83 + .09, z - y * .27);
+    else p.setX(i, x + y * .28);
+  }
+  if (flake) g.scale(1.08, .64, .42);
+  g.computeVertexNormals();
+  return g;
+}
+
 // VENTED POCKET (law §3.5, D2 permanence): once a pocket blows, its cell is gone from the sim, so
 // what stays is a scar on the cavity floor — the pocket SPLIT OPEN, two lips levered apart around a
 // dead gap. Flat, dull, gray-green; nothing about it suggests there is anything left to take.
 export function makeVentedScarGeo() {
   const parts = [];
   for (const side of [-1, 1]) {
-    const lip = new THREE.BoxGeometry(0.66, 0.26, 0.055);
-    lip.rotateX(side * 0.34);
-    lip.translate(0, side * 0.19, 0.03);
+    // The high, ruptured edges face into the breach. Offset the bites
+    // in the opposite lips so the fissure can be followed across the cell.
+    const lip = fracturedStrip([
+      [-.37, .14, .21, .053, .016],
+      [-.21, .049, .31, .131, .038],
+      [-.065, .126, .265, .086, .029],
+      [.105, .036, .342, .139, .041],
+      [.31, .115, .228, .066, .016],
+    ], -.022);
+    if (side < 0) lip.rotateZ(Math.PI);
     parts.push(lip);
     for (let i = 0; i < 3; i++) {
       const shard = new THREE.TetrahedronGeometry(0.062 + hash2(i, side + 2) * 0.04, 0);
@@ -1050,7 +1091,13 @@ export function makeBasaltBandGeo(variant = 0) {
   for (let i = 0; i < 2; i++) {
     const y = -0.22 + i * 0.34 + (rnd(i, 1) - 0.5) * 0.14;
     const h = 0.075 + rnd(i, 2) * 0.06;
-    const ledge = new THREE.BoxGeometry(0.94, h, 0.085 + rnd(i, 3) * 0.045);
+    const rise = .045 + rnd(i, 3) * .035;
+    const ledge = fracturedStrip([
+      [-.46, -.18 * h, .22 * h, rise * .42, .009],
+      [-.21 - rnd(i, 6) * .12, -.74 * h, .59 * h, rise, rise * .39],
+      [.09 + rnd(i, 7) * .16, -.35 * h, .73 * h, rise * .84, .016],
+      [.46, -.28 * h, .12 * h, rise * .41, .01],
+    ], -.043);
     ledge.rotateZ((rnd(i, 4) - 0.5) * 0.10);
     ledge.translate((rnd(i, 5) - 0.5) * 0.05, y, 0.024);
     parts.push(ledge);
@@ -1136,21 +1183,19 @@ export function makeVaporPuffGeo(variant = 0) {
 export function makeScorchPlateGeo(variant = 0) {
   const rnd = (i, salt) => hash2(i * 41 + variant * 29 + 3, salt * 13 + variant + 6);
   const parts = [];
-  // buckled skin: overlapping shallow slabs at slightly different tilts
+  // Petals of torn plate curl away from a narrow seat. The split
+  // leaves the underlying paint visible between the lifted edges.
   for (let i = 0; i < 5; i++) {
-    const w = 0.22 + rnd(i, 1) * 0.2;
-    const h = 0.18 + rnd(i, 2) * 0.16;
-    const slab = new THREE.BoxGeometry(w, h, 0.03 + rnd(i, 3) * 0.02);
-    slab.rotateZ((rnd(i, 4) - 0.5) * 0.7);
-    slab.rotateX((rnd(i, 5) - 0.5) * 0.35);
-    slab.translate((rnd(i, 6) - 0.5) * 0.42, (rnd(i, 7) - 0.5) * 0.4, 0.012);
-    parts.push(slab);
+    const height = .056 + .058 * rnd(i, 1);
+    const flap = fracturedStrip([
+      [-.086, -.065, .069, .018, .022],
+      [.135, -.134, .11, height * .56, .036],
+      [.21 + .139 * rnd(i, 2), -.062, .037, height, height * .73],
+    ], -.019);
+    flap.rotateZ(i * 2 * Math.PI / 5 + .42 * rnd(i, 3));
+    flap.translate(.029 * rnd(i, 4), -.033 * rnd(i, 5), i * .002);
+    parts.push(flap);
   }
-  // a torn lip standing proud on one side — the edge that caught the pressure
-  const lip = new THREE.BoxGeometry(0.4, 0.05, 0.07);
-  lip.rotateZ(0.24);
-  lip.translate(-0.1, 0.22, 0.035);
-  parts.push(lip);
   return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
@@ -1158,59 +1203,26 @@ export function makeScorchPlateGeo(variant = 0) {
 // canister: nose cone, ribbed barrel, three fins and a tail skirt. Built in cell-local units and
 // scaled by the caller so it reads at both zoom registers.
 export function makeCourierPodGeo() {
-  const parts = [];
-  const barrel = new THREE.CylinderGeometry(0.15, 0.16, 0.46, 12, 1);
-  parts.push(barrel);
-  const nose = new THREE.ConeGeometry(0.15, 0.2, 12);
-  nose.translate(0, 0.33, 0);
-  parts.push(nose);
+  // A single turned profile replaces three separate toruses and their
+  // hidden backs. The double shoulder and dark socket read end-on too.
+  const profile = [
+    [0, -.275], [.092, -.275], [.103, -.31], [.131, -.31], [.104, -.236],
+    [.162, -.212], [.162, -.167], [.175, -.158], [.175, -.135], [.154, -.129],
+    [.15, .075], [.167, .085], [.167, .112], [.15, .12],
+    [.15, .213], [.123, .276], [.047, .415], [0, .43],
+  ];
+  const shell = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  const parts = [shell.toNonIndexed()];
   for (let i = 0; i < 3; i++) {
-    const rib = new THREE.TorusGeometry(0.158, 0.016, 6, 14);
-    rib.rotateX(Math.PI / 2);
-    rib.translate(0, -0.14 + i * 0.14, 0);
-    parts.push(rib);
-  }
-  for (let i = 0; i < 3; i++) {
-    const fin = new THREE.BoxGeometry(0.02, 0.16, 0.13);
-    fin.translate(0, -0.19, 0.14);
-    fin.rotateY((i / 3) * Math.PI * 2);
+    const fin = fracturedStrip([
+      [-.093, -.074, .043, .012, .012],
+      [-.054, -.081, .075, .012, .012],
+      [.124, .009, .055, .012, .012],
+    ], -.012);
+    fin.rotateY(-Math.PI / 2).translate(0, -.189, .12).rotateY(i * Math.PI * 2 / 3);
     parts.push(fin);
   }
-  const skirt = new THREE.CylinderGeometry(0.11, 0.13, 0.08, 12, 1);
-  skirt.translate(0, -0.27, 0);
-  parts.push(skirt);
-  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-
-// ---------------------------------------------------------------- rover construction helpers
-// One BufferGeometry welded from a set of transformed boxes. Panel clusters that never move
-// relative to one another — hazard chevrons, the hopper cage, the auger flighting, a load layer —
-// cost one draw call between them instead of one each. The rover is a single vehicle, not fifty
-// loose objects on the GPU.
-function boxSetGeo(specs) {
-  const pos = [], nor = [], uvs = [];
-  const m = new THREE.Matrix4();
-  const e = new THREE.Euler();
-  for (const s of specs) {
-    const g = new THREE.BoxGeometry(s.w, s.h, s.d).toNonIndexed();
-    e.set(s.rx || 0, s.ry || 0, s.rz || 0);
-    m.makeRotationFromEuler(e);
-    m.setPosition(s.x || 0, s.y || 0, s.z || 0);
-    g.applyMatrix4(m);
-    const p = g.attributes.position.array;
-    const n = g.attributes.normal.array;
-    const t = g.attributes.uv.array;
-    for (let i = 0; i < p.length; i++) pos.push(p[i]);
-    for (let i = 0; i < n.length; i++) nor.push(n[i]);
-    for (let i = 0; i < t.length; i++) uvs.push(t[i]);
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  out.computeBoundingSphere();
-  return out;
+  return mergeCompatibleGeometries(parts);
 }
 
 function machineBase(group, x, y, z, envMap) {
@@ -1410,7 +1422,7 @@ export async function runAsteroidInteriorLab(SF) {
 /**
  * The port's output pile: 1–5 stages of stacked shipping crates, keyed to the port buffer.
  * Stage 1 is a single crate on the floor; stage 5 is a two-high six-crate pallet. Each crate is a
- * boxed body with two raised bands, so the pile reads as freight even at the site register where a
+ * clipped casting with crossed webbing, so the pile reads as freight even at the site register where a
  * crate is four pixels across — a plain cube at that size is a smudge.
  */
 export function makeCrateStackGeo(stage = 1) {
@@ -1430,24 +1442,12 @@ export function makeCrateStackGeo(stage = 1) {
     [[-P / 2, -P / 2, 0], [P / 2, -P / 2, 0], [-P / 2, P / 2, 0], [P / 2, P / 2, 0],
       [-P / 2, 0, P], [P / 2, 0, P]],
   ];
-  const specs = [];
-  // A stacked pile leans a little; the yaw is per-slot and fixed, so a crate never jitters between
-  // frames and the pile is the same pile every time the same stage is drawn.
-  const YAW = [0.04, -0.07, 0.11, -0.03, 0.08, -0.1];
-  PLANS[n - 1].forEach(([x, y, z], i) => {
-    const rz = YAW[i % YAW.length];
-    specs.push({ w: C, h: C, d: C, x, y, z: z + C / 2, rz });
-    // Two banding rings proud of the body: seen from an angle they are straps, and seen from
-    // straight down their 4% overhang throws the edge shadow that separates one box from the next.
-    specs.push({ w: C * 1.045, h: C * 1.045, d: C * 0.06, x, y, z: z + C * 0.26, rz });
-    specs.push({ w: C * 1.045, h: C * 1.045, d: C * 0.06, x, y, z: z + C * 0.75, rz });
-    // THE LID CROSS. This camera looks straight down, so the only face of a crate anyone ever sees
-    // is its top — a bare cube up there is a brown square. Two raised straps across the lid are what
-    // make the pile read as freight rather than as a painted patch.
-    specs.push({ w: C * 1.0, h: C * 0.13, d: C * 0.07, x, y, z: z + C + C * 0.03, rz });
-    specs.push({ w: C * 0.13, h: C * 1.0, d: C * 0.07, x, y, z: z + C + C * 0.03, rz });
-  });
-  return boxSetGeo(specs);
+  const yaw = [.04, -.07, .11, -.03, .08, -.1];
+  const crate = makeWorksFreightCase(C);
+  const pile = PLANS[n - 1].map(([x, y, z], i) => crate.clone().rotateZ(yaw[i]).translate(x, y, z));
+  const geometry = mergeCompatibleGeometries(pile);
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 /**

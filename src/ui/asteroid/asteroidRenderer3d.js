@@ -55,7 +55,7 @@ import {
   makeRockMaterials, makeMachine, metalMat,
   makeCellBlockGeos, makeOreClusterGeo, makeGasVaporGeo,
   makeMetalVeinGeo, makeIceSheenGeo, makeExoticLatticeGeo, makeRadialCrackGeos,
-  makeGasCoreGeo, makeVentedScarGeo, makeBasaltBandGeo, makeMkStampGeo,
+  makeGasCoreGeo, makeVentedScarGeo, makeBasaltBandGeo, makeMkStampGeo, makeWorksChipGeo,
   makeVaporPuffGeo, makeScorchPlateGeo, makeCourierPodGeo,
   makeCrateStackGeo, makeFlowDotGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
@@ -3286,7 +3286,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // The port's pile. Crates are the thing a drone or a laser flyby would take, so they are real
   // freight standing on the tunnel floor beside the port — not a gauge painted on the housing.
   const crateMat = new THREE.MeshStandardMaterial({
-    color: 0x8a6a42, roughness: 0.76, metalness: 0.16, envMap,
+    vertexColors: true, roughness: 0.76, metalness: 0.16, envMap,
   });
   const crateGeos = [];        // lazily built, indexed by stage 1..5
   let crateMesh = null;
@@ -3618,7 +3618,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   // particles — px-space sim (the shipped helpers), instanced additive chips on screen…
   const PARTICLE_CAP = 200;
-  const partGeo = new THREE.BoxGeometry(1, 1, 1);
+  const partGeo = makeWorksChipGeo(true);
   const partMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const partMesh = new THREE.InstancedMesh(partGeo, partMat, PARTICLE_CAP);
   partMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3628,7 +3628,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   fxRoot.add(partMesh);
   // …plus opaque tumbling rock chunks (real debris, not glow confetti)
   const CHUNK_CAP = 72;
-  const chunkGeo = new THREE.BoxGeometry(1, 1, 1);
+  const chunkGeo = makeWorksChipGeo();
   const chunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.05, envMap, envMapIntensity: 0.3 });
   const chunkMesh = new THREE.InstancedMesh(chunkGeo, chunkMat, CHUNK_CAP);
   chunkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

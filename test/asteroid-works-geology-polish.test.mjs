@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCellBlockGeos, makeIceSheenGeo, makeMachine } from '../src/render/asteroidInteriorPreview.js';
+import {
+  makeBasaltBandGeo, makeCellBlockGeos, makeCourierPodGeo, makeCrateStackGeo,
+  makeIceSheenGeo, makeMachine, makeScorchPlateGeo, makeVentedScarGeo, makeWorksChipGeo,
+} from '../src/render/asteroidInteriorPreview.js';
 import { makeWorksClamps, makeWorksFooting } from '../src/render/worksHardware.js';
 import {
   WORKS_CELL_GEOMETRY_OPTIONS, armWorksPulse, advanceWorksPulse, patchRockUvWindow, worksBoreStage, worksCellPadLocalTop,
@@ -142,4 +145,61 @@ test('a pooled contact pulse expires on frame time and reuse restores other even
   assert.ok(pulse.mat.opacity > contactOpacity);
   advanceWorksPulse(pulse, 0.3, 1);
   assert.equal(pulse.mesh.visible, false);
+});
+
+test('broken rock and vent lips keep flat facets, finite normals and an open breach', () => {
+  const lip = makeVentedScarGeo();
+  const band = makeBasaltBandGeo(2);
+  const chip = makeWorksChipGeo();
+  const flake = makeWorksChipGeo(true);
+  assert.equal(chip.attributes.position.count, 36);
+  assert.equal(flake.attributes.position.count, 36);
+  assert.notDeepEqual(chip.attributes.position.array, flake.attributes.position.array);
+  for (const g of [lip, band, chip, flake, makeScorchPlateGeo(1)]) {
+    const { position, normal } = g.attributes;
+    assert.equal(g.groups.length, 0);
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      assert.ok(Math.abs(x) < .65 && Math.abs(y) < .65 && Math.abs(z) < .65);
+      assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < .0001);
+      if (g === lip) assert.ok(Math.abs(y) > .03);
+    }
+  }
+});
+
+test('each load stage remains one freight mesh with tied lids and a clear floor', () => {
+  const sizes = [1, 2, 3, 4, 6];
+  for (let i = 0; i < sizes.length; i++) {
+    const g = makeCrateStackGeo(i + 1);
+    g.computeBoundingBox();
+    assert.equal(g.groups.length, 0);
+    assert.equal(g.boundingBox.min.z, 0);
+    assert.ok(g.boundingBox.max.z <= .53);
+    assert.equal(g.attributes.color.count, g.attributes.position.count);
+    assert.ok(g.index.count / 3 <= sizes[i] * 80);
+    assert.ok(g.boundingBox.max.x < .3 && g.boundingBox.min.x > -.3);
+  }
+  const pod = makeCourierPodGeo();
+  pod.computeBoundingBox();
+  assert.ok(pod.boundingBox.max.y > .42 && pod.boundingBox.min.y < -.30);
+  assert.ok(pod.attributes.position.count / 3 < 500);
+});
+
+test('Works fixed iron shares a draw without capturing the ram, sled or status lamp', () => {
+  for (const [kind, base, limit] of [['charge_press', .05, 5], ['seismic_brace', 0, 5], ['mass_driver', 0, 6]]) {
+    const { group, dyn } = makeMachine(kind, 2, null);
+    assert.equal(dyn.piston.parent, group);
+    assert.equal(dyn.pistonBase, 2 * base);
+    assert.equal(dyn.lampAnchor.material, dyn.lamp);
+    let draws = 0;
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      draws++;
+      assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
+    });
+    assert.ok(draws <= limit, kind);
+    const lampPosition = dyn.lampAnchor.position.clone();
+    dyn.piston.position.x -= .18;
+    assert.deepEqual(dyn.lampAnchor.position, lampPosition);
+  }
 });
