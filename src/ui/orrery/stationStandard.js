@@ -642,8 +642,8 @@ ${P} .sxb-launch__state { font-family:${NUM} !important; font-size:12px !importa
 /* Bound the facility rail through the entire 651–900 band. Its own horizontal scrollport
    keeps later tabs reachable without painting beneath Comms, Help or Undock. */
 @media (min-width:651px) and (max-width:900px) and (max-height:800px) {
-  ${P} .sxb-ops { flex-wrap:wrap !important; gap:2px 8px !important; }
-  ${P} .sxb-ops > .of-facility-rail { flex:0 0 100% !important; width:100% !important; min-width:0 !important; max-width:100% !important;
+  ${P} .sxb-ops { flex-wrap:nowrap !important; gap:2px 8px !important; }
+  ${P} .sxb-ops > .of-facility-rail { flex:1 1 auto !important; width:auto !important; min-width:0 !important; max-width:100% !important;
     overflow-x:auto !important; overflow-y:hidden !important; scrollbar-width:thin; }
   ${P} .sxb-ops .of-facility-rail :is(.sxb-ops__dock, .sx-dock, .sx-dock__group--nav) { width:max-content !important; min-width:100% !important; max-width:none !important; }
   ${P} .sxb-ops .sx-dock__group--nav { flex-wrap:nowrap !important; gap:0 3px !important; }

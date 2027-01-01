@@ -65,6 +65,15 @@ const RACK = '.dp-work__index.dp-frame__scroll.sx-ind__list';
 const buildStyles = () => `
 /* Keep People clear of Undock when the number keys, Jobs counter and
    launch status are all present at once on a small laptop. */
+@media (min-width:680px) and (max-width:960px) {
+  ${D} .sxb-ops .sx-dock .sx-dock__group--nav { gap:3px !important; }
+  ${D} .sxb-ops .sx-dock .sx-tile { gap:4px !important; padding-inline:5px !important; }
+  ${D} .sxb-ops .sx-dock .sx-tile__key { margin:0 !important; }
+  ${D} .sxb-ops .sxb-launch { padding-inline:12px !important; }
+}
+@media (min-width:680px) and (max-width:779px) {
+  ${D} .sxb-ops .sx-dock :is(.sx-dock__back-key,.sx-tile__key) { display:none !important; }
+}
 @media (min-width:961px) and (max-width:1200px) {
   ${D} .sxb-ops .sx-dock__group--nav { gap:6px !important; }
   ${D} .sxb-ops .sx-dock .sx-tile { gap:6px !important; padding-inline:10px !important; }

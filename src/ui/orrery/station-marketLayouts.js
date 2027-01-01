@@ -292,6 +292,16 @@ ${M} :where(.sx-mkt__quote.is-arriving > *, .sx-mkt__decision.is-arriving > *) {
   ${D} :where(.sx-mkt__quote) { column-gap:14px; }
 }
 /* ==== a window hardly taller than a hand: the goods keep three rows, the ticket scrolls behind its two keys ==== */
+/* The intermediate split view can surrender thumbnails before truncating
+   the goods the player is choosing. Keep the large image on the quote. */
+@media (min-width:761px) and (max-width:959px) {
+  ${D} { grid-template-columns:minmax(0,46fr) minmax(0,54fr); }
+  ${D} :where(.sx-mkt-row__name > :not(.sx-mkt-row__text)) { display:none; }
+  ${D} :where(.sx-mkt-row__text) { width:100%; padding-left:0; }
+  ${D} :where(.sx-mkt-row__text > *) { display:block; white-space:normal; font-size:14px; line-height:1.12; }
+  ${D} :where(.sx-mkt-browser__filters) { gap:4px 12px; }
+  ${D} :where(.sx-mkt__list) { padding-inline:0; }
+}
 @media (min-width:761px) and (max-height:540px) {
   ${D} { grid-template-columns:minmax(0, 46fr) minmax(0, 54fr); }
   ${D} :where(.sx-mkt__list) { padding:6px 0; }
