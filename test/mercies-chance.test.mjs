@@ -420,6 +420,34 @@ test('PL-293: the tugs move a stalled load aside and stop it, and let go of a pi
   assert.deepEqual(swing(12).left, ['under_way']);
 });
 
+test('PL-293: the tugs come from out of sight on clear ground, fly off again, and do a load once', () => {
+  const { state, player, body, rec, bus } = pl293Setup();
+  const { outOfSightWu } = SILENT_MECHANICS_TUNING;
+  // A rock where the first of them would have come in.
+  const rock = { id: 'rock1', alive: true, type: 'asteroid', radius: 60, data: {},
+    pos: { x: body.pos.x + Math.cos(0.35) * outOfSightWu, z: body.pos.z + Math.sin(0.35) * outOfSightWu } };
+  state.entityList.push(rock);
+  enterSector(bus);
+  bus.emit('tether:snapCatch', { targetId: body.id });
+  sweep(silentMechanicsPlant, state, 5, 1);
+  const tugs = spawnedBy(rec, 'pl293', 'silent_tug');
+  assert.equal(tugs.length, 2);
+  const away = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+  for (const tug of tugs) {
+    assert.ok(away(tug, body) > outOfSightWu - 1 && away(tug, player) > outOfSightWu, 'nobody pops up in view');
+    assert.ok(away(tug, rock) >= rock.radius + 40, 'nor inside a rock');
+    tug.pos = { x: body.pos.x + 10, z: body.pos.z };
+  }
+  sweep(silentMechanicsPlant, state, 11, 1);
+  assert.equal(eventsOf(rec, SILENT_MECHANICS_EVENT, 'left_wordless').length, 1);
+  assert.equal(rec.removes.length, 0, 'still there, flying off');
+  for (const tug of tugs) tug.pos = { x: outOfSightWu + 1, z: 0 };
+  sweep(silentMechanicsPlant, state, 1, 1);
+  assert.deepEqual(rec.removes.map((r) => r?.id ?? r).sort(), tugs.map((t) => t.id).sort(), 'gone once out of sight');
+  sweep(silentMechanicsPlant, state, 12, 1);
+  assert.equal(spawnedBy(rec, 'pl293', 'silent_tug').length, 2, 'the same load is not fetched twice');
+});
+
 test('PL-293: rotate impulse is perpendicular to the lane', () => {
   const v = tugRotateImpulse({ x: 0, z: 0 }, { x: 100, z: 0 }, 70);
   assert.equal(Math.abs(v.x), 0, 'no lane-parallel component');

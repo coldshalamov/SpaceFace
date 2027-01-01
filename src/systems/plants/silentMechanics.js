@@ -4,9 +4,9 @@
 //
 // A chance meeting on the ordinary route: the player is TOWING something (a live tow through
 // the shared towWatch view) and is stalled (speed under stalledSpeedWu for stalledForS of
-// sweeps). Two tugs spawn beside the towed body, steer to it, and physically rotate it off
-// the lane — bounded perpendicular impulses through the physics authority — stop it there
-// (and stamp the body) and despawn WITHOUT A WORD on any channel.
+// sweeps). Two tugs fly in from out of sight, draw up either side of the towed body, and rotate it
+// off the lane — bounded perpendicular impulses through the physics authority — stop it there
+// (and stamp the body) and fly off again WITHOUT A WORD on any channel.
 //
 // - Let them work: keep clear (outside interfereRangeWu of a tug) and never snap a line on
 //   a tug. The work completes; the body carries the set-safe stamp.
@@ -26,7 +26,7 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { requestTrafficReaction, rideInWake } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -38,7 +38,7 @@ export const SILENT_MECHANICS_TUNING = Object.freeze({
   tugCount: 2,                 // two tugs, never more
   stalledSpeedWu: 6,           // "your stalled line": barely moving
   stalledForS: 4,              // and stalled for this long
-  workRangeWu: 60,             // tug within this of the body is on the job
+  workRangeWu: 30,             // tug this close to its side is on the job
   interfereRangeWu: 45,        // stay outside this of a tug to let them work
   workWindowS: 8,              // the rotate-off takes this long
   swingSpeedWu: 12,            // the line comes off the lane this fast
@@ -48,12 +48,15 @@ export const SILENT_MECHANICS_TUNING = Object.freeze({
   billInterestMult: 1.5,       // "tugs bill back, once, with interest"
   billImpulsePerSec: 80,       // the billing yank on the player's hull
   billWindowS: 1.2,
-  spawnOffsetWu: 120,
+  outOfSightWu: 640,           // they come from here, and are gone once back out here
+  lateS: 45,                   // could not get to it: give up
+  besideWu: 12,                // the gap they leave to the body
   strangerTtlS: 300,
   memoryCap: 8,
 });
 
 export const SILENT_MECHANICS_CALLSIGN = 'SILENT TUG';
+const AT_REST = Object.freeze({ x: 0, z: 0 });
 
 /**
  * Pure rotate-off impulse: perpendicular to the player-body lane (the lane is the line from
@@ -112,6 +115,7 @@ export const silentMechanicsPlant = {
       if (!enc) this._watchStalled(player, now);
     }
 
+    this._seeOff(player);
     const job = this._memory.get('job');
     if (!job) return;
     const body = this._entity(job.bodyId);
@@ -121,25 +125,19 @@ export const silentMechanicsPlant = {
       return;
     }
 
-    // Tug steering: each tug closes on the body through the reaction lease.
+    // Each tug draws up on its own side of the body and keeps its gap while the body swings.
     let onSite = 0;
     let anyAlive = false;
     for (const tugId of job.tugIds) {
       const tug = this._entity(tugId);
       if (!tug || tug.alive === false) continue;
       anyAlive = true;
-      const dx = finite(body.pos.x) - finite(tug.pos.x);
-      const dz = finite(body.pos.z) - finite(tug.pos.z);
-      const d = Math.hypot(dx, dz);
-      const held = requestTrafficReaction(this, tug, {
-        moveX: d < 20 ? 0 : dx / (d || 1),
-        moveZ: d < 20 ? 0 : dz / (d || 1),
-        boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 20,
-      }, 3);
-      if (!held) releaseTrafficReaction(this, tug); // refused: abort
-      else if (d <= SILENT_MECHANICS_TUNING.workRangeWu) onSite += 1;
+      const gap = finite(body.radius) + finite(tug.radius);
+      const held = rideInWake(this, tug, { pos: body.pos, vel: AT_REST }, gap + SILENT_MECHANICS_TUNING.besideWu, 3);
+      if (held && this._dist(tug.pos, body.pos) <= gap + SILENT_MECHANICS_TUNING.workRangeWu) onSite += 1;
     }
     if (!anyAlive) { this._endJob('tugs_gone'); return; }
+    if (job.workUntil == null && now - job.startedAt > SILENT_MECHANICS_TUNING.lateS) { this._endJob('late'); return; }
 
     // The work: rotate the line off the lane once both tugs are on it.
     if (onSite >= SILENT_MECHANICS_TUNING.tugCount && job.workUntil == null) {
@@ -196,25 +194,24 @@ export const silentMechanicsPlant = {
     this._stalledTicks += 1;
     if (this._stalledTicks * 1 < SILENT_MECHANICS_TUNING.stalledForS) return;
     const bodyId = towTargetIdOf(this.state, this._tugTowMemory, now);
-    if (bodyId == null || this._entity(bodyId) == null) return;
+    const body = bodyId == null ? null : this._entity(bodyId);
+    if (!body?.pos || body.data?.plants?.[SILENT_MECHANICS_TUNING.plId]) return;
     // Chance gate: a seeded slice of stalled lines gets adopted.
     const s = this.state;
     const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
     const sectorId = (s.world && s.world.currentSectorId) || 's1';
     if (hash32(seed, sectorId, SILENT_MECHANICS_TUNING.plId, 'stall') % 100 >= SILENT_MECHANICS_TUNING.spawnChancePct) return;
-    this._startJob(bodyId, player);
+    this._startJob(body, player);
   },
 
-  _startJob(bodyId, player) {
+  _startJob(body, player) {
     if (this._owned.size >= SILENT_MECHANICS_TUNING.tugCount) return;
     const tugs = [];
+    // From the far side of the load, so the pilot sees them come over it.
+    const bearing = Math.atan2(finite(body.pos.z) - finite(player.pos.z), finite(body.pos.x) - finite(player.pos.x));
     for (let i = 0; i < SILENT_MECHANICS_TUNING.tugCount; i++) {
-      const side = i === 0 ? 1 : -1;
-      const pos = {
-        x: finite(player.pos.x) + side * SILENT_MECHANICS_TUNING.spawnOffsetWu,
-        z: finite(player.pos.z) + (i === 0 ? 40 : -40),
-      };
-      const tug = this._spawnTug(pos);
+      const pos = this._clearSpot(body.pos, bearing, i === 0 ? 0.35 : -0.35);
+      const tug = pos && this._spawnTug(pos);
       if (tug) tugs.push(tug.id);
     }
     if (tugs.length < SILENT_MECHANICS_TUNING.tugCount) {
@@ -223,7 +220,7 @@ export const silentMechanicsPlant = {
     }
     this._capMemory();
     this._memory.set('job', {
-      bodyId,
+      bodyId: body.id,
       tugIds: tugs,
       workUntil: null,
       startedWorkAt: null,
@@ -232,7 +229,20 @@ export const silentMechanicsPlant = {
       demandedAt: null,
       startedAt: this._now(),
     });
-    this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'tugs_arrived', bodyId, tugIds: tugs, t: this._now() });
+    this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'tugs_arrived', bodyId: body.id, tugIds: tugs, t: this._now() });
+  },
+
+  /** A place out of sight with nothing in it, turning a little further round each try. */
+  _clearSpot(from, bearing, turn) {
+    const { outOfSightWu } = SILENT_MECHANICS_TUNING;
+    for (let i = 1; i <= 4; i++) {
+      const x = finite(from.x) + Math.cos(bearing + turn * i) * outOfSightWu;
+      const z = finite(from.z) + Math.sin(bearing + turn * i) * outOfSightWu;
+      const taken = (this.state.entityList || []).some((e) => e.alive !== false && e.pos
+        && Math.hypot(e.pos.x - x, e.pos.z - z) < finite(e.radius) + 40);
+      if (!taken) return { x, z };
+    }
+    return null;
   },
 
   _spawnTug(pos) {
@@ -242,6 +252,7 @@ export const silentMechanicsPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'tug', passive: true },
     });
+    spec.data.transitCritical = true; // it must keep flying where the pilot cannot see it
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -284,9 +295,29 @@ export const silentMechanicsPlant = {
         this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'billed_back', bodyId: job.bodyId, t: now });
       }
     }
-    for (const id of job.tugIds) this._remove(id);
+    this._memory.set('leaving', job.tugIds);
     this._stalledTicks = 0;
     this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'left_wordless', reason, t: now });
+  },
+
+  /** They fly off, away from the pilot, and are gone once he cannot see them. */
+  _seeOff(player) {
+    const leaving = this._memory.get('leaving');
+    if (!leaving) return;
+    const still = leaving.filter((id) => {
+      const tug = this._entity(id);
+      if (tug?.pos && tug.alive !== false && this._dist(tug.pos, player.pos) < SILENT_MECHANICS_TUNING.outOfSightWu) {
+        requestTrafficReaction(this, tug, {
+          moveX: 0, moveZ: 1, boost: false, brake: false, fire: false, fireGroup: null,
+          aimAngle: Math.atan2(tug.pos.z - player.pos.z, tug.pos.x - player.pos.x),
+        }, 3);
+        return true;
+      }
+      this._remove(id);
+      return false;
+    });
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
   },
 
   _remove: encounter.removeOwned,
