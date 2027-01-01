@@ -64,7 +64,16 @@ export function quarry(root,kit,s,broken) {
         float pool=1./(1.+dot(delta,delta)*.033);
         float sodium=1./(1.+dot(bay,bay)*.086);
         vec3 light=vec3(.42,.34,.27)+tint*pool*engine.w*4.+vec3(2.,1.13,.51)*sodium;
-        gl_FragColor=vec4(base*light,1.);
+        // Contact under the tub and the narrow shadow thrown by the number post.
+        float grit=texture2D(rockHeight,yard.xz*.63).g;
+        vec2 local=bay;
+        if(yard.z< -40.)local.x=mod(yard.x,14.)-7.;
+        vec2 tub=(local+vec2(5.2,3.4))/vec2(2.62,1.72);
+        float shade=smoothstep(.56,1.3,dot(tub,tub)+.18*grit);
+        float post=abs(local.x+6.+.4*(local.y+5.5));
+        float stripe=(1.-smoothstep(.12,.62,post))*(1.-smoothstep(1.2,2.6,abs(local.y+6.6)));
+        light*=mix(.29,1.,shade)*(1.-.74*stripe);
+        gl_FragColor=vec4(base*light*(.71+.64*grit),1.);
       }`
   });
   const deck=at(root,new T.Mesh(new T.ShapeGeometry(ground),wet),0,floor-.025,-70);

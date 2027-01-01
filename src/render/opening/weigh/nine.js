@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { shafts } from './shafts.js';
 import { quarry, floor, join } from './quarry.js';
 import { lampShapes } from '../vugLamps.js';
 import { punches } from './type.js';
@@ -60,23 +61,11 @@ export async function nine(room, kit, site) {
   at(scale,new T.Mesh(new T.BoxGeometry(2.87,1.18,.18),kit.iron));
   const lamps = stalls.filter(a => a.who !== 588).map(a =>
     at(root,new T.PointLight(0xffc278,96,10),a.x,4,-a.y));
-  const pools = at(root,new T.InstancedMesh(new T.PlaneGeometry(13,14),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`
-      varying vec2 atLamp;
-      void main(){
-        atLamp=2.*uv-1.;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 atLamp;
-      void main(){
-        float light=max(0.,1.-dot(atLamp,atLamp));
-        gl_FragColor=vec4(1.,.53,.17,.21*light*light);
-      }`,
-  }),lamps.length));
-  const pool = new T.Matrix4().makeRotationX(-Math.PI/2);
-  lamps.forEach((lamp,i)=>pools.setMatrixAt(i,pool.setPosition(lamp.position.x,floor+.04,lamp.position.z)));
+  const beams=shafts(root);
+  for(const lamp of lamps){
+    const {x,z}=lamp.position;
+    beams.cast(x,6.35,z+2,x,floor,z,6.1);
+  }
   const chips = at(root,new T.InstancedMesh(new T.DodecahedronGeometry(1),kit.rock,96));
   chips.frustumCulled=false;
   const pose = new T.Object3D();
