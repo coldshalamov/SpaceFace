@@ -37,15 +37,30 @@ export async function hollow(root, v) {
   for (const tex of [map,normalMap]) tex.wrapS = tex.wrapT = T.RepeatWrapping;
   const black = new T.MeshStandardMaterial({ map,normalMap,normalScale:new T.Vector2(.38,.38),color:0x777778,roughness:.61,metalness:.28,emissive:0x0a0d10 });
   const cave = new T.Group();
-  const floor = new T.PlaneGeometry(74,54,154,108).rotateX(-PI/2);
+  // Insert the shoulders and beds of both wheel cuts into the rock itself.
+  const floor = new T.PlaneGeometry(74,54,164,108).rotateX(-PI/2);
   const {position,uv} = floor.attributes;
-  for (let i=0; i<position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i);
-    position.setY(i,.27*stone(x,z));
-    uv.setXY(i,x/8+.045*sin(z),z/8+.06*cos(x));
+  const row=[];
+  for(let j=0;j<=108;j++) {
+    const z=j*.5-27, run=z-VUG.y-23;
+    const axle=3.7-VUG.x+.57*run+.67*sin(.59*(z-VUG.y));
+    const depth=.073*(1-T.MathUtils.smoothstep(Math.abs(run),6,13));
+    row.length=0;
+    for(let i=0;i<=154;i++) row.push(i*74/154-37);
+    for(const side of [-1,1]) for(const offset of [-.24,-.13,0,.13,.24])
+      row.push(axle+side*1.17+offset);
+    row.sort((a,b)=>a-b);
+    for(let k=0;k<row.length;k++){
+      const i=j*row.length+k, x=row[k];
+      const width=Math.abs(Math.abs(x-axle)-1.17);
+      const rut=depth*(1-T.MathUtils.smoothstep(width,.055,.24));
+      position.setXYZ(i,x,.27*stone(x,z)-rut,z);
+      uv.setXY(i,x/8+.045*sin(z),z/8+.06*cos(x));
+    }
   }
   floor.computeVertexNormals();
-  const deck = new T.Mesh(floor,black);
+  const deck = new T.Mesh(floor,black.clone());
+  deck.material.emissive.setHex(0);
   deck.position.set(VUG.x,0,-VUG.y);
   cave.add(deck);
   const glaze=black.clone();
