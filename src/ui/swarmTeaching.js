@@ -387,7 +387,8 @@ export function swarmLessonSubject(state, lesson, coreId = null) {
     }
     case 'spillCrate':
       for (const e of state.entities.values()) {
-        if (e?.pos && e.alive !== false && e.data?.propRole === 'spill_crate' && !rockIsSwarmDebris(e)) return [e.id];
+        if (e?.pos && e.alive !== false && e.data?.propRole === 'spill_crate' && !rockIsSwarmDebris(e)
+          && latchTargetWithinReach(state, player, e)) return [e.id];
       }
       return [];
     case 'dart': return one(near('detonator_dart', playerFieldRadius('repulsor', player, state)));
@@ -473,7 +474,7 @@ let haulWordUntilS = 0;
 const runFacts = {};
 function forgetRun() {
   Object.assign(runFacts, { did: new Set(), shown: new Set(), wave: 0, aboard: 0, onRopeId: null, onRopeS: 0,
-    lostHaul: false, bounced: null, offlineBells: new Map() });
+    lostHaul: false, ropeReadS: 0, bounced: null, offlineBells: new Map() });
   haulWordUntilS = 0; // the next run has a clock of its own
 }
 forgetRun();
@@ -1269,7 +1270,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   /** Add the game seconds these words have been up since they were last counted. */
   function countRead(rl) {
     const simS = Number(state?.simTime) || 0;
-    rl.readS += Math.max(0, simS - rl.readAt);
+    const elapsed = Math.max(0, simS - rl.readAt);
+    rl.readS += elapsed;
+    if (rl.lesson.id === 'rope' && (rl.step === 'lines' || rl.step === 'loose'
+      || rl.step === 'crack' || rl.step === 'primed')) runFacts.ropeReadS += elapsed;
     rl.readAt = simS;
   }
 
@@ -1399,8 +1403,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
 
   /**
    * The lesson round `wave` arms: its own, unless this pilot's profile has done that verb already.
-   * The Rope is learned by a ship sticking, on this run or an earlier one, and until then it
-   * holds the first rounds.
+   * Give the opening hint another chance if the pilot never had time to read it.
+   * Choosing guns after reading it should still leave room to learn other moves.
    */
   function lessonForRound(wave) {
     let profile = null;
@@ -1410,7 +1414,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const rope = swarmRoundLesson(1);
     const lesson = swarmRoundLesson(wave);
     const done = lesson && Number(profile?.verbsDone?.[lesson.verb]) >= SWARM_LESSON_DONE_AFTER;
-    if (wave >= 1 && wave <= SWARM_ROPE_LESSON_ROUNDS && !roped) {
+    if (wave >= 1 && wave <= SWARM_ROPE_LESSON_ROUNDS && !roped && runFacts.ropeReadS < LESSON_READ_S) {
       const line = lessonRecord(wave, rope);
       // A new pilot still needs the Rope. Only the incoming lesson Dart can
       // borrow its place, for the second in which it can actually be returned.
@@ -1534,7 +1538,12 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     }
     if (rl.lesson.id === 'rope' && runFacts.did.has('rope') && !displayedPlayerLine(state)) return false;
     const staged = rl.lesson.stage && lessonStageHolds(state, rl.lesson.stage);
-    if (foundryRope(rl) && towBeat(rl, displayedPlayerLine(state))) return staged || leadOver(rl);
+    if (foundryRope(rl) && towBeat(rl, displayedPlayerLine(state))) {
+      // An ignored invitation expires. A live tow or a blast warning still matters.
+      if ((rl.step === 'crack' || rl.step === 'primed') && runFacts.ropeReadS >= SWARM_TEACHING_TTL_S) return false;
+      return staged || leadOver(rl);
+    }
+    if (rl.lesson.id === 'rope' && !staged && runFacts.ropeReadS >= SWARM_TEACHING_TTL_S) return false;
     let step = staged && rl.lesson.then ? 'then' : 'lines';
     let ids = [];
     if (step === 'then' && rl.lesson.stage === 'lineLoaded') {

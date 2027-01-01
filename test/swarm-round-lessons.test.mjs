@@ -22,7 +22,7 @@ import { SWARM_TOOL_ROUNDS } from '../src/data/pilotRecord.js';
 import { SWARM_COURSE_CAST, swarmCastFor, swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import {
-  mountSwarmTeaching, queueSwarmRetryCounter, resetSwarmTeachingSession, swarmLessonLine, swarmLessonParts, LESSON_PIN_ID,
+  mountSwarmTeaching, queueSwarmRetryCounter, resetSwarmTeachingSession, swarmLessonLine, swarmLessonParts, swarmLessonSubject, LESSON_PIN_ID,
 } from '../src/ui/swarmTeaching.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
@@ -526,7 +526,8 @@ test('Foundry Crucible borrows the single crate pin only for a settled, live cat
     assert.ok(quiet(h));
     h.state.settings.gameplay.tutorialHints = true;
     h.wave(2); frames(58);
-    assert.equal(said(h), 'Q — rope the crate.', 'the ordinary Rope fallback keeps later rounds');
+    assert.ok(quiet(h), 'the ordinary crate invitation has already had a full read');
+    assert.equal(h.lane.lesson().id, swarmRoundLesson(2).id);
   } finally { h.close(); }
 });
 
@@ -647,7 +648,32 @@ test('one successful latch retires the Rope key across runs, even before a ship 
   } finally { h.close(); }
 });
 
-test('without an incoming lesson Dart the Rope holds rounds 2 and 3 until a ship has stuck', () => {
+test('a gun pilot gets one readable Rope hint, then the next round teaches something else', () => {
+  const box = crate(20, 160, 0);
+  const h = rig(1, [box, ...waspPack()]);
+  try {
+    h.wave(1);
+    frames(65);
+    assert.equal(words(h.pin()), 'F — rope the crate.');
+    frames(140);
+    assert.ok(quiet(h), 'the invitation expires even if the pilot ignores it');
+    h.wave(2);
+    frames(250);
+    assert.equal(said(h), 'Drag RMB — box them.');
+  } finally { h.close(); }
+});
+
+test('the crate invitation waits for a possible catch, even when the crate projects onto the screen', () => {
+  const box = crate(20, 5000, 0);
+  const h = rig(1, [box]);
+  try {
+    assert.deepEqual(swarmLessonSubject(h.state, swarmRoundLesson(1)), []);
+    box.pos.x = 150;
+    assert.deepEqual(swarmLessonSubject(h.state, swarmRoundLesson(1)), [20]);
+  } finally { h.close(); }
+});
+
+test('an unread Rope hint can retry in round two without taking over round three', () => {
   const h = rig(2, [rock(20, -150, 60), ...[10, 11, 12].map(id => hostile(id, 'wasp_swarmer', 200, id)),
     hostile(13, 'detonator_dart', 100, 100)]);
   try {
@@ -1425,7 +1451,7 @@ test('"rope it" stays by one body while the Rope’s aim jumps about, and follow
     frames(48);
     assert.equal(words(h.pin()), 'F — rope it.');
     assert.equal(at(), 21);
-    for (let i = 0; i < 40; i++) { aim([22, 23, null, 21][i % 4]); frames(10); assert.equal(at(), 21, `half a second on another body, ${i}`); }
+    for (const id of [22, 23, null, 21]) { aim(id); frames(5); assert.equal(at(), 21, 'a glance leaves the words still'); }
     aim(22);
     frames(28);
     assert.equal(at(), 22, 'the pilot is aiming at that one: so do the words');
@@ -1442,6 +1468,8 @@ test('"rope it" stays by one body while the Rope’s aim jumps about, and follow
     h.state.entities.get(21).alive = false;
     frames(6);
     assert.equal(at(), 22);
+    frames(400);
+    assert.ok(quiet(h), 'changing the aim cannot restart the invitation');
   } finally { h.close(); }
 });
 

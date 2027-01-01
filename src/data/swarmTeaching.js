@@ -140,7 +140,7 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     done: 'lock' }),
 });
 
-/** A pilot no ship has ever stuck to gets the Rope row in every round up to this one. */
+/** Last round that can offer the opening Rope hint if it went unread. */
 export const SWARM_ROPE_LESSON_ROUNDS = 3;
 
 /** The third Rope line. It belongs to no round: it shows when `SWARM_HAUL_LESSON_AT` ships are stuck. */
