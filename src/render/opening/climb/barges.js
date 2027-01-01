@@ -27,7 +27,7 @@ export async function bargeView(root,kit,parts) {
     cloud.begin();
     pose.scale.setScalar(1);
     for (const b of c.barges) {
-      if (b.z>p.z+115 || b.z<p.z-730) continue;
+      if (b.z>p.z+80 || b.z<p.z-326) continue;
       const t=b.at===null ? 0 : Math.min(7,now-c.start-b.at);
       cloud.dust(b,t,camera,spots);
       batches.forEach((batch,i) => {

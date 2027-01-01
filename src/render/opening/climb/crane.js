@@ -24,7 +24,7 @@ export function craneView(root,kit,parts) {
   return (c,p,now,camera) => {
     plume.begin();
     const j=c.jib, age=now-c.start;
-    crane.visible = p.z > -1935 && p.z < -1150;
+    crane.visible = p.z > -1935 && p.z < -1400;
     const fall=c.foot.at===null ? 0 : T.MathUtils.smoothstep(age-c.foot.at,0,3);
     mast.rotation.z=-1.48*fall;
     boom.rotation.z=1.35*fall+Math.sin(fall*Math.PI)*.36;

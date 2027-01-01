@@ -107,7 +107,7 @@ function searches(root, kit) {
 export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
-  await quarry(root,kit);
+  const pit=await quarry(root,kit);
   const parts=await yard(kit);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
@@ -131,6 +131,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     wake.position.z += 6;
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
+    pit(camera);
     bridges(p);
     search(site.climb,p,now);
     crane(site.climb,p,now,camera);

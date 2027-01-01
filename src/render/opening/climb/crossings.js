@@ -3,10 +3,11 @@ import { at, mesh } from '../well/kit.js';
 import { floorAt, stock } from './pit.js';
 
 export function crossings(root,kit,parts) {
-  const posts=stock(root,kit.fragments.length1,20);
-  const lip=stock(root,kit.carriers.rail,30);
-  const casing=stock(root,kit.carriers.rack,30);
-  const runs=stock(root,{geometry:new T.CylinderGeometry(.1,.1,1,6),material:kit.dark},90);
+  const approach=at(root,new T.Group());
+  const posts=stock(approach,kit.fragments.length1,20);
+  const lip=stock(approach,kit.carriers.rail,30);
+  const casing=stock(approach,kit.carriers.rack,30);
+  const runs=stock(approach,{geometry:new T.CylinderGeometry(.1,.1,1,6),material:kit.dark},90);
   for (const side of [-1,1]) {
     let prior;
     for (const d of [65,155,288,345,402,452,568,675]) {
@@ -49,6 +50,7 @@ export function crossings(root,kit,parts) {
   });
   // Clear the sight line to the pilot before the following eye reaches steel.
   return p=>{
-    for(const b of crossings) b.visible=p.z>b.position.z-1.5*b.position.y;
+    approach.visible=p.z>-2100;
+    for(const b of crossings) b.visible=p.z>b.position.z-1.5*b.position.y && p.z<b.position.z+205;
   };
 }
