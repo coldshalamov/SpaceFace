@@ -17,6 +17,17 @@ export async function createWellView(site, canvas, flight) {
   const thing = createCreature(), grade = createTaking();
   const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
+  drone.root.updateMatrixWorld(true);
+  const hullPoint = new T.Vector3();
+  let hullRadius = 0;
+  asset.scene.traverseVisible(m => {
+    if (!m.isMesh) return;
+    const vertices = m.geometry.attributes.position;
+    for (let i=0; i<vertices.count; i++) {
+      hullPoint.fromBufferAttribute(vertices,i).applyMatrix4(m.matrixWorld);
+      hullRadius = Math.max(hullRadius,Math.hypot(hullPoint.x,hullPoint.z));
+    }
+  });
   // Its own paint has to read inside a blue creature and against a red floor.
   if (!site.beat.inbound) asset.scene.traverse(({ material }) => {
     if (!/Hull|Warning/.test(material?.name)) return;
@@ -80,9 +91,12 @@ export async function createWellView(site, canvas, flight) {
       const darkness = T.MathUtils.smoothstep(afterFire, 0.75, 0.85)
         * (1 - T.MathUtils.smoothstep(afterFire, 3.85, 4.25));
       const input = site.state.input;
-      thing.update({ t: now, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
+      const climb = site.climb;
+      const loaded = climb?.jib.taken && !climb.jib.released;
+      const work = climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1)))) : 0;
+      thing.update({ t: now, tight: !!climb, work, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
-        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 12.5, dark: darkness }, camera, innerWidth, innerHeight);
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: climb ? hullRadius*1.55*(1.13+.12*work) : site.hall ? 11 : 12.5, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
       thing.light.position.y = -4;
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);

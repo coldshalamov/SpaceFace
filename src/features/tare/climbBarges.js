@@ -27,6 +27,7 @@ export function queue(c,p,dt) {
       }
     }
     if (!(pursuer || hit || shove)) continue;
+    if (shove || hit) c.hit=c.now;
     strike(c,b,-side*45,-12);
     if (hit) j.spin*=-.68;
   }
@@ -34,6 +35,7 @@ export function queue(c,p,dt) {
   for (const ore of c.w.pieces) {
     if (ore.make!=='oreHold' || Math.abs(ore.y)>6 || ore.hit) continue;
     if (Math.hypot(ore.x-p.pos.x,ore.z-p.pos.z)<7+ore.size) {
+      c.hit=c.now;
       p.vel.x+=ore.vx*.06;
       ore.vz=-37;
       ore.hit++;

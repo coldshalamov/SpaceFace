@@ -22,13 +22,17 @@ export function buildClimb(site) {
 export function climb(site, dt, input) {
   const { pilot: p, climb: c } = site;
   if (c.done) return;
+  c.now = site.state.simTime;
   const x = p.pos.x;
   const edge = Math.max(0, Math.abs(x)-47);
   drive(p, 21*input.moveX - Math.sign(x)*edge*3, c.quiet ? -8 : -15 + 5*input.moveZ, dt*4);
   advance(p, dt);
   c.distance = -p.pos.z - 1340;
   for (const t of c.towers) {
-    if (Math.hypot(t.x-x,t.z-p.pos.z) < 12) c.w.hurt(t, 5000, p.pos, p.vel);
+    if (t.at===null && Math.hypot(t.x-x,t.z-p.pos.z) < 12) {
+      c.hit=c.now;
+      c.w.hurt(t, 5000, p.pos, p.vel);
+    }
   }
   crane(c,p,input,dt);
   queue(c,p,dt);

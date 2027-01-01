@@ -31,6 +31,7 @@ export function crane(c,p,input,dt) {
     if (grab || swept(j,p.pos.x,p.pos.z,10) || gap < -22) {
       strike(c,c.bridle,0,-25);
       if (grab) j.taken=true;
+      else if (gap>=-22) c.hit=c.now;
       j.spin=grab ? 2.8 : -1.6;
       j.vz=-29;
     }
