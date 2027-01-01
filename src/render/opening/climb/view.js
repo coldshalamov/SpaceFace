@@ -157,7 +157,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   }
   field.setAttribute('position',new T.Float32BufferAttribute(points,3));
   const traffic=at(root,new T.Points(field,new T.PointsMaterial({
-    color:0x98cffa,size:.47,transparent:true,opacity:.63,depthWrite:false
+    map:kit.map,color:0x98cffa,size:1.12,transparent:true,opacity:.78,depthWrite:false
   })));
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
