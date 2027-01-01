@@ -202,7 +202,6 @@ export async function climbView(scene,kit,site,hall,drone) {
       sun.intensity=4.4-cold*1.4;
       scene.environmentIntensity=.12;
     }
-    ship(b?.stand,site.pilot,now);
     glass(b?.stand,p,now);
     count(b?.stand,now);
     rock(b?.stand,p);
@@ -225,6 +224,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       wake.position.y=2.4;
     }
     tow(site,now,search.spots);
+    ship(b?.stand,site.pilot,now,wake);
     if (b) {
       beacon.position.copy(b.bus.pos);
       beacon.position.y+=8;

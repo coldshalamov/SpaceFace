@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { chaseLights } from './chase.js';
 import { tessera as loadShip } from '../tessera.js';
 import { at,mesh } from '../well/kit.js';
 
@@ -8,7 +9,7 @@ export async function tessera(root,kit) {
   const rim=kit.trim.clone();
   rim.color.setHex(0x245487);
   const arch=mesh(gate,new T.TorusGeometry(25,3,12,120),rim,-16,0,0);
-  mesh(arch,new T.TorusGeometry(23,.38,8,120),kit.white,0,0,2.4);
+  const run=chaseLights(arch,kit);
   const rail=at(gate,new T.Group());
   const model=await loadShip();
   // A single shot within 85 m. Avoid a late LOD switch during ignition.
@@ -47,9 +48,10 @@ export async function tessera(root,kit) {
     new T.MeshBasicMaterial({color:0xa0785d,transparent:true,depthWrite:false})));
   const frost=mesh(port,new T.IcosahedronGeometry(3.4,1),
     new T.MeshBasicMaterial({color:0xdcf4ff,transparent:true,depthWrite:false}));
-  const draw=(s,p,now)=>{
+  const draw=(s,p,now,light)=>{
     gate.visible=!!s?.runner;
     if(gate.visible) {
+      run(s,now,light);
       const r=s.runner;
       gate.position.set(r.x,r.y,r.z);
       const t=now-s.graze;
