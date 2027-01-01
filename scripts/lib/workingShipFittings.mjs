@@ -7,6 +7,7 @@ import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
 import { modularKeels } from './modularKeels.mjs';
 import { flightSurfaces } from './flightSurfaces.mjs';
+import { heavyCradles } from './heavyCradles.mjs';
 import { laneHardware } from './laneHardware.mjs';
 import { quayFittings } from './quayFittings.mjs';
 import { yardPods } from './yardPodFittings.mjs';
@@ -130,7 +131,7 @@ function mothlight(get, level) {
     }
     if (level === 2) {
       frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.65, 1.09, .12]], 6);
-      metal.face([5, 4, 3, 2, 1, 0].map(i => [-2 + .66 * Math.cos(i * Math.PI / 3), 1.69, z + .66 * Math.sin(i * Math.PI / 3)]), enamel);
+      metal.face([5, 4, 3, 2, 1, 0].map(i => [-2 + .66 * Math.cos(i * Math.PI / 3), 1.73, z + .66 * Math.sin(i * Math.PI / 3)]), enamel);
     } else {
       const boss = level ? 8 : 18;
       frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.57, 1.28, black], [1.65, 1.09, .12]], boss);
@@ -603,6 +604,7 @@ const fittings = new Map([
   ...arenaHardware,
   ...mountedOrdnance,
   ...deckFittings,
+  ...heavyCradles,
   ...laneHardware,
   ...quayFittings,
   ...yardPods,
@@ -643,7 +645,8 @@ export function fitWorkingShips(document, assetId) {
   if (!build) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.
-  const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];
+  const tierSurface = heavyCradles.some(([id]) => id === assetId) ? 'Hull' : 'Armor';
+  const levels = nodes.has('LOD0_' + tierSurface) && nodes.has('LOD2_' + tierSurface) ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];
   for (const level of levels) {
     // Older standalone Forge exports call their sole level LOD0.
     const tier = nodes.has('LOD0_Hull') && levels.length === 1 ? 0 : level;

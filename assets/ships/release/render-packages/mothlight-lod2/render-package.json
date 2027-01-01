@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c71e6dfb1d051d7efb76ebcecc8591eb602f2d684845820eac554381b6420382",
+  "contentHash": "4e941c72bc9d9739e80d7456b7044d33a9bdfa269c26309959433665687417cb",
   "dynamicGroups": [
     {
       "id": "sf.render.mothlight-lod2.node.motion-mothlight-hatch-1.dynamic",
@@ -530,7 +530,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bceac6ff23a95c914a5bc8ecaf1a4064389a78abac2b5a8bba3f6bc851cf2f60",
+      "geometryHash": "c3b7114b6ea88460f116b6d86a80c353d19a5fc44d417c61ce9cf1125bbeda67",
       "id": "sf.render.mothlight-lod2.node.lod2-brushedmetal.primitive.0",
       "indexCount": 3453,
       "indexed": true,
@@ -2266,7 +2266,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9d916c5968199432c53c1ddfcc4f34e4d0aa95c91b5ec31c563d8f3021374534",
+    "sha256": "1ff364f4d70579ead731c901d6c799951f16b12448799c1c66c95b7af4e3b269",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4511,7 +4511,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   },
-  "runtimeHash": "89fa8acc7f4310a92fb8eed4a7928b5bf645fb8fb0548fdd207c30c264481589",
+  "runtimeHash": "d1f0dfca088e8b497b03388193be2fb92bd1a57f8e01a489576f488ba028328e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
