@@ -13,7 +13,7 @@ export function works(parent, k) {
   let fitting = null;
   const pose = new T.Object3D();
   const frame = new T.Matrix4();
-  const pipe = new T.CylinderGeometry(.5, .5, 1, 9).rotateZ(Math.PI / 2);
+  const pipe = new T.CylinderGeometry(.5, .5, 1, 6).rotateZ(Math.PI / 2);
   const stone = new T.IcosahedronGeometry(.5, 0);
   const lens = buildFoundrySeatedLamp();
   const bulb = new T.MeshBasicMaterial({ vertexColors: true });

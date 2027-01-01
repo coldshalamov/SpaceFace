@@ -98,7 +98,12 @@ export function actors(scene, k, site) {
       bounds.center.copy(b.pos);
       bounds.radius = b.kind === 'breaker' ? 60 : b.kind === 'guard' ? 58 : Math.max(b.radius * 2, 18);
       if (!frustum.intersectsSphere(bounds)) continue;
-      if (b.kind === 'guard') lights.search(b, now);
+      if (b.kind === 'guard') {
+        lights.search(b, now);
+        // A beam may still reach the deck with its ship outside the frame.
+        bounds.radius = b.index < 8 ? 16 : 9;
+        if (!frustum.intersectsSphere(bounds)) continue;
+      }
       const kind = model(b);
       if (!views.has(kind)) {
         const template = shape(kind, k);
