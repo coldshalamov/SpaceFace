@@ -6,33 +6,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "11af84032e1993fec37245f7e4bc799ae481e195cf95998e5e06b0fa24643fe6",
+  "contentHash": "a18f6ebd6a736f346aaee4b4e444c6b68e2b7e95956d77c326c9715a96d67f46",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           5.5,
-          2.7469084507291157,
-          2.585738772606251
+          2.746869946128591,
+          2.5857819263690685
         ],
         "min": [
           -5.5,
-          -2.746881032592519,
-          -2.5857752506488536
+          -2.746919537193044,
+          -2.5857320968860362
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a50c8812d0648da4942df1f93d015b4198d7bb6d904283e506fefe1dc22cabf2",
+      "geometryHash": "912e0552d52e09cb50f8b64d912dafb51abe442908793593373b3370fda91d90",
       "id": "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib0.primitive.0",
-      "indexCount": 252,
+      "indexCount": 948,
       "indexed": true,
       "materialHash": "cd333b2cda5928c0c354680090b7bd00921bcc04d8583b5cc997d28ae451e830",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-strut-shard.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib0",
       "primitiveIndex": 0,
-      "vertexCount": 156
+      "vertexCount": 616
     }
   ],
   "hlods": [],
@@ -89,8 +89,8 @@
         5.5,
         0,
         0,
-        0.000013709068298339844,
-        -0.00001823902130126953,
+        -0.0000247955322265625,
+        0.00002491474151611328,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -117,8 +117,8 @@
         5.5,
         0,
         0,
-        0.000013709068298339844,
-        -0.00001823902130126953,
+        -0.0000247955322265625,
+        0.00002491474151611328,
         1
       ]
     },
@@ -372,18 +372,18 @@
       "sha256": "644e7afd753f39e1c5b917370169e3bc9004c8c5d7f0d9cb91ec6a273d1dfd10"
     },
     "sourceGlb": {
-      "bytes": 45096,
-      "sha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+      "bytes": 52412,
+      "sha256": "5420d7638ba4ab8e2c5ef65bdcaf50a988d86aa14a66dacff7799b46ff5bb9cc",
       "uri": "place_aftermath_frag_strut_shard.glb"
     },
     "sourceManifest": {
       "bytes": 6698,
-      "sha256": "5b3f12a82ed417adfa6c7b067044e2f6ab2fe70e553bf492444c4f778753821d",
+      "sha256": "c231f6ca0dc668461390a223bae754fb4d678f307b2993fa458fda0ae8cfcd8b",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-strut-shard.json"
     }
   },
   "render": {
-    "bytes": 10756,
+    "bytes": 16740,
     "resources": [
       {
         "bytes": 10835,
@@ -404,25 +404,25 @@
         "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
       }
     ],
-    "sha256": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f",
+    "sha256": "0bdf4318905882f4e748e434676df92a40c296eafd47ec7df304ec9f1c460a35",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.000013709068298339844,
-        -0.00001823902130126953
+        -0.0000247955322265625,
+        0.00002491474151611328
       ],
       "max": [
         5.5,
-        2.7469084507291157,
-        2.585738772606251
+        2.746869946128591,
+        2.5857819263690685
       ],
       "min": [
         -5.5,
-        -2.746881032592519,
-        -2.5857752506488536
+        -2.746919537193044,
+        -2.5857320968860362
       ],
       "size": [
         11,
@@ -461,8 +461,8 @@
           5.5,
           0,
           0,
-          0.000013709068298339844,
-          -0.00001823902130126953,
+          -0.0000247955322265625,
+          0.00002491474151611328,
           1
         ],
         "name": "strutFray_rib0",
@@ -477,20 +477,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
   },
-  "runtimeHash": "36e1585afad7ad5dc457e825fa59e6983368d90108e9e3ad6e54fd73dda54de0",
+  "runtimeHash": "0afdde7869703bfb58365cd6c65dae6a8c8274db784ed4a4a457ad4150fa187e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           5.5,
-          2.7469084507291157,
-          2.585738772606251
+          2.746869946128591,
+          2.5857819263690685
         ],
         "min": [
           -5.5,
-          -2.746881032592519,
-          -2.5857752506488536
+          -2.746919537193044,
+          -2.5857320968860362
         ]
       },
       "id": "sf.render.aftermath-frag-strut-shard.body",

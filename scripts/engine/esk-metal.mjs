@@ -120,11 +120,15 @@ export class Metal {
   }
 
   replace(doc, name) {
-    const { node, prim } = target(doc, name);
     // The new pressings are cosmetic. Preserve the source as the collision
     // and aim cage even when a new panel crosses the gameplay slice.
     const asset = doc.getRoot().getAsset();
     asset.extras = { ...asset.extras, eskCollisionSource: 'original-kit' };
+    return this.writeTo(doc, name);
+  }
+
+  writeTo(doc, name) {
+    const { node, prim } = target(doc, name);
     const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
     const normal = new Matrix3().getNormalMatrix(local);
     const pos = new Float32Array(this.positions), nor = new Float32Array(this.normals);

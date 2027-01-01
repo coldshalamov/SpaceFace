@@ -6,33 +6,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "50c52f373b526588e69c18247e2237060aa4ac94c7c825707e3b73d29ed3ffb9",
+  "contentHash": "c54af511afcad96953aca54700997305251b1a9c2dfe979bdc1284c4c908d642",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.410362762025574,
-          2.753481357844962,
-          2.9999730587005615
+          2.4104323637228293,
+          2.7532359845441747,
+          3.000089168548584
         ],
         "min": [
-          -2.410362762025574,
-          -2.7535388167225254,
-          -2.9999780654907227
+          -2.4104404699545188,
+          -2.753220010499375,
+          -3.0000452995300293
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0c4b39ee12d9b4ed31c2661ddcaca40ae225aaaa9406674eb1e8d0a645be9f00",
+      "geometryHash": "4f5b007a9ffb41abe676f0c70caf7f088ce410db4a20f41bee333543de392985",
       "id": "sf.render.aftermath-frag-rib-cluster.mesh.ribfan-rib0.primitive.0",
-      "indexCount": 324,
+      "indexCount": 1560,
       "indexed": true,
       "materialHash": "ed77a507a94960a224fe4789377007cf6080d682c28937f54112123c121c0a60",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-rib-cluster.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-rib-cluster.mesh.ribfan-rib0",
       "primitiveIndex": 0,
-      "vertexCount": 204
+      "vertexCount": 992
     }
   ],
   "hlods": [],
@@ -76,21 +76,21 @@
     {
       "id": "sf.render.aftermath-frag-rib-cluster.mesh.ribfan-rib0",
       "localTransform": [
-        2.999975562095642,
+        3.0000672340393066,
         0,
         0,
         0,
         0,
-        2.999975562095642,
+        3.0000672340393066,
         0,
         0,
         0,
         0,
-        2.999975562095642,
+        3.0000672340393066,
         0,
-        0,
-        -0.00002872943878173828,
-        -0.0000025033950805664062,
+        -0.0000040531158447265625,
+        0.000007987022399902344,
+        0.00002193450927734375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -104,21 +104,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-rib-cluster.body",
       "worldTransform": [
-        2.999975562095642,
+        3.0000672340393066,
         0,
         0,
         0,
         0,
-        2.999975562095642,
+        3.0000672340393066,
         0,
         0,
         0,
         0,
-        2.999975562095642,
+        3.0000672340393066,
         0,
-        0,
-        -0.00002872943878173828,
-        -0.0000025033950805664062,
+        -0.0000040531158447265625,
+        0.000007987022399902344,
+        0.00002193450927734375,
         1
       ]
     },
@@ -470,18 +470,18 @@
       "sha256": "0b34563651d0adfb64a304b06969c307c6393e8943f0f3c958806049ad2c91e6"
     },
     "sourceGlb": {
-      "bytes": 31580,
-      "sha256": "3dee246c68fcdbbc71c3b321684273345202e06e468ae5897122032034bbf093",
+      "bytes": 43792,
+      "sha256": "111f5f041b8beaffa275694fe4d51d12a4e00f1252284efe62b2d47c4b657424",
       "uri": "place_aftermath_frag_rib_cluster.glb"
     },
     "sourceManifest": {
       "bytes": 7732,
-      "sha256": "a6bc0ae3bb4546b21c430270e711e74daeacad0846fa0199639a02640450167d",
+      "sha256": "04ffdae2b76facbb33ec9d816242099a4dcfbcf6fe0b4ec20ee49e34db78b8dc",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-rib-cluster.json"
     }
   },
   "render": {
-    "bytes": 11984,
+    "bytes": 24044,
     "resources": [
       {
         "bytes": 5241,
@@ -502,30 +502,30 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "db710b3dfa1da5179f66753c7a64fbe08ea7c476086ba2264d7e5db31d37251e",
+    "sha256": "4ea23b430c89791323e5ac9cff463c2795ee2a6f901653ce89b69ed84917fde0",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0,
-        -0.00002872943878173828,
-        -0.0000025033950805664062
+        -0.0000040531158447265625,
+        0.000007987022399902344,
+        0.00002193450927734375
       ],
       "max": [
-        2.410362762025574,
-        2.753481357844962,
-        2.9999730587005615
+        2.4104323637228293,
+        2.7532359845441747,
+        3.000089168548584
       ],
       "min": [
-        -2.410362762025574,
-        -2.7535388167225254,
-        -2.9999780654907227
+        -2.4104404699545188,
+        -2.753220010499375,
+        -3.0000452995300293
       ],
       "size": [
-        4.820725524051148,
-        5.507020174567487,
-        5.999951124191284
+        4.820872833677348,
+        5.50645599504355,
+        6.000134468078613
       ]
     },
     "hidden": [],
@@ -546,21 +546,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.999975562095642,
+          3.0000672340393066,
           0,
           0,
           0,
           0,
-          2.999975562095642,
+          3.0000672340393066,
           0,
           0,
           0,
           0,
-          2.999975562095642,
+          3.0000672340393066,
           0,
-          0,
-          -0.00002872943878173828,
-          -0.0000025033950805664062,
+          -0.0000040531158447265625,
+          0.000007987022399902344,
+          0.00002193450927734375,
           1
         ],
         "name": "ribFan_rib0",
@@ -575,20 +575,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_rib_cluster.glb"
   },
-  "runtimeHash": "03fd95fbb88307bdd3141b07da65593740f8a481a7d7edbabaa5a25d734c31b0",
+  "runtimeHash": "1a497f815eb72d30d4cf43d2b5547ea730ebe945da9d83af673489c8ed0b4195",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          2.410362762025574,
-          2.753481357844962,
-          2.9999730587005615
+          2.4104323637228293,
+          2.7532359845441747,
+          3.000089168548584
         ],
         "min": [
-          -2.410362762025574,
-          -2.7535388167225254,
-          -2.9999780654907227
+          -2.4104404699545188,
+          -2.753220010499375,
+          -3.0000452995300293
         ]
       },
       "id": "sf.render.aftermath-frag-rib-cluster.body",

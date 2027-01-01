@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8bb5c5711378d22b03976dfe498c45e0c9f27f29a4c695448936cea11ce4e3e1",
+  "contentHash": "d1451b411d9c560c2ae530bb4a869bf4369f30363d8b10b6da48a6e4d7184a9a",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           4,
-          2.50228356308404,
-          2.2308185539454577
+          2.502328918633377,
+          2.2307729128933835
         ],
         "min": [
-          -3.608369933830159,
-          -2.502252807087336,
-          -2.2307336769312975
+          -2.388518522492035,
+          -2.5022323591088407,
+          -2.2308015231228757
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9d6e3d75b3f953f43ea47d46692e765675cc622ddff61dca0bbdb1cf5494dc3e",
+      "geometryHash": "19b4624703e7af6d18ce7b09770950d7abc1c2ea6badd0c60d2983c0adb38e14",
       "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab00.primitive.0",
-      "indexCount": 480,
+      "indexCount": 1500,
       "indexed": true,
       "materialHash": "5e5673c01b361dc88bdec8781c0e24366bd502b11c9206f042c338b284410cad",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-cable-bundle.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-cable-bundle.mesh.cab00",
       "primitiveIndex": 0,
-      "vertexCount": 300
+      "vertexCount": 954
     },
     {
       "bounds": {
         "max": [
-          -3.3984030454338576,
-          2.124343163970698,
-          1.6730634881997015
+          -2.242517564150253,
+          1.3654502187696518,
+          1.0670378494550834
         ],
         "min": [
-          -3.9999825954437256,
-          -0.8906348648734004,
-          -1.4610585424320652
+          -4.0000224113464355,
+          -1.1373187176209947,
+          -1.2272280460929514
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f0932d3d164894146cb658f4f1a934b7a95a321dc5107cfce84da56a1a48bd47",
+      "geometryHash": "e6fad57005b6cbab0a945ccbefc054359c4b321c74b3a155ae229a5a393a302c",
       "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab00.primitive.1",
-      "indexCount": 36,
+      "indexCount": 468,
       "indexed": true,
       "materialHash": "cd333b2cda5928c0c354680090b7bd00921bcc04d8583b5cc997d28ae451e830",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-cable-bundle.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-cable-bundle.mesh.cab00",
       "primitiveIndex": 1,
-      "vertexCount": 24
+      "vertexCount": 300
     }
   ],
   "hlods": [],
@@ -133,21 +133,21 @@
     {
       "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab00",
       "localTransform": [
-        3.999991297721863,
+        4.000011205673218,
         0,
         0,
         0,
         0,
-        3.999991297721863,
+        4.000011205673218,
         0,
         0,
         0,
         0,
-        3.999991297721863,
+        4.000011205673218,
         0,
-        0.000008702278137207031,
-        0.00001537799835205078,
-        0.000042438507080078125,
+        -0.000011205673217773438,
+        0.000048279762268066406,
+        -0.00001430511474609375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -161,21 +161,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
       "worldTransform": [
-        3.999991297721863,
+        4.000011205673218,
         0,
         0,
         0,
         0,
-        3.999991297721863,
+        4.000011205673218,
         0,
         0,
         0,
         0,
-        3.999991297721863,
+        4.000011205673218,
         0,
-        0.000008702278137207031,
-        0.00001537799835205078,
-        0.000042438507080078125,
+        -0.000011205673217773438,
+        0.000048279762268066406,
+        -0.00001430511474609375,
         1
       ]
     },
@@ -723,18 +723,18 @@
       "sha256": "fec369af4a4fb0938702487c4ad5002e94a2545ec4362e8c4ce04987cd4af05b"
     },
     "sourceGlb": {
-      "bytes": 97548,
-      "sha256": "0ecd5d7637d75fba2454529da6fcd8bc0537e30183734f8c608a796b921050a7",
+      "bytes": 114008,
+      "sha256": "4bb2a99e2d817836f70b361d7a9923bbac4099465f423c396502a9b2961ba613",
       "uri": "place_aftermath_frag_cable_bundle.glb"
     },
     "sourceManifest": {
-      "bytes": 9754,
-      "sha256": "aaa3a9631dcde9a5e6eb8ee812d95d70bf839514c9c00e16679f4d52d011540d",
+      "bytes": 9757,
+      "sha256": "0a41253968024479bab5f6d98fec96d5f48a9c6e0de77b2b1b34cfbfa29505b2",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-cable-bundle.json"
     }
   },
   "render": {
-    "bytes": 57108,
+    "bytes": 69868,
     "resources": [
       {
         "bytes": 10835,
@@ -755,30 +755,30 @@
         "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
       }
     ],
-    "sha256": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c",
+    "sha256": "5033bd036de32e292652b7c08a5e39cd7ba64da11d873aa66b0d228fc89d91bd",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.000008702278137207031,
-        0.00001537799835205078,
-        0.000042438507080078125
+        -0.000011205673217773438,
+        0.000048279762268066406,
+        -0.00001430511474609375
       ],
       "max": [
         4,
-        2.50228356308404,
-        2.2308185539454577
+        2.502328918633377,
+        2.2307729128933835
       ],
       "min": [
-        -3.9999825954437256,
-        -2.502252807087336,
-        -2.2307336769312975
+        -4.0000224113464355,
+        -2.5022323591088407,
+        -2.2308015231228757
       ],
       "size": [
-        7.999982595443726,
-        5.004536370171376,
-        4.461552230876755
+        8.000022411346436,
+        5.0045612777422175,
+        4.461574436016259
       ]
     },
     "hidden": [],
@@ -804,21 +804,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.999991297721863,
+          4.000011205673218,
           0,
           0,
           0,
           0,
-          3.999991297721863,
+          4.000011205673218,
           0,
           0,
           0,
           0,
-          3.999991297721863,
+          4.000011205673218,
           0,
-          0.000008702278137207031,
-          0.00001537799835205078,
-          0.000042438507080078125,
+          -0.000011205673217773438,
+          0.000048279762268066406,
+          -0.00001430511474609375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-cable-bundlestatic-opaque-lane1",
@@ -831,21 +831,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.999991297721863,
+          4.000011205673218,
           0,
           0,
           0,
           0,
-          3.999991297721863,
+          4.000011205673218,
           0,
           0,
           0,
           0,
-          3.999991297721863,
+          4.000011205673218,
           0,
-          0.000008702278137207031,
-          0.00001537799835205078,
-          0.000042438507080078125,
+          -0.000011205673217773438,
+          0.000048279762268066406,
+          -0.00001430511474609375,
           1
         ],
         "name": "rendersfrenderaftermath-frag-cable-bundlestatic-opaque-lane1_1",
@@ -860,20 +860,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_cable_bundle.glb"
   },
-  "runtimeHash": "a9e81b4ca78b460f5c421140b98e5f8c423e6b3ddf86047682be604e9c094e5e",
+  "runtimeHash": "f510505927665a47cea0b984f6cdecc4d4b9c5dd8e55a13dac616df6ba83feca",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4,
-          2.50228356308404,
-          2.2308185539454577
+          2.502328918633377,
+          2.2307729128933835
         ],
         "min": [
-          -3.9999825954437256,
-          -2.502252807087336,
-          -2.2307336769312975
+          -4.0000224113464355,
+          -2.5022323591088407,
+          -2.2308015231228757
         ]
       },
       "id": "sf.render.aftermath-frag-cable-bundle.body",

@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-pipe-tangle/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-frag-pipe-tangle",
     "releaseAssetId": "place_aftermath_frag_pipe_tangle",
-    "releaseBytes": 58424,
-    "releaseSha256": "974221dab95b529fe9f13298606a78d9187cfc8b716738073193e85228d09845",
+    "releaseBytes": 72756,
+    "releaseSha256": "67565498becb6b1a3ea0697b737af01fd47a58dd946149f6dce2f1fa89ec5746",
     "rootNode": "frag_pipe_tangle",
     "runtimeAssetId": "place_aftermath_frag_pipe_tangle",
     "sharedKtx2Hashes": [
@@ -47,10 +47,10 @@
     "id": "place_aftermath_frag_pipe_tangle",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 28,
+    "meshoptBufferViews": 33,
     "release": "assets/ships/release/parts/places/place_aftermath_frag_pipe_tangle.glb",
-    "releaseBytes": 58424,
-    "releaseSha256": "974221dab95b529fe9f13298606a78d9187cfc8b716738073193e85228d09845",
+    "releaseBytes": 72756,
+    "releaseSha256": "67565498becb6b1a3ea0697b737af01fd47a58dd946149f6dce2f1fa89ec5746",
     "source": "assets/incubator/wreck_aftermath_pack/source/frag_pipe_tangle.glb",
     "sourceBytes": 209172,
     "sourceSha256": "1a1897a7cd35f691d0b92236e3bb2a46ac59e4b652f456046c90d7cbd45e8590",
@@ -217,8 +217,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 58424,
-    "sha256": "974221dab95b529fe9f13298606a78d9187cfc8b716738073193e85228d09845",
+    "bytes": 72756,
+    "sha256": "67565498becb6b1a3ea0697b737af01fd47a58dd946149f6dce2f1fa89ec5746",
     "uri": "assets/ships/release/parts/places/place_aftermath_frag_pipe_tangle.glb"
   }
 }

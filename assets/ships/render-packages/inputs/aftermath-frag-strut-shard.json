@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-strut-shard/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-frag-strut-shard",
     "releaseAssetId": "place_aftermath_frag_strut_shard",
-    "releaseBytes": 45096,
-    "releaseSha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "releaseBytes": 52412,
+    "releaseSha256": "5420d7638ba4ab8e2c5ef65bdcaf50a988d86aa14a66dacff7799b46ff5bb9cc",
     "rootNode": "frag_strut_shard",
     "runtimeAssetId": "place_aftermath_frag_strut_shard",
     "sharedKtx2Hashes": [
@@ -47,10 +47,10 @@
     "id": "place_aftermath_frag_strut_shard",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 16,
+    "meshoptBufferViews": 21,
     "release": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb",
-    "releaseBytes": 45096,
-    "releaseSha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "releaseBytes": 52412,
+    "releaseSha256": "5420d7638ba4ab8e2c5ef65bdcaf50a988d86aa14a66dacff7799b46ff5bb9cc",
     "source": "assets/incubator/wreck_aftermath_pack/source/frag_strut_shard.glb",
     "sourceBytes": 73972,
     "sourceSha256": "0cee3d55b3269844511728ba21fc99354520085f7b4932209648cb1ab6e458eb",
@@ -165,8 +165,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 45096,
-    "sha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "bytes": 52412,
+    "sha256": "5420d7638ba4ab8e2c5ef65bdcaf50a988d86aa14a66dacff7799b46ff5bb9cc",
     "uri": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
   }
 }

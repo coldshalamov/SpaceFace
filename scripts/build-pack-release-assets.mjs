@@ -36,6 +36,7 @@ import { RELEASE_MESHOPT_OPTIONS } from './lib/releaseMeshoptProfile.mjs';
 import { packReleaseCatalog } from './lib/packReleaseCatalog.mjs';
 import { finishPressureShells } from './engine/esk-pressure-shells.mjs';
 import { finishDressing } from './engine/esk-dressing.mjs';
+import { finishSalvage } from './engine/salvage.mjs';
 import { finishIndustry } from './engine/esk-industry.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -294,6 +295,9 @@ async function stageReleaseAsset(asset, { root, buildRoot, io }) {
   assertCatalogSourceIdentity(asset, sourcePayload, sourceSha256);
 
   const document = await io.read(sourceAbs);
+  if (asset.family === 'wreck_aftermath_pack' && asset.sourceClass === 'source') {
+    finishSalvage(document, asset.donorId);
+  }
   if (asset.family === 'everyday_space_kit') {
     finishPressureShells(document, asset.donorId);
     finishDressing(document, asset.donorId);

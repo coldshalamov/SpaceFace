@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f423a06091fba64a0932bd7f58f70307b979889f77abf5bffc769143d893f9f5",
+  "contentHash": "5a76cd5efb1e38cbf6bf4bbb8c01aca973d26eac94cd4e593cd56e076105b8a9",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           2.5,
-          1.9521553231889315,
-          1.7293313394573808
+          1.952217788856656,
+          1.7442854091006197
         ],
         "min": [
           -2.5,
-          -1.9522301866227694,
-          -1.609393597216712
+          -1.9521677209550448,
+          -1.6289254432813502
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0cbb062143c4e6eb26133bdcb8efb7a200b317cf24aa35a5cd9c4943a6027547",
+      "geometryHash": "fb638a5f5af8efe94257f48a7e798246349113d84517bd8a47207fd53af0d6b7",
       "id": "sf.render.aftermath-frag-pipe-tangle.mesh.pipe00.primitive.0",
-      "indexCount": 384,
+      "indexCount": 1632,
       "indexed": true,
       "materialHash": "fc0c3a20b82570292153c469c9abab26c3f682375f78b0b8eab85f7a3f0a7242",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-pipe-tangle.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-pipe-tangle.mesh.pipe00",
       "primitiveIndex": 0,
-      "vertexCount": 240
+      "vertexCount": 960
     },
     {
       "bounds": {
         "max": [
-          1.1820581682790612,
-          -0.9394734496618025,
+          -0.005188146610919523,
+          0.8524832998890973,
           1.9708090456862086
         ],
         "min": [
-          -0.6714835047456282,
-          -1.61614510101835,
+          -1.4583269753105257,
+          -1.0239472552425901,
           -1.9708090456862086
         ]
       },
       "drawMode": 4,
-      "geometryHash": "300feeded5fd07ad3301ea6e467a139f108a2e9cf6bc02aa70d321b6bf67efb9",
+      "geometryHash": "07a637e7cf982822788068ac4e6573eb325e69cffdc50e97176d7319e34ce660",
       "id": "sf.render.aftermath-frag-pipe-tangle.mesh.pipe00.primitive.1",
-      "indexCount": 48,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "ed77a507a94960a224fe4789377007cf6080d682c28937f54112123c121c0a60",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.aftermath-frag-pipe-tangle.static-opaque-lane.1",
       "nodeId": "sf.render.aftermath-frag-pipe-tangle.mesh.pipe00",
       "primitiveIndex": 1,
-      "vertexCount": 30
+      "vertexCount": 272
     }
   ],
   "hlods": [],
@@ -146,7 +146,7 @@
         2.5,
         0,
         0,
-        -0.00003743171691894531,
+        0.000025033950805664062,
         0,
         1
       ],
@@ -174,7 +174,7 @@
         2.5,
         0,
         0,
-        -0.00003743171691894531,
+        0.000025033950805664062,
         0,
         1
       ]
@@ -625,18 +625,18 @@
       "sha256": "89eb71ee8574bb462dd0e7a5578f5302148cefc68d5e8dd9c348ac861f503f4e"
     },
     "sourceGlb": {
-      "bytes": 58424,
-      "sha256": "974221dab95b529fe9f13298606a78d9187cfc8b716738073193e85228d09845",
+      "bytes": 72756,
+      "sha256": "67565498becb6b1a3ea0697b737af01fd47a58dd946149f6dce2f1fa89ec5746",
       "uri": "place_aftermath_frag_pipe_tangle.glb"
     },
     "sourceManifest": {
       "bytes": 8692,
-      "sha256": "f7ece5ba8b365efacf252d5402ada08c17431bc3319e3fdad6ffb5c21adaef14",
+      "sha256": "03a232bd0690f536109ffd1916d56dad180a738d51808bd93416b0a0927ee418",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-pipe-tangle.json"
     }
   },
   "render": {
-    "bytes": 37544,
+    "bytes": 50624,
     "resources": [
       {
         "bytes": 5241,
@@ -657,24 +657,24 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "4e04a86a7983c756f6c38c62eeb37ea8e3fba95bd4cff40026c0b1cdf0078db5",
+    "sha256": "47be8ad3c69a1ce9a3072524687cdbb0ef6c9b0caea17984a9e4b42f03c7c6cb",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        -0.00003743171691894531,
+        0.000025033950805664062,
         0
       ],
       "max": [
         2.5,
-        1.9521553231889315,
+        1.952217788856656,
         1.9708090456862086
       ],
       "min": [
         -2.5,
-        -1.9522301866227694,
+        -1.9521677209550448,
         -1.9708090456862086
       ],
       "size": [
@@ -719,7 +719,7 @@
           2.5,
           0,
           0,
-          -0.00003743171691894531,
+          0.000025033950805664062,
           0,
           1
         ],
@@ -746,7 +746,7 @@
           2.5,
           0,
           0,
-          -0.00003743171691894531,
+          0.000025033950805664062,
           0,
           1
         ],
@@ -762,19 +762,19 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_pipe_tangle.glb"
   },
-  "runtimeHash": "c385fd4c3abc6ed2c600e3cd4dd5f52780f1c73ee588dd8335ba6c1376704f5f",
+  "runtimeHash": "69afb84b99b0e4c4b27b76bdac17b8c8b4f606ea3d8286ca433702cfafe8ab94",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           2.5,
-          1.9521553231889315,
+          1.952217788856656,
           1.9708090456862086
         ],
         "min": [
           -2.5,
-          -1.9522301866227694,
+          -1.9521677209550448,
           -1.9708090456862086
         ]
       },
