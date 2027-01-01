@@ -1,20 +1,13 @@
-// Stand-in until P8 delivers the yard. Use the Cabinet's load-bearing steel.
+import { customs, drives } from './drives.js';
 import * as T from 'three';
 import { at, mesh } from '../well/kit.js';
 import { moving } from '../well/moving.js';
 
 export function craneView(root,kit,parts) {
-  function length(size,offset,vertical) {
-    const g = new T.Group(), { geometry, material } = kit.carriers.crossing;
-    const beam = mesh(g,geometry,material,vertical?0:offset,vertical?offset:0,0);
-    beam.scale.x = size/62;
-    if (vertical) beam.rotation.z=Math.PI/2;
-    return g;
-  }
   const crane = at(root,new T.Group(),-32,-24,-1850);
-  const mast = at(crane,parts?.mast ?? length(42,21,true));
-  const boom = at(mast,parts?.boom ?? length(56,16,false),0,42,0);
-  const jib = at(root,parts?.jib ?? length(42,0,false));
+  const mast = at(crane,parts.mast);
+  const boom = at(mast,parts.boom,0,42,0);
+  const jib = at(root,parts.jib);
   const cable = new T.CylinderGeometry(.105,.105,1,6);
   const hangers = [-12,12].map(x => mesh(boom,cable,kit.dark,32+x,-9,0));
   for (const wire of hangers) wire.scale.y=18;
@@ -22,11 +15,14 @@ export function craneView(root,kit,parts) {
   const y = new T.Vector3(0,1,0), axis = new T.Vector3();
   const template = new T.Group();
   kit.hull(template,'cutter');
+  customs(template);
+  const plume=drives(root,kit), axisDrive=new T.Matrix4().makeRotationY(-Math.PI/2), drive=new T.Matrix4();
   const ships = moving(root,template,6);
   const pods = moving(root,new T.Mesh(new T.SphereGeometry(.64,8,6),kit.white),6);
   const scrap = moving(root,new T.Mesh(kit.carriers.rack.geometry,kit.carriers.rack.material),160);
   const pose = new T.Object3D();
-  return (c,p,now) => {
+  return (c,p,now,camera) => {
+    plume.begin();
     const j=c.jib, age=now-c.start;
     crane.visible = p.z > -1935 && p.z < -1150;
     const fall=c.foot.at===null ? 0 : T.MathUtils.smoothstep(age-c.foot.at,0,3);
@@ -49,6 +45,10 @@ export function craneView(root,kit,parts) {
       pose.position.set(b.x+b.side*t*9,t*9,b.z-t*11);
       pose.rotation.set(0,-Math.atan2(b.vz,b.vx),-.016*b.vx);
       pose.updateMatrix();
+      if(b.at===null) {
+        drive.multiplyMatrices(pose.matrix,axisDrive);
+        for(const x of [-.48,.48]) plume.put(drive,camera,x,.04,5,1.6,.82+.18*Math.sin(now*34+b.i));
+      }
       (b.at===null ? ships : pods).put(pose.matrix);
     }
     for (const b of c.w.pieces) {
@@ -58,6 +58,7 @@ export function craneView(root,kit,parts) {
       pose.updateMatrix();
       scrap.put(pose.matrix);
     }
+    plume.finish();
     ships.publish();
     pods.publish();
     scrap.publish();

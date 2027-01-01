@@ -1,34 +1,12 @@
+import { drives } from './drives.js';
 import * as T from 'three';
-import { hull, at } from '../well/kit.js';
+import { at } from '../well/kit.js';
 import { moving } from '../well/moving.js';
-
-// The production ore hull already carries its own armour, hold and drive.
-async function splitHull() {
-  const ship = await hull('wholeships/ore_barge_production_v1_lod2',84,2);
-  ship.updateMatrixWorld(true);
-  const halves = [new T.Group(),new T.Group()];
-  ship.traverse(m => {
-    if (!m.isMesh) return;
-    const g = m.geometry.clone().applyMatrix4(m.matrixWorld).rotateY(Math.PI/2);
-    const positions = g.attributes.position;
-    const sides = [[],[]];
-    const index = i => g.index ? g.index.getX(i) : i;
-    for (let i=0; i<(g.index?.count ?? positions.count); i+=3) {
-      const a=index(i), b=index(i+1), d=index(i+2);
-      const z=positions.getZ(a)+positions.getZ(b)+positions.getZ(d);
-      sides[Number(z>0)].push(a,b,d);
-    }
-    sides.forEach((indices,i) => {
-      if (indices.length) halves[i].add(new T.Mesh(g.clone().setIndex(indices),m.material));
-    });
-    g.dispose();
-  });
-  return halves;
-}
 
 export async function bargeView(root,kit,parts) {
   const lane = at(root,new T.Group());
-  const halves = parts ? [parts.bow,parts.stern] : await splitHull();
+  const plume=drives(lane,kit);
+  const halves = [parts.bow,parts.stern];
   const batches = halves.map(h => moving(lane,h,5));
   const stone = new T.IcosahedronGeometry(1,1);
   const v = stone.attributes.position;
@@ -40,9 +18,10 @@ export async function bargeView(root,kit,parts) {
   stone.computeVertexNormals();
   const ore = moving(lane,new T.Mesh(stone,kit.rock),160);
   const pose = new T.Object3D();
-  return (c,p,now) => {
+  return (c,p,now,camera) => {
     lane.visible=c.distance>130 && c.distance<1510;
     if (!lane.visible) return;
+    plume.begin();
     pose.scale.setScalar(1);
     for (const b of c.barges) {
       if (b.z>p.z+115 || b.z<p.z-730) continue;
@@ -52,6 +31,7 @@ export async function bargeView(root,kit,parts) {
         pose.position.set(b.x+sign*t*2,-t*t*.43,b.z+sign*t*6);
         pose.rotation.set(sign*t*.18,t*.12*Math.sign(b.x),sign*t*.11);
         pose.updateMatrix();
+        if(i && t<1) for(const x of [-4,4]) plume.put(pose.matrix,camera,x,.3,42,6,(1-t)*.7);
         batch.put(pose.matrix);
       });
     }
@@ -64,6 +44,7 @@ export async function bargeView(root,kit,parts) {
       ore.put(pose.matrix);
     }
     for (const batch of batches) batch.publish();
+    plume.finish();
     ore.publish();
   };
 }

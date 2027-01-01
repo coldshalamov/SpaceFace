@@ -4,6 +4,7 @@ import { bargeView } from './barges.js';
 import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
 
+import { yard } from '../yard.js';
 import { quarry } from './pit.js';
 
 function searches(root, kit) {
@@ -49,15 +50,16 @@ export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
   await quarry(root,kit);
-  const crane = craneView(root,kit);
-  const barges = await bargeView(root,kit);
+  const parts=await yard(kit);
+  const crane = craneView(root,kit,parts);
+  const barges = await bargeView(root,kit,parts);
   const search = searches(root,kit);
   const fleet = freedFleet(root,kit,hall.cans);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
   at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
   const wake = at(root,new T.PointLight(0xff8740,330,22));
   const beacon = at(root,new T.PointLight(0x93bcff,0,45));
-  return (now,camera) => {
+  const draw = (now,camera) => {
     hall.room.visible = false;
     root.visible = true;
     scene.background = hall.space;
@@ -71,8 +73,9 @@ export async function climbView(scene,kit,site,hall,drone) {
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
     search(site.climb,p,now);
-    crane(site.climb,p,now);
-    barges(site.climb,p,now);
+    crane(site.climb,p,now,camera);
+    barges(site.climb,p,now,camera);
     fleet(site.climb,p,now,camera);
   };
+  return Object.assign(draw,{dispose:parts.dispose});
 }
