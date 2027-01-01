@@ -1,0 +1,52 @@
+import * as T from 'three';
+import { createFlipbookGeometry, createFlipbookMaterial } from '../../combat/flipbookSprites.js';
+import { centre } from './bore.js';
+
+// One pool for the sweating main, leaking paste line and air displaced by the shutter.
+export function vapour(root, smoke) {
+  const g = new T.InstancedBufferGeometry().copy(createFlipbookGeometry());
+  const cloud = new T.Mesh(g, createFlipbookMaterial('smoke', smoke));
+  cloud.frustumCulled = false;
+  const field = (name, n) => {
+    const attr = new T.InstancedBufferAttribute(new Float32Array(64 * n), n);
+    attr.setUsage(T.DynamicDrawUsage);
+    g.setAttribute('aSprite' + name, attr);
+    return attr;
+  };
+  const at = field('Position', 3), size = field('Scale', 2), roll = field('Roll', 1);
+  const color = field('Color', 3), alpha = field('Opacity', 1), phase = field('Phase', 2);
+  root.add(cloud);
+  return (now, z, lift) => {
+    let i = 0;
+    function puff(t, x, y, depth, w, red, green, blue, opacity) {
+      if (depth < z + 1 || depth > z + 88) return;
+      at.setXYZ(i, x, y, depth);
+      size.setXY(i, w, .76 * w);
+      roll.setX(i, i * 2.14 + .64 * t);
+      color.setXYZ(i, red, green, blue);
+      alpha.setX(i, opacity * Math.sin(Math.PI * t));
+      phase.setXY(i, t, i * .37);
+      i++;
+    }
+    for (let j = 0; j < 12; j++) {
+      const t = (now * .38 + j / 12) % 1;
+      puff(t, -7.35 + 7.4 * t, 5.48 + 1.48 * t, -1049 + 1.3 * Math.sin(t * 4.7),
+        1.3 + 4 * t, .65, .29, .11, .32);
+      if (lift > 0 && lift < 10) {
+        puff(t, 2.76 * j - 15, -1.45 + t * 3, -1006 - 4 * t, 4 + 5 * t, .85, .79, .62,
+          .5 * Math.sin(Math.PI * lift / 10));
+      }
+    }
+    for (let j = 0; j < 7; j++) {
+      const depth = -985 + j * 70;
+      for (let k = 0; k < 8; k++) {
+        const t = (now * .57 + k / 8) % 1;
+        puff(t, centre(depth) + 20.3 - t * 6.2, 7.62 - Math.sin(t * 2.7) * 2.5, depth + 2.3 * t,
+          1 + t * 4.5, .76, .85, .79, .38);
+      }
+    }
+    cloud.visible = i > 0;
+    g.instanceCount = i;
+    for (const attr of [at, size, roll, color, alpha, phase]) attr.needsUpdate = true;
+  };
+}

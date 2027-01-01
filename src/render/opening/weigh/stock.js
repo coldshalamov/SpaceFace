@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at } from '../well/kit.js';
 
@@ -16,11 +17,13 @@ export function stock(root, material) {
   function finish() {
     const short = [];
     for (const { tile, w, h, d, poses } of batches.values()) {
-      const geo = g.clone().scale(w, h, d);
+      const bevel = material.defines?.CABINET_TRIMS;
+      const geo = bevel ? new RoundedBoxGeometry(w, h, d, 1, .034) : g.clone().scale(w, h, d);
       const { uv } = geo.attributes;
+      const face = uv.count / 6;
       for (let i = 0; i < uv.count; i++) {
-        uv.setXY(i, 128 * tile + 1 + uv.getX(i) * (i < 8 ? d : w) / 4,
-          uv.getY(i) * (i >= 8 && i < 16 ? d : h) / 2);
+        uv.setXY(i, 128 * tile + 1 + uv.getX(i) * (i < 2 * face ? d : w) / 4,
+          uv.getY(i) * (i >= 2 * face && i < 4 * face ? d : h) / 2);
       }
       if (poses.length < 48) {
         for (const m of poses) short.push(geo.clone().applyMatrix4(m));
@@ -40,7 +43,7 @@ export function stock(root, material) {
 }
 
 export function lights(root, color, points) {
-  const lamp = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial({
+  const lamp = new T.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 1, .13), new T.MeshStandardMaterial({
     color, emissive: color, emissiveIntensity: 3,
   }), points.length);
   const pose = new T.Object3D();

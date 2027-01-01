@@ -1,3 +1,4 @@
+import { vapour } from './air.js';
 import { coldStore } from './window.js';
 import { contents } from './effects.js';
 import { ledger } from './board.js';
@@ -9,11 +10,12 @@ import { stock, lights } from './stock.js';
 import { intake } from './queue.js';
 import { tunnel } from './tunnel.js';
 
-export async function weighhouse(root, inside, site, camera, rock, drawer, quarry) {
+export async function weighhouse(root, inside, site, camera, rock, drawer, kit) {
   const steel = inside.children.find(o => o.material?.defines?.CABINET_TRIMS).material;
   const hall = at(root, new T.Group());
   const { box, finish } = stock(hall, steel);
   const cast = await castings(steel);
+  const steam = vapour(root, kit.smoke);
   const wet = coldStore(hall, cast);
   const details = contents(hall, steel, cast, site);
   const instrument = await balance(hall, steel, cast, site);
@@ -26,8 +28,8 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, quarr
     const roof = works ? 18 : 7.5;
     box(3, 0, roof + .2, z, spread * 2, .4, 5);
     box(0, 0, roof - .32, z, spread * 2, .56, .28);
+    box(1, 0, roof - .56, z, spread * 2, .09, .48);
     for (const sign of [-1, 1]) {
-      box(1, 0, roof - .56, z, spread * 2, .09, .48);
       box(0, 5.4 * sign, roof - .4, z, .62, .83, 5);
       if (i === 4 || i === 7) {
         const end = z + (i === 4 ? -2.5 : 2.5);
@@ -69,6 +71,17 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, quarr
     }
   }
   box(3, 0, -6, -1035, 14, .5, 10);
+  for (const side of [-1, 1]) {
+    box(0, side * 22.73, 3, -1005.33, 1.16, 9.6, 1.2);
+    box(1, side * 22.16, 3, -1005.9, .34, 9.6, .63);
+    for (let i = 0; i < 6; i++) {
+      box(2, side * 21.98, -.85 + 1.37 * i, -1006.28, .63, .86, .13, .42);
+    }
+  }
+  box(6, -7.73, 5.85, -1049, 1.26, 1.28, 12);
+  for (let i = 0; i < 10; i++) {
+    box(i === 5 ? 5 : 1, -7.73, 5.85, -1054.75 + 1.16 * i, 1.46, 1.46, .14);
+  }
 
   const board = ledger(hall, cast);
   finish();
@@ -79,10 +92,19 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, quarr
   at(root, new T.PointLight(0xffbc6c, 88, 18), 3, 6.1, -1023);
   const door = at(hall, new T.Group(), 0, 0, -1005);
   const gate = stock(door, steel);
-  for (let i = 0; i < 9; i++) gate.box(0, 0, i - 1.15, 0, 46, .97, .48);
+  for (let i = 0; i < 9; i++) {
+    gate.box(0, 0, i - 1.15, 0, 46, .97, .48);
+    gate.box(1, 0, i - 1.56, -.25, 45, .09, .18);
+    for (const x of [-18, -12, -6, 0, 6, 12, 18]) {
+      gate.box(6, x, i - 1.15, -.3, .53, .84, .18);
+      gate.box(1, x, i - 1.15, -.42, .29, .23, .16);
+    }
+  }
+  gate.box(2, 0, -1.26, -.49, 44, .57, .36);
+  for (let i = -13; i <= 13; i++) gate.box(3, 1.52 * i, -1.26, -.69, .69, .61, .062, .57);
   gate.finish();
 
-  const road = tunnel(root, steel, cast, site, quarry);
+  const road = tunnel(root, steel, cast, site, kit.rock);
   let openAt;
   return now => {
     const z = camera.position.z;
@@ -93,6 +115,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, quarr
     const open = site.doors[1].open;
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
+    steam(now, z, door.position.y);
     const clear = T.MathUtils.smoothstep(z, -1038, -1026);
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
     if (hall.visible) {
