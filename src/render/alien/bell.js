@@ -165,7 +165,20 @@ const grain = batch => /* glsl */`
       float aa = atan(a.y, a.x), turn = atan(b.y, b.x) - aa;
       turn -= TAU*floor(turn/TAU + .5);
       float face = far > 1. ? .5 - .5*dot(a.xy, way)/(far*max(la, .01)) : .3*seed.x;
-      float f = clamp(C.z*1.6 - .6*face, 0., 1.); f = f*f*(3. - 2.*f);
+      float progress = C.z;
+      #ifdef FLIGHT
+      bool home = C.x >= 8. && (C.y < 2. || C.y == 6.);
+      bool last = C.w < 0. && seat.y < 3.;
+      if (C.w < 0.) {
+        float delay = .53+.069*seat.y;
+        progress = last ? clamp((C.z-delay)/.32,0.,1.) : min(1.,C.z*1.75);
+        C.w = abs(C.w);
+      }
+      #endif
+      float f = clamp(progress*1.6 - .6*face, 0., 1.); f = f*f*(3. - 2.*f);
+      #ifdef FLIGHT
+      if (last) f = progress*progress;
+      #endif
       float bow = sin(f*3.1416), n = aa + turn*f;
       vec2 d = vec2(cos(n), sin(n)), side = vec2(-d.y, d.x);
       float R = mix(la, lb, f)*(1. - .35*bow*step(1., far));
@@ -174,10 +187,14 @@ const grain = batch => /* glsl */`
       ua = mix(ua, ub, f);
       a = vec4(d*R, mix(a.zw, b.zw, f));
       a.z = mix(a.z, .75*max(dest, .5), bow*.6);
+      #ifdef FLIGHT
+      if (home) a.z = max(a.z,(last ? 1.65 : .48)*smoothstep(.01,.15,1.-f));
+      if (last) { C.w *= 1.65; ra += way*.042*f; }
+      #endif
     }
     a.xy += ca;
     vec4 p = projectionMatrix*modelViewMatrix*vec4(a.x, ua, -a.y, 1.);
-    float wide = C.w*(.5 + .7*seed.y*seed.y)*(.7 + .5*a.z);
+    float wide = abs(C.w)*(.5 + .7*seed.y*seed.y)*(.7 + .5*a.z);
     #ifdef FLIGHT
     if (C.x >= 8. || C.y >= 8.) wide *= 1.03 + .52*seed.z;
     #endif
@@ -347,6 +364,7 @@ export function createBell(flight = false) {
     return m;
   });
   const crew = Array.from({ length: count }, () => ({ from: 0, to: 0, way: 0 }));
+  const returning = new Set();
   let clock = 0, fresh = true;
   return {
     mesh: group, crew,
@@ -428,10 +446,19 @@ export function createBell(flight = false) {
         }
       }
       staff(crew, wants, fresh);
+      if (flight) {
+        for (let i=8;i<slots;i++) if (wants[i]) returning.delete(rings[i].family);
+      }
       if (flight) for (const c of crew) {
         if (c.from === c.to) continue;
-        c.way += dt / (rings[c.to].arrive ?? swim);
-        if (c.way >= 1) { c.from = c.to; c.way = 0; }
+        const family = rings[c.from].family;
+        if (!c.way && family && c.to<8 && swim>.1 && !returning.has(family)
+          && !rings.some((q,i)=>q.family===family && wants[i])) {
+          returning.add(family);
+          c.late = true;
+        }
+        c.way += dt / (c.late ? .49 : rings[c.to].arrive ?? swim);
+        if (c.way >= 1) { c.from = c.to; c.way = 0; c.late = false; }
       }
       const before = new Array(slots).fill(0), after = new Array(slots).fill(0);
       for (const c of crew) { before[c.from]++; after[c.to]++; }
@@ -439,7 +466,7 @@ export function createBell(flight = false) {
       crew.forEach((c, i) => {
         if (flight) {
           const j = i * 28 + 20;
-          data[j] = c.from; data[j+1] = c.to; data[j+2] = c.way; data[j+3] = size;
+          data[j] = c.from; data[j+1] = c.to; data[j+2] = c.way; data[j+3] = c.late ? -size : size;
           data[j+4] = a[c.from]++; data[j+5] = before[c.from]; data[j+6] = b[c.to]++; data[j+7] = after[c.to];
           return;
         }

@@ -22,7 +22,7 @@ export function createPowers(rings, wants, crew) {
       row[x] = Math.max(row[x],255*strength*(1-(i/span)**2)**2);
     }
   }
-  let press = 0, fade = 1;
+  let family, press = 0, fade = 1;
   function put(key, n, point, r, light, shape = {}) {
     let i = slots.get(key);
     if (i == null) {
@@ -30,7 +30,7 @@ export function createPowers(rings, wants, crew) {
       if (i < 0) return;
       slots.set(key, i);
     }
-    rings[i] = { x: point.x, y: -point.z, high: point.y || 0, r, light: light * fade, arrive: .085, ...shape };
+    rings[i] = { family, x: point.x, y: -point.z, high: point.y || 0, r, light: light * fade, arrive: .085, ...shape };
     wants[i] = n;
   }
   function shove(v, ship, lane) {
@@ -242,12 +242,18 @@ export function createPowers(rings, wants, crew) {
       for (const [key,i] of slots) if (!live.has(i) && !wants[i]) { slots.delete(key); rings[i] = idle; }
       wants.fill(0,first);
       press = 0; fade = F.fade * (F.calm ? .68 : 1);
+      family = 'shove';
       let lane = 0;
       for (const v of swarm?.volleys || []) shove(v,F.ship,++lane);
+      family = 'pin';
       for (const p of works?.pins || []) pin(p);
+      family = 'bomb';
       if (works) bomb(works);
+      family = 'pull';
       for (const v of swarm?.hauls || []) pull(v,F);
+      family = 'plow';
       if (works) plow(works);
+      family = 'lift';
       lift(swarm?.lift,F);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
