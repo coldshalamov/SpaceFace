@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bb5cbf6b6a50f057254bf84f2518e26dd18782f5d89283e113b72dd31a015e57",
+  "contentHash": "69f375a9a5cac5812bd8958f1e3cbc796a3a8ede7463f8595ecca9eebdabf5e9",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit-lod1.node.lod1-motion-towline-acknowledge-hull.dynamic",
@@ -315,16 +315,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "500b431cd517ac3b542b232b86a6915483a27daf258deb00799bd9cb2ae8b8a3",
+      "geometryHash": "361853113ab1896255f02ee5c3304709fb92d77b703677d89418f85392cbb27a",
       "id": "sf.render.towline-kit-lod1.node.lod1-hull.primitive.0",
-      "indexCount": 3819,
+      "indexCount": 5115,
       "indexed": true,
       "materialHash": "85bdf89c5a600fe7a9babe49fafb86c817d25974632ab8ab17fa278f4df1ed43",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.towline-kit-lod1.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2544
+      "vertexCount": 3348
     },
     {
       "bounds": {
@@ -355,26 +355,26 @@
       "bounds": {
         "max": [
           11.84000015258789,
-          1.5751601523136014,
-          7.844521267884789
+          2.254030057587709,
+          8.969826084542916
         ],
         "min": [
           -11.140905380249023,
-          -1.2246010369037503,
-          -7.844521267884789
+          -1.2246311394358538,
+          -8.969826084542916
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df84c0185625fe45822d2416d6c08e49008b7606eebd038e46f19ed6712c106e",
+      "geometryHash": "4aaf76f8ff4ebda1efc9ba4aca882639a7b3c6d5f24c50aa973bba941866390b",
       "id": "sf.render.towline-kit-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 2787,
+      "indexCount": 3459,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.towline-kit-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1104
+      "vertexCount": 1488
     },
     {
       "bounds": {
@@ -797,7 +797,7 @@
         11.490452766418457,
         0,
         0.3495473861694336,
-        0.17527955770492554,
+        0.5146994590759277,
         0,
         1
       ],
@@ -825,7 +825,7 @@
         11.490452766418457,
         0,
         0.3495473861694336,
-        0.17527955770492554,
+        0.5146994590759277,
         0,
         1
       ]
@@ -1290,7 +1290,7 @@
     }
   },
   "render": {
-    "bytes": 100560,
+    "bytes": 114316,
     "resources": [
       {
         "bytes": 5381,
@@ -1329,14 +1329,14 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9e272626d3ac2f2ec2644fa8d76bcb42bb60da379956294c4a75f0c6d0d2bb1a",
+    "sha256": "8bdd22ba3b24c0a2ac83537b5ce9996a991a9a78114efe67de661f3f8b969158",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.4295473098754883,
-        1.1231078698143815,
+        1.1230928185483298,
         0
       ],
       "max": [
@@ -1346,12 +1346,12 @@
       ],
       "min": [
         -11.140905380249023,
-        -1.2246010369037503,
+        -1.2246311394358538,
         -9.000059107667152
       ],
       "size": [
         23.140905380249023,
-        4.695417813436263,
+        4.695447915968367,
         18.000118215334304
       ]
     },
@@ -2014,7 +2014,7 @@
           11.490452766418457,
           0,
           0.3495473861694336,
-          0.17527955770492554,
+          0.5146994590759277,
           0,
           1
         ],
@@ -2042,7 +2042,7 @@
         ],
         "min": [
           -11.319999694824219,
-          -1.2246010369037503,
+          -1.2246311394358538,
           -9.000059107667152
         ]
       },
@@ -2255,7 +2255,7 @@
               "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
             }
           ],
-          "indexCount": 7590,
+          "indexCount": 9558,
           "level": "lod1",
           "materials": [
             {
@@ -2278,21 +2278,21 @@
             },
             {
               "hash": "85bdf89c5a600fe7a9babe49fafb86c817d25974632ab8ab17fa278f4df1ed43",
-              "indexCount": 4149,
+              "indexCount": 5445,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 1383,
-              "vertexCount": 2696
+              "triangleCount": 1815,
+              "vertexCount": 3500
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
-              "indexCount": 3051,
+              "indexCount": 3723,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 1017,
-              "vertexCount": 1270
+              "triangleCount": 1241,
+              "vertexCount": 1654
             }
           ],
           "nodeIds": [
@@ -2313,12 +2313,12 @@
             ],
             "min": [
               -11.140905380249023,
-              -1.2246010369037503,
+              -1.2246311394358538,
               -9.000059107667152
             ]
           },
-          "triangleCount": 2530,
-          "vertexCount": 4227
+          "triangleCount": 3186,
+          "vertexCount": 5415
         },
         "lod2": {
           "drivenParts": [
@@ -2342,7 +2342,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit_lod1.glb"
   },
-  "runtimeHash": "59cc9238518a31c94dd3bd9108284f4b7cc20b412f90bc262cc5259b15b401d6",
+  "runtimeHash": "e1927d8e4f2261a5de287125f8ac34918fc61b8ee5ab8536b83746dcec25af77",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2354,7 +2354,7 @@
         ],
         "min": [
           -11.140905380249023,
-          -1.2246010369037503,
+          -1.2246311394358538,
           -9.000059107667152
         ]
       },

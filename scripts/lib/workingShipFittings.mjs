@@ -183,7 +183,105 @@ function redKite(get, level) {
   }
 }
 
+// The clamp tug takes its load through the jaws. A pair of dark rams
+// disappear under the iron cheeks, well outside the travelling shoes.
+function mara(get, level) {
+  const hull = get('Hull'), frame = get('MechanicalDark');
+  for (const d of sides) {
+    const z = 7.1 * d;
+    hull.section(0, [0, 1.33, z], [
+      [2.6, .13, .21, .07, iron], [3.5, .47, .48, .15, copper],
+      [5.5, .47, .48, .15, iron], [5.8, .34, .33, .12, iron],
+      [9.7, .34, .33, .12, copper], [10, .43, .46, .12, copper],
+      [11.2, .22, .36, .1],
+    ]);
+    if (!level) {
+      hull.beam([5.77, 1.67, z], [9.9, 1.67, z], .114, .82, 6);
+      for (const x of [3.45, 9.68]) {
+        frame.box([x, .12, d * 7.84], [.5, 1.82, .28]);
+        frame.beam([x, 1.53, z], [x, .91, d * 7.84], .2, 1, 4);
+      }
+    }
+    // Shallow troughed shoulders wrap the round back. Keep the white
+    // towline slash and the roof lamps clear.
+    hull.section(0, [0, 1.54, 3.23 * d], [
+      [-10.9, .21, .35, .09, iron], [-8.84, .99, 1, .27, enamel],
+      [-3.13, .99, .94, .25, iron], [1.91, .55, .83, .22],
+    ]);
+    frame.box([-6.22, 2.54, d * 3.27], [4.68, .07, 1.18]);
+    if (level < 2) {
+      for (let i = 0; i < 5; i++) {
+        hull.box([-8 + i * .88, 2.59, d * 3.27], [.42, .08, 1.06], i ? .59 : copper);
+      }
+      hull.beam([-3.3, 2.3, 3.87 * d], [3.7, 1.56, d * 5.39], .19, copper, 6);
+    }
+  }
+  frame.section(1, [-7, 2.58, 0], [[-.16, 1.3, 1.46, .26], [.042, 1.18, 1.39, .24]]);
+  hull.box([-6.83, 2.615, 0], [1.9, .03, 1.67], .73);
+  if (!level) for (const z of sides) frame.box([-6.64, 2.63, z * .39], [1.1, .012, .14]);
+}
+
+// Odo watches the payout from a blister on the off side of the guide.
+// A pair of rubbing strakes protect the long sides of the winch boat.
+function odo(get, level) {
+  const hull = get('Hull'), frame = get('MechanicalDark');
+  hull.section(0, [0, 2, .92], [
+    [.76, .16, .44, .1, iron], [1.79, .89, .9, .22, enamel],
+    [3.84, .87, .9, .22, iron], [4.02, .86, .86, .21, .17],
+    [4.91, .38, .75, .2, iron], [5.16, .18, .6, .11],
+  ]);
+  if (level < 2) {
+    frame.box([2.94, 2.876, .92], [1.2, .092, .9]);
+    hull.box([3.06, 2.922, .92], [.75, .045, .59], .92);
+    hull.beam([3.91, 2.78, .88], [5.13, 2.12, .88], .064, enamel);
+  }
+  for (const d of sides) {
+    hull.section(0, [0, .45, d * 2.26], [
+      [-10.72, .3, .25, .1, iron], [-8.92, .72, .7, .21, iron],
+      [-4.5, .72, .7, .21, copper], [-4.1, .72, .7, .21, iron],
+      [5, .61, .46, .18, iron], [7.42, .24, .1, .08],
+    ]);
+    if (level < 2) {
+      hull.beam([-8.17, 1, d * 2.76], [4.96, .83, d * 2.65], .109, .59);
+      for (const x of [-3, 2]) {
+        hull.beam([x, 1.83, d * 1.69], [x - .48, .78, d * 2.71], .185, x < 0 ? copper : enamel, 6);
+      }
+    }
+  }
+}
+
+// Kit carries two bottles on a protected service spine. Folded davits
+// reach towards the side steps, leaving clear access to both empty beds.
+function kit(get, level) {
+  const hull = get('Hull'), frame = get('MechanicalDark');
+  for (const d of sides) {
+    const z = .85 * d;
+    hull.radial(0, [0, 1.55, z], [
+      [-6.74, .31, iron], [-6.28, .66, .9], [-3.12, .66, copper],
+      [-2.81, .66, .9], [-2.5, .4, iron], [-2.32, .22],
+    ], level ? 8 : 12);
+    if (level < 2) {
+      for (const x of [-5.79, -3.81]) {
+        frame.radial(0, [x, 1.55, z], [[-.1, .704], [.1, .704]], 10);
+      }
+    }
+    const heel = [-1.12, 1.12, 7.48 * d], knuckle = [.82, 1.59, 5.92 * d];
+    const toe = [4.49, 1.08, 4.85 * d];
+    frame.beam(heel, knuckle, .465, 1, 6);
+    hull.beam(knuckle, toe, .41, .9, 6);
+    hull.radial(1, heel, [[-.35, .66, iron], [.28, .66, copper], [.47, .46]], 8);
+    if (level < 2) {
+      hull.radial(1, knuckle, [[-.77, .54, iron], [.37, .54, copper], [.53, .34]], 8);
+      hull.beam([-.87, 1.03, d * 6.83], [3.44, 1.14, d * 4.53], .16, copper);
+      frame.beam([-7.74, .25, d * 8.63], [-.37, .25, d * 8.63], .34, 1, 6);
+    }
+  }
+}
+
 const fittings = new Map([
+  ['SF_SHIP_TOWLINE_MARA', mara],
+  ['SF_SHIP_TOWLINE_ODO', odo],
+  ['SF_SHIP_TOWLINE_KIT', kit],
   ['SF_SHIP_MOTHLIGHT_TENDER', mothlight],
   ['SF_SHIP_KILNBACK', kilnback],
   ['SF_SHIP_RED_KITE', redKite],

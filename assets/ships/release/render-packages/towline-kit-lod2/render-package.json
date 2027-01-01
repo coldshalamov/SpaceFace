@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e30e068ebf69248d0015eba7801b317785dfb1b3e091c74fd0c1790833ade84b",
+  "contentHash": "6faa6c606c030ce659f86549326efd52e2bb7bb4f32357dba6e6c0fb543f05a8",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull.dynamic",
@@ -315,16 +315,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3245a53181536e826e4c09423d76553dcbc042c63c08610cb824db825accd5c5",
+      "geometryHash": "a59e972980802a4deb3d8150154efccee1ef9877b74a8c6dbf7380f98dafd779",
       "id": "sf.render.towline-kit-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 1815,
+      "indexCount": 2751,
       "indexed": true,
       "materialHash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1102
+      "vertexCount": 1686
     },
     {
       "bounds": {
@@ -355,26 +355,26 @@
       "bounds": {
         "max": [
           11.84000015258789,
-          1.5735188396310198,
+          1.985780499557895,
           7.84480944392002
         ],
         "min": [
           -11.137640953063965,
-          -1.2174297244881975,
+          -1.2174991589588349,
           -7.84480944392002
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e964a0d30e7362a35d9974e85bb57fa42d32dc34ce8e36b65950e0c61e43e0a",
+      "geometryHash": "67342cec69ca1f8c9a2cd885a30600bfcc40f4747640c7cd5e7af458d5074fc3",
       "id": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1125,
+      "indexCount": 1245,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 523
+      "vertexCount": 595
     },
     {
       "bounds": {
@@ -797,7 +797,7 @@
         11.488820552825928,
         0,
         0.3511795997619629,
-        0.17804455757141113,
+        0.38414067029953003,
         0,
         1
       ],
@@ -825,7 +825,7 @@
         11.488820552825928,
         0,
         0.3511795997619629,
-        0.17804455757141113,
+        0.38414067029953003,
         0,
         1
       ]
@@ -1290,7 +1290,7 @@
     }
   },
   "render": {
-    "bytes": 66344,
+    "bytes": 74128,
     "resources": [
       {
         "bytes": 5381,
@@ -1329,14 +1329,14 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "01f42604813da2066917264211bfeee3f106e41f8022301671500376e0459146",
+    "sha256": "83c52e89f8b291d99b3fc9425a84d6f498c1fec949d55aab343e1ec9c2dbbc17",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.4311795234680176,
-        1.1227064464627472,
+        1.1226717292274286,
         0
       ],
       "max": [
@@ -1346,12 +1346,12 @@
       ],
       "min": [
         -11.137640953063965,
-        -1.2174297244881975,
+        -1.2174991589588349,
         -9.00048426181559
       ],
       "size": [
         23.137640953063965,
-        4.6802723419018895,
+        4.680341776372527,
         18.00096852363118
       ]
     },
@@ -2014,7 +2014,7 @@
           11.488820552825928,
           0,
           0.3511795997619629,
-          0.17804455757141113,
+          0.38414067029953003,
           0,
           1
         ],
@@ -2042,7 +2042,7 @@
         ],
         "min": [
           -11.319999694824219,
-          -1.2174297244881975,
+          -1.2174991589588349,
           -9.00048426181559
         ]
       },
@@ -2272,7 +2272,7 @@
               "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
             }
           ],
-          "indexCount": 3384,
+          "indexCount": 4440,
           "level": "lod2",
           "materials": [
             {
@@ -2295,21 +2295,21 @@
             },
             {
               "hash": "c3de4213c02427e2cb7cb9be9abc3308d007787b209c1e7f6c9b7bae309d92a0",
-              "indexCount": 1935,
+              "indexCount": 2871,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 645,
-              "vertexCount": 1182
+              "triangleCount": 957,
+              "vertexCount": 1766
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
-              "indexCount": 1197,
+              "indexCount": 1317,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 399,
-              "vertexCount": 571
+              "triangleCount": 439,
+              "vertexCount": 643
             }
           ],
           "nodeIds": [
@@ -2330,19 +2330,19 @@
             ],
             "min": [
               -11.137640953063965,
-              -1.2174297244881975,
+              -1.2174991589588349,
               -9.00048426181559
             ]
           },
-          "triangleCount": 1128,
-          "vertexCount": 1889
+          "triangleCount": 1480,
+          "vertexCount": 2545
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit_lod2.glb"
   },
-  "runtimeHash": "295e2cc88e993143bd4960dca603df06de94b4c0afd0d5e6426129c89f45de41",
+  "runtimeHash": "1fbbfac851f3fd6a90dd455dafef4b8694aa75a66f5ac0c1b9e9ef67e4466d48",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2354,7 +2354,7 @@
         ],
         "min": [
           -11.137640953063965,
-          -1.2174297244881975,
+          -1.2174991589588349,
           -9.00048426181559
         ]
       },

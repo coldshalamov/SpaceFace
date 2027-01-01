@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "622a39fb783973fa85b19747c5f3f89314d0873b1193339651b9b60095a00ac7",
+  "contentHash": "f00a511fd1de324e632683e4be766697ac8a939c323653284dde001e0ab46904",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit.node.lod0-motion-towline-acknowledge-hull.dynamic",
@@ -315,16 +315,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "02faf6ffe735fc5ed74cffbb14dc6b18e53e0a1763dc3f98bfe372d70a871630",
+      "geometryHash": "9524ebf1566649c0924786495521b09f85e583fec8007956fa437c77527d2f52",
       "id": "sf.render.towline-kit.node.lod0-hull.primitive.0",
-      "indexCount": 11679,
+      "indexCount": 13263,
       "indexed": true,
       "materialHash": "2fac1022b2a145404c202d494de5726931578529d3e6e0a4abaa17d253416a4f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.towline-kit.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4481
+      "vertexCount": 5461
     },
     {
       "bounds": {
@@ -355,26 +355,26 @@
       "bounds": {
         "max": [
           11.84000015258789,
-          1.574451278295196,
-          7.845614964682528
+          2.253662343733471,
+          8.970875464444136
         ],
         "min": [
           -11.140000343322754,
-          -1.225199650373138,
-          -7.845614964682528
+          -1.2248618562151603,
+          -8.970875464444136
         ]
       },
       "drawMode": 4,
-      "geometryHash": "43c2673ecb6abefa1f186c9a567cf386e5f1b7c5850297f9514bf45c358b95bf",
+      "geometryHash": "d05bc074976d793c56723a1ca1b296adfc375b0326075824fd9b3243165373ea",
       "id": "sf.render.towline-kit.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 5073,
+      "indexCount": 5745,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.towline-kit.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1756
+      "vertexCount": 2140
     },
     {
       "bounds": {
@@ -797,7 +797,7 @@
         11.490000247955322,
         0,
         0.34999990463256836,
-        0.17462581396102905,
+        0.5144002437591553,
         0,
         1
       ],
@@ -825,7 +825,7 @@
         11.490000247955322,
         0,
         0.34999990463256836,
-        0.17462581396102905,
+        0.5144002437591553,
         0,
         1
       ]
@@ -1290,7 +1290,7 @@
     }
   },
   "render": {
-    "bytes": 138580,
+    "bytes": 154380,
     "resources": [
       {
         "bytes": 5381,
@@ -1329,14 +1329,14 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9dcf14a2d5e5aaac0a088d835a83b8e0b6384578a5d7f156a252ceec53934413",
+    "sha256": "9f527581a388b5366a86512a9a1f9a39d535a208a161d9bcb4555091498ab2f6",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.42999982833862305,
-        1.1248867976337886,
+        1.1250556947127774,
         0
       ],
       "max": [
@@ -1346,12 +1346,12 @@
       ],
       "min": [
         -11.140000343322754,
-        -1.225199650373138,
+        -1.2248618562151603,
         -8.999740592669454
       ],
       "size": [
         23.140000343322754,
-        4.700172896013854,
+        4.699835101855875,
         17.999481185338908
       ]
     },
@@ -2014,7 +2014,7 @@
           11.490000247955322,
           0,
           0.34999990463256836,
-          0.17462581396102905,
+          0.5144002437591553,
           0,
           1
         ],
@@ -2042,7 +2042,7 @@
         ],
         "min": [
           -11.319999694824219,
-          -1.225199650373138,
+          -1.2248618562151603,
           -8.999740592669454
         ]
       },
@@ -2238,17 +2238,17 @@
               "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
             }
           ],
-          "indexCount": 19056,
+          "indexCount": 21312,
           "level": "lod0",
           "materials": [
             {
               "hash": "2fac1022b2a145404c202d494de5726931578529d3e6e0a4abaa17d253416a4f",
-              "indexCount": 12243,
+              "indexCount": 13827,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 4081,
-              "vertexCount": 4665
+              "triangleCount": 4609,
+              "vertexCount": 5645
             },
             {
               "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
@@ -2270,12 +2270,12 @@
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
-              "indexCount": 6201,
+              "indexCount": 6873,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 2067,
-              "vertexCount": 2108
+              "triangleCount": 2291,
+              "vertexCount": 2492
             }
           ],
           "nodeIds": [
@@ -2296,12 +2296,12 @@
             ],
             "min": [
               -11.140000343322754,
-              -1.225199650373138,
+              -1.2248618562151603,
               -8.999740592669454
             ]
           },
-          "triangleCount": 6352,
-          "vertexCount": 7061
+          "triangleCount": 7104,
+          "vertexCount": 8425
         },
         "lod1": {
           "drivenParts": [
@@ -2342,7 +2342,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit.glb"
   },
-  "runtimeHash": "e120f93b679a10ad87bfef10be4aa5146d2441cb32b20eeb84ddeef5b2233765",
+  "runtimeHash": "acd0c0a23d5990c7e9e3f2f7e78af99a3840f48ca9519da5330e868e20207247",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2354,7 +2354,7 @@
         ],
         "min": [
           -11.140000343322754,
-          -1.225199650373138,
+          -1.2248618562151603,
           -8.999740592669454
         ]
       },

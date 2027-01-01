@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "17fc56059adc0ac9a95e024ecb51d0e2e58eae45f620de4ee199c11ceccad515",
+  "contentHash": "46bd09df4d4c5f98ed980d5d5f3ed339441d29f34b4a60680b6dbf8716827f44",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-odo-lod2.node.lod2-motion-towline-winch-hull.dynamic",
@@ -301,25 +301,25 @@
         "max": [
           11.993589401245117,
           3.909427122271639,
-          2.7864202181842614
+          2.960413218599602
         ],
         "min": [
           -12.994524955749512,
           -1.172539309657198,
-          -2.7836102168109704
+          -2.960413218599602
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d7848ed1527da0b08af2f7e2b0ee350fe95f7902708c5fa758b800cd9abcec97",
+      "geometryHash": "c07d6e6a11554baadc1c33aca42a201da50010a51e10e6533f03fca3718cb649",
       "id": "sf.render.towline-odo-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 705,
+      "indexCount": 1533,
       "indexed": true,
       "materialHash": "88fa44f11d29da93c987c626005e4c110516cd43546f90dc6004fcdbc4735566",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.towline-odo-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 369
+      "vertexCount": 897
     },
     {
       "bounds": {
@@ -670,7 +670,7 @@
         0,
         -0.5004677772521973,
         1.3684439063072205,
-        0.0014050006866455078,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -698,7 +698,7 @@
         0,
         -0.5004677772521973,
         1.3684439063072205,
-        0.0014050006866455078,
+        0,
         1
       ]
     },
@@ -1210,7 +1210,7 @@
     }
   },
   "render": {
-    "bytes": 55160,
+    "bytes": 61352,
     "resources": [
       {
         "bytes": 5381,
@@ -1249,7 +1249,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "b0e0ee4f248cd93b274d2f1f9bb5a04200b0617db98d40897aa08d6ff614f9d9",
+    "sha256": "bf96709eaa11b2ec92e07182e0c854189c714a479fedeab0220f1b3c1780da1e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1764,7 +1764,7 @@
           0,
           -0.5004677772521973,
           1.3684439063072205,
-          0.0014050006866455078,
+          0,
           1
         ],
         "name": "LOD2_Hull",
@@ -2116,7 +2116,7 @@
               "nodeName": "MOTION_TOWLINE_WINCH"
             }
           ],
-          "indexCount": 2877,
+          "indexCount": 3705,
           "level": "lod2",
           "materials": [
             {
@@ -2139,12 +2139,12 @@
             },
             {
               "hash": "88fa44f11d29da93c987c626005e4c110516cd43546f90dc6004fcdbc4735566",
-              "indexCount": 1137,
+              "indexCount": 1965,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 379,
-              "vertexCount": 583
+              "triangleCount": 655,
+              "vertexCount": 1111
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
@@ -2177,15 +2177,15 @@
               -2.983252859117056
             ]
           },
-          "triangleCount": 959,
-          "vertexCount": 1385
+          "triangleCount": 1235,
+          "vertexCount": 1913
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_odo_lod2.glb"
   },
-  "runtimeHash": "fe77344ba2fa53d1db034984bc3359a52a32d09f95828c732001b67b73192f70",
+  "runtimeHash": "6b12cb5bfbe6e9b3c70762583959105438047b84d3c191de2f3d836e2633df0d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
