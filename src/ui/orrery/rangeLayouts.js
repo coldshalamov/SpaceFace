@@ -138,6 +138,16 @@ html:root body #screens #sf-range .sf-range__drawer.is-open:not([hidden]) {
 #sf-range .sf-range__facts .k-row__sub { color:#b0c5ce; font-size:13px; }
 #sf-range .sf-range__facts .k-row__name { color:#f3ecde; }
 #sf-range .sf-range__facts .k-row.is-prose .k-row__name { color:#ffdb95; }
+@layer base {
+  #screens #sf-range .sf-range__drawer .k-row:focus-visible,
+  #screens #sf-range .sf-range__ladder button.sf-range__word:focus-visible {
+    outline:2px solid #ffefcf !important; outline-offset:-4px !important;
+    box-shadow:inset 0 0 0 6px #070d13 !important;
+  }
+  #screens #sf-range .sf-range__ladder button.sf-range__word[aria-current="true"]:focus-visible {
+    outline-color:#201b12 !important; outline-offset:-5px !important; box-shadow:none !important;
+  }
+}
 @media (min-width:1100px) and (min-height:640px) {
   ${TX} .sf-range__ladder { display:grid !important; width:100%; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px !important;
     counter-reset:lesson; background:#070b10b8; }

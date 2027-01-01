@@ -2977,7 +2977,9 @@ export const rangeScreen = {
       }
     };
     this._onCanvasKeyDown = (event) => {
-      if (event.code !== 'Tab') return;
+      // Let Tab and Shift+Tab cross the course in either direction without
+      // changing which controls exist halfway through the focus walk.
+      if (event.code !== 'Enter' || event.repeat || !this._els.drawer.hidden) return;
       event.preventDefault();
       cue('open');
       this._openDrawer('rules');
@@ -3010,13 +3012,7 @@ export const rangeScreen = {
         if (this._ctx && this._ctx.screenManager) this._ctx.screenManager.popScreen();
         return;
       }
-      if (event.code === 'Tab') {
-        event.preventDefault();
-        if (typeof event.stopPropagation === 'function') event.stopPropagation();
-        cue('open');
-        this._openDrawer('rules');
-        return;
-      }
+      if (event.code === 'Tab') return;
       const sets = this._controlMap.codeSets;
       let handled = false;
       if (sets.yawLeft.has(event.code)) { this._held.yawLeft = true; handled = true; }
@@ -3131,7 +3127,7 @@ export const rangeScreen = {
     }
 
     this._hideEmpty();
-    // The rungs hang along the foot as words; the column stays closed until Rules / Bestiary / Tab.
+    // The rungs hang along the foot as words; the column stays closed until Rules / Bestiary / Enter on the course.
     this._closeDrawer();
     // Rescue fallback (PQ-163.00 / PQ-163.01): opening the Range mid-rescue lands on the rung that
     // teaches the current verb. Only the swing has a dedicated rung; other verbs start at
@@ -3688,7 +3684,7 @@ export const rangeScreen = {
     }[this._sim.id] || '';
     this._els.canvas.setAttribute(
       'aria-label',
-      `${sentenceCase(this._sim.rule)}. Fly with ${this._controlMap.movementLabel}. Turn with ${this._controlMap.turnLabel}. Fire ${this._controlMap.fireLabel}. Tether ${this._controlMap.tetherLabel}. Boost ${this._controlMap.boostLabel}. ${powerVerb} Tab opens rules. Escape closes.`,
+      `${sentenceCase(this._sim.rule)}. Fly with ${this._controlMap.movementLabel}. Turn with ${this._controlMap.turnLabel}. Fire ${this._controlMap.fireLabel}. Tether ${this._controlMap.tetherLabel}. Boost ${this._controlMap.boostLabel}. ${powerVerb} Enter opens rules. Escape closes.`,
     );
   },
 
@@ -4461,7 +4457,9 @@ export const rangeScreen = {
     const rect = canvas.getBoundingClientRect();
     // Backed at the display's pixel ratio and drawn in CSS pixels: the course stays as sharp as
     // the DOM around it on a 150% laptop or a retina panel.
-    return fitCanvas(canvas, Math.max(320, rect.width), Math.max(180, rect.height), this._els.canvasCtx);
+    // If the canvas is mounted but short, using a 180px minimum on just
+    // one axis squashes every hull and turns the course rings into ovals.
+    return fitCanvas(canvas, rect.width || 320, rect.height || 180, this._els.canvasCtx);
   },
 
   _render() {
