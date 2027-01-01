@@ -5,9 +5,10 @@ import { at,mesh } from '../well/kit.js';
 export async function tessera(root,kit) {
   const ship=at(root,new T.Group());
   const model=await loadShip();
-  at(ship,model.root);
+  // A single shot within 85 m. Avoid a late LOD switch during ignition.
+  at(ship,model.tiers[0]);
   const plugs=[];
-  model.root.traverse(m=>{
+  ship.traverse(m=>{
     if(m.name.endsWith('_cork') || m.name.endsWith('_lamp') || m.name.endsWith('_pendulum')) plugs.push(m);
   });
   const port=at(ship,new T.Group(),-1.5,1.2,-4.35);
@@ -66,5 +67,5 @@ export async function tessera(root,kit) {
       ring.material.opacity=.8-.44*t;
     });
   };
-  return Object.assign(draw,{dispose:model.dispose});
+  return Object.assign(draw,{dispose(){model.root.add(model.tiers[0]);model.dispose();}});
 }

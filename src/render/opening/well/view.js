@@ -73,6 +73,12 @@ export async function createWellView(site, canvas, flight) {
     scene.background = hall.space;
   }
   if (well) depthFirst(well);
+  // On direct starts compile the incoming room's actual light counts.
+  if(site.climb) {
+    hall.room.visible=false;
+    cast.visible=false;
+    yard.root.visible=true;
+  }
   await stage.rehearse(camera);
   scene.background = background;
   return {

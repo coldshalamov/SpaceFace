@@ -140,11 +140,10 @@ export async function climbView(scene,kit,site,hall,drone) {
   }
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
-  const ship=await tessera(root,kit);
+  const [ship,scrap,tow,parts]=await Promise.all([
+    tessera(root,kit),spoil(root,kit),towView(root,kit),yard(kit)
+  ]);
   const rock=gap(root,kit);
-  const scrap=await spoil(root,kit);
-  const tow=await towView(root,kit);
-  const parts=await yard(kit);
   const count=countView(root,kit,parts);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
@@ -203,5 +202,5 @@ export async function climbView(scene,kit,site,hall,drone) {
       }
     }
   };
-  return Object.assign(draw,{dispose(){parts.dispose();tow.dispose();fleet.dispose();ship.dispose();}});
+  return Object.assign(draw,{root,dispose(){parts.dispose();tow.dispose();fleet.dispose();ship.dispose();}});
 }
