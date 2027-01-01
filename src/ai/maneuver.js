@@ -374,7 +374,12 @@ export class ManeuverPlanner {
     // Tactical Enemy Mind waypoints take locomotion ownership explicitly. Authored formations
     // remain in charge for unmodified pilots and ordinary hull-doctrine PRESS behavior.
     const mindOwned = behavior && behavior.maneuver && behavior.maneuver.enemyMindOwned === true;
-    let choreo = !mindOwned && this.squadFrames ? this.squadFrames.planFor(entityId) : null;
+    const plan = this.squadFrames ? this.squadFrames.planFor(entityId) : null;
+    // A fodder river has no slot for a pilot of its own mind, so two owners flew one hull. Falling
+    // back in means the river's place for it, and a shoved hull coasts whoever was flying it.
+    const inCohort = mindOwned && plan !== null && plan.role === 'fodder';
+    let choreo = mindOwned && !(inCohort && (plan.coast || behavior.maneuver.enemyMindRegroup === true))
+      ? null : plan;
     const baseIntent = behavior && behavior.maneuver ? behavior.maneuver : {
       kind: ManeuverKind.HOLD,
       targetId: null,
@@ -550,6 +555,8 @@ export class ManeuverPlanner {
       desired = applyFriendlySeparation(desired, selfPose, contactSource.friends, this.config);
       if (!choreo) {
         desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, target);
+        // A wingman peeling off to flank crosses the lanes of the ones still flying the river.
+        if (inCohort) desired = giveWayToFriends(desired, selfPose, contactSource.friends);
       }
     }
     desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config, huntTarget, runtime);

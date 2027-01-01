@@ -1029,7 +1029,11 @@ async function runSwarmCohort(seed, opts) {
     const live = ships.filter((e) => e && e.alive !== false);
     const positions = live.map((e) => ({ x: e.pos.x, z: e.pos.z }));
     const velocities = live.map((e) => e.vel);
+    // Since ea80e639ac an Adventure fighter has a mind, and one or two leave the river to flank.
+    // The river's own spacing is that of the ships still flying it; everyone counts for contacts.
+    const river = live.filter((e) => !isFlanking(host, e));
     const nn = nearestNeighborStats(positions);
+    nn.nnMean = nearestNeighborStats(river.map((e) => ({ x: e.pos.x, z: e.pos.z }))).nnMean;
     const flowMin = nnMinSamples.length ? Math.min(...nnMinSamples) : nn.nnMin;
     const wallMs = nsToMs(nowNs() - started);
     const target = { x: player.pos.x, z: player.pos.z };
@@ -1055,6 +1059,7 @@ async function runSwarmCohort(seed, opts) {
       reacquired: reacqTick != null,
       collisions: trace.contacts.length,
       alive: live.length,
+      flanking: live.length - river.length,
       maxNeighbors: peakNeighbors,
       usedSpatialHash: hashSeen,
       neighborBound: count,
@@ -1117,6 +1122,11 @@ function spawnFodderCohort(host, { squadId, recipeId, count, actuatorAuthorityMu
     }));
   }
   return ships;
+}
+
+function isFlanking(host, ship) {
+  const decision = host.runtime.getHelpers().aiCore.lastDecisionByEntity.get(ship.id);
+  return String(decision?.enemyMind?.verb || '').startsWith('flank');
 }
 
 function shovedReacquired(shoved) {

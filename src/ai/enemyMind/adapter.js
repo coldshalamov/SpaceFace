@@ -71,7 +71,7 @@ function mindManeuver(base = {}, mind) {
     formationBound: base?.formationBound || 170, breakFormation: true,
     flightPoint: { ...mind.goal }, faceTarget: mind.faceTarget,
     formationLocked: false, ramAuthorized: false, crossingLane: false,
-    attackLine: null, enemyMindOwned: true, reason: `enemy_mind:${mind.verb}:${mind.phase}`,
+    attackLine: null, enemyMindOwned: true, enemyMindRegroup: mind.verb === 'regroup', reason: `enemy_mind:${mind.verb}:${mind.phase}`,
   };
 }
 
