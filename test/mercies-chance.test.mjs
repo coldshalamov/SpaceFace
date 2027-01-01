@@ -300,8 +300,13 @@ test('PL-292: they pace you, run the fuel line, and wave you off at the junction
   assert.equal(waved.length, 1, 'qualified pacer gets the wave-off');
   assert.equal(lead.data.lampsFlashing, true, 'the wave-off is lamps');
   assert.equal(commsOf(rec, CONVOY_WAVE_OFF_LINE).length, 1, 'exact wave-off line');
-  assert.ok(rec.removes.includes(lead.id), 'the convoy departs at the junction');
-  assert.ok(rec.removes.includes(wing.id), 'the wing departs with the lead');
+  assert.equal(rec.removes.includes(lead.id), false, 'the convoy departs but is not removed in view');
+  assert.equal(rec.removes.includes(wing.id), false, 'the wing departs with the lead, also in no pop-out');
+  lead.pos = { x: player.pos.x + 700, z: player.pos.z };
+  wing.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(convoyGodmotherPlant, state, 1);
+  assert.ok(rec.removes.includes(lead.id), 'the convoy is gone once out of sight');
+  assert.ok(rec.removes.includes(wing.id), 'the wing is gone once out of sight');
 });
 
 test('PL-292: siphon from the line early and the convoys share your hull number at junctions', () => {
@@ -542,13 +547,17 @@ test('PL-296: the racer offers the slipstream free and taking the ride lends rea
   assert.ok(racer, 'the racer is in the queue behind you');
   assert.equal(commsOf(rec, BORROWED_BOOST_OFFER_LINE).length, 1, 'one free offer, exact');
   assert.equal(racer.data.plants.pl296.grudge, false);
-  // Take the ride: depart at slip speed with the racer astern.
+  // Take the ride: depart at slip speed with the racer astern (it flew in from out of sight).
+  racer.pos = { x: player.pos.x - 120, z: player.pos.z };
   player.vel = { x: 0, z: 60 };
   sweep(borrowedBoostPlant, state, 1, 1 / 60);
   assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_started').length === 1, 'the borrowed boost engages');
   sweep(borrowedBoostPlant, state, 3, 1); // slipWindowS 1.5 elapses
-  assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_over').length === 1, 'one ride, then they are gone');
-  assert.ok(rec.removes.includes(racer.id), 'the racer departs after the ride');
+  assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_over').length === 1, 'one ride, then they fly off');
+  assert.equal(rec.removes.includes(racer.id), false, 'the racer is not removed in view');
+  racer.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(borrowedBoostPlant, state, 1, 1);
+  assert.ok(rec.removes.includes(racer.id), 'the racer is gone once out of sight');
 });
 
 test('PL-296: bump them at the gate and queues stop offering — but the racer is in the next one', () => {
@@ -560,7 +569,7 @@ test('PL-296: bump them at the gate and queues stop offering — but the racer i
   // The bump: a fast player-caused impact at the gate.
   bus.emit('physics:impact', { causalActorId: player.id, aId: racer.id, bId: player.id, preSolveClosingSpeed: 60 });
   assert.equal(eventsOf(rec, BORROWED_BOOST_EVENT, 'bumped').length, 1, 'the bump bites');
-  assert.ok(rec.removes.includes(racer.id), 'the racer peels off, indifferent');
+  assert.equal(rec.removes.includes(racer.id), false, 'the racer peels off out of sight, indifferent');
   // Queues stop offering: a fresh queue visit spawns them — with nothing to give.
   player.pos = { x: 900, z: 0 }; // leave the queue
   sweep(borrowedBoostPlant, state, 2, 1);
@@ -989,14 +998,18 @@ test('PL-304: the coach idles at the mouth, coaches one clean takeoff, and paces
   assert.equal(commsOf(rec, AFTER_HOURS_COACH_LINE).length, 1, 'Easy throttle. Hold the line.');
   assert.equal(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'coaching').length, 1);
   assert.equal(coach.data.plants.pl304.role, 'retired_pilot');
-  // Take the coaching: a clean takeoff through the mouth.
+  // Take the coaching: a clean takeoff through the mouth (the coach flew in alongside).
+  coach.pos = { x: player.pos.x + 90, z: player.pos.z };
   player.vel = { x: 60, z: 0 };
   sweep(afterHoursCoachPlant, state, 1, 1 / 60);
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'clean_takeoff').length === 1, 'the clean takeoff registers');
   sweep(afterHoursCoachPlant, state, 6, 1); // paceOutS 5
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'paced_out').length === 1, 'the coach paces you out, then waves');
   assert.equal(coach.data.lampsFlashing, true, 'the wave is lamps');
-  assert.ok(rec.removes.includes(coach.id), 'the coach is gone when the lesson is done');
+  assert.equal(rec.removes.includes(coach.id), false, 'the coach waves off but is not removed in view');
+  coach.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(afterHoursCoachPlant, state, 1, 1);
+  assert.ok(rec.removes.includes(coach.id), 'the coach is gone once out of sight');
 });
 
 test('PL-304: mock the coaching and the mouth is empty the next time you launch, and stays empty', () => {
@@ -1007,7 +1020,7 @@ test('PL-304: mock the coaching and the mouth is empty the next time you launch,
   // The mock: a hard ram on the coach reads as the mockery.
   bus.emit('physics:impact', { causalActorId: player.id, aId: coach.id, bId: player.id, preSolveClosingSpeed: 50 });
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'mouth_emptied').length === 1, 'the mouth empties');
-  assert.ok(rec.removes.includes(coach.id), 'the coach leaves at once');
+  assert.equal(rec.removes.includes(coach.id), false, 'the coach leaves, not removed at once in view');
   // The next launch finds the mouth empty, and the one after that.
   player.pos = { x: 900, z: 0 };
   sweep(afterHoursCoachPlant, state, 2, 1);

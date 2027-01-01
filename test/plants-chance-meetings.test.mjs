@@ -317,7 +317,10 @@ test('PL-157: filling the gap syncs the lamps and the far dock tips the fourth s
   const share = eventsOf(rec, EMPTY_BERTH_EVENT, 'share_taken');
   assert.equal(share.length, 1, 'fourth share taken');
   assert.ok(share[0].payload.podId, 'share is a real pod');
-  assert.ok(rec.removes.includes(convoy[0].id), 'convoy departs politely');
+  assert.equal(rec.removes.includes(convoy[0].id), false, 'convoy departs politely, not removed in view');
+  for (const ship of convoy) ship.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(emptyBerthPlant, state);
+  assert.ok(rec.removes.includes(convoy[0].id), 'convoy gone once out of sight');
 });
 
 test('PL-157: fly sloppy and be boxed out halfway with no share', () => {
@@ -338,7 +341,10 @@ test('PL-157: fly sloppy and be boxed out halfway with no share', () => {
   }
   assert.equal(eventsOf(rec, EMPTY_BERTH_EVENT, 'boxed_out').length, 1, 'boxed out');
   assert.equal(eventsOf(rec, EMPTY_BERTH_EVENT, 'share_taken').length, 0, 'no share');
-  assert.ok(rec.removes.includes(convoy[0].id), 'the berth closed');
+  assert.equal(rec.removes.includes(convoy[0].id), false, 'the berth closed, convoy not removed in view');
+  for (const ship of convoy) ship.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(emptyBerthPlant, state);
+  assert.ok(rec.removes.includes(convoy[0].id), 'convoy gone once out of sight');
 });
 
 test('PL-157: the convoy flies a line clear of rock, and stays away when there is none', () => {
@@ -404,7 +410,10 @@ test('PL-206: break off and lose them', () => {
   const lost = eventsOf(rec, MEASURING_HULL_EVENT, 'lost_them');
   assert.equal(lost.length, 1);
   assert.equal(lost[0].payload.reason, 'broke_off');
-  assert.ok(rec.removes.includes(hull.id), 'lost them');
+  assert.equal(rec.removes.includes(hull.id), false, 'lost them, but not removed in view');
+  hull.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(measuringHullPlant, state);
+  assert.ok(rec.removes.includes(hull.id), 'gone once out of sight');
 });
 
 test('PL-206: turn and confront and they bolt', () => {
@@ -415,7 +424,10 @@ test('PL-206: turn and confront and they bolt', () => {
   assert.equal(eventsOf(rec, MEASURING_HULL_EVENT, 'bolted').length, 1, 'they bolt');
   assert.ok(hull.data.intent.boost === true, 'bolting on a boosted lease');
   sweep(measuringHullPlant, state, 1, MEASURING_HULL_TUNING.boltIntentS + 1);
-  assert.ok(rec.removes.includes(hull.id), 'gone after the bolt');
+  assert.equal(rec.removes.includes(hull.id), false, 'bolted away, not removed in view');
+  hull.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(measuringHullPlant, state);
+  assert.ok(rec.removes.includes(hull.id), 'gone once out of sight after the bolt');
 });
 
 test('PL-206: let them follow and the sector ends with a wondering receipt', () => {

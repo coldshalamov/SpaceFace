@@ -99,7 +99,7 @@ export const borrowedBoostPlant = {
     }
 
     const enc = this._memory.get('enc');
-    if (!enc) return;
+    if (!enc) { this._seeOff(player); return; }
     const racer = this._entity(enc.racerId);
     if (!racer || racer.alive === false) { this._memory.delete('enc'); return; }
 
@@ -136,8 +136,8 @@ export const borrowedBoostPlant = {
       } else if (!enc.rideDone) {
         enc.rideDone = true;
         this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'ride_over', racerId: enc.racerId, t: now });
-        // The racer is gone the moment the ride is theirs to give no longer.
-        this._remove(enc.racerId);
+        // The ride is over: they fly off out of sight before they are gone.
+        this._memory.set('leaving', [enc.racerId]);
         this._memory.delete('enc');
       }
     }
@@ -188,14 +188,13 @@ export const borrowedBoostPlant = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
     const head = finite(player.rot, 0);
-    const pos = {
-      x: finite(player.pos.x) - Math.cos(head) * (BORROWED_BOOST_TUNING.slipRangeWu + 30),
-      z: finite(player.pos.z) - Math.sin(head) * (BORROWED_BOOST_TUNING.slipRangeWu + 30),
-    };
+    const pos = encounter.clearFarPoint(this.state, player.pos, head + Math.PI);
+    if (!pos) return null;
     const spec = makeShipEntitySpec('ship_wasp', {
       team: 2, factionId: 'faction_free', pos,
       ai: { archetype: 'racer', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -218,7 +217,7 @@ export const borrowedBoostPlant = {
     enc.offered = false;
     this._cue('warning', null, 0.6, 1);
     this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'bumped', racerId: enc.racerId, until: now + BORROWED_BOOST_TUNING.grudgeSeasonS, t: now });
-    this._remove(enc.racerId); // they peel off, indifferent
+    this._memory.set('leaving', [enc.racerId]); // they peel off, indifferent
     this._memory.delete('enc');
   },
 
@@ -227,6 +226,16 @@ export const borrowedBoostPlant = {
     if (!enc || !p || p.id !== enc.racerId) return;
     this._memory.delete('enc');
     this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'racer_dead', hullId: p.id, t: this._now() });
+  },
+
+  // Fly off away from the pilot; gone only once he cannot see the racer.
+  _seeOff(player) {
+    const ids = this._memory.get('leaving');
+    if (!ids) return;
+    const still = encounter.stepSeeOff(this, ids, player.pos,
+      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
   },
 
   _sweepExpired(now) {

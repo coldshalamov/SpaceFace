@@ -94,6 +94,24 @@ export const emptyBerthPlant = {
 
   update: encounter.trafficTurn,
 
+  _stepTraffic(now) {
+    this._seeOff();
+    const enc = this._memory.get('enc');
+    if (enc) this._stepEncounter(enc, now);
+  },
+
+  // Fly off away from the pilot; gone only once he cannot see them.
+  _seeOff() {
+    const ids = this._memory.get('leaving');
+    if (!ids) return;
+    const player = this._player();
+    if (!player || !player.pos) return;
+    const still = encounter.stepSeeOff(this, ids, player.pos,
+      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
+  },
+
   _stepEncounter(enc, now) {
     const lead = this._entity(enc.convoyIds[0]);
     const farBeacon = this._entity(enc.farBeaconId);
@@ -180,6 +198,7 @@ export const emptyBerthPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'hauler', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -292,10 +311,9 @@ export const emptyBerthPlant = {
   _endEncounter(enc) {
     for (const id of enc.convoyIds) {
       releaseTrafficReaction(this, this._entity(id));
-      this._remove(id);
     }
-    this._remove(enc.startBeaconId);
-    this._remove(enc.farBeaconId);
+    // The convoy flies off out of sight; the beacons stay standing until the sector turns.
+    this._memory.set('leaving', [...enc.convoyIds]);
     this._memory.delete('enc');
   },
 

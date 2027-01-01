@@ -107,9 +107,22 @@ export const afterHoursCoachPlant = {
     }
 
     const enc = this._memory.get('enc');
-    if (!enc) return;
+    if (!enc) { this._seeOff(player); return; }
     const coach = this._entity(enc.coachId);
     if (!coach || coach.alive === false) { this._memory.delete('enc'); return; }
+
+    // Hold the alongside slot until the lesson starts; they flew in from out of sight.
+    if (enc.coachingLive && !enc.coached) {
+      const head = finite(player.rot, 0);
+      const dx = finite(player.pos.x) + Math.cos(head) * 90 - finite(coach.pos.x);
+      const dz = finite(player.pos.z) + Math.sin(head) * 90 - finite(coach.pos.z);
+      const d = Math.hypot(dx, dz) || 1;
+      const held = requestTrafficReaction(this, coach, {
+        moveX: dx / d, moveZ: dz / d,
+        boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 40,
+      }, 3);
+      if (!held) releaseTrafficReaction(this, coach); // refused: abort
+    }
 
     // Take the coaching: a clean takeoff reads as idle -> clean speed, no blemish.
     const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
@@ -212,14 +225,13 @@ export const afterHoursCoachPlant = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
     const head = finite(player.rot, 0);
-    const pos = {
-      x: finite(player.pos.x) + Math.cos(head) * 90 + 40,
-      z: finite(player.pos.z) + Math.sin(head) * 90 - 30,
-    };
+    const pos = encounter.clearFarPoint(this.state, player.pos, head);
+    if (!pos) return null;
     const spec = makeShipEntitySpec('ship_drifter', {
       team: 2, factionId: 'faction_free', pos,
       ai: { archetype: 'coach', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -275,7 +287,17 @@ export const afterHoursCoachPlant = {
     const enc = this._memory.get('enc');
     if (!enc) return;
     this._memory.delete('enc');
-    if (enc.coachId != null) this._remove(enc.coachId);
+    if (enc.coachId != null) this._memory.set('leaving', [enc.coachId]);
+  },
+
+  // Fly off away from the pilot; gone only once he cannot see the coach.
+  _seeOff(player) {
+    const ids = this._memory.get('leaving');
+    if (!ids) return;
+    const still = encounter.stepSeeOff(this, ids, player.pos,
+      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
   },
 
   _sweepExpired(now) {

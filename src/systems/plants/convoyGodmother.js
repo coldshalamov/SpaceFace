@@ -156,6 +156,7 @@ export const convoyGodmotherPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'pacer', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -238,13 +239,33 @@ export const convoyGodmotherPlant = {
     this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'hull_shared', gateId: p.gateId, t: now });
   },
 
+  _stepTraffic(now) {
+    this._seeOff();
+    const enc = this._memory.get('enc');
+    if (enc) this._stepEncounter(enc, now);
+  },
+
+  // Fly off away from the pilot; gone only once he cannot see them.
+  _seeOff() {
+    const ids = this._memory.get('leaving');
+    if (!ids) return;
+    const player = this._player();
+    if (!player || !player.pos) return;
+    const still = encounter.stepSeeOff(this, ids, player.pos,
+      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
+  },
+
   _endEncounter(reason) {
     const enc = this._memory.get('enc');
     if (!enc) return;
     this._memory.delete('enc');
+    const leaving = [];
     for (const [id, row] of [...this._owned]) {
-      if (row.kind === 'freighter') this._remove(id);
+      if (row.kind === 'freighter') leaving.push(id);
     }
+    if (leaving.length) this._memory.set('leaving', leaving);
     this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'left', reason, t: this._now() });
   },
 

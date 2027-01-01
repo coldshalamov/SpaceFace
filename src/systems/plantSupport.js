@@ -234,6 +234,58 @@ export function retireOwned(id, now) {
   else this._remove(id);
 }
 
+// A stranger ship must be created and removed out of the pilot's sight, and stay awake
+// flying there: past the near radius it sleeps (activityClassification S3/S4) unless its
+// spec carries transitCritical before spawn. OUT_OF_SIGHT_WU is the silentMechanics range.
+export const OUT_OF_SIGHT_WU = 640;
+
+export function markTransitCritical(spec) {
+  if (spec) {
+    spec.data = spec.data || {};
+    spec.data.transitCritical = true;
+  }
+  return spec;
+}
+
+/** A place out of sight of `from` with nothing in it, turning a little further round each try. */
+export function clearFarPoint(state, from, bearing, distWu = OUT_OF_SIGHT_WU) {
+  for (let i = 1; i <= 4; i++) {
+    const x = finite(from && from.x) + Math.cos(bearing + 0.35 * i) * distWu;
+    const z = finite(from && from.z) + Math.sin(bearing + 0.35 * i) * distWu;
+    const taken = (state && state.entityList || []).some((e) => e.alive !== false && e.pos
+      && Math.hypot(e.pos.x - x, e.pos.z - z) < finite(e.radius) + 40);
+    if (!taken) return { x, z };
+  }
+  return null;
+}
+
+/** Leased intent flying straight away from the pilot (the silentMechanics see-off). */
+export function awayIntent(entPos, pilotPos) {
+  return {
+    moveX: 0, moveZ: 1, boost: false, brake: false, fire: false, fireGroup: null,
+    aimAngle: Math.atan2(finite(entPos && entPos.z) - finite(pilotPos && pilotPos.z),
+      finite(entPos && entPos.x) - finite(pilotPos && pilotPos.x)),
+  };
+}
+
+/**
+ * One see-off step: steer each still-near ship away through `steer`, remove the rest.
+ * Returns the ids still on their way out. The caller keeps them in its own memory row.
+ */
+export function stepSeeOff(plant, ids, pilotPos, steer, distWu = OUT_OF_SIGHT_WU) {
+  const still = [];
+  for (const id of ids || []) {
+    const ent = plant._entity ? plant._entity(id) : plant.state?.entities?.get?.(id);
+    if (ent?.pos && ent.alive !== false && distance(ent.pos, pilotPos) < distWu) {
+      steer(ent);
+      still.push(id);
+    } else {
+      plant._remove(id);
+    }
+  }
+  return still;
+}
+
 export function voiceTraffic(id, text, ttl = 5) {
   if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
     this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });

@@ -83,6 +83,24 @@ export const measuringHullPlant = {
     this._pace();
   },
 
+  _stepTraffic(now) {
+    this._seeOff();
+    const enc = this._memory.get('enc');
+    if (enc) this._stepEncounter(enc, now);
+  },
+
+  // Fly off away from the pilot; gone only once he cannot see the hull.
+  _seeOff() {
+    const ids = this._memory.get('leaving');
+    if (!ids) return;
+    const player = this._player();
+    if (!player || !player.pos) return;
+    const still = encounter.stepSeeOff(this, ids, player.pos,
+      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
+    if (still.length) this._memory.set('leaving', still);
+    else this._memory.delete('leaving');
+  },
+
   _stepEncounter(enc, now) {
     const hull = this._entity(enc.hullId);
     const player = this._player();
@@ -139,6 +157,7 @@ export const measuringHullPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'surveyor', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -182,7 +201,7 @@ export const measuringHullPlant = {
   _loseThem(enc, now, reason) {
     const hull = this._entity(enc.hullId);
     if (hull) releaseTrafficReaction(this, hull);
-    this._retire(enc.hullId, now);
+    this._memory.set('leaving', [enc.hullId]);
     this._memory.delete('enc');
     this.bus.emit(MEASURING_HULL_EVENT, { kind: 'lost_them', reason, t: now });
   },
@@ -202,7 +221,7 @@ export const measuringHullPlant = {
     const bolt = this._memory.get('bolt');
     if (bolt && now >= bolt.until) {
       releaseTrafficReaction(this, this._entity(bolt.hullId));
-      this._retire(bolt.hullId, now);
+      this._memory.set('leaving', [bolt.hullId]);
       this._memory.delete('bolt');
     }
     encounter.sweepExpired.call(this, now);
