@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
 import { buildFoundrySeatedLamp } from '../../arenaSets/foundryDeckLamps.js';
+import { fillWindows } from './carriers.js';
 import { storeLight } from './storedLight.js';
 import { at } from './kit.js';
 
@@ -57,6 +58,7 @@ export function works(parent, k) {
     },
     slab(mat, color, ...args) { piece(box, mat, color, ...args); },
     finish(bake = false) {
+      fillWindows(parent, fronts, k.people);
       const banks = [];
       for (const [{ geometry, material }, matrices] of fronts) {
         const group = at(parent, new T.InstancedMesh(geometry, material, matrices.length));

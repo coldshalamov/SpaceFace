@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mountSectorLights } from '../../sectorPaletteRig.js';
-import { at, block, drum } from './kit.js';
+import { carriers } from './carriers.js';
+import { at, block } from './kit.js';
 import { works } from './works.js';
 import { stone } from './galleries.js';
 
@@ -14,12 +15,7 @@ export function chamber(scene, k, site) {
     block(door, k.yellow, i * 4, 13, 0, 2.5, 1, 9).rotation.y = -0.4;
   }
   block(door, k.white, 0, 13, 5, 43, 0.7, 0.7);
-  for (const side of [-1, 1]) {
-    drum(scene, k.dark, side * 60, 0, -467, 9, 13);
-    drum(scene, k.iron, side * 60, 7, -467, 7, 3);
-    block(scene, k.wall, side * 60, 9, -467 + side * 9, 4, 4, 17);
-    block(scene, k.white, side * 60, 12, -467, 4, 1, 1);
-  }
+  const handle = carriers(scene, k, site);
   const rail = at(scene, new T.Group(), 0, 0, -325);
   const track = works(rail, k);
   for (let i = 0; i < 80; i++) {
@@ -50,7 +46,10 @@ export function chamber(scene, k, site) {
   crowd.frustumCulled = false;
   const mat = new T.Matrix4();
   at(scene, crowd);
+  let last = 0;
   return (now, camera) => {
+    handle(now - last);
+    last = now;
     burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;

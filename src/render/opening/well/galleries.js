@@ -27,10 +27,6 @@ function drawers(w, k, span, count, start) {
         w.cell(front, u, y + 1.8, z + (open ? -.5 : -2.2), width / 12.6, open ? .44 : .8);
       }
       w.beam(iron, u, y + 2, z - 3.9, width, 1, .64);
-      if (open) {
-        w.pipe(0xc39865, u, y + 1.9, z - 1.9, 2.8, 1.1);
-        w.pipe(0xffcf9c, u + 1.6, y + 2.2, z - 1.9, .85, .84);
-      }
       if (n % 7 === 1 || open) w.lamp(u - 1, y + 2.6, z - 3.8, 2.1, .65);
     }
   }
