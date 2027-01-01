@@ -20,7 +20,9 @@ export function freight(road, fleet, site, engine) {
     const front = railAt(head);
     const strength = site.ride ? T.MathUtils.smoothstep(now - site.ride.called, 0, 3)
       : T.MathUtils.smoothstep(head, -106, -26);
-    engine.set(front.x - 2, 1.3, -front.y + 11 + Math.min(0, head),
+    const yaw = Math.atan2(front.dx, -front.dy);
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    engine.set(front.x - 2 * cs + 11 * sn, 1.3, -front.y + 11 * cs + 2 * sn + Math.min(0, head),
       strength * (1 - T.MathUtils.smoothstep(head, WELL, WELL + 140)));
     for (let i = 0; i < cars.length; i++) {
       const body = site.ride?.wagons[i];

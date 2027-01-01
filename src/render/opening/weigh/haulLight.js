@@ -89,10 +89,24 @@ export const passage = `
     float shadow = (1.-smoothstep(-.06,.21,min(hood,drum)))*step(0.,k)*step(k,1.);
     float front = smoothstep(-3.,11.,v.z);
     float wake = smoothstep(0.,6.,-v.z)*(1.-smoothstep(120.,148.,-v.z));
-    float gaps = pow(max(0.,cos(.2618*(v.z+1.))),6.);
-    float flood = 10400.*front/(64.+dot(v,v))*(1.-shadow);
-    float windows = wake*(.26+gaps*6.)/(1.+abs(v.x)*.085);
-    return light + color*(flood*vec3(1.,.97,.86)+windows*vec3(1.,.64,.26))*engine.w;
+    float gaps = pow(max(0.,cos(.2618*(v.z-1.))),6.);
+    // Intersect the ray with the knee and cable planes on the way to rock.
+    float wall = abs(p.x-30.*max(0.,1.-abs(p.z+745.)/85.));
+    float height = max(wall-22.,p.y-14.9);
+    float reach = max(1.,max(abs(v.x),abs(v.y)));
+    float ribZ = p.z-v.z*clamp(height/reach,0.,.83);
+    float bars = 1.-smoothstep(.31,.66,abs(mod(ribZ+2.5,5.)-2.5));
+    float wireT = clamp((wall-20.2)/max(1.,abs(v.x)),0.,.92);
+    float sag = abs(sin(.314159*(p.z-v.z*wireT+5.)));
+    float wireY = p.y-v.y*wireT-7.02+1.31*sag;
+    float wires = 1.-smoothstep(.08,.18,min(abs(wireY),abs(abs(wireY)-.42*sag)));
+    float shade = max(.84*bars*smoothstep(.1,.94,height),.76*wires*smoothstep(20.3,22.,wall));
+    float flood = 5300.*front/(98.+dot(v,v))*(1.-shadow)*(1.-shade);
+    float windows = wake*(.14+gaps*3.8)/(1.+abs(v.x)*.085);
+    vec3 lit = color*(flood*vec3(1.,.91,.72)+windows*vec3(1.,.56,.21));
+    // Roll off the highlights except for the twelve metres at the nose.
+    float glare = 1.-smoothstep(0.,12.,abs(v.z));
+    return light + engine.w*lit/(1.+lit*(1.38-1.17*glare));
   }
 `;
 
