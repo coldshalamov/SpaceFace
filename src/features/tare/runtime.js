@@ -3,6 +3,7 @@ import { rooms, doors } from './rooms.js';
 import { advance, body, damageService, drive, remove } from './bodies.js';
 import { confine } from './rock.js';
 import { rope } from './rope.js';
+import { buildVug, stepVug } from './vug.js';
 import { buildWell, machines, contacts } from './well.js';
 
 import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
@@ -35,6 +36,12 @@ export const beats = [
       drive(site.pilot,0,-8);
       Object.assign(site.climb,{ quiet:-13, distance:1547, lamps:330 });
     }, camera:30, controls:['flight','rope','pull','shove','fire'] },
+  { id: 'vug', start: [6, -26], camera: 14, controls: ['flight', 'rope'], done: s => s.vug.done,
+    build(site) {
+      Object.assign(site.pilot, { mass: 1.9, radius: 2.4 });
+      buildVug(site);
+      site.vug.at = site.vug.from = 8;
+    } },
   { id: 'climb', start: [0, 1340], done: s => !!s.climb.done, build(site) {
       if (!site.hall) buildHall(site);
       buildClimb(site);
@@ -54,7 +61,7 @@ export function enterTare(beatId = 'cabinet') {
     held(b) { return this.lines.some(l => l.b === b); } };
   site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
   state.playerId = site.pilot.id;
-  if (!beat.inbound && !['cabinet-out', 'climb', 'tow'].includes(beat.id)) buildWell(site);
+  if (!beat.inbound && !['cabinet-out', 'climb', 'tow', 'vug'].includes(beat.id)) buildWell(site);
   beat.build?.(site);
   if (beat.id === 'haulway') {
     site.out = site.caught = site.fist.end = -10;
@@ -120,6 +127,12 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
+  if (site.vug) {
+    if (state.simTime < site.vug.from) return;
+    stepVug(site, dt, input);
+    advance(site.pilot, dt);
+    return;
+  }
   if (site.climb) return climb(site, dt, input);
   if (site.hall?.dent && state.simTime - site.hall.dent < .5) {
     site.hall.start += dt;
