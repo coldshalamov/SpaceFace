@@ -2,6 +2,7 @@
 // safe ring. Win and the dock lamps flash. Lose and they are already eyeing your wreck.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { isHostileToPlayer } from '../scannerReadModel.js';
 export const PL88_GATHERED_EVENT = 'plants:pl88:gathered';
 export const PL88_WIN_EVENT = 'plants:pl88:crowdWin';
 export const PL88_LOSE_EVENT = 'plants:pl88:crowdLose';
@@ -49,6 +50,8 @@ export const pl88Crowd = {
     if (!player || !player.pos) return;
     const T = PL88_TUNING;
     const list = state.entityList || [];
+    // Team 2 is the neutral side: haulers and workers near a town are not a fight.
+    const fights = (e) => e.type === 'ship' && isHostileToPlayer(e, player.team ?? 0, state);
 
     if (!this._gathered) {
       // A hostile active near a station, with the player in the same sightline.
@@ -57,7 +60,7 @@ export const pl88Crowd = {
       for (const e of list) {
         if (!e || e.alive === false || !e.pos) continue;
         if (!station && isStation(e)) station = e;
-        if (!hostile && e.team === 2 && e.type === 'ship') hostile = e;
+        if (!hostile && fights(e)) hostile = e;
       }
       if (!station || !hostile) return;
       if (Math.hypot(hostile.pos.x - station.pos.x, hostile.pos.z - station.pos.z) > T.townRangeWu) return;
@@ -85,7 +88,7 @@ export const pl88Crowd = {
     let anyHostile = false;
     for (const e of list) {
       if (!e || e.alive === false || !e.pos) continue;
-      if (e.team === 2 && e.type === 'ship') { anyHostile = true; break; }
+      if (fights(e)) { anyHostile = true; break; }
     }
     if (!anyHostile) {
       this._outcome = 'win';

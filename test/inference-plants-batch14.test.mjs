@@ -269,9 +269,10 @@ test('PL-87: the kid copies your slingshot, spins out, later lands it — applau
 
 test('PL-88: the crowd gathers, cheers the win, or eyes the wreck', () => {
   const h = boot(pl88Crowd, 'sector_ceres_belt');
+  h.player.team = 0;
   h.state.simTime = 25;
   h.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
-  const hostile = h.helpers.spawnEntity({ type: 'ship', team: 2, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 } });
+  const hostile = h.helpers.spawnEntity({ type: 'ship', team: 1, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, data: { ai: { huntPlayer: true } } });
   h.player.pos.x = 100; h.player.pos.z = 0;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL88_GATHERED_EVENT).length, 1, 'spectators gather');
@@ -285,15 +286,28 @@ test('PL-88: the crowd gathers, cheers the win, or eyes the wreck', () => {
 
   // Lose: they are already eyeing your wreck.
   const h2 = boot(pl88Crowd, 'sector_ceres_belt');
+  h2.player.team = 0;
   h2.state.simTime = 25;
   h2.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
-  h2.helpers.spawnEntity({ type: 'ship', team: 2, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 } });
+  h2.helpers.spawnEntity({ type: 'ship', team: 1, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, data: { ai: { huntPlayer: true } } });
   h2.player.pos.x = 100; h2.player.pos.z = 0;
   tick(h2.inst, h2.state, 0.2);
   h2.bus.emit('player:death', {});
   assert.equal(h2.bus.find(PL88_LOSE_EVENT).length, 1);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'The spectators are already eyeing your wreck.'));
   h2.inst.destroy();
+});
+
+test('PL-88: a neutral worker beside a town draws no crowd', () => {
+  const h = boot(pl88Crowd, 'sector_ceres_belt');
+  h.player.team = 0;
+  h.state.simTime = 25;
+  h.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 0 }, data: { station: true } });
+  h.helpers.spawnEntity({ type: 'ship', team: 2, mass: 60, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 } });
+  h.player.pos.x = 100; h.player.pos.z = 0;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL88_GATHERED_EVENT).length, 0);
+  h.inst.destroy();
 });
 
 test('PL-90: the wedged hauler swings free on the Line; idle it stays wedged', () => {
