@@ -79,7 +79,7 @@ function lateSheets(doc) {
 async function start() {
   if (SF_DEV && new URLSearchParams(window.location.search).get('opening') === 'tare') {
     const { startTare } = await import('./tareOpening.js');
-    return startTare(new URLSearchParams(window.location.search).get('beat'));
+    return startTare(new URLSearchParams(window.location.search).get('beat'), null, start);
   }
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
@@ -122,6 +122,7 @@ async function start() {
       bootMark('main-module-evaluated');
       clearStartupRetry(sessionStore());
     }).catch(() => { /* the title already presented the failure pane */ });
+    return title;
   } catch (error) {
     stopPainting?.();
     frameHost.stop();

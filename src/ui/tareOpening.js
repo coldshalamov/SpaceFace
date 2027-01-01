@@ -1,4 +1,5 @@
 import { nineHands } from '../features/tare/nineHands.js';
+import { crossSun } from './tareHandover.js';
 import { tareWire } from '../audio/tareWire.js';
 import { binding } from '../data/inputBindingLabels.js';
 import { adventureDoor, morningControls, shiftCaption } from './tareTitle.js';
@@ -6,7 +7,7 @@ import { enterTare, leaveTare, tickTare } from '../features/tare/runtime.js';
 import { createWellView } from '../render/opening/well/view.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 
-export async function startTare(beat, flight = null) {
+export async function startTare(beat, flight = null, start = null) {
   const site = enterTare(beat || 'cabinet');
   const replay=(beat==='nine-in'||beat==='nine-out') &&
     new URLSearchParams(location.search).get('hands')==='1';
@@ -31,7 +32,11 @@ export async function startTare(beat, flight = null) {
   if (flight) document.body.append(hud);
   else {
     hud.prepend(canvas);
-    document.body.replaceChildren(hud);
+    // Keep the Adventure canvas and UI mounts intact beneath this room.
+    const previous = document.querySelector('[data-tare-room]');
+    hud.dataset.tareRoom = site.beat.id;
+    if (previous) previous.replaceWith(hud);
+    else document.body.append(hud);
   }
   document.body.classList.remove('sf-boot-open');
   const events = new AbortController();
@@ -61,6 +66,7 @@ export async function startTare(beat, flight = null) {
   };
   let rope = false, shove = false, fire = false;
   listen('resize', view.resize);
+  document.addEventListener('visibilitychange', () => wire?.draw(), { signal: events.signal });
   listen('pointermove', e => { x = e.clientX; y = e.clientY; });
   listen('pointerdown', e => { wire?.unlock(); if (e.button === 0) fire = true; });
   listen('pointerup', e => { if (e.button === 0) fire = false; });
@@ -79,8 +85,10 @@ export async function startTare(beat, flight = null) {
   });
   const host = startBrowserFrameHost(window);
   let last, pending = 0;
+  let crossing = false;
   function closeRoom() {
-    host.stop();
+    if (events.signal.aborted) return;
+    if (!crossing) host.stop();
     events.abort();
     wire?.dispose();
     view.dispose();
@@ -144,7 +152,7 @@ export async function startTare(beat, flight = null) {
     if (next) {
       closeRoom();
       if (flight) hud.remove();
-      void startTare(next, flight);
+      void startTare(next, flight, start);
       return;
     }
     const stand = site.climb?.tow?.stand;
@@ -152,11 +160,19 @@ export async function startTare(beat, flight = null) {
       title.src = './assets/ui/kit/marks/logotype/spaceface-logotype.svg';
       hud.append(title);
     }
+    wire?.draw();
+    if (crossing) return;
     if (stand?.title) {
       title.hidden = false;
+      if (!start) return;
+      crossing = true;
+      host.stop();
+      view.releaseLighting();
+      last = undefined;
+      crossSun({ cut: ms, start, hud, title, fly: frame, release: closeRoom, signal: events.signal,
+        controls: () => ({ x, y, keys }) });
       return;
     }
-    wire?.draw();
     cue.hidden = !site.ride?.hint && !site.nine?.hint;
     if (!cue.hidden) cue.style.transform = `translate(${x}px,${y}px)`;
     const now = site.state.simTime;
