@@ -71,34 +71,40 @@ export function saveErrorText(payload = {}) {
   return saveErrorReasonText(payload) + (skipped ? ` ${skipped} — not loaded.` : '');
 }
 
-// A failed commit outlives the short receipt feed. Keep one keyboard/touch
-// retry in its lane until we receive an actual write confirmation or leave.
+// A failed commit outlives the short receipt feed. Only offer a retry when
+// the browser can actually write.
 export function saveRetryNotice(bus, root) {
-  let button = null, slot = null;
+  let notice = null, slot = null, readOnly = false;
   return (payload, savedSlot) => {
     if (!payload) {
       if (savedSlot != null && savedSlot !== slot) return false;
-      button?.remove();
-      button = slot = null;
+      notice?.remove();
+      notice = slot = null;
       return false;
     }
     const reason = String(payload.reason || '').split(':', 1)[0];
     if (!root?.ownerDocument || payload.trigger == null || payload.localSaved === true
-      || !['quota', 'backup_quota', 'write_failed', 'backup_write_failed', 'no_storage',
+      || !['quota', 'backup_quota', 'write_failed', 'backup_write_failed', 'no_storage', 'save_locks_unavailable',
         'local_storage_write_failed', 'shared_store_write_failed', 'write_verify_failed',
         'write_verify_parse'].includes(reason)) return false;
     slot = payload.slot || 'quick';
-    if (!button) {
-      button = root.ownerDocument.createElement('button');
-      button.type = 'button';
-      button.className = 'sf-toast sf-toast--warn sf-toast--in';
-      button.style.pointerEvents = 'auto';
-      button.setAttribute('aria-live', 'assertive');
-      button.addEventListener('click', () => bus.emit('game:save', { slot }));
-      root.prepend(button);
+    const blocked = reason === 'save_locks_unavailable';
+    if (!notice || blocked !== readOnly) {
+      notice?.remove();
+      readOnly = blocked;
+      notice = root.ownerDocument.createElement(readOnly ? 'div' : 'button');
+      notice.className = 'sf-toast sf-toast--warn sf-toast--in';
+      notice.setAttribute('aria-live', 'assertive');
+      if (!readOnly) {
+        notice.type = 'button';
+        notice.style.pointerEvents = 'auto';
+        notice.addEventListener('click', () => bus.emit('game:save', { slot }));
+      }
+      root.prepend(notice);
     }
     const full = reason === 'quota' || reason === 'backup_quota';
-    button.textContent = (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage')
+    notice.textContent = readOnly ? saveErrorText(payload)
+      : (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage')
       + ' · Try again · ' + saveSlotLabel(slot);
     return true;
   };
@@ -140,19 +146,22 @@ function saveErrorReasonText(payload = {}) {
     case 'stringify_failed':
       return 'Could not prepare ' + slot + ' for saving';
     case 'no_storage': return 'Browser storage is unavailable';
+    case 'save_locks_unavailable':
+      return 'Unsaved · This browser can’t save. Export existing saves from Load before switching browsers.';
     case 'local_storage_write_failed': return 'Could not confirm ' + slot + '. Check storage and try again.';
     case 'quota':
     case 'backup_quota':
+      return 'Save storage is full. Export a backup.';
     case 'write_failed':
     case 'backup_write_failed':
-      return 'Save storage is full; export a backup';
+      return 'Could not save ' + slot + kept + '. Check storage and try again.';
     case 'write_verify_parse':
     case 'write_verify_failed':
       if (innerReason === 'save_size_limit' || innerReason === 'import_too_large') {
         return slot + ' is too large to store' + kept;
       }
       if (innerReason === 'quota' || innerReason === 'backup_quota') {
-        return 'Save storage is full; export a backup';
+        return 'Save storage is full. Export a backup.';
       }
       return 'Could not verify the ' + slot + ' write' + kept;
     // SF-281 — the write bound refuses rather than truncates, and the refused write leaves

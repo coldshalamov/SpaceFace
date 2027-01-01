@@ -4,7 +4,50 @@ import { campaignStore } from './helpers/campaignStore.mjs';
 import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { wireSaveFeedback } from '../src/ui/uiRoot.js';
+import { saveErrorText } from '../src/ui/saveFeedback.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
+
+function receiptLane(bus) {
+  const doc = fakeDom(), lane = doc.createElement('div');
+  lane.ownerDocument = doc;
+  lane.prepend = node => {
+    node.remove = () => lane.children.splice(lane.children.indexOf(node), 1);
+    lane.insertBefore(node, lane.firstChild);
+  };
+  wireSaveFeedback(bus, { receiptLane: lane });
+  return lane;
+}
+
+test('read-only browser storage replaces retry with export guidance and never reports quota', async t => {
+  const { request } = await campaignStore(t);
+  let failure;
+  const { host } = saveWriterHarness(t, { transport: call => {
+    if (failure && call.op === 'write') throw new Error(failure);
+    return request(call);
+  } });
+  const sim = await createSimTestHost({ initExtra: { savePort: host.connect({ kind: 'campaigns' }).port } });
+  t.after(sim.dispose);
+  const save = sim.registry.get('save');
+  const lane = receiptLane(sim.bus), errors = [];
+  sim.bus.on('save:error', p => errors.push(p.reason));
+  assert.ok(await save.saveAsync('a'));
+  const original = await save.exportSlotAsync('a');
+  assert.ok(original);
+  failure = 'unavailable';
+  assert.equal(await save.saveAsync('a'), false);
+  assert.equal(lane.firstChild.tagName, 'button');
+  assert.doesNotMatch(saveErrorText({ reason: errors.at(-1) }), /full|quota/i);
+  failure = 'save_locks_unavailable';
+  for (const slot of ['auto', 'a']) assert.equal(await save.saveAsync(slot), false);
+  assert.deepEqual(errors, ['write_failed', 'save_locks_unavailable', 'save_locks_unavailable']);
+  assert.equal(lane.children.length, 1);
+  assert.notEqual(lane.firstChild.tagName, 'button');
+  assert.match(lane.textContent, /unsaved.*browser.*export.*existing/i);
+  assert.doesNotMatch(lane.textContent, /full|quota|try again/i);
+  assert.equal(await save.exportSlotAsync('a'), original);
+  assert.ok(await save.load('a'));
+  assert.equal(lane.children.length, 0);
+});
 
 test('rejected final commit keeps one actionable warning until a real manual retry lands', async t => {
   const { store, request } = await campaignStore(t);
@@ -17,13 +60,7 @@ test('rejected final commit keeps one actionable warning until a real manual ret
   t.after(sim.dispose);
   const { state } = sim;
   const save = sim.registry.get('save');
-  const doc = fakeDom(), lane = doc.createElement('div');
-  lane.ownerDocument = doc;
-  lane.prepend = node => {
-    node.remove = () => lane.children.splice(lane.children.indexOf(node), 1);
-    lane.insertBefore(node, lane.firstChild);
-  };
-  wireSaveFeedback(sim.bus, { receiptLane: lane });
+  const lane = receiptLane(sim.bus);
   const successes = [];
   sim.bus.on('save:completed', p => successes.push(p.slot));
   assert.ok(await save.saveAsync('a'));

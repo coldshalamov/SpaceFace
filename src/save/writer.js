@@ -242,7 +242,7 @@ export async function writeSnapshot(save, descriptor, data, options = {}) {
       return await save._campaignRequest({ op: 'write', campaignId: save._campaignId,
         slot: descriptor.slot, descriptor, data, card, options: { label, thumbnail, timer } });
     } catch (error) {
-      const reason = error.message === 'save_worker_failed' ? 'save_worker_failed'
+      const reason = error.message === 'save_worker_failed' || error.message === 'save_locks_unavailable' ? error.message
         : error.message === 'Newer save schema' ? 'newer_version'
         : /quota/i.test(error.message) ? 'quota' : error.message === 'superseded' ? 'superseded' : 'write_failed';
       return { ok: false, reason };

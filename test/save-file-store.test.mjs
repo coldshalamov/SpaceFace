@@ -728,7 +728,7 @@ test('a synchronous hosted open throw rejects its caller and the next write open
   assert.equal(openCount, 2, 'the write after a synchronous throw opens again');
 });
 
-test('hosted discovery visits only campaign keys first, then only each folder', async t => {
+function installHostedDatabase(t) {
   installFakeIDBKeyRange(t);
   const files = new Map();
   const queries = [];
@@ -770,6 +770,31 @@ test('hosted discovery visits only campaign keys first, then only each folder', 
     if (previousLocks) Object.defineProperty(navigator, 'locks', previousLocks);
     else delete navigator.locks;
   });
+  return { files, queries };
+}
+
+test('hosted saves without Web Locks keep both generations readable but refuse mutations', async t => {
+  const { files } = installHostedDatabase(t);
+  const pilot = createSaveFileStore().campaign('east');
+  await pilot.write('auto', flight('east', 1), bytes(1));
+  await pilot.write('auto', flight('east', 2), bytes(2));
+  const before = structuredClone(files);
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+  const store = createSaveFileStore();
+  assert.deepEqual(await store.campaignIds(), ['east']);
+  const campaign = store.campaign('east');
+  assert.equal((await campaign.list())[0].slot, 'auto');
+  await assert.rejects(campaign.write('auto', flight('east', 3), bytes(3)), /save_locks_unavailable/);
+  await assert.rejects(campaign.delete('auto'), /save_locks_unavailable/);
+  await assert.rejects(store.profile().write('race', header(1), bytes(1)), /save_locks_unavailable/);
+  assert.deepEqual(files, before);
+  assert.deepEqual((await campaign.read('auto')).payload, bytes(2));
+  assert.deepEqual((await campaign.readBackup('auto')).payload, bytes(1));
+  assert.deepEqual(await campaign.raw('auto'), before.get('campaigns/east/auto').file);
+});
+
+test('hosted discovery visits only campaign keys first, then only each folder', async t => {
+  const { files, queries } = installHostedDatabase(t);
   const hosted = createSaveFileStore();
   const swarmHeader = { ...header(1), kind: 'swarm' };
   await hosted.campaign('north').write('auto', flight('north', 1), bytes(1));

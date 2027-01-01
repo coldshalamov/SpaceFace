@@ -327,7 +327,12 @@ function hostedBackend(indexedDB, locks) {
       }
     }
   }
-  const write = work => locks.request('spaceface-saves', work);
+  // The generation check and the commit span transactions. Without the
+  // cross-tab lock we can still read and export, but cannot safely mutate.
+  function write(work) {
+    if (typeof locks?.request !== 'function') throw new Error('save_locks_unavailable');
+    return locks.request('spaceface-saves', work);
+  }
   // '/' (0x2F) and '0' (0x30) are consecutive code points, so the inclusive
   // [prefix, prefix-with-trailing-'/'-replaced-by-'0') range holds exactly the
   // keys starting with prefix: the char after the shared stem can lie in
