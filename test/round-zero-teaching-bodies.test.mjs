@@ -30,7 +30,7 @@ import { OPENING_LESSON_HOLD_TICKS } from '../src/systems/survivalWavePlanner.js
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
-import { SWARM_RULESET, SWARM_SPAWN_DISTANCE, swarmConcurrent } from '../src/data/swarmMode.js';
+import { SWARM_RULESET, SWARM_SPAWN_DISTANCE } from '../src/data/swarmMode.js';
 import {
   emptyCrucibleProfile,
   resetCrucibleMetaForTests,
@@ -301,9 +301,9 @@ test('a player with settled history gets the ordinary wave 1 — pack on time, n
   assert.equal(lessonRocks.length, 0, 'no lesson rock');
   assert.equal(h.fieldsSys._kernel.has(LESSON_WELL_ID), false, 'no lesson well');
 
-  // 559cfa2235 (PRI-11a): round one opens with the three-Wasp opening beat;
-  // the authored seven follow once the beat ends (1.5 s clock or first kill).
-  // Ordinary arrivals still hold the gate ring, never at handshake distance.
+  // Three Wasps first. Without a hit on the gate lamp the next two files
+  // follow at five and ten seconds, even if the first three are still alive.
+  assert.equal(plan.swarm.foundryStage, 'ten_wasps');
   tick(h, 30);
   assert.equal(liveHostiles(h).length, 3, 'the opening beat trio owns the room first');
   for (const hostile of liveHostiles(h)) {
@@ -313,8 +313,9 @@ test('a player with settled history gets the ordinary wave 1 — pack on time, n
     );
   }
   tick(h, 120);
-  assert.equal(liveHostiles(h).length, swarmConcurrent(1),
-    'the pack follows the beat to full strength');
+  assert.equal(liveHostiles(h).length, 3, 'ending the opening beat does not ring the lamp');
+  tick(h, 480);
+  assert.equal(liveHostiles(h).length, 10, 'all ten come through the gate');
 });
 
 // 321e6d287a deleted the automatic first-run detection: history (missing,
