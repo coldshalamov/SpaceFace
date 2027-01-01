@@ -1,3 +1,4 @@
+import { shoveHome } from './tessera.js';
 import { advance, clamp, drive } from './bodies.js';
 
 export function ringCount(mass,seconds) {
@@ -12,6 +13,7 @@ export function approach(site,b,input,dt) {
   const s=b.stand ??= {start:now,x:p.pos.x,z:p.pos.z-400,misses:0};
   const age=now-s.start;
   const dx=s.x-p.pos.x, dz=s.z-p.pos.z;
+  if(s.blind && now-s.blind>.6) return shoveHome(site,s,input,dt);
   p.mass=2;
   const travel=s.release ? now-s.release : 0;
   // The slow count is already eleven teeth in as we round the stone.

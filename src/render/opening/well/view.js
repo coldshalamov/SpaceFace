@@ -103,7 +103,8 @@ export async function createWellView(site, canvas, flight) {
       const climb = site.climb;
       const loaded = climb?.jib.taken && !climb.jib.released;
       const tight = !!climb || !site.hall;
-      const scale = site.hall ? 1.55 : 1.75;
+      const stand=climb?.tow?.stand;
+      const scale = stand ? 1 : site.hall ? 1.55 : 1.75;
       const exertion = input.pull || input.fire || site.lines.some(l => l.pull > .08 || l.tension > 5000);
       const tow = climb?.tow;
       const attempt = Math.max(0,1-2.4*(now-(tow?.attempt ?? -1)));
@@ -124,6 +125,7 @@ export async function createWellView(site, canvas, flight) {
       drone.root.position.copy(p.pos);
       const settled = !site.climb && site.hall?.outside ? T.MathUtils.smoothstep(now - site.hall.outside, 0, 1.45) : 0;
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
+      drone.root.visible=!stand?.docked;
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
         grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.73, now);

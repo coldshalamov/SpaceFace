@@ -118,6 +118,11 @@ export async function towView(root,kit) {
       alder.visible=!!h.release && h.travel<8;
       bus.visible=!!h.retry && !h.cast;
       if(bus.visible) bus.position.set(h.x-8,0,p.z+26-(now-h.retry)*7);
+      if(h.portX!=null) {
+        bus.visible=!h.ignition;
+        bus.rotation.set(0,Math.PI,0);
+        bus.position.set(h.docked?h.portX:p.x,0,(h.docked?h.portZ:p.z)+11+(h.back??8));
+      }
       if(alder.visible) alder.position.set(h.x,0,h.z+Math.max(0,189-90*h.travel)-Math.max(0,h.travel-4.1)*12);
     }
     pendant.rotation.x=.18*Math.sin(age*3.1)+.32*Math.sin(5*Math.max(0,(s.end??now)-(s.parted??now)));

@@ -35,7 +35,7 @@ export function countView(root,kit,parts) {
   for(const part of [parts.bow,parts.stern]) at(barge,part.clone());
   barge.scale.setScalar(.72);
   return Object.assign((s,now)=>{
-    place.visible=!!s;
+    place.visible=!!s && !(now-s.blind>3.5);
     if(!s) return;
     stand(s,now);
     place.position.set(s.x,0,s.z);

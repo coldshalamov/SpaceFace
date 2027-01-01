@@ -34,13 +34,14 @@ test('the yard is built before flight, with constant lights and finite batches',
   scene.traverse(o=>initial.add(o));
   let peak=0, batches=0, leaders=0, towTris=0, towCalls=0;
   const input={moveX:0,moveZ:-1,aimWorld:{x:0,z:-1850}};
-  for(let i=0; i<10500 && !site.climb.tow?.end; i++) {
+  for(let i=0; i<14500 && !site.climb.tow?.stand?.ignition; i++) {
     input.rope=i===1300;
     tickTare(site,input);
-    if(i%30 && site.climb.tow?.start!==site.state.simTime) continue;
+    if(i%10 && site.climb.tow?.start!==site.state.simTime) continue;
     chase.follow(1/60,site.state.simTime);
     yard(site.state.simTime,camera);
     scene.updateMatrixWorld();
+    scene.traverse(o=>{if(o.isLOD) o.update(camera);});
     let calls=0, tris=0, lights=0;
     scene.traverseVisible(o=>{
       assert.ok(initial.has(o));
@@ -55,7 +56,7 @@ test('the yard is built before flight, with constant lights and finite batches',
       tris+=count*(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;
     });
     assert.equal(lights,6);
-    if(site.climb.tow) {
+    if(site.climb.tow && !site.climb.tow.stand) {
       towTris=Math.max(towTris,tris);
       towCalls=Math.max(towCalls,calls);
     }
@@ -65,7 +66,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   assert.ok(leaders>0);
   console.log('tow with the first forty, excluding actor and post',towTris,towCalls);
   console.log('yard including fleet, excluding actor and post',peak,batches);
-  assert.ok(site.climb.tow?.end);
+  assert.ok(site.climb.tow?.stand?.ignition);
   const { cutters, barges } = site.climb;
   assert.ok(cutters.some(b=>b.at>20 && b.at<30));
   assert.ok(cutters.some(b=>b.at>35 && barges.some(h=>h.at===b.at)));

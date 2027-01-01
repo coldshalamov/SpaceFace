@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { countView } from './count.js';
+import { tessera } from './tessera.js';
 import { gap } from './gap.js';
 import { spoil } from './spoil.js';
 import { towView } from './tow.js';
@@ -139,6 +140,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   }
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
+  const ship=await tessera(root,kit);
   const rock=gap(root,kit);
   const scrap=await spoil(root,kit);
   const tow=await towView(root,kit);
@@ -172,6 +174,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       sun.intensity=4.4;
       scene.environmentIntensity=.12;
     }
+    ship(b?.stand,site.pilot,now);
     count(b?.stand,now);
     rock(b?.stand,p);
     scrap(b,now);
@@ -189,7 +192,12 @@ export async function climbView(scene,kit,site,hall,drone) {
       beacon.position.copy(b.bus.pos);
       beacon.position.y+=8;
       beacon.intensity=430;
+      if(b.stand?.blind) {
+        beacon.position.copy(p);
+        beacon.position.y=9;
+        beacon.intensity=b.stand.cough ? 1400 : 660;
+      }
     }
   };
-  return Object.assign(draw,{dispose(){parts.dispose();tow.dispose();fleet.dispose();}});
+  return Object.assign(draw,{dispose(){parts.dispose();tow.dispose();fleet.dispose();ship.dispose();}});
 }
