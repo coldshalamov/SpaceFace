@@ -96,6 +96,7 @@ export async function spoil(root,kit,options={}){
     const m=new T.InstancedMesh(geometry,material,8);
     m.frustumCulled=false;
     m.count=0;
+    m.setColorAt(0,new T.Color());
     group.add(m);
     return m;
   });
