@@ -33,6 +33,11 @@ const fits = [
   ['pods/pod_cargo_container', 3200, 'LOD0_MOTION_POD_PING_Lights_Cyan'],
   ['pods/pod_47a_evidence_spindle', 9700, 'LOD0_Beacon_Amber'],
   ['pods/pod_repair_patch', 1500, 'Repair_Patch'],
+  ['gear/skid_quad', 1000],
+  ['gear/skid_trio', 1000, 'Skid_Replacement_Foot'],
+  ['cockpits/cockpit_slab', 600],
+  ['cockpits/cockpit_recessed', 450],
+  ['cockpits/cockpit_dome', 1900],
 ];
 
 for (const [file, budget, preserved] of fits) {
@@ -43,11 +48,11 @@ for (const [file, budget, preserved] of fits) {
       n, parent: n.getParentNode(), matrix: n.getWorldMatrix(),
       materials: n.getMesh()?.listPrimitives().map(p => p.getMaterial()) || [],
     }));
-    const fixed = original.find(({ n }) => n.getName() === preserved).n.getMesh().listPrimitives()[0];
-    const fixedPositions = fixed.getAttribute('POSITION');
+    const fixed = preserved && original.find(({ n }) => n.getName() === preserved).n.getMesh().listPrimitives()[0];
+    const fixedPositions = fixed?.getAttribute('POSITION');
     await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
     assert.equal(root.listNodes().length, original.length);
-    assert.equal(fixed.getAttribute('POSITION'), fixedPositions);
+    if (fixed) assert.equal(fixed.getAttribute('POSITION'), fixedPositions);
     for (const { n, parent, matrix, materials } of original) {
       assert.equal(n.getParentNode(), parent, n.getName());
       assert.deepEqual(n.getWorldMatrix(), matrix, n.getName());

@@ -149,7 +149,75 @@ function patch(get) {
   }
 }
 
+// Cargo legs carry their load at four pins. Leave the saddle open
+// between the stringers; these parts can be seen from below on a bank.
+function quad(get) {
+  const shoe = get('skid_quad_Material_Hull_Merged', true);
+  const frame = get('skid_quad_Material_Mechanical_Merged', true);
+  const cap = get('skid_quad_Material_Accent_Merged', true);
+  for (const d of sides) {
+    frame.section(0, [0, 1.344, .952 * d], [
+      [-.416, .097, .18, .068], [.041, .259, .36, .112],
+      [3.162, .259, .36, .112], [3.616, .097, .18, .068],
+    ]);
+    shoe.box([1.6, 1.537, d * .952], [2.244, .146, .51]);
+    for (const side of sides) {
+      const x = 1.6 + side * 1.6;
+      const base = [x, .123, 1.387 * d], knee = [x - .17 * side, .768, 1.24 * d];
+      const shoulder = [x, 1.366, d * 1.043];
+      // Broad replaceable ceramic landing puck.
+      shoe.section(1, base, [
+        [-.143, .359, .491, .147], [-.039, .413, .575, .157],
+        [.118, .308, .432, .133],
+      ]);
+      frame.beam(base, knee, .217, 1, 6);
+      shoe.beam(knee, shoulder, .122, 1, 6);
+      frame.beam([x - .083 * side, .306, d * 1.404], [x - 1.05 * side, 1.32, d * .911], .105, 1, 5);
+      frame.radial(2, knee, [[-.237, .19], [.237, .19]], 8);
+      frame.radial(1, shoulder, [[.112, .24], [.333, .24], [.418, .151]], 6);
+      cap.radial(1, shoulder, [[.371, .097], [.453, .092]], 6);
+    }
+  }
+  for (const x of [.428, 2.772]) {
+    frame.beam([x, 1.368, -1.124], [x, 1.368, 1.124], .193, 1, 4);
+  }
+}
+
+// A light landing cradle. Preserve the single visibly replaced forward
+// shoe. Three parallel runners taper to a raised break at the toe.
+function trio(get) {
+  const skid = get('skid_trio_Material_Mechanical_Merged', true);
+  const shaft = get('skid_trio_Material_Hull_Merged', true);
+  for (const d of [-1, 0, 1]) {
+    const z = d * 1.177;
+    skid.section(0, [0, .118, z], [
+      [-.65, .11, .127, .051], [-.388, .138, .223, .051],
+      [2.109, .138, .223, .051], [2.21, d ? .138 : .081, d ? .221 : .149, .05],
+      [3.063, d ? .131 : .081, d ? .207 : .149, .05], [3.202, .133, .193, .051],
+      [3.49, .138, .175, .044],
+    ]);
+    skid.section(0, [0, .209, z], [[3.248, .076, .168, .031], [3.75, .096, .116, .041]]);
+    for (const sign of sides) {
+      const x = 1.5 + sign * 1.338;
+      const a = [x, .194, z], b = [x - sign * .08, 1.186, z * .846];
+      shaft.beam(a, b, .131, 1, 7);
+      skid.beam([x, .213, z], [x - sign * .034, .655, .93 * z], .19, 1, 6);
+      skid.beam(b, [x - sign * .82, .155, z], .099, 1, 4);
+    }
+  }
+  // A retainer masks the middle of the bright repair shoe. Its two
+  // visible ends still distinguish it from the stock outside runners.
+  skid.section(0, [2.643, .132, 0], [
+    [-.247, .146, .222, .043], [.248, .146, .222, .043],
+  ]);
+  for (const x of [.242, 2.758]) {
+    skid.section(2, [x, 1.149, 0], [[-1.215, .203, .135, .049], [1.215, .203, .135, .049]]);
+  }
+}
+
 export const shipEquipment = [
+  ['SF_SKID_QUAD', quad],
+  ['SF_SKID_TRIO', trio],
   ['SF_POD_CARGO_CONTAINER', freight],
   ['SF_POD_47A_EVIDENCE_SPINDLE', evidence],
   ['SF_POD_REPAIR_PATCH', patch],
