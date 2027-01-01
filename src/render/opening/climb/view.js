@@ -4,6 +4,7 @@ import { bargeView } from './barges.js';
 import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
 
+import { crossings } from './crossings.js';
 import { yard } from '../yard.js';
 import { quarry } from './pit.js';
 
@@ -51,6 +52,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   root.visible = false;
   await quarry(root,kit);
   const parts=await yard(kit);
+  const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
   const barges = await bargeView(root,kit,parts);
   const search = searches(root,kit);
@@ -72,6 +74,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     wake.position.z += 6;
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
+    bridges(p);
     search(site.climb,p,now);
     crane(site.climb,p,now,camera);
     barges(site.climb,p,now,camera);
