@@ -6,23 +6,17 @@ function stone(x,z) {
   return .24*sin(1.72*x+.52*z)*cos(.8*z) + .13*sin(8*x+4*z) + .31*sin(.58*x-1.13*z);
 }
 
-// Keep the grain in metres. The long drill flutes end together every 1.4 m.
-function bore(throat) {
-  const n = throat ? 144 : 192, rows = throat ? 100 : 36;
-  const p = [], uv = [], index = [];
-  for (let j=0; j<=rows; j++) {
-    const y = throat ? 28*j/rows : 24*j/rows-1;
-    for (let i=0; i<=n; i++) {
-      const a = 2*PI*i/n;
-      if (throat) {
-        const r = 2 + .11*stone(2*cos(a),y+sin(a)) + (j%5 ? .065*cos(36*a) : -.068);
-        p.push(r*cos(a),r*sin(a),y);
-        uv.push(2*a/3,y/3);
-      } else {
-        const dr = stone(8*cos(a)+y,17*sin(a)-y) + .16*sin(21*a+y*.3);
-        p.push(VUG.x+(VUG.a+dr)*cos(a),y,-VUG.y+(VUG.b+dr)*sin(a));
-        uv.push(4*a,y/7.5);
-      }
+// Glazed channels follow the bit around the shaft.
+function bore() {
+  const n=144, rows=100;
+  const p=[], uv=[], index=[];
+  for(let j=0;j<=rows;j++) {
+    const y=28*j/rows;
+    for(let i=0;i<=n;i++) {
+      const a=2*PI*i/n+y*.32;
+      const r=2+.095*stone(2*cos(a),y+sin(a))+.14*Math.pow(.5+.5*cos(18*a-y*5.76),4);
+      p.push(-r*cos(a),r*sin(a),y);
+      uv.push(i/n,y/5);
       const k = j*(n+1)+i;
       if (i && j) index.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
     }
@@ -32,17 +26,16 @@ function bore(throat) {
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.computeVertexNormals();
-  if (throat) { g.scale(-1,1,1); g.computeVertexNormals(); }
   return g;
 }
 
 export async function hollow(root, v) {
   const loader = new T.TextureLoader();
   const [map,normalMap] = await Promise.all(['basecolor.jpg','normal.png'].map(name =>
-    loader.loadAsync('./assets/ships/release/surfaces/rock-candidates/exotic_'+name)));
+    loader.loadAsync('./assets/ships/release/surfaces/rock-candidates/silicate_'+name)));
   map.colorSpace = T.SRGBColorSpace;
   for (const tex of [map,normalMap]) tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  const black = new T.MeshStandardMaterial({ map,normalMap,roughness:.71,metalness:.14 });
+  const black = new T.MeshStandardMaterial({ map,normalMap,normalScale:new T.Vector2(.38,.38),color:0x777778,roughness:.61,metalness:.28,emissive:0x0a0d10 });
   const cave = new T.Group();
   const floor = new T.PlaneGeometry(74,54,154,108).rotateX(-PI/2);
   const {position,uv} = floor.attributes;
@@ -55,7 +48,26 @@ export async function hollow(root, v) {
   const deck = new T.Mesh(floor,black);
   deck.position.set(VUG.x,0,-VUG.y);
   cave.add(deck);
-  const passage = new T.Mesh(bore(true),black);
+  const glaze=black.clone();
+  const glazeMap=new Uint8Array(720*4);
+  for(let i=0;i<720;i++) glazeMap[i*4+1]=240-181*Math.pow(.5+.5*cos(i*PI/20),4);
+  glaze.roughnessMap=new T.DataTexture(glazeMap,720,1);
+  glaze.roughnessMap.needsUpdate=true;
+  const passage = new T.Mesh(bore(),glaze);
+  const steel=new T.MeshStandardMaterial({color:0x867469,roughness:.33,metalness:.65});
+  const cable=new T.CatmullRomCurve3([0,7,14,21,28].map(z=>new T.Vector3(.37+.11*sin(z),-.44,z)));
+  passage.add(new T.Mesh(new T.TubeGeometry(cable,48,.039,8),steel));
+  for(const [i,z] of [21,14,7,1].entries()){
+    const a=i*2.4;
+    const tooth=new T.Mesh(new T.CylinderGeometry(.12,.33,.87,6),steel);
+    tooth.rotation.set(.32,a*.2,a);
+    tooth.position.set(-1.78*sin(a),1.78*cos(a),z);
+    const fracture=new T.Mesh(new T.IcosahedronGeometry(.48,0),black);
+    fracture.position.copy(tooth.position).multiplyScalar(1.14);
+    fracture.position.z=z;
+    fracture.scale.set(.87,1,1.8);
+    passage.add(tooth,fracture);
+  }
   passage.position.set(6,2.5,26);
   passage.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(-.866,.5,0).normalize());
   root.add(cave,passage);
