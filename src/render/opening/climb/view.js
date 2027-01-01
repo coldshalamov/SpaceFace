@@ -34,10 +34,10 @@ function searches(root, kit) {
   const down = new T.Vector3(0,-1,0), target = new T.Vector3();
   const units = [0,1].map(() => {
     const pivot = at(root,new T.Group());
-    const { geometry, material } = kit.carriers.crossing;
+    const { geometry, material } = kit.fragments.length1;
     const post = mesh(pivot,geometry,material,0,-20,0);
     post.rotation.z = Math.PI/2;
-    post.scale.setScalar(.66);
+    post.scale.set(1.95,.8,.8);
     mesh(pivot,kit.carriers.cabin.geometry,kit.carriers.cabin.material);
     const beam = mesh(root,shaft,haze);
     mesh(pivot,new T.SphereGeometry(1,10,6),kit.white);

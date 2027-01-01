@@ -3,7 +3,7 @@ import { at, mesh } from '../well/kit.js';
 import { floorAt, stock } from './pit.js';
 
 export function crossings(root,kit,parts) {
-  const posts=stock(root,kit.carriers.crossing,20);
+  const posts=stock(root,kit.fragments.length1,20);
   const lip=stock(root,kit.carriers.rail,30);
   const casing=stock(root,kit.carriers.rack,30);
   const runs=stock(root,{geometry:new T.CylinderGeometry(.1,.1,1,6),material:kit.dark},90);
@@ -12,7 +12,7 @@ export function crossings(root,kit,parts) {
     for (const d of [65,155,288,345,402,452,568,675]) {
       const x=side*(d<300 ? 15 : d<500 ? 12-(d-300)*.022 : 19+(d-568)*.21);
       const z=-1340-d, floor=floorAt(d), h=6-floor;
-      posts(x,floor+h/2,z,h/62,.53,.53,0,Math.PI/2);
+      posts(x,floor+h/2,z,h/21,.53,.53,0,Math.PI/2);
       lip(x,-6,z,.95,1.8,1.6,Math.PI/2);
       casing(x,5,z,.75,.8,.78,Math.PI/2);
       if(prior && d!==568) {

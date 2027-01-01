@@ -37,22 +37,24 @@ export async function quarry(root,kit) {
   const grit=stock(root,{geometry:new T.DodecahedronGeometry(1),material:rock},3600);
   const bore=stock(root,{geometry:new T.CircleGeometry(.14,7),material:kit.dark},1600);
   const hopper=stock(root,kit.carriers.cage,22);
-  const belt=stock(root,kit.carriers.crossing,8);
+  const belt=stock(root,kit.fragments.length1,8);
   const lamp=stock(root,kit.carriers.cabin,12);
   const cable=stock(root,{geometry:new T.CylinderGeometry(.12,.12,1,6),material:kit.dark},60);
   const xyz=[],uv=[],colors=[],indices=[];
-  const section=[0,9,13,20,26,30,32,34,36,40,44,50,61,65,67,69,72,78,89,96,99,103,106,111,125,148,152,155,159,166,207,300];
+  const section=[0,4,8,9,13,14,17,20,26,30,32,34,36,40,44,50,61,65,67,69,72,78,89,96,99,103,106,111,125,148,152,155,159,166,207,300];
   for (const side of [-1,1]) {
     let start=xyz.length/3;
     for (let i=0;i<=450;i++) {
       const d=i*4-140, z=-1340-d, base=floorAt(d);
       const slump=side===1 ? Math.max(0,1-Math.abs(d-323)/55) : 0;
       const offset=side*Math.min(9,Math.abs(d-480)*.04)+4;
+      const cutback=side<0 ? 20*Math.max(0,1-Math.abs(d-370)/135)
+        : 31*T.MathUtils.smoothstep(d,435,530);
       for (const [j,u] of section.entries()) {
         const tier=Number(u>=40)+Number(u>=72)+Number(u>=106)+Number(u>=159);
         const face=[32,34,36,40,65,67,69,72,99,103,106,152,155,159].includes(u);
         const dx=face ? rand()*3 : 0;
-        const x=u+Math.min(1,u/30)*offset+dx;
+        const x=u+Math.min(1,u/30)*offset+dx+cutback*T.MathUtils.smoothstep(u,18,46);
         let h=tier*16;
         if (face) {
           const foot=[32,65,99,152].find(a=>u>=a && u<=a+8);
@@ -62,8 +64,11 @@ export async function quarry(root,kit) {
         if (side<0 && u>=40 && u<=61) h+=16*T.MathUtils.smoothstep(d,170,380);
         if (side>0 && u>=26 && u<=89) h=T.MathUtils.lerp(h,(u-26)*.52,slump);
         const track=u===9 || u===13;
-        const wet=track && Math.sin(d*.048)>.3;
-        const tone=(face ? .46+rand()*.47:track ? .48:.79+rand()*.17)*(wet ? .36:1);
+        // The exhausted upper cuts terminate at different survey lines.
+        h-=16*T.MathUtils.smoothstep(u,112,160)*T.MathUtils.smoothstep(d,190+side*125,365+side*125);
+        h-=16*T.MathUtils.smoothstep(u,77,110)*T.MathUtils.smoothstep(d,410-side*120,590-side*120);
+        const wet=track && (Math.abs(d-270)<22 || Math.abs(d-506)<55);
+        const tone=(face ? .46+rand()*.47:track ? .63:.79+rand()*.17)*(wet ? .36:1);
         xyz.push(side*x,base+h+(rand()-.5)*(track ? .12:.55),z);
         colors.push(tone,tone*(face ? .86:.97),tone*(face ? .79:1.04));
         uv.push((x+h*.65)/19,d/19);
@@ -75,9 +80,9 @@ export async function quarry(root,kit) {
       }
     }
     for(let i=0;i<90;i++) {
-      const d=rand()*1470, z=-1340-d, level=i%3;
+      const d=rand()*1470, z=-1340-d, level=d>370 ? 0 : i%3;
       const x=[30,63,97][level]+side*Math.min(9,Math.abs(d-480)*.04)+4;
-      const y=floorAt(d)+16*level;
+      const y=floorAt(d)+16*level+(level===1 && side<0 ? 16*T.MathUtils.smoothstep(d,170,380) : 0);
       const size=1+rand()*4;
       const yaw=rand()*6;
       for(const put of chunks) put(side*x,y+size*.2,z,size*1.2,size*.79,size,yaw,.5);
@@ -108,16 +113,25 @@ export async function quarry(root,kit) {
   slick.roughnessMap=null;
   slick.roughness=.19;
   slick.color.setRGB(.065,.058,.05);
-  const stains=stock(root,{geometry:new T.CircleGeometry(1,17),material:slick},22);
+  const puddle=new T.CircleGeometry(1,37);
+  const rim=puddle.attributes.position;
+  for(let k=1;k<rim.count;k++) {
+    const angle=2*Math.PI*(k-1)/37;
+    const r=.84+.18*Math.cos(angle*5)+.12*Math.sin(angle*11);
+    rim.setXY(k,r*rim.getX(k),r*rim.getY(k));
+  }
+  const stains=stock(root,{geometry:puddle,material:slick},22);
   for(let i=0;i<22;i++) {
     const d=170+rand()*440;
     stains(rand()*30-15,floorAt(d)+.23,-1340-d,1+rand()*3,3+rand()*9,1,rand()*.4,0,-Math.PI/2);
   }
   // The broken conveyor stops at the slide. The cable bundle continues.
+  const legs=stock(root,kit.fragments.length1,14);
   for(let i=0;i<7;i++) {
     const z=-1460-59*i;
-    if(i!==3) belt(49,-5,z,.94,.8,.82,Math.PI/2,i===2?-.3:0);
+    if(i!==3) belt(49,-5,z,2.78,.8,.82,Math.PI/2,i===2?-.3:0);
     lamp(49,-6,z+23);
+    for(const dz of [-23,23]) legs(49,-15,z+dz,.91,.64,.67,0,Math.PI/2);
     for(let k=0;k<3;k++) cable(46+k*.44,-6,z,1,60,1,0,0,Math.PI/2);
   }
   const ruin=at(root,new T.Group(),23,-22,-1660);
