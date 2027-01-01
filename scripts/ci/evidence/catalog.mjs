@@ -78,8 +78,8 @@ export const scenes = [
   { id: 'press', question: 'Foundry shop passage at rest, last warning and impact',
     shots: ['shop-open', 'shop-warning', 'shop-strike'] },
   // Last, into spare time.
-  { id: 'frontier', question: 'The frontier in the running game: the Bonded Rows at Sker and the Tide at Orcus',
-    shots: ['hold-bonded-rows', 'orcus-tide'] },
+  { id: 'frontier', question: 'The frontier in the running game: the Bonded Rows at Sker, the Tide at Orcus and the Funnel at Proteus',
+    shots: ['hold-bonded-rows', 'orcus-tide', 'proteus-cut'] },
 ];
 
 // A slot may point at a producer which already exists. No extra job or boot for those.

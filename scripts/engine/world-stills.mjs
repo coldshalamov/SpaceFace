@@ -796,6 +796,10 @@ export function selectWorldStills(command, ids, { evidence = false } = {}) {
   if (command === 'show' && ids?.has('orcus-tide')) wanted.push({
     id: 'orcus-tide', place: 'sector_orcus_shadow', tick: 60, look: { pilotAt: { x: -41100, z: 44646 } },
   });
+  if (command === 'show' && ids?.has('proteus-cut')) wanted.push({
+    id: 'proteus-cut', place: 'sector_proteus_well', tick: 60,
+    look: { pilotAt: { poiId: 'poi_proteus_hulk', dx: 39, dz: 48 } },
+  });
   // Shared orientation pictures need the finished pose. Leave the thirty
   // extra presentation draws on the ordinary recording and comparison paths.
   if (command === 'show' && evidence) return wanted.map(s => s.stage ? s : { ...s, oneDraw: true });
