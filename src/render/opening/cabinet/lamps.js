@@ -26,8 +26,8 @@ export function lamps() {
         float core = 1.-smoothstep(.84,1.12,r);
         if (v.x > .5 && d.x > .38 && abs(d.y-d.x*.58)<.18) core = 0.;
         float halo = exp(-r*1.05)*v.y;
-        gl_FragColor = vec4(mix(vec3(.19,.61,1.),vec3(.663,.894,1.),core),
-          v.z*min(1.,core+halo));
+        gl_FragColor = vec4(mix(vec3(1.,.66,.30),vec3(1.,.95,.84),core),
+          v.z*min(1.,core+halo)*step(.5, v.x));
       }`,
   });
   const dots = new T.Points(data, material);

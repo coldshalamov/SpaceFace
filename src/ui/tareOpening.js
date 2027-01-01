@@ -81,8 +81,9 @@ export async function startTare(beat, flight = null) {
       Object.assign(input, { fire, rope, shove });
       if (morning) {
         input.pointer = { x, y };
-        input.moveX = controls.moveX;
-        input.moveZ = controls.moveZ;
+        // The camera looks the way out, south: forward is away from it.
+        input.moveX = -controls.moveX;
+        input.moveZ = -controls.moveZ;
         input.brake = controls.brake;
         input.rope = controls.rope && !hooked;
         hooked = controls.rope;

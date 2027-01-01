@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { distantDrones } from './rackDrones.js';
 import { at, block, mesh, lit, paint } from '../well/kit.js';
 import { place, YOU } from '../../../features/tare/cabinet.js';
 
@@ -17,7 +18,16 @@ export function machines(scene, kit, site, drawer) {
     batch.frustumCulled = false;
     batches.push({ batch, local: m.matrixWorld.clone(), plate });
   });
-  const poses = new Map();
+  const levels = [batches];
+  for (const level of [1, 2]) {
+    const list = distantDrones(drawer.root, level).map(({ geometry, material }) => {
+      const batch = at(scene, new T.InstancedMesh(geometry, material, 54));
+      batch.frustumCulled = false;
+      return { batch, local: new T.Matrix4() };
+    });
+    levels.push(list);
+  }
+  const poses = new Map(), lens = new Map();
   const pose = new T.Object3D(), matrix = new T.Matrix4(), shade = new T.Color();
   const details = new Map();
   function detail(id) {
@@ -65,8 +75,8 @@ export function machines(scene, kit, site, drawer) {
       batch.setColorAt(batch.count++, shade);
     }
   }
-  const all = [...batches, ...trays];
-  return now => {
+  const all = [...levels.flat(), ...trays];
+  const draw = now => {
     const c = site.beat.id === 'cabinet' && site.cabinet;
     const t = c ? now - c.at : 0;
     for (const { batch } of all) batch.count = 0;
@@ -108,7 +118,15 @@ export function machines(scene, kit, site, drawer) {
       if (id === 594 && now > 14 && now < 16) lean += Math.sin((now - 14) * Math.PI / 2) * 0.42;
       const yaw = T.MathUtils.lerp(-drone.rot, -Math.PI, racked) + Math.sin(id * 73) * 0.037;
       pose.rotation.set(lean, yaw + (id === YOU ? drop * 0.21 : 0), drop * 0.1, 'YXZ');
-      stamp(batches, id, light);
+      // Hold the tier through the whole move to avoid a pop during roll call.
+      const home = c && place(id);
+      const range = home ? Math.hypot(118 - home.x, home.y - 1115.5) : 0;
+      const tier = id === YOU || range < 20 ? 0 : range < 39 ? 1 : 2;
+      stamp(levels[tier].length ? levels[tier] : batches, id, light);
+      let eye = lens.get(id);
+      if (!eye) lens.set(id, eye = { at: new T.Vector3(), ahead: new T.Vector3() });
+      eye.at.set(0.66, 0.92, 0).applyMatrix4(pose.matrix);
+      eye.ahead.set(1, 0, 0).transformDirection(pose.matrix);
       patch.position.set(-1.45 + (id * 13 % 11) / 9, 0.62, id % 2 ? 0.64 : -0.64);
       patch.scale.set(0.25 + (id * 19 % 9) / 10, 0.045, id % 3 ? 0.075 : 0.32);
       patch.rotation.y = 0.18 * Math.sin(id * 29);
@@ -129,6 +147,7 @@ export function machines(scene, kit, site, drawer) {
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     }
   };
+  return Object.assign(draw, { lens, materials: [...new Set(all.map(v => v.batch.material))], trays: trays.map(v => v.batch) });
 }
 
 // Teague's Mule faces into the row. The rope is stitched through the plow.

@@ -1,6 +1,25 @@
 import * as T from 'three';
 import { at, block, drum, lit, mesh, paint } from '../well/kit.js';
-import { lettering } from './shaft.js';
+
+function lettering(root, text, x, y, z, w, h, color = '#d9d7cb', bg) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(96 * w / h);
+  c.height = 96;
+  const g = c.getContext('2d');
+  if (bg) {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, c.width, 96);
+  }
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.font = '900 83px monospace';
+  g.fillText(text, c.width / 2, 76, c.width - 6);
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  const label = mesh(root, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, transparent: true }), x, y, z);
+  label.rotation.x = -Math.PI / 2;
+  return label;
+}
 
 // Each cell carries its own hinge and old face. The words can change on the return trip.
 export function flapBoard(root, k, x, z) {

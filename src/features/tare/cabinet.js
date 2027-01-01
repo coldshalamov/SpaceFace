@@ -6,7 +6,6 @@ import { dip, hushed, makeRoll, stepRoll } from './roll.js';
 export const YOU = 612, CARRY = 613, PELL = 588, WICK = 611, INES = 603;
 export const place = id => id === CARRY ? { x: 120, y: 1125 }
   : { x: 112 - 8 * (8 - (id - 559) % 9), y: 1125 + 7 * (5 - Math.floor((id - 559) / 9)) };
-export const CAMERA = { distance: 54, x: 112 - 35, y: 1125 + 22 };
 const SMALL = { speed: 24, left: 2.5 * Math.PI / 180, mass: 1.9 };
 const order = Array.from({ length: 54 }, (_, i) => 559 + i);
 
@@ -54,7 +53,7 @@ export function stepCabinet(site, dt, input) {
     stepRoll(c.roll, now, dt, travel);
     if (c.roll.done) to(c, 'after', now);
   } else if (c.phase === 'after') {
-    if (t >= 1.4) to(c, 'lid', now);
+    if (t >= 2.7) to(c, 'lid', now);
   } else if (c.phase === 'lid') {
     c.lid = Math.min(1, t / 1.2, Math.max(0, (9 - t) / 0.8));
     if (site.pilot.pos.z < -1150) c.washer = true;
