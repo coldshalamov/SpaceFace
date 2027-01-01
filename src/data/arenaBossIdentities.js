@@ -58,6 +58,11 @@ const ARENA_BOSS_IDENTITIES = Object.freeze({
   }),
 });
 
+// Round five borrows the Maw's score. Its shell-return move needs a physical intake.
+export function acceptsMawShell(dressing) {
+  return (dressing?.kind ?? dressing) !== 'manifold_warden';
+}
+
 export const ARENA_BOSS_IDS = Object.freeze(Object.keys(ARENA_BOSS_IDENTITIES));
 
 /** Wave 10 is the act-I boss, wave 20 the escalation, wave 30 the climax. */

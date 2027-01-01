@@ -71,11 +71,14 @@ test('the Foundry and every other room keep the shared lines', () => {
   }
 });
 
-test('round five still names the local champion and takes no room line', () => {
+test('round five offers a shell return only to champions with an intake', () => {
   const foundry = swarmCourseFor(5, 'helios_core');
   const lagrange = swarmCourseFor(5, 'lagrange_crucible');
   const cryo = swarmCourseFor(5, 'cryo_drift');
   assert.equal(lagrange.twist, SWARM_COURSE[4].twist);
-  assert.equal(cryo.twist, SWARM_COURSE[4].twist);
+  assert.equal(lagrange.flourish.test({ module: { mawFed: true } }), true);
+  assert.equal(cryo.flourish, null);
+  assert.doesNotMatch(cryo.twist + ' ' + cryo.question, /jaw|mouth|shell/i);
+  assert.match(cryo.twist, /flank/);
   assert.notEqual(lagrange.name, foundry.name, 'the local champion still renames round five');
 });

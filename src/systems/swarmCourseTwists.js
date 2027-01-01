@@ -51,7 +51,7 @@ import { createRoundLedger, lethalFreight } from './swarmRoundLedger.js';
 import { swarmCourseFor, swarmCourseWords, swarmRoundSheet } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
 import { claimLightKills } from '../combat/rewardEligibility.js';
-import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
+import { hasSwarmIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { swarmKillClass, swarmLightKillClass } from './survivalRewards.js';
 
 function simTimeOf(state) {
@@ -1082,11 +1082,12 @@ export const swarmCourseTwists = {
       // Intake settles damage before reporting the bite. The winning hit
       // may have finished the boss, so match its record even at zero hull.
       const ledger = this._ledger, run = liveSwarmRun(this.state);
-      if (!ledger || ledger.wave !== 5 || ledger.arenaId !== FOUNDRY_ARENA_ID
+      if (!ledger || ledger.wave !== 5 || !ledger.arenaId || !swarmCourseFor(5, ledger.arenaId)?.flourish
           || run?.wave !== ledger.wave || run.phase !== 'active' || run.arenaId !== ledger.arenaId
           || p?.credit !== 'full' || !(p.damage > 0) || p.bossId == null) return;
       const fight = this.state.capitalBossEncounters?.fights?.[p.fightId];
-      if (isSwarmIronMawFight(fight) && fight.wave === ledger.wave && fight.bossId === p.bossId) {
+      if (hasSwarmIronMawMouth(fight, this.state.entities.get(p.bossId))
+          && fight.wave === ledger.wave && fight.bossId === p.bossId) {
         ledger.fact('mawFed', true);
       }
     });

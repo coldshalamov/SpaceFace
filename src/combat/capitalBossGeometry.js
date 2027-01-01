@@ -1,6 +1,7 @@
 // Authoritative 2D warning/hit geometry. Presentation consumes these SAME world-space shapes.
 // No Three.js objects, world clock, random state, or global scratch.
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
+import { acceptsMawShell } from '../data/arenaBossIdentities.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { clampNumber } from '../core/math.js';
 
@@ -138,8 +139,7 @@ export function ironMawPart(boss) {
 
 /** The Cryo champion borrows the Maw's score but its hull has no intake. */
 export function hasSwarmIronMawMouth(record, boss) {
-  const dressing = boss?.data?.bossDressing;
-  return isSwarmIronMawFight(record) && (dressing?.kind ?? dressing) !== 'manifold_warden';
+  return isSwarmIronMawFight(record) && acceptsMawShell(boss?.data?.bossDressing);
 }
 
 export function liveSwarmIronMaw(state) {

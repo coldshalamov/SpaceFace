@@ -609,11 +609,14 @@ test('the press bonus belongs to a pilot-fed Corsair ace on a floor with a press
 });
 
 test('Maw supper goes to the pilot who fed the live jaw, even if guns finish the boss', () => {
-  for (const play of ['throw', 'lethal', 'held', 'drift', 'shot', 'blocked', 'another boss', 'another round', 'other room', 'stage', 'circuit']) {
+  for (const play of ['throw', 'lethal', 'held', 'drift', 'shot', 'blocked', 'another boss', 'another round', 'other room', 'tidal', 'wrong hull', 'stage', 'circuit']) {
     const h = boot(5, true);
     try {
       if (play === 'other room') h.state.run.arenaId = 'cryo_drift';
+      if (play === 'tidal' || play === 'wrong hull') h.state.run.arenaId = 'lagrange_crucible';
       const boss = h.addShip('dreadnought_boss', { boss: { kind: 'swarm', wave: 5 } });
+      if (play === 'tidal') boss.data.bossDressing = { kind: 'tidal_engine' };
+      if (play === 'wrong hull') boss.data.bossDressing = { kind: 'manifold_warden' };
       const fight = { fightId: 'swarm:w5', mode: 'swarm', wave: play === 'another round' ? 15 : 5,
         encounterId: 'capital_boss_hulk', bossId: boss.id, terminal: play === 'lethal' ? 'won' : null };
       h.state.capitalBossEncounters = { fights: { [fight.fightId]: fight } };
@@ -631,7 +634,8 @@ test('Maw supper goes to the pilot who fed the live jaw, even if guns finish the
       h.clear(25);
       h.clear(26);
       const fed = ['throw', 'lethal', 'held'].includes(play);
-      assert.deepEqual(tricks(h), fed ? [['Fed the Maw its supper.', 25]] : [], play);
+      const expected = play === 'tidal' ? [['Sent supper back.', 25]] : fed ? [['Fed the Maw its supper.', 25]] : [];
+      assert.deepEqual(tricks(h), expected, play);
       assert.equal(h.factsList[0].facts.kills, 1, 'a bite is not an extra kill');
     } finally { h.destroy(); }
   }

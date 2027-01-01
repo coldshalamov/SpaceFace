@@ -26,7 +26,7 @@
 // matches it to its name.
 
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
-import { arenaBossIdentityFor } from './arenaBossIdentities.js';
+import { acceptsMawShell, arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { foundryHallDefinition } from './foundryHall.js';
 import { foundryStageCastFor } from './foundryStageCast.js';
 import { foundryLevelOf, foundryStageAt } from './foundryStages.js';
@@ -372,7 +372,10 @@ function bindRound(base, arenaId) {
       : has('room') ? roomSpec(over.room.phase, over.room.machines || []) : base.room,
     twist: has('twist') ? over.twist : base.twist,
     // A local champion can borrow a score without having the Maw's intake.
-    ...(boss ? { kiln: null, flourish: null } : {}),
+    ...(boss && (acceptsMawShell(boss.dressing)
+      ? { kiln: null, flourish: Object.freeze({ ...base.flourish, line: 'Sent supper back.' }) }
+      : { kiln: null, flourish: null, twist: 'Throw a wreck at its flank.',
+          question: 'After the broadside, throw a wreck at its flank.' })),
     ...(has('kiln') ? { kiln: over.kiln } : {}),
     ...(has('turnOn') ? { turnOn: over.turnOn } : {}),
     ...(has('flourish') ? { flourish: over.flourish } : {}),
