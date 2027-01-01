@@ -8,7 +8,7 @@ import { at } from './kit.js';
 // One draw per finish and section. Dimensions live in the instance, so
 // a long rail and a drawer lip can share the same worn edge and bevel.
 export function works(parent, k) {
-  const batches = new Map();
+  const batches = new Map(), fronts = new Map();
   const pose = new T.Object3D();
   const frame = new T.Matrix4();
   const pipe = new T.CylinderGeometry(.5, .5, 1, 9).rotateZ(Math.PI / 2);
@@ -38,6 +38,14 @@ export function works(parent, k) {
     pipe(color, x, y, z, length, diameter, tilt = 0, yaw = 0) {
       piece(pipe, k.wall, color, x, y, z, length, diameter, diameter, yaw, tilt);
     },
+    cell(front, x, y, z, sx, sy) {
+      if (!fronts.has(front)) fronts.set(front, []);
+      pose.position.set(x, y, z);
+      pose.scale.set(sx, sy, .72);
+      pose.rotation.set(-1.32, Math.PI, 0, 'YXZ');
+      pose.updateMatrix();
+      fronts.get(front).push(pose.matrix.clone().premultiply(frame));
+    },
     lamp(x, y, z, size, gain) {
       const tint = new T.Color(0xffce88).multiplyScalar(gain);
       piece(lens, bulb, tint, x, y, z, size, size * .22, size * .4, Math.PI / 2);
@@ -49,7 +57,32 @@ export function works(parent, k) {
     },
     slab(mat, color, ...args) { piece(box, mat, color, ...args); },
     finish(bake = false) {
-      if (bake) return storeLight(parent, k, batches);
+      const banks = [];
+      for (const [{ geometry, material }, matrices] of fronts) {
+        const group = at(parent, new T.InstancedMesh(geometry, material, matrices.length));
+        group.receiveShadow = true;
+        group.frustumCulled = false;
+        group.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        banks.push({ group, matrices });
+      }
+      if (bake) {
+        const field = storeLight(parent, k, batches);
+        const frustum = new T.Frustum(), vp = new T.Matrix4(), sphere = new T.Sphere(undefined, 9);
+        return (site, now, camera) => {
+          field(site, now);
+          if (!camera) return;
+          frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+          for (const { group, matrices } of banks) {
+            group.count = 0;
+            for (const m of matrices) {
+              sphere.center.setFromMatrixPosition(m);
+              if (frustum.intersectsSphere(sphere)) group.setMatrixAt(group.count++, m);
+            }
+            group.visible = group.count > 0;
+            group.instanceMatrix.needsUpdate = true;
+          }
+        };
+      }
       for (const { geometry, material, rows } of batches.values()) {
         const group = at(parent, new T.InstancedMesh(geometry, material, rows.length));
         group.castShadow = group.receiveShadow = !material.isMeshBasicMaterial;

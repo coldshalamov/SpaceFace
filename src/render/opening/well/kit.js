@@ -2,6 +2,7 @@ import * as T from 'three';
 import { flipbookSheetPath } from '../../combat/flipbookSprites.js';
 import { standardMaterial, glowMaterial } from '../../ships/shipKit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cellFront, rackSteel } from '../cabinet/rackParts.js';
 import { machineGeometry } from '../../holdMachinery.js';
 import { WRECK_VAULTS } from '../../../data/wreckVaults.js';
 
@@ -71,12 +72,18 @@ async function texture(url, data = false) {
 
 const sheet = name => texture('./assets/background/foundry-' + name + '.webp');
 
-export async function loadKit() {
-  const [deck, trim, steel, hatch, sinter, stencil, baseColor, normal, orm, smoke, ...parts] = await Promise.all([
+async function galleryFronts() {
+  const steel = await rackSteel(mat => mat);
+  return Promise.all([0, 1, 2].map(i => cellFront(steel, i, true)));
+}
+
+export async function loadKit(inbound = false) {
+  const [deck, trim, steel, hatch, sinter, stencil, baseColor, normal, orm, smoke, cells, ...parts] = await Promise.all([
     sheet('deck-x3'), sheet('machine-trim'), sheet('cold-rolled-v3'),
     sheet('hatch'), sheet('sinter'), texture(FOUNDRY_STENCIL_TEXTURE_PATH),
     texture(ROCK_SURFACE_ASSETS.baseColor), texture(ROCK_SURFACE_ASSETS.normal, true), texture(ROCK_SURFACE_ASSETS.orm, true),
-    texture(flipbookSheetPath('smoke')), ...Object.values(models).map(model => hull(...model)),
+    texture(flipbookSheetPath('smoke')), inbound ? null : galleryFronts(),
+    ...Object.values(models).map(model => hull(...model)),
   ]);
   const library = Object.fromEntries(Object.keys(models).map((key, i) => [key, parts[i]]));
   const glow = new Uint8Array(128 * 128 * 4);
@@ -91,7 +98,7 @@ export async function loadKit() {
   finishQuarriedStone(rock, { baseColor, normal, orm }, false);
   rock.color.multiplyScalar(0.19);
   const kit = {
-    rock, sinter, stencil, map, smoke, hatch: paint(0xe3d8c7, hatch),
+    rock, sinter, stencil, map, smoke, cells, hatch: paint(0xe3d8c7, hatch),
     trim: paint(0xffffff, trim),
     hull(parent, kind) { parent.add(library[kind].clone()); },
     deck: paint(0x958e80, deck), wall: paint(0xb6ae9e, steel), iron: paint(0xc6bdaa, trim),

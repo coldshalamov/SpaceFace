@@ -22,7 +22,10 @@ function drawers(w, k, span, count, start) {
       const width = pitch - .74;
       w.beam(dark, u, y, z, width, 3, 8, 0, STEEL.shutter);
       w.beam(iron, u - pitch / 2, y + 1.6, z, .58, 5, 8.8);
-      w.beam(open ? ochre : 0x83796b, u, y + 2, z + (open ? 2 : .4), width, .9, open ? 3.2 : 6.1, 0, STEEL.cheekTagged);
+      if (k.cells) {
+        const front = k.cells[(n * 7 + Math.floor(n / 5)) % k.cells.length];
+        w.cell(front, u, y + 1.8, z + (open ? -.5 : -2.2), width / 12.6, open ? .44 : .8);
+      }
       w.beam(iron, u, y + 2, z - 3.9, width, 1, .64);
       if (open) {
         w.pipe(0xc39865, u, y + 1.9, z - 1.9, 2.8, 1.1);
@@ -93,8 +96,8 @@ export function stone(root, k, site) {
     else w.finish();
   }
   if (!burn) return;
-  return (site, now) => {
+  return (site, now, camera) => {
     burn(site, now);
-    field(site, now);
+    field(site, now, camera);
   };
 }

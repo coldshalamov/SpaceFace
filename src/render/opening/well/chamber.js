@@ -50,8 +50,8 @@ export function chamber(scene, k, site) {
   crowd.frustumCulled = false;
   const mat = new T.Matrix4();
   at(scene, crowd);
-  return now => {
-    burn(site, now);
+  return (now, camera) => {
+    burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;
     key.intensity = .84 * gain;

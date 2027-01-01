@@ -10,7 +10,7 @@ import { followDrawer } from './camera.js';
 import { actors } from './actors.js';
 
 export async function createWellView(site, canvas, flight) {
-  const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(),
+  const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(site.beat.inbound),
     new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
   const thing = createThing(), grade = createTaking();
   const { scene, renderer } = stage;
@@ -44,7 +44,7 @@ export async function createWellView(site, canvas, flight) {
       }
       const age = now - site.fist.end;
       const distance = chase.follow(dt, now);
-      lights(now);
+      lights(now, camera);
       play.draw(now, dt, camera);
       const pos = this.aim(x, y);
       const hand = { x: pos.x, y: -pos.z, nx: 2 * x / innerWidth - 1, ny: 1 - 2 * y / innerHeight };
