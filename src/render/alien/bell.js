@@ -411,6 +411,15 @@ export function createBell(flight = false) {
         u.pull.value[i].set(q.sx ?? 0, q.sy ?? 0, q.whole ?? 1, q.spin ?? 0.12);
       });
       for (let i = rings.length; i < SLOTS; i++) u.mood.value[i].set(0, 0, 0, 0);
+      // Seed the thrown plate from the hand before the sleeping reserve
+      // can take the entire job. The rest of the groups follow as usual.
+      if (flight && !fresh) {
+        const plate = rings.findIndex((q,i)=>q.fromHand && wants[i]);
+        if (plate>=0 && !crew.some(c=>c.to===plate)) {
+          let send = Math.min(wants[plate], crew.filter(c=>c.to===0).length-wants[0]);
+          for (const c of crew) if (send>0 && c.to===0 && !c.way) { c.to=plate; send--; }
+        }
+      }
       staff(crew, wants, fresh);
       if (flight) for (const c of crew) {
         if (c.from === c.to) continue;

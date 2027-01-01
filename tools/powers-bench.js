@@ -109,6 +109,7 @@ function frame(t) {
     const land = Math.hypot(56,28)/IMPULSE_CHARGES.charge_standard.throwSpeed;
     const c = {id:1,on:true,x:56*Math.min(1,t/land),z:-28*Math.min(1,t/land),r:10,age:t,
       stuck:land,held:t>=land,armed:t>=land,reach:IMPULSE_CHARGES.charge_standard.radius,gone:-1,boom:t<1.6?-1:1.6};
+    if (q.has('edge')) c.x += 267*Math.min(1,t/land);
     works.charges = [c];
     works.edges = [];
     if (c.armed) for (const h of ships) {

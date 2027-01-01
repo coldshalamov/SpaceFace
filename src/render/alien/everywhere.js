@@ -2,7 +2,7 @@
 // itself behind when you move. What you choose, it goes and closes round. What is on your Rope, it holds. What you throw
 // out of your hull is a part of it. The rest of it sleeps on your ship.
 // Nothing here decides anything: targetReticle.js fills one record a frame (createPointerFrame in livingPointer.js).
-import { PointLight } from 'three';
+import { PointLight, Vector3 } from 'three';
 import { createPowers } from './powers.js';
 import { AT_HAND, AT_HULL, createBell, FLIGHT_SLOTS } from './bell.js';
 import { roundOnGlass } from './aboard.js';
@@ -18,6 +18,24 @@ export function createEverywhere() {
   // Keep one lamp in the pass from warm-up. Changing the number of lamps recompiles ship materials.
   const lamp = new PointLight(0x267fff,0,80,1.65);
   bell.mesh.add(lamp);
+  // Keep the real blast edge in world space. A small echo of the core
+  // follows the nearest visible edge when the seated plate leaves view.
+  const projected = new Vector3();
+  function edgeEcho(works,camera,F) {
+    const plate = works.bursts?.find(b=>b.on && b.age<.36)
+      || works.charges?.find(c=>c.on && c.held && c.gone<0 && c.boom<0);
+    if (!plate) return;
+    const pos = projected.set(plate.x,plate.y || 0,plate.z).project(camera);
+    const scale = Math.max(Math.abs(pos.x)/.92, Math.abs(pos.y)/.86);
+    if (scale<=1 || pos.z>1 || pos.z< -1) return;
+    pos.x /= scale; pos.y /= scale;
+    pos.unproject(camera);
+    const burst = plate.boom == null || plate.boom>=0;
+    const k = burst ? Math.min(1,plate.age/.36) : 0;
+    Object.assign(rings[4], {x:pos.x,y:-pos.z,high:pos.y,r:F.ship.wpp*(14+37*k),
+      light:F.fade*(burst ? 1.85*(1-k) : .92), hole:.75, ripple:1.4, spin:1.3, arrive:.05});
+    wants[4] = 5;
+  }
   const powers = createPowers(rings, wants, bell.crew);
   const lens = { x: 0, z: 0, on: false }, wave = { on: false, centre: {x:0,z:0}, fieldId:'demo', age:9 };
   let fatigue = 0, beat = 0, cooling = false;
@@ -96,6 +114,9 @@ export function createEverywhere() {
         R.light = F.fade; wants[REACH] = F.lean.inside ? 12 : 5;
       }
       if (!swarm && wave.on) { wave.age += dt; swarm = { volleys:[wave] }; }
+      wants[4] = 0;
+      rings[4].light = 0;
+      if (works) edgeEcho(works,camera,F);
       wants[ASLEEP] = 0;
       const Z = rings[ASLEEP];
       Z.x = hull.x; Z.y = hull.y; Z.high = s.y; Z.r = s.r; Z.light = 0;
@@ -117,7 +138,12 @@ export function createEverywhere() {
       B.draw = press*1.42;
       B.r *= 1-.36*press;
       B.light = s.on ? F.fade * (.42 + press*1.6 + .22*F.effort) * (working ? .64 : 1) : 0;
-      H.light *= working ? .78 : 1;
+      if (rings.some((q,i)=>q.fromHand && wants[i])) {
+        wants[HAND] -= 3;
+        wants[ASLEEP] += 3;
+        H.light *= .63;
+        H.r *= .84;
+      } else H.light *= working ? .78 : 1;
       const delay = Math.max(1-F.charge, ...F.arms.left);
       const spent = delay > .001;
       if (cooling && !spent && !F.reduced) beat = 1;

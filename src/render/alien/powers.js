@@ -95,7 +95,7 @@ export function createPowers(rings, wants, crew) {
       for (let j=0;j<3;j++) {
         put(key+j, 5, c, radius*(1-.14*j), .82 + .23*Math.sin(turn*4+j*2)+pulse*.23,
           { mode: 3, a: j*1.05 + turn*(j===1?-1:1), b: .51+.2*Math.sin(turn+j),
-            whole: c.held ? .84 : 1, spin: j-1, hole: .73, arrive: .045, rise:radius*.35, lamp:1.3+.8*pulse });
+            whole: c.held ? .84 : 1, spin: j-1, hole: .73, arrive: .15, rise:radius*.35, fromHand:true, lamp:1.3+.8*pulse });
       }
       if (c.armed) put(key+'reach', 16, c, c.reach, .36, { mode: 1, hole:.984, ripple:.14, arrive:.09, lamp:0 });
     }
@@ -113,7 +113,7 @@ export function createPowers(rings, wants, crew) {
         const k = 1-(1-unit(u))**2;
         put('bomb'+b.id+'/'+j, 9+Math.round(k*16), b, Math.min(b.reach,4+k*(b.reach-4)),
           (2.12-j*.31)*unit((1.19-u)/.32), { mode:1, hole:.87+j*.024, ripple:.68, arrive:.001,
-            lamp: 19*(1-unit(u))**2+1, flash: true });
+            lamp: 19*(1-unit(u))**2+1, flash: true, fromHand:true });
       }
     }
   }
