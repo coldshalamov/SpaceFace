@@ -789,6 +789,43 @@ ${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { gri
 }
 
 
+/* Short desktop windows have room for the five chart controls across
+   the map. Full-width keys used to bury everything after Find Goal in a
+   24vh scroller. Keep the phone's separate touch layout intact. */
+@media (min-width:761px) and (max-width:1179px) and (pointer:fine) {
+  ${F}[data-layout="compact"] .gm-left-rail {
+    display:flex !important; flex-wrap:wrap !important; align-items:center !important;
+    align-content:start; gap:4px !important; padding:6px 8px !important;
+    max-height:min(45vh, 290px) !important; overflow:auto !important;
+  }
+  ${F}[data-layout="compact"] .gm-left-rail > :is(button,details:not([open])) {
+    flex:1 0 auto !important; width:auto !important; min-width:0 !important;
+    margin:0 !important; box-sizing:border-box; white-space:nowrap;
+  }
+  ${F}[data-layout="compact"] .gm-left-rail > button {
+    min-height:34px !important; padding:6px 9px !important; font-size:13px !important;
+  }
+  ${F}[data-layout="compact"] .gm-left-rail > details { padding:0 !important; }
+  ${F}[data-layout="compact"] .gm-left-rail > details > summary {
+    padding:9px 4px !important; text-align:center; font-size:13px !important; line-height:16px !important;
+    box-sizing:border-box; min-height:34px;
+  }
+  ${F}[data-layout="compact"] .gm-left-rail > details[open] {
+    flex:1 0 100% !important; max-width:100%; min-width:0;
+  }
+  ${F}[data-layout="compact"] .gm-left-rail > details[open] > summary {
+    position:sticky; top:0; z-index:1; text-align:left; background:${PANEL}; color:${GOLD} !important;
+  }
+  ${F}[data-layout="compact"] .gm-search-container { width:clamp(266px, 31vw, 340px) !important; }
+}
+@media (min-width:761px) and (max-width:1179px) and (max-height:540px) and (pointer:fine) {
+  ${F}[data-layout="compact"] { padding-block:10px !important; row-gap:6px !important; }
+  ${F}[data-layout="compact"] .gm-head { padding:8px 12px !important; column-gap:12px !important; }
+  ${F}[data-layout="compact"] .gm-title-lockup { gap:3px 12px !important; }
+  ${F}[data-layout="compact"] .gm-title { font-size:20px !important; }
+  ${F}[data-layout="compact"] .gm-stamp { font-size:13px !important; }
+}
+
 /* The chart shares the bridge's amber keys. Keep plotted distances,
    pointer coordinates and tool hit areas stationary through every change. */
 ${F} .gm-scale-mark { display:none; pointer-events:none; flex:none; width:18px; height:18px; }
