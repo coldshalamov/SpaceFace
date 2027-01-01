@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mountSectorLights } from '../../sectorPaletteRig.js';
 import { trackBay } from '../../../features/tare/wellLayout.js';
 import { sill } from './sill.js';
@@ -50,7 +51,44 @@ function pressureDoor(scene, k) {
   };
 }
 
+function slagBuckets(scene,k,site) {
+  const loads = [...site.state.entities.values()].filter(b => b.kind === 'slag');
+  const profile = [[.02,-.82],[.79,-.82],[.86,-.76],[.94,-.26],[1,.27],
+    [1.055,.28],[1.055,.4],[1,.44],[.94,.41],[.89,-.24]];
+  const shell = new T.LatheGeometry(profile.map(p => new T.Vector2(...p)),24);
+  const pos = shell.attributes.position;
+  for (let i=0;i<pos.count;i++) {
+    const a = Math.atan2(pos.getX(i),pos.getZ(i));
+    const dent = .11*Math.max(0,Math.cos(a-.7))**28;
+    pos.setY(i,pos.getY(i)-dent+.018*Math.cos(5*a));
+    pos.setZ(i,pos.getZ(i)-dent);
+  }
+  shell.computeVertexNormals();
+  const parts = [shell,new T.TorusGeometry(.92,.044,5,24).rotateX(Math.PI/2).translate(0,-.36,0)];
+  for (const s of [-1,1]) {
+    parts.push(new T.BoxGeometry(.23,.5,.42).translate(s,.03,0));
+    parts.push(new T.TorusGeometry(.16,.067,5,12).translate(s,.32,0));
+    parts.push(new T.CylinderGeometry(.12,.12,.34,10).rotateZ(Math.PI/2).translate(s*1.13,0,0));
+  }
+  const tubs=at(scene,new T.InstancedMesh(mergeGeometries(parts),k.iron,loads.length));
+  const pose=new T.Object3D();
+  tubs.frustumCulled=false;
+  return () => {
+    tubs.count=0;
+    for (const b of loads) {
+      if (b.sunk || !site.state.entities.has(b.id)) continue;
+      pose.position.copy(b.pos);
+      pose.scale.setScalar(b.radius);
+      pose.rotation.y=-b.rot+b.id*.36;
+      pose.updateMatrix();
+      tubs.setMatrixAt(tubs.count++,pose.matrix);
+    }
+    tubs.instanceMatrix.needsUpdate=true;
+  };
+}
+
 export function chamber(scene, k, site) {
+  const buckets=slagBuckets(scene,k,site);
   const burn = stone(scene, k, site);
   const shutter = pressureDoor(scene,k);
   const handle = carriers(scene, k, site);
@@ -94,6 +132,7 @@ export function chamber(scene, k, site) {
     last = now;
     if (fall) fall(now, camera);
     entry(now);
+    buckets();
     burn(site, now, camera);
     const dark = site.out && now - site.out > 0.85 && now - site.out < 3.85;
     const gain = dark ? 0.045 : 1;

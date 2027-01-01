@@ -111,7 +111,8 @@ export async function createWellView(site, canvas, flight) {
         lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
         wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: tight ? hullRadius*scale*(1.13+.12*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
-      thing.light.position.y = -4;
+      thing.light.position.y = -4 + darkness*3;
+      thing.light.intensity *= 1+darkness*6;
       thing.write(0, 0.36, 0.76, site.hall?.title ? now - site.hall.title : 0, 5.2);
       drone.root.scale.setScalar(scale);
       drone.root.position.copy(p.pos);
@@ -119,7 +120,7 @@ export async function createWellView(site, canvas, flight) {
       drone.root.rotation.y = T.MathUtils.lerp(-p.rot, .72, settled);
       drone.update(now, 0.12, 0.25, true);
       stage.draw(camera, texture => {
-        grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.93, now);
+        grade.draw(renderer, camera, texture, thing.body, 1 - darkness * 0.73, now);
         if (!site.climb) play.highlight(renderer, camera);
         renderer.render(thing.mesh, camera);
       });

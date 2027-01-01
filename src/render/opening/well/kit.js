@@ -43,7 +43,14 @@ export function at(parent, child, x = 0, y = 0, z = 0) {
 export function mesh(parent, geometry, material, ...xyz) {
   return at(parent, new T.Mesh(geometry, material), ...xyz);
 }
+const lenses = new WeakMap();
 export function block(parent, mat, x, y, z, w, h, d) {
+  const frame = lenses.get(mat);
+  if (frame) {
+    block(parent,frame,x-.26*w,y,z,w,h*1.55,d*1.23);
+    for (const s of [-1,1]) block(parent,frame,x+.3*w,y,z+s*d*.49,w*.75,h*1.45,d*.13);
+    return mesh(parent,new T.CylinderGeometry(h*.42,h*.42,d*.86,10).rotateX(Math.PI/2),mat,x+w*.42,y,z);
+  }
   return mesh(parent, mat.userData.sheet ? layBoxOnSheet(new T.BoxGeometry(w, h, d), STEEL.flange, STEEL.rail) : new T.BoxGeometry(w, h, d), mat, x, y, z);
 }
 export function drum(parent, mat, x, y, z, r, h, n = 32) {
@@ -117,6 +124,7 @@ export async function loadKit(inbound = false) {
   };
   kit.iron.userData.sheet = kit.yellow.userData.sheet = true;
   kit.white.color.multiplyScalar(3);
+  lenses.set(kit.white, kit.iron);
   kit.amber.color.multiplyScalar(2);
   kit.deck.map.repeat.setScalar(1 / 115);
   const machines = {};

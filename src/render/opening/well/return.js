@@ -29,6 +29,7 @@ export function returnRoad(root, k, site) {
     m.material.emissiveIntensity = m.count > 24 ? .05 : 1.55;
   });
   wreck(road,k.roadCast.fleet);
+  lights(road,0xffba68,[[0,9,-510,2.3,.54,.42]]);
   const steam = vapour(road, k.smoke);
   const { box, finish } = stock(road, steel);
   const lamps = [];
@@ -57,7 +58,7 @@ export function returnRoad(root, k, site) {
   road.visible = false;
   return (now,camera) => {
     const p = site.pilot.pos;
-    road.visible = !!site.out && p.z < -305;
+    road.visible = !!site.out && p.z < -210;
     if (!road.visible) return;
     run(now,true,camera.position.z);
     torches.material.emissiveIntensity = 3.2+.52*Math.sin(9*now);

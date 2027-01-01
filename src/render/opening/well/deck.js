@@ -134,13 +134,25 @@ function ladle(root, k) {
 
 function furnace(root, k, w) {
   const pour = ladle(root, k);
-  const plug = at(root, new T.InstancedMesh(new T.DodecahedronGeometry(1), k.rock, 34));
+  const shard = new T.DodecahedronGeometry(1,1);
+  const points = shard.attributes.position;
+  for (let i=0;i<points.count;i++) {
+    const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
+    const r=.91+.11*Math.sin(13*x+17*z+3*y);
+    points.setXYZ(i,x*r,y*r,z*r);
+  }
+  shard.computeVertexNormals();
+  const crust = new T.MeshStandardMaterial({color:0x191512, map:k.rock.map, roughness:.97});
+  const plug = at(root, new T.InstancedMesh(shard, crust, 167));
+  const fissures = mesh(root,new T.CircleGeometry(27,40),new T.MeshBasicMaterial({color:0xed4006}));
+  fissures.rotation.x=-Math.PI/2;
   const chunk = new T.Object3D();
   for (let i=0; i<plug.count; i++) {
-    const r = 24*Math.sqrt(i/plug.count), a = i*2.4;
-    chunk.position.set(r*Math.cos(a), 7-r*.38, r*Math.sin(a));
-    chunk.scale.set(5+i%5, 4+i%4, 6);
-    chunk.rotation.set(i, a, i*.25);
+    const r = 27*Math.sqrt(i/plug.count), a = i*2.4;
+    const size = 1.35+2.9*Math.abs(Math.cos(i*1.43));
+    chunk.position.set(r*Math.cos(a), 1.1+.61*Math.sin(i), r*Math.sin(a));
+    chunk.scale.set(size, .75+size*.29, size*.78);
+    chunk.rotation.set(.19*Math.sin(i), a, i*.013% .31);
     chunk.updateMatrix();
     plug.setMatrixAt(i,chunk.matrix);
   }
@@ -188,6 +200,9 @@ function furnace(root, k, w) {
     clock.x = t;
     bed.visible = gain > 0;
     plug.visible = site.method === 'bury';
+    fissures.visible = plug.visible && age < 5;
+    fissures.position.set(x,-10.16,z);
+    fissures.material.color.setRGB(Math.max(0,1-age/5),.065*gain,.001);
     if (plug.visible) plug.position.set(x, -10 + Math.max(0, 1-age*2)**2*19, z);
     const drain = site.method === 'drain';
     bed.rotation.y = drain ? age*5 : 0;
@@ -234,19 +249,6 @@ function ladleRun(root, w) {
     w.beam(iron, -39, deckY+.16, z+.34, 152, .17, .44, 0, STEEL.rail);
     for (let j=0; j<12; j++) w.beam(soot, -110+j*13, deckY+.14, z-.53, 1.7, .16, .65);
   }
-  const spill = new T.Shape();
-  spill.moveTo(-9,-1);
-  spill.bezierCurveTo(-8,6, -3,4, 2,3);
-  spill.bezierCurveTo(13,2, 15,8, 18,4);
-  spill.bezierCurveTo(19,1, 9,2, 5,.4);
-  spill.bezierCurveTo(4,-1, 14,-1, 12,-3);
-  spill.bezierCurveTo(9,-5, 6,-2, 1,-3);
-  spill.bezierCurveTo(-3,-4, -8,-8, -9,-1);
-  const crust = new T.ExtrudeGeometry(spill, { depth:.11, curveSegments:6, bevelSize:.22, bevelThickness:.17, bevelSegments:2 });
-  crust.rotateX(-Math.PI/2);
-  const metal = new T.MeshStandardMaterial({ color:0x978170, metalness:.83, roughness:.31 });
-  mesh(root, crust, metal, -67, deckY+.17, -279);
-  mesh(root, crust, metal, 15, deckY+.17, -326).scale.set(.71,1,.58);
   // Gauntlet left beside the last standing mark.
   w.origin(9,deckY+.24,-267,.58);
   w.beam(0x643d23, 0, 0, .69, 1.32,.39,1);
