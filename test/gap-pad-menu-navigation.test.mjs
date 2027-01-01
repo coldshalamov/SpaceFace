@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createGamepad } from '../src/systems/gamepad.js';
+import { createGamepad, resolveGamepadBindings } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
 import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
 import { confirm, dismissConfirm } from '../src/ui/confirm.js';
@@ -54,8 +54,75 @@ function padMenu(t, simLane) {
     pad.buttons.forEach((b, i) => { b.pressed = i === index; b.value = Number(b.pressed); });
     for (let i = 0; i < ticks; i++) { state.tick++; ui.tick(dt); }
   };
-  return { document, state, manager, press, pad, bus };
+  return { document, state, manager, press, pad, bus, gamepad, tick: () => { state.tick++; ui.tick(.05); } };
 }
+
+test('a quick Back cancels only the current rebind, a deliberate hold binds it on release', t => {
+  const ctx = padMenu(t);
+  const { document, press, state, gamepad, manager } = ctx;
+  const screen = Object.create(settingsScreen);
+  screen._render = () => {};
+  manager.getActiveScreenDef = () => screen;
+  const btn = document.createElement('button');
+  document.body.append(btn);
+  btn.textContent = 'RT';
+  const map = () => resolveGamepadBindings(state.settings);
+  const before = map();
+  press(-1);
+  try {
+    screen._capturePad(ctx, btn, 'fire', before);
+    assert.match(btn.textContent, /B.*cancel.*hold.*bind/i);
+    press(1, 2);
+    press(-1);
+    assert.equal(screen._capturing, false);
+    assert.equal(gamepad.captureMode, false);
+    assert.equal(btn.textContent, 'RT');
+    assert.deepEqual(map(), before);
+    assert.equal(manager.top(), 'settings');
+
+    screen._capturePad(ctx, btn, 'fire', map());
+    press(1, 30);
+    assert.match(btn.textContent, /Release to bind B/i);
+    assert.deepEqual(map(), before, 'no swap until release');
+    window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape', code: 'Escape' }));
+    press(-1);
+    assert.equal(screen._capturing, false);
+    assert.deepEqual(map(), before, 'keyboard Escape cancels even an armed pad bind');
+    assert.equal(manager.top(), 'settings');
+
+    screen._capturePad(ctx, btn, 'fire', map());
+    press(1, 30);
+    press(-1);
+    assert.deepEqual(map().fire, ['cancel']);
+    assert.equal(screen._capturing, false);
+    assert.equal(manager.top(), 'settings');
+  } finally { screen.onEscape(); }
+});
+
+test('pad capture respects remapped Back and a carried opener never becomes its chord', t => {
+  const ctx = padMenu(t);
+  const { document, press, state, manager, pad, tick } = ctx;
+  const screen = Object.create(settingsScreen);
+  manager.getActiveScreenDef = () => screen;
+  const btn = document.createElement('button');
+  document.body.append(btn);
+  const commits = [];
+  screen._commitPadBind = (ctx, action, name) => commits.push([action, name]);
+  state.settings.controls.gamepad = { enabled: true, bindings: { cancel: ['alt'] } };
+  const map = resolveGamepadBindings(state.settings);
+  press(-1);
+  press(0);
+  try {
+    screen._capturePad(ctx, btn, 'fire', map);
+    assert.match(btn.textContent, /Y.*cancel/i);
+    pad.buttons[3] = { pressed: true, value: 1 };
+    tick();
+    press(-1);
+    assert.deepEqual(commits, []);
+    assert.equal(screen._capturing, false);
+    assert.equal(manager.top(), 'settings');
+  } finally { screen.onEscape(); }
+});
 
 function mountedRunScreen(t, def, owner) {
   const rig = padMenu(t);

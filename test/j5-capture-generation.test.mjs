@@ -163,7 +163,7 @@ test('J5: the pad capture carries the same ownership guard', async () => {
     const handlerB = getGamepadCaptureHandler();
     assert.notEqual(handlerB, handlerA);
     assert.equal(settingsScreen._capturing, true);
-    assert.equal(btnB.textContent, 'Press a pad button…');
+    assert.match(btnB.textContent, /B cancels.*Hold B to bind/);
 
     // B resolves: a free pad button commits and closes the listen.
     handlerB('Standard3');

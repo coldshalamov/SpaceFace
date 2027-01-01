@@ -658,10 +658,10 @@ function captureButtonEdges(gp, down, previous, capture) {
     gp._wasCapture = capture;
     gp._chordModUsed = 0;
     gp._soloDeferred = {};
-    if (!capture) {
-      pending.length = 0;
-      gp._captureSpent = 0;
-    }
+    pending.length = 0;
+    // A held opener belongs to the menu, never to the first captured
+    // chord. Fresh presses in this sample still form chords normally.
+    gp._captureSpent = capture ? previous : 0;
   }
   let changed = capture ? down ^ previous : down & ~previous;
   while (changed) {

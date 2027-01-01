@@ -1926,15 +1926,21 @@ export const settingsScreen = {
   // events: the press edge is recorded by src/systems/gamepad.js and forwarded by the UI input
   // tick (src/ui/input.js) to the capture handler registered on the binding registry. While the
   // handler is registered the pad's actions are inert (captureMode), so the press cannot also
-  // fire its current verb. Escape cancels, Backspace restores the default, a 30 s timeout or a
-  // click away ends the listen so a pad-only player is never trapped in capture.
+  // fire its current verb. Escape or a Back tap cancels. Holding Back arms
+  // a binding on release, so it remains available like every other button.
   _capturePad(ctx, btn, action, liveMap) {
     if (this._capturing) return;
     this._capturing = true;
     // Take effect immediately — don't wait a frame for the UI tick to mirror the handler.
     if (ctx.gamepad) ctx.gamepad.captureMode = true;
     const prev = btn.textContent;
-    btn.textContent = 'Press a pad button…';
+    // Use the player's Back button, with physical B as the escape hatch
+    // when Back is unbound or assigned only to a chord.
+    const back = liveMap.cancel?.find(name => !name.includes('+')) || 'cancel';
+    const [label] = gamepadButtonLabels('cancel', { cancel: [back] },
+      { glyphSet: ctx.state.settings.controls?.gamepad?.glyphSet });
+    const listening = label + ' cancels · Hold ' + label + ' to bind';
+    btn.textContent = listening;
     btn.classList.add('sf-bind-btn--capture');
     btn.setAttribute('aria-pressed', 'true'); // listening
     const preview = refs && refs.preview;
@@ -1968,7 +1974,14 @@ export const settingsScreen = {
       }
       // Any other key is not a pad button — keep listening.
     };
-    setGamepadCaptureHandler((stdName) => {
+    const bindSeconds = 0.6;
+    let held = 0, generation;
+    const capture = (stdName) => {
+      if (this._activeCapture !== done) return;
+      if (stdName === back && (held < bindSeconds || generation !== ctx.gamepad?.holdGeneration)) {
+        done(false);
+        return;
+      }
       // Conflict check: the row being rebound cannot conflict with itself; test the candidate
       // button against every other action's claim under the live resolved map.
       const others = { ...liveMap, [action]: [] };
@@ -1981,7 +1994,19 @@ export const settingsScreen = {
       }
       this._commitPadBind(ctx, action, stdName);
       done(true);
-    });
+    };
+    capture.onHold = (pad, dt) => {
+      if (!pad.modifierHeld?.(back) || generation !== pad.holdGeneration) {
+        if (held) btn.textContent = listening;
+        held = 0;
+        generation = pad.holdGeneration;
+        return;
+      }
+      if (held >= bindSeconds) return;
+      held += Math.min(0.1, Math.max(0, Number(dt) || 0));
+      if (held >= bindSeconds) btn.textContent = 'Release to bind ' + label;
+    };
+    setGamepadCaptureHandler(capture);
     const onClickAway = (ev) => { if (ev.target !== btn) done(false); };
     // Registered before any close path can arm: the guard in `done` compares against this slot.
     this._activeCapture = done;

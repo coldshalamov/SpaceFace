@@ -1810,6 +1810,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       cancelPadVerbs();
       const presses = typeof gp.drainButtonPresses === 'function' ? gp.drainButtonPresses() : [];
       resetPadNavigation();
+      // Solo bindings arrive on release. Let the listening row preview
+      // the current hold without changing the button or chord stream.
+      if (!presses.length) captureHandler.onHold?.(gp, dt);
       for (const name of presses) {
         try { captureHandler(name); } catch (e) { dedupError('uiInput.pad-capture', '[uiInput] pad capture error:', e); }
       }
