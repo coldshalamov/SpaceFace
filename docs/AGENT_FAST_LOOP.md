@@ -84,6 +84,19 @@ node scripts/agent-loop.mjs compare .devshots/agent-loop/BEFORE/001-handling.jso
 
 For focused tests use the [shared test command](../AGENTS.md#what-would-show-it-worked) with `test/agent-loop.test.mjs` and `test/agent-loop-cli.test.mjs`.
 
+## Resuming a delegated job
+
+When the owner asks for Zcode Start, use the entitled Start provider from
+`zcode models`. For a direct GLM run, include `--keep-going --resume-prompt continue`.
+If the CLI exits on capacity, resume its exact session with
+`--resume <session-id> -p continue` and the same provider, model and continuation flags.
+Wait for the previous process to exit first. A quota reset time means the allowance ran out.
+
+For longer assignments with a completion file, [zcode-loop](../scripts/fleet/zcode-loop.mjs)
+already handles continuation after exit. Give each job a distinct name, prompt,
+provider and done file. Its job directory holds the session ID and accepts a STOP file.
+Use one retry mechanism per running turn.
+
 ## Parallel measurements
 
 Use this when a game system works and two or more settings could plausibly improve worker cost. Skip it when a small deterministic check answers the question. No new test or workflow is required. Ordinary commits launch zero board jobs.
