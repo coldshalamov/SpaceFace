@@ -38,6 +38,17 @@ Try this before adding another enemy or weapon. Hold a turn with Shift. Swing a 
 
 The Hornet finished the second round in 40.75 s without firing its gun. It kept all 260 hull and at least 200 of 240 shield. Both raid throws paid after release. In Adventure, Fly to berth brought the sample home at 32.9 s and the wallet gained 450 credits. Check the cargo and payment together. On the earlier build the ship docked alone. The Maw and Raider checks were still red on this build.
 
+### Two harder fights
+
+Follow the weapon through a change of state. Can the player still use the thing they made? A kill count missed both of these cases in the [earlier checks](https://github.com/coldshalamov/SpaceFace/actions/runs/53075305976).
+
+* [Iron Maw](../../../test/helpers/swarmMawFlight.mjs). Catch the boss, box a spent shell and pitch it through the jaw. The throat stays hot while guns do full damage. The local Hornet on `11fde0608d` returned the shell for 95.2 damage, earned 25 Scrap and finished in 51.05 s. Check the floor at the kill. An earlier clear paid the same bonus and left no jaw. Ordinary wreckage now leaves room within the 32-piece limit for two halves and a 40-tonne jaw.
+* [Tug of War](../../../test/helpers/swarmChargeFight.mjs). A live catch can die on the line. Its wreck keeps the identity of that hull for the throw. A recycled body gets no credit. On the local `f71dc8ccd0` route, the first swing spent the load. The pilot caught again, cut four bodies loose including two Raiders and hit a Bruiser at tick 3173. The round paid 45 Scrap and ended with 198 hull.
+
+On `79f2039d83` the Maw pilot shoved rocks and changed direction after three blocked shots. Asteroid hits fell from 85 to 24, but station hits rose from 17 to 48. The pilot finished in 50.15 s with 135 hull instead of 66. The second kill site needed a wider split. The halves can drift apart with the jaw still near the kill, using the same collision checks.
+
+The Raider pilot spent 17.1 s without a kill near the end. Holding a flank longer cut that gap to 15.1 s but put eight more shots into steel and added 1.7 s overall. Keep the quicker recovery. Next compare what the enemy does when steel separates both ships. Let it move to a firing angle the pilot can see and interrupt. Keep the gun aimed where the player pointed it.
+
 ### What changed in the same fight
 
 These are headless comparisons. A fresh pilot still needs to see the danger, understand the choice and want another try.
@@ -243,11 +254,10 @@ word of explanation. Round 2 is fodder in clumps, so a haul of five happens, and
 Wasps aboard break it. Round 3 ends with one **Reaver**: a haul of three bounces off it on the Rope and breaks it when you let go. Round
 4's **Bruiser** needs eight, let go. Round 7 brings the Lancers.
 
-**Round 5, the Iron Maw.** It is big enough to be frightening and it eats. It breathes in; you feed it a haul. Three
-aboard opens its jaw, three more breaks its teeth, five ends it. Its hull is three parts, ending at 68 percent, 30 percent
-and nothing. A mouthful finishes a part. Guns do half damage and can finish a part too, and damage never carries over into
-the next. Feeding it is much the faster way; a pilot who only shoots can still win. Its jaw is the spoil: a heavy core for
-the next round.
+**Round 5, the Iron Maw.** Its broadside leaves spent shells on the floor. Throw one back through the open jaw
+with the swarm or sling it from the line for triple the bite. Guns normally do half damage. A successful return
+opens the armor for the rest of that battery's recovery. Damage stops at each hull break, at 68 percent, 30 percent
+and zero. The jaw becomes a heavy weapon for the next round.
 
 **Round 10, the Corsair Wing.** Five aces in formation. Catch them one at a time on one Rope. When the fifth sticks:
 "Full set."
