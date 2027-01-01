@@ -25,6 +25,8 @@ import { factions } from '../src/systems/factions.js';
 import { missions, CONTRACT_47A_B0_TAG } from '../src/systems/missions.js';
 import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 import { traffic, openingYieldFor } from '../src/systems/traffic.js';
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { openingCourse } from '../src/systems/workerCourse.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { openingHostileQuiet, openingContactGrace, STORY_INSTALLED_MISSION_SOURCE } from '../src/onboarding/openingQuiet.js';
 import { suspicionLineText } from '../src/ui/wantedReason.js';
@@ -259,6 +261,37 @@ test('harbour traffic gives the new pilot the lane: it steers round, and stops w
   assert.equal(left.strafe, -1, 'it strafes away from the side the pilot is on');
   assert.equal(openingYieldFor(hull(-200, 120, 0), pilot), null, 'a hull whose lane misses the pilot flies on');
   assert.equal(openingYieldFor(hull(60, 0, 0), pilot), null, 'a hull past the pilot flies on');
+});
+
+test('a ship on a job goes round the new pilot: close by, no contact, then back on its way', () => {
+  const pilot = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 14, data: {} };
+  // The tanker's real starts on seeds 2718 and 11, the same lane the other way, and a fast patrol.
+  for (const [x, z, aim, pace] of [[127, -86, 2.543, 24], [114, -96, 2.543, 24], [-127, 86, 2.543 - Math.PI, 24], [380, 10, Math.PI, 73]]) {
+    const hull = { id: 2, type: 'ship', alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 14, rot: aim, data: { jobId: 'job' } };
+    const rock = { id: 3, type: 'asteroid', alive: true, pos: { x: 42, z: 40 }, radius: 18, data: {} };
+    const state = { playerId: 1, entities: new Map([[1, pilot], [2, hull], [3, rock]]), simTime: 5, settings: {},
+      onboarding: { ...OPENING(), openingCast: { rock: 3 } } };
+    const end = { x: x + Math.cos(aim) * 2000, z: z + Math.sin(aim) * 2000 };
+    let near = Infinity, rockNear = Infinity;
+    for (let i = 0; i < 60 * 1500 / pace; i++) {
+      const route = Math.atan2(end.z - hull.pos.z, end.x - hull.pos.x);
+      npcJobsRuntime._writeIntent.call({ state, helpers: {} }, hull, 0, 0.2, false, route);
+      // It turns at under a radian a second, and its way follows the nose half a second behind.
+      const turn = hull.data.intent.aimAngle - hull.rot;
+      hull.rot += Math.max(-0.015, Math.min(0.015, Math.atan2(Math.sin(turn), Math.cos(turn))));
+      hull.vel.x += (Math.cos(hull.rot) * pace - hull.vel.x) / 30;
+      hull.vel.z += (Math.sin(hull.rot) * pace - hull.vel.z) / 30;
+      hull.pos.x += hull.vel.x / 60; hull.pos.z += hull.vel.z / 60;
+      near = Math.min(near, Math.hypot(hull.pos.x, hull.pos.z) - hull.radius - pilot.radius);
+      rockNear = Math.min(rockNear, Math.hypot(hull.pos.x - rock.pos.x, hull.pos.z - rock.pos.z) - hull.radius - rock.radius);
+    }
+    assert.ok(rockNear > 5, `it leaves the lesson's rock alone: ${rockNear.toFixed(1)} from ${x}, ${z}`);
+    assert.ok(near > 15 && near < 90, `passes in sight and clear: ${near.toFixed(1)} from ${x}, ${z}`);
+    assert.ok(Math.hypot(hull.pos.x - end.x, hull.pos.z - end.z) < 700, 'it is still on its way');
+    hull.pos = { x, z };
+    state.onboarding = AFTER_DOCK();
+    assert.equal(openingCourse(state, hull, aim), aim, 'after the opening it flies its own line');
+  }
 });
 
 test('the yield is the opening\'s and the harbour\'s only, flown by the traffic owner', async (t) => {

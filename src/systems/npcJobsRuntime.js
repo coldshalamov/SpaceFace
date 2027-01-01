@@ -94,7 +94,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { computeAutopilotGuidance } from './flightV3.js';
-import { courseHome, fleeCourse, thrownOff } from './workerCourse.js';
+import { courseHome, fleeCourse, openingCourse, thrownOff } from './workerCourse.js';
 import { ceresRecoveryBend, ceresTenderCalloutOwnsFlight, ceresTenderJobTarget, flyCeresBend } from './ceresTenderLane.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
@@ -4617,7 +4617,7 @@ export const npcJobsRuntime = {
   },
 
   _writeIntent(entity, moveX, moveZ, boost, aimAngle, brake = false, claimId) {
-    return submitRouteIntent(this.state, this.helpers, entity, moveX, moveZ, boost, aimAngle, brake === true, 'job', claimId);
+    return submitRouteIntent(this.state, this.helpers, entity, moveX, moveZ, boost, moveZ > 0 ? openingCourse(this.state, entity, aimAngle) : aimAngle, brake === true, 'job', claimId);
   },
 
   _ceresRealTargetWaypoint(job) {

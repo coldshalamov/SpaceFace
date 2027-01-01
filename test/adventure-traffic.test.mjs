@@ -40,6 +40,14 @@ test('a new Adventure opens with four distinct civilian hulls on both Helios sta
       const { pos, vel } = row.ship;
       assert.ok(vel.x * (target.pos.x - pos.x) + vel.z * (target.pos.z - pos.z) > 0,
         `${role} is moving toward its real destination`);
+      if (destination === 'station_coalition') {
+        // The pilot's seat moved once and left the tanker's lane running through it: it shoved an idle pilot
+        // 50 units during the first Rope lesson. A departure's lane stays clear of whoever sits there.
+        const far = Math.hypot(target.pos.x - pos.x, target.pos.z - pos.z);
+        const aside = Math.abs((pilot.pos.x - pos.x) * (target.pos.z - pos.z)
+          - (pilot.pos.z - pos.z) * (target.pos.x - pos.x)) / far;
+        assert.ok(aside - pilot.radius - row.ship.radius > 50, `${role} lane passes ${aside.toFixed(0)} from the new pilot`);
+      }
       const visual = wholeShipVisualForEntity(row.ship);
       assert.ok(visual?.file, `${role} resolves to a ship asset`);
       assets.add(visual.file);

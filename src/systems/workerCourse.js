@@ -4,6 +4,7 @@ import { NPC_JOB_KIND } from './npcJobs.js';
 import { queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import { computeAutopilotGuidance } from './flightV3.js';
 import { playerAttached } from './plantSupport.js';
+import { openingLessonRock, openingQuiet } from '../onboarding/openingQuiet.js';
 
 // A working hull this much over the speed it was asked for has been thrown, not driven. The speed governor only
 // coasts above its cap, so it has to brake first: an Ironback shooed from its seam drifted 14,000 WU away and
@@ -54,4 +55,25 @@ export function fleeCourse(state, entity, dx, dz) {
 export function courseHome(entry, waypoint) {
   if (entry._cutterCourse?.waypointId !== waypoint.id) entry._cutterCourse = { waypointId: waypoint.id };
   return entry._cutterCourse;
+}
+
+// A new pilot is still reading the first Rope lesson when the morning traffic leaves Helios. Until their first job
+// is in, a ship at work goes round them: near enough to read the hull, never near enough to touch. It also keeps
+// off the side where the lesson's rock and wreck are waiting.
+const OPENING_ROOM_WU = 40;
+const OPENING_LOOK_WU = 400;
+/** The heading that takes a working ship wide of the new pilot. A course that already misses comes back unchanged. */
+export function openingCourse(state, entity, aim) {
+  const pilot = openingQuiet(state) ? state.entities?.get?.(state.playerId) : null;
+  if (!pilot?.pos || pilot.alive === false || !entity.pos || playerAttached(state, entity)) return aim;
+  const dx = pilot.pos.x - entity.pos.x, dz = pilot.pos.z - entity.pos.z, far = Math.hypot(dx, dz);
+  if (!(far > 0) || far > OPENING_LOOK_WU) return aim;
+  const wide = Math.asin(Math.min(1, ((entity.radius || 0) + (pilot.radius || 0) + OPENING_ROOM_WU) / far));
+  const toward = Math.atan2(dz, dx), off = Math.atan2(Math.sin(aim - toward), Math.cos(aim - toward));
+  if (Math.abs(off) >= wide) return aim;
+  let side = off < 0 ? -1 : 1;
+  const rock = openingLessonRock(state)?.pos;
+  if (rock && Math.hypot(rock.x - pilot.pos.x, rock.z - pilot.pos.z) < 150
+    && side * (dx * (rock.z - pilot.pos.z) - dz * (rock.x - pilot.pos.x)) > 0) side = -side;
+  return toward + side * wide;
 }

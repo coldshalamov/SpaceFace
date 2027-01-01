@@ -214,10 +214,11 @@ export const DOCK_RANGE = 60;         // how close before "docking" (trading)
 export const TRADE_INTERVAL_S = 8;    // min seconds between trades per freighter (staggered)
 const POCKET_CLUSTER_R = 420;  // first freighters cluster near a pocket station for sensor density
 // The apron has two freight departures and two lighter arrivals from Coalition HQ.
+// The tanker's lane runs behind the pilot's first seat, clear of the loose freight, the lesson's rock and the station.
 const HELIOS_STATION_TRAFFIC_PREFIX = 'helios:station-traffic:';
 const HELIOS_STATION_TRAFFIC = [
   { role: 'arclight', x: -92, z: -115, inbound: false, speed: 10, scanLabel: 'HELIOS ARCLIGHT' },
-  { role: 'tanker', x: 85, z: -118, inbound: false, speed: 8, scanLabel: 'VOLATILES TANKER' },
+  { role: 'tanker', x: 132, z: -242, inbound: false, speed: 8, scanLabel: 'VOLATILES TANKER' },
   { role: 'shuttle', x: -62, z: -234, inbound: true, speed: 15 },
   { role: 'courier', x: 66, z: -232, inbound: true, speed: 18 },
 ];
