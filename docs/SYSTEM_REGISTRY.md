@@ -303,7 +303,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 233 | calendar / 30 | 13 | 2 |
 | lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 234 | near / 15 | 3 | 4 |
 | render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 2 | 79 |
-| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 212 |
+| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 3 | 211 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 30 |
 | audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 187 |
 | ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 8 | 56 |
