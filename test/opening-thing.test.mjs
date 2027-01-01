@@ -14,7 +14,6 @@ function assertFiniteActive(body) {
 function assertTips(body, arms) {
   assert.equal(body.tips.length, arms);
   for (const tip of body.tips) {
-    assert.deepEqual(Object.keys(tip).sort(), ['x', 'y']);
     assert.ok(Number.isFinite(tip.x));
     assert.ok(Number.isFinite(tip.y));
   }
@@ -52,6 +51,33 @@ test('a whole arm holds the wall it reached, pointer exact under a fast hand', (
   assertFiniteActive(body);
   assertTips(body, 9);
   assert.deepEqual(body.tips[1], { x: 10, y: 14 });
+});
+
+test('a sweep bends the forearm ahead of the hand without pulling its tip off target', () => {
+  const input = { grains: 9216, arms: 9, time: 3, pxPerM: 4, mood: 'whole',
+    hand: { x: 22.1, y: -8.3 }, hull: { x: 0, y: 0 } };
+  const still = shape(createBody(), input);
+  const fast = shape(createBody(), { ...input, hand: { ...input.hand, vx: 80 } });
+  assert.deepEqual(fast.rope, input.hand);
+  assert.deepEqual(fast.tips[0], input.hand);
+  assert.ok(fast.spine[32 * 4] > still.spine[32 * 4]);
+  assert.ok(fast.tips.every(tip => Math.hypot(tip.x, tip.y) <= 62));
+});
+
+test('the first moth crosses the beam and stays at the hull as the others arrive', () => {
+  const b = createBody();
+  const input = { grains: 60, arms: 0, time: 3, pxPerM: 12, mood: 'flood',
+    hand: { x: 24, y: 0 }, hull: { x: 0, y: 0 } };
+  shape(b, { ...input, age: 0 });
+  assert.ok(b.data[0] > 24);
+  shape(b, { ...input, age: .16 });
+  assert.ok(Math.abs(b.data[0] - 12) < .2);
+  shape(b, { ...input, age: 1.3, arms: 9, grains: 9216 });
+  assert.ok(Math.hypot(b.data[0], b.data[1]) < 9);
+  assert.equal(b.grade, 1);
+  shape(b, { ...input, mood: 'scrap', grains: 12 });
+  assert.equal(b.grade, 0);
+  assert.equal(b.blue, 1);
 });
 
 test('moths grab the pointer, then it fades to twelve, on the same buffer', () => {

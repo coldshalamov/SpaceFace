@@ -16,24 +16,25 @@ const joints = (steps + 1) * 9;
 // points are in metres. Only the first finger belongs to the hand.
 const arms = [
   [14, 17, 36, 16, 48, 33],
-  [-15, 7, -54, -8, -49, 19],
-  [12, -19, -14, -45, 8, -54],
-  [4, 23, -27, 26, -20, 45],
+  [-18, -7, -51, -12, -45, 17],
+  [21, -23, -25, -41, -3, -53],
+  [-1, 28, -35, 26, -20, 40],
   [22, -15, 27, 9, 46, -6],
-  [-24, -5, -12, -35, -38, -33],
-  [-19, 2, -36, 30, -22, 30],
-  [20, -6, 47, -32, 29, -30],
-  [4, 14, 26, 24, 14, 39],
+  [-17, -4, -12, -42, -36, -27],
+  [-24, -4, -49, 13, -32, 24],
+  [24, -2, 6, -41, 29, -35],
+  [8, 21, -18, 31, 12, 37],
 ];
 
 // Stable seats, sampled in a low-discrepancy order. Only the common
 // rotation of each braid changes per frame.
-const seats = new Float32Array(MAX * 4);
+const seats = new Float32Array(MAX * 5);
 for (let i = 0; i < MAX; i++) {
   const row = Math.floor(i / 12), j = i % 12;
   const u = fract(row * .381966 + j * .13);
   const a = u * 10.8 + j * 1.7 + row % 3 * TAU / 3;
-  seats.set([u, sin(a), cos(a), .6 + 1.8 * fract(i * .56984)], i * 4);
+  const width = .2 + 2.3 * (1-u) + 1.9 * sin(u * 5.4) * (1-u)**3;
+  seats.set([u, sin(a), cos(a), .6 + 1.8 * fract(i * .56984), width], i * 5);
 }
 
 export function createBody() {
@@ -61,11 +62,13 @@ function finger(b, j, size, open, small, input) {
   const goalY = target ? target.y - b.centre.y : dy;
   const scale = size * (.12 + .88 * open);
   const follow = target || j === 0;
-  const limit = Math.min(1, (j ? 53 : 62) * scale / (Math.hypot(goalX, goalY) || 1));
+  const distance = Math.hypot(goalX, goalY);
+  const limit = Math.min(1, (j ? 53 : 62) * scale / (distance || 1));
+  const taut = follow ? ease((distance / scale - 45) / 17) : 0;
   const angle = Math.atan2(-dy, -dx);
   const fold = foldNear(Math.hypot(dx, dy) * ppm);
   const pose = { reach: FRIEND.reach * (1 - .7 * fold), gap: FRIEND.gap,
-    order: mood === 'working' ? 1 : 0, spread: FRIEND.fanRad, t: time, fold };
+    order: mood === 'working' ? 1 : 0, spread: FRIEND.fanRad * (1 - .8 * fold), t: time, fold };
   const spot = {};
   const phase = TAU * time / (9 - 5 * small) + j * 4.3;
   const rest = mood === 'rest';
@@ -85,9 +88,20 @@ function finger(b, j, size, open, small, input) {
       const look = lead * (j ? .22 * u : d) * open;
       x += look * vx;
       y += look * vy;
+      // The last few metres fold back on the stroke. Leave the contacts
+      // still, including the finger under the hand.
+      if (j) {
+        const hook = scale * ease((u - .73) / .27) * (5 + 3 * sin(phase));
+        x += hook * sin(j * 2.7);
+        y += hook * cos(j * 2.7);
+      }
+    }
+    if (taut) {
+      x = mix(x, tailX * u, taut);
+      y = mix(y, tailY * u, taut);
     }
     if (small && !target) {
-      armPoint(spot, j, b.tips.length, u, pose);
+      armPoint(spot, j, input.arms, u, pose);
       x = mix(x, (cos(angle) * spot.a - sin(angle) * spot.b) / ppm, small);
       y = mix(y, (sin(angle) * spot.a + cos(angle) * spot.b) / ppm, small);
     }
@@ -104,6 +118,7 @@ function finger(b, j, size, open, small, input) {
   const end = at + steps * 4;
   set(b.ends[j], s[end], s[end + 1]);
   if (target && limit === 1) set(b.ends[j], target.x, target.y);
+  if (!target && j === 0 && !small && limit === 1) set(b.ends[j], hand.x, hand.y);
   b.tips.push(b.ends[j]);
 }
 
@@ -133,7 +148,7 @@ export function shape(b, input) {
   const { grains, arms: n, hand, hull, time, pxPerM: ppm, mood, age = time, unfold = 1 } = input;
   const flood = mood === 'flood';
   const swarm = mood === 'moths';
-  const small = flood || swarm ? 0 : 1 - ease((grains - 90) / 220);
+  const small = flood || swarm ? 0 : 1 - ease((grains - 151) / 159);
   const blue = ['fed', 'spent', 'working', 'companion', 'grown'].includes(mood);
   b.count = Math.min(MAX, Math.max(0, grains | 0));
   b.tips.length = 0;
@@ -164,25 +179,25 @@ export function shape(b, input) {
     // Prefixes are distributed over all nine arms. Shedding grains never
     // renumbers the ones that remain.
     const o = STRIDE * i, lane = i % 12;
-    const j = small === 1 && count ? (i % 4 ? i % count : -1) : lane < count ? lane : -1;
-    const seat = 4 * i;
+    const j = count && lane < 9 ? lane % count : -1;
+    const seat = 5 * i;
     const seed = fract(i * .618033989);
     let x, y, tx, ty, depth, edge;
     if (j >= 0) {
-      const u = seats[seat];
+      const u = i < count ? .99999 : seats[seat];
       const k = Math.floor(u * steps);
       const p = (j * (steps + 1) + k) * 4;
       const f = u * steps - k;
       tx = s[p+2];
       ty = s[p+3];
       const ca = seats[seat+2], sa = seats[seat+1];
-      const width = mix(size * (.2 + 2.3 * (1-u)), 3 / ppm, small);
+      const width = mix(size * seats[seat+4], 3 / ppm, small);
       depth = ca * turn - sa * twist;
-      const cross = width * ((sa * turn + ca * twist) * slack + (seed - .5) * .65);
+      const cross = i < count ? 0 : width * ((sa * turn + ca * twist) * slack + (seed - .5) * .65);
       x = mix(s[p], s[p+4], f) - ty * cross;
       y = mix(s[p+1], s[p+5], f) + tx * cross;
       const lit = Math.max(0, depth);
-      edge = .14 + .68 * lit * lit * lit * lit + .17 * seed;
+      edge = .18 + .66 * lit * lit + .16 * seed;
     } else {
       const t = fract(i * .754877666);
       const a = seed * TAU + time * .09 + 1.6 * t;
@@ -204,15 +219,23 @@ export function shape(b, input) {
     }
     let length = mix(seats[seat+3], 10 / ppm, small);
     if (flood) {
-      const start = i === MAX-1 ? .98 : .81 * sqrt(i / MAX);
+      const start = i === MAX-1 ? .98 : .98 * sqrt(i / MAX);
       const run = ease((age - start) / .32);
-      const settle = ease((age - start - .28) / .21);
+      const settle = ease((age - start - .29) / .17);
       const spread = (seed - .5) * (1 + start * 7) * sin(run * Math.PI);
-      x = mix(mix(hand.x, hull.x, run) - sin(beam)*spread, x, settle);
-      y = mix(mix(hand.y, hull.y, run) + cos(beam)*spread, y, settle);
+      const rim = i < 60 ? (17 + i % 4 * 2) * (1 - ease(age / .2)) / ppm : 0;
+      x = mix(mix(hand.x + rim*cos(i*2.39996), hull.x, run) - sin(beam)*spread, x, settle);
+      y = mix(mix(hand.y + rim*sin(i*2.39996), hull.y, run) + cos(beam)*spread, y, settle);
       tx = mix(cos(beam), tx, settle);
       ty = mix(sin(beam), ty, settle);
       length = mix(12 / ppm, length, settle);
+    }
+    if (i === 6) {
+      x = hand.x + 8 / ppm;
+      y = hand.y - 6 / ppm;
+      tx = .55;
+      ty = .83;
+      length = 7 / ppm;
     }
     d[o] = x;
     d[o+1] = y;

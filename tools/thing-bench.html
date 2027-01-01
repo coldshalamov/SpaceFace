@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><base href="/"><link rel="icon" href="data:,">
+<title>Tare · 612 / The Answer</title>
+<style>
+body {margin:0;background:#080c11;color:#acc2ce;font:13px monospace}
+main {max-width:1280px;margin:auto}
+canvas {width:100%;display:block;cursor:none}
+nav {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px}
+button,select,input {accent-color:#a9e4ff;background:#182329;color:#def2ff;border:1px solid #35505e;padding:6px}
+input {flex:1}
+[hidden] {display:none}
+</style>
+<script type="importmap">
+{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/","three-mesh-bvh":"/node_modules/three-mesh-bvh/build/index.module.js"}}
+</script></head>
+<body><main>
+<canvas id="view" width="1280" height="720"></canvas>
+<nav>
+<button id="play">Replay 15 s</button>
+<select aria-label="Stage" id="stage"></select>
+<select aria-label="Height" id="height"><option>230</option><option>150</option><option>54</option><option value="10">Close</option></select>
+<select aria-label="Colour" id="look"><option>Oil</option><option>Porcelain</option><option>Deep</option></select>
+<label for="count">Grains</label><input id="count" type="range" min="0" max="9216" value="9216">
+<output id="read">Loading Ward Nine</output>
+<button id="compare">Stage strip</button>
+</nav>
+<canvas id="strip" hidden width="2400" height="640"></canvas>
+</main><script type="module" src="/tools/thing-bench.js"></script></body></html>
