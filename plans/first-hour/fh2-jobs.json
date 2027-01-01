@@ -10590,12 +10590,12 @@
     {
       "id": "CONTENT-OUTLAW-LADDER",
       "board": "design",
-      "title": "A fourth career, the Runner, in three jobs",
+      "title": "The fixer has a career for you: a crate, a capsule, a passenger too heavy for the papers",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 79,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -10624,9 +10624,9 @@
         "test/career-ladder-ui-view.test.mjs",
         "test/career-ladders-contract.test.mjs"
       ],
-      "player": "The fixer in the Helios bar has work of her own: a sealed crate, a stolen capsule, and a heavy passenger through Gate 3. It pays better than honest work and makes you Wanted.",
-      "design": "The three careers are day jobs. This is the outlaw's: three rungs, complete in themselves. Rungs 4 to 6 are CONTENT-OUTLAW-LADDER-BACK. The words come from plans/first-hour/briefs/dir.outlaw-set.md section 3.\n1. New src/careers/ladders/runnerLadderDefs.js, in the shape of hunterLadderDefs.js: RUNNER_LADDER_ID 'runner', title \"The Runner\", nonBinding true, unlockPrerequisites none (the offer itself waits for step 3), and three steps, each with id, index, title, objective.playerVisible, dialogue { acceptLine, successLine, failLine, recoveryLine }, recovery { cooldownS: 30, hint } and rewards { credits }. failLine and recoveryLine on all three: \"Messy. Again, later.\"\n   sealed_crate, \"The Sealed Crate\", 190 cr, wantedIfSeen 1. acceptLine \"Crate. Ceres. No looking.\" successLine \"Delivered. Same drawer as the others.\"\n   the_lift, \"The Lift\", 290 cr, wantedIfSeen 2. acceptLine \"Tethys throws a capsule. Catch.\" successLine \"Four units in. The papers said three.\"\n   heavy_passenger, \"The Heavy Passenger\", 510 cr, wantedIfSeen 1. acceptLine \"Small passenger. Heavy. Gate 3.\" successLine \"The weir read you heavy. Somebody wrote it down.\"\n   objective.playerVisible is the acceptLine and, on a second line, \"Wanted {wantedIfSeen} if seen.\" The ladder never raises heat itself: the crimes already do, through src/systems/heat.js. So the rule in ladderShared.js that refuses heat consequences stays as it is.\n2. New src/careers/ladders/runnerLadderFsm.js, in the shape of the other three branch files (init, update, newGame, destroy; no save of its own). It listens and calls the ladders authority's applySignal. sealed_crate: completed by deniable:fenceThanked, failed by deniable:fenceEmboldened or deniable:fenceBurned, each only with stationId 'station_helios'. the_lift: completed by heist:receiverCommitted with facilityId 'fence_receiver', failed by the same event with any other facility. heavy_passenger: completed by gateThree:weighed or gateThree:evaded while relicCount(state) (src/data/relics.js) is 1 or more; it cannot fail. On sealed_crate's success and fail say nothing: src/systems/fenceDesk.js already has her speak on those same three events. Otherwise, on accept, success and fail, emit comms:popup { sender: the name of the row 'fence_maren_vell' in src/data/fences.js, text: that line, category: 'personal', ttl: 8 }.\n3. The offer. On fence:met with fenceId 'fence_maren_vell', and once on save:loaded when state.encounterDirector.stats.fences.byId.fence_maren_vell.met is true and the leaf is latent, call ladders.offer('runner').\n4. src/careers/ladders/careerLadders.js: register the definition in ensurePresentationLadderDefinitions. src/careers/ladders/liveCareerLadderBranches.js: add 'runner' last in BRANCH_ORDER, build it and pass it the ladders authority as the others are. careerOrigins.js is not touched: the Runner has no origin job and no bar introduction.\n5. src/ui/careerLadderView.js: the card shows the rungs the definition has, so three, with none greyed out. When the runner leaf is completed the card's line is \"That's the Runner, for now.\" No completion bonus and no role hull.\n6. Saves. A leaf already stores the rung by stepId and is hydrated when an older save lacks the career, so there is no migration, and adding rungs later does not disturb it.\n7. Three tests and two browser checks list exactly three ladders: test/career-ladder-page-definitions.test.mjs, test/career-ladders-live-integration.test.mjs, test/career-ladders-new-game-reset.test.mjs, EXPECTED_CAREER_IDS in scripts/check-career-ladders-browser.mjs and unlock.registered in scripts/check-career-ladder-ui-browser.mjs. Add 'runner' to those lists and change nothing else. Every other list of three careers in the repo is about origins, ships or pay and stays at three, scripts/lib/balance/careerCohorts.js included. Do not run the browser checks.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/careers/ladders/runnerLadderDefs.js,src/careers/ladders/runnerLadderFsm.js,src/careers/ladders/careerLadders.js,src/careers/ladders/liveCareerLadderBranches.js,src/ui/careerLadderView.js,test/career-ladder-page-definitions.test.mjs,test/career-ladders-live-integration.test.mjs,test/career-ladders-new-game-reset.test.mjs,scripts/check-career-ladders-browser.mjs,scripts/check-career-ladder-ui-browser.mjs,test/runner-ladder.test.mjs -- node --test test/runner-ladder.test.mjs test/career-ladder-page-definitions.test.mjs test/career-ladders-live-integration.test.mjs test/career-ladders-new-game-reset.test.mjs test/career-ladder-ui-view.test.mjs test/career-ladders-contract.test.mjs\ntest/runner-ladder.test.mjs, on the live ladders and branches: meeting Maren offers it once; the three real events, in order, pay 190, 290 and 510 once each, and she speaks once per event, never twice; the capsule in the lawful catcher fails the rung, and it reopens after 30 s; a weir crossing with no relic does nothing; the card shows three rungs and, at the end, \"That's the Runner, for now.\"; a save on rung 2 loads on rung 2; a save from before this job gains a latent leaf and nothing else changes; validateLadderDefinition is clean.\nnode scripts/test-kit/own-tree.mjs --own=src/careers/ladders/runnerLadderDefs.js,src/careers/ladders/runnerLadderFsm.js,src/careers/ladders/careerLadders.js,src/careers/ladders/liveCareerLadderBranches.js,src/ui/careerLadderView.js,test/career-ladder-page-definitions.test.mjs,test/career-ladders-live-integration.test.mjs,test/career-ladders-new-game-reset.test.mjs,scripts/check-career-ladders-browser.mjs,scripts/check-career-ladder-ui-browser.mjs,test/runner-ladder.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
+      "player": "The fixer in the Helios bar has work of her own. A sealed crate. A capsule stolen out of the air. Then: \"Small passenger. Heavy. Gate 3.\" You tow it across the one scale in the sky that will know.",
+      "design": "The three careers are day jobs. This is the outlaw's: three rungs, complete in themselves. Rungs 4 to 6 are CONTENT-OUTLAW-LADDER-BACK. The words come from plans/first-hour/briefs/dir.outlaw-set.md section 3.\n1. New src/careers/ladders/runnerLadderDefs.js, in the shape of hunterLadderDefs.js: RUNNER_LADDER_ID 'runner', title \"The Runner\", nonBinding true, unlockPrerequisites none (the offer itself waits for step 3), and three steps, each with id, index, title, objective.playerVisible, dialogue { acceptLine, successLine, failLine, recoveryLine }, recovery { cooldownS: 30, hint } and rewards { credits }. failLine and recoveryLine on all three: \"Messy. Again, later.\"\n   sealed_crate, \"The Sealed Crate\", 190 cr, wantedIfSeen 1. acceptLine \"Crate. Ceres. No looking.\" successLine \"Delivered. Same drawer as the others.\"\n   the_lift, \"The Lift\", 290 cr, wantedIfSeen 2. acceptLine \"Tethys throws a capsule. Catch.\" successLine \"Four units in. The papers said three.\"\n   heavy_passenger, \"The Heavy Passenger\", 510 cr, wantedIfSeen 1. acceptLine \"Small passenger. Heavy. Gate 3.\" successLine \"The weir read you heavy. Somebody wrote it down.\"\n   objective.playerVisible is the acceptLine and, on a second line, \"Wanted {wantedIfSeen} if seen.\" For heavy_passenger the second line is \"Tow something heavy across the Gate 3 scale. Wanted 1 if seen.\" The ladder never raises heat itself: the crimes already do, through src/systems/heat.js. So the rule in ladderShared.js that refuses heat consequences stays as it is.\n2. New src/careers/ladders/runnerLadderFsm.js, in the shape of the other three branch files (init, update, newGame, destroy; no save of its own). It listens and calls the ladders authority's applySignal. sealed_crate: completed by deniable:fenceThanked, failed by deniable:fenceEmboldened or deniable:fenceBurned, each only with stationId 'station_helios'. the_lift: completed by heist:receiverCommitted with facilityId 'fence_receiver', failed by the same event with any other facility. heavy_passenger: completed by gateThree:weighed whose payload overT is greater than 0, or by gateThree:evaded. overT is what the scale read above the papers, and the scale counts freight on the Rope, so any heavy thing towed across the cordon does it. Crossing clean does nothing, and the rung cannot fail. (src/systems/gateThreeWeir.js:729 emits it.) On sealed_crate's success and fail say nothing: src/systems/fenceDesk.js already has her speak on those same three events. Otherwise, on accept, success and fail, emit comms:popup { sender: the name of the row 'fence_maren_vell' in src/data/fences.js, text: that line, category: 'personal', ttl: 8 }.\n3. The offer. On fence:met with fenceId 'fence_maren_vell', and once on save:loaded when state.encounterDirector.stats.fences.byId.fence_maren_vell.met is true and the leaf is latent, call ladders.offer('runner').\n4. src/careers/ladders/careerLadders.js: register the definition in ensurePresentationLadderDefinitions. src/careers/ladders/liveCareerLadderBranches.js: add 'runner' last in BRANCH_ORDER, build it and pass it the ladders authority as the others are. careerOrigins.js is not touched: the Runner has no origin job and no bar introduction.\n5. src/ui/careerLadderView.js: the card shows the rungs the definition has, so three, with none greyed out. When the runner leaf is completed the card's line is \"That's the Runner, for now.\" No completion bonus and no role hull.\n6. Saves. A leaf already stores the rung by stepId and is hydrated when an older save lacks the career, so there is no migration, and adding rungs later does not disturb it.\n7. Three tests and two browser checks list exactly three ladders: test/career-ladder-page-definitions.test.mjs, test/career-ladders-live-integration.test.mjs, test/career-ladders-new-game-reset.test.mjs, EXPECTED_CAREER_IDS in scripts/check-career-ladders-browser.mjs and unlock.registered in scripts/check-career-ladder-ui-browser.mjs. Add 'runner' to those lists and change nothing else. Every other list of three careers in the repo is about origins, ships or pay and stays at three, scripts/lib/balance/careerCohorts.js included. Do not run the browser checks.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/careers/ladders/runnerLadderDefs.js,src/careers/ladders/runnerLadderFsm.js,src/careers/ladders/careerLadders.js,src/careers/ladders/liveCareerLadderBranches.js,src/ui/careerLadderView.js,test/career-ladder-page-definitions.test.mjs,test/career-ladders-live-integration.test.mjs,test/career-ladders-new-game-reset.test.mjs,scripts/check-career-ladders-browser.mjs,scripts/check-career-ladder-ui-browser.mjs,test/runner-ladder.test.mjs -- node --test test/runner-ladder.test.mjs test/career-ladder-page-definitions.test.mjs test/career-ladders-live-integration.test.mjs test/career-ladders-new-game-reset.test.mjs test/career-ladder-ui-view.test.mjs test/career-ladders-contract.test.mjs\ntest/runner-ladder.test.mjs, on the live ladders and branches: meeting Maren offers it once; the three real events, in order, pay 190, 290 and 510 once each, and she speaks once per event, never twice; the capsule in the lawful catcher fails the rung, and it reopens after 30 s; a crossing with overT 0 does nothing, and one with overT 12 or a run completes it; the card shows three rungs and, at the end, \"That's the Runner, for now.\"; a save on rung 2 loads on rung 2; a save from before this job gains a latent leaf and nothing else changes; validateLadderDefinition is clean.\nnode scripts/test-kit/own-tree.mjs --own=src/careers/ladders/runnerLadderDefs.js,src/careers/ladders/runnerLadderFsm.js,src/careers/ladders/careerLadders.js,src/careers/ladders/liveCareerLadderBranches.js,src/ui/careerLadderView.js,test/career-ladder-page-definitions.test.mjs,test/career-ladders-live-integration.test.mjs,test/career-ladders-new-game-reset.test.mjs,scripts/check-career-ladders-browser.mjs,scripts/check-career-ladder-ui-browser.mjs,test/runner-ladder.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -10636,7 +10636,29 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.outlaw-set.md (Changes to existing rows). The rung table replaces the old rung list; the lawful-ladder rebalance moved to CONTENT-CAREER-PAY-BALANCE (ROW-EDITS-5) to keep this row within 120 minutes."
       ],
-      "outcome": "Beside hauler, hunter and prospector there is a ladder for the pilot who works for the fence: six rungs from a sealed crate to the drawer at the bottom of the Ledger Core, where heat is the cost of doing business and the pay shows it."
+      "outcome": "Beside hauler, hunter and prospector there is a ladder for the pilot who works for the fence: six rungs from a sealed crate to the drawer at the bottom of the Ledger Core, where heat is the cost of doing business and the pay shows it.",
+      "craft": {
+        "moment": "The cordon lights swing across the lane. There is something on your Rope that weighs forty tonnes more than your papers admit. You can stop and let them walk round it, or you can put your engine down and go. Afterwards, on the radio: \"The weir read you heavy. Somebody wrote it down.\"",
+        "sparks": [
+          "The third job is the whole game in one line: take a heavy thing where it is not allowed.",
+          "She never praises. \"Four units in. The papers said three.\" is the closest she comes, and it is also the story."
+        ],
+        "technique": [
+          "Copy src/careers/ladders/hunterLadderDefs.js and hunterLadderFsm.js and cut them down. Three steps, no choices, no role hull.",
+          "Write runner-ladder.test.mjs with the three real events first. The branch file is then mostly a switch.",
+          "The crate and the capsule already speak through src/systems/fenceDesk.js. Say nothing on those events."
+        ],
+        "bar": [
+          "Each rung pays once, and a save on any rung loads on that rung.",
+          "A clean crossing of Gate 3 never completes the passenger."
+        ],
+        "traps": [
+          "Five files list the ladders as exactly three. They are named in step 7. Other lists of three careers are about something else: leave them.",
+          "ladderShared.js refuses a step that raises heat. The crimes raise it already. Only print it.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-GATE-TRANSIT",
@@ -10716,37 +10738,36 @@
     {
       "id": "CONTENT-FINDS-OPEN-DOORS",
       "board": "design",
-      "title": "What you discover opens somewhere or bolts on",
+      "title": "The Stash and the Vault hold something heavy, and it opens a door",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 79,
       "seat": "astra-high",
-      "budgetMin": 100,
+      "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "CONTENT-NEXT-SECTOR-RUMORS"
-      ],
+      "dependsOn": [],
       "files": [
-        "src/data/researchGrants.js",
-        "src/data/scanReveal.js",
-        "src/data/sectors.js",
-        "src/systems/scanner.js"
+        "src/systems/plants/skerStash.js",
+        "src/systems/plants/ashfallCradle.js",
+        "src/systems/fenceDesk.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "test/finds-open-doors.test.mjs"
       ],
       "tests": [
-        "test/grok-econ-02.test.mjs",
-        "test/research-grants.test.mjs",
-        "test/seam-scan-reveal.test.mjs",
-        "test/cv-so-kill-record.test.mjs"
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs",
+        "test/inf-oct17-mach-11.test.mjs"
       ],
-      "player": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it.",
-      "design": "Discovery pays 150 cr per claim and three research points (src/data/scanReveal.js, src/data/researchGrants.js), seventeen points of interest are hidden in src/data/sectors.js (the six on the first-hour route: poi_blackmkt Tethys :533, poi_vesta_ore_cache Vesta :689, poi_hcache Pallas :830, poi_stash Sker :1184, poi_anomaly Veil :1310, poi_vault Ashfall :1446; eleven more in the frontier sectors), and thirteen of fourteen frontier sectors begin fogged with no clue toward them. Build. 1. A reward table for finds, in this order of preference: a place (a chart route, a gate rumour resolved, a hidden berth), a part (a blueprint that puts a module on a shop shelf), a person (an introduction to a fence or a named pilot), a look (a paint). Credits only as the last resort. 2. Assign each of the six first-hour hidden points of interest above and the twelve Spectrum survey cases (SPECTRUM_CASES, src/data/spectrum/scenarios.js) one reward from the table, so the first hour's finds each change the chart or the ship. 3. At each core gate that touches the frontier, place a beacon whose text names the fogged sector beyond and one thing said to be there. 4. One find in Helios points at the first relic (CONTENT-RELIC-SPINE). 5. Past Vesta the only survey is 'ping three times from three places' (poi_anomaly's `triangulation: { requiredPings: 3 }`, sectors.js:1311), which docs/systems/exploration.md:137 itself says to avoid: delete that route and give each frontier region one authored survey case in the Spectrum system. Veil's refusal cites the internal id tech:tech_long_range_survey (sectors.js:1298): say what the pilot needs in words.\nDirector 21 Dec (docs/worldbuilding/sheets/worlds/sector-play.md): The gate beacons in item 3 that name the next sector reuse the CONTENT-NEXT-SECTOR-RUMORS lines verbatim (src/data/frontierRumors.js): one wording per place, never a second one.\nWhere a find is paid today: src/systems/world.js `_tickPOIScan` (:7819) emits `poi:identified { poiId, type, name, sectorId, reward }` (:7856) and, on the first identify, `_openSealedCache` and `_fileSectorChart` (the chart bounty, :5767). A find reward listens to `poi:identified` once per poiId; it is not a second credit path.",
-      "check": "own-tree: node --test test/research-grants.test.mjs test/seam-scan-reveal.test.mjs test/grok-econ-02.test.mjs test/cv-so-kill-record.test.mjs (+ a new case: identifying each of the six first-hour hidden POIs grants its table reward once and no credits); npm run -s check:sim:quick; name any moved replay.",
+      "player": "Hidden in the rocks at Sker: a bundle lashed under three owners' marks. Tow it to the Bazaar and the man who owns a third of it has work for you. Or swing it into a rock and keep what falls out. At Ashfall, behind the dreadnought: an empty cradle, still warm, that weighs more than your ship.",
+      "design": "Six places in the first sectors are hidden until found. Four already open something: the Tethys black market, the ore cache at Vesta, the weapons cache at Pallas, the obelisk in the Veil. Two pay with a shrug: the Stash at Sker (poi_stash) and the vault at Ashfall (poi_vault). Give each one body with weight. Two flight plants, both made with laneEncounter from src/systems/plantLane.js; copy src/systems/plants/pl37SlippingLoad.js for the shape.\n1. src/systems/plants/skerStash.js, export skerStash, name 'skerStash', site laneSite('sector_sker_haven', -1280, -360, 420).\n  actors: one body 'bundle' { type: 'debris', mass: 180, radius: 15, collides: true, pos: the anchor plus (34, 20), vel 0, data: { skerStash: true, tetherable: true, nonHostile: true, scanLabel: 'LASHED BUNDLE · THREE MARKS' } }.\n  step, while the bundle lives and the scene is not settled:\n  a) within 220 of the Bazaar's dock point (sector-local (-540, 680), made global with sectorLocalToGlobalForSector): settled. Call keep(this), remove the bundle, emit 'find:delivered' { findId: 'sker_stash', fenceId: 'fence_cutter_ruan' } and economy:grantCredits { amount: 400, reason: 'find:sker_stash', label: 'CUTTER RUAN' }.\n  b) an impact on it (bind physics:impact; aId or bId is the bundle) with preSolveClosingSpeed 35 or more, after the pilot has had it on the Rope at least once: settled the other way. keep(this), remove it, and spill three cargo pods of two cmdty_stolen_goods each, thrown outward at 18, with the same event and fields as spill() in src/systems/worldEvents/kit.js. Emit heat:add { delta: 1, reason: 'find:sker_stash_opened' } and comms:popup { id: 'sker_stash', sender: 'Cutter Ruan', text: \"Three of us owned that. Now three of us want you.\", category: 'personal', ttl: 8 }.\n2. src/systems/fenceDesk.js: in bind() listen for 'find:delivered'. With a fenceId, get the row (create it), and when it was not met set met true and lastChangeEpoch, send the same 'fence:met' receipt as onDock does, then moveTrust(fence, row, 1, 'find'), then say(fence, \"You brought it whole. Come and see me. I have louder things.\"). Nothing else in the desk changes.\n3. src/data/sectors.js is not touched: the two stolen goods the Stash already drops stay, as the loose change beside the real thing.\n4. src/systems/plants/ashfallCradle.js, export ashfallCradle, name 'ashfallCradle', site laneSite('sector_ashfall_reach', -1480, 320, 420). It starts only when the record state.world.discovery.sector_ashfall_reach.pois.poi_vault.discovered is true: the dreadnought's death sets that (src/systems/world.js:1250).\n  actors: one body 'cradle' { type: 'debris', mass: 420, radius: 22, collides: true, tetherable, scanLabel: 'EMPTY CRADLE · STILL WARM' }.\n  Within 240 of the Ruined Cache Station (sector-local (-820, 480)): keep(this), remove it, emit ships:grantModule { defId: 'mod_storm_carom', reason: 'find:ashfall_cradle' } and comms:popup { id: 'ashfall_cradle', sender: 'Ruined Cache', text: \"Nobody has brought one back before. Take this. Don't ask what hatched.\", category: 'personal', ttl: 10 }.\n5. Add both to scripts/lib/plantOrder.mjs at the end, then node scripts/generate-system-bindings.mjs (and --check).\nGone from this row: gate beacons and sector rumours (CONTENT-NEXT-SECTOR-RUMORS tells you where to go), rewards for twelve survey cases, a pointer to the first relic.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/skerStash.js,src/systems/plants/ashfallCradle.js,src/systems/fenceDesk.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,test/finds-open-doors.test.mjs -- node --test test/finds-open-doors.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs test/inf-oct17-mach-11.test.mjs\ntest/finds-open-doors.test.mjs, on the live plants: the bundle appears once near the Stash; moved to the Bazaar it pays 400 once, Cutter Ruan is met with trust 1, and it is gone after a save and load; slammed at 40 after being roped it breaks into three pods, adds heat 1, and Ruan stays unmet; slammed without ever being roped it holds; the cradle is absent until the dreadnought is dead; brought to the station it grants mod_storm_carom once.\nnpm run -s check:sim:quick; name any moved replay.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -10758,7 +10779,29 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Needs a director pass before a builder: name each of the six POIs' and twelve Spectrum cases' reward (which sector route, which module blueprint, which fence, which paint), then split into reward owner (poi:identified listener + table), gate beacons (reusing frontierRumors.js lines), and the frontier survey cases replacing the triangulation.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Five ideas (reward owner, 18 per-find reward calls, gate beacons, Helios relic pointer, frontier survey cases replacing triangulation) and the reward-per-find choices are design calls that need the world sheets; stale facts are fixed in the edit, the split needs a director pass."
       ],
-      "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it."
+      "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it.",
+      "craft": {
+        "moment": "You pull, and the bundle does not move. You move. Then the slack goes out of it and a hundred and eighty tonnes starts to follow, and every rock between you and the Bazaar becomes a question: whose is this, and what happens if I just let go?",
+        "sparks": [
+          "The same swing that wins fights is the key to the lock. Keep it whole and you gain a friend. Break it and you gain the goods and three enemies.",
+          "The cradle weighs more than most ships. Dragging it past the dead dreadnought is the victory lap."
+        ],
+        "technique": [
+          "Do the Stash completely, with its tests, and commit. Then copy it for the cradle.",
+          "laneEncounter remembers a finished scene through keep(this). That flag is in the save, so nothing else has to be stored.",
+          "Count \"has been roped\" in the scene with playerAttached(state, body). Until then bumping it does nothing."
+        ],
+        "bar": [
+          "A bundle that was delivered or broken never comes back, also after a reload.",
+          "The pilot can tell from the scan words alone that it belongs to somebody."
+        ],
+        "traps": [
+          "A body needs both vel and mass to be towed. Leave its motion to physics: never write pos after it is spawned.",
+          "Cutter Ruan only meets wanted pilots at his dock. The find is the other way in, so the desk must set met itself.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {"id":"FX-DOCK-APPROACH","title":"Docking is an approach, not a cut","domain":"FX","closed":"Cut on 23 December 2026 (whole-game review by both directors): flying itself in takes the stick away. The berth you fly into replaces it.","fullRowAt":"c0196beddb"},
     {
@@ -11127,12 +11170,12 @@
     {
       "id": "CONTENT-UNDERDECK-JOB",
       "board": "design",
-      "title": "The lower deck job: free the rotor and fly it out",
+      "title": "Under the wreck: break the clamps, and take a hundred tonnes of turning metal out with you",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 78,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -11146,15 +11189,19 @@
       "files": [
         "src/features/derelictExpedition/runtime.js",
         "src/features/derelictExpedition/model.js",
-        "src/features/derelictExpedition/layout.js"
+        "src/features/derelictExpedition/layout.js",
+        "src/data/expeditionSignposts.js",
+        "test/underdeck-rotor.test.mjs"
       ],
       "tests": [
         "test/pro-five-derelictExpedition.test.mjs",
-        "test/pro-five-expeditions-offered-in-vesta.test.mjs"
+        "test/pro-five-expeditions-offered-in-vesta.test.mjs",
+        "test/ws4-adventure-discovery-receipts.test.mjs",
+        "test/pkg4-adventure-progression-economy.test.mjs"
       ],
-      "player": "Down in the machinery deck a rotor worth real money hangs in four clamps. Break the clamps, pull the release handle with the Rope, and fly the rotor up through the hatch without smashing it. The pay depends on the state you deliver it in.",
-      "design": "Step two of the first deep place; the brief's job section is the design. 1. Four clamps, one handle and the rotor are persistent bodies with a small state machine in runtime.js: clamps break to gunfire or a thrown body; the handle is pulled by roping it and flying away; the rotor then hangs free and can be roped, carried by telekinesis or pushed. 2. The rotor takes real collision damage on the way out; its integrity is the only number that matters. 3. Delivery: hold the rotor in the recovery receiver for the dwell the brief gives; it pays once: 1,800 times (0.35 plus 0.65 times integrity), rounded down to a whole credit. A save between dwell and payment must neither lose nor double the pay: test it. 4. Every exit works: leaving mid-job keeps the state; reload keeps the state; the hatch never traps the ship. 5. It is the first place the chase view is the smart choice: the hatch gap and the clamps read from behind the ship. The game does not switch the view. 6. One radio line on first entry, in the voice (build_map.md 'The voice').",
-      "check": "own-tree: the expedition tests plus cases for clamp, handle, payout once, and reload at each state; npm run -s check:sim:quick; name the moved replays.",
+      "player": "At the bar: \"Everyone strips her deck. Nobody looks under it.\" Under the Morrowglass a rotor hangs in two clamps. Shoot them or tear them out. It drops, it starts to turn, and now a hundred tonnes of spinning metal is on your Rope and the way out is narrow.",
+      "design": "Needs the lower deck and its moving hatch (CONTENT-UNDERDECK-SHELL-GEOMETRY and -HATCH). The brief is plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md section 11; where it differs, this row wins. Wing coordinates d, a, h as in the brief.\n1. Bodies, spawned by _materializeWing and kept by the site record: two clamps (static, 20 hull, radius 6, at d 432, a -17 and a 17, h -52); one release handle (at d 460, a 48, h -50); one rotor (radius 9, mass 110, hull 100, at d 432, a 0, h -52, cargo key 'drive_rotor_04'). Mass 110, not the brief's 36: it has to be felt.\n2. A clamp opens when its hull is gone, or when the pilot has it on the Rope and has drawn it 6 towards the mouth. The first one: the rotor sags 2 on that side. The second: the rotor comes free. Give it 2 WU/s towards the mouth, a downward push of 6 WU/s so that it drops and hits the floor of the deck, and start it turning at 1.2 rad/s. From here it is an ordinary loose body with a Rope point.\n3. Drawing the handle 10 towards the mouth calls openUnderdeckHatch(siteId). Before or after the clamps, both are fine. Shooting it only rocks it.\n4. Damage. The rotor starts at integrity 1. A contact with closing speed from 6 to 15 takes 0.02, from 15 to 30 takes 0.08, 30 or more takes 0.20, once per contact, again after 0.2 s apart. Gunfire takes what it takes from its hull. At 0 it breaks up: no pay, and the bodies that are left stay where they are.\n5. Delivery at the wreck's own receiver (the same one the recorder uses, wreck-local (-470, 180)): the rotor within 26, slower than 10, the pilot within 116, for 2.5 s without a break. Pay Math.floor(1800 * (0.35 + 0.65 * integrity)) once, through the payout the recorder uses. The record remembers paid before the credits are granted.\n6. The record (model.js) gains under underdeck: clamps [bool, bool], rotor { state: 'held' | 'loose' | 'paid' | 'lost', integrity, pos, vel }. createExpeditionRecord and upgradeExpeditionRecord both add it; a record without it reads as held and whole.\n7. Words. First time within 450 of the mouth: comms:popup sender 'KAEL', \"That hand on the bow? Follow the fingertips.\" The rotor itself rising out through the hatch, once: \"Four's clear. That's how they got them out.\" Paid: \"Rotor's in. {n} cr.\"\n8. The bar. src/data/expeditionSignposts.js, PRO_FIVE_SIGNPOSTS: move the row with id 'blackbox' to the front, so it is the first rumour told, and give it barRumor \"Morrowglass is dead in Vesta Forge. Everyone strips her deck. Nobody looks under it.\"\nThe game never changes the view and never draws an arrow here.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/runtime.js,src/features/derelictExpedition/model.js,src/features/derelictExpedition/layout.js,src/data/expeditionSignposts.js,test/underdeck-rotor.test.mjs -- node --test test/underdeck-rotor.test.mjs test/pro-five-derelictExpedition.test.mjs test/pro-five-expeditions-offered-in-vesta.test.mjs test/ws4-adventure-discovery-receipts.test.mjs test/pkg4-adventure-progression-economy.test.mjs\ntest/underdeck-rotor.test.mjs, on the live runtime: one clamp shot and one pulled free the rotor; it falls and turns; the handle opens the hatch; integrity 1 pays 1,800, 0.75 pays 1,507, 0.5 pays 1,215, and never twice, also with a save between the dwell and the pay; a save at each state loads at that state; an older record still loads.\nnpm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -11163,7 +11210,31 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Down in the machinery deck a rotor worth real money hangs in four clamps. Break the clamps, pull the release handle with the Rope, and fly the rotor up through the hatch without smashing it. The pay depends on the state you deliver it in."
+      "outcome": "Down in the machinery deck a rotor worth real money hangs in four clamps. Break the clamps, pull the release handle with the Rope, and fly the rotor up through the hatch without smashing it. The pay depends on the state you deliver it in.",
+      "craft": {
+        "moment": "The second clamp goes. For a breath nothing happens. Then the rotor drops, hits the deck hard enough to shake dust from eleven years off every beam, and begins, slowly, to turn. Somebody's handprint is painted on it, with one finger missing.",
+        "sparks": [
+          "Two ways home: thread it back through the teeth you came in by, or pull the yellow handle, and the roof opens onto the stars.",
+          "Rise too soon and the Rope bends over the rim while a hundred tonnes swings up under the plating. The room itself is the enemy.",
+          "Everybody on the lane has flown over this for years."
+        ],
+        "technique": [
+          "Three steps, each with its test, each committed: clamps and the drop; the rotor's damage and pay; the words and the rumour.",
+          "Use the site's own body list and save record. Do not start a second system for the wing.",
+          "The drop is real motion: the depth box from CONTENT-UNDERDECK-SHELL-GEOMETRY gives the deck its floor. Look at how a body keeps its height there before you push it down."
+        ],
+        "bar": [
+          "The rotor can be lifted out by Rope with an ordinary early ship, and it can be thrown out through the open hatch and caught outside. Both pay.",
+          "Nobody can be shut in: with the hatch closed the front is still open."
+        ],
+        "traps": [
+          "The layout holds at most forty bodies (MAX_EXPEDITION_BODIES). Count before you add.",
+          "The end of the main expedition removes its bodies. The wing's must stay until they are paid or lost.",
+          "Generic collision damage must not run on the rotor as well as the table above.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-UNDERDECK-LOOK",
@@ -11211,7 +11282,7 @@
     {
       "id": "CONTENT-RELIC-BELOW",
       "board": "design",
-      "title": "The second relic is in the lower deck of the Morrowglass, off the lane",
+      "title": "Something under the wreck waits for the rotor to move, and then it comes to you",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -11245,8 +11316,8 @@
         "test/pro-five-expeditions-offered-in-vesta.test.mjs",
         "test/depth-program-gt1-loot-audit.test.mjs"
       ],
-      "player": "In the Dead Freighter Drift at Vesta, below the wreck everyone flies past, a crate sits behind the jammed rotor. Free the rotor and it comes to you.",
-      "design": "The place is the lower deck of the Morrowglass, Dead Freighter Drift, Vesta: the one place below the lane that the first evening visits. The relic ledger (src/data/relics.js) stays the only owner of what the pilot has.\n1. src/features/derelictExpedition/layout.js: one spot behind the rotor cradle on the lower deck, 'coupler_crate', at the deck's own height, clear of the clamps and of the rotor's way out.\n2. src/features/derelictExpedition/runtime.js: while the lower deck's bodies are up and hasRelic(state, 'mod_lattice_coupler_s') is false, one body stands there, made with spawnAtHeight(this.helpers.spawnEntity, relicBodySpec('mod_lattice_coupler_s', pos, sectorId)) from src/systems/relicLedger.js, scanLabel \"REF 44-C · LONG-TERM STOWAGE · DO NOT WEIGH\". Each tick call tickRelicBody(state, bus, body, dt, { free }) where free is true once CONTENT-UNDERDECK-JOB's rotor is free or gone. It creeps to the ship at 8 WU/s inside 150 WU and is granted by touch. On 'taken' remove the body, and when it was taken just now emit comms:popup { id: 'relic_coupler', sender: 'KAEL', text: \"They never look down.\", category: 'story', ttl: 8 }. Remove it with the other deck bodies on leaving.\n3. It is in one place only. src/systems/precursorMachines.js: delete the block that grants the Coupler at charon_broken_shepherd with its comms:log; the site keeps its order line and its evidence row. src/data/alienEcology.js, ALIEN_UNIQUE_GRANTS: the Coupler's row stays, because the loot audit counts these four, with via 'deck_relic', no siteId, and text \"Stowed under the Morrowglass's rotor, where no scanner sweeps.\" This row writes that file after CONTENT-RELIC-BENDS.\n4. It takes no slot and is granted once per save. A pilot who already has it finds no crate; nothing is taken away and no save changes.\n5. In test/machineWaveB.test.mjs and test/night-r117.test.mjs change only the assertions that expect the shepherd to grant the Coupler: he no longer does.",
+      "player": "Behind the rotor there is a crate nobody has weighed. While the rotor hangs it lies still. When the way is clear it starts, very slowly, towards your ship.",
+      "design": "WAITS. This relic is part of the alien machines that make the swarm friend stronger (.devshots/companion-1231/PLAN.md). What it does to your powers is settled there, and that plan waits for Robin's yes. Until then nobody builds this. The place, the crate and its slow approach are right and stay.\nThe place is the lower deck of the Morrowglass, Dead Freighter Drift, Vesta: the one place below the lane that the first evening visits. The relic ledger (src/data/relics.js) stays the only owner of what the pilot has.\n1. src/features/derelictExpedition/layout.js: one spot behind the rotor cradle on the lower deck, 'coupler_crate', at the deck's own height, clear of the clamps and of the rotor's way out.\n2. src/features/derelictExpedition/runtime.js: while the lower deck's bodies are up and hasRelic(state, 'mod_lattice_coupler_s') is false, one body stands there, made with spawnAtHeight(this.helpers.spawnEntity, relicBodySpec('mod_lattice_coupler_s', pos, sectorId)) from src/systems/relicLedger.js, scanLabel \"REF 44-C · LONG-TERM STOWAGE · DO NOT WEIGH\". Each tick call tickRelicBody(state, bus, body, dt, { free }) where free is true once CONTENT-UNDERDECK-JOB's rotor is free or gone. It creeps to the ship at 8 WU/s inside 150 WU and is granted by touch. On 'taken' remove the body, and when it was taken just now emit comms:popup { id: 'relic_coupler', sender: 'KAEL', text: \"They never look down.\", category: 'story', ttl: 8 }. Remove it with the other deck bodies on leaving.\n3. It is in one place only. src/systems/precursorMachines.js: delete the block that grants the Coupler at charon_broken_shepherd with its comms:log; the site keeps its order line and its evidence row. src/data/alienEcology.js, ALIEN_UNIQUE_GRANTS: the Coupler's row stays, because the loot audit counts these four, with via 'deck_relic', no siteId, and text \"Stowed under the Morrowglass's rotor, where no scanner sweeps.\" This row writes that file after CONTENT-RELIC-BENDS.\n4. It takes no slot and is granted once per save. A pilot who already has it finds no crate; nothing is taken away and no save changes.\n5. In test/machineWaveB.test.mjs and test/night-r117.test.mjs change only the assertions that expect the shepherd to grant the Coupler: he no longer does.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/runtime.js,src/features/derelictExpedition/layout.js,src/data/alienEcology.js,src/systems/precursorMachines.js,test/machineWaveB.test.mjs,test/night-r117.test.mjs,test/relic-below.test.mjs -- node --test test/relic-below.test.mjs test/machineWaveB.test.mjs test/night-r117.test.mjs test/pro-five-derelictExpedition.test.mjs test/pro-five-expeditions-offered-in-vesta.test.mjs test/depth-program-gt1-loot-audit.test.mjs\ntest/relic-below.test.mjs, on the live expedition runtime: with the rotor jammed the crate stays put with the ship 100 WU away; with the rotor free it comes to the ship and one touch grants the Coupler once, removes the crate and speaks KAEL's line once; leaving and returning before taking it finds it again, after taking it does not; a save and load at each step agrees; seeing the broken shepherd grants nothing.\nnode scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/runtime.js,src/features/derelictExpedition/layout.js,src/data/alienEcology.js,src/systems/precursorMachines.js,test/machineWaveB.test.mjs,test/night-r117.test.mjs,test/relic-below.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.\nLook: node scripts/engine/world-stills.mjs show with the lower deck's id from CONTENT-UNDERDECK-SHELL-GEOMETRY: the crate is behind the cradle, not in it.",
       "deletes": [],
       "firmness": "vision",
@@ -11256,7 +11327,25 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "The Coupler is behind the rotor cradle in the lower deck, where no scanner sweeps. From then on the pilot knows where to look: up and down."
+      "outcome": "The Coupler is behind the rotor cradle in the lower deck, where no scanner sweeps. From then on the pilot knows where to look: up and down.",
+      "craft": {
+        "moment": "The rotor is on your Rope and you are already thinking of the money. Behind you, in the hole it left, a crate the size of a coffin turns to face you. It moves at walking pace. It does not stop. \"They never look down,\" says KAEL.",
+        "sparks": [
+          "It was not hidden. It was being held in.",
+          "It does not chase. It arrives."
+        ],
+        "technique": [
+          "src/systems/relicLedger.js has all of it: relicBodySpec, spawnAtHeight and tickRelicBody. The row only places it and says when it is free."
+        ],
+        "bar": [
+          "With the rotor in place it never moves. With the rotor gone it always reaches a ship that waits."
+        ],
+        "traps": [
+          "It is in one place only. Take it out of charon_broken_shepherd in the same commit.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-HULL-DEPTH-BAKE",
@@ -14812,14 +14901,14 @@
     {
       "id": "CONTENT-R-BOND-COMPOST",
       "board": "design",
-      "title": "The Compost Run offers two ways past the nest",
+      "title": "The garden at Charon speaks in two sentences, and eats what you killed",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 77,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 60,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
@@ -14827,22 +14916,20 @@
       ],
       "dependsOn": [],
       "files": [
+        "src/missions/compostArrivalScene.js",
         "src/missions/compostRoute.js",
-        "src/systems/missionStoryOps.js",
-        "src/systems/alienEcology.js",
-        "src/story/campaign47a/embodiedMissions.js",
-        "src/save/migrations.js",
-        "src/data/saveVersion.js"
+        "test/compost-arrival-scene.test.mjs",
+        "test/compost-growth-return.test.mjs"
       ],
       "tests": [
-        "test/derived-tables.test.mjs",
+        "test/compost-arrival-scene.test.mjs",
         "test/compost-growth-return.test.mjs",
-        "test/slate-core.test.mjs",
-        "test/b0-one-verb.test.mjs"
+        "test/weight-understory-517.test.mjs",
+        "test/derived-tables.test.mjs"
       ],
-      "player": "The Compost Run offers two ways past the nest",
-      "design": "This shipped once (commit tag [fh2:bond-compost]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-bond-compost.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/missions/compostRoute.js:104. Left to do: The quiet and decoy route is built (quietSpeed, imported from compostArrivalScene.js). The player text says \"on your Line\" and \"WU/s\", breaking the Rope-naming and no-world-units rules. Change to \"Rope\" and a plain drift word, with no number. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
+      "player": "You tow a dead raider to a living garden and it thanks you in a way you did not want: \"That was yours. It is not yours now.\" The needles round it only hear you if you are fast.",
+      "design": "The Compost Run works: quiet tow or decoy, growth, pay. What is wrong is the talking. Every line is a paragraph of tonnages, stage numbers and warnings. Change words only. No rule, number, id, event or order changes.\n1. src/missions/compostArrivalScene.js, the six lines. text becomes exactly this, where {n} is the tonnage the old line computed for \"still needed\" and {m} the held load's:\n  arrival: “Rook counts what stops. We count what starts.” Bring us {n}t. Dead ships will do. (when there is no next stage: “Rook counts what stops. We count what starts.” We are as big as we get.)\n  load: “{m}t. Good. Heavy is good.” Go slow past the shell, or the needles hear you.\n  partial: “We kept it.” {n}t more and something grows. (no next stage: “We kept it.”)\n  returnLoad: “Another. We still have the first.” Let it cross the mouth.\n  resupply: “Bring what you can spare. Not promises.”\n  growth: “That was yours. It is not yours now.”\n  cue becomes: arrival \"Tow something heavy into the garden's mouth\"; load \"Slow past the shell, or fling scrap to draw the needles\"; partial \"{n}t more\"; returnLoad \"Tow it into the mouth\"; resupply \"The Journal marks more feed\"; growth \"The garden grew. The Journal has the way on\".\n2. The intake mark's scanLabel (same file) becomes `ROOKSIDE INTAKE · {m}t`.\n3. src/missions/compostRoute.js. Delete the long progress and run sentences from every reason. Each reason is one or two short sentences:\n  a load is held: \"{m}t on your Rope. Bring it in slowly from the east, or fling scrap to draw the needles off.\"\n  loose feed was found: \"{m}t is drifting here. Rope it and take it to Rookside.\"\n  free cargo will do: \"Dump {q} {good} at Rookside's east side, then Rope the pod in.\"\n  free cargo is too little: the same, and \" It wants {n}t more after that.\"\n  mine iron: \"Cut {u} iron here and take it to Rookside.\"\n  another sector: \"Back to Charon. The garden kept what you gave it.\"\n  nothing found: \"Nothing heavy nearby. Dead ships will do.\"\n  the last stage: \"The garden is full grown.\"\n  the garden was destroyed: \"The garden is dead. Feed it and it comes back.\"\n  every 'unavailable' branch keeps its one cause in plain words: beam \"Your mining beam is off or your hold is full.\", tow \"This ship can't pull that much.\", anything else \"The garden isn't taking anything right now.\"\n  The label loses \"east outside-mouth approach\": \"Compost Run: Rookside\".\n4. In the two tests change only the expectations about words. Every check about tonnage, order, memory or pay stays as it is.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/compostArrivalScene.js,src/missions/compostRoute.js,test/compost-arrival-scene.test.mjs,test/compost-growth-return.test.mjs -- node --test test/compost-arrival-scene.test.mjs test/compost-growth-return.test.mjs test/weight-understory-517.test.mjs test/derived-tables.test.mjs\ngrep -n \"WU/s\\|stage \\|promised\\|eligible\" in the two source files finds no player text.\nnpm run -s check:player-facing-labels",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -14851,7 +14938,28 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "The Compost Run offers two ways past the nest"
+      "outcome": "The Compost Run offers two ways past the nest",
+      "craft": {
+        "moment": "The raider that chased you across Charon hangs on your Rope, dark. The garden opens. You let go. Something closes round the hull, quite gently, and grows a new arm. \"That was yours. It is not yours now.\"",
+        "sparks": [
+          "It eats your enemies, and it is polite about it. That is why it is frightening.",
+          "It never explains itself. It states what it wants and what it kept."
+        ],
+        "technique": [
+          "Copy the lines above letter for letter, with the curly quotes round what the garden says. What is outside the quotes is the pilot's own note.",
+          "Keep amount() and number() for the figures. Keep every id, flag and timer."
+        ],
+        "bar": [
+          "No line is longer than sixteen words outside a figure.",
+          "Somebody who has never seen the place knows from the first line what to bring."
+        ],
+        "traps": [
+          "quietSpeed stays 48 and stays in the code. It only leaves the text.",
+          "reason() in compostRoute.js adds the long sentences to everything. Remove it there, once.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-R-BOND-MOUTH",
@@ -17393,21 +17501,18 @@
     {
       "id": "PLAY-FIXER-POINTS-AT-MILL",
       "board": "design",
-      "title": "Maren Vell points the pilot at the Mill when her sealed crate lands at Ceres",
+      "title": "The fixer sends you through the grinder",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 69,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-OUTLAW-HOUR",
-        "CONTENT-MILL-VAULT"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/fences.js",
         "src/systems/fenceDesk.js",
@@ -17429,7 +17534,26 @@
         "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
       ],
       "outcome": "Deliver Maren Vell's sealed crate to Ceres and she says \"Cathedral's open tonight. Mind the Mill.\" and the course marker swings to the Mill, the turning rock ring that guards the First Vault.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "craft": {
+        "moment": "You set the crate down at Ceres and are about to turn for home. \"Maren Vell: Cathedral's open tonight. Mind the Mill.\" Your course marker swings round by itself, and far off, in the dark between two halves of a mountain, something enormous is turning.",
+        "sparks": [
+          "It is a dare, not an objective. She tells you it is open and warns you in the same breath.",
+          "The marker moves while you read. The place is shown, not described."
+        ],
+        "technique": [
+          "The row gives the code. Put it in, run the test, stop.",
+          "THE_MILL_GLOBAL_POS and THE_MILL_SECTOR_ID are in src/data/environmentalMachinery.js:2085."
+        ],
+        "bar": [
+          "It is said once, and it never takes away a course the pilot set."
+        ],
+        "traps": [
+          "route.leg counts from 1 and moves on inside legDone. Test it at the very top, before anything changes it.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {"id":"PLAY-ROPE-RAZOR-RELEASE","title":"A razor release streaks longer and twangs sharper than an ordinary one","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"DIRECT-BENDS-NAME-CHECK","title":"No power bend reuses a card pair name or a power card's rank-3 trick","domain":"DIRECT","fullRowAt":"c0196beddb"},
@@ -23699,12 +23823,12 @@
     {
       "id": "CONTENT-NEXT-SECTOR-RUMORS",
       "board": "ember",
-      "title": "The bar tells you where to go next until you have been",
+      "title": "Ask at the bar and somebody tells you about a place you have to see",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 78,
       "seat": "deepseek",
       "budgetMin": 40,
       "parallelSafe": true,
@@ -23734,7 +23858,25 @@
         "DIRECT-SECTOR-PLAY-SHEETS (2026-12-21): read docs/worldbuilding/sheets/worlds/sector-play.md, then the \"## Play\" section of the sector sheet named in the row, for the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Ask the barkeep for rumours at any of eight ports and the first answer names the next sector's wonder and the gate to take, until you have flown there. Then the bar talks about everything else again.",
-      "brief": "docs/worldbuilding/sheets/worlds/sector-play.md"
+      "brief": "docs/worldbuilding/sheets/worlds/sector-play.md",
+      "craft": {
+        "moment": "You ask the barkeep for news. \"Past the March there's a station that rolled over and kept trading. Dock's on the ceiling.\" You finish your drink faster than you meant to.",
+        "sparks": [
+          "Each line names one thing nobody would make up, and a gate. That is a whole quest.",
+          "Once you have been there, the bar stops telling you. People notice where you have been."
+        ],
+        "technique": [
+          "Add the table, then the one line in buildReply just before it returns the canonical answer. Then the test."
+        ],
+        "bar": [
+          "A pilot who has flown nowhere always gets a place and a gate as the first answer."
+        ],
+        "traps": [
+          "Line numbers in this row are from December. Find buildReply and AUTHORED_DOCK_RUMORS by name.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "SIM-TOWER-POST-LIFT",
@@ -30653,7 +30795,8 @@
       "leadNotes": [
         "Row edit 21 Dec (batch 3): the lawful-ladder pay rebalance as its own row, and the fixer's name back to canon (Maren Vell)."
       ],
-      "outcome": "Hauling, hunting and prospecting pay in the same league rung for rung, so the career a pilot picks is a taste, not a trap; the Runner still pays its outlaw premium on top."
+      "outcome": "Hauling, hunting and prospecting pay in the same league rung for rung, so the career a pilot picks is a taste, not a trap; the Runner still pays its outlaw premium on top.",
+      "closed": "Cut on 1 January 2027: one-time step payments of 120 to 900 credits; nobody compares them, and 90 minutes of work would not be felt."
     },
     {"id":"CONTENT-FIXER-NAME-MAREN","title":"The Helios fixer is called Maren Vell on screen","domain":"CONTENT","fullRowAt":"c0196beddb"},
     {"id":"STRUCT-SWARM-TITLE-STREAM","title":"The title gets the first fight ready while you look at it","domain":"STRUCT","fullRowAt":"c0196beddb"},
@@ -31575,28 +31718,29 @@
     {
       "id": "PLAY-CANDLE-BARGE",
       "board": "design",
-      "title": "The candle barge crosses Helios and every hull holds still",
+      "title": "Twice a month every ship in Helios stops for the dead, and one of them may be yours",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 76,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-WORLD-EVENT-RUNNER"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/worldEvents/candleBarge.js",
         "src/systems/plants/worldEventsPlant.js",
-        "test/world-event-candle-barge.test.mjs"
+        "test/world-event-candle-barge.test.mjs",
+        "src/systems/worldEvents/kit.js",
+        "src/data/worldEvents.js",
+        "test/world-events-clock.test.mjs"
       ],
       "tests": [],
-      "player": "Once a game day a lit barge carries Helios's dead from Coalition to the Memorial Array at walking pace; haulers stop dead around it. Keep pace beside it for a minute and the tenders hand you a candle stub for the shelf. Rope a casket off its stern and you have stolen from the dead: Wanted rises, Concord turns cold, and the tenders say so every crossing after.",
-      "design": "Stager shape (one new file per event under src/systems/worldEvents/): `export const <name>Stager = Object.freeze({ eventId: '<row id>', TUNING, start(kit, occ), update(kit, occ, dt), stop(kit, occ), onImpact(kit, occ, p), onEvent(kit, occ, name, p), resident(kit, row, dt) })` (only start and update are required). `occ` is `{ row, day, key, liveStartT, liveEndT, elapsedS, mem }`: `row` is the WORLD_EVENTS row, `elapsedS` is seconds since live start (it can be large on start(): the pilot arrived mid-event, so place bodies where they would be by then), `mem` is your scratch object for this occurrence (not saved; a reload restarts you with start()). Every number goes in a frozen `TUNING` const at the top of the file and every line in a frozen `LINES` const, exactly as written in this row. Register: in src/systems/plants/worldEventsPlant.js add one import and one entry `<row id>: <name>Stager` to the frozen `WORLD_EVENT_STAGERS` table; change nothing else in that file. The runner retires every non-resident body you spawned when the live window ends or the pilot leaves the sector.\nKit API (src/systems/worldEvents/kit.js, built by SIM-WORLD-EVENT-KIT): `kit.now()`, `kit.dt`, `kit.player()`, `kit.at({ x, z })` (sector-local to global for the occurrence's sector), `kit.ship(hullId, factionId, pos, { scanLabel, lamp, rot, resident })`, `kit.payload(payloadType, { mass, radius, pos, vel, scanLabel, lamp, resident })`, `kit.wreck({ mass, radius, pos, vel, scanLabel, resident })` (`resident: '<eventId>'` makes a body that outlives the live window; it is retired only when the pilot leaves the sector or you retire it), `kit.residentsOf(eventId)` (array of that event's live resident bodies), `kit.scratch(eventId)` (an object kept until the pilot leaves the sector, for resident state), `kit.rock({ radius, pos, vel })`; motion `kit.steer(body, vx, vz, rate)`, `kit.track(body, row)` (ride the row's scheduled path: the body stays on the chart mark, bends round what the path bends round, and catches up after a tow), `kit.goTo(body, pos, speed)`, `kit.hold(body, pos, maxSpeed)`, `kit.follow(body, leader, gap)`, `kit.push(body, dvx, dvz)` (all skip a body the pilot has roped except push); queries `kit.roped(id)`, `kit.dist(a, b)`, `kit.near(pos, r)`, `kit.traffic()`, `kit.loose(body)`; traffic `kit.giveWay(ent)`, `kit.release(ent)`; voice and results `kit.say(sender, text)`, `kit.sayOnce(tag, sender, text)`, `kit.cue(id, pos)`, `kit.emit(name, payload)`, `kit.pay(amount, reason)`, `kit.stand(factionId, delta, reason)`, `kit.heat(delta, reason)`, `kit.keepsake(id, label)`, `kit.shop(type, stationId, commodityId, durationS)`, `kit.spill(commodityId, amount, pos, vel, ownerName)`, `kit.flag(key)`, `kit.bump(key, n)`, `kit.setFlag(key, value)`; lifetime `kit.retire(id)`, `kit.disown(id)`. Positions passed to spawns are global: wrap sector-local numbers in `kit.at(...)`. Every point in a stager's TUNING (a gate, a station, a vent, a spawn point) is sector-local: wrap it in `kit.at(...)` before you spawn at it, steer to it or measure a distance to it; an offset added to a body's `pos` is already global. `lamp` is `{ color, pattern }`, pattern 'steady' | 'slow' | 'hazard'.\nLamp colours: warm white 0xF2E6C8, Concord blue 0x3A78FF, Meridian amber 0xF2B233, Drift rust 0xC9772E, Reach red 0xD8334A, Choir magenta 0xE85FD0, Frontier cyan 0x4ECBE0.\nFile src/systems/worldEvents/candleBarge.js, export `candleBargeStager`, eventId 'helios_candle_barge'. TUNING: `{ bargeSpeedWuS: 16, escortRadiusWu: 150, escortMaxSpeedWuS: 24, escortNeedS: 60, giveWayRadiusWu: 450, casketPullWu: 120, casketGapWu: 30, wakeRadiusWu: 90, wakeSpeedWuS: 70, greetRadiusWu: 600, tenderSideWu: 50, tenderAsternWu: 40 }`.\n1. start: `lead = kit.at(worldEventLeadPos(occ.row, kit.now()))`; h = `worldEventPathHeading(occ.row, kit.now())` (recompute it each update); n = (-h.z, h.x). Barge `kit.ship('ship_atlas', 'faction_scn', lead, { scanLabel: 'CANDLE BARGE', lamp: { color: 0xF2E6C8, pattern: 'slow' }, rot: Math.atan2(h.z, h.x) })`; two tenders `ship_pelican`, faction_scn, 'LAMP TENDER', blue slow lamp, at lead - h*40 + n*50 and lead - h*40 - n*50; two caskets `kit.payload('world_event_casket', { mass: 40, radius: 9, pos: lead - h*30 (then - h*60), vel: { x: 0, z: 0 }, scanLabel: 'GRAVE GOODS', lamp: { color: 0xF2E6C8, pattern: 'steady' } })`. Keep ids in occ.mem.\n2. update: `kit.track(barge, occ.row)` (it rides the scheduled path round Helios Station and the starter field); tenders `kit.hold(t, barge.pos - h*40 +/- n*50, 30)`; casket 0 `kit.follow(c0, barge, 30)`, casket 1 `kit.follow(c1, c0, 30)` while not cut. Give way: for each `ent` of `kit.traffic()`, within 450 of the barge `kit.giveWay(ent)`, beyond it `kit.release(ent)` when it is in `kit.givenWay`.\n3. Greet (first time the player is within 600 of the barge, `kit.sayOnce('greet', 'Candle barge', line)`): if `kit.flag('barge_robbed') > 0` \"You again. Hands off the dead this time.\"; else if `kit.flag('barge_waked') > 0` \"Easy this time. We remember your wake.\"; else \"Slow past us, pilot. They earned the quiet.\"\n4. Join: while the player is within 150 of the barge and the player's speed (`Math.hypot(player.vel.x, player.vel.z)`) is at most 24, add dt to `mem.escortS`; at 60, once: `kit.stand('faction_scn', 8, 'world_event_barge_escort')`, `kit.keepsake('we_candle_stub', 'Candle stub from the Helios barge')` (the id dedupes), `kit.bump('barge_escorted')`, say 'Candle barge' \"You kept pace with the dead. Take a candle.\"\n5. Rob: a casket roped by the pilot more than 120 wu from the body it follows (barge for casket 0, casket 0 for casket 1): that casket and any behind it stop following; retire the roped one and `kit.spill('cmdty_art', 1, pos, vel, 'CANDLE BARGE')` in its place; `kit.heat(2, 'world_event_barge_robbed')`, `kit.stand('faction_scn', -20, 'world_event_barge_robbed')`, `kit.bump('barge_robbed')`, `kit.sayOnce('robbed', 'Candle barge', \"You took from a coffin. Helios will know your hull.\")`.\n6. Wake: once per occurrence, the player within 90 of the barge at 70 wu/s or more: `kit.stand('faction_scn', -5, 'world_event_barge_wake')`, `kit.bump('barge_waked')`, `kit.say('Candle barge', \"Wake on a funeral. We'll remember the paint.\")`.\n7. stop: `kit.releaseAll()`.\nTest through the live producer: boot the plant with the harness of test/town-jobs-heists-part2.test.mjs:40-65 (copy `makeBus` and `boot` from that file; add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to helpers and `tick: 0, story: { flags: {} }, traffic: { freighters: [] }` to state), import `worldEventsPlant` from src/systems/plants/worldEventsPlant.js, set `state.simTime` to the live start given below, call `inst.update(1 / 6, state)` and advance `state.simTime` by 1/6 per call. Bodies do not move by themselves in this harness (there is no physics step): move them by writing `pos` in the test. Rope a body with `state.combat.attachments.byId.a1 = { targetId: body.id, ownerId: 1 }`. Spy on motion by replacing `inst.kit.impulse` with a function that records `(body, impulse)`. Live start is simTime 1320 (day 2) in sector_helios_prime. Cases: (a) at 1320 one ship with scanLabel CANDLE BARGE, two LAMP TENDER, two payloads with payloadType world_event_casket; (b) a fake traffic hull `{ id: 50, type: 'ship', alive: true, pos: { x: barge.pos.x + 200, z: barge.pos.z }, vel: { x: 0, z: 0 }, data: {} }` registered in `state.entities` and `state.traffic.freighters = [{ id: 50 }]` lands in `inst.kit.givenWay`; (c) player 100 wu from the barge with vel 10 for 61 s of updates: one history:trinket with id we_candle_stub and one faction:repDelta +8 for faction_scn; (d) rope casket 1 and set its pos 130 wu from casket 0: heat:add delta 2 and `state.story.flags.we_barge_robbed === 1`; (e) a later day (2,520 = day 4 live start) with that flag set: the greet line is \"You again. Hands off the dead this time.\"",
+      "player": "A lit barge carries Helios's dead across the lane at walking pace, and every hauler stops. Fly beside it for a minute and a tender hands you a candle. Or Rope a coffin off its stern. Everyone will know your ship.",
+      "design": "Stager shape (one new file per event under src/systems/worldEvents/): `export const <name>Stager = Object.freeze({ eventId: '<row id>', TUNING, start(kit, occ), update(kit, occ, dt), stop(kit, occ), onImpact(kit, occ, p), onEvent(kit, occ, name, p), resident(kit, row, dt) })` (only start and update are required). `occ` is `{ row, day, key, liveStartT, liveEndT, elapsedS, mem }`: `row` is the WORLD_EVENTS row, `elapsedS` is seconds since live start (it can be large on start(): the pilot arrived mid-event, so place bodies where they would be by then), `mem` is your scratch object for this occurrence (not saved; a reload restarts you with start()). Every number goes in a frozen `TUNING` const at the top of the file and every line in a frozen `LINES` const, exactly as written in this row. Register: in src/systems/plants/worldEventsPlant.js add one import and one entry `<row id>: <name>Stager` to the frozen `WORLD_EVENT_STAGERS` table; change nothing else in that file. The runner retires every non-resident body you spawned when the live window ends or the pilot leaves the sector.\nKit API (src/systems/worldEvents/kit.js, built by SIM-WORLD-EVENT-KIT): `kit.now()`, `kit.dt`, `kit.player()`, `kit.at({ x, z })` (sector-local to global for the occurrence's sector), `kit.ship(hullId, factionId, pos, { scanLabel, lamp, rot, resident })`, `kit.payload(payloadType, { mass, radius, pos, vel, scanLabel, lamp, resident })`, `kit.wreck({ mass, radius, pos, vel, scanLabel, resident })` (`resident: '<eventId>'` makes a body that outlives the live window; it is retired only when the pilot leaves the sector or you retire it), `kit.residentsOf(eventId)` (array of that event's live resident bodies), `kit.scratch(eventId)` (an object kept until the pilot leaves the sector, for resident state), `kit.rock({ radius, pos, vel })`; motion `kit.steer(body, vx, vz, rate)`, `kit.track(body, row)` (ride the row's scheduled path: the body stays on the chart mark, bends round what the path bends round, and catches up after a tow), `kit.goTo(body, pos, speed)`, `kit.hold(body, pos, maxSpeed)`, `kit.follow(body, leader, gap)`, `kit.push(body, dvx, dvz)` (all skip a body the pilot has roped except push); queries `kit.roped(id)`, `kit.dist(a, b)`, `kit.near(pos, r)`, `kit.traffic()`, `kit.loose(body)`; traffic `kit.giveWay(ent)`, `kit.release(ent)`; voice and results `kit.say(sender, text)`, `kit.sayOnce(tag, sender, text)`, `kit.cue(id, pos)`, `kit.emit(name, payload)`, `kit.pay(amount, reason)`, `kit.stand(factionId, delta, reason)`, `kit.heat(delta, reason)`, `kit.keepsake(id, label)`, `kit.shop(type, stationId, commodityId, durationS)`, `kit.spill(commodityId, amount, pos, vel, ownerName)`, `kit.flag(key)`, `kit.bump(key, n)`, `kit.setFlag(key, value)`; lifetime `kit.retire(id)`, `kit.disown(id)`. Positions passed to spawns are global: wrap sector-local numbers in `kit.at(...)`. Every point in a stager's TUNING (a gate, a station, a vent, a spawn point) is sector-local: wrap it in `kit.at(...)` before you spawn at it, steer to it or measure a distance to it; an offset added to a body's `pos` is already global. `lamp` is `{ color, pattern }`, pattern 'steady' | 'slow' | 'hazard'.\nLamp colours: warm white 0xF2E6C8, Concord blue 0x3A78FF, Meridian amber 0xF2B233, Drift rust 0xC9772E, Reach red 0xD8334A, Choir magenta 0xE85FD0, Frontier cyan 0x4ECBE0.\nFile src/systems/worldEvents/candleBarge.js, export `candleBargeStager`, eventId 'helios_candle_barge'. TUNING: `{ bargeSpeedWuS: 16, escortRadiusWu: 150, escortMaxSpeedWuS: 24, escortNeedS: 60, giveWayRadiusWu: 450, casketPullWu: 120, casketGapWu: 30, wakeRadiusWu: 90, wakeSpeedWuS: 70, greetRadiusWu: 600, tenderSideWu: 50, tenderAsternWu: 40 }`.\n1. start: `lead = kit.at(worldEventLeadPos(occ.row, kit.now()))`; h = `worldEventPathHeading(occ.row, kit.now())` (recompute it each update); n = (-h.z, h.x). Barge `kit.ship('ship_atlas', 'faction_scn', lead, { scanLabel: 'CANDLE BARGE', lamp: { color: 0xF2E6C8, pattern: 'slow' }, rot: Math.atan2(h.z, h.x) })`; two tenders `ship_pelican`, faction_scn, 'LAMP TENDER', blue slow lamp, at lead - h*40 + n*50 and lead - h*40 - n*50; two caskets `kit.payload('world_event_casket', { mass: 40, radius: 9, pos: lead - h*30 (then - h*60), vel: { x: 0, z: 0 }, scanLabel: 'GRAVE GOODS', lamp: { color: 0xF2E6C8, pattern: 'steady' } })`. Keep ids in occ.mem.\n2. update: `kit.track(barge, occ.row)` (it rides the scheduled path round Helios Station and the starter field); tenders `kit.hold(t, barge.pos - h*40 +/- n*50, 30)`; casket 0 `kit.follow(c0, barge, 30)`, casket 1 `kit.follow(c1, c0, 30)` while not cut. Give way: for each `ent` of `kit.traffic()`, within 450 of the barge `kit.giveWay(ent)`, beyond it `kit.release(ent)` when it is in `kit.givenWay`.\n3. Greet (first time the player is within 600 of the barge, `kit.sayOnce('greet', 'Candle barge', line)`): if `kit.flag('barge_robbed') > 0` \"You again. Hands off the dead this time.\"; else if `kit.flag('barge_waked') > 0` \"Easy this time. We remember your wake.\"; else \"Slow past us, pilot. They earned the quiet.\"\n4. Join: while the player is within 150 of the barge and the player's speed (`Math.hypot(player.vel.x, player.vel.z)`) is at most 24, add dt to `mem.escortS`; at 60, once: `kit.stand('faction_scn', 8, 'world_event_barge_escort')`, `kit.keepsake('we_candle_stub', 'Candle stub from the Helios barge')` (the id dedupes), `kit.bump('barge_escorted')`, say 'Candle barge' \"You kept pace with the dead. Take a candle.\"\n5. Rob: a casket roped by the pilot more than 120 wu from the body it follows (barge for casket 0, casket 0 for casket 1): that casket and any behind it stop following; retire the roped one and `kit.spill('cmdty_art', 1, pos, vel, 'CANDLE BARGE')` in its place; `kit.heat(2, 'world_event_barge_robbed')`, `kit.stand('faction_scn', -20, 'world_event_barge_robbed')`, `kit.bump('barge_robbed')`, `kit.sayOnce('robbed', 'Candle barge', \"You took from a coffin. Helios will know your hull.\")`.\n6. Wake: once per occurrence, the player within 90 of the barge at 70 wu/s or more: `kit.stand('faction_scn', -5, 'world_event_barge_wake')`, `kit.bump('barge_waked')`, `kit.say('Candle barge', \"Wake on a funeral. We'll remember the paint.\")`.\n7. stop: `kit.releaseAll()`.\nTest through the live producer: boot the plant with the harness of test/town-jobs-heists-part2.test.mjs:40-65 (copy `makeBus` and `boot` from that file; add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to helpers and `tick: 0, story: { flags: {} }, traffic: { freighters: [] }` to state), import `worldEventsPlant` from src/systems/plants/worldEventsPlant.js, set `state.simTime` to the live start given below, call `inst.update(1 / 6, state)` and advance `state.simTime` by 1/6 per call. Bodies do not move by themselves in this harness (there is no physics step): move them by writing `pos` in the test. Rope a body with `state.combat.attachments.byId.a1 = { targetId: body.id, ownerId: 1 }`. Spy on motion by replacing `inst.kit.impulse` with a function that records `(body, impulse)`. Live start is simTime 1320 (day 2) in sector_helios_prime. Cases: (a) at 1320 one ship with scanLabel CANDLE BARGE, two LAMP TENDER, two payloads with payloadType world_event_casket; (b) a fake traffic hull `{ id: 50, type: 'ship', alive: true, pos: { x: barge.pos.x + 200, z: barge.pos.z }, vel: { x: 0, z: 0 }, data: {} }` registered in `state.entities` and `state.traffic.freighters = [{ id: 50 }]` lands in `inst.kit.givenWay`; (c) player 100 wu from the barge with vel 10 for 61 s of updates: one history:trinket with id we_candle_stub and one faction:repDelta +8 for faction_scn; (d) rope casket 1 and set its pos 130 wu from casket 0: heat:add delta 2 and `state.story.flags.we_barge_robbed === 1`; (e) a later day (2,520 = day 4 live start) with that flag set: the greet line is \"You again. Hands off the dead this time.\"\n8. Rare, or it is traffic. In src/data/worldEvents.js this event's everyDays becomes 4 (days 2, 6, 10), and in test/world-events-clock.test.mjs change only the expectations that said every day. Case (e) of the test above then uses day 6, live from simTime 3720, in place of 2,520.\n9. A third casket, when the pilot has earned one. Add one method to the kit, src/systems/worldEvents/kit.js, beside player(): wanted() { return isPlayerWanted(state); }, imported from the file src/systems/fenceDesk.js imports it from. At start, when kit.wanted() is true and kit.flag('barge_robbed') is 0, spawn one more casket 30 behind the last, scanLabel 'UNNAMED', and the greeting is \"One of these is yours, pilot. Slow down.\" It follows and can be robbed like the others. Test: a wanted pilot at the live start sees three caskets, a clean one two.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/worldEvents/candleBarge.js,src/systems/plants/worldEventsPlant.js,test/world-event-candle-barge.test.mjs -- node --test test/world-event-candle-barge.test.mjs test/world-events-runner.test.mjs; then npm run -s check:sim:quick (the change must not move it: no event is live before sim time 1,200 s).",
       "deletes": [],
       "firmness": "direct",
@@ -31607,32 +31751,53 @@
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
       "outcome": "Once a game day a lit barge carries Helios's dead from Coalition to the Memorial Array at walking pace; haulers stop dead around it. Keep pace beside it for a minute and the tenders hand you a candle stub for the shelf. Rope a casket off its stern and you have stolen from the dead: Wanted rises, Concord turns cold, and the tenders say so every crossing after.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "craft": {
+        "moment": "One by one the engines in the lane go dark. Nobody says anything. A barge with twenty small lights on it crosses in front of you at the speed of a walk, and two coffins ride behind it on a line that looks exactly like yours.",
+        "sparks": [
+          "The whole game is about dragging heavy things behind you. Here somebody does it with love.",
+          "If you are wanted, there is a coffin with no name. Nobody accuses you. \"One of these is yours, pilot. Slow down.\"",
+          "The quietest minute in Helios is the best time to steal."
+        ],
+        "technique": [
+          "A stand-in for this event already flies: it is the entry with this row's eventId in WORLD_EVENT_STAGERS, src/systems/plants/worldEventsPlant.js:102. Replace that whole entry with your import. When nothing else uses a stand-in helper above it (pathConvoy, anchorHolders and so on), delete the helper.",
+          "Write the TUNING and LINES first, then start, then update, then onImpact. Run the test file after each. Read src/systems/worldEvents/kit.js once before you begin: it is the only way you touch the world."
+        ],
+        "bar": [
+          "Every hauler within 450 stands still, and starts again once the barge is past.",
+          "A pilot who ignores it loses nothing but the minute."
+        ],
+        "traps": [
+          "occ.mem is not saved. Anything that must survive a save (paid, robbed, warned) goes through kit.setFlag or kit.bump, and the pay is given only when the flag was not yet set.",
+          "start can run when the event is half over. Place every body where it would be by then, never at its first point.",
+          "Never push, hold or retire a body the pilot has roped, except where the row says so.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-CUSTOMS-COMB",
       "board": "design",
-      "title": "Concord drags a customs line across the corridor and a smuggler bolts",
+      "title": "Customs combs the lane with five ships in a row, and a smuggler runs",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 77,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-WORLD-EVENT-RUNNER"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/worldEvents/customsComb.js",
         "src/systems/plants/worldEventsPlant.js",
         "test/world-event-customs-comb.test.mjs"
       ],
       "tests": [],
-      "player": "Every other day five Concord cutters sweep the Customs Corridor line abreast; cross the line and you are scanned. A smuggler breaks cover ahead of it. Rope him and the direction you tow decides it: into the line for a bounty, or out through the Tethys gate for his money and Concord's grudge.",
+      "player": "Five cutters sweep the corridor in one straight line with their lights turning. Something small bolts ahead of them. Rope him, and where you drag him decides it: into the line for the bounty, or out through the gate for his money.",
       "design": "Stager shape (one new file per event under src/systems/worldEvents/): `export const <name>Stager = Object.freeze({ eventId: '<row id>', TUNING, start(kit, occ), update(kit, occ, dt), stop(kit, occ), onImpact(kit, occ, p), onEvent(kit, occ, name, p), resident(kit, row, dt) })` (only start and update are required). `occ` is `{ row, day, key, liveStartT, liveEndT, elapsedS, mem }`: `row` is the WORLD_EVENTS row, `elapsedS` is seconds since live start (it can be large on start(): the pilot arrived mid-event, so place bodies where they would be by then), `mem` is your scratch object for this occurrence (not saved; a reload restarts you with start()). Every number goes in a frozen `TUNING` const at the top of the file and every line in a frozen `LINES` const, exactly as written in this row. Register: in src/systems/plants/worldEventsPlant.js add one import and one entry `<row id>: <name>Stager` to the frozen `WORLD_EVENT_STAGERS` table; change nothing else in that file. The runner retires every non-resident body you spawned when the live window ends or the pilot leaves the sector.\nKit API (src/systems/worldEvents/kit.js, built by SIM-WORLD-EVENT-KIT): `kit.now()`, `kit.dt`, `kit.player()`, `kit.at({ x, z })` (sector-local to global for the occurrence's sector), `kit.ship(hullId, factionId, pos, { scanLabel, lamp, rot, resident })`, `kit.payload(payloadType, { mass, radius, pos, vel, scanLabel, lamp, resident })`, `kit.wreck({ mass, radius, pos, vel, scanLabel, resident })` (`resident: '<eventId>'` makes a body that outlives the live window; it is retired only when the pilot leaves the sector or you retire it), `kit.residentsOf(eventId)` (array of that event's live resident bodies), `kit.scratch(eventId)` (an object kept until the pilot leaves the sector, for resident state), `kit.rock({ radius, pos, vel })`; motion `kit.steer(body, vx, vz, rate)`, `kit.track(body, row)` (ride the row's scheduled path: the body stays on the chart mark, bends round what the path bends round, and catches up after a tow), `kit.goTo(body, pos, speed)`, `kit.hold(body, pos, maxSpeed)`, `kit.follow(body, leader, gap)`, `kit.push(body, dvx, dvz)` (all skip a body the pilot has roped except push); queries `kit.roped(id)`, `kit.dist(a, b)`, `kit.near(pos, r)`, `kit.traffic()`, `kit.loose(body)`; traffic `kit.giveWay(ent)`, `kit.release(ent)`; voice and results `kit.say(sender, text)`, `kit.sayOnce(tag, sender, text)`, `kit.cue(id, pos)`, `kit.emit(name, payload)`, `kit.pay(amount, reason)`, `kit.stand(factionId, delta, reason)`, `kit.heat(delta, reason)`, `kit.keepsake(id, label)`, `kit.shop(type, stationId, commodityId, durationS)`, `kit.spill(commodityId, amount, pos, vel, ownerName)`, `kit.flag(key)`, `kit.bump(key, n)`, `kit.setFlag(key, value)`; lifetime `kit.retire(id)`, `kit.disown(id)`. Positions passed to spawns are global: wrap sector-local numbers in `kit.at(...)`. Every point in a stager's TUNING (a gate, a station, a vent, a spawn point) is sector-local: wrap it in `kit.at(...)` before you spawn at it, steer to it or measure a distance to it; an offset added to a body's `pos` is already global. `lamp` is `{ color, pattern }`, pattern 'steady' | 'slow' | 'hazard'.\nLamp colours: warm white 0xF2E6C8, Concord blue 0x3A78FF, Meridian amber 0xF2B233, Drift rust 0xC9772E, Reach red 0xD8334A, Choir magenta 0xE85FD0, Frontier cyan 0x4ECBE0.\nFile src/systems/worldEvents/customsComb.js, export `customsCombStager`, eventId 'helios_customs_comb'. TUNING: `{ cutterZ: [1300, 1500, 1700, 1900, 2100], scanRadiusWu: 120, lineHalfWidthWu: 450, skiffDelayS: 20, skiffLeadWu: 500, skiffZOffsetWu: 160, skiffSpeedWuS: 70, gate: { x: 2388, z: 1592 }, gateRadiusWu: 300, deliverRadiusWu: 120, bounty: 250, runPay: 300 }`.\n1. The line: `lineX = worldEventLeadPos(occ.row, kit.now()).x` (sector-local; it runs from -2000 to 2000 at 30 wu/s). start spawns five `ship_kestrel`, faction_scn, 'CUSTOMS CUTTER', lamp `{ color: 0x3A78FF, pattern: 'hazard' }`, at `kit.at({ x: lineX, z })` for each z; update holds each with `kit.hold(cutter, kit.at({ x: lineX, z }), 45)`.\n2. Scan, once per occurrence: `g = kit.at({ x: lineX, z: 1700 })`; side = `Math.sign(player.pos.x - g.x)`; start stores the player's side in `mem.side` without scanning, and each update stores it again after the test below; scan when the side differs from the stored `mem.side` while `|player.pos.z - g.z| <= 450`, or the player is within 120 of any cutter: `kit.emit('patrol:proximity', { patrolId: <middle cutter id>, factionId: 'faction_scn', source: 'world_event_comb', security: 0.98 })` (the existing scan, src/systems/economy.js:1849).\n3. The skiff, once `occ.elapsedS >= 20`: `kit.ship('ship_drifter', 'faction_free', kit.at({ x: lineX + 500, z: 1860 }), { scanLabel: 'RUNNING SKIFF' })` (no lamp: it runs dark); say 'Running skiff' \"Not today, Concord.\" Each update `kit.goTo(skiff, kit.at(gate), 70)` (the kit skips it while roped).\n4. First time the skiff is roped: `kit.sayOnce('offer', 'Running skiff', \"Cut me loose at the Tethys gate and you're paid.\")`; 2 s later `kit.sayOnce('bounty', 'Concord customs', \"Bring him to the line. There's a bounty on him.\")`.\n5. Join: roped and within 120 of any cutter: retire the skiff, `kit.pay(250, 'world_event_comb_bounty')`, `kit.stand('faction_scn', 6, 'world_event_comb_bounty')`, `kit.bump('comb_bounties')`, say 'Concord customs' \"He's ours. Bounty's on your slate.\" Exploit: roped and within 300 of the gate: retire, `kit.pay(300, 'world_event_comb_run')`, `kit.stand('faction_scn', -10, 'world_event_comb_run')`, `kit.heat(1, 'world_event_comb_run')`, `kit.bump('comb_runs')`, say 'Running skiff' \"Clean run. Paid, like I said.\" Ignore: not roped and within 300 of the gate: retire, say 'Concord customs' \"Gate's got him. Line's done.\"\nTest through the live producer: boot the plant with the harness of test/town-jobs-heists-part2.test.mjs:40-65 (copy `makeBus` and `boot` from that file; add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to helpers and `tick: 0, story: { flags: {} }, traffic: { freighters: [] }` to state), import `worldEventsPlant` from src/systems/plants/worldEventsPlant.js, set `state.simTime` to the live start given below, call `inst.update(1 / 6, state)` and advance `state.simTime` by 1/6 per call. Bodies do not move by themselves in this harness (there is no physics step): move them by writing `pos` in the test. Rope a body with `state.combat.attachments.byId.a1 = { targetId: body.id, ownerId: 1 }`. Spy on motion by replacing `inst.kit.impulse` with a function that records `(body, impulse)`. Live start is simTime 1560 (day 2) in sector_helios_prime. Cases: (a) five CUSTOMS CUTTER ships at 1560; (b) player at x below the line, then above it, within 450 in z: exactly one patrol:proximity; (c) at 1581 one RUNNING SKIFF exists; rope it and place it 100 wu from a cutter: grantCredits 250 and repDelta +6; (d) in a fresh boot, rope it and place it 200 wu from the Tethys gate (global `sectorLocalToGlobalForSector({ x: 2388, z: 1592 }, 'sector_helios_prime')`): grantCredits 300 and heat:add 1.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/worldEvents/customsComb.js,src/systems/plants/worldEventsPlant.js,test/world-event-customs-comb.test.mjs -- node --test test/world-event-customs-comb.test.mjs test/world-events-runner.test.mjs; then npm run -s check:sim:quick (the change must not move it: no event is live before sim time 1,200 s).",
       "deletes": [],
@@ -31644,32 +31809,52 @@
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
       "outcome": "Every other day five Concord cutters sweep the Customs Corridor line abreast; cross the line and you are scanned. A smuggler breaks cover ahead of it. Rope him and the direction you tow decides it: into the line for a bounty, or out through the Tethys gate for his money and Concord's grudge.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "craft": {
+        "moment": "Five blue lights, dead level, coming down the corridor like a comb. Your hold is not clean. And then a dark little skiff breaks out of the rocks right in front of you, and every one of those lights turns to look at him instead.",
+        "sparks": [
+          "He is on your Rope and both sides are talking to you at once. You answer by steering.",
+          "The line can be crossed. Be behind a rock, or be fast, or be towing somebody more interesting."
+        ],
+        "technique": [
+          "A stand-in for this event already flies: it is the entry with this row's eventId in WORLD_EVENT_STAGERS, src/systems/plants/worldEventsPlant.js:102. Replace that whole entry with your import. When nothing else uses a stand-in helper above it (pathConvoy, anchorHolders and so on), delete the helper.",
+          "Write the TUNING and LINES first, then start, then update, then onImpact. Run the test file after each. Read src/systems/worldEvents/kit.js once before you begin: it is the only way you touch the world."
+        ],
+        "bar": [
+          "The five ships keep one straight line the whole way.",
+          "Each of the three ends is heard once and paid once."
+        ],
+        "traps": [
+          "occ.mem is not saved. Anything that must survive a save (paid, robbed, warned) goes through kit.setFlag or kit.bump, and the pay is given only when the flag was not yet set.",
+          "start can run when the event is half over. Place every body where it would be by then, never at its first point.",
+          "Never push, hold or retire a body the pilot has roped, except where the row says so.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-SPINE-GRAB",
       "board": "design",
-      "title": "Reach skiffs cut a Meridian hauler's pods and run for the gate",
+      "title": "Raiders cut a hauler's pods loose and run, each with one on a line",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 77,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-WORLD-EVENT-RUNNER"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/worldEvents/spineGrab.js",
         "src/systems/plants/worldEventsPlant.js",
         "test/world-event-spine-grab.test.mjs"
       ],
       "tests": [],
-      "player": "From the fifth game day, without warning: \"Reach on the spine. They cut my pods loose.\" Three red-flashing skiffs run for the Ceres gate towing stolen pods. Ram one and it drops its pod; rope the pod back to the hauler for a cut, or keep it and Meridian keeps a list. Concord arrives after it is over.",
+      "player": "No warning. \"Reach on the spine. They cut my pods loose.\" Three skiffs run for the gate, each dragging a stolen pod. Ram one and it lets go. Catch the pod, and you are holding thirty tonnes with two skiffs still in front of you.",
       "design": "Stager shape (one new file per event under src/systems/worldEvents/): `export const <name>Stager = Object.freeze({ eventId: '<row id>', TUNING, start(kit, occ), update(kit, occ, dt), stop(kit, occ), onImpact(kit, occ, p), onEvent(kit, occ, name, p), resident(kit, row, dt) })` (only start and update are required). `occ` is `{ row, day, key, liveStartT, liveEndT, elapsedS, mem }`: `row` is the WORLD_EVENTS row, `elapsedS` is seconds since live start (it can be large on start(): the pilot arrived mid-event, so place bodies where they would be by then), `mem` is your scratch object for this occurrence (not saved; a reload restarts you with start()). Every number goes in a frozen `TUNING` const at the top of the file and every line in a frozen `LINES` const, exactly as written in this row. Register: in src/systems/plants/worldEventsPlant.js add one import and one entry `<row id>: <name>Stager` to the frozen `WORLD_EVENT_STAGERS` table; change nothing else in that file. The runner retires every non-resident body you spawned when the live window ends or the pilot leaves the sector.\nKit API (src/systems/worldEvents/kit.js, built by SIM-WORLD-EVENT-KIT): `kit.now()`, `kit.dt`, `kit.player()`, `kit.at({ x, z })` (sector-local to global for the occurrence's sector), `kit.ship(hullId, factionId, pos, { scanLabel, lamp, rot, resident })`, `kit.payload(payloadType, { mass, radius, pos, vel, scanLabel, lamp, resident })`, `kit.wreck({ mass, radius, pos, vel, scanLabel, resident })` (`resident: '<eventId>'` makes a body that outlives the live window; it is retired only when the pilot leaves the sector or you retire it), `kit.residentsOf(eventId)` (array of that event's live resident bodies), `kit.scratch(eventId)` (an object kept until the pilot leaves the sector, for resident state), `kit.rock({ radius, pos, vel })`; motion `kit.steer(body, vx, vz, rate)`, `kit.track(body, row)` (ride the row's scheduled path: the body stays on the chart mark, bends round what the path bends round, and catches up after a tow), `kit.goTo(body, pos, speed)`, `kit.hold(body, pos, maxSpeed)`, `kit.follow(body, leader, gap)`, `kit.push(body, dvx, dvz)` (all skip a body the pilot has roped except push); queries `kit.roped(id)`, `kit.dist(a, b)`, `kit.near(pos, r)`, `kit.traffic()`, `kit.loose(body)`; traffic `kit.giveWay(ent)`, `kit.release(ent)`; voice and results `kit.say(sender, text)`, `kit.sayOnce(tag, sender, text)`, `kit.cue(id, pos)`, `kit.emit(name, payload)`, `kit.pay(amount, reason)`, `kit.stand(factionId, delta, reason)`, `kit.heat(delta, reason)`, `kit.keepsake(id, label)`, `kit.shop(type, stationId, commodityId, durationS)`, `kit.spill(commodityId, amount, pos, vel, ownerName)`, `kit.flag(key)`, `kit.bump(key, n)`, `kit.setFlag(key, value)`; lifetime `kit.retire(id)`, `kit.disown(id)`. Positions passed to spawns are global: wrap sector-local numbers in `kit.at(...)`. Every point in a stager's TUNING (a gate, a station, a vent, a spawn point) is sector-local: wrap it in `kit.at(...)` before you spawn at it, steer to it or measure a distance to it; an offset added to a body's `pos` is already global. `lamp` is `{ color, pattern }`, pattern 'steady' | 'slow' | 'hazard'.\nLamp colours: warm white 0xF2E6C8, Concord blue 0x3A78FF, Meridian amber 0xF2B233, Drift rust 0xC9772E, Reach red 0xD8334A, Choir magenta 0xE85FD0, Frontier cyan 0x4ECBE0.\nFile src/systems/worldEvents/spineGrab.js, export `spineGrabStager`, eventId 'helios_spine_grab'. TUNING: `{ haulerAt: { x: 180, z: 330 }, skiffOffsets: [{ x: 40, z: 0 }, { x: -30, z: 35 }, { x: -30, z: -35 }], skiffSpeedWuS: 60, weaveWuS: 25, weavePeriodS: 4, fleeSpeedWuS: 95, podGapWu: 30, gate: { x: -2388, z: 1592 }, gateRadiusWu: 250, ramClosingWuS: 35, podPullWu: 120, returnRadiusWu: 80, keepDistanceWu: 1500, podPay: 120, patrolDelayS: 45, lateArrivalS: 40 }`.\n1. start: the hauler `ship_mule`, 'faction_mts', 'MERIDIAN HAULER', amber slow lamp, at `kit.at(haulerAt)`, held there each update with `kit.hold(hauler, <that point>, 25)`. When `occ.elapsedS < 40`: three `ship_hornet`, 'faction_reach', 'REACH SKIFF', lamp `{ color: 0xD8334A, pattern: 'hazard' }`, at hauler + skiffOffsets[i]; three pods `kit.payload('world_event_freight', { mass: 30, radius: 8, scanLabel: 'MERIDIAN FREIGHT', lamp: { color: 0xF2B233, pattern: 'steady' } })`, pod i at skiff i's pos minus 30 times the unit vector from skiff i to `kit.at(gate)` (behind it, away from the gate); `mem.carrier[i] = skiff id`. A pilot arriving later finds only the hauler.\n2. update: a skiff still carrying runs with `kit.steer(skiff, ux * 60 + nx * w, uz * 60 + nz * w, 2)`, u the unit vector from the skiff to `G = kit.at(gate)`, n = (-u.z, u.x), `w = 25 * Math.sin(2 * Math.PI * occ.elapsedS / 4 + i)`; a skiff that lost its pod `kit.goTo(skiff, G, 95)`. A carried pod `kit.follow(pod, skiff, 30)`. A skiff within 250 of G is retired with the pod it still carries.\n3. Drops: onImpact with `p.aId`/`p.bId` being the player and skiff i, and `p.preSolveClosingSpeed >= 35` (fields as src/systems/plants/afterHoursCoach.js:318-320): `mem.carrier[i] = null`; `kit.sayOnce('ram', 'Reach skiff', \"Off my pod, you lunatic.\")`. Also a carried pod roped by the pilot and more than 120 from its skiff is dropped.\n4. Join: a dropped pod within 80 of the hauler: retire it, `kit.pay(120, 'world_event_grab_return')`, `kit.stand('faction_mts', 4, 'world_event_grab_return')`, `mem.returned++`, say 'Meridian hauler' \"That one's mine. Here's your cut.\" Exploit: a dropped pod roped by the pilot more than 1500 from the hauler: retire it, `kit.spill('cmdty_food', 4, pos, vel, 'MERIDIAN HAULER')`, `kit.heat(1, 'world_event_grab_kept')`, `kit.stand('faction_mts', -6, 'world_event_grab_kept')`, `kit.sayOnce('kept', 'Meridian hauler', \"Keep it, then. Meridian keeps a list.\")`.\n5. At elapsedS 45, once: two `ship_ranger`, faction_scn, 'CONCORD PATROL', blue hazard lamp, at hauler + (-400, +/-60), each `kit.hold` at hauler + (-100, +/-60) at 60; say 'Concord patrol' \"Patrol's on the way. Hold what you've got.\"\n6. stop: when `mem.returned >= 2`, `kit.shop('boom', 'station_coalition', 'cmdty_food', 300)`.\nTest through the live producer: boot the plant with the harness of test/town-jobs-heists-part2.test.mjs:40-65 (copy `makeBus` and `boot` from that file; add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to helpers and `tick: 0, story: { flags: {} }, traffic: { freighters: [] }` to state), import `worldEventsPlant` from src/systems/plants/worldEventsPlant.js, set `state.simTime` to the live start given below, call `inst.update(1 / 6, state)` and advance `state.simTime` by 1/6 per call. Bodies do not move by themselves in this harness (there is no physics step): move them by writing `pos` in the test. Rope a body with `state.combat.attachments.byId.a1 = { targetId: body.id, ownerId: 1 }`. Spy on motion by replacing `inst.kit.impulse` with a function that records `(body, impulse)`. Live start is simTime 3360 (day 5) in sector_helios_prime; day 3 (2160) has no grab. Cases: (a) at 3360 one MERIDIAN HAULER, three REACH SKIFF, three world_event_freight payloads; (b) physics:impact `{ aId: 1, bId: <skiff 0 id>, preSolveClosingSpeed: 40 }` then place pod 0 within 50 of the hauler: grantCredits 120 and repDelta +4 for faction_mts; (c) rope pod 1 after a ram on skiff 1 and place it 1600 from the hauler: heat:add 1; (d) at 3405 two CONCORD PATROL ships exist.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/worldEvents/spineGrab.js,src/systems/plants/worldEventsPlant.js,test/world-event-spine-grab.test.mjs -- node --test test/world-event-spine-grab.test.mjs test/world-events-runner.test.mjs; then npm run -s check:sim:quick (the change must not move it: no event is live before sim time 1,200 s).",
       "deletes": [],
@@ -31681,7 +31866,30 @@
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
       "outcome": "From the fifth game day, without warning: \"Reach on the spine. They cut my pods loose.\" Three red-flashing skiffs run for the Ceres gate towing stolen pods. Ram one and it drops its pod; rope the pod back to the hauler for a cut, or keep it and Meridian keeps a list. Concord arrives after it is over.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "craft": {
+        "moment": "You hit the last skiff square and the pod it was dragging sails past your nose. You Rope it without thinking. It swings out wide, and the second skiff is just where it is going to be.",
+        "sparks": [
+          "The first pod you save is the best weapon against the other two.",
+          "The patrol arrives when it is over. \"Hold what you've got.\" So you can."
+        ],
+        "technique": [
+          "A stand-in for this event already flies: it is the entry with this row's eventId in WORLD_EVENT_STAGERS, src/systems/plants/worldEventsPlant.js:102. Replace that whole entry with your import. When nothing else uses a stand-in helper above it (pathConvoy, anchorHolders and so on), delete the helper.",
+          "Write the TUNING and LINES first, then start, then update, then onImpact. Run the test file after each. Read src/systems/worldEvents/kit.js once before you begin: it is the only way you touch the world.",
+          "One change to step 3: a pod swung or thrown by the pilot that hits a skiff at 35 or more makes it drop its own pod too, exactly as a ram does. Test playerThrew from src/systems/plantLane.js or the pod being on the pilot's Rope."
+        ],
+        "bar": [
+          "A skiff weaves but never turns back, so the chase has an end.",
+          "A pod goes either home or into your hold. It is never paid twice."
+        ],
+        "traps": [
+          "occ.mem is not saved. Anything that must survive a save (paid, robbed, warned) goes through kit.setFlag or kit.bump, and the pay is given only when the flag was not yet set.",
+          "start can run when the event is half over. Place every body where it would be by then, never at its first point.",
+          "Never push, hold or retire a body the pilot has roped, except where the row says so.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-LONG-CHANGE",
@@ -38522,7 +38730,7 @@
     {
       "id": "PLAY-WORKS-SAIL-TURRET-LINE",
       "board": "ui",
-      "title": "The Works raises a sail, a turret and a line to your other rock",
+      "title": "Your rock grows a sail, a gun and a line to your other rock",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -38533,9 +38741,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-FIRST-CLAIM-HELIOS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/ui/asteroid/asteroidScreen.js",
         "src/ui/station/screens/contracts.js",
@@ -38562,7 +38768,29 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Inside your rock, one panel lets you raise a solar sail for power, a turret for guard, and a supply line to another claim nearby.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The Smelter will not light. It says why: \"Short on power. Raise a sail.\" You press one button, lift off, and there is a black and gold wing on your rock that was not there before, turned to the sun. Behind you the Smelter starts to glow.",
+        "sparks": [
+          "The machine asks for what it needs. The player learns power by wanting heat, not by reading.",
+          "Two dead rocks with a line between them are a place. One is a parking spot."
+        ],
+        "technique": [
+          "Everything already works underneath: deploySiteDefense (src/systems/asteroidSites.js:2699), setSiteLink (:2455) and removeSiteLink (:2505). This job only gives them buttons.",
+          "In src/ui/asteroid/asteroidScreen.js copy the shape of siteLink (:491) for siteDefense, and the shape of siteBlock(grid, 'Ship or hold', 'exports') (:2135) for the two new blocks inside buildSitePanel (:2089).",
+          "Do the buttons and their test, then the Smelter line, then the words in the data files. Three commits are fine."
+        ],
+        "bar": [
+          "In node scripts/ui-bench.mjs --shot=asteroid-works nothing overlaps, and both blocks are reached with the arrow keys.",
+          "A refused press always says the one thing that is short, by name and number."
+        ],
+        "traps": [
+          "The panel is built once (siteUi.built) and refreshed after. Text that depends on the claim belongs in the refresh, not in the build.",
+          "grep -rn \"Field Build\\|Shift+B\" src finds the words to change. Leave code comments alone.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "STRUCT-ONE-BUILD-DOOR",
