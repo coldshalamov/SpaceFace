@@ -88,10 +88,20 @@ const kit = Object.fromEntries(['white','dark','iron','yellow','wall'].map(k => 
 const site = { beat: { id:'cabinet' }, cabinet: { phase:'roll', people, at: 0 } };
 const room = new T.Group();
 const draw = machines(room,kit,site,fitDrawer(scene));
-await draw.fitBerths(steel,new T.Group());
+const { hallCells } = await import('../../../src/features/tare/hallLayout.js');
+const { fittings } = await import('../../../src/render/opening/cabinet/fittings.js');
+const { underTubes } = await import('../../../src/render/opening/cabinet/rack.js');
+const camera = new T.PerspectiveCamera(48,16/9,.1,1000);
+const root = new T.Group();
+room.add(root);
+const rig = await fittings(root,camera,hallCells(),null,underTubes);
+const combined = { uniforms:{}, vertexShader:T.ShaderLib.standard.vertexShader,
+  fragmentShader:T.ShaderLib.standard.fragmentShader };
+rig.leaf.material.onBeforeCompile(combined);
+assert(combined.uniforms.tube && combined.uniforms.millScale);
 draw(5);
 assert.equal(draw.lens.size,54);
-const wheels = room.children.find(m => m.geometry === registers.units.geometry);
+const wheels = room.children.find(m => m.geometry?.attributes.position.count === registers.units.geometry.attributes.position.count);
 assert.equal(wheels.count,2);
 const before = wheels.instanceMatrix.array.slice();
 draw(7);
@@ -105,4 +115,40 @@ for (const m of room.children) {
 }
 assert(drones < 300000);
 console.log(drones, 'triangles for 54 drones at roll call');
+for (const [x,y,z,u,v,w,fov] of [[118,7.2,-1115.5,82,-3.6,-1136,48],
+  [108.5,3.4,-1113.5,118.5,.4,-1126,46],[118,1.9,-1113,54,2.4,-1190,46]]) {
+  camera.position.set(x,y,z);
+  camera.lookAt(u,v,w);
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  rig.draw(7);
+  const visible = root.children.filter(m=>m.visible);
+  const hero = visible.find(m => m.geometry.attributes.position.count === door.geometry.attributes.position.count);
+  assert.equal(hero?.count,1);
+  let tris=counts.gate, calls=2;
+  room.traverseVisible(m => {
+    if (!m.isMesh || m.isInstancedMesh && m.count === 0) return;
+    calls++;
+    tris += (m.isInstancedMesh ? m.count : 1)*(m.geometry.index || m.geometry.attributes.position).count/3;
+  });
+  console.log('Camera',x,z,'steel and drones',tris,calls);
+  assert(tris < 650000 && calls < 40);
+  site.cabinet.phase = 'lamps';
+  draw(7);
+  rig.draw(7);
+  const withTrays = room.children.filter(m => draw.trays.includes(m) && m.count);
+  assert.equal(withTrays.length,2);
+  const trayCost = withTrays.reduce((n,m)=>n+m.count*m.geometry.attributes.position.count/3,0);
+  assert(calls + withTrays.length < 40 && tris + trayCost < 650000);
+  site.cabinet.phase = 'roll';
+  draw(7);
+}
+site.cabinet.phase='file';
+draw(9);
+const still = wheels.instanceMatrix.array.slice();
+draw(11);
+assert.notDeepEqual(wheels.instanceMatrix.array.slice(0,16),still.slice(0,16));
+assert.deepEqual(wheels.instanceMatrix.array.slice(16),still.slice(16));
+await rig.dispose();
 await steel.dispose();

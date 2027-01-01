@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { distantDrones } from './rackDrones.js';
+import { distantDrones, weldStock } from './rackDrones.js';
 import { berthMeter, meterAngle } from './rackParts.js';
 import { at, block, mesh, lit, paint } from '../well/kit.js';
 import { place, YOU, CARRY } from '../../../features/tare/cabinet.js';
@@ -16,24 +16,20 @@ const wear = [0xffe8c9, 0xd9c3ae, 0xcc9471, 0xaca5a2, 0xe4ac82, 0xfff5de].map(v 
 export function machines(scene, kit, site, drawer) {
   drawer.update(0, 0);
   drawer.root.updateMatrixWorld(true);
-  const batches = [];
-  drawer.root.traverseVisible(m => {
-    if (!m.isMesh || m.geometry.type === 'CircleGeometry') return;
-    const plate = m.geometry.type === 'PlaneGeometry';
-    const batch = at(scene, new T.InstancedMesh(m.geometry, m.material, 54));
+  function instances({ geometry, material }) {
+    const batch = at(scene, new T.InstancedMesh(geometry, material, 54));
     batch.frustumCulled = false;
+    return { batch, local: new T.Matrix4() };
+  }
+  const levels = [0, 1, 2].map(i => distantDrones(drawer.root, i).map(instances));
+  const batches = levels[0];
+  drawer.root.traverseVisible(m => {
+    if (!m.isMesh || m.name.startsWith('LOD0_') || m.geometry.type === 'CircleGeometry') return;
+    const plate = m.geometry.type === 'PlaneGeometry';
+    const { batch } = instances(m);
     const bezel = m.geometry.type === 'CylinderGeometry';
     batches.push({ batch, local: m.matrixWorld.clone(), plate, bezel });
   });
-  const levels = [batches];
-  for (const level of [1, 2]) {
-    const list = distantDrones(drawer.root, level).map(({ geometry, material }) => {
-      const batch = at(scene, new T.InstancedMesh(geometry, material, 54));
-      batch.frustumCulled = false;
-      return { batch, local: new T.Matrix4() };
-    });
-    levels.push(list);
-  }
   const poses = new Map(), lens = new Map();
   const pose = new T.Object3D(), matrix = new T.Matrix4(), shade = new T.Color();
   const details = new Map();
@@ -53,6 +49,12 @@ export function machines(scene, kit, site, drawer) {
     block(eyes, kit.dark, 1.22, 0.78, side * 0.53, 0.18, 0.05, 0.17);
   }
   const broom = detail(140);
+  for (const root of [film, ines, eyes]) {
+    root.updateMatrixWorld(true);
+    const { geometry, material } = weldStock(root.children);
+    root.clear();
+    at(root, new T.Mesh(geometry, material));
+  }
   block(broom, kit.iron, 3, 0, 0, 6, 0.12, 0.12);
   block(broom, kit.yellow, 6, 0, 0, 0.4, 0.2, 2.4);
   // A rubbed edge, a fresh strap, or a patch, never in the same place twice.
@@ -67,11 +69,10 @@ export function machines(scene, kit, site, drawer) {
     block(tray, kit.dark, side * 1.7, -1.13, 0, 0.13, 0.1, 6);
     block(tray, kit.yellow, side * 2.67, -0.92, 2.75, 0.26, 0.1, 0.52);
   }
-  const trays = tray.children.map(m => {
-    m.updateMatrix();
-    const batch = at(scene, new T.InstancedMesh(m.geometry, m.material, 54));
-    batch.frustumCulled = false;
-    return { batch, local: m.matrix };
+  tray.updateMatrixWorld(true);
+  const trays = [kit.wall, kit.iron].map((stock, i) => {
+    const pieces = tray.children.filter(m => Number(m.material === kit.iron || m.material === kit.yellow) === i);
+    return instances(weldStock(pieces, stock.clone()));
   });
   function stamp(list, id, light) {
     pose.updateMatrix();
