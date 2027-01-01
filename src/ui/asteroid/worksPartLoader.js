@@ -593,6 +593,13 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
       corrected.emissiveMap = null;
       if (corrected.emissive) corrected.emissive.setHex(0);
       corrected.emissiveIntensity = 0;
+      // The rover and dial sit down in the bore, behind the sunlit lip.
+      // Compensate on this shared paint shell, in linear light. It still
+      // goes dark with the room and never lights the neighboring rock.
+      if (binding === 'works-rover' || binding === 'works-gas-tap') {
+        corrected.color.multiplyScalar(binding === 'works-rover' ? 1.48 : 1.62);
+        corrected.envMapIntensity *= 1.24;
+      }
       structuralMaterials.set(material, corrected);
     }
     return corrected;

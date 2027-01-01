@@ -176,6 +176,9 @@ test('Gas tap hierarchy preserves pose and isolates only the lamp lens materials
   assert.ok(lampShells.every((m) => m.userData?.worksInstanceOwned === true));
   assert.ok(structure.length > 2 && structure.every((m) => m === structure[0]));
   assert.equal(structure[0].emissiveMap, null);
+  assert.equal(originalAtlasMaterial.color.getHex(), 0x4b4540);
+  const lift = structure[0].color.r / originalAtlasMaterial.color.r;
+  assert.ok(lift > 1 && lift < 1.7, 'the dial paint keeps a modest reflected-light lift');
   assert.equal(structure[0].emissive.getHex(), 0);
   assert.ok(structure[0].map);
   assert.equal(originalAtlasMaterial.emissiveMap, originalAtlasMaterial.map, 'cached blueprint remains untouched');
