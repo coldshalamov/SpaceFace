@@ -24,6 +24,8 @@
 // `state.render.friendFinger` is the id of that body, or null.
 
 import * as THREE from 'three';
+import { SF_DEV } from '../core/devMode.js';
+import { hourMarks } from './hourMarks.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { isSwarmRun } from '../core/runState.js';
@@ -95,13 +97,15 @@ export function createTargetReticle({
   const marksFade = createMarksFade();
   const F = createPointerFrame();
   // ?creature=blue: the round blue creature is the pointer. Off until the owner has seen it in flight.
-  const blue = typeof location !== 'undefined' && /[?&]creature=blue\b/.test(location.search || '') ? createEverywhere() : null;
+  const hour = SF_DEV && typeof location !== 'undefined' && /[?&]opening=hour\b/.test(location.search);
+  const blue = hour || (typeof location !== 'undefined' && /[?&]creature=blue\b/.test(location.search || '')) ? createEverywhere() : null;
   F.bare = !!blue;
   const swarm = createLivingPointer(F.bare);
   const { mesh } = swarm;
   mesh.renderOrder = RETICLE.renderOrder;
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
+  const signs = hour && hourMarks(group);
   swarm.body.renderOrder = RETICLE.bodyOrder;
   // What its arms are out doing for Pin, Bomb and Plow: the same specks in the same place in the order.
   const works = createFriendWorks(blue ? null : swarm.material, F.bare);
@@ -658,6 +662,7 @@ export function createTargetReticle({
   let updates = 0; let lastFlightOn = false;
   function update(state, localize, opts = null) {
     stateRef = state; toLocal = localize;
+    if (signs) F.lean = signs.update(state, localize);
     updates++;
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.
@@ -910,6 +915,7 @@ export function createTargetReticle({
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       group.removeFromParent();
+      if (signs) signs.dispose();
       swarm.dispose(); works.dispose(); blue?.dispose();
     },
     _debug: {

@@ -142,9 +142,30 @@ async function fly(t, seed, away = false) {
   go({ pos: hourLean(state) }, 60);
   row('eating');
   control([]);
-  step(900);
-  await resume('meal');
-  step(1080);
+  if (away) {
+    step(2400);
+    assert.equal(thread().pulls, 0);
+  } else {
+    const lid = find('casing');
+    control(['KeyF'], lid.pos, false, lid);
+    control([]);
+    assert.equal(state.player.tether?.targetId, lid.id);
+    for (let i = 1; i <= 3; i++) {
+      control(['BracketLeft']);
+      step(239);
+      control([]);
+      assert.equal(thread().pulls, i);
+      if (i === 1) await resume('meal');
+      step(45);
+    }
+    if (state.player.tether?.active) { control(['KeyF']); control([]); }
+  }
+  await resume('tin');
+  const tin = find('tin');
+  if (range(tin.pos) > 140) go(tin, 100);
+  control(['KeyF'], tin.pos, false, tin);
+  control([]);
+  step(15);
   row(thread().beat);
   assert.equal(state.player.credits, 41);
   assert.equal(state.player.salvageBay.items.cmdty_ore_goldium, 1);

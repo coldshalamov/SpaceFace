@@ -1,4 +1,5 @@
 import { SF_DEV } from '../../core/devMode.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../core/physicsAuthority.js';
 import { stampHaulWreck } from '../../combat/haulState.js';
 import { marketRowsFor } from '../../economy/marketModel.js';
 import { addSalvage } from '../../systems/cargo.js';
@@ -9,29 +10,10 @@ import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
 import { insertDressingRow } from '../../world/dressingTable.js';
 import { passageBarSpec, passageLoad } from '../../world/flightPassageLayout.js';
 
+import { BERTH, PARTS, distance, offset, find, port } from './lean.js';
+export { hourLean } from './lean.js';
+
 const HOME = 'sector_helios_prime';
-const BERTH = 'station_helios';
-const PARTS = ['mod_hull_patch_kit_s', 'mod_shield_liner_s', 'mod_veil_step'];
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const offset = (p, x, z) => ({ x: p.x + x, z: p.z + z });
-const find = (state, role) => state.entityList.find(e => e.alive && e.data?.hourRole === role);
-const port = state => state.entityList.find(e => e.alive && e.data?.stationId === BERTH && e.type === 'station');
-
-// The lean is a bearing, never a waypoint override. Charting a detour keeps it.
-export function hourLean(state) {
-  const h = state.onboarding?.hour;
-  if (!h) return null;
-  switch (h.beat) {
-    case 'lean': case 'meal': return find(state, 'engine')?.pos || h.first;
-    case 'job': return find(state, 'load')?.pos;
-    case 'raid': return find(state, 'raider')?.pos;
-    case 'feed': return h.core;
-    case 'wall': return find(state, PARTS[1])?.pos;
-    case 'beyond': return state.entityList.find(e => e.alive && e.data?.isGate)?.pos;
-    default: return port(state)?.pos;
-  }
-}
-
 // A split hold with two exits. Use the vault's surveyed colliders, keeping
 // the loose intake a saleable hull instead of a mission-pinned resource.
 function intake(owner, station) {
@@ -56,16 +38,17 @@ function intake(owner, station) {
 export function migrateHour(row) {
   if (!SF_DEV || row?.version !== 3 || !row.hour) return null;
   const h = row.hour;
-  if (!['lean', 'meal', 'berth', 'job', 'tow', 'raid', 'feed', 'return', 'wall', 'beyond'].includes(h.beat)) return null;
-  return { ...h, shoves: h.shoves ?? 0, delay: h.delay ?? null };
+  if (!['lean', 'meal', 'tin', 'berth', 'job', 'tow', 'raid', 'feed', 'return', 'wall', 'beyond'].includes(h.beat)) return null;
+  return { pulls: 0, stroke: 0, ...h, shoves: h.shoves ?? 0, delay: h.delay ?? null };
 }
 
-function wreck(owner, role, name, pos, mass, radius) {
+function wreck(owner, role, name, pos, mass, radius, part = 'armor_slab') {
   return owner.helpers.spawnEntity({
     type: 'wreck', team: 0, pos, vel: { x: 0, z: 0 }, radius, mass, hull: 360, hullMax: 360,
     physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius, mass,
       inertiaY: mass * radius ** 2 / 2, revision: 0 },
     data: { hourRole: role, homeSectorId: HOME, name, scanLabel: name, parentType: 'ship',
+      fractureVisual: { partId: 'place_aftermath_aft_' + part },
       wreckClass: 'battlefield', salvagePool: {}, debrisCache: { resolved: true } },
   });
 }
@@ -82,7 +65,7 @@ export function startHour(owner) {
   const start = state.entities.get(state.playerId).pos;
   state.onboarding = { active: false, finished: true, hour: {
     beat: 'lean', mood: 'hungry', meals: 0, eaten: 0, shoves: 0, delay: null,
-    first: offset(start, 1768, -1768),
+    first: offset(start, 1768, -1768), pulls: 0, stroke: 0,
   } };
   stage(owner);
 }
@@ -93,9 +76,12 @@ function stage(owner) {
   const { state } = owner;
   const h = state.onboarding.hour;
   if (state.world.currentSectorId !== HOME) return;
-  if (['lean', 'meal'].includes(h.beat) && !find(state, 'engine')) {
-    wreck(owner, 'engine', 'Stripped hauler', h.first, 54, 16);
+  if (['lean', 'meal'].includes(h.beat)) {
+    if (!find(state, 'engine')) wreck(owner, 'engine', 'M. Venn', h.first, 54, 16, 'engine_section');
+    if (!find(state, 'casing')) wreck(owner, 'casing', 'Seized casing', offset(h.first, -18, 18), 24, 8);
+    if (!find(state, 'cab')) wreck(owner, 'cab', 'Stripped hauler', offset(h.first, 25, -25), 82, 18, 'cockpit_section');
   }
+  if (h.beat === 'tin' && !find(state, 'tin')) wreck(owner, 'tin', 'Cash tin', h.first, 2, 4);
   const station = port(state);
   if (!station) return;
   if (['job', 'tow', 'raid', 'feed', 'return'].includes(h.beat)) {
@@ -162,6 +148,15 @@ export function stepHour(owner, dt) {
   if (!pilot?.alive || state.world.currentSectorId !== HOME) return;
   const held = state.player.tether?.active ? state.entities.get(state.player.tether.targetId) : null;
   const role = held?.data?.hourRole;
+  if (h.beat === 'tin') {
+    const tin = find(state, 'tin');
+    if (tin && (role === 'tin' || distance(pilot.pos, tin.pos) < 17)) {
+      h.beat = 'berth';
+      owner.helpers.removeEntity(tin.id);
+      bus.emit('economy:grantCredits', { amount: 41, reason: 'cash_tin' });
+    }
+    return;
+  }
   if (h.beat === 'wall' && PARTS.includes(role)) {
     const defId = role;
     if (!owner.registry.get('ships').grantModule({ defId, reason: 'wreck-wall' })) return;
@@ -191,18 +186,54 @@ export function stepHour(owner, dt) {
   const first = h.beat !== 'feed';
   const engine = first ? find(state, 'engine') : null;
   const target = first ? engine?.pos : h.core;
-  if (!target || distance(pilot.pos, target) > (first ? 75 : 320)) return;
+  if (!target || distance(pilot.pos, target) > (first ? 110 : 320)) return;
   if (first) h.beat = 'meal';
   h.mood = 'eating';
   h.eaten += dt;
-  if (h.eaten < (first ? 33 : 0.9)) return;
+  if (first) {
+    if (!openCasing(owner, engine, pilot, role, dt)) return;
+  } else if (h.eaten < 0.9) return;
   h.meals++;
   h.mood = first ? 'quiet' : 'hot';
-  h.beat = first ? 'berth' : 'return';
+  h.beat = first ? 'tin' : 'return';
   bus.emit('pilot:xpEarned', { xp: first ? 3 : 6, source: 'engine' });
   if (!first) owner.registry.get('runSession')._fitAdventureRank(SWARM_SHOVE_CARD_ID);
   if (first) {
     addSalvage(state, 'cmdty_ore_goldium', 1);
-    bus.emit('economy:grantCredits', { amount: 41, reason: 'cash_tin' });
   }
+}
+
+function openCasing(owner, engine, pilot, role, dt) {
+  const { state, bus } = owner;
+  const h = state.onboarding.hour;
+  const lid = find(state, 'casing');
+  const winch = role === 'casing' && state.input.actions.reelDelta < 0;
+  const evidence = { tick: state.tick, kind: 'salvage' };
+  if (!winch) h.stroke = 0;
+  else if (h.stroke >= 0) {
+    h.stroke += dt;
+    if (h.stroke >= 3.5) {
+      h.stroke = -1;
+      h.pulls++;
+      h.kick = state.simTime;
+      bus.emit('audio:cue', { id: h.pulls === 3 ? 'sfx_whip_snap' : 'sfx_tether_strain_creak', position: engine.pos });
+    }
+  }
+  const spin = state.simTime - h.kick < 1 ? 1.3 : 0.16;
+  queuePhysicsTorqueImpulse(engine, { x: 0, y: engine.physicsBody.inertiaY * (spin - engine.angVel) * dt, z: 0 }, evidence);
+  if (h.pulls < 3 && h.eaten < 40) {
+    if (lid) {
+      const gap = 18 + h.pulls * 3 + h.eaten / 15;
+      const force = (axis, sign) => lid.mass * dt * (20 * (engine.pos[axis] + sign * gap - lid.pos[axis]) - 8 * lid.vel[axis]);
+      queuePhysicsImpulse(lid, { x: force('x', -1), y: 0, z: force('z', 1) }, evidence);
+    }
+    return false;
+  }
+  const a = Math.atan2(pilot.pos.z - engine.pos.z, pilot.pos.x - engine.pos.x) + 0.85;
+  const tin = wreck(owner, 'tin', 'Cash tin', offset(engine.pos, 23 * Math.cos(a), 23 * Math.sin(a)), 2, 4);
+  if (!tin) return false;
+  queuePhysicsTorqueImpulse(tin, { x: 0, y: 38, z: 0 }, evidence);
+  queuePhysicsImpulse(tin, { x: 28 * Math.cos(a), y: 0, z: 28 * Math.sin(a) }, evidence);
+  if (lid) queuePhysicsImpulse(lid, { x: -240, y: 0, z: 160 }, evidence);
+  return true;
 }

@@ -89,6 +89,12 @@ export function createEverywhere() {
       wants[seat] = m.on && !m.scout ? 3 * groups(markPx) : 0;
       wants[LOAD] = grip > 0.3 && q.on ? 3 * groups(L.r / px) : 0;
       wants[REACH] = ask ? 3 : 0;
+      if (F.lean && (!ask || F.lean.inside)) {
+        const dx = F.lean.x - c.x, dz = F.lean.z - c.z;
+        const k = F.lean.inside ? 1 : Math.min(1, 26 * px / Math.max(0.01, Math.hypot(dx, dz)));
+        R.x = c.x + dx * k; R.y = -c.z - dz * k; R.high = c.y;
+        R.light = F.fade; wants[REACH] = F.lean.inside ? 12 : 5;
+      }
       if (!swarm && wave.on) { wave.age += dt; swarm = { volleys:[wave] }; }
       wants[ASLEEP] = 0;
       const Z = rings[ASLEEP];
