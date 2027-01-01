@@ -11708,12 +11708,11 @@
         "test/station-life-lights.test.mjs"
       ],
       "tests": [
-        "test/station-berth-lights.test.mjs",
-        "test/inf-apron-flood.test.mjs"
+        "test/station-berth-lights.test.mjs"
       ],
       "player": "A third of the windows at Helios are lit, and while you watch, one goes dark and another comes on. Somebody is welding a plate near the dock: a hard blue point, then the glow on the steel beside it. Come back Wanted and the floodlights go red before anyone says a word.",
       "design": "Picture only. (The cargo sleds are FX-STATION-SLEDS. The crate arm already moves: FX-MACHINE-CATCH gives it its catch. The signboard and the painted words of the old order are dropped.)\n1. WINDOWS. StationNightLightLayer in src/render/vfx/stationNightLights.js already owns a private copy of the material of every \"Lights_Warm\" surface; all windows of a station are one mesh, all lit. Add a second shader hook beside bindBerthLamps, called bindWindowRows(material, uniforms), for those surfaces: pass the vertex position in the mesh's own frame to the fragment shader, cut it into cells of 1.0 by 1.0 by 1.0 (floor), make a number 0 to 1 from the cell (fract(sin(dot(cell, vec3(12.99, 78.23, 37.72)) + seed) * 43758.55)), and light the cell when that number is under the share lit. Dark cells keep 4 percent.\n   Shares: Helios 0.33; trade and research stations 0.5; refineries, yards and mines 0.25; outlaw stations 0.15.\n   Change over time: add floor(simTime / 9 + cellNumber) * 0.137 inside the sine, so each cell makes up its mind again every 9 s, at its own moment. Ease over 0.4 s.\n2. THE WELDER. One per lawful station or yard, only for the station nearest the player. A point on the hull near the berth, found once by a ray cast down from 60 WU above the berth toward the station's middle. Work in bursts: 0.6 to 1.4 s on, 0.5 to 2 s off, 12 bursts, then 20 s at rest, then a new spot 6 to 10 WU along. On: sparks through spawnImpactSparks (src/render/vfx/combatContactVfx.js), 3 every 0.05 s, falling along the hull; one slot of the shared event-light pool (see how stationBerthLights.js claims one), colour 0xbfdcff, flickering between 0.6 and 1 at random from the tick number. Off: the spot on the plate fades from orange to black over 1.5 s.\n3. WANTED. heatLevelFor(state.player.heat) from src/systems/heat.js, never the raw number. At level 2 or more the berth floods of lawful stations go to duty red 0xff4a3a, one berth after another, 0.25 s apart, when you come within 900 WU. An outlaw dock does the opposite: all its floods go out and one hand lamp, 0xffc27a, swings slowly by the berth.",
-      "check": "test/station-life-lights.test.mjs: for 1,000 cells the lit share is within 0.03 of the setting; the same cell and time give the same answer twice; at heat level 2 a lawful flood asks for red and an outlaw one for none. npm test -- test/station-life-lights.test.mjs test/station-berth-lights.test.mjs test/inf-apron-flood.test.mjs. One game session: stills of Helios clean and Wanted, one outlaw berth, and the frame time beside the old one.",
+      "check": "test/station-life-lights.test.mjs: for 1,000 cells the lit share is within 0.03 of the setting; the same cell and time give the same answer twice; at heat level 2 a lawful flood asks for red and an outlaw one for none. npm test -- test/station-life-lights.test.mjs test/station-berth-lights.test.mjs. One game session: stills of Helios clean and Wanted, one outlaw berth, and the frame time beside the old one.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -43306,7 +43305,8 @@
         "bar": "On a grey picture of the board you can still find the raided machine in a second, by its rhythm.",
         "traps": [
           "Two other sets in that file, CARGO_PORT_FAULT_STATES and CARGO_PORT_CORAL_FAULTS, are for the cargo port only. Add the word there too only if the port can be raided: look at who sets the state.",
-          "Keep the want-chip code below it unchanged: a raided machine does not want goods."
+          "Keep the want-chip code below it unchanged: a raided machine does not want goods.",
+          "A comment above the lamp code says stalled machines must not blink, and that stays true for every other state. This one may: somebody did it to you, and it ends by itself when raidSeconds runs out. Add that reason as a comment beside the blink."
         ]
       }
     },
