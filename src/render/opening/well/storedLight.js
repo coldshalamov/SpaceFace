@@ -87,7 +87,12 @@ export function storeLight(root, k, batches) {
         const dx = 70 - px, dy = -6 - py, dz = -300 - pz;
         const d = Math.hypot(dx, dy, dz);
         const facing = Math.max(0, (normal.getX(i) * dx + normal.getY(i) * dy + normal.getZ(i) * dz) / d);
-        const fire = facing * (1 - T.MathUtils.smoothstep(py, 3, 40)) / (1 + (d / 145) ** 2);
+        // The lip of each landing catches the melt even above the reach
+        // of the direct lamp. Leave broad upright faces at their old value.
+        const seam = Math.abs((py + 1.7) / 8 - Math.round((py + 1.7) / 8)) < .002;
+        const lip = pz < -390 && source === k.trim && seam && normal.getZ(i) > .35;
+        const rim = lip ? .19 * (1 - T.MathUtils.smoothstep(py, 38, 70)) : 0;
+        const fire = rim + facing * (1 - T.MathUtils.smoothstep(py, 3, 40)) / (1 + (d / 145) ** 2);
         uv.setXY(i, (.5 + fire * (width - 1)) / width,
           (height + .5 + layers[offset] / 255 * (rows - 1)) / (height + rows));
       }
