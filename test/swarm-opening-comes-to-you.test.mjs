@@ -117,6 +117,10 @@ test('a pilot under way without his boost is met by a door ahead, never by the g
   player.pos = { x: 0, z: -90 };
   player.vel = { x: 0, z: -190 };
   assert.ok(seat().z < -700, 'flying north');
+  player.pos = { x: 48, z: -47 };
+  player.vel = { x: 120, z: -120 };
+  const northeast = seat();
+  assert.ok(northeast.x > 900 && northeast.z < -700, 'flying northeast, never the door level behind him: ' + JSON.stringify(northeast));
   state.run.wave = 2;
   assert.ok(seat().x < -280 && seat().z > -200, 'later rounds keep their own doors');
 });

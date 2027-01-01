@@ -667,7 +667,10 @@ function soonestDoors(hall, doors, pilot, course, lasts) {
     }
     return 10;
   };
-  return doors.map((door) => ({ door, t: meets(door) })).sort((a, b) => a.t - b.t).map((row) => row.door);
+  // Of two that meet him together, the one he flies toward: a pack held up there is still ahead of him.
+  const ahead = ({ pos }) => ((pos.x - pilot.x) * course.x + (pos.z - pilot.z) * course.z) / Math.hypot(pos.x - pilot.x, pos.z - pilot.z);
+  return doors.map((door) => ({ door, t: meets(door), ahead: ahead(door) }))
+    .sort((a, b) => a.t - b.t || b.ahead - a.ahead).map((row) => row.door);
 }
 
 /** A living ship of the round still stands in the gatehouse bay. */
