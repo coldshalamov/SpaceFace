@@ -201,7 +201,7 @@ async function refit(level,label){
       }
     }
     for(const [j,data] of frost.entries())if(data.length)add(j%2?0x879a98:0xafbfbc,new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(data,3)));
-    box(0xc2c7bd,x,2.641,r>=5?-4.285:-4.981,2.46,.04,.57);
+    if(r<5)box(0xc2c7bd,x,2.641,-4.981,2.46,.04,.57);
     finish(label+'_frost');
   }
   console.log(label,'refit',s.count());

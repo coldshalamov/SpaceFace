@@ -47,7 +47,7 @@ export function reel(s,near){
 
 // Each stroke has a wet leading edge, a change of brush pressure and a short dry tail.
 const strokes={
- D:['0400','002031332404'],I:['0004','0020','0424'],E:['30000434','0222'],
+ D:['0400','002031332404'],I:['1014','0020','0424'],E:['30000434','0222'],
  L:['000434'],A:['04102034','1232'],U:['000314243330'],G:['301001031424332212'],
  H:['0004','3034','0232'],N:['04003430'],'.':['0304']
 };
@@ -57,7 +57,7 @@ export function paint(s){
   function word(str,z,height){
     const step=height/4;
     for(const [k,ch] of [...str].entries()){
-      const x=-1.54+step*(str.length*2.35-1.45-k*4.7);
+      const x=-1.66+step*(str.length*2.14-.69-k*4.28);
       for(const line of strokes[ch]){
         const pts=[];
         for(let j=0;j<line.length;j+=2){
@@ -77,6 +77,6 @@ export function paint(s){
     }
   }
   word('DIE.',-4.285,.43);
-  word('LAUGHING.',-4.947,.311);
+  word('LAUGHING.',-4.947,.268);
   s.finish('inscription_cork');
 }
