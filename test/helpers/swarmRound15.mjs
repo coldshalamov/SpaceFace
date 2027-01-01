@@ -64,8 +64,8 @@ export function watchForeman(h) {
     if (!e.targetHostileToPlayer || !isBoss(boss) || boss.data.runCohort !== 'survival' || boss.data.letGo) return;
     row.bossDown = { tick: tick(), cls: swarmKillClass(e, boss, state) };
     if (boss.data.boss?.kind !== 'swarm'
-      || boss.data.boss.wave !== wave || rock?.type !== 'asteroid' || e.impactorGeneration == null
-      || e.impactorGeneration !== rock.occupantGeneration || row.bossDown.cls !== 'room') return;
+      || boss.data.boss.wave !== wave || rock?.type !== 'asteroid'
+      || (e.impactorGeneration ?? null) !== (rock.occupantGeneration ?? null) || row.bossDown.cls !== 'room') return;
     const release = row.throws.findLast(c => c.id === rock.id && c.gen === rock.occupantGeneration);
     row.hits.push({ tick: state.tick - start, id: rock.id, gen: rock.occupantGeneration, release: release?.tick });
   });

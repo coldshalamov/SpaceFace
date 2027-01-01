@@ -40,13 +40,14 @@ function fight(t, play = 'rock') {
   emit('run:waveStarted', { wave });
   const boss = ship('mirrorjaw_foreman', 2), rock = ship(null, 3);
   boss.data.boss = { kind: 'swarm', wave: play === 'wrong wave' ? 14 : wave };
+  if (play === 'unstamped') delete rock.occupantGeneration;
   rock.type = play === 'wreck' ? 'wreck' : 'asteroid';
   state.tick = 6;
   state.simTime = 0.1;
   boss.alive = false;
   boss.hull = 0;
   emit('entity:killed', { id: boss.id, targetHostileToPlayer: true, killerId: play === 'unowned' ? null : pilot.id,
-    impactorId: rock.id, impactorGeneration: play === 'stale' ? 2 : rock.occupantGeneration,
+    impactorId: rock.id, impactorGeneration: play === 'stale' ? 2 : rock.occupantGeneration ?? null,
     ...(play === 'gun' ? { cause: 'player_gun' } : { presentation: { cause: 'body_collision' } }) });
   emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: plan.swarm.killTarget });
   return { ...row, alive: true, phase: 'cleanup' };
@@ -70,6 +71,10 @@ test('R15 one credited rock finish pays 75 Scrap on top of the 750 clear', t => 
     assert.equal(result.paid, true);
     assert.equal(result.earned, false);
   }
+});
+
+test('R15 accepts a rock without a generation when the impact is unstamped too', t => {
+  assert.equal(foremanResult(fight(t, 'unstamped')).earned, true);
 });
 
 for (const play of ['gun', 'unowned', 'wrong wave', 'wreck', 'stale']) {

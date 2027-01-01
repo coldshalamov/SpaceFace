@@ -55,7 +55,7 @@ export function robberyResult(row) {
   } else if (!module) missed = 'missing round facts';
   else if (!move && bonuses.length) missed = 'payment without a full recovery';
   else if (!row.thefts.length) missed = 'no Reaver lifted Scrap';
-  else if (row.lost.length) missed = 'a thief escaped with the take';
+  else if (row.lost.length) missed = 'a thief left play with the take';
   else if (!move) missed = 'unrecovered or unconfirmed theft';
   else if (!rule.test({ module }) || module.scrapStolen !== total(row.thefts)
     || module.scrapReturned !== total(row.returns)) missed = 'wallet and round ledger disagree';
@@ -87,12 +87,17 @@ export function watchRobberyReceipts({ state, bus }, plan) {
       byPilot: e.killerId === state.playerId });
     carrying.delete(e.id);
   });
-  bus.on('entity:retired', e => {
+  // Gate exits queue destruction after the entity has left the map.
+  // A retired or killed thief can also get a later destruction notice.
+  function removed(e) {
     const take = carrying.get(e.id);
-    if (!take || (e.occupantGeneration != null && e.occupantGeneration !== take.gen)) return;
-    row.lost.push({ ...take, tick: tick() });
+    const gen = e.occupantGeneration ?? e.entity?.occupantGeneration;
+    if (!take || (gen != null && gen !== take.gen)) return;
+    row.lost.push({ ...take, tick: tick(), reason: e.reason ?? null });
     carrying.delete(e.id);
-  });
+  }
+  bus.on('entity:retired', removed);
+  bus.on('entity:destroyed', removed);
   // Requested spends and bonus chips can be refused. Read the wallet owner's
   // committed events only. A kill reward is never the stolen purse.
   const entry = e => ({ tick: tick(), credits: e.credits, balance: e.totalCredits, posted: e.totalCredits === state.run.credits });
@@ -159,7 +164,7 @@ export async function roundEighteen(play = 'chase') {
       hull: Math.round(pilot.hull), credits: state.run.credits });
     Object.assign(row, robberyResult(row));
     const summary = ['R18 ' + play, row.phase, row.kills + ' kills', total(row.debits) + ' stolen',
-      total(row.refunds) + ' returned', row.lost.length + ' escaped',
+      total(row.refunds) + ' returned', row.lost.length + ' lost with the take',
       row.missed ?? rule.line + ' +' + row.bonuses[0].credits + ' Scrap'].join(' · ');
     return { summary, ...row };
   } finally { h.close(); }

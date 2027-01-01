@@ -48,7 +48,15 @@ function conduct(mode) {
       touch(7); // repeated contact with the same Reaver cannot lift a second take
       touch(8);
     }
-    if (mode === 'fled') bus.emit('entity:retired', { id: 8 });
+    bus.emit('entity:destroyed', { id: 8, entity: { occupantGeneration: -1 } });
+    if (mode === 'fled') {
+      const entity = state.entities.get(8);
+      state.entities.delete(8);
+      bus.queue('entity:destroyed', { id: 8, entity, reason: 'fled' });
+      bus.flush();
+      bus.emit('entity:retired', { id: 8 });
+      assert.equal(row.lost[0]?.reason, 'fled');
+    }
     else if (mode !== 'running') kill(8);
     kill(7);
     state.tick = plan.swarm.durationTicks;
