@@ -25,6 +25,8 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { readProfileSettings } from '../core/graphicsProfileBootstrap.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
+import { SF_DEV } from '../core/devMode.js';
+import { bindHour, migrateHour, startHour, stepHour } from '../features/hour/thread.js';
 import { isFullHoldRefusal } from '../core/pickupAcceptance.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import {
@@ -581,6 +583,10 @@ export const onboarding = {
     this._rangePromptEl = null;
 
     const bus = this.bus;
+    bindHour(this);
+    this._unsubs.push(bus.on('game:newGame', p => {
+      this._hourStart = SF_DEV && p?.opening === 'hour' && !p.crucibleLaunch;
+    }));
     // The first-run splash is the sole opening line. B0 waits until it is physically removed.
     this._unsubs.push(bus.on('ui:firstRunSplash:active', () => { this._firstRunSplashPending = true; }));
     this._unsubs.push(bus.on('ui:firstRunSplash:done', () => {
@@ -588,6 +594,7 @@ export const onboarding = {
       this._step('_tryAdvanceBeat');
     }));
     this._unsubs.push(bus.on('game:scenePrepared', (p) => {
+      if (this._hourStart) return;
       const state = this.state;
       const player = state && state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(state.playerId)
@@ -629,6 +636,8 @@ export const onboarding = {
     // tracker (P2-14), so they can always see their current beat objective. Tear down any tutorial
     // state, then bring up the story panel.
     this._unsubs.push(bus.on('save:loaded', (p) => {
+      this._hourStart = false;
+      if (this.state.onboarding?.hour) return;
       this._pendingFlownBefore = false;
       // A real restore already brought back the saved cast rows (rescue pocket, raid cast):
       // keep them standing so the resume pass can adopt their exact ids and poses.
@@ -1251,6 +1260,7 @@ export const onboarding = {
   // this is a no-op. Respects the tutorialHints setting.
   _showHint(key, text, payload, { fromQueue = false, atBerth = false } = {}) {
     const st = this.state;
+    if (st.onboarding?.hour) return;
     if (isRacingCorridorSession(st)) return;
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return;
     if (!tutorialHintsOn(st)) return;
@@ -1481,6 +1491,11 @@ export const onboarding = {
 
 
   _begin(payload) {
+    if (this._hourStart) {
+      this._hourStart = false;
+      this._teardown();
+      return startHour(this);
+    }
     const flownBefore = this._pendingFlownBefore === true; this._pendingFlownBefore = false;
     const st = this.state;
     this._resumeMainTutorial = false;
@@ -1679,6 +1694,7 @@ export const onboarding = {
 
   serialize() {
     const ob = this.state && this.state.onboarding;
+    if (ob?.hour) return { version: 3, hour: plainClone(ob.hour) };
     if (!ob || typeof ob !== 'object') return null;
     const mainRailActive = (ob.active === true || this._awaitingRestoredBerthContract) && ob.finished !== true;
     // A finished or never-started first hour carries nothing durable; writing it would
@@ -1723,6 +1739,12 @@ export const onboarding = {
     if (!st) return;
     this._resumeMainTutorial = !!(d && d.mainRailActive === true && d.finished !== true);
     const ob = st.onboarding && typeof st.onboarding === 'object' ? st.onboarding : {};
+    const hour = migrateHour(d);
+    if (hour) {
+      st.onboarding = { active: false, finished: true, hour };
+      return;
+    }
+    delete ob.hour;
     if (!d || typeof d !== 'object') {
       // Pre-rail saves carry no slice: reset to the pre-begin baseline so a live
       // session's rail cannot bleed into the loaded game.
@@ -2504,6 +2526,7 @@ export const onboarding = {
 
   // per-frame: proximity check for the starter claim + contextual hints + control bar.
   update(dt, state) {
+    if (state.onboarding?.hour) return stepHour(this, dt);
     if (isRacingCorridorSession(state)) return;
     this._step('_teachFirstHostile', state, dt);
     this._step('_speakCombatStickHint', state);

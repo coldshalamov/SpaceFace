@@ -5,6 +5,7 @@
 // Hitch / ship_kestrel) + difficulty emit game:new. The save system owns newGame() and the
 // switch to flight.
 import { nav } from '../screenNavigation.js';
+import { SF_DEV } from '../../core/devMode.js';
 import { leftoverNewRunLine } from '../../core/newGamePlus.js';
 import { FITTING_BY_ID } from '../../data/fittings.js';
 import {
@@ -1094,6 +1095,8 @@ export const newGameScreen = {
       flownBefore: refs.flownBefore === true,
       ...seedOpt,
       ...newGamePlusOpt,
+      ...(SF_DEV && !legacy.on && new URLSearchParams(window.location.search).get('opening') === 'hour'
+        ? { opening: 'hour', starter: 'starter_hitch', shipId: 'ship_kestrel' } : {}),
     });
   },
 

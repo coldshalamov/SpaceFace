@@ -3170,6 +3170,11 @@ export const input = {
     const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0) || wheelNotch;
     // Pull, Pin and Bomb may hold for an aimed release. Shove and Rig act on press.
     const fire = this._resolvePowerFire(state, gp, acts, edge);
+    const hour = state.onboarding?.hour;
+    if (hour && hour.beat !== 'beyond') {
+      fire.pin = fire.pull = fire.bomb = fire.rig = false;
+      if (hour.meals < 2) fire.shove = false;
+    }
     // R17: the second press of 4 blows what the first press threw. Read at the moment the power
     // fires, from the same armed count the Bomb tile shows ("Detonate — press again").
     const bombDetonates = fire.bomb && armedOrdnanceCounts(state).total > 0;

@@ -250,6 +250,7 @@ function isTransientSavedEntity(entity) {
   if (!d || typeof d !== 'object') return type === 'pickup';
   if (type === 'pickup') return true;
   if (d.contract47aSample === true) return true;
+  if (d.hourRole && (type === 'wreck' || type === 'ship')) return true;
   if (d.rescue === true || d.onboarding === true) return true;
   if (isPlantStoryPropEntity(entity)) return true;
   // A detached, timed fragment and a sector resident can both be moving under tow.

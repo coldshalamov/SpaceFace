@@ -936,6 +936,7 @@ export const haul = {
     }
     this.bus.emit('economy:grantCredits', { amount: credits, reason: 'haul:sold' });
     const told = { count, mass, credits, stationId, wanted };
+    if (state.onboarding?.hour && ships.some(s => s.entity.data?.hourRole === 'load')) told.hourLoad = true;
     let text = haulSaleLine(told);
     const offer = this._firstBuy(stationId, wanted);
     if (offer) {

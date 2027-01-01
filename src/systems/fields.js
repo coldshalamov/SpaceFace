@@ -15,22 +15,8 @@ export {
   isForceableFieldBody, pullMarkTargetEligible, fieldBodyProfile,
   fieldVelocityTermApplies, fieldEntityIsPrimed, activeFieldSnapshot,
 } from '../core/fields/fieldReadModel.js';
-// PQ-012 / SF-12 — Continuous field system (lifecycle / input / force application / presentation).
-//
-// Drives the ONE field kernel (src/core/fields/fieldKernel.js) and its three player-facing
-// consumers, all reachable on the default route via real input (the five powers, powerVerbs.js):
-//   • Well     (PULL, 1)  — deployed at the aim point; PULLS light bodies/projectiles/marked targets,
-//                           and marks the locked target it lands on (_pullMarkLockedTarget).
-//   • Repulsor (SHOVE, 2) — a ship-centred pulse. Bomb owns manual detonation.
-//   • Plow (RIG, 5) — the ship's forward wedge. Press again to launch its load.
-//
-// Physics: every force crosses the SG-02 command membrane as an ADDITIVE impulse
-// (queuePhysicsImpulse — the proven dockingCorridor/Tideline pattern: a·mass·dt per tick). It
-// NEVER calls writePhysicsControl (that would replace flight's control command) and never writes
-// e.vel or touches Rapier. Registered immediately BEFORE `physics` so impulses land in the same
-// tick's solve.
-//
-// Determinism & golden safety: pure functions of positions / authored strengths / state.simTime.
+// Pull at the aim point, Shove at the ship and Plow ahead share the field kernel.
+// Queue additive impulses before physics so flight retains its control command.
 //
 // Save policy: PQ-146 preserves deployed force geometry, emitter identity, expiry and cooldown.
 // Old saves without field data still normalize away; sector changes and new games clear fields.
@@ -1240,6 +1226,14 @@ export const fields = {
   _handleInput(state, rt) {
     const actions = state.input && state.input.actions;
     if (!actions) return;
+    const hour = state.onboarding?.hour;
+    if (hour && hour.shoves < 2) {
+      if (actions.deployRepulsor && hour.delay == null && nowOf(state) >= (rt.cooldowns.repulsor || 0)) {
+        hour.delay = nowOf(state) + (hour.shoves ? 0.12 : 0.35);
+      }
+      actions.deployRepulsor = hour.delay != null && nowOf(state) >= hour.delay;
+      if (actions.deployRepulsor) hour.delay = null;
+    }
     if (!actions.deployWell && !actions.deployRepulsor && !actions.toggleClearingCone) return;
     const casts = [];
     friendHoldKeys(this, state, rt, actions);
@@ -1551,6 +1545,8 @@ export const fields = {
       : { ...playerFieldSpec(kind, player, state), durationS: deployDurationS };
     // Authored one-off radii (Swarm drops) override the player's resolved cast.
     if (opts && opts.radius > 0) spec.radius = opts.radius;
+    const hour = !free && kind === 'repulsor' && state.onboarding?.hour;
+    if (hour && hour.shoves < 2) spec.strength *= hour.shoves ? 0.7 : 0.35;
     // OVH-01c2 conjurer_echo — the second fire lands at the aim the first one used, and
     // conjurer_deep_cast — a held Pull key deepens the well it releases (aimed powers only; the
     // collector knot and the press-fired Shove keep their authored strength).
@@ -1622,6 +1618,7 @@ export const fields = {
           // echoes; a swarm drop's one-off free deploy stays unnamed).
           powerVerb: (!free || echoDeploy) ? (kind === 'well' ? 'pull' : 'shove') : undefined };
     if (!free) rt.cooldowns[kind] = now + deployCooldownS;
+    if (hour && hour.shoves < 3) hour.shoves++;
     opts?.casts?.push({ fieldId, power: kind === 'well' ? 'pull' : 'shove',
       contacts: [], readyAt: rt.cooldowns[kind], collector });
     rt.lastDenial = null;
