@@ -27,6 +27,7 @@ These assignments describe who is working where. An older brief may explain a ch
 
 | When you need… | Use… |
 |---|---|
+| How to improve the moving picture across both modes | [Visual direction and game feel](#visual-direction-and-game-feel) brings camera, placement, physical reactions, materials, light, effects, propulsion and HUD together on five repeatable moves. |
 | How flight should look and feel | [Flight art direction](design/bible/areas/art-direction.md) and [effects](design/bible/areas/vfx.md). The pilot flies alone in chase. Overhead, the mouse gives the swarm its own aim. Carry that distinction, the weight of the hardware and the colour of each force into new levels. Use [hull silhouettes](design/bible/areas/art-direction.md#the-silhouette-is-a-promise) for the first choice of ship and gun and [derelict lighting](design/overhaul/07_LOOK_AND_LIGHT.md#derelict-lighting-in-flight) for wrecks. The December 26 direction supersedes older blanket bans on rings and cool light. |
 | The owner's intent or a decision that changed | The current request and the latest applicable [ruling](design/overhaul/00_RULINGS.md). [The game in the owner's words](design/overhaul/01_THE_GAME.md) gives the larger idea. [AGENTS.md](AGENTS.md) covers working in this checkout. |
 | What to build next | [Work in progress](#work-in-progress), then [production boards](#production-boards) and the [product backlog](plans/first-hour/fh2-jobs.json). Change the affected row when a decision changes. A paragraph in an old brief never creates work on its own. |
@@ -134,6 +135,26 @@ Start with a decision from the pilot's seat. Count what competes for that decisi
 Measure clearance with the actual hull and swept load in both turn directions. Compare time from **first readable warning** to contact against the time to notice, choose and execute an escape at the actual approach speed. Check the slow starter, a fast approach and a bad angle. A pilot needs room for a mistake. A count of actors, distance in world units or elapsed time to first action cannot establish that.
 
 For a disputed change, try the same approach with one variable changed. Watch the ordinary opening once without coaching. After the move ask what the pilot thought would happen, why it went that way and what they'd try next. If they describe a different cause from the one the game used, fix the cue or the rule. Keep the version that lets players invent a second move. Check performance separately with the same fight on screen.
+
+## Visual direction and game feel
+
+**Make thirty seconds of ordinary flight worth showing someone.** Watch the tug cross a patch of hot grating, load the winch and send a wreck through a working machine. The moving light, change of direction, sound and damage should tell the same story. The best part is seeing another use for the wreck before it stops moving.
+
+Use the [visual build plan](plans/first-hour/briefs/dir.visual-game-feel.md) for the comparisons, existing jobs and checks. The [art and play ideas](plans/first-hour/briefs/dir.visual-ideas.md) give the builder alternatives to try or beat. Work from established saves, ordinary routes and fights already in progress. The beginning sequence belongs to its own builder.
+
+| Where to try it | Decision to carry across the game | What to compare |
+|---|---|---|
+| [Depart Helios](plans/first-hour/briefs/dir.visual-game-feel.md#helios) | Keep the split ring and sun. Put a working shift between the pilot and the skyline, then let the pilot leave it behind. | Same bank and boost with a crossing sled, with a close stationary reference and with neither. Can I feel speed and tell where the port ends? |
+| [Fly a working installation](plans/first-hour/briefs/dir.visual-game-feel.md#industry) | Turn the best face of the machine toward the actual approach. Let the light travel with the part doing work. | Take the Freight Lift high, low and backwards. See the latch, the steel that stops the wrong shot and the missing pod on the return. Check another yard. |
+| [Enter a wreck in chase](plans/first-hour/briefs/dir.visual-game-feel.md#wreck) | Let the headlights find a reason to turn. Give the light a source, something to interrupt it and a surface worth revealing. | Sweep a dead wall and a living breach at the same angle. Check the way back out into daylight with haze off too. |
+| [Swing something immense](plans/first-hour/briefs/dir.visual-game-feel.md#mass) | Let the light load follow, a peer pull both ways and the anchor turn the ship. Spend the biggest reaction at the actual contact. | Match a graze, hard strike, early cut, sever and clean miss. Keep the blue point under the hand and the next input live. |
+| [Survive a crowded Foundry](plans/first-hour/briefs/dir.visual-game-feel.md#crowd) | A cold lane, hot machinery, one impending attack and a dirty trick I can still see under fire. | Same pack and release in ordinary and Big swarm. Remove duplicate flashes and captions one at a time. Keep the real warning, the victim and a visible exit. |
+
+**Where to spend 100 hours** · [Camera and depth](plans/first-hour/briefs/dir.visual-game-feel.md#camera) 18, [placement](plans/first-hour/briefs/dir.visual-game-feel.md#placement) 18, [interaction and destruction](plans/first-hour/briefs/dir.visual-game-feel.md#physical) 17, [materials](plans/first-hour/briefs/dir.visual-game-feel.md#materials) 13, [light and mood](plans/first-hour/briefs/dir.visual-game-feel.md#light) 11, [effects to cut or rebuild](plans/first-hour/briefs/dir.visual-game-feel.md#effects) 10, [ship and drive](plans/first-hour/briefs/dir.visual-game-feel.md#ship) 6, [HUD](plans/first-hour/briefs/dir.visual-game-feel.md#hud) 4, [integrated review](plans/first-hour/briefs/dir.visual-game-feel.md#evidence) 3. Measure cost throughout.
+
+**First 12 hours** · Compare the cameras on a loaded turn and a fast pass. Correct the worst break in the moving picture. Carry that fix through a contrasting place and a crowded fight. [Keep the stronger version](plans/first-hour/briefs/dir.visual-game-feel.md#twelve) after watching both at play size and checking frame times. Use the [100-hour allocation](plans/first-hour/briefs/dir.visual-game-feel.md#investment) to guide follow-up work, including those 12 hours.
+
+**Give me something to mess with.** A work lamp could be a prize, a way to look round a corner or a ridiculous flail. A witness can make the same piece of freight a liability. The organism in the tug might notice something in that beam before I do. Try the [portable lamp](plans/first-hour/briefs/dir.visual-ideas.md#lamp) with existing hardware before funding a new prop. Keep the decision to take it, the aim and the consequences in the pilot's hands.
 
 ## Flight and combat decisions
 
