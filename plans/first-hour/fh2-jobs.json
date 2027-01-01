@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"area6-handheld-fit","scope":"foundation","direction":"The Swarm screens look made for a small handheld.","parts":["PLAY-HANDHELD-FIT"]},
     {"id":"adventure-first-docks","scope":"foundation","direction":"The first three docks: a pod you could steal, one job that asks for three, and one voice each time.","parts":["CONTENT-ORLA-POD-PAYS","CONTENT-BRING-THREE-FIELD","PLAY-FIRST-BOARD-ONE-JOB"]},
     {"id":"swarm-three-levels","scope":"foundation","direction":"Swarm as Robin asked on 30 December: three levels that feel like Archero stages in a Left 4 Dead building. You die, buy, and go back in. Level one is The Last Train Out.","parts":["DIRECT-LAST-TRAIN-SWITCH-ON","CONTENT-LAST-TRAIN-CASTS","SIM-LAST-TRAIN-PARTS","CONTENT-LAST-TRAIN-THE-CHARGE","CONTENT-LAST-TRAIN-VERMIN","PLAY-LAST-TRAIN-LET-HER-GO","PLAY-LAST-TRAIN-SAFE-ROOMS","CONTENT-LAST-TRAIN-DARK-SIDE","PLAY-LAST-TRAIN-BELL-AND-WING","PLAY-LAST-TRAIN-RIDE","PLAY-LAST-TRAIN-REMEMBERS","CONTENT-SWARM-LEVEL-TWO","CONTENT-SWARM-LEVEL-THREE"]},
     {"id":"swarm-fight-input-to-contact","scope":"foundation","direction":"Take a moving Wasp out of the pack, send it through its wingman and use the next card in the same fight.","parts":["PLAY-ROPE-CROWD-PICK","SIM-SHOVE-THROUGH-PACK","PLAY-FIRST-HAND-WEIGHT"]},
@@ -9429,11 +9430,11 @@
 },
 {
   "id": "LIFE-W8",
-  "title": "Accept Again even while the next worker is starting",
+  "title": "Play Again answers the press, and the lift brings your next ship up as fast as it is really loading",
   "phase": "session",
-  "design": "Keep the existing held-key guard of 280 ms after defeat and 700 ms on cold plates. Route a deliberate click or allowed confirm through one pending intent keyed by result revision. Disable repeat activation immediately, preserve the setup across refresh and show real stage progress in the loading veil on the next frame. Reuse the single warmup promise. Launch once when settlement and prepare finish. Back cancels the request and failed prepare restores controls. Ignore repeat, held Space and stale film callbacks.",
+  "design": "Run Over already stands in a painted service lift with your dead ship in it. Today the press takes the plate away and a general loading picture with a bar replaces it. Keep the lift on screen instead and let it be the loading bar.\n1. Again is one intent. claimRunOver and startRunOverAgain in src/ui/screens/crucible.js already take one press and drop the rest. Keep both guards: RUN_OVER_LOCKOUT_MS 280 after a defeat, RUN_OVER_LOCKOUT_COLD_MS 700 on plates that open cold. Held keys, repeats and Space never launch. A press on the \"Reading the run back\" plate stays queued (this._againQueued), and the lift starts to move at that press too.\n2. In src/ui/loadingPresenter.js add again: 'service-lift' to LAUNCH_ROOMS and choose it when the launch is an Again (againLaunch is already known there). The room, its lamps and its centre (76% across, 46% down) are in PLACES of src/ui/placeBackdrop.js.\n3. Seat two hull pictures at that centre with hullPosterUrl(hullId, 'top'), the picture runOverHullStage uses. paintBar(fraction) already holds the true share done and never runs backward. Write the same fraction to one CSS variable. The old hull sinks and darkens in the first 200 ms of the press; the new one grows from 82% size and near black to full size and full light as the fraction goes to 1.\n4. Back or a failed launch returns to the Run Over plate with its buttons alive. Nothing is bought, counted or lost.",
   "deletes": [],
-  "check": "Click at 100 ms and press a fresh Enter at 290 ms in separate defeat fixtures with prepare delayed 2 s. Try held Enter, Space, duplicate click, Back, error and warm success. Assert first visible response and exactly one accepted launch per valid action.",
+  "check": "npm test -- test/run-over-again.test.mjs, with cases for a duplicate click, a held Enter, Back and a refused launch: one launch for each honest press. Then a bench picture of the lift at 0, 0.5 and 1. One short game run later, shared with other Swarm work.",
   "dependsOn": [],
   "parallelSafe": true,
   "movesReplays": false,
@@ -9458,13 +9459,11 @@
   "files": [
     "src/ui/screens/crucible.js",
     "src/ui/crucibleLaunch.js",
-    "src/runtime/simWorkerChannel.js",
-    "src/main.js",
     "src/ui/loadingPresenter.js",
-    "src/core/newGameStartTransition.js",
     "test/run-over-again.test.mjs",
     "test/fh2-run-over-enter-share.test.mjs",
-    "test/swarm-run-over-early-feats.test.mjs"
+    "test/swarm-run-over-early-feats.test.mjs",
+    "src/ui/placeBackdrop.js"
   ],
   "serialOn": [
     "src/ui/screens/crucible.js",
@@ -9478,13 +9477,39 @@
     "FND:LIFE-W8"
   ],
   "outcome": "run continuity",
-  "priority": 92,
+  "priority": 11,
   "tests": [
     "test/run-over-again.test.mjs",
     "test/fh2-run-over-enter-share.test.mjs",
     "test/swarm-run-over-early-feats.test.mjs"
   ],
-  "board": "engine"
+  "board": "engine",
+  "player": "You press Play Again and the lift moves that instant. Your wreck goes down, a clean hull comes up, and when it locks into place you are flying.",
+  "craft": {
+    "moment": "Dead. You see what hit you, you hit Enter, and before your finger is up the floor drops. The lamps run past. Something clean is coming up out of the dark under you.",
+    "sparks": [
+      "The lift does not pretend. It rises as far as loading has really got. If a part takes long, it hangs there swaying on its chains, and you can see it is working.",
+      "The wreck that goes down is yours, with its real hull. Three runs in, you know the sound of it.",
+      "The clamps let go of the new hull at the same moment the veil lifts, so the first thing you feel in the Foundry is the drop out of them."
+    ],
+    "technique": [
+      "The bar stays in the page for screen readers (role progressbar) and is not drawn in this room.",
+      "Move the hull with transform and opacity only. Brightness through a dark sheet over it, not a CSS filter on a large picture.",
+      "A small sway, 3 units side to side over 1.4 s, runs the whole time so a long wait never looks frozen. With reduced motion there is no sway and no sinking, only the light.",
+      "The room is already decoded, because Run Over just showed it. Do not load a second copy."
+    ],
+    "bar": [
+      "Something moves on the next drawn frame after the press.",
+      "Press to control in 3 seconds on this laptop, the number in PERFORMANCE-PLAN.md.",
+      "From Run Over to the lift there is no black frame and no jump in the picture."
+    ],
+    "traps": [
+      "A lift that runs on a timer is a lie, and it will stand finished while you wait. Only the real fraction moves it.",
+      "crucible.js often holds somebody's open edits. Look before you start and commit only your own part.",
+      "The veil after an Again already has a short pre-roll (AGAIN_PREROLL, 2 frames, 300 ms at most). Do not add a pause of your own to show off the lift."
+    ],
+    "level": "claude"
+  }
 },
 {
   "id": "LIFE-W9",
@@ -14146,7 +14171,7 @@
         "test/pause-save-line.test.mjs",
         "test/fb-pad-covers-the-hand.test.mjs"
       ],
-      "player": "From the title to Play Again, everything works from the controller in your hands, and every picture of a button is a button you have.",
+      "player": "From the title to Play Again everything works from the controller in your hands, one press does one thing, and every picture of a button is a button you have.",
       "design": "Why: each screen was checked alone. Nobody has walked the whole first run on a pad, and one screen that needs a mouse ends the run for a handheld player.\n1. The route, on a pad only: title, Swarm, the first door, Launch; the first card hand: choose; the second breath's hand: choose, Re-roll, Later; pause, Settings, back, \"Leave, keep the run\", Resume run; End run and its held confirm; Run Over; Play Again; and the failed-launch message with Try again. The same route again with the full door of a pilot who has one finished run.\n2. On every one of those screens: something has visible focus the moment it opens; the stick and the D-pad move it to every control; A presses, B goes back one step and never ends a run; and no keyboard key is printed while the pad is the last thing used (getPromptDevice() is 'gamepad').\n3. Extend test/first-hour-input-reach.test.mjs with that route, screen by screen, mounted through the real screen manager and driven through the real pad sampler, not by calling handlers.\n4. Fix what it finds in src/ui/screens/crucible.js, src/ui/screens/pause.js and src/ui/orrery/crucible-resultsLayouts.js with the focus helpers those screens already use (bindFocusLadder in src/ui/kit). If a fix belongs in another file, name the file and the fix in the receipt.\n5. Touch keeps its targets at 44 px or more. Keyboard and mouse do not change.\nDo not redesign a screen here. This job makes what is there reachable.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,src/ui/screens/pause.js,src/ui/orrery/crucible-resultsLayouts.js,test/first-hour-input-reach.test.mjs -- node --test test/first-hour-input-reach.test.mjs test/swarm-front-launch-focus.test.mjs test/pause-save-line.test.mjs test/fb-pad-covers-the-hand.test.mjs. Then node scripts/ui-bench.mjs --shot=title,crucible-door,crucible-draft,pause,crucible-results,loading-failed --walk --viewport=1280x800, opened: focus is easy to see on every one, and no key cap from a keyboard is printed.",
       "deletes": [],
@@ -14157,7 +14182,32 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "From the title to Play Again, everything works from the controller in your hands, and every picture of a button is a button you have."
+      "outcome": "From the title to Play Again, everything works from the controller in your hands, and every picture of a button is a button you have.",
+      "craft": {
+        "moment": "You lean back with the pad and never sit up again. Title, door, cards, a death, another run: the light is always already on the thing you want.",
+        "sparks": [
+          "The lit choice is the one a pilot wants there: Play Again after a death, the card that fits your build, Resume in the pause. Pressing A four times from the title gets you into a fight.",
+          "The pad knocks when you reach the end of a row: one short tap in the hand, the same as a hull touching a wall.",
+          "Pull the cable and the game pauses and waits for you. Plug in and the pictures of keys turn into pictures of buttons while you look at them."
+        ],
+        "technique": [
+          "Walk the route in the real screen manager with the real pad sampler, as step 3 says. test/first-hour-input-reach.test.mjs holds one case today (the Helios job board), so the route is new.",
+          "One press, one thing. The screens keep their own key listeners (crucible.js, pause.js, newGame.js, settings.js, saveLoad.js, swarmTeaching.js). While you walk, open and close each screen twice and press once: if anything fires twice, move that listener onto the screen's own open and close.",
+          "The pad sends A as a click with no pointer. Anything that only listens for pointerdown is dead on a pad.",
+          "Where focus goes missing, the helper is bindFocusLadder. Give it the first choice by name, never \"the first button in the page\"."
+        ],
+        "bar": [
+          "No screen on the route opens without a lit choice you can see from two metres.",
+          "B never ends a run and never leaves the game.",
+          "No keyboard key is printed while the pad was used last."
+        ],
+        "traps": [
+          "A press held from the last screen must not choose on the next one. The Run Over guard of 280 ms exists for that; do not shorten it.",
+          "Text boxes, like the seed on the door, must let the pad out again.",
+          "Passing by calling the handler proves nothing. The fault is always in the way to it."
+        ],
+        "level": "strong"
+      }
     },
     {"id":"FX-R-GAP-BETWEEN-ROUND-PLATE","title":"Give the hand room to breathe and a fast way back in","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -33612,7 +33662,7 @@
     {
       "id": "PLAY-HANDHELD-GLASS",
       "board": "ui",
-      "title": "On a small handheld screen, every word is big enough to read",
+      "title": "On a small handheld screen the words grow by a third without finding a setting",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -33631,7 +33681,6 @@
         "src/ui/handheldGlass.js",
         "src/ui/accessibility.js",
         "src/main.js",
-        "styles/crucible.css",
         "scripts/lib/uiBenchCatalog.mjs",
         "tools/ui-bench.js",
         "test/handheld-glass.test.mjs"
@@ -33644,7 +33693,7 @@
         "test/boot-chunk-split.test.mjs"
       ],
       "player": "On a handheld with a seven-inch screen the words and button pictures are a third bigger, without finding a setting.",
-      "design": "Why: a 1280x800 handheld gets the desktop glass. At arm's length 13 px type cannot be read. The game already has a type size that reaches every screen; nothing turns it on.\n1. New src/ui/handheldGlass.js, two pure exports. isHandheldGlass({ width, height, device }): true when device is 'gamepad', width is 1280 or less, and height is above 720 and at most 800. A 1280x720 desktop window with a pad is the size every screen is drawn for, so it does not count; phones are shorter than this and have their own layout. handheldTextScale(stored, glass): when the glass is handheld and the stored size is exactly 1 (never touched) return 1.3; otherwise return stored. A pilot who has set any other size keeps it.\n2. src/ui/accessibility.js, applyTextScaleFromSettings(settings, root): after it has clamped the stored size, pass it through handheldTextScale with window.innerWidth, window.innerHeight and the device last given to a new export setTextScaleDevice(device), 'kbm' until told. It stays the one writer of --sf-text-scale. The saved setting is not written, and Settings still shows the pilot's own number. Do not import src/ui/bindings.js here: this file loads with the title, and test/boot-chunk-split.test.mjs forbids the game graph there.\n3. src/main.js, where applyAccessibility is first applied at boot: when the prompt device changes (onPromptControlsChanged) call setTextScaleDevice(getPromptDevice()), and then, or when the window is resized, apply it again, only if isHandheldGlass gives a different answer from last time. This looks at the window and the pad only. It never measures speed and never changes picture quality.\n4. scripts/lib/uiBenchCatalog.mjs: beside swarm-round1 add { id: 'handheld-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry', device: 'gamepad' }. tools/ui-bench.js: before a shot mounts call setPromptDevice(shot.device || 'kbm') (src/ui/bindings.js) and setTextScaleDevice with the same word, and re-apply the type size, so the shot prints pad glyphs through the real path and the next shot is back on keys.\n5. Open the shot and fix what the larger type breaks at 1280x800: no word under 16 px, no clipped word, no overlap, every button picture at least 24 px. Fixes go in styles/crucible.css, under @media (max-width: 1280px) and (min-height: 721px) and (max-height: 800px). If one part can only be fixed in another sheet, name the part and the sheet in the receipt instead of editing it.\n6. The store page promises nothing about handhelds until a real one has run the game.",
+      "design": "Why: a 1280x800 handheld gets the desktop glass. At arm's length 13 px type cannot be read. The game already has a type size that reaches every screen; nothing turns it on.\n1. New src/ui/handheldGlass.js, two pure exports. isHandheldGlass({ width, height, device }): true when device is 'gamepad', width is 1280 or less, and height is above 720 and at most 800. A 1280x720 desktop window with a pad is the size every screen is drawn for, so it does not count; phones are shorter than this and have their own layout. handheldTextScale(stored, glass): when the glass is handheld and the stored size is exactly 1 (never touched) return 1.3; otherwise return stored. A pilot who has set any other size keeps it.\n2. src/ui/accessibility.js, applyTextScaleFromSettings(settings, root): after it has clamped the stored size, pass it through handheldTextScale with window.innerWidth, window.innerHeight and the device last given to a new export setTextScaleDevice(device), 'kbm' until told. It stays the one writer of --sf-text-scale. The saved setting is not written, and Settings still shows the pilot's own number. Do not import src/ui/bindings.js here: this file loads with the title, and test/boot-chunk-split.test.mjs forbids the game graph there.\n3. src/main.js, where applyAccessibility is first applied at boot: when the prompt device changes (onPromptControlsChanged) call setTextScaleDevice(getPromptDevice()), and then, or when the window is resized, apply it again, only if isHandheldGlass gives a different answer from last time. This looks at the window and the pad only. It never measures speed and never changes picture quality.\n4. scripts/lib/uiBenchCatalog.mjs: beside swarm-round1 add { id: 'handheld-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry', device: 'gamepad' }. tools/ui-bench.js: before a shot mounts call setPromptDevice(shot.device || 'kbm') (src/ui/bindings.js) and setTextScaleDevice with the same word, and re-apply the type size, so the shot prints pad glyphs through the real path and the next shot is back on keys.\n5. Do not fix the layout here. Open the shot, and in the receipt list every word or button that no longer fits. PLAY-HANDHELD-FIT does that part by eye.\n6. The store page promises nothing about handhelds until a real one has run the game.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/handheldGlass.js,src/ui/accessibility.js,src/main.js,styles/crucible.css,scripts/lib/uiBenchCatalog.mjs,tools/ui-bench.js,test/handheld-glass.test.mjs -- node --test test/hud-size.test.mjs test/fb-settings-a11y.test.mjs test/text-scale-owner.test.mjs test/ui-bench-catalog.test.mjs test/boot-chunk-split.test.mjs test/handheld-glass.test.mjs. The new test drives applyTextScaleFromSettings with a stub window: 1280x800 with a pad gives 1.3; the same window after setTextScaleDevice('kbm') gives 1; 1280x720 with a pad gives 1; a stored 1.15 stays 1.15; the settings object is untouched. Then node scripts/ui-bench.mjs --shot=handheld-round1,pause,crucible-door --viewport=1280x800, opened at full size.",
       "deletes": [],
       "firmness": "direct",
@@ -33655,7 +33704,27 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "On a handheld with a seven-inch screen the words and button pictures are a third bigger, without finding a setting.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You pick the game up on a train. You can read it.",
+        "sparks": [
+          "Nobody is asked. The game sees a pad and a small screen and speaks up.",
+          "Plug the same machine into a big screen and a keyboard and it goes back to normal by itself."
+        ],
+        "technique": [
+          "Everything you need is in the numbered steps: two small functions, one setter, one listener, one bench picture. Do them in that order.",
+          "applyTextScaleFromSettings today clamps the stored size to 0.85 to 1.5 and writes --sf-text-scale. Your change goes between those two lines."
+        ],
+        "bar": [
+          "1280x800 with a pad gives 1.3. The same window with a keyboard gives 1. A size the pilot chose is never touched."
+        ],
+        "traps": [
+          "Do not write the saved setting. The pilot would find a number they never chose.",
+          "Do not import src/ui/bindings.js from accessibility.js. A test forbids it, because that file loads with the title.",
+          "This looks at the window and the pad. It must never look at speed or change picture quality."
+        ],
+        "level": "any"
+      }
     },
     {"id":"PLAY-ROLL-WORDS","title":"Space means roll everywhere you read it","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"SIM-ROUND-CLOSER","title":"The biggest ship of a round arrives last, by name, and each is one size bigger than the last","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -40697,6 +40766,68 @@
           "The mission log still lists every quiet offer. That is fine; only the board is held."
         ],
         "level": "strong"
+      }
+    },
+    {
+      "id": "PLAY-HANDHELD-FIT",
+      "board": "ui",
+      "title": "The larger words fit: every Swarm screen looks made for a seven-inch screen",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 19,
+      "seat": "claude",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-HANDHELD-GLASS"
+      ],
+      "files": [
+        "styles/crucible.css",
+        "src/ui/orrery/crucibleResultsLayouts.js",
+        "src/ui/orrery/crucible-doorLayouts.js"
+      ],
+      "tests": [
+        "test/crucible-swarm-screens.test.mjs",
+        "test/crucible-results.test.mjs",
+        "test/inf-shift-crucible.test.mjs",
+        "test/swarm-first-run-1.test.mjs"
+      ],
+      "player": "On a handheld nothing is cut off, nothing overlaps, and the screens still look painted rather than squeezed.",
+      "design": "PLAY-HANDHELD-GLASS makes words 1.3 times larger at 1280x800 with a pad. Fit the screens to that by eye: Swarm flight, the door, the card hand, pause, Run Over. No word under 16 px, every button picture at least 24 px. Put the rules under @media (max-width: 1280px) and (min-height: 721px) and (max-height: 800px). While you are in these files fix one fault seen in the evidence of 1 January 2027: at 844x390 the title prints SPACEFACE and its line across the picture of the Swarm door (menus/844x390/title.png).",
+      "check": "node scripts/ui-bench.mjs --shot=handheld-round1,pause,crucible-door,crucible-draft,crucible-results --viewport=1280x800 and --shot=title --viewport=844x390, opened at full size.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-HANDHELD-FIT"
+      ],
+      "leadNotes": [],
+      "outcome": "On a handheld nothing is cut off, nothing overlaps, and the screens still look painted rather than squeezed.",
+      "craft": {
+        "moment": "Seven inches, in your hands, and it looks like somebody made it for that.",
+        "sparks": [
+          "Small screens get fewer words, not smaller ones. A line you have read twenty times on the big screen can go; the ship and the price stay.",
+          "The fight keeps the middle. On a small screen the instruments move out to the two lower corners, nearest your thumbs, and nothing else covers the ships.",
+          "Run Over gives the lift half the screen. Your wreck is what you look at; the numbers stand beside it like a toe tag."
+        ],
+        "technique": [
+          "Start from the list of things that do not fit in the receipt of PLAY-HANDHELD-GLASS.",
+          "For each screen decide first what leaves, then what moves, then what shrinks. Most faults go away at the first question.",
+          "Give a row that must wrap a fixed place to wrap to. Free wrapping pushes the button you need off the sheet."
+        ],
+        "bar": [
+          "At arm's length you can read every word on all five pictures.",
+          "The main button is the brightest thing on each.",
+          "The 1280x720 and 1920x1080 pictures of the same screens do not change by a pixel."
+        ],
+        "traps": [
+          "A rule without the height limits changes the desktop too. 1280x720 is the size every screen was drawn for.",
+          "The Run Over sheet already repeats its class five times to win over older rules. Put your rule beside the one it beats, never add a sixth."
+        ],
+        "level": "claude"
       }
     }
   ]
