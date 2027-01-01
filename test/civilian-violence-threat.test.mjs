@@ -48,6 +48,28 @@ for (const [shipId, boosts] of [['ship_ironback', false], ['ship_kestrel', true]
   });
 }
 
+// Loose cargo in the way makes a fleeing worker swerve, but never toward the gun it is running from.
+for (const [what, speed, pod] of [
+  ['its own load trailing on the escape side', -30, 160],
+  ['ore between it and the raider while it still drifts that way', -100, 40],
+  ['ore ahead on the way out', 100, 200],
+]) {
+  test(`a fleeing worker keeps its nose off the raider with ${what}`, () => {
+    const hull = makeShipEntitySpec('ship_kestrel', { team: 2, pos: { x: 100, z: 0 }, rot: 0 });
+    Object.assign(hull, { id: 5, alive: true, rot: speed < 0 ? Math.PI : 0, vel: { x: speed, z: 0 } });
+    const raider = { id: 9, type: 'ship', alive: true, pos: { x: 0, z: 0 } };
+    const ore = { id: 7, type: 'cargo', alive: true, pos: { x: pod, z: 0 }, vel: { x: 0, z: 0 }, radius: 5 };
+    const sent = {};
+    const owner = Object.assign(Object.create(npcJobsRuntime), {
+      state: { simTime: 1, entities: new Map([[5, hull], [9, raider], [7, ore]]), entityList: [hull, raider, ore] },
+      _writeIntent: (entity, moveX, moveZ, boost, aim) => Object.assign(sent, { boost, aim }),
+    });
+    owner._drive({ kind: 'hauler', threatId: 9, job: { phase: 'flee', route: [], routeIndex: 0, payload: {} } }, hull);
+    assert.ok(Math.cos(sent.aim) > 0, `aims ${sent.aim.toFixed(2)} rad; the raider is at 3.14`);
+    if (speed > 0) assert.ok(Math.abs(sent.aim) > 0.5 && !sent.boost, 'it swerves before it boosts');
+  });
+}
+
 for (const [shipId, boosts] of [['ship_ironback', false], ['ship_kestrel', true]]) {
   test(`${shipId} shooed off a wreck leaves ${boosts ? 'on boost' : 'on its jets, not on a stored burst'}`, () => {
     const hull = makeShipEntitySpec(shipId, { team: 2, pos: { x: 0, z: 0 }, rot: 0 });

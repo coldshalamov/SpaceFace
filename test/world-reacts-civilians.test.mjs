@@ -57,9 +57,10 @@ function minerJobSpec() {
 
 function makeWorld(opts = {}) {
   const role = opts.role || 'hauler';
+  // Beside the lane. Seated on the worker's own spot, the player was a solid body it had to steer out of first.
   const player = {
     id: 1, type: 'ship', alive: true, isPlayer: true, team: 0,
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, data: {},
+    pos: { x: 0, z: 120 }, vel: { x: 0, z: 0 }, rot: 0, data: {},
   };
   const stationA = {
     id: 10, type: 'station', alive: true,

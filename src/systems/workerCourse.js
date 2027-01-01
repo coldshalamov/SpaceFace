@@ -13,14 +13,14 @@ export function thrownOff(entry, entity, speed) {
     && Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0) > speed + THROWN_OFF_WU_S;
 }
 
-// The course finder leaves loose cargo and wrecks out. A cutter running at 160 WU/s into the ore it had just cut
-// was killed by it, so a fleeing hull looks for those along the way it is really moving. Returns the side to
-// turn to: 1, -1, or 0 for a clear way.
+// The course finder looks along the way a hull wants to go, not the way its momentum is taking it. A cutter running
+// at 160 WU/s was killed by loose cargo that way, so a fleeing hull checks that path for cargo pods and wrecks too.
 const FLEE_LOOSE_LOOK_S = 2;
 const FLEE_LOOSE_TURN = 0.9;
 const FLEE_LOOK_WU = 600;
 const FLEE_LOOSE = [];
-function looseBodyAhead(state, entity, aimX, aimZ) {
+/** The heading that misses the nearest loose body ahead, or null for a clear way. */
+function dodgeLoose(state, entity, aimX, aimZ) {
   const vx = entity.vel?.x || 0, vz = entity.vel?.z || 0, v = Math.hypot(vx, vz);
   const ux = v > 40 ? vx / v : aimX, uz = v > 40 ? vz / v : aimZ;
   const reach = Math.max(120, v * FLEE_LOOSE_LOOK_S);
@@ -33,7 +33,7 @@ function looseBodyAhead(state, entity, aimX, aimZ) {
     nearest = along; side = off > 0 ? -1 : 1;
   }
   FLEE_LOOSE.length = 0;
-  return side;
+  return side ? Math.atan2(uz, ux) + side * FLEE_LOOSE_TURN : null;
 }
 
 /** Away from the threat and round whatever solid lies that way. `blocked` means: turn first, do not boost. */
@@ -41,10 +41,10 @@ export function fleeCourse(state, entity, dx, dz) {
   const away = Math.max(1, Math.hypot(dx, dz));
   const clear = computeAutopilotGuidance(state, entity, { x: entity.pos.x + dx / away * FLEE_LOOK_WU,
     z: entity.pos.z + dz / away * FLEE_LOOK_WU }, FLEE_LOOK_WU, 0, null);
-  const loose = looseBodyAhead(state, entity, clear.x, clear.z);
-  const aim = loose ? Math.atan2(entity.vel?.z || clear.z, entity.vel?.x || clear.x) + loose * FLEE_LOOSE_TURN
-    : Math.atan2(clear.z, clear.x);
-  return { aim, blocked: clear.avoiding || loose !== 0 };
+  const dodge = dodgeLoose(state, entity, clear.x, clear.z);
+  // A hull still drifting at the threat must turn and burn away. Dodging along that drift pointed it at the gun.
+  const loose = dodge !== null && Math.cos(dodge) * dx + Math.sin(dodge) * dz > 0;
+  return { aim: loose ? dodge : Math.atan2(clear.z, clear.x), blocked: clear.avoiding || loose };
 }
 
 /** The Helios cutter's way home runs past the seam's other rocks. Knocked behind one, it pushed at it for minutes. */
