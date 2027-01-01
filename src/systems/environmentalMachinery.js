@@ -2687,7 +2687,7 @@ export const environmentalMachinery = {
       const shipSpec = makeShipEntitySpec(yard.tugShipId || yard.crewShipId, {
         team: 2,
         factionId: yard.crewFactionId,
-        pos: { x: start.x, z: start.z },
+        pos: { x: start.x, z: spec.trackZ },
         rot: spec.dir > 0 ? 0 : Math.PI,
         ai: { passive: true, archetype: 'civilian', roe: 'hold_fire' },
       });
@@ -2725,17 +2725,26 @@ export const environmentalMachinery = {
       let dir = Number(entity.data.switchyardTugDir);
       if (dir !== 1 && dir !== -1) dir = spec.dir;
       let tx = dir > 0 ? spec.laneEast.x : spec.laneWest.x;
-      let tz = spec.laneZ;
+      const tz = spec.trackZ;
       let holding = false;
       const approachingStop = mainBlocked && (dir > 0 ? entity.pos.x < spec.loopWestX : entity.pos.x > spec.loopEastX);
       if (approachingStop) {
         tx = dir > 0 ? spec.stopWest.x : spec.stopEast.x;
         holding = Math.abs(entity.pos.x - tx) < 42 && Math.abs(entity.pos.z - tz) < 60;
       }
+      // The tug track crosses the loop's two end rails. It waits short of a crossing while a car is on it.
+      const gap = spec.stopEast.x - spec.loopEastX;
+      const past = entity.pos.x * dir + gap / 2;
+      const rail = [spec.loopWestX, spec.loopEastX].filter((x) => x * dir > past).sort((a, b) => (a - b) * dir)[0];
+      let waiting = false;
+      if (!approachingStop && rail !== undefined) for (const car of this._switchyardCars.values()) {
+        if (car?.alive === false || !car?.pos || car.data?.switchyardLoopId !== 'main') continue;
+        if (Math.abs(car.pos.x - rail) < gap) { waiting = true; tx = rail - dir * gap; break; }
+      }
       const dx = tx - entity.pos.x;
       const dz = tz - entity.pos.z;
       const dist = Math.hypot(dx, dz);
-      if (!holding && dist < 40) {
+      if (!holding && !waiting && dist < 40) {
         dir = -dir;
         entity.data.switchyardTugDir = dir;
       }
@@ -2743,15 +2752,15 @@ export const environmentalMachinery = {
       const intent = entity.data.intent || (entity.data.intent = {
         moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: entity.rot || 0,
       });
-      if (dist > 12) intent.aimAngle = Math.atan2(dz, dx);
+      if (dist > 12 && !(waiting && dx * dir < 24)) intent.aimAngle = Math.atan2(dz, dx);
       // A loaded Mule at lane speed needs about 100 WU to stop. Aim
       // for the near edge of the marker, leaving room to turn under braking.
       // Only set the hold once the tug has actually reached the queue.
       const laneBrakeAccel = 90;
       const closing = (entity.vel?.x || 0) * dir;
-      const brakeForLine = approachingStop && closing > 0
+      const brakeForLine = (approachingStop || waiting) && closing > 0
         && dx * dir < 24 + closing * closing / (2 * laneBrakeAccel);
-      intent.brake = holding || brakeForLine || dist <= 24;
+      intent.brake = holding || brakeForLine || dist <= 24 || (waiting && dx * dir < 24);
       intent.moveZ = intent.brake ? 0 : Math.min(0.65, dist / 180);
       intent.moveX = 0;
       intent.boost = false;
@@ -2810,11 +2819,8 @@ export const environmentalMachinery = {
           hullMax: 9999,
           collides: false,
           homeSectorId: TETHYS_SWITCHYARD_SECTOR_ID,
-          physicsBody: {
-            schemaVersion: 1, dynamic: false, mass: 900,
-            radius: 13, inertiaY: 338,
-            material: 'pod', shape: 'ball', revision: 0,
-          },
+          // Drawn strips only. A body here was an unseen lump in the middle of every rail, and tugs ran into it.
+          physicsBody: false,
           data: {
             switchyardRailId: key,
             payloadType: 'switchyard_rail',

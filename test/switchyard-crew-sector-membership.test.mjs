@@ -56,3 +56,22 @@ test('a switchyard tug ship is indexed under the yard sector it is homed to', ()
       `${spec.id}: the tug ship is no longer a global-bucket row`);
   }
 });
+
+test('the yard tugs keep to their own tracks, clear of each other and of the parked crew ships', () => {
+  const state = createGameState(4242), bus = createBus(), helpers = {};
+  state.mode = 'flight';
+  Object.create(core).init({ state, bus, helpers, registry: { get: () => null } });
+  const machinery = Object.create(environmentalMachinery);
+  machinery._weatherHelpers = helpers;
+  machinery._switchyardTugs = new Map();
+  machinery._switchyardCrew = new Map();
+  const record = machinery._switchyardRecord(state);
+  const tugs = SWITCHYARD_TUGS.map(spec => ({ spec, hull: machinery._ensureSwitchyardTug(state, spec) }));
+  const crew = SWITCHYARD_CREW.map(spec => machinery._ensureSwitchyardCrew(state, record, spec));
+  const [a, b] = tugs;
+  assert.ok(Math.abs(a.spec.trackZ - b.spec.trackZ) >= a.hull.radius + b.hull.radius,
+    'two tugs running opposite ways must not meet head on');
+  for (const tug of tugs) for (const ship of crew)
+    assert.ok(Math.abs(ship.pos.z - tug.spec.trackZ) > ship.radius + tug.hull.radius,
+      `${tug.spec.id} rammed the crew ship parked on its track`);
+});

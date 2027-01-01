@@ -2111,6 +2111,8 @@ export function theMillSlotAngle(k, simTime) {
 }
 
 const SWITCHYARD_MAIN_LOOP = TETHYS_SWITCHYARD_LOOP_BY_ID.main;
+// Each tug has its own track, so the two pass instead of meeting head on.
+const TUG_TRACK_OFFSET_WU = 32;
 export const SWITCHYARD_TUGS = Object.freeze([
   Object.freeze({ id: 'tug_a', dir: 1 }),
   Object.freeze({ id: 'tug_b', dir: -1 }),
@@ -2120,6 +2122,7 @@ export const SWITCHYARD_TUGS = Object.freeze([
     ...row,
     laneWest: Object.freeze({ x: gc.x - (SWITCHYARD_MAIN_LOOP.halfX + 320), z: gc.z }),
     laneEast: Object.freeze({ x: gc.x + (SWITCHYARD_MAIN_LOOP.halfX + 320), z: gc.z }),
+    trackZ: gc.z + row.dir * TUG_TRACK_OFFSET_WU,
     stopWest: Object.freeze({ x: gc.x - SWITCHYARD_MAIN_LOOP.halfX - TETHYS_SWITCHYARD.tugStopGap, z: gc.z }),
     stopEast: Object.freeze({ x: gc.x + SWITCHYARD_MAIN_LOOP.halfX + TETHYS_SWITCHYARD.tugStopGap, z: gc.z }),
     loopWestX: gc.x - SWITCHYARD_MAIN_LOOP.halfX,
@@ -2143,9 +2146,11 @@ export const SWITCHYARD_CAR_BY_ID = Object.freeze(Object.fromEntries(
   SWITCHYARD_CARS.map((car) => [car.id, car]),
 ));
 
+// The crew waits between the two loops, clear of both rails and of the tug lane. Parked on the lane, both
+// crew ships were rammed at 130 WU/s within four seconds of every visit.
 export const SWITCHYARD_CREW = Object.freeze([
-  Object.freeze({ id: 'crew_a', homeLocal: Object.freeze({ x: 960, z: 600 }) }),
-  Object.freeze({ id: 'crew_b', homeLocal: Object.freeze({ x: 300, z: 600 }) }),
+  Object.freeze({ id: 'crew_a', homeLocal: Object.freeze({ x: 960, z: 765 }) }),
+  Object.freeze({ id: 'crew_b', homeLocal: Object.freeze({ x: 300, z: 765 }) }),
 ].map((row) => Object.freeze({
   ...row,
   homeGlobal: Object.freeze(sectorLocalToGlobalForSector(row.homeLocal, TETHYS_SWITCHYARD_SECTOR_ID)),
