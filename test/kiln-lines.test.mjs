@@ -50,7 +50,7 @@ test('seed lines and row matching', () => {
   assert.equal(kilnLinesFor('chain:big')[0], "The bar stopped pouring.");
   assert.equal(kilnLinesFor('breath:redraw')[0], 'Cut them yourself, then.');
   assert.equal(kilnLinesFor('breath:skip')[0], 'Suit yourself.');
-  assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
+  assert.equal(kilnLinesFor('boss:spoil')[0], 'Go on. Make it bite.');
   // Later on a hand is the pass; ending the break with the hand answered is not.
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { later: true, wave: 3 }), true);
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { wave: 3 }), false);

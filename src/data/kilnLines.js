@@ -201,16 +201,16 @@ export const KILN_LINES = Object.freeze({
     ]),
   }),
   'boss:spoil': Object.freeze({
-    on: 'swarm:spoilBolted',
-    when: null,
+    on: 'swarm:announce',
+    when: Object.freeze({ kind: 'spoil' }),
     perRun: 1,
     foundryOnly: false,
     afterS: 0,
     lines: Object.freeze([
-      "Wear it. It's still warm.",
-      "Dead man's kit. Fits well.",
+      'Go on. Make it bite.',
+      'Careful. Those are real teeth.',
       'Spoils. Still oily.',
-      'Bolted on. No returns.',
+      'Keep the change.',
     ]),
   }),
   'throw:first:crate': Object.freeze({
