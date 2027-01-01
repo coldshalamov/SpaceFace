@@ -27,6 +27,9 @@ export function buildVug(site) {
   }
   const p = site.pilot, now = site.state.simTime;
   Object.assign(p.pos, { x: VUG.x, z: -(VUG.y + 14) });
+  for (const [i,dx,dz] of [[277,-3,1],[278,2.9,2],[279,-1.9,3.3]]) {
+    Object.assign(lamps[i], { x:p.pos.x+dx, y:-p.pos.z-dz, h:1.55 });
+  }
   p.vel.x = p.vel.z = 0;
   const pell = body(site, 'drone', PELL.x, PELL.y, TIN, 2.4, { number: 588, rot: 0.6, fixed: true });
   site.vug = { phase: 'dark', at: now, from: now, lamps, pell, seen: 0, line: false, tug: 0, slack: 0, pulls: 0, net: 0, crack: 0,

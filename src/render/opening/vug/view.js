@@ -53,8 +53,8 @@ export async function vugView(site, canvas, flight) {
     m.material = m.material.clone();
   });
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
-  const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v)]);
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
+  const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
   const facets = crystal(rock.cave,warm), beam = shaft(root);
   const blue = new T.PointLight(0x479dff,25,5);
   const wick = new T.Mesh(new T.SphereGeometry(.19,16,10),new T.MeshBasicMaterial({color:new T.Color(.4,1.9,5)}));

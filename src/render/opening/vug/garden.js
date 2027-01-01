@@ -15,8 +15,38 @@ function rootInStone(mesh) {
   return root;
 }
 
-export async function garden(scene, v) {
+function optic(mesh, pool, far) {
+  const m=mesh.material;
+  m.uniforms.pool={value:pool};
+  m.vertexShader='varying vec4 dish; uniform vec3 pool;\n'+m.vertexShader.replace('#include <project_vertex>',`
+    vec2 uvDish=(p.xy-vec2(0.,n.w))/(growth.x==1.?1.016:.254);
+    vec3 delta=pool-instanceMatrix[3].xyz;
+    dish=vec4(uvDish,dot(normalize(delta),normalize(instanceMatrix[0].xyz)),growth.x);
+    #include <project_vertex>
+  `);
+  m.fragmentShader='varying vec4 dish;\n'+m.fragmentShader.replace('#include <opaque_fragment>',`
+    vec2 q=dish.xy;
+    float r=length(q);
+    float dust=fract(sin(dot(floor(q*70.),vec2(47.,5.)))*271.3);
+    float bulb=exp(-54.*dot(q-vec2(dish.z*.58,.18),q-vec2(dish.z*.58,.18)));
+    float crack=1.-smoothstep(.008,.026,abs(q.y+.37*q.x+.041*sin(q.x*15.)));
+    float ring=exp(-46.*abs(r-.83));
+    float wick=1.-smoothstep(.022,.065,abs(q.y)+max(0.,abs(q.x)-.28));
+    float glow=shine.x*(.17+.83*abs(dish.z));
+    outgoingLight=vec3(.018,.031,.045)*(.3+dust+ring*4.)+
+      vec3(.014,.16,.92)*glow*(.12+ring+exp(-5.*r*r))+
+      vec3(.97,.69,.33)*bulb*(.22+glow);
+    outgoingLight*=1.-.87*wick-.11*crack;
+    outgoingLight+=vec3(.13,.32,.56)*crack*glow;
+    ${far?'outgoingLight *= .15 + 2.6*bulb;':''}
+    #include <opaque_fragment>
+  `);
+}
+
+export async function garden(scene, v, pool=new T.Vector3()) {
   const colony = await vugLamps(scene);
+  optic(colony.batches[1],pool,false);
+  optic(colony.batches[3],pool,true);
   const roots = colony.batches.map(rootInStone);
   const pose = new T.Object3D();
   const variants = new Map([[210,1],[213,2],[222,3],[224,4],[232,5],[245,6],[259,7],[260,8],[269,9]]);
@@ -51,7 +81,7 @@ export async function garden(scene, v) {
       for (let j=batch;j<batch+2;j++) roots[j].setXYZ(i,c*dx-s*dz,0,s*dx+c*dz);
       const away = Math.cos(l.yaw-Math.atan2(l.y-v.me.y,l.x-v.me.x));
       const pitch = wall ? -.05-l.h*.024 : .06*(l.neck-2);
-      colony.put(l.id,pose.matrix,shape,far,l.lit,pitch+.74*l.lean*(away<0 ? -1 : 1));
+      colony.put(l.id,pose.matrix,shape,far,l.lit*(.18+.82*Math.abs(Math.sin(l.id*17.3))),pitch+.74*l.lean*(away<0 ? -1 : 1));
     }
     for (const root of roots) root.needsUpdate = true;
     colony.end();
