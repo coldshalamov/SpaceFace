@@ -107,7 +107,7 @@
     {"id":"CONTENT-TWO-VIEW-JOBS-steps","scope":"later","direction":"Two jobs that each belong to one view (in steps, from the 21 December job audit)","parts":["CONTENT-TWO-VIEW-JOBS-SWEEP","CONTENT-TWO-VIEW-JOBS-NEEDLE"]},
     {"id":"PLAY-FLY-TO-SIGHT-steps","scope":"foundation","direction":"Fly to sight: hold one button and the ship goes where you look (in steps, from the 21 December job audit)","parts":["PLAY-FLY-TO-SIGHT-INPUT","PLAY-FLY-TO-SIGHT-TICKS"]},
     {"id":"FX-UNDERDECK-LOOK-steps","scope":"later","direction":"The lower deck looks like a place somebody worked in (in steps, from the 21 December job audit)","parts":["FX-UNDERDECK-LOOK-DECK","FX-UNDERDECK-LOOK-ROTOR"]},
-    {"id":"CONTENT-UNDERDECK-SHELL-steps","scope":"later","direction":"The Morrowglass has a lower deck: the shell, the hatch and the way down (in steps, from the 21 December job audit)","parts":["CONTENT-UNDERDECK-SHELL-GEOMETRY","CONTENT-UNDERDECK-SHELL-HATCH"]},
+    {"id":"CONTENT-UNDERDECK-SHELL-steps","scope":"foundation","direction":"The Morrowglass has a lower deck: the shell, the hatch and the way down (in steps, from the 21 December job audit)","parts":["CONTENT-UNDERDECK-SHELL-GEOMETRY","CONTENT-UNDERDECK-SHELL-HATCH"]},
     {"id":"STRUCT-SPLIT-SAVE-steps","scope":"foundation","direction":"saveSystem.js becomes a short host and a folder of owners (in steps, from the 21 December job audit)","parts":["STRUCT-SPLIT-SAVE-SANITIZE","STRUCT-SPLIT-SAVE-WRITER","STRUCT-SPLIT-SAVE-SECTIONS"]},
     {"id":"CONTENT-ROOM-CASTS-steps","scope":"later","direction":"Each room has its own opening and its own trick (in steps, from the 21 December job audit)","parts":["CONTENT-ROOM-CASTS-OPENINGS","CONTENT-ROOM-CASTS-PAST-THIRTY"]},
     {"id":"FX-CARD-MOMENT-WHOLE-steps","scope":"foundation","direction":"The card pick shows what you have, what you gain and what you pass up (in steps, from the 21 December job audit)","parts":["FX-CARD-MOMENT-WHOLE-STRIP","FX-CARD-MOMENT-WHOLE-REPEATS"]},
@@ -1261,7 +1261,8 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "Your site machines can be shot: machines get hulls"
+    "outcome": "Your site machines can be shot: machines get hulls",
+    "closed": "Cut on 1 January 2027: a lost raid already switches the best machine off for ten minutes; a hull bar per machine adds book-keeping, not a fight."
   },
   {"id":"fh2-u-ore-purity-refined-goods","title":"Pure ore refines better, and refineries post contracts for refined goods","fullRowAt":"c0196beddb"},
   {"id":"fh2-u-radiation-totem","title":"Tow a Radiation Source that doses friend and foe alike","fullRowAt":"c0196beddb"},
@@ -2879,7 +2880,7 @@
   {
     "id": "fh2-homestead-salvaged-module-fits-site-machine",
     "board": "engine",
-    "title": "A cut engine module can become a working site machine",
+    "title": "Bolt a dead pirate's reactor into your own rock",
     "area": "homestead",
     "side": "feel",
     "kind": "fix",
@@ -2905,7 +2906,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 90,
+    "priority": 92,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -2917,8 +2918,8 @@
       "test/black-flag-components.test.mjs",
       "test/black-flag-registry-extraction-worker.test.mjs"
     ],
-    "player": "A cut engine module can become a working site machine",
-    "design": "Design brief: plans/first-hour/briefs/fh2-homestead-salvaged-module-fits-site-machine.md (read it first; it is the design). Start at src/shipjack/yardOperations.js:9. Director's review, 20 December 2026 (build it with these changes): Needs a new machine-body record with condition and cooling class, saved with a migration. Read cooling class through siteThermalModel (it must never mutate state). \"Salvage rigor versus credits\" is one offer at delivery, shown once. Missing receipt refuses install and keeps the part saleable.",
+    "player": "You cut the engine out of a raider, tow it home and push it into the rock. The lights go up. It still has his name on it.",
+    "design": "Keep it to one part and one effect when this comes up: a cut engine or reactor that arrives on the Winch may be fitted to the Spike, which then makes 8 MW more and prints the name of the ship it came from. No cooling classes, no condition, no choice between rigour and credits. A director rewrites the steps below for that before anybody builds.\nDesign brief: plans/first-hour/briefs/fh2-homestead-salvaged-module-fits-site-machine.md (read it first; it is the design). Start at src/shipjack/yardOperations.js:9. Director's review, 20 December 2026 (build it with these changes): Needs a new machine-body record with condition and cooling class, saved with a migration. Read cooling class through siteThermalModel (it must never mutate state). \"Salvage rigor versus credits\" is one offer at delivery, shown once. Missing receipt refuses install and keeps the part saleable.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -2929,7 +2930,15 @@
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
     ],
-    "outcome": "A cut engine module can become a working site machine"
+    "outcome": "A cut engine module can become a working site machine",
+    "craft": {
+      "moment": "The gauge on the Spike reads 20 where it read 12, and under it, in small letters: \"from the REAVER you killed at the Tethys gate\".",
+      "sparks": [
+        "The trophy does work.",
+        "Anyone who raids the rock can see what happened to the last one."
+      ],
+      "level": "strong"
+    }
   },
   {
     "id": "fh2-homestead-rover-fill-hard-blocks-sealed-return",
@@ -3044,7 +3053,7 @@
   {
     "id": "fh2-homestead-site-export-shuttle-needs-escort-window",
     "board": "engine",
-    "title": "Give a loaded export shuttle a fighting chance",
+    "title": "Your loaded shuttle waits on the pad for you, because there are jumpers on its lane",
     "area": "homestead",
     "side": "feel",
     "kind": "fix",
@@ -3065,7 +3074,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 79,
+    "priority": 89,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -3077,7 +3086,7 @@
       "test/ceres-active-pockets.test.mjs",
       "test/inf-lane-spill-4242.test.mjs"
     ],
-    "player": "Give a loaded export shuttle a fighting chance",
+    "player": "\"Jumpers on the shuttle lane. The shuttle waits until you clear them.\" Today a dice roll eats your cargo while you are away. From now on nothing is lost until you have had your fight.",
     "design": "Design brief: plans/first-hour/briefs/fh2-homestead-site-export-shuttle-needs-escort-window.md (read it first; it is the design). Director's review, 20 December 2026, and Director 21 Dec (plans/first-hour/briefs/dir.yard-ladder.md): shuttle loss today is a seeded roll; replace it with a raid fought as the small Swarm round startYardRaid({ state, director }, siteId, { roundId: 'yard_knock_knock' }) from src/systems/yardRaid.js (built by SIM-YARD-RAID-ROUND) on the shuttle's home claim. Settle only the surviving lot. Never destroy the shuttle unseen. All edits are in src/systems/asteroidSites.js. (1) _tryLaunchShuttle (:4946): keep the seeded roll (:4987-4989, shuttleLossChance plus weather minus defences) but read it as raiders on the lane: when seededLost is true, add flight.raid = { state: 'waiting', encounterId: null, holdT: state.simTime } and write the ledger line 'Jumpers on the shuttle lane. The shuttle waits on the pad until you clear them.', and set shuttle.status = 'held' (the site drawer reads status through asteroidSiteReadModel.js:908) (2) _resolveShuttle (:5139): while flight.raid exists the shuttle holds on its pad: skip the arrival branch at :5166, and _updateShuttleVisual (:5286) passes flight.raid.holdT instead of state.simTime to shuttlePositionAt. When flight.raid.state is 'waiting' and state.world.currentSectorId === site.sectorId, call startYardRaid with director = this._registry?.get('encounterDirector') (the claims.js:1814 pattern); on ok set state 'fighting' and encounterId = 'yard-raid:' + site.id + ':' + Math.floor(state.simTime) (the id startYardRaid builds); on reason 'cooldown' clear the raid as defended. The pilot away never loses the shuttle: it waits. (3) Subscribe once to 'encounter:resolved' in the system init (the claims.js:381 pattern) and find the site whose shuttle.flight.raid.encounterId matches payload.encounterId. Outcome 'defended': clear. 'partial': keep floor(qty / 2) of each outboundCargo item, takeFromShipment(site, '_pod', removedUnits), ledger 'Jumpers cut the lot: {removed}u gone, {kept}u still flying.', then clear. Outcome starting 'aborted:': back to state 'waiting'. Any other outcome (timeout, retreated, destroyed): _loseShuttle(site, state, flight, 'raided'), whose message branch reads 'Jumpers took the shuttle: {lostU}u gone with the hull. The dock needs a replacement.' Clearing a raid shifts flight.launchT, arriveStationT and arriveHomeT forward by (state.simTime - holdT), sets seededLost false, deletes flight.raid, sets shuttle.status back to 'outbound' and writes 'Lane clear. Shuttle away with {units}u.'; the flight then settles exactly its outboundCargo through the existing _sealPodOutcome path. (4) Old saves: a loaded outbound flight with seededLost true and no raid gets raid = { state: 'waiting', encounterId: null, holdT: state.simTime } on its first resolve, so it is never lost unseen. Line numbers are HEAD on 2026-12-21; find each symbol by name.",
     "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/systems/asteroidSites.js -- node --test test/homestead-site-export-shuttle-needs-escort-window.test.mjs test/u-shuttle-drones.test.mjs test/asteroid-sites.test.mjs test/ceres-active-pockets.test.mjs test/yard-raid.test.mjs. New test, through the live producer: launch a full shuttle through _tryLaunchShuttle with a site seed whose roll lands under shuttleLossChance (loop seeds in the test to find one); with the pilot in another sector the flight holds on the pad for 600 ticks with cargo intact and status 'held'; move the pilot into the sector and assert one yard_knock_knock encounter starts; emit a real 'encounter:resolved' with outcome 'defended' and assert the flight settles its full lot; repeat with 'partial' and assert exactly floor(half) of each item is credited; with 'timeout' assert the shuttle is lost and lost goes up by 1. npm run -s check:sim:quick; behaviour-lock in a private folder (--dir=.devshots/lock/escort-window); name any moved replay.",
     "deletes": [],
@@ -3091,7 +3100,18 @@
       "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows).",
       "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: to honour never destroy unseen, an absent pilot's raided shuttle waits loaded on its pad (status held, ledger line) until the pilot comes home; cargo is conserved but the export stalls. Raider word is Jumpers, matching yard_knock_knock."
     ],
-    "outcome": "Give a loaded export shuttle a fighting chance"
+    "outcome": "Give a loaded export shuttle a fighting chance",
+    "craft": {
+      "moment": "The pad lights are on and your metal is aboard and it does not go. It is waiting for you to come home.",
+      "sparks": [
+        "A loss you were there for is a story. A loss in a report is a bug.",
+        "Clear the lane and the shuttle leaves past you, close, with its lamps on."
+      ],
+      "traps": [
+        "Line numbers in this row are from December. Find _tryLaunchShuttle and _resolveShuttle by name."
+      ],
+      "level": "strong"
+    }
   },
   {
     "id": "fh2-homestead-extracted-part-becomes-yard-lot",
@@ -26527,7 +26547,7 @@
     {
       "id": "CONTENT-EARNED-PAINTS",
       "board": "ui",
-      "title": "Coats you earn in the world show on the Shipworks rack (Mirror Rock's coat has never shown)",
+      "title": "The mirror coat you earned at Haumea can finally be worn",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -26550,8 +26570,8 @@
         "test/house-decals.test.mjs",
         "test/r2-crt-03.test.mjs"
       ],
-      "player": "A coat earned in the world (the Haumea Mirror Rock today, the Vesta Slag Glass later) appears on every Shipworks paint rack, marked as earned, and can be applied like any other coat. Until it is earned it is not on the rack.",
-      "design": "Today src/systems/plants/pl98MirrorRock.js:56 pushes 'haumea_mirror' into `state.player.unlockedPaints`, but `SHIP_HULL_PAINTS` (src/data/shipPaints.js:12) has no such row and the rack never reads the list, so the reward is invisible.\n1. src/data/shipPaints.js: append to `SHIP_HULL_PAINTS` two rows with `earned: true`: `{ id: 'haumea_mirror', name: 'Mirror', hex: '#c9d6de', earned: true, sentence: 'Polished off a Haumea rock. It shows you back.' }` and `{ id: 'slag_glass', name: 'Slag glass', hex: '#2fe0d0', earned: true, sentence: 'Cooled under the Pour. Teal with a red craze.' }`. Add `export function paintOnRack(paint, state) { return paint.earned !== true || (state?.player?.unlockedPaints || []).includes(paint.id); }`.\n2. src/ui/station/screens/shipworks.js: where the hull rack is built (`SHIP_HULL_PAINTS.map((p) => {` ~:5432), filter first: `SHIP_HULL_PAINTS.filter((p) => paintOnRack(p, ctx.state)).map((p) => {` (`ctx.state` is the state `renderPaintChooser` already reads at ~:5426), and change the name span to `${escapeHtml(p.earned ? p.name + ' · earned' : p.name)}`. Import `paintOnRack` beside `SHIP_HULL_PAINTS` (:38). `shipPaintRow(SHIP_HULL_PAINTS, rowId)` (~:5517) is unchanged, so applying works as for any coat.\n3. +test/earned-paints.test.mjs: `paintOnRack` is false for 'slag_glass' with no unlocks and true once `state.player.unlockedPaints` holds it; every non-earned row is always on the rack; every earned id is unique and has a hex.\nRecipe: world recipe 5 (station service screen, docs/BUILD_RECIPES.md:410).\nTradeoff: earned coats sit in the same rack as bought ones, marked, not in a separate trophy screen. One rack, one apply path.",
+      "player": "You flew up to a polished rock at Haumea and your reflection was wearing different paint. The game said you had unlocked it. It lied: no shop has ever shown it. Now it hangs on the rack, marked \"earned\".",
+      "design": "src/systems/plants/pl98MirrorRock.js puts 'haumea_mirror' into state.player.unlockedPaints, and nothing reads that list.\n1. src/data/shipPaints.js: add to SHIP_HULL_PAINTS { id: 'haumea_mirror', name: 'Mirror', hex: '#c9d6de', earned: true, sentence: 'Polished off a Haumea rock. It shows you back.' } with the other fields its neighbours have. Add export function paintOnRack(paint, state) { return paint.earned !== true || (state?.player?.unlockedPaints || []).includes(paint.id); }.\n2. src/ui/station/screens/shipworks.js: find the one place that maps SHIP_HULL_PAINTS to buttons. Filter it with paintOnRack(p, ctx.state) first, and write the name of an earned coat as name + ' · earned'. Applying it goes through the path every coat uses.\n3. New test/earned-paints.test.mjs: hidden without the unlock, shown with it; every ordinary coat is always shown; flying up to the rock through the real plant puts it on the rack.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/shipPaints.js,src/ui/station/screens/shipworks.js,test/earned-paints.test.mjs -- node --test test/earned-paints.test.mjs test/rig-shelves.test.mjs test/ship-paint-rack.test.mjs; node scripts/ui-bench.mjs --shot=station-shipworks --walk and open every PNG it writes: the paint chooser shows no earned coat with no unlocks, and every control still answers.",
       "deletes": [],
       "firmness": "firm",
@@ -26562,7 +26582,25 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "A coat earned in the world (the Haumea Mirror Rock today, the Vesta Slag Glass later) appears on every Shipworks paint rack, marked as earned, and can be applied like any other coat. Until it is earned it is not on the rack.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "craft": {
+        "moment": "It is right at the end of the row, cold silver, with one word after its name that none of the others have.",
+        "sparks": [
+          "The only coat in the game you cannot buy. Say so in one word.",
+          "The description is about you: \"It shows you back.\""
+        ],
+        "technique": [
+          "Data row, one filter, one test. An hour at most."
+        ],
+        "bar": [
+          "Before it is earned there is no gap, no lock and no hint on the rack."
+        ],
+        "traps": [
+          "Other lists may count the coats. Run test/ship-paint-rack.test.mjs and test/rig-shelves.test.mjs.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-LEDGER-CORE-JOB",
@@ -27697,26 +27735,23 @@
     {
       "id": "CONTENT-YARD-RAID-ROSTER",
       "board": "design",
-      "title": "A richer yard draws worse crews: Ashwalkers, Tetherers, the Reach",
+      "title": "The richer your rock, the better the crew that comes: mines, cutters, then a sniper",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 90,
+      "priority": 88,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-YARD-RAID-ROUND",
-        "SIM-YARD-RAID-LOSS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/yardRaid.js",
-        "src/data/encounters/1501-yard-ash-wednesday.js",
-        "src/data/encounters/1502-yard-towing-assistance.js",
-        "src/data/encounters/1503-yard-the-collection.js",
+        "src/data/encounters/1511-yard-ash-wednesday.js",
+        "src/data/encounters/1512-yard-towing-assistance.js",
+        "src/data/encounters/1513-yard-the-collection.js",
         "src/data/encounters/index.generated.js",
         "src/data/encounters/presentation.generated.js",
         "test/yard-raid.test.mjs"
@@ -27724,9 +27759,9 @@
       "tests": [
         "test/encounter-shapes.test.mjs"
       ],
-      "player": "As the yard grows, the raid that comes changes: Ashwalkers bring a mine-layer that seeds the approach, Tetherers cut the Rope whenever it holds a load, and the Reach parks a sniper behind a point-defence escort. Each crew asks a different answer.",
-      "design": "Copy 1500-yard-knock-knock.js for each file; only these fields change (encounterOrder 1501, 1502, 1503; the trigger id, the default export's title, squad and receipts; everything else, factionId and actor 'faction_reach' included, stays as in 1500). 'others' below means the four receipt keys retreated, timeout, partial and destroyed, each with that one line. The squad block feeds the planner only; the exact crew is the round's ships list in yardRaid.js. Regenerate the encounter index (node scripts/build-encounter-index.mjs).\n1501-yard-ash-wednesday.js: id/shapeId 'yard_ash_wednesday', title 'ASH WEDNESDAY', factionId and actor 'faction_reach', squad { anchorArchetype: 'mine_layer_jackal', archetypes: ['reaver_pirate', 'wasp_swarmer'], size: [6, 6], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Ashwalker plate, free to a good hook.', others 'Ashwalkers stripped a machine. Ledger has it.'\n1502-yard-towing-assistance.js: id 'yard_towing_assistance', title 'TOWING ASSISTANCE', squad { anchorArchetype: 'corsair_raider', archetypes: ['tether_control_raider', 'wasp_swarmer'], size: [5, 5], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Nothing left on their lines.', others 'Tetherers towed off stock. Ledger has it.'. The Wranglers run their own doctrine (src/ai/specialistPlans.js tether_cutter: they cut a loaded Rope); add no AI.\n1503-yard-the-collection.js: id 'yard_the_collection', title 'THE COLLECTION', squad { anchorArchetype: 'lancer_sniper', archetypes: ['corsair_raider', 'pd_screen_escort'], size: [5, 5], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Reach paid instead.', others 'Reach collected. Ledger has it.'\nsrc/systems/yardRaid.js YARD_RAID_ROUNDS, appended in order (shapeId equals id, wantedWorth null): { id: 'yard_ash_wednesday', minWorth: 6000, crew: 'The Ashwalkers', crewWord: 'Ashwalkers', arrivalLine: 'CORVUS: Condemned rock. Salvage rights are ours.', ships: [['mine_layer_jackal', 1], ['reaver_pirate', 2], ['wasp_swarmer', 3]] }, { id: 'yard_towing_assistance', minWorth: 15000, crew: 'The Tetherers', crewWord: 'Tetherers', arrivalLine: 'TETHERER: Towing assistance. The fee\\'s on the invoice.', ships: [['corsair_raider', 1], ['tether_control_raider', 2], ['wasp_swarmer', 2]] }, { id: 'yard_the_collection', minWorth: 35000, crew: 'Crimson Reach', crewWord: 'Reach', arrivalLine: 'REACH: Every rock pays once. Today\\'s yours.', ships: [['lancer_sniper', 1], ['corsair_raider', 3], ['pd_screen_escort', 1]] }.\nAsh Wednesday needs no script change: the Jackal is the wedge's anchor and lays mines by its own doctrine as the crew closes on the rock.\nTest: add to test/yard-raid.test.mjs one assertion per row: pickYardRound(5999).id === 'yard_knock_knock', pickYardRound(6000).id === 'yard_ash_wednesday', pickYardRound(15000).id === 'yard_towing_assistance', pickYardRound(35000).id === 'yard_the_collection'.\nTradeoff named: three crews reuse existing ships and doctrines instead of new AI, so each raid is a different question from parts the game already plays well.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1501-yard-ash-wednesday.js,src/data/encounters/1502-yard-towing-assistance.js,src/data/encounters/1503-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node --test test/yard-raid.test.mjs test/encounter-shapes.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1501-yard-ash-wednesday.js,src/data/encounters/1502-yard-towing-assistance.js,src/data/encounters/1503-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node scripts/check-encounter-shapes.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1501-yard-ash-wednesday.js,src/data/encounters/1502-yard-towing-assistance.js,src/data/encounters/1503-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node scripts/build-encounter-index.mjs --check",
+      "player": "First it is a few raiders. Then the Ashwalkers, who mine the way in. Then the Tetherers, who cut your Rope the moment something heavy is on it. Then one ship, very far away, that you never saw aim.",
+      "design": "Copy 1500-yard-knock-knock.js for each file; only these fields change (encounterOrder 1511, 1512, 1513; 1501 to 1510 are taken; the trigger id, the default export's title, squad and receipts; everything else, factionId and actor 'faction_reach' included, stays as in 1500). 'others' below means the four receipt keys retreated, timeout, partial and destroyed, each with that one line. The squad block feeds the planner only; the exact crew is the round's ships list in yardRaid.js. Regenerate the encounter index (node scripts/build-encounter-index.mjs).\n1511-yard-ash-wednesday.js: id/shapeId 'yard_ash_wednesday', title 'ASH WEDNESDAY', factionId and actor 'faction_reach', squad { anchorArchetype: 'mine_layer_jackal', archetypes: ['reaver_pirate', 'wasp_swarmer'], size: [6, 6], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Ashwalker plate, free to a good hook.', others 'Ashwalkers stripped a machine. Ledger has it.'\n1512-yard-towing-assistance.js: id 'yard_towing_assistance', title 'TOWING ASSISTANCE', squad { anchorArchetype: 'corsair_raider', archetypes: ['tether_control_raider', 'wasp_swarmer'], size: [5, 5], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Nothing left on their lines.', others 'Tetherers towed off stock. Ledger has it.'. The Wranglers run their own doctrine (src/ai/specialistPlans.js tether_cutter: they cut a loaded Rope); add no AI.\n1513-yard-the-collection.js: id 'yard_the_collection', title 'THE COLLECTION', squad { anchorArchetype: 'lancer_sniper', archetypes: ['corsair_raider', 'pd_screen_escort'], size: [5, 5], doctrine: 'scavenger', formation: 'wedge' }; receipts defended 'Rock held. Reach paid instead.', others 'Reach collected. Ledger has it.'\nsrc/systems/yardRaid.js YARD_RAID_ROUNDS, appended in order (shapeId equals id, wantedWorth null): { id: 'yard_ash_wednesday', minWorth: 6000, crew: 'The Ashwalkers', crewWord: 'Ashwalkers', arrivalLine: 'CORVUS: Condemned rock. Salvage rights are ours.', ships: [['mine_layer_jackal', 1], ['reaver_pirate', 2], ['wasp_swarmer', 3]] }, { id: 'yard_towing_assistance', minWorth: 15000, crew: 'The Tetherers', crewWord: 'Tetherers', arrivalLine: 'TETHERER: Towing assistance. The fee\\'s on the invoice.', ships: [['corsair_raider', 1], ['tether_control_raider', 2], ['wasp_swarmer', 2]] }, { id: 'yard_the_collection', minWorth: 35000, crew: 'Crimson Reach', crewWord: 'Reach', arrivalLine: 'REACH: Every rock pays once. Today\\'s yours.', ships: [['lancer_sniper', 1], ['corsair_raider', 3], ['pd_screen_escort', 1]] }.\nAsh Wednesday needs no script change: the Jackal is the wedge's anchor and lays mines by its own doctrine as the crew closes on the rock.\nTest: add to test/yard-raid.test.mjs one assertion per row: pickYardRound(5999).id === 'yard_knock_knock', pickYardRound(6000).id === 'yard_ash_wednesday', pickYardRound(15000).id === 'yard_towing_assistance', pickYardRound(35000).id === 'yard_the_collection'.\nTradeoff named: three crews reuse existing ships and doctrines instead of new AI, so each raid is a different question from parts the game already plays well.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1511-yard-ash-wednesday.js,src/data/encounters/1512-yard-towing-assistance.js,src/data/encounters/1513-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node --test test/yard-raid.test.mjs test/encounter-shapes.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1511-yard-ash-wednesday.js,src/data/encounters/1512-yard-towing-assistance.js,src/data/encounters/1513-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node scripts/check-encounter-shapes.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/yardRaid.js,src/data/encounters/1511-yard-ash-wednesday.js,src/data/encounters/1512-yard-towing-assistance.js,src/data/encounters/1513-yard-the-collection.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/yard-raid.test.mjs -- node scripts/build-encounter-index.mjs --check",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -27736,7 +27771,25 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "As the yard grows, the raid that comes changes: Ashwalkers bring a mine-layer that seeds the approach, Tetherers cut the Rope whenever it holds a load, and the Reach parks a sniper behind a point-defence escort. Each crew asks a different answer.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "moment": "\"Towing assistance. The fee's on the invoice.\" You have a raider on your Rope, mid-swing, when the line goes slack in your hands. Two of them are backing off with their cutters still hot.",
+        "sparks": [
+          "Ashwalker mines can be thrown back at them.",
+          "Each crew takes away one habit: flying straight in, leaning on the Rope, standing still."
+        ],
+        "technique": [
+          "Data only. Copy 1500-yard-knock-knock.js three times, and add three rows to YARD_RAID_ROUNDS."
+        ],
+        "bar": [
+          "A pilot can tell the three crews apart by what hurt, without reading their name."
+        ],
+        "traps": [
+          "Run node scripts/build-encounter-index.mjs and commit both files it writes.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-YARD-CONDEMNED",
@@ -27780,30 +27833,29 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "A yard worth 120,000 cr (80,000 if the pilot is Wanted) draws the Concord: an Adjudicator with two customs cutters and two lawmen, and a clerk on the radio, \"REF 44-C. This rock is a hazard. Vacate.\" The pilot chooses: pay the levy (a tenth of the yard's worth, nothing fires), or fight the law.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "closed": "Cut on 1 January 2027: a menu that taxes a pilot for doing well: pay a tenth or fight; the raids already ask the better question."
     },
     {
       "id": "SIM-YARD-GANTRY",
       "board": "engine",
-      "title": "The Gantry: the yard builds the ships money alone cannot buy",
+      "title": "The ship you are saving for stands on your rock as bare ribs, and plates up as you bring metal",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 90,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-YARD-RAID-LOSS",
         "CONTENT-WORKS-FEED-SHIPS"
       ],
       "files": [
         "src/data/sites.js",
         "src/systems/yardGantry.js",
-        "src/systems/ships.js",
         "src/systems/asteroidSites.js",
         "test/yard-gantry.test.mjs"
       ],
@@ -27813,8 +27865,8 @@
         "test/u-bank-plate.test.mjs",
         "test/ilex-ark.test.mjs"
       ],
-      "player": "The tenth machine is a skeletal Gantry beside the rock. Without one, the shipworks clerk refuses a parts-only prize: \"Parts-only. Needs a Gantry on one of your rocks.\" With one, the prize is built from the yard's parts and fee, and the next dream hull stands in the Gantry as ribs that plate up as the parts come in.",
-      "design": "1. src/data/sites.js SITE_MACHINES: add after sm_deep_synthesizer: { id: 'sm_gantry', name: 'Gantry', short: 'Gantry', verb: 'build', ladder: 10, unique: true, desc: 'A cradle frame off the rock. Prize fittings and dream hulls are built here from the yard\\'s parts.', power: -6, usesGeology: false, cost: { cmdty_regocrete: 12, cmdty_control_unit: 6, cmdty_alloys: 16, cmdty_comp_hullplate: 40 }, installS: 20 }. No modes field, like sm_mass_driver (sites.js:314).\n2. +src/systems/yardGantry.js: export `hasYardGantry(state)` (any site in state.sites.order with site.anchored and a machine with defId 'sm_gantry'); export `gantryGoal(state)`: the first of ['ship_loom', 'ship_anvil', 'ship_tally'] (the ids CONTENT-LOOM-HULL, CONTENT-ANVIL-HULL and CONTENT-TALLY-HULL add; skip an id SHIP_BY_ID does not have) that the pilot does not own (not in state.player.ships by defId), and its fraction = sum over the partsBill of min(held, needed) / sum of needed, where held sums that good across every anchored claim's site.laneStores[i].store and site.exportBuffer. Returns { shipId, fraction } or null.\n3. src/systems/ships.js, import { hasYardGantry } from './yardGantry.js'. Two insertions, one per function:\n   a. `buyModule` (:2831), on the line directly after the isUnlocked refusal block (:2857-2860): `if (def.partsOnly && !hasYardGantry(this.state)) { this.bus.emit('toast', { text: 'Parts-only. Needs a Gantry on one of your rocks.', kind: 'error', ttl: 3 }); return refuse('gantry_required'); }`\n   b. `buyShip` (:3036), inside `if (!grant) {`, on the line directly after its isUnlocked refusal block (:3045-3048): `if (def.partsOnly && !hasYardGantry(this.state)) { this.bus.emit('toast', { text: 'Parts-only. Needs a Gantry on one of your rocks.', kind: 'error', ttl: 3 }); return false; }` (buyShip has no refuse helper).\n   The partsOnly field and the bill check itself belong to CONTENT-WORKS-FEED-SHIPS.\n4. The frame body: asteroidSites.js ensures one exterior beacon per installed gantry through an exported `ensureGantryFrame(host, site, machine)` in yardGantry.js, a copy of yardWinch.ensureWinchHook at rock.radius + 90 wu, radius 40, data { yardGantry: { siteId, machineId, goalShipId, fraction } }; at the end of `_tickSite` write gantryGoal(state) into that data (goalShipId = goal?.shipId ?? null, fraction = goal?.fraction ?? 0). Call ensureGantryFrame where the winch hook is ensured (installMachine beside :1850, the sector-entry loop beside :3451), and export `removeGantryFrame(host, machineId)` (a copy of removeWinchHook) called in the dismantle path beside :2206.\n5. New test test/yard-gantry.test.mjs: with no gantry, call the ships system's buyModule({ defId }) for a partsOnly module and assert it returns false, module:fitRefused carries reason 'gantry_required', and the toast text is 'Parts-only. Needs a Gantry on one of your rocks.'; install sm_gantry through the live installMachine path and assert the same call no longer refuses with gantry_required.\nTradeoff named: one Gantry anywhere unlocks every prize, not one per claim, so a second claim is a choice about output, not a tax.",
+      "player": "Build a Gantry beside your rock and mark a ship in the shipyard. Next time you fly home it is there: twelve bare ribs and no skin. Drag a wreck into the Winch and come back. Three of them have plates.",
+      "design": "1. src/data/sites.js SITE_MACHINES: add after sm_deep_synthesizer: { id: 'sm_gantry', name: 'Gantry', short: 'Gantry', verb: 'build', ladder: 10, unique: true, desc: 'A cradle frame off the rock. Prize fittings and dream hulls are built here from the yard\\'s parts.', power: -6, usesGeology: false, cost: { cmdty_regocrete: 12, cmdty_control_unit: 6, cmdty_alloys: 16, cmdty_comp_hullplate: 40 }, installS: 20 }. No modes field, like sm_mass_driver (sites.js:314).\n2. +src/systems/yardGantry.js: export `gantryGoal(state)`: the ship the pilot marked (state.player.shopGoal, when kind is 'ship' and that hull has a partsBill and is not owned); with none marked, the first of ['ship_loom', 'ship_anvil', 'ship_tally'] (the ids CONTENT-LOOM-HULL, CONTENT-ANVIL-HULL and CONTENT-TALLY-HULL add; skip an id SHIP_BY_ID does not have) that the pilot does not own (not in state.player.ships by defId), and its fraction = sum over the partsBill of min(held, needed) / sum of needed, where held sums that good across every anchored claim's site.laneStores[i].store and site.exportBuffer. Returns { shipId, fraction } or null.\n3. It is never a gate. Nothing is refused for want of a Gantry: it shows the ship, it does not permit it.\n4. The frame body: asteroidSites.js ensures one exterior beacon per installed gantry through an exported `ensureGantryFrame(host, site, machine)` in yardGantry.js, a copy of yardWinch.ensureWinchHook at rock.radius + 90 wu, radius 40, data { yardGantry: { siteId, machineId, goalShipId, fraction } }; at the end of `_tickSite` write gantryGoal(state) into that data (goalShipId = goal?.shipId ?? null, fraction = goal?.fraction ?? 0). Call ensureGantryFrame where the winch hook is ensured (installMachine beside :1850, the sector-entry loop beside :3451), and export `removeGantryFrame(host, machineId)` (a copy of removeWinchHook) called in the dismantle path beside :2206.\n5. New test/yard-gantry.test.mjs: install sm_gantry through the live installMachine path and one frame beacon stands beside the rock; with the Shiv marked and 20 of its 40 metal made, fraction is 0.5; with nothing marked it names the first unowned dream hull that exists, or null; dismantling removes the beacon.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/systems/yardGantry.js,src/systems/ships.js,src/systems/asteroidSites.js,test/yard-gantry.test.mjs -- node --test test/yard-gantry.test.mjs test/asteroid-sites.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/systems/yardGantry.js,src/systems/ships.js,src/systems/asteroidSites.js,test/yard-gantry.test.mjs -- npm run -s check:sim:quick",
       "deletes": [],
       "firmness": "direct",
@@ -27825,7 +27877,24 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "The tenth machine is a skeletal Gantry beside the rock. Without one, the shipworks clerk refuses a parts-only prize: \"Parts-only. Needs a Gantry on one of your rocks.\" With one, the prize is built from the yard's parts and fee, and the next dream hull stands in the Gantry as ribs that plate up as the parts come in.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "moment": "You come home from a bad night and there it is against the sun, the ship you do not have yet. One more rib has skin on it than this morning. You know which raider that was.",
+        "sparks": [
+          "A savings bar you can fly round.",
+          "Each plate came from somebody. Let the first plate of a new haul go on while the pilot is watching."
+        ],
+        "technique": [
+          "The sum is one pure function. The beacon copies what the Winch does for its hook (ensureWinchHook in src/systems/yardWinch.js). FX-YARD-GANTRY-FRAME draws it."
+        ],
+        "bar": [
+          "Buying the ship empties the Gantry at once and the next one starts as ribs."
+        ],
+        "traps": [
+          "Line numbers in this row are from December. Find installMachine and the Winch hook by name."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-YARD-GANTRY-FRAME",
@@ -28560,14 +28629,13 @@
       "wave": 40,
       "priority": 75,
       "seat": "astra-high",
-      "budgetMin": 45,
+      "budgetMin": 40,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-STATION-PA"
-      ],
+      "dependsOn": [],
       "files": [
+        "src/data/wantedWorld.js",
         "src/data/stationLife.js",
         "test/pulse-station-436-4242.test.mjs"
       ],
@@ -28576,9 +28644,9 @@
         "test/night-x56.test.mjs",
         "test/u-station-parts.test.mjs"
       ],
-      "player": "Docked at a lawful station while wanted, one loudspeaker line in four is about the pilot, in the clerk's dry voice, and it changes with the level. The Backstairs has one line of its own. Clean again, the station goes back to its own words.",
-      "design": "World recipe 14 (strings). CONTENT-STATION-PA lands first and rewrites stationPALine (src/data/stationLife.js :81) around station faces; its standing line sits in the slot `index % 4 === 2` (station-faces sheet 3.9). This job adds one branch in front of that slot and changes nothing else.\n1. `import { wantedLevelOf, wantedPALine } from './wantedWorld.js';`.\n2. stationLifeProfile(state, stationId) (:18): add `wantedLevel: wantedLevelOf(state && state.player && state.player.heat)` to the returned object.\n3. stationPALine(profile, index): first statement: `if (index % 4 === 2 && profile.wantedLevel > 0) { const line = wantedPALine(profile.wantedLevel, profile.stationId, index, BAY_SLOTS[0].berth); if (line) return line; }`. A guarded or welcome standing line waits until the pilot is clean (that is what returning first does).\n4. test/pulse-station-436-4242.test.mjs: add one test. Profile from `stationLifeProfile(state, 'station_helios')` where `state = { simTime: 0, factions: {}, player: { heat: 0.35 } }`; `stationPALine(profile, 2)` is one of WANTED_PA[2] with {berth} filled as 7; `stationPALine(profile, 6)` is another of them; with heat 0 the slot-2 line is not in WANTED_PA. For `station_smuggler` at heat 0.35 the slot-2 line is BACKSTAIRS_WANTED_PA. The presenter (src/ui/station/stationLife.js :87 and :105) is the live caller and passes this profile; do not change it.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/stationLife.js,test/pulse-station-436-4242.test.mjs -- node --test test/pulse-station-436-4242.test.mjs test/wanted-world.test.mjs. Then one still: node scripts/ui-bench.mjs --shot=station-market and open the PNG (the PA strip must fit one line at 1280x720).",
+      "player": "You dock with a price on your head, and the loudspeaker says, to nobody: \"Bay 7 has not seen anything. Bay 7 would like to keep it that way.\" At the top level: \"The bounty is now worth more than the hull.\"",
+      "design": "1. New src/data/wantedWorld.js, pure. export function wantedLevelOf(heat): 0 below WANTED_THRESHOLD (src/data/wantedThreshold.js), else Math.min(5, Math.max(1, Math.ceil(heat * 5))). export const WANTED_PA, level to three lines, {berth} filled in:\n  1: \"Scanner {berth} has a reading. The reading has a fine.\" / \"Fines are taken at the door. Exact change preferred.\" / \"One hull is on the scan list. The list is short.\"\n  2: \"Bay {berth} has not seen anything. Bay {berth} would like to keep it that way.\" / \"A bounty is posted. The board is not taking questions.\" / \"Hunters dock at the far apron. The far apron is not responsible.\"\n  3: \"A hull matching yours is wanted. Ours is not that hull.\" / \"Nets are out on the lane. Mind the knots.\" / \"Lawful berths are closed to one visitor. The visitor knows.\"\n  4: \"Bounties are paid in cash. Witnesses are paid in silence.\" / \"The bounty board has one name on it. Large type.\" / \"Pilots are asked not to stand near the wanted hull.\"\n  5: \"The impound yard is open late. For one pilot.\" / \"Hooks are rated for one hull. One hull is overdue.\" / \"The bounty is now worth more than the hull.\"\n  export const BACKSTAIRS_WANTED_PA = \"Somebody's famous. Nobody here reads the board.\"\n  export function wantedPALine(level, type, stationId, index, berth): type 'blackmarket' gives the Backstairs line from level 2 and null at 1; else WANTED_PA[level][(hash32(stationId) + index) % 3] with {berth} replaced. hash32 is in src/core/rng.js.\n2. src/data/stationLife.js: stationLifeProfile adds wantedLevel: wantedLevelOf(state.player?.heat). The first line of stationPALine becomes: when index % 4 === 2 and profile.wantedLevel > 0, return wantedPALine(...) with BAY_SLOTS[0].berth, if it is not null. CONTENT-STATION-PA may have rewritten the rest of that function: leave it as you find it.\n3. test/pulse-station-436-4242.test.mjs, one new test: at Helios with heat 0.35, index 2 and index 6 give two different lines of level 2 with 7 filled in; with heat 0 neither is in the table; at station_smuggler with heat 0.35 index 2 is the Backstairs line.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/wantedWorld.js,src/data/stationLife.js,test/pulse-station-436-4242.test.mjs -- node --test test/pulse-station-436-4242.test.mjs test/night-x56.test.mjs test/u-station-parts.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -28588,7 +28656,25 @@
         "DIRECT-OUTLAW-SET (2026-12-21): one part of the outlaw set; read plans/first-hour/briefs/dir.outlaw-set.md for the lines, the rival table and the heist steps."
       ],
       "outcome": "Docked at a lawful station while wanted, one loudspeaker line in four is about the pilot, in the clerk's dry voice, and it changes with the level. The Backstairs has one line of its own. Clean again, the station goes back to its own words.",
-      "brief": "plans/first-hour/briefs/dir.outlaw-set.md"
+      "brief": "plans/first-hour/briefs/dir.outlaw-set.md",
+      "craft": {
+        "moment": "You are reading the price of fuel. Overhead, in the voice that reads the bay times: \"Hooks are rated for one hull. One hull is overdue.\" You do not look up.",
+        "sparks": [
+          "The clerk never says your name. Everyone in the hall knows.",
+          "The Backstairs is the one place that is pleased for you."
+        ],
+        "technique": [
+          "One small table, one pure function, one line in stationPALine. Copy the words exactly."
+        ],
+        "bar": [
+          "One announcement in four, never more. Clean again, the station forgets at once."
+        ],
+        "traps": [
+          "The level comes from heat, a number from 0 to 1. Do not invent another scale.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-RIVAL-HULLS",
@@ -29220,7 +29306,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "A roadside scene no longer asks which ending you want. It watches what you do with the Rope, your throw or your hull, and whichever ending you finish first is the one that happens. Wander off and the stranger says one line and lets you go.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut on 1 January 2027: a new scene engine for four roadside scenes, where some sixty already fly as small plants; the two best are rewritten as plants."
     },
     {
       "id": "SIM-VIGNETTE-PAYS",
@@ -29262,7 +29349,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "A stranger can hand you a part with a story on its tag, put a keepsake on your cockpit shelf, or drop a pin on your map to a place worth seeing. A stranger you helped can write to you later.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "supersededBy": "CONTENT-STRANGER-LAST-SHIFT"
     },
     {
       "id": "FX-STRANGER-PROP-BODIES",
@@ -29345,7 +29433,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "After you push Pallet Jack into customs, a letter arrives from customs holding. Brass Neck writes to say he was stretching. Meridian Legal writes about your hull in their brochure. Each letter follows the ending you chose.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "supersededBy": "CONTENT-STRANGER-LAST-SHIFT"
     },
     {
       "id": "CONTENT-STRANGER-LONG-RECEIPT",
@@ -29436,7 +29525,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Helios: fly near the mark and the Memorial Thief wants one more plate. Solved with the Rope: hold. \"Hold the ladder\": Steady hands. Dead men don't need patches. Or \"Put it back\": It's a name. They have thousands.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut on 1 January 2027: holding still for six seconds while a plate is patched; the game is better when something moves."
     },
     {
       "id": "CONTENT-STRANGER-SMELL-TICKET",
@@ -29722,39 +29812,33 @@
     },
     {
       "id": "CONTENT-STRANGER-LAST-SHIFT",
-      "board": "ember",
-      "title": "Stranger: Last shift (Ceres)",
+      "board": "design",
+      "title": "The crew asks you to bury one of theirs, with your Rope",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 90,
       "seat": "astra-high",
-      "budgetMin": 45,
+      "budgetMin": 70,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-STRANGER-LANE",
-        "SIM-VIGNETTE-RACE",
-        "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-HOLD-THE-LADDER"
-      ],
+      "dependsOn": [],
       "files": [
-        "src/data/encounters/1608-stranger-last-shift.js",
-        "src/data/encounters/index.generated.js",
-        "src/data/encounters/presentation.generated.js",
-        "test/stranger-last-shift.test.mjs"
+        "src/systems/plants/lastShift.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "src/data/mail.js",
+        "test/last-shift.test.mjs"
       ],
       "tests": [
-        "test/encounter-shapes.test.mjs",
-        "test/lived-world.test.mjs",
-        "test/encounter-lazy-vignette.test.mjs",
-        "test/r2-vig-01.test.mjs"
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs"
       ],
-      "player": "Ceres: fly near the mark and a Drift crew sends a cask out to the vein. Solved with fling (let go of the Rope at speed). \"Hard\": Good throw. He'd have hated it. Or \"Slow\": He always was slow.",
-      "design": "Roadside stranger 1608 (plans/first-hour/briefs/dir.strangers.md, scene table row 1608). It starts on the stranger lane when the pilot flies within 700 wu of sector-local (-280, -400) in sector_ceres_belt; it is solved with fling (let go of the Rope at speed); it ends \"Hard\" (a) paying a keepsake (\"A shift tag, name scratched off\") or \"Slow\" (b) paying rep faction_dmc +2, a letter later from DRIFT CREW. Data only: the race phase, step kinds and pay verbs are SIM-VIGNETTE-RACE and SIM-VIGNETTE-PAYS; the prop body is FX-STRANGER-PROP-BODIES (place_cold_locker).\n1. Create src/data/encounters/1608-stranger-last-shift.js with exactly this text (copy it; do not reflow the JSON):\n// 1608 — LAST SHIFT: a roadside stranger (DIRECT-STRANGERS). It starts when the pilot flies within\n// 700 wu of its mark (the stranger lane in src/systems/livedWorldDirector.js), never from a menu.\n// Scene table and lines: plans/first-hour/briefs/dir.strangers.md.\nimport { deepFreeze, defineEncounter } from './catalog.js';\nimport { lazyVignette } from '../../systems/vignetteInterpreter.js';\n\nexport const spec = {\n  \"id\": \"stranger_last_shift\",\n  \"title\": \"LAST SHIFT\",\n  \"factionId\": \"faction_dmc\",\n  \"start\": \"spawn\",\n  \"cast\": [\n    {\n      \"role\": \"crew\",\n      \"archetype\": \"mule_trader\",\n      \"factionId\": \"faction_dmc\",\n      \"dx\": -100,\n      \"dz\": 60,\n      \"scanLabel\": \"DRIFT CREW\"\n    }\n  ],\n  \"phases\": [\n    {\n      \"id\": \"spawn\",\n      \"verb\": \"spawn\",\n      \"next\": \"prop\"\n    },\n    {\n      \"id\": \"prop\",\n      \"verb\": \"prop\",\n      \"scanLabel\": \"SHIFT CASK\",\n      \"dx\": 40,\n      \"dz\": -20,\n      \"radius\": 6,\n      \"mass\": 15,\n      \"next\": \"hail0\"\n    },\n    {\n      \"id\": \"hail0\",\n      \"verb\": \"say\",\n      \"line\": \"DRIFT: His last shift. Send him toward the vein.\",\n      \"channel\": \"info\",\n      \"primary\": true,\n      \"next\": \"beat_hail1\"\n    },\n    {\n      \"id\": \"beat_hail1\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"hail1\"\n    },\n    {\n      \"id\": \"hail1\",\n      \"verb\": \"say\",\n      \"line\": \"DRIFT: Hard. He liked things hard.\",\n      \"channel\": \"info\",\n      \"primary\": false,\n      \"next\": \"race\"\n    },\n    {\n      \"id\": \"race\",\n      \"verb\": \"race\",\n      \"timeoutS\": 200,\n      \"timeoutLine\": \"DRIFT: We'll send him ourselves. Slowly.\",\n      \"leaveR\": 1500,\n      \"leaveLine\": \"DRIFT: Go on, then.\",\n      \"keepMotion\": false,\n      \"branches\": [\n        {\n          \"steps\": [\n            {\n              \"kind\": \"flung\",\n              \"minSpeed\": 70\n            },\n            {\n              \"kind\": \"adrift\",\n              \"dist\": 400\n            }\n          ],\n          \"next\": \"a_say0\"\n        },\n        {\n          \"steps\": [\n            {\n              \"kind\": \"latched\"\n            },\n            {\n              \"kind\": \"released\"\n            },\n            {\n              \"kind\": \"settled\",\n              \"maxSpeed\": 3,\n              \"holdS\": 12\n            }\n          ],\n          \"next\": \"b_say0\"\n        }\n      ]\n    },\n    {\n      \"id\": \"a_say0\",\n      \"verb\": \"say\",\n      \"line\": \"DRIFT: Good throw. He'd have hated it.\",\n      \"channel\": \"info\",\n      \"next\": \"a_pay0\"\n    },\n    {\n      \"id\": \"a_pay0\",\n      \"verb\": \"keepsake\",\n      \"keepsakeId\": \"stranger_last_shift_a\",\n      \"label\": \"A shift tag, name scratched off\",\n      \"next\": \"a_beat_end\"\n    },\n    {\n      \"id\": \"a_beat_end\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"a_done\"\n    },\n    {\n      \"id\": \"a_done\",\n      \"verb\": \"resolve\",\n      \"outcome\": \"a\"\n    },\n    {\n      \"id\": \"b_say0\",\n      \"verb\": \"say\",\n      \"line\": \"DRIFT: He always was slow.\",\n      \"channel\": \"info\",\n      \"next\": \"b_pay0\"\n    },\n    {\n      \"id\": \"b_pay0\",\n      \"verb\": \"rep\",\n      \"factionId\": \"faction_dmc\",\n      \"delta\": 2,\n      \"reason\": \"stranger_last_shift\",\n      \"next\": \"b_beat_end\"\n    },\n    {\n      \"id\": \"b_beat_end\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"b_done\"\n    },\n    {\n      \"id\": \"b_done\",\n      \"verb\": \"resolve\",\n      \"outcome\": \"b\"\n    }\n  ]\n};\nexport const encounterOrder = 1608;\nexport const trigger = deepFreeze({\n  \"id\": \"stranger_last_shift\",\n  \"tier\": \"ambient\",\n  \"deck\": \"civilian\",\n  \"weight\": 1,\n  \"zoneTypes\": [\n    \"mining_belt\"\n  ],\n  \"script\": \"selfRegistered\",\n  \"fallbackScript\": \"whisper\",\n  \"pressureCost\": 6,\n  \"cooldownS\": 900,\n  \"proximity\": true,\n  \"rare\": true,\n  \"gates\": {\n    \"externalOnly\": true\n  }\n});\nexport const runtime = lazyVignette(spec);\nexport default defineEncounter(trigger, {\n  \"shape\": {\n    \"situation\": \"wake\",\n    \"place\": \"mining_belt\",\n    \"twist\": \"named\",\n    \"actor\": \"faction_dmc\"\n  },\n  \"livedVignette\": true,\n  \"stranger\": {\n    \"sectorId\": \"sector_ceres_belt\",\n    \"at\": {\n      \"x\": -280,\n      \"z\": -400\n    },\n    \"noticeR\": 700,\n    \"minSimS\": 0\n  },\n  \"motive\": \"a Drift crew sends a cask out to the vein\",\n  \"engagementTrigger\": \"hailed\",\n  \"title\": \"LAST SHIFT\",\n  \"primaryLine\": \"DRIFT: His last shift. Send him toward the vein.\",\n  \"factionId\": \"faction_dmc\",\n  \"receipts\": {\n    \"a\": \"The cask is out past the vein. The crew is laughing.\",\n    \"b\": \"The cask hangs where you left it. The crew stays with it.\"\n  }\n});\n\n2. Run `node scripts/build-encounter-index.mjs` (rewrites src/data/encounters/index.generated.js and src/data/encounters/presentation.generated.js; both belong in your change) and `node scripts/check-encounter-shapes.mjs`, which must pass. Rows 1600-1619 land one at a time (each depends on the previous) because they all rewrite those two generated files.\n3. Create test/stranger-last-shift.test.mjs with exactly this text:\n// LAST SHIFT (DIRECT-STRANGERS): compiles, fires from the stranger lane at its mark, and each ending\n// resolves with its own pays. Harness: test/support/stranger-world.mjs (SIM-VIGNETTE-RACE).\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport * as scene from '../src/data/encounters/1608-stranger-last-shift.js';\nimport { compileVignette } from '../src/systems/vignetteInterpreter.js';\nimport { strangerWorld, runBranch } from './support/stranger-world.mjs';\n\ntest('LAST SHIFT: compiles and is a stranger, never a rotation scene', () => {\n  assert.doesNotThrow(() => compileVignette(scene.spec));\n  assert.equal(scene.default.stranger.sectorId, 'sector_ceres_belt');\n  assert.deepEqual(scene.default.stranger.at, {\"x\":-280,\"z\":-400});\n  assert.notEqual(scene.default.livedRotation, true);\n});\n\ntest('LAST SHIFT: the stranger lane fires it when the pilot flies near the mark', () => {\n  const w = strangerWorld({ sectorId: 'sector_ceres_belt', playerAt: {\"x\":109,\"z\":-11}, simTime: 1200 });\n  w.tickLane(); // simTime is past the 180 s opening settle and the scene's own minSimS\n  assert.equal(w.requests.length, 1);\n  assert.equal(w.requests[0].shapeId, 'stranger_last_shift');\n});\n\ntest('LAST SHIFT: ending a (Hard) resolves and pays', () => {\n  const r = runBranch(scene.spec, 0);\n  assert.deepEqual(r.resolved, ['a']);\n  assert.deepEqual(r.pays, [{\"verb\":\"keepsake\",\"id\":\"stranger_last_shift_a\",\"label\":\"A shift tag, name scratched off\"}]);\n});\n\ntest('LAST SHIFT: ending b (Slow) resolves and pays', () => {\n  const r = runBranch(scene.spec, 1);\n  assert.deepEqual(r.resolved, ['b']);\n  assert.deepEqual(r.pays, [{\"verb\":\"rep\",\"factionId\":\"faction_dmc\",\"delta\":2}]);\n});\n\n4. If a lived-world assertion that counts generated or ambient scenes goes red, the scene file is wrong (a stranger must not set livedRotation, ambientScene, or an id starting lived_ or scene_); fix the file, never the count. behaviour-lock compares every replay with its golden: a moved replay means this mark fired on a recorded route. Write down the replay and hash in the receipt and stop; the lead re-records.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1608-stranger-last-shift.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-last-shift.test.mjs -- node --test test/stranger-last-shift.test.mjs test/encounter-shapes.test.mjs test/lived-world.test.mjs test/encounter-lazy-vignette.test.mjs && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1608-stranger-last-shift.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-last-shift.test.mjs -- node scripts/check-encounter-shapes.mjs && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1608-stranger-last-shift.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-last-shift.test.mjs -- npm run -s check:sim:quick && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1608-stranger-last-shift.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-last-shift.test.mjs -- node scripts/engine/behaviour-lock.mjs check --jobs=1",
+      "player": "A Drift crew is standing by a cask in the Ceres belt. \"His last shift. Send him toward the vein.\" You swing him out and let go. Hard: \"Good throw. He'd have hated it.\" Or so slowly that he hardly moves: \"He always was slow.\"",
+      "design": "One flight plant, src/systems/plants/lastShift.js, export lastShift, name 'lastShift', site laneSite('sector_ceres_belt', -280, -400, 700).\n1. Actors. crew: { type: 'ship', team: 0, mass: 120, radius: 14, 100 left and 60 above the anchor, vel 0, data { nonHostile: true, scanLabel: 'DRIFT CREW' } }. cask: { type: 'debris', mass: 60, radius: 7, collides: true, at the anchor plus (40, -20), vel 0, data { tetherable: true, nonHostile: true, scanLabel: 'SHIFT CASK' } }.\n2. Lines go out as comms:popup { id: 'last_shift_' + key, sender: 'Drift crew', text, category: 'personal', ttl: 8 }.\n  on the first turn within 400 of the crew: \"His last shift. Send him toward the vein.\"\n3. The scene waits until the cask has been on the pilot's Rope (playerAttached) at least once. Then, each turn while it is not on the Rope:\n  a) its speed was 70 or more when it was let go, and it is now 400 or more from the anchor: the hard ending. Line \"Good throw. He'd have hated it.\" Emit history:trinket { id: 'last_shift_tag', label: 'A shift tag, name scratched off' }. keep(this, 'lastShiftDone', 'hard').\n  b) its speed has stayed under 3 for 12 s: the slow ending. Line \"He always was slow.\" Emit faction:repDelta { factionId: 'faction_dmc', delta: 2, reason: 'last_shift' }. keep(this, 'lastShiftDone', 'slow') and set story flag last_shift_slow to true.\n  In both, the cask is left alone. It keeps its motion and goes.\n4. The pilot flies 1,500 away without an ending: remove both bodies, say nothing, keep nothing. It can be met again.\n5. src/data/mail.js, at the end of MAIL_LETTERS: { id: 'mail_last_shift', kind: 'cast', from: 'DRIFT CREW', subject: 'HE GOT THERE', body: 'He drifted the whole shift and got there in the end, same as always. The roll has one more name, and your callsign in pencil beside it.', triggers: [FLAG('last_shift_slow')] }.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/lastShift.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/data/mail.js,test/last-shift.test.mjs -- node --test test/last-shift.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs\ntest/last-shift.test.mjs: thrown at 80 and 410 away gives the hard line and the tag once; let go at 1 and left for 12 s gives the slow line and the letter; never roped gives nothing; flying away and returning offers it again; a finished scene stays finished after a save and load.\nnpm run -s check:player-facing-labels",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -29764,7 +29848,29 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Ceres: fly near the mark and a Drift crew sends a cask out to the vein. Solved with fling (let go of the Rope at speed). \"Hard\": Good throw. He'd have hated it. Or \"Slow\": He always was slow.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "craft": {
+        "moment": "It is a small box and it weighs what a man weighs, and a bit. They do not tell you how to do it. You swing round once, and again, and then your finger is on the key and you understand that this is the only time in the game that letting go is the hard part.",
+        "sparks": [
+          "The verb you kill with, used once for a goodbye.",
+          "Both ways are right. The crew laughs at one and stands with the other.",
+          "Days later a letter: \"your callsign in pencil beside it.\""
+        ],
+        "technique": [
+          "The shape is laneEncounter from src/systems/plantLane.js. Copy src/systems/plants/pl37SlippingLoad.js, rename it, and add the module to the end of scripts/lib/plantOrder.mjs; then node scripts/generate-system-bindings.mjs and the same with --check.",
+          "Remember the speed on the last turn it was on the Rope. That is the throw."
+        ],
+        "bar": [
+          "Nobody tells the pilot which ending is better, and neither costs anything."
+        ],
+        "traps": [
+          "Loose bodies already get a picture from src/render/visualFactory.js. No model or drawing work belongs here.",
+          "Steer only by vel, and never a body the pilot has (leftToPilot and holdCourse in plantLane.js do that for you). Never write pos after the spawn.",
+          "keep(this) is the memory. It is in the save. A scene that ended never starts again.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STRANGER-FLARE-OUT",
@@ -29998,7 +30104,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Vesta: fly near the mark and a tagger sprayed a smiley on a Choir billboard. Solved with the Rope: tow, or fling. \"Show the forge\": Whole forge saw it. Art. Or \"Throw it out\": Gone. The hymn resumes.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut on 1 January 2027: a painted smiley and two errands; the burial and the push start are the two strangers worth meeting."
     },
     {
       "id": "CONTENT-STRANGER-SLAG-PLUG",
@@ -30049,39 +30156,35 @@
     },
     {
       "id": "CONTENT-STRANGER-PUSH-START",
-      "board": "ember",
-      "title": "Stranger: Push start (Tethys Junction)",
+      "board": "design",
+      "title": "Pallet Jack's engine is cold. Push him home. Not into customs.",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 93,
+      "priority": 90,
       "seat": "astra-high",
-      "budgetMin": 45,
+      "budgetMin": 60,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-STRANGER-LANE",
-        "SIM-VIGNETTE-RACE",
-        "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-SMILE"
+        "CONTENT-STRANGER-LAST-SHIFT"
       ],
       "files": [
-        "src/data/encounters/1615-stranger-push-start.js",
-        "src/data/encounters/index.generated.js",
-        "src/data/encounters/presentation.generated.js",
-        "test/stranger-push-start.test.mjs"
+        "src/systems/plants/pushStart.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "src/data/mail.js",
+        "test/push-start.test.mjs"
       ],
       "tests": [
-        "test/encounter-shapes.test.mjs",
-        "test/lived-world.test.mjs",
-        "test/encounter-lazy-vignette.test.mjs",
-        "test/r2-vig-01.test.mjs"
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs"
       ],
-      "player": "Tethys Junction: fly near the mark and Pallet Jack wants a push start. Solved with shove (push start). \"Overshoot\": Started! Wait. Customs! Or \"Just right\": Caught! Take this brake. Didn't need it.",
-      "design": "Roadside stranger 1615 (plans/first-hour/briefs/dir.strangers.md, scene table row 1615). It starts on the stranger lane when the pilot flies within 700 wu of sector-local (-300, -820) in sector_tethys_junction; it is solved with shove (push start); it ends \"Overshoot\" (a) paying a letter later from PALLET JACK, CUSTOMS HOLDING or \"Just right\" (b) paying a mod_harbor_brake_s (\"A brake Pallet Jack \"didn't need\"\"). Data only: the race phase, step kinds and pay verbs are SIM-VIGNETTE-RACE and SIM-VIGNETTE-PAYS; the prop body is FX-STRANGER-PROP-BODIES (place_power_skid).\n1. Create src/data/encounters/1615-stranger-push-start.js with exactly this text (copy it; do not reflow the JSON):\n// 1615 — PUSH START: a roadside stranger (DIRECT-STRANGERS). It starts when the pilot flies within\n// 700 wu of its mark (the stranger lane in src/systems/livedWorldDirector.js), never from a menu.\n// Scene table and lines: plans/first-hour/briefs/dir.strangers.md.\nimport { deepFreeze, defineEncounter } from './catalog.js';\nimport { lazyVignette } from '../../systems/vignetteInterpreter.js';\n\nexport const spec = {\n  \"id\": \"stranger_push_start\",\n  \"title\": \"PUSH START\",\n  \"factionId\": \"faction_free\",\n  \"start\": \"spawn\",\n  \"cast\": [\n    {\n      \"role\": \"bay\",\n      \"archetype\": \"mule_trader\",\n      \"factionId\": \"faction_free\",\n      \"dx\": -170,\n      \"dz\": -180,\n      \"scanLabel\": \"PALLET BAY\"\n    },\n    {\n      \"role\": \"customs\",\n      \"archetype\": \"customs_cutter\",\n      \"factionId\": \"faction_scn\",\n      \"dx\": -340,\n      \"dz\": -360,\n      \"scanLabel\": \"CUSTOMS DOCK\"\n    }\n  ],\n  \"phases\": [\n    {\n      \"id\": \"spawn\",\n      \"verb\": \"spawn\",\n      \"next\": \"prop\"\n    },\n    {\n      \"id\": \"prop\",\n      \"verb\": \"prop\",\n      \"scanLabel\": \"PALLET JACK\",\n      \"dx\": 40,\n      \"dz\": 40,\n      \"radius\": 9,\n      \"mass\": 50,\n      \"next\": \"hail0\"\n    },\n    {\n      \"id\": \"hail0\",\n      \"verb\": \"say\",\n      \"line\": \"JACK: Engine's cold. Give us a push.\",\n      \"channel\": \"info\",\n      \"primary\": true,\n      \"next\": \"beat_hail1\"\n    },\n    {\n      \"id\": \"beat_hail1\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"hail1\"\n    },\n    {\n      \"id\": \"hail1\",\n      \"verb\": \"say\",\n      \"line\": \"JACK: Toward my bay. Not customs.\",\n      \"channel\": \"info\",\n      \"primary\": false,\n      \"next\": \"race\"\n    },\n    {\n      \"id\": \"race\",\n      \"verb\": \"race\",\n      \"timeoutS\": 200,\n      \"timeoutLine\": \"JACK: Engine's dead. I'll walk.\",\n      \"leaveR\": 1500,\n      \"leaveLine\": \"JACK: Nobody pushes anymore.\",\n      \"keepMotion\": false,\n      \"branches\": [\n        {\n          \"steps\": [\n            {\n              \"kind\": \"flung\",\n              \"minSpeed\": 40,\n              \"line\": \"JACK: She's catching! She's—\"\n            },\n            {\n              \"kind\": \"near\",\n              \"subject\": \"prop\",\n              \"of\": \"customs\",\n              \"dist\": 120\n            }\n          ],\n          \"next\": \"a_say0\"\n        },\n        {\n          \"steps\": [\n            {\n              \"kind\": \"near\",\n              \"subject\": \"prop\",\n              \"of\": \"bay\",\n              \"dist\": 60\n            },\n            {\n              \"kind\": \"settled\",\n              \"maxSpeed\": 4,\n              \"holdS\": 2\n            }\n          ],\n          \"next\": \"b_say0\"\n        }\n      ]\n    },\n    {\n      \"id\": \"a_say0\",\n      \"verb\": \"say\",\n      \"line\": \"JACK: Started! Wait. Customs!\",\n      \"channel\": \"info\",\n      \"next\": \"a_beat1\"\n    },\n    {\n      \"id\": \"a_beat1\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"a_say1\"\n    },\n    {\n      \"id\": \"a_say1\",\n      \"verb\": \"say\",\n      \"line\": \"CUSTOMS DOCK: Contents of the sled?\",\n      \"channel\": \"info\",\n      \"next\": \"a_beat_end\"\n    },\n    {\n      \"id\": \"a_beat_end\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"a_done\"\n    },\n    {\n      \"id\": \"a_done\",\n      \"verb\": \"resolve\",\n      \"outcome\": \"a\"\n    },\n    {\n      \"id\": \"b_say0\",\n      \"verb\": \"say\",\n      \"line\": \"JACK: Caught! Take this brake. Didn't need it.\",\n      \"channel\": \"info\",\n      \"next\": \"b_pay0\"\n    },\n    {\n      \"id\": \"b_pay0\",\n      \"verb\": \"part\",\n      \"defId\": \"mod_harbor_brake_s\",\n      \"label\": \"A brake Pallet Jack \\\"didn't need\\\"\",\n      \"next\": \"b_beat_end\"\n    },\n    {\n      \"id\": \"b_beat_end\",\n      \"verb\": \"motion\",\n      \"motion\": \"hold\",\n      \"seconds\": 2.5,\n      \"next\": \"b_done\"\n    },\n    {\n      \"id\": \"b_done\",\n      \"verb\": \"resolve\",\n      \"outcome\": \"b\"\n    }\n  ]\n};\nexport const encounterOrder = 1615;\nexport const trigger = deepFreeze({\n  \"id\": \"stranger_push_start\",\n  \"tier\": \"ambient\",\n  \"deck\": \"civilian\",\n  \"weight\": 1,\n  \"zoneTypes\": [\n    \"border_checkpoint\"\n  ],\n  \"script\": \"selfRegistered\",\n  \"fallbackScript\": \"whisper\",\n  \"pressureCost\": 6,\n  \"cooldownS\": 900,\n  \"proximity\": true,\n  \"rare\": true,\n  \"gates\": {\n    \"externalOnly\": true\n  }\n});\nexport const runtime = lazyVignette(spec);\nexport default defineEncounter(trigger, {\n  \"shape\": {\n    \"situation\": \"distress\",\n    \"place\": \"border_checkpoint\",\n    \"twist\": \"named\",\n    \"actor\": \"faction_free\"\n  },\n  \"livedVignette\": true,\n  \"stranger\": {\n    \"sectorId\": \"sector_tethys_junction\",\n    \"at\": {\n      \"x\": -300,\n      \"z\": -820\n    },\n    \"noticeR\": 700,\n    \"minSimS\": 0\n  },\n  \"motive\": \"Pallet Jack wants a push start\",\n  \"engagementTrigger\": \"hailed\",\n  \"title\": \"PUSH START\",\n  \"primaryLine\": \"JACK: Engine's cold. Give us a push.\",\n  \"factionId\": \"faction_free\",\n  \"receipts\": {\n    \"a\": \"Pallet Jack is in customs. He looks happy.\",\n    \"b\": \"Pallet Jack is home. So is a brake that was not his.\"\n  }\n});\n\n2. Run `node scripts/build-encounter-index.mjs` (rewrites src/data/encounters/index.generated.js and src/data/encounters/presentation.generated.js; both belong in your change) and `node scripts/check-encounter-shapes.mjs`, which must pass. Rows 1600-1619 land one at a time (each depends on the previous) because they all rewrite those two generated files.\n3. Create test/stranger-push-start.test.mjs with exactly this text:\n// PUSH START (DIRECT-STRANGERS): compiles, fires from the stranger lane at its mark, and each ending\n// resolves with its own pays. Harness: test/support/stranger-world.mjs (SIM-VIGNETTE-RACE).\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport * as scene from '../src/data/encounters/1615-stranger-push-start.js';\nimport { compileVignette } from '../src/systems/vignetteInterpreter.js';\nimport { strangerWorld, runBranch } from './support/stranger-world.mjs';\n\ntest('PUSH START: compiles and is a stranger, never a rotation scene', () => {\n  assert.doesNotThrow(() => compileVignette(scene.spec));\n  assert.equal(scene.default.stranger.sectorId, 'sector_tethys_junction');\n  assert.deepEqual(scene.default.stranger.at, {\"x\":-300,\"z\":-820});\n  assert.notEqual(scene.default.livedRotation, true);\n});\n\ntest('PUSH START: the stranger lane fires it when the pilot flies near the mark', () => {\n  const w = strangerWorld({ sectorId: 'sector_tethys_junction', playerAt: {\"x\":250,\"z\":-820}, simTime: 1200 });\n  w.tickLane(); // simTime is past the 180 s opening settle and the scene's own minSimS\n  assert.equal(w.requests.length, 1);\n  assert.equal(w.requests[0].shapeId, 'stranger_push_start');\n});\n\ntest('PUSH START: ending a (Overshoot) resolves and pays', () => {\n  const r = runBranch(scene.spec, 0);\n  assert.deepEqual(r.resolved, ['a']);\n  assert.deepEqual(r.pays, []);\n});\n\ntest('PUSH START: ending b (Just right) resolves and pays', () => {\n  const r = runBranch(scene.spec, 1);\n  assert.deepEqual(r.resolved, ['b']);\n  assert.deepEqual(r.pays, [{\"verb\":\"part\",\"defId\":\"mod_harbor_brake_s\",\"label\":\"A brake Pallet Jack \\\"didn't need\\\"\"}]);\n});\n\n4. If a lived-world assertion that counts generated or ambient scenes goes red, the scene file is wrong (a stranger must not set livedRotation, ambientScene, or an id starting lived_ or scene_); fix the file, never the count. behaviour-lock compares every replay with its golden: a moved replay means this mark fired on a recorded route. Write down the replay and hash in the receipt and stop; the lead re-records.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1615-stranger-push-start.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-push-start.test.mjs -- node --test test/stranger-push-start.test.mjs test/encounter-shapes.test.mjs test/lived-world.test.mjs test/encounter-lazy-vignette.test.mjs && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1615-stranger-push-start.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-push-start.test.mjs -- node scripts/check-encounter-shapes.mjs && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1615-stranger-push-start.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-push-start.test.mjs -- npm run -s check:sim:quick && node scripts/test-kit/own-tree.mjs --own=src/data/encounters/1615-stranger-push-start.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/stranger-push-start.test.mjs -- node scripts/engine/behaviour-lock.mjs check --jobs=1",
+      "player": "A man on a powered sled, in the middle of the Tethys lane, engine dead. \"Give us a push. Toward my bay. Not customs.\" Your ship weighs fifty times what he does.",
+      "design": "One flight plant, src/systems/plants/pushStart.js, export pushStart, name 'pushStart', site laneSite('sector_tethys_junction', -300, -820, 700).\n1. Actors, offsets from the anchor: jack at (40, 40) { type: 'debris', mass: 50, radius: 9, collides: true, vel 0, data { tetherable: true, nonHostile: true, scanLabel: 'PALLET JACK' } }; bay at (-170, -180) { type: 'ship', team: 0, mass: 120, radius: 14, data { nonHostile: true, scanLabel: 'PALLET BAY' } }; customs at (-340, -360), the same, scanLabel 'CUSTOMS DOCK'. The three stand on one line: bay first, customs behind it.\n2. Lines as comms:popup { id: 'push_start_' + key, sender, text, category: 'personal', ttl: 7 }.\n  within 400 of jack, once: sender 'Pallet Jack', \"Engine's cold. Give us a push.\" and 5 s later \"Toward my bay. Not customs.\"\n  the first time jack moves at 40 or more: 'Pallet Jack', \"She's catching! She's catching!\" and from then on push him a little along his own way: 6 WU/s more every second, up to 90, for 3 s. The engine has started.\n3. Ends, whichever comes first:\n  a) jack within 60 of the bay and slower than 20: \"Caught! Take this brake. Didn't need it.\" Emit ships:grantModule { defId: 'mod_harbor_brake_s', reason: 'push_start' }. keep(this, 'pushStartDone', 'home').\n  b) jack within 120 of customs: 'Pallet Jack' \"Started! Wait. Customs!\" then 'Customs dock' \"Contents of the sled?\" keep(this, 'pushStartDone', 'customs') and set story flag push_start_customs to true.\n  Within 60 of the bay the bay catches him: bring his speed down by 40 a second while he is there, unless he came in faster than 70.\n4. The pilot flies 1,500 away without an ending: remove the bodies. It can be met again.\n5. src/data/mail.js: { id: 'mail_push_start', kind: 'cast', from: 'PALLET JACK, CUSTOMS HOLDING', subject: 'GOOD PUSH', body: 'Great push. Engine caught first time. Customs also caught first time. Sled is impounded, I am fine, food is free. Do it again sometime.', triggers: [FLAG('push_start_customs')] }.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/pushStart.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/data/mail.js,test/push-start.test.mjs -- node --test test/push-start.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs\ntest/push-start.test.mjs: shoved at 30 he rolls into the bay and the brake is granted once; shoved at 90 he goes through the bay and ends at customs with the letter; the engine line is heard once; a finished scene stays finished.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -30091,7 +30194,28 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Tethys Junction: fly near the mark and Pallet Jack wants a push start. Solved with shove (push start). \"Overshoot\": Started! Wait. Customs! Or \"Just right\": Caught! Take this brake. Didn't need it.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "craft": {
+        "moment": "You nudge him. He slides off at the speed of a shopping cart. Then his engine catches, with both your shoves in it, and he goes past his own bay with his arms up, getting smaller, straight at the one place he asked you not to.",
+        "sparks": [
+          "The gentlest thing your ship can do, asked for in a game about hitting people.",
+          "Failing is the better story, and he agrees."
+        ],
+        "technique": [
+          "The shape is laneEncounter from src/systems/plantLane.js. Copy src/systems/plants/pl37SlippingLoad.js, rename it, and add the module to the end of scripts/lib/plantOrder.mjs; then node scripts/generate-system-bindings.mjs and the same with --check.",
+          "Write lastShift.js first or read it: this is the same scene with a shove for a throw."
+        ],
+        "bar": [
+          "A careful touch gets him home. A boost into his back always ends at customs."
+        ],
+        "traps": [
+          "Loose bodies already get a picture from src/render/visualFactory.js. No model or drawing work belongs here.",
+          "Steer only by vel, and never a body the pilot has (leftToPilot and holdCourse in plantLane.js do that for you). Never write pos after the spawn.",
+          "keep(this) is the memory. It is in the save. A scene that ended never starts again.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STRANGER-ONE-BERTH",
@@ -33253,7 +33377,7 @@
     {
       "id": "CONTENT-UNDERDECK-SHELL-GEOMETRY",
       "board": "engine",
-      "title": "Morrowglass gets a lower machinery deck you can fly into",
+      "title": "There is a whole deck under the Morrowglass, open at the front",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -33292,12 +33416,33 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "Under the Morrowglass wreck a closed lower deck opens at its front face: a floor, a roof with a shut freight hatch, a passage and a square room. Ships and rocks that drop below deck stay below deck, also after a reload.",
-      "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md"
+      "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md",
+      "craft": {
+        "moment": "You have passed the wreck twenty times. This time you drop below the lane to get out of somebody's fire, and where the hull should end there is a mouth, with a white handprint on its lip, each finger as long as your ship.",
+        "sparks": [
+          "It was always there. Only the height was missing.",
+          "The ceiling is low enough that you hear yourself stop breathing."
+        ],
+        "technique": [
+          "The tables in plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md give every number. Put them into one constant at the top of the new code and build from that.",
+          "Add the new bodies after the last random draw in generateExpeditionLayout. Then every existing room stays where it is.",
+          "state.depthBoxes already gives a place its floor and ceiling (src/core/physics/floorLaw.js). Register the box by id and remove it by id."
+        ],
+        "bar": [
+          "A ship and a rock both stay under the deck after a save and a load.",
+          "With the front open, no ship can be shut in."
+        ],
+        "traps": [
+          "At most forty bodies in a layout (MAX_EXPEDITION_BODIES, layout.js). One compound body for the shell, two for the hatch.",
+          "The box must be back before the first tick after a load, or the ship pops up to the lane."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-UNDERDECK-SHELL-HATCH",
       "board": "engine",
-      "title": "The underdeck freight hatch opens, and stays open in the save",
+      "title": "The roof of the lower deck opens, slowly, with teeth",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -33335,7 +33480,27 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "When the hatch is opened its two leaves part sideways after a short warning and leave a 120 m square hole in the roof. A leaf that meets a ship or rock stops instead of crushing it. A save made with the hatch open loads with it open; an old save loads with it shut.",
-      "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md"
+      "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md",
+      "craft": {
+        "moment": "Something knocks twice above you. A line of light appears in the ceiling, as thin as a wire, and then the whole roof starts to pull itself apart, and it is stars.",
+        "sparks": [
+          "The light arrives before the gap does. Widen the bright seam at the same rate as the leaves.",
+          "If a rock is in the way the door stops and waits. Machines that old are polite."
+        ],
+        "technique": [
+          "Keep one number, frac, from 0 to 1. Everything else (where the leaves are, how wide the light is) is read from it.",
+          "Ask whether the next step would touch a body before you take it. When it would, do not move, and do not count the time."
+        ],
+        "bar": [
+          "Nothing is ever crushed, pushed or trapped by a leaf.",
+          "Saved half open, it loads half open and goes on."
+        ],
+        "traps": [
+          "A save from before this job has version 1. Upgrade it before the version check, or the whole wreck is thrown away.",
+          "The leaves are moved bodies. Give physics their speed, not just a new place, or a ship resting on one falls through."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "STRUCT-SPLIT-SAVE-SANITIZE",
