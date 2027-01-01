@@ -17,7 +17,9 @@ export function stableEntityKeyOf(entity) {
   if (d.opticStructureId != null) return 'optic:' + sector + ':' + d.opticStructureId + ':' + (d.opticCell ?? '');
   if (d.ecology && d.ecology.siteId != null) return 'ecology:' + d.ecology.siteId;
   if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId + ':' + (d.machine.kind ?? '');
-  if (d.oneOffId != null) return 'oneoff:' + d.oneOffId;
+  // The crates left at a find all carry its id, and each has its own slot. Under one shared key a Continue
+  // beside them put back a single crate and threw the rest away.
+  if (d.oneOffId != null) return 'oneoff:' + d.oneOffId + (d.offeringSlot != null ? ':' + d.offeringSlot : '');
   return null;
 }
 
