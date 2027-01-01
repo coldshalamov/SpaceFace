@@ -17,9 +17,8 @@ export async function rackSteel(underTubes, escape = false) {
   // U includes the casting number in steps of 128. Keep derivatives continuous
   // across the repeat for both the mip choice and Three's tangent frame.
   material.defines = { ...material.defines, CABINET_TRIMS: 1 };
-  material.onBeforeCompile = shader => {
-    shader.uniforms.millScale = { value: scale };
-    shader.uniforms.grime = { value: grime };
+  function trimShader(shader) {
+
     // Age belongs to the thing, in metres on the thing, so it falls and turns with it; each one of a batch has its own.
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 ageAt, ageN; flat varying vec2 ageOf;`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -38,6 +37,17 @@ export async function rackSteel(underTubes, escape = false) {
         return textureGrad(sheet, origin + vec2(.005,.0025) + fract(p)*span,
           dFdx(p)*span, dFdy(p)*span);
       }`);
+    if (this.defines.CABINET_DISTANT) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+        vec3 base = cabinetRoll(map, vMapUv).rgb;
+        float high = smoothstep(.6,.95,normalize(ageN).y);
+        base = mix(base * (.79 + high*.19), vec3(.135,.100,.066), high*.22);
+        if (vMapUv.x >= 1024.) base = vec3(1.,.89,.72) * (vMapUv.x < 1152. ? .91 : .008);
+        diffuseColor.rgb *= base;`);
+      return;
+    }
+    shader.uniforms.millScale = { value: scale };
+    shader.uniforms.grime = { value: grime };
     for (const key of ['map_fragment', 'aomap_fragment', 'roughnessmap_fragment',
       'metalnessmap_fragment', 'normal_fragment_maps']) {
       // Occlusion, roughness and metalness live in one sheet: read it once.
@@ -93,8 +103,19 @@ export async function rackSteel(underTubes, escape = false) {
         'mapN.xy *= 1.-.88*slab; mapN.xy += closeForm*bevel*tie*5.; mapN.xy *=');
       shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
     }
-  };
-  underTubes(material);
+  }
+  function tubes(target) {
+    target.onBeforeCompile = trimShader;
+    underTubes(target);
+  }
+  tubes(material);
+  let distant;
+  if (!escape) {
+    distant = new T.MeshStandardMaterial({ map, roughness: .76, metalness: .32 });
+    distant.defines = { ...distant.defines, CABINET_DISTANT: 1 };
+    tubes(distant);
+    distant.customProgramCacheKey = () => 'tare-tubes-distant';
+  }
   if (escape) material.customProgramCacheKey = () => 'tare-tubes-escape';
   const cache = new Map();
   async function load(name) {
@@ -108,6 +129,7 @@ export async function rackSteel(underTubes, escape = false) {
     return { geometry, material };
   }
   return {
+    distant,
     part(name) {
       if (!cache.has(name)) cache.set(name, load(name));
       return cache.get(name);
@@ -115,6 +137,7 @@ export async function rackSteel(underTubes, escape = false) {
     async dispose() {
       for (const part of await Promise.allSettled(cache.values())) part.value?.geometry.dispose();
       cache.clear();
+      distant?.dispose();
       for (const resource of [material, map, normalMap, orm, scale, grime]) resource.dispose();
     },
   };

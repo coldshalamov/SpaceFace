@@ -130,13 +130,17 @@ const rig = await fittings(root,camera,hallCells(),null,underTubes);
 tug({ pos: new T.Vector3(), vel: new T.Vector3(0,0,1), low:true, bumps:[606], backs:40 });
 let busLod;
 room.traverseVisible(o => { if (o.isLOD && o.levels.length === 3) busLod = o; });
-assert(busLod?.levels[0].object.children.some(o => o.material === rig.leaf.material));
+assert(busLod?.levels[0].object.children.some(o => o.material?.defines?.CABINET_TRIMS));
 tug(null);
 assert.equal(busLod.parent.visible, false);
 const combined = { uniforms:{}, vertexShader:T.ShaderLib.standard.vertexShader,
   fragmentShader:T.ShaderLib.standard.fragmentShader };
 rig.leaf.material.onBeforeCompile(combined);
-assert(combined.uniforms.tube && Object.values(combined.uniforms).some(u => u.value?.isTexture));
+assert(combined.uniforms.tube && rig.leaf.material.map);
+assert(!combined.fragmentShader.includes('textureGrad(grime'));
+camera.position.set(118,7.2,-1115.5);
+camera.lookAt(82,-3.6,-1136);
+camera.updateMatrixWorld();
 draw(5);
 assert.equal(draw.lens.size,54);
 const wheels = room.children.find(m => m.geometry?.attributes.position.count === registers.units.geometry.attributes.position.count);
@@ -152,26 +156,28 @@ for (const m of room.children) {
   }
 }
 assert(drones < 300000);
-console.log(drones, 'triangles for 54 drones at roll call');
+console.log(drones, 'submitted drone triangles at roll call');
 for (const [x,y,z,u,v,w,fov] of [[118,7.2,-1115.5,82,-3.6,-1136,48],
-  [108.5,3.4,-1113.5,118.5,.4,-1126,46],[118,1.9,-1113,54,2.4,-1190,46]]) {
+  [108.5,3.4,-1113.5,118.5,.4,-1126,46],[118,1.9,-1113,54,2.4,-1190,46],
+  [117,3.1,-1137.5,92,-1.2,-1096,52]]) {
   camera.position.set(x,y,z);
   camera.lookAt(u,v,w);
   camera.fov = fov;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
+  draw(7);
   rig.draw(7);
   const visible = root.children.filter(m=>m.visible);
   const hero = visible.find(m => m.geometry.attributes.position.count === door.geometry.attributes.position.count);
-  assert.equal(hero?.count,1);
-  let tris=counts.gate, calls=2;
+  if (fov !== 52) assert.equal(hero?.count,1);
+  let tris=rig.leaf.geometry.attributes.position.count * 2, calls=2;
   room.traverseVisible(m => {
     if (!m.isMesh || m.isInstancedMesh && m.count === 0) return;
     calls++;
     tris += (m.isInstancedMesh ? m.count : 1)*(m.geometry.index || m.geometry.attributes.position).count/3;
   });
   console.log('Camera',x,z,'steel and drones',tris,calls);
-  assert(tris < 650000 && calls < 40);
+  assert(tris < 300000 && calls <= 52);
   site.cabinet.phase = 'lamps';
   draw(7);
   rig.draw(7);
@@ -179,10 +185,13 @@ for (const [x,y,z,u,v,w,fov] of [[118,7.2,-1115.5,82,-3.6,-1136,48],
   assert.equal(withTrays.length,2);
   const trayCost = withTrays.reduce((n,m)=>n+m.count*m.geometry.attributes.position.count/3,0);
   console.log('With trays',tris + trayCost,calls + withTrays.length);
-  assert(calls + withTrays.length < 40 && tris + trayCost < 650000);
+  assert(calls + withTrays.length <= 52 && tris + trayCost < 300000);
   site.cabinet.phase = 'roll';
   draw(7);
 }
+camera.position.set(118,7.2,-1115.5);
+camera.lookAt(82,-3.6,-1136);
+camera.updateMatrixWorld();
 site.cabinet.phase='file';
 draw(9);
 const still = wheels.instanceMatrix.array.slice();

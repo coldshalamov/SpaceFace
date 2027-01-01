@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { brokenSteel, drawer613, gateLeaf, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
 import { drawerSockets, fallingSpan, hallBays } from '../../../features/tare/hallLayout.js';
 import { CARRY, place } from '../../../features/tare/cabinet.js';
@@ -8,11 +9,26 @@ import { machineSet } from './machines.js';
 export async function fittings(root, camera, cells, site, underTubes) {
   const mill = await rackSteel(underTubes, !!site);
   const cans = !site && machineSet(root.parent);
-  if (cans) await cans.fitBerths(mill);
+  const stock = await hallLod(!site);
+  if (cans) await cans.fitBerths(mill, undefined, camera);
   const [parts, span, ...faces] = await Promise.all([suspension(mill), crossingGirder(mill),
     ...Array.from({ length: 6 }, (_, i) => cellFront(mill, i % 3, i >= 3))]);
-  const lod = site && await hallLod();
+  const lod = site && stock;
   const batches = {}, pose = new T.Object3D(), local = new T.Matrix4();
+  const morning = [];
+  if (!site) {
+    for (const [assembly, key, other] of [[parts, 'rail', 'rack'], [span, 'crossing', 'cabin']]) {
+      const geometry = mergeGeometries([assembly[key].geometry, assembly[other].geometry]);
+      assembly[key] = { ...assembly[key], geometry };
+      delete assembly[other];
+      morning.push(geometry);
+    }
+    for (const [key, geometry] of Object.entries(stock)) {
+      morning.push(geometry);
+      if (key !== 'gate' && key !== 'drawerFar') batch(key, { geometry, material: mill.distant }, 54);
+    }
+  }
+
   function batch(name, { geometry, material }, n = 160) {
     const m = batches[name] = new T.InstancedMesh(geometry, material, n);
     m.name = name;
@@ -21,7 +37,11 @@ export async function fittings(root, camera, cells, site, underTubes) {
   }
   const bays = hallBays(!!site), drawers = drawerSockets();
   const carry = place(CARRY);
-  const [near, far, leaf] = await Promise.all([drawer613(mill), drawer613(mill, true), gateLeaf(mill)]);
+  const [near, far, leaf] = await Promise.all([drawer613(mill), drawer613(mill, true), site ? gateLeaf(mill) : { geometry: stock.gate, material: mill.distant }]);
+  if (!site) {
+    batch('drawerBack', { geometry: stock.drawerFar, material: mill.distant }, 192);
+    for (const face of faces.slice(3)) face.material = mill.distant;
+  }
   batch('drawer', near, 192);
   batch('drawerFar', far, 192);
   faces.forEach((face, i) => batch('cell' + i, face, Math.ceil(cells.length / 3)));
@@ -147,6 +167,15 @@ export async function fittings(root, camera, cells, site, underTubes) {
     bound.center.set(b.x, 4, b.z);
     return bound;
   }
+  // Keep a casting through a slow camera drift either side of a cut.
+  const tiers = new Map();
+  function level(key, distance) {
+    const previous = tiers.get(key);
+    const tier = distance < (previous === '' ? 33 : 30) ? '' :
+      distance < (previous === 'mid' ? 64 : 60) ? 'mid' : 'far';
+    tiers.set(key, tier);
+    return tier;
+  }
   function draw(now, lives) {
     const h = site?.hall, time = now - (h?.start || 0);
     const outside = h?.outside;
@@ -193,22 +222,29 @@ export async function fittings(root, camera, cells, site, underTubes) {
       if (h?.drawers[i].at != null) return;
       bound.center.set(x, y, z);
       // Only the unnumbered berth has a rope, a wire pilot and a working counter.
-      if (frustum.intersectsSphere(bound)) put(y === 0 && z === -carry.y ? 'drawer' : 'drawerFar', x, y, z);
+      if (!frustum.intersectsSphere(bound)) return;
+      const back = !h && camera.position.distanceToSquared(bound.center) > 30 ** 2;
+      put(y === 0 && z === -carry.y ? 'drawer' : back ? 'drawerBack' : 'drawerFar', x, y, z);
     });
     const release = h?.release ? (now - h.release) * 2 : cans ? cans.release(now) : 0;
     for (const [i, b] of bays.entries()) {
       const t = h?.bays[i];
       if (t?.at != null) continue;
-      if (h && !frustum.intersectsSphere(boundAt(b))) continue;
+      if (!frustum.intersectsSphere(boundAt(b))) continue;
+      const prefix = h ? '' : level(b, camera.position.distanceTo(bound.center));
       for (const name of Object.keys(parts)) {
         if (b.end && name === 'cage') continue;
         const moving = name === 'jawL' || name === 'jawR' || name === 'hose';
-        put(name, b.x, 0, b.z, b.quarter * Math.PI / 2, t?.failing ? (time - t.failing) * 4 : 0, 0,
+        put(prefix + name, b.x, 0, b.z, b.quarter * Math.PI / 2, t?.failing ? (time - t.failing) * 4 : 0, 0,
           moving ? releaseMatrix(local, name, release, i) : null);
       }
     }
     if (!h) {
-      for (const x of [36, 60, 84]) for (const part of ['crossing', 'cabin']) put(part, x, 8.3, -1142, -Math.PI / 2);
+      for (const x of [36, 60, 84]) {
+        const eye = camera.position;
+        const distance = Math.hypot(x - eye.x, Math.max(0, Math.abs(eye.z + 1142) - 31));
+        put(level(x, distance) + 'crossing', x, 8.3, -1142, -Math.PI / 2);
+      }
     } else {
       for (let i = site.bursts.length - 1; i >= 0; i--) {
         const e = site.bursts[i], age = now - e.at;
@@ -270,5 +306,8 @@ export async function fittings(root, camera, cells, site, underTubes) {
       if (m.count) m.instanceMatrix.needsUpdate = true;
     }
   }
-  return { draw, leaf, lod, dispose: mill.dispose };
+  return { draw, leaf, lod, dispose() {
+    for (const geometry of morning) geometry.dispose();
+    return mill.dispose();
+  } };
 }

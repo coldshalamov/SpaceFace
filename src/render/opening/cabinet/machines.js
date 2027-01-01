@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { teague } from './teague.js';
-import { distantDrones, weldStock } from './rackDrones.js';
+import { distantDrones, morningTin, weldStock } from './rackDrones.js';
 import { berthMeter, meterAngle } from './rackParts.js';
 import { at, block, mesh, lit, paint } from '../well/kit.js';
 import { place, YOU, CARRY } from '../../../features/tare/cabinet.js';
@@ -22,7 +22,8 @@ export function machines(scene, kit, site, drawer) {
     batch.frustumCulled = false;
     return { batch, local: new T.Matrix4() };
   }
-  const levels = [0, 1, 2].map(i => distantDrones(drawer.root, i).map(instances));
+  const levels = [0, 1].map(i => distantDrones(drawer.root, i).map(instances));
+  for (const far of [false, true]) levels.push([instances(morningTin(drawer.root, far))]);
   const batches = levels[0];
   drawer.root.traverseVisible(m => {
     if (!m.isMesh || m.name.startsWith('LOD0_') || m.geometry.type === 'CircleGeometry') return;
@@ -89,8 +90,11 @@ export function machines(scene, kit, site, drawer) {
   const all = [...levels.flat(), ...trays];
   let meters;
   // The director supplies the same mill used by the rack so there is only one set of maps.
-  async function fitBerths(mill, slot) {
+  const view = new T.Frustum(), bounds = new T.Sphere(new T.Vector3(), 5);
+  let camera;
+  async function fitBerths(mill, slot, eye) {
     if (meters) return;
+    camera = eye;
     const parts = await berthMeter(mill);
     meters = counterBatches(scene, slot, parts);
     await machineSet(scene)?.fitBus?.(parts.meter.material);
@@ -105,6 +109,7 @@ export function machines(scene, kit, site, drawer) {
     const t = c ? now - c.at : 0;
     for (const { batch } of all) batch.count = 0;
     for (const root of details.values()) root.visible = false;
+    if (camera) view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     poses.clear();
     repairs.count = 0;
     meters?.begin(now, c);
@@ -146,13 +151,17 @@ export function machines(scene, kit, site, drawer) {
       // Hold the tier through the whole move to avoid a pop during roll call.
       const home = c && place(id);
       const range = home ? Math.hypot(118 - home.x, home.y - 1115.5) : 0;
-      const tier = id === YOU || range < 20 ? 0 : range < 39 ? 1 : 2;
-      stamp(levels[tier].length ? levels[tier] : batches, id, light);
-      meters?.put(pose.matrix, id === YOU, light);
+      const tier = id === YOU || range < 20 ? 0 : range < 30 ? 1 : range < 60 ? 2 : 3;
+      bounds.center.copy(pose.position);
+      const visible = !camera || view.intersectsSphere(bounds);
+      if (visible) stamp(levels[tier]?.length ? levels[tier] : batches, id, light);
+      else pose.updateMatrix();
       let eye = lens.get(id);
       if (!eye) lens.set(id, eye = { at: new T.Vector3(), ahead: new T.Vector3() });
       eye.at.set(0.66, 0.92, 0).applyMatrix4(pose.matrix);
       eye.ahead.set(1, 0, 0).transformDirection(pose.matrix);
+      if (!visible) continue;
+      meters?.put(pose.matrix, id === YOU, light);
       patch.position.set(-1.45 + (id * 13 % 11) / 9, 0.62, id % 2 ? 0.64 : -0.64);
       patch.scale.set(0.25 + (id * 19 % 9) / 10, 0.045, id % 3 ? 0.075 : 0.32);
       patch.rotation.y = 0.18 * Math.sin(id * 29);

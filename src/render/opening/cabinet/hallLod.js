@@ -1,8 +1,8 @@
 import * as T from 'three';
 
 // Built by scripts/tare-hall-lod.mjs from the same castings and trim coordinates.
-export async function hallLod() {
-  const base = './assets/opening/cabinet/hallLod.';
+export async function hallLod(morning = false) {
+  const base = './assets/opening/cabinet/' + (morning ? 'morningLod.' : 'hallLod.');
   const [table, data] = await Promise.all([fetch(base + 'json').then(r => r.json()), fetch(base + 'bin').then(r => r.arrayBuffer())]);
   const result = {};
   for (const [name, [start, count]] of Object.entries(table)) {
