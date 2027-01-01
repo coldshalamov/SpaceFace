@@ -13931,35 +13931,34 @@
     {
       "id": "FX-R-REFVID-06-FOUNDRY-LANDSCAPE",
       "board": "art",
-      "title": "Recognise the same Foundry crossing from both heights",
+      "title": "Fire runs under the freight line, and it runs ahead of the train",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 58,
+      "priority": 45,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-FOUNDRY-FLOOR-PAINT",
-        "FX-FOUNDRY-PENDANTS",
-        "FX-FOUNDRY-PRESS-SHOP-MOTION",
-        "FX-PUNK-DECAL-KIT"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/arenaSets/foundryLevelArchitecture.js",
-        "src/render/arenaSets/foundryStencils.js"
+        "src/render/arenaSets/foundryStencils.js",
+        "src/render/arenaSets/foundryFreightFire.js",
+        "src/render/arenaSets/foundrySet.js",
+        "test/foundry-freight-fire.test.mjs"
       ],
       "tests": [
-        "test/hit-feel-1.test.mjs",
-        "test/backbeat-crane.test.mjs",
-        "test/backbeat-return.test.mjs"
+        "test/foundry-freight-fire.test.mjs",
+        "test/foundry-render-set.test.mjs",
+        "test/hall-under-the-lens.test.mjs",
+        "test/foundry-triangle-budget.test.mjs"
       ],
-      "player": "Recognise the same Foundry crossing from both heights",
-      "design": "This shipped once (inside PLAY-SCENE). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/arenaSets/foundryLevelArchitecture.js:430. Left to do: Paint only: freightRows (:430) and bay extents (:470) exist, but the numbered bays, landmarks and slot recipe are not built. Cut the new solids, the hall plan, collision and the train-warning timing. Those are simulation and sound, so they would be replay-moving (y) and belong in separate jobs. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): The freight-strip edges are tape (FX-FOUNDRY-FLOOR-PAINT), never dashes. The slot recipe sits between the rails, inside the tape. Numbered-bay floor stencils sit clear of the corner brackets. FX-FOUNDRY-FLOOR-PAINT, FX-FOUNDRY-PENDANTS and FX-FOUNDRY-PRESS-SHOP-MOTION also write foundryLevelArchitecture.js and foundryStencils.js, so this row lands after them.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): The patched piles' red X is drawn as two `tally-stroke` decals from src/render/punkDecals.js in magenta `0xd22f78`, crossed at 70 degrees, not as primitive bars.",
-      "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
+      "player": "Between the rails there is a slot, and under the slot there is fire. When the train is coming the fire gets there first: a wave of light down the line, and you have two seconds.",
+      "design": "One thing is taken from the long brief plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md: the slot. Its seven numbered bays, tall stacks and far landmarks are dropped. Nothing in the hall may stand above 64 now, the level is read by its doors, and no player counts bays.\n1. The slot. In freightRows (src/render/arenaSets/foundryLevelArchitecture.js) the rails stand 13 either side of FOUNDRY_FREIGHT_LANE_Z (800) and 22 is clear between them. Put a slot 10 wide down the middle: 26 of slot, then 8 of dark sleeper, repeating every 34 on the sleepers that are there. Every fourth slot has a heavy grate of three thick bars. The bed under it glows like coals: use the grate glow the hall already has (foundrySet.js, \"a bed of coals\"), at a third of the hearth's brightness.\n2. The wave. New module foundryFreightFire.js with bindLight(eventLight), train({ phase, t, ... }) and frame(dt, now), mounted beside foundryCraneStory.js. It takes two pools from eventLight.addDriven, radius 110, colour 0xff7a2a. From 2.0 s before the train enters, a pool runs down the line in the direction of travel at the train's own speed, two seconds ahead of its nose, and the coals it passes go to full and fall back in 1.5 s. The second pool sits under the nose.\n3. Take the time of the train from the freight system's own prediction, the one the warning lamps use. No clock of your own. A train that is stopped or called off: the wave dies where it is.\n4. Paint only. No body, no damage, no change to the train.",
+      "check": "npm test -- test/foundry-freight-fire.test.mjs test/foundry-render-set.test.mjs test/foundry-triangle-budget.test.mjs test/hall-under-the-lens.test.mjs. The new test: no train, no pool; two seconds before entry the pool is at the right end and moving the right way; a cancelled train puts it out within half a second; the slot rows line up with the sleepers. Look at it with the train in the next shared capture (hall: train-out).",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -13970,7 +13969,31 @@
         "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
-      "outcome": "Recognise the same Foundry crossing from both heights"
+      "outcome": "Recognise the same Foundry crossing from both heights",
+      "craft": {
+        "moment": "You are in the middle of a fight, on the line. The floor under you lights up orange, from the left, fast. You do not think. You boost.",
+        "sparks": [
+          "The warning is under you, where you are looking, and it comes from the side the train comes from. No lamp on a wall can do that.",
+          "Ships lit from below for half a second look terrified.",
+          "A pilot who knows it uses it: hold them on the line when the light comes, and leave."
+        ],
+        "technique": [
+          "First the slot, still, in one picture. It should look like a stove with the lid on.",
+          "Then move one pool by hand with a made-up train: x = entry + direction * speed * (now - entryTime + 2).",
+          "The coals brighten by the same distance sum: level = max(0, 1 - abs(x - pool.x) / 170), and each slot keeps the highest value it had, falling by 1 / 1.5 a second.",
+          "One instanced mesh for all slots, its colour written only for slots that changed."
+        ],
+        "bar": [
+          "A new player jumps off the line the first time without reading anything.",
+          "When there is no train the line is the calmest place in the hall."
+        ],
+        "traps": [
+          "The hall is already orange in places. If the line competes with the hearth or the hot ingots, make the coals darker, not the wave brighter.",
+          "Smooth, even glow looks like a neon strip. Coals are uneven along their length.",
+          "Bloom eats the grate bars. Look at it at play size with bloom on."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-R-X-ART-SCREENS","title":"The title doors, Run Over lift, legendary cards and the 47-A release wear the new art","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"CONTENT-R-CONTENT-FIRST-HOUR-ROUNDS-6-9-ANSWER-ROCKS","title":"Rounds six, eight and nine each ask something of your haul","domain":"CONTENT","fullRowAt":"c0196beddb"},
@@ -16415,7 +16438,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 41,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -16435,7 +16458,7 @@
         "test/cold-dark.test.mjs",
         "test/cold-parcel.test.mjs"
       ],
-      "player": "In Lagrange and the Cryo Graveyard the game counts a sling, a ship fed to the throat, a thermal-shock shatter and a totem kill, so the room rounds can reward the room's own clever way through.",
+      "player": "In the star room and the cold room your results say what you really did: eleven fed to the star, six broken like glass.",
       "design": "Brief plans/first-hour/briefs/dir.rounds-foundry.md Part A4, the paragraph \"Room facts\". Adds to the ledger SIM-ROUND-LEDGER built (src/systems/swarmRoundLedger.js; wired in src/systems/swarmCourseTwists.js init).\n1. facts gains slingKills 0, swallowed 0, shockKills 0, shatterKills 0, burnKills 0. Subscribe the three events below in swarmCourseTwists init next to the SIM-ROUND-LEDGER subscriptions and forward them to new ledger methods onSlingshot(p, simTime), onSwallowed(p, simTime), onCryoWeather(p, simTime).\n2. lagrange:slingshot { entityId } (src/systems/swarmArena.js:1155): remember simTime per id. A kill is sling when the victim or its impactorId was slung in the last 3 s; set killOrder entry sling: true and slingKills++.\n3. lagrange:swallowed { id } (the hull emit is src/systems/survivalArena.js:2660): when the id is a hostile survival ship, swallowed++, and the kill entry for that id gets swallowed: true and by: 'throat', which wins over 'crusher' (the throat kills through the crusher path, this._crushBody at src/systems/survivalArena.js:2659, so the kill and its combat:crushed may arrive before or after lagrange:swallowed: match within 1 s either way).\n4. swarm:cryoWeather with cue 'thermal_shock' { entityId } (src/systems/survivalArena.js:1986): remember simTime; a kill within 2 s of its victim's shock is shock: true, shockKills++.\n5. shatterKills++ when entity:killed has shattered === true (written by the shatter path, src/systems/collisionConsequences.js:810-820); burnKills++ when the entry's burn is true.\n6. Test test/swarm-round-ledger-rooms.test.mjs drives the real system: a slung impactor kill inside 3 s counts sling, at 3.5 s does not; a swallowed hostile reads by: 'throat'; a thermal_shock then kill at +1.5 s is shock.\nburnKills and shatterKills are counted for the run by CONTENT-CHARGES already (its tally). Here those two go into the round's facts only (a plain facts.X += 1); do not raise the run's tally for them twice. slingKills, swallowed and shockKills go through the ledger's add(name) helper, which CONTENT-CHARGES made: it raises the fact and the run's tally together. Without it the charges \"Speeding\" and \"Fly-tipping\" can never be read out.",
       "check": "node scripts/test-kit/own-tree.mjs --own=<the files above> -- node --test test/swarm-round-ledger-rooms.test.mjs test/swarm-round-ledger.test.mjs test/swarm-course-twists.test.mjs; npm run -s check:sim:quick (through own-tree).",
       "deletes": [],
@@ -16447,7 +16470,14 @@
         "Designed by DIRECT-ROUND-SHEETS: plans/first-hour/briefs/dir.rounds-{foundry,lagrange,cryo}.md."
       ],
       "outcome": "In Lagrange and the Cryo Graveyard the game counts a sling, a ship fed to the throat, a thermal-shock shatter and a totem kill, so the room rounds can reward the room's own clever way through.",
-      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md"
+      "brief": "plans/first-hour/briefs/dir.rounds-foundry.md",
+      "scope": "later",
+      "craft": {
+        "sparks": [
+          "The results name the thing you were proud of: \"Fed to the star: 11. Biggest: a Bruiser, whole.\"",
+          "The record of a room is a deed, not a number of points: most ships shattered with one throw."
+        ]
+      }
     },
     {
       "id": "PLAY-ROUND-MODULE-FACTS",
@@ -18035,7 +18065,7 @@
     {
       "id": "FX-PD-SCREEN-HULL",
       "board": "art",
-      "title": "The PD Screen stops wearing the Bruiser's body",
+      "title": "The flak ship looks like a gun platform, not like the Bruiser",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -18073,7 +18103,7 @@
         "test/place-set-closure.test.mjs",
         "test/faction-hulls.test.mjs"
       ],
-      "player": "At round 17 the flak ship reads as a gun platform, not a ram: two flak drums on its shoulders and no plough prow, so the pilot knows it shoots what they throw and will not charge.",
+      "player": "Two fat drums on its shoulders, turning. You know before it fires: that one shoots what you throw, so go round it or go heavy.",
       "design": "Today pd_screen_escort and bruiser_brawler both render wholeships/ashline_lode.glb (src/data/wholeShipVisualIdentity.js:143-144). The Bruiser keeps it.\n1. New tools/blender/forge/ships/ashline_lode_flak.py: copy tools/blender/forge/ships/ashline_lode.py whole. Set `SHIP_ID = 'ashline_lode_flak'`, COLORS paint '#5a2a10' and stripe '#e8590c' (the sheet hue). Keep the other keys.\n2. In its build(), delete these parts:\n   - The plough prow: the `Ram` loft, its three `chevron(s, 'Ram', …)` calls, the `RamEdge` plate and the `RamLamp` light.\n   - The Bruiser's twin guns: `GunHouse`, `GunJacket`, `GunBarrel`, `MuzzleBrake` and `GunCradle`.\n   Keep the Deck, Keel, Shoulder, Pauldron, Bridge, Visor, engine, vents and every other light.\n3. Add the flak drums where the gun houses sat. For `side, label in ((1, 'Port'), (-1, 'Starboard'))`:\n   - Drum: `F.cylinder(s, 'FlakDrum'+label, (-1.9, 3.5*side, 1.95), (-1.9, 3.5*side, 2.95), 1.0, material='gunmetal', segments=24, cap_material='dark')`, with the band `F.band(s, 'FlakDrum'+label, (-1.9, 3.5*side, 2.45), (0, 0, 1), .25, 'stripe')`.\n   - Twin barrels, for i in (-1, 1): `F.cylinder(s, 'FlakBarrel'+label+str(i), (-1.0, (3.5 + .3*i)*side, 2.55), (3.0, (3.5 + .3*i)*side, 2.55), .12, material='bare', segments=12)`.\n4. Add the radar mast at the stern. Name it RadarMast, because 'Mast' is already the antenna: `F.box(s, 'RadarMast', (-6.2, 0, 2.6), (.3, .3, 1.6), 'gunmetal', bevel=.06)`, `F.box(s, 'RadarDish', (-6.2, 0, 3.2), (.15, 1.4, .5), 'bare', bevel=.03)` and `F.light(s, 'RadarLamp', (-6.2, 0, 3.5), 'glow_amber', size=.14)`. There are no motion groups.\n5. tools/blender/forge/fleet.json: add the entry \"ashline_lode_flak\", copied from the \"ashline_lode\" entry (:112), with file ashline_lode_flak, asset_id SF_WHOLESHIP_ASHLINE_LODE_FLAK, part_id wholeship_ashline_lode_flak and npc_root SF_M4_ASHLINE_LODE_FLAK_ROOT.\n6. Look before publishing. `blender -b --python tools/blender/forge/ships/ashline_lode_flak.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/ashline_lode_flak.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n7. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_ashline_lode\"` and set `id: \"wholeship_ashline_lode_flak\"`, `file: \"wholeships/ashline_lode_flak.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"ashline-lode\"` and set `key: \"ashline-lode-flak\"`, `assetId: \"sf.render.ashline-lode-flak\"`, `runtimeAssetId: \"SF_WHOLESHIP_ASHLINE_LODE_FLAK\"`, `releaseAssetId: \"wholeship_ashline_lode_flak\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/ashline_lode_flak.glb\"`, `outputDir: \"assets/ships/release/render-packages/ashline-lode-flak\"` and `metadataUrl: \"assets/ships/release/render-packages/ashline-lode-flak/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n8. Publish: `node tools/blender/forge/publish.mjs ashline_lode_flak`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n9. src/data/wholeShipVisualIdentity.js: add `'wholeships/ashline_lode_flak.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical). Point `pd_screen_escort` (:144) at 'wholeships/ashline_lode_flak.glb' and its asset id (:162) at 'SF_WHOLESHIP_ASHLINE_LODE_FLAK'. In test/fleet-npc-wholeship-routing.test.mjs HOSTILES, the pd_screen_escort row (:18) takes the new file and asset id. In test/faction-hulls.test.mjs add pd_screen_escort: { file: 'wholeships/ashline_lode_flak.glb', assetId: 'SF_WHOLESHIP_ASHLINE_LODE_FLAK' } to POST_BASELINE_ENEMY_BODY. Radius and mass do not change, but the contact outline is measured from the published model, so replays with a PD Screen will move.\n10. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,test/faction-hulls.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/faction-hulls.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs\nnpm run -s check:sim:quick. Name the replays that move; only ones with a PD Screen may.\nOpen the four fleet-look pictures. Parts are merged by material when the model is exported, so their names are gone from the file and the pictures are the proof: beside ashline_lode's chase picture, two drums on top and no ram at the front.",
       "deletes": [],
@@ -18085,7 +18115,31 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "At round 17 the flak ship reads as a gun platform, not a ram: two flak drums on its shoulders and no plough prow, so the pilot knows it shoots what they throw and will not charge.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "You let go of a beautiful throw and it comes apart in the air. Something squat is sitting at the back of the pack with smoke coming off two drums. Ah. That one first.",
+        "sparks": [
+          "A Bruiser is a fist, this is a fortress. He has no nose at all: cut flat in front, because he never goes anywhere.",
+          "The drums carry tally marks. He counts what he has shot down.",
+          "Spent cases lie in a tray at his feet. When you throw him they go everywhere."
+        ],
+        "technique": [
+          "Follow the ten numbered steps of the design in order. They are complete, with every number for the parts and every list.",
+          "After step 4 put him beside the Bruiser as two black shapes at play size. If they are still brothers, widen the gap between the drums to 8 and drop the bridge by a third.",
+          "Give the flat front one thick plate with a dent in it, its edge worn to bare steel.",
+          "The radar mast stands at the stern, off centre by 0.6. Nothing on a real gun platform is symmetrical."
+        ],
+        "bar": [
+          "At play size nobody runs from him as if he would charge.",
+          "You can see which ship ate your throw."
+        ],
+        "traps": [
+          "Smoke and a tray are paint and small parts. Do not add motion groups, the design has none.",
+          "One hull publish at a time: this waits for the Ghost.",
+          "The outline of the body follows the model, so replays with him move. Name them."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-TUG-HULL",
@@ -18138,18 +18192,22 @@
     {
       "id": "FX-STAMP-HULL",
       "board": "art",
-      "title": "The Stamp's hull: a clerk drone with one rubber stamp",
+      "title": "The Stamp: a clerk drone with one long arm, and the word VALID on whoever it stamped",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "PLAY-STAMP-VALID",
+        "FX-WORK-KIND-LOOKS",
+        "FX-PD-SCREEN-HULL"
+      ],
       "files": [
         "tools/blender/forge/ships/swarm_stamp.py",
         "src/render/assetIndex.json",
@@ -18157,7 +18215,10 @@
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js",
         "src/data/wholeShipVisualIdentity.js",
-        "test/fleet-npc-wholeship-routing.test.mjs"
+        "test/fleet-npc-wholeship-routing.test.mjs",
+        "src/data/swarmSpecialistPresentation.js",
+        "src/render/swarmSpecialistVisuals.js",
+        "test/stamp-look.test.mjs"
       ],
       "tests": [
         "test/fleet-npc-wholeship-routing.test.mjs",
@@ -18167,7 +18228,7 @@
         "test/place-set-closure.test.mjs"
       ],
       "player": "The notary reads as a little Pit licensing drone with one long arm and a rubber block over its back. The arm raising is the tell.",
-      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_stamp():` with paint '#e9e1cf' (licence paper), paint2 '#2a2326', stripe '#ff2d6f' (licence ink), hazard '#ff2d6f', and the rest as build_jackal. Then add these parts in order:\n   - Keel, the smallest hull in the pack: `F.loft(s, 'StampKeel', [dict(x=-3.2, w=.8, ht=.45, hb=.4, zc=0, n=2.4), dict(x=-1.0, w=1.1, ht=.5, hb=.45, zc=0, n=2.4), dict(x=2.0, w=.95, ht=.45, hb=.4, zc=0, n=2.4), dict(x=3.0, w=.12, ht=.12, hb=.1, zc=0, n=2)], material='paint2', belly='dark', count=48)`.\n   - Arm: take `start = len(s.objects)`. The arm is `F.box(s, 'StampArm', (-0.3, 0, 1.3), (3.68, .4, .4), 'gunmetal', bevel=.05, rot=(0, -0.391, 0))`; it runs from (-2.0, 0, .6) up to (1.4, 0, 2.0). The block is `F.box(s, 'StampBlock', (1.6, 0, 2.1), (1.1, 1.1, .55), 'stripe', bevel=.08)`, and the rubber face under it is `F.box(s, 'StampFace', (1.6, 0, 1.76), (1.0, 1.0, .14), 'dark', bevel=.02)`. Then `s.motion_group('stamp_arm', (-2.0, 0, .6), s.objects[start:])`. The stencil \"VALID\" is not modelled; FX-WORK-KIND-LOOKS draws it.\n   - Drives, per side: `F.nozzle(s, 'Drive'+label, (-3.3, .5*side, .2), .28, .55, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Stamp_Block', (1.6, 0, 1.68), forward=(0, 0, -1))`, `s.hook('HOOK_DRIVE_CORE', (-3.3, 0, .2))` and `return s`.\n   In `fixed_retro_ports`, add `'stamp': (0.6, 1.15, .45)`.\n2. New tools/blender/forge/ships/swarm_stamp.py with `export(\"stamp\")`. Add the fleet.json entry \"swarm_stamp\" (SF_SWARM_STAMP, wholeship_swarm_stamp, SF_SWARM_STAMP_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_stamp.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_stamp.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_stamp\"`, `file: \"wholeships/swarm_stamp.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-stamp\"`, `assetId: \"sf.render.swarm-stamp\"`, `runtimeAssetId: \"SF_SWARM_STAMP\"`, `releaseAssetId: \"wholeship_swarm_stamp\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_stamp.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-stamp\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-stamp/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_stamp`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_stamp.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `stamp: 'wholeships/swarm_stamp.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `stamp: 'SF_SWARM_STAMP',`. test/fleet-npc-wholeship-routing.test.mjs: add `stamp: { file: 'wholeships/swarm_stamp.glb', assetId: 'SF_SWARM_STAMP' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
+      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_stamp():` with paint '#e9e1cf' (licence paper), paint2 '#2a2326', stripe '#ff2d6f' (licence ink), hazard '#ff2d6f', and the rest as build_jackal. Then add these parts in order:\n   - Keel, the smallest hull in the pack: `F.loft(s, 'StampKeel', [dict(x=-3.2, w=.8, ht=.45, hb=.4, zc=0, n=2.4), dict(x=-1.0, w=1.1, ht=.5, hb=.45, zc=0, n=2.4), dict(x=2.0, w=.95, ht=.45, hb=.4, zc=0, n=2.4), dict(x=3.0, w=.12, ht=.12, hb=.1, zc=0, n=2)], material='paint2', belly='dark', count=48)`.\n   - Arm: take `start = len(s.objects)`. The arm is `F.box(s, 'StampArm', (-0.3, 0, 1.3), (3.68, .4, .4), 'gunmetal', bevel=.05, rot=(0, -0.391, 0))`; it runs from (-2.0, 0, .6) up to (1.4, 0, 2.0). The block is `F.box(s, 'StampBlock', (1.6, 0, 2.1), (1.1, 1.1, .55), 'stripe', bevel=.08)`, and the rubber face under it is `F.box(s, 'StampFace', (1.6, 0, 1.76), (1.0, 1.0, .14), 'dark', bevel=.02)`. Then `s.motion_group('stamp_arm', (-2.0, 0, .6), s.objects[start:])`. The stencil \"VALID\" is not modelled; FX-WORK-KIND-LOOKS draws it.\n   - Drives, per side: `F.nozzle(s, 'Drive'+label, (-3.3, .5*side, .2), .28, .55, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Stamp_Block', (1.6, 0, 1.68), forward=(0, 0, -1))`, `s.hook('HOOK_DRIVE_CORE', (-3.3, 0, .2))` and `return s`.\n   In `fixed_retro_ports`, add `'stamp': (0.6, 1.15, .45)`.\n2. New tools/blender/forge/ships/swarm_stamp.py with `export(\"stamp\")`. Add the fleet.json entry \"swarm_stamp\" (SF_SWARM_STAMP, wholeship_swarm_stamp, SF_SWARM_STAMP_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_stamp.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_stamp.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_stamp\"`, `file: \"wholeships/swarm_stamp.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-stamp\"`, `assetId: \"sf.render.swarm-stamp\"`, `runtimeAssetId: \"SF_SWARM_STAMP\"`, `releaseAssetId: \"wholeship_swarm_stamp\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_stamp.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-stamp\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-stamp/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_stamp`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_stamp.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `stamp: 'wholeships/swarm_stamp.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `stamp: 'SF_SWARM_STAMP',`. test/fleet-npc-wholeship-routing.test.mjs: add `stamp: { file: 'wholeships/swarm_stamp.glb', assetId: 'SF_SWARM_STAMP' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.\nAND ITS MOVING PART (taken over from FX-WORK-KIND-LOOKS, which now does only the Tug's cable and shows the pattern). The kind's sim row writes the view data.swarmSpecialist; the picture turns the model's named parts by its phase.\nA. src/data/swarmSpecialistPresentation.js: add 'stamp' to KINDS. The worker drops every kind and every field it does not know, so without this nothing below reaches the screen.\nB. src/render/swarmSpecialistVisuals.js: NODES and KINDS gain the kind, emitterName its socket, and clear() hides everything new.\nC. Add 'validTargetId', 'validActive', 'validEnding' to FIELDS in the same file as A.\nD. The arm, node MOTION_STAMP_ARM, turns about (0, 0, 1): up from 0 to 90 degrees in three hard clicks over the wind-up, down again in 80 ms when active starts, a 6 degree bounce over 60 ms, rest. Emitter SOCKET_STAMP_BLOCK.\nE. VALID: one plane 26 x 10 named SF_SWARM_STAMP_VALID lying flat over the stamped ship, 3 above it and turned 8 degrees. Draw the word once on a 256 x 100 canvas in #ff2d6f, uneven like a real rubber stamp: thin in one corner, a double edge. It follows state.entities.get(view.validTargetId).pos while view.validActive, and blinks at 4 Hz while view.validEnding. Node tests have no document: there it stays a plain pink plane.\nReduced motion: a third of each angle, no swings. Test in the style of test/swarm-specialist-presentation.test.mjs: a bare THREE.Group root with the named nodes, attachSwarmSpecialistVisual(root, actor), then update(actor, 1).",
       "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/swarm_stamp.glb` and confirm the node names below. Then node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs. Then open the four fleet-look PNGs: the arm and block must read from the top view. glbinfo must list `MOTION_STAMP_ARM` and `SOCKET_Stamp_Block`.",
       "deletes": [],
       "firmness": "direct",
@@ -18178,24 +18239,48 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The notary reads as a little Pit licensing drone with one long arm and a rubber block over its back. The arm raising is the tell.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "It is the smallest ship in the pack. It flies up to the biggest, lifts one arm, clack, clack, clack, and brings it down. Everybody in the room now knows who is in charge.",
+        "sparks": [
+          "Licence paper white, with pink ink splashed up the block. It is the only clean ship in the hall, and it is proud of that.",
+          "The print on the ship is crooked. He was in a hurry.",
+          "On your own hull the word sits across your nose, and your shots leave through it."
+        ],
+        "technique": [
+          "Build the hull exactly from the numbers in step 1, then look at it from the play camera. The arm must be the first thing you see: if not, make it a fifth longer before anything else.",
+          "The rubber block is soft: round its edges more than any steel in the game.",
+          "Three clicks means three short turns of 30 degrees with a stop between, not one smooth turn. The stops are what the eye counts.",
+          "Do the word last. If it looks like a label from a menu, break the ink: knock out a tenth of its area in flecks."
+        ],
+        "bar": [
+          "With the sound off you can point at the ship he is about to stamp.",
+          "VALID can be read at play size and does not hide the ship under it."
+        ],
+        "traps": [
+          "This word is an object in the world, ink on steel. Nothing else here may write words over ships.",
+          "One hull publish at a time."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-SCALE-HULL",
       "board": "art",
-      "title": "The Scale's hull: a weighbridge drone trailing its pan",
+      "title": "The Scale: a brass weighbridge dragging its pan, with a dial that fills while you hold it",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 50,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-STAMP-HULL"
+        "FX-STAMP-HULL",
+        "PLAY-SCALE-BALLAST"
       ],
       "files": [
         "tools/blender/forge/ships/swarm_scale.py",
@@ -18204,7 +18289,10 @@
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js",
         "src/data/wholeShipVisualIdentity.js",
-        "test/fleet-npc-wholeship-routing.test.mjs"
+        "test/fleet-npc-wholeship-routing.test.mjs",
+        "src/data/swarmSpecialistPresentation.js",
+        "src/render/swarmSpecialistVisuals.js",
+        "test/scale-look.test.mjs"
       ],
       "tests": [
         "test/fleet-npc-wholeship-routing.test.mjs",
@@ -18214,7 +18302,7 @@
         "test/place-set-closure.test.mjs"
       ],
       "player": "The ballast drone reads as a brass weighbridge: a round pan on a short chain behind it and a dial on its back, so a pilot guesses \"weight\" before it does anything.",
-      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_scale():` with paint '#6b5a2a', paint2 '#1d1a12', stripe '#c9a227' (brass), hazard '#e8d23a', and the rest as build_jackal. Then add these parts in order:\n   - Keel: `F.loft(s, 'ScaleKeel', [dict(x=-2.8, w=1.0, ht=.5, hb=.45, zc=0, n=2.5), dict(x=0.2, w=1.3, ht=.55, hb=.5, zc=0, n=2.5), dict(x=2.6, w=1.1, ht=.5, hb=.45, zc=0, n=2.4), dict(x=3.4, w=.12, ht=.12, hb=.1, zc=0, n=2)], material='paint2', belly='dark', count=48)`.\n   - Dial on the back: `F.cylinder(s, 'Dial', (0.2, 0, .5), (0.2, 0, .72), 1.0, material='dark', segments=32)`, the rim `F.annulus(s, 'DialRim', (0.2, 0), 1.0, 1.15, .5, .3, 'stripe')` and the needle `F.box(s, 'DialNeedle', (0.55, 0, .75), (.7, .08, .05), 'hazard', bevel=.01)`. Add `s.socket('SOCKET_Dial', (0.2, 0, .8), forward=(0, 0, 1))`; FX-WORK-KIND-LOOKS lights its 8 ticks there.\n   - Pan, trailing behind on a chain, because from above a pan under the hull is invisible. Take `start = len(s.objects)`. Add three links, `F.box(s, f'ChainLink{i}', (x, 0, .6), (.5, .25, .25), 'gunmetal', bevel=.04)` for i, x in enumerate((-3.25, -3.75, -4.25)). The pan is `F.cylinder(s, 'Pan', (-5.9, 0, .5), (-5.9, 0, .7), 1.5, material='bare', segments=32)`, with the rim `F.annulus(s, 'PanRim', (-5.9, 0), 1.4, 1.6, .5, .3, 'stripe')`. Then `s.motion_group('scale_pan', (-2.9, 0, .6), s.objects[start:])`.\n   - Drives, per side: `F.nozzle(s, 'Drive'+label, (-2.9, .75*side, .2), .32, .6, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Pan_Hook', (-5.9, 0, .7), forward=(-1, 0, 0))`, `s.hook('HOOK_DRIVE_CORE', (-2.8, 0, .2))` and `return s`.\n   In `fixed_retro_ports`, add `'scale': (1.4, 1.4, .45)`.\n2. New tools/blender/forge/ships/swarm_scale.py with `export(\"scale\")`. Add the fleet.json entry \"swarm_scale\" (SF_SWARM_SCALE, wholeship_swarm_scale, SF_SWARM_SCALE_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_scale.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_scale.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_scale\"`, `file: \"wholeships/swarm_scale.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-scale\"`, `assetId: \"sf.render.swarm-scale\"`, `runtimeAssetId: \"SF_SWARM_SCALE\"`, `releaseAssetId: \"wholeship_swarm_scale\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_scale.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-scale\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-scale/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_scale`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_scale.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `scale: 'wholeships/swarm_scale.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `scale: 'SF_SWARM_SCALE',`. test/fleet-npc-wholeship-routing.test.mjs: add `scale: { file: 'wholeships/swarm_scale.glb', assetId: 'SF_SWARM_SCALE' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
+      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_scale():` with paint '#6b5a2a', paint2 '#1d1a12', stripe '#c9a227' (brass), hazard '#e8d23a', and the rest as build_jackal. Then add these parts in order:\n   - Keel: `F.loft(s, 'ScaleKeel', [dict(x=-2.8, w=1.0, ht=.5, hb=.45, zc=0, n=2.5), dict(x=0.2, w=1.3, ht=.55, hb=.5, zc=0, n=2.5), dict(x=2.6, w=1.1, ht=.5, hb=.45, zc=0, n=2.4), dict(x=3.4, w=.12, ht=.12, hb=.1, zc=0, n=2)], material='paint2', belly='dark', count=48)`.\n   - Dial on the back: `F.cylinder(s, 'Dial', (0.2, 0, .5), (0.2, 0, .72), 1.0, material='dark', segments=32)`, the rim `F.annulus(s, 'DialRim', (0.2, 0), 1.0, 1.15, .5, .3, 'stripe')` and the needle `F.box(s, 'DialNeedle', (0.55, 0, .75), (.7, .08, .05), 'hazard', bevel=.01)`. Add `s.socket('SOCKET_Dial', (0.2, 0, .8), forward=(0, 0, 1))`; FX-WORK-KIND-LOOKS lights its 8 ticks there.\n   - Pan, trailing behind on a chain, because from above a pan under the hull is invisible. Take `start = len(s.objects)`. Add three links, `F.box(s, f'ChainLink{i}', (x, 0, .6), (.5, .25, .25), 'gunmetal', bevel=.04)` for i, x in enumerate((-3.25, -3.75, -4.25)). The pan is `F.cylinder(s, 'Pan', (-5.9, 0, .5), (-5.9, 0, .7), 1.5, material='bare', segments=32)`, with the rim `F.annulus(s, 'PanRim', (-5.9, 0), 1.4, 1.6, .5, .3, 'stripe')`. Then `s.motion_group('scale_pan', (-2.9, 0, .6), s.objects[start:])`.\n   - Drives, per side: `F.nozzle(s, 'Drive'+label, (-2.9, .75*side, .2), .32, .6, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Pan_Hook', (-5.9, 0, .7), forward=(-1, 0, 0))`, `s.hook('HOOK_DRIVE_CORE', (-2.8, 0, .2))` and `return s`.\n   In `fixed_retro_ports`, add `'scale': (1.4, 1.4, .45)`.\n2. New tools/blender/forge/ships/swarm_scale.py with `export(\"scale\")`. Add the fleet.json entry \"swarm_scale\" (SF_SWARM_SCALE, wholeship_swarm_scale, SF_SWARM_SCALE_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_scale.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_scale.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_scale\"`, `file: \"wholeships/swarm_scale.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-scale\"`, `assetId: \"sf.render.swarm-scale\"`, `runtimeAssetId: \"SF_SWARM_SCALE\"`, `releaseAssetId: \"wholeship_swarm_scale\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_scale.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-scale\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-scale/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_scale`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_scale.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `scale: 'wholeships/swarm_scale.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `scale: 'SF_SWARM_SCALE',`. test/fleet-npc-wholeship-routing.test.mjs: add `scale: { file: 'wholeships/swarm_scale.glb', assetId: 'SF_SWARM_SCALE' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.\nAND ITS MOVING PART (taken over from FX-WORK-KIND-LOOKS, which now does only the Tug's cable and shows the pattern). The kind's sim row writes the view data.swarmSpecialist; the picture turns the model's named parts by its phase.\nA. src/data/swarmSpecialistPresentation.js: add 'scale' to KINDS. The worker drops every kind and every field it does not know, so without this nothing below reaches the screen.\nB. src/render/swarmSpecialistVisuals.js: NODES and KINDS gain the kind, emitterName its socket, and clear() hides everything new.\nC. Add 'massRatio' to FIELDS in the same file as A.\nD. The pan, node MOTION_SCALE_PAN, turns about (0, 0, 1): it drops 25 degrees in 300 ms, swings twice, 6 degrees and then 3, at 1.6 Hz, and rests. Emitter SOCKET_PAN_HOOK.\nE. The chain to the ship he made heavy: buildLink(root, 0xc9a227, 'SF_SWARM_SCALE_CHAIN'), shown while active.\nF. The dial: eight small brass blocks in a circle of 0.8 hull units round SOCKET_DIAL, .22 x .08 x .22 each, kept to the socket every frame. round(massRatio * 8) of them are lit, the rest at 15 per cent. It is visible in every phase, and it is why he can be read in your hand.\nReduced motion: a third of each angle, no swings. Test in the style of test/swarm-specialist-presentation.test.mjs: a bare THREE.Group root with the named nodes, attachSwarmSpecialistVisual(root, actor), then update(actor, 1).",
       "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/swarm_scale.glb` and confirm the node names below. Then node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs. Then open the four fleet-look PNGs: the pan and dial must read from the top view. glbinfo must list `MOTION_SCALE_PAN`, `SOCKET_Pan_Hook` and `SOCKET_Dial`.",
       "deletes": [],
       "firmness": "direct",
@@ -18225,24 +18313,48 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The ballast drone reads as a brass weighbridge: a round pan on a short chain behind it and a dial on its back, so a pilot guesses \"weight\" before it does anything.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "Brass, in a room full of rust. He drags a pan behind him on three links of chain, and when you pick him up the lamps on his back light one by one.",
+        "sparks": [
+          "The pan sinks as he gets heavier. At full weight it scrapes the deck and throws a few sparks.",
+          "The eighth lamp is a different colour from the other seven: red. Anyone who ever used a scale knows what it means.",
+          "The brass is worn to bare metal where a thousand loads have been set down."
+        ],
+        "technique": [
+          "Build the hull from the numbers in the design. The pan trails behind because from above a pan below the hull would be hidden.",
+          "The pan follows two things: the phase (the drop) and massRatio (the sinking: 0 to 12 degrees). Add them.",
+          "Sparks only above massRatio 0.9 and only while he moves faster than 40. Use the spark effect the walls already use when a hull scrapes them.",
+          "Read the dial at play size. If eight blocks melt into a ring, use six bigger ones."
+        ],
+        "bar": [
+          "From the play camera you can tell a quarter full from nearly full.",
+          "Brass, steel and grease. He looks like something from a harbour, not from a toy box."
+        ],
+        "traps": [
+          "No number over him and no bar. The dial is the readout.",
+          "The dial lamps are lit steel, not glowing signs: keep them under the brightness of a warning lamp."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-WELDER-HULL",
       "board": "art",
-      "title": "The Welder's hull: two torch arms reaching forward",
+      "title": "The Welder: two torch arms, and a white seam that runs down your own Rope",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 51,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-SCALE-HULL"
+        "FX-SCALE-HULL",
+        "PLAY-WELDER-SEAM"
       ],
       "files": [
         "tools/blender/forge/ships/swarm_welder.py",
@@ -18251,7 +18363,10 @@
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js",
         "src/data/wholeShipVisualIdentity.js",
-        "test/fleet-npc-wholeship-routing.test.mjs"
+        "test/fleet-npc-wholeship-routing.test.mjs",
+        "src/data/swarmSpecialistPresentation.js",
+        "src/render/swarmSpecialistVisuals.js",
+        "test/welder-look.test.mjs"
       ],
       "tests": [
         "test/fleet-npc-wholeship-routing.test.mjs",
@@ -18261,7 +18376,7 @@
         "test/place-set-closure.test.mjs"
       ],
       "player": "The medic reads as a yard welder: a low hull with two torch arms reaching ahead, tips that flare white when it works.",
-      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_welder():` with paint '#3a4a18', paint2 '#151a0c', stripe '#d8ff3a' (slag yellow-green), hazard '#f0b52a', glow_warm '#f4fbff' (the torch tips), and the rest as build_jackal. Then add these parts in order:\n   - Keel: `F.loft(s, 'WelderKeel', [dict(x=-4.0, w=1.3, ht=.4, hb=.4, zc=0, n=2.6), dict(x=-1.0, w=1.6, ht=.45, hb=.45, zc=0, n=2.6), dict(x=1.8, w=1.5, ht=.42, hb=.4, zc=0, n=2.5), dict(x=2.6, w=.9, ht=.3, hb=.3, zc=0, n=2.3)], material='paint2', belly='dark', count=48)`.\n   - Per side, `for side, label in ((1, 'Port'), (-1, 'Starboard')):`, start with the gas bottle `F.cylinder(s, 'GasBottle'+label, (-3.4, .8*side, .75), (-0.6, .8*side, .75), .35, material='bare', segments=20)` and its band `F.band(s, 'GasBottle'+label, (-2.0, .8*side, 0), (1, 0, 0), .15, 'hazard')`.\n   - Then take `start = len(s.objects)` and add the torch arm. The arm is `F.box(s, 'TorchArm'+label, (3.2, .875*side, .7), (3.31, .4, .4), 'gunmetal', bevel=.05, rot_z=-0.26*side)`; it runs from the shoulder (1.6, 1.3*side) to (4.8, .45*side). Add the nozzle `F.cylinder(s, 'TorchNozzle'+label, (4.8, .45*side, .7), (5.05, .45*side, .7), .18, material='dark', segments=16)` and the lamp `F.light(s, 'TorchTip'+label, (5.1, .45*side, .7), 'glow_warm', size=.16)`. Then `s.motion_group('welder_arm_'+label.lower(), (1.6, 1.3*side, .7), s.objects[start:])`.\n   - Drive, per side: `F.nozzle(s, 'Drive'+label, (-4.2, 1.0*side, .15), .4, .8, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Torch', (5.2, 0, .7), forward=(1, 0, 0))`, `s.hook('HOOK_DRIVE_CORE', (-4.1, 0, .15))` and `return s`.\n   In `fixed_retro_ports`, add `'welder': (0.4, 1.7, .4)`.\n2. New tools/blender/forge/ships/swarm_welder.py with `export(\"welder\")`. Add the fleet.json entry \"swarm_welder\" (SF_SWARM_WELDER, wholeship_swarm_welder, SF_SWARM_WELDER_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_welder.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_welder.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_welder\"`, `file: \"wholeships/swarm_welder.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-welder\"`, `assetId: \"sf.render.swarm-welder\"`, `runtimeAssetId: \"SF_SWARM_WELDER\"`, `releaseAssetId: \"wholeship_swarm_welder\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_welder.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-welder\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-welder/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_welder`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_welder.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `welder: 'wholeships/swarm_welder.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `welder: 'SF_SWARM_WELDER',`. test/fleet-npc-wholeship-routing.test.mjs: add `welder: { file: 'wholeships/swarm_welder.glb', assetId: 'SF_SWARM_WELDER' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
+      "design": "Swarm specialist hulls are built in tools/blender/forge/ships/swarm_specialists.py: `build_warden`, `build_jackal` (:51, the model to copy), `build_anchor`, `fixed_retro_ports(ship, kind)` (:126, a dict of `kind: (x, span, z)` that seats the two fixed retro ports) and `export(kind)` (:139, finish, fleet spec `swarm_<kind>`, preview export, and with `--live` the motion bank). Each hull has an 8-line entry file such as tools/blender/forge/ships/swarm_jackal.py (`from swarm_specialists import export` then `export(\"jackal\")`). Primitives (tools/blender/forge/forge.py): `F.loft(s, name, [dict(x, w, ht, hb, zc, n)…], material, belly, count)` where w is the half-width; `F.plate(s, name, outline, z0, thickness, material, chamfer, side_material)` is a flat slab that cannot tilt; `F.box(s, name, centre, size, material, bevel, rot_z=…, rot=(rx, ry, rz))` takes a centre and a size, never two end points; `F.cylinder(s, name, p0, p1, r0, material=…, segments=…, cap_material=…)`; `F.nozzle(s, name, centre, radius, length, material=…)`; `F.light(s, name, pos, finish, size=…)`; `F.band(s, part_name, point, normal, width, finish, facing=…)`; `F.annulus(s, name, (x, y), r_in, r_out, z0, thickness, material)`. A motion group takes its objects the way build_warden does: `start = len(s.objects)` before the parts, then `s.motion_group('<kind>_<part>', pivot, s.objects[start:])`. It becomes a node `MOTION_<KIND>_<PART>` in the GLB, which src/render/swarmSpecialistVisuals.js turns by phase (FX-WORK-KIND-LOOKS). A `s.socket('SOCKET_<Name>', pos, forward=…)` becomes the node that file looks up by an upper-case name suffix. Forge units: +X is the nose, +Y port, +Z up. The colour keys are the ones build_jackal uses: paint, paint2, stripe, hazard, gunmetal, dark, bare, glow_cyan, glow_amber, glow_drive and glow_warm. Wherever a row says \"the rest as build_jackal\", copy build_jackal's value for every key it does not list. tools/blender/forge/fleet.json: add an entry by copying the \"swarm_jackal\" entry (:1604) and changing every jackal/JACKAL to the new kind.\n1. swarm_specialists.py: add `def build_welder():` with paint '#3a4a18', paint2 '#151a0c', stripe '#d8ff3a' (slag yellow-green), hazard '#f0b52a', glow_warm '#f4fbff' (the torch tips), and the rest as build_jackal. Then add these parts in order:\n   - Keel: `F.loft(s, 'WelderKeel', [dict(x=-4.0, w=1.3, ht=.4, hb=.4, zc=0, n=2.6), dict(x=-1.0, w=1.6, ht=.45, hb=.45, zc=0, n=2.6), dict(x=1.8, w=1.5, ht=.42, hb=.4, zc=0, n=2.5), dict(x=2.6, w=.9, ht=.3, hb=.3, zc=0, n=2.3)], material='paint2', belly='dark', count=48)`.\n   - Per side, `for side, label in ((1, 'Port'), (-1, 'Starboard')):`, start with the gas bottle `F.cylinder(s, 'GasBottle'+label, (-3.4, .8*side, .75), (-0.6, .8*side, .75), .35, material='bare', segments=20)` and its band `F.band(s, 'GasBottle'+label, (-2.0, .8*side, 0), (1, 0, 0), .15, 'hazard')`.\n   - Then take `start = len(s.objects)` and add the torch arm. The arm is `F.box(s, 'TorchArm'+label, (3.2, .875*side, .7), (3.31, .4, .4), 'gunmetal', bevel=.05, rot_z=-0.26*side)`; it runs from the shoulder (1.6, 1.3*side) to (4.8, .45*side). Add the nozzle `F.cylinder(s, 'TorchNozzle'+label, (4.8, .45*side, .7), (5.05, .45*side, .7), .18, material='dark', segments=16)` and the lamp `F.light(s, 'TorchTip'+label, (5.1, .45*side, .7), 'glow_warm', size=.16)`. Then `s.motion_group('welder_arm_'+label.lower(), (1.6, 1.3*side, .7), s.objects[start:])`.\n   - Drive, per side: `F.nozzle(s, 'Drive'+label, (-4.2, 1.0*side, .15), .4, .8, material='gunmetal')`.\n   - Close with `s.socket('SOCKET_Torch', (5.2, 0, .7), forward=(1, 0, 0))`, `s.hook('HOOK_DRIVE_CORE', (-4.1, 0, .15))` and `return s`.\n   In `fixed_retro_ports`, add `'welder': (0.4, 1.7, .4)`.\n2. New tools/blender/forge/ships/swarm_welder.py with `export(\"welder\")`. Add the fleet.json entry \"swarm_welder\" (SF_SWARM_WELDER, wholeship_swarm_welder, SF_SWARM_WELDER_ROOT).\n3. Look before publishing. `blender -b --python tools/blender/forge/ships/swarm_welder.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/swarm_welder.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n4. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_swarm_jackal\"` and set `id: \"wholeship_swarm_welder\"`, `file: \"wholeships/swarm_welder.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"swarm-jackal\"` and set `key: \"swarm-welder\"`, `assetId: \"sf.render.swarm-welder\"`, `runtimeAssetId: \"SF_SWARM_WELDER\"`, `releaseAssetId: \"wholeship_swarm_welder\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/swarm_welder.glb\"`, `outputDir: \"assets/ships/release/render-packages/swarm-welder\"` and `metadataUrl: \"assets/ships/release/render-packages/swarm-welder/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n5. Publish: `node tools/blender/forge/publish.mjs swarm_welder`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n6. src/data/wholeShipVisualIdentity.js: add `'wholeships/swarm_welder.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical; a Forge publish ships all three LODs in-file, and test/whole-ship-lod-policy.test.mjs checks the set against the published package), in WHOLE_SHIP_FILE_BY_HOSTILE_ID (:134) add `welder: 'wholeships/swarm_welder.glb',` and in WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID (:151) add `welder: 'SF_SWARM_WELDER',`. test/fleet-npc-wholeship-routing.test.mjs: add `welder: { file: 'wholeships/swarm_welder.glb', assetId: 'SF_SWARM_WELDER' },` to HOSTILES (:12).\n7. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.\nAND ITS MOVING PART (taken over from FX-WORK-KIND-LOOKS, which now does only the Tug's cable and shows the pattern). The kind's sim row writes the view data.swarmSpecialist; the picture turns the model's named parts by its phase.\nA. src/data/swarmSpecialistPresentation.js: add 'welder' to KINDS. The worker drops every kind and every field it does not know, so without this nothing below reaches the screen.\nB. src/render/swarmSpecialistVisuals.js: NODES and KINDS gain the kind, emitterName its socket, and clear() hides everything new.\nC. The arms, nodes MOTION_WELDER_ARM_PORT and MOTION_WELDER_ARM_STARBOARD, turn about (0, 0, 1): 15 degrees down over the wind-up, held while active. Emitter SOCKET_TORCH.\nD. The weld: buildLink(root, 0xf4fbff, 'SF_SWARM_WELDER_BEAM') from the torch to (targetX, targetZ), strength 0.6 + 0.4 * abs(sin(now * 40)) while active, else 0. When the patient is the pilot the two ends are the two ends of his own Rope, so it lies on the Rope by itself.\nReduced motion: a third of each angle, no swings. Test in the style of test/swarm-specialist-presentation.test.mjs: a bare THREE.Group root with the named nodes, attachSwarmSpecialistVisual(root, actor), then update(actor, 1).",
       "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/swarm_welder.glb` and confirm the node names below. Then node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs. Then open the four fleet-look PNGs: the two arms must read as reaching tools, not guns. glbinfo must list `MOTION_WELDER_ARM_PORT`, `MOTION_WELDER_ARM_STARBOARD` and `SOCKET_Torch`.",
       "deletes": [],
       "firmness": "direct",
@@ -18272,7 +18387,30 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The medic reads as a yard welder: a low hull with two torch arms reaching ahead, tips that flare white when it works.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "A point of white too bright to look at, jumping, and the shadow of the Bruiser jumping with it on the wall behind. Somebody is being mended. You have about four seconds.",
+        "sparks": [
+          "The best thing about welding is its shadow. One moving pool of hard white light on the deck makes the whole corner flicker, and you see him working from off the screen.",
+          "He leaves a seam. Where he has mended there is a thin line, orange at first, grey after three seconds. On your own hull too.",
+          "When he is roped and his torches are spent, the tips glow dull red. He is just a club now."
+        ],
+        "technique": [
+          "Hull first, from the numbers in the design. The two arms reach ahead of the nose, so he reads as a beetle from above.",
+          "The light: one pool from eventLight.addDriven (see src/render/arenaSets/foundryCraneStory.js for the call), white, radius 90, its level jumping with the same sum as the beam. Foundry only; elsewhere the beam must do alone.",
+          "Real arcs are not a sine. Every 0.2 to 0.6 s drop the strength to 0.1 for two frames. That stutter is what the eye believes.",
+          "Sparks fall from the patient, not from the torch: six at a time, heavy, gone in 0.4 s."
+        ],
+        "bar": [
+          "You know that a Welder is at work before he is on the screen.",
+          "The seam down the Rope is beautiful enough to make you hold on too long."
+        ],
+        "traps": [
+          "White flicker at full screen hurts. Reduced flashes: steady beam at 0.6 and no jumping pool.",
+          "A plain straight glowing line is a laser. The beam must be thin, uneven and broken."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"SIM-HELD-SPECIALIST-THINKS","title":"A specialist the pilot has roped can still run a verb written for being held","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"PLAY-TUG-BARGE","title":"The Tug pushes a wreck between you and its pack, and lets go when you take it","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -18284,7 +18422,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 46,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -18308,10 +18446,11 @@
         "test/pq-030-02-counter-first.test.mjs",
         "test/swarm-specialists.test.mjs",
         "test/player-guns-kill-enemies.test.mjs",
-        "test/boot-chunk-split.test.mjs"
+        "test/boot-chunk-split.test.mjs",
+        "test/kind-stamp.test.mjs"
       ],
       "player": "A small clerk drone raises its arm and stamps the toughest ship near it VALID: that ship hits twice as hard for ten seconds. Rope or lift the Stamp and it stamps the pilot instead, and the pilot's guns hit twice as hard.",
-      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-18 debut, and PLAY-TUG-BARGE already made `swarmSpecialistKind` name 'stamp' and wrote its brief. No hull carries `stamp` until then, so no replay may move. The state is run-only, on entity.data, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'notary', enemyId: 'stamp', doctrineId: 'escort_screen', silhouette: 'stamp_arm', playerPlan: 'rope the stamp and wear the VALID yourself', verb: 'stamp', telegraphKind: 'stamp_raise', whileHeld: true }),`. `whileHeld` makes SIM-HELD-SPECIALIST-THINKS run the verb while the Stamp is roped. In test/pq-140-02-specialists.test.mjs:24 the count becomes 6.\n2. New src/ai/kinds/stamp.js: `export const STAMP = Object.freeze({ enemyId: 'stamp', reachWU: 240, keepWU: 300, windupTicks: 54, strikeTicks: 30, cooldownTicks: 420, validTicks: 600, stolenEveryTicks: 54 });` and `export function updateStamp({ state, specialist, tick, bus, disabled })`. The view has kind 'stamp', created like the Tug's (src/ai/kinds/tug.js), plus `validTargetId: null, validUntil: 0, lastStolenTick: -Infinity, stolenAnnounced: false`. Import `held` from src/ai/kinds/tug.js.\n3. updateStamp runs these steps in order:\n   (a) Stolen. When `held(state, specialist)`: player = `state.entities.get(state.playerId)`. When `tick - view.lastStolenTick >= 54`, write `(player.data ||= {}).validStamp = { until: tick + 600 }`, then set `view.lastStolenTick = tick`, `view.validTargetId = player.id` and `view.validUntil = tick + 600`. The first time per Stamp, emit `bus?.emit('swarm:stampStolen', { entityId, targetId: player.id, pos })` and set stolenAnnounced. Set phase active and targetX/Z = the player pos. Write the two flags of step (b), then return.\n   (b) Keep the decal honest, every call. When `view.validUntil > tick` and the valid target is alive, set targetX/targetZ = its pos; otherwise set `view.validTargetId = null`. Then write the two flags the renderer reads; src/data/swarmSpecialistPresentation.js ships only scalars. They are `view.validActive = view.validTargetId != null && view.validUntil > tick` and `view.validEnding = view.validActive && view.validUntil - tick <= 60`.\n   (c) Idle, at `tick >= view.nextTick` and not disabled. The client is one of the `queryLane(state, 'shipLike', scratch)` entries that is alive, on the Stamp's team, not the player, not another `stamp`, not `data.boss`, and within 240. Take the one with the highest `hullMax`; ties go to the lower String(id). If found, set windup for 54 ticks and targetId, and emit `bus?.emit('swarm:stampRaise', { entityId, targetId, pos })`.\n   (d) Windup end. If the client is still alive and within 300: write `(client.data ||= {}).validStamp = { until: tick + 600 }`, set `view.validTargetId = client.id` and `view.validUntil = tick + 600`, and emit `swarm:stampValid` with the same payload shape. Set phase active for 30 ticks (the arm comes down), then recovery with `nextTick = tick + 420`. If the client is gone, go idle with `nextTick = tick + 60`.\n4. src/ai/specialistCounterplay.js, beside the tow branch: `if (plan.verb === 'stamp') return updateStamp({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n5. src/systems/playerModifiers.js `swarmWeaponDamageScale` (:134), which weapons.js applies to every shooter (:1722, :2176, :2427). Add `export const VALID_STAMP_DMG_MULT = 2;` above it, and make its body `if (!entity) return 1; const stamp = entity.data && entity.data.validStamp; const valid = stamp && Number.isFinite(stamp.until) && stamp.until > (state.tick >>> 0) ? VALID_STAMP_DMG_MULT : 1; if (entity.id !== state.playerId) return valid; return (swarmForgeRecord(state, defId) ? SWARM_FORGE_DMG_MULT : 1) * valid;`. The Stamp module is the only writer of `data.validStamp`.\n6. New test/kind-stamp.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one, with `state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 18, arenaId: 'helios_core', modifiers: [] }`. Assert:\n   - A client stamped at windup end carries `validStamp.until === tick + 600`.\n   - `swarmWeaponDamageScale(state, client, 'wpn_autocannon_s')` is 2 before `until` and 1 after.\n   - A roped Stamp steals. Set `state.player.tether = { active: true, targetId: stamp.id }` and drive it through the live path `applyHeldSpecialistVerb({ gripped: stamp }, state, tick, sim.ctx)` (src/ai/core/effects.js). It writes the player's validStamp and emits `swarm:stampStolen` once across two steals 54 ticks apart. Pass a recording bus as `sim.ctx.bus`, or read the emits from `sim.bus.on('swarm:stampStolen', …)` and `sim.bus.flush()`.\n   - The forge multiplier still multiplies. With `state.run.modifiers = [{ kind: 'swarm_forge', defId: 'wpn_autocannon_s', form: 'Forged Autocannon S' }]` (SWARM_FORGE_RECORD_KIND, src/data/swarmMods.js:21), the stamped player's scale for 'wpn_autocannon_s' is 1.4 x 2 = 2.8.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/stamp.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.",
+      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-18 debut, and PLAY-TUG-BARGE already made `swarmSpecialistKind` name 'stamp' and wrote its brief. No hull carries `stamp` until then, so no replay may move. The state is run-only, on entity.data, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'notary', enemyId: 'stamp', doctrineId: 'escort_screen', silhouette: 'stamp_arm', playerPlan: 'rope the stamp and wear the VALID yourself', verb: 'stamp', telegraphKind: 'stamp_raise', whileHeld: true }),`. `whileHeld` makes SIM-HELD-SPECIALIST-THINKS run the verb while the Stamp is roped. In test/pq-140-02-specialists.test.mjs:24 the count becomes 6.\n2. New src/ai/kinds/stamp.js: `export const STAMP = Object.freeze({ enemyId: 'stamp', reachWU: 240, keepWU: 300, windupTicks: 54, strikeTicks: 30, cooldownTicks: 420, validTicks: 600, stolenEveryTicks: 54 });` and `export function updateStamp({ state, specialist, tick, bus, disabled })`. The view has kind 'stamp', created like the Tug's (src/ai/kinds/tug.js), plus `validTargetId: null, validUntil: 0, lastStolenTick: -Infinity, stolenAnnounced: false`. Import `held` from src/ai/kinds/tug.js.\n3. updateStamp runs these steps in order:\n   (a) Stolen. When `held(state, specialist)`: player = `state.entities.get(state.playerId)`. When `tick - view.lastStolenTick >= 54`, write `(player.data ||= {}).validStamp = { until: tick + 600 }`, then set `view.lastStolenTick = tick`, `view.validTargetId = player.id` and `view.validUntil = tick + 600`. The first time per Stamp, emit `bus?.emit('swarm:stampStolen', { entityId, targetId: player.id, pos })` and set stolenAnnounced. Set phase active and targetX/Z = the player pos. Write the two flags of step (b), then return.\n   (b) Keep the decal honest, every call. When `view.validUntil > tick` and the valid target is alive, set targetX/targetZ = its pos; otherwise set `view.validTargetId = null`. Then write the two flags the renderer reads; src/data/swarmSpecialistPresentation.js ships only scalars. They are `view.validActive = view.validTargetId != null && view.validUntil > tick` and `view.validEnding = view.validActive && view.validUntil - tick <= 60`.\n   (c) Idle, at `tick >= view.nextTick` and not disabled. The client is one of the `queryLane(state, 'shipLike', scratch)` entries that is alive, on the Stamp's team, not the player, not another `stamp`, not `data.boss`, and within 240. Take the one with the highest `hullMax`; ties go to the lower String(id). If found, set windup for 54 ticks and targetId, and emit `bus?.emit('swarm:stampRaise', { entityId, targetId, pos })`.\n   (d) Windup end. If the client is still alive and within 300: write `(client.data ||= {}).validStamp = { until: tick + 600 }`, set `view.validTargetId = client.id` and `view.validUntil = tick + 600`, and emit `swarm:stampValid` with the same payload shape. Set phase active for 30 ticks (the arm comes down), then recovery with `nextTick = tick + 420`. If the client is gone, go idle with `nextTick = tick + 60`.\n4. src/ai/specialistCounterplay.js, beside the tow branch: `if (plan.verb === 'stamp') return updateStamp({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n5. src/systems/playerModifiers.js `swarmWeaponDamageScale` (:134), which weapons.js applies to every shooter (:1722, :2176, :2427). Add `export const VALID_STAMP_DMG_MULT = 2;` above it, and make its body `if (!entity) return 1; const stamp = entity.data && entity.data.validStamp; const valid = stamp && Number.isFinite(stamp.until) && stamp.until > (state.tick >>> 0) ? VALID_STAMP_DMG_MULT : 1; if (entity.id !== state.playerId) return valid; return (swarmForgeRecord(state, defId) ? SWARM_FORGE_DMG_MULT : 1) * valid;`. The Stamp module is the only writer of `data.validStamp`.\n6. New test/kind-stamp.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one, with `state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 18, arenaId: 'helios_core', modifiers: [] }`. Assert:\n   - A client stamped at windup end carries `validStamp.until === tick + 600`.\n   - `swarmWeaponDamageScale(state, client, 'wpn_autocannon_s')` is 2 before `until` and 1 after.\n   - A roped Stamp steals. Set `state.player.tether = { active: true, targetId: stamp.id }` and drive it through the live path `applyHeldSpecialistVerb({ gripped: stamp }, state, tick, sim.ctx)` (src/ai/core/effects.js). It writes the player's validStamp and emits `swarm:stampStolen` once across two steals 54 ticks apart. Pass a recording bus as `sim.ctx.bus`, or read the emits from `sim.bus.on('swarm:stampStolen', …)` and `sim.bus.flush()`.\n   - The forge multiplier still multiplies. With `state.run.modifiers = [{ kind: 'swarm_forge', defId: 'wpn_autocannon_s', form: 'Forged Autocannon S' }]` (SWARM_FORGE_RECORD_KIND, src/data/swarmMods.js:21), the stamped player's scale for 'wpn_autocannon_s' is 1.4 x 2 = 2.8.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/stamp.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.\n1 January: the round numbers in this text are old. CONTENT-WORK-KIND-DEFS puts the three work kinds into the stages of Swarm level two. This row also adds its one line for Kiln, in the event rows of src/data/kilnLines.js: swarm:stampStolen, \"Paperwork's in order.\"",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ai/specialistPlans.js,src/ai/specialistCounterplay.js,src/systems/playerModifiers.js,src/ai/kinds/stamp.js,test/kind-stamp.test.mjs,test/pq-140-02-specialists.test.mjs -- node --test test/kind-stamp.test.mjs test/pq-140-02-specialists.test.mjs test/pq-030-02-counter-first.test.mjs test/swarm-specialists.test.mjs test/player-guns-kill-enemies.test.mjs test/swarm-forge-taps.test.mjs. Then, through own-tree with the same --own list, run `npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --jobs=1` (behaviour-lock compares every replay with its golden; check:sim:quick does not). No replay may move. A replay that is already red with no --own files is not yours: name it in the receipt.",
       "deletes": [],
       "firmness": "direct",
@@ -18322,7 +18461,32 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "A small clerk drone raises its arm and stamps the toughest ship near it VALID: that ship hits twice as hard for ten seconds. Rope or lift the Stamp and it stamps the pilot instead, and the pilot's guns hit twice as hard.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "A tiny clerk puts a rubber stamp on a Bruiser, and the Bruiser starts hitting like two. You hook the clerk. He looks at you, raises the arm, and stamps you.",
+        "sparks": [
+          "He does not change sides. He is a civil servant. Whoever holds him is the office.",
+          "Keep him on the Rope for the whole fight and he renews your stamp every second. But he weighs 18 and he is your whole Rope: no haul, just paperwork and guns.",
+          "Throw him into the ship he stamped."
+        ],
+        "technique": [
+          "Open src/ai/kinds/tug.js and copy its shape: one frozen table of numbers, one update function, one view on entity.data.",
+          "Write updateStamp in the order of step 3: stolen, then keep the mark honest, then idle, then the end of the wind-up. Finish and test one branch before the next.",
+          "Print tick, phase and validTargetId for 600 ticks in the test before you write any assert, and read it as a story.",
+          "The damage rule is one function in src/systems/playerModifiers.js, used by every gun in the game. Change only its body as step 5 says."
+        ],
+        "bar": [
+          "The stamp takes 54 ticks. You can always reach him in that time from half a screen away.",
+          "Killing the stamped ship, waiting ten seconds and stealing the stamp are all good answers.",
+          "No replay moves, because no fight deals him yet."
+        ],
+        "traps": [
+          "tick counts 60 a second. The function is called about every 6 ticks, so never count calls.",
+          "The mark is run-only. Do not put it in a save.",
+          "If a boss can be stamped, a boss fight doubles. data.boss is excluded for that reason."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-SCALE-BALLAST",
@@ -18332,7 +18496,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 47,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -18355,10 +18519,11 @@
         "test/pq-140-02-specialists.test.mjs",
         "test/pq-030-02-counter-first.test.mjs",
         "test/swarm-specialists.test.mjs",
-        "test/boot-chunk-split.test.mjs"
+        "test/boot-chunk-split.test.mjs",
+        "test/kind-scale.test.mjs"
       ],
       "player": "A brass drone hangs ballast on the toughest ship near it, so that ship shrugs off throws. Hold the Scale (Rope, telekinesis or Pin) and it gains weight, from 40 to 280 in eight seconds, keeping its speed. It becomes the best thing in the room to throw.",
-      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-21 debut, and PLAY-TUG-BARGE already named the kind and wrote its brief. No replay may move. The state is run-only, on entity.data, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\nMass changes go through the one mass API: `e.mass = m; syncDerivedPhysicsMass(e, m, m * e.radius * e.radius * 0.4, e.radius)` (src/core/physicsAuthority.js:748, used the same way in src/features/salvageTender/physical.js:399). Physics keeps velocity when mass changes, so a held Scale's momentum grows. A Scale that dies heavy leaves its wreck at that mass, because aftermathWrecks uses the victim's real mass.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'ballast', enemyId: 'scale', doctrineId: 'escort_screen', silhouette: 'weigh_pan', playerPlan: 'hold it until it is heavy, then throw it', verb: 'ballast', telegraphKind: 'pan_drop', whileHeld: true }),`. A roped Scale keeps gaining weight through SIM-HELD-SPECIALIST-THINKS; an orbited or pinned one still thinks normally. In test/pq-140-02-specialists.test.mjs:24 the count becomes 7.\n2. New src/ai/kinds/scale.js: `export const SCALE = Object.freeze({ enemyId: 'scale', baseMass: 40, maxMass: 280, gainPerTick: 0.5, holdTicks: 360, shedPerTick: 1, reachWU: 200, keepWU: 260, windupTicks: 48, ballastMass: 120, ballastTicks: 480, cooldownTicks: 360, knockSpeed: 30 });`. It defines these helpers:\n   - `setMass(e, m)` as above.\n   - `held(state, e)`: the Tug's `held` (import from src/ai/kinds/tug.js), or pinned: `state.combat?.entities?.[String(e.id)]?.statuses?.status_pinned?.expiresTick > state.tick`. That status id is `PINNED_STATUS_ID` in src/data/combatDefs.js:26, read the same way in src/features/towjaw/runtime.js:72.\n   - Export `releaseBallast(state, client)`: when `client.data?.scaleBallast` exists, `setMass(client, client.data.scaleBallast.baseMass)` and `delete client.data.scaleBallast`.\n   - Export `expireScaleBallast(state, entity, tick)`: when `entity.data.scaleBallast` exists and either `tick >= until`, or the Scale `scaleId` is missing, dead or held, call releaseBallast.\n   The Scale module is the only writer of `data.scaleBallast` and of these mass changes.\n3. `export function updateScale({ state, specialist, tick, bus, disabled })`. The view has kind 'scale' plus `heavyMass` (starting at the hull's mass), `lastTick`, `releasedAt: -Infinity`, `fullAnnounced: false`, `lastSpeed` and `massRatio`. Each call sets `elapsed = tick - (view.lastTick ?? tick)` and then `view.lastTick = tick`. Then:\n   (a) Held. Drop any ballast this Scale hung: release the client named in `view.targetId` if its scaleBallast.scaleId is this Scale. Set `heavyMass = min(280, heavyMass + 0.5 x elapsed)`, setMass(specialist, heavyMass) and `releasedAt = tick`. At 280, and when not fullAnnounced, emit `swarm:scaleFull { entityId, targetId: null, pos }` once.\n   (b) Not held, heavyMass > 40 and `tick - releasedAt >= 360`: set `heavyMass = max(40, heavyMass - elapsed)` and setMass. Back at 40, clear fullAnnounced.\n   (c) Set `view.massRatio = (heavyMass - 40) / 240`; the dial reads it.\n   (d) The ballast loop, like the Stamp's, runs idle at `nextTick`, not disabled and not held. The client is a same-team ship that is not the player, not a `scale`, not `data.boss` and not already carrying `scaleBallast`, within 200, with the highest `hullMax`.\n      It is also never a fodder hull (`swarmCharacterFor(id)?.tier === 'fodder'`, src/data/swarmCharacter.js) and never a passive cohort hull (`data.ai?.passive === true`). Those hulls never reach `effects.publish` (the pack brain publishes only doctrine rows, src/ai/core/brain.js:2148), so step 5 could not expire their ballast.\n      Windup is 48 ticks, with `swarm:scaleBallast` emitted at windup start. At windup end, if the client is alive and within 260: set `client.data.scaleBallast = { scaleId: specialist.id, baseMass: client.mass, until: tick + 480 }`, setMass(client, client.mass + 120), phase active until tick + 480, and targetId = client.id.\n      Active ends (release, recovery, `nextTick = tick + 360`) at `until`, when the client dies, when the Scale is held, when it is disabled, or when the Scale's speed changed by 30 or more since the last call (`Math.abs(speed - view.lastSpeed) >= 30`: a Shove or a hit knocked it). Write `view.lastSpeed` every call, and targetX/Z from the client while active.\n4. src/ai/specialistCounterplay.js: `if (plan.verb === 'ballast') return updateScale({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n5. src/ai/core/effects.js, inside `createCombatEffects` (:43), as the first line of its `publish(decision, entity, state, tick, liveStack, ctxRef)` (:157): `if (entity?.data?.scaleBallast) expireScaleBallast(state, entity, tick);`. `publish` runs on every doctrine hull's think, whichever brain owns it: the pack path src/ai/core/worldView.js:213 and the brain path src/systems/tacticalAI.js:953. `applySpecialistTools` does not. So a ballasted Bruiser sheds its ballast after the Scale dies, which the dead Scale can no longer do. The +120 also expires by `until`, 480 ticks at most.\n6. New test/kind-scale.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one, with a Scale spawned at mass 40, radius 14 and `data: { runCohort: 'survival', lootTableId: 'scale' }`. Assert:\n   - Roped. Set `state.player.tether = { active: true, targetId: scale.id }` and drive the live path `applyHeldSpecialistVerb({ gripped: scale }, state, tick, sim.ctx)` at ticks t0, t0 + 6, …, t0 + 480 (81 calls). The Scale reaches exactly 280 and emits scaleFull once.\n   - Released. Clear the tether and drive `applySpecialistCounterplay({ state, specialist: scale, tick, bus })` every 6 ticks. It keeps 280 for 360 ticks, then sheds to 40.\n   - A hung client (a spawned `bruiser_brawler` hull, mass 160) gains exactly 120. After `state.entities.delete(scale.id)`, `expireScaleBallast(state, client, tick)` restores 160.\n   - A Scale speed jump of 30 between two calls drops the ballast.\n   - A `wasp_swarmer` hull with a higher hullMax is never chosen.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/scale.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.",
+      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-21 debut, and PLAY-TUG-BARGE already named the kind and wrote its brief. No replay may move. The state is run-only, on entity.data, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\nMass changes go through the one mass API: `e.mass = m; syncDerivedPhysicsMass(e, m, m * e.radius * e.radius * 0.4, e.radius)` (src/core/physicsAuthority.js:748, used the same way in src/features/salvageTender/physical.js:399). Physics keeps velocity when mass changes, so a held Scale's momentum grows. A Scale that dies heavy leaves its wreck at that mass, because aftermathWrecks uses the victim's real mass.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'ballast', enemyId: 'scale', doctrineId: 'escort_screen', silhouette: 'weigh_pan', playerPlan: 'hold it until it is heavy, then throw it', verb: 'ballast', telegraphKind: 'pan_drop', whileHeld: true }),`. A roped Scale keeps gaining weight through SIM-HELD-SPECIALIST-THINKS; an orbited or pinned one still thinks normally. In test/pq-140-02-specialists.test.mjs:24 the count becomes 7.\n2. New src/ai/kinds/scale.js: `export const SCALE = Object.freeze({ enemyId: 'scale', baseMass: 40, maxMass: 280, gainPerTick: 0.5, holdTicks: 360, shedPerTick: 1, reachWU: 200, keepWU: 260, windupTicks: 48, ballastMass: 120, ballastTicks: 480, cooldownTicks: 360, knockSpeed: 30 });`. It defines these helpers:\n   - `setMass(e, m)` as above.\n   - `held(state, e)`: the Tug's `held` (import from src/ai/kinds/tug.js), or pinned: `state.combat?.entities?.[String(e.id)]?.statuses?.status_pinned?.expiresTick > state.tick`. That status id is `PINNED_STATUS_ID` in src/data/combatDefs.js:26, read the same way in src/features/towjaw/runtime.js:72.\n   - Export `releaseBallast(state, client)`: when `client.data?.scaleBallast` exists, `setMass(client, client.data.scaleBallast.baseMass)` and `delete client.data.scaleBallast`.\n   - Export `expireScaleBallast(state, entity, tick)`: when `entity.data.scaleBallast` exists and either `tick >= until`, or the Scale `scaleId` is missing, dead or held, call releaseBallast.\n   The Scale module is the only writer of `data.scaleBallast` and of these mass changes.\n3. `export function updateScale({ state, specialist, tick, bus, disabled })`. The view has kind 'scale' plus `heavyMass` (starting at the hull's mass), `lastTick`, `releasedAt: -Infinity`, `fullAnnounced: false`, `lastSpeed` and `massRatio`. Each call sets `elapsed = tick - (view.lastTick ?? tick)` and then `view.lastTick = tick`. Then:\n   (a) Held. Drop any ballast this Scale hung: release the client named in `view.targetId` if its scaleBallast.scaleId is this Scale. Set `heavyMass = min(280, heavyMass + 0.5 x elapsed)`, setMass(specialist, heavyMass) and `releasedAt = tick`. At 280, and when not fullAnnounced, emit `swarm:scaleFull { entityId, targetId: null, pos }` once.\n   (b) Not held, heavyMass > 40 and `tick - releasedAt >= 360`: set `heavyMass = max(40, heavyMass - elapsed)` and setMass. Back at 40, clear fullAnnounced.\n   (c) Set `view.massRatio = (heavyMass - 40) / 240`; the dial reads it.\n   (d) The ballast loop, like the Stamp's, runs idle at `nextTick`, not disabled and not held. The client is a same-team ship that is not the player, not a `scale`, not `data.boss` and not already carrying `scaleBallast`, within 200, with the highest `hullMax`.\n      It is also never a fodder hull (`swarmCharacterFor(id)?.tier === 'fodder'`, src/data/swarmCharacter.js) and never a passive cohort hull (`data.ai?.passive === true`). Those hulls never reach `effects.publish` (the pack brain publishes only doctrine rows, src/ai/core/brain.js:2148), so step 5 could not expire their ballast.\n      Windup is 48 ticks, with `swarm:scaleBallast` emitted at windup start. At windup end, if the client is alive and within 260: set `client.data.scaleBallast = { scaleId: specialist.id, baseMass: client.mass, until: tick + 480 }`, setMass(client, client.mass + 120), phase active until tick + 480, and targetId = client.id.\n      Active ends (release, recovery, `nextTick = tick + 360`) at `until`, when the client dies, when the Scale is held, when it is disabled, or when the Scale's speed changed by 30 or more since the last call (`Math.abs(speed - view.lastSpeed) >= 30`: a Shove or a hit knocked it). Write `view.lastSpeed` every call, and targetX/Z from the client while active.\n4. src/ai/specialistCounterplay.js: `if (plan.verb === 'ballast') return updateScale({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n5. src/ai/core/effects.js, inside `createCombatEffects` (:43), as the first line of its `publish(decision, entity, state, tick, liveStack, ctxRef)` (:157): `if (entity?.data?.scaleBallast) expireScaleBallast(state, entity, tick);`. `publish` runs on every doctrine hull's think, whichever brain owns it: the pack path src/ai/core/worldView.js:213 and the brain path src/systems/tacticalAI.js:953. `applySpecialistTools` does not. So a ballasted Bruiser sheds its ballast after the Scale dies, which the dead Scale can no longer do. The +120 also expires by `until`, 480 ticks at most.\n6. New test/kind-scale.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one, with a Scale spawned at mass 40, radius 14 and `data: { runCohort: 'survival', lootTableId: 'scale' }`. Assert:\n   - Roped. Set `state.player.tether = { active: true, targetId: scale.id }` and drive the live path `applyHeldSpecialistVerb({ gripped: scale }, state, tick, sim.ctx)` at ticks t0, t0 + 6, …, t0 + 480 (81 calls). The Scale reaches exactly 280 and emits scaleFull once.\n   - Released. Clear the tether and drive `applySpecialistCounterplay({ state, specialist: scale, tick, bus })` every 6 ticks. It keeps 280 for 360 ticks, then sheds to 40.\n   - A hung client (a spawned `bruiser_brawler` hull, mass 160) gains exactly 120. After `state.entities.delete(scale.id)`, `expireScaleBallast(state, client, tick)` restores 160.\n   - A Scale speed jump of 30 between two calls drops the ballast.\n   - A `wasp_swarmer` hull with a higher hullMax is never chosen.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/scale.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.\n1 January: the round numbers in this text are old. CONTENT-WORK-KIND-DEFS puts him into the stages of Swarm level two. Kiln's one line, in the event rows of src/data/kilnLines.js: swarm:scaleFull, \"Heavy is honest.\"",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ai/specialistPlans.js,src/ai/specialistCounterplay.js,src/ai/core/effects.js,src/ai/kinds/scale.js,test/kind-scale.test.mjs,test/pq-140-02-specialists.test.mjs -- node --test test/kind-scale.test.mjs test/pq-140-02-specialists.test.mjs test/pq-030-02-counter-first.test.mjs test/swarm-specialists.test.mjs. Then, through own-tree with the same --own list, run `npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --jobs=1` (behaviour-lock compares every replay with its golden; check:sim:quick does not). No replay may move. A replay that is already red with no --own files is not yours: name it in the receipt.",
       "deletes": [],
       "firmness": "direct",
@@ -18369,7 +18534,33 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "A brass drone hangs ballast on the toughest ship near it, so that ship shrugs off throws. Hold the Scale (Rope, telekinesis or Pin) and it gains weight, from 40 to 280 in eight seconds, keeping its speed. It becomes the best thing in the room to throw.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "You have him on the Rope and you should let go. He is at 200 and still climbing. Every turn takes longer. Your engine is screaming, there are four of them behind you, and you think: one more second.",
+        "sparks": [
+          "He is greed with a dial on it. Held for eight seconds he goes from 40 to 280 and loses none of his speed. Nothing else in the room hits like that.",
+          "The Rope does the teaching: at 40 you swing him, at 280 he swings you. Let him pull you through a corner no engine could take, then let go.",
+          "Six seconds after you let go he starts to shed it. Throw him far, and somebody else can pick up what is left.",
+          "The ship he made heavy is a problem only until you think of it as a wall. Hide behind it."
+        ],
+        "technique": [
+          "Mass has one door: setMass as written in step 2, which calls syncDerivedPhysicsMass. Never write mass alone, or the body and the picture of its inertia disagree.",
+          "Speed stays and mass grows, so the push he carries grows seven times. That is the whole trick and it costs no code.",
+          "Write 3(a) to 3(c) first, the part where he is held, and print mass every 60 ticks. It should read 40, 70, 100 and so on to 280. Then the ballast.",
+          "Ballast must always come off: when time is up, when he dies, when he is held. Do the test that deletes the Scale first, it is the one that fails."
+        ],
+        "bar": [
+          "Without looking at the dial you can tell 100 from 250 by how the ship turns.",
+          "At 280 a Wasp can still tow him. It is slow, and that is the price.",
+          "After the Scale is dead no ship anywhere is still 120 too heavy."
+        ],
+        "traps": [
+          "Small ships with no thinking of their own never get ballast. Their mass could never be given back.",
+          "Do not cap the throw to make it fair. If 280 breaks a Bruiser in one hit, good, he waited eight seconds for it.",
+          "Ticks, not calls: gain is 0.5 a tick and the function runs about every sixth."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-WELDER-SEAM",
@@ -18379,7 +18570,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 53,
+      "priority": 48,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -18401,10 +18592,11 @@
         "test/pq-140-02-specialists.test.mjs",
         "test/pq-030-02-counter-first.test.mjs",
         "test/swarm-specialists.test.mjs",
-        "test/boot-chunk-split.test.mjs"
+        "test/boot-chunk-split.test.mjs",
+        "test/kind-welder.test.mjs"
       ],
       "player": "A Welder lights its torches and repairs the most damaged ship near it. Rope it and it turns its torches on the pilot: a white weld beam runs down the Rope and repairs the pilot 3 hull a second for up to six seconds, while the pilot swings a live club on the end of the Rope.",
-      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-24 debut, and PLAY-TUG-BARGE already named the kind and wrote its brief. No replay may move. The state is run-only, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\nHull writes copy src/combat/latchRepair.js `applyRepair` (:124): `target.hull = Math.min(hullMax, hull + rate * elapsed / 60)`. The seam is the pilot's own Rope, with no new attachment: the pilot already holds the Welder on it, so it already rides as a club.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'medic', enemyId: 'welder', doctrineId: 'escort_screen', silhouette: 'torch', playerPlan: 'kill the medic first, or rope it and take the repairs', verb: 'mend', telegraphKind: 'torch_flare', whileHeld: true }),`. In test/pq-140-02-specialists.test.mjs:24 the count becomes 8.\n2. New src/ai/kinds/welder.js: `export const WELDER = Object.freeze({ enemyId: 'welder', reachWU: 260, breakWU: 300, windupTicks: 48, activeTicks: 240, cooldownTicks: 180, repairPerSecond: 6, seamRepairPerSecond: 3, seamMaxTicks: 360, seamCoolTicks: 180, patientBelow: 0.95 });` and `export function updateWelder({ state, specialist, tick, bus, disabled })`. The view has kind 'welder' plus `seamStart: null, seamCoolUntil: 0, lastTick`. Each call sets `elapsed = tick - (view.lastTick ?? tick)` and then `view.lastTick = tick`.\n3. The seam comes first. Set `roped = isHeldBody(state, specialist)` (src/combat/heldBodyGrip.js:14). Then:\n   (a) Roped, with no seam running (`view.seamStart == null`) and `tick >= view.seamCoolUntil`: set `view.seamStart = tick` and emit `bus?.emit('swarm:welderSeam', { entityId: specialist.id, targetId: state.playerId, pos })`.\n   (b) Seam running, roped, and `tick - view.seamStart < 360`: repair the player (`state.entities.get(state.playerId)`) by 3 hull/s x elapsed, never above hullMax. Set phase active, targetId = player id and targetX/Z = player pos, then return.\n   (c) Seam running and either not roped or 360 ticks spent: set `view.seamStart = null`, `view.seamCoolUntil = tick + 180`, phase recovery and `nextTick = tick + 180`.\n   (d) Roped while cooling: set phase recovery and return. The torches are spent, and the Welder is just a club.\n4. The patient loop, like the Stamp's, runs only when not roped, at `nextTick` and not disabled. The patient is a same-team ship that is not the player, not itself and not `data.boss`, with `hull / hullMax < 0.95`, within 260. Take the one with the lowest ratio; ties go to the lower String(id). Windup is 48 ticks, with `swarm:welderTorch` emitted at its start. It stays active for 240 ticks, repairing 6 hull/s. It ends early when the patient dies, leaves 300 WU or reaches hullMax, or when the Welder is disabled. Then recovery, with `nextTick = tick + 180`. targetX/Z follow the patient.\n5. src/ai/specialistCounterplay.js: `if (plan.verb === 'mend') return updateWelder({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n6. New test/kind-welder.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one. Calls come every 6 ticks, so a 240-tick weld repairs over 234 to 240 elapsed ticks. Assert:\n   - A patient at 50 of 100 hull, driven through `applySpecialistCounterplay({ state, specialist: welder, tick, bus })`, gains between 23.4 and 24 over the weld and never passes 100.\n   - A boss is never chosen.\n   - Roped. Set `state.player.tether = { active: true, targetId: welder.id }` and drive the live path `applyHeldSpecialistVerb({ gripped: welder }, state, tick, sim.ctx)` (src/ai/core/effects.js). The Welder emits welderSeam once, and the player (hull 100 of 170) gains between 17.7 and 18 hull over 360 ticks, never above hullMax. After that the player gains nothing until 180 ticks after the seam ends.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/welder.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.",
+      "design": "Fight recipe 5, behaviour half. CONTENT-WORK-KINDS owns registration and the round-24 debut, and PLAY-TUG-BARGE already named the kind and wrote its brief. No replay may move. The state is run-only, with no migration. It runs on think ticks with rates scaled by elapsed ticks (see PLAY-TUG-BARGE). The update returns `{ verb, ok: true, phase: view.phase, targetId: view.targetId }` unless idle, and null when idle, as updateTug does. It creates its view exactly as updateTug does, with its own kind name.\nHull writes copy src/combat/latchRepair.js `applyRepair` (:124): `target.hull = Math.min(hullMax, hull + rate * elapsed / 60)`. The seam is the pilot's own Rope, with no new attachment: the pilot already holds the Welder on it, so it already rides as a club.\n1. src/ai/specialistPlans.js: append `Object.freeze({ id: 'medic', enemyId: 'welder', doctrineId: 'escort_screen', silhouette: 'torch', playerPlan: 'kill the medic first, or rope it and take the repairs', verb: 'mend', telegraphKind: 'torch_flare', whileHeld: true }),`. In test/pq-140-02-specialists.test.mjs:24 the count becomes 8.\n2. New src/ai/kinds/welder.js: `export const WELDER = Object.freeze({ enemyId: 'welder', reachWU: 260, breakWU: 300, windupTicks: 48, activeTicks: 240, cooldownTicks: 180, repairPerSecond: 6, seamRepairPerSecond: 3, seamMaxTicks: 360, seamCoolTicks: 180, patientBelow: 0.95 });` and `export function updateWelder({ state, specialist, tick, bus, disabled })`. The view has kind 'welder' plus `seamStart: null, seamCoolUntil: 0, lastTick`. Each call sets `elapsed = tick - (view.lastTick ?? tick)` and then `view.lastTick = tick`.\n3. The seam comes first. Set `roped = isHeldBody(state, specialist)` (src/combat/heldBodyGrip.js:14). Then:\n   (a) Roped, with no seam running (`view.seamStart == null`) and `tick >= view.seamCoolUntil`: set `view.seamStart = tick` and emit `bus?.emit('swarm:welderSeam', { entityId: specialist.id, targetId: state.playerId, pos })`.\n   (b) Seam running, roped, and `tick - view.seamStart < 360`: repair the player (`state.entities.get(state.playerId)`) by 3 hull/s x elapsed, never above hullMax. Set phase active, targetId = player id and targetX/Z = player pos, then return.\n   (c) Seam running and either not roped or 360 ticks spent: set `view.seamStart = null`, `view.seamCoolUntil = tick + 180`, phase recovery and `nextTick = tick + 180`.\n   (d) Roped while cooling: set phase recovery and return. The torches are spent, and the Welder is just a club.\n4. The patient loop, like the Stamp's, runs only when not roped, at `nextTick` and not disabled. The patient is a same-team ship that is not the player, not itself and not `data.boss`, with `hull / hullMax < 0.95`, within 260. Take the one with the lowest ratio; ties go to the lower String(id). Windup is 48 ticks, with `swarm:welderTorch` emitted at its start. It stays active for 240 ticks, repairing 6 hull/s. It ends early when the patient dies, leaves 300 WU or reaches hullMax, or when the Welder is disabled. Then recovery, with `nextTick = tick + 180`. targetX/Z follow the patient.\n5. src/ai/specialistCounterplay.js: `if (plan.verb === 'mend') return updateWelder({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });`.\n6. New test/kind-welder.test.mjs, on a simulation built as test/swarm-specialists.test.mjs:39-44 builds one. Calls come every 6 ticks, so a 240-tick weld repairs over 234 to 240 elapsed ticks. Assert:\n   - A patient at 50 of 100 hull, driven through `applySpecialistCounterplay({ state, specialist: welder, tick, bus })`, gains between 23.4 and 24 over the weld and never passes 100.\n   - A boss is never chosen.\n   - Roped. Set `state.player.tether = { active: true, targetId: welder.id }` and drive the live path `applyHeldSpecialistVerb({ gripped: welder }, state, tick, sim.ctx)` (src/ai/core/effects.js). The Welder emits welderSeam once, and the player (hull 100 of 170) gains between 17.7 and 18 hull over 360 ticks, never above hullMax. After that the player gains nothing until 180 ticks after the seam ends.\nLast: `npm run generate -- --only=game-graph`. The new src/ai/kinds/welder.js joins the generated module list (src/ui/gameGraphModules.js, src/ui/gameGraphWaves.js); `node scripts/gen-game-graph-waves.mjs --check` must pass.\n1 January: the round numbers in this text are old. CONTENT-WORK-KIND-DEFS puts him into the stages of Swarm level two. Kiln's one line, in the event rows of src/data/kilnLines.js: swarm:welderSeam, \"Free repairs. Don't tip.\"",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ai/specialistPlans.js,src/ai/specialistCounterplay.js,src/ai/kinds/welder.js,test/kind-welder.test.mjs,test/pq-140-02-specialists.test.mjs -- node --test test/kind-welder.test.mjs test/pq-140-02-specialists.test.mjs test/pq-030-02-counter-first.test.mjs test/swarm-specialists.test.mjs. Then, through own-tree with the same --own list, run `npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --jobs=1` (behaviour-lock compares every replay with its golden; check:sim:quick does not). No replay may move. A replay that is already red with no --own files is not yours: name it in the receipt.",
       "deletes": [],
       "firmness": "direct",
@@ -18415,7 +18607,33 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "A Welder lights its torches and repairs the most damaged ship near it. Rope it and it turns its torches on the pilot: a white weld beam runs down the Rope and repairs the pilot 3 hull a second for up to six seconds, while the pilot swings a live club on the end of the Rope.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "You are down to nothing. Their medic is over there, torches lit, putting a Bruiser back together. You hook him. The white light turns, runs down your own Rope, and your hull starts to close.",
+        "sparks": [
+          "He does his job on whoever he is tied to. You did not turn him, you only changed the patient.",
+          "Six seconds of repair, 18 hull, while he hangs there as a 44-ton club. Heal and hit are the same movement.",
+          "A broken Bruiser with a Welder is a clock: finish him in four seconds or start again.",
+          "Throw the Welder at the ship he was mending."
+        ],
+        "technique": [
+          "Copy the shape of src/ai/kinds/tug.js, and the sum for repair from applyRepair in src/combat/latchRepair.js.",
+          "Write the seam first (step 3), because it comes first in every call. Four cases: starts, runs, ends, cooling. Give each one a line in the test.",
+          "The seam needs no new attachment. isHeldBody(state, specialist) already says he is on your Rope.",
+          "Then the patient loop. It picks the ship with the lowest share of hull; equal ones by id, so a replay always picks the same."
+        ],
+        "bar": [
+          "A pilot in trouble looks for the Welder before he looks for a pickup.",
+          "You can not live on him: six seconds, then three of cooling, and his friends are coming.",
+          "No replay moves, because no fight deals him yet."
+        ],
+        "traps": [
+          "Repair by elapsed ticks. Called every 6 ticks, 3 a second is 0.3 a call.",
+          "Never above hullMax, for the pilot or the patient. Never a boss.",
+          "Do not write \"+3 HP\" anywhere. The beam and the closing hull say it."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-WORK-KIND-LOOKS",
@@ -18523,25 +18741,30 @@
     {
       "id": "CONTENT-WORK-KIND-DEFS",
       "board": "design",
-      "title": "The Tug, Stamp, Scale and Welder exist as enemy types",
+      "title": "The Stamp, the Scale and the Welder join the fight in Swarm level two",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 54,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-WORK-KIND-LOOKS",
-        "CONTENT-PICKET-KIND"
+        "FX-STAMP-HULL",
+        "FX-SCALE-HULL",
+        "FX-WELDER-HULL",
+        "CONTENT-SWARM-LEVEL-TWO"
       ],
       "files": [
         "src/data/enemies.js",
         "src/data/enemyJobs.js",
-        "src/data/archetypeNames.generated.js"
+        "src/data/archetypeNames.generated.js",
+        "src/data/swarmCharacter.js",
+        "src/data/swarmMode.js",
+        "test/work-kinds-debut.test.mjs"
       ],
       "tests": [
         "test/enemy-job-tells.test.mjs",
@@ -18549,8 +18772,8 @@
         "test/place-set-closure.test.mjs",
         "test/swarm-late-rounds.test.mjs"
       ],
-      "player": "Nothing changes on screen yet. This row adds the four work kinds' stats and jobs, and CONTENT-WORK-KINDS puts them into rounds 16, 18, 21 and 24.",
-      "design": "Fight recipe 5, points 1 and 4. No round casts these kinds yet, so no replay may move.\n1. src/data/enemies.js: four rows directly after the `warden_escort` row (`id: 'warden_escort'` ~:451, through its closing `},`), in the shape of that row. Each row carries every key in the shared list plus its own keys:\n   Shared keys: `factionId: 'faction_pitborn', aiArchetype: 'guardian', combatDoctrineId: 'escort_screen', physicalClass: 'specialist', shipClass: 'guardian', aiDoctrine: { defaultActivity: 'screen', roe: 'weapons_free', preferredRange: 150, leashRadius: 2600 }, loot: { creditsRange: [40, 110], drops: [{ id: 'cmdty_scrap_metal', chance: 0.6, qtyRange: [2, 4] }] }`.\n   - Tug: `id: 'tug', name: 'Tug', kind: 'Tug', shipId: 'ship_drifter', silhouette: 'push_plate', levelRange: [4, 8], hull: 160, armor: 40, armorFlat: 1, shield: 40, shieldRegen: 5, cap: 120, capRegen: 18, maxSpeed: 90, accel: 60, turnRate: 1.2, collisionRadius: 19, mass: 90, weapons: [{ id: 'wpn_autocannon_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'A tug is hauling cover. Take its barge.', cue: 'engine_flare' }, counterHint: 'Rope its barge and swing it back.', behavior: 'pushes a loose wreck between the pilot and its pack', bountyCr: 180`.\n   - Stamp: `id: 'stamp', name: 'Stamp', kind: 'Stamp', shipId: 'ship_wasp', silhouette: 'stamp_arm', levelRange: [4, 8], hull: 50, armor: 6, armorFlat: 0, shield: 30, shieldRegen: 4, cap: 80, capRegen: 14, maxSpeed: 130, accel: 110, turnRate: 2.2, collisionRadius: 11, mass: 18, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 3 }], telegraph: { bark: 'warn', line: 'A clerk is licensing their guns. Steal the stamp.', cue: 'engine_flare' }, counterHint: 'Rope the Stamp and wear the VALID yourself.', behavior: 'stamps the toughest packmate VALID, doubling its guns', bountyCr: 160`.\n   - Scale: `id: 'scale', name: 'Scale', kind: 'Scale', shipId: 'ship_drifter', silhouette: 'weigh_pan', levelRange: [4, 8], hull: 110, armor: 28, armorFlat: 1, shield: 40, shieldRegen: 5, cap: 100, capRegen: 16, maxSpeed: 100, accel: 72, turnRate: 1.4, collisionRadius: 14, mass: 40, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'Ballast going on. Hold the Scale and it gets heavy.', cue: 'engine_flare' }, counterHint: 'Hold it until it is heavy, then throw it.', behavior: 'hangs ballast on a packmate; gains weight while the pilot holds it', bountyCr: 170`.\n   - Welder: `id: 'welder', name: 'Welder', kind: 'Welder', shipId: 'ship_drifter', silhouette: 'torch', levelRange: [4, 8], hull: 130, armor: 30, armorFlat: 1, shield: 50, shieldRegen: 6, cap: 110, capRegen: 18, maxSpeed: 105, accel: 80, turnRate: 1.5, collisionRadius: 16, mass: 44, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'Torches lit. Their medic is working.', cue: 'engine_flare' }, counterHint: 'Kill the medic first, or rope it and take the repairs.', behavior: 'repairs the most damaged packmate; welds onto a pilot who ropes it', bountyCr: 200`.\n2. src/data/enemyJobs.js, after `warden_escort` (:72): `tug: row('deny', 'pack+', 4, 'reel_spin'),`, `stamp: row('source', 'pack+', 3, 'stamp_raise'),`, `scale: row('wall', 'pack+', 4, 'pan_drop'),` and `welder: row('source', 'pack+', 4, 'torch_flare'),`.\n3. `node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js -- npm run generate -- --only=archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Adventure sectors list every ENEMY_TYPES hull, so commit what it rewrites in the cooked places.\n4. Add one case to test/swarm-late-rounds.test.mjs, beside the test at :282. `markCheapCohortMembers({}, list)` (src/systems/tacticalAI.js) runs over four bodies whose `lootTableId` is tug, stamp, scale and welder, each with `ai: { cohortRecipe: 'fodder_river' }` and no counterVerb. It must leave each `data.ai.passive === undefined`, so they stay on the tactical stack where their verb runs. For each body, `enemyJobFor(id).brain === 'pack+'`, and `specialistPlanForEntity(body)` (src/ai/specialistPlans.js) returns the plan with verb tow, stamp, ballast or mend.",
+      "player": "A clerk who doubles their guns, a weighbridge that gets heavier while you hold it, and a medic who will mend whoever has him on the Rope. Each has a stage of his own.",
+      "design": "1 January, read this first. The Tug is built (load_tug in src/data/enemies.js), so leave out every Tug row below. This job also takes over CONTENT-WORK-KINDS: read its text with node plans/first-hour/fh2-status.mjs --job=CONTENT-WORK-KINDS and do its points 1, 2, 4 and 5 for the Stamp, the Scale and the Welder. Its point 3 (rounds 16, 18, 21 and 24 of the old course) is void. Instead name each of the three as the newcomer of one stage of level two, in the stage table that CONTENT-SWARM-LEVEL-TWO wrote, each in place of two Wasps of that stage: the Scale in the Well, beside the star; the Welder in the stage before a boss; the Stamp in a stage with a Bruiser.\nFight recipe 5, points 1 and 4. No round casts these kinds yet, so no replay may move.\n1. src/data/enemies.js: four rows directly after the `warden_escort` row (`id: 'warden_escort'` ~:451, through its closing `},`), in the shape of that row. Each row carries every key in the shared list plus its own keys:\n   Shared keys: `factionId: 'faction_pitborn', aiArchetype: 'guardian', combatDoctrineId: 'escort_screen', physicalClass: 'specialist', shipClass: 'guardian', aiDoctrine: { defaultActivity: 'screen', roe: 'weapons_free', preferredRange: 150, leashRadius: 2600 }, loot: { creditsRange: [40, 110], drops: [{ id: 'cmdty_scrap_metal', chance: 0.6, qtyRange: [2, 4] }] }`.\n   - Tug: `id: 'tug', name: 'Tug', kind: 'Tug', shipId: 'ship_drifter', silhouette: 'push_plate', levelRange: [4, 8], hull: 160, armor: 40, armorFlat: 1, shield: 40, shieldRegen: 5, cap: 120, capRegen: 18, maxSpeed: 90, accel: 60, turnRate: 1.2, collisionRadius: 19, mass: 90, weapons: [{ id: 'wpn_autocannon_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'A tug is hauling cover. Take its barge.', cue: 'engine_flare' }, counterHint: 'Rope its barge and swing it back.', behavior: 'pushes a loose wreck between the pilot and its pack', bountyCr: 180`.\n   - Stamp: `id: 'stamp', name: 'Stamp', kind: 'Stamp', shipId: 'ship_wasp', silhouette: 'stamp_arm', levelRange: [4, 8], hull: 50, armor: 6, armorFlat: 0, shield: 30, shieldRegen: 4, cap: 80, capRegen: 14, maxSpeed: 130, accel: 110, turnRate: 2.2, collisionRadius: 11, mass: 18, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 3 }], telegraph: { bark: 'warn', line: 'A clerk is licensing their guns. Steal the stamp.', cue: 'engine_flare' }, counterHint: 'Rope the Stamp and wear the VALID yourself.', behavior: 'stamps the toughest packmate VALID, doubling its guns', bountyCr: 160`.\n   - Scale: `id: 'scale', name: 'Scale', kind: 'Scale', shipId: 'ship_drifter', silhouette: 'weigh_pan', levelRange: [4, 8], hull: 110, armor: 28, armorFlat: 1, shield: 40, shieldRegen: 5, cap: 100, capRegen: 16, maxSpeed: 100, accel: 72, turnRate: 1.4, collisionRadius: 14, mass: 40, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'Ballast going on. Hold the Scale and it gets heavy.', cue: 'engine_flare' }, counterHint: 'Hold it until it is heavy, then throw it.', behavior: 'hangs ballast on a packmate; gains weight while the pilot holds it', bountyCr: 170`.\n   - Welder: `id: 'welder', name: 'Welder', kind: 'Welder', shipId: 'ship_drifter', silhouette: 'torch', levelRange: [4, 8], hull: 130, armor: 30, armorFlat: 1, shield: 50, shieldRegen: 6, cap: 110, capRegen: 18, maxSpeed: 105, accel: 80, turnRate: 1.5, collisionRadius: 16, mass: 44, weapons: [{ id: 'wpn_pulse_laser_s', dmgOverride: 4 }], telegraph: { bark: 'warn', line: 'Torches lit. Their medic is working.', cue: 'engine_flare' }, counterHint: 'Kill the medic first, or rope it and take the repairs.', behavior: 'repairs the most damaged packmate; welds onto a pilot who ropes it', bountyCr: 200`.\n2. src/data/enemyJobs.js, after `warden_escort` (:72): `tug: row('deny', 'pack+', 4, 'reel_spin'),`, `stamp: row('source', 'pack+', 3, 'stamp_raise'),`, `scale: row('wall', 'pack+', 4, 'pan_drop'),` and `welder: row('source', 'pack+', 4, 'torch_flare'),`.\n3. `node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js -- npm run generate -- --only=archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Adventure sectors list every ENEMY_TYPES hull, so commit what it rewrites in the cooked places.\n4. Add one case to test/swarm-late-rounds.test.mjs, beside the test at :282. `markCheapCohortMembers({}, list)` (src/systems/tacticalAI.js) runs over four bodies whose `lootTableId` is tug, stamp, scale and welder, each with `ai: { cohortRecipe: 'fodder_river' }` and no counterVerb. It must leave each `data.ai.passive === undefined`, so they stay on the tactical stack where their verb runs. For each body, `enemyJobFor(id).brain === 'pack+'`, and `specialistPlanForEntity(body)` (src/ai/specialistPlans.js) returns the plan with verb tow, stamp, ballast or mend.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js,test/swarm-late-rounds.test.mjs -- node --test test/swarm-late-rounds.test.mjs test/enemy-job-tells.test.mjs test/content-manifest-closed.test.mjs test/place-set-closure.test.mjs. Then, through own-tree with the same --own list, run `npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --jobs=1` (behaviour-lock compares every replay with its golden; check:sim:quick does not). No replay may move. A replay that is already red with no --own files is not yours: name it in the receipt.",
       "deletes": [],
       "firmness": "direct",
@@ -18561,7 +18784,30 @@
         "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "Nothing changes on screen yet. This row adds the four work kinds' stats and jobs, and CONTENT-WORK-KINDS puts them into rounds 16, 18, 21 and 24.",
-      "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
+      "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
+      "craft": {
+        "moment": "The Scale is at 280 on your Rope and the star is right there.",
+        "sparks": [
+          "The Scale belongs beside the star: hold him until he is full and give him to it. It is the heaviest meal in the room.",
+          "The Stamp needs somebody worth stamping. He comes with one Bruiser, never with two.",
+          "The Welder comes when you are hurt, just before the boss. He is the repair shop, if you can catch him."
+        ],
+        "technique": [
+          "Do it in this order: src/data/enemies.js, src/data/enemyJobs.js, src/data/swarmCharacter.js, the roster in src/data/swarmMode.js, then the stages. The first four are copied from the text.",
+          "Copy the line of warden_escort as the pattern for each enemy, key for key. If a key is in that row and not in yours, it is missing.",
+          "Run the archetype list (step 3 below) once at the end, not after each row.",
+          "The sheet test and the roster test fail until all four files agree. That is what they are for."
+        ],
+        "bar": [
+          "Each of the three is alone when you meet him, with time to see what he does.",
+          "The stage reads the same with him dead: he adds a choice, never a wall."
+        ],
+        "traps": [
+          "Count ship for ship after you swap two Wasps for one of them.",
+          "Do not put all three in one stage, ever. Two at most, and only late."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-WORK-KINDS",
@@ -19422,7 +19668,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 27,
+      "priority": 60,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -19449,7 +19695,7 @@
         "test/kit.test.mjs"
       ],
       "player": "Two iron bells before a broadside, engines roaring before it charges, a draught rising before it breathes in. You can fly the fight with your ears.",
-      "design": "Build the one owner for boss warnings and fill in the Maw. The other bosses' sounds come with FX-BOSS-TELL-VOICES-NEW.\n1. Rename src/audio/ironKrakenAudio.js to src/audio/bossTellAudio.js (git mv) and make it general: replace SCORES, ATTACKS and CHARGE_RATE with one frozen table BOSS_TELL_VOICES keyed by encounterId, each { beats: { <beatId>: { charge: <recipeId>, attack: <recipeId>, rate } } }. The two Iron Kraken scores keep their recipes, rates and vent sounds exactly; no other boss has a vent sound. New beats use rate 1. Keep looking the fight up with ironKrakenPresentationFightById: it reads state.capitalBossEncounters.fights first, and the Krakens only reach the page through its second half. The listeners stay the same: capitalBoss:telegraph starts the charge once per cast, capitalBoss:attack plays the attack, capitalBoss:telegraphEnd and capitalBoss:countered cut the charge. Export bindBossTellAudio and change the three lines in src/audio/audioSystem.js that name the old function. src/ui/gameGraphModules.js is generated and loads the old file by name: run node scripts/gen-game-graph-waves.mjs through own-tree and keep only the renamed line. The two Kraken tests import the new module.\n2. Rows for capital_boss_hulk: sounding_shot ping; port_battery, starboard_battery, last_port, last_starboard and crossing_fire bells; stern_check steam; keelbreaker roar; inhale draught. Recipe ids are sfx_tell_maw_<sound>_charge and sfx_tell_maw_<sound>_hit.\n3. Recipes in src/data/audioRecipes.js, oscillator and filtered noise only, in the shapes the file already has (sfx_champion_arrive and sfx_rope_throw_whoosh are the models). A charge lasts 2.6 s, rises a fifth over its first 1.5 s and holds, gain 0.6; it is cut when the warning ends. A hit lasts 0.25 s, same family, gain 0.75. The Maw is struck iron: square wave, low-pass 900 Hz, root 110 Hz. Ping: one clean 880 Hz note. Steam: white noise, band-pass 3,000 Hz. Roar: brown noise, low-pass 600 Hz. Draught: pink noise, band-pass rising 300 to 600 Hz over 1.5 s.\n4. Captions in src/audio/recipeCaptions.js for each charge: \"Rangefinder ping.\", \"Broadside winding up.\", \"Vent hissing.\", \"Engines roaring.\", \"Draught rising.\"",
+      "design": "Build the one owner for boss warnings and fill in the Maw. The other bosses' sounds come with FX-BOSS-TELL-VOICES-NEW.\n1. Rename src/audio/ironKrakenAudio.js to src/audio/bossTellAudio.js (git mv) and make it general: replace SCORES, ATTACKS and CHARGE_RATE with one frozen table BOSS_TELL_VOICES keyed by encounterId, each { beats: { <beatId>: { charge: <recipeId>, attack: <recipeId>, rate } } }. The two Iron Kraken scores keep their recipes, rates and vent sounds exactly; no other boss has a vent sound. New beats use rate 1. Keep looking the fight up with ironKrakenPresentationFightById: it reads state.capitalBossEncounters.fights first, and the Krakens only reach the page through its second half. The listeners stay the same: capitalBoss:telegraph starts the charge once per cast, capitalBoss:attack plays the attack, capitalBoss:telegraphEnd and capitalBoss:countered cut the charge. Export bindBossTellAudio and change the three lines in src/audio/audioSystem.js that name the old function. src/ui/gameGraphModules.js is generated and loads the old file by name: run node scripts/gen-game-graph-waves.mjs through own-tree and keep only the renamed line. The two Kraken tests import the new module.\n2. Rows for capital_boss_hulk: sounding_shot ping; port_battery, starboard_battery, last_port, last_starboard and crossing_fire bells; stern_check steam; keelbreaker roar; inhale draught. Recipe ids are sfx_tell_maw_<sound>_charge and sfx_tell_maw_<sound>_hit.\n3. Recipes in src/data/audioRecipes.js, oscillator and filtered noise only, in the shapes the file already has (sfx_champion_arrive and sfx_rope_throw_whoosh are the models). A charge lasts 2.6 s, rises a fifth over its first 1.5 s and holds, gain 0.6; it is cut when the warning ends. A hit lasts 0.25 s, same family, gain 0.75. The Maw is struck iron: square wave, low-pass 900 Hz, root 110 Hz. Ping: one clean 880 Hz note. Steam: white noise, band-pass 3,000 Hz. Roar: brown noise, low-pass 600 Hz. Draught: pink noise, band-pass rising 300 to 600 Hz over 1.5 s.\n4. Captions in src/audio/recipeCaptions.js for each charge: \"Rangefinder ping.\", \"Broadside winding up.\", \"Vent hissing.\", \"Engines roaring.\", \"Draught rising.\"\n1 January: FX-BOSS-TELL-VOICES-NEW is closed. Each new boss makes his own sounds in this table. Sound has a low priority now; do this when somebody works on sound anyway.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/bossTellAudio.js,src/audio/ironKrakenAudio.js,src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,src/ui/gameGraphModules.js,test/iron-kraken-audio.test.mjs,test/iron-kraken-worker-presentation.test.mjs,test/boss-tell-voices.test.mjs -- node --test test/boss-tell-voices.test.mjs test/iron-kraken-audio.test.mjs test/iron-kraken-worker-presentation.test.mjs test/audio-recipe-integrity.test.mjs.\nThe new test proves every beat in the table exists in its score, every recipe exists, every charge has a caption, and a live Maw's port battery plays one charge and one hit, and a countered one cuts the charge.",
       "deletes": [
         "src/audio/ironKrakenAudio.js"
@@ -19462,7 +19708,30 @@
         "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
       ],
       "outcome": "You can hear each Pit boss attack coming before you see it land: the Maw's two iron bells before a broadside, the Foreman's sheet-metal wobble, the Yardmaster's warning bell, the Anvil's three hammer rings, the Regent's furnace draw.",
-      "brief": "plans/first-hour/briefs/dir.bosses.md"
+      "brief": "plans/first-hour/briefs/dir.bosses.md",
+      "craft": {
+        "moment": "You have your back to him and you are dealing with four Wasps. Two iron bells. You are already moving before you know why.",
+        "sparks": [
+          "He is a ship and a foundry and a church. Every warning is something being struck, or something breathing.",
+          "The draught before he breathes in is the one nobody learns from a picture: first it gets quiet.",
+          "All warnings rise by a fifth and then hold. Your body learns that the holding note is the time to act."
+        ],
+        "technique": [
+          "One table, one owner. Move the two Iron Kraken scores over first and check that they sound exactly as before. Only then add the Maw.",
+          "Each recipe is oscillators and filtered noise in src/data/audioRecipes.js. Copy sfx_champion_arrive, change one thing at a time.",
+          "Cut the charge the moment the warning ends or is broken. A warning that goes on after you stopped it is a lie.",
+          "For the quiet before the draught turn the room bed down by 6 dB for 0.3 s, then let the noise in."
+        ],
+        "bar": [
+          "With your eyes shut you can say which of the five is coming.",
+          "None of them is louder than your own haul bursting."
+        ],
+        "traps": [
+          "src/ui/gameGraphModules.js is generated. Run the generator named in step 1, never edit it.",
+          "Five sounds from one family can be one mush. Ping, bell, hiss, roar, breath: if two are close, move one an octave."
+        ],
+        "level": "strong"
+      }
     },
     {"id":"FX-BOSS-FIGURES","title":"Each boss has its own four-note figure, played on arrival and upside down at its death","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -33927,14 +34196,14 @@
     {
       "id": "FX-GATES-UNDER-THE-LENS",
       "board": "art",
-      "title": "The gates of the other two rooms stand below the camera",
+      "title": "The ring at the gates of the other two rooms comes down under the camera",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 42,
+      "priority": 60,
       "seat": "astra-high",
-      "budgetMin": 60,
+      "budgetMin": 30,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -33943,17 +34212,15 @@
       ],
       "files": [
         "src/render/arenaSets/spaceArenaKit.js",
-        "test/arena-circuit-signage.test.mjs",
         "test/hall-under-the-lens.test.mjs"
       ],
       "tests": [
         "test/arena-circuit-signage.test.mjs",
-        "test/cryo-level-layout.test.mjs",
-        "test/texture-anisotropy.test.mjs"
+        "test/hall-under-the-lens.test.mjs"
       ],
       "player": "Fighting at a gate in Lagrange or Cryo, you see the gate, the ships and yourself. No beam crosses the glass.",
-      "design": "Why: every gate in the two open rooms has a cross-beam at y 140 and a light bar at 150. In Swarm the lens is 154 above the flight plane at rest, so the beam covers the glass when the pilot fights at a gate, and that is where packs come in.\n1. src/render/arenaSets/spaceArenaKit.js, where postRows and hdrRows are filled for each gate: the posts are 80 tall about the flight plane, so 40 of it is above. The cross-beam at y 140 goes: the sill on the floor already joins the posts and carries the number. The light bar splits into two caps, one on each post, 26 wide, at y 42. Update the comment on the gate frame.\n2. The authored gate ring in the same function: maxHeight 260 becomes 60 and height 180 becomes 0, so it lies as a low arch round the mouth. Shoot it. If the ring looks squashed or cuts the sill, leave the ring out of these two rooms and say so: the posts, the caps and the number are the gate.\n3. test/hall-under-the-lens.test.mjs: nothing the kit builds at a gate stands higher than ROOM_TALLEST_Y (src/data/foundryHall.js).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/spaceArenaKit.js,test/arena-circuit-signage.test.mjs,test/hall-under-the-lens.test.mjs -- node --test test/hall-under-the-lens.test.mjs test/arena-circuit-signage.test.mjs test/cryo-level-layout.test.mjs. Then, inside game-lock, the stills lagrange-start and lagrange-fight-t900, opened.",
+      "design": "The posts, the beam at y 140 and the light bar this row was written for are gone. One thing is left. In src/render/arenaSets/spaceArenaKit.js, just under const loads, place_gate_jump_ring is placed with fit: 190, maxHeight: 260, height: 180. The lens hangs at 154, so when you fight at a gate in Lagrange or Cryo the ring stands in front of the glass, and gates are where packs come in.\n1. Set maxHeight to 60 and height to 0, so it lies as a low arch round the gate's mouth.\n2. In test/hall-under-the-lens.test.mjs add a case: call the same function with two gates and a fake ctx.loadAuthored that keeps its arguments, and assert that height + maxHeight is at most ROOM_TALLEST_Y (64, src/data/foundryHall.js) for every gate.\n3. Somebody with eyes looks at one picture of a Lagrange gate. If the ring looks squashed, delete the whole if block that loads it: the lit sill and the number on the floor are the gate.",
+      "check": "npm test -- test/hall-under-the-lens.test.mjs test/arena-circuit-signage.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -33963,7 +34230,28 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "Fighting at a gate in Lagrange or Cryo, you see the gate, the ships and yourself. No beam crosses the glass.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Six of them come through the gate and you are waiting right in its mouth, and for once you can see them.",
+        "sparks": [
+          "A gate is the best place to fight: everyone comes out of it one behind the other. Until now the game punished you for standing there.",
+          "A low arch you fly over makes you feel tall. Leave the last of the blue light on its rim."
+        ],
+        "technique": [
+          "Open the file, search for place_gate_jump_ring, change the two numbers. That is the whole change.",
+          "For the test, look at how the first case in test/hall-under-the-lens.test.mjs imports the room, and do the same with the kit. Import the kit function that holds the block you changed.",
+          "Run the test once before your change. It must fail. If it passes, it is not looking at the ring."
+        ],
+        "bar": [
+          "Nothing in the two open rooms is drawn between the lens and a ship you can fight.",
+          "The gate still reads as a door from across the room."
+        ],
+        "traps": [
+          "Do not touch the sill, the number or the gate positions. Packs arrive by them.",
+          "Do not scale the model file. Only these two numbers."
+        ],
+        "level": "any"
+      }
     },
     {"id":"PLAY-BOSS-FRAME","title":"A boss fits on the glass with you","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"SIM-SWARM-FIGHTS-ON-THE-GLASS","title":"The pack fights you where you can see it","domain":"SIM","fullRowAt":"c0196beddb"},
