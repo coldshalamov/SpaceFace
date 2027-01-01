@@ -64,7 +64,7 @@ import { C_CRASH as LIGHT_CRASH } from '../core/battle/battleLayout.js';
 import { slowOf } from '../core/battle/packFront.js';
 import { CRYO_HALF_X, CRYO_HALF_Z } from '../data/cryoLevel.js';
 import { burnOf } from '../data/lightKinds.js';
-import { liveSurvivalRun } from '../core/runState.js';
+import { liveSurvivalRun, swarmLuckSeed } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -1678,6 +1678,7 @@ export const survivalArena = {
         installedAt: this._installedAt,
         wave,
         seed,
+        tapSeed: swarmLuckSeed(run) ?? seed,
         rooms: this.foundryLevel.shopRooms(wave),
       });
     }

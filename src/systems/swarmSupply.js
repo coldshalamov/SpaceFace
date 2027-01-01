@@ -34,7 +34,7 @@
 // Init-order only: event-driven, never ticks.
 
 import { mulberry32 } from '../core/rng.js';
-import { liveSwarmRun } from '../core/runState.js';
+import { liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { swarmUpgradeAmount } from '../data/swarmUpgrades.js';
 import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { addCargo } from './cargo.js';
@@ -244,7 +244,7 @@ export const swarmSupply = {
     const state = this.state;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const index = this._dropIndex++;
-    const rng = mulberry32(((run.seed >>> 0) ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0 || 1);
+    const rng = mulberry32(((swarmLuckSeed(run) >>> 0) ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0 || 1);
     const angle = rng() * Math.PI * 2;
     const eject = 12 + rng() * 14;
 

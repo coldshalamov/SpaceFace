@@ -38,7 +38,7 @@
 // with the room. Crate pulls and the spot cursor are run-scoped — they survive the room's
 // per-wave re-arm and reset only when the run ends.
 
-import { liveSwarmRun } from '../core/runState.js';
+import { liveSwarmRun, luckStream } from '../core/runState.js';
 import { makeStream } from '../core/rng.js';
 import { clearPickupAcceptanceRetry } from '../core/pickupAcceptance.js';
 import { runLifetime } from './runSession.js';
@@ -267,7 +267,9 @@ export function createSwarmFloorDirector(ctx) {
   function rollCrateDefId() {
     const catalogue = [...crateFittings()];
     if (!catalogue.length) return null;
-    const rng = state && typeof state.rng === 'function' ? state.rng : null;
+    const run = liveSwarmRun(state);
+    const rng = luckStream(run, `crate:${run?.wave}:${crate.pulls}`)
+      || (state && typeof state.rng === 'function' ? state.rng : null);
     const pick = Math.floor((rng ? rng() : 0) * catalogue.length) % catalogue.length;
     return catalogue[pick].defId;
   }
@@ -501,7 +503,7 @@ export function createSwarmFloorDirector(ctx) {
   }
 
   /** `rooms` are the safe rooms whose pads stand this round, open or not. */
-  function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1, rooms = [] } = {}) {
+  function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1, tapSeed = seed, rooms = [] } = {}) {
     teardown('rearm');
     // OVH-02 — any arena with a row in SWARM_FLOOR_PLANS arms its floor shops; an unplanned
     // arena still mounts nothing because the plan lookup is the only gate.
@@ -553,9 +555,9 @@ export function createSwarmFloorDirector(ctx) {
     });
     // A01-05 — the Forge and the two Taps. Tap offers roll here, at round start,
     // from the mods this run does not own yet; the two pads never vend the same
-    // bottle in the same round. The pour stream is keyed on the run's own seed and
+    // bottle in the same round. The pour stream is keyed on the run's luck and
     // the round number, so re-arms of the same round re-pour the same offers.
-    tapRng = makeStream(seed, `swarm-tap:${wave}`);
+    tapRng = makeStream(tapSeed, `swarm-tap:${wave}`);
     if (plan.forge) {
       spawnForge(plan.forge, anchor, null, arenaId === FOUNDRY_ARENA_ID ? 'Arms the press · Dodge the return stroke' : null);
     }

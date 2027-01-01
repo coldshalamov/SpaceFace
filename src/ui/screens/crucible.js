@@ -29,6 +29,7 @@ import {
   crucibleSetupFor,
   crucibleStarterIdForSetup,
   freshSeed,
+  freshLuckSeed,
   lastCrucibleRuleset,
   lastCrucibleSetup,
   normalizeSeed,
@@ -1960,6 +1961,7 @@ export const crucibleScreen = {
         dailyDateKey: res.dailyDateKey,
         weeklyMutatorId: res.weeklyMutatorId,
         ghostHash: res.ghostHash,
+        ...(res.luckSeed ? { luckSeed: res.luckSeed } : {}),
         ...(res.zeroScrapOpening ? { zeroScrapOpening: true } : {}),
         ...(res.wreck ? { wreck: res.wreck } : {}),
       };
@@ -2344,6 +2346,10 @@ export const crucibleScreen = {
       if (ghostHash != null) payload.ghostHash = ghostHash;
       payload.openingLesson = !conveyor && trainingOpening && trainingApplies();
       if (!conveyor && pendingShare?.wreck) payload.wreck = pendingShare.wreck;
+      // A pasted run deals what it dealt the first time. The pilot's own run gets luck of its own;
+      // a daily, a practice and the Circuit deal everybody the same, and runSession sees to that.
+      const luckSeed = pendingShare ? pendingShare.luckSeed : (conveyor || daily ? null : freshLuckSeed());
+      if (luckSeed) payload.luckSeed = luckSeed;
       if (!conveyor && pendingShare) payload.pastedCode = true;
       const { weeklyMutatorId, challengeMutators, shareDailyKey } = conveyor
         ? { challengeMutators: [] } : doorChallengeTerms();

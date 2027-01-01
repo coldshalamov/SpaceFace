@@ -206,6 +206,7 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
         out.swarmThreats = overrides.swarmThreats.filter((id) => typeof id === 'string' && id);
       }
       if (overrides.swarmTerms) out.swarmTerms = { ...overrides.swarmTerms };
+      if (overrides.luckSeed) out.luckSeed = overrides.luckSeed;
       // SAVE-AND-SOAK-1 Part B: the interrupted run's round-start record rides beside the
       // setup exactly like the stake — the door's Resume word sends it, runSession.begin
       // restores the run envelope from it. It carries its own validation downstream.
@@ -418,6 +419,7 @@ function gameNewOptionsForSandboxConfig(config) {
       swarmStake: config.swarmStake,
       swarmThreats: config.swarmThreats,
       swarmTerms: config.swarmTerms,
+      luckSeed: config.luckSeed,
       openingLesson: config.openingLesson,
       practice: config.practice,
       saucerFlight: config.saucerFlight,
@@ -1458,6 +1460,7 @@ export function applySandboxSetup(ctx, config) {
             ? cfg.swarmThreats
             : undefined,
           swarmTerms: launchRuleset === SWARM_RULESET ? cfg.swarmTerms : undefined,
+          luckSeed: launchRuleset === SWARM_RULESET ? cfg.luckSeed : undefined,
           // SWARM-04: a checkpoint start enters mid-ladder. The schema-validated wave is the
           // ladder's bought entry point — anything ≤1 is an ordinary opening, so the field
           // only travels when a checkpoint is actually picked.

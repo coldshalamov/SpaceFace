@@ -17,6 +17,8 @@ import {
   canTransition,
   createPilotProgress,
   createRunState,
+  isLuckSeed,
+  luckStream,
   runLevelForXp,
   runXpForLevel,
   validateRunDelta,
@@ -497,6 +499,14 @@ export const runSession = {
       if (CRUCIBLE_WEEKLY_ROTATION.includes(weeklyMutatorId)) next.arenaMutators = [weeklyMutatorId];
       const ghostHash = request?.ghostHash;
       if (Number.isInteger(ghostHash) && ghostHash >= 0 && ghostHash <= 0xffffffff) next.telemetry.ghostHash = ghostHash;
+      // The run's own luck: which cards, drops and crates this try deals. The rounds keep run.seed.
+      // A resume keeps what it was saved with, and runs everybody must play alike carry none. Without
+      // one every draw is what it always was, so recordings and old saves play back unchanged.
+      if (!resume && isSwarmRuleset(ruleset) && isLuckSeed(request?.luckSeed) && !next.practice
+        && next.telemetry.dailyDateKey == null && next.telemetry.ghostHash == null
+        && next.telemetry.circuit == null && !CRUCIBLE_WEEKLY_ROTATION.includes(weeklyMutatorId)) {
+        next.telemetry.luckSeed = request.luckSeed;
+      }
       next.telemetry.scrapEarned ??= 0;
       // Before this run takes its number: the saved run it replaces may hold the same one.
       if (!resume && isSwarmRuleset(ruleset) && !next.telemetry.saucerFlight) replacedPaid = settleReplacedRun();
@@ -1319,9 +1329,10 @@ export const runSession = {
    * legendary at the round-five boss break, or a rare legendary from round six.
    */
   _drawPilotCards(state, run, earned = false, redraw = null) {
-    const rng = state && typeof state.rng === 'function' ? state.rng : null;
-    if (!rng) return null;
     const pilot = run.pilot;
+    const rng = luckStream(run, `hand:${run.wave}:${pilot.nodes.length}:${pilot.banked}:${redraw ? (pilot.offer?.rerolls || 0) + 1 : 0}`)
+      || (state && typeof state.rng === 'function' ? state.rng : null);
+    if (!rng) return null;
     const door = pilotDoorForRun(run);
     const eligible = redraw || runPilotCardPool(state, run);
     if (eligible.length === 0) return [];
@@ -1571,7 +1582,7 @@ export const runSession = {
     let offerId = this._roundFourTumblerOfferId(run);
     if (this._bossLegendaryPending === true && run.wave === SWARM_BOSS_FIRST
       && !cards.some((id) => swarmLegendaryByOfferId(id)) && typeof this.state.rng === 'function') {
-      offerId = drawSwarmLegendaryForHand(run, this.state.rng, { forced: true });
+      offerId = drawSwarmLegendaryForHand(run, luckStream(run, `carried:${run.wave}`) || this.state.rng, { forced: true });
     }
     if (!offerId || cards.includes(offerId)) return false;
     const nextCards = [...cards];

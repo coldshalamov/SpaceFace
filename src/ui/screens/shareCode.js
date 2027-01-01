@@ -26,6 +26,7 @@ import {
   saveCrucibleMeta,
   roundProgress,
 } from '../../systems/survivalRecords.js';
+import { isLuckSeed } from '../../core/runState.js';
 import { SWARM_BUILD_NAMES, isSwarmRankCardId, pickBuildName } from '../../data/swarmRanks.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
@@ -109,6 +110,8 @@ export function runShareCodeForRun(setup, result, { ghostHash = null, run = null
     weeklyMutatorId: typeof src.weeklyMutatorId === 'string' ? src.weeklyMutatorId : null,
     ghostHash: Number.isInteger(ghostHash) ? ghostHash : null,
     stake: typeof src.swarmStake === 'string' && src.swarmStake ? src.swarmStake : null,
+    // Only the run itself knows the luck it was dealt: a resume keeps its saved one.
+    luckSeed: isLuckSeed(run?.telemetry?.luckSeed) ? run.telemetry.luckSeed : null,
     // The launch remembered these on the setup (crucibleLaunch); without them a pasted code
     // silently reopened a funded, threat-less Round 1. Explicit v:1 keeps this finished-run
     // envelope (wreck and ghost included) instead of routing to the bare-launch v2 form.
@@ -209,6 +212,7 @@ export function applyRunShareCode(code) {
     weeklyMutatorId: fields.weeklyMutatorId,
     ghostHash: fields.ghostHash,
     stake: fields.stake,
+    ...(fields.luckSeed ? { luckSeed: fields.luckSeed } : {}),
     ...(fields.zeroScrapOpening ? { zeroScrapOpening: true } : {}),
     ...(fields.swarmThreats ? { swarmThreats: fields.swarmThreats } : {}),
     ...(fields.openingLesson !== undefined ? { openingLesson: fields.openingLesson } : {}),

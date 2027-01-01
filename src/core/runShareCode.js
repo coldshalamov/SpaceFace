@@ -14,6 +14,7 @@
 // seeding a different run.
 
 import { hash32 } from './rng.js';
+import { isLuckSeed } from './runState.js';
 import { normalizeLivingHull } from './livingHull.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { FITTING_BY_ID } from '../data/fittings.js';
@@ -280,6 +281,8 @@ export function decodeShareBlock(text, expectedPrefix = null) {
  *   w  weeklyMutatorId (optional)
  *   g  ghostHash  (optional uint32 — the exporter's ghost tape hash; resolves only if the
  *      receiving machine also imported the ghost block)
+ *   u  luckSeed (optional uint32, 1..0xffffffff, v1 only — the run's own luck: which cards, drops
+ *      and crates it dealt. Absent means that luck came from the seed, as in every older code.)
  *   t  swarmStake (optional — the swarm's purse/pressure contract; swarm only)
  *   e  versioned dead hull (optional; exact global position, scars and final fitted modules)
  *   z  zeroScrapOpening (optional, v1 finished-run codes — the launch began at zero Scrap)
@@ -429,6 +432,12 @@ export function normalizeRunShareSpec(input) {
   if (weeklyMutatorId) spec.w = weeklyMutatorId;
   const ghostHash = asHash(src.g != null ? src.g : src.ghostHash);
   if (ghostHash != null) spec.g = ghostHash;
+  const luckSeed = src.u != null ? src.u : src.luckSeed;
+  if (luckSeed != null) {
+    // Another number would be another game under the same code, so never squeeze it into range.
+    if (!isLuckSeed(luckSeed)) return null;
+    spec.u = luckSeed;
+  }
   const stake = asId(src.t != null ? src.t : src.stake);
   if (stake) spec.t = stake;
   const wreckIn = src.e != null ? src.e : src.wreck;
@@ -541,6 +550,7 @@ export function runShareSpecFields(spec) {
     weeklyMutatorId: asId(s.w),
     ghostHash: asHash(s.g),
     stake: asId(s.t),
+    ...(isLuckSeed(s.u) ? { luckSeed: s.u } : {}),
     ...(zeroScrapOpening ? {
       zeroScrapOpening: true, swarmThreats: Array.isArray(s.q) ? s.q.slice() : [], openingLesson: s.o === true,
     } : {}),

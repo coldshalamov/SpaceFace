@@ -3,6 +3,8 @@
 // state.run is never serialized into the save, and it is deliberately absent from
 // src/core/simSnapshot.js's include list.
 
+import { makeStream } from './rng.js';
+
 export const RUN_STATE_SCHEMA_VERSION = 1;
 export const WAVE_CLEARED_SEAM = 'run:waveCleared';
 
@@ -118,12 +120,27 @@ export function runXpForLevel(level) {
 export const ROUND1_CLEAR_FLOOR_XP = runXpForLevel(2);
 
 /**
- * The seed written words are picked from: the run's own luck seed once one is filed, else the run
- * seed. A room flies one written seed, so picking from `run.seed` alone says the same words for ever.
+ * The seed luck is drawn from (drops, supply, shop taps, the words people say): the run's own luck
+ * seed once one is filed, else the run seed. A room flies one written seed so its rounds can be
+ * learned; drawing luck from `run.seed` as well would deal the same things for ever.
  */
 export function swarmLuckSeed(run) {
   const luck = run && run.telemetry && run.telemetry.luckSeed;
   return Number.isInteger(luck) ? luck : run && run.seed;
+}
+
+/**
+ * A stream of its own for one lucky draw, or null for a run without a luck seed. Such a run (every
+ * recording, bot and old save) keeps drawing from state.rng, so it plays back unchanged.
+ */
+export function luckStream(run, label) {
+  const luck = run?.telemetry?.luckSeed;
+  return Number.isInteger(luck) ? makeStream(luck, label) : null;
+}
+
+/** A luck seed a launch or a run code may carry: a whole number from 1 to 0xffffffff. */
+export function isLuckSeed(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 0xffffffff;
 }
 
 /** Level earned by a total XP figure. Monotone, starts at 1, never returns 0 or a fraction. */

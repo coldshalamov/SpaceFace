@@ -23,6 +23,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { NEW_GAME_STARTERS } from '../data/newGameDefaults.js';
 import { FOUNDRY_BUILT_THROUGH_STAGE } from '../data/foundryStages.js';
 import { SF_DEV } from '../core/devMode.js';
+import { isLuckSeed } from '../core/runState.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, openingChallengeMutators, roundProgress, swarmResumeFor } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
@@ -232,6 +233,13 @@ export function freshSeed() {
   return seed || CRUCIBLE_SEED_MIN;
 }
 
+let luckCalls = 0;
+/** Luck for one new try: which cards, drops and crates it deals. Two calls at once still differ. */
+export function freshLuckSeed() {
+  luckCalls += 1;
+  return ((freshSeed() + Math.imul(luckCalls, 0x9e3779b9)) >>> 0) || 1;
+}
+
 export function normalizeSeed(seed) {
   if (typeof seed === 'string') {
     const trimmed = seed.trim();
@@ -262,6 +270,7 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     swarmStake: typeof extras.swarmStake === 'string' ? extras.swarmStake : undefined,
     swarmThreats: Array.isArray(extras.swarmThreats) ? extras.swarmThreats : undefined,
     swarmTerms: extras.swarmTerms,
+    luckSeed: extras.luckSeed,
     openingLesson: extras.openingLesson === true,
     practice: extras.practice === true,
     saucerFlight: extras.saucerFlight === true,
@@ -341,6 +350,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.swarmStake;
   delete launchSetup.swarmThreats;
   delete launchSetup.swarmTerms;
+  delete launchSetup.luckSeed;
   delete launchSetup.zeroScrapOpening;
   delete launchSetup.resume;
   delete launchSetup.pastedCode;
@@ -349,6 +359,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   const swarmThreats = normalizeThreatIds(setup.swarmThreats);
   // Kiln's dare, when the pilot took one off the slip. A retry keeps it.
   const swarmTerms = typeof setup.swarmTerms?.dare === 'string' ? { dare: setup.swarmTerms.dare } : undefined;
+  const luckSeed = isLuckSeed(setup.luckSeed) ? setup.luckSeed : undefined;
   if (weeklyMutatorId === 'weapons_cold') {
     launchSetup.loadout = applyWeaponsColdLoadout(launchSetup.loadout);
   }
@@ -381,6 +392,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // silently fly an easier room under the same result.
   if (swarmThreats.length) lastSetup.swarmThreats = swarmThreats.slice();
   if (swarmTerms) lastSetup.swarmTerms = swarmTerms;
+  if (luckSeed) lastSetup.luckSeed = luckSeed;
   if (zeroScrapOpening) lastSetup.zeroScrapOpening = true;
   // Training is an explicit choice on the Crucible door. A new profile must meet the ordinary
   // opening horde immediately; history is not consent to replace that encounter with a lesson.
@@ -395,6 +407,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     swarmStake,
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
     swarmTerms,
+    luckSeed,
     zeroScrapOpening,
     pastedCode,
     foundryStages: foundryStagesForLaunch(),
@@ -606,6 +619,8 @@ export function swarmPlaySetup({
   return {
     ...setup.value,
     zeroScrapOpening: true,
+    // A launch that names its seed (a recording, a bot, a shared course) keeps that seed's luck.
+    ...(seed == null ? { luckSeed: freshLuckSeed() } : {}),
     loadout: gun ? [{ slotIndex: gun.slotIndex, defId: gun.defId }] : [],
   };
 }
@@ -681,6 +696,7 @@ export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(
   const fixedChallenge = !!(s.dailyDateKey || s.weeklyMutatorId || s.practice || s.ghostHash != null);
   if (retry.ruleset === SWARM_RULESET && !fixedChallenge) {
     s.seed = normalizeSeed(swarmArcadeSeedFor(s.arenaId) ?? freshSeed());
+    s.luckSeed = freshLuckSeed(); // the rounds are learned; what they deal is new every time
     delete s.pastedCode; // a new seed is the pilot's own run again
   }
   return { ...retry, sameSeed: null };
