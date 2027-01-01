@@ -365,7 +365,7 @@ function buildEntityRefs(state, savedCarriers) {
     // same save endpoint the entity serializer writes, or its active tow line is dropped from
     // the combat section while the physics joint still round-trips and duplicates every load.
     else if ((entity.flags && entity.flags.persistent) || (entity.data && entity.data.worldRecordId != null)
-      || (state.onboarding?.hour && ['load', 'thief', 'casing'].includes(entity.data?.hourRole))
+      || (state.onboarding?.hour && entity.data?.hourRole && ['wreck', 'ship'].includes(entity.type))
       || incomingOwners.has(entity.id) || stuntBodies.has(entity.id)) ref = { kind: 'persistent', saveId: String(entity.id) };
     else ref = worldJobCombatRef(state, entity);
     if (ref) refs.set(entityKey(entity.id), ref);

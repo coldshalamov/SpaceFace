@@ -16,7 +16,7 @@ export function hourLean(state) {
     case 'raid': return find(state, 'raider')?.pos;
     case 'feed': return h.core;
     case 'wall': return find(state, PARTS[1])?.pos;
-    case 'beyond': return state.entityList.find(e => e.alive && e.data?.isGate)?.pos;
+    case 'beyond': return find(state, 'next')?.pos || state.entityList.find(e => e.alive && e.data?.isGate)?.pos;
     default: return port(state)?.pos;
   }
 }

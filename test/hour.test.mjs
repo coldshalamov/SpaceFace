@@ -14,6 +14,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { weapons } from '../src/systems/weapons.js';
 import { fields } from '../src/systems/fields.js';
 import { onboarding } from '../src/systems/onboarding.js';
+import { createPointerBond } from '../src/systems/pointerBond.js';
 import { runSession } from '../src/systems/runSession.js';
 import { save } from '../src/save/saveSystem.js';
 import { hourLean, migrateHour } from '../src/features/hour/thread.js';
@@ -22,7 +23,7 @@ import { firstHaulProtectionActive } from '../src/systems/firstHaulProtection.js
 
 async function fly(t, seed, away = false) {
   const h = await adventure(t, { seed, credits: 5000, helm: [aiPorts, createTacticalAISystem({ seed }), flightV3, weapons, fields],
-    after: [runSession, onboarding, { ...save, requestAutosave() { return false; } }] });
+    after: [runSession, createPointerBond(), onboarding, { ...save, requestAutosave() { return false; } }] });
   const { state, bus, registry, step } = h;
   let pilot = h.pilot;
   let station = h.sim.spawn({ type: 'station', pos: { x: 100, z: -700 }, radius: 30,
@@ -133,6 +134,7 @@ async function fly(t, seed, away = false) {
   assert.equal(thread().delay, null);
   assert.equal(thread().shoves, 0);
   await resume('lean');
+  assert.equal(state.player.pointerBond.awake, true);
   if (away) {
     control(['KeyW']);
     step(300);
@@ -212,6 +214,7 @@ async function fly(t, seed, away = false) {
   assert.ok(!tug());
   step(15);
   await resume('feed');
+  if (range(thread().core) > 290) go({ pos: thread().core }, 240);
   step(45);
   row('second meal');
   await resume('return');
@@ -237,6 +240,7 @@ async function fly(t, seed, away = false) {
   assert.equal(state.player.debt, 0);
   assert.ok(state.player.credits > 41);
   await resume('wall');
+  for (let i = 0; i < 3; i++) assert.ok(find('plate' + i));
   assert.ok(!firstHaulProtectionActive(state));
   assert.equal(thread().beat, 'wall');
   const part = find(seed === 73310 ? 'mod_hull_patch_kit_s' : seed === 4242 ? 'mod_veil_step' : 'mod_shield_liner_s');
@@ -245,11 +249,19 @@ async function fly(t, seed, away = false) {
   control([], part.pos, false, part);
   control(['KeyF'], part.pos, false, part);
   control([]);
+  await resume('wall');
+  control(['BracketLeft']);
+  step(30);
+  control([]);
   assert.equal(thread().beat, 'beyond');
   assert.equal(thread().part, part.data.hourRole);
-  assert.ok(state.player.moduleInventory.some(item => item.defId === thread().part));
+  const fitted = () => registry.get('ships').ownedShip().fittings.includes(thread().part);
+  assert.ok(fitted(), JSON.stringify(registry.get('ships').ownedShip().fittings));
+  assert.ok(hourLean(state));
   row(thread().part);
   await resume('beyond');
+  assert.ok(fitted());
+  assert.equal(hourLean(state), find('next').pos);
   bus.emit('game:newGame', {});
   assert.equal(thread(), undefined);
 }

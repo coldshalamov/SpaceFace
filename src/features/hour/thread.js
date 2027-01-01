@@ -6,7 +6,8 @@ import { orderRun } from '../../ai/breakOff.js';
 import { marketRowsFor } from '../../economy/marketModel.js';
 import { addSalvage } from '../../systems/cargo.js';
 import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
-import { makeShipEntitySpec } from '../../systems/ships.js';
+import { buildSlotList, fits, makeShipEntitySpec } from '../../systems/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { TRAFFIC_ROLES } from '../../data/trafficPresentationReads.js';
 import { MODULE_BY_ID } from '../../data/modules.js';
 import { SWARM_SHOVE_CARD_ID } from '../../data/swarmRanks.js';
@@ -103,6 +104,7 @@ export function startHour(owner) {
   registry.get('economy').chargeCredits(state.player.credits, 'impound');
   state.fuel.current = Math.min(state.fuel.current, 8);
   const start = state.entities.get(state.playerId).pos;
+  registry.get('pointerBond')?._crack(start);
   state.onboarding = { active: false, finished: true, hour: {
     beat: 'lean', mood: 'hungry', meals: 0, eaten: 0, shoves: 0, delay: null,
     first: offset(start, 1768, -1768), pulls: 0, stroke: 0,
@@ -129,12 +131,15 @@ function stage(owner) {
   }
   if (h.beat === 'wall') {
     for (const [i, id] of PARTS.entries()) {
-      if (find(state, id)) continue;
       const { x, z, dx, dz } = h.rack;
       const along = (i - 1) * 55;
-      wreck(owner, id, MODULE_BY_ID.get(id).name, { x: x - dz * along, z: z + dx * along }, 4, 5);
+      const seat = { x: x - dz * along, z: z + dx * along };
+      if (!find(state, 'plate' + i)) wreck(owner, 'plate' + i, 'Wreck wall', offset(seat, dx * 28, dz * 28), 210, 17);
+      if (!find(state, id)) wreck(owner, id, MODULE_BY_ID.get(id).name, seat, 4, 8,
+        ['armor_slab', 'weapon_spar', 'engine_section'][i]);
     }
   }
+  if (h.beat === 'beyond') markLoad(state, find(state, 'next'));
 }
 
 export function bindHour(owner) {
@@ -202,10 +207,14 @@ export function stepHour(owner, dt) {
     }
     return;
   }
-  if (h.beat === 'wall' && PARTS.includes(role)) {
-    const defId = role;
-    if (!owner.registry.get('ships').grantModule({ defId, reason: 'wreck-wall' })) return;
-    h.part = defId;
+  if (h.beat === 'wall' && PARTS.includes(role) && state.input.actions.reelDelta < 0) {
+    const ships = owner.registry.get('ships'), hull = ships.ownedShip();
+    const slots = buildSlotList(SHIP_BY_ID.get(hull.defId));
+    const slot = slots.findIndex(s => fits(s, MODULE_BY_ID.get(role)));
+    const issued = ships.issuePart({ defId: role, reason: 'wreck-wall', giver: 'Helios',
+      fit: true, replaces: hull.fittings[slot] });
+    if (!issued) return;
+    h.part = role;
     h.beat = 'beyond';
     h.mood = 'curious';
     owner.registry.get('missions')?._installContract47aColdStart();
@@ -213,6 +222,9 @@ export function stepHour(owner, dt) {
       const body = find(state, id);
       if (body) owner.helpers.removeEntity(body.id);
     }
+    const { x, z, dx, dz } = h.rack;
+    const next = { x: x + 140 * dx, z: z + 140 * dz };
+    markLoad(state, wreck(owner, 'next', 'Drifting drive', next, 22, 14, 'engine_section'));
     return;
   }
   if (['job', 'tow', 'raid', 'feed', 'return'].includes(h.beat)) crossLane(owner, pilot, dt);

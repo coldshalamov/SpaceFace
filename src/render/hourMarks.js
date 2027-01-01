@@ -42,6 +42,11 @@ export function hourMarks(group) {
         tag.visible = true;
       }
       mark('cab', 'M. VENN', 27);
+      if (h.rack) {
+        mark('plate0', 'The patch held.', 43);
+        mark('plate1', 'We took two hits.', 43);
+        mark('plate2', 'I jumped too late.', 43);
+      }
       if (t % 1.5 < 0.65) mark('shuttle', '●     ●', 16, true);
       const target = hourLean(state);
       if (!target) return null;
