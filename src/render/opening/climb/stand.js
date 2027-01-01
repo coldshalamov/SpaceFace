@@ -1,12 +1,12 @@
-import { keeper } from './keeper.js';
+import { keeperBooth } from '../gateParts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import { at,mesh } from '../well/kit.js';
 
-export function tally(wheel,kit) {
+export async function tally(wheel,kit) {
   const box=(mat,x,y,z,width,height,depth)=>
     mesh(wheel,new T.BoxGeometry(width,height,depth),mat,x,y,z);
-  const clerk=keeper(wheel,kit);
+  const clerk=await keeperBooth(wheel);
   box(kit.iron,0,-42,6,17,9,3);
   box(kit.dark,0,-44,8,16,3.2,1);
   box(kit.trim,0,-37.9,8.2,9,.45,2);

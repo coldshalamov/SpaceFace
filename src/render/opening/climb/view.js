@@ -165,7 +165,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     tessera(root,kit),spoil(root,kit),towView(root,kit),yard(kit),gap(root,kit)
   ]);
   const glass=lastBreath(root,kit);
-  const count=countView(root,kit,parts);
+  const count=await countView(root,kit,parts);
   const bridges=crossings(root,kit,parts);
   const crane = craneView(root,kit,parts);
   const barges = await bargeView(root,kit,parts);
@@ -234,7 +234,15 @@ export async function climbView(scene,kit,site,hall,drone) {
         beacon.position.set(p.x-1,-3,p.z+4);
         beacon.intensity=205;
       }
-      if(b.stand?.blind) {
+      if(now-b.stand?.arrival>=8.05 && !b.stand.portX) {
+        count.wheel.updateWorldMatrix(true,false);
+        count.wheel.localToWorld(wake.position.set(-1.19,-39.47,8.75));
+        wake.intensity=61;
+        beacon.color.setHex(0xa8cdff);
+        count.wheel.localToWorld(beacon.position.set(-.29,-40.49,9.07));
+        beacon.intensity=27;
+      }
+      if(b.stand?.portX!=null) {
         beacon.color.setHex(0x93bcff);
         beacon.position.copy(p);
         beacon.position.y=9;

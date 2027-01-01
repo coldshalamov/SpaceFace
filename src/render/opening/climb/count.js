@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tally } from './stand.js';
 import { at,mesh } from '../well/kit.js';
 
-export function countView(root,kit,parts) {
+export async function countView(root,kit,parts) {
   const place=at(root,new T.Group());
   const wheel=at(place,new T.Group());
   wheel.rotation.x=-1.04;
@@ -30,7 +30,7 @@ export function countView(root,kit,parts) {
     .rotateZ(-arc/2),kit.white,12));
   sectors.frustumCulled=shut.frustumCulled=false;
   const pose=new T.Object3D();
-  const stand=tally(wheel,kit);
+  const stand=await tally(wheel,kit);
   const barge=at(place,new T.Group());
   for(const part of [parts.bow,parts.stern]) at(barge,part.clone());
   barge.scale.setScalar(.72);
