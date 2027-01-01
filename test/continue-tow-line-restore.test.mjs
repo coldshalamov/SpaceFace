@@ -15,6 +15,9 @@ import { captureDisplayedLineIdentity } from '../src/core/inputCapture.js';
 import { fnv1a } from '../src/save/checksum.js';
 
 const BOULDER = 'test_fractured_boulder';
+const ORDINARY_FIELD = 'f_test_ordinary';
+const ORDINARY_DECOY_SLOT = '41';
+const ORDINARY_TOWED_SLOT = '42';
 const dom = (d) => ({ kind: 'domEvent', d });
 const speed = (e) => Math.hypot(e.vel.x, e.vel.z);
 const slotOf = (s, id) => s.entities.get(id)?.data?.asteroidSlotId ?? null;
@@ -77,6 +80,67 @@ async function towShardAndSave() {
       towedPos: { x: towed.pos.x, z: towed.pos.z }, savedTowedId: towed.id,
     };
     const envelope = JSON.parse(JSON.stringify(host.registry.get('save').serialize('auto')));
+    return { envelope, saved };
+  } finally { host.dispose(); }
+}
+
+// An ordinary persistent rock (no authored boulder, no fracture/chunk flags) towed on Continue,
+// with a second identical-looking persistent rock nearby. The decoy is spawned first (first-listed
+// in the save), so a restore that re-binds by order or collapses same-type bodies steals the line;
+// only the towed rock's own slot/key keeps it.
+async function towOrdinaryAndSave() {
+  const host = await createSimTestHost({ seed: 4242 });
+  try {
+    const s = host.state;
+    const p = s.entities.get(s.playerId);
+    if (p.pos && Number.isFinite(p.pos.x)) { p.pos.x = 4000; p.pos.z = 3000; }
+    if (p.vel) { p.vel.x = 0; p.vel.z = 0; }
+    await host.step(2);
+    const sector = s.world.currentSectorId;
+    const clear = (a, from, to) => !s.entityList.some((e) => {
+      if (!e || !e.alive || e.id === p.id || !e.pos || e.type === 'projectile' || e.type === 'fx') return false;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, along = dx * Math.cos(a) + dz * Math.sin(a);
+      if (along < from || along > to) return false;
+      return Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) < (e.radius || 10) + 40;
+    });
+    const bearings = [0, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4];
+    const near = bearings.find((a) => clear(a, -20, 160));
+    assert.notEqual(near, undefined, 'a clear bearing for the towed rock');
+    const rock = (slot, a, d) => host.runtime.spawn({ type: 'asteroid',
+      pos: { x: p.pos.x + Math.cos(a) * d, z: p.pos.z + Math.sin(a) * d },
+      radius: 10, mass: 320, hull: 120, hullMax: 120, collides: true, homeSectorId: sector,
+      flags: { persistent: true },
+      data: { typeId: 'ast_metallic', fieldId: ORDINARY_FIELD, homeSectorId: sector, sectorId: sector,
+        asteroidSlotId: slot, size: 10, oreHP: 120, oreHPMax: 120, yieldU: 4 } });
+    // Decoy first and ~80 u from the towed rock: identical type/size/mass/hull. It sits beyond
+    // the towed rock off-bearing, so the real cursor+F latch above takes the towed rock.
+    const decoy = rock(ORDINARY_DECOY_SLOT, near + 0.55, 150);
+    const towed = rock(ORDINARY_TOWED_SLOT, near, 100);
+    await host.step(5);
+    await host.step(1, dom({ type: 'mousemove', clientX: 700, clientY: 300, movementX: 1, movementY: 0, overFlightCanvas: true }),
+      dom({ type: 'cursorProjection', x: towed.pos.x, z: towed.pos.z }));
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(30);
+    assert.equal(s.player.tether.active, true, 'the pilot is roped before the save');
+    assert.equal(s.player.tether.targetId, towed.id, 'the line holds the towed rock, not the decoy');
+    const line = playerLines(s)[0];
+    const ship = s.entities.get(s.playerId);
+    const saved = {
+      lineId: line.id, rest: line.restLength, shipSpeed: speed(ship),
+      dist: Math.hypot(towed.pos.x - ship.pos.x, towed.pos.z - ship.pos.z),
+      towedPos: { x: towed.pos.x, z: towed.pos.z }, savedTowedId: towed.id,
+      decoyPos: { x: decoy.pos.x, z: decoy.pos.z }, savedDecoyId: decoy.id,
+    };
+    assert.ok(Math.hypot(saved.decoyPos.x - saved.towedPos.x, saved.decoyPos.z - saved.towedPos.z) < 100,
+      'the decoy is a nearby body, not a far shard');
+    const envelope = JSON.parse(JSON.stringify(host.registry.get('save').serialize('auto')));
+    const savedSlots = envelope.data.entities.persistent
+      .filter((row) => row?.data?.fieldId === ORDINARY_FIELD)
+      .map((row) => row.data.asteroidSlotId).sort();
+    assert.deepEqual(savedSlots, [ORDINARY_DECOY_SLOT, ORDINARY_TOWED_SLOT],
+      'both ordinary rocks are persistent rows in the save');
     return { envelope, saved };
   } finally { host.dispose(); }
 }
@@ -289,5 +353,49 @@ test('Continue when the towed shard did not come back: the line is cut cleanly, 
     assert.equal(run.ticks, 120);
     assert.equal(run.slots.length, 0, 'nothing is towed');
     assert.ok(run.maxSpeed <= saved.shipSpeed + 15, `the ship is not slung: max ${run.maxSpeed.toFixed(1)} u/s`);
+  } finally { host.dispose(); }
+});
+
+test('Continue mid-tow on an ordinary persistent rock: a nearby lookalike decoy does not steal the line', async (t) => {
+  const { envelope, saved } = await towOrdinaryAndSave();
+  const host = await continueSave(t, envelope);
+  try {
+    const s = host.state;
+    const ship = s.entities.get(s.playerId);
+    const rocks = s.entityList.filter((e) => e && e.alive !== false && e.data?.fieldId === ORDINARY_FIELD);
+    assert.equal(rocks.length, 2, 'both ordinary rocks come back as their own bodies');
+    assert.deepEqual(rocks.map((e) => e.data.asteroidSlotId).sort(),
+      [ORDINARY_DECOY_SLOT, ORDINARY_TOWED_SLOT], 'each rock keeps its own slot');
+    const decoy = rocks.find((e) => e.data.asteroidSlotId === ORDINARY_DECOY_SLOT);
+    assert.ok(!decoy.data.authoredBoulderId && !decoy.data.isChunk && !decoy.data.fractured,
+      'the decoy is an ordinary rock, not a fractured shard');
+    assert.ok(Math.hypot(decoy.pos.x - saved.decoyPos.x, decoy.pos.z - saved.decoyPos.z) < 1,
+      'the decoy comes back at its own saved place, still nearby');
+
+    const lines = playerLines(s);
+    assert.equal(lines.length, 1, 'the saved line is restored');
+    const target = s.entities.get(lines[0].targetId);
+    assert.equal(target.data.asteroidSlotId, ORDINARY_TOWED_SLOT,
+      'the line holds the towed ordinary rock, not the first-listed decoy');
+    assert.notEqual(target.data.asteroidSlotId, decoy.data.asteroidSlotId);
+    assert.ok(Math.hypot(target.pos.x - saved.towedPos.x, target.pos.z - saved.towedPos.z) < 1, 'at its saved place');
+    assert.equal(s.player.tether.active, true);
+    assert.equal(s.player.tether.targetId, target.id, 'the line mirror steers toward that rock');
+    assert.ok(Math.abs(lines[0].restLength - saved.rest) < 1e-6, 'the saved rest length');
+    const live = Math.hypot(target.pos.x - ship.pos.x, target.pos.z - ship.pos.z);
+    assert.ok(Math.abs(live - saved.dist) < 1, `the saved line geometry (${live.toFixed(1)} vs ${saved.dist.toFixed(1)})`);
+
+    const run = await watch(host);
+    assert.equal(run.ticks, 120, 'two seconds of simulation ran');
+    assert.deepEqual(run.slots, [ORDINARY_TOWED_SLOT], 'the line never slips onto the decoy');
+    assert.ok(run.maxSpeed <= saved.shipSpeed + 15,
+      `no energy is injected: max ${run.maxSpeed.toFixed(1)} u/s vs ${saved.shipSpeed.toFixed(1)} u/s saved`);
+
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(3);
+    assert.equal(s.player.tether.active, false, 'one F tap lets go');
+    assert.equal(playerLines(s).length, 0, 'no line is left on the ship');
   } finally { host.dispose(); }
 });
