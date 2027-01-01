@@ -145,11 +145,21 @@ export const FLIGHT_CSS = `
   :root[data-sf-mobile="1"][data-sf-phone="1"][data-sf-mobile-portrait-gate="1"] #sf-touch-overlay .mf-portrait { display:grid; }
 }
 #sf-touch-overlay .mf-portrait-card { display:grid; justify-items:center; gap:24px; max-width:340px; text-align:center; }
-#sf-touch-overlay .mf-portrait-ship { width:min(64vw,260px); height:auto; overflow:visible; }
-#sf-touch-overlay .mf-portrait-hull { fill:rgb(var(--mf-bone) / .94); }
-#sf-touch-overlay .mf-portrait-wing { fill:rgb(var(--mf-bone) / .58); }
-#sf-touch-overlay .mf-portrait-plume { fill:var(--mf-hand); }
-#sf-touch-overlay .mf-portrait-title { margin:0; font:600 18px/1.4 var(--mf-body); font-stretch:100%; letter-spacing:.01em; color:rgb(var(--mf-bone)); }
+#sf-touch-overlay .mf-portrait-ship { width:min(67vw,280px); height:auto; overflow:visible; }
+#sf-touch-overlay .mf-portrait { background:radial-gradient(ellipse at 50% 43%,#122631 0%,#080f16 40%,#05080d 76%); }
+#sf-touch-overlay .mf-portrait-title {
+  margin:0; max-width:18ch; font:700 clamp(20px,5.6vw,25px)/1.17 var(--mf-face);
+  text-wrap:balance; color:#f6efdf;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) #sf-touch-overlay .mf-landscape {
+    transform-origin:100px 87px; animation:mf-rotate-guide 900ms cubic-bezier(.22,.79,.14,1) both;
+  }
+}
+@keyframes mf-rotate-guide {
+  from { transform:rotate(-90deg); opacity:.4; }
+  to { transform:rotate(0deg); opacity:1; }
+}
 /* ---- the stick: an orrery that powers up under the thumb ---- */
 #sf-touch-overlay .mf-stick { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; --mf-r:74px; --mf-tint:226 220 206; --mf-approach:0; --mf-shift:0px; z-index:4; }
 #sf-touch-overlay .mf-stick-svg { position:absolute; width:calc(var(--mf-r) * 3.4); height:calc(var(--mf-r) * 3.4); left:calc(var(--mf-r) * -1.7); top:calc(var(--mf-r) * -1.7); overflow:visible; }
@@ -265,29 +275,46 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-wheel[data-pinned="1"]:not([hidden]) ~ .mf-caption { display:none; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-panel {
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:block;
-  box-sizing:border-box; width:min(420px,calc(100vw - 28px)); max-height:calc(100dvh - 32px);
+  box-sizing:border-box; width:min(466px,calc(100vw - 28px)); max-height:calc(100dvh - 32px);
   overflow:auto; overscroll-behavior:contain; touch-action:pan-y; pointer-events:auto;
-  border:1px solid var(--dp-rule-hi); border-radius:8px; background:var(--sf-pop-glass,var(--dp-metal-0));
+  border:1px solid var(--dp-rule-hi); border-radius:5px; background:linear-gradient(156deg,#152733 0%,#0a151e 55%,#070f17);
   box-shadow:var(--sf-pop-shadow); color:var(--dp-ink);
 }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-panel-head { display:flex; align-items:center; justify-content:space-between;
   gap:10px; padding:8px 12px; border-bottom:1px solid var(--dp-rule); font:720 17px/1.2 var(--mf-face); }
+#sf-touch-overlay .mf-wheel-panel-head strong { border-left:3px solid var(--mf-hand); padding-left:10px; }
 #sf-touch-overlay .mf-wheel-close { min-height:44px; padding:5px 10px; border:1px solid var(--dp-rule); border-radius:4px;
   background:var(--dp-metal-0); color:inherit; font:620 14px/1.2 var(--mf-face); }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-top { position:static; transform:none; width:auto; max-width:none;
   margin:0; padding:0 8px; justify-items:stretch; }
-#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tabs { display:flex; flex-wrap:wrap; gap:0; justify-content:space-evenly; }
-#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab { min-width:44px; min-height:44px; padding:6px; text-transform:none; letter-spacing:0; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tabs { display:flex; flex-wrap:wrap; gap:0; justify-content:space-evenly; border-bottom:1px solid #344550; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab { min-width:44px; min-height:44px; padding:6px; flex:1 0 auto; text-transform:none; letter-spacing:0; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab[aria-pressed="true"] { background:linear-gradient(transparent,#ffc05c13); }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab[aria-pressed="true"]::after { inset:auto 0 -1px; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes { position:static; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:12px; padding:8px 10px 12px; }
-#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node { position:static; width:auto; min-width:0; min-height:72px; aspect-ratio:auto;
-  gap:5px; transform:none; padding:5px 3px; border:1px solid var(--dp-rule); border-radius:5px;
-  background:var(--dp-field); animation:none; }
+  gap:12px; padding:12px; }
+/* Gear, flight and navigation each fit two banks of three. Give
+   Telekinesis and Fullscreen room without abbreviating them. */
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes:not(:has(:nth-child(7))) {
+  grid-template-columns:repeat(3,minmax(0,1fr)); }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node { position:relative; inset:auto!important; width:auto; min-width:0; min-height:72px; aspect-ratio:auto;
+  gap:4px; transform:none; padding:6px 3px; border:1px solid #344c5b; border-radius:3px;
+  background:linear-gradient(#172c39,#0d1d29); animation:none; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node:is(:hover,:focus-visible,:active,[data-selected="1"]) {
+  background:linear-gradient(#453727,#211e19); border-color:var(--mf-hand); color:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node:not(:hover,:focus-visible,:active,[data-selected="1"]) svg { color:var(--mf-line,#94e1f4); }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node:active svg { transform:scale(.92); }
+#sf-touch-overlay .mf-tether > svg.arsenal-icon { position:relative; z-index:2; width:calc(24px * var(--mf-scale)); height:calc(24px * var(--mf-scale)); }
+#sf-touch-overlay :is(.mf-power,.mf-node) svg.arsenal-icon { stroke-width:1.5; stroke-linecap:butt; stroke-linejoin:miter; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node svg { width:32px; height:32px; }
-#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node span { font-weight:650; text-transform:none; text-wrap:balance; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node span { font-weight:650; text-transform:none; text-wrap:balance; overflow-wrap:anywhere; max-width:100%; letter-spacing:0; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node:is(:active,:focus-visible) { border-color:var(--dp-hand); color:var(--dp-hand-hot); }
-@media (max-width:350px) {
+@media (max-width:400px) {
   #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:390px) {
+  #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes:not(:has(:nth-child(7))) {
+    grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-height:599px) and (min-aspect-ratio:1/1) {
  /* The caption and bank tabs use the clear column opposite the half-orbit, below status. */

@@ -6,7 +6,8 @@ import { isThrowArmPayload } from '../masslineThrow.js';
 import { isPhoneLayout } from '../../ui/phoneLayout.js';
 import { seatNote } from './noteSeat.js';
 import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom } from '../../render/tabletopPolicy.js';
-import { ALL_POWERS, POWER_PAGES, icon } from './catalog.js';
+import { ALL_POWERS, POWER_PAGES, icon as utilityIcon } from './catalog.js';
+import { arsenalIcon } from '../../ui/orrery/arsenalGlyphs.js';
 import { MOBILE_CSS_PATH } from './styles.js';
 import { deferCssVisibility, loadCssSidecar } from '../../ui/orrery/cssSidecar.js';
 import { createStick, dialDeg } from './instrument.js';
@@ -17,6 +18,18 @@ import { nearestSwarmFloorPad } from '../../data/swarmFloor.js';
 import { isSwarmControls } from '../../data/swarmControls.js';
 import { hullIdFromEntity } from '../../data/flightFeelEnvelopes.js';
 import { kicksInTank } from '../../data/hullFeel.js';
+
+// Match the armory on the quick strip and the full panel. Only the
+// presentation layer needs the SVG renderer, never the input reducer.
+const powerGlyphs = Object.freeze({
+  well: 'field_well_standard', repel: 'field_repulsor_standard',
+  seed: 'field_seed_standard', cone: 'field_cone_standard',
+  bomb: 'power_charge', gyre: 'power_gyre', tether: 'power_massline', boost: 'power_travel_burn',
+  cloak: 'mod_cloak_mk1', pylon: 'mod_pylon_projector_s',
+});
+function icon(name) {
+  return (powerGlyphs[name] && arsenalIcon(powerGlyphs[name])) || utilityIcon(name);
+}
 
 // A thumb starting on one of these is using the page, not flying. Everything else in the flight field,
 // including HUD text and receipts that are not controls, starts the left stick or the right gun.
@@ -168,10 +181,24 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   </div><button class="mf-guide-open" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 8a4 4 0 1 1 7 3l-3 2v3 M12 20v1"/></svg>Touch controls</button>
   <div class="mf-portrait" role="status" aria-label="Turn your phone sideways to fly">
     <div class="mf-portrait-card">
-      <svg class="mf-portrait-ship" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
-        <path class="mf-portrait-hull" d="M80 5 L103 38 L96 42 L93 69 L112 81 L112 88 L80 80 L48 88 L48 81 L67 69 L64 42 L57 38 Z"/>
-        <path class="mf-portrait-wing" d="M57 38 L30 51 L39 37 Z M103 38 L130 51 L121 37 Z"/>
-        <circle class="mf-portrait-plume" cx="80" cy="86" r="4"/>
+      <svg class="mf-portrait-ship" viewBox="0 0 200 174" aria-hidden="true" focusable="false">
+        <g fill="none">
+          <rect x="65" y="13" width="70" height="148" rx="11" stroke="#516876" stroke-width="1.25" stroke-dasharray="4 3"/>
+          <path d="M149 22a82 82 0 0 1 25 24M51 152a82 82 0 0 1-25-24" stroke="#f5ba49" stroke-width="3"/>
+          <path fill="#f5ba49" d="m178 51-2-14-10 7ZM22 123l2 14 10-7Z"/>
+        </g>
+        <g class="mf-landscape">
+          <rect x="26" y="52" width="148" height="70" rx="10" fill="#0a151e" stroke="#eee7d5" stroke-width="2.5"/>
+          <rect x="31" y="57" width="138" height="60" rx="6" fill="#10212c" stroke="#536c7b"/>
+          <path d="M34 77H37V97H34ZM164 85H166V89H164Z" fill="#7793a1"/>
+          <path d="M49 70V65H57M143 65H151V70M49 104V109H57M143 109H151V104" stroke="#83bccc" fill="none"/>
+          <path d="M49 79H64V80H49ZM43 86H69V88H43ZM52 94H64V95H52Z" fill="#ffc15a"/>
+          <path d="M71 69H85L113 79H122L140 85V89L122 95H113L85 105H71L79 96V78Z" fill="#6299aa"/>
+          <path d="M71 72H91L102 77H87L82 80H71ZM71 102H91L102 97H87L82 94H71ZM76 82H91L98 79H120L135 85V89L120 95H98L91 92H76Z" fill="#e4e1d7"/>
+          <path d="M68 74H79V79H68ZM68 95H79V100H68ZM71 82H82V92H71ZM88 82H92V92H88ZM110 82H120L130 87L120 92H110L115 87Z" fill="#132e40"/>
+          <path d="M65 74H69V79H65ZM65 95H69V100H65ZM68 83H72V91H68ZM95 82H101L106 87L101 92H95L100 87Z" fill="#ffb635"/>
+          <path d="M115 84H121L126 87H118ZM115 90H121L126 87H118Z" fill="#76d8eb"/>
+        </g>
       </svg>
       <p class="mf-portrait-title">Turn your phone sideways to fly</p>
     </div>
