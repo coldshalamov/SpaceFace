@@ -31,7 +31,7 @@ function searches(root, kit) {
     light.target = at(root,new T.Object3D());
     return { pivot, beam, light };
   });
-  return (c,p,now) => units.forEach(({pivot,beam,light},i) => {
+  const aim = (c,p,now) => units.forEach(({pivot,beam,light},i) => {
     const t = c.towers[i], dz = p.z-t.z;
     pivot.visible = dz > -95 && dz < 680;
     const fall = t.at === null ? 0 : T.MathUtils.smoothstep(now-c.start-t.at,0,2);
@@ -45,6 +45,7 @@ function searches(root, kit) {
     light.target.position.copy(target);
     beam.quaternion.setFromUnitVectors(down,target.sub(pivot.position).normalize());
   });
+  return Object.assign(aim,{spots:units.map(u=>u.light)});
 }
 
 export async function climbView(scene,kit,site,hall,drone) {
@@ -77,7 +78,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     bridges(p);
     search(site.climb,p,now);
     crane(site.climb,p,now,camera);
-    barges(site.climb,p,now,camera);
+    barges(site.climb,p,now,camera,search.spots);
     fleet(site.climb,p,now,camera);
   };
   return Object.assign(draw,{dispose:parts.dispose});

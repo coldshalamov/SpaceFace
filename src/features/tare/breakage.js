@@ -80,7 +80,7 @@ export function createBreakage(random, loose = () => {}) {
         p.vx = -Math.sign(t.x)*(6+16*(index*.618%1));
         p.vy = 4*Math.sin(index*11);
         p.vz = 13*Math.cos(index*7)-6;
-        p.size = .55+1.65*(index*.37%1);
+        p.size = .16+3.45*(index*.37%1)**3;
       }
       if (name === 'tooth') {
         p.vz = -21;
