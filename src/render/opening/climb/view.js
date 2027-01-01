@@ -113,36 +113,51 @@ export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
   // Interpolate across the join in the Helios plate, behind all depth.
+  const skyMotion=new T.Vector4();
+  const winter=new T.Color(0x9bbaff);
+  const black=new T.Color(0x030712);
   if(hall.space) {
     hall.space.updateMatrix();
     const join=mesh(root,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
       depthWrite:false,
-      uniforms:{sky:{value:hall.space},crop:{value:hall.space.matrix}},
+      uniforms:{motion:{value:skyMotion},sky:{value:hall.space},crop:{value:hall.space.matrix}},
       vertexShader:`varying vec2 screen;
         void main(){
-          screen=vec2(uv.x,uv.y*(1.-404./720.+.045));
+          screen=uv;
           gl_Position=vec4(screen*2.-1.,.999999,1.);
         }`,
       fragmentShader:`uniform sampler2D sky;
         uniform mat3 crop;
+        uniform vec4 motion;
         varying vec2 screen;
-        vec3 sampleSky(float y){return texture2D(sky,(crop*vec3(screen.x,y,1.)).xy).rgb;}
+        vec3 sampleSky(vec2 uv){return texture2D(sky,(crop*vec3(uv,1.)).xy).rgb;}
         void main(){
-          float y=screen.y, mid=1.-404./720.;
+          vec2 uv=(screen-.5)*motion.z+.5+motion.xy;
+          float y=uv.y, mid=1.-404./720.;
           float f=smoothstep(mid-.045,mid+.045,y);
-          if(y<mid-.045){
-            float city=(1.-smoothstep(.2,.65,screen.x))*(1.-smoothstep(.27,.39,y));
-            gl_FragColor=vec4(sampleSky(y)*(1.-.78*city),1.);
-            return;
-          }
-          vec3 lo=sampleSky(min(y,mid-.004));
-          vec3 hi=sampleSky(max(y,mid+.004));
-          gl_FragColor=vec4(mix(lo,hi,f),1.);
+          vec3 col=sampleSky(uv);
+          if(abs(y-mid)<.045) col=mix(sampleSky(vec2(uv.x,min(y,mid-.004))),
+            sampleSky(vec2(uv.x,max(y,mid+.004))),f);
+          float city=(1.-smoothstep(.2,.65,uv.x))*(1.-smoothstep(.27,.39,y));
+          col*=1.-.78*city;
+          float eclipse=smoothstep(.0,.55,motion.w);
+          col=mix(col,vec3(.28,.48,.75)*dot(col,vec3(.25,.6,.15)),eclipse);
+          gl_FragColor=vec4(col,1.);
         }`
     }));
     join.frustumCulled=false;
     join.renderOrder=-200;
   }
+  // World-space lights on the approaches, well outside the weigh lane.
+  const field=new T.BufferGeometry(), points=[];
+  for(let i=1;i<=1250;i++) {
+    const far=i%13===0;
+    points.push((i*.618034%1-.5)*(far?550:170),far?-90-i%47:(i*.75487%1-.5)*85,-5600-i*.965);
+  }
+  field.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  const traffic=at(root,new T.Points(field,new T.PointsMaterial({
+    color:0x98cffa,size:.47,transparent:true,opacity:.63,depthWrite:false
+  })));
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
   const [ship,scrap,tow,parts]=await Promise.all([
@@ -162,7 +177,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const draw = (now,camera) => {
     hall.room.visible = false;
     root.visible = true;
-    scene.background = hall.space;
+    scene.background = black;
     scene.environmentIntensity = .38;
     if (scene.fog) scene.fog.density = 0;
     const p = site.pilot.pos;
@@ -173,9 +188,17 @@ export async function climbView(scene,kit,site,hall,drone) {
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
     const b=site.climb.tow;
+    traffic.visible=!!b?.end;
+    const alone=now-(b?.end??now);
+    const cold=T.MathUtils.smoothstep(alone,0,16);
+    const zoom=.54*(1-Math.exp(-alone/19));
+    const reverse=b ? .13*(1-T.MathUtils.smoothstep(now-b.start,0,8)) : 0;
+    skyMotion.set(.48*reverse+zoom*(.24-.15*Math.sin(camera.rotation.y)),
+      zoom*(-.36-.1*Math.sin(camera.rotation.x)),1-zoom-reverse,cold);
     if(b?.caught) {
       sun.position.set(62,19,-87);
-      sun.intensity=4.4;
+      sun.color.setHex(0xffe1b7).lerp(winter,cold);
+      sun.intensity=4.4-cold*1.4;
       scene.environmentIntensity=.12;
     }
     ship(b?.stand,site.pilot,now);
