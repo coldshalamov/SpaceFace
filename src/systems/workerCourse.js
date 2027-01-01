@@ -3,14 +3,17 @@
 import { NPC_JOB_KIND } from './npcJobs.js';
 import { queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import { computeAutopilotGuidance } from './flightV3.js';
+import { playerAttached } from './plantSupport.js';
 
 // A working hull this much over the speed it was asked for has been thrown, not driven. The speed governor only
 // coasts above its cap, so it has to brake first: an Ironback shooed from its seam drifted 14,000 WU away and
-// never cut again. A patrol comes off a chase fast on purpose.
+// never cut again. A patrol comes off a chase fast on purpose. A hull on the pilot's Rope goes where he drags it
+// and brakes only once he lets go.
 const THROWN_OFF_WU_S = 30;
-export function thrownOff(entry, entity, speed) {
+export function thrownOff(state, entry, entity, speed) {
   return entry.kind !== NPC_JOB_KIND.PATROL && entry.towAttachmentId == null
-    && Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0) > speed + THROWN_OFF_WU_S;
+    && Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0) > speed + THROWN_OFF_WU_S
+    && !playerAttached(state, entity);
 }
 
 // The course finder looks along the way a hull wants to go, not the way its momentum is taking it. A cutter running

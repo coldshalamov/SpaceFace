@@ -5192,7 +5192,7 @@ export const npcJobsRuntime = {
           const dx = rh.x - entity.pos.x, dz = rh.z - entity.pos.z, far = Math.hypot(dx, dz), gap = far - ROUTE_HOLD_ARRIVE_WU;
           const profile = resolvePropulsionProfile(entity, this.state), decel = Math.max(1, profile.reverseAccel || 0), cruise = Math.max(35, entry.job.speed || 0);
           const closing = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / Math.max(1, far);
-          const brake = gap <= 0 || thrownOff(entry, entity, cruise) || (closing > 0 && closing * closing >= 2 * decel * gap);
+          const brake = gap <= 0 || thrownOff(this.state, entry, entity, cruise) || (closing > 0 && closing * closing >= 2 * decel * gap);
           this._writeIntent(entity, 0, brake ? 0 : routeThrottle(profile, cruise), false, gap > 0 ? Math.atan2(dz, dx) : entity.rot || 0, brake);
           return;
         }
@@ -5385,7 +5385,7 @@ export const npcJobsRuntime = {
         const throttle = speed > 0 ? routeThrottle(profile, speed) : 0;
         const prioritySprint = phase === NPC_JOB_PHASE.TRANSIT
           && isPriorityCourierTransitJob(job, entity);
-        const brake = (!prioritySprint && thrownOff(entry, entity, speed)) || (speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S);
+        const brake = (!prioritySprint && thrownOff(this.state, entry, entity, speed)) || (speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S);
         this._writeIntent(entity, 0, brake ? 0 : throttle, prioritySprint && !brake, aim, brake);
         return;
       }

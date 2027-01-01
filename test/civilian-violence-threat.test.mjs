@@ -82,13 +82,21 @@ for (const [shipId, boosts] of [['ship_ironback', false], ['ship_kestrel', true]
 }
 
 // Above its cap a hull only coasts, so a thrown worker has to brake before it can go back to work.
-for (const [speed, brakes] of [[300, true], [20, false]]) {
-  test(`a working barge ${brakes ? 'thrown off its leg brakes first' : 'at its working pace keeps driving'}`, () => {
+// On the pilot's Rope it goes where he drags it, and a Rope he let go or another ship's line changes nothing.
+const rope = (ownerId, state) => ({ r: { ownerId, targetId: 5, state } });
+for (const [speed, brakes, byId, what] of [
+  [300, true, {}, 'thrown off its leg brakes first'],
+  [20, false, {}, 'at its working pace keeps driving'],
+  [300, false, rope(1, 'active'), "dragged on the pilot's Rope does not brake against him"],
+  [300, true, rope(1, 'broken'), 'brakes once the pilot lets go'],
+  [300, true, rope(2, 'active'), "on somebody else's line still brakes"],
+]) {
+  test(`a working barge ${what}`, () => {
     const hull = makeShipEntitySpec('ship_ironback', { team: 2, pos: { x: 100, z: 0 }, rot: 0 });
     Object.assign(hull, { id: 5, alive: true, rot: 0, vel: { x: 0, z: speed } });
     let sent = null;
     const owner = Object.assign(Object.create(npcJobsRuntime), {
-      state: { simTime: 1, tick: 60, entities: new Map([[5, hull]]), world: { currentSectorId: 'sector_helios_prime' } }, registry: { get: () => null }, helpers: {},
+      state: { simTime: 1, tick: 60, playerId: 1, combat: { attachments: { byId } }, entities: new Map([[5, hull]]), world: { currentSectorId: 'sector_helios_prime' } }, registry: { get: () => null }, helpers: {},
       _writeIntent: (entity, moveX, moveZ, boost, aim, brake = false) => { sent = { moveZ, brake }; },
     });
     owner._drive({ kind: 'miner', job: { id: 'j', kind: 'miner', phase: 'transit', speed: 20, routeIndex: 0, legElapsedS: 1, payload: {},
