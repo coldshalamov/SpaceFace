@@ -684,14 +684,12 @@ async function focusWalk(page, id, restoreArrival) {
   const limit = focusLimit({ phone, viewport });
   const traps = [], notes = [];
   const addTraps = (list) => { for (const t of list) if (!traps.some(o => o.kind === t.kind && o.label === t.label && o.detail === t.detail)) traps.push(t); };
-  // A fresh document without the picture-quiet wait: focus does not need the text effects to finish.
+  // The graph must describe the same settled controls as the picture.
+  // Finishing just the first animation can start a second opacity wipe.
+  // Never finish a view timeline at the wrong end of its scroll range.
   const fresh = async () => {
     await restoreArrival();
-    await page.evaluate(() => {
-      for (const a of document.getAnimations()) {
-        if (a.effect?.getTiming?.().iterations === Infinity) a.pause(); else { try { a.finish(); } catch { /* unresolved effect */ } }
-      }
-    });
+    await settleAnimations(page);
   };
   const controls = (fn, arg) => page.evaluate(async ({ fn, arg }) => (await import('/tools/ui-bench-controls.js'))[fn](document, arg), { fn, arg });
   const active = () => page.evaluate(async () => {
@@ -840,15 +838,14 @@ async function focusWalk(page, id, restoreArrival) {
       // Re-resolve each target in the live list before focusing it: the previous focus may
       // have rebuilt the screen (a slot focus repaints the save stage), detaching the
       // captured node. Same words plus same occurrence among them names the rebuilt twin.
-      const occurrence = (list, el) => {
-        const wanted = label(el);
-        let n = 0;
-        for (const candidate of list) {
-          if (candidate === el) return n;
-          if (label(candidate) === wanted) n += 1;
-        }
-        return 0;
-      };
+      // Detached nodes lose rendered spaces and hidden-key suppression. Capture
+      // each visible name and its occurrence before the first focus redraw.
+      const counts = new Map();
+      const ordinal = nodes.map(({ label: name }) => {
+        const n = counts.get(name) || 0;
+        counts.set(name, n + 1);
+        return n;
+      });
       const selectedAtStart = shown.find(el => el.getAttribute && el.getAttribute('aria-selected') === 'true') || null;
       const selectedLabel = selectedAtStart ? label(selectedAtStart) : null;
       for (const node of nodes) {
@@ -859,15 +856,31 @@ async function focusWalk(page, id, restoreArrival) {
           // repaints the stage without Load/Delete, so their twins vanish until the
           // chosen slot is focused again.
           if (selectedLabel) {
-            const home = input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window))
-              .find(el => label(el) === selectedLabel);
+            // A selected row may include a badge or a differently cased name.
+            // Prefer its actual control while it still belongs to this screen.
+            const home = selectedAtStart.isConnected && root.contains(selectedAtStart) ? selectedAtStart
+              : input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window))
+                .find(el => label(el) === selectedLabel);
             if (home && document.activeElement !== home) home.focus({ preventScroll: true });
           }
-          const targetLabel = label(shown[at]);
-          const targetOccurrence = occurrence(shown, shown[at]);
-          const fresh = input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window));
-          const twins = fresh.filter(el => label(el) === targetLabel);
-          const to = twins[targetOccurrence] || twins[0] || null;
+          const targetLabel = nodes[at].label;
+          const targetOccurrence = ordinal[at];
+          function resolveTarget() {
+            const fresh = input.listGamepadFocusables(root).filter(el => c.isVisibleElement(el, window));
+            if (fresh.includes(shown[at])) return shown[at];
+            return fresh.filter(el => label(el) === targetLabel)[targetOccurrence] || null;
+          }
+          let to = resolveTarget();
+          // Returning to a saved hull starts a deferred record read. Portrait
+          // links start as plain text, and the action list can be replaced.
+          // Require the original target to reappear and actually take focus.
+          if (!to && selectedLabel && (!shown[at].isConnected || shown[at].closest('[data-portrait-field]'))) {
+            const deadline = performance.now() + 600;
+            while (!to && performance.now() < deadline) {
+              await new Promise(resolve => setTimeout(resolve, 40));
+              to = resolveTarget();
+            }
+          }
           if (!to || !to.isConnected) { hits.push({ from: node.label, dir, to: targetLabel, why: 'refuses focus' }); continue; }
           to.focus({ preventScroll: true });
           if (document.activeElement !== to) hits.push({ from: node.label, dir, to: targetLabel, why: 'refuses focus' });
