@@ -74,7 +74,7 @@ export const passage = `
       float sheen = pow(max(0.,dot(reflect(normalize(p-cameraPosition),n),normalize(ray))),9.);
       light += vec3(.06,.32,1.4)*gain*(color*rim+sheen*.49);
     }
-    if (engine.w<=0.) return light;
+    if (engine.w<=0. || abs(p.z-engine.z)>150.) return light;
     vec3 v = p-engine.xyz;
     // Project the pilot and the two drums away from the locomotive, in the
     // receiving material. No shadow map, extra view or screen copy.

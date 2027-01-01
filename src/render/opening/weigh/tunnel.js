@@ -69,14 +69,18 @@ function runoff(road) {
 
 // Ribs and track are ordered along the road. Skip those behind the eye and beyond
 // the second bend without paying another draw for every ten metres of hardware.
-function lengths(mesh, poses) {
+function lengths(mesh, poses, distant = false) {
   const stock = mesh.instanceMatrix.array.slice();
   mesh.frustumCulled = false;
   let first = -1, end = -1;
   return (z, back) => {
     let a = 0, b = poses.length;
-    while (a < b && poses[a][2] < z - (back ? 200 : 11)) a++;
-    while (b > a && poses[b - 1][2] > z + (back ? 11 : 200)) b--;
+    while (a < b && poses[a][2] < z - (back ? 50 : 11)) a++;
+    while (b > a && poses[b - 1][2] > z + (back ? 11 : 50)) b--;
+    if (distant) {
+      if (back) { b = a; a = 0; }
+      else { a = b; b = poses.length; }
+    }
     if (a === first && b === end) return;
     first = a;
     end = b;
@@ -84,6 +88,36 @@ function lengths(mesh, poses) {
     mesh.instanceMatrix.array.set(stock.subarray(16 * a, 16 * b));
     mesh.instanceMatrix.needsUpdate = true;
   };
+}
+
+// Nine beams replace a riveted rib beyond fifty metres.
+function outline(road, stone, poses, track) {
+  const holder = new T.Group();
+  const { box, finish } = stock(holder, stone);
+  if (track) {
+    for (const x of [-3, 0, 3]) box(1, x, -.16, 0, .39, .51, 10);
+    for (let i = -4; i <= 4; i += 2) box(0, 0, -.7, i, 9, .54, .53);
+  } else {
+    box(0, 0, 15.2, 0, 18.45, .86, .69);
+    for (const side of [-1, 1]) {
+      const points = [[22.94,-3.5],[22.94,6],[20.5,10.4],[15,14.25],[9,15.2]];
+      for (let i = 1; i < points.length; i++) {
+        const [x,y] = points[i-1], [a,b] = points[i];
+        box(0, side*(a+x)/2, (b+y)/2, 0, .86, Math.hypot(a-x,b-y), .69, side*Math.atan2(x-a,b-y));
+      }
+    }
+  }
+  finish();
+  const mesh = at(road, new T.InstancedMesh(holder.children[0].geometry, stone, poses.length));
+  const pose = new T.Object3D();
+  poses.forEach(([x,y,z,yaw,scale = 1], i) => {
+    pose.position.set(x,y,z);
+    pose.rotation.y = yaw;
+    pose.scale.z = scale;
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+  });
+  return lengths(mesh, poses, true);
 }
 
 export function tunnel(root, steel, cast, site, rock) {
@@ -140,6 +174,7 @@ export function tunnel(root, steel, cast, site, rock) {
   }
   cast.repeat(road, 'patch', patches, stone);
   const arches = Object.entries(groups).map(([key, poses]) => lengths(cast.repeat(road, key, poses, stone), poses));
+  arches.push(outline(road, stone, ribs, false), outline(road, stone, rails, true));
   cast.repeat(road, 'refuge', bays, stone);
   furnish(road, cast, stone, bays);
   cast.place(road, 'signal', -11, 8.82, -956);
@@ -157,7 +192,7 @@ export function tunnel(root, steel, cast, site, rock) {
     sleepers(z, back);
     for (const trim of arches) trim(z, back);
     water.value = now;
-    signal.material.emissiveIntensity = train(now) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
+    signal.material.emissiveIntensity = train(now, z) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
     paper(lamp.engine);
     return lamp.engine;
   };

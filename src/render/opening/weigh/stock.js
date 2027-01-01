@@ -26,7 +26,7 @@ export function stock(root, material) {
         uv.setXY(i, 128 * tile + 1 + uv.getX(i) * (i < 2 * face ? d : w) / 4,
           uv.getY(i) * (i >= 2 * face && i < 4 * face ? d : h) / 2);
       }
-      if (poses.length < 48) {
+      if (!mill || poses.length < 48) {
         const plain = mill && !bevel ? geo.toNonIndexed() : geo;
         for (const m of poses) short.push(plain.clone().applyMatrix4(m));
         if (plain !== geo) plain.dispose();

@@ -45,24 +45,28 @@ function cutFace(steel, rock, lamp) {
       vec2 span = vec2(.49,.245);
       vec2 st = vec2(.005+mod(tile,2.)*.5,.7525-floor(tile*.5)*.25) + fract(roll)*span;
       vec2 dx = dFdx(roll)*span, dy = dFdy(roll)*span;
-      vec3 steel = textureGrad(mill,st,dx,dy).rgb;
-      vec3 wear = textureGrad(orm,st,dx,dy).rgb;
-      vec3 tooth = textureGrad(relief,st,dx,dy).rgb*2.-1.;
+      float dist = length(cameraPosition-tubeAt);
       bool stone = tile == 4.;
-      if (stone) {
-        vec2 p = fract(roll);
-        vec2 a = dFdx(roll), b = dFdy(roll);
-        vec3 ore = textureGrad(rockColor,p,a,b).rgb;
-        steel = vec3(.76,.82,.84)*dot(ore,vec3(.32,.5,.18));
-        tooth = textureGrad(rockHeight,p,a,b).xyz*2.-1.;
-        wear = textureGrad(rockWear,p,a,b).rgb;
-      }
-      vec3 tangent = normalize(cross(face,abs(face.z)<.93?vec3(0,0,1):vec3(0,1,0)));
-      vec3 n = normalize(face + (tangent*tooth.x+cross(face,tangent)*tooth.y)*.69);
-      vec3 eye = normalize(cameraPosition-tubeAt);
-      float boreX = tubeAt.x - 30.*max(0.,1.-abs(tubeAt.z+745.)/85.);
       bool floorSlab = stone && face.y>.95 && tubeAt.y < -3.4;
-      if (floorSlab) steel = roadway(tubeAt,boreX,n,eye,steel);
+      vec2 p = stone ? fract(roll) : st;
+      vec2 a = stone ? dx/span : dx, b = stone ? dy/span : dy;
+      vec3 steel = stone ? textureGrad(rockColor,p,a,b).rgb : textureGrad(mill,p,a,b).rgb;
+      if (stone) steel = vec3(.76,.82,.84)*dot(steel,vec3(.32,.5,.18));
+      float boreX = tubeAt.x - 30.*max(0.,1.-abs(tubeAt.z+745.)/85.);
+      vec3 n = face;
+      float gloss = 12.;
+      float occlusion = 1.;
+      if (dist<40. && !floorSlab) {
+        vec3 wear = stone ? textureGrad(rockWear,p,a,b).rgb : textureGrad(orm,p,a,b).rgb;
+        vec3 tooth = (stone ? textureGrad(rockHeight,p,a,b).rgb : textureGrad(relief,p,a,b).rgb)*2.-1.;
+        float detail = 1.-smoothstep(32.,40.,dist);
+        gloss = mix(64.,4.,wear.g);
+        occlusion = mix(1.,wear.r,detail);
+        vec3 tangent = normalize(cross(face,abs(face.z)<.93?vec3(0,0,1):vec3(0,1,0)));
+        n = normalize(face + (tangent*tooth.x+cross(face,tangent)*tooth.y)*(.69*detail));
+      }
+      vec3 eye = normalize(cameraPosition-tubeAt);
+      if (floorSlab && dist < 40.) steel = mix(roadway(tubeAt,boreX,n,eye,steel),steel, smoothstep(34.,40.,dist));
       if (tile==6.) {
         float section = mod(floor((tubeAt.z+1007.5)/5.),7.);
         if (section<4.) steel = dot(steel,vec3(.35,.45,.2))*vec3(.65,.75,.72);
@@ -73,17 +77,19 @@ function cutFace(steel, rock, lamp) {
       float nearBulb = min(dot(left,left),dot(right,right));
       float falloff = (tubeAt.z < -965. ? 125. : 13.)/(6.+nearBulb+pow(abs(tubeAt.y-3.),2.));
       float crown = smoothstep(1.,17., tubeAt.y);
-      float dist = length(cameraPosition-tubeAt);
       float damp = 1. - .6*smoothstep(0.,1.,(-tubeAt.y-1.5)*.55);
-      vec3 bulb = normalize(vec3(-sign(boreX)*18.-boreX, 4.-tubeAt.y, 6.));
-      float shine = pow(max(0.,dot(reflect(-eye,n),bulb)),mix(64.,4.,wear.g));
+      float shine = 0.;
+      if (nearBulb<324. && dist<40. && !floorSlab) {
+        vec3 bulb = normalize(vec3(-sign(boreX)*18.-boreX, 4.-tubeAt.y, 6.));
+        shine = pow(max(0.,dot(reflect(-eye,n),bulb)),gloss);
+      }
       vec3 grazing = normalize(vec3(-sign(boreX)*.32,.51,.93));
       float passage = .12+.63*max(0.,dot(n,grazing))*(.54+.46*cos(tubeAt.z*.6283));
-      vec3 base = steel*wear.r*(1.15-.73*crown)*damp*passage*vec3(.72,.84,.94);
+      vec3 base = steel*occlusion*(1.15-.73*crown)*damp*passage*vec3(.72,.84,.94);
       vec3 sodium = vec3(1.,.46,.13)*(steel + .16*shine);
       vec3 light = base + sodium*falloff + vec3(.2,.22,.21)*pow(max(0.,dot(n,eye)),8.)*exp(-dist*.05);
       if (floorSlab) light = steel*(.75+.23*passage)+sodium*falloff*.4;
-      light += spill(tubeAt,n,steel+.076);
+      if (dist<65. || (engine.w>0. && abs(tubeAt.z-engine.z)<150.)) light += spill(tubeAt,n,steel+.076);
       if (floorSlab) {
         vec2 under = (tubeAt.xz-pilot.xz+aim.xz*1.86)/vec2(2.7,3.6);
         light *= 1.-.78*exp(-dot(under,under));

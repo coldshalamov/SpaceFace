@@ -4,11 +4,14 @@ import { at } from '../well/kit.js';
 
 export function freight(road, fleet, site, engine) {
   const cars = Array.from({ length: 6 }, (_, i) => at(road, fleet.car(i)));
+  // Rehearsal draws all three levels once. Automatic LOD selection would
+  // hide the near and middle buffers before the first upload.
+  for (const car of cars) car.autoUpdate = false;
   const nose = at(cars[0], new T.PointLight(0xffe5b8, 800, 29), -2, 1.3, 13);
   at(cars[0], new T.Mesh(new T.CircleGeometry(.71, 24),
     new T.MeshBasicMaterial({ color: 0xfff2d6 })), -2, 1.3, 10.86);
   let start;
-  return now => {
+  return (now, eyeZ) => {
     // The standalone inbound preview currently opens the shutter without building the ride.
     // Keep the preview on the same line and relinquish it as soon as there are real wagons.
     if (site.beat.id === 'haulway-in') start ??= now;
@@ -27,6 +30,9 @@ export function freight(road, fleet, site, engine) {
       if (!car.visible) continue;
       const p = railAt(s);
       car.position.set(body?.pos.x ?? p.x, 0, body?.pos.z ?? -p.y);
+      const distance = Math.hypot(car.position.x-site.pilot.pos.x, car.position.z-eyeZ);
+      const level = distance < 31 ? 0 : distance < 67 ? 1 : 2;
+      for (let k = 0; k < car.levels.length; k++) car.levels[k].object.visible = k === level;
       car.rotation.set(0, Math.atan2(p.dx, -p.dy), 0);
     }
     nose.intensity = 790 + 45 * Math.sin(now * 22);
