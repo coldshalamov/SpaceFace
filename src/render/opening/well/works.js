@@ -4,6 +4,7 @@ import { layBoxOnSheet, STEEL } from '../../arenaSets/foundrySteelSheet.js';
 import { buildFoundrySeatedLamp } from '../../arenaSets/foundryDeckLamps.js';
 import { fillWindows } from './carriers.js';
 import { storeLight } from './storedLight.js';
+import { enamel } from './enamel.js';
 import { at } from './kit.js';
 
 // One draw per finish and section. Dimensions live in the instance, so
@@ -19,7 +20,7 @@ export function works(parent, k) {
   const bulb = new T.MeshBasicMaterial({ vertexColors: true });
   const box = new T.BoxGeometry();
   const sheets = new Map();
-  let linen, cotton;
+  let plate;
   function steel(island) {
     if (!sheets.has(island)) sheets.set(island, layBoxOnSheet(box.clone(), island, STEEL.rail));
     return sheets.get(island);
@@ -56,23 +57,10 @@ export function works(parent, k) {
       const pos = new T.Vector3(x, y, z).applyMatrix4(frame);
       k.lamps.push({ layer: 0, x: pos.x, z: pos.z, radius: size * 5, strength: gain });
     },
-    laundry(x, y, z, n) {
-      if (!linen) {
-        // Fold the short return over the rail. Two pinches at the top,
-        // wider loose folds and a turned hem at the bottom.
-        linen = new T.PlaneGeometry(1, 1, 14, 9);
-        const p = linen.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-          const u = p.getX(i), v = .5 - p.getY(i);
-          const pleat = Math.sin(19 * u + .55 * v) + .3 * Math.cos(45 * u);
-          p.setXYZ(i, u * (.88 + .12 * v), -Math.abs(v - .2) + .02 * pleat,
-            (v < .2 ? .29 : -.24) + v * .1 * pleat - .26 * v * v);
-        }
-        linen.computeVertexNormals();
-        cotton = new T.MeshStandardMaterial({ roughness: .98, side: T.DoubleSide });
-      }
-      const dyes = [0xb98750, 0xdacbb1, 0x766353, 0xa14c2c, 0xa79878];
-      piece(linen, cotton, dyes[n % dyes.length], x, y, z, 1.7 + n % 3, 3 + n % 4, 1, 0, .06 * Math.sin(n));
+    number(x, y, z, n) {
+      plate ??= enamel();
+      const { geometry, material } = plate(n);
+      piece(geometry, material, 0xffffff, x, y, z, 1, 1, 1, Math.PI);
     },
     rubble(x, y, z, r, seed) {
       piece(stone, k.rock, 0xffffff, x, y, z, r, r * .72, r * .87, seed * 3, seed);

@@ -32,10 +32,10 @@ function drawers(w, k, span, cells, start) {
     }
     w.fitting('cell/' + n + '/lamp');
     if (n % 9 === 2 || n % 17 === 5) {
-      w.fitting('cell/' + n + '/linen');
-      w.laundry(u + 1, y + 1.8, -8, n);
-      if (n % 3) w.laundry(u - 3, y + 1.8, -8, n + 1);
-      w.fitting('cell/' + n + '/lamp');
+      w.beam(dark, u, y + 2, -8.26, 5.8, 3, .19);
+      w.number(u, y + 2, -8.37, n + 1);
+      w.beam(iron, u, y + 3.85, -8.45, 3.2, .21, 1.5);
+      w.lamp(u, y + 3.66, -8.94, 1.9, .87, 0xffebce);
     }
     const lamp = roomLamp(n);
     if (lamp) w.lamp(u - 1, y + 6.2, -6, 1.75, 1.3, lamp);
