@@ -64,10 +64,10 @@ def cell(v=0,far=False,design=1):
     else:
         for z in [.13,1.52,3.12,4.05]:plate(0,0,-.21,z,12.6,.29,.16,.02)
         for i in range(17):plate(0,0,-.064,.23+i*.23,12.6,.032,.035)
-    plate(6,0,-.13,4.16,12.6,.32,.16,b)
-    plate(7,4.12,2.25,.45,1.9,4.48,.44,b,.16)
+    plate([6,0,2][v],0,-.13,4.16,12.6,.32,.16,b)
+    plate([7,6,0][v],4.12,2.25,.45,1.9,4.48,.44,b,.16)
     plate(3,4.1,2.6,.72,1.33,.48,.12)
-    plate(0,-4.1,2.43,.43,1.84,4.86,.59,b)
+    plate([0,7,6][v],-4.1,2.43,.43,1.84,4.86,.59,b)
     for i in [-2,-1,0,1,2]:
         plate(1,i*.98,2.65,.58,.095,4.4,.12,b*.45)
     for y in ([1.13] if far else [.54,1.13]):
@@ -106,7 +106,7 @@ def cell(v=0,far=False,design=1):
             for j in [-1,1]:pin(1,s*5.43+j*.24,y,1.25,.071,.13,6)
     for y in [1,3.83]:
         plate(2 if y==1 else 0,4.78,y,.77,.74,.32,.13,.02)
-        pin(1,5.01,y,.85,.105,.58,8,'z')
+        pin(5,5.01,y,.85,.105,.58,8,'z')
         for j in [-1,1]:pin(1,4.54,y+j*.083,.86,.046,.07,6)
     plate(1,4.1,2.34,.85,1.41,.088,.42,.02)
     tube(1,.055,(3.51,1.29,.65),(3.51,1.4,.89),(3.51,1.99,.89),(3.51,2.1,.65))
@@ -159,8 +159,16 @@ def rack(design=1):
             brace(0,(s*.98,4.46),(s*knee,3.07),z,.18,.09,.016)
         for x,y in [(1,4.54),(knee,3.01)]:
             pin(0,s*x,y,0,.32,.64,16)
-            pin(1,s*x,y,0,.241,.74,16)
-            pin(6,s*x,y,0,.108,.81,6)
+            pin(5,s*x,y,0,.241,.74,16)
+            pin(3,s*x,y,0,.17,.765,16)
+            add(1 if s>0 else 5,f'cyl(.128,.836,segs=6,axis=y) | bevel(all,.009) | move({s*x},0,{y})')
+            for j in [-1,1]:
+                plate(3,s*x,y,j*.418,.144,.026,.009)
+                pin(5,s*x+.087,y+.17,j*.379,.032,.041,6)
+        for z in [-.218,.218]:
+            brace(6,(s*1.54,3.38),(s*1.31,3.75),z,.305,.063,.012)
+            for a,h in [(1.53,3.46),(1.34,3.71)]:
+                pin(1,s*a,h,z*1.3,.049,.139,6)
         brace(1,(s*(knee-.16),2.86),(s*1.23,1.19),.21,.106,.102,.019)
         brace(3,(s*(knee-.16),2.86),(s*1.49,1.94),.23,.224,.168,.027)
         plate(1,s*.989,.628,0,.51,.19,.51,.028,.071)
@@ -321,6 +329,29 @@ def adjacent():
     plate(3,0,.5,.99,3.68,.23,.12)
     plate(1,0,1.56,1.14,2.57,1.06,.082)
 
+def gate(design=2):
+    plate(0,13.75,0,-.19,27.48,43.98,1.17,.11)
+    for i in range(6):
+        y=-22+(i+.5)*44/6
+        seam=[10,18,14][i%3]
+        for a,b in [(1,seam),(seam,27.44)]:
+            plate(6 if i==0 else 7 if i==3 else 0,(a+b)/2,y,.58,b-a-.081,7.23,.68,.071,.36)
+    for x in [1,24.41]:
+        plate(0,x,0,1.53,1.96,44,3.91,.14)
+        plate(1,x,0,3.53,1.66,44,.38,.068)
+    for y in [-16,0,16]:
+        for s in [-1,1]:
+            if design==0:
+                brace(6,(2,y),(25,y+s*5.01),1.74,1.16,2.18,.11)
+            if design==1:
+                plate(7,13.5,y+s*3.2,1.74,25,1.54,2.36,.18)
+            if design==2:
+                poly(7,[(2,y+s*.34),(24,y+s*.34),(24,y+s*5.29),(17,y+s*2.41),(6,y+s*1.72),(2,y+s*1.72)],1.95,2.43,.145)
+        pin(0,26.1,y,2.86,2.57,9.82,16,'z')
+        for s in [-1,1]:
+            pin(1,26.1,y+s*3.22,2.86,2.92,2.69,16,'z')
+            pin(6,26.1,y+s*5,2.86,2.14,1.24,16,'z')
+
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d)
     build=globals()[family]
@@ -345,5 +376,5 @@ with tempfile.TemporaryDirectory() as d:
                     cell(v,far)
                     cast('cell'+('Far' if far else '')+str(v))
         subprocess.run([blender,'-b','-t','3','--factory-startup','--python-exit-code','1',
-            '-P',str(Path(__file__).with_name('proof.py')),'--',str(tmp),family,stage],check=True)
+            '-P',str(Path(__file__).with_name('proof.py')),'--',*sys.argv[3:],str(tmp),family,stage],check=True)
 

@@ -5,13 +5,40 @@ const base = './assets/opening/cabinet/';
 
 export async function rackSteel(underTubes) {
   const loader = new T.TextureLoader();
-  const [map, normalMap, orm] = await Promise.all(
-    ['mill', 'relief', 'orm'].map(name => loader.loadAsync(base + name + '.webp')));
+  const [map, normalMap, orm, scale] = await Promise.all(
+    ['mill', 'relief', 'orm', 'scale'].map(name => loader.loadAsync(base + name + '.webp')));
   map.colorSpace = T.SRGBColorSpace;
-  const material = underTubes(new T.MeshStandardMaterial({
+  scale.wrapS = scale.wrapT = T.RepeatWrapping;
+  const material = new T.MeshStandardMaterial({
     map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm,
     roughness: 1, metalness: 1,
-  }));
+  });
+  // U includes the casting number in steps of 128. Keep derivatives continuous
+  // across the repeat for both the mip choice and Three's tangent frame.
+  material.defines = { ...material.defines, CABINET_TRIMS: 1 };
+  material.onBeforeCompile = shader => {
+    shader.uniforms.millScale = { value: scale };
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
+      #include <common>
+      uniform sampler2D millScale;
+      vec4 cabinetRoll(sampler2D sheet, vec2 p) {
+        float t = floor(p.x / 128.);
+        vec2 origin = vec2(mod(t,2.)*.5, .75-floor(t*.5)*.25);
+        vec2 span = vec2(.49,.245);
+        return textureGrad(sheet, origin + vec2(.005,.0025) + fract(p)*span,
+          dFdx(p)*span, dFdy(p)*span);
+      }`);
+    for (const key of ['map_fragment', 'aomap_fragment', 'roughnessmap_fragment',
+      'metalnessmap_fragment', 'normal_fragment_maps']) {
+      let source = T.ShaderChunk[key].replaceAll('texture2D(', 'cabinetRoll(');
+      if (key === 'roughnessmap_fragment') source += `
+        vec3 tooth = texture2D(millScale, vMapUv*vec2(8.,4.)).rgb - .5;
+        roughnessFactor = clamp(roughnessFactor + tooth.z, .18, .95);`;
+      if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
+    }
+  };
+  underTubes(material);
   const cache = new Map();
   async function load(name) {
     const response = await fetch(base + name + '.bin');
@@ -31,7 +58,7 @@ export async function rackSteel(underTubes) {
     async dispose() {
       for (const part of await Promise.allSettled(cache.values())) part.value?.geometry.dispose();
       cache.clear();
-      for (const resource of [material, map, normalMap, orm]) resource.dispose();
+      for (const resource of [material, map, normalMap, orm, scale]) resource.dispose();
     },
   };
 }

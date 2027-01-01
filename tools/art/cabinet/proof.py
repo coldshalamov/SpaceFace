@@ -21,17 +21,26 @@ def read(path):
     mesh.from_pydata(verts,[],faces)
     mesh.update()
     uv=mesh.uv_layers.new()
+    coords=mesh.uv_layers.new(name='local')
+    uv=mesh.uv_layers[0]
+    scale=.25 if name in ('cell','gate','crossing') else .5
     for f,t in zip(mesh.polygons,tiles):
         # Along the long edge, across the roll. Preserve hand-polished lips.
         p=[mesh.vertices[i].co for i in f.vertices]
-        u=max((a-c for a,c in zip(p,p[1:]+p[:1])),key=lambda a:a.length).normalized()
+        u=Vector((0,0,1)).cross(f.normal)
+        if u.length<.1:u=Vector((1,0,0)).cross(f.normal)
+        u.normalize()
         v=f.normal.cross(u)
         xs=[a.dot(u) for a in p]
         ys=[a.dot(v) for a in p]
         lo,bot=min(xs),min(ys)
+        if t in (0,2,6,7) and f.area<.018 and len(p)==4:t=1
+        f.material_index=t
         for j,x,y in zip(f.loop_indices,xs,ys):
-            uv.data[j].uv=((t%2+.01+.98*(x-lo)/max(.001,max(xs)-lo))/2,
-                          1-(t//2+.99-.98*(y-bot)/max(.001,max(ys)-bot))/4)
+            s=(x-lo)*scale+(lo*.73)%1
+            r=(y-bot)*scale*2+(bot*.37)%1
+            coords.data[j].uv=(s,r)
+            uv.data[j].uv=(128*t+s,r)
     print(path.stem,len(mesh.loop_triangles),flush=True)
     if int(stage)>=4:
         data=[]
@@ -44,34 +53,82 @@ def read(path):
                     data.append((y,z,x,c,d,a,*uv.data[i].uv))
                 else:
                     data.append((x,z,-y,a,d,-c,*uv.data[i].uv))
-        np.array(data,dtype='<f4').tofile(out/(path.stem+'.bin'))
+        target=out/(path.stem+'.bin')
+        packed=np.array(data,dtype='<f4').tobytes()
+        if not target.exists() or target.read_bytes()!=packed:
+            swap=target.with_suffix('.part')
+            swap.write_bytes(packed)
+            swap.replace(target)
     return mesh
 mat=b.data.materials.new('Foundry')
 mat.use_nodes=True
 nodes=mat.node_tree.nodes
 link=mat.node_tree.links.new
 shader=nodes.get('Principled BSDF')
+local=nodes.new('ShaderNodeUVMap')
+local.uv_map='local'
+def transform(op,source,value):
+    node=nodes.new('ShaderNodeVectorMath')
+    node.operation=op
+    link(source,node.inputs[0])
+    node.inputs[1].default_value=value
+    return node.outputs[0]
+wrapped=transform('FRACTION',local.outputs[0],(0,0,0))
+offset=transform('ADD',transform('MULTIPLY',wrapped,(.49,.245,1)),(.005,.0025,0))
+offset.node.name='trim'
 def tex(s):
     node=nodes.new('ShaderNodeTexImage')
+    link(offset,node.inputs[0])
     node.image=b.data.images.load(str(out/(s+'.webp')))
     if s!='mill':node.image.colorspace_settings.name='Non-Color'
     return node.outputs[0]
 link(tex('mill'),shader.inputs['Base Color'])
 normal=nodes.new('ShaderNodeNormalMap')
-link(tex('relief'),normal.inputs['Color'])
+normal.uv_map='local'
+micro=nodes.new('ShaderNodeTexImage')
+micro.image=b.data.images.load(str(out/'scale.webp'))
+micro.image.colorspace_settings.name='Non-Color'
+k=8 if name=='rack' or name=='drawer' else 16
+link(transform('MULTIPLY',local.outputs[0],(k,k/2,1)),micro.inputs[0])
+delta=transform('SUBTRACT',micro.outputs[0],(.5,.5,.5))
+combine=nodes.new('ShaderNodeVectorMath')
+combine.operation='ADD'
+link(tex('relief'),combine.inputs[0])
+link(transform('MULTIPLY',delta,(.5,.5,0)),combine.inputs[1])
+link(combine.outputs[0],normal.inputs['Color'])
 link(normal.outputs[0],shader.inputs['Normal'])
 split=nodes.new('ShaderNodeSeparateColor')
 link(tex('orm'),split.inputs[0])
-link(split.outputs[1],shader.inputs['Roughness'])
+rough=nodes.new('ShaderNodeMath')
+rough.operation='ADD'
+extra=nodes.new('ShaderNodeSeparateXYZ')
+link(delta,extra.inputs[0])
+link(split.outputs[1],rough.inputs[0])
+link(extra.outputs[2],rough.inputs[1])
+link(rough.outputs[0],shader.inputs['Roughness'])
 link(split.outputs[2],shader.inputs['Metallic'])
+trims=[]
+for i in range(8):
+    m=mat.copy()
+    m.node_tree.nodes['trim'].inputs[1].default_value=(.005+.5*(i%2),.7525-.25*(i//2),0)
+    trims.append(m)
 for path in Path(tmp).glob('*.obj'):
     mesh=read(path)
     if path.stem=='drawerFar':continue
     if path.stem.startswith('cell') and path.stem!=name:continue
+    if '--pack' in sys.argv:continue
     o=b.data.objects.new(path.stem,mesh)
     scene.collection.objects.link(o)
-    mesh.materials.append(mat)
-if name=='cell':
+    for m in trims:mesh.materials.append(m)
+    if name=='gate':
+        o.location.x=1.04
+        left=o.copy()
+        left.location.x=-1.04
+        left.scale.x=-1
+        scene.collection.objects.link(left)
+if '--pack' in sys.argv:sys.exit(0)
+compare='--compare' in sys.argv
+if name=='cell' and not compare:
     b.ops.mesh.primitive_cube_add(location=(0,-.24,2.65),scale=(2.75,.01,2.15))
     glass=b.data.materials.new('window proxy')
     glass.use_nodes=True
@@ -83,9 +140,9 @@ scene.world=b.data.worlds.new('Shaft')
 scene.world.use_nodes=True
 scene.world.node_tree.nodes.get('Background').inputs[0].default_value=(.013,.009,.007,1)
 scene.render.engine='CYCLES'
-scene.cycles.samples=2
+scene.cycles.samples=12 if compare else 3
 scene.cycles.max_bounces=1
-scene.cycles.use_denoising=True
+scene.cycles.use_denoising=not compare
 scene.render.resolution_percentage=100
 scene.render.resolution_x=512
 scene.render.resolution_y=288
@@ -101,7 +158,21 @@ dist,center,direction,span={
     'drawer':(8,(0,0,-.65),(.73,-1,.18),8),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]
-for x,y,z,power,color in [(-.23,-.35,.52,14,(1,.48,.16)),(.48,-.3,.02,5,(1,.79,.58))]:
+if compare:
+    scene.world.node_tree.nodes.get('Background').inputs[0].default_value=(0,0,0,1)
+    dist=2 if name=='rack' else 8
+    if name=='rack':center=(1.61,0,3.14)
+    span=dist
+    scene.render.resolution_x=640
+    scene.render.resolution_y=360
+    steel=list(scene.objects)
+    b.ops.import_scene.gltf(filepath=str(Path('assets/ships/parts/places/place_mining_drone.glb').resolve()))
+    drone=[obj for obj in scene.objects if obj not in steel]
+    for obj in drone:
+        if obj.parent is None:obj.location+=Vector(center)-Vector((2,0,.6))
+        obj.hide_render=True
+for x,y,z,power,color in [(-.23,-.52,.46,19,(1,.48,.16)),(.48,-.3,.02,5,(1,.79,.58))]:
+    if compare and x>0:continue
     b.ops.object.light_add(type='AREA',location=Vector(center)+Vector((x,y,z))*span)
     lamp=b.context.object
     lamp.rotation_euler=(Vector(center)-lamp.location).to_track_quat('-Z','Y').to_euler()
@@ -110,7 +181,10 @@ for x,y,z,power,color in [(-.23,-.35,.52,14,(1,.48,.16)),(.48,-.3,.02,5,(1,.79,.
     lamp.data.size=span*.92
     lamp.data.size_y=.23
     lamp.data.color=color
-for suffix,k in [('',1),('near',.5)]:
+for suffix,k in ([('metal',1),('drone',1)] if compare else [('',1),('near',.5)]):
+    if suffix=='drone':
+        for obj in steel:obj.hide_render=True
+        for obj in drone:obj.hide_render=obj.type=='MESH' and not obj.name.startswith('LOD0_')
     cam.location=Vector(center)+Vector(direction).normalized()*dist*k
     cam.rotation_euler=(-Vector(direction)).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(job/(name+stage+suffix+'.jpg'))
