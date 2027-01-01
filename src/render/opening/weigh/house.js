@@ -2,17 +2,32 @@
 import * as T from 'three';
 import { at } from '../well/kit.js';
 import { stock, lights } from './stock.js';
+import { intake } from './queue.js';
 import { tunnel } from './tunnel.js';
 
-export function weighhouse(root, inside, site, camera, rock) {
+export function weighhouse(root, inside, site, camera, rock, drawer) {
   const steel = inside.children.find(o => o.material?.defines?.CABINET_TRIMS).material;
   const hall = at(root, new T.Group());
   const { box, finish } = stock(hall, steel);
+  const throat = intake(hall, steel, drawer);
   const amber = [], white = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 2; i < 12; i++) {
     const z = -1062.5 + i * 5;
-    const spread = i >= 9 ? 23 : 9;
-    box(0, 0, 7.7, z, spread * 2, .4, 5);
+    const works = i >= 4 && i <= 7;
+    const spread = i >= 9 ? 23 : works ? 25 : 9;
+    const roof = works ? 18 : 7.5;
+    box(3, 0, roof + .2, z, spread * 2, .4, 5);
+    box(0, 0, roof - .32, z, spread * 2, .56, .28);
+    for (const sign of [-1, 1]) {
+      box(1, 0, roof - .56, z, spread * 2, .09, .48);
+      box(0, 5.4 * sign, roof - .4, z, .62, .83, 5);
+      if (i === 4 || i === 7) {
+        const end = z + (i === 4 ? -2.5 : 2.5);
+        box(3, sign * 17, 3, end, 16, 9.2, .34);
+        box(0, sign * 12.5, 12.75, end, 25, 10.5, .34);
+      }
+      if (i === 9) box(0, 16 * sign, 3, z - 2.5, 14, 9.3, .46);
+    }
     if (i !== 5 && i !== 6) box(0, 0, -1.9, z, spread * 2, .5, 4.98);
     for (const s of [-1, 1]) {
       const x = spread * s;
@@ -20,7 +35,13 @@ export function weighhouse(root, inside, site, camera, rock) {
       box(3, x * .98, 6.8, z, .41, 1.35, 4.99);
       box(0, x, 2.8, z - 2.39, .58, 9, .22);
       box(1, x, -.99, z, .36, 1.33, 5);
-      const office = s > 0 && i >= 2 && i < 8;
+      if (works) {
+        box(4, x, 12.58, z, .64, 11, 5);
+        box(0, x * .96, 11.6, z, 1.08, 12.8, .8);
+        box(0, x * .82, 14, z, .7, 10.6, .71, .86 * s);
+        box(0, 16 * s, -1.93, z, 18, .45, 4.99);
+      }
+      const office = s > 0 && i < 4;
       if (office) {
         box(7, 16, 2.6, z, .25, 9, 5);
         box(0, 12.5, -.45, z, 7, .3, 5);
@@ -60,11 +81,13 @@ export function weighhouse(root, inside, site, camera, rock) {
     if (site.beat.id !== 'cabinet') inside.visible = false;
     for (const o of rock) if (z < -510) o.visible = false;
     hall.visible = z < -1004;
+    throat.visible = z < -1055;
     const open = site.doors[1].open;
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
-    board.position.y = 4.65 + .55 * door.position.y;
-    board.visible = z < -1021;
+    const clear = T.MathUtils.smoothstep(z, -1038, -1026);
+    board.position.y = 4.65 + Math.max(5.5 * clear, .55 * door.position.y);
+    board.visible = z < -1026;
     bar.position.y = 3.6 * (site.scale?.bar || 0);
     bar.visible = site.pilot.pos.z < -1024;
     road.visible = open && z < -470;
