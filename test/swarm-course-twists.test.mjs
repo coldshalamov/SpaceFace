@@ -44,10 +44,9 @@ const ARENA = FOUNDRY_ARENA_ID;
 const SEED = 4242;
 
 /** Full sim-side boot: arena (freight+floor directors), wave owner, twist owner, kernel. */
-function boot(wave, { ruleset = SWARM_RULESET, fly = false, bigSwarm = false } = {}) {
+function boot(wave, { ruleset = SWARM_RULESET, fly = false, bigSwarm = false, rawBus = createBus() } = {}) {
   const state = createGameState(SEED);
   if (bigSwarm) state.settings.gameplay.lightSwarm = true;
-  const rawBus = createBus();
   const emitted = [];
   const bus = {
     on: rawBus.on.bind(rawBus),
@@ -310,20 +309,31 @@ function fakeRig() {
 }
 
 test('Lights Out: the round asks the room for a quarter light, restored at the boundary', () => {
-  const h = boot(13);
+  resetSectorDimmerForTest();
+  const rawBus = createBus();
+  attachSectorDimmer(rawBus);
+  const render = fakeRig();
+  const h = boot(13, { rawBus });
   try {
     const asks = h.emitted.filter((e) => e.event === 'swarm:arenaLights');
     assert.equal(asks.length, 1, 'wave start issues one light request');
     assert.equal(asks[0].payload.level, 0.25);
     assert.equal(asks[0].payload.fadeS, 2);
     assert.equal(asks[0].payload.wave, 13);
+    applySectorDimmer(render, 2);
+    assert.equal(sectorDimmerStatus().reason, 'swarm_lights_out');
+    assert.equal(render._sectorPaletteRig.lights.key.intensity, 1.7 * 0.25);
     // Round end restores authored light — same teardown path run:ended/save:loaded ride.
     h.bus.emit('run:waveCleared', { wave: 13 });
     const restore = h.emitted.filter((e) => e.event === 'swarm:arenaLights');
     assert.equal(restore.length, 2);
     assert.equal(restore[1].payload.level, 1);
     assert.equal(restore[1].payload.reason, 'swarm_lights_restore');
-  } finally { h.destroy(); }
+    assert.equal(restore[1].payload.wave, 13);
+    assert.equal(restore[1].payload.fadeS, 2);
+    applySectorDimmer(render, 2);
+    assert.equal(render._sectorPaletteRig.lights.key.intensity, 1.7);
+  } finally { h.destroy(); resetSectorDimmerForTest(); }
 });
 
 test('Lights Out: the dimmer scales only the sector rig — and survives a palette rewrite', () => {

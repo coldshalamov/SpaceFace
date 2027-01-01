@@ -705,14 +705,19 @@ test('Lights Out rewards the first Ghost within fifteen seconds, without relying
 });
 
 test('Pinned Down needs an early physical kill and pays a tenth of the actual clock purse', () => {
-  for (const move of ['body', 'late', 'gun', 'other']) {
+  for (const move of ['body', 'late', 'gun', 'other', 'unowned']) {
     const h = boot(14, true);
     try {
       h.start(0, { schedule: [{ count: 2 }] });
       const target = h.addShip(move === 'other' ? 'wasp_swarmer' : 'field_anchor_controller');
+      const rock = h.addShip(null);
+      rock.type = 'asteroid';
       target.alive = false;
-      h.kill(target, move === 'late' ? 30.1 : 30,
-        { killerId: h.player.id, presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
+      h.kill(target, move === 'late' ? 30.1 : 30, {
+        killerId: move === 'unowned' ? null : h.player.id,
+        impactorId: move === 'gun' ? null : rock.id,
+        presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' },
+      });
       h.clear(60, { completionKind: 'duration', admitted: 2 });
       assert.deepEqual(tricks(h), move === 'body' ? [['Dropped an Anchor early.', 35]] : [], move);
     } finally { h.destroy(); }
@@ -720,7 +725,7 @@ test('Pinned Down needs an early physical kill and pays a tenth of the actual cl
 });
 
 test('the Foreman needs the actual rock and the current boss for the closing stroke', () => {
-  for (const move of ['rock', 'wreck', 'gun', 'escort', 'stale']) {
+  for (const move of ['rock', 'wreck', 'gun', 'escort', 'stale', 'reused']) {
     const h = boot(15, true);
     try {
       h.start(0);
@@ -728,7 +733,9 @@ test('the Foreman needs the actual rock and the current boss for the closing str
       stone.type = move === 'wreck' ? 'wreck' : 'asteroid';
       const target = h.addShip('mirrorjaw_foreman',
         move === 'escort' ? {} : { boss: { kind: 'swarm', wave: move === 'stale' ? 5 : 15 } });
-      sink(h, target, { impactorId: stone.id, presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
+      stone.occupantGeneration = move === 'reused' ? 8 : 7;
+      sink(h, target, { impactorId: stone.id, impactorGeneration: 7,
+        presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
       h.clear(38);
       assert.deepEqual(tricks(h), move === 'rock' ? [['Rocked the Foreman to sleep.', 75]] : [], move);
     } finally { h.destroy(); }
