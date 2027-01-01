@@ -83,6 +83,14 @@ function gallery(w, k, bay, index, first) {
   w.beam(iron, -span / 2, 13, -6, 2.7, 111, 6, 0, STEEL.column);
   w.pipe(ochre, span / 2 - 2, 13, -9, 109, 1.5, Math.PI / 2);
   w.beam(dark, 0, 16, -5, .58, .68, 13);
+  // A single service shaft behind the north-west drawers. Light leaks
+  // through the gaps in the landings, leaving the bars in silhouette.
+  if (x+dx/2 < -70 && x+dx/2 > -90 && z+dz/2 < -440) {
+    for (let tier=-2; tier<=5; tier++) {
+      w.lamp(0, tier*8+4, -1, 3.6, 2.1, 0xeffff7);
+      w.beam(dark, 0, tier*8+4.64, -1.4, 5,.36,2);
+    }
+  }
   const cells = bankLayout(span, first, index);
   drawers(w, k, span, cells, first);
   return cells.length;

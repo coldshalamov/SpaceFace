@@ -19,18 +19,24 @@ export function storeLight(root, k, batches) {
   }
   // The last rows encode exposure on vertical steel. Horizontal position
   // is the incoming fire, vertical position is the local work lamp.
-  const rows = 24;
+  // Reserve one row for the cold shaft. Keep each complete casting
+  // in one palette so interpolation cannot cross the atlas seam.
+  const warm = 24, rows = warm+1;
   const atlas = new Uint8Array(width * (height + rows) * 4);
   atlas.set(layers);
   function bank(gain) {
-    for (let j = 0; j < rows; j++) for (let i = 0; i < width; i++) {
+    for (let j = 0; j < warm; j++) for (let i = 0; i < width; i++) {
       const o = 4 * (width * (height + j) + i);
-      const bulb = 255 * j / (rows - 1), fire = 208 * gain * i / (width - 1);
+      const bulb = 255 * j / (warm - 1), fire = 208 * gain * i / (width - 1);
       atlas[o] = Math.min(255, bulb + fire);
       atlas[o + 1] = bulb * .59 + fire * .24;
       atlas[o + 2] = bulb * .26 + fire * .044;
       atlas[o + 3] = 255;
     }
+  }
+  for (let i=0; i<width; i++) {
+    const k = i/(width-1);
+    atlas.set([226*k,255*k,239*k,255],4*(width*(height+warm)+i));
   }
   bank(1);
   const map = new T.DataTexture(atlas, width, height + rows);
@@ -94,9 +100,24 @@ export function storeLight(root, k, batches) {
         const rim = lip ? .19 * (1 - T.MathUtils.smoothstep(py, 38, 70)) : 0;
         const fire = rim + facing * (1 - T.MathUtils.smoothstep(py, 3, 40)) / (1 + (d / 145) ** 2);
         uv.setXY(i, (.5 + fire * (width - 1)) / width,
-          (height + .5 + layers[offset] / 255 * (rows - 1)) / (height + rows));
+          (height + .5 + layers[offset] / 255 * (warm - 1)) / (height + rows));
       }
       color.setXYZ(i, a * color.getX(i), a * color.getY(i), a * color.getZ(i));
+    }
+    let start = 0;
+    const centre = new T.Vector3();
+    for (const { geometry, matrix } of pieces) {
+      const end = start + geometry.attributes.position.count;
+      centre.setFromMatrixPosition(matrix);
+      if (Math.hypot(centre.x+72, centre.z+472) < 51 && Math.abs(centre.y-14)<49) {
+        for (let i=start; i<end; i++) {
+          const x = (position.getX(i)+72)/47, z = (position.getZ(i)+472)/34;
+          const y = (position.getY(i)-14)/44;
+          const gain = .08 + .82*Math.exp(-1.45*(x*x+y*y+z*z));
+          uv.setXY(i,(.5+gain*(width-1))/width,(height+warm+.5)/(height+rows));
+        }
+      }
+      start = end;
     }
     g.setAttribute('uv1', uv);
     mat.lightMap = map;
