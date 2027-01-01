@@ -1708,8 +1708,9 @@ export const settingsScreen = {
       // Chord names render both halves ('LB + D-Pad Up') through the same label vocabulary the
       // Help sheet uses — the row must never print a raw 'l1+dUp' at a player.
       const keyText = gamepadButtonLabels(action, padMap, { glyphSet: gp().glyphSet }).join(' / ') || '—';
-      build.key(GAMEPAD_REBIND_LABELS[action] || action, keyText,
+      const button = build.key(GAMEPAD_REBIND_LABELS[action] || action, keyText,
         (btn) => this._capturePad(ctx, btn, action, padMap));
+      if (button) button.dataset.flightAction = action;
     });
     markDangerWord(build.word('Reset pad layout', async () => {
       const hideToken = this._hideToken || 0;
@@ -1803,6 +1804,7 @@ export const settingsScreen = {
       const btn = build.key(REBIND_LABELS[action] || action, keyText,
         (b) => this._capture(ctx, b, action, live, base),
         { digit: /^\d$/.test(keyText) });
+      if (btn) btn.dataset.flightAction = action;
       if (hold && action === 'reelIn' && btn && btn.parentElement) {
         const sub = el('div', 'k-row__sub', hold);
         sub.style.gridColumn = '1 / -1';

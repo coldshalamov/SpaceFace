@@ -190,7 +190,6 @@ ${H} .orr-hreg .orr-extent::before { left:7px; width:2px; }
    list's text edge. It still shows only while rows are cut off and stands down at the end of the list; the band
    keeps its height either way, so the list never resizes under the player's scroll. */
 ${H} .orr-hreg .orr-extent--foot { position:static !important; top:auto !important; left:auto !important; display:block; height:24px; margin:6px 0 0 30px; }
-${H} .orr-hreg .orr-extent--foot::before { content:"More ▾"; width:max-content !important; white-space:nowrap; letter-spacing:0; font-size:12px; font-weight:600; padding:2px 8px; border-radius:4px; }
 
 /* ------------------------------------------------ the shared ladder + reading ------------------ */
 ${H} .orr-help-list { position:relative; display:grid; grid-template-columns:clamp(222px, 16vw, 340px) minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);

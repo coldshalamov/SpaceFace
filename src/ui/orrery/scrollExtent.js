@@ -270,14 +270,19 @@ export const SCROLL_EXTENT_CSS = `
    scroll end (paint sets data-ext-end on the scroller; the adjacent sibling reads it). Static —
    no motion, so reduced motion needs no exception. */
 .orr-extent--foot { position:fixed; z-index:4; pointer-events:none; width:max-content; height:auto; }
+/* A double cut in the lower rim. It has no key face because it isn't a control. */
 .orr-extent--foot::before {
-  content:"MORE ▾";
+  content:"";
   display:block;
-  position:static; left:auto; top:auto; right:auto; bottom:auto; width:auto; height:auto;
-  font:650 12px var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif; letter-spacing:.14em;
-  color:rgb(236 230 216 / .72); background:rgb(7 11 16 / .94);
-  border:1px solid rgb(236 230 216 / .22); border-radius:2px; box-shadow:none;
-  padding:2px 8px;
+  position:static; inset:auto; width:60px; height:18px;
+  padding:0; border:0; box-shadow:none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 18'%3E%3Cpath fill='none' stroke='%23f4e3bd' stroke-opacity='.55' d='M4 9.5h13m26 0h13'/%3E%3Cpath fill='%23ffc04e' d='m22 7 8 4 8-4v3l-8 4-8-4Z'/%3E%3Cpath fill='%23fff1cf' d='m22 2 8 4 8-4v2l-8 4-8-4Z'/%3E%3C/svg%3E") center / contain no-repeat,
+    linear-gradient(90deg,transparent,#080d13ed 30% 70%,transparent);
+  filter:drop-shadow(0 1px 1px #05080d);
+}
+@media (forced-colors:active) {
+  .orr-extent--foot::before { content:"↓"; color:CanvasText; text-align:center; background:Canvas; filter:none; }
 }
 [data-overflow="0"] + .orr-extent--foot::before,
 [data-ext-end="1"] + .orr-extent--foot::before { display:none; }

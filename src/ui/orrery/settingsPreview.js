@@ -214,8 +214,10 @@ const buildStyles = () => `
 .orr-set-dial__key.is-long { font-size:min(34px, calc(var(--orr-set-side, 420px) * .09)); white-space:normal; line-height:1.05; }
 .orr-set-dial__verb { position:absolute; left:50%; top:50%; transform:translate(-50%, 0); margin-top:calc(var(--orr-set-side, 420px) * .11); ${LABEL} font-size: 12px; letter-spacing:.2em;
   color:rgb(${BONE} / .76); white-space:nowrap; text-align:center; max-width:46%; overflow:hidden; text-overflow:ellipsis; }
-.orr-set-dial .orr-set-dial__band { stroke:rgb(${BONE} / .26); transition:stroke .2s linear; }
-.orr-set-dial.is-live .orr-set-dial__band { stroke:rgb(${BONE} / .38); }
+.orr-set-dial .orr-set-dial__band { stroke:#465359; transition:stroke .2s linear; }
+.orr-set-dial.is-live .orr-set-dial__band { stroke:#7dcac6; }
+.orr-set-dial__bearing { color:#ffbf47; }
+.orr-set-dial.is-listening .orr-set-dial__bearing { opacity:0; }
 .orr-set-dial.is-listening .orr-set-dial__key { color:var(--dp-ice, #8fcbff); }
 .orr-set-dial .orr-set-dial__listen { opacity:0; }
 .orr-set-dial.is-listening .orr-set-dial__listen { opacity:1; animation:orr-set-listen 1.6s linear infinite; transform-box:view-box; transform-origin:50% 50%; }
@@ -254,9 +256,9 @@ function buildDial(doc) {
   const s = svg('svg', { class: 'orr-svg', viewBox: `0 0 ${DL.side} ${DL.side}`, 'aria-hidden': 'true' });
   host.appendChild(s);
   const { c, rim, band } = DL;
-  const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${c}px ${c}px; --orr-drift-s:720s` });
-  drift.appendChild(svg('path', { d: ticksD(c, c, 196, 96, { len: 3, major: 8, majorLen: 8 }), class: 'orr-core orr-rest', 'stroke-width': 1.2, 'stroke-linecap': 'butt' }));
-  s.appendChild(drift);
+  // Fixed bearings should never drift while the player is comparing bindings.
+  s.appendChild(svg('circle', { cx:c, cy:c, r:160, fill:'#0b141c', stroke:'#34434b', 'stroke-width':2 }));
+  s.appendChild(svg('path', { d:ticksD(c, c, 159, 120, { len:4, major:5, majorLen:8 }), fill:'none', stroke:'#9ba9ad', 'stroke-width':1.4 }));
   // the body: a disc of deep glass, an annulus of light inward from the rim with its ticks cut through it,
   // the rim itself a 2.5 px core over its bloom, and the inner edge of the band
   s.appendChild(svg('circle', { cx: c, cy: c, r: rim, fill: 'rgb(8 11 16 / .84)' }));
@@ -274,6 +276,24 @@ function buildDial(doc) {
   const dzBloom = svg('circle', { cx: c, cy: c, r: 0, fill: 'none', class: 'orr-bloom orr-phos', 'stroke-width': 8, opacity: '.22' });
   dz.append(dzFill, dzBloom, dzRing, svg('path', { d: ticksD(c, c, dzR, 20, { len: 4, major: 5, majorLen: 9 }), class: 'orr-core orr-rest', 'stroke-width': 1.2, 'stroke-linecap': 'butt' }));
   s.appendChild(dz);
+  const bearing = svg('g', { class:'orr-set-dial__bearing', fill:'currentColor' });
+  // Draw on the bezel so the bound keys, long pad names and deadzone stay clear.
+  const arrow = svg('path');
+  bearing.appendChild(arrow);
+  s.appendChild(bearing);
+  const axis = { forward:0, reverse:180, strafeLeft:-90, strafeRight:90 };
+  function showBearing(action) {
+    if (action === 'yawLeft' || action === 'yawRight') {
+      bearing.setAttribute('transform', action === 'yawLeft' ? 'translate(420 0) scale(-1 1)' : '');
+      arrow.setAttribute('d', 'M236 66 A146 146 0 0 1 337 138 L347 131 342 163 311 151 323 145 A131 131 0 0 0 236 81Z');
+    } else {
+      const angle = axis[action];
+      bearing.setAttribute('transform', `rotate(${angle || 0} 210 210)`);
+      arrow.setAttribute('d', Number.isFinite(angle)
+        ? 'M175 74 210 49 245 74 245 84 210 63 175 84Z M192 80 210 70 228 80 228 87 210 79 192 87Z'
+        : '');
+    }
+  }
   const dzSpring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => {
     const r = Math.max(0, dzR * 2 * v);
     for (const n of [dzFill, dzRing, dzBloom]) n.setAttribute('r', r.toFixed(1));
@@ -295,7 +315,8 @@ function buildDial(doc) {
   let liveTimer = 0;
   return {
     el: host,
-    set({ keyText = '', verbText = '', scheme = '' } = {}) {
+    set({ keyText = '', verbText = '', scheme = '', action = '' } = {}) {
+      showBearing(action);
       const k = String(keyText || '—').trim();
       key.textContent = k;
       key.classList.toggle('is-mid', k.length > 3 && k.length <= 9);
@@ -696,7 +717,7 @@ export function createSettingsPreview(doc = globalThis.document) {
       const subEl = row.querySelector('.k-row__sub');
       sub = subEl ? subEl.textContent : '';
     }
-    return { label, val: String(val || '').trim(), sub, bind: !!bind, range: !!range };
+    return { label, val: String(val || '').trim(), sub, bind: !!bind, range: !!range, action: bind?.dataset?.flightAction };
   };
 
   const sizeStage = () => {
@@ -735,7 +756,7 @@ export function createSettingsPreview(doc = globalThis.document) {
     const parts = row ? rowParts(row) : null;
     const scheme = schemeName(settingsNow);
     if (parts && (parts.bind || parts.range || (row && row.querySelector(':scope > .k-t-emph')))) {
-      dial.set({ keyText: parts.val, verbText: parts.label, scheme });
+      dial.set({ keyText: parts.val, verbText: parts.label, scheme, action: parts.action });
     } else {
       dial.set({ keyText: '·', verbText: 'Choose a verb to see its key', scheme });
     }
