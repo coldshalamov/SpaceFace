@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { runner } from './rail.js';
 import { gateLamps } from '../gateParts.js';
 import { chaseLights } from './chase.js';
 import { tessera as loadShip } from '../tessera.js';
@@ -21,9 +22,7 @@ export async function tessera(root,kit) {
   });
   const port=at(ship,new T.Group(),-1.5,1.2,-4.35);
   const box=(parent,material,w,h,d,x,y,z)=>mesh(parent,new T.BoxGeometry(w,h,d),material,x,y,z);
-  for(const y of [-.82,.82]) box(rail,rim,18,.36,2,0,y,0);
-  box(rail,kit.yellow,18,1.4,.42,0,0,0);
-  box(rail,kit.amber,.35,1.9,2.2,-8.9,0,0);
+  const buckle=runner(rail,kit);
   const green=kit.trim.clone();
   green.color.setHex(0x48835d);
   box(port,kit.dark,4,2.6,3.3,0,0,0);
@@ -61,6 +60,7 @@ export async function tessera(root,kit) {
       const r=s.runner;
       gate.position.set(r.x,r.y,r.z);
       const t=now-s.graze;
+      buckle(s.graze ? t : 0);
       if(s.graze) {
         const f=T.MathUtils.smoothstep(t,0,.38);
         rail.rotation.set(f*.41,f*1.12,-f*.34);
