@@ -237,8 +237,11 @@ export class ActionVfx {
     // Receipted contacts are never changed. Source-less actions retain one small local patch.
     if(!contact&&target&&['repair','grind','harvest','cool','vent'].includes(recipe.verb)){
       let a=heading?slot.angle:valid(source?.pos)&&source!==target?Math.atan2(source.pos.z-target.pos.z,source.pos.x-target.pos.x):finite(target.rot)+Math.PI*.5;
-      this.anchor.x=target.pos.x+Math.cos(a)*slot.radius*.82;
-      this.anchor.z=target.pos.z+Math.sin(a)*slot.radius*.82;pos=this.anchor;
+      // A wreck vents from inside the hull. Its collision radius includes
+      // the bow and stern and can put a broadside port out in empty space.
+      const reach=slot.radius*(name==='salvage:reactorVented'?.32:.82);
+      this.anchor.x=target.pos.x+Math.cos(a)*reach;
+      this.anchor.z=target.pos.z+Math.sin(a)*reach;pos=this.anchor;
       slot.angle=a;slot.provenance='body-surface';
     }
     if((recipe.surfaceCapture||recipe.surfaceWork)&&target){

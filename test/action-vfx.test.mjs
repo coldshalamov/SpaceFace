@@ -129,6 +129,10 @@ test('vents follow the presented hull, keep a local port, and freeze when the oc
   assert.ok(out.emit('salvage:reactorVented',{wreckId:2},s));
   s.simTime+=.09;out.update(s);
   assert.equal(out.slots[0].y,19);
+  assert.ok(Math.hypot(out.slots[0].x-drawn.x,out.slots[0].z-drawn.z)<ship.radius*.5,
+    'fallback vent starts inside the broadside of a narrow wreck');
+  assert.equal(out.batch.count,1,'a single volume encloses the vent');
+  assert.ok(out.batch.material.uniforms.uVent.value.isData3DTexture);
   assert.ok(Math.abs(out.batch.attributes[0].getY(0)-20.1)<1e-4);
   assert.ok(Math.abs(out.particles.event.y-20.3)<1e-4);
   out.clear();

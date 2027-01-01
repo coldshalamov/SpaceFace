@@ -1,5 +1,6 @@
+import { ventLattice, VENT_FRAGMENT } from './ventVolume.js';
 import { SweptSurfaceBatch, SURFACE_FLOATS } from '../forceLanguage/sweptSurfaceBatch.js';
-import { FOLD_COVERAGE_GLSL } from './livingMaterial.glsl.js';
+import { FOLD_COVERAGE_GLSL, LIVING_MATERIAL_GLSL } from './livingMaterial.glsl.js';
 
 // Short-lived answers share the same twelve-sided section as deployed fields.
 // Spend the first and last half-step on the tight folds at the two sockets.
@@ -54,6 +55,7 @@ uniform float uTime; uniform float uMotion;
 varying vec2 vUv; varying vec4 vTint; varying vec4 vAction;
 varying vec3 vNormal; varying vec3 vWorld; varying vec2 vLocal;
 varying float vConductor;
+varying vec3 vGas; varying vec3 vEye;
 const float PI=3.14159265359;
 vec3 actionPoint(float t,float v){
   float kind=iPath.x,age=max(0.0,uTime-iLife.x)*uMotion;
@@ -80,8 +82,10 @@ vec3 actionPoint(float t,float v){
       p.z+=iShape.z*width*(.60+.40*(1.0-cos(section)))*load*taper;
       p.y=sin(section)*lift*taper;
     }else{
-      p.z+=cos(curl+twist)*width*taper;
-      p.y=sin(curl+twist)*lift*taper;
+      // A compressed leading edge with a long ion trail behind it.
+      float parcel=.68*pow(t,1.25)*sqrt(max(0.,1.-smoothstep(.65,1.,t)));
+      p.z+=cos(curl)*width*parcel;
+      p.y=sin(curl)*lift*parcel;
     }
     p.z+=sin(t*11.0-age*3.3+phase)*width*.12*belly;
   }else if(kind<3.5){
@@ -100,14 +104,23 @@ vec3 actionPoint(float t,float v){
     // Induction bridges are broad prismatic branches, with staggered kinks and
     // a flattened diamond section instead of a wire or lightning billboard.
     p.z+=bow*.34*sin(t*PI*3.0+phase)*belly;
-    p.z+=sign(cos(curl))*pow(abs(cos(curl)),.65)*width;
-    p.y=sign(sin(curl))*pow(abs(sin(curl)),.65)*lift;
+    float taper=.06+.94*belly;
+    p.z+=sign(cos(curl))*pow(abs(cos(curl)),.65)*width*taper;
+    p.y=sign(sin(curl))*pow(abs(sin(curl)),.65)*lift*taper;
     p.y+=sin(t*8.0-age*3.0+phase)*lift*.20*belly;
   }else if(kind<6.5){
+    if(iShape.z>1.5){
+      // Retaining shoe with bevelled ends and inward-facing teeth.
+      float tooth=smoothstep(.24,.40,abs(t-.5));
+      float bevel=.58+.42*smoothstep(0.,.12,min(t,1.-t));
+      p.z+=width*(cos(curl)*bevel+tooth*.82);
+      p.y=lift*sin(curl)*bevel;
+    }else{
     // Closed angular clamp members have a load-bearing back and bright teeth.
     p.z+=bow*(.5-.5*cos(t*PI));
     p.z+=sign(cos(curl))*pow(abs(cos(curl)),.38)*width;
     p.y=sign(sin(curl))*pow(abs(sin(curl)),.38)*lift;
+    }
   }else{
     // A committed lane is a LIGHT SHAFT, not a filled plane. It still opens from a point source
     // to the exact permitted shot angles (the telegraph's whole job is that footprint), but the
@@ -126,6 +139,25 @@ vec3 actionPoint(float t,float v){
 }
 void main(){
   float t=position.x,v=position.y;
+  vGas=vec3(0.);vEye=vec3(0.);
+  if(iPath.x<1.5 && iShape.z>1.5){
+    // Collapse the end rings to close the cylinder. The rest of the strip
+    // only bounds the ray integral, never shades as a visible surface.
+    float radius=(t==0.||t==1.)?0.:1.;
+    vGas=vec3(clamp((t-1./64.)*64./62.,0.,1.),radius*sin(v*PI),radius*cos(v*PI));
+    vec3 axis=vec3(cos(iOrigin.w),0.,sin(iOrigin.w));
+    mat3 basis=mat3(axis*iPath.z,vec3(0.,iShape.x,0.),vec3(-axis.z,0.,axis.x)*iShape.x);
+    vec3 local=iOrigin.xyz+basis*vGas;
+    mat3 worldBasis=mat3(modelMatrix)*basis;
+    vec3 eye=cameraPosition-(modelMatrix*vec4(iOrigin.xyz,1.)).xyz;
+    vEye=(eye*worldBasis)/vec3(dot(worldBasis[0],worldBasis[0]),
+      dot(worldBasis[1],worldBasis[1]),dot(worldBasis[2],worldBasis[2]));
+    vAction=vec4(1.,max(0.,uTime-iLife.x)*uMotion,iShape.w,iMotion.y);
+    vLocal=iFinish.xy;vTint=iTint;vConductor=iShape.z;
+    vNormal=axis;vWorld=local;vUv=vec2(t,v);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);
+    return;
+  }
   vec3 p=actionPoint(t,v);
   // Reuse the centre sample. At the far edges step inward and reverse
   // the difference so the normal keeps its orientation at both seams.
@@ -148,7 +180,9 @@ varying vec2 vUv; varying vec4 vTint; varying vec4 vAction;
 varying vec3 vNormal; varying vec3 vWorld; varying vec2 vLocal;
 varying float vConductor;
 float wave(float phase){return mix(.5,.5+.5*sin(phase),1.0-smoothstep(.8,3.14159,fwidth(phase)));}
+${VENT_FRAGMENT}
 ${FOLD_COVERAGE_GLSL}
+${LIVING_MATERIAL_GLSL}
 float band(float offset,float width){
   return sfFoldCoverage(offset,width*.70);
 }
@@ -162,6 +196,13 @@ float softBand(float offset,float width){
 }
 void main(){
   float t=vUv.x,v=vUv.y,kind=vAction.x,time=vAction.y,phase=vAction.z;
+  if(kind<1.5 && vConductor>1.5){
+    if(!gl_FrontFacing)discard;
+    gl_FragColor=ventLight(time,phase);
+    if(gl_FragColor.a<.003)discard;
+    #include <colorspace_fragment>
+    return;
+  }
   float flow=wave(t*14.0-time*5.1+phase+sin(v*3.0+t*5.0));
   float islands=wave(t*21.0-time*2.9+sin(v*6.0+phase)*1.4);
   float body=.16+.24*smoothstep(.25,.80,islands);
@@ -194,15 +235,30 @@ void main(){
     float packet=wave(t*10.0-time*6.0+phase);
     packet*=packet; packet*=packet;
     float wire=band(v-.14*sin(t*7.0-time*2.0+phase),shoulder?.13:.20);
-    hot=wire*(.92+.72*packet)+crest*(.12+.38*packet);
+    hot=wire*(.73+.72*packet)+crest*(.12+.38*packet);
     dark=softBand(v-.15*sin(t*13.0-time*2.6+phase),.32);
+    if(!shoulder){
+      float head=softBand(t-.78-.06*cos(v*3.14159),.060);
+      float stream=band(v-.35*sin(4.*t+phase),.16);
+      body=.06+.15*t;
+      hot=.08+t*(.19+.89*stream)+.78*head;
+      dark=(1.-t)*.65;
+    }
   }else if(kind>2.5&&kind<3.5){
     float front=sin(t*8.0+v*3.0+phase)+.45*sin(v*7.0-t*4.0-time*1.2);
     // A weld has a continuous cooling bed and one advancing white seam.
     float seam=v-.16*sin(t*9.0+phase);
     hot=band(seam,.12)*(.62+.88*flow)+band(front-.35,.13)*(.20+.50*flow);
     body=.18+.22*smoothstep(-.6,.6,front);dark=.23+.44*wave(t*10.0+v*5.0+phase);
-    if(vConductor<-.5){
+    if(vConductor>1.5){
+      // Molten metal pools against a broken edge. Only the seam stays live.
+      vec3 slag=sfLivingFilm(vec2(t*6.,v*2.7),time*.55,phase);
+      float weld=seam+.25*(slag.x-.5);
+      edge*=1.-smoothstep(.36,.95,abs(v)+.43*(.5-slag.x));
+      hot=band(weld,.11)*(.40+.60*flow)+slag.y*.45*slag.z;
+      body=.14+.24*slag.x;
+      dark=.65*(1.-slag.x);
+    }else if(vConductor<-.5){
       // Cold adhesive catches a thin wet rim, with no travelling weld.
       float meniscus=band(abs(v)-.70,.10);
       body=.34+.18*islands;
@@ -213,12 +269,17 @@ void main(){
     // +v is the outside of the pressure wall. Put the fast narrow
     // crest there and let the broken return current fall behind it.
     float lip=v-.66-.055*sin(t*12.0+phase);
-    hot=band(lip,.125)*(1.03+.45*flow)+band(v+.36,.14)*.54*islands;
-    body*=.56;dark=softBand(v-.23,.24);
+    vec3 wake=sfLivingFilm(vec2(t*14.,v*1.6),time*.75,phase);
+    hot=band(lip,.105)*(.88+.50*flow)+softBand(lip+.13,.29)*.34
+      +wake.y*wake.z*.66*smoothstep(-.92,-.12,v)*(1.-smoothstep(.05,.58,v));
+    body*=.25+.59*wake.x;dark=softBand(v-.23,.24);
   }else if(kind>4.5&&kind<5.5){
     edge=1.0;
     float knot=pow(wave(t*19.0-time*7.0+phase),5.0);
-    hot=crest*(.62+1.18*knot);body*=.48;dark=softBand(v,.30);
+    vec3 arc=sfLivingFilm(vec2(t*8.,v*1.8),time*2.4,phase);
+    float path=v-.44-.54*(arc.x-.5);
+    hot=band(path,.085)*(1.26+.79*knot)+softBand(path,.31)*.31+arc.y*.21;
+    body*=.21+.29*arc.z;dark=softBand(v,.30);
   }else if(kind>6.5){
     // Committed lane (the FLYBY "break the beam" corridor). The descriptor still carries the
     // TRUE permitted angles, and they stay readable as two hairline boundaries at |v| = 1.
@@ -236,6 +297,14 @@ void main(){
     hot=(spine*1.25+shoulder*.55+rails*1.15)*(0.24+0.76*lengthFade);
     coverageCap=0.30;
     emissionGain=0.42;
+  }else if(kind>5.5 && vConductor>1.5){
+    float jaw=abs(t-.5);
+    float notch=band(jaw-.26,.028);
+    float contact=band(v-.20,.105)+band(v+.20,.105);
+    edge=1.;body=.44;
+    dark=.75*notch+.38*(1.-contact);
+    hot=(.19+.91*smoothstep(.26,.35,jaw))*contact+.29*notch;
+    coverageCap=.68;
   }else if(kind>5.5){
     edge=1.0;body=.35;dark=.6;
     hot=(band(v-.72,.15)+band(v+.72,.15))*(.32+wave(t*18.0-time*3.0+phase));
@@ -270,6 +339,7 @@ export class ActionPrimitiveComposer {
     this.batch=batch;this.particles=particles;this.toLocal=toLocal;this.local={x:0,z:0};
     this.d=new Float32Array(SURFACE_FLOATS);
     this.burst={kind:'current',x:0,y:1,z:0,dx:1,dz:0,pitchCos:1,pitchSin:0,radius:8,seed:0,count:5,life:.5,strength:1,deferUpload:true};
+    (batch.material.uniforms??={}).uVent={value:ventLattice()};
     batch.material.name='SF_ActionPrimitiveMatter';
     batch.material.vertexShader=VERTEX;batch.material.fragmentShader=FRAGMENT;
     batch.material.needsUpdate=true;
@@ -555,20 +625,23 @@ export class ActionPrimitiveComposer {
     }
     if(family==='compression'){
       const vent=verb==='vent',length=r*(vent?3.4:1.65),axis=a;
-      // Two unequal exhaust channels, one delayed counterfold and a loaded throat. The
-      // channels must disagree about reach, rake and terminal beat — three parallel ribbons
-      // with one shared tip read as silk cloth, not gas leaving a hole under pressure.
-      const channelReach=vent?[.58,1.0,1.26]:[.82,.97,1.12];
+      if(vent){
+        this._piece(1,s.x,s.z,axis,0,length,length*.25,0,0,0,2,0,alpha,
+          clamp(age/.32),cutoff,1);
+        this._matter(s,age,reduced,'heat',axis,length);
+        return;
+      }
+      const channelReach=[.82,.97,1.12];
       for(let i=0;i<3;i++){
-        const delay=i*.035,local=clamp((age-delay)/(vent?.30:.11));
+        const delay=i*.035,local=clamp((age-delay)/.11);
         const peel=clamp((motion-.48-i*.06)/.45);
-        const rake=(i-1)*(vent?.26:.15)+Math.sin(seed*3.1+i*2.7)*.07;
+        const rake=(i-1)*.15+Math.sin(seed*3.1+i*2.7)*.07;
         this._piece(1,s.x,s.z,axis+rake,length*(.03+i*.03),length*channelReach[i],
           w*(1-i*.22),w*(.90-i*.17),w*(i-1)*.85,(i-1)*w*.65+peel*w*(i-1),0,i*2.1,
           alpha*smooth(local),local,cutoff+(i*.15),1.25-i*.12);
       }
       this._piece(4,s.x,s.z,axis+Math.PI,-.80,.80,w*.56,w*.75,0,0,w*.85,seed,alpha*.78,feed,cutoff,1.1);
-      this._matter(s,age,reduced,vent?'heat':'cone',axis,length);
+      this._matter(s,age,reduced,'cone',axis,length);
     }else if(family==='connection'){
       const sy=s.sy??s.y,dx=s.x-s.sx,dy=s.y-sy,dz=s.z-s.sz;
       const run=Math.hypot(dx,dz),len=dy?Math.hypot(run,dy):run,axis=Math.atan2(dz,dx);
@@ -602,7 +675,7 @@ export class ActionPrimitiveComposer {
       for(let i=0;i<2;i++){
         const delay=i*.075,fill=clamp((age-delay)/.22);
         this._piece(3,s.x,s.z,axis,-r*.58,r*.62,w*(1-i*.18),w*(.26+i*.20),0,
-          (i-.5)*w*.76,0,i*2.8,alpha*(spent?.58:.91),spent?1:fill,cutoff+(i*.11),spent?.24:.8);
+          (i-.5)*w*.76,verb==='repair'?2:0,i*2.8,alpha*(spent?.58:.91),spent?1:fill,cutoff+(i*.11),spent?.24:.8);
       }
       // The working seam crosses the deposited area; its cooling trail is separate.
       const scan=reduced?.44:grind||harvest||spent
@@ -664,18 +737,19 @@ export class ActionPrimitiveComposer {
             -shear*seat*(.6+i*.25),0,seed+i*1.7,alpha*arrived,1,cutoff+i*.065,.72);
         }else{
           const distance=r*(.56+load*.42),x=s.x+Math.cos(heading)*distance,z=s.z+Math.sin(heading)*distance;
-          this._piece(6,x,z,heading+Math.PI/2,-r*.48,r*.38,w*.58,w*.56,w*.83,
-            shear*w*(i-1),0,seed+i*1.7,alpha*arrived,1,cutoff+i*.065,locked?.92:.72);
+          this._piece(6,x,z,heading+Math.PI/2,-r*.39,r*.39,w*.42,w*.40,-w*.28,
+            shear*w*(i-1),2,seed+i*1.7,alpha*arrived,1,cutoff+i*.065,locked?.92:.72);
         }
       }
-      // Inward-curving material bridges only emerge once jaws have taken the load.
+      // Light jumps between the three shoes only as they seat.
       const meet=smooth((age-.14)/.16);
       for(let i=0;i<2;i++){
         if(s.recipe.surfaceCapture)this._piece(1,s.x+Math.cos(a)*seat*.6,s.z+Math.sin(a)*seat*.6,
           a+(i?1:-1)*.42,seat*.12,seat*1.7,seat*.50,seat*.40,seat*.42*(i?1:-1),0,0,
           seed+i*2,alpha*meet*.83,1,cutoff,.95);
-        else this._piece(1,s.x,s.z,a+(i?1:-1)*.60,-r*.72,r*.38,
-          w*.75,w*.52,w*(i?1:-1),0,0,seed+i*2,alpha*meet*.83,1,cutoff,.95);
+        else if(meet>0&&meet<1)this._piece(5,s.x,s.z,a+Math.PI/2+(i?1:-1)*1.05,
+          -r*.30,r*.30,w*.18,w*.18,w*.12,-r*.35,0,seed+i*2,
+          alpha*4*meet*(1-meet),1,-.1,.85);
       }
       this._matter(s,age,reduced,locked?'seed':'well',a,r*1.45);
     }
