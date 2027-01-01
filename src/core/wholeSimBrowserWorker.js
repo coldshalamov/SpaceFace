@@ -18,7 +18,7 @@ import {
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS,
 } from './clock.js';
 import { FlightStepClock } from './flightPacing.js';
-import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
+import { expireTimeEffectHolds, hasOpenEndedTimeEffectAtOrBelow, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { createRenderTableWriter, fillLightPicture } from './renderTable.js';
@@ -1481,8 +1481,13 @@ async function handleLocalClockCommand(msg) {
   if (localClock.active && localClock.scale > 0 && !simulation.continueAdmissionHeld() && Array.isArray(msg.commands)
       && msg.commands.some(commandIsInstantTelekinesisEdge)) {
     const now = localNowMs();
-    if (nextTimeEffectDeadline(simulation.host.state) === Infinity
-      && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
+    // Pull only when an open-ended request holds the pace at/below the eased rate: a weaker
+    // finite hold (the 0.35 boss beat over 0.03 telekinesis) must not delay the release, while
+    // a stronger finite hold (the 0.001 hero stop) or a true pause still blocks the pull. The
+    // outer scale > 0 check above keeps a scale-0 pause from ever pulling.
+    const pace = pacingRamp.value(now);
+    if (pace < INSTANT_EDGE_PACING_BELOW
+      && hasOpenEndedTimeEffectAtOrBelow(simulation.host.state, pace)) {
       if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
       localClock.anchorMs = now;
       fixedClock.pullNextTick(now, pacingRamp);

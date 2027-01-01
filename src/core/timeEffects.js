@@ -48,6 +48,13 @@ export function nextTimeEffectDeadline(state) {
   return BRIDGE_BY_STATE.get(state)?.readDeadline() ?? Infinity;
 }
 
+// True when an open-ended (no finite hold) request at a positive scale at or
+// below `maxScale` is an active pace holder. A weaker finite hold overlapping
+// such a holder does not make the holder any less the reason pacing is low.
+export function hasOpenEndedTimeEffectAtOrBelow(state, maxScale) {
+  return BRIDGE_BY_STATE.get(state)?.hasOpenEndedAtOrBelow(maxScale) ?? false;
+}
+
 export function expireTimeEffectHolds(state, nowMs, onRelease) {
   BRIDGE_BY_STATE.get(state)?.expireHolds(nowMs, onRelease);
 }
@@ -133,6 +140,7 @@ export function createTimeEffects(state) {
   let revision = 0;
   let snapshot = Object.freeze({ generation, revision, requests: Object.freeze({}) });
   let effectiveScale = 1;
+  let openEndedMinimum = false;
   let nextDeadline = Infinity;
   let releaseUntilMs = 0;
   // Ease for the most recent change of the effective scale, and the release ease of whichever
@@ -144,6 +152,7 @@ export function createTimeEffects(state) {
 
   function applyMinimum() {
     let minScale = 1;
+    openEndedMinimum = false;
     let minLabSpeed = 1;
     let sawLabSpeed = false;
     let holderIn = 0;
@@ -155,9 +164,11 @@ export function createTimeEffects(state) {
       if (typeof request.scale === 'number') {
         if (request.scale < minScale) {
           minScale = request.scale;
+          openEndedMinimum = request.holdUntilMs === undefined;
           holderIn = request.easeMs || 0;
           holderOut = request.releaseEaseMs || 0;
         } else if (request.scale === minScale && minScale < 1) {
+          if (request.holdUntilMs === undefined) openEndedMinimum = true;
           holderIn = Math.max(holderIn, request.easeMs || 0);
           holderOut = Math.max(holderOut, request.releaseEaseMs || 0);
         }
@@ -239,6 +250,7 @@ export function createTimeEffects(state) {
     snapshot: () => snapshot,
     readEaseMs: () => easeMs,
     readDeadline: () => nextDeadline,
+    hasOpenEndedAtOrBelow: (pace) => openEndedMinimum && effectiveScale > 0 && effectiveScale <= pace,
     advanceHolds(clock) {
       if (nextDeadline === Infinity && !releaseUntilMs) return false;
       const now = clock(); // deadlines are page-relative, unlike cross-realm frame timestamps
