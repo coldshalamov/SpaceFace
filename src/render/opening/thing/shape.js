@@ -148,7 +148,8 @@ export function shape(b, input) {
   const { grains, arms: n, hand, hull, time, pxPerM: ppm, mood, age = time, unfold = 1 } = input;
   const flood = mood === 'flood';
   const swarm = mood === 'moths';
-  const blue = ['fed', 'spent', 'working', 'companion', 'grown'].includes(mood);
+  const blue = mood === 'fed' || mood === 'spent' || mood === 'companion' || mood === 'grown'
+    || (mood === 'working' && grains <= 1280);
   const small = flood || swarm ? 0 : blue ? 1 - ease((grains - 320) / 960)
     : 1 - ease((grains - 151) / 159);
   b.count = Math.min(MAX, Math.max(0, grains | 0));

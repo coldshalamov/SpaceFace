@@ -80,6 +80,22 @@ test('the first moth crosses the beam and stays at the hull as the others arrive
   assert.equal(b.blue, 1);
 });
 
+test('the same count can belong to the climbing creature or the returning friend', () => {
+  const b = createBody();
+  const input = { grains: 320, arms: 5, time: 4, pxPerM: 6,
+    hand: { x: 24, y: 12 }, hull: { x: 0, y: 0 } };
+  shape(b, { ...input, mood: 'fading' });
+  assert.deepEqual(b.centre, input.hull);
+  assert.ok(b.grade > 0);
+  shape(b, { ...input, mood: 'companion' });
+  assert.deepEqual(b.centre, input.hand);
+  assert.equal(b.grade, 0);
+  assert.equal(b.blue, 1);
+  shape(b, { ...input, mood: 'working', grains: 9216, arms: 9 });
+  assert.equal(b.blue, 0);
+  assert.equal(b.grade, 1);
+});
+
 test('moths grab the pointer, then it fades to twelve, on the same buffer', () => {
   const body = createBody();
   const hand = { x: 3, y: 4, vx: 900, vy: -700 };
