@@ -68,3 +68,25 @@ test('cover never appears inside a ship already standing there, and the other ro
   system.destroy?.();
   bus.clear();
 });
+
+test('cover stays off a station\'s docking ring, where ships wait before they turn in', () => {
+  const ring = 84 * 1.35 * 1.3;
+  let moved = 0;
+  for (let run = 0; run < 12; run++) {
+    const telegraph = { encounterId: 'enc_1', pos: { x: 400 + run * 25, z: -200 } };
+    const station = { id: 9, alive: true, type: 'station', radius: 84, collides: true, pos: { x: 640, z: -160 },
+      vel: { x: 0, z: 0 }, data: { collisionProxy: 'helios_trade_hub' } };
+    const near = rocks => rocks.filter(r => Math.hypot(r.pos.x - 640, r.pos.z + 160) < ring + r.radius);
+    const free = boot();
+    free.bus.emit('encounter:telegraph', telegraph);
+    moved += near(free.spawned).length;
+    free.system.destroy?.(); free.bus.clear();
+    const { state, bus, system, spawned } = boot();
+    state.entities.set(station.id, station); state.entityList.push(station);
+    bus.emit('encounter:telegraph', telegraph);
+    assert.ok(spawned.length > 0, 'the fight still gets its cover');
+    assert.deepEqual(near(spawned), [], `run ${run}`);
+    system.destroy?.(); bus.clear();
+  }
+  assert.ok(moved > 0, 'some of these rocks were drawn on the ring');
+});

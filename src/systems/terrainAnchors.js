@@ -16,6 +16,8 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { withBankStone } from '../core/surfaceContact.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { DOCK_ORBIT_RADIUS_MULT } from '../core/flight/flightPresentationReads.js';
 import { applyRockSubstance, authoredRockPlaceId, rockSubstanceForSlot } from '../data/rockSubstances.js';
 import { SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, swarmFloorPlanFor } from '../data/swarmFloor.js';
 import { Masks } from '../core/entity.js';
@@ -99,7 +101,14 @@ function seatClearOfStartingCrate(state, anchor, crate, dx, dz, radius, openingL
   return null;
 }
 
-/** Cover never appears inside a ship. A seat that is already clear stays where it was drawn. */
+/** Ships wait on a ring round a station before they turn in. Cover stays this far off its centre. */
+const DOCK_RING_ROOM_WU = 60;
+function dockRing(station) {
+  const proxy = resolveCollisionProxyManifest(station), mouth = proxy?.docking?.corridor?.mouthRadius;
+  return mouth > 0 ? mouth * proxyScaleFor(station, proxy) * DOCK_ORBIT_RADIUS_MULT + DOCK_RING_ROOM_WU : 0;
+}
+
+/** Cover never appears inside a ship or on a station's docking ring. A seat that is already clear stays as drawn. */
 function seatClearOfBodies(state, anchor, dx, dz, radius) {
   const distance = Math.hypot(dx, dz);
   const bearing = Math.atan2(dz, dx);
@@ -110,12 +119,18 @@ function seatClearOfBodies(state, anchor, dx, dz, radius) {
     const drift = Math.hypot(e.vel?.x || 0, e.vel?.z || 0);
     return Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= distance + radius + 2 * size + drift + 224;
   }) };
+  const rings = [];
+  for (const e of near.entityList) if (e.type === 'station') {
+    const ring = dockRing(e);
+    if (ring) rings.push({ x: e.pos.x - anchor.x, z: e.pos.z - anchor.z, reach: ring + radius });
+  }
   for (let step = 0; step <= 12; step++) {
     for (const direction of step ? [1, -1] : [0]) {
       const angle = bearing + direction * step * Math.PI / 12;
       const x = step ? distance * Math.cos(angle) : dx;
       const z = step ? distance * Math.sin(angle) : dz;
-      if (swarmPlacementIsClear(near, { x: anchor.x + x, z: anchor.z + z }, radius, { clearance: 24 })) {
+      if (rings.every(r => Math.hypot(x - r.x, z - r.z) >= r.reach)
+        && swarmPlacementIsClear(near, { x: anchor.x + x, z: anchor.z + z }, radius, { clearance: 24 })) {
         return { x, z };
       }
     }
