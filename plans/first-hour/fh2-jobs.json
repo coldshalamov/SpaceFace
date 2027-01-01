@@ -1,5 +1,7 @@
 {
   "assignments": [
+    {"id":"a4-yard-outside","scope":"foundation","direction":"What you build on a rock can be seen from your ship.","parts":["SIM-YARD-FACE"]},
+    {"id":"a4-station-awake","scope":"foundation","direction":"Stations are at work whether you dock or not.","parts":["FX-STATION-SLEDS"]},
     {"id":"area6-loading-ball","scope":"foundation","direction":"The first wait of the day teaches the hand what weight is.","parts":["FX-LOADING-BALL"]},
     {"id":"feel-1-january-ring","scope":"foundation","direction":"The ring goes first. Then the sling gets its own picture.","parts":["FX-PERFECT-RELEASE-NO-RING"]},
     {"id":"a4-gate-throws","scope":"foundation","direction":"A gate is a machine that throws you, and your load.","parts":["FX-GATE-ARMS","SIM-GATE-BRINGS-LOAD"]},
@@ -8538,15 +8540,13 @@
 {"id":"FX-44","title":"Make thrust, retro braking, side jets and drift preserve flight history","domain":"FX","fullRowAt":"c0196beddb"},
 {
   "id": "FX-45",
-  "title": "Show penetration, rich seams, depletion and accepted cargo in Cut iron",
+  "title": "The cutter tells you three things: here is the good stuff, this rock is done, your hold is full",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Trace actual G input through the fitted cutter, its contact and production records, loose ore and accepted pickup. Keep the two resident conduit draws. Place the source lip at the current tool socket and the work face at the accepted intersection, not the asteroid centre. Drive groove depth and heating from actual progress. A miss ends short without chips.\n2. On a real rich-seam reveal let a narrow mineral line branch out of the groove once. Never expose hidden yield in advance. Eject material along the cut normal with inherited rock motion. Respect actual spawned ore. At depletion dim the molten seam, stop contact matter and leave the last local scar as the tool retracts. Use the fracture owner once for a real split.\n3. Show the transfer path toward the receiving bay only for an accepted collection or active transfer. Let the actual receipt close the instrument tooth without an extra pickup. Rejected, titled or full cargo stays where gameplay put it. Keep the existing reason. Clear contact on tool change, sector transition, pause cancellation or target loss. Preserve the work face before dust.\n4. Use the current VFX shell entry for the tool. If FX-23/24 moved the body, the director substitutes that exact live owner before assignment. Do not move it back.",
+  "design": "The beam itself is done: src/render/toolConduit.js draws it, updateMiningBeam in src/render/vfx/updates/worldUpdates.js (about 215) moves both ends, onMiningTick in src/render/vfx/handlers/worldHandlers.js (about 800) throws chips, and the place it cuts turns with the rock (beam.cutContact, in the rock's own frame). Three beats are missing.\n1. RICH. On 'mining:richCoreExposed' { asteroidId, commodityId, windowPct, durationS }: from beam.cutContact grow one crooked bright line over the rock's face: 7 to 10 joints, each 3 to 6 WU, never turning more than 50 degrees, running mostly across the line of the beam, drawn at 90 WU a second. 1.4 WU wide at the groove, 0.3 at the tip. Colour from the ore's tint (oreColor in the same file). It is fixed to the rock, so it turns with it. It pulses faster as the window runs out. seamRun.js holds it: one buffer, at most three lines alive.\n2. SPENT. On 'mining:rockSpent', or when the core ends badly: the line goes grey from the far tip back to the groove in 0.5 s and stays as a dark crack until the rock goes. The beam's work face drops to a dull red at once: beam.work = 0 and the contact glow at a quarter.\n3. FULL. When the pilot's hold cannot take the ore, chips still leave the groove but none of them travel up the beam. Set the conduit's flow to 0 and let each chip keep the rock's own drift and roll off the edge. Use the receipt the game already has for a refusal ('cargo:full' { commodityId }, src/systems/cargo.js), and go back to normal on the next accepted ore ('pickup:collected').\nEverything ends cleanly when the beam stops, the rock dies, the tool changes or the sector does: _onMiningStop is the one place.",
   "deletes": [],
-  "check": "Use First Shift, hold G through a real rotating face, reveal if supported, deplete, interrupt, then collect with capacity and compare a refusal. Run the existing multi-rock fixture for lingering conduits and stale cargo. Check matching source, endpoint, depletion, accepted quantity and clean re-entry.",
-  "dependsOn": [
-    "FX-27"
-  ],
+  "check": "test/seam-run.test.mjs: a line grown with the same seed is the same twice; every joint lies within the rock's radius; it turns with the rock; spent greys the far joint before the near one; full stops the flow and an accepted pickup starts it again; stopping the beam leaves no live line on a dead rock. npm test -- test/seam-run.test.mjs test/tool-conduit.test.mjs test/tool-conduit-lifecycle.test.mjs test/industrial-beam-sector-transition.test.mjs. One clip at First Shift.",
+  "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
   "sources": [
@@ -8565,15 +8565,12 @@
   "budgetMin": 85,
   "files": [
     "src/render/toolConduit.js",
-    "src/render/vfx/livingVfxCatalog.js",
-    "src/render/vfx/stationOperationVfx.js",
-    "src/render/vfx/worldCueRecipes.js",
+    "src/render/vfx/handlers/worldHandlers.js",
+    "src/render/vfx/updates/worldUpdates.js",
+    "src/render/vfx/seamRun.js",
     "src/render/vfx.js",
-    "src/ui/miningHud.js",
-    "test/tool-conduit.test.mjs",
-    "test/tool-conduit-lifecycle.test.mjs",
-    "test/mining-beam-pod-split-f12.test.mjs",
-    "test/industrial-beam-sector-transition.test.mjs"
+    "test/seam-run.test.mjs",
+    "test/tool-conduit.test.mjs"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -8585,11 +8582,33 @@
     "test/mining-beam-pod-split-f12.test.mjs",
     "test/industrial-beam-sector-transition.test.mjs"
   ],
-  "player": "The cutter holds a moving work face, a valuable seam is revealed by the cut and ore visibly leaves for the correct hold. The pilot can distinguish a dry rock from a full hold.",
+  "player": "You cut, and the glowing line in the rock runs away from your groove along the seam: follow it. When the rock is spent the line goes grey from the far end back to you. When your hold is full the chips stop coming up the beam and just roll off into space.",
   "retire": "Remove duplicate centre sparks, pickup arcs on mere proximity and completion pulses keyed to elapsed beam time.",
-  "outcome": "feedback",
+  "outcome": "The cutting beam shows a rich seam, a spent rock and a full hold, each in its own way, on the rock itself.",
   "priority": 65,
-  "board": "art"
+  "board": "art",
+  "craft": {
+    "level": "strong",
+    "moment": "It is a dull grey rock like the last nine. You are half asleep. Then a blue line cracks out from under your beam and runs away round the side of it, and you are out of your seat, flying round after it to see where it goes.",
+    "sparks": [
+      "The seam points somewhere. It runs toward the thickest part of the rock, so a pilot who follows it finds the next good place to cut without being told.",
+      "A spent rock keeps its crack. You come back a week later and can see, from the crack, that it was you.",
+      "The full-hold picture is waste: your money rolling away into the dark. Nobody needs a message after that."
+    ],
+    "technique": [
+      "Keep the line as points in the rock's own frame. Each frame turn them by the rock's drawn angle, the way updateMiningBeam turns cutContact.",
+      "Draw it as a flat ribbon lying on the rock: two points per joint, half a width to each side. writeMineralSeam in src/render/vfx/mineralSeams.js already lays glinting pieces on a rock; read it before you write your own.",
+      "Lift the ribbon 0.3 WU off the face so it does not flicker through the stone.",
+      "Crooked but not random: pick each turn from hash32(asteroidId, joint), and choose the sign that stays inside the rock."
+    ],
+    "bar": "With the HUD off, three short clips (rich, spent, full) are told apart by someone who has never played.",
+    "traps": [
+      "Never show the line before the game has opened the core. That would give away where the good rocks are.",
+      "The ore is moved by the game, not by the picture. Do not fake an ore chunk that flies to the ship.",
+      "vfx.js has someone else's open edits. Add your subscription lines only, and commit with scripts/fleet/own-commit.sh.",
+      "Reduced motion: the line appears whole and does not pulse."
+    ]
+  }
 },
 {"id":"FX-46","title":"Give salvage, recovery, repair, construction and berthing distinct working surfaces","domain":"FX","fullRowAt":"c0196beddb"},
 {"id":"FX-47","title":"Separate storm conduction, radiation, fire, gravity and living contamination","domain":"FX","fullRowAt":"c0196beddb"},
@@ -11607,33 +11626,35 @@
     {
       "id": "FX-STATION-LIFE",
       "board": "art",
-      "title": "Stations look inhabited from outside",
+      "title": "Somebody is awake in there: station windows go on and off, a welder works the hull, and the lights turn red for you",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 64,
       "seat": "codex",
       "budgetMin": 110,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-STATION-SLEDS"
+      ],
       "files": [
-        "src/render/infrastructureMotion.js",
-        "src/render/apronFloodlights.js",
-        "src/render/beaconLampLife.js",
-        "src/render/machineVisuals.js"
+        "src/render/vfx/stationNightLights.js",
+        "src/render/stationBerthLights.js",
+        "src/render/vfx/stationWelder.js",
+        "src/render/vfx/updates/worldUpdates.js",
+        "src/render/vfx/vfxWakeRegistry.js",
+        "test/station-life-lights.test.mjs"
       ],
       "tests": [
-        "test/visceral-debris.test.mjs",
-        "test/inf-gate-departure.test.mjs",
-        "test/inf-apron-flood.test.mjs",
-        "test/look-cost-ledger.test.mjs"
+        "test/station-berth-lights.test.mjs",
+        "test/inf-apron-flood.test.mjs"
       ],
-      "player": "Around a dock, cargo sleds cross the apron, an arm swings a crate, a welder sparks on the hull, windows are lit in uneven rows, and a signboard scrolls the next departure in the clerks’ voice.",
-      "design": "Fifty-three stations have no interiors and almost no visible life. Give every station class a small loop of authored ambient motion, drawn only, on the existing infrastructure motion owner (src/render/infrastructureMotion.js: arms already unfold with dwell). 1. Two or three cargo sleds on fixed apron paths per station, instanced, that stop for the pilot's hull. 2. One arm cycle that carries a crate between two marks. 3. A welder: an intermittent spark point on the hull with a matching glow on nearby plate. 4. Window rows as emissive strips with a slow random on and off, seeded per station. 5. A stencil signboard near the berth showing one rotating line from the station's clerk register. 6. A black-market berth has the same loop with lamps dark and one hand lamp moving. 7. Wanted at level two or higher (the level is `heatLevelFor(state.player.heat)` from src/systems/heat.js, never a raw heat number), lawful stations' apron floods switch to duty red `0xff4a3a` and the sleds clear the lane; a fence's berth goes dark. No new dynamic lights: the apron is one additive quad mesh (apronFloodlights.js:94). Frame cost recorded at Helios.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): Item 5, the berth signboard: the board's words are atlas cells built with `buildPunkDecalGeometry` and `punkDecalMaterial({ lit: true })` from src/render/punkDecals.js, not canvas text. At Helios (`sector_helios_prime`) the board shows O13, O14 and O15 in turn (one per 90 s), each with its answer from `answeredPair` in `PUNK_PAINT.helios` (official `0xe8dcc0`, answer `0x2fb7c9`) on the board's lower lip, F1 beside O14, and `smiley-crying` (size 0.6 x the board height) at the lip's right end. Other stations show the official alone: graffiti is a Helios-lip and crew-place thing.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Item 1, the sleds: a cargo sled stops for the pilot's hull with a 120 ms DROP to rest and a 4 % nose dip, waits, and starts again with a 200 ms COCK. Sleds move at 18 WU/s.\nDirector 21 Dec (docs/worldbuilding/sheets/stations/station-faces.md): every per-station number this row uses comes from `stationFaceFor(stationId).outside` (`sleds`, `windowsLit`, `flood`, `welders`; that sheet's section 6 table) and the berth board's three officials from `stationFaceFor(stationId).signs`. Item 4 at Helios (`station_helios`) lights one window in three. Item 5 at every station but Helios shows the face's `signs` officials alone, one per 90 s, built with `buildPunkDecalGeometry` in the face's official paint (section 4); Helios keeps O13-O15 answered on its lip. 8. Helios's station body carries `patch-paintover` patches only, grey `0x8a8d90`, two to four per face, never with words.",
-      "check": "world-stills of Helios Station and one black-market berth, opened; frame time recorded.",
+      "player": "A third of the windows at Helios are lit, and while you watch, one goes dark and another comes on. Somebody is welding a plate near the dock: a hard blue point, then the glow on the steel beside it. Come back Wanted and the floodlights go red before anyone says a word.",
+      "design": "Picture only. (The cargo sleds are FX-STATION-SLEDS. The crate arm already moves: FX-MACHINE-CATCH gives it its catch. The signboard and the painted words of the old order are dropped.)\n1. WINDOWS. StationNightLightLayer in src/render/vfx/stationNightLights.js already owns a private copy of the material of every \"Lights_Warm\" surface; all windows of a station are one mesh, all lit. Add a second shader hook beside bindBerthLamps, called bindWindowRows(material, uniforms), for those surfaces: pass the vertex position in the mesh's own frame to the fragment shader, cut it into cells of 1.0 by 1.0 by 1.0 (floor), make a number 0 to 1 from the cell (fract(sin(dot(cell, vec3(12.99, 78.23, 37.72)) + seed) * 43758.55)), and light the cell when that number is under the share lit. Dark cells keep 4 percent.\n   Shares: Helios 0.33; trade and research stations 0.5; refineries, yards and mines 0.25; outlaw stations 0.15.\n   Change over time: add floor(simTime / 9 + cellNumber) * 0.137 inside the sine, so each cell makes up its mind again every 9 s, at its own moment. Ease over 0.4 s.\n2. THE WELDER. One per lawful station or yard, only for the station nearest the player. A point on the hull near the berth, found once by a ray cast down from 60 WU above the berth toward the station's middle. Work in bursts: 0.6 to 1.4 s on, 0.5 to 2 s off, 12 bursts, then 20 s at rest, then a new spot 6 to 10 WU along. On: sparks through spawnImpactSparks (src/render/vfx/combatContactVfx.js), 3 every 0.05 s, falling along the hull; one slot of the shared event-light pool (see how stationBerthLights.js claims one), colour 0xbfdcff, flickering between 0.6 and 1 at random from the tick number. Off: the spot on the plate fades from orange to black over 1.5 s.\n3. WANTED. heatLevelFor(state.player.heat) from src/systems/heat.js, never the raw number. At level 2 or more the berth floods of lawful stations go to duty red 0xff4a3a, one berth after another, 0.25 s apart, when you come within 900 WU. An outlaw dock does the opposite: all its floods go out and one hand lamp, 0xffc27a, swings slowly by the berth.",
+      "check": "test/station-life-lights.test.mjs: for 1,000 cells the lit share is within 0.03 of the setting; the same cell and time give the same answer twice; at heat level 2 a lawful flood asks for red and an outlaw one for none. npm test -- test/station-life-lights.test.mjs test/station-berth-lights.test.mjs test/inf-apron-flood.test.mjs. One game session: stills of Helios clean and Wanted, one outlaw berth, and the frame time beside the old one.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -11646,7 +11667,28 @@
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/stations/station-faces.md (changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.outlaw-set.md (Changes to existing rows)."
       ],
-      "outcome": "Around a dock, cargo sleds cross the apron, an arm swings a crate, a welder sparks on the hull, windows are lit in uneven rows, and a signboard scrolls the next departure in the clerks’ voice."
+      "outcome": "A station has people in it that you can see from outside, and its lights know whether you are welcome.",
+      "craft": {
+        "level": "claude",
+        "moment": "You limp in with one engine and no money. It is quiet. Behind the third window from the left somebody switches a light off and goes to bed. You have never been inside. You know there is a bed.",
+        "sparks": [
+          "The red lights come on before the radio does. The station tells on itself, and a quick pilot reads it at 900 WU and turns round.",
+          "One window in the whole of Helios never goes out. It is always the same one. The story can use it one day; until then players will argue about it.",
+          "The outlaw dock with its one swinging hand lamp says \"we saw you, come in quietly\" without a word."
+        ],
+        "technique": [
+          "Do the windows first: they give most. Get the cells to match real windows by trying 0.6, 1.0 and 1.6 as the cell size on the Helios hub and looking close. A cell should hold one window, never half.",
+          "Copy the way bindBerthLamps extends the material: keep the old onBeforeCompile, call it, then add your lines, and give customProgramCacheKey a new ending.",
+          "Everything random comes from the cell, the station id and simTime, so a replay looks the same twice."
+        ],
+        "bar": "Watch Helios for twenty seconds without touching anything: you see two or three things happen, none of them at the same moment, and none of them pulls your eye from the ship.",
+        "traps": [
+          "If all windows change together it looks like a power cut. The \"+ cellNumber\" inside the floor is what prevents it.",
+          "The night layer allows 64 surfaces per station and puts the originals back when it lets go. Free your copies the same way.",
+          "Extra lights compete with combat lights. The welder takes one slot, and gives it up first.",
+          "Reduced flash: the welder glows steadily at half brightness and does not flicker."
+        ]
+      }
     },
     {
       "id": "FX-THROW-READS",
@@ -12099,35 +12141,33 @@
     {
       "id": "FX-YARD-IS-A-PLACE",
       "board": "art",
-      "title": "Your claim is something you can fly up to and see working",
+      "title": "Your rock wears what you built: the drill, the smelter and the pipes stand on it outside",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 75,
+      "priority": 74,
       "seat": "codex",
       "budgetMin": 120,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-FIRST-CLAIM-HELIOS"
+        "CONTENT-FIRST-CLAIM-HELIOS",
+        "SIM-YARD-FACE"
       ],
       "files": [
-        "src/render/machineVisuals.js",
-        "src/systems/world.js",
+        "src/render/yardFace.js",
         "src/render/visualFactory.js",
-        "src/data/sectorAnchors.js"
+        "src/render/vfx/updates/worldUpdates.js",
+        "test/yard-face-look.test.mjs"
       ],
       "tests": [
-        "test/inf-oct17-sfq-i059.test.mjs",
-        "test/station-berth-lights.test.mjs",
-        "test/ruckus.test.mjs",
-        "test/red-kite.test.mjs"
+        "test/works-contracts.test.mjs"
       ],
-      "player": "A claimed rock wears what the pilot built: the drill turning, cable runs lit, a shuttle on its pad, drones crossing between machines, floodlamps on at the bore. A bigger yard is visibly bigger and brighter.",
-      "design": "The yard exists only inside a menu; a flying game needs it in the world. Build the world-side presence of a claimed site from the site record (read only; the site owner keeps the state). 1. The ten ladder machines in plans/first-hour/briefs/dir.yard-ladder.md section 1, the Spike and the Cargo Port each get a world body at its socket on the rock, built with the Forge kit (the forge-graphics skill), with the one working motion that section's body-and-motion column names. No body for the rate-only machines (hidden, then deleted by STRUCT-YARD-RETIRE-SAVES). `sm_winch` and `sm_gantry` are sim beacons drawn by FX-YARD-WINCH-BODY and FX-YARD-GANTRY-FRAME; the three new totems are drawn by FX-YARD-TOTEM-BODIES and the slag apron (slag pucks, the slug, the gas valve) by FX-YARD-PROP-BODIES, not here. 2. Cable lanes are lit runs along the rock between machines; a starved lane is dark. 3. One to four drones on fixed paths, instanced. 4. The export shuttle sits on a pad and is seen leaving and arriving. 5. Tiers show: a tier-two machine is larger with a second lamp row; the yard's lamp count follows its output. 6. The claim's stencil number is sprayed on the rock face, with the pilot's own smiley stencil beside it. 7. From the gate, a working claim is a small cluster of lamps on the chart side of the sector that the pilot can point at. Frame cost recorded with a twelve-machine yard.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): The Ceres yard station keeps emissive only on hopper mouths and dock lips (the Ceres glow budget, that brief's section 2); its window rows drop to one in four lit.\nDirector 21 Dec (plans/first-hour/briefs/dir.yard-ladder.md): Yard lamps are sodium amber `0xffb45e` against the black Helios sky, so a claim reads as a warm cluster from the gate.",
-      "check": "world-stills of a one-machine and a twelve-machine claim, opened; forge review; frame time recorded.",
+      "player": "You come home and your rock is not a rock any more. There is a drill on its shoulder, turning. A pipe runs from it round to the smelter, and the pipe is lit, so things are working. The pad is empty: the shuttle is out. From the gate it is a small warm cluster of lamps in all that black, and it is yours.",
+      "design": "No new models. Everything stands ready in assets/ships/release/parts/works/ and has only ever been seen inside the Works screen: place_works_extractor (the drill), _refinery (smelter), _gas_tap, _fabricator (press), _cargo_port, _massline_core (the spike), _derrick, _rover, and pipes: _conduit_lane_ and _conduit_power_ in straight, corner, t, cross, end and junction. assets/ships/release/parts/places/ has a shuttle dock, a worklight tower, a maintenance gantry and a transfer arm. The Works screen's table of which machine uses which model is in src/ui/asteroid/asteroidRenderer3d.js, about line 490; its moving parts are named in src/ui/asteroid/worksPartLoader.js (EXTRACTOR_HOOKS and so on).\nSIM-YARD-FACE sends one entity per claim with data.yardFace = { rockId, rockRadius, machines: [{ id, defId, bearing, state }], lanes: [[id, id, lit]], lamps }.\n1. src/render/yardFace.js, buildYardFaceVisual(entity), in the beacon case of src/render/visualFactory.js before buildBeacon.\n2. Each machine: load its model through loadAuthoredPart (src/render/assetLoader.js, about 850), longest side 0.34 of the rock's radius but never under 14 WU, standing on the rim at its bearing, its base 8 percent of its height inside the rock and its top pointing straight out from the middle. Two machines closer than 14 degrees: push the later one on by 16 degrees.\n3. Pipes: for every lane, lay straight pieces along the rim from machine to machine, the short way round, one every 10 WU, resting 1 WU above the rock. Lit lanes 0xffb45e; a starved lane is dark.\n4. One motion each, only while its state is running: the drill's head turns a quarter turn, stops, and turns again, every 0.5 s; the smelter's mouth breathes over 4 s; the gas tap's needle trembles; the pad's arms open when the shuttle leaves (the site already sends one). A stopped machine is still and dark. A raided one has its lamp hanging off, swinging, coral 0xff6242.\n5. From far away (over 900 WU) draw only its lamps: one warm point per running machine, at most twelve.\n6. Budget for twelve machines: 24 draw calls. Merge the pipes into two meshes, lit and dark.",
+      "check": "test/yard-face-look.test.mjs: a face with three machines puts three groups on the rim at their bearings, none overlapping; changing a state changes the lamp and no geometry; an empty face builds nothing. In one game session: stills of a one-machine claim, a seven-machine claim and that claim from the gate, and the frame time of the second.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -12138,7 +12178,30 @@
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows)."
       ],
-      "outcome": "A claimed rock wears what the pilot built: the drill turning, cable runs lit, a shuttle on its pad, drones crossing between machines, floodlamps on at the bore. A bigger yard is visibly bigger and brighter."
+      "outcome": "Every machine installed in a claim is drawn on the claimed rock in flight, working or dark as it really is.",
+      "craft": {
+        "level": "claude",
+        "moment": "You left it with one drill and a debt. You come back with a hold full of somebody else's engine, and from half the sector away there is a little warm knot of lights where there was nothing. You fly round it once, slowly, for no reason at all.",
+        "sparks": [
+          "You can see what is wrong from your seat. Two machines lit and the third dark with a dark pipe going to it: it is starving, and you know before you open a menu.",
+          "The yard grows lopsided, because you put the machines where you put them. No two players' rocks look alike.",
+          "Raiders can see it too. A brighter yard is a yard worth robbing, and the player who turns half his lamps off is playing the game."
+        ],
+        "technique": [
+          "Start with one machine on one rock and get the seat right: a machine must bite into the stone, never touch it at one point.",
+          "To stand a model on a rim: put it in a group at the middle of the rock, move the model out along +x by the radius, lay it so that its up points along +x, then turn the group by the bearing.",
+          "Rocks are lumpy. Cast a ray from outside toward the middle at each bearing to find the real surface, once, and keep the answer.",
+          "Turn on a hook by name (head_face, furnace_slit, gauge_needle) exactly as the Works screen does."
+        ],
+        "bar": "From the gate: a warm cluster, clearly made by someone. At 200 WU: you can name each machine. A claim with five machines does not look like a claim with two.",
+        "traps": [
+          "The works models were made for a flat board seen from the front. Look at each from above before you place it; turn any that shows its back.",
+          "The gas tap model has a red valve wheel, which is a steam-age thing. Hide valve_wheel here and let the needle and lamp do the work.",
+          "These bodies are pictures. They do not collide. Keep them close to the rock so nobody flies \"through\" a machine.",
+          "The winch has its own row (FX-YARD-WINCH-BODY) and its own entity. Do not draw it twice.",
+          "If the model package is not in memory the yard stays as lamps until it is. No grey boxes."
+        ]
+      }
     },
     {"id":"PLAY-YARD-ALARM","title":"Raiders come for your claim, and you are told in time","domain":"PLAY","fullRowAt":"c0196beddb"},
     {
@@ -17617,36 +17680,35 @@
     {
       "id": "FX-MILL-HALVES-LOOK",
       "board": "art",
-      "title": "The Mill's six halves read as cut rock with lamp-lit faces and sparking seams",
+      "title": "The Mill grinds: sparks where the great stones touch, and old work lamps to find the gap by",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 52,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-THE-MILL",
-        "FX-PUNK-DECAL-KIT"
+        "SIM-THE-MILL"
       ],
       "files": [
-        "src/render/visualFactory.js",
-        "src/render/vfx.js",
+        "src/render/vfx/millSeams.js",
+        "src/render/vfx/updates/worldUpdates.js",
         "src/render/vfx/vfxWakeRegistry.js",
-        "test/mill-halves-look.test.mjs"
+        "src/render/vfx.js",
+        "src/render/ceresMillstone.js",
+        "src/render/visualFactory.js",
+        "test/mill-seams.test.mjs"
       ],
       "tests": [
-        "test/lean-effects-wake.test.mjs",
-        "test/ruud.test.mjs",
-        "test/ruckus.test.mjs",
-        "test/action-vfx.test.mjs"
+        "test/lean-effects-wake.test.mjs"
       ],
-      "player": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
-      "design": "Why: moment 8 of plans/first-hour/briefs/dir.ten-moments.md. SIM-THE-MILL spawns six halves as `type: 'asteroid'`, `radius: 85`, `data: { typeId: 'ast_common_rock', siteAnchored: true, millHalf: k (0..5), millId: 'ceres_the_mill', sectorId: 'sector_ceres_belt' }` on a 187 wu ring (src/data/environmentalMachinery.js `THE_MILL`, `THE_MILL_GLOBAL_POS`, `theMillSlotAngle(k, simTime)`), with 6 wu seams between halves k and k + 1 (k = 0..4) and one 68.5 wu open gap between half 5 and half 0. Each half's `rot` is its ring angle, and the renderer sets `mesh.rotation.y = -rot`, so a half's local +X points away from the Mill centre and local -X faces the vault inside.\n1. src/render/visualFactory.js `buildAsteroid(e, ownedRockSurface)` (~:3126): as its first statement add `if (e.data && e.data.millId && Number.isInteger(e.data.millHalf)) return buildMillHalf(e, ownedRockSurface);`. Write `buildMillHalf` beside it. Geometry: a module-level `MILL_HALF_GEOMETRY = new Map()` keyed by variant (`e.data.millHalf % 5`); on a miss, clone `astDisplacedGeometry('ast_common_rock', AST_TYPE.ast_common_rock, variant)`, clamp every vertex with x < -0.35 to x = -0.35 (a flat cut face looking at the vault), call `computeVertexNormals()`, cache it. Mesh: that geometry with `astMaterial('ast_common_rock', AST_TYPE.ast_common_rock, null, variant, e.data.substance, e.data.material, ownedRockSurface, false)`, `mesh.scale.setScalar(e.radius / ASTEROID_COLLIDER_SCALE.ast_common_rock)` (85 / 1.16 = 73.3: the displaced rock's outer bumps reach 1.16 x its scale, so this draws the rock at radius 85, the collider SIM-THE-MILL sets; scaling by R would close every seam). Import `ASTEROID_COLLIDER_SCALE` from '../data/asteroidColliders.js'. Lamps: three `BoxGeometry(0.02, 0.05, 0.12)` meshes (one shared geometry and one shared `MeshBasicMaterial({ color: 0xffb347, toneMapped: false })`, both module-level) parented to the rock mesh at local (-0.36, 0.28, -0.25), (-0.36, 0.28, 0) and (-0.36, 0.28, 0.25). Group: copy the main path's group setup (`g.userData.asteroidBody = mesh`, `asteroidInstanceBody = mesh`, `animated` flags, cast and receive shadow) but never set `asteroidInstanceTypeId` or `asteroidInstanceVariant` (the five pooled common-rock buckets hold the uncut shape).\n2. Seam sparks, src/render/vfx.js and src/render/vfx/vfxWakeRegistry.js. Register an updater `millSeams` in the registry list (beside `miningBeam`, ~:248): `{ id: 'millSeams', wakeWhile: ['lane:asteroids'], active: (host) => host._millSeamsActive(), run: (host, dt) => host._emitMillSeamSparks(dt), idle: (host) => !host._millSeamsActive() }`. In vfx.js: `_millSeamsActive()` is true only when `this.state.world?.currentSectorId === THE_MILL_SECTOR_ID` and the player (`this._ent(this.state.playerId)`) is within `THE_MILL.retireRadius` of `THE_MILL_GLOBAL_POS`. `_emitMillSeamSparks(dt)`: at most once per second of visual time refresh `this._millHalfIds` (an array of 6, index = millHalf) by walking `this.state.entityIndex?.asteroids` for `data.millId === THE_MILL.id` (never every frame, never the whole entity map); then accumulate `this._millSeamAcc += dt` and every 0.12 s, for each k in 0..4 whose halves k and k + 1 are both present, spawn sparks at the midpoint of their two centres (the narrow seam): count 2 (1 under `this._isReduced()`), each with `pool.spawnSpark(local.x, 0.2, local.z, vx, 2 + i, vz, seed)` exactly as `_onMiningTick` (~:10937) does (`this._leanEffects`, `this._toLocalXZ`, `this._tableVfxCulled`), direction perpendicular to the line between the two centres (alternate sides by i), +/- 0.35 rad jitter and speed 18 to 40 wu/s from `hash32(idK, k, this.state.tick, i)`. No sparks in the open 5-0 gap. Import `THE_MILL`, `THE_MILL_GLOBAL_POS`, `THE_MILL_SECTOR_ID` from '../data/environmentalMachinery.js'.\nDraw only. No simulation file changes, no new mesh per frame, no light objects (the lamps are emissive and bloom carries them).\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): After FX-PUNK-DECAL-KIT lands, the Mill's two vault faces carry O19/R19 plus F4 and its hopper lips carry O20/R20 (that brief's section 3.6), built with `buildPunkDecalGeometry` from src/render/punkDecals.js, official slate `0xa8b0a8`, answer gold `0xd9a23a`.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,src/render/vfx.js,src/render/vfx/vfxWakeRegistry.js,test/mill-halves-look.test.mjs -- node --test test/mill-halves-look.test.mjs test/lean-effects-wake.test.mjs test/audit-l-field-ore-look.test.mjs. The new test uses the document stub and `createVisualFactory().build(...)` pattern of test/audit-l-field-ore-look.test.mjs: a half `{ id: 'h0', type: 'asteroid', radius: 85, pos: { x: 0, y: 0, z: 0 }, data: { typeId: 'ast_common_rock', millHalf: 0, millId: 'ceres_the_mill' } }` builds a group whose rock mesh scale is 85 / 1.16 (within 1e-6), whose geometry has no vertex with x < -0.35 - 1e-6 and at least 20 vertices at x = -0.35, that carries exactly three lamp meshes, and whose rock mesh has no `userData.asteroidInstanceTypeId`; an ordinary rock (no millHalf) still has scale 85 and the instance tag. Then the lead looks at the Mill once in play (Ceres, local 300, 2150).",
+      "player": "Six stones the size of a street turn in the dark. Where two of them meet, they spit. One place never sparks: the gap. Two tired work lamps burn on either side of it, left by people who used to go through there every day.",
+      "design": "The six stones themselves are built and good: src/render/ceresMillstone.js, chosen in src/render/visualFactory.js about line 2455. Do not reshape them (an older order asked for flat cut faces; that is dead). Missing: sparks and lamps.\nFacts: src/data/environmentalMachinery.js has THE_MILL (ring radius 187, stone radius 85, one turn in 60 s, seam 6 WU wide), THE_MILL_GLOBAL_POS, THE_MILL_SECTOR_ID and theMillSlotAngle(k, simTime). Stones are k = 0 to 5. Seams that grind: between k and k + 1 for k = 0 to 4. The open gap is between stone 5 and stone 0. Each stone's own +x points away from the middle.\n1. +src/render/vfx/millSeams.js, export function millSeamPoint(k, simTime): the middle of stones k and k + 1: a = theMillSlotAngle(k, simTime), b = theMillSlotAngle(k + 1, simTime), each stone at THE_MILL_GLOBAL_POS + 187 * (cos, sin); return the average of the two. Export millSeamLoad(k, simTime) = 0.35 + 0.65 * Math.max(0, Math.sin(simTime * 0.9 + k * 1.7)) ** 4: a slow swell, so a seam mutters most of the time and now and then bites.\n2. export function updateMillSeams(vfx, dt): do nothing unless state.world.currentSectorId === THE_MILL_SECTOR_ID and the player is within 1,800 WU. Every 0.12 s, for each of the five seams: count = Math.round(1 + 4 * load) sparks (half under reduced motion) through vfx._leanEffects.spawnSpark, the way onMiningTick in src/render/vfx/handlers/worldHandlers.js does it. Direction: outward or inward along the line from the middle of the Mill to the seam point, side by turn, with up to 0.35 rad of spread; speed 18 + 40 * load. Seeds from hash32(k, tick, i), never Math.random.\n3. Register it: an updater row { id: 'millSeams', ... } beside 'miningBeam' in vfxWakeRegistry.js, and a one-line method in vfx.js. That file has someone else's open edits: add only your line, and commit with scripts/fleet/own-commit.sh.\n4. Lamps, on stones 5 and 0 only, on the side that faces the gap. In the stone's own frame (radius 1) the next stone touches in direction (-.471, 0, .882) and the one before in (-.471, 0, -.882). Put one lamp on stone 5 at (-.40, .30, .75) and one on stone 0 at (-.40, .30, -.75): a short bent post 0x59636d, .03 thick and .12 tall, with a hooded box lamp on top, lens .05 by .03, colour 0xffb45e, glowing at 2. The lamp on stone 0 flickers: off for 0.1 s about every 7 s.",
+      "check": "test/mill-seams.test.mjs: the five points lie 167 to 187 WU from the middle; none lies within 60 WU of the middle of the gap between stones 5 and 0 at any of 60 sampled times; load stays between 0.35 and 1. npm test -- test/mill-seams.test.mjs test/lean-effects-wake.test.mjs. One clip at Ceres, local place (300, 2150), flying round it once and through the gap once.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -17656,8 +17718,29 @@
         "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
-      "outcome": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "outcome": "The five grinding seams of the Mill show as sparks and the one open gap shows as lamps and darkness, so the way through can be read from 1,000 WU.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "craft": {
+        "level": "any",
+        "moment": "You have been told there is something in the middle. You hang outside while it turns, and count. Spit, spit, spit, spit, spit, dark. You wait for the dark to come round with its two little lamps, and you go.",
+        "sparks": [
+          "The gap is the one seam that does not spark. Nobody tells you; you work it out, and then you feel clever all day.",
+          "The lamp that flickers is on the trailing stone. Pilots will learn to go in just behind the flicker.",
+          "When a rock is thrown into the mill the next seam it reaches bites at full load for a second. You fed it. It noticed."
+        ],
+        "technique": [
+          "Write and test millSeamPoint first. Everything else hangs on it.",
+          "To see whether the lamps face the gap, place them, then look from the middle of the Mill outward through the gap: you should see one lamp on each side.",
+          "For the thrown-rock bite, listen for the grinder's own message (search THE_MILL in src/systems) and keep a per-seam \"bite until\" time. Do this last."
+        ],
+        "bar": "In a still from 1,000 WU away a stranger points at the way in. In motion the sparks come and go and never look like a fountain.",
+        "traps": [
+          "No sparks in the gap between 5 and 0, ever.",
+          "Do not search the whole world for the stones every frame. You do not need them: their places follow from the time.",
+          "The lamps are glowing boxes, not lights. The dark round them matters.",
+          "The stones share one geometry per shape. Add the lamps to the group, not to the shared shape, or four stones get them."
+        ]
+      }
     },
     {
       "id": "CONTENT-ONE-CATHEDRAL",
@@ -22904,23 +22987,28 @@
     {
       "id": "FX-RANGER-SPEAR-LAMPS",
       "board": "art",
-      "title": "The Ranger's sensor spear carries two cyan lamp rings",
+      "title": "The Ranger's needle swings to your mark; the Atlas's crane runs loose when you fire",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 78,
       "seat": "astra-high",
       "budgetMin": 30,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-STERN-SECOND-FACE"
+      ],
       "files": [
         "tools/blender/forge/ships/ranger.py",
+        "tools/blender/forge/ships/atlas.py",
+        "src/render/ships/sternGear.js",
         "src/render/assetIndex.json",
         "src/data/wholeShipReleases.json",
-        "src/data/modelTruthCensus.json"
+        "src/data/modelTruthCensus.json",
+        "test/stern-gear.test.mjs"
       ],
       "tests": [
         "test/whole-ship-lod-policy.test.mjs",
@@ -22928,9 +23016,9 @@
         "test/live-ship-visual-package-coverage.test.mjs",
         "test/asset-index.test.mjs"
       ],
-      "player": "The Ranger reads as a thin dart with the longest lit needle in the fleet: two cyan rings on the spear, the brightest lights on the hull, saying reach.",
-      "design": "Forge work (docs/visual-assets/README.md, the forge-graphics skill). tools/blender/forge/ships/ranger.py `build()` (:117): `SpearShaft` runs x 5.3 to 8.4 radius 0.085 (:142); `SpearTip` light at x 9.36 (:153).\n1. After the spearhead band add `for k, x in enumerate((7.0, 8.2)): F.cylinder(s, f'SpearRing{k}', (x - 0.07, 0.0, 0.0), (x + 0.07, 0.0, 0.0), 0.2, material='glow_cyan', segments=24)`, and raise the SpearTip light size from 0.1 to 0.16.\n2. Look before publishing: `blender -b --python tools/blender/forge/ships/ranger.py` writes assets/ships/forge/preview/ranger_production_v1.glb. Run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/ranger_production_v1.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. At the chase view the new part must read as one shape or one lamp at about 50 px of hull length; name every defect you see (a floating part, a clipped band, a part sunk inside the hull, a lamp lost against the livery). Fix a floating or sunk part by changing the z of its centre in the line you added, in 0.1 steps toward the hull surface (floating: down; sunk: up), and shoot again. Two rounds at most; a defect left after two rounds goes in the report.\n3. Publish: `node tools/blender/forge/publish.mjs ranger`. It writes the live GLB under assets/ships/parts/wholeships/, the release, the render packages and the census.\n4. Index it: `node scripts/test-kit/own-tree.mjs --own=tools/blender/forge/ships/ranger.py -- npm run generate -- --only=asset-index`. This row's change is tools/blender/forge/ships/ranger.py, src/render/assetIndex.json, src/data/wholeShipReleases.json, src/data/modelTruthCensus.json and the assets this row's publish wrote. Other agents have uncommitted edits in these JSON files: never revert or restore any file, and stage nothing outside this list.",
-      "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/ranger_production_v1.glb` and confirm the nodes SpearRing0 and SpearRing1 are present. Then node scripts/test-kit/own-tree.mjs --own=src/render/assetIndex.json,src/data/wholeShipReleases.json,src/data/modelTruthCensus.json -- node --test test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/live-ship-visual-package-coverage.test.mjs. Then `node scripts/fleet-look.mjs --file=wholeships/ranger_production_v1.glb --views=chase,top` and open .devshots/fleet-look/ranger_production_v1_chase.png and ranger_production_v1_top.png: the two rings and the tip read as three cyan points ahead of the hull.",
+      "player": "Point the Ranger at somebody and the long needle on its nose turns and stays on them, like a compass that hates one person. Fire the Atlas's guns and the whole ship slides back, but the crane on its roof does not get the news until it slams into the end of its rails.",
+      "design": "Same file and same way of working as FX-STERN-SECOND-FACE (src/render/ships/sternGear.js).\nRANGER. Its trick is Mark: \"Your throws curve to what you mark.\" The mark is state.player.hullMark { targetId } (src/combat/hullTricks.js, about 205 to 231).\n1. In tools/blender/forge/ships/ranger.py put the spear (SpearShaft, SpearSleeve, the three SpearRings and SpearCollars, Spearhead, SpearTip: x 5.2 to 9.4) in one motion group, s.motion_group('ranger_needle', (5.3, 0.0, 0.0), parts, parent='hull_core'), on a visible ball joint: F.sphere at (5.3, 0, 0), radius 0.24, gunmetal.\n2. With a mark: turn the needle toward the target in the plane of flight, at most 35 degrees either way, like a compass: a spring with 2.2 swings a second that settles in about 0.8 s. Without one it returns to the middle the same way. The three rings light one after another as the mark takes hold (0.1 s apart) and go out together when it is lost.\nATLAS. Its guns shove it backwards (trick 'broadside', message hull:trick { trick: 'broadside', charge, dx, dz }).\n3. In tools/blender/forge/ships/atlas.py the gantry crane rides two rails on the spine roof, 13.8 long. Put the crane in a motion group 'atlas_crane' that may slide along x. Add end stops: two hazard blocks 0.5 by 0.3 by 0.4 at each end of the rails.\n4. On a broadside the crane keeps going while the ship goes back: slide it forward at 9 units a second times charge until it hits the front stop (one 2 degree shudder of the crane, sparks at the stop through spawnImpactSparks), then it creeps home over 2.5 s with its motor.\n5. Tow bitt, behind the crane, where the Rope leaves the Atlas: F.box 'TowBitt' centre (-10.2, 0, 1.95), size (1, 1, 0.7), hazard, bevel 0.05; F.cylinder 'TowBittPost' (-10.2, 0, 2.3) to (-10.2, 0, 3.0), radius 0.24, gunmetal; F.light 'TowBittLamp' (-10.2, 0, 3.08), 'glow_cyan.orange', size 0.2.\nPublish both as FX-STERN-STEEL says, steps a to f.",
+      "check": "test/stern-gear.test.mjs, new cases: a mark 20 degrees to the left turns the needle 20 degrees within a second; a mark behind the ship holds it at 35; a broadside at full charge sends the crane to the front stop and 3 s later it is home. Pictures of both from chase and top. One clip each.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -22939,8 +23027,29 @@
       "leadNotes": [
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
-      "outcome": "The Ranger reads as a thin dart with the longest lit needle in the fleet: two cyan rings on the spear, the brightest lights on the hull, saying reach.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "outcome": "The Ranger and the Atlas show their own trick as a large moving part.",
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "craft": {
+        "level": "claude",
+        "moment": "You have let three people live today. The needle swings, wavers, and settles on the fourth. You have not even touched the Rope yet.",
+        "sparks": [
+          "The needle is the sight. With the HUD off a Ranger pilot still knows who the next throw will find.",
+          "The Atlas is so big that parts of it are late. The crane hitting its stop is the recoil you can see, and after a while you fire to hear it arrive.",
+          "A needle at its limit, straining to one side, says \"turn round, it is behind you\"."
+        ],
+        "technique": [
+          "A spring that settles: speed += (target - angle) * k * dt - speed * d * dt; angle += speed * dt. With k = 190 and d = 11 it swings about twice a second and dies down in under a second.",
+          "Check the model first: s.motion_group needs the list of parts it should carry. mule.py, about line 380, does it with the blade.",
+          "Target angle in the ship's frame: atan2 of the direction to the target, minus the ship's rot, wrapped to between -PI and PI."
+        ],
+        "bar": "A player who has never read the card can say after one minute what the needle is for. The crane's slam lands about a quarter of a second after the guns.",
+        "traps": [
+          "The needle sticks out past the collision shape already. Keep it in the same place at rest.",
+          "Only on the player's own ship. A traffic Ranger keeps its needle straight.",
+          "Do not turn the needle up and down.",
+          "If the crane cannot be split from the racks without tearing a merged mesh, split it in the Forge file, never in the game."
+        ]
+      }
     },
     {
       "id": "FX-ATLAS-TOW-BITT",
@@ -25594,12 +25703,12 @@
     {
       "id": "FX-PUNK-TETHYS-YARD",
       "board": "art",
-      "title": "Tethys freight cars carry TARE 40; one in three is answered 41; derailed cars are SEALED UNDER REF 44-C, a drawer",
+      "title": "The freight cars at Tethys are lying about their weight, and somebody has written it on the roof",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 100,
+      "priority": 82,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -25609,18 +25718,16 @@
         "FX-PUNK-DECAL-KIT"
       ],
       "files": [
-        "src/render/visualFactory.js",
+        "src/render/switchyardFreight.js",
         "test/switchyard-freight-paint.test.mjs"
       ],
       "tests": [
         "test/u-switchyard.test.mjs",
-        "test/visual-factory-shared-roles.test.mjs",
-        "test/ruud.test.mjs",
-        "test/ruckus.test.mjs"
+        "test/visual-factory-shared-roles.test.mjs"
       ],
-      "player": "Over the Tethys switchyard every freight car roof is stencilled with its weight, and on one car in three someone has struck the number and sprayed a heavier one: something is riding inside that the clerks never weighed. The rails say ALL CARS WEIGHED AT SCALE 4, answered SCALE 4 SKIMS.",
-      "design": "Placements: brief section 3.5. Paint: PUNK_PAINT.tethys (official 0xe9e2cf, answer 0xff6fae). Material: punkDecalMaterial({ lit: true }) from src/render/punkDecals.js, cached as getMaterial('swyard:paint', () => punkDecalMaterial({ lit: true })) (shared, never disposed).\n1. buildSwitchyardFreight (src/render/visualFactory.js:~8544) is in unit space (body 3.4 x 0.9 x 1.1, roof top at y 0.55, gear ticks at z +/-0.46). After the end caps, add one Mesh named 'SwitchyardFreightPaint' at y 0 with a cached geometry per variant: variant = derailed ? (hashId(e.id) % 7 === 0 ? 'sealed-stamped' : 'sealed') : (hashId(e.id) % 3 === 0 ? 'answered' : 'plain'); geometry getGeometry(`swyard:paint:${variant}`, () => buildPunkDecalGeometry(rows, { flatY: 0.56 })). Rows (the correction is inline, the way a hand fixes a stencilled weight: TARE, struck 40, then 41): official = { cell: 'off-tare', x: 0.55, y: 0.56, z: 0, size: 0.6, ux: 0, uz: 1, hex: 0xe9e2cf }; plain = [official]; answered = [official, strikeRow(official, 0xff6fae), { cell: 'rep-41', x: 0.55 - W / 2 - 0.1 - Wa / 2, y: 0.56, z: 0.02, size: 0.7, tilt +8 degrees (ux: -0.139, uz: 0.990), hex: 0xff6fae }] with W = 0.6 * punkDecalUv('off-tare').aspect and Wa = 0.7 * punkDecalUv('rep-41').aspect; sealed = answeredPair('off-sealed', { x: 0.25, y: 0.56, z: 0.1, size: 0.22, official: 0xe9e2cf, answer: 0xff6fae }) plus { cell: 'fac-mts', x: -1.3, y: 0.56, z: 0, size: 0.5, ux: 0, uz: 1, hex: 0xff6fae }; sealed-stamped = sealed plus { cell: 'smiley-stamped', x: 1.25, y: 0.56, z: 0.05, size: 0.6, ux: 0, uz: 1, hex: 0xff6fae }. Every row must fit x in [-1.6, 1.6] and z in [-0.41, 0.41]; if a set overflows, scale every size and offset in it by 0.85 until it fits. Set paint.userData.paintVariant = variant. The paint mesh does not cast shadows and rolls with the derailed car (it is a child of g).\n2. buildSwitchyardRail (~:8631) is in world units (len along x, rails at z +/-6.5): add one paint Mesh named 'SwitchyardRailPaint' at position (0, 0, 0), material the same punkDecalMaterial({ lit: true }), with getGeometry(`swrail:paint:${answered}`, () => buildPunkDecalGeometry(rows, { flatY: -0.15 })) where answered = hashId(e.id) % 2 === 0: rows = answered ? answeredPair('off-scale-4', { x: 0, y: -0.15, z: 1.2, size: 8, ux: 0, uz: 1, official: 0xe9e2cf, answer: 0xff6fae }) : [{ cell: 'off-scale-4', x: 0, y: -0.15, z: 1.2, size: 8, ux: 0, uz: 1, hex: 0xe9e2cf }] (up (0, 1) puts the text along -x, which is along the segment; at z 1.2 the official spans z -2.8..5.2 and the tilted answer, centred 1.2 WU lower, about -5.65..5.65, so both stay inside the rails' inner edges at z +/-5.8; y -0.15 sits above the ties' tops at -0.25). Skip the paint when len < 160.\n3. New test/switchyard-freight-paint.test.mjs: install the canvas stub test/visual-factory-shared-roles.test.mjs:12-42 installs, then import createVisualFactory from src/render/visualFactory.js; const factory = createVisualFactory(); build factory.build({ id: `freight-${i}`, type: 'payload', radius: 13, pos: { x: 0, z: 0 }, data: { payloadType: 'switchyard_freight' } }) for i 0..29 and count SwitchyardFreightPaint meshes with userData.paintVariant === 'answered': between 6 and 14 of 30 (12 with these ids); freight-0 and freight-1 are plain and share one geometry object; a derailed car (data.switchyardDerailed true) carries a variant starting with 'sealed'; every paint vertex (the paint geometry's own position attribute) lies inside x [-1.6, 1.6], z [-0.41, 0.41], y 0.56; for the rail, a payloadType 'switchyard_rail' entity with data.railLength 200 carries a SwitchyardRailPaint mesh whose vertices all lie inside z [-5.8, 5.8], and one with railLength 100 carries none.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,test/switchyard-freight-paint.test.mjs -- node --test --test-concurrency=1 test/switchyard-freight-paint.test.mjs test/u-switchyard.test.mjs test/visual-factory-shared-roles.test.mjs. Look: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show tethys-switchyard and node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show tethys-switchyard-derailed; open both: stencilled weights read on the car roofs at that distance, a struck 40 with a rose 41 on some, and the paint stays inside the gear-tick rows.",
+      "player": "Every car in the Tethys switchyard has TARE 40 stencilled on its roof. On one in three somebody has struck out the 40 and sprayed 41. Rope one of those and you find out what the extra tonne is.",
+      "design": "The cars and rails are now drawn in src/render/switchyardFreight.js (buildSwitchyardFreight, buildSwitchyardRail); the numbers below were measured in its unit space: body 3.4 by 0.9 by 1.1, roof at y 0.55, gear ticks at z plus and minus 0.46. Needs buildPunkDecalGeometry, punkDecalMaterial, punkDecalUv, strikeRow, answeredPair and PUNK_PAINT.tethys (official 0xe9e2cf, answer 0xff6fae) from FX-PUNK-DECAL-KIT.\n1. Which car: derailed cars are 'sealed'; otherwise hashId(e.id) % 3 === 0 is 'answered'; the rest 'plain'. Every seventh derailed car is 'sealed-stamped'.\n2. One mesh per car, named 'SwitchyardFreightPaint', userData.paintVariant set, geometry kept per variant with getGeometry('swyard:paint:' + variant, ...), built with flatY 0.56:\n   plain: { cell: 'off-tare', x: 0.55, y: 0.56, z: 0, size: 0.6, ux: 0, uz: 1, hex: 0xe9e2cf }\n   answered: plain, plus strikeRow(plain, 0xff6fae), plus { cell: 'rep-41', x: 0.55 - W / 2 - 0.1 - Wa / 2, y: 0.56, z: 0.02, size: 0.7, ux: -0.139, uz: 0.990, hex: 0xff6fae }, where W = 0.6 * punkDecalUv('off-tare').aspect and Wa = 0.7 * punkDecalUv('rep-41').aspect\n   sealed: answeredPair('off-sealed', { x: 0.25, y: 0.56, z: 0.1, size: 0.22, official: 0xe9e2cf, answer: 0xff6fae }) plus { cell: 'fac-mts', x: -1.3, y: 0.56, z: 0, size: 0.5, ux: 0, uz: 1, hex: 0xff6fae }\n   sealed-stamped: sealed plus { cell: 'smiley-stamped', x: 1.25, y: 0.56, z: 0.05, size: 0.6, ux: 0, uz: 1, hex: 0xff6fae }\n   Everything must lie within x -1.6 to 1.6 and z -0.41 to 0.41. If a set does not fit, scale all its sizes and places by 0.85 until it does.\n3. Rails: one mesh 'SwitchyardRailPaint' on rails of length 160 or more, flatY -0.15: even hash: answeredPair('off-scale-4', { x: 0, y: -0.15, z: 1.2, size: 8, ux: 0, uz: 1, official: 0xe9e2cf, answer: 0xff6fae }); odd: the official alone.\n4. Make the paint true. Where the cars are spawned (search 'switchyard_freight' in src/systems) an answered car gets 1 tonne more mass than a plain one. If that moves a replay, leave the mass alone and say so.\nPaint is an accent: no more marks than these.",
+      "check": "test/switchyard-freight-paint.test.mjs, with the canvas stub from test/visual-factory-shared-roles.test.mjs: of thirty cars freight-0 to freight-29 between 6 and 14 are answered; two plain cars share one geometry; a derailed car is sealed; every paint corner lies inside the limits; a rail 200 long has paint, one 100 long has none. npm test -- test/switchyard-freight-paint.test.mjs test/u-switchyard.test.mjs. Stills: tethys-switchyard and tethys-switchyard-derailed.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -25629,8 +25736,28 @@
       "leadNotes": [
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
-      "outcome": "Over the Tethys switchyard every freight car roof is stencilled with its weight, and on one car in three someone has struck the number and sprayed a heavier one: something is riding inside that the clerks never weighed. The rails say ALL CARS WEIGHED AT SCALE 4, answered SCALE 4 SKIMS.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "outcome": "Car roofs carry a stencilled weight; the struck-out ones are the cars that really are heavier.",
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "level": "any",
+        "moment": "You have passed a hundred of these cars. Today you are behind one, close, and you read the roof. Forty. Struck out. Forty-one. You look at the next: forty. You throw the Rope.",
+        "sparks": [
+          "The graffiti is true. In a town where every clerk lies, the spray can is the honest one, and a player who reads walls gets paid.",
+          "The pink hand is the same hand on every car. Somebody walks this yard at night with a tin of paint and a scale."
+        ],
+        "technique": [
+          "Every number is given. Copy the rows as they are and let the test tell you whether they fit.",
+          "Paint is a child of the car's group, so it rolls with a derailed car by itself.",
+          "If a mark is invisible from above, its ux and uz are the wrong way round: u is the direction the text runs."
+        ],
+        "bar": "From the play camera TARE 40 can be read on the nearest car, and the pink 41 is the first thing the eye lands on in a row of ten.",
+        "traps": [
+          "The old version of this order pointed at visualFactory.js. The code has moved.",
+          "The paint material is shared. Never dispose it with a car.",
+          "hashId must be the one the file already uses, so the same car is the same every time.",
+          "Stay under the gear ticks' inner edge (0.41), or the letters are cut."
+        ]
+      }
     },
     {
       "id": "STRUCT-PUNK-MARKINGS-DELETE",
@@ -27463,20 +27590,19 @@
     {
       "id": "FX-YARD-WINCH-BODY",
       "board": "art",
-      "title": "The Winch is a drum, a swinging boom, a hook and a cable you can see reel",
+      "title": "The Winch on your rock swings out, takes the load off you and reels it in",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 76,
+      "priority": 66,
       "seat": "codex",
       "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-YARD-WINCH",
-        "FX-YARD-IS-A-PLACE"
+        "SIM-YARD-WINCH"
       ],
       "files": [
         "src/render/yardWinchVisual.js",
@@ -27484,12 +27610,11 @@
         "test/yard-winch-visual.test.mjs"
       ],
       "tests": [
-        "test/ruud.test.mjs",
-        "test/ruckus.test.mjs"
+        "test/swarm-fortify-visuals.test.mjs"
       ],
-      "player": "Beside a claim's rock stands a squat drum on a swivel boom with a hazard-striped hook. When a load drifts in, the boom swings to it and a taut sodium-amber cable reels it home; idle, the boom points out from the rock.",
-      "design": "Pattern: src/render/swarmFortifyVisuals.js `buildSiteBankPlateVisual` (:545): a THREE.Group built from shared geometries and materials created once, with root.userData.updateRuntimeState(live) driving the moving parts each frame (renderer.js:24105 calls it). Build the body from THREE primitives in this file; do not scale the root (children are sized in world units).\n1. +src/render/yardWinchVisual.js export `buildYardWinchVisual(entity)`: return null unless entity.data?.yardWinch. Parts (world units): base plinth box 22x6x22, colour 0x2b3440; drum cylinder r 7, length 14, axis horizontal, colour 0x8a6a3a with three 0xffb45e emissive rings (intensity 1.2) - the sodium lamp tone of the yard; swivel boom box 4x4x34 from the drum top, pivoting on Y, colour 0x3a4652, with yellow-black hazard stripes (a 2-colour canvas texture made once, 0xf2c230 and 0x15181c, 45 degree bands 3 wu wide); hook: a torus r 2.4 tube 0.8 plus a 3 wu shank, hazard-striped; cable: a 0.5-radius cylinder of length 1 scaled on Y each frame, material MeshBasicMaterial 0xffb45e.\n2. updateRuntimeState(live, simNow): the renderer calls it as userData.updateRuntimeState(entity, simNow) (renderer.js:24105). dt = Math.min(0.1, Math.max(0, simNow - root.userData.lastSimNow)) with lastSimNow stored on the root (dt 0 on the first call). Read live.data.yardWinch. When reelTargetId != null: turn the boom toward world yaw atan2(reelZ - live.pos.z, reelX - live.pos.x) at most 3 rad/s * dt (keep the current world yaw on the root; the boom's local yaw is that world yaw minus live.rot, because the root carries live.rot); hang the hook at the reel point (convert world to local by subtracting live.pos and un-rotating by live.rot); stretch the cable from the boom tip to the hook; spin the drum at 4 rad/s. When null: yaw the boom to point away from the rock (the bearing from the rock to the hook is the direction away; the sim puts the hook outside the rock, so use the boom's rest yaw = live.rot), hook 6 wu under the boom tip, cable 6 wu, drum still.\n3. src/render/visualFactory.js beacon case (:9028): put `buildYardWinchVisual(e) ||` first inside stampBuiltVisual(...), ahead of whatever chain is there today (at HEAD: `case 'beacon': return stampBuiltVisual(buildYardWinchVisual(e) || buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e));`), and import it from './yardWinchVisual.js'.\nLook: neon clockwork, never steampunk valves; the drum rings and cable are the only lit parts, so at night the yard reads as warm amber against the black Helios sky.\n4. New test test/yard-winch-visual.test.mjs (pattern: test/swarm-fortify-visuals.test.mjs): build from an entity at (0,0) with rot 1.2 and data.yardWinch { reelTargetId: 7, reelX: 100, reelZ: 0 }; call updateRuntimeState(entity, i / 60) for i = 0..120; assert the boom world yaw is within 0.05 rad of 0 and the cable length is within 2 wu of the boom-tip-to-hook distance; then set reelTargetId null, step 120 more frames and assert the cable is 6 wu.\nTradeoff named: primitives, not a Forge model, so the moving parts are separate meshes the runtime can pose; a single baked model could not swing.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/yardWinchVisual.js,src/render/visualFactory.js,test/yard-winch-visual.test.mjs -- node --test test/yard-winch-visual.test.mjs",
+      "player": "You let go of a rock beside your claim. The boom is already turning. Its hook bites, the cable comes up taut and amber, the drum clatters, and four thousand credits of ore slides home without you.",
+      "design": "The winch works already (src/systems/yardWinch.js): an entity of type 'beacon' sits 30 WU off the rock with data.yardWinch = { siteId, machineId, reelTargetId, reelX, reelZ }, radius 10, and its rot points away from the rock. Today it is drawn as a plain buoy.\n1. +src/render/yardWinchVisual.js, export buildYardWinchVisual(entity); return null unless entity.data?.yardWinch. Pattern to copy: buildSiteBankPlateVisual in src/render/swarmFortifyVisuals.js (about 548), but do not scale the root: sizes here are in WU. Share geometries and materials between winches.\nParts, at the entity's own place, +x away from the rock:\n   FOOT: three splayed legs, each a box 3 by 2 by 16 tilted 25 degrees, meeting under a round plate (cylinder radius 9, height 3). 0x2b3440.\n   DRUM: cylinder radius 6, length 13, lying across (along z), at height 9, 0x59636d, between two toothed cheek plates: cylinders radius 8.5, thickness 1.2, made with 14 sides so the teeth show. Wound cable: five rings of radius 6.6 on the drum, 0x8a5a2a.\n   BOOM: a lattice arm 34 long from the drum's top: two rails 34 by 1.6 by 1.6, 5 apart at the foot and 2 apart at the tip, with seven cross bars. 0x3a4652, the last third banded 0xc8a032 and 0x15181c. It turns about y.\n   HOOK: a bent claw: torus radius 3, tube 0.9, three quarters of a full ring, on a shank 4 long; a block above it 3 by 3 by 3. 0xc8a032, worn steel inside.\n   CABLE: cylinder radius 0.45, length 1, stretched each frame, glowing 0xffb45e at 1.2 while it pulls and plain 0x6a4a34 at rest.\n   LAMP: one hooded work lamp on the boom's tip, 0xffb45e.\n2. root.userData.updateRuntimeState = (live, simNow) => ... is called each frame. dt = clamp(simNow - last, 0, 0.1).\n   Pulling (reelTargetId is not null): turn the boom toward atan2(reelZ - live.pos.z, reelX - live.pos.x), at most 3 rad a second (the root already carries live.rot, so subtract it). When the boom is within 0.1 rad put the hook at the reel point and stretch the cable from tip to hook. Turn the drum in clicks: 1/14 of a turn, 4 clicks a second, each click eased over 0.06 s.\n   Resting: the boom points straight out (+x), the hook hangs 6 under the tip and swings 4 degrees, 2.4 s a swing; the drum is still.\n3. In visualFactory.js the beacon case reads buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e). Put buildYardWinchVisual(e) || in front.\n4. In src/render/beaconLampLife.js, hasBeaconMast must also say no to entities with data.yardWinch, or a buoy lamp floats over it.",
+      "check": "test/yard-winch-visual.test.mjs, in the manner of test/swarm-fortify-visuals.test.mjs: an entity at (0, 0), rot 1.2, pulling a load at (100, 0): after 120 steps of 1/60 s the boom points within 0.05 rad of 0 in the world and the cable is as long as the gap from tip to hook, give or take 2; after the load is gone, 120 steps later, the cable is 6 and the drum has stopped. npm test -- test/yard-winch-visual.test.mjs test/swarm-fortify-visuals.test.mjs test/inf-beacon-lamp.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -27498,8 +27623,30 @@
       "leadNotes": [
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
-      "outcome": "Beside a claim's rock stands a squat drum on a swivel boom with a hazard-striped hook. When a load drifts in, the boom swings to it and a taut sodium-amber cable reels it home; idle, the boom points out from the rock.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "outcome": "The Winch has a body: a drum, a boom that turns to the load, a hook and a cable that is really as long as it looks.",
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "craft": {
+        "level": "any",
+        "moment": "You have been the crane for two hours. You drop the next one and turn to fetch another, and behind you, for the first time, something you built does the heavy bit. Click, click, click, click.",
+        "sparks": [
+          "The winch is the pilot's own Rope, bolted to a rock. It has the same catch, the same taut line, a different colour. You taught your yard your trick.",
+          "The boom turns toward a load before the load is in reach, as soon as it is the nearest loose thing. It looks like it wants it.",
+          "Heavy loads bow the boom: dip the tip by up to 3 WU when the cable is taut. You can see what a good haul was."
+        ],
+        "technique": [
+          "Build the still parts, look, then the boom's turn, then the cable, then the clicks.",
+          "To stretch a cylinder between two points: put it at the middle of them, scale its length to the distance, and turn it with quaternion.setFromUnitVectors(up, direction).",
+          "World to local: subtract live.pos, then turn by minus live.rot. Write this once as a small function and test it.",
+          "A ratchet: n = Math.floor(t * 4); angle = (n + ease((t * 4 - n) / 0.24)) / 14 * 2 PI, with ease held at 1 after it gets there."
+        ],
+        "bar": "From the play camera it is a crane and not a buoy. When it pulls, you can follow the cable from drum to load with your eye and it never has a gap.",
+        "traps": [
+          "Turning signs: this game draws with mesh.rotation.y = -rot. If the boom turns the wrong way, that is why.",
+          "The hook must never jump to the load. Turn first, then throw the hook out over 0.15 s.",
+          "Only one thing glows: the cable under load, and the small lamp.",
+          "No pipes, wheels with spokes or brass. This is a mining crane."
+        ]
+      }
     },
     {"id":"SIM-YARD-RAID-ROUND","title":"A raid is a named round fought on the claim: Knock Knock","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"SIM-YARD-RAID-LOSS","title":"A lost raid takes a fifth of the stock and switches the best machine off for ten minutes","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -41523,7 +41670,7 @@
     {
       "id": "FX-RAIDED-MACHINE-LAMP",
       "board": "ui",
-      "title": "A raided machine looks raided on the asteroid board",
+      "title": "A machine the raiders switched off looks switched off by raiders",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -41537,7 +41684,8 @@
       "dependsOn": [],
       "files": [
         "src/ui/asteroid/asteroidRenderer2d.js",
-        "src/ui/asteroid/asteroidRenderer3d.js"
+        "src/ui/asteroid/asteroidRenderer3d.js",
+        "test/works-raided-lamp.test.mjs"
       ],
       "tests": [
         "test/u-site-heat-machines.test.mjs",
@@ -41545,9 +41693,9 @@
         "test/one-tone-curve.test.mjs",
         "test/works-contracts.test.mjs"
       ],
-      "player": "You can see at a glance which machine is being raided.",
-      "design": "STATUS_COLORS in asteroidRenderer2d.js has no 'raided' entry, so a machine whose status is raided (asteroidSiteReadModel.js, asteroidSites.js) falls through to the idle blue lamp and reads as merely off. Give raided its own coral, the same family as the other faults, and a motion or shape so it is not colour alone.",
-      "check": "A test asserts a raided status maps to a fault lamp; one still of the board with a raid running.",
+      "player": "You open the Works after a raid. Most lamps are green. One is coral and blinks twice, stops, blinks twice. That is the one they got to.",
+      "design": "The yard already knows: status.state is 'raided' (src/systems/asteroidSiteReadModel.js, about 798), and the list and the inspector already say so. The board's lamp does not: three lists forgot the word, so the lamp is idle blue.\n1. src/ui/asteroid/asteroidRenderer2d.js, STATUS_COLORS (line 55): add raided: '#ff6242', after overheat.\n2. src/ui/asteroid/asteroidRenderer3d.js, FAULT_STATES (about line 1216): add 'raided'. CORAL_FAULTS (about line 3291): add 'raided'.\n3. Same file, about line 5465, where \"const intensity = settling ? 1.2 : (coral ? 0.62 : (fault ? 0.06 : 0.9));\" is: make it a let, and below it add: if (!settling && state === 'raided') { const beat = timeS % 1.6; intensity = beat < 0.12 || (beat > 0.26 && beat < 0.38) ? 1.3 : 0.1; }\n   timeS is the time the nearby call syncHeatRing(rec, status, timeS) uses. Under reduced motion (see how the file reads it; search reduced) hold 0.62.\n4. Export the two sets from the 3D file so the test can read them.",
+      "check": "test/works-raided-lamp.test.mjs: STATUS_COLORS.raided is the coral of overheat and not the idle blue; both sets hold \"raided\"; every state in FAULT_STATES of src/ui/asteroid/siteRoster.js has a colour in STATUS_COLORS. npm test -- test/works-raided-lamp.test.mjs test/works-contracts.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -41556,7 +41704,24 @@
       "leadNotes": [
         "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
       ],
-      "outcome": "You can see at a glance which machine is being raided."
+      "outcome": "You can see at a glance which machine is being raided.",
+      "craft": {
+        "level": "any",
+        "moment": "You fought them off and you think you won. Then you look at the board and there it is, blinking: the smelter. They were never after the ore.",
+        "sparks": [
+          "Double blink, pause, double blink: the rhythm of a thing that has been tampered with. Broken is steady; starved is dark; robbed blinks.",
+          "The third check in the test means no future fault can be forgotten in the same way."
+        ],
+        "technique": [
+          "Do steps 1 and 2, run the test, then the blink.",
+          "The blink is a clock sum: what remains when the time is divided by 1.6 tells you where in the beat you are."
+        ],
+        "bar": "On a grey picture of the board you can still find the raided machine in a second, by its rhythm.",
+        "traps": [
+          "Two other sets in that file, CARGO_PORT_FAULT_STATES and CARGO_PORT_CORAL_FAULTS, are for the cargo port only. Add the word there too only if the port can be raided: look at who sets the state.",
+          "Keep the want-chip code below it unchanged: a raided machine does not want goods."
+        ]
+      }
     },
     {
       "id": "STRUCT-HUD-DECISION-LINE",
@@ -43834,6 +43999,131 @@
           "Do not hide a slow launch behind it. DIRECT-FRAME-OWNER comes first."
         ],
         "level": "claude"
+      }
+    },
+    {
+      "id": "SIM-YARD-FACE",
+      "board": "engine",
+      "title": "The claim tells the outside what is built on it",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 63,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-FIRST-CLAIM-HELIOS"
+      ],
+      "files": [
+        "src/systems/yardFace.js",
+        "src/systems/asteroidSites.js",
+        "src/render/beaconLampLife.js",
+        "test/yard-face.test.mjs"
+      ],
+      "tests": [
+        "test/works-contracts.test.mjs",
+        "test/night-x17.test.mjs",
+        "test/yard-raid.test.mjs",
+        "test/inf-beacon-lamp.test.mjs"
+      ],
+      "player": "Lay a pipe, install a drill, lose a smelter to raiders: what you see from your ship changes at once, because the rock itself carries the list.",
+      "design": "The simulation runs in a worker, and the drawing side sees entities only. It knows nothing of site.machines. So each claimed rock in the present sector gets one quiet entity that carries the list. The winch hook does the same thing: read ensureWinchHook in src/systems/yardWinch.js (about 61) and copy its shape.\n1. +src/systems/yardFace.js, export function yardFaceOf(site, rock): a plain object\n   { siteId, rockId: rock.id, rockRadius: rock.radius, machines: [...], lanes: [...], lamps }\n   machines: one row per site.machines entry except sm_winch and sm_bank_plate (they have bodies of their own), at most 12, sorted by id: { id, defId, bearing, state }.\n     bearing: machine.exteriorBearingRad if it is a number, otherwise Math.atan2(row - (ROWS - 1) / 2, col - (COLS - 1) / 2), the same sum as bankPlateExteriorBearingRad in asteroidSites.js (line 159). Round to 0.01.\n     state: 'raided', 'running' or 'dark'. Running when the site's own status for the machine says running, loading, unloading, building or throttled. Take it from the function the Works screen uses (asteroidSiteReadModel.js, about 790); do not work it out again.\n   lanes: pairs of machine ids joined by a laid lane, with lit true when the machine at the receiving end is running: [fromId, toId, lit]. If the site keeps its lanes as cells only, join each machine to the next by bearing and leave a note in the receipt.\n   lamps: how many machines are running.\n2. export function ensureYardFace(host, site): find the entity with data.yardFace.siteId === site.id, or spawn it: type 'beacon', team 0, factionId 'faction_player', at the rock's place, radius 4, mass 1, collides false, data: { yardFace, siteId, sectorId: site.sectorId, homeSectorId: site.sectorId, name: '' }. Replace data.yardFace only when JSON.stringify of the new one differs from the old one.\n3. In src/systems/asteroidSites.js call it in three places: where sm_winch calls ensureWinchHook after an install; where the bank plates and hooks are set up again on entering a sector; and once a second in the system's update for sites of the present sector. Remove the entity when the site is removed or its last machine goes.\n4. src/render/beaconLampLife.js, hasBeaconMast: return false when entity.data?.yardFace is set, or a buoy lamp floats over every claim.\nNothing is saved: the list is made again from the site each time.",
+      "check": "test/yard-face.test.mjs: a site with a drill and a smelter gives two rows with different bearings; raiding one turns its state; a face whose list did not change keeps the same object; installing a machine through the real asteroidSites system puts one face entity in the world, and entering the sector again does not make a second; removing the site removes it. npm test -- src/systems/asteroidSites.js test/yard-face.test.mjs test/inf-beacon-lamp.test.mjs test/works-contracts.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-YARD-FACE"
+      ],
+      "leadNotes": [
+        "Area 4 plan review, 1 January 2027: a literal part split off a larger row so a smaller model can build it whole."
+      ],
+      "outcome": "Lay a pipe, install a drill, lose a smelter to raiders: what you see from your ship changes at once, because the rock itself carries the list.",
+      "craft": {
+        "level": "any",
+        "moment": "Nobody sees this one. The next one (FX-YARD-IS-A-PLACE) is the moment you come home and your rock has lights on it, and it can only tell the truth because of this.",
+        "sparks": [
+          "The outside shows the truth, never a picture of a yard. A dark smelter on the rock is a smelter that is not running, right now.",
+          "Raiders, traffic and the radio can read the same list: one day a hauler can say \"nice drill\" and mean it."
+        ],
+        "technique": [
+          "Write yardFaceOf first, as a function from data to data, with its test. Then the entity.",
+          "Copy the spawn from ensureWinchHook and take away what you do not need: no physics body, no collision.",
+          "Once a second means: keep a next-time number on the system and compare with simTime."
+        ],
+        "bar": "One entity per claimed rock in the sector, none elsewhere. With nothing changing, nothing is written.",
+        "traps": [
+          "This entity must not be found by the radar, the scanner or the Rope. Check how laneBeacons or the winch hook stay off those lists, and do the same.",
+          "Do not put the whole site on the entity. It crosses to another thread; keep it under 1 kB.",
+          "An extra entity can shift ids in a replay of a claimed sector. If npm run -s check:sim:quick says so, name the replay in the receipt.",
+          "Never save this entity. Look at how the save leaves out the winch hook."
+        ]
+      }
+    },
+    {
+      "id": "FX-STATION-SLEDS",
+      "board": "engine",
+      "title": "Cargo sleds run along a rail at the dock, and stop for you",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx/stationSleds.js",
+        "src/render/vfx/updates/worldUpdates.js",
+        "src/render/vfx/vfxWakeRegistry.js",
+        "src/render/vfx.js",
+        "test/station-sleds.test.mjs"
+      ],
+      "tests": [
+        "test/station-berth-lights.test.mjs",
+        "test/target-reticle.test.mjs",
+        "test/inf-beacon-lamp.test.mjs",
+        "test/inf-engine-wash.test.mjs"
+      ],
+      "player": "In front of the berth a long rail hangs under the lane. Two sleds run along it with crates on, pass each other, stop at the ends, and start again. Park in the way and one brakes hard, nods, and waits until you move.",
+      "design": "Picture only. One set, for the station nearest the player, within 900 WU, if it has a docking plan (resolveCollisionProxyManifest(entity)?.docking).\n1. Where: in src/data/collisionProxyManifests.js, resolveBerthWorld(entity, manifest) gives the berth's point B, and resolveCorridorAxisWorld(entity, manifest) the direction A pointing away from the station. S = (-A.z, A.x) runs sideways. The rail's middle is M = B - A * 26; it runs from M - S * 90 to M + S * 90, at height y = -14, so ships pass over it.\n2. Rail: two beams 180 long, 1.2 by 1.2, 7 apart, 0x3a4652; a cross bar every 12, 0x2b3440; at each end a buffer block 5 by 4 by 9 with hazard bands, 0xc8a032 and 0x15181c; a hanging strut up to the station side every 60. Merge into two meshes by colour.\n3. Two sleds, one InstancedMesh per part: a chassis 12 by 2 by 8, 0x59636d, with four short rollers; a load: sled 0 carries two crates 5 by 5 by 6 with a strap, 0x8a5a2a, sled 1 a tank, a cylinder radius 3, length 10, 0x6d7a82; a small lamp at the front, 0xffb45e, and a red one behind.\n   Sled 0 runs on the lane at z offset -2, sled 1 at +2, so they can pass.\n4. Motion, a pure function sledStep(sled, dt, blocked) on { x, v, dir, hold, nod }:\n   x runs from -82 to +82. Cruise 18 WU a second.\n   Start: the speed climbs from 0 to 18 in 0.20 s.\n   At an end: the speed drops to 0 in 0.12 s, hold 4 s, dir turns round.\n   Blocked: the speed drops to 0 in 0.12 s and the nose dips: nod = 0.04 * sin(PI * u) over the next 0.3 s, as a turn about the sled's cross axis. It stays until the way has been free for 0.5 s.\n   blocked = the player's ship is within radius + 14 of a point 22 WU ahead of the sled, measured in the flat plane.\n5. Hook it in beside updateStationNightLights: a row { id: 'stationSleds' } in vfxWakeRegistry.js, an update function in worldUpdates.js, one line in vfx.js (that file has other people's open edits: add only your line and use scripts/fleet/own-commit.sh).\n6. Reduced motion: the sleds stand at -60 and +40 and do not move. Let go of everything when the station changes or the sector does.",
+      "check": "test/station-sleds.test.mjs: in 60 s of steps a free sled reaches both ends and never leaves -82 to 82; blocked, it stands within 0.15 s and starts again 0.5 s after the way is free; two sleds never share a lane; the rail for a made-up station lies square to its docking direction. npm test -- test/station-sleds.test.mjs. One still and one clip at Helios, and one still at a refinery.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-STATION-SLEDS"
+      ],
+      "leadNotes": [
+        "Area 4 plan review, 1 January 2027: a literal part split off a larger row so a smaller model can build it whole."
+      ],
+      "outcome": "In front of the berth a long rail hangs under the lane. Two sleds run along it with crates on, pass each other, stop at the ends, and start again. Park in the way and one brakes hard, nods, and waits until you move.",
+      "craft": {
+        "level": "any",
+        "moment": "You come in fast and sloppy and stop across the rail. A sled that was minding its own business stamps to a halt, nods at you, and sits there with its lamp in your face. You back up. It goes. You feel judged by a crate.",
+        "sparks": [
+          "It stops for you. That single rule turns moving scenery into somebody at work whom you are bothering.",
+          "The loads are what the station trades in. A refinery's sleds carry tanks and a market's carry crates, so you know what a place is for before you dock.",
+          "The nod. A heavy thing on soft springs bows when it brakes. It is a small thing and it does most of the work."
+        ],
+        "technique": [
+          "Write sledStep and its test before drawing. It knows nothing of stations or of Three.",
+          "An InstancedMesh draws many copies of one shape; each has a matrix you set with setMatrixAt, then instanceMatrix.needsUpdate = true.",
+          "To ramp a speed from 0 to 18 in 0.2 s: v = Math.min(18, v + 90 * dt). To drop it in 0.12 s: v = Math.max(0, v - 150 * dt).",
+          "Put rail and sleds in one group at M, turned so that its x axis lies along S. Then the sleds only need their x."
+        ],
+        "bar": "From the play camera the sleds are clearly under you and clearly running on something. Nothing floats, nothing slides sideways, and the rail does not cut through the station's hull.",
+        "traps": [
+          "If the rail cuts into the hull at some station, move M outward in steps of 10 (B - A * 16, then B - A * 6) until it is clear. Write down which stations needed it.",
+          "The sleds do not collide and the player cannot rope them. They hang at y -14 for that reason.",
+          "No sled near a wormhole, a gate or a station with no docking plan.",
+          "The docking guide draws over the same place while you dock. Look once while docking and make sure the rail does not hide it."
+        ]
       }
     }
   ]
