@@ -40,7 +40,8 @@ export function effects(scene, site, smokeSheet) {
     shardCapacity: 128, streakCapacity: site.hall ? 512 : 128, fragments: true, fragmentCapacity: 64 });
   pool.setFloorPlane(deckY);
   const spent = new WeakSet();
-  let guns, scorched, last = -1;
+  const guns = gunfire(scene);
+  let scorched, last = -1;
   function puff(x, y, z, seed, size) {
     pool.spawnPuff(x, y, z, Math.sin(seed) * 4, -3, 1.9, size * .25, size, .32, 0,
       .34, .26, .19, seed * .7, seed, 1.2, .4, 7);
@@ -136,7 +137,6 @@ export function effects(scene, site, smokeSheet) {
       let started = false;
       for (const b of site.state.entities.values()) {
         if (b.type === 'projectile' && b.alive) {
-          guns ??= gunfire(scene);
           if (!started) guns.begin(dt);
           started = true;
           guns.shot(b);
@@ -144,8 +144,8 @@ export function effects(scene, site, smokeSheet) {
           puff(b.pos.x, deckY + 2, b.pos.z, tick + b.id, 3 * b.radius);
         }
       }
-      if (guns && !started) guns.begin(dt);
-      guns?.end(dt);
+      if (!started) guns.begin(dt);
+      guns.end(dt);
       last = tick;
       pool.commit();
       const stats = site.state.render.roomStats;
@@ -154,6 +154,6 @@ export function effects(scene, site, smokeSheet) {
         for (const f of Object.values(pool.families)) if (f?.mesh?.visible && f.mesh.count) stats.particleDraws++;
       }
     },
-    dispose() { guns?.dispose(); pool.dispose(); smokeSheet.dispose(); },
+    dispose() { guns.dispose(); pool.dispose(); smokeSheet.dispose(); },
   };
 }

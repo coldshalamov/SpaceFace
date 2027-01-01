@@ -114,7 +114,8 @@ export async function outbound(scene, kit, site, drone, camera) {
       key.position.set(-85, 42, -22);
     }
     scene.background = outside ? space : background;
-    scene.fog = h.open ? null : haze;
+    haze.density = h.open ? 0 : .0023;
+    scene.fog = haze;
     skyfield.visible = !!h.open;
     skyfield.position.copy(camera.position);
     skyfield.quaternion.copy(camera.quaternion);
@@ -166,7 +167,7 @@ export async function outbound(scene, kit, site, drone, camera) {
       batch.instanceMatrix.needsUpdate = true;
     }
   }
-  return Object.assign(draw, { room, space, cans, dispose() {
+  return Object.assign(draw, { room, space, cans, haze, dispose() {
     if (scene.background === space) scene.background = background;
     family.dispose();
     space.dispose();

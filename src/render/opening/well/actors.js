@@ -98,6 +98,14 @@ function shape(kind, k) {
 export function actors(scene, k, site) {
   const views = new Map();
   let operator;
+  // Guard halves and the pod first enter the frustum during the collapse.
+  // Their meshes must already belong to the scene when rehearsal walks it.
+  function prepare(kind) {
+    const template = shape(kind, k);
+    if (kind === 'breaker') operator = cab(template, k.people);
+    views.set(kind, moving(scene, template, 48));
+  }
+  for (const kind of ['head','guard','cutter','bow','aft','pod','fragment']) prepare(kind);
   const arms = breakerArms(scene, k, site);
   const ropes = prisonRopes(scene, site);
   const fx = effects(scene, site, k.smoke);
@@ -123,11 +131,7 @@ export function actors(scene, k, site) {
         if (!frustum.intersectsSphere(bounds)) continue;
       }
       const kind = model(b);
-      if (!views.has(kind)) {
-        const template = shape(kind, k);
-        if (kind === 'breaker') operator = cab(template, k.people);
-        views.set(kind, moving(scene, template, 48));
-      }
+      if (!views.has(kind)) prepare(kind);
       pose.position.copy(b.pos);
       pose.rotation.set(0, -b.rot, 0);
       if (b.clipped) pose.rotation.z = (now - b.clipped) * 7.6;

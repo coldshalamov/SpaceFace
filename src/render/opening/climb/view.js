@@ -123,7 +123,7 @@ export async function climbView(scene,kit,site,hall,drone) {
     root.visible = true;
     scene.background = hall.space;
     scene.environmentIntensity = .38;
-    scene.fog = null;
+    if (scene.fog) scene.fog.density = 0;
     const p = site.pilot.pos;
     drone.root.rotation.x = -.12;
     drone.root.rotation.z = -.012*site.pilot.vel.x;

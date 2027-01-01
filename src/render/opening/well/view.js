@@ -63,7 +63,14 @@ export async function createWellView(site, canvas, flight) {
     camera.updateProjectionMatrix();
   }
   resize();
+  const background = scene.background;
+  if (hall) {
+    // Use the same fog program inside and out. Upload the sky on this draw.
+    scene.fog = hall.haze;
+    scene.background = hall.space;
+  }
   await stage.rehearse(camera);
+  scene.background = background;
   return {
     resize,
     aim(x, y) {
