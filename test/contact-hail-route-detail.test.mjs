@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { setPromptDevice } from '../src/ui/bindings.js';
 import { createContactHailPrompt } from '../src/ui/contactHailPrompt.js';
 
 // Minimal DOM only: actual layout is checked by the production-component browser harness.
@@ -182,4 +183,15 @@ test('hidden availability updates do not force layout; a revealed panel uses its
   f.bus.emit('contactHail:clear');
   assert.equal(reads,visibleReads,'closing does not read layout for the hidden panel');
  }finally{f.restore();}
+});
+test('an open hail renames its answers for the hand that holds it: a number key belongs to the keyboard alone',()=>{
+ const f=fixture();try{
+  f.bus.emit('contactHail:offer',{requestId:'r1',targetId:113,kind:'trader',lines:['Talk free.'],
+   actions:[{id:'route',label:'ROUTE'},{id:'manifest',label:'MANIFEST'}],expiresAt:31});
+  const names=()=>f.prompt.el.nodes.actions.children.map(b=>b.textContent);
+  assert.deepEqual(names(),['6 · Route','7 · Manifest']);
+  setPromptDevice('gamepad');assert.deepEqual(names(),['Route','Manifest']);
+  setPromptDevice('touch');assert.deepEqual(names(),['Route','Manifest']);
+  setPromptDevice('kbm');assert.deepEqual(names(),['6 · Route','7 · Manifest']);
+ }finally{setPromptDevice('kbm');f.restore();}
 });

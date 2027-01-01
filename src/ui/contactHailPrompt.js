@@ -20,7 +20,7 @@ import {
   resolveHailVisual,
 } from './commsRadial.js';
 import { getPromptDeck } from './promptDeck.js';
-import { getPromptDevice } from './bindings.js';
+import { getPromptDevice, onPromptControlsChanged } from './bindings.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
@@ -275,11 +275,8 @@ export function createContactHailPrompt(ctx) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.choice = action.id;
-      const label = hailCaseWord(action.label);
-      // On glass the button is the answer; a digit names a key the phone does not have.
-      const key = getPromptDevice() === 'touch' ? '' : promptAnswerKey(index);
-      button.textContent = key ? `${key} · ${label}` : label;
-      button.setAttribute('aria-label', key ? `${label}. Key ${key}.` : label);
+      button._hail = { label: hailCaseWord(action.label), index };
+      nameAnswer(button);
       return button;
     }));
     panel.hidden = false;
@@ -470,8 +467,20 @@ export function createContactHailPrompt(ctx) {
     if ((fallback ? fallback.targetId : null) !== previousTarget || !!(fallback && fallback.firstIron) !== previousTicket) paintChip();
   }
 
+  // A digit names a key only the keyboard has. A pad answers on the lit button and a thumb on the button itself.
+  function nameAnswer(button) {
+    const { label, index } = button._hail;
+    const key = getPromptDevice() === 'kbm' ? promptAnswerKey(index) : '';
+    button.textContent = key ? `${key} · ${label}` : label;
+    button.setAttribute('aria-label', key ? `${label}. Key ${key}.` : label);
+  }
+  const offControls = onPromptControlsChanged(() => {
+    for (const button of actionsEl.children) if (button._hail) nameAnswer(button);
+  });
+
   function destroy() {
     destroyed = true;
+    offControls();
     for (const [event, handler] of busBindings) bus.off(event, handler);
     disposeKeyDown();
     deckBtn.removeEventListener('click', onDeckClick);
