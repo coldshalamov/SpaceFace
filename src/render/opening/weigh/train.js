@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { railAt, WELL } from '../../../features/tare/ridein.js';
+import { railAt, WELL, TURN } from '../../../features/tare/ridein.js';
 import { at } from '../well/kit.js';
 import { punches } from './type.js';
 
@@ -82,7 +82,7 @@ export function freight(road, fleet, site, engine, axis, cage) {
     for (let i = 0; i < cars.length; i++) {
       const body = ride.wagons[i], s = body.s;
       const car = cars[i];
-      car.visible = s != null && s >= 0 && s < WELL + 11;
+      car.visible = s != null && s >= 0 && s < TURN + 148;
       if (!car.visible) continue;
       car.position.set(body.pos.x, 0, body.pos.z);
       const distance = Math.hypot(car.position.x-site.pilot.pos.x, car.position.z-eyeZ);

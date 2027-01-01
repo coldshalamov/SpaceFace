@@ -2,7 +2,7 @@ import * as T from 'three';
 import { at } from '../well/kit.js';
 import { stock, lights } from './stock.js';
 import { centre, excavate, alcove, verge } from './bore.js';
-import { railAt, WELL } from '../../../features/tare/ridein.js';
+import { railAt, WELL, TURN } from '../../../features/tare/ridein.js';
 import { workLight } from './haulLight.js';
 import { shoulder, slips } from './verge.js';
 import { furnish, gallery } from './niches.js';
@@ -140,6 +140,18 @@ export function tunnel(root, steel, cast, site, rock) {
     const yaw = Math.atan2(b.x - a.x, a.y - b.y);
     rails.push([(a.x + b.x) / 2, -2.53, -(a.y + b.y) / 2, yaw, .017 + Math.hypot(b.x-a.x,b.y-a.y)/10]);
   }
+  // Continue the trestle right around the gallery. One near batch follows
+  // the wagon along the curve, in rail order rather than world Z.
+  const span = at(root,new T.Group());
+  const viaduct = [];
+  for (let i=Math.ceil(WELL/10)*10;i<TURN+150;i+=10) {
+    const a=railAt(i), b=railAt(i+10);
+    viaduct.push([(a.x+b.x)/2,-2.53,-(a.y+b.y)/2,Math.atan2(b.x-a.x,a.y-b.y),
+      .025+Math.hypot(b.x-a.x,b.y-a.y)/10]);
+  }
+  const high = cast.repeat(span,'track',viaduct,steel);
+  const fixed = high.instanceMatrix.array.slice();
+  high.frustumCulled=false;
   const sleepers = lengths(cast.repeat(road, 'track', rails, stone), rails);
   const groups = { bare: [], loose: [], rib: [] };
   const patches = [];
@@ -162,17 +174,28 @@ export function tunnel(root, steel, cast, site, rock) {
   lights(road, 0xffb353, amber);
   lights(road, 0xffe9c3, pale);
   const signal = lights(road, 0xff4021, [[-11,9.75,-957.25,.92,.92,.13]]);
-  const train = site.beat.inbound ? freight(road, cast.fleet, site, lamp.engine, lamp.axis, lamp.uniforms.cage.value) : null;
-  const riders = train && boarding(road, steel, site, cast);
+  const moving = at(root,new T.Group());
+  const train = site.beat.inbound ? freight(moving, cast.fleet, site, lamp.engine, lamp.axis, lamp.uniforms.cage.value) : null;
+  const riders = train && boarding(moving, steel, site, cast);
   return (now, visible, z, hand, spot) => {
     road.visible = visible;
+    moving.visible = !!site.ride;
+    span.visible = moving.visible && z>-570;
+    if (span.visible) {
+      const index = Math.floor((site.ride.s-WELL)/10);
+      const start = Math.max(0,index-16);
+      high.count=Math.max(0,Math.min(24,viaduct.length-start));
+      if (high.count) high.instanceMatrix.array.set(fixed.subarray(start*16,(start+high.count)*16));
+      high.instanceMatrix.needsUpdate=true;
+    }
+    const warning = train?.(now,z);
+    riders?.(now);
     if (!visible) return;
     const back = site.beat.id === 'haulway';
     lamp.step(now, site.pilot.pos, hand, spot, back);
     sleepers(z, back);
     for (const trim of arches) trim(z, back);
-    signal.material.emissiveIntensity = train?.(now, z) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
-    riders?.(now);
+    signal.material.emissiveIntensity = warning ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
     paper(lamp.engine);
     return lamp.engine;
   };

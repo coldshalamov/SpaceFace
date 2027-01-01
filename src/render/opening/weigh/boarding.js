@@ -148,7 +148,7 @@ export function boarding(road, steel, site, cast) {
     lantern.intensity = 0;
     rings.count = bulbs.count = strands.count = grit.count = 0;
     for (const w of ride.wagons) {
-      if (!w.hook || !(w.s>0) || w.pos.z > -480) continue;
+      if (!w.hook || !(w.s>0)) continue;
       pose.position.set(w.socket.x,1.13,w.socket.z);
       pose.rotation.set(0,Math.PI-w.rot,0);
       pose.scale.setScalar(1);

@@ -192,6 +192,12 @@ function hands(site, r, now, dt, input) {
     // The Hairbrush. It takes you off the train like crumbs off a table.
     if (p.line.s > TURN + 34) { p.line.held = false; p.line = null; p.flying = now; r.brushed = true; drive(p, -p.pos.x, 22); }
   } else if (p.flying) {
+    // A premature release against the western legs used to bounce forever.
+    // The draught only takes over after the free throw, outside the Siding.
+    if (now-p.flying>1 && p.pos.z>-485 && p.pos.z<-250) {
+      const x=-p.pos.x, z=-199-p.pos.z, gain=34/Math.hypot(x,z);
+      drive(p,x*gain,z*gain,dt*3);
+    }
     flight(p, dt);
     if (speed(p) < 12 || -p.pos.z < 20) p.flying = 0;
     if (-p.pos.z < 125) r.landed = Math.max(r.landed || 0, 125 + p.pos.z);

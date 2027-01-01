@@ -105,6 +105,7 @@ export function machines(scene, kit, site, drawer) {
     return c.phase === 'vacate' ? (now - c.at) * 2 : 1;
   }
   const draw = now => {
+    for (const { batch } of batches) batch.castShadow = !!site.ride && site.pilot.pos.z > -495;
     const c = site.beat.id === 'cabinet' && site.cabinet;
     const t = c ? now - c.at : 0;
     for (const { batch } of all) batch.count = 0;

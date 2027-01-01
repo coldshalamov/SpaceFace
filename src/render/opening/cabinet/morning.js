@@ -18,8 +18,10 @@ export async function morning(scene, camera, kit, site, drawer) {
   const spots = lamps();
   at(scene, spots.dots);
   kit.deck.color.multiplyScalar(0.09);
-  stone(room, kit, site);
+  const burn = stone(room, kit, site);
   const rock = [...room.children];
+  const well = rock.find(o => o.name === 'Tare well');
+  const hearth = well?.children.find(o => o.isSpotLight);
   const cans = machines(room, kit, site, drawer);
   const teague = bus(room, kit);
   // Lamps hang in the scene, so their number is the same with the room dark: a new number rebuilds every material.
@@ -63,6 +65,11 @@ export async function morning(scene, camera, kit, site, drawer) {
     // The next room is a third of a million triangles. Nobody sees it before its door opens.
     next.visible = !c || c.phase === 'file';
     weigh(now, hand, looks.spot);
+    if (site.ride && p.z > -555) {
+      well.visible = true;
+      burn?.(site, now, camera);
+      if (hearth) hearth.target.position.copy(p);
+    }
     lampsNear(now, camera);
     // Day comes in low, from the gate.
     key.position.set(-4, 5, -6).lerp(ray.set(-7, 1.6, -9), day);
