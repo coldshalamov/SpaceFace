@@ -45,7 +45,7 @@ export function buildRide(site) {
 const tin = (site, x, y, extra) => body(site, 'drone', x, y, TIN, RADIUS, { rot: Math.PI / 2, line: null, hull: 20, ...extra });
 
 // A wire only pulls. It slips on the reel when it is snatched, and winds itself back.
-function wire(a, b, length, dt) {
+export function wire(a, b, length, dt) {
   const d = distance(a.pos, b.pos) || 1, x = (b.pos.x - a.pos.x) / d, z = (b.pos.z - a.pos.z) / d;
   const apart = (b.vel.x - a.vel.x) * x + (b.vel.z - a.vel.z) * z;
   const want = clamp((d - length) * 5, -20, 20) + apart;
