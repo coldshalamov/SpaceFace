@@ -2465,9 +2465,11 @@ export const tetherGameplay = {
       ax: player?.pos?.x, az: player?.pos?.z, bx: snapshotPayload?.pos?.x, bz: snapshotPayload?.pos?.z,
       avx: player?.vel?.x, avz: player?.vel?.z, bvx: snapshotPayload?.vel?.x, bvz: snapshotPayload?.vel?.z,
       pair: readCadencePair(player, snapshotPayload, releaseRestLength(state)) };
-    // A slack let-go launches nothing. When it throws nothing either, it is a drop: soft and
-    // wordless. A fast body leaving a slack line is still a throw (masslineThrow's one rule).
-    const slackDrop = phase === 'slack' && !isFlungRelease(state, snapshotPayload);
+    // Only a pulling line launches: not a slack one, nor one still coming tight ('capture'). When such
+    // a let-go throws nothing either, it is a drop: soft and wordless. A fast body leaving it is still
+    // a throw (masslineThrow's one rule).
+    const pulling = phase === 'loaded' || phase === 'overload';
+    const slackDrop = !pulling && !isFlungRelease(state, snapshotPayload);
     const releaseRating = rateRelease(state, targetId, { deliberate: true, slackDrop,
       targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
     // The new round cut it, not the pilot: nothing he gathered is thrown (src/systems/haul.js).
@@ -2490,11 +2492,11 @@ export const tetherGameplay = {
     }
     // The mirrored line may already be gone when presentation sees the cut.
     // Report the launch actually started, including zero for a fast slack release.
-    cutPayload.launchDv = !roundCut && (phase === 'loaded' || phase === 'overload')
+    cutPayload.launchDv = !roundCut && pulling
       ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
     if (cutPayload.launchDv > 0) notePilotLaunch(state, player, cutPayload.launchDv, LAUNCH_STEPS);
     // Shift with F: ship and load shove off each other (kick.js). A Shift still to come finds this let-go there.
-    const slung = !roundCut && (phase === 'loaded' || phase === 'overload')
+    const slung = !roundCut && pulling
       ? this._letGoOfLoad(state, player, targetId, pairSnapshot, cutPayload.launchDv, now) : null;
     if (slung?.loadDv > 0) cutPayload.loadDv = slung.loadDv;
     // A loaded throw can move only the payload. Keep its grade even if the

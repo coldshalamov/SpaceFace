@@ -23,7 +23,7 @@ import { isFlungRelease } from '../combat/masslinePayload.js';
 import { resolveThrowWhoosh } from '../presentation/throwWhoosh.js';
 export { isThrowArmPayload, isThrowableRock, isFlungRelease } from '../combat/masslinePayload.js';
 
-// The pilot's own exit counts as a self-sling only off a taut line at this speed or more.
+// The pilot's own exit counts as a self-sling only off a pulling line at this speed or more.
 const SLING_MIN_EXIT_SPEED = 25;
 
 export const masslineThrow = {
@@ -120,9 +120,10 @@ export const masslineThrow = {
   // The pilot leaving a taut swing at speed: a receipt and a sound, never free speed. The small
   // let-go boost is tetherGameplay's, started before this cut and felt over the next few physics steps.
   _releasePilot(state, player, tether) {
-    const taut = !!tether && tether.active === true && String(tether.phase || 'slack') !== 'slack';
+    // A line still coming tight after a catch ('capture') has not swung him: the speed is what he came with.
+    const pulling = tether?.active === true && (tether.phase === 'loaded' || tether.phase === 'overload');
     const speed = Math.hypot(finite(player.vel.x), finite(player.vel.z));
-    if (!taut || speed < SLING_MIN_EXIT_SPEED) return;
+    if (!pulling || speed < SLING_MIN_EXIT_SPEED) return;
     const runtime = ensureThrowSubtree(state);
     const releaseId = `massline:self-sling:${state.tick}:${player.id}`;
     const receipt = { releaseId, source: 'massline', physicsEarned: true,
