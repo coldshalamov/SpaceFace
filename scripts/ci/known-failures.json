@@ -48,13 +48,6 @@
       "attract tape is a quantized production recording with bounded active frames, hostile motion and combat"
     ]
   },
-  "test/living-adventure-shift-runtime.test.mjs": {
-    "owner": "world and jobs",
-    "reason": "The Helios cutter finishes one work cycle, not several.",
-    "tests": [
-      "production seed 8008: the first cut drops ore, the barge lands it and the cutter works on"
-    ]
-  },
   "test/model-truth-census.test.mjs": {
     "owner": "CI",
     "reason": "The generated ship model census is out of date. Rebuild it with scripts/fresh.mjs.",
