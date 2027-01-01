@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { at, hull } from '../well/kit.js';
+import { at } from '../well/kit.js';
 import { stone } from '../well/chamber.js';
 import { lamps } from './lamps.js';
 import { machines, bus } from './machines.js';
@@ -19,7 +19,7 @@ export async function morning(scene, camera, kit, site, drawer) {
   stone(room, kit, site);
   const rock = [...room.children];
   const cans = machines(room, kit, site, drawer);
-  const teague = bus(room, kit, await hull('wholeships/mule_production_v1_lod1', 17));
+  const teague = bus(room, kit);
   const key = at(room, new T.DirectionalLight(0xffca8b, 0.3));
   const bounce = at(room, new T.HemisphereLight(0x99a3ad, 0x543b24, 0.2));
   const plate = at(room, new T.PointLight(0xffcb88, 215, 27), 0, 7, -1035);
