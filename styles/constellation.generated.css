@@ -685,5 +685,12 @@ html body #screens#screens > .k-screen.con-research.con-research.con-research .c
   html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-cost dd { font-size:clamp(18px,3vh,22px) !important; }
   html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-actions { order:4; margin-top:8px !important; }
   html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps { margin-top:10px !important; }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier:has(> .con-dossier__poster) { position:relative; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-dossier__poster { position:absolute; top:9px; right:12px; width:52px; margin:0 !important; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier:has(> .con-dossier__poster) > :is(.con-dossier__kicker,.con-dossier__name,.con-dossier__state) { padding-right:60px; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier:has(> .con-dossier__poster) > .con-dossier__name + .con-sentence { order:6; }
+  html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier:has(> .con-dossier__poster) > .con-dossier__verb { margin-top:8px !important; }
   html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-corner.con-corner .con-read { padding:5px 9px !important; }
 }

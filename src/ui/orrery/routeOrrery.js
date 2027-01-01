@@ -1,3 +1,4 @@
+import { instrumentPlate } from './instrumentPlate.js';
 // src/ui/orrery/routeOrrery.js — the Route Orrery (design/frontend/ORRERY.md §4 #6 Beam, §6 Contracts).
 //
 // The belt drawn as an orrery round the berth you are docked at: a ring for every jump of depth,
@@ -178,6 +179,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
   host.classList.add('orr-route', 'is-off');
   if (captionMode === 'tether') host.classList.add('is-tether');
 
+  let surveyFace = null;
   const layer = svg('svg', { class: 'orr-svg orr-route__svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);
   const caption = doc.createElement('p');
@@ -282,6 +284,11 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     layer.textContent = '';
     layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
+    // Contract selection redraws the route. Retain its static plate across picks.
+    if (!surveyFace || surveyFace.cx !== cx || surveyFace.cy !== cy || surveyFace.R !== R) {
+      surveyFace = { cx, cy, R, node: instrumentPlate(cx, cy, R, 'route') };
+    }
+    layer.appendChild(surveyFace.node);
     // the rings of depth; the outermost carries a tick scale that drifts
     const ringsG = svg('g', { class: 'orr-route__rings' });
     const bandHalf = 3.5; // half the ring's band (--orr-w-band)

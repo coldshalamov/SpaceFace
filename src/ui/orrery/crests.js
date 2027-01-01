@@ -15,11 +15,6 @@ import { escapeHtml } from '../views/identity.js';
 const { structure: S, form: F, hairline: H } = LINE;
 const f = (v) => { const r = Math.round(v * 100) / 100; return Object.is(r, -0) ? 0 : r; };
 
-/** A filled band between two circles: the heavy ring a seal is drawn with. */
-const band = (outer, inner) => {
-  const circle = (r) => `M${f(12 - r)} 12a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0`;
-  return circle(outer) + circle(inner);
-};
 /** A lancet: upright sides from the base up to `spring`, closed by two arcs that meet in a point at `apexY`. */
 const lancet = (x0, x1, baseY, springY, apexY) => {
   const half = (x1 - x0) / 2, rise = springY - apexY;
@@ -52,35 +47,21 @@ const DRAW = {
   },
   // Drift Miners Collective: the miner's pick, set on the diagonal every prospector knows it by.
   dmc: (p) => {
-    // the head is a shallow arc, `span` either side of its crown, whose ends run on to points that
-    // curl back toward the haft; the haft leaves the crown at right angles, through the arc's centre
-    const crown = 6.9, r = 12.6, span = 32, point = 2.9, rad = Math.PI / 180;
-    const c = crown + r * Math.SQRT1_2, on = (phi) => [c + r * Math.cos(phi * rad), c + r * Math.sin(phi * rad)];
-    // the way the curve runs on past each end, away from the arc
-    const onward = (phi, away) => away < 0 ? [Math.sin(phi * rad), -Math.cos(phi * rad)] : [-Math.sin(phi * rad), Math.cos(phi * rad)];
-    p.stroke(`M${on(225 - span).map(f).join(' ')}A${r} ${r} 0 0 1 ${on(225 + span).map(f).join(' ')}`, S);
-    for (const [phi, away] of [[225 - span, -1], [225 + span, 1]]) {
-      const [ux, uy] = onward(phi, away), [x, y] = on(phi);
-      p.dartAt([x + ux * point, y + uy * point], [ux, uy], point, 1.25);
-    }
-    p.line([[crown, crown], [crown + 13.2, crown + 13.2]], S);
+    // Pick head, steel haft and a split ore seam.
+    p.fill('M2 15Q5 3 18 2L21 4Q14 5 11 8L7 12L5 17Z');
+    p.fill('M10 11L12 9L22 18L19 21Z M3 19L6 18L8 15L12 21H4Z');
   },
   // Crimson Reach: a boarding claw dropped through a ring it has cracked.
   reach: (p) => {
-    for (const [a0, a1] of [[-64, 22], [38, 116], [134, 194], [214, 270]]) p.arc(9.6, a0, a1, S);
-    p.hollow(12, 4.6, 1.4, F);
-    p.line([[12, 6], [12, 13]], S);
-    // two flukes: each an arc from the shaft's foot, curling out and up to a solid tip
-    for (const side of [-1, 1]) {
-      const a = 22 * Math.PI / 180, [cx, cy] = [12 + side * 3.4, 13];
-      p.stroke(side < 0 ? p.arcD(3.4, 90, 22, [cx, cy]) : p.arcD(3.4, 270, 338, [cx, cy]), S);
-      p.dartAt(p.on(cx, cy, 3.4, side < 0 ? 22 : 338), [side * Math.cos(a), -Math.sin(a)], 2.6, 1.5);
-    }
+    for (const [a0, a1] of [[-78,-35],[35,78],[108,154],[206,252]]) p.arc(9.6, a0, a1, S);
+    p.hollow(12, 5, 2.3, S);
+    p.fill('M10.7 7H13.3V15L16 13L14.6 12L19.5 10L18 16L17 15L12 20L7 15L6 16L4.5 10L9.4 12L8 13L10.7 15Z');
   },
-  // The Quiet: a sealed ring, and the slit of a closed eye.
+  // The Quiet: a sealed eye with a knife slit.
   quiet: (p) => {
-    p.fill(band(9.6, 6.4), { 'fill-rule': 'evenodd' });
-    p.leaf(0, 4.7, -4.7, 1.2, { waist: 0 });
+    p.fill('M1.5 12Q12 -3 22.5 12Q12 27 1.5 12Z M5.5 12Q12 3 18.5 12Q12 21 5.5 12Z', { 'fill-rule': 'evenodd' });
+    p.leaf(0, 4.1, -4.1, 1.8, { waist: 0 });
+    p.stroke('M8 2.7H16 M8 21.3H16', H);
   },
   // The Vael: five thorn-blades curling out of one seed.
   vael: (p) => {
@@ -111,22 +92,19 @@ const DRAW = {
   },
   // The Understory: what fruits out of a dead hull, and the threads it grows from.
   understory: (p) => {
-    p.fill('M5.2 12.6a6.8 6.8 0 0 1 13.6 0Z');
-    p.line([[10.5, 13.3], [10.5, 16.9]], F); p.line([[13.5, 13.3], [13.5, 16.9]], F);
-    p.line([[12, 16.9], [12, 21.3]], F);
-    p.line([[12, 17.7], [7.4, 21.1]], F); p.line([[12, 17.7], [16.6, 21.1]], F);
-    p.stroke('M9.5 19.5l-1.9-.2 M14.5 19.5l1.9-.2', H);
+    p.fill('M2 11Q3 5 10 3L8 8L13 2Q21 4 22 11L16 9L12 12L7 9Z');
+    p.fill('M10.8 13H13.2L14 16L20 19L15 18L16 22L12 18L8 22L9 18L4 19L10 16Z');
+    p.stroke('M3 13L7 11.8L9 13 M21 13L17 11.8L15 13', H);
   },
-  // The Fulfillment: the square a route is boxed to, and the tick that says it arrived.
+  // The Fulfillment: a sealed consignment, each plane split by a stencil cut.
   fulfillment: (p) => {
-    p.ngon(8.9, 4, { rot: 45, weight: S });
-    p.stroke('M8.2 12.3l2.7 2.8 4.9-6.4', S);
+    p.fill('M12 2L22 7L12 12L2 7Z');
+    p.fill('M2 9L11 14V22L2 17Z M13 14L22 9V17L13 22Z');
   },
   // The Archive: the codex opened at its gutter.
   archive: (p) => {
-    p.stroke('M12 19.6L4.6 17V5.8L12 8.4L19.4 5.8V17Z', S);
-    p.line([[12, 8.4], [12, 19.6]], F);
-    p.stroke('M6.7 9.4l3.2 1 M6.7 12.2l3.2 1 M14.1 10.4l3.2-1 M14.1 13.2l3.2-1', H);
+    p.fill('M2 6Q7 6 11 10V18Q7 14 2 14Z M22 6Q17 6 13 10V18Q17 14 22 14Z', { 'fill-rule': 'evenodd' });
+    p.fill('M12 1L15 4L12 7L9 4Z M2 16Q8 16 12 20Q16 16 22 16V18Q17 18 12 23Q7 18 2 18Z');
   },
   // The Pitborn: a gear ring welded out of four scrap plates, and the crowbar that holds its middle.
   pitborn: (p) => {

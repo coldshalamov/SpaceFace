@@ -700,6 +700,13 @@ ${RD} > .con-dossier__state[data-state="funding"] { color:#ffd185 !important; }
   ${RD} .con-cost dd { font-size:clamp(18px,3vh,22px) !important; }
   ${RD} > .con-actions { order:4; margin-top:8px !important; }
   ${RD} > .con-caps { margin-top:10px !important; }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  ${RD}:has(> .con-dossier__poster) { position:relative; }
+  ${RD} > .con-dossier__poster { position:absolute; top:9px; right:12px; width:52px; margin:0 !important; }
+  ${RD}:has(> .con-dossier__poster) > :is(.con-dossier__kicker,.con-dossier__name,.con-dossier__state) { padding-right:60px; }
+  ${RD}:has(> .con-dossier__poster) > .con-dossier__name + .con-sentence { order:6; }
+  ${RD}:has(> .con-dossier__poster) > .con-dossier__verb { margin-top:8px !important; }
   ${R2} > .k-corner.con-corner .con-read { padding:5px 9px !important; }
 }
 `;

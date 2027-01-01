@@ -261,13 +261,25 @@ ${PHONE} {
 @media (orientation:landscape) and (min-width:700px) and (max-height:540px) {
   ${P} { display:grid; grid-template-columns:minmax(260px, 38%) minmax(0, 1fr); grid-template-rows:auto; align-items:start; gap:10px; }
   /* so the pay and the risk are both read above Accept before a thumb moves */
-  ${P} :where(.sx-dossier) { gap:6px; padding-top:12px; }
+  ${P} :where(.sx-dossier:has(.sx-dossier__foot)) {
+    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(60px,1fr) auto;
+    height:calc(100dvh - 150px); padding-block:8px 0; gap:4px; overflow:hidden auto;
+  }
+  ${P} :where(.sx-dossier:has(.sx-dossier__foot) .sx-dossier__body) { overflow:auto; scrollbar-width:thin; }
+  ${P} :where(.sx-dossier .sx-dossier__foot) { position:static; margin:0; padding-inline:0; }
   ${P} :where(.sx-dossier__body) { gap:6px; }
   ${P} :where(.sx-dossier__head) { grid-template-columns:auto minmax(0, 1fr); align-items:baseline; gap:3px 14px; }
   ${P} :where(.sx-dossier__title) { grid-area:2 / 1 / 3 / 3; font-size:22px; }
   ${P} :where(.sx-dossier__client, .sx-episode__place) { grid-area:1 / 2; font-size:15px; }
   ${P} :where(.k-hero) { --jb-pay:38px; }
   ${P} :where(.sx-dossier__terms > li) { padding-block:4px; }
+  @media (max-height:365px) {
+    ${P} :where(.sx-dossier__title) { font-size:18px; }
+    ${P} :where(.sx-dossier__head) { row-gap:1px; }
+    ${P} :where(.sx-dossier__body) { gap:2px; }
+    ${P} :where(.k-hero) { --jb-pay:28px; }
+    ${P} :where(.sx-dossier__terms > li) { padding-block:2px; }
+  }
   ${P} :where(.sx-dossier__foot) { padding-block:8px; }
   ${P} :where(.sx-ct-commit, .sx-ct-commit:disabled) { min-height:46px !important; }
   ${P} :where(.sx-ct-row, .sx-job) { padding-block:9px; }

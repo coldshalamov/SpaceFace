@@ -109,7 +109,12 @@ html body #screens > .k-screen.block-hand { display:flex !important; flex-direct
 .block-hand button { border:1px solid #aea597; border-radius:0; color:inherit; font:inherit; background:#13191d; padding:1em; cursor:pointer }
 .block-hand .block-pick { display:flex; align-items:start; flex-direction:column; gap:1em; text-align:left; border-top:7px solid #ffb000 }
 .block-hand .block-pick strong { font:normal 1.3em var(--dp-face-stencil); text-transform:uppercase }
-.block-hand .block-pick small { font-size:.9em; margin-top:auto }
+.block-hand .block-pick > b { display:flex; width:100%; justify-content:space-between; align-items:center; min-height:56px; gap:8px; letter-spacing:.06em; font-size:.85em }
+.block-hand .block-pick__stamp { display:grid; place-items:center; width:68px; height:56px; background:repeating-linear-gradient(-45deg,transparent 0 4px,#90adc31c 4px 5px); color:#ffca69 }
+.block-hand .block-pick__stamp svg { width:48px; height:48px; filter:drop-shadow(0 2px #03070c) }
+.block-hand .block-pick:is(:focus,:hover) .block-pick__stamp { background:#111b23; clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px) }
+.block-hand .block-pick > span, .block-hand .block-pick small { font:500 1em/1.4 var(--dp-face-read); text-transform:none; letter-spacing:0 }
+.block-hand .block-pick small { font-size:.9em; margin-top:auto; border-top:1px solid currentColor; width:100%; padding-top:.65em }
 .block-hand button:is(:focus,:hover):enabled { outline:3px solid white; background:#ffbd30; color:#14120e }
 .block-hand button:disabled { opacity:.65 }
 .block-hand .block-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1em }

@@ -432,6 +432,21 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const win = ((procWord.length * procFs * 0.95) / 2 / rA) * (180 / Math.PI) + 6;
     const timeFrac = blocked ? 0 : (Number.isFinite(data.timeFrac) ? Math.max(0, Math.min(1, data.timeFrac)) : 1);
     const proc = svg('g', {});
+    // A closed turbine behind the timer leaves both progress tracks uncovered.
+    if (rProc >= 44) {
+      const bore = rProc - aw - 4;
+      const at = (r, angle) => polar(xProc, cy, r * bore, angle).map(round2).join(' ');
+      const vanes = (width) => Array.from({ length: 12 }, (_, i) => {
+        const a = i * 30;
+        return `M${at(.66, a)}L${at(.97, a + 14)}L${at(.97, a + 14 + width)}L${at(.66, a + width)}Z`;
+      }).join(' ');
+      proc.append(
+        svg('circle', { cx:xProc, cy, r:bore, fill:'#080e13', stroke:'#4a5b62' }),
+        svg('path', { d:vanes(26), fill:blocked ? '#2a373e' : '#65462b' }),
+        svg('path', { d:vanes(5), fill:blocked ? '#73828a' : '#ffc469' }),
+        svg('circle', { cx:xProc, cy, r:bore * .61, fill:'#0d181f', stroke:blocked ? '#52656f' : '#c38b44' }),
+      );
+    }
     proc.append(
       svg('path', { d: arcD(xProc, cy, rProc, 0, 360), class: 'orr-bloom orr-chain__beam-bloom', 'stroke-width': 8, opacity: blocked ? '.06' : '.14' }),
       svg('path', { d: arcD(xProc, cy, rA, win, 360 - win), class: 'orr-chain__bezel', 'stroke-width': aw }),

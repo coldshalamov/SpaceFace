@@ -78,7 +78,7 @@ ${B} :where(.sx-lead) {
   background:none; border:0; border-top:1px solid var(--br-rule); box-shadow:none;
 }
 ${B} :where(.sx-lead__body) { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
-${B} :where(.sx-lead__t) { min-width:0; font:600 15px/1.25 var(--br-read); letter-spacing:0; color:var(--br-ink); white-space:normal; }
+${B} :where(.sx-lead__t) { min-width:0; font:600 15px/1.25 var(--br-read); letter-spacing:0; color:var(--br-ink); white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip; max-height:none; }
 ${B} :where(.sx-lead__s) { flex:none; font:400 15px/1.1 var(--dp-face-stencil); letter-spacing:0; color:var(--br-lamp); white-space:nowrap; font-variant-numeric:tabular-nums; }
 ${B} :where(.sx-bar__intel) { display:none; }
 /* the house that runs the place */

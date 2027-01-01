@@ -1,3 +1,4 @@
+import { instrumentPlate } from './instrumentPlate.js';
 // src/ui/orrery/constellation.js — the Research Constellation (design/frontend/ORRERY.md §6 Meta: "Tech
 // tree: a constellation — nodes as stars, links as Beams; unlocking sweeps light down the link").
 //
@@ -1184,6 +1185,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
 
     // ---- the dial --------------------------------------------------------------------------------
     const dial = svg('g', { class: 'con-dial' });
+    dial.appendChild(instrumentPlate(cx, cy, R, 'skills'));
     const rimR = R + 12;
     const nameR = R + 22;
     // the orbits: each broken at the top where its tier numeral stands

@@ -104,7 +104,10 @@ ${R} .race-board-course > p.k-sentence:first-child { ${ETCH} font-size:12px !imp
 ${R} .race-board-course > h2.k-t-sub, ${R} .race-board-result > h2.k-t-sub { font-family:var(--dp-face-display, "Archivo"), sans-serif !important;
   font-variation-settings:"wdth" 110, "wght" 800 !important; font-weight:800 !important; letter-spacing:-.005em !important;
   font-size:clamp(19px, 1.5vw, 26px) !important; line-height:1.1 !important; color:var(--dp-ink, #e8e2d4) !important; margin:0 !important; }
-${R} .race-board-course > .race-map { width:100% !important; height:auto !important; max-height:150px !important; margin:10px 0 !important; }
+${R} .race-board-course > .race-map { width:100% !important; height:auto !important; max-height:150px !important; margin:10px 0 !important;
+  background:linear-gradient(#8dcade10 1px,transparent 1px) center/24px 24px,
+    linear-gradient(90deg,#8dcade10 1px,transparent 1px) center/24px 24px,radial-gradient(ellipse,#182c38,#080f16);
+  box-shadow:inset 0 1px #61788366,inset 0 -1px #61788366; }
 ${R} .race-board-course > p.k-sentence { ${READ} font-size:13.5px !important; line-height:1.45 !important;
   color:rgb(${BONE} / .78) !important; max-width:none !important; margin:0 0 6px !important; }
 ${R} .race-board-course > .race-map + p + p { ${ETCH} font-size:12px !important; letter-spacing:.04em !important; font-stretch:92% !important; font-variation-settings:"wdth" 92, "wght" 600 !important; color:var(--dp-ink-mute, #b0aea6) !important; font-variant-numeric:tabular-nums; }

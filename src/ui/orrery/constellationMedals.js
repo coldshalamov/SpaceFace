@@ -1,3 +1,4 @@
+import { instrumentPlate } from './instrumentPlate.js';
 // src/ui/orrery/constellationMedals.js — the Medal Orrery (design/frontend/ORRERY.md §6 Meta:
 // "Achievements: medal Arc Gauges on a ring grid"), and the word scale its categories stand on.
 //
@@ -106,9 +107,10 @@ const buildStyles = () => `
   border-radius:50% !important; cursor:pointer; pointer-events:auto; -webkit-tap-highlight-color:transparent; transition:opacity .3s linear; }
 .con-medal:focus, .con-medal:focus-visible { outline:none !important; box-shadow:none !important; }
 .con-medal__face { position:absolute; inset:0; display:block; pointer-events:none; }
-.con-medal__body { position:absolute; inset:5%; border-radius:50% !important; background:rgb(6 8 11 / .96); }
+.con-medal__body { position:absolute; inset:5%; border-radius:50% !important; background:radial-gradient(circle at 42% 24%,#293943,#060b10 72%); }
+.con-medal:is(:focus-visible,[aria-current="true"]) .con-medal__body { box-shadow:0 0 0 2px #ffc05d; }
 .con-medal__face > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.con-medal__art { position:absolute; left:7%; top:7%; width:86%; height:86%; display:block; object-fit:contain; opacity:.22; transition:opacity .25s linear, transform .35s var(--dp-ease-over, ease-out); }
+.con-medal__art { position:absolute; left:7%; top:7%; width:86%; height:86%; display:block; object-fit:contain; opacity:.57; transition:opacity .25s linear, transform .35s var(--dp-ease-over, ease-out); }
 .con-medal[data-state="going"] .con-medal__art { opacity:.6; }
 .con-medal[data-state="earned"] .con-medal__art { opacity:1; }
 .con-medal:is(:hover, :focus-visible, [aria-current="true"]) .con-medal__art { opacity:.72; }
@@ -126,7 +128,7 @@ const buildStyles = () => `
 .con-medal__emblem .con-emblem__seal { fill:rgb(6 8 11); stroke:rgb(${WARM}); stroke-width:1.9; }
 .con-medal__emblem .con-emblem__ring { fill:none; stroke:rgb(${WARM}); stroke-width:1.1; stroke-dasharray:1.6 1.8; }
 .con-medal__emblem .con-emblem__dot { fill:rgb(${WARM}); }
-.con-medal[data-state="locked"] .con-medal__glyph:has(.con-medal__emblem) { opacity:.34; }
+.con-medal[data-state="locked"] .con-medal__glyph:has(.con-medal__emblem) { opacity:.68; }
 .con-medal[data-state="going"] .con-medal__glyph:has(.con-medal__emblem) { opacity:.72; }
 .con-medal[data-state="locked"]:is(:hover, :focus-visible, [aria-current="true"]) .con-medal__glyph:has(.con-medal__emblem) { opacity:.75; }
 .con-medal__scramble { display:block; font-family:var(--dp-face-code, "Spline Sans Mono"), ui-monospace, monospace; font-size:calc(var(--ms, 90px) * .12); line-height:1.08; letter-spacing:.1em; color:rgb(${BONE} / .6); text-align:center; white-space:nowrap; }
@@ -624,6 +626,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     if (layer) {
       layer.textContent = '';
       layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      layer.appendChild(instrumentPlate(cx, cy, R, 'medals'));
       // the hero gauge: the medals held, one tick per medal round it
       const total = rows.length || 1;
       const earned = rows.filter((r) => r.unlocked).length;

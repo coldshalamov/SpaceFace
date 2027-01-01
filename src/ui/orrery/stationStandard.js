@@ -304,7 +304,7 @@ ${P} .sxb-vital__acts .orr-act__cost { font-family:${NUM} !important; font-size:
   /* The active handoff needs its complete instruction above the tab body. Keep the compact
      Market and Shipworks allocations below; other tabs can use the available head room. */
   ${P}:not(:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar))):not(:has(#sx-panel > .sx-sw:not([hidden]))) {
-    grid-template-rows:minmax(0, 40vh) minmax(200px, 1fr) max-content !important;
+    grid-template-rows:fit-content(40vh) minmax(200px, 1fr) max-content !important;
   }
   ${P}:not(:has(#sx-panel > :is(.sx-mkt, .sx-ct, .sx-bar))):not(:has(#sx-panel > .sx-sw:not([hidden]))) .sxb-berth.dp-frame__head {
     max-height:40vh !important;

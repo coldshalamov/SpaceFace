@@ -1,5 +1,6 @@
 // The Bench reads live ship and wallet receipts. Foundry Block retains the small rearm hand.
 import { FITTING_BY_ID } from '../../data/fittings.js';
+import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { swarmSellPrice } from '../../data/survivalDraft.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
@@ -343,7 +344,14 @@ export const crucibleDraftScreen = {
     this._cards = (owner?.currentOffers() || []).map((offer, i) => {
       const face = offerCardLines(offer, ctx.state);
       const card = el('button', 'block-pick');
-      card.append(el('b', '', (i + 1) + ' · ' + face.verb), el('strong', '', face.name), el('span', '', face.blurb));
+      const label = el('b', '', (i + 1) + ' \u00b7 ' + face.verb);
+      const art = arsenalIcon(offer.defId, 56);
+      if (art) {
+        const stamp = el('span', 'block-pick__stamp');
+        stamp.innerHTML = art;
+        label.appendChild(stamp);
+      }
+      card.append(label, el('strong', '', face.name), el('span', '', face.blurb));
       if (face.slot) card.appendChild(el('small', '', face.slot));
       card.addEventListener('click', () => pick(offer.id));
       hand.appendChild(card);

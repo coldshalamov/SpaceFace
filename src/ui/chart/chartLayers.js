@@ -480,21 +480,20 @@ export function createRacingMap(gates, label = 'Circuit route', doc = globalThis
   const cx = (minX+maxX)/2, cz = (minZ+maxZ)/2;
   const x = value => 160+(value-cx)*scale, y = value => 85+(value-cz)*scale;
   const svg = node('svg', { viewBox:'0 0 320 170', role:'img', 'aria-label':label, class:'race-map' });
-  // The route is light, not a hairline: a wide dim bloom under the core stroke (ORRERY §3.1 —
-  // the bloom is geometry, a second stroke of the same path, never a filter).
+  // Plot the real gate order. An inset lane carries the gates, and the
+  // transverse timing stripe leaves room for the live player marker.
   const pointsAttr = points.map(p=>`${x(p.x).toFixed(2)},${y(p.z).toFixed(2)}`).join(' ');
-  svg.appendChild(node('polyline', { points:pointsAttr, fill:'none', stroke:'var(--dp-ink-dim)',
-    'stroke-width':7, 'stroke-linejoin':'round', 'stroke-linecap':'round', opacity:0.14 }));
-  svg.appendChild(node('polyline', { points:pointsAttr, fill:'none', stroke:'var(--dp-ink-dim)',
-    'stroke-width':1.8, 'stroke-linejoin':'round' }));
-  // The start is a start line: a bar across the course at the first gate, the Hand's amber,
-  // with its own bloom — not a bare square.
-  const p0 = points[0], p1 = points[1] || points[0];
+  for (const [stroke, width] of [['#03090f', 12], ['#507381', 9], ['#13232d', 6], ['#a9deea', 2.6]]) {
+    svg.appendChild(node('polyline', { points:pointsAttr, fill:'none', stroke,
+      'stroke-width':width, 'stroke-linejoin':'round', 'stroke-linecap':'round' }));
+  }
+  const pins = points.slice(1).map(p => `M${x(p.x).toFixed(2)} ${y(p.z).toFixed(2)}m0 -4 4 4-4 4-4-4Z`).join(' ');
+  svg.appendChild(node('path', { d:pins, fill:'#fff1cf', stroke:'#07111b', 'stroke-width':1.4 }));
+  const [p0, p1] = points;
   const deg = Math.atan2(p1.z - p0.z, p1.x - p0.x) * 180 / Math.PI;
-  const startBloom = node('rect', { x:-1.75, y:-7.5, width:3.5, height:15, fill:'var(--dp-lamp)', opacity:0.3,
-    transform:`translate(${x(p0.x).toFixed(2)} ${y(p0.z).toFixed(2)}) rotate(${(deg + 90).toFixed(2)})` });
-  const start = node('rect', { x:-1.25, y:-6, width:2.5, height:12, fill:'var(--dp-lamp)',
-    transform:`translate(${x(p0.x).toFixed(2)} ${y(p0.z).toFixed(2)}) rotate(${(deg + 90).toFixed(2)})` });
+  const transform = `translate(${x(p0.x).toFixed(2)} ${y(p0.z).toFixed(2)}) rotate(${deg.toFixed(2)})`;
+  const startBloom = node('rect', { x:-4, y:-12, width:8, height:24, fill:'#070d13', transform });
+  const start = node('path', { d:'M-2 -10H2V10H-2Z M6 -7L15 0 6 7 9 0Z', fill:'#ffbf4b', transform });
   const target = node('circle', { cx:0, cy:0, r:7, fill:'none', stroke:'var(--dp-lamp)', 'stroke-width':2 });
   const player = node('path', { d:'M0 -6 L4 5 L0 3 L-4 5 Z', fill:'var(--dp-ink)', display:'none' });
   svg.append(startBloom, start, target, player);

@@ -45,7 +45,7 @@ ${H} :where(.sx-cc__note) { max-width:52ch; font:500 clamp(16px, 1.25vw, 20px)/1
 ${H} :where(.sx-cc__purse) { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
 ${H} :where(.sx-cc__credits) { display:flex; align-items:baseline; gap:12px; }
 ${H} :where(.sx-cc__credits-k) { font:600 15px/1 var(--hb-read); color:var(--hb-dim); }
-${H} :where(.sx-cc__credits-v) { font:400 clamp(28px, 2.7vw, 46px)/.9 var(--dp-face-stencil); color:var(--hb-lamp); }
+${H} :where(.sx-cc__credits-v) { font:400 clamp(28px, 2.7vw, 46px)/1.12 var(--dp-face-stencil); color:var(--hb-lamp); }
 ${H} :where(.sx-cc__vitals) { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px 16px; font:500 15px/1.3 var(--hb-read); color:var(--hb-dim); }
 ${H} :where(.sx-cc__vital) { white-space:nowrap; }
 ${H} :where(.sx-cc__vital b) { font-weight:700; color:#fff; }
