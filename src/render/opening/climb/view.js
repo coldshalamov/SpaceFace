@@ -9,10 +9,10 @@ import { yard } from '../yard.js';
 import { quarry } from './pit.js';
 
 function searches(root, kit) {
-  const shaft = new T.ConeGeometry(17,150,48,1,true).translate(0,-75,0);
+  const shaft = new T.ConeGeometry(17,150,32,1,true).translate(0,-75,0);
   const haze = new T.ShaderMaterial({
-    transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide,
-    forceSinglePass:true, uniforms:{ clock:{value:0}, dust:{value:kit.sinter} },
+    transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.FrontSide,
+    forceSinglePass:true,
     vertexShader:`varying vec3 eye,n,local;
       void main(){
         vec4 v=modelViewMatrix*vec4(position,1.);
@@ -20,16 +20,37 @@ function searches(root, kit) {
         gl_Position=projectionMatrix*v;
       }`,
     fragmentShader:`varying vec3 eye,n,local;
-      uniform float clock; uniform sampler2D dust;
+
       void main(){
         float d=-local.y/150.;
         float edge=abs(dot(normalize(eye),normalize(n)));
-        float path=smoothstep(.0,.025,d)*(1.-smoothstep(.18,1.,d));
-        vec2 q=local.xy+local.zy*.47;
-        float motes=texture2D(dust,fract(q*.16+clock*.026)).r;
-        float fog=texture2D(dust,fract(q*.027-clock*.015)).r;
-        gl_FragColor=vec4(.74,.84,1.,path*edge*(.036+.21*fog+.13*motes));
+        float path=pow(1.-clamp(d,0.,1.),2.4);
+        gl_FragColor=vec4(.74,.84,1.,.32*path*edge*edge);
       }`,
+  });
+  const seeds=new T.BufferGeometry();
+  const xyz=[];
+  for(let i=1;i<=480;i++) {
+    const d=i*.754877666%1, r=15*d*Math.sqrt(i*.56984%1);
+    xyz.push(r*Math.cos(i*2.4),-150*d,r*Math.sin(i*2.4));
+  }
+  seeds.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  const motes=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock:{value:0}},
+    vertexShader:`uniform float clock; varying float alpha;
+      void main(){
+        vec3 p=position;
+        float phase=clock*.48+p.y*7.;
+        p.xz+=vec2(sin(phase),cos(phase*.7))*.5;
+        p.y+=sin(phase*.43);
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        float size=1.+float(gl_VertexID%3);
+        alpha=.45*(1.-smoothstep(20.,130.,-p.y))*smoothstep(2.,12.,-p.y);
+        gl_PointSize=clamp(size*48./max(1.,-v.z),1.,4.);
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`varying float alpha;
+      void main(){gl_FragColor=vec4(.9,.92,1.,alpha*(1.-smoothstep(.1,.5,length(gl_PointCoord-.5))));}`,
   });
   const down = new T.Vector3(0,-1,0), target = new T.Vector3();
   const units = [0,1].map(() => {
@@ -40,6 +61,7 @@ function searches(root, kit) {
     post.scale.set(1.95,.8,.8);
     mesh(pivot,kit.carriers.cabin.geometry,kit.carriers.cabin.material);
     const beam = mesh(root,shaft,haze);
+    at(beam,new T.Points(seeds,motes));
     mesh(pivot,new T.SphereGeometry(1,10,6),kit.white);
     const light = at(root,new T.SpotLight(0xd4e4ff,0,156,.115,.64));
     light.target = at(root,new T.Object3D());
@@ -51,7 +73,7 @@ function searches(root, kit) {
     const fall = t.at === null ? 0 : T.MathUtils.smoothstep(now-c.start-t.at,0,2);
     pivot.position.set(t.x,19-fall*41,t.z-39*fall);
     pivot.rotation.x = -fall*Math.PI/2;
-    haze.uniforms.clock.value=now;
+    motes.uniforms.clock.value=now;
     const scan=T.MathUtils.smoothstep(Math.abs(dz),22,83);
     target.set(p.x+45*scan*Math.sin(now*1.8+i),0,p.z-dz*scan);
     light.position.copy(pivot.position);
