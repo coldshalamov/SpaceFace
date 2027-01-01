@@ -1,3 +1,5 @@
+import { tareWire } from '../audio/tareWire.js';
+import { binding } from '../data/inputBindingLabels.js';
 import { adventureDoor, morningControls, shiftCaption } from './tareTitle.js';
 import { enterTare, leaveTare, tickTare } from '../features/tare/runtime.js';
 import { createWellView } from '../render/opening/well/view.js';
@@ -27,6 +29,14 @@ export async function startTare(beat, flight = null) {
   const listen = (type, fn) => window.addEventListener(type, fn, { signal: events.signal });
   const keys = new Set();
   const morning = site.beat.inbound;
+  const wire = morning && !flight ? tareWire(site) : null;
+  const cue = document.createElement('span');
+  cue.hidden = true;
+  if (morning) {
+    cue.style.cssText = 'position:absolute;left:14px;top:-21px;color:#ffefcd;font:600 18px monospace;text-shadow:0 1px 4px black;pointer-events:none';
+    cue.textContent = binding(site.state, 'tether')[0]?.replace(/^Key/, '') ?? '';
+    hud.append(cue);
+  }
   mass.hidden = !!morning;
   let x = innerWidth * (morning ? 0.85 : 0.5), y = innerHeight * (morning ? 0.89 : 1 / 3);
   let door = !beat && adventureDoor(hud);
@@ -47,6 +57,7 @@ export async function startTare(beat, flight = null) {
   listen('pointerup', e => { if (e.button === 0) fire = false; });
   listen('keydown', e => {
     if (e.repeat) return;
+    wire?.unlock();
     keys.add(e.code);
     if (e.code === 'KeyF') rope = true;
     if (e.code === 'Digit2') shove = true;
@@ -75,6 +86,11 @@ export async function startTare(beat, flight = null) {
       input.aimWorld = view.aim(x, y);
       input.moveX = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
       input.moveZ = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
+      if (site.vug) {
+        // The throat opens south, like the inbound flight.
+        input.moveX *= -1;
+        input.moveZ *= -1;
+      }
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       input.brake = keys.has('Space');
       input.close = keys.has('Digit5');
@@ -97,6 +113,9 @@ export async function startTare(beat, flight = null) {
     }
     view.draw(dt, site.state.simTime, x, y);
 
+    wire?.draw();
+    cue.hidden = !site.ride?.hint;
+    if (!cue.hidden) cue.style.transform = `translate(${x}px,${y}px)`;
     const now = site.state.simTime;
     caption.textContent = morning ? shiftCaption(site, now) : site.out ? '' : now >= 6 && now < 12
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
@@ -108,6 +127,7 @@ export async function startTare(beat, flight = null) {
   listen('pagehide', () => {
     host.stop();
     events.abort();
+    wire?.dispose();
     view.dispose();
     leaveTare(site);
   });
