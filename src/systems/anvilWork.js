@@ -15,6 +15,7 @@ import { STORMSHIFT_COLLECTOR_COLLISION } from '../data/stormshiftCollectorColli
 import { STORMSHIFT_RECEIVER_COLLISION } from '../data/stormshiftReceiverCollision.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from './shipSpec.js';
+import { physicalObstacleRadius, queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import { stableRecordId, RECORD_KIND } from '../world/worldRecords.js';
 import { entityNeedsPhysics } from '../world/activityAdmission.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
@@ -246,6 +247,70 @@ function inBuyerForecourt(receiver, station) {
   return !!ingress && Math.hypot(receiver.pos.x - station.pos.x, receiver.pos.z - station.pos.z)
     <= Math.hypot(ingress.x - station.pos.x, ingress.z - station.pos.z) + 32;
 }
+// Knocked tender returns through the cluttered yard on a short grid path, avoiding fixed solids and parked hulls.
+const YARD_CELL_WU = 4;
+function yardCourse(owner, e, target) {
+  const state = owner.state, key = `${e.id}:${target.x.toFixed(1)}:${target.z.toFixed(1)}`;
+  let plan = owner._anvilYardPlan;
+  if (plan && plan.key === key && state.tick - plan.tick < 90 && plan.index < plan.points.length) return plan;
+  const cell = Math.max(YARD_CELL_WU, Math.hypot(target.x - e.pos.x, target.z - e.pos.z) / 48), margin = 32;
+  const minX = Math.floor((Math.min(e.pos.x, target.x) - margin) / cell) * cell;
+  const minZ = Math.floor((Math.min(e.pos.z, target.z) - margin) / cell) * cell;
+  const cols = Math.ceil((Math.max(e.pos.x, target.x) + margin - minX) / cell) + 1;
+  const rows = Math.ceil((Math.max(e.pos.z, target.z) + margin - minZ) / cell) + 1;
+  const mid = { x: (e.pos.x + target.x) / 2, z: (e.pos.z + target.z) / 2 };
+  const look = Math.hypot(target.x - e.pos.x, target.z - e.pos.z) / 2 + margin + 100;
+  const solids = [];
+  for (const body of queryNearbyPhysicalObstacles(state, mid, look, [])) {
+    if (!body?.pos || body === e || body.type === 'drone' || physicalObstacleRadius(body) == null) continue;
+    const moving = Math.hypot(body.vel?.x || 0, body.vel?.z || 0);
+    if (body.type !== 'ship' && moving >= 1) continue;
+    solids.push({ x: body.pos.x, z: body.pos.z, r: (e.radius || 0) + hullEnvelopeWu(body) + 1 });
+  }
+  const at = (c, r) => r * cols + c, cx = c => minX + c * cell, cz = r => minZ + r * cell;
+  const col = x => Math.max(0, Math.min(cols - 1, Math.round((x - minX) / cell)));
+  const row = z => Math.max(0, Math.min(rows - 1, Math.round((z - minZ) / cell)));
+  const sc = col(e.pos.x), sr = row(e.pos.z), gc = col(target.x), gr = row(target.z);
+  const blocked = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = cx(c), z = cz(r);
+    for (const s of solids) if (Math.hypot(s.x - x, s.z - z) < s.r) { blocked[at(c, r)] = 1; break; }
+  }
+  blocked[at(sc, sr)] = 0; blocked[at(gc, gr)] = 0;
+  const start = at(sc, sr), goal = at(gc, gr), g = new Float64Array(cols * rows).fill(Infinity);
+  const from = new Int32Array(cols * rows).fill(-1), closed = new Uint8Array(cols * rows);
+  const open = [start]; g[start] = 0;
+  const h = i => Math.hypot((i % cols) - gc, Math.floor(i / cols) - gr);
+  let found = false;
+  while (open.length) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) if (g[open[i]] + h(open[i]) < g[open[best]] + h(open[best])) best = i;
+    const cur = open.splice(best, 1)[0];
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    if (cur === goal) { found = true; break; }
+    const c = cur % cols, r = Math.floor(cur / cols);
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dc && !dr) continue;
+      const nc = c + dc, nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const ni = at(nc, nr);
+      if (blocked[ni] || closed[ni]) continue;
+      if (dc && dr && (blocked[at(c + dc, r)] || blocked[at(c, r + dr)])) continue;
+      const step = dc && dr ? Math.SQRT2 : 1, ng = g[cur] + step;
+      if (ng >= g[ni]) continue;
+      g[ni] = ng; from[ni] = cur; open.push(ni);
+    }
+  }
+  const points = [];
+  if (found) for (let i = goal; i !== start && i !== -1; i = from[i]) points.push({ x: cx(i % cols), z: cz(Math.floor(i / cols)) });
+  points.reverse();
+  if (!points.length || Math.hypot(points.at(-1).x - target.x, points.at(-1).z - target.z) > 0.1) points.push({ x: target.x, z: target.z });
+  else points[points.length - 1] = { x: target.x, z: target.z };
+  plan = owner._anvilYardPlan = { key, tick: state.tick, points, index: 0 };
+  return plan;
+}
+
 function steerOutsideBand(owner, e, target, reach = 24, speed = ANVIL_WORK.speed, radius = ANVIL_WORK.berthRadius, terminalSpeed = speed) {
   const center = itinerary(e).center;
   const angle = Math.atan2(e.pos.z - center.z, e.pos.x - center.x);
@@ -259,7 +324,11 @@ function steerOutsideBand(owner, e, target, reach = 24, speed = ANVIL_WORK.speed
       z: center.z + Math.sin(next) * radius }, 0, speed);
     return false;
   }
-  return steer(owner, e, target, reach, terminalSpeed);
+  const plan = yardCourse(owner, e, target);
+  const last = plan.index === plan.points.length - 1, wp = plan.points[plan.index];
+  if (!last && Math.hypot(e.pos.x - wp.x, e.pos.z - wp.z) <= 6) plan.index++;
+  const next = plan.points[plan.index], final = plan.index === plan.points.length - 1;
+  return steer(owner, e, next, final ? reach : 2, terminalSpeed, true) && final;
 }
 
 function retainedReceiver(owner) {
