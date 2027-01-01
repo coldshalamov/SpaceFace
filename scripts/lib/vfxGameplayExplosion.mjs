@@ -126,10 +126,11 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     owner._statusMatterVfx?.update(privateState);
     owner._leanEffects?.advance(dt);
     owner._integrateSprites(dt);
-    owner._decayEventLights(dt);
     owner._arcadeStructural?.update(dt, camera, viewportHeight);
     owner._gas?.update(privateState.simTime, camera);
     owner._actionVfx?.update(privateState);
+    owner._syncMaterialContactLight();
+    owner._decayEventLights(dt);
     owner._bombDetonationVfx?.update(privateState);
     owner._combatContactVfx?.update(privateState);
     // Newer destruction builds may split the structural rupture layer from the shared phased

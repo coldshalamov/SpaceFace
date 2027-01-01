@@ -85,6 +85,15 @@ const FRAGMENT_SHADER = /* glsl */`
 
 // The hull shares the existing scene-colour producer and its raster size.
 const worldFields = new WeakMap();
+// Bend the first compression off the hull, then leave the wake to the grains.
+// The existing field owns advancement, origin shifts and retirement.
+export function presentPressureFront(world,x,y,z,angle,radius) {
+  const field=worldFields.get(world);
+  if(!field||field.live>=field.capacity)return;
+  field.spawn({x,y,z,mode:DISTORTION_MODE.FRONT,from:radius*.72,
+    speed:radius*6.3,radius:radius*2.15,life:.22,width:radius*.45,
+    arcStart:angle-1.19,arcSpan:2.38,strength:.76,maxPixels:7});
+}
 const fieldView = new THREE.Matrix4();
 const corner = new THREE.Vector4();
 export function presentHullRefraction(world, mesh, enabled) {

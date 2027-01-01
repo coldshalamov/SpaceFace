@@ -744,7 +744,11 @@ export class ActionPrimitiveComposer {
       // Light jumps between the three shoes only as they seat.
       const meet=smooth((age-.14)/.16);
       for(let i=0;i<2;i++){
-        if(s.recipe.surfaceCapture)this._piece(1,s.x+Math.cos(a)*seat*.6,s.z+Math.sin(a)*seat*.6,
+        if(s.event==='survivorPod:resolved'&&catching){
+          // Rescue confirms custody with an inward pulse after the hooks seat.
+          this._piece(1,s.x,s.z,a+i*Math.PI,r*.78,0,w*.32,w*.25,0,0,0,
+            seed+i*2,alpha*meet*.83,1,cutoff,.95);
+        }else if(s.recipe.surfaceCapture)this._piece(1,s.x+Math.cos(a)*seat*.6,s.z+Math.sin(a)*seat*.6,
           a+(i?1:-1)*.42,seat*.12,seat*1.7,seat*.50,seat*.40,seat*.42*(i?1:-1),0,0,
           seed+i*2,alpha*meet*.83,1,cutoff,.95);
         else if(meet>0&&meet<1)this._piece(5,s.x,s.z,a+Math.PI/2+(i?1:-1)*1.05,

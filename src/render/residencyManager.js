@@ -2553,7 +2553,7 @@ export function isLiveFirstFlightEffect(object) {
   // player first tethers or triggers an action. Their energy/action shaders were therefore never
   // in the first-flight cook, and the first visible draw linked 12-15 programs inside bloomScene
   // (241 ms, 485 ms bricks on Intel/ANGLE). Warm them with the other live pools.
-  if (name === 'SF_ActionAnswers' || name === 'sf-energy-massline') return true;
+  if (name === 'SF_ActionAnswers' || name === 'SF_ActionMatter' || name === 'SF_CaptureJaws' || name === 'sf-energy-massline') return true;
   // Field device strand (pips, chevrons, banks, vanes, ribs, berms, knots, domes): instanced meshes built
   // once at effects init at count 0. A Crucible arena's fields light them in the first half second of
   // flight, where the pip program still linked on first draw (swarm probe, 2026-09-13).

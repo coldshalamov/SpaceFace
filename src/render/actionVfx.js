@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ReceiptBounds } from './vfx/receiptBounds.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
+import { ContactEffects } from './vfx/contactEffects.js';
 import { createActionSurfaceBatch, ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES, resolveAdditionalActionVfxReceipt, committedAttackLaneReceipt } from './vfx/actionEventRecipes.js';
 import { presentedAnchorXZ } from './presentedAnchor.js';
@@ -145,6 +146,7 @@ export class ActionVfx {
     this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
+    this.contacts=new ContactEffects(this.mesh,toLocal);
     this.anchor={x:0,y:0,z:0,rot:0,misses:3};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
     this.bodyBounds=new ReceiptBounds();this.bodyCenter=new THREE.Vector3();
     this.time=0;this.serial=0;this.live=0;this.disposed=false;
@@ -199,6 +201,7 @@ export class ActionVfx {
     const sustained=slot.alive&&recipe.continuous;
     if(!slot.alive)this.live++;
     slot.alive=true;slot.event=name;slot.kind=p.kind??null;slot.id=id;slot.sourceId=sourceId;slot.recipe=recipe;
+    slot.frontLaunched=false;
     slot.splitRays=split?Math.min(OPTIC_RAY_COUNT,p.rays):0;
     slot.cmEffect=name==='countermeasure:deployed'&&p.durationS>0?p.countermeasureEffect:null;
     slot.cmUntil=slot.cmEffect?now+Math.min(30,p.durationS):0;
@@ -235,7 +238,8 @@ export class ActionVfx {
     }
     // Missing contact coordinates resolve to the body-facing surface, not a hull-wide flash.
     // Receipted contacts are never changed. Source-less actions retain one small local patch.
-    if(!contact&&target&&['repair','grind','harvest','cool','vent'].includes(recipe.verb)){
+    if(!contact&&target&&(['repair','grind','harvest','cool','vent'].includes(recipe.verb)
+        ||(name==='beam:transferred'&&valid(source?.pos)&&source!==target))){
       let a=heading?slot.angle:valid(source?.pos)&&source!==target?Math.atan2(source.pos.z-target.pos.z,source.pos.x-target.pos.x):finite(target.rot)+Math.PI*.5;
       // A wreck vents from inside the hull. Its collision radius includes
       // the bow and stern and can put a broadside port out in empty space.
@@ -443,7 +447,8 @@ export class ActionVfx {
     const {motionReduce:reduced,flashReduce:flash}=accessFlags(state);
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else if(elapsed>0)this.particles.update(elapsed,this.particleOptions);
-    readFrameOrigin(state,this.origin);this.batch.begin(now,reduced,flash);this.live=0;
+    readFrameOrigin(state,this.origin);this.batch.begin(now,reduced,flash);
+    this.contacts.begin(this.live);this.live=0;
     const laneAdmitted=this._admitCommittedLanes(state);
     for(const s of this.slots){
       if(!s.alive)continue;
@@ -467,21 +472,24 @@ export class ActionVfx {
           ||(Number.isInteger(state.tick)&&state.tick>lane.untilTick)))s.committedLane=null;
         if(attackTellReleased(state,s)||(!s.committedLane&&since>=s.recipe.life)){s.alive=false;continue;}
         this.live++;this._follow(s,state);
-        if(since<s.recipe.life)this.composer.render(s,now,reduced,flash);
+        if(since<s.recipe.life&&!this.contacts.render(s,now,since,reduced,flash)){
+          this.composer.render(s,now,reduced,flash);
+        }
         if(s.committedLane&&(laneAdmitted===null||s.committedLane.aimCommit!==null||laneAdmitted.has(s))){
           presentedAnchorXZ(s.source,presentedAlpha(state),this.anchor,-1,state);
           this.composer.renderCommittedLane(s,this.anchor,flash);
         }
       }
     }
-    this.composer.endFrame();return this.live;
+    this.contacts.end();
+    this.composer.endFrame(this.contacts.count>0);return this.live;
   }
   inspect(){return {schema:'spaceface.action-primitives.v1',time:this.time,active:this.live,
-    surfaces:this.batch.count,particles:this.particles.live,capacity:this.slots.length,
+    surfaces:this.batch.count,particles:this.particles.live,contactInstances:this.contacts.count,capacity:this.slots.length,
     instances:this.slots.filter(s=>s.alive).map(s=>({event:s.event,kind:s.kind,id:s.id,sourceId:s.sourceId,
       primitive:s.recipe.primitive,provenance:s.provenance,sourceProvenance:s.sourceProvenance,
       born:s.born,last:s.last,x:s.x,y:s.y,z:s.z,sx:s.sx,sy:s.sy,sz:s.sz,angle:s.angle}))};}
-  reproject(dx,dz){this.batch.reproject(dx,dz);this.particles.reproject(dx,dz);}
-  clear(){for(const s of this.slots)s.alive=false;this.live=0;this.particles.clear();this.batch.begin(this.time);this.batch.end();}
-  dispose(){if(this.disposed)return;this.particles.dispose();this.batch.dispose();this.disposed=true;this.live=0;}
+  reproject(dx,dz){this.batch.reproject(dx,dz);this.contacts.reproject(dx,dz);this.particles.reproject(dx,dz);}
+  clear(){for(const s of this.slots)s.alive=false;this.live=0;this.particles.clear();this.batch.begin(this.time);this.batch.end();this.contacts.begin(0);this.contacts.end();}
+  dispose(){if(this.disposed)return;this.contacts.dispose();this.particles.dispose();this.batch.dispose();this.disposed=true;this.live=0;}
 }

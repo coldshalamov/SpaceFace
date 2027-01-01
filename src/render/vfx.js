@@ -5556,7 +5556,9 @@ export const vfx = {
     // hits and the player drive. Saturation simply denies this decorative contact request.
     if (!this._scene) return;
     const read = this._materialContactRead || (this._materialContactRead = createMaterialContactRead());
-    const source = readMaterialContact(this._scene, read);
+    readMaterialContact(this._scene, read);
+    const tool = this._actionVfx?.contacts?.light;
+    const source = tool?.active && tool.intensity > read.intensity ? tool : read;
     if (source.active) this._sustainEffect('living-material-contact', source.x, source.y, source.z,
       this._effectRGB(source), source.intensity, source.range, 0.24, source.id ?? 'aggregate');
   },

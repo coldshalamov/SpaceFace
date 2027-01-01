@@ -32,7 +32,7 @@ export const OPENING_EFFECT_ROOT_NAMES = Object.freeze([
 // SF_FilteredForceParticleTransport: its program exists in every run but usually links under 60 ms;
 // fx4 cand run 9 paid 670 ms for it +169 ms after the lift (master: 3 post-lift links in 50 runs).
 // SF_ExplosionRupture_material-transport: fx6 cand run 10 paid 834 ms for it +1.4 s after the lift.
-export const OPENING_EFFECT_MATERIAL_RE = /^(SF_ActionPrimitiveMatter|SF_StructuralPlateMaterial|SF_FilteredForceParticleTransport|SF_ExplosionRupture_material-transport|plume:family_industrial_main_plume:core)$/;
+export const OPENING_EFFECT_MATERIAL_RE = /^(SF_ActionPrimitiveMatter|SF_ActionMatter|SF_CaptureJaws|SF_StructuralPlateMaterial|SF_FilteredForceParticleTransport|SF_ExplosionRupture_material-transport|plume:family_industrial_main_plume:core)$/;
 
 // Total wall time the warm may spend in touches, and how long it waits on any one before moving on.
 export const OPENING_WARM_TOUCH_BUDGET_MS = 4000;

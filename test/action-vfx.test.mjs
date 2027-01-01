@@ -6,6 +6,7 @@ import { ACTION_PRIMITIVES, createActionPrimitivePrecompileMesh } from '../src/r
 import { ADDITIONAL_ACTION_VFX_RECIPES } from '../src/render/vfx/actionEventRecipes.js';
 import { vfx } from '../src/render/vfx.js';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
+import { DistortionField, DISTORTION_MODE } from '../src/render/weapons/distortionField.js';
 
 
 function fixture(){
@@ -38,9 +39,9 @@ test('all action receipts are wired on the live bus; original 19 render finite, 
         sourceGeneration:1,targetGeneration:2,simTime:s.simTime});
     }else handlers.get(name)(payload);
     s.simTime+=.09;system._actionVfx.update(s);
-    assert.ok(system._actionVfx.mesh.count>0,name);
+    assert.ok(system._actionVfx.mesh.count>0||system._actionVfx.contacts.count>0,name);
     assert.ok(system._actionVfx.batch.attributes.every(a=>a.array.every(Number.isFinite)));
-    s.simTime+=2;system._actionVfx.update(s);assert.equal(system._actionVfx.mesh.count,0);
+    s.simTime+=2;system._actionVfx.update(s);assert.equal(system._actionVfx.mesh.count,0);assert.equal(system._actionVfx.contacts.count,0);
   }
   system._actionVfx.dispose();assert.equal(scene.children.length,0);
 });
@@ -52,7 +53,16 @@ test('six action families use different geometric constructions and the cook ret
   try{
     for(const event of events){
       out.clear();out.emit(event,payload,s);s.simTime+=.2;out.update(s);
-      codes.add(out.batch.attributes[1].getX(0));
+      if(event==='salvage:reactorVented')codes.add('volume');
+      else {
+        const {stream,count,mesh}=out.contacts;
+        assert.ok(count>0&&mesh.visible&&out.mesh.visible,event);
+        assert.equal(mesh.geometry.instanceCount,count);
+        assert.equal(out.batch.count,0,'old folded surfaces are retired for '+event);
+        const points=stream.array.subarray(0,count*stream.stride);
+        assert.ok(points.every(Number.isFinite));
+        codes.add(Array.from({length:count},(_,j)=>points[j*stream.stride+7]).join(','));
+      }
       assert.ok(Object.hasOwn(ACTION_PRIMITIVES,out.inspect().instances[0].primitive));
     }
     assert.equal(codes.size,6,'family identity is real construction, not color alone');
@@ -160,7 +170,7 @@ test('released actions and copied mine contacts retain their world height, inclu
   }
 });
 
-test('tilted, vertical and flat transfers carry shoulders, packets and particle wakes between both ports',t=>{
+test('transfer grains run between both drawn ports, including vertical and tilted paths',t=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene()),source=s.entities.get(1),target=s.entities.get(2);
   t.after(()=>out.dispose());
   const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-4,`${a} near ${b}`);
@@ -171,19 +181,18 @@ test('tilted, vertical and flat transfers carry shoulders, packets and particle 
       sourcePos:{x:0,y:0,z:0},contactPoint:{x:run,y:11,z:0}},s));
     source.pos.y=12;target.pos.y=5+rise;
     s.simTime+=.12;out.update(s);
-    const [base,path,,,motion]=out.batch.attributes;
-    assert.equal(out.batch.count,6);
-    for(let i=0;i<4;i++){
-      near(base.getY(i),8.1);
-      near(1+motion.getZ(i),run/40);near(motion.getW(i),rise/40);
+    const {stream,count}=out.contacts, b=stream.array;
+    assert.ok(count>20);
+    // The two contact lights are centred on the actual 3D ports.
+    near((b[0]+b[4])/2,0);near(b[1],8.1);
+    near((b[36]+b[40])/2,run);near(b[37],8.1+rise);
+    let interior=0;
+    for(let j=6;j<count;j++){
+      const q=j*stream.stride;
+      const along=((b[q]+b[q+4])*.5*run+((b[q+1]+b[q+5])*.5-8.1)*rise)/1600;
+      if(along>.12&&along<.88)interior++;
     }
-    near(path.getZ(0),40);near(base.getY(4),8.1+rise);
-    assert.ok(out.particles.live>0);
-    const p=out.particles.system.particles[0],k=p.forceKinematics;
-    near(p.position.x,run*k[0]-rise*k[1]);
-    near(p.position.y,8.3+rise*k[0]+run*k[1]);
-    const tail=18+Math.max(0,k[50]-1)*3,stream=out.particles.flowStream.array;
-    near(stream[5],6/40*(rise*(k[tail]-k[0])+run*(k[tail+1]-k[1])));
+    assert.ok(interior>count*.48,'matter occupies the gap');
   }
 });
 
@@ -229,10 +238,12 @@ test('rapid repair ticks coalesce, pause holds, floating-origin shifts preserve 
   assert.ok(out.emit('beam:repaired',payload,s));
   for(let i=0;i<20;i++)assert.equal(out.emit('beam:repaired',payload,s),false);
   s.simTime+=.1;out.update(s);
-  const initial=out.batch.attributes.map(a=>Array.from(a.array));
-  out.update(s);assert.deepEqual(out.batch.attributes.map(a=>Array.from(a.array)),initial);
+  const stream=out.contacts.stream;
+  const initial=stream.array.slice(0,out.contacts.count*stream.stride);
+  assert.ok(initial.length>0);
+  out.update(s);assert.deepEqual(stream.array.slice(0,initial.length),initial);
   ox=100;out.update(s);
-  assert.ok(Math.abs(out.batch.attributes[0].getX(0)-(initial[0][0]-100))<1e-5);
+  assert.ok(Math.abs(stream.array[0]-(initial[0]-100))<1e-5);
   assert.equal(out.slots[0].x,20,'stored anchor remains global');
   out.clear();assert.equal(out.mesh.visible,false);out.dispose();
 });
@@ -330,20 +341,83 @@ test('cut connection retains loaded geometry while a cutoff and separate parcels
   out.dispose();
 });
 
-test('loaded connection has open opposing shoulders and independently travelling charge parcels',()=>{
+test('transfer tracks moving sockets, reprojects and clears even with no legacy surfaces',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   try{
     out.emit('beam:transferred',payload,s);s.simTime+=.15;out.update(s);
-    const path=out.batch.attributes[1],shape=out.batch.attributes[2],finish=out.batch.attributes[5];
-    assert.equal(out.mesh.count,6,'two shoulders, two travelling parcels and two receiver clamps');
-    assert.deepEqual([shape.getZ(0),shape.getZ(1)],[-1,1],'open shoulders occupy opposite sides of the conductor');
-    assert.equal(path.getY(0),0);assert.equal(path.getY(1),0);assert.equal(path.getZ(0),path.getZ(1));
-    assert.notEqual(shape.getW(0),shape.getW(1),'independent fold phases');
-    assert.notEqual(finish.getY(0),finish.getY(1),'supply leaves the shoulders at different times');
-    assert.deepEqual([shape.getZ(2),shape.getZ(3)],[0,0],'local charge parcels retain closed sections');
-    const parcel=path.getY(2),length=path.getZ(0);
+    const {stream,mesh}=out.contacts, b=stream.array;
+    const before=b.slice(0,out.contacts.count*12);
+    out.update(s);
+    assert.deepEqual(b.slice(0,before.length),before,'paused time freezes all grains');
+    out.reproject(18,-7);
+    for(let i=0;i<before.length;i+=12){
+      for(const k of [0,4])assert.ok(Math.abs(b[i+k]-before[i+k]-18)<.0001);
+      for(const k of [2,6])assert.ok(Math.abs(b[i+k]-before[i+k]+7)<.0001);
+    }
     s.simTime+=.09;out.update(s);
-    assert.notEqual(path.getY(2),parcel);assert.equal(path.getZ(0),length,'transport does not change endpoint reach');
+    assert.notDeepEqual(b.slice(72,108),before.slice(72,108),'grains move');
+    out.clear();assert.equal(mesh.visible,false);assert.equal(mesh.geometry.instanceCount,0);
+  }finally{out.dispose();}
+});
+
+test('crowded discharges share bounded storage, retire together and release the child draw',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  for(let id=3;id<35;id++){
+    s.entities.set(id,{...s.entities.get(2),id,pos:{x:id*100,z:0}});
+    assert.ok(out.emit('fields:specialistDisrupt',{sourceId:id},s));
+  }
+  s.simTime+=.2;out.update(s);
+  const {count,stream,mesh}=out.contacts;
+  assert.ok(count>0&&count<=stream.count);
+  assert.ok(stream.array[(count-1)*12]>3300,'last emitter still gets a share');
+  s.simTime+=1;out.update(s);assert.equal(mesh.visible,false);
+  out.dispose();assert.equal(mesh.parent,null);
+});
+
+test('weld light follows the working tip, moves with the origin and respects reduced flash',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  try{
+    out.emit('beam:repaired',payload,s);
+    s.simTime+=.1;out.update(s);
+    const light=out.contacts.light;
+    assert.ok(light.active&&light.g>light.r&&light.intensity>0);
+    const {x,z}=light;
+    out.reproject(17,-2);
+    assert.equal(light.x,x+17);assert.equal(light.z,z-2);
+    s.settings.video={flashReduce:true};s.simTime+=.01;out.update(s);
+    assert.equal(light.active,false);
+    out.clear();assert.equal(light.intensity,0);
+  }finally{out.dispose();}
+});
+
+test('a fling distorts the world once, respects comfort settings and lets the field retire it',()=>{
+  for(const video of [{},{motionReduce:true},{flashReduce:true}]){
+    const scene=new THREE.Scene(),s=fixture(),out=new ActionVfx(scene);
+    const field=new DistortionField({world:scene});
+    try{
+      s.settings.video=video;
+      out.emit('well:fling',{victimId:2},s);
+      s.simTime+=.04;out.update(s);out.update(s);
+      assert.equal(field.live,video.motionReduce||video.flashReduce?0:1);
+      if(field.live)assert.equal(field.slots.find(v=>v.alive).mode,DISTORTION_MODE.FRONT);
+      field.update(.3,1.34);assert.equal(field.live,0);
+    }finally{out.dispose();field.dispose();}
+  }
+});
+
+test('well capture closes three solid yokes and releases their draw on clear',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  try{
+    out.emit('well:capture',{victimId:2},s);
+    const {mesh,stream}=out.contacts.jaws;
+    s.simTime+=.05;out.update(s);
+    assert.equal(mesh.geometry.instanceCount,3);
+    assert.ok(stream.array[5]>0);
+    assert.ok(mesh.geometry.getAttribute('normal').count>36);
+    s.simTime+=.25;out.update(s);assert.equal(stream.array[5],0);
+    const x=stream.array[0];out.reproject(-30,0);
+    assert.ok(Math.abs(stream.array[0]-x+30)<1e-4);
+    out.clear();assert.equal(mesh.visible,false);
   }finally{out.dispose();}
 });
 
