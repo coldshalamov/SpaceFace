@@ -12,7 +12,9 @@ export function collar(material){
     const y=[-3.7,-1.24,.24,.04,0][j]+(j===2?.58*fault:j===3?.12*fault:0);
     pos.push(x*r,y,z*r);
     const scale=j===1?2.1:j===2?1.74:.79;
-    color.push(scale,scale*.95,scale*.87);
+    // The exposed seam crosses the upper shoulder in broken streaks.
+    const vein=j===2 ? Math.max(0,Math.sin(5*a+.78*Math.sin(12*a))) : 0;
+    color.push(scale*(1-.27*vein),scale*(.95+2.45*vein),scale*.87);
     uv.push((x*r+y)/5,(z*r+y*.54)/5);
     const k=pos.length/3-1;
     if(i&&j) index.push(k-n-2,k-n-1,k,k-n-2,k,k-1);

@@ -47,8 +47,8 @@ export async function rise(root,rock,v,scene) {
     if(up>3) rock.cave.visible=false;
     warm.position.set(p.x+2,6,p.z+4);
     const hall=T.MathUtils.smoothstep(up,27,34);
-    warm.color.setHex(0xffdf9e).lerp(red,hall);
-    warm.intensity=220+hall*465;
+    warm.color.setHex(0xffdf9e).lerp(red,.91*hall);
+    warm.intensity=220+hall*345;
     warm.distance=15+hall*11;
     warm.position.z-=hall*1.4;
     warm.position.y-=hall*1.6;

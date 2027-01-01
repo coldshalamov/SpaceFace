@@ -204,8 +204,12 @@ export async function vugView(site, canvas, flight) {
         player.light(.19,0);
         if(t>=7.38){
           blue.position.copy(player.root.position);
-          blue.position.y+=1.7;
-          blue.intensity=58*ease(t,7.38,8.24);
+          // Spill below the red deck onto the inward-facing broken rock.
+          const spill=ease(v.up,4,30);
+          blue.position.y+=1.7-2.18*spill;
+          blue.position.z+=1.85*spill;
+          blue.distance=5+5.5*spill;
+          blue.intensity=(58+84*spill)*ease(t,7.38,8.24);
         }
       }
       shift(now);
