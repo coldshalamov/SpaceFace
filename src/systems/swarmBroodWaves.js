@@ -360,9 +360,11 @@ export function createBroodWaves(io) {
     }
     pendingPlan = deferred.length ? deferred : null;
     nextSpawnAttemptAt = now + (stagedPacks && spawned > 0 ? BROOD_PACK_CADENCE_S : 0.5);
-    // B5 — the reserve drops on the wave's own clock: first spawn starts the timer,
-    // so a held-back group always lands mid-wave rather than at the open.
-    if (reserveBudget > 0 && !Number.isFinite(reserveReleaseAt)) {
+    // B5 — the reserve drops on the wave's own clock: the first landed body starts the
+    // timer, so a held-back group always lands mid-wave rather than at the open. A
+    // fully blocked attempt defers the plan without starting it; the deferred retry
+    // that lands the first body starts it then.
+    if (spawned > 0 && reserveBudget > 0 && !Number.isFinite(reserveReleaseAt)) {
       reserveReleaseAt = now + SWARM_BROOD_RESERVE_DELAY_S;
     }
     return spawned;
