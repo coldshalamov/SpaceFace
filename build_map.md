@@ -7,12 +7,14 @@ What else could you do with the thing trying to kill you? In Swarm you might ste
 <a id="1-where-to-start"></a>
 ## Which plan to use
 
-**Start on local master.** The owner's first play priority is the Swarm fight. Follow the [next moves](#swarm-fight) below. Claude leads the [performance work](plans/first-hour/CLAUDE_PERFORMANCE_BUILD.md). Use [working together](AGENTS.md#working-together) and the [fast loop](docs/AGENT_FAST_LOOP.md#land-a-change) for delivery.
+**Start on local master.** Since 1 January 2027 the owner's first play priority is the new opening of Adventure, the prison break. Swarm's first five minutes come next. Follow the [next moves](#swarm-fight) for the fight itself. Claude leads the [performance work](plans/first-hour/CLAUDE_PERFORMANCE_BUILD.md). Use [working together](AGENTS.md#working-together) and the [fast loop](docs/AGENT_FAST_LOOP.md#land-a-change) for delivery.
 
 ### Work in progress
 
 | Change | Start here |
 |---|---|
+| **The prison break: the first twenty minutes of Adventure**, and the alien in the player's hand, which is the swarm at the pointer for the rest of the game | Claude directs, Astra builds. Rooms in `src/features/tare/`, the creature in `src/render/opening/`. Open it in Dev with `?opening=tare`. When it is on, the old first shift goes. |
+| **The Last Train, stages 1 to 4, as the ordinary start of Swarm** | Astra, directed by Claude. The [train brief](plans/first-hour/briefs/dir.last-train.md). Rounds 5 and on stay with the Swarm fight. |
 | Foundation: anything a player meets in the first hour, in either mode, being reliable, fast and readable in code | Claude leads since 29 December 2026 and works on local master. Blood, the battle engine, is in master: extend it there, not on `blood-core`. Its rules are in the [Blood handoff](plans/first-hour/BLOOD_FOUNDATION.md). |
 | [Whole-game waste review](plans/first-hour/WASTE-REVIEW.md) | **Opus or Astra** with the performance lead. Start at `DIRECT-WASTE-BASE` in the `whole-game-waste-review` group. Resume from the [coverage ledger](plans/first-hour/WASTE-REVIEW.md#coverage-ledger). Check all twelve branches across both modes before deciding to move on. |
 | Swarm controls, combat and builds | Codex owns the feel and integration. Share one fight across the [next moves](#swarm-fight). The [flight campaign](plans/first-hour/CODEX_FLIGHT.md) is a regression reference. |
