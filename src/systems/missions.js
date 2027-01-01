@@ -3460,9 +3460,7 @@ export const missions = {
         if (charge?.alive) return { ...base, targetEntityId: charge.id,
           pos: { x: charge.pos.x, z: charge.pos.z }, reason: m.params.cleanCylinder.objective || m.brief };
       }
-      const targetStation = this._liveStation(m.destStationId);
-      if (targetStation) return { ...base, pos: { x: targetStation.pos.x, z: targetStation.pos.z }, reason: 'Escort the convoy to dock' };
-      return base;
+      return this._stationDestination(base, 'Escort the convoy to dock');
     }
 
     if (m.type === 'passenger_transport' && m.params?.quietPassage) {
@@ -3608,18 +3606,20 @@ export const missions = {
           reason: 'Tether a bulk chunk, then dock at ' + (station && station.name || 'a refinery'),
         };
       }
-      const targetStation = this._liveStation(m.destStationId);
-      if (targetStation) return { ...base, pos: { x: targetStation.pos.x, z: targetStation.pos.z } };
-      return base;
-    }
-
-    if (m.params?.wakeHandoff) {
+    } else if (m.params?.wakeHandoff) {
       return { ...base, stationId: null, sectorId: m.destSectorId, ...wakeHandoffFocus(this, m) };
     }
+    return this._stationDestination(base);
+  },
 
-    const targetStation = this._liveStation(m.destStationId);
-    if (targetStation) return { ...base, pos: { x: targetStation.pos.x, z: targetStation.pos.z } };
-    return base;
+  // A bare centre fix flies into the ring. Bind the local port so the
+  // helm can take the approach lane and the berth the tracker measures.
+  _stationDestination(base, reason = base.reason) {
+    if (base.sectorId && base.sectorId !== this.state.world?.currentSectorId) return base;
+    const port = this._liveStation(base.stationId);
+    if (!port?.pos || (port.data?.stationId && port.data.stationId !== base.stationId)) return base;
+    const target = liveEntityById(this.state, port.id) === port ? { targetEntityId: port.id } : {};
+    return { ...base, ...target, reason, pos: { x: port.pos.x, z: port.pos.z } };
   },
 
   _firstLiveMissionTarget(m) {

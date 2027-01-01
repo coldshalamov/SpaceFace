@@ -6,6 +6,10 @@ import { missions as missionOwner, CONTRACT_47A_B1_TAG } from '../src/systems/mi
 import { world as worldOwner } from '../src/systems/world.js';
 import { emitGalaxyMapPrimaryAction, getSearchTargets, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
+import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
+import { resolveAutopilotTarget } from '../src/core/flight/flightPresentationReads.js';
+import { projectFlightGuidance } from '../src/ui/berthOffer.js';
+import { cargoOffer, missionCourse } from '../scripts/check-mission-cargo-loading-runtime.mjs';
 
 function fixture(storyTag = CONTRACT_47A_B1_TAG) {
   const state = createGameState(4711), bus = createBus();
@@ -29,6 +33,59 @@ function fixture(storyTag = CONTRACT_47A_B1_TAG) {
   bus.on('ui:setCourse', payload => { orders.push(payload); world._onSetCourse(payload); });
   return { state, bus, owner, mission, orders };
 }
+
+test('a cargo course flies to the same berth the tracker measures, via the chart or mission waypoint', () => {
+  for (const path of ['chart', 'waypoint']) {
+    const { state, bus, owner, mission } = fixture(null);
+    Object.assign(mission, cargoOffer, { id: mission.id });
+    const station = { id: 83, alive: true, ...makeCatalogStationSpawnSpec(
+      { id: cargoOffer.destStationId, name: 'Coalition HQ', size: 'M', type: 'military', services: [] },
+      { id: state.world.currentSectorId }, { x: -920, z: 1080 }, { x: 0, z: 0 }) };
+    const player = { id: 21, type: 'ship', alive: true, radius: 14,
+      pos: { x: 1280, z: -420 }, vel: { x: -80, z: 60 } };
+    state.playerId = player.id;
+    state.entityList = [station, player];
+    for (const e of state.entityList) state.entities.set(e.id, e);
+    state.entityIndex = { byStationId: new Map([[station.data.stationId, station]]), stations: [station] };
+    owner._refreshTrackedMissionNav(mission);
+    const wp = state.nav.waypoint;
+    assert.equal(wp.stationId, station.data.stationId);
+    if (path === 'chart') {
+      const goal = getSearchTargets(state, 'local', state.world.currentSectorId).find(row => row.id === 'active-map-goal');
+      assert.ok(emitGalaxyMapPrimaryAction(bus, resolveGalaxyMapPrimaryAction(state, goal)));
+    } else bus.emit('ui:setCourse', missionCourse(wp));
+    const ap = state.nav.autopilot;
+    assert.equal(ap.active, true);
+    assert.equal(state.nav.waypoint.missionId, mission.id);
+    const goal = projectFlightGuidance(state).goal;
+    assert.ok(goal.travel.etaS > 0);
+    assert.notDeepEqual(goal.pos, station.pos);
+    assert.equal(ap.stable?.key, 'station:station_coalition', path);
+    assert.equal(resolveAutopilotTarget(state, ap).dockingStage, 'corridor-mouth', path);
+    player.pos = { ...goal.pos };
+    player.vel = { x: 0, z: 0 };
+    const final = resolveAutopilotTarget(state, ap);
+    assert.equal(final.dockingStage, 'berth');
+    assert.deepEqual({ x: final.x, z: final.z }, goal.pos);
+    assert.equal(projectFlightGuidance(state).goal.travel.etaS, null);
+  }
+});
+
+test('a station destination never binds a reused slot, a stale port index or a port in another sector', () => {
+  const { state, owner, mission } = fixture(null);
+  Object.assign(mission, cargoOffer, { id: mission.id });
+  const port = { id: 83, type: 'station', alive: true, pos: { x: -920, z: 1080 },
+    data: { stationId: mission.destStationId } };
+  state.entityIndex = { byStationId: new Map([[mission.destStationId, port]]) };
+  state.entities.set(port.id, { ...port, type: 'asteroid', data: {} });
+  assert.equal(owner._missionWaypoint(mission).targetEntityId, undefined);
+  state.entities.set(port.id, port);
+  port.data.stationId = 'station_helios';
+  assert.equal(owner._missionWaypoint(mission).pos, undefined);
+  port.data.stationId = mission.destStationId;
+  state.world.currentSectorId = 'sector_ceres_belt';
+  assert.equal(owner._missionWaypoint(mission).pos, undefined);
+});
 
 test('passive mission refresh preserves a plotted and engaged player detour', () => {
   for (const storyTag of [CONTRACT_47A_B1_TAG, null]) {
