@@ -77,3 +77,22 @@ test('three seconds of title, live stick during a slow load and one 380 ms flare
   assert.equal(frames.length,3);
   assert.equal(released,1);
 });
+
+test('the captured request starts the hungry lean in Helios through onboarding', async t => {
+  const { adventure } = await import('./helpers/adventureHaul.mjs');
+  const { onboarding } = await import('../src/systems/onboarding.js');
+  const { runSession } = await import('../src/systems/runSession.js');
+  const { bus, state, registry } = await adventure(t, { credits:5000, after:[runSession,onboarding] });
+  registry.get('economy').newGame();
+  const early = createEarlyPressCapture({bus, waves:{drainNow:async () => {}}});
+  const cancel = launchHour({handoff:{bus}, gameReady:Promise.resolve()}, () => {}, assert.fail);
+  t.after(cancel);
+  const [{payload}] = early.take();
+  // The simulation lane receives the request options before the flight receipt.
+  bus.emit('game:newGame', payload);
+  bus.emit('game:started', {});
+  assert.equal(state.onboarding.hour.beat, 'lean');
+  assert.equal(state.onboarding.hour.mood, 'hungry');
+  assert.equal(state.player.credits, 0);
+  assert.ok(state.entityList.some(e => e.data?.hourRole === 'engine'));
+});
