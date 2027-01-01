@@ -11,7 +11,7 @@ def field(size):
 def data(x):
     return np.uint8(np.clip(x,0,1)*255)
 def save(name,*channels):
-    Image.fromarray(np.stack([data(q) for q in channels],axis=2)).save(out/(name+'.webp'),lossless=True)
+    Image.fromarray(np.stack([data(q) for q in channels],axis=2)).resize((512,512),Image.Resampling.LANCZOS).save(out/(name+'.webp'),lossless=True)
 stain=.48*field(7)+.25*field(28)+.19*field(93)+.08*field(469)
 lines=Image.new('L',(N,N))
 brush=ImageDraw.Draw(lines)

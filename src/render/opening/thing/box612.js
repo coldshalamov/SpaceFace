@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const path='./assets/opening/612/';
@@ -106,10 +107,16 @@ export async function box612({far=false,nose=false,twin=false,side=false,numbere
   const lamp=root.getObjectByName('Lamp'),drum=root.getObjectByName('MOTION_DRONE_DRUM');
   const hoses=root.getObjectByName('Hoses');
   for(const m of root.children){
-    if(m.name==='Mark')m.visible=numbered;
     m.material.dispose();
     m.material=m===lamp?bulb:m.name==='Pane'?glass:metal;
   }
+  // Bake the chosen stationary kit into a single draw before rehearsal.
+  const hull=root.getObjectByName('Hull'),mark=root.getObjectByName('Mark'),air=root.getObjectByName('Air');
+  const fixed=numbered?[hull,air,mark]:[hull,air];
+  const joined=mergeGeometries(fixed.map(m=>m.geometry));
+  for(const m of [hull,air,mark])m.geometry.dispose();
+  root.remove(air,mark);
+  hull.geometry=joined;
   return {
     root,lamp,drum,
     condition(frost=0,cut=false,breath=-1){
