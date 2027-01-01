@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fe370c4871108df3f775b91fd6ae33382a0dcba945bd7fba7aaf8025568d208d",
+  "contentHash": "84202c89393954ff074c53c6c8316cea1551515afb53427ef6e20471d7d2fbaf",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-warden.node.lod0-hook-drive-core.dynamic",
@@ -876,26 +876,26 @@
       "bounds": {
         "max": [
           8,
-          1.2496331815303754,
+          1.3338862048619438,
           2.700022687662269
         ],
         "min": [
           -7.985480785369873,
-          -0.07732710583819846,
+          -0.07698480656081919,
           -2.700022687662269
         ]
       },
       "drawMode": 4,
-      "geometryHash": "238cbdc3005c726de307761af4ced0ebd93e5f51909037ae86cd5af7fc6b2a5a",
+      "geometryHash": "2ccfbc031fd1be980fb5e5d73aef1c7d40554ca1c604de6b43f825d3c13da63b",
       "id": "sf.render.swarm-warden.node.lod0-armor.primitive.0",
-      "indexCount": 2274,
+      "indexCount": 2406,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 656
+      "vertexCount": 744
     },
     {
       "bounds": {
@@ -951,26 +951,26 @@
       "bounds": {
         "max": [
           4.78000020980835,
-          1.2300000190734863,
-          1.195861776756528
+          1.3482555897367132,
+          1.3303312407053034
         ],
         "min": [
-          -4.5,
-          1.2300000190734863,
-          -1.1958616575472385
+          -6.483814716339111,
+          0.6676210014688837,
+          -1.3303312407053034
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe343d587856bb79dd8ad871954d9d601fad2967d992640e2ed605a6bcf23132",
+      "geometryHash": "4f1e47f139bf7ba2824343ed76e237ff36efaa319e6f2584650ec8218a8bc889",
       "id": "sf.render.swarm-warden.node.lod0-hull.primitive.0",
-      "indexCount": 36,
+      "indexCount": 324,
       "indexed": true,
       "materialHash": "c36b9e4e52aca2b42e27fa2a62a2e0e4a87d4e993bbed0dbef60725fbc7b067c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.swarm-warden.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 16
+      "vertexCount": 208
     },
     {
       "bounds": {
@@ -1061,16 +1061,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5dba7cbe2d57c5e17d789a819df35fe01dffd84409fcf1f0f47eafc29b3425a2",
+      "geometryHash": "cb48996bda32010a88ea9b340523fb745a25b4b178d895d4f0008dc7ac4d9582",
       "id": "sf.render.swarm-warden.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 2376,
+      "indexCount": 2628,
       "indexed": true,
       "materialHash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.swarm-warden.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 738
+      "vertexCount": 898
     },
     {
       "bounds": {
@@ -1276,26 +1276,26 @@
       "bounds": {
         "max": [
           7.985750198364258,
-          1.2346000172901335,
+          1.334362452090124,
           2.683612968747979
         ],
         "min": [
           -7.994976043701172,
-          -0.10367058448078059,
+          -0.10340057051215534,
           -2.683612968747979
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6c82ef517b9847935ae841f43b323df5c3f4caa3340824d778c2ea33d326130f",
+      "geometryHash": "a8a7e2f0312bdf45ba7f6347254bc8b0bd5130fc13c2dd41bf6595b7e0c39888",
       "id": "sf.render.swarm-warden.node.lod1-armor.primitive.0",
-      "indexCount": 501,
+      "indexCount": 633,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 151
+      "vertexCount": 239
     },
     {
       "bounds": {
@@ -1426,26 +1426,26 @@
       "bounds": {
         "max": [
           5.785429000854492,
-          1.3334034578143963,
+          1.3338274938832393,
           2.0438462073858177
         ],
         "min": [
           -7.994938850402832,
-          -1.087318529301823,
+          -1.065025566316711,
           -2.0443814570959007
         ]
       },
       "drawMode": 4,
-      "geometryHash": "079bad164e2d14d79ba40587c3e65aa0073bc4a9e73205931432d97a8b48fdf0",
+      "geometryHash": "1f365998828d44ef3f8e5608916aee0076f585a59c2603dcb31c3043e2e9d689",
       "id": "sf.render.swarm-warden.node.lod1-mechanical.primitive.0",
-      "indexCount": 1530,
+      "indexCount": 1200,
       "indexed": true,
       "materialHash": "0945ed3b3ca5f335918077b850102b6dc564bcc5f4d6932c2fb5c2eaafff0727",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.swarm-warden.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 619
+      "vertexCount": 517
     },
     {
       "bounds": {
@@ -1461,16 +1461,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2e630de078b1569a8f992a66328cc64b491bf406df7bd1c0dee3804be5ff37aa",
+      "geometryHash": "a5806e618168ef52578554ca2952049283deb02aed4add75e3219c2b43b9e8f5",
       "id": "sf.render.swarm-warden.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 591,
+      "indexCount": 753,
       "indexed": true,
       "materialHash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.swarm-warden.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 235
+      "vertexCount": 373
     },
     {
       "bounds": {
@@ -1676,26 +1676,26 @@
       "bounds": {
         "max": [
           7.99671745300293,
-          1.2473670172808038,
+          1.3020161443554832,
           2.698617661370747
         ],
         "min": [
           -7.996279716491699,
-          -0.10754982413028347,
+          -0.10756592985028757,
           -2.6981098297972608
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bd9319eba314abb62c892fc7439dc27a2019a7b9c396d99b45f9f559fc44205d",
+      "geometryHash": "89b977adb39ba4b526285e69b69503dc407e2ed28299bf6228f8c8494c610bf8",
       "id": "sf.render.swarm-warden.node.lod2-armor.primitive.0",
-      "indexCount": 333,
+      "indexCount": 393,
       "indexed": true,
       "materialHash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.swarm-warden.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 99
+      "vertexCount": 139
     },
     {
       "bounds": {
@@ -1836,16 +1836,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1ac144fec92e204a06de361e7b7f9299872920672407530d72a339daa4b6f72",
+      "geometryHash": "681fbbd269ee452f362280876898deec044ab124005b2af1f8e78d097e5ee16f",
       "id": "sf.render.swarm-warden.node.lod2-mechanical.primitive.0",
-      "indexCount": 786,
+      "indexCount": 522,
       "indexed": true,
       "materialHash": "0945ed3b3ca5f335918077b850102b6dc564bcc5f4d6932c2fb5c2eaafff0727",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.swarm-warden.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 329
+      "vertexCount": 257
     },
     {
       "bounds": {
@@ -1861,16 +1861,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5ae5d3584f2eb38adce4027d3b69e2b7b760995043d0a2cde2e6e935602080d7",
+      "geometryHash": "b17f59f69078127aebee0e0fc243bb0a76f5861b087b5d3aaff50a82d77cd38d",
       "id": "sf.render.swarm-warden.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 369,
+      "indexCount": 393,
       "indexed": true,
       "materialHash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.swarm-warden.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 130
+      "vertexCount": 198
     },
     {
       "bounds": {
@@ -2314,7 +2314,7 @@
         7.9927403926849365,
         0,
         0.0072596073150634766,
-        0.5861530378460884,
+        0.6284506991505623,
         0,
         1
       ],
@@ -2342,7 +2342,7 @@
         7.9927403926849365,
         0,
         0.0072596073150634766,
-        0.5861530378460884,
+        0.6284506991505623,
         0,
         1
       ]
@@ -2448,21 +2448,21 @@
     {
       "id": "sf.render.swarm-warden.node.lod0-hull",
       "localTransform": [
-        4.640000104904175,
+        5.6319074630737305,
         0,
         0,
         0,
         0,
-        4.640000104904175,
+        5.6319074630737305,
         0,
         0,
         0,
         0,
-        4.640000104904175,
+        5.6319074630737305,
         0,
-        0.1400001049041748,
-        1.2300000190734863,
-        5.960464477539063e-8,
+        -0.8519072532653809,
+        1.0079382956027985,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2476,21 +2476,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-warden.body",
       "worldTransform": [
-        4.640000104904175,
+        5.6319074630737305,
         0,
         0,
         0,
         0,
-        4.640000104904175,
+        5.6319074630737305,
         0,
         0,
         0,
         0,
-        4.640000104904175,
+        5.6319074630737305,
         0,
-        0.1400001049041748,
-        1.2300000190734863,
-        5.960464477539063e-8,
+        -0.8519072532653809,
+        1.0079382956027985,
+        0,
         1
       ]
     },
@@ -3106,7 +3106,7 @@
         7.990363121032715,
         0,
         -0.004612922668457031,
-        0.5654647164046764,
+        0.6154809407889843,
         0,
         1
       ],
@@ -3134,7 +3134,7 @@
         7.990363121032715,
         0,
         -0.004612922668457031,
-        0.5654647164046764,
+        0.6154809407889843,
         0,
         1
       ]
@@ -3400,7 +3400,7 @@
         6.890183925628662,
         0,
         -1.10475492477417,
-        0.12304246425628662,
+        0.13440096378326416,
         -0.0002676248550415039,
         1
       ],
@@ -3428,7 +3428,7 @@
         6.890183925628662,
         0,
         -1.10475492477417,
-        0.12304246425628662,
+        0.13440096378326416,
         -0.0002676248550415039,
         1
       ]
@@ -3898,7 +3898,7 @@
         7.9964985847473145,
         0,
         0.00021886825561523438,
-        0.5699085965752602,
+        0.5972251072525978,
         0.00025391578674316406,
         1
       ],
@@ -3926,7 +3926,7 @@
         7.9964985847473145,
         0,
         0.00021886825561523438,
-        0.5699085965752602,
+        0.5972251072525978,
         0.00025391578674316406,
         1
       ]
@@ -5522,7 +5522,7 @@
     }
   },
   "render": {
-    "bytes": 244840,
+    "bytes": 251536,
     "resources": [
       {
         "bytes": 5381,
@@ -5561,7 +5561,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "36dec1adef46589da17d4b9efe02a60e8a87468522a9be55714deb1ab4c26659",
+    "sha256": "f1b061c3e119a9ddc2ad1e9fbaa62e54d6163f8c05f4962f683e92a22e3146bc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7722,7 +7722,7 @@
           7.9927403926849365,
           0,
           0.0072596073150634766,
-          0.5861530378460884,
+          0.6284506991505623,
           0,
           1
         ],
@@ -7809,21 +7809,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.640000104904175,
+          5.6319074630737305,
           0,
           0,
           0,
           0,
-          4.640000104904175,
+          5.6319074630737305,
           0,
           0,
           0,
           0,
-          4.640000104904175,
+          5.6319074630737305,
           0,
-          0.1400001049041748,
-          1.2300000190734863,
-          5.960464477539063e-8,
+          -0.8519072532653809,
+          1.0079382956027985,
+          0,
           1
         ],
         "name": "LOD0_Hull",
@@ -7957,7 +7957,7 @@
           7.990363121032715,
           0,
           -0.004612922668457031,
-          0.5654647164046764,
+          0.6154809407889843,
           0,
           1
         ],
@@ -8138,7 +8138,7 @@
           6.890183925628662,
           0,
           -1.10475492477417,
-          0.12304246425628662,
+          0.13440096378326416,
           -0.0002676248550415039,
           1
         ],
@@ -8192,7 +8192,7 @@
           7.9964985847473145,
           0,
           0.00021886825561523438,
-          0.5699085965752602,
+          0.5972251072525978,
           0.00025391578674316406,
           1
         ],
@@ -9744,7 +9744,7 @@
               "nodeName": "MOTION_WARDEN_SHIELD_STARBOARD"
             }
           ],
-          "indexCount": 17133,
+          "indexCount": 17805,
           "level": "lod0",
           "materials": [
             {
@@ -9776,12 +9776,12 @@
             },
             {
               "hash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
-              "indexCount": 5118,
+              "indexCount": 5250,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 3,
-              "triangleCount": 1706,
-              "vertexCount": 1601
+              "triangleCount": 1750,
+              "vertexCount": 1689
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -9812,12 +9812,12 @@
             },
             {
               "hash": "c36b9e4e52aca2b42e27fa2a62a2e0e4a87d4e993bbed0dbef60725fbc7b067c",
-              "indexCount": 4212,
+              "indexCount": 4500,
               "name": "Material_Hull",
               "pipelineKey": "opaque",
               "primitives": 3,
-              "triangleCount": 1404,
-              "vertexCount": 1309
+              "triangleCount": 1500,
+              "vertexCount": 1501
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -9830,12 +9830,12 @@
             },
             {
               "hash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
-              "indexCount": 2376,
+              "indexCount": 2628,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 792,
-              "vertexCount": 738
+              "triangleCount": 876,
+              "vertexCount": 898
             }
           ],
           "nodeIds": [
@@ -9869,8 +9869,8 @@
               -6.2941307539025555
             ]
           },
-          "triangleCount": 5711,
-          "vertexCount": 5482
+          "triangleCount": 5935,
+          "vertexCount": 5922
         },
         "lod1": {
           "drivenParts": [
@@ -9930,17 +9930,17 @@
               "nodeName": "MOTION_WARDEN_SHIELD_STARBOARD"
             }
           ],
-          "indexCount": 5154,
+          "indexCount": 5118,
           "level": "lod1",
           "materials": [
             {
               "hash": "0945ed3b3ca5f335918077b850102b6dc564bcc5f4d6932c2fb5c2eaafff0727",
-              "indexCount": 1530,
+              "indexCount": 1200,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 510,
-              "vertexCount": 619
+              "triangleCount": 400,
+              "vertexCount": 517
             },
             {
               "hash": "355b6b5b19f7db182be4b400d0c0cc91eccf809f7643f08dc013120ffdf4a1a7",
@@ -9962,12 +9962,12 @@
             },
             {
               "hash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
-              "indexCount": 1500,
+              "indexCount": 1632,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 3,
-              "triangleCount": 500,
-              "vertexCount": 579
+              "triangleCount": 544,
+              "vertexCount": 667
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -10016,12 +10016,12 @@
             },
             {
               "hash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
-              "indexCount": 591,
+              "indexCount": 753,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 197,
-              "vertexCount": 235
+              "triangleCount": 251,
+              "vertexCount": 373
             }
           ],
           "nodeIds": [
@@ -10051,12 +10051,12 @@
             ],
             "min": [
               -7.994976043701172,
-              -1.087318529301823,
+              -1.065025566316711,
               -6.293948548623554
             ]
           },
-          "triangleCount": 1718,
-          "vertexCount": 2167
+          "triangleCount": 1706,
+          "vertexCount": 2291
         },
         "lod2": {
           "drivenParts": [
@@ -10111,17 +10111,17 @@
               "nodeName": "MOTION_WARDEN_SHIELD_STARBOARD"
             }
           ],
-          "indexCount": 2640,
+          "indexCount": 2460,
           "level": "lod2",
           "materials": [
             {
               "hash": "0945ed3b3ca5f335918077b850102b6dc564bcc5f4d6932c2fb5c2eaafff0727",
-              "indexCount": 786,
+              "indexCount": 522,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 262,
-              "vertexCount": 329
+              "triangleCount": 174,
+              "vertexCount": 257
             },
             {
               "hash": "355b6b5b19f7db182be4b400d0c0cc91eccf809f7643f08dc013120ffdf4a1a7",
@@ -10143,12 +10143,12 @@
             },
             {
               "hash": "5558317b2f09fcd3bfd55cfd2e67910d88a41e092365cd0677f115e77783a374",
-              "indexCount": 855,
+              "indexCount": 915,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 3,
-              "triangleCount": 285,
-              "vertexCount": 392
+              "triangleCount": 305,
+              "vertexCount": 432
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -10197,12 +10197,12 @@
             },
             {
               "hash": "da53396e3802ce2a87aac03c379458ab36c606a09b86a5025b90879b4318c459",
-              "indexCount": 369,
+              "indexCount": 393,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 123,
-              "vertexCount": 130
+              "triangleCount": 131,
+              "vertexCount": 198
             }
           ],
           "nodeIds": [
@@ -10235,15 +10235,15 @@
               -6.2941307539025555
             ]
           },
-          "triangleCount": 880,
-          "vertexCount": 1148
+          "triangleCount": 820,
+          "vertexCount": 1184
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_warden.glb"
   },
-  "runtimeHash": "d373f631f74e1d3c0a977fd3c2b385b37208748c9351c44bb9553a0688c542c9",
+  "runtimeHash": "9d665f77113facab3185b1d5af743c5e8c80dac172b2c21fcec92ee86fb2dda5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

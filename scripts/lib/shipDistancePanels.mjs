@@ -51,9 +51,9 @@ function reducePanel(primitive, fraction, error, importance) {
 }
 
 export async function fitShipDistancePanels(document, assetId) {
-  fitWorkingShips(document, assetId);
   await fitSeparateShipTier(document, assetId, reducePanel);
   await fitSwarmTierSurfaces(document, assetId, reducePanel);
+  fitWorkingShips(document, assetId);
   const collector = assetId === 'SF_STORMSHIFT_COLLECTOR_V01';
   const farOnly = distanceOnly.has(assetId);
   if (!collector && !farOnly && !ashline.has(assetId)) return;

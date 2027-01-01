@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3d1aa6c3174b2f3f99c818ff3320bf78a32330372af0b08b3a67b46e40dbc3ad",
+  "contentHash": "2e97e3594cf24669a4982aa742e0771598e1f70ac5f9ce5463a7462379668a3e",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-anchor.node.lod0-hook-drive-core.dynamic",
@@ -921,42 +921,42 @@
       "bounds": {
         "max": [
           7.599999904632568,
-          1.0999904808816532,
-          2.399725318744483
+          1.6311527183711134,
+          2.6977568730613255
         ],
         "min": [
           -8,
-          -0.43682398770423914,
-          -2.399725318744483
+          -0.43697678954001296,
+          -2.6977568730613255
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe086778c691c4bd59d033d1a3095af5d645e4a24c6ab131c28e407e4c157dd9",
+      "geometryHash": "d87c5a21cd4f36d9d771d03c27189fc01711ca5a06b6dd56f874b6cd0713cfa7",
       "id": "sf.render.swarm-anchor.node.lod0-armor.primitive.0",
-      "indexCount": 2607,
+      "indexCount": 2859,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 697
+      "vertexCount": 865
     },
     {
       "bounds": {
         "max": [
-          0.9479827284812927,
-          1.6500527034629475,
-          1.3479517788539879
+          0.4492291808128357,
+          1.649819879592962,
+          0.8492715320488711
         ],
         "min": [
           -5.25499963760376,
-          0.24994718328822751,
-          -1.3479517788539879
+          0.25018000715821287,
+          -0.8492715320488711
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9590cb195772365db275d9483f645732224db18d5cea28acdd92864dc99f392b",
+      "geometryHash": "6c9ee45fbcb025f4630aa632ee33c710ebd45f326ddcb311d5a9138a69ed60b3",
       "id": "sf.render.swarm-anchor.node.lod0-beacon-amber.primitive.0",
       "indexCount": 1104,
       "indexed": true,
@@ -1021,26 +1021,26 @@
       "bounds": {
         "max": [
           2.6199357509613037,
-          1.4362526248251328,
+          1.5584888740022012,
           3.0201741592868125
         ],
         "min": [
           -8.020000457763672,
-          -1.0250870297705064,
+          -1.0249436183411904,
           -3.0201741592868125
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7a8ec2f1f4733835e557b8a7c112e5d01e5932baef302a64203c3a04948c56ef",
+      "geometryHash": "5ca394d1a0136423d4965b4f919bf9f4a288115154cff2a9961bc0c6dbda07e6",
       "id": "sf.render.swarm-anchor.node.lod0-mechanical.primitive.0",
-      "indexCount": 7674,
+      "indexCount": 7986,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2475
+      "vertexCount": 2679
     },
     {
       "bounds": {
@@ -1056,16 +1056,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e79a014d452f1d8cb8ee67144d4e7dec262349a7b8281e754ada7084b3ba811f",
+      "geometryHash": "40d8ce49bddb302978be75e5ab45fcaa7d1ad0ad206662b87390673f4f5dddd3",
       "id": "sf.render.swarm-anchor.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 6768,
+      "indexCount": 7656,
       "indexed": true,
       "materialHash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.swarm-anchor.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2178
+      "vertexCount": 2704
     },
     {
       "bounds": {
@@ -1346,42 +1346,42 @@
       "bounds": {
         "max": [
           7.596502304077148,
-          1.0979759897383568,
-          2.384682886302244
+          1.6309189895763059,
+          2.6978495042419457
         ],
         "min": [
           -7.998528957366943,
-          -0.43834899918163983,
-          -2.384682886302244
+          -0.43845556179424716,
+          -2.6978495042419457
         ]
       },
       "drawMode": 4,
-      "geometryHash": "65f49391b770586c1b3337582ade053d861a60ae2a1439a5ef0b1ce985cb7bfe",
+      "geometryHash": "c68638dbd739b7291c21a4707be73bb9f49997640c5a95bbacdfc702ed5e1d5a",
       "id": "sf.render.swarm-anchor.node.lod1-armor.primitive.0",
-      "indexCount": 543,
+      "indexCount": 795,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 141
+      "vertexCount": 309
     },
     {
       "bounds": {
         "max": [
-          0.9472452998161316,
-          1.6480766464367331,
-          1.3470343973250116
+          0.44876453280448914,
+          1.6480221707182516,
+          0.8485060716164131
         ],
         "min": [
           -5.25499963760376,
-          0.2519232403144418,
-          -1.3470343973250116
+          0.2519777160329232,
+          -0.8485060716164131
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a1661e87141dfddb901c441910c0be8ae690d33b1d2dae788aac8b5978e0aef",
+      "geometryHash": "3fe89e586293700eb1d7636250ba3720e65910c399dde9e8cd0c25c351a6a012",
       "id": "sf.render.swarm-anchor.node.lod1-beacon-amber.primitive.0",
       "indexCount": 240,
       "indexed": true,
@@ -1446,26 +1446,26 @@
       "bounds": {
         "max": [
           2.609790563583374,
-          1.4340744259760043,
+          1.5586428507245245,
           3.012942106827762
         ],
         "min": [
           -8.020626068115234,
-          -1.02506306199285,
+          -1.025073633996314,
           -3.011620314225223
         ]
       },
       "drawMode": 4,
-      "geometryHash": "65dbe83a309b118149df2a082298bb0b43bbbb9c98c246b62b94d70e47ab594c",
+      "geometryHash": "9a0d9b98361214c81319e36691ff47d5ac2345073afaf0a1544c268902612f44",
       "id": "sf.render.swarm-anchor.node.lod1-mechanical.primitive.0",
-      "indexCount": 2538,
+      "indexCount": 2304,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1008
+      "vertexCount": 1046
     },
     {
       "bounds": {
@@ -1481,16 +1481,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c57b1f9cba65b42ad70e212f3b87904ff07253297523a75e546161b407496e26",
+      "geometryHash": "ba6f7a4431277661518814ee63dc44c66972c5c8a232dd7ff8e0600836362979",
       "id": "sf.render.swarm-anchor.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 1986,
+      "indexCount": 1872,
       "indexed": true,
       "materialHash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.swarm-anchor.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 694
+      "vertexCount": 773
     },
     {
       "bounds": {
@@ -1746,42 +1746,42 @@
       "bounds": {
         "max": [
           7.598316192626953,
-          1.0971958979081564,
+          1.630577022190493,
           2.396243443606803
         ],
         "min": [
           -7.996786594390869,
-          -0.4410398944329673,
+          -0.4407107773975547,
           -2.3959892894014807
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dfd0de25135085ca4f0ae0023529c6e0ea1bab3a2739cb96f8de11112eff658c",
+      "geometryHash": "0aa84fb229a91006d874cf4e039bc305498050005540932c8eb6e58c23fdbf89",
       "id": "sf.render.swarm-anchor.node.lod2-armor.primitive.0",
-      "indexCount": 321,
+      "indexCount": 357,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 92
+      "vertexCount": 116
     },
     {
       "bounds": {
         "max": [
-          0.9471406936645508,
-          1.6474496017104994,
-          1.347305323791143
+          0.44869861006736755,
+          1.6474292601825125,
+          0.8489197373165546
         ],
         "min": [
           -5.255000114440918,
-          0.25207675594025747,
-          -1.3459611198421684
+          0.2520970974682444,
+          -0.8480729341282306
         ]
       },
       "drawMode": 4,
-      "geometryHash": "098a26309b03d37057111045c6713d690175fb21df4330acff765e8969e2de2e",
+      "geometryHash": "d5e4f4aea16ee9e1abb4b91381d5a7ca5c294b83b98759034a4ca153ae427db5",
       "id": "sf.render.swarm-anchor.node.lod2-beacon-amber.primitive.0",
       "indexCount": 123,
       "indexed": true,
@@ -1856,41 +1856,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a7c3b24b91825262049555be6793a9238f43af4d39ef5c44cf488e54b25b59f",
+      "geometryHash": "2a23c767c802d25ded05d0912e457e71a4948709db2479cba08bd79f7b99157d",
       "id": "sf.render.swarm-anchor.node.lod2-mechanical.primitive.0",
-      "indexCount": 1605,
+      "indexCount": 1035,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 723
+      "vertexCount": 522
     },
     {
       "bounds": {
         "max": [
           7.595054626464844,
           1.6479049852803394,
-          3.044953811316741
+          3.0449538541225056
         ],
         "min": [
           -8.020734786987305,
           -0.952264302106206,
-          -3.044188964514983
+          -3.0346575093654256
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0484ba20557d5258ccd6709bf2cfc7b49000d771c4cc934a9937e381e3940f66",
+      "geometryHash": "f5d7b7eab6db1d00d48ab04892fcf8c8713eef664299a78c347435960074d256",
       "id": "sf.render.swarm-anchor.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1122,
+      "indexCount": 1080,
       "indexed": true,
       "materialHash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.swarm-anchor.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 467
+      "vertexCount": 522
     },
     {
       "bounds": {
@@ -2377,7 +2377,7 @@
         7.799999952316284,
         0,
         -0.20000004768371582,
-        0.33158324658870697,
+        0.5970879644155502,
         0,
         1
       ],
@@ -2405,7 +2405,7 @@
         7.799999952316284,
         0,
         -0.20000004768371582,
-        0.33158324658870697,
+        0.5970879644155502,
         0,
         1
       ]
@@ -2413,19 +2413,19 @@
     {
       "id": "sf.render.swarm-anchor.node.lod0-beacon-amber",
       "localTransform": [
-        3.1014911830425262,
+        2.8521144092082977,
         0,
         0,
         0,
         0,
-        3.1014911830425262,
+        2.8521144092082977,
         0,
         0,
         0,
         0,
-        3.1014911830425262,
+        2.8521144092082977,
         0,
-        -2.1535084545612335,
+        -2.402885228395462,
         0.9499999433755875,
         0,
         1
@@ -2441,19 +2441,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-anchor.body",
       "worldTransform": [
-        3.1014911830425262,
+        2.8521144092082977,
         0,
         0,
         0,
         0,
-        3.1014911830425262,
+        2.8521144092082977,
         0,
         0,
         0,
         0,
-        3.1014911830425262,
+        2.8521144092082977,
         0,
-        -2.1535084545612335,
+        -2.402885228395462,
         0.9499999433755875,
         0,
         1
@@ -2573,7 +2573,7 @@
         5.319968104362488,
         0,
         -2.700032353401184,
-        0.20558279752731323,
+        0.26677262783050537,
         0,
         1
       ],
@@ -2601,7 +2601,7 @@
         5.319968104362488,
         0,
         -2.700032353401184,
-        0.20558279752731323,
+        0.26677262783050537,
         0,
         1
       ]
@@ -3221,7 +3221,7 @@
         7.797515630722046,
         0,
         -0.20101332664489746,
-        0.32981349527835846,
+        0.5962317138910294,
         0,
         1
       ],
@@ -3249,7 +3249,7 @@
         7.797515630722046,
         0,
         -0.20101332664489746,
-        0.32981349527835846,
+        0.5962317138910294,
         0,
         1
       ]
@@ -3257,19 +3257,19 @@
     {
       "id": "sf.render.swarm-anchor.node.lod1-beacon-amber",
       "localTransform": [
-        3.1011224687099457,
+        2.8518820852041245,
         0,
         0,
         0,
         0,
-        3.1011224687099457,
+        2.8518820852041245,
         0,
         0,
         0,
         0,
-        3.1011224687099457,
+        2.8518820852041245,
         0,
-        -2.153877168893814,
+        -2.4031175523996353,
         0.9499999433755875,
         0,
         1
@@ -3285,19 +3285,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-anchor.body",
       "worldTransform": [
-        3.1011224687099457,
+        2.8518820852041245,
         0,
         0,
         0,
         0,
-        3.1011224687099457,
+        2.8518820852041245,
         0,
         0,
         0,
         0,
-        3.1011224687099457,
+        2.8518820852041245,
         0,
-        -2.153877168893814,
+        -2.4031175523996353,
         0.9499999433755875,
         0,
         1
@@ -3417,7 +3417,7 @@
         5.315208315849304,
         0,
         -2.70541775226593,
-        0.20450568199157715,
+        0.2667846083641052,
         0.0006608963012695312,
         1
       ],
@@ -3445,7 +3445,7 @@
         5.315208315849304,
         0,
         -2.70541775226593,
-        0.20450568199157715,
+        0.2667846083641052,
         0.0006608963012695312,
         1
       ]
@@ -4015,7 +4015,7 @@
         7.797551393508911,
         0,
         -0.199235200881958,
-        0.3280780017375946,
+        0.5949331223964691,
         0.0001270771026611328,
         1
       ],
@@ -4043,7 +4043,7 @@
         7.797551393508911,
         0,
         -0.199235200881958,
-        0.3280780017375946,
+        0.5949331223964691,
         0.0001270771026611328,
         1
       ]
@@ -4051,21 +4051,21 @@
     {
       "id": "sf.render.swarm-anchor.node.lod2-beacon-amber",
       "localTransform": [
-        3.1010704040527344,
+        2.8518493622541428,
         0,
         0,
         0,
         0,
-        3.1010704040527344,
+        2.8518493622541428,
         0,
         0,
         0,
         0,
-        3.1010704040527344,
+        2.8518493622541428,
         0,
-        -2.1539297103881836,
+        -2.403150752186775,
         0.9497631788253784,
-        0.0006721019744873047,
+        0.0004234015941619873,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4079,21 +4079,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-anchor.body",
       "worldTransform": [
-        3.1010704040527344,
+        2.8518493622541428,
         0,
         0,
         0,
         0,
-        3.1010704040527344,
+        2.8518493622541428,
         0,
         0,
         0,
         0,
-        3.1010704040527344,
+        2.8518493622541428,
         0,
-        -2.1539297103881836,
+        -2.403150752186775,
         0.9497631788253784,
-        0.0006721019744873047,
+        0.0004234015941619873,
         1
       ]
     },
@@ -4261,7 +4261,7 @@
         0,
         -0.21284008026123047,
         0.34782034158706665,
-        0.00038242340087890625,
+        0.005148172378540039,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4289,7 +4289,7 @@
         0,
         -0.21284008026123047,
         0.34782034158706665,
-        0.00038242340087890625,
+        0.005148172378540039,
         1
       ]
     },
@@ -5740,7 +5740,7 @@
     }
   },
   "render": {
-    "bytes": 313288,
+    "bytes": 324212,
     "resources": [
       {
         "bytes": 5381,
@@ -5779,7 +5779,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "77b27f7a15f10eadcfcf145fc521db9164716ad1b10dd4897ae52e8e999e0c22",
+    "sha256": "2c66099882bd198184aebefe6f585175f9a7627b1af4c7f3d510102347f86bd8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8302,7 +8302,7 @@
           7.799999952316284,
           0,
           -0.20000004768371582,
-          0.33158324658870697,
+          0.5970879644155502,
           0,
           1
         ],
@@ -8316,19 +8316,19 @@
       {
         "canopy": false,
         "matrix": [
-          3.1014911830425262,
+          2.8521144092082977,
           0,
           0,
           0,
           0,
-          3.1014911830425262,
+          2.8521144092082977,
           0,
           0,
           0,
           0,
-          3.1014911830425262,
+          2.8521144092082977,
           0,
-          -2.1535084545612335,
+          -2.402885228395462,
           0.9499999433755875,
           0,
           1
@@ -8429,7 +8429,7 @@
           5.319968104362488,
           0,
           -2.700032353401184,
-          0.20558279752731323,
+          0.26677262783050537,
           0,
           1
         ],
@@ -8483,7 +8483,7 @@
           7.797515630722046,
           0,
           -0.20101332664489746,
-          0.32981349527835846,
+          0.5962317138910294,
           0,
           1
         ],
@@ -8497,19 +8497,19 @@
       {
         "canopy": false,
         "matrix": [
-          3.1011224687099457,
+          2.8518820852041245,
           0,
           0,
           0,
           0,
-          3.1011224687099457,
+          2.8518820852041245,
           0,
           0,
           0,
           0,
-          3.1011224687099457,
+          2.8518820852041245,
           0,
-          -2.153877168893814,
+          -2.4031175523996353,
           0.9499999433755875,
           0,
           1
@@ -8610,7 +8610,7 @@
           5.315208315849304,
           0,
           -2.70541775226593,
-          0.20450568199157715,
+          0.2667846083641052,
           0.0006608963012695312,
           1
         ],
@@ -8664,7 +8664,7 @@
           7.797551393508911,
           0,
           -0.199235200881958,
-          0.3280780017375946,
+          0.5949331223964691,
           0.0001270771026611328,
           1
         ],
@@ -8678,21 +8678,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.1010704040527344,
+          2.8518493622541428,
           0,
           0,
           0,
           0,
-          3.1010704040527344,
+          2.8518493622541428,
           0,
           0,
           0,
           0,
-          3.1010704040527344,
+          2.8518493622541428,
           0,
-          -2.1539297103881836,
+          -2.403150752186775,
           0.9497631788253784,
-          0.0006721019744873047,
+          0.0004234015941619873,
           1
         ],
         "name": "LOD2_Beacon_Amber",
@@ -8819,7 +8819,7 @@
           0,
           -0.21284008026123047,
           0.34782034158706665,
-          0.00038242340087890625,
+          0.005148172378540039,
           1
         ],
         "name": "LOD2_MechanicalDark",
@@ -10406,7 +10406,7 @@
               "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
             }
           ],
-          "indexCount": 23727,
+          "indexCount": 25179,
           "level": "lod0",
           "materials": [
             {
@@ -10420,12 +10420,12 @@
             },
             {
               "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
-              "indexCount": 4389,
+              "indexCount": 4641,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 4,
-              "triangleCount": 1463,
-              "vertexCount": 1313
+              "triangleCount": 1547,
+              "vertexCount": 1481
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -10438,12 +10438,12 @@
             },
             {
               "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
-              "indexCount": 6768,
+              "indexCount": 7656,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2256,
-              "vertexCount": 2178
+              "triangleCount": 2552,
+              "vertexCount": 2704
             },
             {
               "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
@@ -10465,12 +10465,12 @@
             },
             {
               "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
-              "indexCount": 7674,
+              "indexCount": 7986,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2558,
-              "vertexCount": 2475
+              "triangleCount": 2662,
+              "vertexCount": 2679
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -10514,17 +10514,17 @@
           "range": {
             "max": [
               7.599999904632568,
-              1.6500527034629475,
+              1.649819879592962,
               3.9942209005645064
             ],
             "min": [
               -8.020000457763672,
-              -1.0250870297705064,
+              -1.0249436183411904,
               -3.9942209005645064
             ]
           },
-          "triangleCount": 7909,
-          "vertexCount": 7513
+          "triangleCount": 8393,
+          "vertexCount": 8411
         },
         "lod1": {
           "drivenParts": [
@@ -10599,7 +10599,7 @@
               "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
             }
           ],
-          "indexCount": 7785,
+          "indexCount": 7689,
           "level": "lod1",
           "materials": [
             {
@@ -10613,12 +10613,12 @@
             },
             {
               "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
-              "indexCount": 1380,
+              "indexCount": 1632,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 4,
-              "triangleCount": 460,
-              "vertexCount": 501
+              "triangleCount": 544,
+              "vertexCount": 669
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -10631,12 +10631,12 @@
             },
             {
               "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
-              "indexCount": 1986,
+              "indexCount": 1872,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 662,
-              "vertexCount": 694
+              "triangleCount": 624,
+              "vertexCount": 773
             },
             {
               "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
@@ -10658,12 +10658,12 @@
             },
             {
               "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
-              "indexCount": 2538,
+              "indexCount": 2304,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 846,
-              "vertexCount": 1008
+              "triangleCount": 768,
+              "vertexCount": 1046
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -10711,12 +10711,12 @@
             ],
             "min": [
               -8.020626068115234,
-              -1.02506306199285,
+              -1.025073633996314,
               -3.9940467604323455
             ]
           },
-          "triangleCount": 2595,
-          "vertexCount": 3008
+          "triangleCount": 2563,
+          "vertexCount": 3293
         },
         "lod2": {
           "drivenParts": [
@@ -10791,7 +10791,7 @@
               "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
             }
           ],
-          "indexCount": 4329,
+          "indexCount": 3753,
           "level": "lod2",
           "materials": [
             {
@@ -10805,12 +10805,12 @@
             },
             {
               "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
-              "indexCount": 633,
+              "indexCount": 669,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 4,
-              "triangleCount": 211,
-              "vertexCount": 252
+              "triangleCount": 223,
+              "vertexCount": 276
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -10823,12 +10823,12 @@
             },
             {
               "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
-              "indexCount": 1122,
+              "indexCount": 1080,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 374,
-              "vertexCount": 467
+              "triangleCount": 360,
+              "vertexCount": 522
             },
             {
               "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
@@ -10850,12 +10850,12 @@
             },
             {
               "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
-              "indexCount": 1605,
+              "indexCount": 1035,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 535,
-              "vertexCount": 723
+              "triangleCount": 345,
+              "vertexCount": 522
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -10907,15 +10907,15 @@
               -3.9939893667411663
             ]
           },
-          "triangleCount": 1443,
-          "vertexCount": 1871
+          "triangleCount": 1251,
+          "vertexCount": 1749
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_anchor.glb"
   },
-  "runtimeHash": "451a9dc61fe5619e2309d9c01826e464318379872811987b25a04f7a41fda732",
+  "runtimeHash": "1fe48a1a37b1a7cb9fb2d548fd39ee13d71d83e22d8448bb87b1b570445acd1c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

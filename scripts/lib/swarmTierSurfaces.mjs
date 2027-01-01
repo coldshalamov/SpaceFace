@@ -124,7 +124,15 @@ export async function fitSwarmTierSurfaces(document, assetId, reducePanel) {
     }
     for (const key of panels) {
       const draw = drawFor(nodes.get(body + key));
-      if (draw) reducePanel(draw.p, level === 1 ? .70 : .77, .003, .45);
+      if (!draw) continue;
+      // At distance, trade tiny bevels on the stationary machinery
+      // for the readable outline of the brake, rack and projector brows.
+      if (!ram && key.startsWith('Mechanical')) {
+        if (level === 2) reducePanel(draw.p, .58, .009, .33);
+        else reducePanel(draw.p, .55, .005, .4);
+      } else {
+        reducePanel(draw.p, level === 1 ? .70 : .77, .003, .45);
+      }
     }
     if (ram) {
       const skin = drawFor(nodes.get(body + 'Hull'));

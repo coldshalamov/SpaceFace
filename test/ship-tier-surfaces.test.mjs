@@ -108,6 +108,11 @@ test('Swarm retains markings on each articulated vane and both Lode finishes at 
     await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
     assert.equal(root.listNodes().length, nodes.size);
     const saved = [0, 0, 0];
+    const fixed = {
+      swarm_anchor: ['Armor', 'Mechanical', 'MechanicalDark', 'Beacon_Amber'],
+      swarm_jackal: ['Armor', 'Mechanical', 'MechanicalDark'],
+      swarm_warden: ['Hull', 'Armor', 'MechanicalDark'],
+    }[file];
     for (const { n, parent, matrix, p, material, index, attrs } of parts) {
       const name = n.getName();
       assert.equal(n.getParentNode(), parent, name);
@@ -116,9 +121,28 @@ test('Swarm retains markings on each articulated vane and both Lode finishes at 
       assert.equal(n.getMesh().listPrimitives().length, 1, name);
       if (/^LOD[12]_/.test(name) && !name.includes('HOOK_')) {
         saved[Number(name[3])] += index.getCount() - p.getIndices().getCount();
+      } else if (name.startsWith('LOD0_') && fixed?.includes(name.slice(5))) {
+        saved[0] += index.getCount() - p.getIndices().getCount();
+        assert.ok(p.getIndices().getCount() >= index.getCount(), name);
       } else {
         assert.equal(p.getIndices(), index, name);
         p.listAttributes().forEach((a, i) => assert.equal(a, attrs[i], name));
+      }
+    }
+    if (fixed) {
+      assert.ok(-saved[0] > 0 && -saved[0] <= 700 * 3, file + ' near fitting budget');
+      for (const level of [0, 1, 2]) {
+        const at = part => overhead(nodes.get('LOD' + level + '_' + part));
+        if (file === 'swarm_anchor') {
+          const lamp = at('Beacon_Amber');
+          assert.ok(lamp(-.4, 0)?.y > 1.6);
+          assert.equal(lamp(-.4, 1.1), null, 'aperture leaves a dark rim');
+          assert.ok(at('MechanicalDark')(-.4, 1.1)?.y > 1.57);
+        }
+        for (const sign of [-1, 1]) {
+          if (file === 'swarm_jackal') assert.ok(at('Armor')(1, 3.18 * sign)?.y > 1.05);
+          if (file === 'swarm_warden') assert.ok(at('Armor')(-.1, .89 * sign)?.y > 1.29);
+        }
       }
     }
     for (const level of [1, 2]) {
@@ -147,5 +171,39 @@ test('Swarm retains markings on each articulated vane and both Lode finishes at 
         assert.equal(overhead(nodes.get(vane + 'Hull'))(x, z), null, 'no overlapping deck');
       }
     }
+  }
+});
+
+test('working hulls retain their fittings and keep changes off the drives and articulated pieces', async () => {
+  const samples = [
+    ['mothlight', 'BrushedMetal', -2, 7, 1.69],
+    ['kilnback', 'Mechanical', -4.35, 4.95, 3.38],
+    ['red_kite', 'MechanicalDark', 1, -3.06, .935],
+    ['towline_odo', 'Hull', 2.22, .99, 2.73],
+    ['towline_kit', 'Hull', -5.16, -.85, 2.11],
+    ['towline_mara', 'Hull', 4.1, -7.1, 1.72],
+  ];
+  for (const [name, part, x, z, min] of samples) for (const tier of [0, 1, 2]) {
+    const file = name + (tier ? '_lod' + tier : '');
+    const doc = await read(file), root = doc.getRoot();
+    const nodes = root.listNodes(), materials = root.listMaterials();
+    const rigid = nodes.filter(n => /HOOK|SOCKET|MOTION/.test(n.getName())).map(node => ({
+      node, transform: node.getWorldMatrix(), parent: node.getParentNode(),
+      geometry: node.getMesh()?.listPrimitives().map(p => [p.getIndices(), ...p.listAttributes()]),
+    }));
+    await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
+    assert.equal(root.listNodes().length, nodes.length);
+    assert.equal(root.listMaterials().length, materials.length);
+    for (const { node, transform, parent, geometry } of rigid) {
+      assert.deepEqual(node.getWorldMatrix(), transform, node.getName());
+      assert.equal(node.getParentNode(), parent);
+      geometry?.forEach((before, i) => {
+        const p = node.getMesh().listPrimitives()[i];
+        [p.getIndices(), ...p.listAttributes()].forEach((attr, j) => assert.equal(attr, before[j], file));
+      });
+    }
+    const key = name === 'kilnback' && tier === 1 ? 'Armor' : part;
+    const top = overhead(nodes.find(n => n.getName() === 'LOD' + tier + '_' + key))(x, z);
+    assert.ok(top?.y > min, file + ' missing ' + key + ' at ' + [x, z] + ', height ' + top?.y);
   }
 });

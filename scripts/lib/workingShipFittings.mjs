@@ -278,7 +278,120 @@ function kit(get, level) {
   }
 }
 
+// Down the barrel of a magnetic brake. Narrow only the two amber end
+// faces of the spool. The tiny independent aft warning lamp, the centre
+// of the field socket and the luminous outer race stay where they were.
+function anchor(get, level, nodeAt) {
+  const lens = nodeAt('Beacon_Amber');
+  const [p] = lens.getMesh().listPrimitives();
+  const world = new Matrix4().fromArray(lens.getWorldMatrix()), local = world.clone().invert();
+  const v = new Vector3();
+  expandPositionRange(p);
+  const pos = p.getAttribute('POSITION');
+  for (let i = 0; i < pos.getCount(); i++) {
+    v.fromArray(pos.getElement(i, [])).applyMatrix4(world);
+    if (v.x < -2) continue;
+    v.x = (v.x + .4) * .63 - .4;
+    v.z *= .63;
+    pos.setElement(i, v.applyMatrix4(local).toArray());
+  }
+  const bowl = get('MechanicalDark'), plate = get('Armor'), coil = get('Mechanical');
+  const n = [36, 18, 12][level];
+  const at = (i, r, y) => [-.4 + r * Math.cos(i * 2 * Math.PI / n), y, r * Math.sin(i * 2 * Math.PI / n)];
+  for (let i = 0; i < n; i++) {
+    const b = i + 1;
+    bowl.face([at(i, .7, 1.592), at(b, .7, 1.592), at(b, 1.36, 1.611), at(i, 1.36, 1.611)]);
+    bowl.face([at(i, .7, .31), at(i, 1.36, .28), at(b, 1.36, .28), at(b, .7, .31)]);
+    if (i % (n / 6)) continue;
+    const end = i + n / 9;
+    plate.face([at(i, .96, 1.629), at(end, .96, 1.629), at(end, 1.28, 1.631), at(i, 1.28, 1.631)]);
+    if (level === 2) continue;
+    // The shoes ride on the outside of the light ring.
+    const a = i * 2 * Math.PI / n;
+    coil.beam(at(i, 1.28, 1.4), at(i, 1.97, 1.03), .18, 1, 4);
+    plate.beam(at(i, 2.57, 1.05), at(i, 3, .87), .2, 1, 4);
+    if (!level) {
+      const x = -.4 + 2.81 * Math.cos(a), z = 2.81 * Math.sin(a);
+      bowl.radial(1, [x, 0, z], [[.9, .112], [1.16, .112]], 6);
+    }
+  }
+  for (const d of sides) {
+    bowl.beam([-7.54, .79, .6 * d], [-3.32, 1.07, .91 * d], .21, 1, 5);
+    if (level < 2) coil.beam([-6.6, .94, .69 * d], [-3.07, 1.19, 1.05 * d], .123);
+  }
+}
+
+// Recessed feed channels and three paired horns track the actual mine
+// beds. Keep the centre clear to read the empty rack and rear gate.
+function jackal(get, level) {
+  const bed = get('MechanicalDark'), rail = get('Mechanical'), shell = get('Armor');
+  for (const d of sides) {
+    const z = d * 3.18;
+    bed.section(0, [0, .81, z], [
+      [-6.2, .15, .33, .064], [-4.51, .25, .72, .128],
+      [3.72, .22, .67, .11], [5.37, .12, .19, .07],
+    ]);
+    shell.beam([-5.39, 1.016, z], [4.81, .98, z], .158, 1, 4);
+    for (const x of [-3.7, -1, 1.7]) {
+      if (level === 2) {
+        shell.beam([x + .53, .84, d * 2.28], [x, 1.107, d * 3.08], .17, 1, 4);
+        continue;
+      }
+      rail.beam([x + .33, .44, d * 1.39], [x + .98, .69, d * 2.49], .25, 1, 4);
+      shell.beam([x + .53, .81, d * 2.31], [x + .04, 1.139, d * 2.95], .159, 1, 4);
+      if (!level) {
+        rail.beam([x + .04, 1.11, d * 3.36], [x - .33, .55, d * 4.18], .176, 1, 4);
+        shell.radial(1, [x, .8, d * .88], [[-.08, .32], [.07, .32]], 8);
+      }
+    }
+    if (!level) {
+      // Rear erosion plates. The mouths stop before the gate.
+      bed.section(0, [0, .56, d * 2.81], [
+        [-7.34, .23, .38, .13], [-6.42, .56, .66, .22], [-5.41, .37, .46, .13],
+      ]);
+      for (const x of [-6.64, -6.27, -5.9]) {
+        rail.box([x, 1.06, d * 2.81], [.13, .18, .71]);
+      }
+    }
+  }
+}
+
+// The escort's two projector eyes sit in white swept brows, like a
+// narrow visor. The sliding shield panels remain independent below.
+function warden(get, level) {
+  const glass = get('MechanicalDark'), shell = get('Armor'), blue = get('Hull');
+  for (const d of sides) {
+    const edge = (m, pts, base) => {
+      if (d < 0) pts.reverse();
+      m.face(pts);
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        m.face([b, a, [a[0], base, a[2]], [b[0], base, b[2]]]);
+      }
+    };
+    const p = (x, z, h) => [x, h, z * d];
+    edge(glass, [p(-4.51, .43, 1.265), p(-2.66, 1.26, 1.265), p(2.04, 1.25, 1.265),
+      p(4.67, .24, 1.265)], .85);
+    edge(shell, [p(-3.92, .51, 1.302), p(-2.64, 1.095, 1.302),
+      p(.31, 1.096, 1.302), p(2.37, .54, 1.302)], 1.255);
+    glass.beam([-5.97, .76, d * 1.04], [-2.33, 1.05, d * 1.77], .285, 1, 5);
+    if (level === 2) continue;
+    shell.beam([-5.18, .91, d * 1.11], [-2.56, 1.17, d * 1.67], .165, 1, 4);
+    glass.beam([-.96, .85, d * 1.88], [3.14, .78, d * 1.39], .214, 1, 5);
+    if (!level) {
+      for (let i = 0; i < 3; i++) {
+        const x = -2.21 + .43 * i;
+        blue.beam([x, 1.304, .64 * d], [x + .21, 1.304, 1.09 * d], .044, 1, 4);
+      }
+      blue.beam([-6.45, .84, .95 * d], [-5.39, 1, 1.16 * d], .174, 1, 4);
+    }
+  }
+}
+
 const fittings = new Map([
+  ['SF_SWARM_ANCHOR', anchor],
+  ['SF_SWARM_JACKAL', jackal],
+  ['SF_SWARM_WARDEN', warden],
   ['SF_SHIP_TOWLINE_MARA', mara],
   ['SF_SHIP_TOWLINE_ODO', odo],
   ['SF_SHIP_TOWLINE_KIT', kit],
@@ -294,11 +407,15 @@ export function fitWorkingShips(document, assetId) {
   const asset = root.getDefaultScene()?.getExtras().spacefaceAsset;
   if (asset?.assetId !== assetId) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
-  const level = Number(asset.lod[3]);
-  const pieces = new Map();
-  build(name => {
-    if (!pieces.has(name)) pieces.set(name, new Metal());
-    return pieces.get(name);
-  }, level);
-  for (const [name, metal] of pieces) attach(nodes.get('LOD' + level + '_' + name), metal);
+  // Specialist hulls carry the three distance models in a single file.
+  const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod[3])];
+  for (const level of levels) {
+    const nodeAt = name => nodes.get('LOD' + level + '_' + name);
+    const pieces = new Map();
+    build(name => {
+      if (!pieces.has(name)) pieces.set(name, new Metal());
+      return pieces.get(name);
+    }, level, nodeAt);
+    for (const [name, metal] of pieces) attach(nodeAt(name), metal);
+  }
 }
