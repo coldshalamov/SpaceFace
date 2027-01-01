@@ -15,6 +15,7 @@ import {
 } from '../../data/newGameDefaults.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
@@ -151,7 +152,7 @@ function readNewGamePlusCandidateAsync(ctx) {
 // It is a cinematic, not a screen: its rules live in styles/ui.css beside the Continue veil.
 const FIRST_RUN_LINE = 'Helios System · Third Shift Arrival';
 const FIRST_RUN_FLAG = STORAGE_KEYS.pageKeys.firstRunIntroSeen;
-function showFirstRunSplash(ctx) {
+export function showFirstRunSplash(ctx) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const profile = ctx?.pageProfile;
   if (readPageProfileItem(FIRST_RUN_FLAG, profile)) {
@@ -186,10 +187,13 @@ function showFirstRunSplash(ctx) {
     if (splash.parentNode) splash.remove();
     if (ctx && ctx.bus) ctx.bus.emit('ui:firstRunSplash:done', { skipped: false });
   };
-  // A player who touches a key or the pointer after ~400 ms is done reading: the same done event
-  // fires now. The full hold only plays for an idle player.
-  function onInput() {
-    if (Date.now() - startedAt < 400) return;
+  // Give START time to clear. Consume only the dismissing press so it can't also
+  // reach flight controls. Releases still get through to clear any held input.
+  function onInput(event) {
+    if (Date.now() - startedAt < 400 || isTextEntryTarget(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
     finish();
   }
   window.addEventListener('keydown', onInput, true);
