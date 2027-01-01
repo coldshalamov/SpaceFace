@@ -60,7 +60,17 @@ export function effects(scene, site, smokeSheet) {
       if (tick !== last && !site.out) {
         const x = 70 + Math.sin(tick * 2.4) * 19;
         pool.spawnSpark(x, -9, -300, 4, 23, Math.cos(tick) * 10, tick, 1.25);
-        if (!(tick % 3)) puff(x, -8, -300, tick, 24);
+        if (!(tick % 3)) {
+          pool.spawnPuff(x, -8, -300, -6, Math.cos(tick) * 3, 3.5, 7, 35,
+            .31, 0, 1, .35, .079, tick, tick, 1.4, .5, 13);
+        }
+        if (!(tick % 2) && site.guards.length) {
+          const guard = site.guards[(tick >> 1) % Math.min(2, site.guards.length)];
+          const a = guard.rot + .29 * Math.sin(now * 1.3 + guard.index);
+          const r = 15 + 28 * (.5 + .5 * Math.sin(7 * tick));
+          pool.spawnPuff(guard.pos.x + Math.cos(a) * r, 5 - r * .71, guard.pos.z + Math.sin(a) * r,
+            -2, 3, 2.1, 7, 18, .18, 0, .86, .72, .49, tick, tick, 1.2, .3, 2);
+        }
       }
       let started = false;
       for (const b of site.state.entities.values()) {

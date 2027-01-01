@@ -57,7 +57,9 @@ export function chamber(scene, k, site) {
     key.intensity = .84 * gain;
     rim.intensity = .32 * gain;
     hemisphere.intensity = .22 * gain;
-    scene.environmentIntensity = .115 * gain;
+    const world = scene.isScene ? scene : scene.parent;
+    world.fog = scene.fog;
+    world.environmentIntensity = .115 * gain;
     const gathering = site.out ? T.MathUtils.smoothstep(now - site.out, 3.85, 5.85)
       : Math.max(0, 1 - now / 5);
     crowd.count = Math.round(24 * gathering);

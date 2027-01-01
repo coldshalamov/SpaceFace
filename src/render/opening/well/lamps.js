@@ -3,7 +3,7 @@ import { at } from './kit.js';
 import { deckY } from './deck.js';
 
 export function lightsAndContacts(root, k) {
-  const lamp = at(root, new T.PointLight(0xffbb64, 0, 54));
+  const lamp = at(root, new T.PointLight(0xffbb64, 0, 32));
   const plane = new T.PlaneGeometry().rotateX(-Math.PI / 2);
   const shade = at(root, new T.InstancedMesh(plane,
     new T.MeshBasicMaterial({ color: 0x0d0806, map: k.map, transparent: true, depthWrite: false }), 128));
@@ -32,8 +32,10 @@ export function lightsAndContacts(root, k) {
   for (const batch of batches) batch.frustumCulled = false;
   function shadow(p, r) {
     if (shade.count >= 128) return;
-    shade.setMatrixAt(shade.count++, matrix.makeScale(r * 6, 1, r * 4.8)
-      .setPosition(p.x + 3, deckY + .28, p.z + 3));
+    const angle = Math.atan2(p.z + 300, p.x - 70);
+    matrix.makeRotationY(-angle).scale(ray.set(r * 7, 1, r * 4.8));
+    shade.setMatrixAt(shade.count++, matrix.setPosition(p.x + r * Math.cos(angle),
+      deckY + .28, p.z + r * Math.sin(angle)));
   }
   function search(b, time) {
     const i = shafts.count;
@@ -55,8 +57,9 @@ export function lightsAndContacts(root, k) {
     begin(site) {
       for (const batch of batches) batch.count = 0;
       for (const spot of spots) spot.intensity = 0;
-      lamp.position.set(site.pot.pos.x, 9, site.pot.pos.z);
-      lamp.intensity = site.out || site.pot.sunk ? 0 : 1100;
+      const source = site.hall ? site.pilot : site.pot;
+      lamp.position.set(source.pos.x, 9, source.pos.z);
+      lamp.intensity = site.hall ? 460 : site.out || site.pot.sunk ? 0 : 630;
     },
     finish() {
       for (const batch of batches) {

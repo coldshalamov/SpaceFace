@@ -73,7 +73,15 @@ function furnace(root, k, w) {
   }));
   const { bed, clock } = melt(root, k, slices, 0xd6561a);
   bed.position.set(x, -14, z);
-  const lamp = at(root, new T.PointLight(0xff6a1c, 0, 126), x, 9, z);
+  const lamp = at(root, new T.PointLight(0xff6a1c, 0, 208), x, -5, z);
+  // The draft leans across the cutter. One shadow frustum covers the
+  // west face of the shaft rather than a cube map around the molten bed.
+  const thrower = at(root, new T.SpotLight(0xff8b3d, 0, 285, .59, .74), x - 12, 4, z);
+  at(root, thrower.target, -62, -3, -360);
+  thrower.castShadow = true;
+  thrower.shadow.mapSize.set(512, 512);
+  thrower.shadow.camera.near = 14;
+  thrower.shadow.normalBias = .28;
   for (let j = 0; j < 24; j++) {
     const a = j * Math.PI / 12;
     w.fitting('hearth/shoe/' + j);
@@ -102,8 +110,10 @@ function furnace(root, k, w) {
     bed.visible = gain > 0;
     bed.position.y = -14 - age * 14;
     bed.scale.set(site.method === 'bury' ? gain : 1, 1, site.method === 'drain' ? gain : 1);
+    if (site.breaker) thrower.target.position.copy(site.breaker.pos);
     lamp.color.setHex(boil ? 0xffddb1 : 0xff661c);
-    lamp.intensity = gain * (boil ? 35000 : 17700) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
+    lamp.intensity = gain * (boil ? 74500 : 37900) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
+    thrower.intensity = lamp.intensity * 1.46;
   };
 }
 
