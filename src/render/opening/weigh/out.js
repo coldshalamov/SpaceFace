@@ -28,10 +28,12 @@ export async function returnNine(scene,kit,site,drawer) {
   }
   const tin=morningTin(drawer.root,true);
   const workers=batch(tin.geometry,tin.material,24);
-  const crags=batch(s.lumps[4].geometry,s.lumps[4].material,220);
+  const crags=batch(s.lumps[4].geometry,s.lumps[4].material,262);
   const posts=batch(s.post.geometry,s.post.material,21);
   const flaps=batch(s.flap.geometry,s.flap.material,21);
   const tubs=batch(s.tub.geometry,s.tub.material,21);
+  const slab=batch(s.lumps[9].geometry,s.lumps[9].material,3);
+  const walls=batch(s.lumps[0].geometry,s.lumps[0].material,32);
   const light=batch(new T.SphereGeometry(.41,10,7),new T.MeshBasicMaterial(),64);
   const grains=batch(new T.OctahedronGeometry(.082),new T.MeshBasicMaterial(),1400);
   function close(x,y,z,r,a=0) {
@@ -48,7 +50,22 @@ export async function returnNine(scene,kit,site,drawer) {
   const die=new T.Matrix4();
   const film=at(root,new T.Mesh(new T.PlaneGeometry(1.43,.88,6,3),
     new T.MeshStandardMaterial({color:0xf8f5e4,side:T.DoubleSide,transparent:true,opacity:.67})));
-  const deck=at(root,new T.Mesh(new T.PlaneGeometry(152,115),kit.deck),0,-3,-70);
+  const ground=new T.Shape();
+  ground.moveTo(-76,-57);
+  ground.lineTo(-76,57);
+  ground.lineTo(76,57);
+  ground.lineTo(76,-57);
+  ground.closePath();
+  const hole=new T.Path();
+  for(let j=0;j<36;j++){
+    const u=j*Math.PI/18,r=6.2+Math.sin(j*21)*.79;
+    const x=6+Math.cos(u)*r,y=-49+Math.sin(u)*r;
+    if(!j)hole.moveTo(x,y);
+    else hole.lineTo(x,y);
+  }
+  hole.closePath();
+  ground.holes.push(hole);
+  const deck=at(root,new T.Mesh(new T.ShapeGeometry(ground),kit.deck),0,-3,-70);
   deck.rotation.x=-Math.PI/2;
   const under=at(root,new T.PointLight(0x238bff,2300,62),6,-2,-21);
   const fill=at(root,new T.HemisphereLight(0xffe1b9,0x4d4c47,.81));
@@ -63,6 +80,34 @@ export async function returnNine(scene,kit,site,drawer) {
     sun.intensity=1.14-.53*smoothstep(t,3,7);
     fill.intensity=.68;
     for(const m of batches)m.count=0;
+    for(const side of n.sides)if(side.at===null){
+      put(walls,side.x,0,side.z,0x787977,2.6,0,side.z);
+      put(walls,side.x,7,side.z,0x656865,2.8,0,side.x);
+    }
+    for(const q of n.slabs) {
+      if(t<24 || (q.lifted && t-q.lifted>2))continue;
+      const y=2.7+33*(1-smoothstep(t,24,25))+(q.lifted ? 27*(t-q.lifted) : 0);
+      pose.position.set(q.x,y,q.z);
+      pose.rotation.set(0,0,q.lifted?(t-q.lifted)*.6:0);
+      pose.scale.set(5.5,1.88,3.35);
+      pose.updateMatrix();
+      slab.setMatrixAt(slab.count++,pose.matrix);
+      if(!q.lifted && t>=25) for(let j=0;j<11;j++)
+        put(light,q.x+j*1.78-8.9,.1,q.z+6,0xffb448,.41+.5*Math.sin(17*t+j)**2);
+    }
+    if(n.own.joint.at===null)put(tubs,n.own.x,-3,n.own.z);
+    for(let j=0;j<21;j++){
+      const a=j*2*Math.PI/21;
+      put(crags,6+6.7*Math.sin(a),-3.1,-21+6.7*Math.cos(a),0x9a9995,.72,j,a);
+    }
+    for(let j=0;j<9;j++) {
+      const age=(t+j*1.89)%12;
+      put(crags,62*Math.sin(j*3.42),68-.55*age*age,-48-j*8,0x939490,1.35+j%3,age*.31,j+age*.4);
+    }
+    // Beyond the broken benches the old line has empty sockets.
+    if(n.yard.events.some(e=>e.make==='basalt'&&e.z<-40)) {
+      for(let i=0;i<8;i++)if(i!==2&&i!==6)put(workers,-67,0,-43-i*8,0x605952,1,0,i);
+    }
     ink.reset();
     for (const [i,ship] of patrol.entries()) {
       const q=n.patrol[i];
@@ -110,7 +155,11 @@ export async function returnNine(scene,kit,site,drawer) {
     film.position.set(n.wick.x+peel*6,1+peel*5,n.wick.z+1.2);
     film.rotation.set(t*peel,.15,peel*4);
     film.visible=t<13;
-    if(t>9.1&&t<11.38)close(...film.position.toArray(),.92,t);
+    if(t>9.1&&t<11.38)close(film.position.x,film.position.y,film.position.z,.92,t);
+    if(t>11.38) {
+      film.position.x+=(t-11.38)*5;
+      film.rotation.z+=t*3;
+    }
     if(peel===1)close(n.wick.x,.72,n.wick.z+1.12,.44,t*.6);
     for(const q of n.yard.pieces){
       if(q.y < -6)continue;

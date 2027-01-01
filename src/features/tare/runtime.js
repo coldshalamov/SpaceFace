@@ -139,7 +139,16 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
-  if (site.nine) return stepNine(site,dt,input);
+  if (site.nine) {
+    stepNine(site,dt,input);
+    if (site.nine.done) {
+      site.nine=null;
+      site.beat=beats.find(b=>b.id==='well');
+      site.wellStart=state.simTime;
+      drive(site.pilot,0,-25);
+    }
+    return;
+  }
   if (site.vug) {
     if (state.simTime < site.vug.from) return;
     stepVug(site, dt, input);
