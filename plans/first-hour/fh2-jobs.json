@@ -146,7 +146,7 @@
     {"id":"two-view-set","scope":"later","direction":"Each view is the smart one somewhere: The Switchyard and The Escort give Tethys its pair, and six lane fights are won from overhead (many bodies) or behind the ship (far down the nose, close to the hull) (plans/first-hour/briefs/dir.two-view-jobs.md).","parts":["SIM-GATE-THREE-GLOBAL-POST","CONTENT-SWITCHYARD-CANS","CONTENT-ESCORT-ANN","CONTENT-TETHYS-VIEW-JOBS","CONTENT-FIGHT-NOOSE","CONTENT-FIGHT-FLYBY","CONTENT-FIGHT-BRAWLERS","CONTENT-FIGHT-JACKAL-RUN","CONTENT-FIGHT-CROSSFIRE","CONTENT-FIGHT-LONG-BEARING"]},
     {"id":"row-edits-3","scope":"foundation","direction":"Brief changes that land on rows already built: the punk layer's plate skin for the results and industry screens (dir.punk-layer.md).","parts":["FX-RESULTS-PLATE-SKIN"]},
     {"id":"motion-list","scope":"foundation","direction":"Everything that moves winds up, acts on one frame you can hear, and settles with one catch; nothing fades in where it could be thrown (plans/first-hour/briefs/dir.motion-list.md). These eight jobs build the motions no open row owns; the rest ride existing rows through that brief's changes.","parts":["FX-SWARM-PLATE-STAMP","FX-SWARM-PLATE-TEAR","FX-WINDUP-POSES","FX-PRESS-RATCHET","FX-DOOR-RATCHET","FX-BOSS-SETDOWN","FX-KIT-THROWN-IN","FX-MACHINE-CATCH"]},
-    {"id":"punk-layer","scope":"foundation","direction":"Every official sign has one sprayed answer: one 60-mark decal atlas and kit (stencils, answers, eight smiley moods, tallies, faction marks) painted into the Foundry, the Pit's kill tally, the Lagrange and Cryo sills, Run Over and the Tethys yard (dir.punk-layer.md).","parts":["FX-PUNK-SMILEY-SHEETS","FX-PUNK-MARK-SHEETS","FX-PUNK-DECAL-ATLAS","FX-PUNK-DECAL-KIT","FX-PUNK-SMILEY-KIT","FX-PUNK-FOUNDRY-ANSWERS","FX-PUNK-PIT-TALLY","FX-PUNK-ROOM-ANSWERS","FX-PUNK-LAGRANGE-RIM","FX-PUNK-RUN-OVER-MOOD","FX-PUNK-TETHYS-YARD","STRUCT-PUNK-MARKINGS-DELETE"]},
+    {"id":"punk-layer","scope":"later","direction":"Every official sign has one sprayed answer: one 60-mark decal atlas and kit (stencils, answers, eight smiley moods, tallies, faction marks) painted into the Foundry, the Pit's kill tally, the Lagrange and Cryo sills, Run Over and the Tethys yard (dir.punk-layer.md).","parts":["FX-PUNK-SMILEY-SHEETS","FX-PUNK-MARK-SHEETS","FX-PUNK-DECAL-ATLAS","FX-PUNK-DECAL-KIT","FX-PUNK-SMILEY-KIT","FX-PUNK-FOUNDRY-ANSWERS","FX-PUNK-PIT-TALLY","FX-PUNK-ROOM-ANSWERS","FX-PUNK-LAGRANGE-RIM","FX-PUNK-RUN-OVER-MOOD","FX-PUNK-TETHYS-YARD","STRUCT-PUNK-MARKINGS-DELETE"]},
     {"id":"sector-play-sheets","scope":"later","direction":"Eight sectors each get a wonder that moves and answers one verb, three residents started by flying near, two board jobs (one overhead, one chase), one Rope head sold only there and a rumour pointing onward (docs/worldbuilding/sheets/worlds/sector-play.md). Helios and the shared shelf and rumour rows are version 1; the five frontier sectors are later and rank last.","parts":["PLAY-SOLD-ONLY-HERE","CONTENT-NEXT-SECTOR-RUMORS","SIM-TOWER-POST-LIFT","FX-DIRECTORATE-TOWER","CONTENT-CORE-VIEW-PAIR","SIM-SHOAL-MELT","CONTENT-NEREID-RESIDENTS","FX-SHOAL-LOOK","CONTENT-NEREID-JOBS","SIM-LOOM-STONES","CONTENT-PALLAS-RESIDENTS","FX-LOOM-GHOST-MOON","CONTENT-PALLAS-JOBS","SIM-THE-HUSH","PLAY-HUSH-GLASS","CONTENT-NYX-RESIDENTS","FX-HUSH-CURTAIN","CONTENT-NYX-JOBS","SIM-SCAR-HOOK","FX-CAPSIZED-BAZAAR","CONTENT-KEPLER-RESIDENTS","CONTENT-KEPLER-JOBS","FX-KEPLER-LOOK","SIM-SKER-PILOT-PLATE","FX-SKER-TROPHY-WALL","CONTENT-SKER-RESIDENTS","CONTENT-SKER-JOBS","FX-SECTOR-PLAY-SOUNDS"]},
     {"id":"lead-1221-stake-words","scope":"foundation","direction":"The new stake names reach every screen from one source.","parts":["CONTENT-STAKE-WORDS-ONE-SOURCE"]},
     {"id":"lead-1221-followups","scope":"foundation","direction":"Finish what the reviewers found half-done in landed work: hits read on the struck side, one sky shader, one opening path, plain radio words, audio imports from their owners.","parts":["FX-HIT-SIDE-FLASH","FX-HELIOS-ONE-SKY-SHADER","STRUCT-OPENING-DEAD-HELPERS","CONTENT-ADV-MORALE-PLAIN","STRUCT-AUDIO-REEXPORTS-OFF"]},
@@ -14415,7 +14415,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Bring one shopping lead home from a failed run"
+      "outcome": "Bring one shopping lead home from a failed run",
+      "closed": "Cut on 1 January 2027: the pin works on Run Over and Shipworks shows the pinned part. A mark for it on the chart is a detail nobody would miss."
     },
     {
       "id": "FX-R-INHERIT-SHELF",
@@ -16028,15 +16029,14 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 31,
+      "priority": 36,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-CHARGE-SHEET",
-        "PLAY-RUN-OVER-OBJECT"
+        "PLAY-CHARGE-SHEET"
       ],
       "files": [
         "src/data/swarmRanks.js",
@@ -16066,7 +16066,27 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "Under your charges it says 'Also known as: the Puppeteer.' You know what you were, and what to try to be next.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "craft": {
+        "moment": "\"Also known as: the Tow Truck.\" You had not noticed that you were one.",
+        "sparks": [
+          "It is what the other prisoners would call you. So it is the last thing on the sheet, and the first thing you say when you tell somebody about the run."
+        ],
+        "technique": [
+          "Write the tables into src/data/swarmRanks.js exactly as step 1 gives them, all ten pairs.",
+          "pickBuildName: an evolution you hold decides. If none, the two families with the highest ranks. Ties in the order of SWARM_BUILD_FAMILY_ORDER.",
+          "Rewrite the old names in the two named tests. Each message names this row.",
+          "Add one line to the sheet after Known associates, in both rule files."
+        ],
+        "bar": [
+          "A run with mostly gun cards never gets a Rope name."
+        ],
+        "traps": [
+          "The card called Wrecking Ball keeps its name.",
+          "When the power cards change their names, these five stay. They name the pilot and not the card."
+        ],
+        "level": "any"
+      }
     },
     {"id":"FX-CARDSET-ART-NEW","title":"Every new card has its own printed poster","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -16113,35 +16133,29 @@
     {
       "id": "FX-CARDSET-FUSE-SPARK",
       "board": "art",
-      "title": "Fuse: a spark you can see running down the Rope",
+      "title": "Fuse: your Rope burns, and you can see it",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 58,
+      "priority": 52,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-PAIR-ROPE"
-      ],
+      "dependsOn": [],
       "files": [
-        "src/runtime/combatLineFrames.js",
-        "src/render/energy/energyMaterials.js",
-        "src/render/vfx.js",
+        "src/render/masslineRope.js",
+        "src/render/vfx/linePresentation.js",
         "src/render/flightPrograms.generated.js"
       ],
       "tests": [
-        "test/combat-line-frames.test.mjs",
-        "test/inference-pic-13-rope-glow.test.mjs",
-        "test/picture-rope.test.mjs",
-        "test/foundry-parity.test.mjs"
+        "test/swarm-hand.test.mjs"
       ],
-      "player": "With Long Reel and Flame held, a bright spark visibly crawls along your Rope to the thing you hold before it catches fire.",
-      "design": "Fight recipe 2 (pair, its tell). Brief Part C row 7 (Fuse). The sim publishes state.player.tether.fuseT (0..1, 0 when no fuse runs; CONTENT-PAIR-ROPE). Carry it the way tether.strainGlow already travels to the cable shader (PIC-13): a straight transport, never a re-derivation.\n1. src/runtime/combatLineFrames.js: add a FUSE_T slot to the attachment layout beside STRAIN_GLOW; write attachments[A.FUSE_T] = finite(tether.fuseT) where STRAIN_GLOW is written (~line 140) and read line.fuseT back where line.strainGlow is read (~line 233).\n2. src/render/energy/energyMaterials.js, the massline ribbon material (createMasslineRibbonMaterial ~line 607 and its frame writer beside `if (u.uGlow && Number.isFinite(frame.glow))` ~line 667): add a uniform uFuse (0..1, default 0) set from frame.fuse. In the ribbon fragment shader (where uLatchWave makes its band from the along coordinate, ~line 253), while 0 < uFuse < 1 draw a hot spark centred at along = uFuse: a narrow spray-orange core (vec3(1.0, 0.55, 0.12)) with a short white-hot lead on its far side, and darken the stretch from along 0 to uFuse to a charred tone (multiply colour by 0.35). No new draw call, no per-frame allocation.\n3. src/render/vfx.js, the player cable ribbonFrame (~line 10205, beside `glow: whipGlow`): fuse: the transported fuseT of the player line.\n4. Re-bake the cached shader programs: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs programs --bake (rewrites src/render/flightPrograms.generated.js).\n5. Add a case to test/combat-line-frames.test.mjs (fuseT 0.5 survives the round trip) and to test/inference-pic-13-rope-glow.test.mjs (frame.fuse 0.5 sets uFuse to 0.5).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/runtime/combatLineFrames.js,src/render/energy/energyMaterials.js,src/render/vfx.js,src/render/flightPrograms.generated.js -- node --test test/combat-line-frames.test.mjs test/inference-pic-13-rope-glow.test.mjs; node --check on the three edited source files; the lead judges the spark in the batch play.",
+      "player": "With Long Reel and Flame your Rope is a burning line. What crosses it catches, and the fire runs along the cord from the place it touched.",
+      "design": "The pair is live: \"Your Rope burns whatever it touches\" (SWARM_PAIRS in src/data/swarmRanks.js). The picture is missing: the Rope looks the same as ever. Draw it in the Rope's own shader.\n1. src/render/masslineRope.js: a new uniform vec2 uRopeFuse, x the place of the last touch along the line (0 hull, 1 catch, below 0 for none), y its age from 0 to 1. And a uniform float uRopeEmber, 0 or 1, for \"the pair is held and the line is taut\".\n2. With uRopeEmber 1, the grooves of the lay glow: where groove is dark add vec3(1.0, 0.34, 0.06) times 0.35. The pale strand and the blue edge stay. So it is the same Rope with fire in its seams.\n3. At a touch: a white hot point at x, 0.03 wide, splits in two and runs both ways, gone in 0.5 s. Behind it the seams stay bright and cool over the rest of the age.\n4. src/render/vfx/linePresentation.js sets both for the pilot's line, beside uRopeNick. The touch comes from the event the pair already sends when it burns a crossing ship: find it from the isPair test for \"fuse\" in src/systems. If it sends none, take the place from the burning victim: the nearest point of the line to it in that tick.\n5. Build the cached programs again: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs programs --bake.",
+      "check": "node --check on both files, npm test -- test/swarm-hand.test.mjs, then one still of a taut Rope with the pair held and one 0.2 s after a touch. Look at both at play size.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -16151,7 +16165,28 @@
         "Designed by DIRECT-CARD-SET: plans/first-hour/briefs/dir.card-set.md."
       ],
       "outcome": "With Long Reel and Flame held, a bright spark visibly crawls along your Rope to the thing you hold before it catches fire.",
-      "brief": "plans/first-hour/briefs/dir.card-set.md"
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "craft": {
+        "moment": "You drag the line across four Wasps like a cheese wire, and fire runs away from each place it touched.",
+        "sparks": [
+          "Fire in the seams of a cord, not a cord made of fire. You still see it is your Rope.",
+          "Two sparks running away from the cut, one of them toward your own ship. It never arrives. You flinch anyway."
+        ],
+        "technique": [
+          "uRopeNick in the same shader is a point of light with a place along the line. Copy its form.",
+          "uRopeHeat is the warning that a fire pot is too close, in hot copper and stripes. When it is 0 or more, draw that and not the embers.",
+          "Keep the sum of light below the heart of the cord, or the Rope turns into a beam."
+        ],
+        "bar": [
+          "In a still with no fire anywhere, you can tell who holds the pair.",
+          "No extra draw call and nothing made new in a frame."
+        ],
+        "traps": [
+          "The Rope is thin and blue, and red only under stress. Robin decided that. The embers sit inside the blue.",
+          "No sparks falling off it. Confetti was thrown out once already."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-CARDSET-LEGEND-TELLS",
@@ -21007,7 +21042,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 65,
+      "priority": 56,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -21052,7 +21087,31 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Tight at 90 min: 4 src files plus pin rewrites in 11 test files. If the first builder runs out, split it into \"Scale 4 talks without units\" (texts, tags, seal popup) and \"the crate reads heavy\" (desk/alongside reads, waypoint)."
       ],
       "outcome": "Book 1: the sealed crate the pilot docked at Tethys sits on Scale 4 tagged \"Household minerals\". When the pilot flies into the Scale 4 ring, Kessler says \"Scale's fine. Scale's always fine.\" and the board reads the crate over its stamp. When the pilot stops the ship beside the crate, it reads further over, and Kessler says \"Your ship's on my plate.\" Ordinary freight still reads light. No popup carries a unit.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-0-3.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-0-3.md",
+      "craft": {
+        "moment": "You stop beside your own crate. The needle climbs past the stamp, and keeps climbing. \"Your ship's on my plate.\"",
+        "sparks": [
+          "The first hint of the whole story is a number that is wrong in the wrong direction. Nobody says why.",
+          "The lamp tells it from far off, without a digit: amber for an honest crate, slow red for this one, double red when you come close.",
+          "It is your ship that is too heavy. You will remember that in Book 5."
+        ],
+        "technique": [
+          "Do the words first (step 1), then the reading (steps 2 to 6), then the labels (7 and 8), then the lamp.",
+          "The one line that matters is in step 6: variance has to be true for the crate. Without it Book 1 cannot go on.",
+          "The lamp is a word on the buoy, scaleLamp. It travels to the drawing through the same lane as dataBeaconExpireAt (src/runtime/entityVitals.js and src/sim/runtime/simFacade.js).",
+          "Lamp in src/render/beaconLampLife.js: amber steady; over is one swell in 1.6 s, down to a tenth; alongside is two short ones of 0.12 s, then 1.1 s dark."
+        ],
+        "bar": [
+          "From the far side of the ring you can say that the crate is wrong.",
+          "The two lines are never on screen together."
+        ],
+        "traps": [
+          "Ordinary freight still reads light. That is the clerk's thumb, and the contrast is the point.",
+          "No number has a unit.",
+          "Line numbers in the design have moved. Find each place by the name of the function."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-SCALE-4-LAMP",
@@ -21141,7 +21200,25 @@
         "DIRECT-47A-SCENES (2026-12-20): one scene of Contract 47-A Books 0-3; read plans/first-hour/briefs/dir.47a-books-0-3.md for the card, the lines and who calls next."
       ],
       "outcome": "Each Book's first radio call comes from a different person, depending on what the pilot did at the end of the last Book. Lose the 47-A sample and Mira calls, not Kessler. Burn all three furnace pods and Kessler hands you to Rook. Reel Elroy in and Wex calls from the Helios evidence yard. Throw the Foreman into its own ballast and Callum of Meridian calls before Vale does.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-0-3.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-0-3.md",
+      "craft": {
+        "moment": "You burned the furnace pods. So it is Rook who calls, and he already knows.",
+        "sparks": [
+          "The story changes by who picks up the phone, and by nothing else.",
+          "Lose the sample and Kessler does not call at all. His silence is the worst of the four."
+        ],
+        "technique": [
+          "Build bookCallerKey first, as a pure reading of the choices that are saved already, and test it on all four endings.",
+          "Then give the four new lines their place in the one list of radio lines, with a branch word."
+        ],
+        "bar": [
+          "No Book opens in silence, whatever was done before it."
+        ],
+        "traps": [
+          "PAIR[3] stays as it is: the Foreman would write over how the slag core was towed."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-47A-RADIO-PLAIN",
@@ -24268,7 +24345,8 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "Flying into Lagrange the pilot crosses INTERDICTION ZONE with IT FOLLOWED sprayed under it, and ONE SHIP AT A TIME answered OR TWO. TIED.; in Cryo the answers are scratched into frost (SAID LAST CYCLE, COUNT'S SHORT). Each room reads as its own place before a single enemy arrives.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "supersededBy": "CONTENT-SWARM-LEVEL-TWO"
     },
     {"id":"FX-PUNK-LAGRANGE-RIM","title":"Lagrange gets a cool rim so the hull separates from its orange sun","domain":"FX","fullRowAt":"c0196beddb"},
     {
@@ -29025,12 +29103,12 @@
     {
       "id": "PLAY-RUN-OVER-OBJECT",
       "board": "ui",
-      "title": "Run Over shows the thing you just opened",
+      "title": "The ship you just opened rolls into the lift on Run Over",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 30,
+      "priority": 34,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -29050,9 +29128,9 @@
         "test/swarm-win.test.mjs",
         "test/arcade-retire.test.mjs"
       ],
-      "player": "Under the sentence stands what this run opened: \"New at the door: Hornet.\" beside the ship, or \"New in the Crate: Arc Caster.\" beside a riveted tag.",
-      "design": "File: src/ui/screens/crucible.js.\n1. runOverNewThingLine(result) gives the five kinds CONTENT-META-QUEUE added their lines: card \"New starting card: Magnet Load.\"; hull \"New at the door: Hornet.\"; gun \"New in the Crate: Arc Caster.\"; room_rule \"New room rule: Wreck Ballast.\"; legendary \"New in the deal: Second Sun.\". The older kinds keep theirs. New pure export runOverNewThingEntries(result): the catalog entries for result.unlocksEarned in order, four at most, [] when there are none. runOverNewThingLine reads its first.\n2. The \"New in the next run\" row on the sheet holds div.sf-runover__object. The first thing is drawn as an object with its line beside it; each further one is its line alone under it. A room line (runOverRoomFacts) still prints first.\n3. The object, by kind. hull: img.sf-runover__object-hull, hullPosterUrl(entry.grants.hulls[0], \"hero\"), 160 px wide. card: div.sf-runover__cardface, 120 x 168 px, a 2 px solid border in the card's colour, its name 16 px in var(--dp-face-stencil) and its line 13 px in var(--dp-face-read), from pilotCardFace(ctx.state, entry.grants.startCards[0]) (src/ui/pilotCards.js). gun, legendary and room_rule: div.sf-runover__tag, 160 x 48 px, #1A1D22, a 2 px solid border #FF3FA4, a 4 px round rivet in #FF3FA4 4 px in from each corner, the label 16 px capitals in the stencil face. On the short layout there is no object, only the lines.\nStyle the new nodes with this file's pin(node, {...}); touch no stylesheet. Nothing already on the sheet moves except the row growing: at 1280x720 the sheet still does not scroll.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,test/run-over-object-line.test.mjs -- node --test test/run-over-object-line.test.mjs test/swarm-run-over.test.mjs test/crucible-swarm-screens.test.mjs test/swarm-win.test.mjs test/arcade-retire.test.mjs. The new test settles real runs so that unlock_card_magnet_load, unlock_gun_arc_caster, unlock_hull_hornet and unlock_legend_second_sun are each the thing opened (seed the profile's owned rows before the settle), mounts the sheet and reads the exact line and object; unlock_rule_wreck_ballast is put in a published result's unlocksEarned, because no run can open a room rule until SIM-ROOM-RULE lands; a published result with a second id put in unlocksEarned (SIM-DEPOSIT-THIRDS sends several) prints two lines and one object. Then node scripts/ui-bench.mjs --shot=run-over --walk and look.",
+      "player": "Your dead ship slides out of the lift, and the one this run opened rolls in under the lamps. Press Enter and you are in it.",
+      "design": "Today a new ship is one line of text: runOverNewThingLine(result) gives \"New at the door: Hornet.\" The right half of Run Over already shows a service lift with the lost ship in it (runOverHullStage, buildRunOverImpactCard and buildRunOverSummaryCard in src/ui/screens/crucible.js). Use it. This replaces the old plan of five kinds of object and riveted tags.\n1. New pure export runOverNewHull(result): the hull id of the first entry of result.unlocksEarned whose catalog row (SURVIVAL_UNLOCK_CATALOG) has kind \"hull\", or \"ship_saucer\" when crossoverEarned has \"hull:ship_saucer\", else null.\n2. When it is not null, the lift shows two pictures, one after the other: 1.2 s after the plate has landed the lost ship slides down and out of the lift in 0.45 s, and the new one comes in from above in 0.55 s and settles by 6 px. The lamps of the lift go from amber to white as it stops.\n3. The line stands under it in the lift: \"Hornet. It's yours.\" The fatal blow marks fade with the old ship.\n4. The quiet key \"Change ship\" becomes \"Fly the Hornet\" and starts the next run in it. Play again keeps the old ship.\n5. Reduced motion: no slide. The new ship is there from the start, the old one is a small picture at the lift's foot.",
+      "check": "npm test -- test/run-over-object-line.test.mjs: runOverNewHull for a hull, for the Saucer, for a kit and for nothing; the key starts a run in the new ship; Play again starts one in the old. Then the run-over shot with a new hull at 1280x720 and 844x390, looked at.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -29062,7 +29140,29 @@
         "Designed by DIRECT-SWARM-META: plans/first-hour/briefs/dir.swarm-meta.md."
       ],
       "outcome": "Run Over says \"New in the Crate: Arc Caster.\" beside a riveted tag, or \"New at the door: Hornet.\" beside the hull, or the card face for a starting card.",
-      "brief": "plans/first-hour/briefs/dir.swarm-meta.md"
+      "brief": "plans/first-hour/briefs/dir.swarm-meta.md",
+      "craft": {
+        "moment": "You lost. Then something heavy comes down the lift, and it is a ship you have never flown, and it is yours.",
+        "sparks": [
+          "It comes in with its engine ticking over: a slow amber breath at the nozzles, twice, then still.",
+          "The scratches it has are somebody else's. Kiln got it second hand."
+        ],
+        "technique": [
+          "Both pictures are hullPosterUrl(id, \"top\"). Lay them in the stage on top of each other and move them with transform only.",
+          "Move with the curve cubic-bezier(.2, .9, .25, 1), and let the stop be hard: 6 px too far, back in 90 ms.",
+          "The lamps are part of the painted lift. Lay a white glow over each of the six and raise its opacity from 0 to 0.5.",
+          "Loading: start the new picture with the plate, so it is there when it is called."
+        ],
+        "bar": [
+          "You see it happen without being told to look right.",
+          "The best key for a pilot who just opened a ship is one press away."
+        ],
+        "traps": [
+          "Play again must never wait for the show.",
+          "If a run opens nothing, nothing on the screen moves."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"CONTENT-DARES-THIRTY","title":"Madame Kiln's thirty dares as one data table","domain":"CONTENT","fullRowAt":"c0196beddb"},
     {"id":"SIM-DARE-WATCH","title":"The sim watches the run's dare and says when it breaks or is kept","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -30718,7 +30818,8 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "From Book 4, docking at a lawful berth costs 40 cr handling, at most once per station every twenty minutes of play. The first time a clerk says \"Handling, forty. REF 44-C is a drawer.\" From Book 6, every passive yard credit is cleared through Vale Holdings at six percent, the same six percent the scale skims; the first time the radio says \"Cleared, six percent. Same as the scale.\" Nobody makes a speech; the money moves.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "closed": "Cut on 1 January 2027: a docking fee and a cut of your income are two small annoyances with nothing to do about them. The Administrator moves in the crate, the cutter and the pod instead."
     },
     {
       "id": "SIM-ADMIN-CLOSURE",
@@ -33034,7 +33135,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 21,
+      "priority": 22,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -33043,7 +33144,6 @@
         "replays"
       ],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "SIM-HAUL-LET-GO",
         "CONTENT-CARDS-DO-TABLE",
         "FX-CARDSET-ART-NEW"
@@ -33077,7 +33177,32 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Pick how your wrecking ball behaves: a shotgun, a magnet, or a boulder that keeps rolling.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You take Runaway, let go of five ships at a wall of Darts, and the lump comes out of the other side with eight.",
+        "sparks": [
+          "Three cards, one pile, three kinds of pilot: aim it, feed it, or send it off and go and fetch it.",
+          "Runaway with Magnet Load is the secret: the ball you let go picks up the trail behind it. Nobody tells you.",
+          "With Grapeshot the burst is a shotgun you aim by flying. So the best shot is made late, close, and at an angle."
+        ],
+        "technique": [
+          "Add the three rows to RIGGER in src/data/pilotTree.js, beside Cheese Wire, and their ids to PILOT_LIVE_NODE_IDS in src/data/pilotLive.js.",
+          "Grapeshot: in the burst code of src/systems/haul.js sort the ships left to right along the flight direction and give each its place in the fan. The fan is 40 degrees.",
+          "Magnet Load: haulTouches in src/data/haul.js already takes climbRange. Hand it the larger number, for the held haul only.",
+          "Runaway: two changes while the lump flies, both in haul.js. Leave haulOffGlass alone.",
+          "Write test/haul-cards.test.mjs with a real burst for each card, and one case with all three held."
+        ],
+        "bar": [
+          "With the names hidden, you can tell from the fight which card you took.",
+          "None of the three makes the haul hit harder. They change where it goes."
+        ],
+        "traps": [
+          "Magnet Load must not pull with a force. Ships that slide to you by themselves would fly the ship for the pilot.",
+          "A ship that climbs on is a ship at risk: a knock still takes three off.",
+          "The posters are printed already. Draw nothing."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-HAUL-REMEMBERED",
@@ -33094,7 +33219,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "SIM-HAUL-PAYS",
         "PLAY-HAUL-WORDS"
       ],
@@ -33127,7 +33251,30 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Run Over names your biggest haul and plays it back.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Run over. Under it: \"Larceny, round 6.\" You press Replay and watch nine ships leave your Rope in one lump.",
+        "sparks": [
+          "The best moment is the thing you did with your hands, never the thing your gun did.",
+          "On a boss it has his name in it: \"Piracy on the Iron Maw, round 5.\" That line is the one people send to a friend."
+        ],
+        "technique": [
+          "Follow the nine steps of the design in order. Steps 1 to 4 are data and can land first. Steps 5 and 6 are the tape. Steps 7 to 9 are the screen.",
+          "haul:launched and haul:burst are sent from src/systems/haul.js near lines 685 and 840. Read there what each carries before you write the listener.",
+          "_hero, _heroClip and _heroClipTriedHero already hold one best moment and its film in survivalResults.js. Add the haul as a second kind of hero. Write no second holder.",
+          "Settle the points 60 ticks after the burst, so that late kills count."
+        ],
+        "bar": [
+          "A bigger haul always beats a smaller one on a plain hull.",
+          "The Replay button is there only when there is a film behind it."
+        ],
+        "traps": [
+          "A boss that is dead has no name any more: keep it when the burst happens.",
+          "When the tape is full, leave wrecks out before ships.",
+          "A rope relay keeps the rules and the film it has today."
+        ],
+        "level": "strong"
+      }
     },
     {"id":"SIM-TOOLS-ARRIVE","title":"A tool shows on the glass when you meet it, and works from the first second","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"PLAY-TOOL-ARRIVES","title":"A new tool is stamped onto the glass","domain":"PLAY","fullRowAt":"c0196beddb"},
@@ -33343,30 +33490,9 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-HAUL-LET-GO",
-        "PLAY-SWARM-CLOSE-CAMERA",
-        "PLAY-ROPE-FIRST-LESSON",
-        "GATE-STRANGER-LOG",
-        "DIRECT-OWNER-FLIES-THE-HAUL",
-        "SIM-HAUL-CARRIES-OVER",
-        "PLAY-FIRST-DOOR",
-        "PLAY-FAILED-LAUNCH-READS",
-        "GATE-CRASH-NOTE",
-        "GATE-FRIEND-ZIP",
         "DIRECT-TWO-STRANGERS",
-        "DIRECT-FRAME-OWNER",
-        "PLAY-ROPE-SWING-LENGTH",
-        "CONTENT-LESSONS-ONE-A-ROUND",
-        "PLAY-OPEN-QUIET",
-        "FX-LOADING-THREE-KEYS",
-        "PLAY-HAUL-WORDS",
-        "FX-HAUL-SOUND",
-        "FX-HAUL-IN-THE-HANDS",
-        "PLAY-PAD-TELEKINESIS",
-        "CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL",
-        "CONTENT-MAW-WORDS",
-        "PLAY-BOSS-FRAME",
-        "SIM-TOOLS-ARRIVE"
+        "DIRECT-LAST-TRAIN-SWITCH-ON",
+        "GATE-FRIEND-ZIP"
       ],
       "files": [
         "plans/first-hour/briefs/dir.hit-game.md"
@@ -33384,7 +33510,30 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "The next thing fixed is the thing real players tripped over.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "They die, say one word, and press Play again before you can ask them anything.",
+        "sparks": [
+          "Watch the hands, not the screen. Leaning in and going quiet is the good sign.",
+          "The trick they invent that is not in the plan is worth more than the five things they missed."
+        ],
+        "technique": [
+          "Five people, one at a time, each with the ordinary zip and a clean profile. One of them uses a pad.",
+          "Say how to start, then say nothing. Write down the time of: first ship on the Rope, first let go, first death, first new try, and when they stop.",
+          "Afterwards ask three things: what were you trying, what got you, what would you do next time.",
+          "Look for the same trouble in two people. Mend that in the row that owns it, by changing the scene before changing the words."
+        ],
+        "bar": [
+          "Three of five start a second run without being asked.",
+          "Everybody can say what killed them."
+        ],
+        "traps": [
+          "It no longer waits for two dozen rows. The first stages of the train level are what they should see.",
+          "Do not explain during play, however much it hurts.",
+          "Kills and minutes are not the result. What they tried is."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "DIRECT-STORE-PAGE",
@@ -33441,7 +33590,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 29,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -33474,7 +33623,29 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Dying ends with a line you might quote, not the word defeat.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "\"I had money on eleven.\"",
+        "sparks": [
+          "She is never cruel and never kind. She is counting.",
+          "The best lines show she watched: a haul of nine gets \"I'm still finding pieces.\""
+        ],
+        "technique": [
+          "Put the lists into src/data/runOverVerdicts.js word for word as the design gives them.",
+          "In src/data/barks.js, runOverLine picks the list: the first test that is true wins, in the order written.",
+          "Pick inside a list with the run's own number (swarmLuckSeed), so the same result always says the same line.",
+          "Write test/sign-offs.test.mjs with one case for every list and one for the two haul lines."
+        ],
+        "bar": [
+          "No line is over nine words.",
+          "Ten runs in a row do not repeat a line when its list has more than one."
+        ],
+        "traps": [
+          "One line, at the top. Add none at the foot of the sheet.",
+          "Do not write extra lines. These are finished."
+        ],
+        "level": "any"
+      }
     },
     {"id":"SIM-WRECK-SETTLES","title":"The game knows the moment a dead ship becomes a wreck","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"SIM-HAUL-KNOCKS","title":"Shots stop on your haul, and a wall takes three for good","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -34401,7 +34572,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 22,
+      "priority": 24,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -34441,7 +34612,30 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Nothing on screen until the next job: the game now counts what you really did this run, so your charges are always true.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You did it an hour ago and forgot. The game did not: \"Interfering with the post.\"",
+        "sparks": [
+          "The charge names what you really did, in the words of a tired clerk. The joke is that it is true.",
+          "A boss fed his own torpedo gets \"Feeding the animals\". Nobody explains it. You laugh or you go and find out."
+        ],
+        "technique": [
+          "Work through the eight steps of the design in order. Each names its file and its event.",
+          "Write the table in src/data/swarmCharges.js exactly as given. The order is by weight.",
+          "Keep the count on run.telemetry.tally and look it up again each time. The run object is copied, so a kept reference goes stale.",
+          "Write the test with real events on the bus, and one case for each haul rule in step 5."
+        ],
+        "bar": [
+          "Every charge shown is something that happened in that run.",
+          "Same run and same number give the same five, always."
+        ],
+        "traps": [
+          "swarmLuckSeed is already in src/core/runState.js. Import it, do not write it again.",
+          "A haul that loses ships and grows back is the same haul.",
+          "Freight lines are silent in the game. Only their names appear here."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-CHARGE-SHEET",
@@ -34451,7 +34645,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 23,
+      "priority": 25,
       "seat": "astra-high",
       "budgetMin": 140,
       "parallelSafe": true,
@@ -34491,7 +34685,7 @@
         "test/inherit-witness.test.mjs"
       ],
       "player": "You die, and Madame Kiln reads you the charges: LARCENY ×3, Assault with a deadly crate, 412 years.",
-      "design": "Everything stays in the frame Run Over has today: the lettering at the left with the sprayed smiley, one card at the right (after a death the \"Fatal blow\" card, buildRunOverImpactCard; otherwise the ship with its round pips, buildRunOverSummaryCard), Again under the thumb. Only what is written on the plate changes, and one line on the Fatal blow card. File: src/ui/screens/crucible.js, _mountRunOver, for all four endings (defeat, retired, extracted, win).\n1. The plate, top to bottom. (a) The head as it is: the smiley, the title, and Kiln's stencil face (sf-runover__face) when FX-KILN-STENCIL-FACE has put it there, each where that layout has it today (on the desktop the smiley hangs at the right end, not the left): all three must still be there when you finish. Under them one line: the small label \"KILN\" and then runOverLine(result, kind) in quotation marks. PRACTICE_RUN_NOTE stays under it in Practice. (b) Defeat only: the \"Killed by\" row as it is, with its one line of advice. (c) The label \"Charges\" and ul.sf-runover__charges, one li a charge, chargeLine(c) (src/data/swarmCharges.js). (d) div.sf-runover__sentence: \"SENTENCE: 412 YEARS.\" large, and \"SERVED: 4:12.\" small on the same line at the right. (e) The row \"Known associates\" with associatesLine(result.associates.names, result.associates.total); no row when the line is empty. (f) \"Twists beaten\" past round 30 and \"New in the next run\", both as today. (g) The foot, the initials band and the share band as today.\n2. How many charges: result.charges as it comes, at most five; when runOverIsNewPilot(profile) is true (this file, from CONTENT-DEATH-ADVICE-ROPE: the first three runs) only the first two. A result with no charges array prints no Charges block.\n3. SENTENCE is yearsText(result.score) (src/data/swarmSentence.js) with a full stop. SERVED is result.durationS as minutes and two-digit seconds; when durationS is null, leave SERVED out. When this run is the longest sentence on record (not Practice, records.lifetime.runs above 1, result.score at or above records.lifetime.bestScore, which settlement has already written) add \"Your longest yet.\" small under it.\n4. What leaves the plate, for every ending: \"Best chain\", \"Banked +N cr\", the wager line, the cargo line, the \"Best moment\" row, the whole \"Your build\" row with its feats line and its Adventure pin and seller, the three figures with their arrows, and teach.nextRound. The best moment line becomes the aria-label of the Replay button. The round must not be lost with the figures. The pips card shows it; the Fatal blow card does not, so its kicker reads \"Fatal blow, round 9\" (runOverRound(result)), and because that card is hidden from screen readers, SERVED gets the aria-label \"Served 4:12, round 9\". Delete each helper this leaves with no caller in src (check runOverBuildLine, runOverBuildPanelModel, runOverFigures, runOverFigureDeltas and the adventureRigLead call with git grep first; keep runOverFeatTrackerFor, a later job reads it) and the tests that only pinned them: test/runover-build-gun.test.mjs goes whole, and test/swarm-run-over-early-feats.test.mjs reads the feat from runOverFeatTrackerFor(bus).feats() instead of runOverBuildPanelModel. pinSwarmRank (src/systems/survivalRecords.js) and the pins old profiles hold stay, because Shipworks reads them: the tests that clicked the pin (test/inherit-witness.test.mjs, test/swarm-run-over-teach.test.mjs) call pinSwarmRank(id) instead.\n5. src/ui/orrery/crucibleResultsLayouts.js. Charges: one column, 20 px, 700, the read face, #FFFFFF, 6 px apart, the ×N in #B7B4A6; the haul words are already in capitals and take var(--dp-face-stencil). Sentence: var(--dp-face-stencil), 40 px, uppercase, var(--dp-lamp-hot, #ffd98c): the one accent on the plate. SERVED 16 px #B7B4A6. The label \"KILN\" is the row label style, the quote 24 px. On the short layout (SHORT_PLATE) charges are 15 px in two columns and the sentence 26 px. Delete the .sf-runover__figure, __n, __w, __delta and __row--build rules and fix the is-sharing rule so it hides the charges, the sentence and the rows. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls: spend the space the figures and the build row gave back. That is the small layout. The desktop one is src/ui/orrery/runOverSheetLayouts.js, and it already has the right place for this: the three figures between two rules, at poster size. The sentence takes that place (order 2) and those rules: the label \"SENTENCE\" in stencil 16 px, and under it \"412 YEARS.\" in stencil at clamp(56px, 5.6vw, 88px), one line, #f6f1e4; it must fit \"12,000 YEARS.\" in min(660px, 45.5vw), so step it down when it does not. SERVED stands at the right end of the label's line, 16 px, because beside \"412 YEARS.\" there is no room for it; \"Your longest yet.\" follows the label on that same line. Under it, with these orders, or the grid drops the charges a row below \"Killed by\": the charges order 3, first column; .sf-runover__rows (\"Killed by\", \"Known associates\") order 4, second column, grid-row span 2; \"New in the next run\" order 5, first column, so it stands under the charges; everything else order 6, both columns (the rule for every child says 5 today). The plate has 680 px at 1280x720 and later jobs add a deposit line and a second line of keys, so in this layout, in a window under 920 px high, all of it is a step smaller: head min-height 152 px, smiley 92 px at top 62 px, 10 px of padding above and below the sentence, charges 18 px and 4 px apart, the foot 12 px below the rest with 6 px between its lines, Again clamp(56px, 7.8vh, 72px), quiet keys 30 px. Delete the .sf-runover__figure*, .sf-runover__n, __w, __delta and __row--build rules there too, and give the sentence the punch the first figure has (sf-ro-punch).\n6. Arrival, unless reduced motion: the smiley and title stamp as today; then the charges are cut in one at a time, 90 ms apart, no fade; the sentence stamps last, scale 1.10 to 1.0 in 90 ms. The whole of it is over in 0.8 s and never holds a key: Again works from the first frame. this._regions keeps its names: story is the sentence, ledger is the charges. onShow must not also settle those two on a Swarm plate; the title, card and foot arrive as today.\n7. tools/ui-bench.js: BENCH_CRUCIBLE_RESULT gains charges (LARCENY ×3, Assault with a deadly crate, Discharging a firearm indoors ×22), associates { names: [\"Dez\", \"Marge\", \"Little Dez\"], total: 8 } and roundsCleared 5; BENCH_CRUCIBLE_WIN gains five charges led by \"PIRACY on the Iron Maw\" and roundsCleared 30.\nMust not change: Again and its launch rules, the rest of both cards, the cabinet band, Share, the win's two keys, what is saved.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.",
+      "design": "Everything stays in the frame Run Over has today: the lettering at the left with the sprayed smiley, one card at the right (after a death the \"Fatal blow\" card, buildRunOverImpactCard; otherwise the ship with its round pips, buildRunOverSummaryCard), Again under the thumb. Only what is written on the plate changes, and one line on the Fatal blow card. File: src/ui/screens/crucible.js, _mountRunOver, for all four endings (defeat, retired, extracted, win).\n1. The plate, top to bottom. (a) The head as it is: the smiley, the title, and Kiln's stencil face (sf-runover__face) when FX-KILN-STENCIL-FACE has put it there, each where that layout has it today (on the desktop the smiley hangs at the right end, not the left): all three must still be there when you finish. Under them one line: the small label \"KILN\" and then runOverLine(result, kind) in quotation marks. PRACTICE_RUN_NOTE stays under it in Practice. (b) Defeat only: the \"Killed by\" row as it is, with its one line of advice. (c) The label \"Charges\" and ul.sf-runover__charges, one li a charge, chargeLine(c) (src/data/swarmCharges.js). (d) div.sf-runover__sentence: \"SENTENCE: 412 YEARS.\" large, and \"SERVED: 4:12.\" small on the same line at the right. (e) The row \"Known associates\" with associatesLine(result.associates.names, result.associates.total); no row when the line is empty. (f) \"Twists beaten\" past round 30 and \"New in the next run\", both as today. (g) The foot, the initials band and the share band as today.\n2. How many charges: result.charges as it comes, at most five; when runOverIsNewPilot(profile) is true (this file, from CONTENT-DEATH-ADVICE-ROPE: the first three runs) only the first two. A result with no charges array prints no Charges block.\n3. SENTENCE is yearsText(result.score) (src/data/swarmSentence.js) with a full stop. SERVED is result.durationS as minutes and two-digit seconds; when durationS is null, leave SERVED out. When this run is the longest sentence on record (not Practice, records.lifetime.runs above 1, result.score at or above records.lifetime.bestScore, which settlement has already written) add \"Your longest yet.\" small under it.\n4. What leaves the plate, for every ending: \"Best chain\", \"Banked +N cr\", the wager line, the cargo line, the \"Best moment\" row, the whole \"Your build\" row with its feats line and its Adventure pin and seller, the three figures with their arrows, and teach.nextRound. The best moment line becomes the aria-label of the Replay button. The round must not be lost with the figures. The pips card shows it; the Fatal blow card does not, so its kicker reads \"Fatal blow, round 9\" (runOverRound(result)), and because that card is hidden from screen readers, SERVED gets the aria-label \"Served 4:12, round 9\". Delete each helper this leaves with no caller in src (check runOverBuildLine, runOverBuildPanelModel, runOverFigures, runOverFigureDeltas and the adventureRigLead call with git grep first; keep runOverFeatTrackerFor, a later job reads it) and the tests that only pinned them: test/runover-build-gun.test.mjs goes whole, and test/swarm-run-over-early-feats.test.mjs reads the feat from runOverFeatTrackerFor(bus).feats() instead of runOverBuildPanelModel. pinSwarmRank (src/systems/survivalRecords.js) and the pins old profiles hold stay, because Shipworks reads them: the tests that clicked the pin (test/inherit-witness.test.mjs, test/swarm-run-over-teach.test.mjs) call pinSwarmRank(id) instead.\n5. src/ui/orrery/crucibleResultsLayouts.js. Charges: one column, 20 px, 700, the read face, #FFFFFF, 6 px apart, the ×N in #B7B4A6; the haul words are already in capitals and take var(--dp-face-stencil). Sentence: var(--dp-face-stencil), 40 px, uppercase, var(--dp-lamp-hot, #ffd98c): the one accent on the plate. SERVED 16 px #B7B4A6. The label \"KILN\" is the row label style, the quote 24 px. On the short layout (SHORT_PLATE) charges are 15 px in two columns and the sentence 26 px. Delete the .sf-runover__figure, __n, __w, __delta and __row--build rules and fix the is-sharing rule so it hides the charges, the sentence and the rows. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls: spend the space the figures and the build row gave back. That is the small layout. The desktop one is src/ui/orrery/runOverSheetLayouts.js, and it already has the right place for this: the three figures between two rules, at poster size. The sentence takes that place (order 2) and those rules: the label \"SENTENCE\" in stencil 16 px, and under it \"412 YEARS.\" in stencil at clamp(56px, 5.6vw, 88px), one line, #f6f1e4; it must fit \"12,000 YEARS.\" in min(660px, 45.5vw), so step it down when it does not. SERVED stands at the right end of the label's line, 16 px, because beside \"412 YEARS.\" there is no room for it; \"Your longest yet.\" follows the label on that same line. Under it, with these orders, or the grid drops the charges a row below \"Killed by\": the charges order 3, first column; .sf-runover__rows (\"Killed by\", \"Known associates\") order 4, second column, grid-row span 2; \"New in the next run\" order 5, first column, so it stands under the charges; everything else order 6, both columns (the rule for every child says 5 today). The plate has 680 px at 1280x720 and later jobs add a deposit line and a second line of keys, so in this layout, in a window under 920 px high, all of it is a step smaller: head min-height 152 px, smiley 92 px at top 62 px, 10 px of padding above and below the sentence, charges 18 px and 4 px apart, the foot 12 px below the rest with 6 px between its lines, Again clamp(56px, 7.8vh, 72px), quiet keys 30 px. Delete the .sf-runover__figure*, .sf-runover__n, __w, __delta and __row--build rules there too, and give the sentence the punch the first figure has (sf-ro-punch).\n6. Arrival, unless reduced motion: the smiley and title stamp as today; then the charges are cut in one at a time, 90 ms apart, no fade; the sentence stamps last, scale 1.10 to 1.0 in 90 ms. The whole of it is over in 0.8 s and never holds a key: Again works from the first frame. this._regions keeps its names: story is the sentence, ledger is the charges. onShow must not also settle those two on a Swarm plate; the title, card and foot arrive as today.\n7. tools/ui-bench.js: BENCH_CRUCIBLE_RESULT gains charges (LARCENY ×3, Assault with a deadly crate, Discharging a firearm indoors ×22), associates { names: [\"Dez\", \"Marge\", \"Little Dez\"], total: 8 } and roundsCleared 5; BENCH_CRUCIBLE_WIN gains five charges led by \"PIRACY on the Iron Maw\" and roundsCleared 30.\nMust not change: Again and its launch rules, the rest of both cards, the cabinet band, Share, the win's two keys, what is saved.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: the upgrades shelf (five tiles, YOU HAVE, mountRunOverUpgrades in crucible.js) was added after this was written. It stays, directly above Play again. At 1280x720 it begins at about y 480, so head, sentence, charges and the two rows have y 30 to 470. Round, kills and time become the small line \"Round 6, 31 kills\" at the right end of the SERVED line, with the arrow when it is a best. The best moment keeps its words as the label of the Replay key.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,src/ui/orrery/crucibleResultsLayouts.js,tools/ui-bench.js,test/run-over-charge-sheet.test.mjs,test/crucible-results.test.mjs,test/swarm-run-over.test.mjs,test/swarm-run-over-teach.test.mjs,test/swarm-run-over-early-feats.test.mjs,test/inf-shift-crucible.test.mjs,test/inherit-witness.test.mjs,test/run-over-again.test.mjs,test/run-over-best-moment.test.mjs,src/ui/orrery/runOverSheetLayouts.js -- node --test test/run-over-best-moment.test.mjs test/run-over-charge-sheet.test.mjs test/crucible-results.test.mjs test/swarm-run-over.test.mjs test/swarm-run-over-teach.test.mjs test/swarm-run-over-early-feats.test.mjs test/inf-shift-crucible.test.mjs test/gap-pad-menu-navigation.test.mjs test/swarm-win.test.mjs test/arcade-retire.test.mjs test/run-over-again.test.mjs test/inherit-witness.test.mjs. The new test mounts the real screen on a result made by the real survivalResults publish from events: the charges, sentence and associates read exactly; a profile with two finished runs shows two charges and one with nine shows five; none of the removed lines is on the plate; a death in round 9 still says round 9 on its card; Enter still presses Again. Rewrite old-rule assertions with a message naming this row. Then node scripts/ui-bench.mjs --shot=run-over,crucible-results,crucible-results-win,crucible-results-early --walk and open them: the eye goes to the sentence, then the charges; nothing is clipped at 1280x720. And, when it exists, node --test test/kiln-stencil.test.mjs through own-tree with the same list.\ntest/run-over-best-moment.test.mjs mounts the plate and wants the \"Best moment\" row this job removes: its case at line 80 reads the Replay button's aria-label instead.",
       "deletes": [
         "test/runover-build-gun.test.mjs"
@@ -34504,7 +34698,34 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "You die, and Madame Kiln reads you the charges: LARCENY ×3, Assault with a deadly crate, 412 years.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The plate slams in. \"Assault with a deadly crate.\" \"Operating a press without a licence.\" And under them, as tall as your thumb: 412 YEARS.",
+        "sparks": [
+          "The score is a prison sentence, so a good run is a terrible verdict, and you want a worse one.",
+          "The charges are cut in one by one like a typewriter with a grudge, and the sentence lands on top of them. Then it is over and Play again already works.",
+          "Known associates: the names of the ships you dragged to their death. \"Dez, Marge, Little Dez and five others.\""
+        ],
+        "technique": [
+          "Read _mountRunOver in src/ui/screens/crucible.js from top to bottom before you begin. It builds head, rows, loadout and figures, then the shelf and the keys.",
+          "Build the charges as one list from result.charges with chargeLine, and the sentence from yearsText in src/data/swarmSentence.js.",
+          "Two sheets of rules: runOverSheetLayouts.js for windows of 1100 by 640 and up, crucibleResultsLayouts.js for the rest. Write each new rule in both.",
+          "Arrival: 90 ms between charges, no fade, each jumps in at full strength. The sentence comes last, from 1.10 to 1.0 in 90 ms. Together 0.8 s.",
+          "The bench data in tools/ui-bench.js needs charges and associates, or you will judge an empty plate.",
+          "Take run-over and crucible-results at 1280x720 and 844x390 and look at them beside the picture of today."
+        ],
+        "bar": [
+          "From two metres away you read the years first, then a charge, then Play again.",
+          "It fits at 1280x720 with the shelf, with no scroll bar.",
+          "Play again answers from the first frame."
+        ],
+        "traps": [
+          "More text is not more joke. Five charges at most, two for a pilot in his first three runs.",
+          "Do not shrink the shelf to make room. Buying and going back in is the loop.",
+          "Do not put a box round the list."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "PLAY-DEPOSIT-WORDS",
@@ -34713,21 +34934,18 @@
     {
       "id": "SIM-RUN-LUCK",
       "board": "engine",
-      "title": "Every run deals different cards and different guns",
+      "title": "Every try deals different cards, drops and crates",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 34,
+      "priority": 14,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-SIGN-OFFS",
-        "CONTENT-CHARGES"
-      ],
+      "dependsOn": [],
       "files": [
         "src/core/runState.js",
         "src/core/runShareCode.js",
@@ -34751,7 +34969,7 @@
         "test/swarm-hand.test.mjs"
       ],
       "player": "The rounds stay the ones you are learning, but the cards, the drops and the Mystery Crate are new every time you press Again.",
-      "design": "A Swarm room always flies one written seed, so its rounds can be learned (swarmArcadeSeedFor, src/data/swarmLadder.js). Drops, supply and the shop taps are drawn from that same seed, so they are the same every run too. Give luck its own seed. The rounds keep theirs.\n1. The number is run.telemetry.luckSeed, a whole number from 1 to 0xffffffff, written once by runSession.begin from request.luckSeed, never over a resumed run's own. It rides telemetry, so resume keeps it and there is no migration. A request without a valid one writes nothing, and the run behaves exactly as today: that keeps every replay, bot and old resume the same.\n2. swarmLuckSeed(run) is already in src/core/runState.js (from CONTENT-CHARGES): run.telemetry.luckSeed when it is a whole number, else run.seed. Use it; write no second one. The names, the sayings, the charges and the verdict already read it, so they change from run to run on the day this lands.\n3. Who makes it. src/ui/crucibleLaunch.js: swarmPlaySetup sets luckSeed: freshSeed() when its seed argument is null; buildSwarmAgainRequest sets a new freshSeed() on every Again that is not a fixed challenge (the fixedChallenge it already works out). Carry the field beside swarmTerms through every hop SIM-SWARM-TERMS lists: crucibleLaunchConfig, requestCrucibleRun (delete it from launchSetup, keep it in lastSetup) and the three places in src/ui/sandbox/sandboxSetup.js. Practice, the daily run, a course code and the Circuit carry none.\n4. Who reads it. src/systems/swarmDrops.js: both mulberry32 calls that start from run.seed take swarmLuckSeed(run). src/systems/swarmSupply.js: the same for its one. src/systems/swarmFloor.js: tapRng is makeStream(swarmLuckSeed(run), \"swarm-tap:\" + wave).\n5. Two draws come from state.rng today: the crate roll (rollCrateDefId in swarmFloor.js) and the hand (_drawPilotCards in runSession.js). Only when telemetry.luckSeed is present, draw instead from makeStream(luck, \"crate:\" + run.wave + \":\" + crate.pulls) and makeStream(luck, \"hand:\" + run.wave + \":\" + pilot.nodes.length + \":\" + pilot.banked + \":\" + (redraw ? (pilot.offer?.rerolls || 0) + 1 : 0)). makeStream is in src/core/rng.js. So the same code and the same choices deal the same hand on any machine.\n6. The run code. src/ui/screens/shareCode.js, runShareCodeForRun passes luckSeed from run.telemetry; src/core/runShareCode.js carries it as the optional key \"u\" in the version 1 envelope (normalise it, leave it out when absent); applyRunShareCode (shareCode.js) returns it; src/ui/screens/crucible.js, where a pasted code becomes pendingShare, keeps it there, and launchCurrent sets payload.luckSeed from it on the line beside payload.wreck, with no other condition (that route never calls swarmPlaySetup, so nothing overwrites it). A code without \"u\" plays with run.seed, as today. The short room code (ROOM1-…) does not carry it.\nMust not change: the rounds, the enemies, the ladder (isSwarmLadderRun compares run.seed only), prices, drop rates.",
+      "design": "A Swarm room always flies one written seed, so its rounds can be learned (swarmArcadeSeedFor, src/data/swarmLadder.js). Drops, supply and the shop taps are drawn from that same seed, so they are the same every run too. Give luck its own seed. The rounds keep theirs.\n1. The number is run.telemetry.luckSeed, a whole number from 1 to 0xffffffff, written once by runSession.begin from request.luckSeed, never over a resumed run's own. It rides telemetry, so resume keeps it and there is no migration. A request without a valid one writes nothing, and the run behaves exactly as today: that keeps every replay, bot and old resume the same.\n2. swarmLuckSeed(run) is already in src/core/runState.js (from CONTENT-CHARGES): run.telemetry.luckSeed when it is a whole number, else run.seed. Use it; write no second one. The names, the sayings, the charges and the verdict already read it, so they change from run to run on the day this lands.\n3. Who makes it. src/ui/crucibleLaunch.js: swarmPlaySetup sets luckSeed: freshSeed() when its seed argument is null; buildSwarmAgainRequest sets a new freshSeed() on every Again that is not a fixed challenge (the fixedChallenge it already works out). Carry the field beside swarmTerms through every hop SIM-SWARM-TERMS lists: crucibleLaunchConfig, requestCrucibleRun (delete it from launchSetup, keep it in lastSetup) and the three places in src/ui/sandbox/sandboxSetup.js. Practice, the daily run, a course code and the Circuit carry none.\n4. Who reads it. src/systems/swarmDrops.js: both mulberry32 calls that start from run.seed take swarmLuckSeed(run). src/systems/swarmSupply.js: the same for its one. src/systems/swarmFloor.js: tapRng is makeStream(swarmLuckSeed(run), \"swarm-tap:\" + wave).\n5. Two draws come from state.rng today: the crate roll (rollCrateDefId in swarmFloor.js) and the hand (_drawPilotCards in runSession.js). Only when telemetry.luckSeed is present, draw instead from makeStream(luck, \"crate:\" + run.wave + \":\" + crate.pulls) and makeStream(luck, \"hand:\" + run.wave + \":\" + pilot.nodes.length + \":\" + pilot.banked + \":\" + (redraw ? (pilot.offer?.rerolls || 0) + 1 : 0)). makeStream is in src/core/rng.js. So the same code and the same choices deal the same hand on any machine.\n6. The run code. src/ui/screens/shareCode.js, runShareCodeForRun passes luckSeed from run.telemetry; src/core/runShareCode.js carries it as the optional key \"u\" in the version 1 envelope (normalise it, leave it out when absent); applyRunShareCode (shareCode.js) returns it; src/ui/screens/crucible.js, where a pasted code becomes pendingShare, keeps it there, and launchCurrent sets payload.luckSeed from it on the line beside payload.wreck, with no other condition (that route never calls swarmPlaySetup, so nothing overwrites it). A code without \"u\" plays with run.seed, as today. The short room code (ROOM1-…) does not carry it.\nMust not change: the rounds, the enemies, the ladder (isSwarmLadderRun compares run.seed only), prices, drop rates.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: SIM-SWARM-TERMS and CONTENT-CHARGES are not needed first. swarmLuckSeed(run) is in src/core/runState.js today and nothing writes run.telemetry.luckSeed. Step 3: carry luckSeed by itself through crucibleLaunchConfig, requestCrucibleRun and the three places in sandboxSetup.js. The train level shuffles its stages from the same number (PLAY-LAST-TRAIN-REMEMBERS).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/core/runState.js,src/core/runShareCode.js,src/systems/runSession.js,src/systems/swarmDrops.js,src/systems/swarmSupply.js,src/systems/swarmFloor.js,src/ui/crucibleLaunch.js,src/ui/sandbox/sandboxSetup.js,src/ui/screens/shareCode.js,src/ui/screens/crucible.js,test/swarm-run-luck.test.mjs -- node --test test/swarm-run-luck.test.mjs test/swarm-drops.test.mjs test/crucible-swarm-supply.test.mjs test/swarm-floor.test.mjs test/pq-160-02-share-code.test.mjs test/run-over-again.test.mjs test/swarm-door-launch.test.mjs test/swarm-hand.test.mjs; then node scripts/test-kit/own-tree.mjs --own=src/core/runState.js,src/core/runShareCode.js,src/systems/runSession.js,src/systems/swarmDrops.js,src/systems/swarmSupply.js,src/systems/swarmFloor.js,src/ui/crucibleLaunch.js,src/ui/sandbox/sandboxSetup.js,src/ui/screens/shareCode.js,src/ui/screens/crucible.js,test/swarm-run-luck.test.mjs -- npm run -s check:sim:quick. No replay may move: replays carry no luck seed. The new test launches twice through swarmPlaySetup and the real begin: same run.seed and the same round plan, different first five drops and a different second hand; the same luck seed with the same picks gives the same hands, drops and crate; a run code round-trips it, and pasting that code on the mounted screen and launching puts the same number on the request and on run.telemetry; a resume in the middle deals the hand it would have dealt; with no luck seed the hand still comes from state.rng.\nAnd: two launches from the door give different first three ship names and a different first saying. Ten launches lost in round 6 the same way read at least three verdicts. The names on the sheet are the names the ships spoke under.",
       "deletes": [],
       "firmness": "direct",
@@ -34762,7 +34980,30 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The rounds stay the ones you are learning, but the cards, the drops and the Mystery Crate are new every time you press Again.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Third try tonight, and the first hand is one you have never been dealt. So you fly it differently.",
+        "sparks": [
+          "The building is the same and you learn it. What falls into your hands is not, and you have to make it work. That is the whole reason for try thirty."
+        ],
+        "technique": [
+          "One new number, run.telemetry.luckSeed, written once by runSession.begin and never over a resumed run's own.",
+          "Make it with freshSeed() in src/ui/crucibleLaunch.js for an ordinary start and for every Play again that is no fixed challenge.",
+          "Then change the readers one file at a time, in the order of step 4: swarmDrops.js, swarmSupply.js, swarmFloor.js. Each only swaps run.seed for swarmLuckSeed(run).",
+          "Step 5 moves two draws off the shared random stream. Do it only when the number is there, so recordings do not change.",
+          "Test: no number gives today's run to the last drop; two numbers give different hands; the same number gives the same hand on a second run."
+        ],
+        "bar": [
+          "Every recorded run plays back the same as before.",
+          "Two runs in a row deal a different first hand at least nine times in ten."
+        ],
+        "traps": [
+          "A missing number is the old behaviour, never a fresh draw. A recording has none.",
+          "Daily, practice and pasted codes carry none, or everybody would get another game.",
+          "The rounds keep their own seed."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-HULL-TAGS",
@@ -34927,7 +35168,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 22,
+      "priority": 27,
       "seat": "astra-high",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -34967,7 +35208,32 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "You see who runs the place: her face is sprayed beside \"Madame Kiln presents\" and beside what she says about your run.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You lose, and a woman with a pencil behind her ear looks at you from the paint on the wall as if she had money on it.",
+        "sparks": [
+          "Three flat tones and a cut edge: she looks sprayed through card by somebody in a hurry, and that is the whole charm.",
+          "Only her eyes, 128 wide, above a bad bet. You feel looked at.",
+          "Put her where a real stencil would be: on the steel beside the door, crossed by a seam, so that the plate's rust shows through the white."
+        ],
+        "technique": [
+          "The pictures come from assets/portraits/portrait_kiln.jpg by the script in steps 1 to 4. The polygon and the two cuts were tried on the real picture. Use them as they are.",
+          "Look at both files at 72 px and at 300 px before you touch the screen.",
+          "The door is createSwarmPlayFront in src/ui/orrery/cruciblePreparation.js, its look in src/ui/orrery/pitDoorLayouts.js. Run Over is in crucible.js, with its look in runOverSheetLayouts.js for desktops and crucibleResultsLayouts.js for phones and short windows.",
+          "Set mix-blend-mode to hard-light at 92 per cent over the painted steel, so the wall shows through her. If she goes muddy, use normal at 88.",
+          "Take the four pictures: door and Run Over at 1280x720 and at 844x390."
+        ],
+        "bar": [
+          "At arm's length you see a person, not a blot.",
+          "Nothing on either screen moves down by more than 12 px, and nothing scrolls."
+        ],
+        "traps": [
+          "Where the design says landscapePanel: that piece is gone. Use the panel that createSwarmPlayFront makes today.",
+          "No glow, no outline, no frame round her. She is paint.",
+          "The crews' smiley stays. He is the pilots' mark, she is the boss's."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"PLAY-ONE-PITCH","title":"\"Every wreck sticks to your wrecking ball.\" is the line everywhere","domain":"PLAY","fullRowAt":"c0196beddb"},
     {
@@ -35249,7 +35515,26 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Whatever stops a stranger in the first two minutes is found while it is still cheap to fix.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Somebody who has never heard of the game double clicks it, and ninety seconds later they are swinging a crate.",
+        "sparks": [
+          "Ask the one question that hurts: \"Where did you stop?\" The answer is the next job."
+        ],
+        "technique": [
+          "Build the zip with npm run dist:friend from the newest good candidate. Write one line for Robin to forward.",
+          "Wait for the answers. Nobody helps the two people.",
+          "Write the four answers for each in plans/first-hour/briefs/dir.hit-game.md, section 1, with the kind of computer in three words."
+        ],
+        "bar": [
+          "It opens at the first try on both computers and both people find their own ship."
+        ],
+        "traps": [
+          "Never make up an answer, and never let an agent play the stranger.",
+          "Nothing that tells who the person is goes into the repo."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"GATE-CRASH-NOTE","title":"After a crash the title offers a short report you can save","domain":"GATE","fullRowAt":"c0196beddb"},
     {"id":"LOAD-SOFT-TEXTURE-LIMIT","title":"A launch no longer fails because a picture budget was passed","domain":"LOAD","fullRowAt":"c0196beddb"},
@@ -36135,12 +36420,12 @@
     {
       "id": "CONTENT-HAUL-BRANCH-CARDS",
       "board": "design",
-      "title": "Gun Deck, Bank It, Pack It On, Bow Load: every branch has a haul card",
+      "title": "Gun Deck, Bank It, Bow Load: three more branches have a haul card",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 26,
+      "priority": 31,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -36149,7 +36434,6 @@
         "replays"
       ],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "CONTENT-HAUL-CARDS",
         "SIM-HAUL-KNOCKS",
         "SIM-HAUL-TOOLS",
@@ -36173,8 +36457,8 @@
         "test/deal-pivot.test.mjs",
         "test/deal-reply.test.mjs"
       ],
-      "player": "Whatever you build, one card changes your haul: it shoots with you, it bounces, you throw ships at it, or you ram them on to it.",
-      "design": "Four Swarm cards, one in each branch that is not the Rope's. Each is tier 2, one pick, no ranks, and changes what the haul does, not a number. Only src/systems/haul.js changes what is aboard; the others read or ask.\n1. src/data/pilotTree.js, one row in each branchNodes list: [2, name, line, { id, swarmOnly: true }]. Names, ids and lines exactly:\n   GUNNER: gunner_gun_deck, \"Gun Deck\", \"Every wreck on your haul fires when you fire.\"\n   BRUISER: bruiser_bank_it, \"Bank It\", \"Your loose haul bounces off the first wall.\"\n   CONJURER: conjurer_pack_it_on, \"Pack It On\", \"Throw a ship at your haul and it sticks.\"\n   JUGGERNAUT: juggernaut_bow_load, \"Bow Load\", \"Ships you ram join your haul.\"\n   src/data/pilotLive.js: add the four ids to PILOT_LIVE_NODE_IDS.\n2. Gun Deck. src/systems/weapons.js, straight after the lines that choose between _emitWeaponCone and _emitProjectileVolley, not inside the volley: a plain gun leaves that function early. When e is the pilot, isMissile is false, pilotHas(state, \"gunner_gun_deck\"), state.haul has ships aboard, and at least 15 ticks have passed since the last deck volley (this._gunDeckTick, null on run:started), call this._spawnProjectile(e, w, def, dir, null, false, state, { muzzle, payloadScale: 0.35 }) once for each ship aboard: dir runs from the core out through that ship, muzzle is { x, z, y: 0 } at that ship's place plus its radius along dir. A beam never reaches that line: _serviceShip sends every continuous gun to _serviceBeam. So put the deck volley in one method and call it from both places, in _serviceBeam on a tick the pilot's beam really fires (past its canFire and misfire returns), and give the test a case with wpn_incinerator_m. A cone or a beam (def.coneHalfAngleDeg above 0, or def.projSpeed Infinity) has no bolt to copy: for those the deck fires the plain Autocannon S instead, def this._byId.get(\"wpn_autocannon_s\") and, as the mount, just { defId: \"wpn_autocannon_s\" } (every field a shot reads falls back to the definition), so the card is never dead in anybody's hand. Otherwise they are plain bolts of that gun. Either way they are the pilot's own: they pass through his haul, and their kills are his. They cost no energy and never count as a shot of the gun (Drum and Echo do not see them).\n3. Bank It. src/systems/haul.js: with bruiser_bank_it, the first contact of a flying haul whose burst reason would be \"wall\" does not burst it. Take the speed haulVelocityBefore gives, v, and the contact's normal n (payload.normal, unit length, either way round): the lump leaves at 0.9 x (v - 2 (v . n) n), written in update like every other body change. Nothing comes off, launchTick starts again, and the haul remembers that it has bounced; the second wall bursts it. A machine, a boss and a heavy ship burst it as always, and so does the house ball (data.roomToyId \"foundry_house_ball\"), or this pilot could never break its chain.\n4. Pack It On. src/systems/haul.js, with conjurer_pack_it_on and a haul on the Rope (a bare core counts): a loose wreck thrown by the pilot's Telekinesis takes a seat the moment it touches, without the 20-tick wait. It is thrown while its data.thrownByPlayerUntil has not passed (stampPlayerThrow writes it in _launchSalvo, src/systems/telekinesis.js). A living hostile ship thrown at the haul breaks on it first when it is no heavier than the haul's strength, whatever the haul's own speed: in the haul rule of _pilotContactEffects (src/systems/collisionConsequences.js), with the card, such a target needs closing 45 only and not coreSpeed 45. noteHaulHit runs as always, so its wreck sits. Rocks, crates and billets never stick. src/combat/haulState.js, haulMaySeat: let the caller pass minAge 0 for it.\n5. Bow Load. src/systems/collisionConsequences.js, _pilotContactEffects, in the branch where other === player: with juggernaut_bow_load and something on the pilot's Rope, a hostile ship or drone no heavier than the pilot's own ship that he meets at 45 or more closing breaks, out.kill = { attackerId: state.playerId, sourceKind: \"collision_craft\" }, and noteHaulHit names the core on the Rope, not the pilot. Do the same naming when Snowplough makes the kill. wreck:settled then carries the core, and haul.js seats the wreck as if the haul had broken it, up to the cap. With nothing on the Rope the card does nothing.\n6. Their posters are printed already (FX-CARDSET-ART-NEW: gunner_gun_deck, bruiser_bank_it, conjurer_pack_it_on, juggernaut_bow_load). Use those ids, and draw nothing.\n7. Two stills to look at them. tools/ui-bench.js, seedPilotCardsShot, the hands table: haul2: [[\"gunner_gun_deck\", \"bruiser_bank_it\", \"conjurer_pack_it_on\"]] and haul3: [[\"juggernaut_bow_load\", \"rigger_grapeshot\", \"rigger_magnet_load\"]]. scripts/lib/uiBenchCatalog.mjs, beside the other pilot-cards rows: ids pilot-cards-haul-2 and pilot-cards-haul-3 with pilot \"haul2\" and \"haul3\".",
+      "player": "Whatever you build, one card changes your haul: it shoots with you, it bounces off the first wall, or you ram ships on to it.",
+      "design": "Four Swarm cards, one in each branch that is not the Rope's. Each is tier 2, one pick, no ranks, and changes what the haul does, not a number. Only src/systems/haul.js changes what is aboard; the others read or ask.\n1. src/data/pilotTree.js, one row in each branchNodes list: [2, name, line, { id, swarmOnly: true }]. Names, ids and lines exactly:\n   GUNNER: gunner_gun_deck, \"Gun Deck\", \"Every wreck on your haul fires when you fire.\"\n   BRUISER: bruiser_bank_it, \"Bank It\", \"Your loose haul bounces off the first wall.\"\n   CONJURER: conjurer_pack_it_on, \"Pack It On\", \"Throw a ship at your haul and it sticks.\"\n   JUGGERNAUT: juggernaut_bow_load, \"Bow Load\", \"Ships you ram join your haul.\"\n   src/data/pilotLive.js: add the four ids to PILOT_LIVE_NODE_IDS.\n2. Gun Deck. src/systems/weapons.js, straight after the lines that choose between _emitWeaponCone and _emitProjectileVolley, not inside the volley: a plain gun leaves that function early. When e is the pilot, isMissile is false, pilotHas(state, \"gunner_gun_deck\"), state.haul has ships aboard, and at least 15 ticks have passed since the last deck volley (this._gunDeckTick, null on run:started), call this._spawnProjectile(e, w, def, dir, null, false, state, { muzzle, payloadScale: 0.35 }) once for each ship aboard: dir runs from the core out through that ship, muzzle is { x, z, y: 0 } at that ship's place plus its radius along dir. A beam never reaches that line: _serviceShip sends every continuous gun to _serviceBeam. So put the deck volley in one method and call it from both places, in _serviceBeam on a tick the pilot's beam really fires (past its canFire and misfire returns), and give the test a case with wpn_incinerator_m. A cone or a beam (def.coneHalfAngleDeg above 0, or def.projSpeed Infinity) has no bolt to copy: for those the deck fires the plain Autocannon S instead, def this._byId.get(\"wpn_autocannon_s\") and, as the mount, just { defId: \"wpn_autocannon_s\" } (every field a shot reads falls back to the definition), so the card is never dead in anybody's hand. Otherwise they are plain bolts of that gun. Either way they are the pilot's own: they pass through his haul, and their kills are his. They cost no energy and never count as a shot of the gun (Drum and Echo do not see them).\n3. Bank It. src/systems/haul.js: with bruiser_bank_it, the first contact of a flying haul whose burst reason would be \"wall\" does not burst it. Take the speed haulVelocityBefore gives, v, and the contact's normal n (payload.normal, unit length, either way round): the lump leaves at 0.9 x (v - 2 (v . n) n), written in update like every other body change. Nothing comes off, launchTick starts again, and the haul remembers that it has bounced; the second wall bursts it. A machine, a boss and a heavy ship burst it as always, and so does the house ball (data.roomToyId \"foundry_house_ball\"), or this pilot could never break its chain.\n4. Pack It On. src/systems/haul.js, with conjurer_pack_it_on and a haul on the Rope (a bare core counts): a loose wreck thrown by the pilot's Telekinesis takes a seat the moment it touches, without the 20-tick wait. It is thrown while its data.thrownByPlayerUntil has not passed (stampPlayerThrow writes it in _launchSalvo, src/systems/telekinesis.js). A living hostile ship thrown at the haul breaks on it first when it is no heavier than the haul's strength, whatever the haul's own speed: in the haul rule of _pilotContactEffects (src/systems/collisionConsequences.js), with the card, such a target needs closing 45 only and not coreSpeed 45. noteHaulHit runs as always, so its wreck sits. Rocks, crates and billets never stick. src/combat/haulState.js, haulMaySeat: let the caller pass minAge 0 for it.\n5. Bow Load. src/systems/collisionConsequences.js, _pilotContactEffects, in the branch where other === player: with juggernaut_bow_load and something on the pilot's Rope, a hostile ship or drone no heavier than the pilot's own ship that he meets at 45 or more closing breaks, out.kill = { attackerId: state.playerId, sourceKind: \"collision_craft\" }, and noteHaulHit names the core on the Rope, not the pilot. Do the same naming when Snowplough makes the kill. wreck:settled then carries the core, and haul.js seats the wreck as if the haul had broken it, up to the cap. With nothing on the Rope the card does nothing.\n6. Their posters are printed already (FX-CARDSET-ART-NEW: gunner_gun_deck, bruiser_bank_it, conjurer_pack_it_on, juggernaut_bow_load). Use those ids, and draw nothing.\n7. Two stills to look at them. tools/ui-bench.js, seedPilotCardsShot, the hands table: haul2: [[\"gunner_gun_deck\", \"bruiser_bank_it\", \"conjurer_pack_it_on\"]] and haul3: [[\"juggernaut_bow_load\", \"rigger_grapeshot\", \"rigger_magnet_load\"]]. scripts/lib/uiBenchCatalog.mjs, beside the other pilot-cards rows: ids pilot-cards-haul-2 and pilot-cards-haul-3 with pilot \"haul2\" and \"haul3\".\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: build three cards, not four. Pack It On (step 4, conjurer_pack_it_on) throws ships with Telekinesis, and what Telekinesis becomes is being settled in .devshots/companion-1231/PLAN.md. Leave it out, with its id, its row and its place in the bench hands. In step 7 the hands are haul2: gun deck, bank it, grapeshot and haul3: bow load, magnet load, runaway.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/pilotTree.js,src/data/pilotLive.js,src/systems/haul.js,src/combat/haulState.js,src/systems/weapons.js,src/systems/collisionConsequences.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/haul-branch-cards.test.mjs -- node --test test/haul-branch-cards.test.mjs test/haul.test.mjs test/haul-cards.test.mjs test/pilot-tree-no-dead-cards.test.mjs test/ovh-01a-pilot-tree.test.mjs test/swarm-hand.test.mjs test/deal-pivot.test.mjs test/deal-reply.test.mjs\ntest/haul-branch-cards.test.mjs: hauls made by real breaks, each case run with the card and again without it, where it must fail. Gun Deck, with the plain starter gun: holding fire for 60 ticks with three aboard gives at least two deck volleys of 3 bolts, never less than 15 ticks apart, each bolt leaving away from the core, none hits the haul, and a kill by one is the pilot's. Bank It: let go at a hall wall at 200 WU/s it comes back at 180 on the mirror line with all aboard, and the second wall bursts it; a fixed solid with the house ball's roomToyId bursts it at once. Pack It On: a wreck thrown by a real Telekinesis cast sits on touch; a living Wasp thrown at a still haul breaks and sits; a Bruiser thrown at a bare crate does not; a rock never does. Bow Load: ramming a Wasp at 60 with a crate on the Rope puts one aboard; with an empty Rope it is just a ram.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Only flights that hold a card may move; four more cards in the pool can move a dealt hand.\nLook: node scripts/ui-bench.mjs --shot=pilot-cards-haul-2, then --shot=pilot-cards-haul-3, both opened. Each picture says its card with the words covered.",
       "deletes": [],
       "firmness": "direct",
@@ -36186,7 +36470,32 @@
         "The evolution deal is independent. When the haul earns its own cards, try one in the existing hand first. Keep the earned rank, a ready evolution and the boss reward. Skip a forced rotation that occupies a slot every other hand."
       ],
       "outcome": "Whatever you build, one card changes your haul: it shoots with you, it bounces, you throw ships at it, or you ram them on to it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Six dead Wasps on your Rope, and when you pull the trigger all six fire outward.",
+        "sparks": [
+          "Gun Deck turns a pile of rubbish into a broadside. Spin it and you are a firework with a pilot.",
+          "Bank It is a snooker shot: aim at the wall, hit what hides behind the pillar.",
+          "Bow Load: you ram a Wasp and it does not fall off. It joins."
+        ],
+        "technique": [
+          "Write the three rows into GUNNER, BRUISER and JUGGERNAUT in src/data/pilotTree.js and the ids into src/data/pilotLive.js.",
+          "Gun Deck: one method in src/systems/weapons.js, called after the ordinary shot and from _serviceBeam, at most once in 15 ticks, one plain bolt for each ship aboard at 35 per cent.",
+          "Bank It: in src/systems/haul.js the first wall turns the lump round. Use the speed from haulVelocityBefore, mirror it on the contact's normal, keep nine tenths.",
+          "Bow Load: in _pilotContactEffects in src/systems/collisionConsequences.js, name the load and not the pilot as the thing that broke the ship. haul.js then seats it by itself.",
+          "One real fight for each card in test/haul-branch-cards.test.mjs."
+        ],
+        "bar": [
+          "The deck's bolts are seen to leave the wrecks, not your nose.",
+          "A banked lump keeps its shape through the bounce."
+        ],
+        "traps": [
+          "A beam gun never reaches the volley line. Call the deck from the beam too, and test it with wpn_incinerator_m.",
+          "The house ball and a boss end a banked lump as always.",
+          "None of these may cost energy."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-LIVE-CORES",
@@ -37577,7 +37886,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 25,
+      "priority": 28,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -37589,7 +37898,6 @@
         "PLAY-OPEN-QUIET",
         "SIM-ROUND-LEDGER",
         "SIM-HAUL-LET-GO",
-        "DIRECT-OWNER-FLIES-THE-HAUL",
         "CONTENT-CHARGES"
       ],
       "files": [
@@ -37618,7 +37926,31 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "Kiln's bet costs you Scrap when you lose it, and it is not the same bet every run.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "\"Take it. 120 down.\" You have 600 Scrap and a good feeling. Round 6: let go of eight at once.",
+        "sparks": [
+          "The bet changes how you fly the round, not how well. Eight at once means you hold on two seconds longer than is wise.",
+          "She says \"Mine, then.\" and nothing else. Three words, and you want it back.",
+          "A bet you can lose is the only reason to look at your purse."
+        ],
+        "technique": [
+          "kilnAnte(credits) beside KILN_WAGERS in src/data/swarmCourseCast.js: a fifth, rounded down to ten, nothing under 50. Both screens and the run call it.",
+          "Follow steps 1 and 2 for the money. Spend through run:spendRequested, then read the run again, because a spend replaces it.",
+          "The three new bets and the table of pairs are in steps 3 and 4. Each new bet gets its own arm in _settleKilnWager: the last arm there treats every unknown id as the boss bet.",
+          "Test each bet won and lost, a death in the round, a purse that drops under 50 between offer and press, and a run resumed in the middle."
+        ],
+        "bar": [
+          "You pass on one bet in three.",
+          "A lost ante is never charged twice, and never comes back."
+        ],
+        "traps": [
+          "Nothing about the bet is shown in the fight except what is there today.",
+          "Do not put the offer in the break after rounds 10 and 20, where the pilot can walk out with it unpaid.",
+          "In the train level a door stage has no count of eight small ships to gather. Offer the first bet of the pair there."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-SHEET-TO-CLIPBOARD",
@@ -37671,7 +38003,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 30,
       "seat": "astra-high",
       "budgetMin": 150,
       "parallelSafe": true,
@@ -37715,7 +38047,32 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "The replay follows your haul, stays on it when it comes apart, and happens in the room you were in.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The replay. Your nine ships swing out, leave, cross the whole hall, and come apart against a press. The camera stays on the burst and lets you enjoy it.",
+        "sparks": [
+          "The film is cut like a sports replay: wide for the swing, hold for the hit, and one full second of pieces flying before it ends.",
+          "It happens in the room you were in. The press you used is standing there.",
+          "If the game did not catch all of it, there is no button. A bad replay is worse than none."
+        ],
+        "technique": [
+          "First make the promise true (the part that was FX-R-RECAP-REPLAY): only a whole clip reaches result.highlight, and a win waits a good second for its last blow.",
+          "Then the tape: killcamAftermathSamples in src/sim/killcamTape.js gives 36 samples for a haul. Count the ring: 282 of 300 ticks.",
+          "Then the camera in src/render/killcamStage.js. For a haul it does not circle. It uses the same tilt and lens as flight, holds the middle of pilot and load, then stays on the burst point.",
+          "Then the room in src/render/replayEnvironment.js: one floor plane and the solids near the burst as dark boxes, cut off at flight height so that none hides the hit.",
+          "Light it from behind the burst with one warm light, so wrecks are outlines with a bright rim."
+        ],
+        "bar": [
+          "Somebody who did not play can say what happened.",
+          "Two materials and one batch of boxes. The film starts within 0.3 s of the key."
+        ],
+        "traps": [
+          "A pillar is 140 high and would stand in front of the burst. Cut it.",
+          "A dead ship and its wreck are two bodies on the tape. Never draw both.",
+          "A rope relay keeps today's film."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-OWN-FACE-IN",
@@ -38078,26 +38435,22 @@
     {
       "id": "DIRECT-THREE-RUNS-ONE-EVENING",
       "board": "director",
-      "title": "Play the first ten Foundry rounds again for a different reason",
+      "title": "Play the train level three times in one evening, for three different reasons",
       "domain": "DIRECT",
       "lane": "direct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 38,
+      "priority": 33,
       "seat": "director",
       "budgetMin": 100,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-EVO-EARLY",
-        "CONTENT-HAUL-BRANCH-CARDS",
-        "CONTENT-KILN-BETS-STAKE",
+        "DIRECT-LAST-TRAIN-SWITCH-ON",
         "SIM-RUN-LUCK",
-        "PLAY-CHARGE-SHEET",
-        "PLAY-WALK-OR-STAY",
-        "SIM-HOUSE-BALL",
-        "FX-HAUL-BUILDS-THE-BAND"
+        "CONTENT-HAUL-CARDS",
+        "PLAY-CHARGE-SHEET"
       ],
       "files": [
         "src/data/swarmCourseCast.js",
@@ -38123,7 +38476,28 @@
         "Turnaround director, 21 December 2026: somebody plays the free ten rounds as a whole before the public does."
       ],
       "outcome": "I came back because I knew what I would try next, then the game gave me a reason to change my mind.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You came back to try the other card. Ten minutes later you have forgotten which card it was and you are out of breath.",
+        "sparks": [
+          "Fly one run with no gun at all. If that is the best of the three, say so loudly.",
+          "Write down the moment you wanted to stop. That minute is the job."
+        ],
+        "technique": [
+          "One boot, three runs: one as it comes, one with a first card you would never take, one that returns to the trick you liked.",
+          "After each, one line: what you tried, what got you, what you wanted next.",
+          "Then look for the trick that won all three. If there is one, the scene needs a place where it fails."
+        ],
+        "bar": [
+          "You can name one change of plan and what caused it.",
+          "The third run is not the first one again."
+        ],
+        "traps": [
+          "A list of small faults is not the result. One thing to change is.",
+          "Do not count minutes played."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "DIRECT-FIVE-MORE-STRANGERS",
