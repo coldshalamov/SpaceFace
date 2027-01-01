@@ -8,7 +8,8 @@ import * as T from 'three';
 export const GROUP = 192, GROUPS = 40, SLOTS = 8, TRAIL = 32, TRAIL_DT = 1 / 60;
 export const FREE = 0, AT_HAND = 1, AT_HULL = 2;
 
-const grain = /* glsl */`
+export const FLIGHT_GROUPS = 128, FLIGHT_SLOTS = 160;
+const grain = batch => /* glsl */`
   precision highp float;
   attribute vec2 seat;   // group, place in the group
   attribute vec4 seed;
@@ -17,6 +18,10 @@ const grain = /* glsl */`
   uniform float hold;
   uniform vec2 res;
   uniform float t, ppm;
+  #ifdef FLIGHT
+  uniform highp sampler2D book;
+  vec4 readAt(int i, int j){ return texelFetch(book, ivec2(j,i), 0); }
+  #else
   uniform vec4 shape[${SLOTS}]; // centre, radius, hole
   uniform vec4 mood[${SLOTS}];  // anchor, light, draw (how far the bell has drawn in), ripple
   uniform vec4 pull[${SLOTS}];  // which way it is stretched, whole (1: no gaps), spin
@@ -25,6 +30,7 @@ const grain = /* glsl */`
   uniform float high[${SLOTS}]; // and how high the rim itself hangs
   uniform vec4 crew[${GROUPS}]; // from, to, how far on the way, size
   uniform vec4 rank[${GROUPS}]; // place among those of its ring, and how many they are: before, after
+  #endif
   uniform vec4 trail[${TRAIL}]; // hand, hull: now, and every sixtieth of a second before
   varying vec2 q;
   varying vec4 tint;
@@ -39,7 +45,13 @@ const grain = /* glsl */`
   }
   // xy where, z light, w how deep the blue
   vec4 place(int s, float at, float of, out vec2 run, out vec2 c, out float up){
+    #ifdef FLIGHT
+    vec4 S = readAt(s,0), M = readAt(s,1), P = readAt(s,2), D = readAt(s,3), A = readAt(s,4);
+    float height = D.y, base = D.z, speed = D.x;
+    #else
     vec4 S = shape[s], M = mood[s], P = pull[s];
+    float height = rise[s], base = high[s], speed = grow[s];
+    #endif
     float n = (at + .5)/of;
     float hole = S.w, body = 1. - smoothstep(.45, .8, hole);
     float r = sqrt(mix(hole*hole, 1., n));
@@ -55,15 +67,15 @@ const grain = /* glsl */`
     float R = S.z*(r + bend + lap)*(1. - close);
     vec2 dir = vec2(cos(a), sin(a));
     vec2 p = dir*R;
-    up = rise[s]*(.9 - r*r*(1.05 + .25*M.z) + bend*2. + (.16*seed.w - .08))*(1. + .5*close) + high[s];
+    up = height*(.9 - r*r*(1.05 + .25*M.z) + bend*2. + (.16*seed.w - .08))*(1. + .5*close) + base;
     // Loose ones: a few that never quite keep up.
     float loose = step(body > .5 ? .9 : .72, seed.z);
     p *= 1. + loose*(body > .5 ? 1. : .5 - 1.1*step(.5, seed.x))*(.10 + .25*seed.w)*(.6 + .4*sin(t*2. + seed.x*40.));
     float l = length(P.xy);
     if (l > .001) { vec2 h = P.xy/l; p += h*dot(p,h)*l - vec2(-h.y,h.x)*dot(p,vec2(-h.y,h.x))*l*.45; }
-    float fling = clamp(grow[s]/90., 0., 1.);
-    vec2 go = dir*grow[s]*(.35 + seed.w);
-    p -= dir*grow[s]*.05*seed.w*seed.w;
+    float fling = clamp(speed/90., 0., 1.);
+    vec2 go = dir*speed*(.35 + seed.w);
+    p -= dir*speed*.05*seed.w*seed.w;
     c = S.xy;
     if (M.x > .5) {
       // The middle is with you now. The rim hears of it a moment later, and the loose ones later still.
@@ -80,7 +92,7 @@ const grain = /* glsl */`
       c += home;
     }
     // Bands of light going out through it, bent as they go.
-    float calm = rise[s] > 2. ? .38 : 1.;
+    float calm = height > 2. ? .38 : 1.;
     float band = .5 + .5*sin(r*19. - t*2.3 + calm*(1.6*sin(a*3. + t*.37) + 1.2*slow));
     float fine = .5 + .5*sin(r*47. + t*1.7 - a*2.);
     float crest = band*band*band*band;
@@ -95,18 +107,49 @@ const grain = /* glsl */`
     float gap = P.z >= 1. ? 1. : smoothstep(.0, .03, P.z - fract(.25 - a/TAU));
     lit *= mix(.1, 1., gap)*(1. - .45*loose*body);
     run = (vec2(-dir.y, dir.x)*.8 + dir*slow*.9)*(body > .5 ? 1.1 : .9)/ppm*(.5 + lit) + go*(body > .5 ? .006 : max(.012*loose, .026*fling));
+    #ifdef FLIGHT
+    if (D.w == 1.) {
+      // A pressure front has an exact outside edge. Stragglers trail inside it.
+      p = dir*S.z*min(1., r + min(0., bend) - loose*.045*seed.w);
+      run = vec2(-dir.y,dir.x)*(.6 + seed.y)/ppm;
+    } else if (D.w == 2.) {
+      float arc = (fract(a/TAU) - .5)*A.y;
+      vec2 d = vec2(cos(A.x + arc), sin(A.x + arc));
+      p = d*S.z*(r + bend + loose*.09*seed.w);
+      run = vec2(-d.y,d.x)*(.5 + seed.z)/ppm;
+      lit *= 1. - smoothstep(.28,.5,abs(arc)/A.y);
+    } else if (D.w == 3.) {
+      vec2 axis = vec2(cos(A.x),sin(A.x)), side = vec2(-axis.y,axis.x);
+      p = axis*p.x + side*p.y*A.y;
+      lit *= .72 + .28*sin(a);
+    } else if (D.w == 4.) {
+      float f = fract(n + t*.28), wave = sin(f*3.14159);
+      vec2 side = vec2(-A.y,A.x)/max(.01,length(A.xy));
+      p = A.xy*f + side*wave*(A.z*length(A.xy) + sin(f*17. - t*6.)*(seed.x-.5)*4./ppm);
+      up += A.w*f;
+      run = A.xy*.012;
+      lit *= .35 + .65*wave;
+    }
+    #endif
     return vec4(p, M.y*lit, clamp(1. - band + .5*loose, 0., 1.));
   }
   void main(){
     int g = int(seat.x);
+    #ifdef FLIGHT
+    vec4 C = readAt(g,5), K = readAt(g,6);
+    float dest = readAt(int(C.y),1).y;
+    if (readAt(int(C.x),1).y + dest <= 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
+    #else
+    float dest = mood[int(crew[g].y)].y;
     vec4 C = crew[g], K = rank[g];
     // Asleep: nothing to draw, and nothing to work out.
     if (mood[int(C.x)].y + mood[int(C.y)].y <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    #endif
     vec2 ra, rb, ca, cb;
     float ua, ub;
-    vec4 a = place(int(C.x), seat.y*K.y + K.x, K.y*${GROUP}., ra, ca, ua);
+    vec4 a = place(int(C.x), seat.y*K.y + K.x, K.y*${batch}., ra, ca, ua);
     if (C.z > 0.) {
-      vec4 b = place(int(C.y), seat.y*K.w + K.z, K.w*${GROUP}., rb, cb, ub);
+      vec4 b = place(int(C.y), seat.y*K.w + K.z, K.w*${batch}., rb, cb, ub);
       // It turns into the new shape, it does not cut across itself: round the middle the short way, while the middle
       // moves. The side that faces the new place leaves first, so that the ring peels off and closes.
       vec2 way = cb - ca;
@@ -122,7 +165,7 @@ const grain = /* glsl */`
       ra = mix(ra, rb, f) + bow*(way*.05 + side*turn*R*.05 + d*(lb - la)*.06);
       ua = mix(ua, ub, f);
       a = vec4(d*R, mix(a.zw, b.zw, f));
-      a.z = mix(a.z, .75*max(mood[int(C.y)].y, .5), bow*.6);
+      a.z = mix(a.z, .75*max(dest, .5), bow*.6);
     }
     a.xy += ca;
     vec4 p = projectionMatrix*modelViewMatrix*vec4(a.x, ua, -a.y, 1.);
@@ -224,10 +267,15 @@ const heartOf = /* glsl */`
   void main(){ float d = length(q), c = 1. - smoothstep(2.5, 3.6, d), h = exp(-.16*d*d*.5)*.55*(1.-smoothstep(10.,14.,d));
     gl_FragColor = vec4(vec3(.93,.99,1.)*c + vec3(.2,.65,1.)*h*(1.-c), c); }`;
 
-export function createBell() {
+export function createBell(flight = false) {
+  const slots = flight ? FLIGHT_SLOTS : SLOTS, count = flight ? FLIGHT_GROUPS : GROUPS;
+  const batch = GROUP * GROUPS / count;
   const u = { page: { value: new T.Vector4() }, hold: { value: 1e3 }, res: { value: new T.Vector2() }, t: { value: 0 }, ppm: { value: 1 }, hand: { value: new T.Vector2() }, heart: { value: 1 } };
   for (const [name, n] of [['shape', SLOTS], ['mood', SLOTS], ['pull', SLOTS], ['crew', GROUPS], ['rank', GROUPS], ['trail', TRAIL]])
     u[name] = { value: Array.from({ length: n }, () => new T.Vector4()) };
+  // Five texels per ring and two per group, independent of vertex uniform limits.
+  const data = flight ? new Float32Array(slots * 28) : null;
+  if (flight) u.book = { value: new T.DataTexture(data, 7, slots, T.RGBAFormat, T.FloatType) };
   u.grow = { value: new Float32Array(SLOTS) };
   u.rise = { value: new Float32Array(SLOTS) };
   u.high = { value: new Float32Array(SLOTS) };
@@ -237,7 +285,7 @@ export function createBell() {
   const seat = new Float32Array(GROUPS * GROUP * 2), seed = new Float32Array(GROUPS * GROUP * 4);
   const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < GROUPS * GROUP; i++) {
-    seat[i * 2] = Math.floor(i / GROUP); seat[i * 2 + 1] = i % GROUP;
+    seat[i * 2] = Math.floor(i / batch); seat[i * 2 + 1] = i % batch;
     for (let k = 0; k < 4; k++) seed[i * 4 + k] = hash(i, k + 1);
   }
   grains.setAttribute('seat', new T.InstancedBufferAttribute(seat, 2));
@@ -248,13 +296,13 @@ export function createBell() {
   plates.instanceCount = SLOTS;
   grains.instanceCount = GROUPS * GROUP;
   const group = new T.Group();
-  const parts = [[plates, skinAt, skin], [grains, grain, light], [quad, heartAt, heartOf]].map(([g, v, f], i) => {
+  const parts = [[plates, skinAt, skin], [grains, (flight ? '#define FLIGHT\n' : '') + grain(batch), light], [quad, heartAt, heartOf]].map(([g, v, f], i) => {
     const m = new T.Mesh(g, make(v, f));
     m.frustumCulled = false; m.renderOrder = 900 + i;
     group.add(m);
     return m;
   });
-  const crew = Array.from({ length: GROUPS }, () => ({ from: 0, to: 0, way: 0 }));
+  const crew = Array.from({ length: count }, () => ({ from: 0, to: 0, way: 0 }));
   let clock = 0, fresh = true;
   return {
     mesh: group, crew,
@@ -296,6 +344,15 @@ export function createBell() {
       }
       trail[0].set(hand.x, hand.y, hull.x, hull.y);
       rings.forEach((q, i) => {
+        if (flight) {
+          const j = i * 28;
+          data[j] = q.x; data[j+1] = q.y; data[j+2] = q.r; data[j+3] = q.hole ?? .9;
+          data[j+4] = q.at || 0; data[j+5] = q.light; data[j+6] = q.draw || 0; data[j+7] = q.ripple ?? .5;
+          data[j+8] = q.sx || 0; data[j+9] = q.sy || 0; data[j+10] = q.whole ?? 1; data[j+11] = q.spin ?? .35;
+          data[j+12] = q.grow || 0; data[j+13] = q.rise || 0; data[j+14] = q.high || 0; data[j+15] = q.mode || 0;
+          data[j+16] = q.a || 0; data[j+17] = q.b || 0; data[j+18] = q.c || 0; data[j+19] = q.d || 0;
+          if (i >= SLOTS) return;
+        }
         u.shape.value[i].set(q.x, q.y, q.r, q.hole ?? 0.8);
         u.grow.value[i] = q.grow ?? 0;
         u.rise.value[i] = q.rise ?? 0;
@@ -305,17 +362,29 @@ export function createBell() {
       });
       for (let i = rings.length; i < SLOTS; i++) u.mood.value[i].set(0, 0, 0, 0);
       staff(crew, wants, fresh);
-      const before = new Array(SLOTS).fill(0), after = new Array(SLOTS).fill(0);
+      if (flight) for (const c of crew) {
+        if (c.from === c.to) continue;
+        c.way += dt / (rings[c.to].arrive ?? swim);
+        if (c.way >= 1) { c.from = c.to; c.way = 0; }
+      }
+      const before = new Array(slots).fill(0), after = new Array(slots).fill(0);
       for (const c of crew) { before[c.from]++; after[c.to]++; }
-      const a = new Array(SLOTS).fill(0), b = new Array(SLOTS).fill(0);
+      const a = new Array(slots).fill(0), b = new Array(slots).fill(0);
       crew.forEach((c, i) => {
+        if (flight) {
+          const j = i * 28 + 20;
+          data[j] = c.from; data[j+1] = c.to; data[j+2] = c.way; data[j+3] = size;
+          data[j+4] = a[c.from]++; data[j+5] = before[c.from]; data[j+6] = b[c.to]++; data[j+7] = after[c.to];
+          return;
+        }
         if (c.from !== c.to) { c.way += dt / swim; if (c.way >= 1) { c.from = c.to; c.way = 0; } }
         u.crew.value[i].set(c.from, c.to, c.way, size);
         u.rank.value[i].set(a[c.from]++, Math.max(1, before[c.from]), b[c.to]++, Math.max(1, after[c.to]));
       });
+      if (flight) u.book.value.needsUpdate = true;
       fresh = false;
     },
-    dispose() { for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
+    dispose() { u.book?.value.dispose(); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); } },
   };
 }
 

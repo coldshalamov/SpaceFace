@@ -530,6 +530,15 @@ export function createTargetReticle({
       v.age = now - v.born;
       if (v.age < -0.05 || v.age > (F.reduced ? SHOVE.restS : SHOVE.total)) { v.end(); continue; }
       toLocal(v.centre.gx, v.centre.gz, tl); v.centre.x = tl.x; v.centre.z = tl.z;
+      if (blue) {
+        for (const h of v.impacts.values()) {
+          const row = hitBody(h.id, h.gen);
+          if (!row) { h.gone = true; continue; }
+          toLocal(row.pos.x, row.pos.z, tl);
+          h.x = tl.x; h.z = tl.z; h.y = row.pos.y || 0;
+        }
+        continue;
+      }
       for (let i = 0; i < v.n; i++) {
         if (!v.hit[i]) continue;
         const body = v.gone[i] || v.let[i] >= 0 ? null : hitBody(v.id[i], v.gen[i]);
@@ -803,8 +812,8 @@ export function createTargetReticle({
     F.effort = F.arms.work >= 0 || toolAim || swarm.lift.aiming ? 1 : s.on ? s.load : 0;
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
-    works.draw(F);
-    blue?.update(F, camera);
+    if (blue) blue.update(F, camera, swarm, works);
+    else works.draw(F);
     return swarm.draw(F) || !!blue;
   }
 
@@ -845,7 +854,7 @@ export function createTargetReticle({
       const v = swarm.shove({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId, free,
         axis: Math.hypot(hx, hz) > 1 ? Math.atan2(hz, hx) : 0 });
       v.tick = Number(String(p.fieldId).split('_').at(-2));
-      toLocal(p.center.x, p.center.z, tl); blue?.wave(tl.x, tl.z, p.radius);
+      if (blue) v.impacts = new Map();
       if (!free) swarm.send(ARM_OF.shove, true);
     },
     /** The force as it arrives: small Brood the cast could not name, and all who are hit by a Shove nobody pressed. */
@@ -858,7 +867,11 @@ export function createTargetReticle({
         }
         if (c.kind !== 'repulsor') continue;
         const v = castOf(c.fieldId), body = v && hitBody(c.targetId, c.generation);
-        if (body) v.adopt(hitRow(c.targetId, c.generation, 0, 0, 0, body));
+        if (body && blue && !v.impacts.has(c.targetId)) {
+          v.impacts.set(c.targetId, { id: c.targetId, gen: c.generation, r: body.radius || 5,
+            at: worldNowFor(stateRef) - v.born, side: Math.atan2(c.dz, -c.dx) });
+        }
+        if (body && !blue) v.adopt(hitRow(c.targetId, c.generation, 0, 0, 0, body));
       }
     },
     /** What stands under the target this frame. */

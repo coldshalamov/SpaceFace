@@ -1431,8 +1431,9 @@ export function createLivingPointer() {
     claw.on = g.on && !F.asleep && c.on; claw.x = CX; claw.y = CY; claw.z = CZ;
 
     under.used = top.used = 0;
-    strike(); haulIn(); liftUp(dt);
-    // The blue creature (alien/everywhere.js) is the body, the marks and the eye. What a power does is still drawn here.
+    if (!F.bare) strike();
+    haulIn(); liftUp(dt);
+    // The blue creature (alien/everywhere.js) is the body, the marks and the eye. It also draws Shove and Pin.
     if (!F.bare) { copy(under, 1); copy(under, 2); }
     const m = F.mark;
     if (!F.bare && m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {

@@ -2,7 +2,8 @@
 // itself behind when you move. What you choose, it goes and closes round. What is on your Rope, it holds. What you throw
 // out of your hull is a part of it. The rest of it sleeps on your ship.
 // Nothing here decides anything: targetReticle.js fills one record a frame (createPointerFrame in livingPointer.js).
-import { AT_HAND, AT_HULL, createBell } from './bell.js';
+import { createPowers } from './powers.js';
+import { AT_HAND, AT_HULL, createBell, FLIGHT_SLOTS } from './bell.js';
 import { roundOnGlass } from './aboard.js';
 
 const HAND = 0, HULL = 1, MARK = 2, LOAD = 3, WAVE = 4, REACH = 5, ASLEEP = 6, MARK_2 = 7;
@@ -11,18 +12,19 @@ const near = (v, to, k, dt) => v + (to - v) * (1 - Math.exp(-k * dt));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createEverywhere() {
-  const bell = createBell();
+  const bell = createBell(true);
   const rings = Array.from({ length: 8 }, () => ({ x: 0, y: 0, r: 1, hole: 0.85, at: 0, light: 0, draw: 0, ripple: 1, sx: 0, sy: 0, whole: 1, spin: 0.2, grow: 0, rise: 0, high: 0 }));
-  const wants = new Array(8).fill(0), hand = { x: 0, y: 0, nx: 0, ny: 0 }, hull = { x: 0, y: 0 };
+  const wants = new Array(FLIGHT_SLOTS).fill(0), hand = { x: 0, y: 0, nx: 0, ny: 0 }, hull = { x: 0, y: 0 };
+  const powers = createPowers(rings, wants, bell.crew);
   const lens = { x: 0, z: 0, on: false }, wave = { x: 0, y: 0, r: 100, age: 9 };
   let marked = null, seat = MARK, closing = 1, grip = 0, left = 1, hurt = 0, touch = 0, t = 0;
   const groups = px => clamp(Math.round(px / 9), 2, 9);
   return {
-    mesh: bell.mesh,
+    mesh: bell.mesh, rings, wants,
     rest() { bell.mesh.visible = false; lens.on = false; },
     wave(x, z, r) { wave.x = x; wave.y = -z; wave.r = r; wave.age = 0; },
-    reproject(dx, dz) { bell.shift(dx, -dz); lens.x += dx; lens.z += dz; wave.x += dx; wave.y -= dz; },
-    update(F, camera) {
+    reproject(dx, dz) { powers.shift(dx,dz); bell.shift(dx, -dz); lens.x += dx; lens.z += dz; wave.x += dx; wave.y -= dz; },
+    update(F, camera, swarm, works) {
       const dt = F.dt, c = F.core, m = F.mark, s = F.ship, q = F.load, on = c.on && !F.asleep;
       bell.mesh.visible = F.fade > 0.003 && !F.asleep && !!camera;
       if (!bell.mesh.visible) { lens.on = false; return; }
@@ -85,17 +87,26 @@ export function createEverywhere() {
       W.r = s.r + (wave.r - s.r) * (1 - (1 - k) ** 2.4); W.grow = flying ? 2.4 * wave.r / WAVE_S * (1 - k) ** 1.4 * 0.3 : 0;
       W.light = flying ? F.fade * 1.4 * (1 - k * k) : 0;
 
-      wants[HAND] = 3;
-      wants[HULL] = B.light > 0.02 ? 3 : 0;
+      wants[HAND] = 10;
+      wants[HULL] = s.on ? 12 : 0;
       wants[MARK] = wants[MARK_2] = 0;
-      wants[seat] = m.on && !m.scout ? groups(markPx) : 0;
-      wants[LOAD] = grip > 0.3 && q.on ? groups(L.r / px) : 0;
-      wants[REACH] = ask ? 1 : 0;
-      wants[WAVE] = flying ? 16 : 0;
+      wants[seat] = m.on && !m.scout ? 3 * groups(markPx) : 0;
+      wants[LOAD] = grip > 0.3 && q.on ? 3 * groups(L.r / px) : 0;
+      wants[REACH] = ask ? 3 : 0;
+      wants[WAVE] = flying ? 48 : 0;
       wants[ASLEEP] = 0;
       const Z = rings[ASLEEP];
       Z.x = hull.x; Z.y = hull.y; Z.high = s.y; Z.r = s.r; Z.light = 0;
-      wants[ASLEEP] = 40 - wants.reduce((a, b) => a + b, 0);
+      const { press, spare } = powers.update(F, swarm, works);
+      const working = wants.slice(8).some(Boolean);
+      if (working) {
+        wants[HAND] -= 4;
+        wants[HULL] = Math.max(0, wants[HULL] - 7);
+      }
+      wants[ASLEEP] = spare + (working ? 4 + (s.on ? 7 : 0) : 0);
+      B.draw = press;
+      B.light = s.on ? F.fade * (.42 + press*.68 + .22*F.effort) * (working ? .64 : 1) : 0;
+      H.light *= working ? .78 : 1;
 
       bell.update({ t, dt, hand, hull, rings, wants, ppm: 1 / Math.max(0.01, s.wpp), size: 1.05, heart: on ? F.fade : 0, swim: F.snap ? 0.01 : flying ? 0.09 : 0.28 }, F.width, F.height);
     },
