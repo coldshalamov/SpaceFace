@@ -39,6 +39,7 @@ import { WEAPON_SOCKET_NAME, createWeaponVfxPresenter } from '../../weapons/inde
 import { GateAperture } from '../gateAperture.js';
 import { SPR_FLASH, resolveMasslineAccessibilityPolicy, writeTetherVisualEndpoints, MINING_BEAM_RELEASE_S, SPR_COMBUSTION, SPR_PUFF, VFX_POWER_PREVIEW_HZ, _tableLookAtScratch, _trailDrawnBody, cueChanged, hideCue, publishCue, scaleTint, wantedRingRimHalfWidth } from '../handlers/shared.js';
 import { MasslineReleaseMatter } from '../masslineReleaseMatter.js';
+import { SlingWake } from '../slingWake.js';
 import { createMonofilamentBlade } from '../monofilamentBlade.js';
 import { createSeamMarkerPipelineMesh } from '../salvoSections.js';
 import { SPRITE_CAP } from '../transientSprites.js';
@@ -1157,6 +1158,7 @@ export function initPools(vfx) {
     vfx._initFreightLane();
     vfx._initStormZones();
     vfx._initApexFlare();
+    if (vfx._scene) vfx._slingWake = new SlingWake(vfx._scene, (x, z, out) => vfx._toLocalXZ(x, z, out));
     vfx._gateAperture = new GateAperture(vfx._scene);
     vfx._initSeamMarkers();
     vfx._initCombatBeams();

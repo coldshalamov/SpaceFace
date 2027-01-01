@@ -429,6 +429,13 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && !(host._apexFlare && host._apexFlare.active),
     },
     {
+      id: 'slingWake',
+      draws: ['_slingWake'],
+      wakeOn: ['massline:sling'],
+      run: (host, dt) => host._slingWake?.update(dt, host.state, host.state?.render?.camera) || false,
+      idle: (host, live) => !live,
+    },
+    {
       id: 'tumbleBodyLanguage',
       wakeOn: ['combat:tumbled', 'massline:recovering', 'massline:recovered'],
       wakeOnChange: ['tumbleEpoch', 'mode'],

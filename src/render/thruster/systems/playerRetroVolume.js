@@ -351,7 +351,11 @@ export class PlayerRetroJets {
     // The only hide that is not a lost demand: the jet has run out of length (see RETRO_BORN_SPAN).
     const demandedLength = p.lengthWU != null ? p.lengthWU : this.recipe.lengthWU;
     if (!(demandedLength >= RETRO_MIN_VISIBLE_WU)) {
+      // Too short to see is not the same as off. While it is still asked for it goes on spooling up in the dark:
+      // thrown away here, the soft jets of an ordinary banked turn started from nothing every frame and never lit.
+      const { spool, bite } = this;
       this.reset();
+      if (this.demand > 0) { this.spool = spool; this.bite = bite; }
       return { live: 0, construction: RETRO_JET_CONSTRUCTION };
     }
 

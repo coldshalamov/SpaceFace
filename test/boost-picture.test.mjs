@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { ramWeight } from '../src/presentation/ramPicture.js';
 import { registerTimeBeats } from '../src/render/timeBeats.js';
-import { presentBowl, presentSling } from '../src/render/vfx/shipTrickVfx.js';
+import { presentRam, presentSling } from '../src/render/vfx/shipTrickVfx.js';
 import { presentShipDash } from '../src/render/vfx/shipManeuverVfx.js';
 import { engineCoughs, enginesDark } from '../src/render/vfx/effectsCause.js';
-import { integrateRetroSpool } from '../src/render/thruster/systems/playerRetroVolume.js';
+import { integrateRetroSpool, PlayerRetroJets, applyPlayerRetroVolume, RETRO_MIN_VISIBLE_WU } from '../src/render/thruster/systems/playerRetroVolume.js';
+import { SlingWake } from '../src/render/vfx/slingWake.js';
+import * as THREE from 'three';
 
 function rig() {
   const lines = [], ship = { id: 1, alive: true, radius: 12, rot: 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 } };
@@ -50,17 +52,90 @@ test('a slammed jet is at full on its first frame, even if its command lands a f
   assert.ok(integrateRetroSpool(late, 1.4, 1 / 60) < 0.2, 'a slam nobody used runs out');
 });
 
-test('a sling dead on time is far brighter than a late one', () => {
-  const drawn = (grade) => { const g = rig(); presentSling(g.owner, g.view, g.ship, 0, grade, 150 * grade); return area(g.lines); };
-  assert.ok(drawn(1) > drawn(0.6) * 2);
+// A rig that weighs the real burn, light and solid pieces. Nothing in a sling or a ram is a drawn bar any more, so
+// the area of bars that these two tests used to add up is nought by design, and is held at nought.
+function matterRig() {
+  const g = rig(), seen = { flash: 0, light: 0, solids: [], sparks: 0 };
+  const scene = new THREE.Scene(), at = (x, z, out) => { out.x = x; out.z = z; return out; };
+  Object.assign(g.owner, {
+    _slingWake: new SlingWake(scene, at), _toLocalXZ: at,
+    _spawnSprite(kind, x, y, z, life, size0, size1) { seen.flash += life * size1 * size1; },
+    _eventLight(pos, kind, o) { seen.light += o.peak * o.distance; },
+    _leanEffects: { spawnSpark() { seen.sparks++; }, spawnShard() {}, fragments: {
+      spawnShed(x, y, z, dx, dz, body, n) { seen.solids.push([dx, dz, n]); },
+      spawnPlating(x, y, z, axis, seed, w) { seen.solids.push([Math.cos(axis), Math.sin(axis), w]); }, spawnShearedMetal() {} } },
+  });
+  return { ...g, seen, wake: g.owner._slingWake };
+}
+
+const LOAD = { id: 2, type: 'asteroid', alive: true, radius: 20, pos: { x: 90, y: 0, z: 0 }, vel: { x: 0, z: 200 }, data: { materialId: 'ice' } };
+function sling(grade) {
+  const g = matterRig(); g.ship.vel = { x: 0, z: -200 };
+  presentSling(g.owner, g.view, { grade, heading: -Math.PI / 2, shipDv: 150 * grade, loadHeading: Math.PI / 2, loadDv: 150 * grade, targetId: 2 }, LOAD);
+  g.wake.update(1 / 60, g.owner.state, null);
+  const burns = [g.wake.ship, g.wake.load].map(b => ({ long: b.reach, wide: b.throat, hot: b.env.trailRadiance, points: b.trail.samplePositions() }));
+  return { ...g, burns };
+}
+
+test('a sling burns along the line each body leaves on, and both burns are there on the first frame', () => {
+  const g = sling(1), [ship, load] = g.burns;
+  assert.equal(g.lines.length, 0, 'no drawn bars');
+  for (const [burn, x, way] of [[ship, 0, -1], [load, 90, 1]]) {
+    assert.ok(burn.points.length >= 5, String(burn.points.length));
+    for (const p of burn.points) assert.ok(Math.abs(p.x - x) < 0.01 && p.z * way < 0, `${p.x},${p.z}`);
+  }
+  assert.ok(g.seen.solids[0][1] < -0.9, 'the load sheds back along the way it came');
+  assert.equal(g.owner._plumeDashPending, true);
 });
 
-test('the flash at the bow grows with what was hit', () => {
-  const drawn = (weight, stopped) => { const g = rig(); presentBowl(g.owner, g.view, g.ship.pos, -1, 0, 0, stopped, weight); return area(g.lines); };
+test('a sling dead on time is far brighter than a late one, for the load as much as for the ship', () => {
+  const on = sling(1), late = sling(0.6);
+  for (let i = 0; i < 2; i++) {
+    const size = (b) => b.long * b.wide * b.hot;
+    assert.ok(size(on.burns[i]) > size(late.burns[i]) * 4, `burn ${i}`);
+  }
+  assert.ok(on.seen.flash > late.seen.flash * 4);
+  assert.ok(on.seen.light > 0 && late.seen.light === 0);
+  assert.ok(on.seen.solids[0][2] > late.seen.solids[0][2] * 2 && on.seen.sparks > late.seen.sparks * 2);
+});
+
+test('light already laid down keeps its width while the burn eases off', () => {
+  const g = sling(1), u = g.wake.ship.trail.material.uniforms, wide = u.uWidthHead.value;
+  while (g.wake.ship.body) { g.ship.pos.z -= 4; g.wake.update(1 / 60, g.owner.state, null); assert.ok(Math.abs(u.uWidthHead.value - wide) < 1e-6, String(u.uWidthHead.value)); }
+});
+
+test('a sling burn goes out by itself', () => {
+  const g = sling(1);
+  let steps = 0;
+  while (g.wake.update(1 / 60, g.owner.state, null) && steps < 200) { steps++; g.ship.pos.z -= 4; }
+  assert.ok(steps > 20 && steps < 90, String(steps));
+  assert.equal(g.wake.active, false);
+});
+
+test('the flash at the bow grows with what was hit, and the metal leaves the way of the blow', () => {
+  const drawn = (weight, stopped = false) => { const g = matterRig();
+    presentRam(g.owner, g.view, { pos: { x: 0, z: 0 }, dx: 1, dz: 0, side: 0, stopped, weight });
+    assert.equal(g.lines.length, 0, 'no drawn bars');
+    assert.ok(g.seen.solids[0][0] * (stopped ? -1 : 1) > 0.9);
+    return g.seen; };
   const wasp = ramWeight(16, 380), reaver = ramWeight(60, 390);
   assert.ok(wasp < reaver && reaver < 1);
-  assert.ok(drawn(reaver) > drawn(wasp) * 1.5);
-  assert.ok(drawn(1, true) > drawn(reaver, true));
+  for (const of of ['flash', 'light', 'sparks']) {
+    assert.ok(drawn(reaver)[of] > drawn(wasp)[of] * 1.3, of);
+    assert.ok(drawn(1, true)[of] > drawn(reaver, true)[of], of);
+  }
+  assert.ok(drawn(reaver).flash > drawn(wasp).flash * 1.5);
+});
+
+test('a soft side jet held on lights and stays lit, and goes out when let go', () => {
+  const jets = new PlayerRetroJets(THREE); jets.attach(new THREE.Scene()); jets.configure('engine_ion_small', 14);
+  const sockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }], lit = [];
+  for (let i = 0; i < 40; i++) lit.push(applyPlayerRetroVolume(jets, sockets, 0.2, 1 / 60, null, {}).live);
+  const first = lit.indexOf(1);
+  assert.ok(first > 0 && first < 20 && lit.slice(first).every(n => n === 1), lit.join(''));
+  assert.ok(jets._shape.jetLength >= RETRO_MIN_VISIBLE_WU);
+  for (let i = 0; i < 60; i++) applyPlayerRetroVolume(jets, sockets, 0, 1 / 60, null, {});
+  assert.equal(jets.spool, 0); assert.equal(jets.group.visible, false);
 });
 
 test('dead engines cough twice, then catch, and are dark in between', () => {

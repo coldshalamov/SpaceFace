@@ -228,6 +228,30 @@ export class FragmentBursts {
       x, y, z, nx, ny, nz, this._count(count), false, 0, motion);
   }
 
+  /** What a yanked body is made of, torn off the side it was pulled by: ice, stone or its own plating. */
+  spawnShed(x, y, z, dx, dz, body, count, seed, motion) {
+    const family = body.type === 'asteroid' ? resolveFragmentFamily(body.data?.materialId || body.data?.oreType) : 'metal';
+    const big = family === 'ice' ? ICE : family === 'metal' ? METAL : STONE, grit = family === 'ice' ? ICE_GRIT : family === 'metal' ? HOT_EDGE : MINING;
+    const n = this._count(count), few = Math.ceil(n * 0.4);
+    return this._burst(big, x, y, z, dx, 0.2, dz, few, false, seed, motion)
+      + this._burst(grit, x, y, z, dx, 0.2, dz, n - few, false, seed + 1, motion);
+  }
+
+  /** Plating off a hull that was run down: a few big plates and a spray of hot splinters, all gone the way of the blow. */
+  spawnPlating(x, y, z, axis, seed, weight, motion) {
+    const count = this._count(5 + 13 * weight), plates = Math.ceil(count * 0.35);
+    for (let i = 0; i < count; i++) {
+      const key = hash32(seed, i), plate = i < plates, off = (range(key, 0) - 0.5) * (plate ? 1.1 : 1.5);
+      const a = axis + off, speed = ((plate ? 35 : 90) + (plate ? 75 : 190) * range(key, 8)) * (0.6 + 0.6 * weight);
+      const size = plate ? (2.6 + 4.4 * range(key, 16)) * (0.6 + 0.7 * weight) : 0.8 + 1.5 * range(key, 16);
+      const roll = (plate ? 5 : 13) + 8 * range(key, 24), side = i % 2 ? -1 : 1;
+      this.pool.spawnFragment(this.pool.families.metal, plate ? METAL : HOT_EDGE, x, y, z,
+        motion.vx + Math.cos(a) * speed, 6 + 18 * range(key, 16), motion.vz + Math.sin(a) * speed,
+        size, (plate ? 0.6 : 0.3) + 0.4 * range(key, 24), -a, side * roll * 0.6,
+        (plate ? 2 : 1) + range(key, 8) * 0.99, -side * roll);
+    }
+  }
+
   spawnCollisionSpall(x, y, z, nx, ny, nz, count = 12, hint) {
     return this._burst(resolveFragmentFamily(hint) === 'ice' ? ICE : STONE,
       x, y, z, nx, ny, nz, this._count(count));

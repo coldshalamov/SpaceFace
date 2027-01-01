@@ -184,8 +184,10 @@ Boost and dash (`flightV3`):
 - `_flightFrame.buildUp` is how far up it is, 0 to 1, or minus the seconds the engines are still out. The flame, the
   pitch and the view read it, in the page too.
 - The picture of all this, first frame and no camera shake: `shipManeuverVfx.js` throws the bars and jets out of the side
-  opposite the kick (S+Shift: the bow jets), `presentSling` burns white only dead on time, and `ramPicture.js` turns what
-  was hit into one weight for both the flash at the bow and the hold (`timeBeats.js`, 20 to 75 ms). Dead engines cough
+  opposite the kick (S+Shift: the bow jets). A sling is two burns of the main drive's own wake (`slingWake.js`), one
+  behind the ship and one behind the load, with light and torn matter where the line parted only when dead on time. A ram
+  is a light on both hulls, plating and sparks the way of the blow (`presentRam`), no drawn marks. `ramPicture.js` turns what
+  was hit into one weight for both that and the hold (`timeBeats.js`, 20 to 75 ms). Dead engines cough
   twice and catch (`engineCoughs`). `test/boost-picture.test.mjs` holds these.
 - The ceiling is cruise or the speed already earned, whichever is higher, plus the hull's allowance
   (`boostTop` on its card). Letting go of Shift fades only the lent part (`boostFadeS`). A real

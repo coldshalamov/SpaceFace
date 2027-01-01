@@ -1,15 +1,21 @@
 // Every ship's trick draws one mark of its own, on the frame it happens: cut brass and neon laid in
 // the world where the force went, never a glow round the ship. All of it is short streaks from the
-// shared pool. With reduced motion the marks stand still and fade together.
+// shared pool. With reduced motion the marks stand still and fade together. The sling and the ram are not marks:
+// they are the drive's own burn, a light, and solid pieces.
 import { Color } from 'three';
+import { clamp01 } from '../../core/math.js';
+import { hash32 } from '../../core/rng.js';
 import { readPresentedPose } from '../presentedFrameRecord.js';
+import { getEngineProfileBase } from '../vfxProfiles.js';
+import { spawnImpactSparks } from './combatContactVfx.js';
+import { PLAYER_FACING_CONTACT_PRIORITY_FLOOR as MATTERS, SPR_FLASH } from './handlers/shared.js';
 
 const fromPose = { x: 0, y: 0, z: 0, rot: 0 };
-const toPose = { ...fromPose };
+const toPose = { ...fromPose }, shedAt = { x: 0, z: 0 }, shedMotion = { vx: 0, vz: 0 };
 const CYAN = '#74e4ff', BRASS = '#ffc24a', HOT = '#fff3d6', MAGENTA = '#ff5fd2', RED = '#ff5a3c';
 const PRIORITY = 1;
-// The same inks driven past white, so that they burn: for the instant of a kick, a sling dead on time and a ram.
-const WHITE_HOT = new Color(HOT).multiplyScalar(3.2), CYAN_HOT = new Color(CYAN).multiplyScalar(2.2), jetInk = new Color();
+// The same inks driven past white, so that they burn: for the instant of a kick.
+const WHITE_HOT = new Color(HOT).multiplyScalar(3.2), jetInk = new Color();
 
 /** One cut mark centred on x,z, lying along `a`, drifting along the unit vector dx,dz. */
 function mark(owner, view, y, x, z, a, length, width, life, color, drift = 0, dx = 0, dz = 0, vy = 0, axisY = 0) {
@@ -68,18 +74,34 @@ export function presentFling(owner, view, ship, vx, vz, launchDv) {
   }
 }
 
-/** The sling: what was thrown and what threw it, blown apart. A fan of cut bars behind each, pointing away from the
- *  other, and a hot ring across each path. Together it is wide, long and white; late or early it is a few thin ones. */
-export function presentSling(owner, view, body, heading, grade, dv) {
-  const { x, y, z } = readPresentedPose(body, owner.state, fromPose);
-  const seen = { still: view.still, opacity: view.opacity * (0.3 + 0.7 * grade) }, hot = grade > 0.95 ? 1 : 0;
-  const start = (body.radius || 10) + 3, bars = grade > 0.95 ? 7 : grade > 0.5 ? 5 : 3, long = (24 + Math.min(1, dv / 250) * 60) * (0.4 + 0.6 * grade);
-  for (let i = 0; i < bars; i++) {
-    const off = i - (bars - 1) / 2, a = heading + Math.PI + off * 0.2, dx = Math.cos(a), dz = Math.sin(a), reach = long * (1 - Math.abs(off) * 0.16);
-    mark(owner, seen, y, x + dx * (start + reach / 2), z + dz * (start + reach / 2), a, reach, 2 + 4 * grade + 2 * hot, 0.2 + 0.25 * grade,
-      off === 0 || Math.abs(off) <= hot ? (hot ? WHITE_HOT : HOT) : i % 2 ? (hot ? CYAN_HOT : CYAN) : BRASS, dv * 0.5, dx, dz);
+/** The sling: each body burns its own way out (slingWake.js). Dead on time the line goes off like a shot where it
+ *  parted: a white point, the drive's colour blooming off both hulls, and whatever the load was made of torn loose.
+ *  Late it only lets go. */
+export function presentSling(owner, view, p, load) {
+  const ship = view.ship, grade = p.grade, onTime = grade > 0.95;
+  const profile = getEngineProfileBase(owner._profileIdForRow?.(ship)), core = profile.plumeCore || CYAN, halo = profile.plumeHalo || core;
+  owner._wakeVfx?.('slingWake');
+  owner._slingWake?.ship.light(ship, grade, p.shipDv, core, halo);
+  if (onTime) owner._plumeDashPending = true; // the main jet goes with it, as it does for a kick
+  if (!load) return;
+  owner._slingWake?.load.light(load, grade, p.loadDv, core, halo);
+  const a = readPresentedPose(ship, owner.state, fromPose), b = readPresentedPose(load, owner.state, toPose);
+  const far = Math.hypot(a.x - b.x, a.z - b.z) || 1, r = load.radius || 8, size = clamp01(p.loadDv / 220);
+  const x = b.x + (a.x - b.x) / far * r, z = b.z + (a.z - b.z) / far * r, y = b.y + r * 0.6;
+  const heat = onTime ? 1 : 0.35 * grade, still = view.still ? 0.4 : 1;
+  owner._spawnSprite(SPR_FLASH, x, y, z, 0.07 + 0.07 * heat, 6 + 16 * heat, 10 + 34 * heat, view.opacity, 0, onTime ? HOT : core, 0, 0, 1, 0, MATTERS);
+  if (onTime) {
+    owner._spawnSprite(SPR_FLASH, x, y - 1, z, 0.18, 20 + 16 * size, 36 + 36 * size, 0.45 * view.opacity, 0, core, 0, 0, 1, 0, MATTERS);
+    owner._eventLight({ x, y, z }, 'tetherSnap', { color: core, peak: 5 + 3 * size, decay: 7, distance: 150 + 90 * size, height: 14 });
   }
-  mark(owner, seen, y, x, z, heading + Math.PI / 2, start * (2 + 4 * grade), 2 + 5 * grade, 0.14 + 0.14 * grade, hot ? WHITE_HOT : HOT);
+  const pool = owner._leanEffects, solids = pool?.fragments;
+  if (!solids || view.still) return;
+  // The side of the load the line pulled on is the side that gives: it sheds back along the way it came.
+  const local = owner._toLocalXZ(x, z, shedAt), back = p.loadHeading + Math.PI, bx = Math.cos(back), bz = Math.sin(back);
+  const seed = hash32(p.targetId | 0, Math.round(p.loadDv * 16));
+  shedMotion.vx = (load.vel?.x || 0) * 0.45; shedMotion.vz = (load.vel?.z || 0) * 0.45;
+  solids.spawnShed(local.x, y, local.z, bx, bz, load, Math.round(3 + 13 * heat * (0.5 + 0.5 * size)), seed, shedMotion);
+  spawnImpactSparks(pool, local.x, y, local.z, back, onTime ? 1.1 : 0.7, 40, 70 + 190 * heat * still, 3 + 17 * heat, seed, 0.6 + 0.9 * heat);
 }
 
 /** The kick: hot bars slammed out of the side opposite the way the ship is thrown, and the cut across the hull they came
@@ -100,26 +122,28 @@ export function presentKick(owner, view, ship, heading, power, drive = CYAN) {
   }
 }
 
-/** Mule: the bowl. Three plates sheared off the bow with the ship it threw, or a crumpled stack where it stopped. All
- *  of it is as big as what was hit (ramPicture.js, 0 to 1). */
-export function presentBowl(owner, view, at, nx, nz, side, stopped, weight = 0.4) {
-  const y = Number.isFinite(at.y) ? at.y : readPresentedPose(view.ship, owner.state, fromPose).y;
-  const dx = -nx, dz = -nz, heading = Math.atan2(dz, dx), size = 0.65 + 0.85 * weight;
-  if (stopped) {
-    for (let i = 0; i < 5; i++) {
-      mark(owner, view, y, at.x - dx * i * 5 * size, at.z - dz * i * 5 * size, heading + Math.PI / 2 + (i % 2 ? 0.16 : -0.16),
-        (40 - i * 5) * size, 3.6 * size, 0.55 - i * 0.05, i ? RED : WHITE_HOT);
-    }
-    return;
-  }
-  // The plough's own V goes with them, point first.
+/** A ram: metal meets metal. The contact goes white and lights both hulls, plating and sparks leave the way of the
+ *  blow, and sparks run back along both shoulders of the ship that goes on through. What stops it throws it all back.
+ *  Everything is as big as what was hit (ramPicture.js, 0 to 1). */
+export function presentRam(owner, view, hit) {
+  const w = hit.weight, ship = view.ship, { pos, dx, dz, stopped } = hit;
+  const base = Number.isFinite(pos.y) ? pos.y : readPresentedPose(ship, owner.state, fromPose).y, top = base + (ship.radius || 10) * 0.9;
+  // Drawn over the hulls, not between them, and off the face of whatever stopped the ship.
+  const off = stopped ? -14 : 6, fx = pos.x + dx * off, fz = pos.z + dz * off;
+  owner._spawnSprite(SPR_FLASH, fx, top, fz, 0.07 + 0.09 * w, 12 + 40 * w, 22 + 70 * w, view.opacity, 0, HOT, 0, 0, 1, 0, MATTERS);
+  owner._eventLight({ x: fx, y: top, z: fz }, 'collision', { color: '#ffe2b8', peak: 3.5 + 4.5 * w, decay: 8, distance: 90 + 130 * w, priority: 0.9, height: 16 });
+  const pool = owner._leanEffects, solids = pool?.fragments;
+  if (!solids || view.still) return;
+  const at = owner._toLocalXZ(pos.x, pos.z, shedAt), way = Math.atan2(dz, dx) + (hit.side || 0) * 0.3, out = stopped ? way + Math.PI : way;
+  const seed = hash32(Math.round(pos.x * 8), Math.round(pos.z * 8)), carry = stopped ? 0 : 0.55;
+  shedMotion.vx = (ship.vel?.x || 0) * carry; shedMotion.vz = (ship.vel?.z || 0) * carry;
+  solids.spawnPlating(at.x, base + 3, at.z, out, seed, w, shedMotion);
+  solids.spawnShearedMetal(at.x, at.z, way, seed, w > 0.5, base + 2);
+  spawnImpactSparks(pool, at.x, base + 3, at.z, out, stopped ? 2.2 : 1, 120, 260 + 240 * w, 7 + 17 * w, seed, 1.2);
+  const r = ship.radius || 10;
   for (const half of [-1, 1]) {
-    const a = heading + half * 2.2;
-    mark(owner, view, y, at.x + (dx * 14 + Math.cos(a) * 19) * size, at.z + (dz * 14 + Math.sin(a) * 19) * size, a, 42 * size, 5 * size, 0.2, WHITE_HOT, 190, dx, dz);
-  }
-  for (let i = -1; i <= 1; i++) {
-    const a = heading + (side || 0) * 0.4 + i * 0.5, ax = Math.cos(a), az = Math.sin(a);
-    mark(owner, view, y, at.x + ax * 34 * size, at.z + az * 34 * size, a + Math.PI / 2, 20 * size, 13 * size, 0.4, BRASS, 230, ax, az);
+    spawnImpactSparks(pool, at.x - dz * half * r * 0.3, base + 3, at.z + dx * half * r * 0.3, way + half * 2.2, 0.5,
+      60, 150 + 120 * w, 3 + 9 * w, seed + half, 1);
   }
 }
 

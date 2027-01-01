@@ -21,7 +21,7 @@ import { isIonStrike } from '../weaponImpactVfx.js';
 import { markKindForMaterial } from '../../weapons/contactMarks.js';
 
 import { occupantGenerationOf } from '../../../core/entity.js';
-import { presentAnchor, presentBowl, presentBroadside, presentCurve, presentMark, presentPlate, presentTrawl } from '../shipTrickVfx.js';
+import { presentAnchor, presentBroadside, presentCurve, presentMark, presentPlate, presentRam, presentTrawl } from '../shipTrickVfx.js';
 import { createRamReader } from '../../../presentation/ramPicture.js';
 import { readWeaponContact } from '../../combat/impactRead.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from '../../asteroidMotionPresentation.js';
@@ -412,14 +412,7 @@ export function onBowHit(vfx, p) {
 const ramsOf = (vfx) => vfx._ramReader || (vfx._ramReader = createRamReader());
 function drawRam(vfx, hit) {
     const view = hit && vfx._trickView();
-    if (!view) return;
-    presentBowl(vfx, view, hit.pos, -hit.dx, -hit.dz, hit.side, hit.stopped, hit.weight);
-    // One white flash where the hulls met, as big as what was hit. Drawn over the hulls, not
-    // between them, and off the face of whatever stopped the ship.
-    const w = hit.weight, off = hit.stopped ? -14 : 6, x = hit.pos.x + hit.dx * off, z = hit.pos.z + hit.dz * off;
-    const y = (view.ship.pos.y || 0) + (view.ship.radius || 10) * 0.9;
-    vfx._spawnSprite(SPR_FLASH, x, y, z, 0.08 + 0.12 * w, 16 + 44 * w, 30 + 90 * w, 1, 0, '#fff3d6', 0, 0, 1, 0,
-      PLAYER_FACING_CONTACT_PRIORITY_FLOOR);
+    if (view) presentRam(vfx, view, hit);
   }
 
 export function onHullTrick(vfx, p) {

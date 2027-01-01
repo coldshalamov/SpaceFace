@@ -331,7 +331,7 @@ import { noteRankUpFlash } from './hullHitFlash.js';
 
 import { NearestEmitters, dashStillPushing, recoveryDriveOnline, tumblePlumeStutterOn } from './vfx/shipManeuverVfx.js';
 import {
-  presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
+  presentAnchor, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
 } from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
 import { hideMonofilamentBlade, MONOFILAMENT_BLADE_HEAD, MONOFILAMENT_BLADE_TAUT_RATIO } from './vfx/monofilamentBlade.js';
@@ -1484,6 +1484,7 @@ export const vfx = {
       this[slot] = null;
     }
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
+    invokeVfxDisposer(this._slingWake, 'sling wake');
     invokeVfxDisposer(this._gateAperture, 'Jump gate induction');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
     invokeVfxDisposer(this._telekinesisVfx, 'telekinesis vfx');
@@ -1581,7 +1582,7 @@ export const vfx = {
     this._planetSkim = null;
     this._miningBeam = null;
     this._tetherCable = null;
-    this._apexFlare = null;
+    this._apexFlare = this._slingWake = null;
     this._gateAperture = null;
     this._monofilamentBlade = null;
     this._masslineSwingTrace = null;
@@ -1650,7 +1651,7 @@ export const vfx = {
     add(this._explosionRupture && this._explosionRupture.mesh);
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     add(this._tetherCable?.mesh);
-    add(this._apexFlare && this._apexFlare.mesh);
+    add(this._apexFlare && this._apexFlare.mesh); this._slingWake?.meshes().forEach(add);
     add(this._gateAperture?.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
@@ -1739,7 +1740,7 @@ export const vfx = {
     addProvider(this._gas);
     addProvider(this._arcadeStructural);
     addProvider(this._weaponPresenter);
-    addProvider(this._openingPlayerPlasma);
+    addProvider(this._openingPlayerPlasma); addProvider(this._slingWake);
     // The cooked ribbon is parked outside the live scene until we reuse it or close.
     add(this._openingRibbonExemplar?.getMesh?.());
     if (this._energy) {
@@ -2451,6 +2452,7 @@ export const vfx = {
       }
       // Loaded matter retains global anchors and local GPU descriptors.
       this._apexFlare?.reproject(ox, oz);
+      this._slingWake?.reproject(ox, oz);
       this._looseHardware?.reproject(ox, oz);
       this._targetReticle?.reproject(ox, oz);
       for (let i = 0; i < this._detonationCount; i++) {
@@ -2507,6 +2509,7 @@ export const vfx = {
 
   _clearTrailStreaks() {
     clearThrownBodyTails(this._thrownTails);
+    this._slingWake?.clear();
     this._leanEffects?.clear(['streak']);
     return true;
   },

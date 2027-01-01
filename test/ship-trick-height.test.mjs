@@ -33,7 +33,16 @@ test('plate, keel marks and pilot tricks follow the drawn height and preserve re
 test('impact and pickup heights take precedence over the pilot, and deck scrapes stay down', () => {
   const { owner, ship, view, lines } = fixture();
   const p = { x: 3, y: 0, z: 9, dx: 1, dz: 0, speed: 13, mass: 9, charge: .6 };
-  fx.presentBowl(owner, view, p, 1, 0, 1, false);
+  // A ram is a light, sparks and plates now and no longer bars: each of them starts at the height of the hit.
+  const at = [];
+  owner._spawnSprite = (kind, x, y) => at.push(y - 9);
+  owner._eventLight = (pos) => at.push(pos.y - 9);
+  owner._toLocalXZ = (x, z, out) => Object.assign(out, { x, z });
+  owner._leanEffects = { spawnSpark: (x, y) => at.push(y - 3), fragments: {
+    spawnPlating: (x, y) => at.push(y - 3), spawnShearedMetal: (x, z, axis, seed, heavy, y) => at.push(y - 2) } };
+  fx.presentRam(owner, view, { pos: p, dx: -1, dz: 0, side: 1, stopped: false, weight: .4 });
+  assert.ok(at.length > 20 && at.every(y => y === 0), String(at));
+  assert.equal(lines.length, 0);
   fx.presentBroadside(owner, view, ship, p);
   fx.presentAnchor(owner, view, ship, p);
   assert.ok(lines.every(a => a[1] === .5));

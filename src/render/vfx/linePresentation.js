@@ -83,13 +83,12 @@ export function createLinePresentationMethods({
           dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
       },
 
-    /** Shift and F together: a burst behind the ship and one behind what it threw. */
+    /** Shift and F together: the ship and what it threw each burn away from where the line parted. */
     _onSling(p) {
         const view = p?.shipId === this.state.playerId ? this._trickView() : null;
         if (!view) return;
-        presentSling(this, view, view.ship, p.heading, p.grade, p.shipDv);
         const load = p.loadDv > 0 ? this._ent(p.targetId) : null;
-        if (load?.alive !== false && load?.pos) presentSling(this, view, load, p.loadHeading, p.grade, p.loadDv);
+        presentSling(this, view, p, load?.alive !== false && load?.pos ? load : null);
       },
 
     _initTetherCable() {
