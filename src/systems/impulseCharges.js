@@ -828,9 +828,12 @@ export const impulseCharges = {
       const near = cold
         ? queryStepCraft(state, dart.pos, triggerRange, this._stickScratch)
         : stickCandidatesNear(state, dart.pos, triggerRange, this._stickScratch);
+      // A dart still waiting in the Ceres ambush is for the pilot. It used to go off on the ore convoy passing by.
+      const waiting = aiData.ceresActivityAmbushPhase === 'armed';
       let hostile = null;
       for (const cand of near) {
         if (!cand || cand.id === dart.id || cand.alive === false || !cand.pos) continue;
+        if (waiting && cand.id !== state.playerId) continue;
         if ((cold && !cand.collides) || cand.team === dart.team) continue;
         if (cand.type !== 'ship' && cand.type !== 'drone') continue;
         if (fuseTargetId != null && cand.id !== fuseTargetId) continue;

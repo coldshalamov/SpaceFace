@@ -333,6 +333,21 @@ test('high-speed band crossing is paced once, adopts the durable cohort, springs
   assert.deepEqual(h.calls, { spawn: 0, request: 0, release: 0, releaseSome: 0 });
 });
 
+test('salvage crews finishing their own job do not call off the waiting ambush', () => {
+  for (const end of [(d, live) => d.resolve(live, 'worked', { speak: false }), (d, live) => d.abort(live, 'sector_exit')]) {
+    const h = bootCeres();
+    const dir = h.state.encounterDirector;
+    dir.live['outfits:test'] = {
+      id: 'outfits:test', shapeId: 'pro_salvage_outfits', shape: {}, deck: 'civilian', phase: 'working',
+      sectorId: CERES, ids: [], roles: {}, vars: {}, data: { adoptedWorldActors: true },
+    };
+    end(h.director, dir.live['outfits:test']);
+    assert.equal(dir.live['outfits:test'], undefined, 'their job is over');
+    for (const entity of h.cohort) assert.equal(entity.data.ai[PHASE_KEY], 'armed', 'the pack is still waiting');
+    crossAndFire(h);
+  }
+});
+
 test('two of the pack die in one step: neither number goes to a stranger the ambush would keep fighting', () => {
   const h = bootCeres();
   const live = crossAndFire(h);

@@ -353,6 +353,27 @@ test('co-moving exact escort holds its aft station through multi-second Flight V
   }
 });
 
+test('the ore hauler flies back to its first mark before it loads again', () => {
+  const sim = boot();
+  try {
+    const { ward, wardEntry } = assignPair(sim);
+    const job = wardEntry.job, [inbound, outbound] = job.route.map((mark) => mark.pos);
+    Object.assign(job, { phase: NPC_JOB_PHASE.COMMISSION, routeIndex: 0, progress: 0, materialized: true });
+    const home = Math.atan2(inbound.z - outbound.z, inbound.x - outbound.x);
+    Object.assign(ward.pos, outbound);
+    ward.rot = home;
+    for (let tick = 0; tick < 10 / SIM_DT; tick++) sim.step(SIM_DT);
+    assert.equal(job.phase, NPC_JOB_PHASE.COMMISSION, 'no new load while it is still at the far mark');
+    const { moveZ, aimAngle } = ward.data.intent;
+    assert.ok(moveZ > 0 && Math.cos(aimAngle - home) > 0.999, 'it is flying back to the first mark');
+    Object.assign(ward.pos, inbound);
+    for (let tick = 0; tick < 10 / SIM_DT; tick++) sim.step(SIM_DT);
+    assert.notEqual(job.phase, NPC_JOB_PHASE.COMMISSION, 'there, it takes the next load');
+  } finally {
+    sim.dispose();
+  }
+});
+
 test('formation overrides every normal patrol phase and both marks without taking kernel ownership', () => {
   const pair = bootProductionPair();
   try {

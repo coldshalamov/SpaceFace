@@ -4977,7 +4977,7 @@ export const npcJobsRuntime = {
     return true;
   },
 
-  // Three authored opening workers require physical arrival, not a timetable standing in for
+  // These authored workers require physical arrival, not a timetable standing in for
   // contact. The pure job still owns the itinerary; this adapter owns convergence to its target.
   _livingAdventureWorkTarget(entry, entity) {
     const cutter = this._heliosStarterMinerRecordId != null
@@ -4992,8 +4992,8 @@ export const npcJobsRuntime = {
         || entity.homeSectorId !== TETHYS_ACTIVITY_SECTOR_ID || entry.sectorId !== TETHYS_ACTIVITY_SECTOR_ID
         || this.state.entities?.get(entry.entityId) !== entity || entity.alive === false
         || entity.data?.jobId !== entry.job?.id || this._byId()[entry.job?.id] !== entry) return null;
-
-    } else if (slot !== 'helios_starter_cutter' && slot !== 'choir_relief_attendant' && slot !== 'choir_relief_patient') return null;
+    // The ore hauler loaded wherever its last run ended, and led its escort thousands of units off the Throughline.
+    } else if (!['helios_starter_cutter', 'choir_relief_attendant', 'choir_relief_patient', CERES_ESCORT_WARD_SLOT_ID].includes(slot)) return null;
     const job = entry.job;
     if (!job || job.phase === NPC_JOB_PHASE.FLEE || job.phase === NPC_JOB_PHASE.COMPLETE) return null;
     // Quiet keeper is a surveyor: use its own kernel route index instead of the Ceres

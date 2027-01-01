@@ -623,6 +623,19 @@ test('proximity: a doctrine-armed dart is fused for its named target, not the hu
   assert.equal(receipt.payload.trigger, 'proximity');
 });
 
+test('a dart waiting in the Ceres ambush ignores the ore convoy and still goes off under the pilot', () => {
+  const escort = { id: 99, type: 'ship', alive: true, team: 2, mass: 20, radius: 8, pos: { x: 905, z: 0 },
+    vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, shield: 0, armorHp: 0, data: {} };
+  const h = blastHarness({ dartX: 900, wingman: escort });
+  const popped = () => h.events.filter((e) => e.name === 'detonator:detonated').length;
+  h.dart.data.ai = { passive: true, roe: 'hold_fire', ceresActivityAmbushPhase: 'armed' };
+  h.system.update(1 / 60, h.state);
+  assert.equal(popped(), 0, 'an escort brushing past does not spend the ambush');
+  h.player.pos.x = 880;
+  h.system.update(1 / 60, h.state);
+  assert.equal(popped(), 1, 'the pilot who finds it sets it off');
+});
+
 test('the fuse is exactly-once: duplicated kill receipts and a spent proximity pop dedupe', () => {
   const h = blastHarness({ dartAlive: false, dartX: 40 });
   h.bus.emit('entity:killed', { id: 7, killerId: 1 });

@@ -2809,8 +2809,11 @@ export const encounterDirector = {
     // Stragglers spawned by the director give up rather than chain-hunting the player past the
     // encounter's end. Adopted durable world actors return to world ownership instead.
     if (live.data && live.data.adoptedWorldActors === true) {
-      restoreCeresActivityAmbushEntities(this.state, live.data);
-      dir.stats.ceresActivityAmbush = { phase: 'done', outcome };
+      // Salvage crews are adopted too. Their finished job used to call off the ambush 4,000 units away for good.
+      if (live.data.ceresActivityAmbush === true) {
+        restoreCeresActivityAmbushEntities(this.state, live.data);
+        dir.stats.ceresActivityAmbush = { phase: 'done', outcome };
+      }
     } else {
       // The adopted nest cast is consulted once per straggler: build the lookup once for this
       // resolve (Set.has matches includes' SameValueZero, NaN/-0 included). A non-array
@@ -2878,8 +2881,10 @@ export const encounterDirector = {
     dir.cooldowns[live.shapeId] = Math.max(dir.cooldowns[live.shapeId] || 0, now + 60);
     dir.pressure[live.deck] = Math.min(POOL_MAX, dir.pressure[live.deck] + (live.shape.pressureCost || 0)); // it never happened
     if (live.data && live.data.adoptedWorldActors === true) {
-      restoreCeresActivityAmbushEntities(this.state, live.data);
-      dir.stats.ceresActivityAmbush = { phase: 'done', outcome: live.outcome };
+      if (live.data.ceresActivityAmbush === true) {
+        restoreCeresActivityAmbushEntities(this.state, live.data);
+        dir.stats.ceresActivityAmbush = { phase: 'done', outcome: live.outcome };
+      }
     } else {
       this.despawnAll(live, 4);
     }
