@@ -306,7 +306,7 @@ test('Helios cargo stays on the solved line through blur and F lets go over the 
   assert.deepEqual(latched, [crate.id, next.id], JSON.stringify(denied));
 });
 
-test('a press on a retired mark catches the next body, and a retired tow leaves no line or sling', async t => {
+test('a press on a retired mark leaves the next body alone until it is marked, and a retired tow leaves no line or sling', async t => {
   const scene = await pointerScene(t, spawn => ({
     marked: spawn('asteroid', 100, -60, 15),
     second: spawn('ship', 155, 60, 9, { team: 3, vel: { x: 45, z: 0 } }),
@@ -318,7 +318,15 @@ test('a press on a retired mark catches the next body, and a retired tow leaves 
   assert.equal(scene.mark.selected.targetId, marked.id);
   remove(marked.id);
   await press();
-  // F still catches when the mark dies under the press: the next reachable body, never the retired one.
+  // The mark died under the press. F says so and never swings the pilot from a body they did not mark.
+  assert.equal(state.player.tether.active, false);
+  assert.deepEqual(scene.latched, []);
+  assert.deepEqual(denied.map(({ reason, targetId }) => ({ reason, targetId })),
+    [{ reason: 'target-lost', targetId: marked.id }]);
+  move(second.pos.x, second.pos.z);
+  draw();
+  assert.equal(scene.mark.selected.targetId, second.id);
+  await press();
   assert.equal(state.player.tether.targetId, second.id, JSON.stringify(denied));
   const columns = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
   const view = createCommittedLineView();
