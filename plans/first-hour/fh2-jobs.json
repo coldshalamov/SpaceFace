@@ -26959,9 +26959,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-WANTED-WORLD"
-      ],
+      "dependsOn": [],
       "files": [
         "src/economy/stationConditions.js",
         "test/wanted-prices.test.mjs"
@@ -27172,7 +27170,7 @@
       ],
       "dependsOn": [
         "SIM-RIVAL-DEBUT",
-        "CONTENT-WANTED-WORLD"
+        "CONTENT-WANTED-PA"
       ],
       "files": [
         "src/systems/warrantRivals.js",
