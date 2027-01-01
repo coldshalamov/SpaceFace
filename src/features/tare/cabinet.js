@@ -1,0 +1,186 @@
+// The Cabinet, going in. You do not know which light is you until you move.
+// Six rows of nine, in the order you read a page: 559 top left, 612 bottom right. 613 is one place further, in the wall.
+import { body, distance, drive, impact, push, speed } from './bodies.js';
+import { dip, hushed, makeRoll, stepRoll } from './roll.js';
+
+export const YOU = 612, CARRY = 613, PELL = 588, WICK = 611, INES = 603;
+export const place = id => id === CARRY ? { x: 120, y: 1125 }
+  : { x: 112 - 8 * (8 - (id - 559) % 9), y: 1125 + 7 * (5 - Math.floor((id - 559) / 9)) };
+export const CAMERA = { distance: 54, x: 112 - 35, y: 1125 + 22 };
+const SMALL = { speed: 24, left: 2.5 * Math.PI / 180, mass: 1.9 };
+const order = Array.from({ length: 54 }, (_, i) => 559 + i);
+
+export function buildCabinet(site) {
+  const c = site.cabinet = { phase: 'dark', at: 0, seen: null, roll: null, people: new Map(), trail: [], hand: null,
+    bus: null, lid: 0, kissed: 0, washer: false };
+  for (const id of order) {
+    const p = place(id);
+    // Pell went down eleven days ago. His light comes from nowhere, and no machine hangs under it.
+    const drone = id === PELL ? null : id === YOU ? site.pilot
+      : body(site, 'drone', p.x, p.y, SMALL.mass, 2.4, { rot: Math.PI / 2, number: id });
+    // Nobody breathes in step.
+    c.people.set(id, { id, drone, lamp: { ...p }, breath: 2.1 + (id * 37 % 23) / 14, turn: id * 1.7 });
+  }
+  c.people.set(CARRY, { id: CARRY, drone: null, lamp: { ...place(CARRY) }, breath: 9, turn: 0 });
+  const p = place(YOU);
+  Object.assign(site.pilot, { mass: SMALL.mass, radius: 2.4, rot: Math.PI / 2 });
+  Object.assign(site.pilot.pos, { x: p.x, z: -p.y });
+}
+
+const to = (c, phase, now) => { c.phase = phase; c.at = now; };
+
+/** input.pointer: pixels on the glass. input.aimWorld: the same spot on the flight plane. */
+export function stepCabinet(site, dt, input) {
+  const c = site.cabinet, now = site.state.simTime, t = now - c.at;
+  const was = c.hand, hand = c.hand = { ...input.pointer };
+  const travel = was ? Math.hypot(hand.x - was.x, hand.y - was.y) : 0;
+  if (c.phase === 'dark') {
+    if (travel > 4) c.seen ??= now;
+    if (c.seen !== null ? now - c.seen >= 1.2 : t >= 4) to(c, 'lamps', now);
+  } else if (c.phase === 'lamps') {
+    if (t >= 1.8) {
+      to(c, 'vacate', now);
+      push(site.pilot, -0.6 * SMALL.mass, 1.2 * SMALL.mass);
+    }
+  } else if (c.phase === 'vacate') {
+    if (t >= 3.4) {
+      to(c, 'roll', now);
+      // 571 is asleep. Her neighbour nods for her, and his turn will come.
+      c.roll = makeRoll({ order, hand: YOU, last: CARRY, swaps: { 571: 572 } });
+      c.roll.wait = 0.6;
+    }
+  } else if (c.phase === 'roll') {
+    stepRoll(c.roll, now, dt, travel);
+    if (c.roll.done) to(c, 'after', now);
+  } else if (c.phase === 'after') {
+    if (t >= 1.4) to(c, 'lid', now);
+  } else if (c.phase === 'lid') {
+    c.lid = Math.min(1, t / 1.2, Math.max(0, (9 - t) / 0.8));
+    if (site.pilot.pos.z < -1150) c.washer = true;
+    if (!c.bus && t >= 3) {
+      c.bus = body(site, 'bus', 30, 1250, 33, 8, { rot: Math.PI / 2, bumps: [606, 609, YOU] });
+      drive(c.bus, 0, 26);
+    }
+    if (t >= 9) c.lid = 0;
+    if (t >= 18) to(c, 'file', now);
+  }
+  lamps(site, c, now, input);
+  if (c.phase !== 'file' && !['dark', 'lamps'].includes(c.phase)) keep(c, dt);
+  if (c.bus) bus(site, c);
+  if (c.phase === 'file') file(site, c, t, dt);
+  fly(site, c, dt, input);
+}
+
+// Once the trays are gone they hold themselves up, and go back when something big has been past.
+function keep(c, dt) {
+  for (const { id, drone: d } of c.people.values()) {
+    if (!d || id === YOU) continue;
+    const p = place(id), b = c.bus;
+    drive(d, (p.x - d.pos.x) * 1.5, (-p.y - d.pos.z) * 1.5, dt * 4);
+    if (b && !b.bumps.includes(id) && distance(b.pos, d.pos) < b.radius + d.radius) impact(b, d);
+  }
+}
+
+// Each spot is a man. Everything they do, they do with the lamp.
+function lamps(site, c, now, input) {
+  c.trail.push({ at: now, x: input.aimWorld.x, y: -input.aimWorld.z });
+  while (c.trail.length > 1 && now - c.trail[1].at > 0.6) c.trail.shift();
+  const still = hushed(c.roll), mine = c.trail.at(-1), old = c.trail[0], home = place(YOU);
+  for (const p of c.people.values()) {
+    const at = p.drone ? { x: p.drone.pos.x, y: -p.drone.pos.z } : place(p.id);
+    if (p.id === YOU) { Object.assign(p.lamp, mine, { dip: dip(c.roll, YOU, now) }); continue; }
+    let { x, y } = at;
+    const talk = c.phase !== 'roll';
+    if (!still && p.id !== CARRY) {
+      x += 0.16 * Math.sin(now * 2 * Math.PI / p.breath + p.turn);
+      y += 0.1 * Math.cos(now * 2 * Math.PI / p.breath + p.turn);
+    }
+    // You were seen moving: one look each, and back.
+    const looks = (p.id === WICK || p.id === INES) && c.seen !== null && now - c.seen > 0.15 && now - c.seen < 0.55;
+    if (looks) { x = mine.x; y = mine.y; }
+    // Wick does what you do, a little late. He thinks it is part of the job.
+    else if (p.id === WICK && talk && c.phase !== 'dark' && c.phase !== 'file') {
+      x += old.x - home.x;
+      y += old.y - home.y;
+    } else if (c.lid > 0 && p.id !== 566 && p.id !== CARRY) y += 3 * c.lid;
+    p.lamp.x = x;
+    p.lamp.y = y;
+    p.lamp.dip = dip(c.roll, p.id, now);
+  }
+}
+
+// He kisses the same three every morning. Fly for the light and he brings you home on the grin.
+function bus(site, c) {
+  const b = c.bus, p = site.pilot, go = (x, y, v) => {
+    const dx = x - b.pos.x, dz = -y - b.pos.z, d = Math.hypot(dx, dz);
+    drive(b, dx * Math.min(3, v / (d || 1)), dz * Math.min(3, v / (d || 1)), 0.15);
+    return d;
+  };
+  if (!b.carries && p.pos.z < -1150 && b.pos.z > p.pos.z - 14) b.carries = 'coming';
+  if (b.carries === 'coming' && go(p.pos.x, -p.pos.z, 30) < b.radius + p.radius + 1) b.carries = 'home';
+  if (b.carries === 'home') {
+    const h = place(YOU);
+    if (go(h.x, h.y + b.radius + p.radius, 20) < 1.5) { b.carries = 'done'; b.bumps.length = 0; drive(p, 0, 0); }
+    else { p.pos.x = b.pos.x; p.pos.z = b.pos.z + b.radius + p.radius; drive(p, b.vel.x, b.vel.z); }
+    return;
+  }
+  if (b.carries === 'coming') return;
+  if (b.backs > 0) { b.backs--; drive(b, 0, 9, 0.2); return; }
+  const id = b.bumps[0];
+  if (!id) { go(-30, 1100, 18); return; }
+  const at = c.people.get(id).drone;
+  if (!b.low) { if (go(30, 1106, 26) < 4) b.low = true; return; }
+  const beside = Math.abs(at.pos.x - b.pos.x) < 2;
+  go(at.pos.x, beside ? -at.pos.z : 1106, beside ? 9 : 14);
+  if (distance(b.pos, at.pos) < b.radius + at.radius && impact(b, at)) {
+    drive(at, at.vel.x * 0.2, -4);
+    at.shoved = site.state.simTime;
+    if (id === YOU) at.hull -= 2;
+    c.kissed++;
+    b.bumps.shift();
+    b.backs = 40;
+  }
+}
+
+// Last row first, and each follows the man in front. Ines comes down behind whoever is slow.
+function file(site, c, t, dt) {
+  const mouth = { x: 0, y: 1078 };
+  for (const p of c.people.values()) {
+    const d = p.drone;
+    if (!d || p.id === YOU) continue;
+    const row = 5 - Math.floor((p.id - 559) / 9), turn = row * 9 + (p.id - 559) % 9;
+    if (t < turn * 0.62 || d.gone) continue;
+    const you = site.pilot, slow = p.id === INES && t > 7 && -you.pos.z > 1082;
+    let aim = d.through ? { x: 0, y: 1040 } : mouth, v = 19;
+    if (slow) {
+      // Her nose goes in behind you, on the far side from the arch, and she leans.
+      const ax = mouth.x - you.pos.x, az = -mouth.y - you.pos.z, a = Math.hypot(ax, az) || 1;
+      aim = { x: you.pos.x - 4.6 * ax / a, y: -(you.pos.z - 4.6 * az / a) };
+      if (distance(d.pos, you.pos) < 7) drive(you, 9 * ax / a, 9 * az / a, dt * 5);
+    }
+    const dx = aim.x - d.pos.x, dz = -aim.y - d.pos.z, k = Math.min(2, v / (Math.hypot(dx, dz) || 1));
+    drive(d, dx * k, dz * k, dt * 5);
+    if (!slow && Math.hypot(dx, dz) < 5) {
+      if (d.through) { d.gone = true; drive(d, 0, 0); } else d.through = true;
+    }
+  }
+}
+
+// 1.9 tonnes of tin with one thought of its own: left.
+function fly(site, c, dt, input) {
+  const p = site.pilot, live = !['dark', 'lamps'].includes(c.phase) && c.bus?.carries !== 'home';
+  if (!live) return;
+  if (p.shoved && site.state.simTime - p.shoved < 0.9) return;
+  const x = input.moveX, z = input.moveZ, n = Math.max(1, Math.hypot(x, z)), v = speed(p);
+  const turn = SMALL.left * dt * (v > 2 ? 1 : 0), vx = p.vel.x, vz = p.vel.z;
+  p.vel.x = vx * Math.cos(turn) + vz * Math.sin(turn);
+  p.vel.z = vz * Math.cos(turn) - vx * Math.sin(turn);
+  const idle = !x && !z, home = place(YOU);
+  // Left alone in the line it hangs a metre left of where it should, for ever.
+  if (idle && c.phase !== 'file' && Math.hypot(p.pos.x - home.x, p.pos.z + home.y) < 7) {
+    return drive(p, home.x - 1 - p.pos.x, -home.y - p.pos.z, dt * 2);
+  }
+  drive(p, x / n * SMALL.speed - (idle ? 0.5 : 0), z / n * SMALL.speed, dt * (input.brake ? 6 : idle ? 1.2 : 2.6));
+}
+
+export const cabinetDone = site => site.pilot.pos.z > -1062;
