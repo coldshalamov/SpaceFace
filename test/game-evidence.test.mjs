@@ -117,12 +117,12 @@ test('game evidence runs bounded, named recipes and publishes only the intended 
   for (const path of upload.with.path.trim().split('\n')) assert.match(path, /^scratch\/game-evidence\/(manifest\.json|\*\/(report\.json|rows\.json|(\*\/)?\*\.png))$/);
 });
 
-test('worker data preserves actual outcomes, argv and partial progress if a later probe fails', t => {
+test('worker data preserves actual outcomes, argv and partial progress if a later probe fails', async t => {
   const out = temporary(t);
   const summary = join(temporary(t), 'step_summary');
   t.mock.method(console, 'error', () => {});
   const names = [];
-  const result = collect({ lane: 'pilots', out, sha, env: { ...env, GITHUB_STEP_SUMMARY: summary }, execute(args, lane, key) {
+  const result = await collect({ lane: 'pilots', out, sha, env: { ...env, GITHUB_STEP_SUMMARY: summary }, execute(args, lane, key) {
     assert.equal(lane, 'pilots');
     assert.equal(json(join(out, 'manifest.json')).entries[names.length].status, 'running');
     names.push(key);
@@ -164,10 +164,33 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
     { dir: out, run: 33, runAttempt: 2, runSha: sha }), /no newer/);
   assert.match(readFileSync(summary, 'utf8'), /look.mjs pilots --run=33/);
   assert.deepEqual(rowsFrom('human line\n{truncated\n {"ok":true}\n'), [{ ok: true }]);
-  assert.throws(() => collect({ lane: 'pilots', out, sha }), /already in use/);
-  assert.throws(() => collect({ lane: 'toString', out, sha }));
+  await assert.rejects(() => collect({ lane: 'pilots', out, sha }), /already in use/);
+  await assert.rejects(() => collect({ lane: 'toString', out, sha }));
   assert.throws(() => describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 1, runSha: sha }), /does not match/);
   assert.throws(() => describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 2, runSha: '8'.repeat(40) }), /does not match/);
+});
+
+test('Actions overlaps exactly two independent pilots and keeps one ordered result per question', async t => {
+  const out = temporary(t), started = [], finished = [];
+  let active = 0, peak = 0;
+  const data = await collect({ lane: 'pilots', out, sha, env: { ...env, GITHUB_ACTIONS: 'true' },
+    async execute(args, lane, key) {
+      started.push(key);
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setImmediate(resolve));
+      if (key === pilots[0].id) await new Promise(resolve => setImmediate(resolve));
+      active--;
+      finished.push(key);
+      const item = pilots.find(p => p.id === key);
+      return { status: 0, stdout: (item.plays || ['control']).map(play =>
+        JSON.stringify({ wave: item.wave, seed: 9, play })).join('\n') };
+    },
+  });
+  assert.equal(peak, 2);
+  assert.equal(finished[0], pilots[1].id);
+  assert.deepEqual(started, pilots.map(p => p.id));
+  assert.equal(data.status, 'pass');
+  assert.deepEqual(json(join(out, 'manifest.json')).entries.map(e => e.id), started);
 });
 
 test('the wreck holds are drawn by their own bench page', async () => {
@@ -181,9 +204,9 @@ test('the wreck holds are drawn by their own bench page', async () => {
   assert.equal(lookup('orcus-tide').part, 'frontier');
 });
 
-test('one picture question selects only its two sizes, missing images make a partial capture visible', t => {
+test('one picture question selects only its two sizes, missing images make a partial capture visible', async t => {
   const out = temporary(t);
-  const result = collect({ lane: 'screens', out, sha, env, execute(args, lane, key) {
+  const result = await collect({ lane: 'screens', out, sha, env, execute(args, lane, key) {
     if (key === 'hall' || key === 'holds') return { status: 1 };
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
     const shots = args.find(arg => arg.startsWith('--shot=')).slice(7).split(',');
@@ -205,11 +228,11 @@ test('one picture question selects only its two sizes, missing images make a par
   assert.deepEqual(menu.entries[0].missing, [viewports[1] + '/pause.png']);
 });
 
-test('world replay copies only indexed pictures from its renderer folder', t => {
+test('world replay copies only indexed pictures from its renderer folder', async t => {
   const out = temporary(t);
   const source = temporary(t);
   file(source, 'other.png', 'not a registered shot');
-  const result = collect({ lane: 'scenes', out, sha, env, source, execute(args) {
+  const result = await collect({ lane: 'scenes', out, sha, env, source, execute(args) {
     assert.equal(args[1], 'show');
     assert.ok(args.includes('--evidence'));
     const ids = new Set(['boss-iron-maw-t800', 'maw-jaw']);
@@ -233,9 +256,9 @@ test('world replay copies only indexed pictures from its renderer folder', t => 
   assert.ok(!report.files.some(f => f.endsWith('other.png')));
 });
 
-test('a missing staged jaw names the failed decision without copying the runner stack', t => {
+test('a missing staged jaw names the failed decision without copying the runner stack', async t => {
   const source = temporary(t), out = temporary(t);
-  const { entries } = collect({ lane: 'scenes', source, out, sha, env, execute() {
+  const { entries } = await collect({ lane: 'scenes', source, out, sha, env, execute() {
     return { status: 1, stdout: 'maw-jaw: ERROR page.evaluate: Error: No loose Maw jaw (no clear space) at /private' };
   } });
   assert.equal(entries[0].problem, 'no Maw jaw · no clear space');
@@ -243,11 +266,11 @@ test('a missing staged jaw names the failed decision without copying the runner 
   assert.doesNotMatch(JSON.stringify(entries), /private/);
 });
 
-test('a slow world renderer shares the job deadline and cannot hand in a blank or truncated picture', t => {
+test('a slow world renderer shares the job deadline and cannot hand in a blank or truncated picture', async t => {
   const source = temporary(t), out = temporary(t);
   let time = 0;
   const limits = [];
-  const { entries } = collect({ lane: 'scenes', source, out, sha, env, now: () => time,
+  const { entries } = await collect({ lane: 'scenes', source, out, sha, env, now: () => time,
     execute(args, lane, id, minutes) {
       limits.push(minutes);
       time += minutes * 60_000;
@@ -270,9 +293,9 @@ test('a slow world renderer shares the job deadline and cannot hand in a blank o
   assert.equal(existsSync(join(out, 'world/maw-jaw.png')), false);
 });
 
-test('every other scenes run begins with the group that the world replays push out', t => {
+test('every other scenes run begins with the group that the world replays push out', async t => {
   for (const [number, first] of [['7', 'world'], ['8', 'frontier']]) {
-    const ran = [], { entries } = collect({ lane: 'scenes', source: temporary(t), out: temporary(t), sha,
+    const ran = [], { entries } = await collect({ lane: 'scenes', source: temporary(t), out: temporary(t), sha,
       env: { ...env, GITHUB_RUN_NUMBER: number }, execute(args, lane, id) { ran.push(id); return { status: 1 }; } });
     assert.equal(ran[0], first);
     assert.deepEqual([...ran].sort(), ['frontier', 'press', 'world']);

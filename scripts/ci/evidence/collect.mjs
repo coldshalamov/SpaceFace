@@ -1,5 +1,5 @@
 // Called in a clean Actions checkout. Only the registered helpers, screenshots and JSON leave it.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,10 +29,15 @@ const limitOf = (lane, item) => item.minutes ? item.minutes + 1 : lane === 'scen
 
 function run(args, lane, id, minutes) {
   console.log('Collecting ' + id);
-  return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true,
+  return new Promise(resolveRun => execFile(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true,
     // The scene target alone leaves show at a 1920 × 1080 window.
     env: lane === 'scenes' ? { ...process.env, WS_VIEWPORT: '1280x720' } : process.env,
-    timeout: minutes * 60_000, maxBuffer: 8 << 20, killSignal: 'SIGKILL' });
+    timeout: minutes * 60_000, maxBuffer: 8 << 20, killSignal: 'SIGKILL',
+  }, (error, stdout, stderr) => {
+    if (error?.killed && error.signal === 'SIGKILL' && error.code == null) error.code = 'ETIMEDOUT';
+    resolveRun({ stdout, stderr, status: !error ? 0 : Number.isInteger(error.code) ? error.code : null, signal: error?.signal,
+      error: error && !Number.isInteger(error.code) ? error : null });
+  }));
 }
 
 export function rowsFrom(stdout) {
@@ -108,7 +113,7 @@ function capturePictures(item, lane, dir, entry, source, log) {
 }
 
 // Record partial progress before each child so a failed route never suppresses its siblings.
-export function collect({ lane, out, sha, env = {}, execute = run, source = join(root, '.devshots/world-stills'), now = Date.now }) {
+export async function collect({ lane, out, sha, env = {}, execute = run, source = join(root, '.devshots/world-stills'), now = Date.now }) {
   if (!Object.hasOwn(all, lane) || !/^[0-9a-f]{40}$/.test(sha)) throw Error('Expected a registered group and a full source commit');
   const items = all[lane], began = now();
   const data = { schema: 1, lane, sha, runId: env.GITHUB_RUN_ID ?? null, runAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1),
@@ -123,7 +128,7 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
   // The world replays can use up the whole job, and then the last group never starts. Every other run begins with it.
   const order = [...items.entries()];
   if (lane === 'scenes' && Number(env.GITHUB_RUN_NUMBER) % 2 === 0) order.unshift(order.pop());
-  for (const [i, item] of order) {
+  async function capture([i, item]) {
     const entry = data.entries[i];
     const dir = join(out, item.id);
     const args = recipe(lane, item, dir);
@@ -139,7 +144,7 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
       }
       mkdirSync(dir);
       const started = Date.now();
-      const result = execute(args, lane, item.id, minutes);
+      const result = await execute(args, lane, item.id, minutes);
       entry.wallSeconds = Math.round((Date.now() - started) / 100) / 10;
       entry.exit = result.status;
       entry.signal = result.signal || null;
@@ -185,6 +190,14 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
     }
     flush();
   }
+  // Only the isolated worker pilots overlap. Browsers and stills share
+  // output paths. One collector owns the manifest and the group deadline.
+  const queue = order.values();
+  async function consume() {
+    for (const next of queue) await capture(next);
+  }
+  const workers = lane === 'pilots' && env.GITHUB_ACTIONS === 'true' ? 2 : 1;
+  await Promise.all(Array.from({ length: workers }, consume));
   data.status = data.entries.every(row => row.status === 'pass' || row.status === 'flawed') ? 'pass' : 'fail';
   flush();
   if (env.GITHUB_STEP_SUMMARY) {
@@ -202,6 +215,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const lane = process.argv[2];
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   if (sha !== process.env.GITHUB_SHA) throw Error('Capture from the checked-out Actions revision only');
-  const data = collect({ lane, out: resolve(root, 'scratch/game-evidence'), sha, env: process.env });
+  const data = await collect({ lane, out: resolve(root, 'scratch/game-evidence'), sha, env: process.env });
   if (data.status !== 'pass') process.exitCode = 1;
 }

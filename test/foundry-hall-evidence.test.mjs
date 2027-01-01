@@ -16,12 +16,12 @@ const sha = '4'.repeat(40);
 const hall = screens.at(-1);
 
 /** One collected screens group in which every UI screen passes and the hall does as told. */
-function gather(t, { report, skip = [], status = 0, now, screenDone }) {
+async function gather(t, { report, skip = [], status = 0, now, screenDone }) {
   const out = mkdtempSync(join(tmpdir(), 'sf-hall-evidence-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   t.mock.method(console, 'error', () => {});
   const calls = [];
-  const data = collect({ lane: 'screens', out, sha, env: { GITHUB_RUN_ID: '33', GITHUB_RUN_ATTEMPT: '2' }, now, execute(args, lane, id, minutes) {
+  const data = await collect({ lane: 'screens', out, sha, env: { GITHUB_RUN_ID: '33', GITHUB_RUN_ATTEMPT: '2' }, now, execute(args, lane, id, minutes) {
     calls.push({ id, minutes });
     if (id !== hall.id) { screenDone?.(); return { status: 1 }; }
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
@@ -33,33 +33,33 @@ function gather(t, { report, skip = [], status = 0, now, screenDone }) {
   return { entry: data.entries.at(-1), calls, shown };
 }
 
-test('the hall comes last, asks for real views, and stops itself before the collector would', t => {
+test('the hall comes last, asks for real views, and stops itself before the collector would', async t => {
   assert.equal(hall.id, 'hall');
   const known = execFileSync(process.execPath, [join(ROOT, 'scripts/foundry-bench.mjs'), '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/);
   for (const view of hall.views) assert.ok(known.includes(view), view);
   assert.deepEqual(recipe('screens', hall, 'here'), ['scripts/foundry-bench.mjs', '--view=' + hall.views.join(','), '--png', '--minutes=11', '--out=here']);
-  const { entry, calls, shown } = gather(t, { report: {} });
+  const { entry, calls, shown } = await gather(t, { report: {} });
   assert.equal(entry.status, 'pass');
   assert.deepEqual(calls.at(-1), { id: 'hall', minutes: hall.minutes + 1 });
   assert.match(shown('fuel-live'), /hall\/fuel-live\.png/);
   assert.doesNotMatch(shown('fuel-live'), /train-out/);
 });
 
-test('faults in a complete set stay visible, and missing pictures fail with the ones that arrived kept', t => {
-  const flawed = gather(t, { status: 1, report: { problems: ['not served: assets/x.webp 404'], failedBodies: ['a crate'] } });
+test('faults in a complete set stay visible, and missing pictures fail with the ones that arrived kept', async t => {
+  const flawed = await gather(t, { status: 1, report: { problems: ['not served: assets/x.webp 404'], failedBodies: ['a crate'] } });
   assert.equal(flawed.entry.status, 'flawed');
   assert.match(flawed.shown('hall'), new RegExp(`hall · flawed · 1 page problems, 1 missing models · ${hall.shots.length} pictures\\n {2}What went wrong: hall/report\\.json`));
-  const partial = gather(t, { status: 1, skip: ['dead-door-near'], report: { problems: ['not done in 11 minutes, stopped'] } });
+  const partial = await gather(t, { status: 1, skip: ['dead-door-near'], report: { problems: ['not done in 11 minutes, stopped'] } });
   assert.equal(partial.entry.status, 'fail');
   assert.deepEqual(partial.entry.missing, ['dead-door-near.png']);
   assert.equal(partial.entry.pictures.length, hall.shots.length - 1);
-  assert.equal(gather(t, {}).entry.status, 'flawed', 'pictures without a report are not a clean pass');
+  assert.equal((await gather(t, {})).entry.status, 'flawed', 'pictures without a report are not a clean pass');
 });
 
-test('slow screens before it use up its turn, never the other way round', t => {
+test('slow screens before it use up its turn, never the other way round', async t => {
   let clock = 0;
   // Spend thirteen minutes across all UI jobs, not on each clock read.
-  const { entry, calls } = gather(t, { report: {}, now: () => clock,
+  const { entry, calls } = await gather(t, { report: {}, now: () => clock,
     screenDone: () => { clock += 13 * 60_000 / (screens.length - 1); } });
   assert.equal(entry.status, 'fail');
   assert.match(entry.problem, /not started/);
