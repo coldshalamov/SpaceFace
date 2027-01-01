@@ -3,6 +3,7 @@ import * as T from 'three';
 import { bankLayout } from '../../../features/tare/wellLayout.js';
 import { walls } from '../../../features/tare/rock.js';
 import { STEEL } from '../../arenaSets/foundrySteelSheet.js';
+import { returnRoad } from './return.js';
 import { roomLamp } from './carriers.js';
 import { works } from './works.js';
 import { deck } from './deck.js';
@@ -116,6 +117,7 @@ function crown(section, k, w) {
 
 export function stone(root, k, site) {
   let burn, field;
+  const road = k.roadCast && returnRoad(root,k,site);
   const beyondGate = [];
   k.lamps = [];
   k.feet = [];
@@ -123,6 +125,7 @@ export function stone(root, k, site) {
     const section = at(root, new T.Group());
     section.name = 'Tare ' + room.id;
     if (room.outline.every(([, north]) => north >= 485)) beyondGate.push(section);
+    if (road && room.id === 'haulway') continue;
     const w = works(section, k);
     const update = deck(section, k, room, w);
     if (update) burn = update;
@@ -141,6 +144,7 @@ export function stone(root, k, site) {
   return (site, now, camera) => {
     const gate = site.doors?.[2];
     for (const section of beyondGate) section.visible = !gate || !!(gate.open || gate.broken);
+    road?.(now,camera);
     burn(site, now);
     field(site, now, camera);
   };

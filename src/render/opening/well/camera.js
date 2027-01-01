@@ -38,6 +38,13 @@ export function followDrawer(camera, site) {
       camera.updateMatrixWorld();
       return camera.position.distanceTo(pos);
     }
+    if (site.beat.id === 'haulway') {
+      // Stay under the 16 m crown, following the pilot through the dogleg.
+      camera.position.set(pos.x, 9.2, pos.z+32);
+      camera.lookAt(pos.x, 1, pos.z-19);
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(pos);
+    }
     const intro = site.beat.id === 'well' ? 1 - T.MathUtils.smoothstep(now, .45, 2.45) : 0;
     const age = now - site.fist.end;
     const hit = site.fist.impulse && age < .45 ? Math.sin(age * Math.PI / .45) : 0;

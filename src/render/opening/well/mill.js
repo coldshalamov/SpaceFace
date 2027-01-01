@@ -1,4 +1,5 @@
 import { cloneMaterialPreservingShaderHooks } from '../../materialClone.js';
+import { castings } from '../weigh/castings.js';
 import { cellFront } from '../cabinet/rackParts.js';
 
 // A roll number is 128 U units in Cabinet steel. Share the sources, including
@@ -31,5 +32,6 @@ export async function mill(kit) {
   await Promise.all(k.cells.map(async (front, i) => {
     front.near = await cellFront(k.steel, i);
   }));
+  k.roadCast = await castings(stock);
   return k;
 }

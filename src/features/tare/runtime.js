@@ -76,7 +76,9 @@ function fly(site, dt, input) {
     return;
   }
   const moving = Math.hypot(input.moveX, input.moveZ);
-  const rate = (input.boost ? 420 : 170) / Math.max(1, moving);
+  const inside = site.beat.id === 'haulway';
+  const cruise = inside ? 39 : 170;
+  const rate = (input.boost ? (inside ? 65 : 420) : cruise) / Math.max(1, moving);
   let vx = input.moveX * rate, vz = input.moveZ * rate;
   if (site.lines.some(l => l.b.fixed)) vx = vz = 0;
   // Unpowered, brake the pair's drift without damping its orbit.
