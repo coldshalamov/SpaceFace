@@ -150,6 +150,13 @@ export function collect({ lane, out, sha, env = {}, execute = run, source = join
         entry.file = item.id + '/rows.json';
         save(join(out, entry.file), rows);
         complete = rows.length > 0;
+        // Keep partial results, but never pass a comparison on one leg or two different starts.
+        if (item.plays && result.status === 0 && !result.error) {
+          complete = rows.length === item.plays.length && Number.isInteger(rows[0]?.seed)
+            && item.plays.every(play => rows.some(r => r?.play === play
+              && r.wave === item.wave && r.seed === rows[0].seed));
+          if (!complete) entry.problem = 'expected same-seed R' + item.wave + ' comparison: ' + item.plays.join(', ');
+        }
       } else {
         complete = capturePictures(item, lane, dir, entry, source, result.stdout || '');
       }

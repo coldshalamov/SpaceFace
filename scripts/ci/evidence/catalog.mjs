@@ -36,13 +36,14 @@ export const pilots = [
   { id: 'mines', question: 'R8 sweep three Jackal mines on a stock Hornet and collect the 40 Scrap', helper: 'swarmMineSweep', args: ['--clear'] },
   { id: 'mines-big', question: 'R8 Big setting, three hostile mine sweeps and round payment', helper: 'swarmMineSweep', args: ['--big', '--clear'] },
   { id: 'raider', question: 'R9 throw Raider wrecks against a Bruiser, R10 live Corsairs and press', helper: 'swarmRaiderFight', args: ['--wing'] },
-  { id: 'ace', question: 'R10 can a stock Hornet soften a moving Corsair, throw it through the starting press and earn the kill?', helper: 'swarmAcePressFight' },
+  { id: 'ace', question: 'R10 can a stock Hornet soften a moving Corsair, throw it through the starting press and collect 50 Scrap at clear?', helper: 'swarmAcePressFight', args: ['--clear'] },
   { id: 'playground', question: 'Can a Kestrel throw a rock past the Foundry bank, around Lagrange and ahead through the Cryo reactor?', helper: 'swarmPlayground', args: ['--compare'] },
   { id: 'keelbreaker', question: 'How far does the lightened Maw charge, does it reach the Mule and how much speed does it give the pilot?', helper: 'swarmKeelbreaker', args: ['--compare'] },
   { id: 'picket', question: 'R12 staged Kestrel vs Picket. How long is the warning, and when do pulse, roll and Shove work?', helper: 'swarmPicket' },
-  { id: 'delivery', question: 'R12 can a stock Hornet pull a loaded freight box loose, carry out its rider and collect 60 Scrap?', helper: 'swarmDelivery' },
+  { id: 'delivery', question: 'R12 can a stock Hornet pull a loaded freight box loose, carry out its rider and collect 60 Scrap?', helper: 'swarmDelivery', wave: 12, plays: ['tow', 'reel'] },
   { id: 'passage', question: 'Can a stock Hornet clear Round 16 without hitting live freight and earn 80 Scrap?', helper: 'swarmPassage' },
-  { id: 'large-bills', question: 'R17 can a Hornet break a Screen with a heavy hull and collect 85 Scrap?', helper: 'swarmRound17' },
+  { id: 'large-bills', question: 'R17 can a Hornet break a Screen with a heavy hull and collect 85 Scrap?', helper: 'swarmRound17', wave: 17, plays: ['gun', 'tow'] },
+  { id: 'wasp-wall', question: 'R21 can a Hornet sling a Wasp through a Bruiser or Anchor and earn 105 Scrap?', helper: 'swarmRound21', wave: 21, plays: ['gun', 'sling'] },
   { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 
