@@ -158,6 +158,20 @@ for (const event of ['game:started', 'save:loaded']) {
   });
 }
 
+test('a locked view toggle warns at warn kind so the flight glass admits it in combat', () => {
+  const { state } = flightState();
+  state.settings.gameplay = { steeringView: 'racing', steeringViewChosen: true };
+  state.missions = { active: [{ status: 'active', params: { steerLock: 'racing' } }] };
+  const bus = createBus();
+  const toasts = [];
+  bus.on('toast', (p) => toasts.push(p));
+  assert.equal(toggleSteeringView(state, bus), false);
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].kind, 'warn');
+  assert.match(toasts[0].text, /owns the chase view/);
+  assert.equal(resolveSteeringView(state), 'racing', 'the lock still owns the view');
+});
+
 test('zooming out of saved chase preserves the overhead distance, rig and mission lock', () => {
   const { state, player } = flightState();
   player.prevRot = 0;

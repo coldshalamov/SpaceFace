@@ -19,13 +19,13 @@ export function toggleSteeringView(state, bus) {
   const player = state.entities?.get?.(state.playerId);
   if (player?.alive === false) return false;
   if (activeSteerLock(state)) {
-    bus?.emit?.('toast', { text: 'This mission section owns the chase view. Your preferred view returns afterward.', kind: 'info', ttl: 3 });
+    bus?.emit?.('toast', { text: 'This mission section owns the chase view. Your preferred view returns afterward.', kind: 'warn', ttl: 3 });
     return false;
   }
   const next = requestedSteeringView(state) === 'racing' ? 'overhead' : 'racing';
   setSteeringView(state, bus, next);
   if (next === 'overhead' && resolveSteeringView(state) === 'racing') {
-    bus?.emit?.('toast', { text: 'Fly clear to return overhead', kind: 'info', ttl: 2 });
+    bus?.emit?.('toast', { text: 'Fly clear to return overhead', kind: 'warn', ttl: 2 });
   }
   return true;
 }

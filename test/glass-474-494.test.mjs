@@ -56,3 +56,11 @@ test('three tiers: flight glass never shows legends/authority/jurisdiction/debug
   assert.equal(admitReceipt({ text: 'Reach·Fighter·L1', kind: 'info' }).admit, false);
   assert.equal(admitReceipt({ text: 'ORE HOLD FULL', kind: 'info' }).admit, true);
 });
+
+test('combat quiet keeps warn refusals, still quiets plain info', () => {
+  const adv = { mode: 'flight', run: { kind: 'adventure' }, ui: {} };
+  assert.equal(admitReceipt({ text: 'Fly clear to return overhead', kind: 'warn', state: adv, combat: true }).admit, true);
+  assert.equal(admitReceipt({ text: 'Fly clear to return overhead', kind: 'info', state: adv, combat: true }).admit, false);
+  assert.equal(admitReceipt({ text: 'This mission section owns the chase view. Your preferred view returns afterward.', kind: 'warn', state: adv, combat: true }).admit, true);
+  assert.equal(admitReceipt({ text: 'This mission section owns the chase view. Your preferred view returns afterward.', kind: 'info', state: adv }).admit, false, 'two-sentence info prose stays off the adventure glass');
+});

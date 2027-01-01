@@ -310,7 +310,9 @@ export function admitReceipt({
   // player just made, usually in a fight - like a stunt name it must not be quieted by combat.
   // Kill receipts are the fight's own attribution ("You smashed the Hull Debris into the wall"):
   // in a live fight they are the receipt, not chatter. Keep them past the combat quiet.
-  if (combat && k !== 'error' && k !== 'kill' && channel !== 'stunt' && channel !== 'capitalBoss'
+  // Warn is likewise actionable in flight (attentionGlass ACTIONABLE_KINDS, toasts FIGHT_EXEMPT_KINDS):
+  // a refused control must still say why while weapons are hot.
+  if (combat && k !== 'error' && k !== 'kill' && k !== 'warn' && channel !== 'stunt' && channel !== 'capitalBoss'
     && channel !== 'massline' && channel !== 'combat' && !COMBAT_KEEP.test(line)) {
     return { admit: false, reason: 'combat-quiet' };
   }
