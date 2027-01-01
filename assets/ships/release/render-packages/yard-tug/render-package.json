@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9d245fb2658dc17f11e53c52e9a28d02cc106660b757b51d454575f77da0f4ee",
+  "contentHash": "1d92ba183f334d2bf8ea7e1b6373033c6a65dab1e2b39adba602bd0b106843df",
   "dynamicGroups": [
     {
       "id": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor.dynamic",
@@ -944,25 +944,25 @@
         "max": [
           10.899999618530273,
           3.549181749376353,
-          3.7999289818495767
+          3.9002524763968744
         ],
         "min": [
           -12.25,
           -1.2691720028248392,
-          -3.7999289818495767
+          -3.9002524763968744
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c4d8b4f6de791901313d70d5875a4bdc9b3fbfe50e77541e4874f770d5ffbc84",
+      "geometryHash": "2b26b0b4e4c7b02a13f990055d9171e72cbba769ba089db682c7dcd914b26c84",
       "id": "sf.render.yard-tug.node.lod0-hull.primitive.0",
-      "indexCount": 41865,
+      "indexCount": 42921,
       "indexed": true,
       "materialHash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.yard-tug.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 13911
+      "vertexCount": 14551
     },
     {
       "bounds": {
@@ -994,25 +994,25 @@
         "max": [
           13.31999683380127,
           4.005816850723133,
-          3.6798935423736427
+          3.8756624346311743
         ],
         "min": [
           -12.970000267028809,
           -1.1034303045881844,
-          -3.6798935423736427
+          -3.8756624346311743
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d507b01e926d32d9f8428bb554800d52d351b838161478b4cbc7bcd2b07c219a",
+      "geometryHash": "64ccd456424e44478946cf0077527cac23ccac0e5fd1fe10dd6fbba1feaabae0",
       "id": "sf.render.yard-tug.node.lod0-mechanical.primitive.0",
-      "indexCount": 32502,
+      "indexCount": 34038,
       "indexed": true,
       "materialHash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.yard-tug.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 12176
+      "vertexCount": 13112
     },
     {
       "bounds": {
@@ -1419,25 +1419,25 @@
         "max": [
           10.899985313415527,
           3.549119285118388,
-          3.7999951790951285
+          3.9002499470985943
         ],
         "min": [
           -12.25,
           -1.269231489670085,
-          -3.799858088412145
+          -3.9002501855171734
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd629f8afe65ac088281ad4f49602d5da41fc5cf86c8740e107092dd07454876",
+      "geometryHash": "26e4c7ac6d643741c24e8fb37f8e06b506bd74ab04838516d345416907af0aab",
       "id": "sf.render.yard-tug.node.lod1-hull.primitive.0",
-      "indexCount": 16446,
+      "indexCount": 17502,
       "indexed": true,
       "materialHash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.yard-tug.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 4788
+      "vertexCount": 5428
     },
     {
       "bounds": {
@@ -1469,25 +1469,25 @@
         "max": [
           13.320111274719238,
           4.005827851844749,
-          3.6799095610287
+          3.8756793054723944
         ],
         "min": [
           -12.970000267028809,
           -1.1034415441283802,
-          -3.6799095610287
+          -3.8756793054723944
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9027cb1119a0f35052240d17484aadbad25f5d706044c24b7a06122756c0881f",
+      "geometryHash": "c02b0913eaa3e816631bca300a1177e720260148f4f9690f519238fc8324b9e2",
       "id": "sf.render.yard-tug.node.lod1-mechanical.primitive.0",
-      "indexCount": 23682,
+      "indexCount": 24642,
       "indexed": true,
       "materialHash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.yard-tug.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8609
+      "vertexCount": 9185
     },
     {
       "bounds": {
@@ -1819,25 +1819,25 @@
         "max": [
           10.89990234375,
           3.548507944130063,
-          3.7996314623046845
+          3.89993743889281
         ],
         "min": [
           -12.248228073120117,
           -1.269456759475827,
-          -3.7996128656555146
+          -3.899937677311389
         ]
       },
       "drawMode": 4,
-      "geometryHash": "189ea55da14b5cf1dea7b5c3065a2c8016f49c91fbb6f5fc7d9c9e3b5234bac0",
+      "geometryHash": "d7fffc116077397a40567733a617f0e2c75ad275e2f52b700b53428c9b29dea8",
       "id": "sf.render.yard-tug.node.lod2-hull.primitive.0",
-      "indexCount": 9555,
+      "indexCount": 10275,
       "indexed": true,
       "materialHash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.yard-tug.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3096
+      "vertexCount": 3544
     },
     {
       "bounds": {
@@ -3661,7 +3661,7 @@
         0,
         -0.6750073432922363,
         1.1399438977241516,
-        0.00006854534149169922,
+        -1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3689,7 +3689,7 @@
         0,
         -0.6750073432922363,
         1.1399438977241516,
-        0.00006854534149169922,
+        -1.1920928955078125e-7,
         1
       ]
     },
@@ -4452,7 +4452,7 @@
         0,
         -0.6741628646850586,
         1.139525592327118,
-        0.000009298324584960938,
+        -1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4480,7 +4480,7 @@
         0,
         -0.6741628646850586,
         1.139525592327118,
-        0.000009298324584960938,
+        -1.1920928955078125e-7,
         1
       ]
     },
@@ -5732,7 +5732,7 @@
     }
   },
   "render": {
-    "bytes": 959080,
+    "bytes": 995480,
     "resources": [
       {
         "bytes": 5381,
@@ -5771,7 +5771,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "2f1543ee720d6d46f632423429e259e1769aac15cd4702900aa6e9aadaa94c55",
+    "sha256": "0d4d0184019ed6b508a7b595d21aa512699921a2bc9fa0b115c3d120da5434ad",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8744,7 +8744,7 @@
           0,
           -0.6750073432922363,
           1.1399438977241516,
-          0.00006854534149169922,
+          -1.1920928955078125e-7,
           1
         ],
         "name": "LOD1_Hull",
@@ -9093,7 +9093,7 @@
           0,
           -0.6741628646850586,
           1.139525592327118,
-          0.000009298324584960938,
+          -1.1920928955078125e-7,
           1
         ],
         "name": "LOD2_Hull",
@@ -9343,10 +9343,1027 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          13.321646690368652,
+          4.531259680565951,
+          3.9143915885382543
+        ],
+        "min": [
+          -13.070000648498535,
+          -1.269456759475827,
+          -3.9143915885382543
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.yard-tug.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.278198003768921,
+            1.6272468566894531,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.278198003768921,
+            1.6272468566894531,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            -1.2200061082839966,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            -1.2200061082839966,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12.699999809265137,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -12.699999809265137,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.81999683380127,
+            1.477246880531311,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.81999683380127,
+            1.477246880531311,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            1.6272468566894531,
+            -2.3459999561309814,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            1.6272468566894531,
+            -2.3459999561309814,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            1.6272468566894531,
+            2.3459999561309814,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            1.6272468566894531,
+            2.3459999561309814,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.100000381469727,
+            1.600000023841858,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -11.100000381469727,
+            1.600000023841858,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            -0.9774999618530273,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            -0.9774999618530273,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            0.9774999618530273,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.070000648498535,
+            0,
+            0.9774999618530273,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            4.474499702453613,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.17499828338623047,
+            4.474499702453613,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.yard-tug.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.919997215270996,
+            1.6272468566894531,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.919997215270996,
+            1.6272468566894531,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor",
+              "nodeName": "LOD0_HOOK_ARMOR_WINCH_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-secondary-mast-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_MAST_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-secondary-mast-glow-red",
+              "nodeName": "LOD0_HOOK_SECONDARY_MAST_glow_red"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+              "nodeName": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+              "nodeName": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-hook-secondary-towgear-warning",
+              "nodeName": "LOD0_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-mechanical",
+              "nodeName": "LOD0_MOTION_YARD_TUG_HOOK_Mechanical"
+            }
+          ],
+          "indexCount": 97014,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 72,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1236,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 412,
+              "vertexCount": 373
+            },
+            {
+              "hash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
+              "indexCount": 41118,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 13706,
+              "vertexCount": 15456
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 108,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 36,
+              "vertexCount": 72
+            },
+            {
+              "hash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
+              "indexCount": 47529,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 15843,
+              "vertexCount": 15993
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 4716,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1572,
+              "vertexCount": 1536
+            },
+            {
+              "hash": "c408cb5201ac29bbbf81cfb3d66732aea16d6fd93ef374ffd403445f3977ebed",
+              "indexCount": 1893,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 631,
+              "vertexCount": 826
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.yard-tug.node.lod0-brushedmetal",
+            "sf.render.yard-tug.node.lod0-canopy",
+            "sf.render.yard-tug.node.lod0-hook-armor-winch-armor",
+            "sf.render.yard-tug.node.lod0-hook-drive-core",
+            "sf.render.yard-tug.node.lod0-hook-nav-port",
+            "sf.render.yard-tug.node.lod0-hook-nav-starboard",
+            "sf.render.yard-tug.node.lod0-hook-secondary-mast-glow-red",
+            "sf.render.yard-tug.node.lod0-hook-secondary-mast-mechanical",
+            "sf.render.yard-tug.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.yard-tug.node.lod0-hull",
+            "sf.render.yard-tug.node.lod0-lights-cyan",
+            "sf.render.yard-tug.node.lod0-mechanical",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-hook-secondary-towgear-warning",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-mechanical",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-brushedmetal",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-hull",
+            "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-mechanical"
+          ],
+          "primitiveCount": 19,
+          "range": {
+            "max": [
+              13.31999683380127,
+              4.524501193321726,
+              3.9094917481625258
+            ],
+            "min": [
+              -12.970000267028809,
+              -1.2691720028248392,
+              -3.9094917481625258
+            ]
+          },
+          "triangleCount": 32338,
+          "vertexCount": 34448
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-armor-winch-armor",
+              "nodeName": "LOD1_HOOK_ARMOR_WINCH_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-secondary-mast-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_MAST_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-secondary-mast-glow-red",
+              "nodeName": "LOD1_HOOK_SECONDARY_MAST_glow_red"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+              "nodeName": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+              "nodeName": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-hook-secondary-towgear-warning",
+              "nodeName": "LOD1_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-mechanical",
+              "nodeName": "LOD1_MOTION_YARD_TUG_HOOK_Mechanical"
+            }
+          ],
+          "indexCount": 52392,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 24,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 8,
+              "vertexCount": 16
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 636,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 212,
+              "vertexCount": 211
+            },
+            {
+              "hash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
+              "indexCount": 28026,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 9342,
+              "vertexCount": 10403
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 108,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 36,
+              "vertexCount": 72
+            },
+            {
+              "hash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
+              "indexCount": 19044,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 6348,
+              "vertexCount": 6005
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 2676,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 892,
+              "vertexCount": 856
+            },
+            {
+              "hash": "c408cb5201ac29bbbf81cfb3d66732aea16d6fd93ef374ffd403445f3977ebed",
+              "indexCount": 1536,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 512,
+              "vertexCount": 682
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.yard-tug.node.lod1-brushedmetal",
+            "sf.render.yard-tug.node.lod1-canopy",
+            "sf.render.yard-tug.node.lod1-hook-armor-winch-armor",
+            "sf.render.yard-tug.node.lod1-hook-drive-core",
+            "sf.render.yard-tug.node.lod1-hook-nav-port",
+            "sf.render.yard-tug.node.lod1-hook-nav-starboard",
+            "sf.render.yard-tug.node.lod1-hook-secondary-mast-glow-red",
+            "sf.render.yard-tug.node.lod1-hook-secondary-mast-mechanical",
+            "sf.render.yard-tug.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.yard-tug.node.lod1-hull",
+            "sf.render.yard-tug.node.lod1-lights-cyan",
+            "sf.render.yard-tug.node.lod1-mechanical",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-hook-secondary-towgear-warning",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-mechanical",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-brushedmetal",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-hull",
+            "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-mechanical"
+          ],
+          "primitiveCount": 19,
+          "range": {
+            "max": [
+              13.320111274719238,
+              4.524501193321726,
+              3.9094917481625258
+            ],
+            "min": [
+              -12.970000267028809,
+              -1.269231489670085,
+              -3.9094917481625258
+            ]
+          },
+          "triangleCount": 17464,
+          "vertexCount": 18389
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.yard-tug.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+              "nodeName": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-hull",
+              "nodeName": "LOD2_MOTION_YARD_TUG_HOOK_Hull"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-mechanical",
+              "nodeName": "LOD2_MOTION_YARD_TUG_HOOK_Mechanical"
+            }
+          ],
+          "indexCount": 19860,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 6,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2,
+              "vertexCount": 6
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 213,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 71,
+              "vertexCount": 86
+            },
+            {
+              "hash": "3e85e0479c69a4df8f8c7e1d34f302e01187ce20c4caaf5b10c9b851f05afa8f",
+              "indexCount": 7611,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 2537,
+              "vertexCount": 2821
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "83303df225fc5a5230d4556ee6b2fa090e4996f4bc98218ebbf8c1bbb46785a4",
+              "indexCount": 10875,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 3625,
+              "vertexCount": 3792
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 594,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 198,
+              "vertexCount": 258
+            },
+            {
+              "hash": "c408cb5201ac29bbbf81cfb3d66732aea16d6fd93ef374ffd403445f3977ebed",
+              "indexCount": 282,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 94,
+              "vertexCount": 187
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 135,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 45,
+              "vertexCount": 51
+            }
+          ],
+          "nodeIds": [
+            "sf.render.yard-tug.node.lod2-brushedmetal",
+            "sf.render.yard-tug.node.lod2-canopy",
+            "sf.render.yard-tug.node.lod2-hook-drive-core",
+            "sf.render.yard-tug.node.lod2-hook-nav-port",
+            "sf.render.yard-tug.node.lod2-hook-nav-starboard",
+            "sf.render.yard-tug.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+            "sf.render.yard-tug.node.lod2-hull",
+            "sf.render.yard-tug.node.lod2-lights-cyan",
+            "sf.render.yard-tug.node.lod2-mechanical",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-fairlead-brushedmetal",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-fairlead-hull",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-hull",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-mechanical",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-brushedmetal",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-hull",
+            "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-mechanical"
+          ],
+          "primitiveCount": 16,
+          "range": {
+            "max": [
+              13.321646690368652,
+              3.614764971587133,
+              3.9094917481625258
+            ],
+            "min": [
+              -12.970670700073242,
+              -1.269456759475827,
+              -3.9094917481625258
+            ]
+          },
+          "triangleCount": 6620,
+          "vertexCount": 7297
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/yard_tug.glb"
   },
-  "runtimeHash": "e933697141fc287059a66477510f72bf5f85ed66376fcb620fd54e26d769bac6",
+  "runtimeHash": "fa686edcd1071a3ee3d01a4670a18400c4aafad1a7d81dca3773e47f8b717d68",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

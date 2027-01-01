@@ -853,7 +853,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9add77a33a1d9d44fb81af2ebc48c1793c27c3663e65c367bccf1d81bc69e6f6",
+  "contentHash": "983f90bd4f3e38be3b4f321a50a574993ed217144790bbdf298d778b5fb4a093",
   "dynamicGroups": [
     {
       "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001.dynamic",
@@ -3901,16 +3901,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eb1dbf299cdf34854f3ebb6ad69ca2b60cbb160316642012658db0f99a515723",
+      "geometryHash": "9d9ec9e2479fc1fa75d8447752c54dfc4fbdc4c522ce9dd13299226d7aa35d6b",
       "id": "sf.render.last_argument.node.lod0-hull.primitive.0",
-      "indexCount": 9732,
+      "indexCount": 12252,
       "indexed": true,
       "materialHash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.last_argument.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5180
+      "vertexCount": 6716
     },
     {
       "bounds": {
@@ -3992,25 +3992,25 @@
         "max": [
           171,
           40.99799979778285,
-          78.75720999786371
+          81.59195226905118
         ],
         "min": [
           -168,
           -9.44799769969936,
-          -78.75720999786371
+          -81.59195226905118
         ]
       },
       "drawMode": 4,
-      "geometryHash": "745f1bf4b55e1108066ea698cff6c0fcc8113065acc5b560c230777b89bbb4eb",
+      "geometryHash": "9b9f0742341cd994eefc7474f8b5a1ba25e885e343d054c0394c7663ce9c151f",
       "id": "sf.render.last_argument.node.lod0-mechanical.primitive.0",
-      "indexCount": 13128,
+      "indexCount": 14184,
       "indexed": true,
       "materialHash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.last_argument.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 7540
+      "vertexCount": 8140
     },
     {
       "bounds": {
@@ -4026,16 +4026,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7b6f7364ffd59e6e87d9ebe25d62d4a077de1e05ee09d91a932462a550a5d4c0",
+      "geometryHash": "15c0c2d6c38c2385fd67f6d1cda50bb49b7adfe8c7cc18ac3e69a1d155e7a129",
       "id": "sf.render.last_argument.node.lod1-hull.primitive.0",
-      "indexCount": 5964,
+      "indexCount": 8052,
       "indexed": true,
       "materialHash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.last_argument.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3150
+      "vertexCount": 4398
     },
     {
       "bounds": {
@@ -4116,26 +4116,26 @@
       "bounds": {
         "max": [
           171,
-          9.004281842246915,
-          68.39074373607593
+          35.60680636056601,
+          81.59195226905118
         ],
         "min": [
           -168,
-          -9.204281651512051,
-          -68.39074373607593
+          -9.211089693390715,
+          -81.59195226905118
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3730d4bfb2320e4c5eb8c0baf88f5c68ff26d0e217af66debef5e2f1b5f1ab49",
+      "geometryHash": "fb7e6bc1292965e23585a622fa4eca041d2c317a0f9d0e17d87ad819f4e0105c",
       "id": "sf.render.last_argument.node.lod1-mechanical.primitive.0",
-      "indexCount": 2208,
+      "indexCount": 2640,
       "indexed": true,
       "materialHash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.last_argument.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1090
+      "vertexCount": 1354
     },
     {
       "bounds": {
@@ -4151,16 +4151,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "612990eb11333086e6f6dc0799e7795edaee3ccc3c53d980c9b4dec0da684a23",
+      "geometryHash": "b4edee8e10fdcc8ce0796af2c0825308f4b0103dcd210e39fc130d9925e28b8f",
       "id": "sf.render.last_argument.node.lod2-hull.primitive.0",
-      "indexCount": 3276,
+      "indexCount": 3732,
       "indexed": true,
       "materialHash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.last_argument.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1614
+      "vertexCount": 1918
     },
     {
       "bounds": {
@@ -4241,26 +4241,26 @@
       "bounds": {
         "max": [
           171,
-          9.004281842246915,
+          35.60680636056601,
           68.20451979125339
         ],
         "min": [
           -168,
-          -9.204281651512051,
+          -9.211089693390715,
           -68.20451979125339
         ]
       },
       "drawMode": 4,
-      "geometryHash": "491c7674ce3b7d282bb14323f8294ec40d7c7695123c906e618ac1689f29c20b",
+      "geometryHash": "877b747e2b3a6dbc31a7df1d1f4df7f38e68a6386ba9601596ea07368d7c3577",
       "id": "sf.render.last_argument.node.lod2-mechanical.primitive.0",
-      "indexCount": 1032,
+      "indexCount": 1104,
       "indexed": true,
       "materialHash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.last_argument.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 418
+      "vertexCount": 466
     },
     {
       "bounds": {
@@ -13756,7 +13756,7 @@
         169.5,
         0,
         1.5,
-        -0.09999990463256836,
+        13.197858333587646,
         0,
         1
       ],
@@ -13785,7 +13785,7 @@
         169.5,
         0,
         1.5,
-        -0.09999990463256836,
+        13.197858333587646,
         0,
         1
       ]
@@ -14055,7 +14055,7 @@
         169.5,
         0,
         1.5,
-        -0.09999990463256836,
+        13.197858333587646,
         0,
         1
       ],
@@ -14084,7 +14084,7 @@
         169.5,
         0,
         1.5,
-        -0.09999990463256836,
+        13.197858333587646,
         0,
         1
       ]
@@ -16125,7 +16125,7 @@
     }
   },
   "render": {
-    "bytes": 464228,
+    "bytes": 507996,
     "resources": [
       {
         "bytes": 5381,
@@ -16164,7 +16164,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "95c6dd34d71ef7a70846d2b98fdf5c91ac7fa77ff8666bdf2745325cb83eef90",
+    "sha256": "52f6925ee1f1c2989656ca4889daf4795555f185ca117c89fa18c057b325b2fa",
     "uri": "render.glb"
   },
   "runtime": {
@@ -26193,7 +26193,7 @@
           169.5,
           0,
           1.5,
-          -0.09999990463256836,
+          13.197858333587646,
           0,
           1
         ],
@@ -27330,7 +27330,7 @@
           169.5,
           0,
           1.5,
-          -0.09999990463256836,
+          13.197858333587646,
           0,
           1
         ],
@@ -27343,10 +27343,3788 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          174,
+          46.5001525089609,
+          92.50000762962736
+        ],
+        "min": [
+          -169,
+          -9.44799769969936,
+          -92.50000762962736
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-0",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_0",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-0-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_0.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-0-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_0.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            -36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-1",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_1",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-1-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_1.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-engine-1-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_1.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -169,
+            -1,
+            36,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-tether-massline-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-tether-massline-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            153,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-port-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Port.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-port-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Port.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            -75,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-spine",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Spine",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-spine-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Spine.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-spine-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Spine.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            174,
+            5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-starboard-001",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Starboard.001",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.last_argument.anchor.socket-weapon-starboard-002",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Starboard.002",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -22,
+            6,
+            75,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core",
+              "nodeName": "HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-001",
+              "nodeName": "HOOK_DRIVE_CORE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-002",
+              "nodeName": "HOOK_DRIVE_CORE.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull",
+              "nodeName": "HOOK_SECONDARY_LA_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-10",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_10"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-11",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_11"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-12",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_12"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-13",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_13"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-14",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_14"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-15",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_15"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-16",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_16"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-17",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_17"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-18",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_18"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-2",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_2"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-3",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_3"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-4",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_4"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-5",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_5"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-6",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_6"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-7",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_7"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-8",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_8"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-9",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_9"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish",
+              "nodeName": "HOOK_SENSOR_LA_DISH"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+              "nodeName": "HOOK_SENSOR_LA_DISH.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+              "nodeName": "HOOK_SENSOR_LA_DISH.002"
+            }
+          ],
+          "indexCount": 65520,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "101a81ba6882abef36989bdd6fde006b8954e4f01347d1a43d3f5b7987982dc0",
+              "indexCount": 7056,
+              "name": "Material_LA_black",
+              "pipelineKey": "opaque",
+              "primitives": 25,
+              "triangleCount": 2352,
+              "vertexCount": 3594
+            },
+            {
+              "hash": "b51dd91399a6db5b0ca5ade2458d8c5b484c9beb5c9797d5d10b8ecf6c820cf0",
+              "indexCount": 3456,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 18,
+              "triangleCount": 1152,
+              "vertexCount": 1188
+            },
+            {
+              "hash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
+              "indexCount": 19560,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 40,
+              "triangleCount": 6520,
+              "vertexCount": 11060
+            },
+            {
+              "hash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
+              "indexCount": 29460,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 37,
+              "triangleCount": 9820,
+              "vertexCount": 15824
+            },
+            {
+              "hash": "ee74398e4324a57aab2a6d67a862c696f0215d6b9f47828af16cbd81ab6b235b",
+              "indexCount": 84,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 28,
+              "vertexCount": 56
+            },
+            {
+              "hash": "fee4c91ebf0bc5d4619b73da6f313b05d3d9d7c4359d78daa8fe55e0987ddb61",
+              "indexCount": 5904,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 1968,
+              "vertexCount": 3888
+            }
+          ],
+          "nodeIds": [
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+            "sf.render.last_argument.node.hook-secondary-la-hull",
+            "sf.render.last_argument.node.hook-secondary-la-hull-10",
+            "sf.render.last_argument.node.hook-secondary-la-hull-11",
+            "sf.render.last_argument.node.hook-secondary-la-hull-12",
+            "sf.render.last_argument.node.hook-secondary-la-hull-13",
+            "sf.render.last_argument.node.hook-secondary-la-hull-14",
+            "sf.render.last_argument.node.hook-secondary-la-hull-15",
+            "sf.render.last_argument.node.hook-secondary-la-hull-16",
+            "sf.render.last_argument.node.hook-secondary-la-hull-17",
+            "sf.render.last_argument.node.hook-secondary-la-hull-18",
+            "sf.render.last_argument.node.hook-secondary-la-hull-2",
+            "sf.render.last_argument.node.hook-secondary-la-hull-3",
+            "sf.render.last_argument.node.hook-secondary-la-hull-4",
+            "sf.render.last_argument.node.hook-secondary-la-hull-5",
+            "sf.render.last_argument.node.hook-secondary-la-hull-6",
+            "sf.render.last_argument.node.hook-secondary-la-hull-7",
+            "sf.render.last_argument.node.hook-secondary-la-hull-8",
+            "sf.render.last_argument.node.hook-secondary-la-hull-9",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+            "sf.render.last_argument.node.la-black",
+            "sf.render.last_argument.node.la-black-2",
+            "sf.render.last_argument.node.la-black-3",
+            "sf.render.last_argument.node.lod0-hull",
+            "sf.render.last_argument.node.lod0-la-black",
+            "sf.render.last_argument.node.lod0-last-argument-glass",
+            "sf.render.last_argument.node.lod0-lights-cyan",
+            "sf.render.last_argument.node.lod0-mechanical",
+            "sf.render.last_argument.node.thruster",
+            "sf.render.last_argument.node.thruster-10",
+            "sf.render.last_argument.node.thruster-11",
+            "sf.render.last_argument.node.thruster-12",
+            "sf.render.last_argument.node.thruster-13",
+            "sf.render.last_argument.node.thruster-14",
+            "sf.render.last_argument.node.thruster-15",
+            "sf.render.last_argument.node.thruster-16",
+            "sf.render.last_argument.node.thruster-17",
+            "sf.render.last_argument.node.thruster-18",
+            "sf.render.last_argument.node.thruster-2",
+            "sf.render.last_argument.node.thruster-3",
+            "sf.render.last_argument.node.thruster-4",
+            "sf.render.last_argument.node.thruster-5",
+            "sf.render.last_argument.node.thruster-6",
+            "sf.render.last_argument.node.thruster-7",
+            "sf.render.last_argument.node.thruster-8",
+            "sf.render.last_argument.node.thruster-9"
+          ],
+          "primitiveCount": 125,
+          "range": {
+            "max": [
+              174,
+              46.5001525089609,
+              92.50000762962736
+            ],
+            "min": [
+              -168.99970701599037,
+              -9.44799769969936,
+              -92.50000762962736
+            ]
+          },
+          "triangleCount": 21840,
+          "vertexCount": 35610
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core",
+              "nodeName": "HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-001",
+              "nodeName": "HOOK_DRIVE_CORE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-002",
+              "nodeName": "HOOK_DRIVE_CORE.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull",
+              "nodeName": "HOOK_SECONDARY_LA_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-10",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_10"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-11",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_11"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-12",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_12"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-13",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_13"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-14",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_14"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-15",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_15"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-16",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_16"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-17",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_17"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-18",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_18"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-2",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_2"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-3",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_3"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-4",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_4"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-5",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_5"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-6",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_6"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-7",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_7"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-8",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_8"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-9",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_9"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish",
+              "nodeName": "HOOK_SENSOR_LA_DISH"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+              "nodeName": "HOOK_SENSOR_LA_DISH.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+              "nodeName": "HOOK_SENSOR_LA_DISH.002"
+            }
+          ],
+          "indexCount": 47328,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "101a81ba6882abef36989bdd6fde006b8954e4f01347d1a43d3f5b7987982dc0",
+              "indexCount": 7056,
+              "name": "Material_LA_black",
+              "pipelineKey": "opaque",
+              "primitives": 25,
+              "triangleCount": 2352,
+              "vertexCount": 3594
+            },
+            {
+              "hash": "b51dd91399a6db5b0ca5ade2458d8c5b484c9beb5c9797d5d10b8ecf6c820cf0",
+              "indexCount": 3456,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 18,
+              "triangleCount": 1152,
+              "vertexCount": 1188
+            },
+            {
+              "hash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
+              "indexCount": 15360,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 40,
+              "triangleCount": 5120,
+              "vertexCount": 8742
+            },
+            {
+              "hash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
+              "indexCount": 17916,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 37,
+              "triangleCount": 5972,
+              "vertexCount": 9038
+            },
+            {
+              "hash": "ee74398e4324a57aab2a6d67a862c696f0215d6b9f47828af16cbd81ab6b235b",
+              "indexCount": 84,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 28,
+              "vertexCount": 56
+            },
+            {
+              "hash": "fee4c91ebf0bc5d4619b73da6f313b05d3d9d7c4359d78daa8fe55e0987ddb61",
+              "indexCount": 3456,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 1152,
+              "vertexCount": 2256
+            }
+          ],
+          "nodeIds": [
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+            "sf.render.last_argument.node.hook-secondary-la-hull",
+            "sf.render.last_argument.node.hook-secondary-la-hull-10",
+            "sf.render.last_argument.node.hook-secondary-la-hull-11",
+            "sf.render.last_argument.node.hook-secondary-la-hull-12",
+            "sf.render.last_argument.node.hook-secondary-la-hull-13",
+            "sf.render.last_argument.node.hook-secondary-la-hull-14",
+            "sf.render.last_argument.node.hook-secondary-la-hull-15",
+            "sf.render.last_argument.node.hook-secondary-la-hull-16",
+            "sf.render.last_argument.node.hook-secondary-la-hull-17",
+            "sf.render.last_argument.node.hook-secondary-la-hull-18",
+            "sf.render.last_argument.node.hook-secondary-la-hull-2",
+            "sf.render.last_argument.node.hook-secondary-la-hull-3",
+            "sf.render.last_argument.node.hook-secondary-la-hull-4",
+            "sf.render.last_argument.node.hook-secondary-la-hull-5",
+            "sf.render.last_argument.node.hook-secondary-la-hull-6",
+            "sf.render.last_argument.node.hook-secondary-la-hull-7",
+            "sf.render.last_argument.node.hook-secondary-la-hull-8",
+            "sf.render.last_argument.node.hook-secondary-la-hull-9",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+            "sf.render.last_argument.node.la-black",
+            "sf.render.last_argument.node.la-black-2",
+            "sf.render.last_argument.node.la-black-3",
+            "sf.render.last_argument.node.lod1-hull",
+            "sf.render.last_argument.node.lod1-la-black",
+            "sf.render.last_argument.node.lod1-last-argument-glass",
+            "sf.render.last_argument.node.lod1-lights-cyan",
+            "sf.render.last_argument.node.lod1-mechanical",
+            "sf.render.last_argument.node.thruster",
+            "sf.render.last_argument.node.thruster-10",
+            "sf.render.last_argument.node.thruster-11",
+            "sf.render.last_argument.node.thruster-12",
+            "sf.render.last_argument.node.thruster-13",
+            "sf.render.last_argument.node.thruster-14",
+            "sf.render.last_argument.node.thruster-15",
+            "sf.render.last_argument.node.thruster-16",
+            "sf.render.last_argument.node.thruster-17",
+            "sf.render.last_argument.node.thruster-18",
+            "sf.render.last_argument.node.thruster-2",
+            "sf.render.last_argument.node.thruster-3",
+            "sf.render.last_argument.node.thruster-4",
+            "sf.render.last_argument.node.thruster-5",
+            "sf.render.last_argument.node.thruster-6",
+            "sf.render.last_argument.node.thruster-7",
+            "sf.render.last_argument.node.thruster-8",
+            "sf.render.last_argument.node.thruster-9"
+          ],
+          "primitiveCount": 125,
+          "range": {
+            "max": [
+              174,
+              46.5001525089609,
+              92.50000762962736
+            ],
+            "min": [
+              -168.99970701599037,
+              -9.211089693390715,
+              -92.50000762962736
+            ]
+          },
+          "triangleCount": 15776,
+          "vertexCount": 24874
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_0_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_1_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_2_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_3_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_4_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+              "nodeName": "HOOK_ARMOR_LA_VENT_5_metal.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core",
+              "nodeName": "HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-001",
+              "nodeName": "HOOK_DRIVE_CORE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-core-002",
+              "nodeName": "HOOK_DRIVE_CORE.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-0-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_0.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-1-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_1.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-2-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_2.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-3-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_3.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-4-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_4.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-001",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-drive-la-engine-5-002",
+              "nodeName": "HOOK_DRIVE_LA_ENGINE_5.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+              "nodeName": "HOOK_SECONDARY_LA_CHARGE_charge.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull",
+              "nodeName": "HOOK_SECONDARY_LA_Hull"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-10",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_10"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-11",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_11"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-12",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_12"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-13",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_13"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-14",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_14"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-15",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_15"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-16",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_16"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-17",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_17"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-18",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_18"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-2",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_2"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-3",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_3"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-4",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_4"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-5",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_5"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-6",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_6"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-7",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_7"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-8",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_8"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-9",
+              "nodeName": "HOOK_SECONDARY_LA_Hull_9"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_PORT_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_armour.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_SPINE_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_0_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_1_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_black.002"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.001"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+              "nodeName": "HOOK_SECONDARY_LA_STARBOARD_2_metal.002"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish",
+              "nodeName": "HOOK_SENSOR_LA_DISH"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+              "nodeName": "HOOK_SENSOR_LA_DISH.001"
+            },
+            {
+              "kind": "driven",
+              "nodeId": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+              "nodeName": "HOOK_SENSOR_LA_DISH.002"
+            }
+          ],
+          "indexCount": 37596,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "101a81ba6882abef36989bdd6fde006b8954e4f01347d1a43d3f5b7987982dc0",
+              "indexCount": 5880,
+              "name": "Material_LA_black",
+              "pipelineKey": "opaque",
+              "primitives": 25,
+              "triangleCount": 1960,
+              "vertexCount": 2922
+            },
+            {
+              "hash": "b51dd91399a6db5b0ca5ade2458d8c5b484c9beb5c9797d5d10b8ecf6c820cf0",
+              "indexCount": 3456,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 18,
+              "triangleCount": 1152,
+              "vertexCount": 1188
+            },
+            {
+              "hash": "c238b5c84cf225fddf6fbc94bae54e0a6dd59f5a841fabe96438704cb7277a40",
+              "indexCount": 11040,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 40,
+              "triangleCount": 3680,
+              "vertexCount": 6262
+            },
+            {
+              "hash": "ec15ff309179164390f3888c3a42d7aef2d4faacc886d5b9da14565bfd8db01b",
+              "indexCount": 16380,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 37,
+              "triangleCount": 5460,
+              "vertexCount": 8150
+            },
+            {
+              "hash": "ee74398e4324a57aab2a6d67a862c696f0215d6b9f47828af16cbd81ab6b235b",
+              "indexCount": 84,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 28,
+              "vertexCount": 56
+            },
+            {
+              "hash": "fee4c91ebf0bc5d4619b73da6f313b05d3d9d7c4359d78daa8fe55e0987ddb61",
+              "indexCount": 756,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 252,
+              "vertexCount": 456
+            }
+          ],
+          "nodeIds": [
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+            "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+            "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+            "sf.render.last_argument.node.hook-secondary-la-hull",
+            "sf.render.last_argument.node.hook-secondary-la-hull-10",
+            "sf.render.last_argument.node.hook-secondary-la-hull-11",
+            "sf.render.last_argument.node.hook-secondary-la-hull-12",
+            "sf.render.last_argument.node.hook-secondary-la-hull-13",
+            "sf.render.last_argument.node.hook-secondary-la-hull-14",
+            "sf.render.last_argument.node.hook-secondary-la-hull-15",
+            "sf.render.last_argument.node.hook-secondary-la-hull-16",
+            "sf.render.last_argument.node.hook-secondary-la-hull-17",
+            "sf.render.last_argument.node.hook-secondary-la-hull-18",
+            "sf.render.last_argument.node.hook-secondary-la-hull-2",
+            "sf.render.last_argument.node.hook-secondary-la-hull-3",
+            "sf.render.last_argument.node.hook-secondary-la-hull-4",
+            "sf.render.last_argument.node.hook-secondary-la-hull-5",
+            "sf.render.last_argument.node.hook-secondary-la-hull-6",
+            "sf.render.last_argument.node.hook-secondary-la-hull-7",
+            "sf.render.last_argument.node.hook-secondary-la-hull-8",
+            "sf.render.last_argument.node.hook-secondary-la-hull-9",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+            "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+            "sf.render.last_argument.node.la-black",
+            "sf.render.last_argument.node.la-black-2",
+            "sf.render.last_argument.node.la-black-3",
+            "sf.render.last_argument.node.lod2-hull",
+            "sf.render.last_argument.node.lod2-la-black",
+            "sf.render.last_argument.node.lod2-last-argument-glass",
+            "sf.render.last_argument.node.lod2-lights-cyan",
+            "sf.render.last_argument.node.lod2-mechanical",
+            "sf.render.last_argument.node.thruster",
+            "sf.render.last_argument.node.thruster-10",
+            "sf.render.last_argument.node.thruster-11",
+            "sf.render.last_argument.node.thruster-12",
+            "sf.render.last_argument.node.thruster-13",
+            "sf.render.last_argument.node.thruster-14",
+            "sf.render.last_argument.node.thruster-15",
+            "sf.render.last_argument.node.thruster-16",
+            "sf.render.last_argument.node.thruster-17",
+            "sf.render.last_argument.node.thruster-18",
+            "sf.render.last_argument.node.thruster-2",
+            "sf.render.last_argument.node.thruster-3",
+            "sf.render.last_argument.node.thruster-4",
+            "sf.render.last_argument.node.thruster-5",
+            "sf.render.last_argument.node.thruster-6",
+            "sf.render.last_argument.node.thruster-7",
+            "sf.render.last_argument.node.thruster-8",
+            "sf.render.last_argument.node.thruster-9"
+          ],
+          "primitiveCount": 125,
+          "range": {
+            "max": [
+              174,
+              46.5001525089609,
+              92.50000762962736
+            ],
+            "min": [
+              -168.99970701599037,
+              -9.211089693390715,
+              -92.50000762962736
+            ]
+          },
+          "triangleCount": 12532,
+          "vertexCount": 19034
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/last_argument.glb"
   },
-  "runtimeHash": "3e17564ee15009e4922e85bf4f6674104be21f840741e96801b48172e327740d",
+  "runtimeHash": "7ab0b91334818c836523f07b359feaf4c594c1b5cd845f7dc213431abdf5d31e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
