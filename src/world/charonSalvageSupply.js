@@ -7,7 +7,7 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { spawnJettisonedCargoPod } from '../systems/lootShards.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { hullEnvelopeWu, resolveCollisionProxyManifest, proxyOuterRadiusWu } from '../data/collisionProxyManifests.js';
-import { askForNativePose, physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { worldRecordCandidates, entityIndexLaneVersion } from './livingWorldViews.js';
 import { jsonClone } from '../core/jsonTree.js';
@@ -531,7 +531,6 @@ function steer(o, e, target, reach, contactTarget = null, contactReach = 0) {
 function nativeRecord(o, e) {
   const s = o.state;
   if (e?.data?.activityActorSlotId === C.hauler && carrier(s) !== e || e?.data?.activityActorSlotId === C.salvor && recipient(s) !== e || e?.data?.charonSupplyPod && !row(s, e)) return null;
-  askForNativePose(e, s.simTime);
   const p = o._registry?.get?.('physics'),
     n = p?._sg02;
   if (p?.state !== s || s.settings?.gameplay?.physicsBackend !== 'rapier-dynamic' || p._diag?.sg02Ready !== true || p._nativeRestorePending || p._nativeRestoreDeferred || !live(s, e) || !physicsBodyNativeReady(e) || n?._pendingNativeRebuilds?.has(e.id)) return null;

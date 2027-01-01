@@ -307,7 +307,6 @@ import { ROCK_REGROWTH } from '../data/rockRegrowth.js';
 import { advanceResourceBody, advanceWorldRecord } from '../world/worldCatchup.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { raceLeaseActive } from './racingSteer.js';
-import { tickCoasting } from '../world/coasting.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isFirstFreightActive } from '../onboarding/opportunityAdmission.js';
 import { stampBoss } from './capitalBossRecord.js';
@@ -6033,7 +6032,6 @@ export const world = {
     this._processAdoptedSalvorMaterializationRequests(state);
     // Optic lattices: field-resident until decode-disc approach, then shelve past exit.
     tickOpticFieldRocks(state, this.helpers);
-    tickCoasting(state, dt);
     // Lane C: ask Lane A helpers to rematerialize anything already inside the authored
     // decode disc (TABLE_AUTHORED_DECODE_SECONDS × top speed). tickFarActors covers the
     // same disc for restore; this call also stamps renderRunwayIds so a just-promoted

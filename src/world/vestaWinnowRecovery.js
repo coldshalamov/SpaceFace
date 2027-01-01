@@ -6,7 +6,7 @@ import { VESTA_ORE_WINNOW, vestaWinnowPhase } from '../data/environmentalMachine
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor, resolveCorridorAxisWorld, corridorStateFor, proxyOuterRadiusWu, hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 
-import { askForNativePose, physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { jsonClone } from '../core/jsonTree.js';
 
@@ -285,7 +285,6 @@ export function winnowReceiverAnchor(station, carrier) {
   return proxy?.docking ? resolveDockAnchor(station,proxy,carrier) : null;
 }
 function nativeRecord(owner, entity) {
-  askForNativePose(entity, owner.state.simTime);
   const s=owner.state, physics=owner._registry?.get?.('physics'), native=physics?._sg02;
   if (physics?.state!==s || s.settings?.gameplay?.physicsBackend!=='rapier-dynamic'
     || physics._diag?.sg02Ready!==true || physics._nativeRestorePending || physics._nativeRestoreDeferred

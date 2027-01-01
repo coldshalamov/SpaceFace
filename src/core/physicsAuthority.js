@@ -464,27 +464,6 @@ export function consumePhysicsCommand(entity, native = null) {
   return slot.command;
 }
 
-const pushes = v => v.x !== 0 || v.z !== 0;
-/** True while a push, a turn or a steer waits in the inbox. Reads it without taking anything. */
-export function hasUnsentPush(entity) {
-  const slot = inputsForLife(entity);
-  if (!slot?.pending) return false;
-  const { control, impulses, torqueImpulses } = slot.command;
-  return impulses.some(pushes) || torqueImpulses.some(v => v.y !== 0)
-    || (!!control && (pushes(control.force) || control.torque.y !== 0));
-}
-
-// Job owners settle an arrival or a cut on the solver's own pose. A body resting outside the solver has
-// none to give, so asking for one brings it back (world/coasting.js).
-const POSE_ASKED = new WeakMap();
-export function askForNativePose(entity, simTime) {
-  if (entity) POSE_ASKED.set(entity, simTime);
-}
-export function nativePoseAsked(entity, simTime, withinS) {
-  const at = POSE_ASKED.get(entity);
-  return at !== undefined && at <= simTime && simTime - at < withinS;
-}
-
 export function clearPhysicsAuthority(entity) {
   if (!entity || typeof entity !== 'object') return;
   // Reset commands without disconnecting a resting native row.

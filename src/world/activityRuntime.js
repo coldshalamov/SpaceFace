@@ -147,10 +147,10 @@ export function simGlassHalfExtentsFromState(state) {
 }
 
 export function physicsReachWuFromState(state, originEntity = null) {
-  return physicsReachForGlass(simGlassHalfExtentsFromState(state), originEntity);
+  return reachForGlass(simGlassHalfExtentsFromState(state), originEntity);
 }
 
-export function physicsReachForGlass(glass, player) {
+function reachForGlass(glass, player) {
   const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
   return physicsReachWu({
     glassDiagonalWu: 2 * Math.hypot(glass.halfX, glass.halfZ),
@@ -1188,7 +1188,7 @@ function readGeometryInputs(state, runtime, player) {
     inputs.radius = radius;
     const glass = inputs.glass = glassHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
     const submit = inputs.submit = submitCullHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, speed, cam.tilt);
-    runtime.physicsReachWu = inputs.reach = physicsReachForGlass(glass, player);
+    runtime.physicsReachWu = inputs.reach = reachForGlass(glass, player);
     runtime.prefetchRadiusWu = inputs.prefetchR = residencyPrefetchRadius(speed, cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
     runtime.glassHalfX = glass.halfX;
     runtime.glassHalfZ = glass.halfZ;

@@ -44,13 +44,13 @@ import {
   ensureActivityClassified,
   resetActivityRuntimeForRestore,
 } from '../world/activityRuntime.js';
-import { isCoasting } from '../world/activityAdmission.js';
+import { entityNeedsPhysics } from '../world/activityAdmission.js';
 import {
   measuredCompactHullRadius,
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { askForNativePose, queuePhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
+import { queuePhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -2289,9 +2289,11 @@ function createDeferredSg02CombatPhysicsPort(host) {
       if (!runtime) return false;
       // A bolt has no Rapier handle. Deliver combat pushes through the same
       // command queue as field impulses, before its next swept flight segment.
-      // Neither has a body resting out of reach; the push brings that one back.
+      // Neither has a ship asleep off screen. The pilot's hit is waking it, and the push waits for that step.
       const target = host.state?.entities?.get(input?.entityId);
-      if (target && (target.type === 'projectile' || isCoasting(target))) {
+      const waking = !!target && !!input.weaponId && input.actorId === host.state.playerId
+        && !target.data?.lightRow && !entityNeedsPhysics(target);
+      if (waking || target?.type === 'projectile') {
         const impulse = input.impulse;
         if (!target.alive || target.physicsBody === false || !target.vel
           || !(finite(impulse?.x) || finite(impulse?.z))) return false;
@@ -2304,14 +2306,7 @@ function createDeferredSg02CombatPhysicsPort(host) {
     },
     settlePassiveBody(input) { return owner()?.settlePassiveBody(input) ?? false; },
     applyTorqueImpulse(input) { return owner()?.applyTorqueImpulse(input) ?? false; },
-    createAttachment(input, targetToAdmit) {
-      // A resting end refuses this line and is solid again for the next try.
-      for (const id of [input?.ownerId, input?.targetId]) {
-        const end = host.state?.entities?.get(id);
-        if (end && isCoasting(end)) askForNativePose(end, host.state.simTime);
-      }
-      return owner()?.createAttachment(input, targetToAdmit) ?? false;
-    },
+    createAttachment(input, targetToAdmit) { return owner()?.createAttachment(input, targetToAdmit) ?? false; },
     setAttachmentReel(input) { return owner()?.setAttachmentReel(input) ?? false; },
     cutAttachment(input) { return owner()?.cutAttachment(input) ?? false; },
     sweepFloorBody(out, entity, start, end, radius) {

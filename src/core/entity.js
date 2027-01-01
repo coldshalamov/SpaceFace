@@ -424,7 +424,6 @@ function stableEntityFields(spec, pos, vel, prevPos) {
     _indexActivityActorSlotId: undefined,
     _wrIndexStamp: undefined,
     _physicsPartition: undefined,
-    _coasting: undefined,
     _wasBoosting: undefined,
     _nearWorkAlwaysAwake: undefined,
     _flightFrame: undefined,

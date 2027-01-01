@@ -1,4 +1,4 @@
-import { askForNativePose, physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 
 const finite = Number.isFinite;
 const finite3 = v => finite(v.x) && finite(v.y) && finite(v.z);
@@ -10,7 +10,6 @@ export const bodyReadCurrent = (record, tick) => record._postStepReadTick === ti
 // A moving service can only arrive on a recent solve with every original
 // collider still attached. A fixed seam face needs no dynamic readback.
 export function nativeJobPose(state, registry, entity, allowFixed = false) {
-  askForNativePose(entity, state.simTime);
   const physics = registry?.get('physics'), native = physics?._sg02;
   const row = native?.records?.get(entity.id), body = row?.body;
   if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred || !physicsBodyNativeReady(entity)
