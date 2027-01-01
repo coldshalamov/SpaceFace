@@ -165,6 +165,6 @@ test('the proving Foundry sheets (rounds 1, 16, 23, 29) carry their full kiln, f
   assert.equal(round16.flourish.test({ module: { strings: 1 }, freightStruck: 1 }), false);
   const round23 = swarmCourseFor(23, 'helios_core');
   assert.equal(round23.flourish.test({
-    killOrder: [{ loot: 'choir_zealot', singer: true }],
+    killOrder: [{ loot: 'choir_zealot', singer: true, cls: 'gun' }],
   }), true);
 });

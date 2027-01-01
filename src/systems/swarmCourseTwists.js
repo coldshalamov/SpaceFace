@@ -770,6 +770,8 @@ function createChainGangModule(host) {
     if (!svc || !owner || !target || owner === target) return false;
     const res = svc.create({ defId: 'attachment_snarl', ownerId: owner.id, targetId: target.id });
     if (!res || res.ok !== true || !res.attachment) return false;
+    owner.data.swarmGangPartnerGeneration = occupantGenerationOf(target);
+    target.data.swarmGangPartnerGeneration = occupantGenerationOf(owner);
     owner.data.swarmGangPartner = target.id;
     target.data.swarmGangPartner = owner.id;
     owner.data.swarmGangAttachment = res.attachment.id;
@@ -851,6 +853,8 @@ function createChainGangModule(host) {
  */
 function createEverythingMustGoModule(host) {
   let endsAt = null;
+  let discounted = false;
+  const stops = new Set();
 
   function chip(write) {
     const st = host.state;
@@ -876,6 +880,12 @@ function createEverythingMustGoModule(host) {
         kind: 'sale', label: 'EVERYTHING MUST GO',
         endsAtSimTime: endsAt, totalS: SWARM_EMG_SECONDS, wave: host.wave,
       });
+    },
+    onRepriced(p) { discounted = p?.factor === SWARM_EMG_PRICE_FACTOR; },
+    onPurchase(p) {
+      if (!discounted || endsAt == null || simTimeOf(host.state) >= endsAt || !(p?.price > 0) || p.padId == null) return;
+      stops.add(p.padId);
+      host.fact('saleStops', stops.size);
     },
     update() {
       if (endsAt == null) return;
@@ -1046,7 +1056,16 @@ export const swarmCourseTwists = {
       if (this._ledger && p?.ownerId === this.state.playerId && !p.detonation) this._ledger.facts.pilotFired = true;
     });
     on('freight:contact', (p) => { if (this._ledger) this._ledger.onFreightContact(p); });
-    on('swarm:floorPadBought', () => { if (this._ledger) this._ledger.onPadBought(); });
+    on('swarm:floorRepriced', p => this._dispatch('onRepriced', p));
+    on('swarm:floorPadBought', p => {
+      if (this._ledger) this._ledger.onPadBought();
+      this._dispatch('onPurchase', p);
+    });
+    on('swarmBoss:anvilHit', p => {
+      const ledger = activeLedger();
+      if (ledger?.wave === 25 && p?.wave === 25 && p.bossId === 'the_anvil'
+          && p.playerThrown && p.seam && p.applied > 0) ledger.fact('anvilSeam', true);
+    });
     on('swarm:returnToSender', (p) => { if (this._ledger) this._ledger.onReturnToSender(p); });
     const activeLedger = () => this.state.run?.phase === 'active' && this.state.run.wave === this._ledger?.wave
       ? this._ledger : null;

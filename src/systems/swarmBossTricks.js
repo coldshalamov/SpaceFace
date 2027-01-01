@@ -723,6 +723,7 @@ export const swarmBossTricks = {
     // on the capped momentum damage (cap first, then multiply).
     const seam = anvilSeamOpen(this.state, boss, payload, body);
     const damage = seam ? baseDamage * ANVIL_SEAM_DAMAGE_MULT : baseDamage;
+    const playerThrown = seam && !!readPlayerAssistChain(body, this.state, { observeOnly: true });
     const key = `${body.id}:${occupantGenerationOf(body)}`;
     const tick = tickOf(this.state);
     if (key === this._anvilHitKey && tick - this._anvilHitTick < ANVIL_CONTACT_REPEAT_TICKS) return false;
@@ -744,7 +745,7 @@ export const swarmBossTricks = {
     }
     this._emit('swarmBoss:anvilHit', {
       bossId: this._trick.id, wave: this._wave, bodyId: body.id,
-      massT, speedWu: speed, damage, seam,
+      massT, speedWu: speed, damage, seam, playerThrown,
       applied: routed && Number.isFinite(routed.totalApplied) ? routed.totalApplied : null,
     });
     return true;
