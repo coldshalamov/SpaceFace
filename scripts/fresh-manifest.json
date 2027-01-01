@@ -50,7 +50,7 @@
    "outputs": "54a519afad577a9f7dce7d03502e7d23dfdc92f20f2b7bc4747e6c1bb7759667"
   },
   "save-schema": {
-   "inputs": "4e0b97bcbdcc05e7638c072cfa9e4afe0b9ce6800cd464e52520536f3583b33d",
+   "inputs": "11cbfe8d93669dd48ba4d43d49f7b9d1d368ab39b08015085b542234dd527906",
    "outputs": "2d36c093d38cd976cf04d8cd6c81c01356f8bd0f9f8f5563bf0f30a2292ad13e"
   },
   "landing-profile": {
@@ -82,8 +82,8 @@
    "outputs": "1bc6cf5088ffdacc428336e909a3e6fcd8449c887062d83767c5f7072484387b"
   },
   "foundry-props": {
-   "inputs": "9b0117b2f115c617f18b6a615c53108e3ca7af77151424324e4b2cd487319bb6",
-   "outputs": "6b2e61c5cb43ded87a9676eb0160f55d7f19170df28f1a2a96c790927b579d6a"
+   "inputs": "d18bd6c9b73cd85dee7e2bbbf7a3356cb7884e5944f927cc6a97f3db38b96410",
+   "outputs": "a2affd1e91f85d20ab0b2b4093032dafcbb8bcfbe26fb1386c983a09026342ba"
   },
   "foundry-light-bake": {
    "inputs": "2265549c46f34b37b7c10eaa0cfd889d2d3981b7e2cd993c12ab0a7adbec80ad",
