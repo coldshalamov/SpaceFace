@@ -32,6 +32,16 @@ Try this before adding another enemy or weapon. Hold a turn with Shift. Swing a 
 - **Cut repeated instructions.** The catch mark, the tightening line and a changing flight path each teach something different. An extra key caption or a grade after every throw takes the eye off the hit. Keep the first lesson, refusals and breaks.
 - **Next comparison.** Watch one fresh pilot try that sequence without coaching. Record the first moment they look away from the fight or blame the wrong object. Change the reach, response or mark there before proposing another prompt. Timing and aim checks alone cannot settle this.
 
+### What the first pass changed
+
+**Which end should fly?** Compare a pot, a loose wreck and a heavy rock on the same turn. The ship used to take the full swing bonus from all three. Now the pilot keeps a small nudge and earns the rest from both the turn and the weight on the line. The [launch calculation](../../../test/pilot-launch.test.mjs) gives a 35 t ship moving at 150, swinging against a load moving at −150 at radius 90, another 28.2 off 27 t, 42.2 off 35 t and 67.5 off 70 t or more after half a turn. A separate [flight with keys and contacts](../../../test/rope-catch-release.test.mjs) at `dbd53cab15` let a 35 t wreck go at 252 and added 19 to the ship. The forecast uses the same launch share. The bonus leaves the load's own exit vector alone.
+
+**What should a missed throw cost?** An intact Crucible still burns a path. Damage it first to risk a blast under tow. Keep that choice while comparing the same swing one tick before and after the rope goes slack. Watch for a sling sound on a drop, or a hard-earned release disappearing for a single step.
+
+**Which way is safe?** The nearest closing impact owns the [warning](../../../test/seeker-tell-worker-consumer.test.mjs), even outside the lamp budget. Listen from each side with a second missile following. A single Shove that turns both should answer once. Compare it against the familiar lock sound. Retire the proposed second warning loop if the pulse carries direction clearly in the mix.
+
+**What can I keep?** A pilot can compare checkpoint loss against ending a run before leaving. After defeat, Back points to the way out and a fresh acceptance leaves. In Adventure, compare the recovery quote to the actual cargo bill and restore a completed chart twice. A chart pays once. These checks cover choices and transactions. A pad in hand, a muted phone and the live mix still have separate things to tell us.
+
 ### Opening check on `b1525fa8aa`
 
 [The same build](https://github.com/coldshalamov/SpaceFace/actions/runs/53066289841) put a pack in view in under five seconds on all twelve approaches. A southbound boost changed from 7.30 s on [the earlier build](https://github.com/coldshalamov/SpaceFace/actions/runs/53012160783) to 3.82 s. The first dive followed at 4.42 s. None of the routes recorded blind fire, a visible spawn or a pack on screen with nothing in reach to swing.
