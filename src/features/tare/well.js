@@ -160,6 +160,26 @@ export function contacts(site, dt) {
     }
   }
   stepWellBreakage(site, dt);
-  if (!site.out && site.pilot.pos.z < -492) site.returning = true;
-  if (site.returning && site.pilot.pos.z > -375) site.returning = false;
+  const p = site.pilot;
+  if (!site.out && !site.recall && p.pos.z < -414 && Math.abs(p.pos.x) < 48) {
+    site.recall = { at: now, second: !!site.well.returns };
+  }
+  const hook = site.recall;
+  if (!hook) return;
+  // Even with the retaining bar smashed, the pressure leaves stop the hull.
+  if (!site.out && p.pos.z < -478) {
+    p.pos.z = -478;
+    if (p.vel.z < 0) push(p, 0, -p.mass*p.vel.z);
+  }
+  if (site.out || (!site.returning && p.pos.z > -400)) {
+    site.recall = null;
+    site.returning = false;
+  } else if (!site.returning && now-hook.at >= .86) {
+    site.returning = true;
+    site.well.returns = (site.well.returns ?? 0)+1;
+    site.bursts.push({ ...p.pos, at: now, size: 6 });
+  } else if (site.returning && p.pos.z > (hook.second ? -237 : -352)) {
+    site.returning = false;
+    site.recall = null;
+  }
 }

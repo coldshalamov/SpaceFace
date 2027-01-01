@@ -5,7 +5,7 @@ import { restraints } from './rigging.js';
 import { mesh } from './kit.js';
 
 export function prisonRopes(root, site) {
-  let stays;
+  let stays = site.well && !site.hall ? restraints(root) : null;
   const surface = createRopeFleetSurface();
   const line = createMasslineCenterline();
   const material = createMasslineRopeMaterial();
@@ -66,7 +66,7 @@ export function prisonRopes(root, site) {
     for (const { b, pull, tension, runtime } of site.lines) {
       add(p, b.pos, Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)), ROPE_OF.PILOT, runtime.restLength);
     }
-    if (!stays && !site.hall && (site.returning || site.guards.some(g => g.tied))) stays = restraints(root);
+    if (!stays && !site.hall && (site.recall || site.guards.some(g => g.tied))) stays = restraints(root);
     stays?.(site, now, time);
     endRopes(surface);
     strand.visible = count > 0;

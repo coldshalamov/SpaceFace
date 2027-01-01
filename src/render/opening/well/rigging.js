@@ -19,7 +19,7 @@ export function restraints(root) {
     new T.CylinderGeometry(.61, .84, 1.6, 9).translate(0, 2, 0),
   ]);
   const clamp = pool(casting, steel, 14);
-  const collar = pool(new T.CylinderGeometry(.76, .76, .29, 9), new T.MeshBasicMaterial(), 14);
+  const collar = pool(new T.CylinderGeometry(.76, .76, .29, 9), new T.MeshBasicMaterial(), 64);
   const flakes = pool(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: 0xbf6131 }), 180);
   const batches = [wire, clamp, collar, flakes];
   const pose = new T.Object3D(), up = new T.Vector3(0,1,0), axis = new T.Vector3();
@@ -77,6 +77,40 @@ export function restraints(root) {
       }
     }
   }
+  function castBack(site, age, time) {
+    const pilot = site.pilot.pos;
+    const rise = T.MathUtils.smoothstep(age,0,.42);
+    const flight = T.MathUtils.smoothstep(age,.5,.81);
+    const taut = T.MathUtils.smoothstep(age,.81,.94);
+    axis.set(pilot.x-70, 0, pilot.z+300).normalize();
+    const y = -10+rise*21;
+    from.set(70,-10,-300);
+    for (let i=1; i<=26; i++) {
+      const u = i/26;
+      const travel = flight*u;
+      const sag = 4*u*(1-u)*(1-taut)*flight*13;
+      to.set(70+(pilot.x-70)*travel, -10+(y+10)*u+(2-y)*travel-sag,
+        -300+(pilot.z+300)*travel);
+      axis.subVectors(to,from);
+      const len = axis.length();
+      if (len > .001) {
+        pose.position.lerpVectors(from,to,.5);
+        pose.quaternion.setFromUnitVectors(up,axis.normalize());
+        pose.scale.set(.89,len/.29+.24,.89);
+        put(collar,tint.setRGB(2.6+taut, .21+.3*taut, .018));
+        pose.scale.set(.97,.64,.97);
+        put(wire,tint.setHex(0x592916));
+      }
+      from.copy(to);
+    }
+    axis.set(pilot.x-70,0,pilot.z+300).normalize();
+    pose.quaternion.setFromUnitVectors(up,axis);
+    pose.position.copy(to);
+    pose.scale.setScalar(2.4);
+    put(clamp,tint.setHex(0xf1ad77));
+    pose.position.addScaledVector(axis,2.6);
+    put(collar,tint.setRGB(4,1+.21*Math.sin(time*37),.07));
+  }
   return (site, now, time) => {
     for (const batch of batches) batch.count = 0;
     for (const g of site.guards) if (g.tied && !g.broken && (!stays.has(g) || stays.get(g).end != null)) stays.set(g,{ start:now });
@@ -87,7 +121,7 @@ export function restraints(root) {
       span(site.pilot.pos,g.pos,now-state.start,release,true,time);
       span(g.pos,g.eye,now-state.start,release,false,time);
     }
-    if (site.returning && !site.hall) span(site.pilot.pos,{x:70,z:-300},1,0,true,time);
+    if (site.recall && !site.hall) castBack(site,now-site.recall.at,time);
     for (const batch of batches) {
       batch.visible = batch.count > 0;
       if (!batch.visible) continue;

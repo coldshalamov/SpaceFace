@@ -5,7 +5,7 @@ export function followDrawer(camera, site) {
   const project = createFlightPlaneProjection();
   const { pos, vel } = site.pilot;
   const focus = new T.Vector3(pos.x, 0, pos.z);
-  let swing = 0, cleared = 0;
+  let swing = 0, cleared = 0, turnBack = 0;
   function follow(dt, now) {
     if (site.climb?.quiet) {
       const reverse = T.MathUtils.smoothstep(now-site.climb.quiet,0,4);
@@ -72,7 +72,13 @@ export function followDrawer(camera, site) {
     focus.x = T.MathUtils.clamp(focus.x, pos.x - width, pos.x + width);
     const z = focus.z;
     camera.position.set(focus.x, distance * Math.sin(tilt), z + distance * Math.cos(tilt));
-    camera.lookAt(focus.x, 0, z);
+    turnBack = T.MathUtils.clamp(turnBack + dt*(site.recall ? 2.25 : -1.7),0,1);
+    const pan = T.MathUtils.smoothstep(turnBack,0,1);
+    // Look across both ends of the cast from inside the west gallery.
+    camera.position.x += (-131-camera.position.x)*pan;
+    camera.position.y += (63-camera.position.y)*pan;
+    camera.position.z += (-350-camera.position.z)*pan;
+    camera.lookAt(focus.x+((pos.x+70)*.5-focus.x)*pan, 0, z+((pos.z-300)*.5-z)*pan);
     camera.updateMatrixWorld();
     return distance;
   }

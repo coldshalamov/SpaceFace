@@ -68,7 +68,9 @@ function fly(site, dt, input) {
   const aim = input.aimWorld;
   p.rot = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
   if (site.returning) {
-    drive(p, -p.pos.x * 3, 140, 0.3);
+    // The second cast sweeps past the ladle, clear of its carrying foot.
+    const target = site.recall.second ? 89 : 38;
+    drive(p, (target-p.pos.x)*2.4, 164, .35);
     return;
   }
   if (site.fist.impulse && site.state.simTime - site.fist.end < 0.4) {

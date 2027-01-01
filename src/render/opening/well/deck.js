@@ -196,6 +196,9 @@ function furnace(root, k, w) {
     if (site.breaker) thrower.target.position.copy(site.breaker.pos);
     lamp.color.setHex(boil ? 0xffddb1 : 0xff661c);
     lamp.intensity = gain * (boil ? 74500 : 37900) * (1 + .065 * Math.sin(t * 7) + .04 * Math.sin(t * 17.7));
+    const pull = site.recall ? T.MathUtils.smoothstep(t-site.recall.at,0,.86) : 0;
+    bed.material.color.setScalar(1+pull*2);
+    lamp.intensity *= 1+pull*1.65;
     if (site.well?.openGrate) lamp.intensity *= 2;
     thrower.intensity = lamp.intensity * 1.46;
   };

@@ -228,6 +228,18 @@ test('the machine stays inside the middle 60 percent through a wall reversal and
   }
 });
 
+test('the recall shot frames the machine and the mouth before the cable lands', () => {
+  const camera = new T.PerspectiveCamera(50,16/9,2,780);
+  const pilot = { pos:new T.Vector3(0,0,-478), vel:new T.Vector3() };
+  const site = { pilot, beat:{id:'well'}, recall:{at:4}, fist:{}, lines:[] };
+  const chase = followDrawer(camera,site);
+  for (let i=0;i<30;i++) chase.follow(1/60,4+i/60);
+  for (const point of [pilot.pos.clone(),new T.Vector3(70,-10,-300)]) {
+    point.project(camera);
+    assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && point.z<1);
+  }
+});
+
 test('the return grille closes behind the pilot and releases when the fires go out', () => {
   const pilot = { pos: { x: 0, z: -166 }, prevPos: { z: -170 }, radius: 4, mass: 10, vel: { x: 0, z: 20 } };
   const site = { pilot, doors: [], well: { strike() {} } };
