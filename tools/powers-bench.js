@@ -1,3 +1,4 @@
+import { timeCreature } from './power-timer.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPointerFrame } from '../src/render/livingPointer.js';
@@ -188,46 +189,32 @@ function at(t) {
 }
 // Optional while filming a frozen frame. Time only the skin, grains and heart.
 // Leave lighting on the deck and ship shading to the live flight comparison.
-async function gpu(samples=24) {
-  const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  if (!ext) return { unavailable:'GPU timing extension missing' };
+let measuring = false;
+async function gpu(samples=3) {
+  if (measuring) return { unavailable:'GPU timer busy' };
+  measuring = true;
   speed.value = '0';
-  const [skin,,heart] = animal.mesh.children, owner = animal;
-  const before = skin.onBeforeRender, after = heart.onAfterRender;
-  const elapsed = [], next = () => new Promise(resolve=>requestAnimationFrame(resolve));
-  let query = null;
   try {
-    let calls = 0, start = 0;
-    skin.onBeforeRender = () => {
-      start = renderer.info.render.calls;
-      gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
-    };
-    heart.onAfterRender = () => {
-      gl.endQuery(ext.TIME_ELAPSED_EXT);
-      calls = renderer.info.render.calls-start;
-    };
-    for (let i=0;i<samples;i++) {
-      if (animal!==owner || +speed.value) throw Error('Keep one frame paused while timing');
-      query = gl.createQuery();
-      renderer.render(scene,camera);
-      for (let n=0; !gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE); n++) {
-        if (n>120 || gl.isContextLost()) return { unavailable:'Timer did not complete' };
-        await next();
-      }
-      if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) elapsed.push(gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6);
-      gl.deleteQuery(query);
-      query = null;
-    }
-    elapsed.sort((a,b)=>a-b);
-    const ms = p => elapsed[Math.floor(elapsed.length*p)];
-    return { calls, samples:elapsed.length, medianMs:ms(.5), p95Ms:ms(.95) };
-  } finally {
-    if (query) gl.deleteQuery(query);
-    skin.onBeforeRender = before;
-    heart.onAfterRender = after;
-  }
+    const result = await timeCreature(renderer,scene,camera,animal.mesh,samples);
+    output.value = result.unavailable || power+' '+result.medianMs.toFixed(3)+' ms';
+    return result;
+  } finally { measuring = false; }
 }
-globalThis.B = {at,gpu,renderer,scene,camera,url:()=>canvas.toDataURL('image/jpeg',.95)};
+async function gpuAll() {
+  const results = {}, moments = [.23,.4,1.75,.8,1.35,1.25];
+  speed.value = '0';
+  for (const [i,name] of names.entries()) {
+    power = name.toLowerCase();
+    reset();
+    at(moments[i]);
+    const result = await gpu();
+    results[name] = result.unavailable ?? result.medianMs;
+    if (result.unavailable) break;
+  }
+  console.table(results);
+  return results;
+}
+globalThis.B = {at,gpu,gpuAll,renderer,scene,camera,url:()=>canvas.toDataURL('image/jpeg',.95)};
 reset();
 at(+q.get('t') || 0);
 document.title = 'ready';
