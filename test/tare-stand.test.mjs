@@ -70,6 +70,15 @@ test('idle reaches ignition within 130 s after two missed starts and holding fir
   const a = calm.stand, b = eager.stand;
   assert.equal(a.misses, 2);
   console.log('idle',a.start,a.arrival,a.docked,a.ignition);
+  for (const [name, s] of [['idle', a], ['fire', b]]) {
+    for (const key of ['docked', 'cough', 'shake', 'ignition']) {
+      assert.ok(Number.isFinite(s[key]), `${name} ${key} ${s[key]}`);
+    }
+    assert.ok(s.docked < s.cough && s.cough < s.shake && s.shake < s.ignition,
+      `${name} ` + [s.docked, s.cough, s.shake, s.ignition].join(' < '));
+  }
+  const wake = a.ignition - a.docked;
+  assert.ok(wake >= 7.9 && wake <= 8.1, `idle wake ${wake}`);
   const z=calm.site.pilot.pos.z;
   for(let i=0;i<120;i++) tickTare(calm.site,idle());
   assert.ok(calm.site.pilot.pos.z<z-6);
