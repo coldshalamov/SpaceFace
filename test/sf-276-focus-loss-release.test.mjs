@@ -108,6 +108,26 @@ function makeFixture(mobileSeams) {
   return { dom, state, events, host, step, keydown, keyup, assertNeutralCommitted };
 }
 
+test('blur before the next flight tick drops pending boost but a fresh short tap still works', () => {
+  const { dom, state, host, step, keydown, keyup } = makeFixture();
+  try {
+    keydown('ShiftLeft');
+    dom.windowTarget.dispatch('blur');
+    dom.windowTarget.dispatch('focus');
+    step();
+    assert.equal(state.input.boost, false);
+    keydown('ShiftLeft');
+    keyup('ShiftLeft');
+    step();
+    assert.equal(state.input.boost, true);
+    step();
+    assert.equal(state.input.boost, false);
+  } finally {
+    host.destroy();
+    dom.restore();
+  }
+});
+
 test('SF-276 window blur releases held thrust, boost, and fire before the next tick', () => {
   const { dom, state, host, step, keydown, assertNeutralCommitted } = makeFixture();
   try {

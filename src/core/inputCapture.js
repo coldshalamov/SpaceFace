@@ -783,11 +783,14 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   // Capture begins on pointerdown. The compatibility mouseup is still the only
   // ordinary release, so implicit lostpointercapture after pointerup cannot cancel it.
   let captured = null;
-  const pointerDown = (e) => {
-    if (isTouchPointer(e) || e.pointerId == null || !canvas || e.target !== canvas) return;
-    captured = e.pointerId;
-    try { canvas.setPointerCapture?.(captured); } catch { /* native drag: leave below */ }
+  const capturePointer = (e) => {
+    if (isTouchPointer(e) || e.pointerId == null || !canvas?.setPointerCapture) return;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+      captured = e.pointerId;
+    } catch { /* A native drag may refuse capture. Check buttons on return. */ }
   };
+  const pointerDown = e => { if (e.target === canvas) capturePointer(e); };
   const pointerUp = (e) => {
     if (captured === e.pointerId) captured = null;
   };
@@ -822,12 +825,12 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   // A passive HUD plate (radar dock, visor plate) sits over the canvas but is not an
   // interactive control: its press belongs to the world aim underneath. Interactive controls
   // keep their own click, and modal/off-canvas presses are left to the UI.
-  const hudMouseDown = (event) => {
-    if (isTouchPointer(event) || !canvas || event.target === canvas) return;
-    if (isPointerControlTarget(event.target)) return;
-    if (!flightPointerOnCanvas(event, canvas)) return;
-    mouseDown(event);
+  const overPlate = e => canvas && e.target !== canvas && !isTouchPointer(e)
+    && !isPointerControlTarget(e.target) && flightPointerOnCanvas(e, canvas);
+  const hudPointerDown = e => {
+    if (e.isTrusted && e.pointerType === 'mouse' && e.button === 0 && overPlate(e)) capturePointer(e);
   };
+  const hudMouseDown = e => { if (overPlate(e)) mouseDown(e); };
   const contextMenu = (event) => event.preventDefault();
   const attach = () => {
     const surface = canvas || windowTarget;
@@ -836,6 +839,7 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     surface.addEventListener?.('pointerdown', pointerDown);
     surface.addEventListener?.('pointerleave', leave);
     windowTarget?.addEventListener?.('mousedown', hudMouseDown, true);
+    windowTarget?.addEventListener?.('pointerdown', hudPointerDown, true);
     windowTarget?.addEventListener?.('pointerout', leaveWindow, true);
     windowTarget?.addEventListener?.('pointerleave', leaveWindow);
     surface.addEventListener?.('lostpointercapture', lost);
@@ -849,6 +853,7 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     surface.removeEventListener?.('pointerdown', pointerDown);
     surface.removeEventListener?.('pointerleave', leave);
     windowTarget?.removeEventListener?.('mousedown', hudMouseDown, true);
+    windowTarget?.removeEventListener?.('pointerdown', hudPointerDown, true);
     windowTarget?.removeEventListener?.('pointerout', leaveWindow, true);
     windowTarget?.removeEventListener?.('pointerleave', leaveWindow);
     surface.removeEventListener?.('lostpointercapture', lost);
@@ -890,7 +895,25 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
   // An in-bounds miss is already a complete answer. Outside the canvas a
   // right drag still needs its ground endpoint, but never a Rope pick.
   const fallbackAim = p => p.neutralize || (p.overFlightCanvas && captureWorld) ? null : cursorAim;
-  const leave = () => emit({ type: 'tetherPointerLeave' });
+  function cancelMouse() {
+    mouseDownAt.fill(null);
+    onCancelMouse?.();
+    emit({ type: 'tetherPointerLeave', cancelMouse: true });
+  }
+  const physicalMouse = e => e?.isTrusted && e.pointerType === 'mouse' && e.pointerId != null && !isTouchPointer(e);
+  function leave(e) {
+    if (mouseDownAt[0] && physicalMouse(e) && !e.relatedTarget) mouseDownAt[0].outsideId = e.pointerId;
+    emit({ type: 'tetherPointerLeave' });
+  }
+  // Without capture the OS may deliver the release to another window. Only
+  // the returning mouse can confirm all buttons are up. Leaving alone cannot.
+  function checkReturn(e) {
+    const down = mouseDownAt[0];
+    if (down?.outsideId == null || down.outsideId !== e.pointerId || !physicalMouse(e)) return;
+    if (e.buttons === 0) cancelMouse();
+    else if (e.type === 'pointerover' && (e.buttons & 1)) down.outsideId = null;
+  }
+  windowTarget.addEventListener('pointerover', checkReturn, true);
   const detach = bindFlightPointerSurface({
     bus, canvas, windowTarget, suppressContextMenu: true,
     onCanvasChanged(replacement) { mouseDownAt.fill(null); canvas = replacement; leave(); },
@@ -900,11 +923,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
       emit(flightMouseDownDescriptor(e, canvas, position, state, fallbackAim(position)));
     },
     onPointerLeave: leave,
-    onMouseCancel() {
-      mouseDownAt.fill(null);
-      onCancelMouse?.();
-      emit({ type: 'tetherPointerLeave', cancelMouse: true });
-    },
+    onMouseCancel: cancelMouse,
   });
   const off = bus?.on?.('ui:screenTop', capture.syncFocus);
   const flight = {
@@ -915,6 +934,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
     },
     keyUp(e) { emit(flightKeyUpDescriptor(e)); },
     move(e) {
+      checkReturn(e);
       // The worker takes the compatibility mousemove for unlocked mouse
       // hover. Captured drags and pen motion can be pointer-only.
       if (workerLane && e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
@@ -939,6 +959,7 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captur
     dispose() {
       if (capture.flight !== flight) return;
       capture.flight = null;
+      windowTarget.removeEventListener('pointerover', checkReturn, true);
       off?.();
       detach();
       mouseDownAt.fill(null);

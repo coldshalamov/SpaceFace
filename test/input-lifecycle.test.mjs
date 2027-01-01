@@ -49,12 +49,61 @@ function workerMouse(t) {
   });
   t.after(() => { unbind(); host.destroy(); dom.restore(); });
   return {
-    state, host, rays, events, cursor: () => cursor,
+    state, host, rays, events, canvas, win: dom.windowTarget, cursor: () => cursor,
     down(button = 0) { canvas.dispatch('mousedown', { button, target: canvas, clientX: 640, clientY: 120 }); },
     up(button = 0, x = 640) { dom.windowTarget.dispatch('mouseup', { button, target: canvas, clientX: x, clientY: 120 }); },
     aim(world) { hit = world; },
   };
 }
+
+test('a passive HUD press gets flight capture and keeps firing during a held trip outside', t => {
+  const mouse = workerMouse(t);
+  const captured = [];
+  mouse.canvas.setPointerCapture = id => captured.push(id);
+  const press = { pointerId: 8, pointerType: 'mouse', isTrusted: true, target: {},
+    clientX: 610, clientY: 100, button: 0, buttons: 1 };
+  mouse.win.dispatch('pointerdown', { ...press, pointerType: 'touch' });
+  mouse.win.dispatch('pointerdown', { ...press, isTrusted: false });
+  mouse.win.dispatch('pointerdown', { ...press, target: { closest: selector => selector.includes('button') } });
+  mouse.win.dispatch('pointerdown', { ...press });
+  assert.deepEqual(captured, [8]);
+  mouse.win.dispatch('mousedown', { ...press });
+  mouse.win.dispatch('pointerout', { ...press, relatedTarget: null });
+  mouse.win.dispatch('pointerover', { ...press });
+  assert.equal(mouse.host._m0, true);
+  mouse.win.dispatch('pointerup', { ...press, buttons: 0 });
+  mouse.up();
+  assert.equal(mouse.host._m0, false);
+  assert.equal(mouse.events.some(e => e.cancelMouse), false);
+});
+
+test('without capture a missed mouse release is noticed on return, without a dead first click', t => {
+  const mouse = workerMouse(t);
+  const press = { pointerId: 8, pointerType: 'mouse', isTrusted: true, target: {},
+    clientX: 610, clientY: 100, button: 0, buttons: 1 };
+  mouse.win.dispatch('pointerdown', { ...press });
+  mouse.win.dispatch('mousedown', { ...press });
+  mouse.win.dispatch('pointerout', { ...press, relatedTarget: null });
+  const back = { ...press, buttons: 0 };
+  for (const other of [{ pointerType: 'touch' }, { pointerType: 'pen' }, { pointerId: 9 },
+    { isTrusted: false }, { sourceCapabilities: { firesTouchEvents: true } }]) {
+    mouse.win.dispatch('pointerover', { ...back, ...other });
+    mouse.win.dispatch('pointermove', { ...back, ...other });
+  }
+  assert.equal(mouse.host._m0, true);
+  mouse.win.dispatch('pointerover', { ...back });
+  assert.equal(mouse.host._m0, false);
+  mouse.win.dispatch('pointermove', { ...back });
+  assert.equal(mouse.events.filter(e => e.cancelMouse).length, 1);
+  mouse.down();
+  assert.equal(mouse.host._m0, true);
+  mouse.win.dispatch('pointerout', { ...press, relatedTarget: null });
+  mouse.win.dispatch('pointermove', { ...press });
+  assert.equal(mouse.host._m0, true);
+  mouse.win.dispatch('pointermove', { ...back });
+  assert.equal(mouse.host._m0, false, 'a return can arrive as movement alone');
+  mouse.up();
+});
 
 test('worker click misses project once per edge and a hit carries release coordinates and the picked life', t => {
   const mouse = workerMouse(t);

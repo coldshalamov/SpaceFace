@@ -1960,6 +1960,7 @@ export const input = {
   releaseHeldControls(_reason = 'lifecycle') {
     this._chaseStick = null;
     this._reelNotchS = 0;
+    this._boostTap = false;
     const keys = this._keys;
     this._edgeBuffer?.clear();
     if (_reason === 'input-context-changed' || _reason === 'restore-custody' || _reason === 'graphics-context-lost'
