@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"feel-1-january-ring","scope":"foundation","direction":"The ring goes first. Then the sling gets its own picture.","parts":["FX-PERFECT-RELEASE-NO-RING"]},
     {"id":"a4-gate-throws","scope":"foundation","direction":"A gate is a machine that throws you, and your load.","parts":["FX-GATE-ARMS","SIM-GATE-BRINGS-LOAD"]},
     {"id":"a4-stern-steel","scope":"foundation","direction":"The parts of a ship the player looks at all day.","parts":["FX-STERN-STEEL"]},
     {"id":"feel-1-january","scope":"foundation","direction":"The throw, the ram and the quiet after them: three things seen in the pictures of 1 January, and one enemy that wants your haul.","parts":["FX-SLING-LEAVES-METAL","PLAY-BERTH-OFFER-WAITS","PLAY-RAM-FILLS-THE-GLASS","SIM-LANCER-AIMS-AT-THE-HAUL"]},
@@ -22793,7 +22794,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 92,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -43230,7 +43231,9 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-PERFECT-RELEASE-NO-RING"
+      ],
       "files": [
         "src/render/vfx/explosionPresentationVfx.js",
         "src/render/vfx/shipTrickVfx.js",
@@ -43243,7 +43246,7 @@
         "test/vfx-clouds-readability.test.mjs"
       ],
       "player": "You let go on the beat. The load leaves like something broke its chain, and for one frame you see exactly where the Rope had hold of it.",
-      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a huge electric blue circle, more than a third of the screen wide, round the rock that was thrown. It is the biggest thing in the frame and it says nothing about the throw.\nWHY: _emitHeroPressure(beat) in src/render/vfx/explosionPresentationVfx.js. Every release graded razor sends hero:beat with cause 'razorRelease'. The branch called release then draws SPR_PRESSURE, a ready made ring picture (the bottom right quarter of assets/fx/sprites/rupture.webp), up to 168 WU across, a round flash of the same kind, and 24 needles in every direction. So this is on every perfect let go, not only on the sling.\n1. In _emitHeroPressure return at once for razorRelease, and delete the release side of every choice that is left in that function. Nothing else uses it.\n2. presentSling in src/render/vfx/shipTrickVfx.js, branch if (onTime): take out the second SPR_FLASH (36 + 36 * size, tinted with the engine colour). A blue flash of that size turns into forked lightning. Keep the light, the two burning wakes, the plating that is shed and the sparks.\n3. In their place show the grip failing, at the point (x, y, z) already worked out in presentSling, where the Rope pulled on the load. Put it in one function, presentGripBreak(owner, view, load, x, y, z, strength), so a perfect release without the kick can call it too:\n   a. one warm white core no wider than 5, for 0.05 s: a contact, not a burst;\n   b. sparks as now, in a narrow fan back along the Rope toward the ship, 0.5 rad wide, the fastest in the middle;\n   c. four to six bent pieces of clamp: the largest shards that solids.spawnShed can make, slower than the sparks and turning, which go on with half the speed of the load.\n4. The face that was held stays hot: a small orange light at that point that travels with the load and cools over 0.6 s.\n5. A sling with a grade under 0.95 gets a third of everything and no hot patch. A bad one gets only the wakes. The difference between good and perfect must be plain.\n6. The same function still draws an orange ring for haulBurst. Look at a burst without it. Real ships already fly out in every direction there, so if nothing is missed, drop that front as well and say so in the receipt.",
+      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a huge electric blue circle, more than a third of the screen wide, round the rock that was thrown. It is the biggest thing in the frame and it says nothing about the throw.\nWHY: _emitHeroPressure(beat) in src/render/vfx/explosionPresentationVfx.js. Every release graded razor sends hero:beat with cause 'razorRelease'. The branch called release then draws SPR_PRESSURE, a ready made ring picture (the bottom right quarter of assets/fx/sprites/rupture.webp), up to 168 WU across, a round flash of the same kind, and 24 needles in every direction. So this is on every perfect let go, not only on the sling.\n1. FX-PERFECT-RELEASE-NO-RING has taken the ring away. Check that it is gone. On 1 January somebody had an open edit in src/render/vfx/slingWake.js: if it is still open, work in shipTrickVfx.js only.\n2. presentSling in src/render/vfx/shipTrickVfx.js, branch if (onTime): take out the second SPR_FLASH (36 + 36 * size, tinted with the engine colour). A blue flash of that size turns into forked lightning. Keep the light, the two burning wakes, the plating that is shed and the sparks.\n3. In their place show the grip failing, at the point (x, y, z) already worked out in presentSling, where the Rope pulled on the load. Put it in one function, presentGripBreak(owner, view, load, x, y, z, strength), so a perfect release without the kick can call it too:\n   a. one warm white core no wider than 5, for 0.05 s: a contact, not a burst;\n   b. sparks as now, in a narrow fan back along the Rope toward the ship, 0.5 rad wide, the fastest in the middle;\n   c. four to six bent pieces of clamp: the largest shards that solids.spawnShed can make, slower than the sparks and turning, which go on with half the speed of the load.\n4. The face that was held stays hot: a small orange light at that point that travels with the load and cools over 0.6 s.\n5. A sling with a grade under 0.95 gets a third of everything and no hot patch. A bad one gets only the wakes. The difference between good and perfect must be plain.\n6. The same function still draws an orange ring for haulBurst. Look at a burst without it. Real ships already fly out in every direction there, so if nothing is missed, drop that front as well and say so in the receipt.",
       "check": "npm test -- test/sling.test.mjs test/ship-trick-height.test.mjs\nThen look at sling-1 to sling-3 of the next GitHub picture run, or take one boot through the game lock that covers all trick pictures at once. Open sling-1 at full size. There is no closed circle anywhere, and with the HUD covered a stranger can point to the place the Rope was holding.",
       "deletes": [],
       "firmness": "direct",
@@ -43631,6 +43634,58 @@
           "Only the one body on the Rope. Chains of things tied to it stay, or a clever player brings a station.",
           "Does not wait for FX-GATE-TRANSIT. When that lands, the load is drawn behind the ship in the lane."
         ]
+      }
+    },
+    {
+      "id": "FX-PERFECT-RELEASE-NO-RING",
+      "board": "art",
+      "title": "Take away the electric ring that covers every perfect throw",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "astra-high",
+      "budgetMin": 25,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx/explosionPresentationVfx.js",
+        "test/perfect-release-no-ring.test.mjs"
+      ],
+      "tests": [
+        "test/hero-beat-stop.test.mjs",
+        "test/hero-beat-event.test.mjs",
+        "test/vfx02-wedge-and-smoke.test.mjs",
+        "test/vfx-clouds-readability.test.mjs"
+      ],
+      "player": "You let go at the perfect moment and you can see the thing you threw.",
+      "design": "SEEN on 1 January 2027 in the GitHub picture adventure-sling-1: a blue electric circle, more than a third of the screen wide, over the rock that has just been thrown. It is drawn on every release graded razor.\nIn src/render/vfx/explosionPresentationVfx.js, method _emitHeroPressure(beat):\n1. Delete the line const release = cause === 'razorRelease'; and take !release && out of the if (...) return; under it. A razorRelease then returns there, because it is not in the list of causes that are allowed on.\n2. In the rest of the method release is now always false. Remove it everywhere: for release ? A : B keep B; for !release && X keep X; delete the whole else if (release) { ... } block.\n3. Change nothing else. Crushing kills (throwKillHeavy, ploughKill, caromKill) and haulBurst look exactly as before.\nThe light, the sound, the short stop and the burning wake of a perfect throw come from other files and stay.",
+      "check": "npm test -- test/perfect-release-no-ring.test.mjs test/hero-beat-stop.test.mjs test/hero-beat-event.test.mjs\nThe new test calls createExplosionPresentationMethods({ SPR_COMBUSTION: 4, SPR_FLASH: 0, SPR_PUFF: 2, SPR_PRESSURE: 5 })._emitHeroPressure on a small stand-in object that has _scene: {}, a state with settings for full effects, _tableVfxCulled: () => false, and _spawnSprite, _spawnParticle, _eventLight, _flashSize, _toLocalXZ and _c0 / _c1 that only record or return simple values. With cause 'razorRelease' nothing is recorded. With cause 'throwKillHeavy' _spawnSprite is called with 5 first. With cause 'haulBurst' also.\nNo boot is needed. The next GitHub picture run shows it in adventure-sling-1.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-PERFECT-RELEASE-NO-RING"
+      ],
+      "leadNotes": [],
+      "outcome": "You let go at the perfect moment and you can see the thing you threw.",
+      "craft": {
+        "moment": "Perfect timing, and the screen stays clear: your ship, a burning line, and a rock going away very fast.",
+        "sparks": [
+          "The best thing this game can show is a heavy thing moving the way you sent it. Every effect that covers it is in the way.",
+          "If you meet another full circle drawn round something the player did, write its file and line in the receipt. FX-SLING-LEAVES-METAL will look at them."
+        ],
+        "technique": [
+          "Read the method from top to bottom once before you edit. Then search it for the variable release: when you are finished only comments may still say the word."
+        ],
+        "bar": "Good: fewer lines than before, and nothing in their place. Bad: a smaller ring, a fainter ring, or a switch to turn it off.",
+        "traps": [
+          "Do not add anything to replace it. The next row, FX-SLING-LEAVES-METAL, does that.",
+          "hero:beat is heard by sound, rumble and voices as well. Do not stop the message, only this drawing."
+        ],
+        "level": "any"
       }
     }
   ]
