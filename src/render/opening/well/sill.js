@@ -9,6 +9,11 @@ export function sill(root, k, site) {
   const pose = new T.Object3D();
   const line = works(gate, { ...k, lamps: [] });
   line.slab(k.hatch, 0x867866, 0, -8, 5, 31, 2, 40);
+  const shutter = at(gate, new T.Group(), 0, 0, -14);
+  const bars = works(shutter, { ...k, lamps: [] });
+  for (let i = -7; i <= 7; i++) bars.beam(0x948575, i*2, 3, 0, .48, 20, 1, 0, STEEL.rail);
+  for (const y of [-6, 1, 6, 12]) bars.beam(0xad783a, 0, y, 0, 30, .84, 1.7);
+  bars.finish();
   const gear = new Map();
   function fit(name, side, x, y, z, yaw, roll, size) {
     if (!gear.has(name)) gear.set(name, []);
@@ -59,6 +64,7 @@ export function sill(root, k, site) {
     const p = site.pilot.pos;
     gate.visible = p.z > -260;
     if (!gate.visible) return;
+    shutter.visible = !!site.well?.southClosed && !site.out;
     curtain.count = 0;
     for (let i = 0; i < 13; i++) {
       const x = (i - 6) * 2.12;

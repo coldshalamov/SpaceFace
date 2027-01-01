@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { confine } from '../src/features/tare/rock.js';
 import { rooms } from '../src/features/tare/rooms.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
 import { works } from '../src/render/opening/well/works.js';
@@ -107,6 +108,23 @@ test('off-centre pointer rays meet the flight plane through the reveal, chase an
       assert.ok(Math.abs(360 * (1 - p.y) - y) < .01);
     }
   }
+});
+
+test('the return grille closes behind the pilot and releases when the fires go out', () => {
+  const pilot = { pos: { x: 0, z: -166 }, prevPos: { z: -170 }, radius: 4, mass: 10, vel: { x: 0, z: 20 } };
+  const site = { pilot, doors: [], well: { strike() {} } };
+  confine(site, pilot);
+  assert.equal(pilot.pos.z, -166);
+  pilot.pos.z = -190;
+  confine(site, pilot);
+  pilot.pos.z = -166;
+  confine(site, pilot);
+  assert.equal(pilot.pos.z, -170);
+  assert.ok(pilot.vel.z <= 0);
+  site.out = 4;
+  pilot.pos.z = -166;
+  confine(site, pilot);
+  assert.equal(pilot.pos.z, -166);
 });
 
 test('the entry curtain parts around the bell and stays pinned at the lintel', () => {

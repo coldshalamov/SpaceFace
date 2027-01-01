@@ -23,7 +23,16 @@ for (const { outline, id } of rooms) {
 }
 
 export function confine(site, b) {
-  if (site.well && !site.hall) site.well.strike(site, b);
+  if (site.well && !site.hall) {
+    site.well.strike(site, b);
+    if (b === site.pilot && !site.out && b.pos.z < -185) site.well.southClosed = true;
+    if (site.well.southClosed && !site.out && Math.abs(b.pos.x) < 15 + b.radius &&
+        Math.abs(b.pos.z + 165) < b.radius + 1) {
+      const side = b.prevPos.z > -165 ? 1 : -1;
+      b.pos.z = -165 + side * (1 + b.radius);
+      if (side * b.vel.z < 0) push(b, 0, -1.05 * b.mass * b.vel.z);
+    }
+  }
   for (const { x, z, dx, dz } of walls) {
     if (Math.abs(b.pos.z - z) > Math.abs(dz) + b.radius) continue;
     const rx = b.pos.x - x, rz = b.pos.z - z;
