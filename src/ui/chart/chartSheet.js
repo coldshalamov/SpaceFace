@@ -575,7 +575,7 @@ ${C} .gm-ins-note { line-height:1.4 !important; }
 /* >>> flat system */
 /* ============================ THE FLAT SYSTEM ======================================== */
 
-/* nothing glows, shades or sheens */
+/* Keep labels clear of the moving sky. */
 ${F} :where(*) { text-shadow:none !important; }
 ${F} :is(.gm-head, .gm-body-container, .gm-apron, .gmh-tools)::before, ${F} .gm-body-container::after { content:none !important; display:none !important; }
 ${F} .orr-chart-lever, ${F} .orr-chart-tabscale { display:none !important; }
@@ -910,6 +910,39 @@ ${F} .gm-scale-mark { display:none; pointer-events:none; flex:none; width:18px; 
   ${C} .gm-layer-state { background:Highlight !important; box-shadow:none !important; }
   ${C} .orr-chart-lever, ${C} .orr-chart-tabscale { display:none; }
 }
+
+/* Chart controls sit in the same graphite frame as the optics. */
+@media (forced-colors:none) {
+  ${F} :is(.gm-head,.gmh-tools,.gm-left-rail,.gm-right-inspector) {
+    background:linear-gradient(160deg,#182532f7,#080e17f7 80%) !important;
+    border-color:#a5ccdf42 !important; box-shadow:inset 0 1px #d9efff14,0 4px 10px #0004 !important;
+  }
+  ${F} .gm-head .gm-search-input {
+    background:#050d16 !important; border:1px solid #6c91a872 !important;
+    color:#f6f5ed !important; box-sizing:border-box;
+  }
+  ${F} .gm-search-container:focus-within .gm-search-input { border-color:#95dbf3 !important; }
+  ${F} .gm-search-container .gm-places-btn:not(:hover,:focus-visible) {
+    background:#183448 !important; color:#b2eaff !important; border-color:#619cb5aa !important;
+  }
+  ${F} :is(.gm-scale-btn.k-word[aria-pressed="false"],.gm-details-toggle,.gm-trade-toggle,.gm-hint-btn,.gm-close):not(:hover,:focus-visible,[aria-expanded="true"]) {
+    background:#ffffff08 !important; border-color:#b3cfde44 !important; color:#ddeaf1 !important;
+  }
+  ${F} .gm-left-rail .gm-locate-goal:not([hidden]) {
+    background:#f7b83d !important; justify-content:center;
+    font-stretch:normal !important; letter-spacing:0 !important;
+  }
+  ${F} .gm-left-rail .gm-locate-goal:not([hidden]):hover { background:#ffd789 !important; }
+  ${F} .gm-left-rail .gm-locate-goal:not([hidden])::before { content:none !important; }
+  ${F} .gmh-tool:not(:last-child) { border-right:1px solid #b3cfde29; }
+  ${F} .gmh-tool:active { background:#29526b !important; color:white !important; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) #screens #sf-galaxymap :is(.gmh-tool,.gm-scale-btn,.gm-places-btn,.gm-details-toggle,.gm-trade-toggle,.gm-search-input) {
+    transition:background-color 130ms ease-out,color 100ms ease-out,border-color 130ms ease-out;
+  }
+}
+
 `;
 
 export function injectChartSheet(doc = globalThis.document) {

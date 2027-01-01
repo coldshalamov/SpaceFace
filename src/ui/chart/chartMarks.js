@@ -1656,8 +1656,10 @@ export class ChartMarks {
     const px = Math.max(24, Math.min(field.width * 0.3, wu * pxPerWU));
     const text = `${formatDistanceWU(wu)} per bar`;
     const textW = Math.max(px, Math.ceil(text.length * 7.2));
-    const x = Math.max(field.x + 10, field.x + field.width - textW - 14);
-    const y = field.y + field.height - 16;
+    // Off-chart contacts and their arrows ride the outer 16px. Leave a
+    // second lane inside that perimeter for both the ruler and its label.
+    const x = Math.max(field.x + 10, field.x + field.width - textW - 36);
+    const y = field.y + field.height - Math.min(38, field.height * .2);
     return { x, y, px, wu, text };
   }
 

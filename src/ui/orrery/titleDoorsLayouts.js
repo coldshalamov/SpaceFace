@@ -402,6 +402,21 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${DOOR} > .of-door__status { display:none; }
 }
 /* a narrow screen: the doors stack under the name, full width, then the row */
+/* A short desktop still needs a separate masthead. At 844x390 a fixed
+   230px door used to print the title and the first picture on each other. */
+@media (min-width:701px) and (max-height:490px) {
+  ${T}:not(.orr-title--phone) .of-title-actions { bottom:50px !important; gap:6px !important; }
+  ${LIFT} { margin-bottom:0 !important; }
+  ${DOOR} { height:clamp(114px,calc(100dvh - 232px),224px) !important; }
+  ${DOOR} > .of-door__art { margin-bottom:6px; }
+  ${DOOR} { background:linear-gradient(0deg,#070d14e8,transparent 80%) !important; }
+  ${DOOR} > :is(.of-door__name,.of-door__kicker,.of-door__line,.of-door__status) { padding-inline:10px !important; margin-inline:0 !important; box-sizing:border-box; }
+  ${DOOR} > .of-door__kicker { font-size:13px; letter-spacing:.04em; }
+  ${DOOR} > .of-door__name { font-size:clamp(21px,6vh,28px); padding-block:2px; }
+}
+@media (min-width:701px) and (max-height:358px) {
+  ${DOOR} > .of-door__line { display:none; }
+}
 @media (max-width:700px) {
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
   ${LIST} > li.of-title-door { flex:1 1 100% !important; }

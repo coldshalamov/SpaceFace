@@ -199,6 +199,27 @@ ${F} [data-role="version"] { margin:0 0 0 auto !important; font:500 clamp(12px,1
   html[data-sf-mobile="1"] ${L} > li::after { display:none; }
   html[data-sf-mobile="1"] ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:0 !important; }
 }
+/* An Adventure pause has more actions than Swarm. Give the navigation
+   its own two columns on short glass and keep the mission on the right. */
+@media (min-width:681px) and (max-height:520px) {
+  html[data-sf-mobile="1"] ${P}:not([data-pause-mode="swarm"]):not([data-pause-page="more"]) {
+    grid-template-columns:minmax(0, 1.55fr) minmax(0, 1fr) !important;
+    padding:12px 3vw !important; --pause-word:clamp(13px,1.75vw,16px);
+  }
+  html[data-sf-mobile="1"] ${P} .dp-frame__col { width:100%; }
+  html[data-sf-mobile="1"] ${P}:not([data-pause-mode="swarm"]) .sf-pause-words {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px !important;
+  }
+  html[data-sf-mobile="1"] ${P}:not([data-pause-mode="swarm"]) .sf-pause-words > li {
+    min-width:0; background:rgb(6 14 22 / .78); box-shadow:inset 0 0 0 1px #b4d6ee26;
+  }
+  html[data-sf-mobile="1"] ${P}:not([data-pause-mode="swarm"]) .sf-pause-words > li:has(.dp-lit__item--primary) {
+    grid-column:1 / -1; font-size:17px;
+  }
+  html[data-sf-mobile="1"] ${P}:not([data-pause-mode="swarm"]) .sf-pause-words .dp-lit__item {
+    min-height:46px !important; padding:6px 10px !important; gap:8px !important; height:100% !important;
+  }
+}
 @media (max-width:680px) {
   ${P} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"head" "brief" "body" "foot" !important;
     grid-template-rows:auto minmax(0,max-content) minmax(0,1fr) auto !important; padding:4vh 5vw 2vh !important;

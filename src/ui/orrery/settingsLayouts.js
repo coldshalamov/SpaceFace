@@ -506,21 +506,24 @@ ${S} > .k-foot .sf-settings-next:focus-visible { outline:2px solid var(--menu-ye
     padding:10px 0 !important; background:none !important; box-shadow:none !important; border:none !important; }
   ${S} #sf-settings-pane > .k-words > .k-word:hover { color:var(--menu-yellow) !important; }
   ${S} #sf-settings-pane > .k-words > .k-t-fine { font-size:14px !important; }
+  ${S}[data-tab="audio"] #sf-settings-pane .k-row:is(:hover,:focus-within) {
+    background-color:#ffbc4314 !important;
+  }
   ${S}[data-tab="audio"] #sf-settings-pane .k-rows {
-    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 3vw !important; }
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 clamp(16px,1.65vw,32px) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row {
     display:grid !important; grid-template-columns:1fr auto !important; gap:12px !important;
-    min-height:clamp(48px,7.65vh,82px) !important; padding:4px 6px !important; }
+    min-height:clamp(48px,7vh,78px) !important; padding:4px 6px !important; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row > :is(label,span.k-t-body) {
     font-size:clamp(16px,2.14vh,22px) !important; text-wrap:pretty; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row[data-orr-kind="slider"] {
-    grid-template-columns:clamp(74px,6vw,114px) minmax(0,1fr) !important; }
+    grid-template-columns:clamp(76px,6vw,114px) minmax(0,1fr) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row[data-sf-row="master"] {
     grid-column:1 / -1; margin:2vh 0 1vh !important; border-bottom:none !important;
     background:linear-gradient(90deg, #f7b83d1c, #f7b83d09) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane [data-sf-row="master"] label { color:var(--menu-yellow) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row > div.k-words--row {
-    grid-template-columns:minmax(0,1fr) 5.4ch !important; gap:10px !important; min-width:0; }
+    grid-template-columns:minmax(0,1fr) 4.5ch !important; gap:6px !important; min-width:0; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row > div.k-words--row > span { font-size:clamp(15px,2vh,20px) !important; }
 }
 ${S} .sf-tabbar { scroll-padding-inline:12px; }

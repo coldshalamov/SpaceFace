@@ -373,6 +373,47 @@ html body #screens .orr-station :is(.fh-key, .k-word)[data-rack-restock]:not(:di
   .sf-key { forced-color-adjust:none; background:ButtonFace; color:ButtonText; border:1px solid ButtonText; clip-path:none; }
   .dp-kbd { forced-color-adjust:none; background:ButtonFace; color:ButtonText; border:1px solid ButtonText; }
 }
+
+/* A common response for the small mechanical controls, independent of
+   the room's own artwork. The rectangle under the pointer never moves. */
+#screens {
+  --sf-key-light:#ffd788;
+  --sf-key-signal:#89daee;
+}
+@media (forced-colors:none) {
+  #screens :where(.screen) :is(.sf-key--ghost,.sf-btn,.gm-places-btn,.sf-tab,.sf-slot,.k-input,select) {
+    font-variant-numeric:tabular-nums;
+  }
+  #screens :is(.k-input,input[type=search],input[type=text],input[type=number],textarea):not(:disabled) {
+    caret-color:var(--sf-key-light); accent-color:var(--sf-key-light);
+  }
+  #screens :is(.k-input,input[type=search],input[type=text],input[type=number],textarea):focus-visible {
+    outline-color:var(--sf-key-signal) !important; outline-offset:1px !important;
+  }
+  #screens :is(.sf-panel,.dp-dialog,.sf-table,.sf-save-ledger,.sf-slot,.sf-tabbar,.k-rows) {
+    scrollbar-width:thin; scrollbar-color:#c99549 #070b12;
+  }
+  #screens :is(.sf-table__row,.sf-slot,.sf-tab,.sf-key--ghost,.sf-btn):not([aria-disabled=true],:disabled):focus-visible {
+    outline-offset:-3px !important;
+  }
+  #screens :is(.sf-slot,.sf-table__row):not([aria-selected=true],.is-selected,[aria-disabled=true]):focus-within {
+    box-shadow:inset 3px 0 var(--sf-key-signal);
+  }
+  #screens :is(.sf-btn,.sf-tab,.sf-key,.sf-slot,.gm-place-btn,.k-word,.dp-lit__item):not([aria-disabled=true],:disabled):active {
+    filter:brightness(.86);
+  }
+  #screens :is(.sf-btn,.sf-tab,.sf-key,.k-word,.dp-lit__item):is([aria-disabled=true],:disabled) { cursor:not-allowed; }
+}
+@media (hover:hover) and (forced-colors:none) {
+  #screens :is(.sf-key--ghost,.sf-btn):not(:disabled,[aria-disabled=true],[aria-pressed=true],.k-word--primary,.orr-lampkey):hover {
+    border-color:var(--sf-key-light); box-shadow:inset 0 -2px var(--sf-key-light);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) #screens :where(.sf-table__row,.sf-slot,.sf-btn,.sf-tab,.gm-place-btn,.k-input):not(.orr-lampkey) {
+    transition:background-color .14s ease-out,color .12s ease-out,box-shadow .14s ease-out,border-color .12s ease-out;
+  }
+}
 `;
 
 export function injectConsoleStandard(doc = globalThis.document) {

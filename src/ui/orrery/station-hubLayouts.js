@@ -93,6 +93,9 @@ ${H} :where(.sx-cc-svc__status) { font:500 15px/1.3 var(--hb-read); text-shadow:
 ${H} :where(.sx-cc-svc__note) { flex:1 1 100%; font:600 15px/1.35 var(--hb-read); text-shadow:0 1px 10px rgb(4 6 9 / .9); color:var(--hb-ink); }
 ${H} :where(.sx-cc-svc__note.is-warn) { color:var(--hb-lamp); }
 
+/* Keep the purse legible across ports with a bright docking approach. */
+${H} :where(.sx-cc__hero) { background:linear-gradient(90deg,#05090fd9,transparent 67%,#05090fde); }
+${H} :where(.sx-cc__purse) { text-shadow:0 1px 3px #000; }
 /* ==== the doors ==== */
 ${ROOMS}
 ${H} :where(.sx-cc__doors) { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:clamp(10px, 1.1vw, 20px); }
@@ -103,10 +106,10 @@ ${H} :where(.sx-cc-door) {
 }
 ${H} :where(.sx-cc-door)::before { content:""; position:absolute; inset:0; z-index:-2; background:var(--room, none) var(--room-at, 50% 30%) / cover no-repeat; }
 ${H} :where(.sx-cc-door)::after {
-  content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(6 8 11 / .1) 0%, rgb(6 8 11 / .3) 40%, rgb(6 8 11 / .93) 100%);
+  content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, #06080b17, #06080b80 40%, #06080bf5 97%);
   box-shadow:inset 0 0 0 0 var(--hb-lamp); transition:box-shadow 160ms ease-out;
 }
-${H} :where(.sx-cc-door:not([data-sx-quiet-focus]):is(:hover, :focus-visible))::after { box-shadow:inset 0 -8px 0 0 var(--hb-lamp); }
+${H} :where(.sx-cc-door:not([data-sx-quiet-focus]):is(:hover, :focus-visible))::after { box-shadow:inset 0 -4px 0 var(--hb-lamp),inset 0 0 0 1px #ffc46199; }
 ${H} :where(.sx-cc-door:focus-visible:not([data-sx-quiet-focus])) { outline:4px solid #fff; outline-offset:-4px; }
 ${H} :where(.sx-cc-door[data-sx-quiet-focus]:focus) { outline:none; }
 ${H} :where(.sx-cc-door__head) { display:flex; align-items:center; gap:12px; min-width:0; }
@@ -163,6 +166,28 @@ ${ARRIVING} :where(.sx-cc__name) { animation:sf-door-name 380ms cubic-bezier(.2,
   ${D} :where(.sx-cc__news-text) { flex-basis:100%; }
 }
 
+@media (max-height:570px) {
+  ${H} :where(.sx-cc-door)::after {
+    background:linear-gradient(110deg,#05101dd9,#07101a70),linear-gradient(0deg,#06080bec,transparent);
+    box-shadow:inset 0 2px #c6ebff4d;
+  }
+  ${H} :where(.sx-cc-door__head) { min-height:28px; }
+  ${H} :where(.sx-cc-door__summary) { font-size:14px; color:#fff9ec; min-height:2.7em; }
+}
+@media (forced-colors:none) {
+  ${H} :where(.sx-cc-svc__item) { font-variant-numeric:tabular-nums; }
+  ${H} :where(.sx-cc-svc__item:focus-visible) { outline-offset:-3px; }
+  ${H} :where(:is(.sx-cc-svc__item,.sx-cc-door):not(:disabled,[aria-disabled=true]):active) { filter:brightness(.86); }
+}
+@media (hover:hover) and (forced-colors:none) {
+  ${H} :where(.sx-cc-svc__item:not(:disabled,[aria-disabled=true]):hover) {
+    border-color:#ffd788; box-shadow:inset 0 -2px #ffd788;
+  }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :where(html:not(.sf-reduce-motion)) ${H} :where(.sx-cc-door__head) { transition:translate 160ms ease-out; }
+  :where(html:not(.sf-reduce-motion)) ${H} :where(.sx-cc-door:is(:hover,:focus-visible) .sx-cc-door__head) { translate:3px 0; }
+}
 /* ==== a phone: the name and the purse share the top line, the next step is under them, the doors are the page ==== */
 ${P} { padding:4px 0 0; overflow:hidden auto; scrollbar-width:none; }
 ${P} :where(.sx-cc__hero) { gap:4px 20px; }
@@ -175,6 +200,7 @@ ${P} :where(.sf-journal-strip) { margin-top:8px; font-size:15px; }
 ${P} :where(.sx-cc__news) { gap:10px; max-width:100%; margin-top:8px; padding:6px 8px 6px 12px; border-left-width:4px; }
 ${P} :where(.sx-cc__news-text) { font-size:15px; }
 ${P} :where(.sx-cc__news > button) { min-height:44px; }
+${P} :where(.sx-cc__news > button.orr-lampkey) { padding-inline:22px 14px; }
 ${P} :where(.sx-cc__spacer) { min-height:8px; }
 ${P} :where(.sx-cc__lower) { gap:8px; }
 ${P} :where(.sx-cc-svc__items) { gap:8px; }
@@ -195,7 +221,7 @@ ${P} :where(.sx-cc-door__summary) { min-height:0; font-size:14px; }
   ${P} :where(.sx-cc__lower) { flex-direction:column-reverse; }
   ${P} :where(.sx-cc__doors) { grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); grid-auto-rows:minmax(108px, auto); }
   ${P} :where(.sx-cc-door__title) { font-size:20px; }
-  ${P} :where(.sx-cc-door__summary) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  ${P} :where(.sx-cc-door__summary) { min-height:2.7em; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 }
 @media (forced-colors:active) { ${H} :where(.sx-cc__name) { text-shadow:none !important; } }
 `);

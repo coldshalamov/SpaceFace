@@ -359,6 +359,15 @@ ${PHONE} {
   ${P} :where(.sx-mkt-term) { padding-block:4px; }
 }
 `) + `
+/* On a shallow ticket put the order beside its total before scrolling into trade notes. */
+@media (orientation:landscape) and (max-height:490px) and (min-width:700px) {
+  ${M} :where(.sx-mkt__stage) {
+    grid-template-areas:"lot lot" "qty total" "note note" "keys keys" "terms terms" "offer offer" "more more";
+    row-gap:4px; padding-top:5px; scroll-padding-bottom:60px;
+  }
+  ${M} :where(.sx-trade__words) { padding-block:5px; gap:8px; border-top:1px solid var(--mk-rule); }
+  ${M} :where(.sx-trade__go) { min-height:44px; }
+}
 /* one stroke from the traded row to the count that changed; it is drawn over the whole station (stationApp.js) */
 #screens .orr-mkt-stroke { position:absolute; z-index:5; height:2px; margin:0; background:#ffd98c; transform-origin:0 50%; pointer-events:none; }
 `;

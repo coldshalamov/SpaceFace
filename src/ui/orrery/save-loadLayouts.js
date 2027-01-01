@@ -136,6 +136,27 @@ ${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey) { background:#1a
   color:#f2f0ea !important; text-decoration:none !important; padding:4px 12px !important; min-height:30px !important; font-size:13px !important; font-weight:600 !important; }
 ${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey):is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
 ${SLF} .k-word--danger { color:#ff7b6e !important; }
+/* At short desktop heights, make the ledger scroll as a document. Flex
+   shrink must never collapse a group below the height of its readings. */
+@media (min-width:740px) and (max-height:500px) {
+  ${SLD} > .sf-save-ledger { overflow-y:auto !important; scroll-padding-block:8px 52px; }
+  ${SLD} > .sf-save-ledger > [data-k-layout="stack"] {
+    display:flex !important; flex-direction:column; gap:8px !important;
+    height:auto !important; max-height:none !important; overflow:visible !important;
+  }
+  ${SLD} > .sf-save-ledger > [data-k-layout="stack"] > * { flex:none !important; }
+  ${SLD} .sf-save-ledger .sf-ledger-facts { grid-auto-rows:max-content; row-gap:8px; margin:0 !important; }
+  ${SLD} .sf-save-ledger .sf-ledger-fact dd { margin-top:2px !important; }
+  ${SLD} .sf-save-ledger .sf-save-actions {
+    position:sticky; bottom:0; z-index:2; padding:6px 0 !important;
+    margin:0 !important; background:#101216; box-shadow:0 -1px #ffffff26;
+  }
+  ${SLD} .sf-save-ledger .sf-save-actions > .k-words { gap:5px !important; }
+  ${SLD} .sf-save-ledger .sf-save-actions .k-word:is(.orr-lampkey,.sf-save-verb) {
+    padding-inline:8px !important; min-height:34px !important;
+  }
+  ${SLD} .sf-save-ledger .sf-save-actions .k-word .dp-kbd { display:none; }
+}
 `;
 
 export function injectSaveLoadLayouts(doc = globalThis.document) {
