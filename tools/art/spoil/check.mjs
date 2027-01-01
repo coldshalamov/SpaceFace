@@ -46,3 +46,30 @@ for(let d=0;d<4100;d+=37){
 console.log('peak',peak,'bound',draw.cost,'draws',draw.group.children.length);
 assert(peak>20000&&draw.group.children.length<=8);
 draw.dispose();
+
+const {seamRock}=await import('../../../src/render/opening/seamRock.js');
+const ore=await seamRock();
+const size=new T.Box3().setFromObject(ore.group,true).getSize(new T.Vector3());
+console.log('stand rock',size.toArray());
+assert(Math.abs(Math.max(...size.toArray())-14)<1e-4);
+assert.equal(ore.pieces.length,3);
+const initial=ore.pieces.map(piece=>piece.position.clone());
+for(const piece of ore.pieces){
+  const edges=new Set();
+  for(const mesh of piece.children){
+    const p=mesh.geometry.attributes.position;
+    const key=i=>new T.Vector3().fromBufferAttribute(p,i).toArray().join();
+    for(let i=0;i<p.count;i+=3)for(let j=0;j<3;j++){
+      const a=key(i+j),b=key(i+(j+1)%3);
+      assert.notEqual(a,b);
+      assert(!edges.has(a+' '+b));
+      edges.add(a+' '+b);
+    }
+  }
+  for(const edge of edges)assert(edges.has(edge.split(' ').reverse().join(' ')),edge);
+}
+ore.split(1);
+ore.pieces.forEach((p,i)=>assert(Math.abs(p.position.distanceTo(initial[i])-5)<1e-5));
+ore.split(0);
+ore.pieces.forEach((p,i)=>assert(p.position.equals(initial[i])));
+ore.dispose();
