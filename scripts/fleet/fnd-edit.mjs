@@ -9,11 +9,13 @@
 //   export const scopes = { 'group-id': 'later' }; // or 'foundation' / 'first-hour'
 //   export const edits = { 'ROW-ID': { priority: 3, design: 'new text', dependsOn: old => [...old, 'OTHER'] } };
 //   export const ranks = { 3: 'ROW-A ROW-B', 90: 'ROW-C' };          // priority: ids
-// A function receives the present value (undefined when absent). Give supersededBy a row id to retire a row.
+// A function receives the present value (undefined when absent). craft is one field: give all of it, or old => ({ ...old, level: 'any' }).
+// Give supersededBy a row id to retire a row.
 // A row a builder holds (.devshots/fleet/fnd-assigned.json) is refused.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { craftProblems } from '../../plans/first-hour/fh2-status.mjs';
 
 const FILE = 'plans/first-hour/fh2-jobs.json';
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -34,6 +36,10 @@ export function planEdit(before, edits, held = new Set(), scopes = {}) {
       let value;
       try { value = typeof to === 'function' ? to(row[field]) : to; } catch (e) { problems.push(`${id}.${field}: ${e.message}`); continue; }
       if (value === undefined) { problems.push(`${id}.${field}: no value`); continue; }
+      if (field === 'craft') {
+        const wrong = craftProblems(value);
+        if (wrong.length) { problems.push(...wrong.map(p => `${id}: ${p}`)); continue; }
+      }
       if (field === 'files') value = value.map(f => f.replace(/^\+/, ''));   // '+path' marks a file the row creates
       if (JSON.stringify(value) === JSON.stringify(row[field])) continue;
       next[field] = value;

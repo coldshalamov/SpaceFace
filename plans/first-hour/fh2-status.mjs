@@ -83,7 +83,7 @@ export function parsePacketChanges(text) {
   for (let i = start + 1; i < lines.length; i++) {
     const l = lines[i];
     if (!l.trim()) break;
-    if (/^\s*(Budget|Number|Read first|Changes):/.test(l) || l.startsWith('#')) break;
+    if (/^\s*(Budget|Number|Player|Read first|Changes):/.test(l) || l.startsWith('#')) break;
     seg += ' ' + l.trim();
   }
   seg = seg.replace(/`/g, '').replace(/\\/g, '/');
@@ -134,10 +134,8 @@ export function packetChangesPaths(job, options = {}) {
   return [];
 }
 
-// STRUCT-7: fleet packets are generated from job rows. run.mjs refuses a packet missing its
-// Budget:/Changes:/Number: header lines (a read-only packet may omit Changes/Number); the
-// generator always emits all three, so a generated packet launches exactly like
-// a hand-written one and packetChangesPaths leases stay correct. An existing packet file is
+// STRUCT-7: fleet packets are generated from job rows, with Budget: and Changes: lines at the top,
+// so packetChangesPaths leases stay correct. An existing packet file is
 // never regenerated over different content by --packet, and run.mjs only generates when the
 // file is absent, so active packets, fallback receipts and budgets are unchanged.
 export function packetKeysForJob(job) {
@@ -156,6 +154,28 @@ export function jobForPacket(jobs, packetId) {
   return (jobs || []).find((j) => packetKeysForJob(j).includes(want)
     || packetKeysForJob(j).includes(bare)) || null;
 }
+
+// craft is what a builder cannot guess from a headline. Every part but level is a text or a list of texts.
+//   moment     what the player does, sees and feels, second by second
+//   sparks     two or three creative directions; the builder picks one or beats them
+//   technique  numbered steps with files and real numbers
+//   bar        what makes it good enough, and what would make the owner reject it
+//   traps      what an agent is likely to get wrong here
+//   level      who may build it: any, strong (not DeepSeek Flash or Ember) or claude
+const CRAFT_PARTS = ['moment', 'sparks', 'technique', 'bar', 'traps'];
+const CRAFT_LEVELS = ['any', 'strong', 'claude'];
+const craftTexts = v => (Array.isArray(v) ? v : [v]);
+
+export function craftProblems(craft) {
+  if (!craft || typeof craft !== 'object' || Array.isArray(craft)) return ['craft must be an object'];
+  return Object.entries(craft).flatMap(([key, v]) => {
+    if (key === 'level') return CRAFT_LEVELS.includes(v) ? [] : ['craft.level must be ' + CRAFT_LEVELS.join(', ')];
+    if (!CRAFT_PARTS.includes(key)) return ['craft has no part called ' + key];
+    return craftTexts(v).length && craftTexts(v).every(s => typeof s === 'string' && s.trim()) ? [] : ['craft.' + key + ' must be text or a list of texts'];
+  });
+}
+
+export const craftGaps = craft => [...CRAFT_PARTS, 'level'].filter(key => !craft?.[key]);
 
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -184,30 +204,37 @@ function handoff(notes) {
 
 export function formatBrief({ id, job, files, board = job.board, notes = [] }, head) {
   const outcome = job.player || job.outcome || job.title;
-  // Some engineering rows have only a category such as "streaming" for outcome. A player
-  // description can stand on its own. Keep the operating limits of release jobs in view.
-  const outcomeFirst = board === 'engine' ? job.player && job.domain !== 'GATE'
-    : ['art', 'ui', 'design', 'sound'].includes(board) && (job.player || job.outcome);
   const bounded = board === 'inference' || board === 'ember';
   const direction = board === 'director' ? 'Director only. Which assumption is costing players the most? What would you try if you were designing this today?'
     : bounded ? (board === 'inference' ? 'INFERENCE' : 'Ember') + ' · bounded edit. Flag a stale assumption if it changes the result.'
-    : 'What would best serve the player here? Within scope, feel free to rethink the design or architecture, including what could go away.';
-  // Quote background separately from the live assignment, even if it contains old packet headers.
-  const plan = !outcomeFirst && job.design && (bounded ? '## Build\n' + job.design
-    : '## Background from the plan\n' + String(job.design).split(/\r?\n/).map(line => line ? '> ' + line : '>').join('\n'));
+    : 'The player line is the goal. Start from the plan and its numbers. Plans age: find each named function before you edit. If it moved to another file, change it there even when Changes does not list that file, and say so. A simpler or better way to the same result is welcome.';
+  // The first Changes and Budget lines are the assignment. A plan that quotes an old packet must not add more.
+  const quiet = s => String(s).trim().split(/\r?\n/).map(line => line.replace(/^(?=\s*(?:Player|Number|Changes|Budget):)/, '> ')).join('\n');
+  const craft = job.craft || {};
+  const part = (title, v, numbered) => v && '## ' + title + '\n' + (Array.isArray(v)
+    ? v.map((s, i) => (numbered ? (i + 1) + '. ' + s.replace(/^\d+[.)]\s+/, '') : '- ' + s)).map(quiet).join('\n') : quiet(v));
+  const who = { any: 'any agent', strong: 'a strong model, not DeepSeek Flash or Ember', claude: 'Claude only' }[craft.level];
   const sections = [
     '# FND-' + id + ' · ' + job.title,
-    ['Number: ' + String(outcome).replace(/\s+/g, ' '), 'Changes: ' + files.join(', '),
-      'Budget: ' + (job.budgetMin || 90) + ' minutes', head && 'Base ' + head].filter(Boolean).join('\n'),
+    ['Player: ' + oneLine(outcome), 'Changes: ' + files.join(', '),
+      'Budget: ' + (job.budgetMin || 90) + ' minutes', who && 'Builder: ' + who, head && 'Base ' + head].filter(Boolean).join('\n'),
     direction,
     handoff(notes),
-    plan,
-    'For scope, earlier decisions and the proposed check, see `node plans/first-hour/fh2-status.mjs --job=' + id + '`.',
+    'Read docs/CRAFT.md first. It holds the house look, the quality bar and the techniques every job shares. Where a number differs, this plan wins.',
+    part('The moment', craft.moment),
+    part('Creative directions. Pick one, mix them or beat them', craft.sparks),
+    part('The plan', job.design),
+    part('How to build it', craft.technique, true),
+    part('Good enough when', craft.bar),
+    part('Easy to get wrong here', craft.traps),
+    !job.craft && job.player && !bounded && board !== 'director' && 'This row has no craft notes yet. If a player will see or feel the result, first write down, in your receipt or reply, what they do, see and feel second by second, one idea that could only belong to this game, and what you will look at to judge it.',
     job.retire && '## Remove\n' + job.retire,
     job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
-    bounded && job.leadNotes?.join('\n'),
-    'What small comparison would show the difference? For visuals, try play size. One shared launch can cover a batch.',
+    (job.leadNotes?.length || job.brief) && '## Background\n' + [...(job.leadNotes || []), job.brief && !job.leadNotes?.some(n => n.includes(job.brief)) && 'Longer brief: ' + job.brief].filter(Boolean).map(s => '- ' + s).join('\n'),
+    '## Check\n' + [job.check && quiet(job.check), job.tests?.length && 'Tests: `npm test -- <every file you changed> ' + job.tests.join(' ') + '`. A changed file you leave out is tested in its old form.',
+      'What small comparison would show the difference? For visuals, try play size. Run the tests yourself. One shared launch can cover a batch, so leave any step that boots the game to whoever checks the batch, and say what you have not seen.']
+      .filter(Boolean).join('\n'),
     job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
     job.movesReplays && 'Mention intentional simulation changes in the commit.',
     'Commit checked paths promptly on local master with [FND:' + id + '] for the completed job. The queue handles pushes. Leave Play unchanged.',
@@ -409,6 +436,7 @@ function pathCovered(p, files) {
 //   delete-prose             a deletes entry is prose instead of a path or path:symbol
 //   delete-invalid           a deletes entry is not a repo path or path:symbol
 //   delete-already-absent    an open job's deletes entry is already absent at HEAD (would prove nothing)
+//   craft-invalid            craft has an unknown part, an empty part or an unknown level
 //   ratchet-invalid          ratchets is not an array of check-arch row ids
 export function lintJobs(jobs, readBrief, options = {}) {
   const findings = [];
@@ -461,6 +489,7 @@ export function lintJobs(jobs, readBrief, options = {}) {
       if (!ids.has(d)) push('depends-unknown', j, `dependsOn "${d}" is not a job in fh2-jobs.json`);
     }
     if (j.supersededBy && !ids.has(j.supersededBy)) push('successor-unknown', j, j.supersededBy);
+    if (j.craft !== undefined) for (const problem of craftProblems(j.craft)) push('craft-invalid', j, problem);
     if (trimmed(j)) continue;
     if (j.domain) {
       // Foundation briefs are inline. The dispatcher renders their files and design at HEAD.
@@ -830,9 +859,16 @@ async function main() {
       isOpen: (j) => openIds.has(j.id),
       isDeleteAbsent: (spec) => absent.has(spec),
     }).filter(f => !active || active.has(f.job));
+    // Advice, not a defect: the next rows a builder will be dealt that still lack craft.
+    const { planBatch } = await import('../../scripts/fleet/fnd-next.mjs');
+    const needsCraft = jobsPath !== DEFAULT_JOBS ? [] : planBatch({ width: 30, landed: new Set(jobs.filter(landed).map(j => j.id)),
+      jobs: readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto && !j.supersededBy) })
+      .picks.map(p => [p.id, craftGaps(p.job.craft)]).filter(([, gaps]) => gaps.length);
     if (argv.has('--json')) {
-      console.log(JSON.stringify({ findings }, null, 2));
+      console.log(JSON.stringify({ findings, needsCraft: Object.fromEntries(needsCraft) }, null, 2));
     } else {
+      if (needsCraft.length) console.log(needsCraft.length + ' of the next 30 rows lack craft. Fill it with scripts/fleet/fnd-edit.mjs.');
+      for (const [id, gaps] of needsCraft) console.log('needs craft\t' + id + '\t' + (gaps.length > 5 ? 'none yet' : 'missing ' + gaps.join(', ')));
       for (const f of findings) console.log(`${f.rule}\t${f.job}\t${f.detail}`);
       const byRule = {};
       for (const f of findings) byRule[f.rule] = (byRule[f.rule] || 0) + 1;
@@ -923,13 +959,12 @@ async function main() {
         console.log(`Trimmed row. Full brief: git show ${detail.fullRowAt}:plans/first-hour/fh2-jobs.json`);
         return;
       }
-      console.log(detail.design || briefReaderFor(jobsPath)(detail.brief)?.trim() || 'Missing brief');
-      if (detail.supersededBy) return;
-      if (detail.domain) {
-        console.log(detail.check);
-        console.log('node scripts/fleet/fnd-packet.mjs', detail.id, '--dry-run');
+      if (detail.domain && !detail.supersededBy) {
+        console.log('\n' + packetTextForJob(detail));
         return;
       }
+      console.log(detail.design || briefReaderFor(jobsPath)(detail.brief)?.trim() || 'Missing brief');
+      if (detail.supersededBy) return;
     } else {
       for (const p of group.pending) console.log(' -', p.id, p.title, '·', p.brief || p.seat);
       console.log('Owners:', group.files.filter(p => !p.startsWith('test/')).join(', '));

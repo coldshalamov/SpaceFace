@@ -5,6 +5,23 @@
 import { receiptBlocksFailover, stripAnsi } from './fallback-receipt.mjs';
 import { receiptIsDone } from './zcode-policy.mjs';
 
+// Robin's OpenCode Go account (owner 2027-01-01), on the shared background service, each at its highest effort.
+// All of them read pictures.
+export const GO_MODELS = {
+  deepseek: 'opencode-go/deepseek-v4.1-flash#max',
+  kimi: 'opencode-go/kimi-k3.1-pro#max',
+  glm54: 'opencode-go/glm-5.4#max',
+  qwen: 'opencode-go/qwen4-max#xhigh',
+  minimax: 'opencode-go/minimax-m4#max',
+};
+// A row's craft.level says who may build it. Seats that are not listed here are never refused.
+const STRONG = ['kimi', 'glm54', 'qwen', 'minimax', 'glm', 'zcode54'];
+const LIGHT = ['deepseek', 'deepseek2', 'dsx', 'ember', 'ember11', 'ember11b', 'ember11c', 'ember11m', 'muse11', 'hungerg', 'hungerg2', 'flash', 'savant', 'zcode'];
+export function seatMayBuild(seat, level) {
+  if (level === 'claude') return !STRONG.includes(seat) && !LIGHT.includes(seat);
+  return level !== 'strong' || !LIGHT.includes(seat);
+}
+
 export const EMBER_FAILOVER_HITS = 3;
 export const EMBER_END_FAILOVER_HITS = 1;
 

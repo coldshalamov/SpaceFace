@@ -271,6 +271,19 @@ test('preview reads the latest job without reserving a worker or shadowing the j
   assert.equal(existsSync(join(dir, '.devshots/fleet/active')), false);
 });
 
+test('a row marked for Claude is refused on the OpenCode seats and can still be read', (t) => {
+  const { dir, run } = runnerFixture(t);
+  const jobs = join(dir, 'plans/first-hour/fh2-jobs.json');
+  const plan = JSON.parse(readFileSync(jobs, 'utf8'));
+  plan.briefs.find((b) => b.id === 'struct-open').craft = { level: 'claude' };
+  writeFileSync(jobs, JSON.stringify(plan));
+  writeFileSync(join(dir, 'design/program/fleet/packets/struct-open.md'), 'An old packet.');
+  const r = run('struct-open');
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /marked claude, so deepseek may not build it/);
+  assert.match(run('struct-open', '--preview').stdout, /Open row/, 'the row wins over an old packet file');
+});
+
 test('handwritten tasks accept plain language and keep the earlier deadline', (t) => {
   const { dir, run } = runnerFixture(t);
   const path = join(dir, 'design/program/fleet/packets/task.md');

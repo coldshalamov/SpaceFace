@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { bloodChanges, bloodNote, deferredJob as deferred, dirtyFiles, landingChecker, packetChangesPaths,
   pathsOverlap, readFoundationJobs, reservations, serialResources } from '../../plans/first-hour/fh2-status.mjs';
 import { parseDelete } from '../lib/landingDeletes.mjs';
+import { GO_MODELS, seatMayBuild } from './run-policy.mjs';
 
 const fleet = '.devshots/fleet';
 const claimFile = fleet + '/fnd-assigned.json';
@@ -97,10 +98,13 @@ export function deliveryBoard(job, files) {
   return files.some(p => /^(?:src\/(?:ui|render|art|audio|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl|glb)$/i.test(p)) ? 'engine' : board;
 }
 
+// Who a batch can be asked for: Codex, or one of the owner's OpenCode Go seats in run.mjs.
+const workers = ['codex', ...Object.keys(GO_MODELS)];
+
 export function planBatch({ jobs, landed = new Set(), dirty = [], blood = [], running = [], queued = [],
   claims = [], width = 3, only = [], worker, board, packet = () => [], turns = false }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
-  if (worker && !['codex', 'deepseek'].includes(worker)) throw Error('Use --worker=codex or --worker=deepseek');
+  if (worker && !workers.includes(worker)) throw Error('Use --worker=' + workers.join(', '));
   if (board && !boards.includes(board)) throw Error("Unknown board " + board);
   validateGraph(jobs);
   const byId = new Map(jobs.map(j => [j.id, j]));
@@ -166,8 +170,13 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], blood = [], ru
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
     if (clash) notes.push({ reason: 'shared', detail: clash });
     const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
-    const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
-    if (worker && role !== worker) { reject('owner', role); continue; }
+    // craft.level decides who may build. A row without one keeps its old owner, and the stronger Go seats may
+    // take it too unless it is about how something looks.
+    const level = job.craft?.level;
+    const role = level === 'claude' ? 'claude' : job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
+    const fits = level ? level !== 'claude' && seatMayBuild(worker, level)
+      : role === worker || !frontend && lane !== 'art' && seatMayBuild(worker, 'strong') && worker !== 'codex';
+    if (worker && !fits) { reject('owner', role); continue; }
     picks.push({ id, files, resources: keys, exclusive: alone, role, board: lane, job, ...(notes.length ? { notes } : {}) });
     hold(id, keys);
   }
@@ -243,8 +252,8 @@ async function main(args) {
     console.log('Released ' + release.join(', '));
     return;
   }
-  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain|turns)|--only=[\w,-]+|--board=[a-z]+|--worker=(?:codex|deepseek))$/.test(a))) {
-    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=inference|ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek] [--claim] [--turns] [--briefs|--json] [--explain]');
+  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain|turns)|--only=[\w,-]+|--board=[a-z]+|--worker=[\w]+)$/.test(a))) {
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=inference|ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek|kimi|glm54|qwen|minimax] [--claim] [--turns] [--briefs|--json] [--explain]');
   }
   const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
   const claim = args.includes('--claim');

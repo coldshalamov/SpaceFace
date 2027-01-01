@@ -75,6 +75,14 @@ test('a landing row keeps its mark from the spec to the picker, and a field the 
   assert.deepEqual(odd.problems, ['STRUCT-LAND-ONE: the field landDirty would be dropped']);
 });
 
+test('craft travels from the spec to the row, a gap is a warning and a wrong part stops the write', () => {
+  const groups = [{ id: 'g', direction: 'G.', parts: ['FX-A'] }], craft = { moment: 'It rings.', level: 'strong' };
+  const out = planInsert(LIST, { tracked, groups, rows: [row('FX-A', { craft })] });
+  assert.deepEqual([out.problems, out.added[0].craft], [[], craft]);
+  assert.ok(out.warnings.includes('FX-A: craft lacks sparks, technique, bar, traps'));
+  assert.deepEqual(planInsert(LIST, { tracked, groups, rows: [row('FX-A', { craft: 'nice' })] }).problems, ['FX-A: craft must be an object']);
+});
+
 test('a bad spec is reported and names what to fix', () => {
   const out = planInsert(LIST, { tracked, rows: [
     row('CONTENT-A', { files: ['src/ui/missing.js'], dependsOn: ['NOPE'] }),

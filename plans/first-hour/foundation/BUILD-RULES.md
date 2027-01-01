@@ -10,7 +10,22 @@ Check [work in progress](../../../build_map.md#work-in-progress) before assignin
 | Choose related rows | Add `--only=ID,ID` to select by name, including deferred work. Use `--explain` for notes. |
 | Remember a handoff | Add `--claim` to record it locally. End it with `node scripts/fleet/fnd-next.mjs --release=ID,ID`. |
 | Preview a worker's exact task without launching | `node scripts/fleet/run.mjs FND-ID --preview` |
+| Start an OpenCode worker | `node scripts/fleet/run.mjs FND-ID kimi --timeout-min=90`, in the background. Seats on Robin's Go account: `kimi`, `glm54`, `qwen`, `minimax` and the lighter `deepseek`. |
+| See what a seat may take | `node scripts/fleet/fnd-next.mjs 5 --worker=kimi` |
 | Update the board | Use `scripts/fleet/fnd-add.mjs` or `scripts/fleet/fnd-edit.mjs` to avoid clobbering other rows. |
+
+The worker gets the whole plan from the row, so the row has to be good. Fill `craft` with
+`fnd-edit` or `fnd-add`:
+
+- `moment`: what the player does, sees and feels, second by second.
+- `sparks`: two or three creative directions. The builder picks one or beats them.
+- `technique`: numbered steps with files and real numbers.
+- `bar`: what makes it good enough, and what would make Robin reject it.
+- `traps`: what an agent is likely to get wrong here.
+- `level`: `any`, `strong` (not DeepSeek Flash or Ember) or `claude`. The picker and `run.mjs` hold OpenCode and Ember seats to it.
+
+`node plans/first-hour/fh2-status.mjs --lint --open` names the next rows that lack it. A run leaves its log and
+`RECEIPT.md` in `.devshots/fleet/runs/`. Read the change yourself before you call it good.
 
 Give each builder a whole change. Keep the normal caller, implementation and focused check together.
 Include `[FND:<id>]` for every completed row in the commit subject. Land checked paths promptly. Use the

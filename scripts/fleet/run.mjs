@@ -11,6 +11,9 @@
 //   fusion1..fusion6           Devin CLI LOCAL on acct3, Fusion: Gemini 4 Neon XHigh + SWE-2.1 sidekick (owner 12-07:
 //                              acct3 has full usage until it ends 12-08; spend it). Never Devin cloud.
 //   deepseek | deepseek2       OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision); deepseek2 = go2 account
+//   kimi | glm54 | qwen | minimax   OpenCode 2.x on the owner's own account, like deepseek: Kimi K3.1 Pro, GLM 5.4,
+//                              Qwen4 Max, MiniMax M4. Stronger than DeepSeek Flash and Ember. A row whose craft.level is
+//                              claude is refused on all five, and one marked strong is refused on deepseek and Ember.
 //   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
 //                              work; no reasoning variants). hungerg = the shared background service (account 1),
 //                              hungerg2 = the go2 profile below (account 2) — alternate them to spread rate limits.
@@ -46,7 +49,7 @@ import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decide
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 import { receiptBlocksFailover, writeFallbackReceipt } from './fallback-receipt.mjs';
 import { jobForPacket, landingChecker, packetTextForJob } from '../../plans/first-hour/fh2-status.mjs';
-import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, shouldResumeOnLimit } from './run-policy.mjs';
+import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, GO_MODELS, seatMayBuild, shouldResumeOnLimit } from './run-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
@@ -106,17 +109,18 @@ const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').
 const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|kimi|glm54|qwen|minimax|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 // A run snapshots its brief privately. Never write generated work back
 // into the shared packet directory where it would shadow tomorrow's row.
+const plan = JSON.parse(readFileSync(join(REPO, 'plans/first-hour/fh2-jobs.json'), 'utf8'));
+const jobs = Array.isArray(plan) ? plan : plan.briefs;
+const job = jobForPacket(jobs, packetId);
 function taskText(id) {
   const path = join(PACKETS, id + '.md');
-  if (existsSync(path)) return readFileSync(path, 'utf8');
-  const plan = JSON.parse(readFileSync(join(REPO, 'plans/first-hour/fh2-jobs.json'), 'utf8'));
-  const jobs = Array.isArray(plan) ? plan : plan.briefs;
-  const job = jobForPacket(jobs, id);
+  // A row with craft is newer than any packet file left from an earlier run.
+  if (existsSync(path) && !job?.craft) return readFileSync(path, 'utf8');
   if (!job || job.absorbedInto || job.supersededBy || landingChecker(jobs).isLanded(job)) return '';
   console.error('[fleet] generated packet ' + id + '.md from its job row');
   return packetTextForJob(job, {
@@ -146,6 +150,10 @@ if (backend === '--preview' || args.includes('--preview')) {
   console.log(brief);
   console.error('[fleet] limit ' + timeoutMin + ' minutes');
   process.exit(0);
+}
+
+if (!seatMayBuild(backend, job?.craft?.level)) {
+  refuse(packetId + ' is marked ' + job.craft.level + ', so ' + backend + ' may not build it. See craft in plans/first-hour/foundation/BUILD-RULES.md.');
 }
 
 // Machine safety (owner, 2026-11-11: two crashes under load): at most MAX_ACTIVE workers at once.
@@ -211,9 +219,9 @@ const runRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}`;
 const receiptRel = runRel + '/RECEIPT.md';
 // OpenCode seats: max reasoning where the model offers variants (owner 2026-11-30: always the maximum).
 const OPENCODE_MODELS = {
-  deepseek: 'opencode-go/deepseek-v4.1-flash#max',
+  ...GO_MODELS,
   // The same DeepSeek on the second OpenCode Go account (go2 profile; owner 12-14: round-robin the two free accounts).
-  deepseek2: 'opencode-go/deepseek-v4.1-flash#max',
+  deepseek2: GO_MODELS.deepseek,
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
   // Claude Opus 5.5 through OpenCode's Anthropic provider (owner 12-17), run at medium effort for review and hard jobs.

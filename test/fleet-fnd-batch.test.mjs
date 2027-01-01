@@ -136,6 +136,17 @@ test('fnd-edit changes the named fields as text, keeps each row its own indent a
   assert.deepEqual(planEdit(list, { TWO: { dependsOn: ['GONE'] } }).problems, ['TWO: unknown dependsOn GONE']);
 });
 
+test('craft is added, replaced and checked by fnd-edit without touching its neighbours', () => {
+  const list = JSON.stringify({ assignments: [], briefs: [{ id: 'ONE', title: 'One' }, { id: 'TWO', title: 'Two' }] }, null, 2) + '\n';
+  const craft = { moment: 'It swings.', technique: ['Cut.', 'Weld.'], level: 'any' };
+  const added = planEdit(list, { ONE: { craft } });
+  assert.deepEqual([added.changed, added.problems], [['ONE'], []]);
+  const twice = planEdit(added.text, { ONE: { craft: old => ({ ...old, level: 'claude' }), title: 'Uno' } });
+  assert.deepEqual(JSON.parse(twice.text).briefs, [{ id: 'ONE', title: 'Uno', craft: { ...craft, level: 'claude' } }, { id: 'TWO', title: 'Two' }]);
+  assert.deepEqual(planEdit(list, { ONE: { craft: { level: 'expert', vibe: 'x', sparks: [] } } }).problems, ['ONE: craft.level must be any, strong, claude',
+    'ONE: craft has no part called vibe', 'ONE: craft.sparks must be text or a list of texts']);
+});
+
 test('a row written on one line is edited and stays on one line', () => {
   const list = '{\n"assignments": [],\n"briefs": [\n{"id":"ONE","priority":9},\n{"id":"TWO","priority":9}\n]\n}\n';
   const out = planEdit(list, { ONE: { priority: 2 }, TWO: { dependsOn: ['ONE'] } });
@@ -206,37 +217,53 @@ test('generated brief leases the same files, tests and deletes as planBatch', ()
   const brief = formatBrief(out.picks[0], 'abc123');
   assert.equal(brief.split('\n').find((l) => l.startsWith('Changes: ')), `Changes: ${writeSet.join(', ')}`);
   assert.match(brief, /Remove these in the same change\n- src\/old\.js:oldFn\n- src\/gone\.js/);
-  assert.ok(!brief.includes(out.picks[0].job.check), 'a check command is not the assignment');
+  assert.match(brief, /## Check\nnode --test test\/blob\.test\.mjs\nTests: `npm test -- <every file you changed> test\/blob\.test\.mjs`/);
 });
 
-test('a player goal can stand on its own in both engineering and creative handoffs', () => {
+test('the packet carries the whole plan, in the order a builder needs it', () => {
   const row = { id: 'SHIELD', domain: 'PLAY', title: 'Shield ship', player: 'Read the armored bow in flight.',
-    design: 'Only recolor the old model.', check: 'Run multiple reviews.', files: ['src/render/shield.js'] };
+    design: 'Plate the bow.', check: 'Look at it at play size.', files: ['src/render/shield.js'], leadNotes: ['Read the hull sheet.'],
+    craft: { moment: 'A shot skips off.', sparks: ['Plates ring.', 'Plates slide.'], technique: ['1. Cut six plates.', 'Tilt them 12 degrees.'],
+      bar: 'Read at a glance.', traps: ['A glow is not armour.'], level: 'strong' } };
   for (const board of ['art', 'engine', 'design', 'ui', 'sound']) {
     const job = { ...row, board };
     const brief = formatBrief(planBatch({ jobs: [job] }).picks[0]);
     assert.equal(packetTextForJob(job, { blood: [] }), brief);
-    assert.ok(brief.includes(row.player) && brief.includes('--job=SHIELD'));
-    assert.ok(!brief.includes(row.design) && !brief.includes(row.check));
+    const order = ['Player: ' + row.player, 'Builder: a strong model', 'docs/CRAFT.md', row.craft.moment, '- Plates ring.\n- Plates slide.', row.design,
+      '1. Cut six plates.\n2. Tilt them 12 degrees.', row.craft.bar, '- A glow is not armour.', '- Read the hull sheet.', row.check].map(s => brief.indexOf(s));
+    assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), order.join(' '));
+    assert.doesNotMatch(brief, /no craft notes/);
   }
+  assert.match(packetTextForJob({ ...row, craft: undefined }, { blood: [] }), /no craft notes yet/);
 });
 
-test('technical, release and director briefs quote background without creating new assignment headers', () => {
+test('craft.level decides which seats are offered a row, and an old row keeps its owner', () => {
+  const jobs = [job('ANY', ['src/ui/a.js'], { craft: { level: 'any' } }), job('STRONG', ['src/ui/b.js'], { craft: { level: 'strong' } }),
+    job('CLAUDE', ['src/c.js'], { craft: { level: 'claude' }, seat: 'deepseek' }), job('OLD', ['src/d.js']),
+    job('OLD-LOOK', ['src/ui/e.js']), job('OLD-SMALL', ['src/f.js'], { seat: 'deepseek' })];
+  const offered = worker => ids(planBatch({ jobs, worker, width: 9 }));
+  for (const seat of ['kimi', 'glm54', 'qwen', 'minimax']) assert.deepEqual(offered(seat), ['ANY', 'STRONG', 'OLD', 'OLD-SMALL'], seat);
+  assert.deepEqual(offered('deepseek'), ['ANY', 'OLD-SMALL']);
+  assert.deepEqual(offered('codex'), ['ANY', 'STRONG', 'OLD', 'OLD-LOOK']);
+  assert.equal(offered().length, 6);
+  assert.throws(() => offered('kimmi'), /kimi/);
+});
+
+test('a plan that quotes an old packet never creates new assignment headers', () => {
   const job = { id: 'TOW', domain: 'SIM', title: 'Tow', player: 'Make a loaded release easy to feel.',
     design: 'Always reuse the old boost.\r\n\r\nChanges: src/unassigned.js\r\nBudget: 900 minutes',
     budgetMin: 30, files: ['src/rope.js'] };
   for (const row of [{ ...job, board: 'engine', player: null, outcome: 'physics' },
     { ...job, board: 'engine', domain: 'GATE' }, { ...job, board: 'director' }]) {
     const brief = packetTextForJob(row, { blood: [] });
-    assert.deepEqual(brief.match(/^(?:Changes|Budget|Number): .*$/gm),
-      ['Number: ' + (row.player || row.outcome), 'Changes: src/rope.js', 'Budget: 30 minutes']);
-    assert.deepEqual(brief.match(/^>.*$/gm).map(line => line.slice(2)), job.design.split('\r\n'));
-    assert.ok(brief.includes('--job=TOW'));
+    assert.deepEqual(brief.match(/^(?:Changes|Budget|Player): .*$/gm),
+      ['Player: ' + (row.player || row.outcome), 'Changes: src/rope.js', 'Budget: 30 minutes']);
+    assert.ok(brief.includes('Always reuse the old boost.\n\n> Changes: src/unassigned.js\n> Budget: 900 minutes'));
   }
   for (const board of ['ember', 'inference']) {
     const design = 'Rename the release label.';
     const brief = packetTextForJob({ ...job, board, design }, { blood: [] });
-    assert.ok(brief.includes('## Build\n' + design));
+    assert.ok(brief.includes('## The plan\n' + design));
   }
 });
 

@@ -8,7 +8,8 @@
 // A spec is a module:
 //   export const NOTE = "one line added to every row's lead notes";            // optional
 //   export const rows = [{ id, board, seat, priority, budgetMin, movesReplays, dependsOn, files,
-//                          tests, deletes, title, player, design, check, brief, firmness }];
+//                          tests, deletes, title, player, design, check, brief, firmness, craft }];
+//   craft: { moment, sparks, technique, bar, traps, level } carries the plan to the builder. See BUILD-RULES.md.
 //   landsDirty: true on a row whose job is to commit work already lying unfinished in the shared folder.
 //   export const groups = [{ id, direction, parts: ['ROW-ID', ...] }];
 //
@@ -19,10 +20,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { craftGaps, craftProblems } from '../../plans/first-hour/fh2-status.mjs';
 
 const BOARDS = ['inference', 'ember', 'engine', 'art', 'ui', 'design', 'sound', 'director'];
 const FIELDS = ['id', 'board', 'seat', 'priority', 'budgetMin', 'movesReplays', 'dependsOn', 'files', 'tests', 'deletes', 'title', 'player', 'design', 'check', 'firmness'];
-const KNOWN = new Set([...FIELDS, 'brief', 'landsDirty']);
+const KNOWN = new Set([...FIELDS, 'brief', 'landsDirty', 'craft']);
 const asRow = r => Array.isArray(r) ? Object.fromEntries(FIELDS.map((k, i) => [k, r[i]])) : r;
 const asGroup = g => Array.isArray(g) ? { id: g[0], direction: g[1], parts: g[2] } : g;
 
@@ -64,6 +66,8 @@ export function planInsert(before, { rows = [], groups = [], note = '', tracked 
     if (!tests.length) warnings.push(`${id}: no test named or found`);
     for (const d of r.dependsOn || []) if (!ids.has(d) && !newIds.has(d)) problems.push(`${id}: unknown dependsOn ${d}`);
     for (const d of r.deletes || []) if (!trackedSet.has(d.split(':')[0])) problems.push(`${id}: delete target absent ${d}`);
+    if (r.craft !== undefined) problems.push(...craftProblems(r.craft).map(p => id + ': ' + p));
+    if (craftGaps(r.craft).length) warnings.push(id + ': craft lacks ' + craftGaps(r.craft).join(', '));
     const domain = id.split('-')[0];
     const moves = !!r.movesReplays;
     return {
@@ -73,6 +77,7 @@ export function planInsert(before, { rows = [], groups = [], note = '', tracked 
       files, tests, player: r.player, design: Array.isArray(r.design) ? r.design.join('\n') : r.design, check: r.check, deletes: r.deletes || [],
       firmness: r.firmness || 'direct', tagAliases: ['FND:' + id], leadNotes: note ? [note] : [], outcome: r.player,
       ...(r.brief ? { brief: r.brief } : {}), ...(r.landsDirty === true ? { landsDirty: true } : {}),
+      ...(r.craft ? { craft: r.craft } : {}),
     };
   });
   const newGroups = groups.map(asGroup).filter(g => !groupIds.has(g.id))

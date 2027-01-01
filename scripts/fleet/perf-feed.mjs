@@ -53,7 +53,7 @@ const SPREAD = ['deepseek2', 'muse11'];
 const takeNeon = () => { const k = ['neon2', 'neon1'].find((a) => room[a] > 0); if (k) room[k]--; return k; };
 export const backendFor = (id, pick = {}) => {
   // Hard jobs (long budget, or ones that move replays) go to Opus 5.5 once OpenCode has an Anthropic login; one at a time.
-  const hard = (pick.job?.budgetMin || 75) >= 100 || pick.job?.movesReplays;
+  const hard = (pick.job?.budgetMin || 75) >= 100 || pick.job?.movesReplays || pick.job?.craft?.level === 'strong';
   if (hard) return opusReady() && opusJobsRunning() + opusQueued++ < 1 ? 'opus55' : 'astra'; // the strongest seat that is free; never Ember for a hard job
   const neon = takeNeon();
   if ((pick.files || []).some((p) => LOOKS.test(p))) return neon || 'deepseek2'; // looks work waits for room on Neon; deepseek2 is the stand-in
@@ -69,7 +69,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
       if (waiting < WANTED) {
         refreshRoom();
         const r = pickLive({ width: HELD_CAP });
-        const want = r.picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
+        const want = r.picks.filter((p) => p.role !== 'claude').map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
         if (want.length) {
           const { head, picks } = pickLive({ only: want, claim: true, width: HELD_CAP });
           for (const p of picks) {

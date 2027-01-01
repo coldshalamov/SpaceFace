@@ -140,6 +140,11 @@ test('lint lists every defect once and nothing clean', () => {
   assert.match(halfBench.detail, /missing: row, target/);
 });
 
+test('lint names a craft field the packet could not print', () => {
+  const findings = lintJobs([job({ id: 'good', craft: { moment: 'It swings.', level: 'any' } }), job({ id: 'bad', craft: { moment: ' ' } })], readBrief);
+  assert.deepEqual(findings, [{ rule: 'craft-invalid', job: 'bad', detail: 'craft.moment must be text or a list of texts' }]);
+});
+
 test('parseBriefFiles stops at Lane and at Read only', () => {
   assert.deepEqual(parseBriefFiles(briefs['briefs/omits.md']), ['src/kept.js', 'src/dropped.js', 'test/fixtures']);
   assert.equal(parseBriefFiles(briefs['briefs/plain.md']), null);
