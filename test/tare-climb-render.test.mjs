@@ -34,7 +34,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   scene.traverse(o=>initial.add(o));
   let peak=0, batches=0, leaders=0, towTris=0, towCalls=0;
   const input={moveX:0,moveZ:-1,aimWorld:{x:0,z:-1850}};
-  for(let i=0; i<14500 && !site.climb.tow?.stand?.ignition; i++) {
+  for(let i=0; i<14500 && !site.climb.tow?.stand?.title; i++) {
     input.rope=i===1300;
     tickTare(site,input);
     if(i%10 && site.climb.tow?.start!==site.state.simTime) continue;
@@ -67,7 +67,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   assert.ok(leaders>0);
   console.log('tow with the first forty, excluding actor and post',towTris,towCalls);
   console.log('yard including fleet, excluding actor and post',peak,batches);
-  assert.ok(site.climb.tow?.stand?.ignition);
+  assert.ok(site.climb.tow?.stand?.title);
   const { cutters, barges } = site.climb;
   assert.ok(cutters.some(b=>b.at>20 && b.at<30));
   assert.ok(cutters.some(b=>b.at>35 && barges.some(h=>h.at===b.at)));

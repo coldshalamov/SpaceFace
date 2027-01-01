@@ -74,6 +74,9 @@ test('idle reaches ignition within 130 s after two missed starts and holding fir
   for(let i=0;i<120;i++) tickTare(calm.site,idle());
   assert.ok(calm.site.pilot.pos.z<z-6);
   assert.ok(Number.isFinite(calm.site.pilot.rot));
+  assert.ok(a.graze>a.ignition && a.runner.at!==null);
+  for(let i=0;i<70;i++) tickTare(calm.site,idle());
+  assert.ok(a.title>a.graze);
   const from = 0;
   assert.ok(a.ignition - from <= 130, `${a.ignition - from} <= 130`);
   assert.ok(b.ignition < a.ignition, `${b.ignition} < ${a.ignition}`);

@@ -14,6 +14,7 @@ function flight(p,s,input,dt) {
   const x=input.moveX||0,z=input.moveZ||0;
   const result=stepPropulsion({dt,profile,runtime:s.engine,body:p,
     input:{throttle:a*x+b*z,strafe:a*z-b*x,turn,boost:input.boost,brake:input.brake}});
+  Object.assign(s.engine,result.runtime);
   push(p,result.force.x*dt,result.force.z*dt);
   p.angVel+=dt*result.telemetry.angularAcceleration;
   advance(p,dt);
@@ -26,7 +27,20 @@ export function shoveHome(site,s,input,dt) {
   s.portZ=s.z-54;
   if(input.horn && !s.pressed) s.horn=now;
   s.pressed=input.horn;
-  if(s.ignition) return flight(p,s,input,dt);
+  const w=site.climb.w;
+  if(s.ignition) {
+    flight(p,s,input,dt);
+    const bar=s.runner;
+    if(!s.graze && p.pos.z-11<=bar.z+bar.hz && Math.abs(p.pos.x-bar.x)<bar.hx+6) {
+      w.hurt(bar,5000,p.pos,p.vel);
+      s.graze=now;
+      p.angVel-=.38;
+      drive(p,p.vel.x-4,p.vel.z*.68);
+    }
+    w.step(dt);
+    if(now-s.graze>.86 || now-s.ignition>3) s.title ??= now;
+    return;
+  }
   if(!s.docked) {
     const dx=s.portX-p.pos.x, dz=s.portZ-p.pos.z;
     if(age<5) {
@@ -40,6 +54,7 @@ export function shoveHome(site,s,input,dt) {
       drive(p,clamp(dx*2+steer,-6,6),cycle<2 ? (dz+10)*2 : -4);
       if(dz>=-.1 && Math.abs(dx)<1.65) {
         s.docked=now;
+        s.runner=w.add({make:'runner',x:s.portX+11,y:1,z:s.portZ-32,half:[1,1,9],quarter:1,internal:true});
         s.tap=now+2.6;
         drive(p,0,0);
         p.pos.x=s.portX+4.35;
@@ -64,6 +79,6 @@ export function shoveHome(site,s,input,dt) {
   if(s.cough && now-s.cough>=1.65) {
     s.ignition=s.horn=now;
     s.engine=createPropulsionRuntime(profile);
-    drive(p,4,-3);
+    drive(p,-3,-20);
   }
 }

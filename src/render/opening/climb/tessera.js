@@ -4,6 +4,12 @@ import { at,mesh } from '../well/kit.js';
 
 export async function tessera(root,kit) {
   const ship=at(root,new T.Group());
+  const gate=at(root,new T.Group());
+  const rim=kit.trim.clone();
+  rim.color.setHex(0x245487);
+  const arch=mesh(gate,new T.TorusGeometry(25,3,12,120),rim,-16,0,0);
+  mesh(arch,new T.TorusGeometry(23,.38,8,120),kit.white,0,0,2.4);
+  const rail=at(gate,new T.Group());
   const model=await loadShip();
   // A single shot within 85 m. Avoid a late LOD switch during ignition.
   at(ship,model.tiers[0]);
@@ -13,6 +19,9 @@ export async function tessera(root,kit) {
   });
   const port=at(ship,new T.Group(),-1.5,1.2,-4.35);
   const box=(parent,material,w,h,d,x,y,z)=>mesh(parent,new T.BoxGeometry(w,h,d),material,x,y,z);
+  for(const y of [-.82,.82]) box(rail,rim,18,.36,2,0,y,0);
+  box(rail,kit.yellow,18,1.4,.42,0,0,0);
+  box(rail,kit.amber,.35,1.9,2.2,-8.9,0,0);
   const green=kit.trim.clone();
   green.color.setHex(0x48835d);
   box(port,kit.dark,4,2.6,3.3,0,0,0);
@@ -32,11 +41,23 @@ export async function tessera(root,kit) {
   const frost=mesh(port,new T.IcosahedronGeometry(3.4,1),
     new T.MeshBasicMaterial({color:0xdcf4ff,transparent:true,depthWrite:false}));
   const draw=(s,p,now)=>{
+    gate.visible=!!s?.runner;
+    if(gate.visible) {
+      const r=s.runner;
+      gate.position.set(r.x,r.y,r.z);
+      const t=now-s.graze;
+      if(s.graze) {
+        const f=T.MathUtils.smoothstep(t,0,.38);
+        rail.rotation.set(f*.41,f*1.12,-f*.34);
+        rail.position.set((p.pos.x+8-r.x)*f,1.5*f,p.pos.z-11-r.z);
+      }
+    }
     ship.visible=s?.portX!=null;
     if(!ship.visible) return;
     ship.rotation.y=s.docked ? -p.rot : Math.PI/2;
     ship.position.set(s.portX+4.35,0,s.portZ-1.5);
     if(s.docked) ship.position.copy(p.pos);
+    if(s.ignition) ship.rotation.x=.18*Math.sin((now-s.ignition)*4)+(s.graze ? .28:0);
     const age=now-(s.docked??now);
     const crush=s.docked ? T.MathUtils.smoothstep(age,0,.17) : 0;
     door.rotation.z=.84*(1-crush);

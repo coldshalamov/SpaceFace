@@ -13,6 +13,9 @@ export async function startTare(beat, flight = null) {
     : await createWellView(site, canvas, flight);
   const hud = document.createElement('div');
 
+  const title = document.createElement('img');
+  title.hidden = true;
+  title.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;padding:0 21%;object-fit:contain;background:#03060b';
   const caption = document.createElement('div');
   const mass = document.createElement('div');
   hud.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:none;color:#f4f7ff;user-select:none';
@@ -116,6 +119,15 @@ export async function startTare(beat, flight = null) {
     }
     view.draw(dt, site.state.simTime, x, y);
 
+    const stand = site.climb?.tow?.stand;
+    if (stand?.docked && !title.parentNode) {
+      title.src = './assets/ui/kit/marks/logotype/spaceface-logotype.svg';
+      hud.append(title);
+    }
+    if (stand?.title) {
+      title.hidden = false;
+      return;
+    }
     wire?.draw();
     cue.hidden = !site.ride?.hint && !site.nine?.hint;
     if (!cue.hidden) cue.style.transform = `translate(${x}px,${y}px)`;

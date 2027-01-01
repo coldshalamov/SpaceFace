@@ -30,8 +30,8 @@ export function followDrawer(camera, site) {
         camera.position.z=T.MathUtils.lerp(camera.position.z,h.z+56,inspect);
         const depart=T.MathUtils.smoothstep(now-(h.blind??now),.55,2.6);
         const ride=T.MathUtils.smoothstep(now-(h.ignition??now),0,2.5);
-        camera.position.lerp(focus.set(pos.x-11*(1-ride),19+ride*36,pos.z+26),depart);
-        camera.lookAt(pos.x+4*(1-wide),-13*inspect*(1-depart),pos.z-12*(1-wide)+41*inspect*(1-depart));
+        camera.position.lerp(focus.set(pos.x-11*(1-ride),19-ride*7,pos.z+26-ride*4),depart);
+        camera.lookAt(pos.x+4*(1-wide),-13*inspect*(1-depart),pos.z-7*ride-12*(1-wide)+41*inspect*(1-depart));
         // Bisect the two sight lines so both the pilot and the last tooth
         // fit inside the 50 degree frame while the barge is being weighed.
         if(h.release && !h.arrival) {
