@@ -906,6 +906,8 @@ html[data-sf-mobile="1"] .ast-screen .aw-palette { left: 180px; right: 188px; bo
   html[data-sf-mobile="1"] .ast-screen .aw-rig { top: auto; bottom: 176px; }
   html[data-sf-mobile="1"] .ast-screen #aw-plan-key { left: 12px; bottom: 176px; }
   html[data-sf-mobile="1"] .ast-screen .aw-palette { left: 12px; right: 12px; bottom: 292px; }
+  /* short enough that Leave keeps the same row */
+  html[data-sf-mobile="1"] .ast-screen .aw-hold { max-width: 72px; }
 }
 
 /* ---------------------------------------------------------------- §6.4 cursor lens
@@ -2090,7 +2092,9 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   }
   html[data-sf-mobile="1"] .ast-screen .aw-guide h2 { margin: 0; }
   html[data-sf-mobile="1"] .ast-screen .aw-guide p { display: none; }
-  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] .aw-palette { bottom: 8px; }
-  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] #aw-plan-key { bottom: 116px; }
+  /* one row that slides under the thumb: two rows lay on the very bay the machines stand in */
+  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] .aw-palette { bottom: 8px; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; }
+  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] .aw-palette > * { flex: none; }
+  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] #aw-plan-key { bottom: 68px; }
   html[data-sf-mobile="1"] .ast-screen .aw-drawer { max-height: 100%; gap: 4px; padding-top: 6px; }
 }
