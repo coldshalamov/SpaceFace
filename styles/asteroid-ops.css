@@ -67,6 +67,9 @@
    transition, so the open mine stays invisible to the grammar probe (and to the player, in that
    browser) even after the class says it has arrived. This screen already fades in on the dock
    veil. Skip the second fade so the board is actually there when the approach finishes. */
+/* The board is drawn on the game's own display canvas, which lies under the menu dimmer. Without
+   this rule the rock and every machine show at a third of their light. */
+body[data-k-screen="drill"] #modal-backdrop { background: none; }
 #screens > .screen[data-screen="drill"]:not(.sf-screen--exiting) {
   opacity: 1;
   transition: none;
@@ -1393,7 +1396,8 @@ html.sf-reduce-motion .ast-summary-box .sf-btn:hover { transform: none; }
   box-sizing: border-box;
   border-radius: 10px 10px 0 0;
   background: var(--aw-surface);
-  background: rgb(8 11 16 / .9);
+  background: #141416;
+  border-top: 1px solid rgb(255 255 255 / .13);
   color: var(--orr-bone-dim);
   transform: translateY(102%);
   opacity: 0;
@@ -2004,4 +2008,89 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   background-image: none;
   border-color: #f2b950;
   box-shadow: none;
+}
+
+/* The guide's verb is the one thing to do next, so it is the gold key. While a build key is armed
+   that key holds the gold and this one steps back to an outline. */
+.ast-screen .aw-guide button,
+.ast-screen .aw-guide button:hover:not(:disabled) {
+  min-height: 36px;
+  padding: 0 16px;
+  background: #f2b950;
+  border: 1px solid #f2b950;
+  border-radius: 2px;
+  color: #141414;
+  font-weight: 700;
+}
+.ast-screen .aw-guide button:is(:hover, :focus-visible):not(:disabled) { background: #ffcf5c; border-color: #ffcf5c; }
+.ast-screen[data-mode="build"] .aw-guide button,
+.ast-screen[data-mode="build"] .aw-guide button:hover:not(:disabled) {
+  background: #1a1a1d;
+  border-color: rgb(255 255 255 / .3);
+  color: #f2f0ea;
+}
+
+/* The Site drawer on the same flat plates: what the player owns first and widest, a stopped
+   machine in red, and a control for something he does not have yet not shown at all. */
+.ast-screen button.aw-chip { cursor: pointer; }
+.ast-screen button.aw-chip:is(:hover, :focus-visible) { background: #26262a; }
+.ast-screen .aw-chip.bad { color: var(--orr-danger); }
+.ast-screen .aw-drawer-tab.on { color: #ffd98c; }
+.ast-screen .aw-drawer-tab.on::after { background: #f2b950; box-shadow: none; }
+.ast-screen .aw-site-block {
+  background: #1a1a1d;
+  border: 1px solid rgb(255 255 255 / .13);
+  border-radius: 2px;
+}
+.ast-screen :is(.aw-site-block, .aw-site-stat)[hidden] { display: none; }
+.aw-site-title { font-size: 15px; }
+.ast-screen .aw-site-own { grid-column: span 2; }
+.aw-site-stat-val.bad { color: var(--orr-danger); }
+.aw-roster { display: flex; flex-direction: column; }
+.ast-screen .aw-roster-row {
+  display: grid;
+  grid-template-columns: 10px minmax(96px, auto) 1fr;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  background: none;
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / .08);
+  color: #f2f0ea;
+  font: 500 13px/1.3 var(--aw-font);
+  letter-spacing: normal;
+  text-align: left;
+  cursor: pointer;
+}
+.ast-screen .aw-roster-row:is(:hover, :focus-visible) { background: rgb(242 185 80 / .14); }
+.ast-screen .aw-roster-row b { font-weight: 600; }
+.aw-roster-makes { justify-self: end; text-align: right; color: rgb(242 240 234 / .8); }
+.aw-roster-note { grid-column: 2 / -1; color: #ffd98c; }
+.aw-roster-note:empty { display: none; }
+.stopped > .aw-roster-note { color: var(--orr-danger); }
+@media (max-width: 700px) { .ast-screen .aw-site-own { grid-column: auto; } }
+
+/* A phone on its side has about 245px of rock. The crest keeps one row, the guide is its title and
+   its key, and the machine tray waits for the Build key instead of covering the machines. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-sf-mobile="1"] .ast-screen .aw-crest-right { flex-wrap: nowrap !important; }
+  html[data-sf-mobile="1"] .ast-screen .aw-chip[data-chip="claim"].ok { display: none; }
+  html[data-sf-mobile="1"] .ast-screen .aw-hold { max-width: 72px; }
+  html[data-sf-mobile="1"] .ast-screen:not([data-mode="build"]) .aw-palette { display: none; }
+  html[data-sf-mobile="1"] .ast-screen .aw-guide:not([hidden]) {
+    left: 8px;
+    top: 8px;
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 6px 6px 12px;
+  }
+  html[data-sf-mobile="1"] .ast-screen .aw-guide h2 { margin: 0; }
+  html[data-sf-mobile="1"] .ast-screen .aw-guide p { display: none; }
+  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] .aw-palette { bottom: 8px; }
+  html[data-sf-mobile="1"] .ast-screen[data-mode="build"] #aw-plan-key { bottom: 116px; }
+  html[data-sf-mobile="1"] .ast-screen .aw-drawer { max-height: 100%; gap: 4px; padding-top: 6px; }
 }

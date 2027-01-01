@@ -359,6 +359,12 @@ test('the Site drawer reports the totals and courier log the owner actually hold
   assert.equal(model.totals.machines, 4);
   assert.equal(model.totals.running, 2, 'extractor + core');
   assert.equal(model.totals.dark, 1, 'the gas tap has no live gas contact');
+  // The list the player reads first: every machine by name, the stopped one on top with its cause.
+  assert.equal(model.roster.length, 4);
+  assert.deepEqual([model.roster[0].id, model.roster[0].stopped], [projection.machines.find((m) => m.status?.state === 'no-geology').id, true]);
+  assert.equal(model.roster[0].note, 'No contacts — keep a face');
+  assert.ok(model.roster.slice(1).every((m) => !m.stopped && m.name));
+  assert.match(model.roster.find((m) => m.makes.includes('a minute')).makes, /^\d+\.\d .+ a minute$/);
   assert.equal(model.totals.exportRatePerMin, projection.exportRatePerMin);
   assert.deepEqual(model.totals.rates.map((r) => r.id), ['cmdty_silicate']);
   assert.equal(model.totals.capacity, Math.round(projection.lanes.reduce((a, l) => a + l.capacity, 0)));
@@ -583,4 +589,10 @@ test('late worker mutation completion is fenced across teardown and session rest
   }, newToken);
   assert.deepEqual(fresh, { ok: true, reason: 'new-session' });
   assert.deepEqual(feedback, [{ ok: true, reason: 'new-session' }]);
+});
+
+test('the menu dimmer is lifted off the board, which is drawn beneath it', () => {
+  // Since the board moved to the game's shared canvas the dimmer covered it, and the rock showed
+  // at a third of its light in the real game while every bench picture looked right.
+  assert.match(CSS_SRC, /body\[data-k-screen="drill"\] #modal-backdrop \{ background: none; \}/);
 });

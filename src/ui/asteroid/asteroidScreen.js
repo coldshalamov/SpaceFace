@@ -55,11 +55,11 @@ import { SITE_BALANCE, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../../data/
 import { SITE_DIRECTIVES, ASTEROID_BLUEPRINTS } from '../../data/beltEmpireData.js';
 import { ensureSlots, slotFitFor, unitsPerSlotFor } from '../../systems/cargo.js';
 import { spillConfirmWarning } from '../../systems/asteroidSites.js';
-import { industryReadout } from '../screens/industryReadout.js';
 import { findStarterBay, miningNextStep } from './progressionGuide.js';
 import { findFactoryBay, findFactoryRoute } from './networkRoute.js';
 import { firstTunnelControl } from './miningEntryFeedback.js';
 import { pluralWord } from '../numberFormat.js';
+import { FAULT_STATES, industryChipText, machineTally, renderRoster, siteRoster } from './siteRoster.js';
 import { requestUiFrame, cancelUiFrame, onUiAnimation } from '../uiFrameClock.js';
 
 
@@ -87,14 +87,6 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 function arcPoint(pct) {
   const a = Math.PI * Math.max(0, Math.min(1, pct));
   return { x: ARC_CX - ARC_R * Math.cos(a), y: ARC_CY - ARC_R * Math.sin(a) };
-}
-
-// The header chip pairs the site's daily output with how well its rock was dug, in the same
-// words the rock report uses ("Dug: grade D"), never a bare letter beside "Dug".
-export function industryChipText(projection) {
-  if (!projection) return '';
-  const grade = projection.seating && projection.seating.grade;
-  return `${industryReadout({ sites: [projection] }).crest}${grade ? ` · Dug: grade ${grade}` : ''}`;
 }
 
 // Worker-backed controls can settle after a screen has been hidden.  Keep the lifecycle fence
@@ -169,8 +161,6 @@ export const DRAWER_TABS = Object.freeze(['ledger', 'site', 'help']);
 const DRAWER_LABELS = Object.freeze({ ledger: 'Record', site: 'Site', help: 'Help' });
 const LEDGER_TONE = Object.freeze({ good: 'mint', warn: 'gold', bad: 'coral', info: 'ink' });
 const NO_SITE_REASON = 'No claim on this rock yet.';
-// What the site reads as "dark" — the same set the renderer raises a want-chip for.
-const DRAWER_FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods', 'overheat']);
 const DRAWER_BUSY_STATES = new Set(['running', 'throttled', 'building', 'loading', 'unloading', 'staged']);
 
 /** Ledger clock — mono mm:ss off sim time. A timestamp, never a sentence. */
@@ -286,7 +276,7 @@ export function siteDrawerModel({
   const totals = {
     machines: machines.length,
     running: machines.filter((m) => m.status && DRAWER_BUSY_STATES.has(m.status.state)).length,
-    dark: machines.filter((m) => m.status && DRAWER_FAULT_STATES.has(m.status.state)).length,
+    dark: machines.filter((m) => m.status && FAULT_STATES.has(m.status.state)).length,
     generatedMw: projection?.totalPowerGenMw || 0,
     drawMw: projection?.totalPowerDrawMw || 0,
     stored: Math.round(stored),
@@ -427,6 +417,7 @@ export function siteDrawerModel({
     robotTargets: robotTargets.map((t) => ({ id: t.id, name: robotTargetName(t) })),
     hasSite: !!site,
     siteId: site ? site.id : null,
+    roster: siteRoster(machines),
     totals,
     courier,
     verbs: {
@@ -554,7 +545,7 @@ export function siteDrawerModel({
           .filter((a) => a.status !== 'breached')
           .map((a) => ({
             id: a.id,
-            name: `${sentenceCase(a.name)} (${a.col},${a.row})`,
+            name: `${sentenceCase(a.name)}, ${a.row} deep`,
             status: a.status,
           })),
         disabled: !site || !((projection && projection.anomalies) || []).some((a) => a.status !== 'breached'),
@@ -686,8 +677,11 @@ export const asteroidScreen = {
     hudEls.claim = claimChip;
 
     // FB-055: one crest chip for the claim the player is working.
-    const industryChip = document.createElement('span');
+    // It is also the way in: pressing it opens the Site drawer on the player's machines.
+    const industryChip = document.createElement('button');
+    industryChip.type = 'button';
     industryChip.className = 'aw-chip';
+    industryChip.addEventListener('click', () => openDrawer('site'));
     industryChip.dataset.chip = 'industry';
     industryChip.style.display = 'none';
     hudEls.industry = industryChip;
@@ -1076,6 +1070,7 @@ export const asteroidScreen = {
       // The grade for how well the rock is dug rides the header, so wasting a contact or
       // packing one back shows at once, here, and not only on the belt view afterwards.
       hudEls.industry.textContent = industryChipText(projection);
+      hudEls.industry.className = machineTally(projection?.machines).stopped ? 'aw-chip bad' : 'aw-chip ok';
     }
 
     // Consume projDirty first (a tick can mutate rates/progress without replacing identity),
@@ -2097,40 +2092,31 @@ export const asteroidScreen = {
       grid.className = 'aw-site-grid';
       sitePanel.appendChild(grid);
 
-      const prod = siteBlock(grid, 'Production');
-      const clockNote = document.createElement('p');
-      clockNote.className = 'aw-site-reason';
-      clockNote.textContent = 'Factory live · courier routes resume in flight';
-      prod.appendChild(clockNote);
-      siteUi.machines = siteStat(prod, 'Machines');
-      siteUi.running = siteStat(prod, 'Running');
-      siteUi.dark = siteStat(prod, 'Needs attention');
-      siteUi.powerBudget = siteStat(prod, 'Supply / demand');
-      siteUi.stored = siteStat(prod, 'Held in lanes');
-      siteUi.signature = siteStat(prod, 'Signature');
-      siteUi.thermal = siteStat(prod, 'Thermal');
-      siteUi.specialization = siteStat(prod, 'Specialization');
-      siteUi.directiveStat = siteStat(prod, 'Shift directive');
-      siteUi.capacitorStat = siteStat(prod, 'Capacitor');
-      siteUi.synergiesStat = siteStat(prod, 'Synergies');
-      siteUi.beltLinks = siteStat(prod, 'Belt links');
-      siteUi.chargeStock = siteStat(prod, 'Charge stock');
-      siteUi.exportRate = siteStat(prod, 'Export rate');
-      siteUi.rates = document.createElement('div');
-      siteUi.rates.className = 'aw-site-rates';
-      prod.appendChild(siteUi.rates);
+      // What the player owns comes first: one row per machine, the stopped ones on top. A row
+      // shuts the sheet and puts the board cursor on that machine.
+      const own = siteBlock(grid, 'Your machines', 'machines');
+      own.classList.add('aw-site-own');
+      siteUi.roster = document.createElement('div');
+      siteUi.roster.className = 'aw-roster';
+      own.appendChild(siteUi.roster);
+      siteUi.rosterSig = null;
 
-      const cour = siteBlock(grid, 'Couriers', 'couriers');
-      siteUi.podsReady = siteStat(cour, 'Pods ready');
-      siteUi.nextLoad = siteStat(cour, 'Cargo staged');
-      siteUi.launches = siteStat(cour, 'Launched');
-      siteUi.delivered = siteStat(cour, 'Delivered');
-      siteUi.lost = siteStat(cour, 'Lost');
-      siteUi.exportedU = siteStat(cour, 'Units shipped');
-      siteUi.creditedCr = siteStat(cour, 'Credited');
+      const prod = siteBlock(grid, 'Earnings', 'couriers');
+      siteUi.creditedCr = siteStat(prod, 'Earned so far');
+      siteUi.exportedU = siteStat(prod, 'Shipped');
+      siteUi.exportRate = siteStat(prod, 'Ships');
+      siteUi.nextLoad = siteStat(prod, 'Next load');
+      siteUi.podsReady = siteStat(prod, 'Pods ready');
+      siteUi.lost = siteStat(prod, 'Pods lost');
+      siteUi.powerBudget = siteStat(prod, 'Power needed');
+      siteUi.stored = siteStat(prod, 'Storage used');
+      siteUi.thermal = siteStat(prod, 'Heat');
+      siteUi.signature = siteStat(prod, 'Raider notice');
+      siteUi.capacitorStat = siteStat(prod, 'Stored charge');
+      siteUi.chargeStock = siteStat(prod, 'Bore charges');
       siteUi.flights = document.createElement('ol');
       siteUi.flights.className = 'aw-site-flights';
-      cour.appendChild(siteUi.flights);
+      prod.appendChild(siteUi.flights);
 
       // Excavation robots — the factory's mining group, assigned with the drone verb.
       const rob = siteBlock(grid, 'Excavation robots', 'robots');
@@ -2455,6 +2441,11 @@ export const asteroidScreen = {
       });
     }
 
+    function setStatWhen(valueEl, show, text) {
+      valueEl.parentElement.hidden = !show;
+      if (show) setNodeText(valueEl, text);
+    }
+
     function renderSitePanel() {
       if (!siteUi.built) buildSitePanel();
       const model = siteDrawerModel({
@@ -2469,38 +2460,29 @@ export const asteroidScreen = {
       siteUi.model = model;
       const t = model.totals;
 
-      setNodeText(siteUi.machines, String(t.machines));
-      setNodeText(siteUi.running, String(t.running));
-      setNodeText(siteUi.dark, String(t.dark));
-      setNodeText(siteUi.powerBudget, `${t.generatedMw.toFixed(1)} / ${t.drawMw.toFixed(1)} MW`);
-      setNodeText(siteUi.stored, `${t.stored} / ${t.capacity} units`);
-      setNodeText(siteUi.signature, t.signatureLabel);
-      setNodeText(siteUi.thermal, t.thermalBand);
-      setNodeText(siteUi.specialization, t.specializationLabel || 'Anchored claim');
-      setNodeText(siteUi.directiveStat, t.directiveLabel || 'Balanced shift');
-      setNodeText(siteUi.capacitorStat, `${t.capacitorMwS || 0} MwS`);
-      setNodeText(siteUi.synergiesStat, `${t.synergyCount || 0} active`);
-      setNodeText(siteUi.beltLinks, `${t.activeLinks || 0} active · ${t.defenses || 0} orb · ${t.dronesCount || 0} drn`);
-      setNodeText(siteUi.chargeStock, `${t.chargeStock} racked`);
-      setNodeText(siteUi.exportRate, `${t.exportRatePerMin.toFixed(1)}/min`);
-      siteUi.rates.textContent = '';
-      for (const rate of t.rates) {
-        const chip = document.createElement('span');
-        chip.className = 'aw-rate-chip';
-        chip.textContent = `${rate.name} ${rate.perMin.toFixed(1)}/min`;
-        siteUi.rates.appendChild(chip);
-      }
-
+      renderRoster(siteUi, model.roster, (m) => {
+        closeDrawer();
+        aimAtCell({ col: m.col, row: m.row });
+        canvas.focus({ preventScroll: true });
+      });
       const c = model.courier;
-      setNodeText(siteUi.podsReady, String(c.podsReady));
+      setNodeText(siteUi.creditedCr, `${t.creditedCr} cr`);
+      setNodeText(siteUi.exportedU, unitText(t.exportedU));
       setNodeText(siteUi.nextLoad, c.readyUnits > 0
         ? `${unitText(c.readyUnits)} ready · ${state.drill?.active ? 'return to flight' : 'dispatch queued'}`
         : `${Math.min(c.stagedUnits, c.podCapacity)} / ${unitText(c.podCapacity)}`);
-      setNodeText(siteUi.launches, String(c.launches));
-      setNodeText(siteUi.delivered, String(c.delivered));
-      setNodeText(siteUi.lost, String(c.lost));
-      setNodeText(siteUi.exportedU, unitText(t.exportedU));
-      setNodeText(siteUi.creditedCr, `${t.creditedCr} cr`);
+      setNodeText(siteUi.podsReady, String(c.podsReady));
+      setNodeText(siteUi.powerBudget, `${t.drawMw.toFixed(0)} of ${t.generatedMw.toFixed(0)} MW`);
+      siteUi.powerBudget.classList.toggle('bad', t.drawMw > t.generatedMw);
+      setNodeText(siteUi.stored, `${t.stored} of ${unitText(t.capacity)}`);
+      // These speak only when there is something to say. At rest they were eight rows of zeros.
+      setStatWhen(siteUi.exportRate, t.exportRatePerMin > 0, `${t.exportRatePerMin.toFixed(1)} units a minute`);
+      setStatWhen(siteUi.lost, c.lost > 0, String(c.lost));
+      setStatWhen(siteUi.thermal, t.thermalBand !== 'Nominal', t.thermalBand);
+      setStatWhen(siteUi.signature, t.signatureLabel !== 'Quiet', t.signatureLabel);
+      setStatWhen(siteUi.capacitorStat, t.capacitorMwS > 0, `${t.capacitorMwS} MW seconds`);
+      setStatWhen(siteUi.chargeStock, t.chargeStock > 0, String(t.chargeStock));
+
       siteUi.flights.textContent = '';
       for (const pod of c.inFlight) {
         const li = document.createElement('li');
@@ -2696,6 +2678,20 @@ export const asteroidScreen = {
         syncSelect(siteUi.robotTargetSelect, robVerb.targets);
         setDisabledWith(siteUi.robotReason, [siteUi.robotSelect, siteUi.robotTargetSelect, siteUi.robotAssignBtn], robVerb.reason);
       }
+
+      // A control for something the player does not have yet is noise, so its block stays away.
+      const shown = [
+        [siteUi.robotList, robVerb.robots.length > 0],
+        [siteUi.exportRow, exportVerb.goods.length > 0],
+        [siteUi.modeChips, modeVerb.machines.length > 0],
+        [siteUi.destChips, destVerb.stations.length > 1],
+        [siteUi.xferQty, xferVerb.machines.length > 0],
+        [siteUi.resVal, resVerb.goods.length > 0],
+        [siteUi.podValue, model.roster.length > 0],
+        [siteUi.dirChips, model.roster.length > 0],
+        [siteUi.bpSelect, model.roster.length > 0],
+      ];
+      for (const [node, on] of shown) node.closest('.aw-site-block').hidden = !on;
     }
 
     // ---------- drawer lifecycle ----------
@@ -2834,6 +2830,10 @@ export const asteroidScreen = {
       if (!renderer3d) return;
       const s = site();
       if (!s || !s.machines.length) return;
+      // A small first site fits the working view beside the rover, where its machines are big
+      // enough to read. The whole-rock view is for a works too wide to see that way.
+      const rover = state.drill?.avatar;
+      if (rover && s.machines.every((m) => Math.abs(m.col - rover.col) <= 7 && Math.abs(m.row - rover.row) <= 4)) return;
       siteZoomHold = true;
       renderer3d.setZoomRegister('site');
     }
@@ -3128,7 +3128,8 @@ export const asteroidScreen = {
       }
       setText(hudEls.assay, 'as', assayText);
       setCn(hudEls.assay, 'ascn', assayCls);
-      const assayHidden = !assayText;
+      // Once machines stand here the chip beside it says how they run, and the assay is history.
+      const assayHidden = !assayText || lastMachineCount > 1;
       if (hudCache.assayHide !== assayHidden) {
         hudCache.assayHide = assayHidden;
         hudEls.assay.style.display = assayHidden ? 'none' : '';

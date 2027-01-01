@@ -1,11 +1,11 @@
 // Tidy 3 (C): the drill header says how well the rock was dug in words a player reads at a glance.
-// It pairs the site's daily output with "Dug: grade X", the same label and wording as the rock report,
-// never a bare letter next to "Dug".
+// It pairs how the machines run with "Dug: grade X", the same label and wording as the rock report,
+// never a bare letter next to "Dug". It used to open with "Site 0 units a day · Idle", which named
+// neither the machines nor the trouble, so it now counts the stopped ones.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { industryChipText } from '../src/ui/asteroid/asteroidScreen.js';
-import { industryReadout } from '../src/ui/screens/industryReadout.js';
+import { industryChipText } from '../src/ui/asteroid/siteRoster.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { siteSeating } from '../src/systems/siteReport.js';
 import { COMMODITIES } from '../src/data/commodities.js';
@@ -41,10 +41,9 @@ test('the drill header labels the dug grade in words through the live projection
   assert.ok(['A', 'B', 'C', 'D'].includes(projection.seating.grade));
   assert.equal(typeof projection.seating.share, 'number');
 
-  const crest = industryReadout({ sites: [projection] }).crest;
   const chip = industryChipText(projection);
-  assert.ok(chip.startsWith(crest), 'the output crest still leads the chip');
-  assert.equal(chip, `${crest} · Dug: grade ${projection.seating.grade}`);
+  assert.match(chip, /^(\d+ machines?|\d+ of \d+ machines stopped)\b/, 'the machines lead the chip');
+  assert.ok(chip.endsWith(` · Dug: grade ${projection.seating.grade}`));
   assert.match(chip, / · Dug: grade [ABCD]$/);
   assert.doesNotMatch(chip, /\bDug [ABCD]\b/, 'never a bare letter beside "Dug"');
   assert.doesNotMatch(chip, /undefined|NaN|null/);
@@ -61,9 +60,8 @@ test('grade D, grade A and no grade all read clearly from production-shaped seat
   );
   assert.equal(poor.grade, 'D');
   assert.equal(poor.share, 0.24);
-  const dCrest = industryReadout({ sites: [withSeating(poor)] }).crest;
   const dChip = industryChipText(withSeating(poor));
-  assert.equal(dChip, `${dCrest} · Dug: grade D`);
+  assert.equal(dChip, '0 machines · 1728 units a day · Dug: grade D');
   assert.match(dChip, /Dug: grade D/);
   assert.doesNotMatch(dChip, /\bDug D\b/);
 
@@ -73,23 +71,29 @@ test('grade D, grade A and no grade all read clearly from production-shaped seat
   );
   assert.equal(full.share, 1);
   assert.equal(full.grade, 'A');
-  const aCrest = industryReadout({ sites: [withSeating(full)] }).crest;
   const aChip = industryChipText(withSeating(full));
-  assert.equal(aChip, `${aCrest} · Dug: grade A`);
+  assert.equal(aChip, '0 machines · 1728 units a day · Dug: grade A');
   assert.doesNotMatch(aChip, /\bDug A\b/);
 
   const none = siteSeating({ machines: [{ id: 'core', defId: 'sm_massline_core' }] }, {});
   assert.equal(none.share, null);
   assert.equal(none.grade, null);
   const noneProj = withSeating(none);
-  const noneCrest = industryReadout({ sites: [noneProj] }).crest;
   const noneChip = industryChipText(noneProj);
-  assert.equal(noneChip, noneCrest);
+  assert.equal(noneChip, '0 machines · 1728 units a day');
   assert.doesNotMatch(noneChip, /Dug|grade/);
 
   // A projection with no seating block at all, and an empty projection, are equally quiet.
   const bare = { ...base };
-  assert.equal(industryChipText(bare), industryReadout({ sites: [bare] }).crest);
+  assert.equal(industryChipText(bare), noneChip);
   assert.equal(industryChipText(null), '');
   assert.equal(industryChipText(undefined), '');
+});
+
+test('the chip counts the machines that have stopped', () => {
+  const machine = (state) => ({ id: state, defId: 'sm_extractor', status: { state } });
+  const withMachines = (...states) => industryChipText({ machines: states.map(machine), lanes: [] });
+  assert.equal(withMachines('no-power', 'starved', 'running'), '2 of 3 machines stopped');
+  assert.equal(withMachines('running'), '1 machine');
+  assert.equal(withMachines('running', 'throttled'), '2 machines', 'slow is not stopped');
 });
