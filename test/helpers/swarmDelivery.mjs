@@ -2,6 +2,8 @@
 import { pathToFileURL } from 'node:url';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import { FREIGHT_HOLD_TICKS } from '../../src/systems/freightLane.js';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { foundryHallRoute } from '../../src/data/foundryHall.js';
 import { gunLead } from './swarmGunPass.mjs';
 
 const wave = 12, seed = 73311;
@@ -29,10 +31,20 @@ async function run(reel) {
     const range = b => Math.hypot(b.pos.x - pilot.pos.x, b.pos.z - pilot.pos.z);
     const row = { wave, seed, play: reel ? 'reel' : 'tow', seats: [], attempts: [], catches: [], cuts: [],
       peakHold: 0, required: FREIGHT_HOLD_TICKS, carried: 0, credited: 0, bonuses: [] };
-    const live = [];
-    let intercept, nextTry = 0, shooting = false;
+    const hall = activeFoundryHall(state);
+    const live = [], waypoint = {};
+    const lines = h.sim.registry.get('combat').ensureKernel().attachments;
+    // Compact columns keep both control runs in the same GitHub readout.
+    row.pullColumns = ['tick', 'box', 'range', 'tension', 'ropeRating', 'lastReelTick', 'pilotVz'];
+    row.pull = [];
+    row.approachColumns = ['tick', 'offsetX', 'offsetZ', 'vx', 'vz', 'routed'];
+    row.approach = [];
+    // The marked track is visible from the checkpoint. Get alongside it before the siren.
+    const lane = hall?.freightLane?.at;
+    let intercept = lane && { x: lane.x - 465, z: lane.z - 112 };
+    let nextTry = 0, shooting = false;
     bus.on('freight:warning', e => {
-      if (e.wave === wave && !intercept) intercept = { x: (e.x0 + e.x1) / 2 - 210, z: e.z0 + 105 };
+      if (e.wave === wave && !intercept) intercept = { x: (e.x0 + e.x1) / 2 - 465, z: e.z0 - 112 };
     });
     bus.on('swarm:freightRiders', e => {
       if (e.wave !== wave) return;
@@ -93,6 +105,11 @@ async function run(reel) {
           continue;
         }
         seat.closest = Math.min(seat.closest, Math.round(range(box)));
+        if (tick() % 10 === 0) {
+          const line = lines.listForEntity(box.id, true).find(a => a.ownerId === pilot.id && a.state === 'active');
+          if (line) row.pull.push([tick(), box.id, Math.round(range(box)), Math.round(line.lastTension),
+            lines.breakPolicy(line.id)?.maxTension, line.lastReelTick, Math.round(pilot.vel.z)]);
+        }
         row.peakHold = Math.max(row.peakHold, box.__freightHoldTicks || 0);
       }
     }
@@ -114,8 +131,13 @@ async function run(reel) {
         shooting = fire;
       }
       if (i % 5 === 0) {
-        if (hauling) steer({ x: pilot.pos.x - 150, z: pilot.pos.z + 300 });
-        else if (hunting) steer(intercept);
+        if (hauling) steer({ x: pilot.pos.x - 300, z: pilot.pos.z - 110 });
+        else if (hunting) {
+          const routed = foundryHallRoute(hall, pilot.pos.x, pilot.pos.z, intercept.x, intercept.z, waypoint);
+          steer(routed ? waypoint : intercept);
+          if (i % 120 === 0) row.approach.push([i, Math.round(pilot.pos.x - intercept.x), Math.round(pilot.pos.z - intercept.z),
+            Math.round(pilot.vel.x), Math.round(pilot.vel.z), routed]);
+        }
         else if (foe) steer(foe.pos);
       }
       key('BracketLeft', hauling && reel);
@@ -140,5 +162,5 @@ async function run(reel) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const reel of [false, true]) console.log(JSON.stringify(await run(reel)));
+  for (const reel of process.argv.includes('--reel') ? [true] : [false, true]) console.log(JSON.stringify(await run(reel)));
 }
