@@ -95,6 +95,6 @@ test('two sling taps leave one more reach for 019 before the count', () => {
   const {site,stand:s}=play(i=>({...idle(),rope:[1980,2088,2178].includes(i)}));
   assert.ok(s.cast<s.release && s.release<s.reach && s.reach<s.arrival);
   for(let i=0;i<190;i++) tickTare(site,idle());
-  assert.ok(s.title>s.graze);
-  console.log('film',s.cast,s.release,s.reach,s.arrival,s.blue,s.blind,s.docked,s.ignition,s.graze,s.title);
+  assert.ok(s.graze<s.clear && s.title-s.clear>1);
+  console.log('film',s.cast,s.release,s.reach,s.arrival,s.blue,s.blind,s.docked,s.ignition,s.graze,s.clear,s.title);
 });

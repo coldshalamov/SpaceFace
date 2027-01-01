@@ -192,8 +192,10 @@ export async function climbView(scene,kit,site,hall,drone) {
     const b=site.climb.tow;
     traffic.visible=!!b?.end;
     const alone=now-(b?.end??now);
-    const cold=T.MathUtils.smoothstep(alone,0,16);
-    const zoom=.54*(1-Math.exp(-alone/19));
+    const s=b?.stand;
+    const dawn=T.MathUtils.smoothstep(now-(s?.clear??now),0,.92);
+    const cold=T.MathUtils.smoothstep(alone,0,16)*(1-dawn);
+    const zoom=.54*(1-Math.exp(-alone/19))*(1-dawn);
     const reverse=b ? .13*(1-T.MathUtils.smoothstep(now-b.start,0,8)) : 0;
     skyMotion.set(.48*reverse+zoom*(.24-.15*Math.sin(camera.rotation.y)),
       zoom*(-.36-.1*Math.sin(camera.rotation.x)),1-zoom-reverse,cold);
@@ -247,7 +249,18 @@ export async function climbView(scene,kit,site,hall,drone) {
         beacon.color.setHex(0x93bcff);
         beacon.position.copy(p);
         beacon.position.y=9;
-        beacon.intensity=b.stand.cough ? 1400 : 660;
+        beacon.intensity=(s.cough ? 1400 : 660)*(1-dawn);
+        if(s.ignition) {
+          // The bright edge stays on the gate while the ship crosses it.
+          const edge=search.spots[0];
+          const z=s.runner.z;
+          edge.position.set(p.x+3,10,z);
+          edge.target.position.set(p.x,0,z);
+          edge.angle=.43;
+          edge.penumbra=.68;
+          edge.color.setHex(0xffcc74);
+          edge.intensity=5300*(1-T.MathUtils.smoothstep(Math.abs(z-p.z),13,18));
+        }
       }
     }
   };

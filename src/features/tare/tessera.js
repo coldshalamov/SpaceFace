@@ -38,7 +38,9 @@ export function shoveHome(site,s,input,dt) {
       drive(p,p.vel.x-4,p.vel.z*.68);
     }
     w.step(dt);
-    if(now-s.graze>.86 || now-s.ignition>3) s.title ??= now;
+    // Let the stern clear the lip before opening the whole sky.
+    if(p.pos.z<=bar.z-13) s.clear ??= now;
+    if(now-s.clear>1.18 || now-s.ignition>3) s.title ??= now;
     return;
   }
   if(!s.docked) {
