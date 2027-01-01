@@ -180,8 +180,20 @@ export const concrete = `
     float scuff = smoothstep(.19,1.05,abs(x+11.8+jitter*2.));
     float sand = smoothstep(.19,1.68,drift*(pool+.21+grains*.53))*scuff;
     base=mix(base,vec3(.135,.087,.041)*(.4+grains+ore),sand);
+    vec2 patch = abs(vec2(x+2.34,mod(p.z+37.,45.)-22.5)) - vec2(1.84,2.36);
+    float lip = max(patch.x,patch.y);
+    float plate = 1.-smoothstep(-.025,.025,lip);
+    float weld = 1.-smoothstep(.017,.081,abs(lip)+.037*grains);
+    float drill = abs(x-1.63+.049*mod(p.z,71.)+jitter*.39+.045*sin(1.73*p.z));
+    float score = (1.-smoothstep(.018,.084,drill))*smoothstep(3.,19.,mod(p.z,71.));
+    base=mix(base,vec3(.057,.052,.043)*(.54+grains),plate*.9);
+    base+=vec3(.13,.105,.082)*(weld*.53+score)*(.3+grains);
+    vec3 reflection=reflect(-eye,normalize(vec3(.062*(grains-.5),1.,.083*(ore-.12))));
+    vec3 lamp=engine.xyz-p;
+    float gloss=pow(max(0.,dot(reflection,normalize(lamp))),mix(9.,137.,wet));
+    vec3 glint=vec3(1.,.82,.54)*engine.w*gloss*wet*380./(180.+dot(lamp,lamp));
     float band = 1.-smoothstep(.22,1.9,abs(mod(p.z+eye.z*9./max(.19,eye.y)+10.,20.)-10.));
-    return base + wet*vec3(.013,.016,.015) + oil*vec3(.005,.006,.005)
+    return base + glint + wet*vec3(.006,.007,.006) + oil*vec3(.005,.006,.005)
       + vec3(.028,.023,.017)*wet*band*(1.-.87*track);
   }
 `;
