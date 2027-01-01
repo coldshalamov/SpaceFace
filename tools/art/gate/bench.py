@@ -7,6 +7,8 @@ folder=Path('.devshots/opening-0101/build/p8-rack/rounds').resolve()
 name,r=sys.argv[-2:]
 b.ops.import_scene.gltf(filepath=str(folder/(name+r+'.glb')))
 for o in scene.objects:
+    if name=='barges' and o.name.startswith('near'):
+        o.location.x=(int(o.name[4])-1)*34
     if o.name=='pane' or o.name.startswith('far'):o.hide_render=True
     if o.name=='reach' and r=='4':
         o.rotation_mode='XYZ'
@@ -43,8 +45,9 @@ wide=int(r)%2==1
 size={'booth':9,'lamps':16,'plate':12,'barges':129}[name]
 target=Vector((0,0,0))
 offset=Vector((.04,-1,.035))
-if name=='barges': offset=Vector((.68,-.69,.78))
+if name=='barges': offset=Vector((.19,-.89,.52))
 if not wide:size*=.52
+if name=='barges' and r=='4':target=Vector((0,-31,0));offset=Vector((.28,-1,.28));size=112
 if name=='booth' and not wide:target=Vector((-.24,-1,-.08))
 b.ops.object.camera_add(location=target+offset*size)
 cam=scene.camera=b.context.object

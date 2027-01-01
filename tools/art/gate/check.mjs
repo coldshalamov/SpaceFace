@@ -30,3 +30,19 @@ assert(heat('lens').getZ(0)>0&&heat('lens').getZ(heat('lens').count-1)===0);
 await gate.tollPlate(wheel);
 check(wheel.children[2],3000);
 assert.equal(wheel.getObjectByName('tariff').material,wheel.getObjectByName('lens').material);
+
+const {gateBarges}=await import('../../../src/render/opening/gateBarges.js');
+const barges=await gateBarges();
+assert.equal(barges.length,3);
+for(const type of barges)for(const level of ['near','far']){
+  const {bow,stern}=type[level];
+  for(const part of [bow,stern]){
+    const g=part.children[0].geometry;
+    assert.equal(g.index.count,g.attributes.position.count);
+    const z=g.attributes.position;
+    const values=Array.from(g.index.array,i=>z.getZ(i));
+    assert(part===bow?Math.max(...values)<=0:Math.min(...values)>=0);
+    assert(values.filter(v=>v===0).length>=6);
+  }
+  check(new T.Group().add(bow,stern),level==='near'?2500:200);
+}
