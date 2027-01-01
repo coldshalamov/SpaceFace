@@ -145,36 +145,33 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
           || motionReducedFromSettings(settings) || this._tableVfxCulled(pos.x, pos.z)) return;
       const y = pos.y || 0;
       const cause = beat.cause;
-      const release = cause === 'razorRelease';
       const haul = cause === 'haulBurst';
       // A boss census may resolve to the pilot after the hull has gone. Only
-      // receipts that name an actual collision or a release can place a front.
-      if (!release && !haul && cause !== 'throwKillHeavy'
+      // receipts that name an actual collision can place a front.
+      if (!haul && cause !== 'throwKillHeavy'
           && cause !== 'ploughKill' && cause !== 'caromKill') return;
       const profile = resolveVfxAccessibilityProfile(settings);
       const heavy = haul || beat.massClass === 'heavy';
       // An open circumference can travel farther than its solid core.
       const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
-      const reach = Math.min(cap * 1.9, release ? 84 : heavy ? 103 : 65) * profile.flashSizeScale;
+      const reach = Math.min(cap * 1.9, heavy ? 103 : 65) * profile.flashSizeScale;
       const normal = point(beat.impactNormal);
       const angle = normal ? Math.atan2(normal.z, normal.x) : 0;
       // A crushed hull vents through the torn seam. Spread across the
       // normal, between the two fans of fast metal. Keep the long axis at
       // the authored reach and compress the short one, leaving the pilot
-      // and flight path clear. A release or a burst still expands radially.
-      const shear = !release && !haul && normal && normal.x * normal.x + normal.z * normal.z > 1e-8;
+      // and flight path clear. A burst still expands radially.
+      const shear = !haul && normal && normal.x * normal.x + normal.z * normal.z > 1e-8;
       const aspect = shear ? 1.72 : 1;
       const heading = shear ? angle + Math.PI / 2 : angle;
-      const life = release ? 0.32 : heavy ? 0.34 : 0.26;
-      // The charge is blue as it leaves the Line. At the far end, the same
-      // travelling cut takes the colour of torn, incandescent steel.
-      const tint = release ? '#21baff' : '#ff641a';
+      const life = heavy ? 0.34 : 0.26;
+      const tint = '#ff641a';
       const front = this._spawnSprite(SPR_PRESSURE, pos.x, y + 0.5, pos.z, life,
         2 / aspect, reach * 2 / aspect, (shear ? 0.76 : 0.92) * profile.flashOpacityScale,
         0, tint, 0, 0, aspect, heading, 1);
       if (!front || profile.flashOpacityScale < 1) return;
       const serial = front.admissionSerial;
-      if (!release && !haul) {
+      if (!haul) {
         // A moment of incandescent metal, then the core goes dark while
         // the detached plates keep travelling. No persistent fire on a cold hull.
         const glow = this._flashSize(Math.min(cap, heavy ? 32 : 23));
@@ -187,33 +184,26 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
           const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
           this._leanEffects.fragments.spawnShearedMetal(local.x, local.z, angle, serial, heavy, y);
         }
-      } else if (release) {
-        this._spawnSprite(SPR_FLASH, pos.x, y + 2.2, pos.z, 0.19,
-          reach * 0.31, reach * 0.83, 0.92, 0, '#6bdfff', 0, 0, 1, angle, 1);
-        this._eventLight(pos, 'tether', { severity: 'release', color: tint, ttl: life, distance: reach * 2, priority: 1 });
       }
       // A contact normal is unsigned here. Split the spray along the seam
       // and let a handful of hotter splinters overtake the travelling lip.
-      this._c0.set(release ? '#53ccff' : '#ffb250').multiplyScalar(release ? 3.75 : 4.8);
-      this._c1.set(release ? '#1460ff' : '#ff4610');
-      const pairs = Math.max(3, Math.round((release ? 12 : heavy ? 18 : 10) * (this._burst || 1)));
+      this._c0.set('#ffb250').multiplyScalar(4.8);
+      this._c1.set('#ff4610');
+      const pairs = Math.max(3, Math.round((heavy ? 18 : 10) * (this._burst || 1)));
       for (let i = 0; i < pairs * 2; i++) {
         const seed = explosionPattern01(serial, 'pressure', i, 2);
         const strand = explosionPattern01(serial, 'pressure', i, 3);
-        // Pairs split from the same fork. Short charged splinters peel
-        // away from a few fast needles instead of painting clock hands.
+        // Pairs split from the same fork, instead of painting clock hands.
         const fork = Math.floor(i / 2);
-        const a = angle + (i % 2) * Math.PI + (release
-          ? ((fork & ~1) + (fork % 2) * .29 + strand * .53) * Math.PI / pairs
-          : haul ? (fork + strand * 0.58) * Math.PI / pairs
+        const a = angle + (i % 2) * Math.PI + (haul
+          ? (fork + strand * 0.58) * Math.PI / pairs
           : Math.PI / 2 + (strand - 0.5) * (i % 3 ? 1.45 : 3.9));
         const dx = Math.cos(a), dz = Math.sin(a);
-        const needle = release && (fork & 1) === 0;
-        const speed = reach / life * (release ? (needle ? 1.74 : .87) + seed * .82 : 0.71 + seed * 1.76);
-        const length = release ? (needle ? .113 + strand*.25 : .047 + seed*.09) : .15 + strand*.33;
+        const speed = reach / life * (0.71 + seed * 1.76);
+        const length = .15 + strand * .33;
         this._spawnParticle(pos.x + dx, pos.z + dz, dx * speed, dz * speed,
-          life * (0.83 + strand * 0.67), release ? .57+seed*.92 : 1.35+seed*1.65, 0.25,
-          this._c0, this._c1, 2.3, y + 1.35, 2 + strand * (release ? 32 : 14),
+          life * (0.83 + strand * 0.67), 1.35 + seed * 1.65, 0.25,
+          this._c0, this._c1, 2.3, y + 1.35, 2 + strand * 14,
           a, reach * length, 0.88);
       }
     },
