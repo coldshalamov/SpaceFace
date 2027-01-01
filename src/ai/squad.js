@@ -18,6 +18,7 @@ import { normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from './factionBehavior.js';
 import { TWIST_CLAUSES, WING_COMPOSITION_GRAMMAR } from '../data/combatDefs.js';
 import { squadCallsign } from '../data/factionDoctrines.js';
+import { FRIENDLY_FIRE_CORRIDOR_WU } from './fireDiscipline.js';
 
 const DEFAULTS = Object.freeze({
   formation: 'wedge',
@@ -91,6 +92,7 @@ export class SquadCommander {
       focusTargetId: null,
       focusSinceTick: -Infinity,
       lastAssignedTargets: new Map(),
+      laneRelief: new Map(), // reserve id -> { since, last }: the ticks it stood in a gunner's lane
       formationHeading: null,
       breakUntil: new Map(),
       breakReason: new Map(),
@@ -178,6 +180,7 @@ export class SquadCommander {
       squad.tacticSinceTick = tick;
     }
     const targetAssignments = allocateCombatTargets(squad, selected.id, focus, this.config.targetSwitchMargin);
+    if (targetAssignments) relieveBlockedGunners(squad, tick, perceptionsByMember, targetAssignments);
 
     const leader = chooseLeaderPerception(squad, perceptions);
     this._rememberLeaderGeneration(squad.id, squad.members[0].id, squad.leaderOccupantGeneration);
@@ -758,6 +761,58 @@ function allocateCombatTargets(squad, tactic, focus, targetSwitchMargin = 0.08) 
     lastAssigned.set(member.id, assigned ? assigned.id : null);
   }
   return assignments;
+}
+
+// A reserve is ordered to stay out of the fire lane, but a slow hull can end up parked in it. Its
+// gunner then holds fire for the ally in front, and the pilot sits beside two silent ships. So a
+// reserve that has blocked a gunner for a second takes a gun of its own, if the target's attacker
+// limit has one left, until the lane has been clear for a full broadside cycle.
+const LANE_BLOCKED_TICKS = 60;
+const LANE_CLEARED_TICKS = 240;
+
+function relieveBlockedGunners(squad, tick, perceptionsByMember, assignments) {
+  const relief = squad.laneRelief;
+  let guns = null;
+  for (const member of squad.members) {
+    const id = member.id;
+    const self = perceptionsByMember.get(id)?.self;
+    const role = squad.roles.get(id);
+    if (assignments.get(id) || !self?.pos || self.disabled || role === SquadRole.TUG || role === SquadRole.THIEF
+      || !member.capabilities.includes('ranged')) {
+      relief.delete(id);
+      continue;
+    }
+    // Only the guns the allocation handed out, before any relief joins them.
+    guns ??= [...assignments].filter(([, target]) => target);
+    const blocked = guns.some(([gunner, target]) => standsInLane(perceptionsByMember.get(gunner)?.self, target.best, self));
+    let row = relief.get(id);
+    if (blocked) {
+      if (row) row.last = tick;
+      else relief.set(id, row = { since: tick, last: tick });
+    }
+    if (!row) continue;
+    const relieving = row.last - row.since >= LANE_BLOCKED_TICKS;
+    if (!blocked && (!relieving || tick - row.last > LANE_CLEARED_TICKS)) {
+      relief.delete(id);
+      continue;
+    }
+    const open = relieving && guns.find(([, target]) => target.remaining > 0)?.[1];
+    if (!open) continue;
+    open.remaining--;
+    assignments.set(id, open);
+  }
+}
+
+/** The same lane the trigger checks (fireDiscipline.js), before lead. */
+function standsInLane(shooter, target, ally) {
+  if (!shooter?.pos || !target?.pos) return false;
+  const dx = target.pos.x - shooter.pos.x, dz = target.pos.z - shooter.pos.z;
+  const range = Math.hypot(dx, dz);
+  if (!(range > 1e-6)) return false;
+  const ax = ally.pos.x - shooter.pos.x, az = ally.pos.z - shooter.pos.z;
+  const along = (ax * dx + az * dz) / range;
+  if (along <= Math.max(1, shooter.radius || 0) || along >= range + (target.radius || 0)) return false;
+  return Math.abs(ax * dz - az * dx) / range <= (ally.radius || 0) + FRIENDLY_FIRE_CORRIDOR_WU;
 }
 
 function attackerCapacity({ best: contact }) {

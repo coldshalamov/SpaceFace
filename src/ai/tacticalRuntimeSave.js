@@ -73,7 +73,7 @@ function pruneSourceIdentities(runtime, invalid, bindings) {
       continue;
     }
     if (invalid.has(row.focusTargetId)) { row.focusTargetId = null; row.focusSinceTick = -Infinity; }
-    for (const field of ['roles', 'lastAssignedTargets', 'breakUntil', 'breakReason', 'lastDirectives']) {
+    for (const field of ['roles', 'lastAssignedTargets', 'laneRelief', 'breakUntil', 'breakReason', 'lastDirectives']) {
       for (const [actor, value] of row[field] || []) {
         if (invalid.has(actor) || field === 'lastAssignedTargets' && invalid.has(value)
           || field === 'lastDirectives' && referencesInvalidTarget(value, invalid)) row[field].delete(actor);
