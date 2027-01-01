@@ -190,6 +190,7 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         riders.set(rider.id, { rider, member, memberId: member.id, stringId: payload.stringId,
           riderLife: occupantGenerationOf(rider), memberLife: occupantGenerationOf(member),
           pilotCut: false, released: false, stillTicks: 0, offTick });
+        if (keepRiding) host.turn();
       }
     },
     update() {
@@ -248,6 +249,19 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
     onEntityKilled(payload) {
       const id = payload && payload.id;
       if (id == null) return;
+      // The victim is already dead when this arrives. Check both seat occupants
+      // before dropping the record, including reuse of either pooled body.
+      const seat = keepRiding && riders.get(id);
+      if (seat && !seat.released && seat.rider === host.state.entities.get(id)
+          && occupantGenerationOf(seat.rider) === seat.riderLife
+          && seat.rider.data.swarmFreightRider?.memberId === seat.memberId
+          && seat.member === entityAt(host.state, seat.memberId)
+          && occupantGenerationOf(seat.member) === seat.memberLife
+          && seat.rider.data.lootTableId === 'bruiser_brawler' && isRunCombatant(seat.rider)
+          && !seat.rider.data.letGo && payload.targetHostileToPlayer
+          && swarmKillClass(payload, seat.rider, host.state) !== 'unowned') {
+        host.fact('riderKilledSeated', true);
+      }
       riders.delete(id);
       for (const [riderId, rec] of riders) {
         if (rec.memberId === id && !rec.released) release(riderId, rec, 'member_lost');

@@ -840,6 +840,95 @@ test('The Yardmaster turns on a confirmed reversal and pays for a lethal train o
   }
 });
 
+test('two credited Wardens can fall ten seconds apart across the full and light fleets', () => {
+  for (const play of ['pair', 'late', 'unowned']) {
+    const h = boot(26, true);
+    try {
+      h.start(0);
+      sink(h, h.addShip('warden_escort'), { cause: 'player_gun' });
+      h.setClock(h.state.simTime + (play === 'late' ? 10.1 : 10));
+      lightBatch(h, 1, { kind: 'warden_escort', credited: play !== 'unowned' });
+      h.clear(20);
+      assert.deepEqual(tricks(h), play === 'pair' ? [['Two Wardens in ten seconds.', 130]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Tailgate needs the pilot to sink the heavy before it loses its seat', () => {
+  for (const play of ['hit', 'unowned', 'lost', 'other', 'boxLife', 'riderLife']) {
+    const h = boot(27, true);
+    try {
+      h.start(0);
+      const box = h.addShip(null, { freightString: 'east' });
+      const rider = h.addShip('bruiser_brawler');
+      h.setClock(3);
+      h.bus.emit('swarm:freightRiders', { wave: 27, stringId: 'east', lane: { x0: -400, x1: 400 },
+        riders: [{ id: rider.id, memberId: box.id }] });
+      assert.deepEqual(h.turns.map(p => p.atS), [3]);
+      if (play === 'lost') sink(h, box);
+      if (play === 'boxLife') box.occupantGeneration = 2;
+      if (play === 'riderLife') rider.occupantGeneration = 2;
+      sink(h, play === 'other' ? h.addShip('bruiser_brawler') : rider,
+        { cause: 'player_gun', killerId: play === 'unowned' ? null : h.player.id });
+      h.clear(15);
+      assert.deepEqual(tricks(h), play === 'hit' ? [['Caught him in his seat.', 135]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Black Friday counts different hulls destroyed by the room under pilot credit', () => {
+  for (const play of ['trio', 'repeat', 'gun', 'unowned']) {
+    const h = boot(28, true);
+    try {
+      h.start(0);
+      for (const kind of ['warden_escort', 'wasp_swarmer', play === 'repeat' ? 'wasp_swarmer' : 'corsair_raider']) {
+        const last = kind === 'corsair_raider';
+        sink(h, h.addShip(kind), last && play === 'gun' ? { cause: 'player_gun' }
+          : { presentation: { cause: 'body_collision' }, killerId: last && play === 'unowned' ? null : h.player.id });
+      }
+      h.clear(20);
+      assert.deepEqual(tricks(h), play === 'trio' ? [['Three kinds of scrap.', 140]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Quiet needs an actual turn and ten credited kills inside its window', () => {
+  for (const play of ['null', 'unowned', 'late', 'ten']) {
+    const h = boot(29, true);
+    try {
+      h.start(0);
+      if (play !== 'null') {
+        h.setClock(40);
+        swarmCourseTwists.update(1 / 60);
+      }
+      lightBatch(h, 9);
+      if (play !== 'null') h.setClock(play === 'late' ? 50.1 : 50);
+      lightBatch(h, 1, { credited: play !== 'unowned' });
+      h.clear(55);
+      assert.deepEqual(tricks(h), play === 'ten' ? [['Dropped ten in ten seconds.', 145]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
+test('the Regent pays once on accepted crown damage, never on feeding, blocked or stale hits', () => {
+  for (const play of ['return', 'feed', 'blocked', 'stale', 'unowned', 'other']) {
+    const h = boot(30, true);
+    try {
+      h.start(0);
+      const boss = h.addShip('forge_regent', { boss: { kind: 'swarm', wave: 30 }, swarmBossTrick: 'forge_regent' });
+      boss.occupantGeneration = 5;
+      const hit = { attackerId: play === 'unowned' ? null : h.player.id,
+        targetId: play === 'other' ? h.addShip('wasp_swarmer').id : boss.id,
+        targetGeneration: play === 'stale' ? 4 : 5, applied: play === 'blocked' ? 0 : 20,
+        origin: { kind: 'thrown_mass', id: 91, crownReturn: play !== 'feed' } };
+      h.bus.emit('combat:damage', hit);
+      h.bus.emit('combat:damage', hit);
+      h.clear(60);
+      assert.deepEqual(tricks(h), play === 'return' ? [['Returned the crown.', 150]] : [], play);
+    } finally { h.destroy(); }
+  }
+});
+
 test('the first boss turns on the live half-strength bar, never on zero or a stale bar', t => {
   const h = boot(5);
   t.after(h.destroy);

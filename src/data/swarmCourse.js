@@ -278,26 +278,54 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('boss', ['crusher'])),
   // One Warden on either side. Drop one to open an escape through its battery.
   courseRound(26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.', null, null,
-    roomSpec('loose_plate'), { crowd: { twist: 'Wardens. Crack a wing first.' } }),
+    roomSpec('loose_plate'), {
+      crowd: { twist: 'Wardens. Crack a wing first.' },
+      turnOn: 'half',
+      kiln: { turn: 'See daylight yet?', clear: 'Both wings folded.' },
+      flourish: { line: 'Two Wardens in ten seconds.', test: f => {
+        let last = -Infinity;
+        for (const k of f.killOrder) {
+          if (k.loot !== 'warden_escort' || (k.cls !== 'gun' && k.cls !== 'room')) continue;
+          if (k.t - last <= 10) return true;
+          last = k.t;
+        }
+        return false;
+      } },
+    }),
   // Tailgating the freight line is sharpened by the mined cross-current at its mouth.
   courseRound(27, 'Tailgate', 'He rides freight. Hit him from the lane.', 'tailgate', null,
-    roomSpec('shutter_lane_close')),
+    roomSpec('shutter_lane_close'), {
+      turnOn: 'twist',
+      kiln: { turn: 'Big lad. No ticket.', clear: 'End of the line.' },
+      flourish: { line: 'Caught him in his seat.', test: f => f.module?.riderKilledSeated === true },
+    }),
   // Everything falling at once needs both disposal machines visible and feared.
   courseRound(28, 'Black Friday', 'Everything falls at once. Grab and throw.', 'black_friday', null,
-    roomSpec('furnace_active', ['furnace', 'crusher'])),
+    roomSpec('furnace_active', ['furnace', 'crusher']), {
+      turnOn: 'half',
+      kiln: { turn: 'Half the stock is gone.', clear: 'Sold out.' },
+      flourish: { line: 'Three kinds of scrap.',
+        test: f => new Set(f.killOrder.filter(k => k.cls === 'room' && k.loot).map(k => k.loot)).size >= 3 },
+    }),
   // Quiet is the silence before every gate; no machine or field may speak first.
   courseRound(29, 'Quiet', 'Forty quiet seconds. Then every gate opens.', 'quiet', null,
     roomSpec('idle'), {
       kiln: { turn: 'Now.', clear: 'Peace was nice while it lasted.' },
       turnOn: 'twist',
-      flourish: { line: 'Dropped ten in ten seconds.', test: f => f.killOrder.filter(k => k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10 },
+      flourish: { line: 'Dropped ten in ten seconds.', test: f => Number.isFinite(f.turnAtS)
+        && f.killOrder.filter(k => (k.cls === 'gun' || k.cls === 'room')
+          && k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10 },
       music: { open: [], turn: ['pulse', 'bass', 'lead'] },
       // The crowd has no forty-second hold (_dispatchLight): it starts with the round.
       crowd: { twist: 'No quiet tonight. Here they all come.' },
     }),
   // The Regent's own twist names the furnace twice, and the crusher completes the forge.
   courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null, null,
-    roomSpec('boss', ['furnace', 'crusher'])),
+    roomSpec('boss', ['furnace', 'crusher']), {
+      turnOn: 'bossHalf',
+      kiln: { turn: 'That crown looks loose.', clear: 'The forge is yours.' },
+      flourish: { line: 'Returned the crown.', test: f => f.module?.crownReturned === true },
+    }),
 ]);
 
 // SWARM-FIRST-RUN-1 room lines now live in SWARM_ROOM_COURSES
