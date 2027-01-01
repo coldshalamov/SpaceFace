@@ -5,6 +5,7 @@ import * as T from 'three';
 import { enterTare, tickTare } from '../src/features/tare/runtime.js';
 import { rack } from '../src/render/opening/cabinet/rack.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
+import { outbound } from '../src/render/opening/cabinet/out.js';
 
 test('the Cabinet draws finite instances from the real castings before and after a collapse', async t => {
   t.mock.method(T.TextureLoader.prototype, 'loadAsync', async () => new T.Texture());
@@ -52,4 +53,43 @@ test('the Cabinet draws finite instances from the real castings before and after
   console.log(JSON.stringify(peaks));
   console.log('Cabinet scenery only, peak batches', calls, 'triangles', peak);
   await Promise.all([morning.dispose(), escape.dispose()]);
+});
+
+test('the escape view welds the tin, clears the leaves and holds on a backlit breach through the title', async t => {
+  t.mock.method(T.TextureLoader.prototype, 'loadAsync', async () => new T.Texture());
+  t.mock.method(globalThis, 'fetch', async path => new Response(await readFile(path)));
+  const camera = new T.PerspectiveCamera(50, 16 / 9, 2, 780);
+  const scene = new T.Scene(), root = new T.Group();
+  const kit = { iron: new T.MeshStandardMaterial(), white: new T.MeshBasicMaterial(), people: new T.Texture() };
+  for (const name of ['Armor', 'Hull', 'Mechanical', 'MechanicalDark', 'Beacon_Amber']) {
+    const part = new T.Mesh(new T.BoxGeometry(), kit.iron);
+    part.name = 'LOD2_' + name;
+    root.add(part);
+  }
+  const site = enterTare('cabinet-out'), chase = followDrawer(camera, site);
+  const view = await outbound(scene, kit, site, { root }, camera);
+  const height = globalThis.innerHeight;
+  globalThis.innerHeight = 720;
+  t.after(() => {
+    if (height === undefined) delete globalThis.innerHeight;
+    else globalThis.innerHeight = height;
+  });
+  view(0);
+  assert.equal(scene.background, null);
+  let hold;
+  for (let i = 0; i < 1960; i++) {
+    tickTare(site, { aimWorld: { x: 0, z: -1249 }, moveX: 0, moveZ: -1 });
+    chase.follow(1 / 60, site.state.simTime);
+    if (i % 30) continue;
+    view(site.state.simTime);
+    if (!site.hall.title) continue;
+    assert.ok(scene.background?.isTexture);
+    hold ??= camera.matrixWorld.clone();
+    assert.ok(hold.equals(camera.matrixWorld));
+    const breach = new T.Vector3(0, 0, -1255).project(camera);
+    assert.ok(breach.y > -1 && breach.y < -.35 && Math.abs(breach.x) < .7);
+  }
+  assert.ok(hold);
+  await view.dispose();
+  assert.equal(scene.background, null);
 });

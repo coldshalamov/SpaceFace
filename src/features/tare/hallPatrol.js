@@ -37,7 +37,8 @@ function struck(site, g, b) {
 function near(x0, z0, x1, z1, x, z, r) {
   const dx = x1 - x0, dz = z1 - z0, d = dx * dx + dz * dz;
   const t = d ? clamp(((x - x0) * dx + (z - z0) * dz) / d, 0, 1) : 0;
-  return Math.hypot(x0 + dx * t - x, z0 + dz * t - z) <= r;
+  const ax = x0 + dx * t - x, az = z0 + dz * t - z;
+  return ax * ax + az * az <= r * r;
 }
 
 export function hallPatrol(site, dt) {

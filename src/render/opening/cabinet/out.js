@@ -2,11 +2,17 @@ import * as T from 'three';
 import { rack } from './rack.js';
 import { distantDrones } from './rackDrones.js';
 import { at } from '../well/kit.js';
+import { HELIOS_ORBIT } from '../../deepFieldDesign.js';
 
 export async function outbound(scene, kit, site, drone, camera) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);
+  const space = await new T.TextureLoader().loadAsync('./assets/background/deep-sky/sky-helios-sundered-orbit.png');
+  space.colorSpace = T.SRGBColorSpace;
+  space.repeat.y = HELIOS_ORBIT.originalHeight / HELIOS_ORBIT.height;
+  space.offset.y = 1 - space.repeat.y;
+  const background = scene.background;
   // Fixed directions in the sky beyond the lock. No simulation draws.
   const stars = new T.BufferGeometry(), xyz = [], light = [];
   for (let i = 1; i <= 3100; i++) {
@@ -38,9 +44,12 @@ export async function outbound(scene, kit, site, drone, camera) {
   function draw(now) {
     room.visible = true;
     const h = site.hall;
+    const outside = h.open && camera.position.z < -1335;
+    scene.background = outside ? space : background;
     scene.fog = h.open ? null : haze;
     skyfield.visible = !!h.open;
     skyfield.position.copy(camera.position);
+    skyfield.quaternion.copy(camera.quaternion);
     skyfield.material.opacity = T.MathUtils.smoothstep(-camera.position.z, 1249, 1270);
     const lid = h.open ? .14 + .86 * T.MathUtils.smoothstep(now - h.open, 0, 1.6) : h.dent ? .14 : .046;
     const e = site.bursts.at(-1);
@@ -52,6 +61,10 @@ export async function outbound(scene, kit, site, drone, camera) {
     fire.intensity = vent ? (16000 + 3900 * Math.sin(now * 27)) * Math.exp((vent.at - now) * .4) : 0;
     alarm.position.set(90 * Math.sin(now * 2.4), 12, site.pilot.pos.z - 32);
     alarm.intensity = h.release && !h.open ? 18500 : 0;
+    if (outside) {
+      fire.position.set(0, 2, -1263);
+      fire.intensity = 32000 + 9400 * Math.sin(now * 22);
+    }
     const lit = h.bays.filter(t => !t.failing).length / 54;
     sky.intensity = .58 + .21 * lit;
     key.intensity = .73 + lit * .25 + lid * 3;
@@ -87,5 +100,9 @@ export async function outbound(scene, kit, site, drone, camera) {
       batch.instanceMatrix.needsUpdate = true;
     }
   }
-  return Object.assign(draw, { dispose: inside.dispose });
+  return Object.assign(draw, { dispose() {
+    if (scene.background === space) scene.background = background;
+    space.dispose();
+    return inside.dispose();
+  } });
 }

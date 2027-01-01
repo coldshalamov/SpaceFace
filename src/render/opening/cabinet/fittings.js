@@ -122,10 +122,11 @@ export async function fittings(root, camera, cells, site, underTubes) {
   }
   function draw(now, lives) {
     const h = site?.hall, time = now - (h?.start || 0);
+    const outside = h?.open && camera.position.z < -1335;
     for (const m of Object.values(batches)) m.count = 0;
     frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     bound.radius = 10;
-    cells.forEach(([sx, sy, sz, angle], i) => {
+    if (!outside) cells.forEach(([sx, sy, sz, angle], i) => {
       const t = h?.fronts[i];
       const x = t?.x ?? sx, y = t?.y ?? sy, z = t?.z ?? sz, lean = t?.lean || 0;
       bound.center.set(x, y + 3, z);
@@ -160,8 +161,8 @@ export async function fittings(root, camera, cells, site, underTubes) {
         pose.scale.setScalar(1);
       }
     });
-    if (h) lives.instanceMatrix.needsUpdate = true;
-    drawers.forEach(({ x, y, z }, i) => {
+    if (h && !outside) lives.instanceMatrix.needsUpdate = true;
+    if (!outside) drawers.forEach(({ x, y, z }, i) => {
       if (h?.drawers[i].at != null) return;
       bound.center.set(x, y, z);
       // Only the unnumbered berth has a rope, a wire pilot and a working counter.
@@ -227,6 +228,9 @@ export async function fittings(root, camera, cells, site, underTubes) {
       closest.length = 0;
       function consider(piece, position) {
         if (piece.make !== 'front' || piece.name === 'glass') return;
+        bound.center.copy(position);
+        bound.radius = 8;
+        if (!frustum.intersectsSphere(bound)) return;
         const d2 = camera.position.distanceToSquared(position);
         closest.push({ piece, d2 });
       }

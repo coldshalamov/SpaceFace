@@ -33,6 +33,7 @@ export function underTubes(material) {
       { vec3 n = inverseTransformDirection(normal, viewMatrix), v = normalize(cameraPosition - tubeAt), back = reflect(-v, n);
       float gloss = 1. - material.roughness, sharp = 8. + 90.*gloss*gloss;
       for (int i = 0; i < ${ROWS}; i++) {
+        if (tube[i].y <= 0.) continue;
         vec3 l = vec3(clamp(tubeAt.x, ${WEST}., ${EAST}.) - tubeAt.x, ${TUBE_Y.toFixed(1)} - tubeAt.y, tube[i].x - tubeAt.z);
         if (outbound) l = vec3(17.5 - float(i)*7. - tubeAt.x, l.y, clamp(tubeAt.z,-1161.,-1097.) - tubeAt.z);
         float d = max(.001,length(l)); l /= d;
@@ -161,7 +162,8 @@ export async function rack(scene, kit, people, camera, site) {
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
   root.add(lives);
 
-  const open = gate(root, update.leaf, update.lod?.gate), deep = below(root, steel, welder, girder);
+  const open = gate(root, update.leaf, update.lod?.gate);
+  const pit = at(root, new T.Group()), deep = below(pit, steel, welder, girder);
 
   const air = dust(site);
   root.add(air.points);
@@ -172,7 +174,8 @@ export async function rack(scene, kit, people, camera, site) {
       tubes.outbound.value = !!site;
       update.draw(now, lives);
       open(now, lid, site?.hall, camera.position.z);
-      deep(now, lid);
+      pit.visible = lives.visible = tubeMesh.visible = !(site?.hall?.open && camera.position.z < -1335);
+      if (pit.visible) deep(now, lid);
       life.uniforms.t.value = now;
       air.step(now, height, gains);
       for (let i = 0; i < ROWS; i++) {

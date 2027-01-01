@@ -17,6 +17,7 @@ export function gate(scene, casting, far) {
     root.add(leaf);
     return { s, leaf };
   });
+  const outside = far && casing(root, far, casting.material);
 
   // The day outside, and the sheets of lit air it throws down the hall.
   const u = { t: { value: 0 }, open: { value: 0 } };
@@ -56,11 +57,65 @@ export function gate(scene, casting, far) {
     fan.position.set(-Z * Math.sin(fan.rotation.y), 0, Z * (1 - Math.cos(fan.rotation.y)));
     const age = hall?.open ? now - hall.open : 0;
     if (hall) day.scale.x = .35 + 56 * k;
+    const reverse = hall?.open && eyeZ < -1335;
+    if (outside) outside(reverse, age);
+    if (reverse) {
+      day.visible = fan.visible = false;
+    }
     for (const { s, leaf } of leaves) {
       if (far) leaf.geometry = hall.lid.z + 78 < eyeZ ? far : casting.geometry;
-      leaf.position.x = s * (hall ? .18 + 28 * k : 12 * k);
+      leaf.position.x = s * (hall ? .18 + 28 * k + Math.max(0, age - 1.4) * 37 : 12 * k);
       leaf.position.z = Z - age * 20 - bend * 2;
       leaf.rotation.y = s * (age * .31 - bend * .09);
     }
+  };
+}
+
+// The same pressure castings wrap around the lock. The centre pair is missing.
+function casing(root, geometry, steel) {
+  const shell = put(root, new T.Group());
+  shell.visible = false;
+  const plates = put(shell, new T.InstancedMesh(geometry, steel, 64));
+  const pose = new T.Object3D(), tint = new T.Color();
+  plates.count = 0;
+  for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
+    for (let j = -2; j <= 1; j++) {
+      if (!i && !j) continue;
+      const cut = Math.max(0, i - 2);
+      pose.position.set(side * (29 * i - cut * 2), j * 43 - 1, -1257 + cut * cut * 4);
+      pose.rotation.set(0, Math.PI + side * cut * .29, side > 0 ? Math.PI : 0, 'YXZ');
+      pose.updateMatrix();
+      plates.setMatrixAt(plates.count, pose.matrix);
+      plates.setColorAt(plates.count++, tint.setRGB(.24 + .04 * (i % 2), .17, .14));
+    }
+  }
+  const lamps = put(shell, new T.InstancedMesh(new T.SphereGeometry(.37, 6, 4),
+    new T.MeshBasicMaterial({ color: new T.Color(6, 2.4, .53) }), 360));
+  pose.rotation.set(0, 0, 0);
+  pose.scale.set(2.7, .75, 1);
+  let n = 0;
+  for (let j = -7; j < 8; j++) for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
+    pose.position.set(side * (31 + i * 6), 7 * j, -1264);
+    pose.updateMatrix();
+    lamps.setMatrixAt(n++, pose.matrix);
+  }
+  const furnace = put(shell, new T.Mesh(new T.PlaneGeometry(59, 44), new T.ShaderMaterial({
+    side: T.DoubleSide, uniforms: { time: { value: 0 } },
+    vertexShader: `varying vec2 q;
+      void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+    fragmentShader: `varying vec2 q; uniform float time;
+      void main(){
+        vec2 p = q*2.-1.;
+        float r = max(abs(p.x),abs(p.y));
+        float wave = sin(9.*p.x+time*3.)*sin(6.*p.y-time*4.) + .3*cos(47.*p.x-18.*p.y+time);
+        float f = pow(max(0.,1.-r+.09*wave),2.);
+        gl_FragColor = vec4(vec3(.52,.043,.002)+vec3(6.,1.57,.16)*f,1.);
+      }`,
+  })), 0, -1, -1255);
+  return (visible, age) => {
+    shell.visible = !!visible;
+    if (!visible) return;
+    lamps.count = 24 * T.MathUtils.clamp(15 - Math.floor((age - 3) * 1.55), 0, 15);
+    furnace.material.uniforms.time.value = age;
   };
 }
