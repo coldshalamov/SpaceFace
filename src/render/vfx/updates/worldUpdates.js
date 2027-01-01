@@ -907,6 +907,8 @@ export function updateSeamMarkers(vfx, dt) {
         n++;
       }
     }
+    // A row past the last rock drawn may be overwritten before that rock is back, so it is solved afresh.
+    for (let i = drawn; i < held.rocks.length && held.rocks[i].e; i++) held.rocks[i].e = null;
     if (sm.dynamicBufferOwner) {
       // A scan can light the whole field at once. Publish each changed run
       // together and leave the gaps between isolated mining locks untouched.

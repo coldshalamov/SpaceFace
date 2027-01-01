@@ -119,11 +119,15 @@ test('a retired rock still sitting in a stale bucket loses its markers immediate
 test('a parked pilot sees the same marks as a fresh solve, through moves, scans, spins and losses', () => {
   const field = () => Array.from({ length: 6 }, (_, i) => rock(20 + i, 30 * i - 80, 25 * (i % 3) - 30));
   const eye = { x: 12, y: 300, z: 40 };
-  const rocks = field(), kept = host([player, ...rocks]);
+  const rocks = field(), big = rock(40, 10, 10, 6), kept = host([player, ...rocks, big]);
+  big.alive = false;
+  // One big rock takes the small ones' places for a frame, then gives them back.
+  const swap = (on) => { big.alive = on; for (const r of rocks.slice(1)) r.alive = !on; };
   const steps = [
     () => {}, () => {}, () => { rocks[2].pos.x += 3; }, () => {}, () => { rocks[3].rot = 0.7; },
     () => { rocks[1].data.scanHighlightUntil = 99; }, () => {}, () => { eye.x += 5; }, () => {},
     () => { rocks[0].alive = false; }, () => { rocks[4].data.seams = rocks[4].data.seams.slice(1); }, () => {},
+    () => swap(true), () => swap(false), () => {},
   ];
   const aim = (h, i) => {
     h._t = i / 9;
@@ -133,7 +137,7 @@ test('a parked pilot sees the same marks as a fresh solve, through moves, scans,
   };
   steps.forEach((step, i) => {
     step();
-    const fresh = host([player, ...rocks]);
+    const fresh = host([player, ...rocks, big]);
     const a = aim(kept, i), b = aim(fresh, i);
     assert.equal(a.count, b.count, `step ${i}`);
     for (const [key, size] of [['instanceMatrix', 16], ['instanceColor', 3]]) {
