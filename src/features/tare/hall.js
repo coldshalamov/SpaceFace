@@ -249,6 +249,8 @@ export function flyHall(site, dt, input) {
   }
   if (h.open) {
     site.lines.length = 0;
+    if (p.pos.z <= -1251) h.white ??= now;
+    if (h.white && now - h.white >= .5 - 1e-8) h.outside ??= now;
     for (const b of state.entities.values()) {
       if (b.pos.z < -1250 && b !== p) continue;
       const d2 = b.pos.x ** 2 + Math.max(0, b.pos.z + 1249) ** 2;
@@ -258,6 +260,12 @@ export function flyHall(site, dt, input) {
     }
     for (const b of w.pieces) {
       if (b.z < -1250) {
+        if (!b.weightless && b.name === 'tooth' && h.teeth[3].id === b.of) {
+          b.vx = 9;
+          b.vy = -2;
+          b.vz = -38;
+          b.sx = 4;
+        }
         b.weightless = true;
         continue;
       }

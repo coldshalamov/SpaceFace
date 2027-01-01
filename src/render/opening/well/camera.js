@@ -10,7 +10,7 @@ export function followDrawer(camera, site) {
     if (site.hall?.title && camera.position.z < -1335) return camera.position.distanceTo(pos);
     if (site.hall) {
       // Cut on the frame filled by the daylight beyond the plate.
-      if (site.hall.open && pos.z < -1287) {
+      if (site.hall.outside) {
         camera.position.set(pos.x + 17, -17, pos.z - 51);
         camera.lookAt(pos.x, 6, pos.z);
         camera.updateMatrixWorld();

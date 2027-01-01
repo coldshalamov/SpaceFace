@@ -122,7 +122,7 @@ export async function fittings(root, camera, cells, site, underTubes) {
   }
   function draw(now, lives) {
     const h = site?.hall, time = now - (h?.start || 0);
-    const outside = h?.open && camera.position.z < -1335;
+    const outside = h?.outside;
     for (const m of Object.values(batches)) m.count = 0;
     frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     bound.radius = 10;

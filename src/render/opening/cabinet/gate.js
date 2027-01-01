@@ -57,8 +57,12 @@ export function gate(scene, casting, lod) {
     fan.rotation.y = bend * Math.sin((now - (hall?.dent || 0)) * 2.6) * .44;
     fan.position.set(-Z * Math.sin(fan.rotation.y), 0, Z * (1 - Math.cos(fan.rotation.y)));
     const age = hall?.open ? now - hall.open : 0;
-    if (hall) day.scale.x = .35 + 56 * k;
-    const reverse = hall?.open && eyeZ < -1335;
+    if (hall) {
+      day.scale.x = hall.white ? 110 : .35 + 14 * k;
+      if (hall.open && !hall.white) day.material.color.setRGB(1.15, 1.06, .9);
+      else day.material.color.setRGB(9, 8.4, 7.2);
+    }
+    const reverse = hall?.outside;
     if (outside) outside(reverse, age);
     if (reverse) {
       day.visible = fan.visible = false;

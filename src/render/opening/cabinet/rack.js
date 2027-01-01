@@ -198,7 +198,7 @@ export async function rack(scene, kit, people, camera, site) {
       }
       update.draw(now, lives);
       open(now, lid, site?.hall, camera.position.z);
-      pit.visible = lives.visible = tubeMesh.visible = !(site?.hall?.open && camera.position.z < -1335);
+      pit.visible = lives.visible = tubeMesh.visible = !site?.hall?.outside;
       if (pit.visible) deep(now, lid);
       life.uniforms.t.value = now;
       air.step(now, height, gains);

@@ -42,7 +42,12 @@ export async function outbound(scene, kit, site, drone, camera) {
   function draw(now) {
     room.visible = true;
     const h = site.hall;
-    const outside = h.open && camera.position.z < -1335;
+    const outside = h.outside;
+    if (outside) {
+      const coast = T.MathUtils.clamp((now - outside) / 1.45, 0, 1);
+      drone.root.rotation.z = -5.1 * (1 - coast) ** 2;
+      drone.root.rotation.x = .53 * (1 - coast);
+    }
     scene.background = outside ? space : background;
     scene.fog = h.open ? null : haze;
     skyfield.visible = !!h.open;
