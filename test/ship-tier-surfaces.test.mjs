@@ -230,3 +230,39 @@ test('the recorder refit leaves the moving organs, actual status notches and tow
     }
   }
 });
+
+test('both Warden pump outlets open onto the stern and retain their authored hook at all three distances', async () => {
+  for (const suffix of ['', '_lod1', '_lod2']) {
+    const doc = await read('manifold_warden' + suffix), root = doc.getRoot();
+    const nodes = root.listNodes();
+    const drive = nodes.find(n => n.getName() === 'LOD0_HOOK_DRIVE_CORE');
+    const before = drive.getMesh().listPrimitives()[0].getAttribute('POSITION');
+    const rings = nodes.find(n => n.getName() === 'LOD0_Beacon_Amber').getMesh().listPrimitives()[0];
+    const ringIndex = rings.getIndices();
+    await fitShipDistancePanels(doc, 'SF_WHOLESHIP_MANIFOLD_WARDEN');
+    assert.equal(drive.getMesh().listPrimitives()[0].getAttribute('POSITION'), before);
+    assert.equal(rings.getIndices(), ringIndex);
+    const rays = [-5.4, 5.4].map(z => new Ray(new Vector3(-45, -2.8, z), new Vector3(1, 0, 0)));
+    const front = [Infinity, Infinity], names = [];
+    const hit = new Vector3();
+    for (const node of nodes) {
+      if (!node.getName().startsWith('LOD0_') || !node.getMesh()) continue;
+      const world = new Matrix4().fromArray(node.getWorldMatrix());
+      for (const p of node.getMesh().listPrimitives()) {
+        const pos = p.getAttribute('POSITION'), index = p.getIndices().getArray();
+        const points = Array.from({ length: pos.getCount() }, (_, i) =>
+          new Vector3().fromArray(pos.getElement(i, [])).applyMatrix4(world));
+        for (let i = 0; i < index.length; i += 3) {
+          for (let j = 0; j < rays.length; j++) {
+            if (rays[j].intersectTriangle(points[index[i]], points[index[i + 1]], points[index[i + 2]], false, hit)
+                && hit.x < front[j]) {
+              front[j] = hit.x;
+              names[j] = node.getName();
+            }
+          }
+        }
+      }
+    }
+    assert.deepEqual(names, [drive.getName(), drive.getName()], suffix);
+  }
+});

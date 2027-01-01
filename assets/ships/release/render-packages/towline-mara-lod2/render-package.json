@@ -207,7 +207,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1fe7138a409998a37d13be399d2868c6d9bbe8bd4bd1c76515532096981d84cc",
+  "contentHash": "621fb4a8273222cd4b6cfb5a982ce5790f71d93b87ab626c1332891d213b102b",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-mara-lod2.node.lod2-motion-towline-jaw-port-hull.dynamic",
@@ -395,16 +395,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "030f5640299b2c039b117128bc63ed97495bd74ab1d76cb28c7fbc9356abf7f3",
+      "geometryHash": "2440dab4fbb260ebe5b7594b39856818f5132d2dcc43624cbc3a2ed5cec01442",
       "id": "sf.render.towline-mara-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1557,
+      "indexCount": 1287,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.towline-mara-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 792
+      "vertexCount": 716
     },
     {
       "bounds": {
@@ -1343,7 +1343,7 @@
     }
   },
   "render": {
-    "bytes": 71388,
+    "bytes": 70268,
     "resources": [
       {
         "bytes": 5381,
@@ -1382,7 +1382,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "d70110e8cc40b5b8688e0b5816fcae63056cd3db1bbdb8e2f6d59141782dbb21",
+    "sha256": "6a0e24ee38e482e922674073d3bba06f9b5cc6313c843a77ddb51f873ac6a23c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2339,7 +2339,7 @@
               "nodeName": "MOTION_TOWLINE_JAW_STARBOARD"
             }
           ],
-          "indexCount": 3726,
+          "indexCount": 3456,
           "level": "lod2",
           "materials": [
             {
@@ -2371,12 +2371,12 @@
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
-              "indexCount": 1557,
+              "indexCount": 1287,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 519,
-              "vertexCount": 792
+              "triangleCount": 429,
+              "vertexCount": 716
             }
           ],
           "nodeIds": [
@@ -2400,15 +2400,15 @@
               -7.992512027661488
             ]
           },
-          "triangleCount": 1242,
-          "vertexCount": 2011
+          "triangleCount": 1152,
+          "vertexCount": 1935
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_mara_lod2.glb"
   },
-  "runtimeHash": "a3cc4a91ce0249770b90708c76453895f04b45770d34a030cb3d263f0236288f",
+  "runtimeHash": "fa4711a9d5ca8b20870b8592c4bb5284eaeca7eba952e8702c140a6909b0dd06",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

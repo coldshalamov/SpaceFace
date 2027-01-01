@@ -3,7 +3,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { appendVertices, expandPositionRange, splitTierFace } from './shipTierSurfaces.mjs';
 
 const families = new Map([
-  ['SF_SWARM_WARDEN', 'warden'], ['SF_SWARM_ANCHOR', 'anchor'], ['SF_SWARM_JACKAL', 'jackal'],
+  ['SF_SWARM_PICKET', 'picket'], ['SF_SWARM_WARDEN', 'warden'], ['SF_SWARM_ANCHOR', 'anchor'], ['SF_SWARM_JACKAL', 'jackal'],
   ['SF_WHOLESHIP_ASHLINE_LODE', 'lode'], ['SF_WHOLESHIP_ASHLINE_LODE_VAEL', 'vael'],
 ]);
 
@@ -117,6 +117,14 @@ export async function fitSwarmTierSurfaces(document, assetId, reducePanel) {
     const prefix = 'LOD' + level + '_';
     const body = ram ? prefix + 'MOTION_HULL_CORE_' : prefix;
     const panels = ram ? ['Hull', 'Mechanical'] : ['Armor', 'Mechanical', 'MechanicalDark'];
+    // Keep the Picket's banded lids and engine block untouched.
+    if (family === 'picket') {
+      for (const key of ['Mechanical', 'MechanicalDark']) {
+        const draw = drawFor(nodes.get(prefix + key));
+        if (draw) reducePanel(draw.p, level === 1 ? .68 : .57, level === 1 ? .004 : .008, .41);
+      }
+      continue;
+    }
     if (family === 'warden') {
       for (const side of ['PORT', 'STARBOARD']) {
         panels.push('MOTION_WARDEN_SHIELD_' + side + '_Armor', 'MOTION_WARDEN_SHIELD_' + side + '_Hull');

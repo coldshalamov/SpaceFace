@@ -399,7 +399,147 @@ function warden(get, level) {
   }
 }
 
+// A low armoured yoke ties the Picket's ammunition rack to the two
+// feeds. Leave a slot between the pipes and the painted bands on both
+// the raised lids and the engine block.
+function picket(get, level) {
+  const dark = get('MechanicalDark'), violet = get('Hull'), steel = get('Mechanical');
+  const paint = get('Warning');
+  dark.section(0, [0, .681, 0], [
+    [-4.54, .109, .43, .068], [-4.39, .277, .633, .097],
+    [-3.82, .276, .631, .096], [-3.65, .137, .512, .089],
+  ]);
+  for (const d of sides) {
+    violet.beam([-4.96, .438, d * .73], [-1.07, .818, d * 1.682], .198, 1, 5);
+    dark.beam([-.99, 1.11, d * 1.79], [3.14, 1.11, d * 1.79], .13, 1, 4);
+    // The tapered dark inlay rides the tilted cover like a cut in a
+    // store shutter, following the actual transverse lid angle.
+    const top = (x, z) => [x, 2.12 + (z - 1.45) * .466, d * z];
+    const strip = [top(-.66, 1.27), top(-.33, 1.671), top(2.61, 1.328), top(2.59, 1.266)];
+    if (d < 0) strip.reverse();
+    dark.face(strip);
+    for (let i = 0; i < strip.length; i++) {
+      const a = strip[i], b = strip[(i + 1) % strip.length];
+      dark.face([b, a, [a[0], a[1] - .04, a[2]], [b[0], b[1] - .04, b[2]]]);
+    }
+    if (level === 2) continue;
+    steel.beam([-3.42, .573, d * .81], [-2.8, .269, d * .532], .119, 1, 5);
+    for (const x of [-.26, 1.69]) {
+      steel.beam([x, .56, d * 1.668], [x + .52, 1.086, d * 1.801], .128, 1, 4);
+    }
+    if (!level) {
+      paint.beam([1.83, 1.082, d * 1.84], [2.35, 1.082, d * 1.84], .106, 1, 4);
+      dark.box([-4.08, .226, d * .869], [1.02, .44, .081]);
+    }
+  }
+  if (level < 2) for (const x of [-4.38, -4.11, -3.84]) {
+    steel.box([x, .952, 0], [.117, .091, 1.05]);
+  }
+}
+
+// The Manifold is an armoured mobile power plant. Saddle the three
+// chimneys into the side manifolds. The collar colour and the full inner
+// vent stay readable for the timing cue at the top of each stack.
+function manifold(get, level, nodeAt) {
+  // Pull in the vertical walls just behind the frost plates so the
+  // buttresses can take the load without widening the collision outline.
+  for (const key of ['Hull', 'Mechanical']) {
+    const node = nodeAt(key), [p] = node.getMesh().listPrimitives();
+    const world = new Matrix4().fromArray(node.getWorldMatrix()), local = world.clone().invert();
+    expandPositionRange(p);
+    const pos = p.getAttribute('POSITION'), v = new Vector3();
+    for (let i = 0; i < pos.getCount(); i++) {
+      v.fromArray(pos.getElement(i, [])).applyMatrix4(world);
+      // The original pressure block surrounded both exhausts. Shorten
+      // just that casting, retaining the pump above and the nozzles
+      // below it. The shared seam spans two separate material draws.
+      if (v.x < -27 && (key === 'Hull' || v.x < -32 || Math.abs(v.z) > 10.8)) v.x += 5.38;
+      if (Math.abs(v.z) > 11.5) v.z = Math.sign(v.z) * (11.5 + (Math.abs(v.z) - 11.5) * .54);
+      pos.setElement(i, v.applyMatrix4(local).toArray());
+    }
+  }
+  const frame = get('MechanicalDark'), plate = get('Armor'), grey = get('Mechanical');
+  const ochre = level === 2 ? grey : get('Warning');
+  // Central heel and armoured outriggers retain the full stern reach.
+  frame.section(0, [0, -2.09, 0], [
+    [-33.6, 1.18, 1.15, .45], [-31.61, 2.92, 2.31, .8],
+    [-27.6, 3.64, 2.31, .74], [-25.2, 2.13, 2.57, .6],
+  ]);
+  for (const sign of sides) {
+    plate.section(0, [0, -1.79, sign * 9.16], [
+      [-32.91, .92, .62, .25], [-29.68, 2.73, 1.05, .67],
+      [-25.08, 3.15, 1.5, .62], [-22.64, 2.17, .94, .42],
+    ]);
+    if (level < 2) {
+      ochre.beam([-31.52, -.37, sign * 9.16], [-25.48, 1.22, sign * 9.16], .36);
+    }
+    for (const x of [-18, 0, 18]) {
+      frame.box([x + sign * 1.86, 6.203, 0], [.47, .575, 8.52]);
+    }
+  }
+  // Protected return lines loop down through the gaps between stacks.
+  for (const x of [-9, 9]) {
+    frame.section(2, [x, 2.35, 0], [
+      [-11.82, .97, .66, .31], [-6.16, 1.43, 1.52, .33],
+      [6.16, 1.43, 1.52, .33], [11.82, .97, .66, .31],
+    ]);
+  }
+  for (const d of sides) {
+    for (const x of [-18, 0, 18]) {
+      const edge = d * (level === 2 ? 12.405 : 12.21);
+      frame.section(0, [x, -2.34, edge], [
+        [-6.99, .86, .23, .14], [-5.27, 2.35, .49, .33],
+        [5.27, 2.35, .49, .33], [6.99, .86, .23, .14],
+      ]);
+      for (const dx of [-4.15, 4.15]) {
+        plate.beam([x + dx * .61, -4.5, d * 12.03], [x + dx, 1.29, d * 11.94], .86, 1, 4);
+      }
+      if (level < 2) {
+        grey.box([x, -2.17, d * 12.7], [5.62, 2.7, .16]);
+        for (let j = -1; j <= 1; j++) {
+          plate.box([x, -2.17 + j * .82, d * 12.775], [4.66, .29, .25]);
+        }
+      }
+      const foot = [x, 1.779, d * 10.12], head = [x, 6.98, d * 6.04];
+      // flared, angled cheek with a narrow ochre pipe between the folds
+      frame.beam(foot, head, 1.61, 1, 5);
+      for (const dx of [-1.35, 1.35]) {
+        plate.beam([x + dx, 1.66, d * 10.91], [x + dx * .66, 6.77, d * 6.34], .82, 1, 4);
+      }
+      if (level === 2) continue;
+      ochre.beam([x, 2.22, d * 11.19], [x, 7.48, d * 7.34], .415, 1, 6);
+      plate.beam([x, 7.23, d * 7.49], [x, 7.78, d * 5.931], .485, 1, 6);
+      if (level === 0) {
+        for (const h of [.29, .68]) {
+          const y = 2.26 + h * 5.13, z = d * (11.1 - h * 3.93);
+          grey.beam([x - 1.42, y, z], [x + 1.42, y, z], .34, 1, 6);
+        }
+      }
+    }
+    if (level === 2) {
+      // The last decimation took the ledge under the nav lenses.
+      frame.box([29.6, 1.58, d * 8], [.66, 1.05, .72]);
+    }
+    plate.section(0, [0, 2.06, d * 4.46], [
+      [23.45, .45, 1.37, .24], [25.86, 2.59, 2.1, .81],
+      [28.25, 2.4, 2.11, .68], [32.72, .4, 1.24, .31],
+    ]);
+    frame.beam([27.24, 4.59, d * 4.46], [31.15, 3.21, d * 4.46], .655, 1, 4);
+    if (level < 2) {
+      frame.section(0, [0, 2.76, d * 4.35], [
+        [-31.52, .71, 1.48, .41], [-29.33, 1.33, 2.42, .69],
+        [-25.51, 1.29, 2.48, .64], [-24.14, .46, 1.73, .33],
+      ]);
+      for (let j = 0; j < 4; j++) {
+        plate.box([-29.47 + 1.04 * j, 4.057, d * 4.35], [.48, .416, 3.18]);
+      }
+    }
+  }
+}
+
 const fittings = new Map([
+  ['SF_SWARM_PICKET', picket],
+  ['SF_WHOLESHIP_MANIFOLD_WARDEN', manifold],
   ...recorderCases,
   ['SF_SWARM_ANCHOR', anchor],
   ['SF_SWARM_JACKAL', jackal],
@@ -422,7 +562,9 @@ export function fitWorkingShips(document, assetId) {
   // Specialist hulls carry the three distance models in a single file.
   const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod[3])];
   for (const level of levels) {
-    const nodeAt = name => nodes.get('LOD' + level + '_' + name);
+    // Older standalone Forge exports call their sole level LOD0.
+    const tier = nodes.has('LOD0_Hull') && levels.length === 1 ? 0 : level;
+    const nodeAt = name => nodes.get('LOD' + tier + '_' + name);
     const pieces = new Map();
     const shells = new Set();
     build((name, replace = false) => {

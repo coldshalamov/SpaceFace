@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6faa6c606c030ce659f86549326efd52e2bb7bb4f32357dba6e6c0fb543f05a8",
+  "contentHash": "2c42aed89140cdd76dccd45c8097fce37afc6a5b2d8b82493a6ece8c071cf44d",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit-lod2.node.lod2-motion-towline-acknowledge-hull.dynamic",
@@ -365,16 +365,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67342cec69ca1f8c9a2cd885a30600bfcc40f4747640c7cd5e7af458d5074fc3",
+      "geometryHash": "89e421f8536a72ecfdc28effced48d849c5e0ae2e0f627868b61a8dc337ad445",
       "id": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1245,
+      "indexCount": 849,
       "indexed": true,
       "materialHash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.towline-kit-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 595
+      "vertexCount": 461
     },
     {
       "bounds": {
@@ -1290,7 +1290,7 @@
     }
   },
   "render": {
-    "bytes": 74128,
+    "bytes": 72108,
     "resources": [
       {
         "bytes": 5381,
@@ -1329,7 +1329,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "83c52e89f8b291d99b3fc9425a84d6f498c1fec949d55aab343e1ec9c2dbbc17",
+    "sha256": "2fa1d74f066c35330420a69e009eefa66211d36bdf6bf96f25c2ac0775b42cfd",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2272,7 +2272,7 @@
               "nodeName": "MOTION_TOWLINE_ACKNOWLEDGE"
             }
           ],
-          "indexCount": 4440,
+          "indexCount": 4044,
           "level": "lod2",
           "materials": [
             {
@@ -2304,12 +2304,12 @@
             },
             {
               "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
-              "indexCount": 1317,
+              "indexCount": 921,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 2,
-              "triangleCount": 439,
-              "vertexCount": 643
+              "triangleCount": 307,
+              "vertexCount": 509
             }
           ],
           "nodeIds": [
@@ -2334,15 +2334,15 @@
               -9.00048426181559
             ]
           },
-          "triangleCount": 1480,
-          "vertexCount": 2545
+          "triangleCount": 1348,
+          "vertexCount": 2411
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit_lod2.glb"
   },
-  "runtimeHash": "1fbbfac851f3fd6a90dd455dafef4b8694aa75a66f5ac0c1b9e9ef67e4466d48",
+  "runtimeHash": "dad3b7ff266e255ca7421bb1177d1298ad21697bb589b318fe3925bad7a623e3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

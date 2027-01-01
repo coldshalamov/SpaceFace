@@ -14,7 +14,7 @@ const ashline = new Set([
 const distanceOnly = new Set(['SF_MULE_PITBORN_JUNK', 'SF_RANGER_VERGE_SURVEYOR']);
 const weights = { NORMAL: .12, COLOR_0: .16, TEXCOORD_0: .01, TANGENT: .04 };
 
-function reducePanel(primitive, fraction, error, importance) {
+function reducePanel(primitive, fraction, error, importance, keepBounds = false) {
   const index = primitive.getIndices(), position = primitive.getAttribute('POSITION');
   if (!index || !position || primitive.getMode() !== 4 || primitive.listTargets().length
     || primitive.getMaterial()?.getAlphaMode() !== 'OPAQUE'
@@ -39,8 +39,21 @@ function reducePanel(primitive, fraction, error, importance) {
     }
   }
   const original = index.getArray();
+  // Keep a witness at each extremum of a housing. The last few
+  // vertices of a landing foot still set the bounds of the entire tier.
+  const locks = keepBounds ? new Uint8Array(count) : null;
+  if (locks) {
+    for (let axis = 0; axis < 3; axis++) {
+      let low = original[0], high = low;
+      for (const i of original) {
+        if (xyz[i * 3 + axis] < xyz[low * 3 + axis]) low = i;
+        if (xyz[i * 3 + axis] > xyz[high * 3 + axis]) high = i;
+      }
+      locks[low] = locks[high] = 1;
+    }
+  }
   const [indices] = MeshoptSimplifier.simplifyWithAttributes(
-    Uint32Array.from(original), xyz, 3, values, channels.length, channels, null,
+    Uint32Array.from(original), xyz, 3, values, channels.length, channels, locks,
     3 * Math.floor(original.length * fraction / 3), error, ['LockBorder'],
   );
   if (indices.length && indices.length < original.length) {
@@ -53,6 +66,20 @@ function reducePanel(primitive, fraction, error, importance) {
 export async function fitShipDistancePanels(document, assetId) {
   await fitSeparateShipTier(document, assetId, reducePanel);
   await fitSwarmTierSurfaces(document, assetId, reducePanel);
+  if (assetId === 'SF_WHOLESHIP_MANIFOLD_WARDEN' || /^SF_SHIP_TOWLINE_(MARA|ODO|KIT)$/.test(assetId)) {
+    // Spend the cut on small edge loops under the fixed casing, before
+    // installing new fittings. Exclude the hot rings, paint, drive and
+    // every moving part; those are the tells in a fight.
+    const root = document.getRoot();
+    const level = Number(root.getDefaultScene().getExtras().spacefaceAsset.lod[3]);
+    await MeshoptSimplifier.ready;
+    for (const node of root.listNodes()) {
+      if (!/^LOD[012]_(Mechanical|MechanicalDark|Ceramic_frost|Armor)$/.test(node.getName())) continue;
+      for (const p of node.getMesh().listPrimitives()) {
+        reducePanel(p, [.81, .65, .55][level], [.001, .0035, .007][level], .42, true);
+      }
+    }
+  }
   fitWorkingShips(document, assetId);
   const collector = assetId === 'SF_STORMSHIFT_COLLECTOR_V01';
   const farOnly = distanceOnly.has(assetId);
