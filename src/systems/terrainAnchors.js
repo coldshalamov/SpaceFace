@@ -21,7 +21,7 @@ import { SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, swarmFloorPlanFor } fro
 import { Masks } from '../core/entity.js';
 import { bumpCollidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
-import { markFieldRockAtRest, findClearSpawnPoint } from './spawnClearance.js';
+import { markFieldRockAtRest, findClearSpawnPoint, queryPlacementObstacles } from './spawnClearance.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { createPressTrials } from './pressTrials.js';
 import {
@@ -103,12 +103,19 @@ function seatClearOfStartingCrate(state, anchor, crate, dx, dz, radius, openingL
 function seatClearOfBodies(state, anchor, dx, dz, radius) {
   const distance = Math.hypot(dx, dz);
   const bearing = Math.atan2(dz, dx);
+  // Measuring a body's collider writes its defaults, so a wreck far from the fight is never measured.
+  const near = { entityList: queryPlacementObstacles(state, []).filter((e) => {
+    if (!e.pos) return false;
+    const size = Math.max(e.radius || 0, e.physicsBody?.radius || 0);
+    const drift = Math.hypot(e.vel?.x || 0, e.vel?.z || 0);
+    return Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= distance + radius + 2 * size + drift + 224;
+  }) };
   for (let step = 0; step <= 12; step++) {
     for (const direction of step ? [1, -1] : [0]) {
       const angle = bearing + direction * step * Math.PI / 12;
       const x = step ? distance * Math.cos(angle) : dx;
       const z = step ? distance * Math.sin(angle) : dz;
-      if (swarmPlacementIsClear(state, { x: anchor.x + x, z: anchor.z + z }, radius, { clearance: 24 })) {
+      if (swarmPlacementIsClear(near, { x: anchor.x + x, z: anchor.z + z }, radius, { clearance: 24 })) {
         return { x, z };
       }
     }
