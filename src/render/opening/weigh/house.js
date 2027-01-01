@@ -112,7 +112,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
     if (site.beat.id !== 'cabinet') inside.visible = false;
     for (const o of rock) if (z < -510) o.visible = false;
     hall.visible = z < -1004;
-    throat.visible = z < -1055;
+    throat(camera);
     const open = site.doors[1].open;
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
@@ -120,7 +120,7 @@ export async function weighhouse(root, inside, site, camera, rock, drawer, kit) 
     const clear = T.MathUtils.smoothstep(z, -1038, -1026);
     board(site.scale, now, Math.max(5.5 * clear, .55 * door.position.y));
     if (hall.visible) {
-      instrument(now);
+      instrument(now, z);
       shade(site.scale?.lampOut);
       wet(now);
       details(now);

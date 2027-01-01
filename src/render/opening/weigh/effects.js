@@ -23,8 +23,8 @@ function rates(hall, cast) {
 }
 
 function release(hall, steel) {
-  const hatch = at(hall, new T.Group(), -9.35, 1.45, -1030);
-  hatch.rotation.y = Math.PI / 2 + .32;
+  const hatch = at(hall, new T.Group(), -8.68, 1.45, -1021.8);
+  hatch.rotation.y = Math.PI / 2 + .12;
   const { box, finish } = stock(hatch, steel);
   box(3, 0, 0, 0, 5.92, 6, .52);
   for (let i = 0; i < 15; i++) box(0, 0, i * .29 - 2, .32, 5.62, .27, .24, 0, 0, -.14);

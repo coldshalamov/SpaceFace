@@ -17,7 +17,8 @@ export function stock(root, material) {
   function finish() {
     const short = [];
     for (const { tile, w, h, d, poses } of batches.values()) {
-      const bevel = material.defines?.CABINET_TRIMS;
+      const mill = material.defines?.CABINET_TRIMS;
+      const bevel = mill && Math.min(w, h, d) > .24 && Math.max(w, h, d) < 15;
       const geo = bevel ? new RoundedBoxGeometry(w, h, d, 1, .034) : g.clone().scale(w, h, d);
       const { uv } = geo.attributes;
       const face = uv.count / 6;
@@ -26,7 +27,9 @@ export function stock(root, material) {
           uv.getY(i) * (i >= 2 * face && i < 4 * face ? d : h) / 2);
       }
       if (poses.length < 48) {
-        for (const m of poses) short.push(geo.clone().applyMatrix4(m));
+        const plain = mill && !bevel ? geo.toNonIndexed() : geo;
+        for (const m of poses) short.push(plain.clone().applyMatrix4(m));
+        if (plain !== geo) plain.dispose();
         geo.dispose();
         continue;
       }

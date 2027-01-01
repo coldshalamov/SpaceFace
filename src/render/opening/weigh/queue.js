@@ -15,8 +15,10 @@ export function intake(hall, steel, drawer) {
     box(0, 0, 7.19, z, 32, .58, .24);
     for (const s of [-1, 1]) {
       box(0, 16 * s, 3, z, .42, 9.2, 5);
-      box(1, 4.3 * s, -.68, z, .17, .21, 5);
-      box(0, 4.3 * s, -1.18, z, .23, .9, .21);
+      box(i % 3 ? 6 : 0, 4.3 * s, -.68, z, .41, .43, 5);
+      box(1, 4.3 * s, -.46, z, .29, .048, 4.72);
+      box(0, 4.3 * s, -1.18, z, .37, .9, .31);
+      box(5, 4.3 * s, -.68, z + 2.39, .48, .52, .22);
       box(6, s * 14.94, 3, z, 1.3, 9, .4);
       if (i % 2) amber.push([s * 8, 4.89, z, .36, .26, 3.68]);
       for (const x of [7, 12]) {
@@ -38,11 +40,30 @@ export function intake(hall, steel, drawer) {
   finish();
   lights(throat, 0xffd69f, amber);
   lights(throat, 0xffad51, lenses);
+  const rows = [];
   for (const { geometry, material } of distantDrones(drawer.root, 2)) {
     const batch = at(throat, new T.InstancedMesh(geometry, material, poses.length));
-    poses.forEach((p, i) => batch.setMatrixAt(i, p));
+    batch.frustumCulled = false;
+    rows.push(batch);
   }
   at(hall, new T.PointLight(0xffa44a, 275, 21), -6, 4, -1063);
   at(hall, new T.PointLight(0xffcc88, 224, 23), 6, 4, -1068);
-  return throat;
+  const view = new T.Frustum(), projection = new T.Matrix4();
+  const tin = new T.Sphere(new T.Vector3(), 3.4);
+  return camera => {
+    throat.visible = camera.position.z < -1055;
+    if (!throat.visible) return;
+    view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let count = 0;
+    for (const matrix of poses) {
+      tin.center.setFromMatrixPosition(matrix);
+      if (!view.intersectsSphere(tin)) continue;
+      for (const row of rows) row.setMatrixAt(count, matrix);
+      count++;
+    }
+    for (const row of rows) {
+      row.count = count;
+      row.instanceMatrix.needsUpdate = true;
+    }
+  };
 }

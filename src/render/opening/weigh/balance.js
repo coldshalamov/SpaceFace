@@ -4,10 +4,17 @@ import { at } from '../well/kit.js';
 import { stock } from './stock.js';
 
 export async function balance(hall, steel, cast, site, falloff) {
-  const kit = await scaleParts(steel);
+  const [kit, distant] = await Promise.all([scaleParts(steel), scaleParts(steel, true)]);
+  const tiers = [];
   function mount(name, x, y, z, turn = Math.PI) {
     const part = kit.part(name);
-    const body = at(hall, new T.Mesh(part.geometry, part.material), x, y, z);
+    const body = at(hall, new T.Group(), x, y, z);
+    const near = at(body, new T.Mesh(part.geometry, part.material));
+    if (!name.startsWith('clerk') && name !== 'dial' && name !== 'needle') {
+      const low = distant.part(name);
+      const far = at(body, new T.Mesh(low.geometry, low.material));
+      tiers.push({ near, far, z });
+    }
     body.name = name;
     body.rotation.set(0, turn, 0, 'YXZ');
     return body;
@@ -16,9 +23,13 @@ export async function balance(hall, steel, cast, site, falloff) {
   mount('saddle', -5, 12, -1035);
   const hoist = ['weight', 'chain'].map(k => mount(k, -21, 12, -1035));
   const deck = ['plate', 'linkage', 'shim'].map(k => mount(k, 0, -1.45, -1035));
-  mount('dial', -10.3, 5.26, -1031);
-  mount('glass', -10.3, 5.26, -1031);
-  const needle = mount('needle', -10.3, 5.26, -1031);
+  const dial = name => mount(name, -11.45, 5.26, -1031, Math.PI - .28);
+  dial('dial');
+  dial('glass');
+  const needle = dial('needle');
+  needle.children[0].material = new T.MeshStandardMaterial({
+    color: 0xe93412, emissive: 0x741200, roughness: .45, metalness: .13,
+  });
   const bar = mount('bar', 0, 0, -1027);
   const ballast = mount('ballast', 0, 0, -1027);
   mount('guide', 0, 0, -1027);
@@ -34,8 +45,9 @@ export async function balance(hall, steel, cast, site, falloff) {
       box(1, -23 + 3.18 * i, 8.64, -1035 + 1.39 * s, .21, 3.57, .22, i % 2 ? 1.21 : -1.21);
     }
   }
-  box(0, -10.3, 5.26, -1034, 1.11, 1.11, 4.35);
-  box(0, -10.3, 7.25, -1033, .8, 4.4, 1.4);
+  box(0, -12, 5.26, -1029, 1.11, 1.11, 3.2, 0, -.28);
+  box(0, -12.32, 7.25, -1028, .8, 4.4, 1.4);
+  box(0, -12.32, 9.46, -1031, 1.07, .66, 7.5);
   finish();
   at(hall, new T.PointLight(0xffcf89, 92, 16), -15.5, 5.2, -1035);
   at(hall, new T.PointLight(0xffa158, 280, 18), -18, 12, -1040);
@@ -56,7 +68,11 @@ export async function balance(hall, steel, cast, site, falloff) {
     prints.setMatrixAt(i, new T.Matrix4().makeScale(.17, .022, .17).setPosition(1.32 * Math.sin(a), .034, 1.32 * Math.cos(a)));
   }
   let last = 0, reading = 0, speed = 0, contact = -5, loaded = false;
-  return now => {
+  return (now, eyeZ) => {
+    for (const tier of tiers) {
+      tier.near.visible = tier.z - eyeZ < 34;
+      tier.far.visible = !tier.near.visible;
+    }
     const s = site.scale, amount = s?.gross ?? 0;
     if (amount > 1 && !loaded) contact = now;
     loaded = amount > 1;
@@ -81,7 +97,8 @@ export async function balance(hall, steel, cast, site, falloff) {
     }
     shade.instanceMatrix.needsUpdate = true;
     const since = now - contact;
-    const kick = Math.sin(7.9 * since) * Math.exp(-2.3 * since) * 2.52;
+    const shim = .21 * T.MathUtils.smoothstep(since, .7, 1.18) * (1 - T.MathUtils.smoothstep(since, 1.18, 1.46));
+    const kick = Math.sin(7.9 * since) * Math.exp(-2.3 * since) * 2.52 - shim;
     needle.rotation.z = -T.MathUtils.clamp(reading + (loaded ? kick : 0), 0, 6) * Math.PI / 8;
     prints.position.y = deck[0].position.y;
     prints.visible = !!s?.ghost;
