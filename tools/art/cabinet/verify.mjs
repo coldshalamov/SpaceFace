@@ -9,7 +9,8 @@ const nativeFetch = globalThis.fetch;
 globalThis.fetch = async url => new Response(await readFile(url));
 T.TextureLoader.prototype.loadAsync = async () => new T.Texture();
 const steel = await parts.rackSteel(m => m);
-const shader = { uniforms: {}, fragmentShader: T.ShaderLib.standard.fragmentShader };
+const shader = { uniforms: {}, vertexShader: T.ShaderLib.standard.vertexShader,
+  fragmentShader: T.ShaderLib.standard.fragmentShader };
 const counts = {};
 async function count(key, promise, n) {
   const { geometry, material } = await promise;
