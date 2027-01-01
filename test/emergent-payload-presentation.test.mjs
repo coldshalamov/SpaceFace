@@ -10,6 +10,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { EmergentPayloadPresentation } from '../src/render/forceLanguage/emergentPayloadPresentation.js';
 import { createEmergentPrimitivePools } from '../src/render/forceLanguage/emergentPrimitivePools.js';
+import { createFriendWorks } from '../src/render/friendWorks.js';
 
 function fixture() {
   const scene = new THREE.Scene();
@@ -179,6 +180,8 @@ test('a real plate keeps its rotating bite through Line release and rebase, then
     setPowerLight(key, value) { lights.set(key, { ...value }); return true; },
     releasePowerLight(key) { lights.delete(key); },
   });
+  const works = createFriendWorks();
+  const worksFrame = { ship: { on: true, x: 0, y: 0, z: 0, r: 15 }, winch: { x: 0, y: 2, z: 0 }, core: { on: false, x: 0, z: 0 }, body: { x: 0, y: 0, z: 0 }, reduced: false, sparse: false, asleep: false };
   try {
     system._tryStick(charge, charge.data, state);
     const stuck = bus.events.find(e => e.name === 'charge:stuck').payload;
@@ -198,9 +201,19 @@ test('a real plate keeps its rotating bite through Line release and rebase, then
     fx.update(0, state);
     assert.equal(lights.get('bomb:81').x, 52);
     assert.equal(lights.get('bomb:81').z, 4);
-    assert.equal(fx.sheets.arrays[0][0], 22);
-    assert.equal(fx.sheets.arrays[0][2], 4);
-    assert.equal(fx.sheets.sustainedCursor, 3);
+    // The player's own charge is the friend wound up, not a sheet: PowerFx keeps only its light,
+    // and friendWorks holds the ball on the host at the rebased place (52-30, 4).
+    assert.equal(fx.sheets.sustainedCursor, 0, 'a friend charge has no sustained sheet');
+    state.simTime += 0.5; // past the pour out of your hull, so the ball is on the plate itself
+    works.read(state, (x, z, out) => Object.assign(out, { x: x - origin, z }), null, 0.3);
+    const held = works.charges.find((c) => c.id === charge.id);
+    assert.ok(held?.on && held.held, 'the friend holds the stuck charge');
+    assert.ok(Math.abs(held.x - 22) < 1e-9 && Math.abs(held.z - 4) < 1e-9,
+      `the ball sits at the rebased host place (${held.x}, ${held.z})`);
+    const ball = [];
+    works.draw(worksFrame, (o) => { if (o.a > 0.02) ball.push({ ...o }); });
+    assert.ok(ball.filter((o) => Math.hypot(o.x - 22, o.z - 4) < 12).length > 70, 'one tight ball on the plate');
+    state.simTime -= 0.5;
     system._detonateOne(charge, charge.data, player.id, state);
     const receipt = bus.events.find(e => e.name === 'charge:detonated').payload;
     assert.equal(bus.count('charge:combo'), 0);
@@ -215,12 +228,19 @@ test('a real plate keeps its rotating bite through Line release and rebase, then
     assert.equal(lights.get('bomb:81').x, receipt.pos.x);
     assert.equal(fx.sheets.sustainedCursor, 0);
     assert.equal(fx._chargeHosts.size, 0);
-  } finally { fx.dispose(); }
+    works.read(state, (x, z, out) => Object.assign(out, { x: x - origin, z }), null, 0.3);
+    state.simTime += 0.3;
+    works.read(state, (x, z, out) => Object.assign(out, { x: x - origin, z }), null, 0.3);
+    assert.equal(works.charges.some((c) => c.on && c.id === charge.id), false, 'the ball is gone with the charge');
+  } finally { fx.dispose(); works.dispose(); }
 });
 
-test('trap arming closes the jaws and silent lifetime expiry cancels the lamp', () => {
+test("trap arming winds the friend's ball tighter and silent lifetime expiry cancels the lamp", () => {
   const t = bombScenario(), fx = new PowerFx(new THREE.Scene(), {});
   const system = Object.assign(Object.create(impulseCharges), { state: t.state, bus: t.bus, helpers: t.helpers });
+  const works = createFriendWorks();
+  const worksLocal = (x, z, out) => { out.x = x; out.z = z; return out; };
+  const worksFrame = { ship: { on: true, x: 0, y: 0, z: 0, r: 15 }, winch: { x: 0, y: 2, z: 0 }, core: { on: false, x: 0, z: 0 }, body: { x: 0, y: 0, z: 0 }, reduced: false, sparse: false, asleep: false };
   try {
     const trap = t.spawn({ type: 'charge', team: t.player.team, pos: { x: 600, z: 0 },
       data: { chargeId: 'charge_repulsion_trap', spawnedAt: t.state.simTime, ownerId: t.player.id } });
@@ -230,17 +250,33 @@ test('trap arming closes the jaws and silent lifetime expiry cancels the lamp', 
       system._tickCharges(dt, t.state);
       fx.update(dt, t.state);
     };
+    // The player's own trap is the friend wound up, not a sheet: PowerFx keeps only its lamp, and
+    // friendWorks winds the ball tighter as the charge ages toward arming.
+    const spread = () => {
+      works.read(t.state, worksLocal, null, 0.3);
+      const c = works.charges.find((one) => one.id === trap.id);
+      assert.ok(c?.on, 'the friend has the trap');
+      const out = [];
+      works.draw(worksFrame, (o) => { if (o.a > 0.02) out.push({ ...o }); });
+      const near = out.filter((o) => Math.hypot(o.x - 600, o.z) < 30);
+      assert.ok(near.length > 70, 'the ball is on the trap');
+      return Math.max(...near.map((o) => Math.hypot(o.x - c.x, o.z - c.z)));
+    };
     advance(.1);
-    const spacing = () => Math.hypot(fx.sheets.arrays[0][4] - fx.sheets.arrays[0][8],
-      fx.sheets.arrays[0][6] - fx.sheets.arrays[0][10]);
-    const before = spacing();
-    advance(def.armingDelayS);
+    advance(.25); // past the pour out of your hull: the ball itself, still unwound
+    assert.equal(fx.sheets.sustainedCursor, 0, 'a friend trap has no sustained sheet');
+    const before = spread();
+    advance(def.armingDelayS - .25);
     assert.equal(trap.data.armed, true);
-    assert.ok(spacing() < before);
+    assert.ok(spread() < before, 'arming winds the ball tighter');
     advance(def.lifetimeS);
     assert.equal(trap.alive, false);
     assert.equal(fx.sheets.sustainedCursor, 0);
     assert.equal(fx._powerLights.size, 0);
     assert.equal(fx.stats.casts, 0);
-  } finally { fx.dispose(); t.close(); }
+    works.read(t.state, worksLocal, null, 0.3);
+    t.state.simTime += 0.3;
+    works.read(t.state, worksLocal, null, 0.3);
+    assert.equal(works.charges.some((c) => c.on && c.id === trap.id), false, 'the ball is gone with the trap');
+  } finally { fx.dispose(); works.dispose(); t.close(); }
 });

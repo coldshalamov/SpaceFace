@@ -48,8 +48,11 @@ test('a real saved adventure reaches the title chooser, and the door never start
   mainMenuScreen.mount(root, ctx); mainMenuScreen.onShow(ctx);
   root.querySelector('[data-action="newGame"]').click();
   // f736857731 (SAVE-S2): the door waits for the campaign read (refs.read) before
-  // picking, so the chooser opens on a later microtask, not synchronously.
-  for (let i = 0; i < 20 && !chooser; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  // picking, so the chooser opens on a later microtask, not synchronously. On a
+  // slow runner that read takes longer than twenty empty turns, so wait on a
+  // real deadline instead of a count.
+  for (const stop = performance.now() + 10_000; !chooser && performance.now() < stop;)
+    await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(chooser, 'the Adventure door opens the chooser');
   assert.deepEqual(chooser.choices.map(c => c.value), ['continue', 'newGame', 'load']);
   assert.match(chooser.choices[0].label, /^Continue — .*quick/i);

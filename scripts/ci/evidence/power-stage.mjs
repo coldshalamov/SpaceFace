@@ -148,7 +148,7 @@ const HELD = 0.0005;
 const readClock = (steps = 0) => self.onmessage({ data: { kind: 'clockCommand', commands: [], steps } });
 
 /**
- * `per` steps of the simulation, at full speed, for each frame the page says it has drawn, and then a halt until the
+ * `per` steps of the simulation for each frame the page says it has drawn, and then a halt until the
  * next. A picture can catch up with a quarter of a second of game time at most, so at a steady slow pace a software frame
  * falls behind and then leaps: on 1 January 2027 the first picture after F was 33 steps late. This way each frame shows
  * the newest step, and frames lie evenly however long they take to draw. The steps are asked for by number, because a
@@ -163,7 +163,9 @@ export function march(host, { per }) {
   const go = () => {
     row.going = true;
     row.to = stepOf(state) + row.per;
-    time.set(CLOCK, { scale: 1 });
+    // Held, not full speed: the steps are asked for by number below, and a live scale would let
+    // the worker's own timer add steps of its own between frames.
+    time.set(CLOCK, { scale: HELD });
     for (let left = row.per; left > 0; left -= MAX_CLOCK_STEPS) readClock(Math.min(left, MAX_CLOCK_STEPS));
     look.port2.postMessage(0);
   };
