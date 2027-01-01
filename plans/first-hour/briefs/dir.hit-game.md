@@ -32,6 +32,12 @@ Try this before adding another enemy or weapon. Hold a turn with Shift. Swing a 
 - **Cut repeated instructions.** The catch mark, the tightening line and a changing flight path each teach something different. An extra key caption or a grade after every throw takes the eye off the hit. Keep the first lesson, refusals and breaks.
 - **Next comparison.** Watch one fresh pilot try that sequence without coaching. Record the first moment they look away from the fight or blame the wrong object. Change the reach, response or mark there before proposing another prompt. Timing and aim checks alone cannot settle this.
 
+### Opening check on `b1525fa8aa`
+
+[The same build](https://github.com/coldshalamov/SpaceFace/actions/runs/53066289841) put a pack in view in under five seconds on all twelve approaches. A southbound boost changed from 7.30 s on [the earlier build](https://github.com/coldshalamov/SpaceFace/actions/runs/53012160783) to 3.82 s. The first dive followed at 4.42 s. None of the routes recorded blind fire, a visible spawn or a pack on screen with nothing in reach to swing.
+
+The Hornet finished the second round in 40.75 s without firing its gun. It kept all 260 hull and at least 200 of 240 shield. Both raid throws paid after release. In Adventure, Fly to berth brought the sample home at 32.9 s and the wallet gained 450 credits. Check the cargo and payment together. On the earlier build the ship docked alone. The Maw and Raider checks were still red on this build.
+
 ### What changed in the same fight
 
 These are headless comparisons. A fresh pilot still needs to see the danger, understand the choice and want another try.

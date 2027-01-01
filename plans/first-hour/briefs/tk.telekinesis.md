@@ -1,8 +1,9 @@
 # BUILD BRIEF: tk.telekinesis — right mouse is telekinesis (owner's main feature, 12-07)
 
-Four builders work at once, one per lane, against one committed rulebook. Design calls are made
-here by the lead with the advisor; build them, do not reopen them. Tuning happens after the lead
-plays it once.
+Try one off-axis throw before tuning the gesture. Put a rock well to the side of the ship,
+catch it and click through a gap. The predicted path and the shove should agree. Then try
+a left drag parallel to the gap. Revisit the original implementation notes below when a
+change makes either move easier to understand.
 
 ## What the player gets
 
@@ -10,16 +11,17 @@ Press right mouse: the world eases (about 0.2 s, never a snap) into deep slow ti
 toward grey, sound goes low. Drag with right mouse: a lit box appears on the floor of the world;
 every ship, rock and wreck it catches gets corner brackets in the box's colour. Drag up to four
 boxes; each stays lit. A small box glows hot (all the force goes there), a big one glows faint.
-Drag with left mouse: a stick with an arrowhead, and every caught body shows its predicted path.
-Let go: everything in the boxes is flung along the arrow, the world eases back to speed
-(about 0.12 s). A tiny box on one drone or one rock is a bullet; a big box is a shove that light
+Click a destination to aim from the centre of the catch. The bodies move in parallel,
+preserving the width of the group. To set a bearing instead, drag with the left button
+and release along the arrow. The world eases back to speed in about 0.12 s.
+A tiny box on one drone or one rock is a bullet. A big box is a shove that light
 things feel and heavy things shrug. Backspace clears the boxes; right-click with no boxes leaves.
 The Line (rope) is now on F only (pad LT and the touch key unchanged).
 
 Swarm: owned from round 1, taught at the door, upgraded by level-up cards. Adventure: a Powers
 node in the Pilot Tree that becomes takeable at pilot level 3.
 
-## The rulebook (committed, read it first): `src/data/telekinesis.js`
+## Shared calculations in `src/data/telekinesis.js`
 
 Box from two corners (`telekinesisBox`), the ONE contains-test (`telekinesisCatches`, collision
 circle overlaps the box), eligibility (`telekinesisEligible`), budget density over the total box
@@ -27,7 +29,7 @@ area, launch speed `telekinesisDeltaV(level, boxes, body)` = min(cap, level spee
 `couplingScale(body)` (the Pull/Shove mass law), `telekinesisDirection`, `telekinesisImpulse`,
 `telekinesisOwned(state)` (Swarm always; Adventure needs node `conjurer_telekinesis`), the time
 source and ease constants, aim window, recharge by level, max boxes. Test:
-`test/telekinesis-rules.test.mjs`. If a lane needs a change to this file, the SIM lane makes it.
+`test/telekinesis-rules.test.mjs`. Compare the preview and simulation against the same bodies.
 
 ## The contract between lanes
 
@@ -86,8 +88,10 @@ Wave 1 (core, playable by about 14:00):
   or dead): phase aim, `aimUntil = simTime + TELEKINESIS_AIM_WINDOW_S` (0.24 sim s, about 8 wall s), request slow time. A
   `right` press then release that makes a box (`telekinesisBox`) adds it (cap
   `TELEKINESIS_MAX_BOXES`). A right tap with no boxes leaves. `cancel` clears boxes; with none, it
-  leaves. `left` press stores `vectorFrom`; `left` release fires along `telekinesisDirection`
-  (fallback ship-to-cursor): query each box (`telekinesisBoxQuery` + `queryPhysicalBodies`),
+  leaves. A left press stores `vectorFrom`. A drag uses `telekinesisDirection`.
+  A click uses `telekinesisPointDirection` with the actual catch centre. The pilot supplies
+  the fallback for an orbit-only cast or a click at that centre.
+  Query each box (`telekinesisBoxQuery` + `queryPhysicalBodies`),
   keep `telekinesisEligible` and `telekinesisCatches`, de-duplicate across boxes, deliver
   `telekinesisImpulse` through `deliverPhysicalImpulse` with player provenance (kill credit) and
   `scaleEnvironment: false`. Charge spent: `readyAt = simTime + telekinesisRechargeS(level)`.
@@ -173,7 +177,7 @@ its data, HUD pill, rail slot, pad chord) as its own commit, only if done before
 - The ship stat "Power" (seconds of sustained fire) is renamed `Endurance` everywhere so it stops
   colliding with powers.
 - First-use telekinesis teaching in Swarm round 1, after the rope lesson retires: one card,
-  "Right mouse: slow time, drag a box, drag a direction, let go," retired on the first cast.
+  "Right-drag a box. Click where to throw it." Retire the hint on the first cast.
 - Shoot every changed screen with ui-bench, open the PNGs, `--walk` the door.
 
 ## Freezes and landing

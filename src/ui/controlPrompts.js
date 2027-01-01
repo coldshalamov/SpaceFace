@@ -323,15 +323,11 @@ export function controlPrompt(key, modality = getPromptDevice(), state = null) {
   return prompts[key] || CONTROL_PROMPTS.kbm[key] || '';
 }
 
-/**
- * The one verb chip (20_THE_FIRST_HOUR rule 2): "<live key> · VERB", e.g. `F · ROPE`. The key is the
- * player's current binding for the action (rebinds, gamepad glyph or touch included), never a
- * hardcoded name. Falls back to the bare verb when no key can be named.
- */
 /** The key half of verbChip, so a tracker cap and the aim chip name the same control. */
 export function verbChipKey(state, action) {
   return actionKey(state || _promptState || defaultPromptState(_kbmScheme), action, getPromptDevice());
 }
+/** For prompts that need a key, follow the active device and the pilot's bindings. */
 export function verbChip(state, action, verb) {
   const key = getPromptDevice() === 'touch' ? 'TAP' : verbChipKey(state, action);
   return key ? `${key} · ${verb}` : verb;
