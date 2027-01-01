@@ -93,7 +93,7 @@ export async function towView(root,kit) {
   const eye=new T.Vector3(), hook=new T.Vector3(), lamp=new T.Vector3();
   const draw=(site,now,spots)=>{
     const s=site.climb.tow;
-    scene.visible=!!s;
+    scene.visible=!!s && (!s.stand || !s.stand.arrival);
     if(!s) return;
     const p=site.pilot.pos,age=(s.end??now)-s.start;
     shed(s,p,now);
@@ -113,6 +113,13 @@ export async function towView(root,kit) {
     flare.scale.setScalar(2+5*Math.exp(-((free-.12)**2)/.004));
     alder.scale.setScalar(1+.18*T.MathUtils.smoothstep(s.height,4000,4500));
     bus.visible=free<.29;
+    if(s.stand) {
+      const h=s.stand;
+      alder.visible=!!h.release;
+      bus.visible=!!h.retry && !h.cast;
+      if(bus.visible) bus.position.set(h.x-8,0,p.z+26-(now-h.retry)*7);
+      if(alder.visible) alder.position.set(h.x,0,h.z+Math.max(-40,180-90*(now-h.release)));
+    }
     pendant.rotation.x=.18*Math.sin(age*3.1)+.32*Math.sin(5*Math.max(0,(s.end??now)-(s.parted??now)));
     const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);
     const send=T.MathUtils.smoothstep(now-(s.thrown??now),0,.62);

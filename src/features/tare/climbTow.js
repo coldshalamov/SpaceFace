@@ -1,4 +1,5 @@
 import { advance, body, drive } from './bodies.js';
+import { approach } from './stand.js';
 import { loseTools } from './climbLoss.js';
 import { scrape, spoilField } from './spoil.js';
 import { cast, rope } from './rope.js';
@@ -16,7 +17,7 @@ export function tow(site,dt,input) {
   const {pilot:p,climb:c,state}=site;
   const b=c.tow, now=state.simTime;
   const age=now-b.start, {bus,alder}=b;
-  if(b.end) return;
+  if(b.end) return approach(site,b,input,dt);
   c.now=now;
   if(b.parted) {
     // Nothing can touch the drawer during this crossing. Only we brake.

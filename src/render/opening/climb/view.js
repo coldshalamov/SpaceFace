@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { gap } from './gap.js';
 import { spoil } from './spoil.js';
 import { towView } from './tow.js';
 import { freedFleet } from './lamps.js';
@@ -137,6 +138,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   }
   const ground=at(root,new T.Group());
   const pit=await quarry(ground,kit);
+  const rock=gap(root,kit);
   const scrap=await spoil(root,kit);
   const tow=await towView(root,kit);
   const parts=await yard(kit);
@@ -168,6 +170,7 @@ export async function climbView(scene,kit,site,hall,drone) {
       sun.intensity=4.4;
       scene.environmentIntensity=.12;
     }
+    rock(b?.stand,p);
     scrap(b,now);
     ground.visible=!b || now-b.start<5;
     if(ground.visible) pit(camera);
