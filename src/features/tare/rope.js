@@ -100,7 +100,7 @@ export function rope(site, dt, input) {
     const nx = (b.pos.x - p.pos.x) / d, nz = (b.pos.z - p.pos.z) / d;
     const result = stepMassline({ dt, def: spool, runtime: line.runtime,
       telemetry: { distance: d, tension: line.tension },
-      command: { reel: b.fixed ? (line.pull ? -1 : 1) : clamp(((site.hall ? 23 : 70) - line.runtime.restLength) / 15, -1, 1) },
+      command: { reel: b.fixed ? (line.pull ? -1 : 1) : clamp(((line.tow ? 18 : site.hall ? 23 : 70) - line.runtime.restLength) / 15, -1, 1) },
       ownerBody: p, targetBody: b });
     line.runtime = result.runtime;
     if (b.fixed) {

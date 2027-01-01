@@ -5,6 +5,7 @@ export function spoilField() {
   return Array.from({length:2250},(_,i)=>{
     const narrow=i%9===0, a=i*2.4, r=9+48*(i*.43819%1);
     const d=100+3850*(i/2250)**.76;
+    if(i%37===1) return {x:1.7*Math.cos(i),y:8+Math.sin(i),d,type:6,size:.65};
     return {x:narrow ? 6*Math.sin(i) : r*Math.cos(a),
       y:narrow ? .9*Math.cos(i) : r*Math.sin(a), d,
       type:i%7, size:.4+1.6*(i*.7167%1)};

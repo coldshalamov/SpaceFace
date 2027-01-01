@@ -11,10 +11,12 @@ export function followDrawer(camera, site) {
       const b=site.climb.tow, elapsed=now-b.start;
       const swing=T.MathUtils.smoothstep(elapsed,2.3,9);
       const a=Math.PI*(1-swing);
-      const close=T.MathUtils.smoothstep(b.height || 0,2000,4600);
-      const radius=71-20*close;
-      camera.position.set(pos.x+radius*Math.sin(a),-11+40*swing,pos.z+radius*Math.cos(a));
-      camera.lookAt(pos.x,10*(1-swing),pos.z+31*(1-swing)-10*swing);
+      const close=T.MathUtils.smoothstep(elapsed,3,8);
+      const radius=71-53*close;
+      const tug=now-(b.caught??now);
+      const recoil=3*Math.sin(tug*9)*Math.exp(-tug*3);
+      camera.position.set(pos.x+radius*Math.sin(a),-11+19*swing,pos.z+radius*Math.cos(a)+recoil);
+      camera.lookAt(pos.x-3*swing,10*(1-swing)+swing,pos.z+31*(1-swing)-13*swing);
       camera.updateMatrixWorld();
       return camera.position.distanceTo(pos);
     }

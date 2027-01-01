@@ -58,6 +58,8 @@ export async function towView(root,kit) {
   boot.scale.setScalar(2.4);
   const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
   const grip=new T.Vector3(), tooth=new T.Vector3();
+  const drum=mesh(bus,new T.CylinderGeometry(1,1,4,12),wire,0,1,-7.7);
+  drum.rotation.z=Math.PI/2;
   const winch=cable(scene,wire,.102), leash=cable(scene,kit.trim,.063);
   const eye=new T.Vector3(), hook=new T.Vector3(), lamp=new T.Vector3();
   const draw=(site,now,spots)=>{
@@ -66,7 +68,11 @@ export async function towView(root,kit) {
     if(!s) return;
     const p=site.pilot.pos,age=(s.end??now)-s.start;
     bus.position.copy(s.bus.pos);
-    bus.rotation.y=Math.PI+.16*Math.sin(age*.7);
+    const jerk=now-(s.caught??now);
+    const load=Math.sin(10*jerk)*Math.exp(-jerk*3);
+    bus.rotation.x=.23*load;
+    bus.rotation.y=Math.PI+.36*Math.sin(age*.7)+.18*load;
+    drum.rotation.x=jerk*5+load;
     bus.rotation.z=.014*s.bus.vel.x;
     alder.position.copy(s.alder.pos);
     alder.position.y=2.4+2*T.MathUtils.smoothstep(s.height,4100,4500);
@@ -84,7 +90,7 @@ export async function towView(root,kit) {
     core.position.copy(alder.position);
     core.position.y+=2;
     core.position.lerp(p,T.MathUtils.smoothstep(now-(s.core??now),0,.45));
-    eye.set(0,1,-6).applyQuaternion(bus.quaternion).add(bus.position);
+    eye.set(0,1,-8.6).applyQuaternion(bus.quaternion).add(bus.position);
     hook.copy(p);
     hook.y=.68;
     hook.z+=1.1;
