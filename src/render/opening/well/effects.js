@@ -66,6 +66,11 @@ export function effects(scene, site, smokeSheet) {
           2, 26, .72, 0, 1.35, 1.31, 1.24, seed, seed, 1.8, .9, 8);
       }
       const tick = Math.floor(now * 12);
+      if (site.hall?.open && tick !== last && tick % 2 === 0) {
+        const x = 19 * Math.sin(tick * 1.72);
+        pool.spawnPuff(x, 14, -1256, x * .12, -9, 3.1, 6, 23, .4, 0,
+          .61, .22, .07, tick * .13, tick, 1.35, .45, 5);
+      }
       if (site.hall && tick !== last && !site.hall.open) {
         for (const vent of site.hall.vents) {
           if (now - vent.at > 6) continue;

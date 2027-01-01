@@ -4,7 +4,8 @@ import { at as put } from '../well/kit.js';
 
 const Z = -1250, LOW = -66, HIGH = 60;
 
-export function gate(scene, casting, far) {
+export function gate(scene, casting, lod) {
+  const far = lod?.gate;
   const root = new T.Group();
   put(scene, root);
   const tall = HIGH - LOW, mid = (HIGH + LOW) / 2;
@@ -17,7 +18,7 @@ export function gate(scene, casting, far) {
     root.add(leaf);
     return { s, leaf };
   });
-  const outside = far && casing(root, far, casting.material);
+  const outside = far && casing(root, lod, casting.material);
 
   // The day outside, and the sheets of lit air it throws down the hall.
   const u = { t: { value: 0 }, open: { value: 0 } };
@@ -72,10 +73,10 @@ export function gate(scene, casting, far) {
 }
 
 // The same pressure castings wrap around the lock. The centre pair is missing.
-function casing(root, geometry, steel) {
+function casing(root, lod, steel) {
   const shell = put(root, new T.Group());
   shell.visible = false;
-  const plates = put(shell, new T.InstancedMesh(geometry, steel, 64));
+  const plates = put(shell, new T.InstancedMesh(lod.gate, steel, 64));
   const pose = new T.Object3D(), tint = new T.Color();
   plates.count = 0;
   for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
@@ -99,23 +100,68 @@ function casing(root, geometry, steel) {
     pose.updateMatrix();
     lamps.setMatrixAt(n++, pose.matrix);
   }
-  const furnace = put(shell, new T.Mesh(new T.PlaneGeometry(59, 44), new T.ShaderMaterial({
-    side: T.DoubleSide, uniforms: { time: { value: 0 } },
-    vertexShader: `varying vec2 q;
-      void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-    fragmentShader: `varying vec2 q; uniform float time;
-      void main(){
-        vec2 p = q*2.-1.;
-        float r = max(abs(p.x),abs(p.y));
-        float wave = sin(9.*p.x+time*3.)*sin(6.*p.y-time*4.) + .3*cos(47.*p.x-18.*p.y+time);
-        float f = pow(max(0.,1.-r+.09*wave),2.);
-        gl_FragColor = vec4(vec3(.52,.043,.002)+vec3(6.,1.57,.16)*f,1.);
-      }`,
-  })), 0, -1, -1255);
+  const furnace = breach(shell, lod, steel);
   return (visible, age) => {
     shell.visible = !!visible;
     if (!visible) return;
     lamps.count = 24 * T.MathUtils.clamp(15 - Math.floor((age - 3) * 1.55), 0, 15);
     furnace.material.uniforms.time.value = age;
   };
+}
+
+function breach(shell, lod, steel) {
+  const pose = new T.Object3D(), tint = new T.Color();
+  function row(name, geometry, count, material = steel) {
+    const m = put(shell, new T.InstancedMesh(geometry, material, count));
+    m.name = 'breach-' + name;
+    m.count = 0;
+    return (x, y, z, yaw, roll, sx, sy, sz, light) => {
+      pose.position.set(x, y, z);
+      pose.rotation.set(0, yaw, roll, 'YXZ');
+      pose.scale.set(sx, sy, sz);
+      pose.updateMatrix();
+      m.setMatrixAt(m.count, pose.matrix);
+      m.setColorAt(m.count++, tint.setRGB(light, light * .46, light * .2));
+    };
+  }
+  const cell = row('cells', lod.cellFar0, 144);
+  const deck = row('decks', lod.grating, 72);
+  const beam = row('truss', lod.length1, 4);
+  const lip = row('layers', lod.door, 90);
+  const glow = row('lamps', lod.pipe, 176, new T.MeshBasicMaterial());
+  for (const side of [-1, 1]) {
+    const yaw = -side * Math.PI / 2;
+    for (let i = 0; i < 9; i++) {
+      const z = -1244 + 12.6 * i, light = .12 + .075 * i;
+      for (let j = -4; j < 4; j++) {
+        const y = 7 * j, x = 31 * side;
+        cell(x, y, z, yaw, 0, 1, 1, 1, light);
+        if ((i + j) % 3) glow(x - side * 1.3, y + 4, z, yaw, 0, .32, 1, 1, 2 * light);
+        if (j % 2 === 0) deck(x - side * 5, y, z, yaw, .15 * Math.sin(i + j), 1, 1, 2, light);
+      }
+    }
+    // The ribs stop short of the skin. A few sheared ends still carry heat.
+    for (let i = 0; i < 10; i++) for (let k = 0; k < 2; k++) {
+      const jitter = Math.sin(19 * i + k * 8 + side), z = -1261 + 4 * k;
+      const x = side * (28 + jitter), y = -21 + i * 4.7;
+      lip(x, y, z, yaw, .24 * jitter, 2, 1.06, 2, .16);
+      lip(-27 + 6 * i, side * (21 + jitter), z, 0, .18 * jitter, 3, .72, 2, .2);
+      if (jitter > .4) glow(x - side, y, z, yaw, jitter, .23, .5, .5, 1.6);
+    }
+  }
+  for (let i = 0; i < 3; i++) beam(20 - 19 * i, 16 - i * 8, -1232, .07, .41, 1, 1, 1, .27);
+  // The fire is a hundred metres down the passage, behind the steel.
+  return put(shell, new T.Mesh(new T.PlaneGeometry(90, 100), new T.ShaderMaterial({
+    side: T.DoubleSide, uniforms: { time: { value: 0 } },
+    vertexShader: `varying vec2 q;
+      void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+    fragmentShader: `varying vec2 q; uniform float time;
+      void main(){
+        vec2 p = q*2.-1.;
+        float r = length((p-vec2(.19,-.1))*vec2(1.,1.4));
+        float wave = sin(9.*p.x+time*3.)*sin(6.*p.y-time*4.) + .3*cos(47.*p.x-18.*p.y+time);
+        float f = max(0.,1.-r+.075*wave);
+        gl_FragColor = vec4(vec3(.025,.006,.002)+vec3(1.7,.2,.012)*f*f+vec3(9.,3.,.4)*pow(f,14.),1.);
+      }`,
+  })), 0, 0, -1134);
 }

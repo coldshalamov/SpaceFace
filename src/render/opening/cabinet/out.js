@@ -57,9 +57,9 @@ export async function outbound(scene, kit, site, drone, camera) {
     const energy = e?.make === 'front' ? 1150 : 8600;
     flash.intensity = e ? energy * Math.exp(-16 * (now - e.at)) : 0;
     if (outside) {
-      flash.position.set(0, 2, -1263);
+      flash.position.set(-5, 0, -1219);
       flash.color.setHex(0xff6a28);
-      flash.intensity = 32000 + 9400 * Math.sin(now * 22);
+      flash.intensity = 8200 + 1800 * Math.sin(now * 22);
     }
     const lit = h.bays.filter(t => !t.failing).length / 54;
     sky.intensity = .58 + .21 * lit;

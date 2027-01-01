@@ -172,7 +172,7 @@ export async function rack(scene, kit, people, camera, site) {
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
   root.add(lives);
 
-  const open = gate(root, update.leaf, update.lod?.gate);
+  const open = gate(root, update.leaf, update.lod);
   const pit = at(root, new T.Group()), deep = below(pit, steel, welder, girder);
 
   const air = dust(site);
