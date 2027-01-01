@@ -110,6 +110,93 @@ test('the shutter comes down behind the pilot, waits for his hand, and lifts for
   assert.equal(h.shut(), false);
 });
 
+test('cards closing with him at the shutter leave it down until he rests and comes at it fresh', async (t) => {
+  const h = await boot(t);
+  const { state, player } = h;
+  h.enter();
+  h.until('draft');
+  deal(h);
+  h.put(player, -1450, 800);
+  h.step(30);
+  assert.equal(h.shut(), true);
+  h.settle();
+  h.step(120);
+  assert.equal(h.shut(), true, 'parked in the zone when his cards close, it stays down');
+  assert.equal(state.run.phase, 'draft');
+  assert.equal(h.heard['run:breathEndRequested'].length, 0);
+  h.put(player, -1280, 640);
+  h.step(60);
+  assert.equal(h.shut(), true, 'resting away from it does not lift it');
+  h.put(player, -1420, 800);
+  h.step(3);
+  assert.equal(h.shut(), false, 'rested, then a fresh approach lifts it');
+});
+
+test('drifting up to the shutter after cards does not open it', async (t) => {
+  const h = await boot(t);
+  const { state, player } = h;
+  h.enter();
+  h.until('draft');
+  deal(h);
+  h.put(player, -1180, 800);
+  h.step(5);
+  state.run.pilot.offer = null;
+  h.put(player, -1420, 800, -40);
+  h.step(5, () => h.put(player, -1420, 800, -40));
+  assert.equal(h.shut(), true, 'moving, he has not rested');
+  h.put(player, -1420, 800);
+  h.step(60);
+  assert.equal(h.shut(), true, 'coasting to a stop is not asking through');
+});
+
+test('parked beside the shutter when his cards close, held thrust lifts it and a short push does not', async (t) => {
+  const h = await boot(t);
+  const { state, player } = h;
+  h.enter();
+  h.until('draft');
+  deal(h);
+  h.put(player, -1450, 800);
+  h.step(5);
+  h.settle();
+  h.step(60);
+  assert.equal(h.shut(), true);
+  assert.equal(state.run.phase, 'draft');
+  steer(state, player, -1, 0);
+  h.step(10, () => steer(state, player, -1, 0));
+  assert.equal(h.shut(), true, 'a short push is not asking through');
+  Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
+  h.step(20);
+  assert.equal(h.shut(), true);
+  steer(state, player, -1, 0);
+  h.step(60, () => steer(state, player, -1, 0));
+  assert.equal(h.shut(), false, 'held thrust at the shutter lifts it');
+  Object.assign(state.input, { moveX: 0, moveZ: 0, turnIntent: 0 });
+});
+
+test('fast arrival cannot fly through the room: the shutter closes safely and holds him to the rest', async (t) => {
+  const h = await boot(t);
+  const { state } = h;
+  h.enter({ vx: -900 });
+  h.step(60);
+  assert.equal(h.shut(), true, 'down before he reaches the Melt');
+  assert.ok(h.local().x > BOX.shutter, 'he did not get through the shutter');
+  assert.equal(state.run.wave, 4);
+  assert.ok(!['wave_intro', 'active'].includes(state.run.phase), 'round 5 has not begun');
+});
+
+test('it does not drop on a pilot already at the steel, and closes once he is clear of it', async (t) => {
+  const h = await boot(t);
+  const { player } = h;
+  h.enter();
+  h.level.raiseShutter();
+  h.put(player, -1480, 800);
+  h.step(5);
+  assert.equal(h.shut(), false, 'not on a hull at the steel');
+  h.put(player, -1300, 800);
+  h.step(3);
+  assert.equal(h.shut(), true, 'and down once he is clear');
+});
+
 test('with a ship in there with him, or something in the doorway, it stays up until they are gone', async (t) => {
   const h = await boot(t);
   const { runtime, player, hall } = h;
@@ -130,16 +217,12 @@ test('with a ship in there with him, or something in the doorway, it stays up un
   assert.equal(h.shut(), true);
 });
 
-test('straight through and out again at full speed: his cards first, then the round, and never a stuck run', async (t) => {
-  for (const way of ['east', 'west', 'later']) {
+test('out by the smashed east door before his cards: his cards first, then the round, and never a stuck run', async (t) => {
+  for (const way of ['east', 'later']) {
     const h = await boot(t);
     const { state, bus, player } = h;
-    h.enter({ vx: way === 'west' ? -900 : 0 });
-    if (way === 'west') {
-      h.step(1);
-      assert.equal(h.shut(), false, 'it does not drop in his face');
-      h.put(player, -1620, 800);
-    } else h.put(player, -900, 800);
+    h.enter();
+    h.put(player, -900, 800);
     h.until('draft');
     deal(h);
     h.step(90);

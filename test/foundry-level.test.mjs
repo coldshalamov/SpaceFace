@@ -387,15 +387,21 @@ test('a full haul let go takes the freight door down in one, at what its ships w
   assert.ok(core.pos.x < h.at(DOOR.x, 0).x, `and went on through: ${(core.pos.x - h.hall.at.x).toFixed(0)}`);
 });
 
-test('one body of 120 t, or the crane load at any weight, takes the freight door down in one', async (t) => {
+test('a full haul tears the door away, the hot load breaks one strap per impact', async (t) => {
   for (const [make, how] of [[rock(125), 'body'], [billet, 'billet']]) {
     const h = await boot(t, 4);
     h.put(h.player, -500, 800);
     land(h, DOOR, make, 45).alive = false;
     assert.equal(h.level.wallState('west_freight'), 'live', 'too slow');
+    if (make === billet) {
+      for (const left of [2, 1]) {
+        land(h, DOOR, make, 100).alive = false;
+        assert.equal(h.level.strapsLeft('west_freight'), left);
+      }
+    }
     const body = land(h, DOOR, make, 100);
     assert.deepEqual(h.heard['foundry:wall'].map((p) => [p.wallId, p.how, p.bodyId]), [['west_freight', how, body.id]]);
-    assert.equal(h.heard['foundry:strap'].length, 0);
+    assert.equal(h.heard['foundry:strap'].length, make === billet ? 2 : 0);
   }
 });
 

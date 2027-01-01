@@ -42,6 +42,8 @@ const ROWS = {
       pack(10, 'wasp_swarmer', 4, { gateIndex: 0, afterOpeningBeat: true }),
     ],
     newcomer: 'wasp_swarmer',
+    twist: 'Rope a Wasp. Swing it into the next.', question: 'Throw a Wasp at another.', answerVerb: 'throw',
+    answer: 'Catch a Wasp and let go mid-swing',
   },
   // The first three are the haul. Then six from each side, timed to meet on him while he gathers it. The Reaver
   // lands while a greedy pilot is still holding on.
@@ -82,7 +84,7 @@ const ROWS = {
       wasps(32, 5, 'rear'),
     ],
     newcomer: 'bruiser_brawler',
-    twist: 'Take the hot load to the door.', question: 'Get the hot load to the door.', answerVerb: 'throw',
+    twist: 'Three straps. Swing the hot load at each.', question: 'Break the three door straps.', answerVerb: 'throw',
     answer: 'Throw the white-hot load at the freight door',
     late: { door: YARD_DOOR, guard: 'west_freight', weaponDamageMult: PLATED },
   },

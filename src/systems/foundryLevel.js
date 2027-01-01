@@ -27,10 +27,11 @@ import { haulCarriedBy, ownMassOf, pilotJustThrew, weighHaul } from '../combat/h
 import { isPloughing } from '../combat/ploughFlight.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { Masks } from '../core/entity.js';
 import { markFixedWall } from '../core/fixedWalls.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { FOUNDRY_BILLET } from '../data/foundryArenaPlan.js';
-import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
+import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryHallFieldSpot, foundryInnerWalls, setFoundryHallWalls } from '../data/foundryHall.js';
 import { FOUNDRY_SAFE_ROOMS, FOUNDRY_STAGE_PLACES, FOUNDRY_WALLS, foundryLevelOf, foundrySafeRoomAfter, foundryStageAt, foundryStagesOfRound, foundryWallStates } from '../data/foundryStages.js';
 import { OUT_OF_SIGHT_WU, inHand, inSight, sendFoundryTrain } from './foundryEndings.js';
 import { createFoundryGateLamp } from './foundryGateLamp.js';
@@ -50,6 +51,22 @@ const BREAKABLE = new Map(foundryInnerWalls().filter((piece) => PLACES.get(piece
 const SITE = { x0: FOUNDRY_SAFE_ROOMS.weighbridge.shutter - 48, x1: FOUNDRY_STAGE_PLACES.yard.x1 + 124, z0: 240, z1: FOUNDRY_STAGE_PLACES.yard.z1 + 48 };
 /** This wall shuts nobody in and stands off the rail, so it is the last one up: with none, the site is gone. */
 const LAST_WALL = 'west_middle';
+/** The blown fuel wall's loose steel: three throwable chunks on the yard floor, clear of the rail. */
+export const FOUNDRY_FUEL_DEBRIS = Object.freeze({
+  id: 'foundry_fuel_debris', count: 3, radius: 12, mass: 18,
+  seats: Object.freeze([
+    Object.freeze({ x: -716, z: 500 }), Object.freeze({ x: -740, z: 710 }), Object.freeze({ x: -720, z: 930 }),
+    Object.freeze({ x: -748, z: 520 }), Object.freeze({ x: -704, z: 650 }), Object.freeze({ x: -744, z: 910 }),
+    Object.freeze({ x: -770, z: 600 }), Object.freeze({ x: -708, z: 740 }), Object.freeze({ x: -768, z: 930 }),
+    Object.freeze({ x: -736, z: 490 }), Object.freeze({ x: -760, z: 690 }), Object.freeze({ x: -712, z: 900 }),
+  ]),
+});
+const boxed = (hall, x, z, radius) => hall.solids.some((piece) => {
+  if (!piece?.local) return false;
+  const dx = Math.max(0, Math.abs(x - piece.local.x) - (piece.halfX ?? 0));
+  const dz = Math.max(0, Math.abs(z - piece.local.z) - (piece.halfZ ?? 0));
+  return Math.hypot(dx, dz) < radius + 4;
+});
 /** With the way open and nobody left, he is told after so long, and once more. */
 const WAY_OPEN_S = [8, 24];
 const outOfSight = (x, z, box) => Math.hypot(Math.max(0, box.x0 - x, x - box.x1), Math.max(0, box.z0 - z, z - box.z1)) > OUT_OF_SIGHT_WU;
@@ -83,8 +100,12 @@ export function createFoundryLevel(room) {
   let leaving = false;
   // The loose pieces of rounds that are over, { body, life }: each stays until he cannot see it go.
   const left = [];
+  // Halls whose fuel wall has already left its chunks.
+  let spilled = new WeakSet();
 
   const hisStill = (state, body) => inSight(state, body) || inHand(state, body) || pilotJustThrew(state, body);
+  const heldInLevel = (state, body) => body.data?.fuelWallDebris === true
+    && ((state.run?.wave ?? 0) < 4 || (stage && stage.round <= 4));
 
   function clearLeft(state) {
     let kept = 0;
@@ -92,7 +113,7 @@ export function createFoundryLevel(room) {
       const { body, life } = left[i];
       // Dead, or a later round's room has taken it up again.
       if (body.alive === false || (body.occupantGeneration ?? null) !== life || body.data.roomOwner) continue;
-      if (hisStill(state, body)) left[kept++] = left[i];
+      if (hisStill(state, body) || heldInLevel(state, body)) left[kept++] = left[i];
       else room.ctx.helpers.removeEntity(body.id);
     }
     left.length = kept;
@@ -143,16 +164,17 @@ export function createFoundryLevel(room) {
     // Thrown weight opens the building. A ship under its own engines only bumps it, the pilot's included.
     if (fliesItself(state, body)) return false;
     if (!key.mass) return openWall(hall, wall.id, 'body', hit);
-    if (key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && body.data.burnsThrough && !body.data.craneHeld && !body.data.billetSpent) {
-      return openWall(hall, wall.id, 'billet', hit);
-    }
-    if (mass - overStrap(state, body, key.strapMass) >= key.mass) return openWall(hall, wall.id, 'body', hit);
-    if (!(mass >= key.strapMass)) return false;
+    const hot = key.billet && body.data?.propRole === FOUNDRY_BILLET.propRole && body.data.burnsThrough && !body.data.craneHeld && !body.data.billetSpent;
+    if (!hot && mass - overStrap(state, body, key.strapMass) >= key.mass) return openWall(hall, wall.id, 'body', hit);
+    if (!hot && mass < key.strapMass) return false;
     const held = strapsOf(hall);
-    if (held.by.get(body) === body.occupantGeneration) return false;
-    held.by.set(body, body.occupantGeneration);
+    // A billet can swing back for the next strap. A single ricochet can't rattle all three loose.
+    const last = held.by.get(body);
+    if (last && last.life === body.occupantGeneration && (!hot || state.simTime - last.at < 1)) return false;
+    held.by.set(body, { life: body.occupantGeneration, at: state.simTime });
     held.gone++;
-    if (held.gone >= key.straps) return openWall(hall, wall.id, 'strap', hit);
+    if (held.gone >= key.straps) return openWall(hall, wall.id, hot ? 'billet' : 'strap', hit);
+    room.bus?.emit?.('audio:cue', { id: 'sfx_dock_clunk', position: pos, gain: .55 + .2 * held.gone, rate: 1.1 - held.gone * .2 });
     room.bus?.emit?.('foundry:strap', { wallId: wall.id, left: key.straps - held.gone, ...hit, wave: state.run.wave, t: state.simTime });
     return false;
   }
@@ -160,7 +182,55 @@ export function createFoundryLevel(room) {
   function openWall(hall, wallId, how, hit) {
     if (!hall || (hall.walls?.[wallId] ?? 'open') === 'open') return false;
     setWalls(hall, { ...hall.walls, [wallId]: 'open' }, how, hit);
+    if (wallId === 'fuel_wall' && how !== 'stage') spillFuelDebris(hall);
     return true;
+  }
+
+  /** The blown fuel wall's steel: three real bodies on the yard floor, cleared with the room and level. */
+  function spillFuelDebris(hall) {
+    if (!hall || spilled.has(hall) || hall.walls?.fuel_wall !== 'open') return;
+    if (typeof room._spawnRoomSolid !== 'function' || !Array.isArray(room._roomIds)) return;
+    spilled.add(hall);
+    const { state } = room;
+    const pilot = state?.entities?.get?.(state.playerId);
+    const { radius, mass } = FOUNDRY_FUEL_DEBRIS;
+    const need = radius + (Number.isFinite(pilot?.radius) ? pilot.radius : 10) + 64;
+    const apart = radius * 2 + 12;
+    const picked = [];
+    const fits = (lx, lz) => {
+      const x = hall.at.x + lx, z = hall.at.z + lz;
+      if (!foundryHallFieldSpot(hall, x, z, radius) || boxed(hall, lx, lz, radius)) return null;
+      if (pilot?.pos && Math.hypot(x - pilot.pos.x, z - pilot.pos.z) < need) return null;
+      if (picked.some((p) => Math.hypot(x - p.x, z - p.z) < apart)) return null;
+      return { x, z };
+    };
+    for (const seat of FOUNDRY_FUEL_DEBRIS.seats) {
+      const pos = fits(seat.x, seat.z);
+      if (pos) picked.push(pos);
+      if (picked.length === FOUNDRY_FUEL_DEBRIS.count) break;
+    }
+    for (let z = 520; picked.length < FOUNDRY_FUEL_DEBRIS.count && z <= 930; z += 20) {
+      for (const x of [-700, -724, -748]) {
+        const pos = fits(x, z);
+        if (!pos) continue;
+        picked.push(pos);
+        if (picked.length === FOUNDRY_FUEL_DEBRIS.count) break;
+      }
+    }
+    picked.forEach((pos, i) => {
+      const body = room._spawnRoomSolid({
+        kind: 'debris', propRole: 'fuel_debris', entityType: 'wreck', material: 'debris',
+        solid: true, dynamic: true, mass, radius, pos,
+      }, `${FOUNDRY_FUEL_DEBRIS.id}:${i + 1}`, { clearPilot: true });
+      if (!body || body.id == null) return;
+      Object.assign(body.data, {
+        fuelWallDebris: true, label: 'Sheared steel', scanLabel: 'SHEARED STEEL', shearedSteel: true,
+        masslineTetherable: true, majorDebris: true,
+      });
+      body.collisionMask |= Masks.WRECK;
+      if (body.physicsBody) Object.assign(body.physicsBody, { shape: 'capsule', ccd: true, material: 'debris' });
+      room._roomIds.push(body.id);
+    });
   }
 
   /** Blasts of this tick, against every live wall that a blast breaks. */
@@ -312,6 +382,8 @@ export function createFoundryLevel(room) {
       safeRoom.reset();
       follow(round, part, false);
       gateLamp.start(stage, hallNow());
+      const hall = hallNow();
+      if (stage?.round >= 4 && hall?.walls?.fuel_wall === 'open') spillFuelDebris(hall);
     },
 
     /**
@@ -338,7 +410,8 @@ export function createFoundryLevel(room) {
      */
     leave(body) {
       const { state } = room;
-      if (!foundryLevelOf(state.run) || !hisStill(state, body)) return false;
+      const fuel = body.data?.fuelWallDebris === true;
+      if (!foundryLevelOf(state.run) || !(hisStill(state, body) || fuel)) return false;
       left.push({ body, life: body.occupantGeneration ?? null });
       return true;
     },
@@ -348,6 +421,7 @@ export function createFoundryLevel(room) {
       for (const { body, life } of left.splice(0)) if ((body.occupantGeneration ?? null) === life && !body.data.roomOwner) body.alive = false;
       stage = late = null;
       leaving = false;
+      spilled = new WeakSet();
       blasts.length = through.length = 0;
       blows.clear();
       safeRoom.forget();
