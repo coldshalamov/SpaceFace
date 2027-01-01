@@ -4,6 +4,7 @@ import { lampPool } from '../lampPool.js';
 import { stone } from '../well/chamber.js';
 import { lamps } from './lamps.js';
 import { machines, bus } from './machines.js';
+import { depthFirst } from '../depthFirst.js';
 import { weighhouse } from '../weigh/house.js';
 import { rack, underTubes } from './rack.js';
 import { beams } from './beams.js';
@@ -28,6 +29,7 @@ export async function morning(scene, camera, kit, site, drawer) {
   const people = await new T.TextureLoader().loadAsync('./assets/background/tare-people.webp');
   people.colorSpace = T.SRGBColorSpace;
   const inside = await rack(room, kit, people, camera), looks = beams(scene);
+  depthFirst(inside.root);
   const next = at(room, new T.Group()), weigh = await weighhouse(next, inside.root, site, camera, rock, drawer, kit);
   for (const m of cans.materials) underTubes(m);
   const lampsNear = lampPool(room, scene);

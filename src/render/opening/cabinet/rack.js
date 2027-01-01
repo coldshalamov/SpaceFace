@@ -53,8 +53,9 @@ export function underTubes(material) {
         if (tube[i].y <= 0.) continue;
         vec3 l = vec3(clamp(tubeAt.x, ${WEST}., ${EAST}.) - tubeAt.x, ${TUBE_Y.toFixed(1)} - tubeAt.y, tube[i].x - tubeAt.z);
         if (outbound) l = vec3(17.5 - float(i)*7. - tubeAt.x, l.y, clamp(tubeAt.z,-1161.,-1097.) - tubeAt.z);
-        float d = max(.001,length(l)); l /= d;
-        float e = tube[i].y*26./(3. + d*d*.5);
+        // Two or three tubes light any one spot. The others cost as much and give nothing.
+        if (abs(l.z) > 15.) continue;
+        float d = max(.001,length(l)), e = tube[i].y*26./(3. + d*d*.5)*smoothstep(15.,9.,abs(l.z)); l /= d;
         reflectedLight.directDiffuse += e*(.08 + .92*max(0., dot(n, l)))*tubeColor*diffuseColor.rgb*(1. - .5*metalnessFactor);
         vec2 a = normalize(back.yz + 1e-4), b = normalize(l.yz + 1e-4);
         float line = pow(max(0., dot(a, b)), sharp)*length(back.yz);
