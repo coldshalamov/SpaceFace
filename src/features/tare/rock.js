@@ -39,7 +39,7 @@ export function confine(site, b) {
     if (b.kind === 'guard' && vn < -85) split(site, b, j);
   }
   for (const door of site.doors) {
-    if (door.broken || Math.abs(b.pos.z + door.y) > b.radius + 4
+    if (door.open || door.broken || Math.abs(b.pos.z + door.y) > b.radius + 4
       || Math.abs(b.pos.x - door.x) > door.width / 2 + b.radius) continue;
     if (door.id === 3 && ['pilot', 'head'].includes(b.kind) && speed(b) * b.mass >= 38000) {
       door.broken = true;

@@ -5,14 +5,26 @@ import { confine } from './rock.js';
 import { rope } from './rope.js';
 import { buildWell, machines, contacts } from './well.js';
 
+import { buildCabinet, cabinetDone, flyDrawer, stepCabinet } from './cabinet.js';
+import { buildScale, scaleDone, stepScale } from './scale.js';
+
 export const beats = [
+  { id: 'cabinet', inbound: true, start: [112, 1125], goal: 'scale', done: cabinetDone,
+    camera: 54, controls: ['flight'], build: buildCabinet },
+  { id: 'scale', inbound: true, start: [0, 1062], goal: 'ride', done: scaleDone,
+    camera: 54, controls: ['flight', 'rope'], build: buildScale },
+  { id: 'ride', inbound: true, start: [0, 1004], done: () => false,
+    camera: 54, controls: ['flight'], build(site) {
+      site.pilot.mass = 1.9;
+      site.doors[1].open = true;
+    } },
   { id: 'well', start: [0, 143], goal: 'haulway', done: s => s.out && s.pilot.pos.z < -500,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
-  { id: 'haulway', start: [0, 510], goal: 'scale', done: s => s.pilot.pos.z < -1005,
+  { id: 'haulway', start: [0, 510], goal: 'scale-out', done: s => s.pilot.pos.z < -1005,
     camera: 230, controls: ['flight', 'rope', 'shove', 'pull', 'fire'] },
 ];
 
-export function enterTare(beatId = 'well') {
+export function enterTare(beatId = 'cabinet') {
   // An isolated Adventure instance. No session profile, sector population,
   // onboarding quiet window or autosave writer owns anything in this roster.
   const state = createGameState(612);
@@ -24,7 +36,8 @@ export function enterTare(beatId = 'well') {
     held(b) { return this.lines.some(l => l.b === b); } };
   site.pilot = body(site, 'pilot', ...beat.start, 1899, 3.1, { hull: 20, maxHull: 20, rot: -Math.PI / 2 });
   state.playerId = site.pilot.id;
-  buildWell(site);
+  if (beat.inbound) beat.build(site);
+  else buildWell(site);
   if (beat.id === 'haulway') {
     site.out = site.caught = site.fist.end = -10;
     site.doors[2].broken = true;
@@ -76,9 +89,15 @@ export function tickTare(site, input = site.state.input) {
   if (state.mode !== 'flight') return;
   state.simTime += dt;
   state.tick++;
-  fly(site, dt, input);
-  machines(site, dt, input);
-  rope(site, dt, input);
+  if (site.beat.id === 'cabinet') stepCabinet(site, dt, input);
+  else if (site.beat.inbound) {
+    flyDrawer(site, dt, input);
+    if (site.beat.id === 'scale') stepScale(site, dt, input);
+  } else {
+    fly(site, dt, input);
+    machines(site, dt, input);
+    rope(site, dt, input);
+  }
   for (const b of state.entities.values()) {
     const steps = b.fixed || b.life != null ? 1 : Math.max(1, Math.ceil(Math.hypot(b.vel.x, b.vel.z) * dt / b.radius));
     for (let n = 0; n < steps; n++) {
@@ -90,8 +109,16 @@ export function tickTare(site, input = site.state.input) {
       if ((b.life -= dt) <= 0) remove(site, b);
     }
   }
-  contacts(site, dt);
+  if (!site.beat.inbound) contacts(site, dt);
   site.bursts = site.bursts.filter(e => state.simTime - e.at < 1);
   site.lines = site.lines.filter(l => !l.b.broken);
-  if (site.beat.done(site)) site.beat = beats.find(b => b.id === site.beat.goal) || site.beat;
+  if (site.beat.done(site)) {
+    const next = beats.find(b => b.id === site.beat.goal);
+    if (!next) return;
+    if (site.beat.inbound) {
+      for (const b of state.entities.values()) if (b !== site.pilot) remove(site, b);
+    }
+    site.beat = next;
+    next.build?.(site);
+  }
 }

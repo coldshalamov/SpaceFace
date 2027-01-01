@@ -10,7 +10,7 @@ function run(s, frames, input = {}) {
 }
 
 function meet() {
-  const s = enterTare();
+  const s = enterTare('well');
   run(s, 100, { moveZ: -1 });
   const start = { ...s.pilot.pos };
   assert.equal(s.guards.filter(g => g.tied).length, 6);
@@ -81,11 +81,11 @@ test('throw a head, cut the pot, or pile 800 tonnes into the mouth', () => {
   run(s, 1, { rope: true, aimWorld: hearth });
   run(s, 60);
   assert.equal(s.method, 'drain');
-  const pot = enterTare();
+  const pot = enterTare('well');
   run(pot, 1, { fire: true, aimWorld: pot.pot.pos });
   run(pot, 90);
   assert.equal(pot.method, 'boil');
-  const fill = enterTare();
+  const fill = enterTare('well');
   run(fill, 180, { pull: true, aimWorld: hearth });
   assert.equal(fill.method, 'bury');
   assert.ok(fill.buried >= 800);
@@ -106,7 +106,7 @@ test('a premature breach pulls you back, a cold Hearth lets you go', () => {
 
 test('the third shutter takes momentum from the drum at sixty but holds at fifty-nine', () => {
   for (const v of [59, 60]) {
-    const s = enterTare();
+    const s = enterTare('well');
     const h = s.heads[1];
     h.fixed = false;
     h.pos.set(0, 0, -472.5);
