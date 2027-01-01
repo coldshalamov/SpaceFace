@@ -23,6 +23,7 @@ for (const { outline, id } of rooms) {
 }
 
 export function confine(site, b) {
+  if (site.well && !site.hall) site.well.strike(site, b);
   for (const { x, z, dx, dz } of walls) {
     if (Math.abs(b.pos.z - z) > Math.abs(dz) + b.radius) continue;
     const rx = b.pos.x - x, rz = b.pos.z - z;

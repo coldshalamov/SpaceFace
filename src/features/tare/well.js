@@ -1,4 +1,5 @@
 import { body, distance, drive, impact, push, split } from './bodies.js';
+import { buildWellBreakage, scatterTubs, stepWellBreakage } from './wellBreakage.js';
 import { patrol } from './patrol.js';
 import { shoveFrontDv, shovePunchAt } from '../../combat/hullTopple.js';
 
@@ -23,6 +24,8 @@ export function buildWell(site) {
   add('stairs', -164, 300, 14, 8, { hook: true });
   site.fist = {};
   site.buried = 0;
+  buildWellBreakage(site);
+  site.well.tubs = [...site.state.entities.values()].filter(b => b.kind === 'tub');
 }
 
 function shove(site, dt, input, now) {
@@ -85,10 +88,22 @@ export function machines(site, dt, input) {
   }
   if (input.fire && !site.lines.some(l => l.b.fixed) && !site.out && !site.held(pot)
     && (distance(input.aimWorld, pot.pos) < 17 || distance(input.aimWorld, { x: 123, z: -273 }) < 14)) {
-    site.craneDown = true;
+    const { breakage, gallows } = site.well;
+    breakage.hurt(gallows, 900, gallows, { x: -16, y: -6, z: -10 });
+  }
+  if (site.craneDown && !pot.thrown && !site.held(pot) && !site.out) {
     pot.thrown = true;
     site.cage.thrown = true;
     drive(pot, hearth.x - pot.pos.x, hearth.z - pot.pos.z);
+  }
+  if (input.fire && !site.lines.some(l => l.b.fixed)) {
+    const { breakage } = site.well;
+    for (const t of breakage.things) {
+      if (t.failing || t.at !== null || Math.abs(t.y) > 14 && t.make !== 'grate' && t.make !== 'leg') continue;
+      if (Math.abs(t.x - input.aimWorld.x) > t.hx || Math.abs(t.z - input.aimWorld.z) > t.hz) continue;
+      breakage.hurt(t, dt * 450, t, { x: 0, y: -3, z: -12 });
+      break;
+    }
   }
   if (input.pull && !site.lines.some(l => l.b.fixed)) {
     for (const b of site.state.entities.values()) {
@@ -114,10 +129,11 @@ export function machines(site, dt, input) {
 
 export function contacts(site, dt) {
   const now = site.state.simTime;
+  scatterTubs(site);
   for (const h of site.heads) {
     if (h.fixed || h.sunk || h.pos.y < -16) continue;
     for (const b of site.state.entities.values()) {
-      if (!['guard', 'tub', 'slag'].includes(b.kind) || b.broken || site.held(b)) continue;
+      if (!['guard', 'slag'].includes(b.kind) || b.broken || site.held(b)) continue;
       const j = impact(h, b);
       if (j) split(site, b, j);
     }
@@ -139,6 +155,7 @@ export function contacts(site, dt) {
       site.method = b.kind === 'head' ? 'drain' : b.kind === 'pot' ? 'boil' : 'bury';
     }
   }
+  stepWellBreakage(site, dt);
   if (!site.out && site.pilot.pos.z < -492) site.returning = true;
   if (site.returning && site.pilot.pos.z > -375) site.returning = false;
 }
