@@ -1,18 +1,14 @@
+import { keeper } from './keeper.js';
 import * as T from 'three';
 import { at,mesh } from '../well/kit.js';
 
 export function tally(wheel,kit) {
   const box=(mat,x,y,z,width,height,depth)=>
     mesh(wheel,new T.BoxGeometry(width,height,depth),mat,x,y,z);
-  const pane=kit.amber.clone();
-  pane.color.setHex(0xffcb78);
+  const clerk=keeper(wheel,kit);
   box(kit.iron,0,-42,6,17,9,3);
   box(kit.dark,0,-44,8,16,3.2,1);
-  box(pane,0,-39.8,7.7,7,3,.4);
   box(kit.trim,0,-37.9,8.2,9,.45,2);
-  mesh(wheel,new T.SphereGeometry(.55,12,8),kit.dark,.65,-39.4,8.3);
-  box(kit.dark,.65,-40.7,8.3,1.45,1.7,.65);
-  const blind=box(kit.yellow,0,-38,9,7.5,1,.32);
   const socket=new T.CylinderGeometry(1.19,1.24,.65,16).rotateX(Math.PI/2);
   const back=at(wheel,new T.InstancedMesh(socket,kit.trim,5));
   const lens=new T.SphereGeometry(.93,16,8).scale(1,1,.5);
@@ -29,8 +25,7 @@ export function tally(wheel,kit) {
   return (s,now)=>{
     const age=now-(s.arrival??now);
     const drop=T.MathUtils.smoothstep(now-(s.blind??now),0,.41);
-    blind.scale.y=.26+3*drop;
-    blind.position.y=-38.14-1.5*drop;
+    clerk(age,drop);
     const n=s.load===2 ? Math.min(s.count.lamps,1+Math.floor(age*1.2)) : s.count.lamps;
     for(let i=0;i<5;i++) {
       color.setHex(i<n ? 0xffbf58 : 0x181e22);
