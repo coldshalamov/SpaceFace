@@ -1,4 +1,5 @@
 import { body, clamp, drive, impact, push, remove, split } from './bodies.js';
+import { fallingSpan } from './hallLayout.js';
 
 const SPEED = 180, FIRE = .85;
 
@@ -6,13 +7,27 @@ export function buildHallPatrol(site) {
   const spots = [[-96, 1110], [96, 1110], [-64, 1165], [64, 1165], [-32, 1230], [32, 1230]];
   const now = site.state.simTime;
   site.guards = spots.map(([x, y], i) => body(site, 'guard', x, y, 12, 4,
-    { index: i, hook: true, next: now + .6 + i * .23 }));
+    { index: i, cutter: i === 4, hook: true, next: now + .6 + i * .23 }));
+}
+
+// The cutter covers the last crossing from above the lane. Its port wing
+// catches the low end of the falling span unless the player moved it first.
+function clipWing(site, g, now) {
+  const h = site.hall, beam = h.roof[2];
+  if (!beam.failing || beam.at !== null || Math.abs(g.pos.z - beam.z) > 5) return;
+  const { x, y, angle } = fallingSpan(beam, now - h.start, -1);
+  const dx = g.pos.x - x;
+  if (Math.abs(dx) > 11 * beam.size || y + dx * Math.tan(angle) > g.pos.y + 2) return;
+  g.clipped = now;
+  g.angVel = 3.1;
+  push(g, 46 * g.mass, 21 * g.mass);
+  site.bursts.push({ ...g.pos, at: now, size: 4, make: 'truss' });
 }
 
 function pieceHit(site, g, piece) {
   const long = piece.name === 'length';
   const hx = g.pos.x - piece.x, hz = g.pos.z - piece.z;
-  if (Math.abs(piece.y) > g.radius + 2 || hx * hx + hz * hz >= (g.radius + (long ? 10 : 1.2)) ** 2) return false;
+  if (Math.abs(piece.y - g.pos.y) > g.radius + 2 || hx * hx + hz * hz >= (g.radius + (long ? 10 : 1.2)) ** 2) return false;
   const hd = Math.sqrt(hx * hx + hz * hz);
   const a = (g.index || 0) * 2.4, nx = hd ? hx / hd : Math.cos(a), nz = hd ? hz / hd : Math.sin(a);
   const fall = long || piece.y >= 0 ? Math.max(0, -piece.vy) : 0;
@@ -46,6 +61,12 @@ export function hallPatrol(site, dt) {
   const heads = site.heads || [], pieces = h.breakage.pieces;
   for (const g of site.guards) {
     if (g.broken) continue;
+    if (g.clipped) {
+      const age = now - g.clipped;
+      g.pos.y = 13 - 5 * age * age;
+      if (age > 1.12) split(site, g, 1400);
+      continue;
+    }
     if (struck(site, g, p)) continue;
     for (const x of heads) if (!x.sunk && struck(site, g, x)) break;
     if (g.broken) continue;
@@ -58,7 +79,13 @@ export function hallPatrol(site, dt) {
     if (g.broken || h.open || site.held(g) || g.thrown) continue;
     const a = -Math.PI / 2 + (g.index - 2.5) * .5 + .25 * Math.sin(now * .8 + g.index);
     const r = 34 + (g.index % 2) * 8;
-    const tx = clamp(p.pos.x + Math.cos(a) * r, -108, 108), tz = clamp(p.pos.z + Math.sin(a) * r, -1240, -1070);
+    const tx = g.cutter ? -22 : clamp(p.pos.x + Math.cos(a) * r, -108, 108);
+    const tz = g.cutter ? h.roof[2].z : clamp(p.pos.z + Math.sin(a) * r, -1240, -1070);
+    if (g.cutter) {
+      g.pos.y = 13;
+      clipWing(site, g, now);
+      if (g.clipped) continue;
+    }
     const dx = tx - g.pos.x, dz = tz - g.pos.z, d = Math.hypot(dx, dz) || 1;
     const k = Math.min(2, 48 / d);
     drive(g, dx * k, dz * k, dt * 5);

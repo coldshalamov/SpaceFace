@@ -44,6 +44,9 @@ function fly(initial = north, rest = north) {
 test('hold W through all nine rows, dent the gate, hit it again and ride the air out', () => {
   const { h, stops, site, rebound } = fly();
   assert.equal(site.guards.length, 6);
+  const cutter = site.guards.find(g => g.cutter);
+  assert.ok(cutter.clipped > 11 && cutter.clipped < 14, String(cutter.clipped));
+  assert.ok(cutter.broken && cutter.pos.x > 10);
   assert.ok(h.tins.every(t => Math.abs(t.x) > 55));
   assert.ok(h.breakage.pieces.some(p => p.weightless && p.z < -1335));
   assert.ok(site.guards.some(b => b.broken));

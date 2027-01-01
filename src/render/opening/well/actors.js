@@ -7,7 +7,7 @@ import { prisonRopes } from './ropes.js';
 import { effects } from './effects.js';
 
 function model(b) {
-  if (b.kind === 'guard') return b.index < 8 ? 'guard' : 'cutter';
+  if (b.kind === 'guard') return b.cutter || b.index >= 8 ? 'cutter' : 'guard';
   if (b.kind === 'fragment' && b.source === 'guard') return b.half ? 'aft' : 'bow';
   return b.kind;
 }
@@ -130,6 +130,7 @@ export function actors(scene, k, site) {
       }
       pose.position.copy(b.pos);
       pose.rotation.set(0, -b.rot, 0);
+      if (b.clipped) pose.rotation.z = (now - b.clipped) * 7.6;
       pose.scale.setScalar(['pot', 'tub', 'cage', 'fragment', 'slag'].includes(kind) ? b.radius : 1);
       if (kind === 'breaker' && site.fist.impulse) {
         const age = now - site.fist.end - .39;

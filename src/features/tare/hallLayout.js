@@ -1,3 +1,12 @@
+// The cutter and camera sample the same falling steel.
+export function fallingSpan(b, time, i) {
+  const q = b.failing ? Math.max(0, Math.min(1, (time - b.failing) / b.delay)) : 0;
+  const roll = q * q * .19 * (b.row === 3 ? -1 : 1);
+  const x = i * 21 * b.size;
+  const y = b.y - 21 * q * q + roll * x + Math.abs(i) * 2 * q;
+  return { x, y, angle: roll + i * .2 * q, q };
+}
+
 // The same wall sockets in both directions. Angles face into the shaft.
 export function hallCells() {
   const cells = [], UPTO = 8, DOWN = 9;

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { brokenSteel, drawer613, gateLeaf, cellFront, crossingGirder, rackSteel, releaseMatrix, suspension } from './rackParts.js';
-import { drawerSockets, hallBays } from '../../../features/tare/hallLayout.js';
+import { drawerSockets, fallingSpan, hallBays } from '../../../features/tare/hallLayout.js';
 import { CARRY, place } from '../../../features/tare/cabinet.js';
 import { hallLod, crackedGlass } from './hallLod.js';
 import { machineSet } from './machines.js';
@@ -210,11 +210,8 @@ export async function fittings(root, camera, cells, site, underTubes) {
       }
       for (const b of h.roof) {
         if (b.at !== null) continue;
-        const q = b.failing ? T.MathUtils.clamp((time - b.failing) / b.delay, 0, 1) : 0;
-        const roll = q * q * .19 * (b.row === 3 ? -1 : 1);
         for (let i = -1; i <= 1; i++) {
-          const x = i * 21 * b.size, y = b.y - 21 * q * q + roll * x + Math.abs(i) * 2 * q;
-          const a = roll + i * .2 * q;
+          const { x, y, angle: a, q } = fallingSpan(b, time, i);
           pose.scale.set(b.size, 1.55, 1.45);
           put('length' + (i + 1), x, y, b.z, 0, a);
           put('hot', x, y - 1.9, b.z + 1.9, 0, a);
