@@ -24417,7 +24417,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 50,
       "seat": "codex",
       "budgetMin": 135,
       "parallelSafe": true,
@@ -24461,7 +24461,27 @@
       ],
       "outcome": "The crews' smiley stops being one stamp copied everywhere: it grins, winks, flatlines, cries, bares teeth, frosts over, counts, and wears a customs stamp for an eye, each face owned by one place.",
       "brief": "plans/first-hour/briefs/dir.punk-layer.md",
-      "landsDirty": true
+      "landsDirty": true,
+      "craft": {
+        "moment": "The face on the wall of the cold room has icicles on its chin.",
+        "sparks": [
+          "One face, eight nights. It is the crews' mood and not a mascot's.",
+          "The counting one has tally strokes for eyes. It belongs beside the train."
+        ],
+        "technique": [
+          "Wait for Robin's choice in assets/brand/own-face/pick.json. Then put the chosen face on the title, the icon and the walls (the second part of the design) before you draw the moods.",
+          "Give the chosen face as the reference picture each time, and change one thing a mood.",
+          "Lay all eight side by side with the original. Throw out any that looks like a cousin."
+        ],
+        "bar": [
+          "Eight moods, one face."
+        ],
+        "traps": [
+          "With the answer keep, the first part is done by changing nothing.",
+          "This makes pictures with Codex. Ask the director first."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-PUNK-MARK-SHEETS",
@@ -24471,7 +24491,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 46,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -24497,7 +24517,27 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "Each faction leaves one mark a pilot learns to spot (custody brackets, a ledger ring, a boarding hook, a drill tooth, a barred eye, a weld scar), and the crews' strokes, tallies and paint-overs are a real hand instead of a drawn line.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "A white hook sprayed on a hull plate. You have seen it before, and you turn the ship round.",
+        "sparks": [
+          "Six marks, six trades: custody brackets, a ledger ring, a boarding hook, a drill tooth, a barred eye, a weld scar. Each is a tool before it is a badge.",
+          "The paint-over is the best of the hand marks: a grey square where somebody did not want you to read."
+        ],
+        "technique": [
+          "The prompts are written out in the design. Use them word for word.",
+          "Make three of each, lay them side by side, and keep the one that looks most like a real hand in a hurry.",
+          "Look at them at 40 px. That is their size in the game."
+        ],
+        "bar": [
+          "Six marks that nobody mixes up at 40 px."
+        ],
+        "traps": [
+          "This makes pictures with Codex, whose use Robin watches. Ask the director before you start, and never try another picture service.",
+          "Letters in a picture mean it goes in the bin."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-PUNK-DECAL-ATLAS",
@@ -24507,7 +24547,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 47,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -24536,7 +24576,29 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "Every sign in the game and every answer sprayed on it comes from one sheet with two clearly different hands: the officials' cut stencil and the crews' spray, so a glance tells the pilot who wrote what.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "WEIGH ALL CARGO. And under it, in pink, with a run of paint: CLERKS.",
+        "sparks": [
+          "Two hands that never mix. The office cuts its letters out of card. The crews have one can and ten seconds.",
+          "The office is never angry and the crews are never long."
+        ],
+        "technique": [
+          "The brief has the sixty marks in tables. Copy them, do not improve them.",
+          "Build the two hands first with one word each and look at both at 40 px before you make the other fifty-eight.",
+          "Run the script twice. The picture must be the same to the last byte."
+        ],
+        "bar": [
+          "Covering the words, you can still say who wrote it.",
+          "All sixty fit without being made smaller."
+        ],
+        "traps": [
+          "Do not wait for the eight faces. The face in use stands in for them.",
+          "Python's own hash changes from run to run. Use crc32.",
+          "The fonts named are on this computer. If one is missing, stop and say so."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-PUNK-DECAL-KIT",
@@ -24546,7 +24608,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 48,
       "seat": "astra-high",
       "budgetMin": 113,
       "parallelSafe": true,
@@ -24591,7 +24653,29 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "KEEP HANDS CLEAR reads at a glance instead of ochre mush, and every stencil and tag on the Foundry deck and the room sills comes from one sheet in one hand, so every later place gets its answers for free.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "You fly over KEEP HANDS CLEAR and for the first time you can read it.",
+        "sparks": [
+          "One kit, so every later place gets its insults for free.",
+          "The office paints with the floor and the crews paint across it: a few degrees off, over the edge of the plate."
+        ],
+        "technique": [
+          "Move buildFoundryStencilGeometry out of foundryStencils.js into the new file first, with the same output for today's rows. Compare the numbers before and after.",
+          "Since this was written the painter has learned four more things: height, corners, crop and flip, and the danger bands. Carry all of them over.",
+          "Then change the picture and the cell names."
+        ],
+        "bar": [
+          "The hall looks the same after the move, and better after the new picture.",
+          "Still one mesh and one draw."
+        ],
+        "traps": [
+          "foundryWear.js puts its marks on the same sheet, in cells 20 to 23. They need their place on the new one.",
+          "An official sign stays as dim as the floor. Only the answer may shout.",
+          "Small marks here and there. Robin does not want a deck full of paint."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-PUNK-SMILEY-KIT",
@@ -24642,7 +24726,7 @@
     {
       "id": "FX-PUNK-FOUNDRY-ANSWERS",
       "board": "art",
-      "title": "The Foundry answers back: WEIGH ALL CLERKS, KEEP HANDS COUNTED, bay 07 renumbered 13, NO MISSING",
+      "title": "NO THROWING, NO MISSING: the crews before you left signs where it matters",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -24654,7 +24738,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-PUNK-DECAL-KIT"
+        "FX-PUNK-DECAL-KIT",
+        "DIRECT-LAST-TRAIN-SWITCH-ON"
       ],
       "files": [
         "src/render/arenaSets/foundryStencils.js",
@@ -24666,8 +24751,8 @@
         "test/arena-circuit-signage.test.mjs",
         "test/backbeat-crane.test.mjs"
       ],
-      "player": "In the first seconds of a run the hall shows the crews' fight with the clerks: a rule stencilled on the deck with its last word struck and a sprayed answer over it, a bay number crossed out and repainted by hand, and Kiln's flatline smiley beside the crews' grin.",
-      "design": "Placements: brief section 3.1. All rows are flat deck rows (y = STENCIL_Y via the builder), built with answeredPair from src/render/punkDecals.js and pushed through the same clear() test as every other row in foundryStencilRows (src/render/arenaSets/foundryStencils.js:279). Paint: PUNK_PAINT.foundry (official 0x706b60, answer 0xd22f78).\n1. Add export const FOUNDRY_ANSWER_PAIRS = Object.freeze([{ id: 'off-no-throwing', size: 11, mode: 'under', at: [[0, 200], [0, 320], [20, 200], [20, 320]], faction: 'fac-pitborn' }, { id: 'off-weigh-cargo', size: 13, at: [[0, 800], [-600, 800], [600, 800], [-1200, 800]] }, { id: 'off-panel-secured', size: 10, at: [[-125, 104], [130, 324]] }]). In foundryStencilRows, after the door-mouth loop and before the bay numbers, for each pair (ux 0, uz 1, y STENCIL_Y, and pair.mode handed to answeredPair) take the first `at` where every row answeredPair returns passes clear(row.x, row.z, row.size * 0.5) and the official also passes clear() at both ends (centre +/- r * W/2 with r = (-1, 0), radius official size * 0.5); push the rows and reserve each in solids as [row.x, row.z, Wrow / 2, row.size / 2] (Wrow = row.w ?? row.size * punkDecalUv(row.cell).aspect). If no `at` passes, that pair is not painted. (Measured against today's plan with the new sizes: the first `at` of each pair passes; the hall-centre block at (0, 0), half 78, refuses every z below about 190 near x 0, and an official centred at (-110, 104) reaches the solid at (0, 91), half 70 x 11.) The pair with faction 'fac-pitborn' also gets { cell: 'fac-pitborn', x: C.x + (W / 2 + 10), z: C.z, size: 11, ux: 0, uz: 1, hex: 0xd22f78 } (C the official's centre: 10 WU beyond its screen-left end), pushed with the pair.\n2. KEEP HANDS CLEAR: before the plan.doors loop (~:315), set answerDoor = the index i with hash32(i, 5) % 2 === 0 (the doors that get KEEP CLEAR) whose door.local is nearest (0, 260), the pilot start (with today's plan that is door 17 at (1126, 600); its pair passes clear(), measured). In the loop, for i === answerDoor only, build answeredPair('off-keep-hands-clear', { x: px + nx * 210, y: STENCIL_Y, z: pz + nz * 210, size: 12, ux: nx, uz: nx === 0 ? 1 : 0, official: 0x8f6c30, answer: 0xd22f78 }); if every row passes clear(row.x, row.z, row.size * 0.5) and both ends of the official pass (as in item 1), push the rows and reserve them as item 1 does, instead of the plain add(...); otherwise make the plain add(...) as today. Every other KEEP HANDS CLEAR (door mouths and machine bands) stays the official alone.\n3. BAY 07: in the bay-number loop, record each placed label as { n, x, z } in a list. After the loop, take the entry with n === 7, or, if bay 7 placed no label, the entry with the lowest n (exactly one bay is renumbered). For it push a strike row { cell: 'tally-stroke', x: x - 7, z, size: 39, w: 8, ux: 1, uz: Math.tan(-6 * Math.PI / 180), hex: 0xd22f78 } (normalise ux, uz) across the two digits, and the answer { cell: 'rep-13', x: x - 7, z: z + 27, size: 28, ux: Math.sin(-0.07), uz: Math.cos(-0.07), hex: 0xd22f78 } above them. Reserve [x - 7, z + 27, 22, 14] in solids.\n4. Smileys: the pillar loop alternates STENCIL_CELL.smiley and STENCIL_CELL.smileyFlip already; smileyFlip is now Kiln's flatline, so the second deck tag takes tint 0xd8d2bf (bone, Kiln's chalk) instead of SPRAY[1]. The wall tag stays smiley-grin, magenta.\n5. test/foundry-stencils.test.mjs: add a test 'every Foundry official sign carries its one sprayed answer': rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN); for off-no-throwing, off-weigh-cargo and off-panel-secured assert exactly one row with that cell and exactly one row with its answer cell (rep-no-missing, rep-clerks, rep-for-now); exactly one rep-counted row and at least two off-keep-hands-clear rows (the answered door plus the unanswered copies at other doors and machine bands); exactly one rep-13 row; exactly one fac-pitborn row. Keep the three-tags test passing.",
+      "player": "In front of the cracked wall the floor says NO THROWING. Under it somebody sprayed NO MISSING. Now you know what the wall is for.",
+      "design": "Placements: brief section 3.1. All rows are flat deck rows (y = STENCIL_Y via the builder), built with answeredPair from src/render/punkDecals.js and pushed through the same clear() test as every other row in foundryStencilRows (src/render/arenaSets/foundryStencils.js:279). Paint: PUNK_PAINT.foundry (official 0x706b60, answer 0xd22f78).\n1. Add export const FOUNDRY_ANSWER_PAIRS = Object.freeze([{ id: 'off-no-throwing', size: 11, mode: 'under', at: [[0, 200], [0, 320], [20, 200], [20, 320]], faction: 'fac-pitborn' }, { id: 'off-weigh-cargo', size: 13, at: [[0, 800], [-600, 800], [600, 800], [-1200, 800]] }, { id: 'off-panel-secured', size: 10, at: [[-125, 104], [130, 324]] }]). In foundryStencilRows, after the door-mouth loop and before the bay numbers, for each pair (ux 0, uz 1, y STENCIL_Y, and pair.mode handed to answeredPair) take the first `at` where every row answeredPair returns passes clear(row.x, row.z, row.size * 0.5) and the official also passes clear() at both ends (centre +/- r * W/2 with r = (-1, 0), radius official size * 0.5); push the rows and reserve each in solids as [row.x, row.z, Wrow / 2, row.size / 2] (Wrow = row.w ?? row.size * punkDecalUv(row.cell).aspect). If no `at` passes, that pair is not painted. (Measured against today's plan with the new sizes: the first `at` of each pair passes; the hall-centre block at (0, 0), half 78, refuses every z below about 190 near x 0, and an official centred at (-110, 104) reaches the solid at (0, 91), half 70 x 11.) The pair with faction 'fac-pitborn' also gets { cell: 'fac-pitborn', x: C.x + (W / 2 + 10), z: C.z, size: 11, ux: 0, uz: 1, hex: 0xd22f78 } (C the official's centre: 10 WU beyond its screen-left end), pushed with the pair.\n2. KEEP HANDS CLEAR: before the plan.doors loop (~:315), set answerDoor = the index i with hash32(i, 5) % 2 === 0 (the doors that get KEEP CLEAR) whose door.local is nearest (0, 260), the pilot start (with today's plan that is door 17 at (1126, 600); its pair passes clear(), measured). In the loop, for i === answerDoor only, build answeredPair('off-keep-hands-clear', { x: px + nx * 210, y: STENCIL_Y, z: pz + nz * 210, size: 12, ux: nx, uz: nx === 0 ? 1 : 0, official: 0x8f6c30, answer: 0xd22f78 }); if every row passes clear(row.x, row.z, row.size * 0.5) and both ends of the official pass (as in item 1), push the rows and reserve them as item 1 does, instead of the plain add(...); otherwise make the plain add(...) as today. Every other KEEP HANDS CLEAR (door mouths and machine bands) stays the official alone.\n3. BAY 07: in the bay-number loop, record each placed label as { n, x, z } in a list. After the loop, take the entry with n === 7, or, if bay 7 placed no label, the entry with the lowest n (exactly one bay is renumbered). For it push a strike row { cell: 'tally-stroke', x: x - 7, z, size: 39, w: 8, ux: 1, uz: Math.tan(-6 * Math.PI / 180), hex: 0xd22f78 } (normalise ux, uz) across the two digits, and the answer { cell: 'rep-13', x: x - 7, z: z + 27, size: 28, ux: Math.sin(-0.07), uz: Math.cos(-0.07), hex: 0xd22f78 } above them. Reserve [x - 7, z + 27, 22, 14] in solids.\n4. Smileys: the pillar loop alternates STENCIL_CELL.smiley and STENCIL_CELL.smileyFlip already; smileyFlip is now Kiln's flatline, so the second deck tag takes tint 0xd8d2bf (bone, Kiln's chalk) instead of SPRAY[1]. The wall tag stays smiley-grin, magenta.\n5. test/foundry-stencils.test.mjs: add a test 'every Foundry official sign carries its one sprayed answer': rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN); for off-no-throwing, off-weigh-cargo and off-panel-secured assert exactly one row with that cell and exactly one row with its answer cell (rep-no-missing, rep-clerks, rep-for-now); exactly one rep-counted row and at least two off-keep-hands-clear rows (the answered door plus the unanswered copies at other doors and machine bands); exactly one rep-13 row; exactly one fac-pitborn row. Keep the three-tags test passing.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: the hall is now divided into the stages of the train level, so the places change. Hall-local: +x is screen left, +z is screen up. NO THROWING with NO MISSING under it lies in front of the cracked fuel wall, on the Court side: centre (-585, 640), then (-585, 780) if the first is not free. WEIGH ALL CARGO with CLERKS lies in the first safe room, which is the weighbridge: (-1337, 600), then (-1337, 850). PANEL SECURED with FOR NOW lies in the yard before the first door: (-1085, 560), then (-1085, 900). Keep KEEP HANDS CLEAR and the bay 07 that became 13. Leave out everything else. The same clear() test decides, and a pair with no free place is not painted.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/foundryStencils.js,test/foundry-stencils.test.mjs -- node --test --test-concurrency=1 test/foundry-stencils.test.mjs test/foundry-render-set.test.mjs test/arena-circuit-signage.test.mjs. Look: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t000 and node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t900; open both: at least one official and its sprayed answer read in frame without zooming; the answer is magenta spray, the official bone stencil; no decal sits under a machine. Judge both at the resting Swarm camera (160): no sign with its answer is wider than 150 WU, so each joke is whole on the glass.",
       "deletes": [],
       "firmness": "direct",
@@ -24678,41 +24763,59 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "In the first seconds of a run the hall shows the crews' fight with the clerks: a rule stencilled on the deck with its last word struck and a sprayed answer over it, a bay number crossed out and repainted by hand, and Kiln's flatline smiley beside the crews' grin.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "You stand before a wall that will not break. Look down. Somebody stood here before you.",
+        "sparks": [
+          "The graffiti is the tutorial. The office tells you what is forbidden, and that is how you learn what works.",
+          "WEIGH ALL CLERKS is in the weighbridge, where you rest. You have time to read it, and it is the first laugh of the night."
+        ],
+        "technique": [
+          "answeredPair in src/render/punkDecals.js makes both rows. Give it place, size and way.",
+          "The answer leans 3 to 5 degrees and crosses the edge of the official plate.",
+          "Take one still at each of the three places from play height."
+        ],
+        "bar": [
+          "A pilot who never saw the game throws something at the cracked wall within a minute of reading it.",
+          "Three signs, not thirty."
+        ],
+        "traps": [
+          "No arrow. The joke has to do the pointing.",
+          "A sign under a stack or a machine is worse than none."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-PUNK-PIT-TALLY",
       "board": "art",
-      "title": "The Pit wall keeps the pilot's kill tally: one painted stroke per kill, gates of five, hundreds struck through",
+      "title": "The train keeps your tally: one painted stroke for every ship you kill",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 32,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 120,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-PUNK-DECAL-KIT"
+        "DIRECT-LAST-TRAIN-SWITCH-ON"
       ],
       "files": [
-        "src/render/arenaSets/foundryRoofPaint.js",
+        "src/render/arenaSets/foundryTrainTally.js",
         "src/render/arenaSets/foundrySet.js",
         "src/render/rendererFoundrySet.js",
         "src/render/renderer.js",
-        "test/foundry-roof-paint.test.mjs"
+        "test/foundry-train-tally.test.mjs"
       ],
       "tests": [
-        "test/foundry-tally-board.test.mjs",
-        "test/foundry-render-set.test.mjs",
-        "test/crowd-draw.test.mjs",
-        "test/hall-shafts.test.mjs"
+        "test/foundry-tally-board.test.mjs"
       ],
-      "player": "Every ship the pilot kills in a Swarm run adds one hand-painted stroke beside Kiln's board on the gatehouse roof; by round five the roof is covered in gates of five, and a full hundred collapses into one struck block, so a glance between rounds says how much damage this run has done. DAYS WITHOUT INCIDENT 0 is painted above it, answered INCIDENT: YOU.",
-      "design": "Placement and numbers: brief section 3.2. The roof cuts away while the pilot is inside the gatehouse bay (foundrySet.js ~:2131 gateRoof.visible), so all roof paint lives in one mesh that hides with it.\n1. New src/render/arenaSets/foundryRoofPaint.js. export const ROOF_PAINT_Y = FOUNDRY_GATEHOUSE.top + 4.3 (above the roof ribs at top + 4.2, below Kiln's board at top + 4.5). export const ROOF_TALLY = Object.freeze({ x0: -298, strokeW: 1.4, strokeH: 9, pitch: 2.4, gatePitch: 12.4, gatesPerRow: 10, rowZ: [205, 192], hundredZ: 218, hundredH: 6, hundredPitch: 13, maxHundreds: 9, head: { x: -433, z: 199, size: 10 } }) (hall-local; x runs toward -x, screen-right). export function roofFixedRows(): answeredPair('off-days-without', { x: -354, y: ROOF_PAINT_Y, z: 324, size: 14, official: 0x706b60, answer: 0xd22f78 }) plus the head { cell: 'smiley-counting', x: -433, y: ROOF_PAINT_Y, z: 199, size: 10, ux: 0, uz: 1, hex: 0xd8d2bf }. export function tallyMarkRows(): 100 marks in kill order: kill k (1-based) is in gate g = floor((k - 1) / 5), row = floor(g / 10), gate column c = g % 10; strokes (k % 5 !== 0) are { cell: 'tally-stroke', x: x0 - c * gatePitch - ((k - 1) % 5) * pitch, z: rowZ[row], size: strokeH, w: strokeW, ux: 0, uz: 1 }; the fifth is the slash { cell: 'tally-stroke', x: x0 - c * gatePitch - 1.5 * pitch, z: rowZ[row], size: 12, w: strokeW, ux: -0.469, uz: 0.883 } (62 degrees from the row, leaning to screen-right). export function hundredRows(): 9 rows { cell: 'tally-hundred', x: x0 - i * hundredPitch - 6, z: hundredZ, size: hundredH, ux: 0, uz: 1 }. All tally rows tint 0xd8d2bf.\n   export function createFoundryRoofPaint(root, own, material): one BufferGeometry from buildPunkDecalGeometry([...fixed, ...hundreds, ...marks], { flatY: ROOF_PAINT_Y, gain: 2.2, name: 'sf-foundry-roof-paint' }), one Mesh named 'Foundry roof paint' using the hall's own stencil material (passed in: no new texture, no new program), renderOrder -1, frustumCulled false, static matrix. Keep the original index array. setKills(n): H = min(9, floor(n / 100)), k = min(100, n - 100 * H); when H changes, rewrite the index buffer to [fixed quads][hundreds 0..H-1][marks 1..100][hundreds H..8] (copy each quad's 6 indices from the original array, so the buffer length never changes; needsUpdate) and keep it; drawRange = { start: 0, count: (F + H + k) * 6 } with F the fixed quad count. One draw always; the index is rewritten at most nine times a run. setVisible(v) sets mesh.visible. Returns { mesh, setKills, setVisible, kills() }.\n2. src/render/arenaSets/foundrySet.js: import createFoundryRoofPaint; right after createFoundryTallyBoard(root, own) (~:1468) add const roofPaint = createFoundryRoofPaint(root, own, stencil); beside tallyBoard?.setVisible(gateRoof.visible) (~:2133) add roofPaint.setVisible(gateRoof.visible); on the returned set object, beside updateTally (~:1927), add setKills(n) { roofPaint.setKills(n); }.\n3. src/render/renderer.js: the tally counts exactly what Run Over's Kills line counts (survivalResults._onEntityKilled and _onBroodKills, src/systems/survivalResults.js:~999 and ~:1105), so the roof and the results never disagree. Import runOwnsReward from ../combat/rewardEligibility.js (a pure function). Add a helper const addPitKills = (n) => { if (!(n > 0) || state.run?.ruleset !== SWARM_RULESET) return; this._pitKills = (this._pitKills || 0) + n; this._foundrySet?.setKills(this._pitKills); }. In the existing onBus('entity:killed', ...) handler (~:16093) add: if (p && p.killerId === state.playerId) { const victim = state.entities?.get?.(p.id); if (!victim || runOwnsReward(victim)) addPitKills(1); } (a victim already gone from the render state still counts: in a Swarm run the ships the pilot kills are the run's). Add onBus('swarm:broodKills', p => addPitKills(Math.max(0, Math.trunc(Number(p?.count) || 0)))). Beside onBus('run:ended', ...) (~:16071) add onBus('run:started', () => { this._pitKills = 0; this._foundrySet?.setKills(0); }).\n4. src/render/rendererFoundrySet.js: right after this._foundrySet = set (~:63) add set.setKills?.(this._pitKills || 0), so a rebuilt hall keeps the run's count.\n5. New test/foundry-roof-paint.test.mjs: tallyMarkRows() has 100 rows, every fifth is the slash; every vertex of the built geometry lies inside x [-443, -277] and z [177, 343] (inside the roof slab, which spans x -443..-277 and z 167..353) and none inside Kiln's board rect x [-420, -288] x z [227, 293]; with a THREE.Group and own = v => v and a plain MeshBasicMaterial, createFoundryRoofPaint(...).setKills(0) draws F quads, setKills(7) draws F + 7, setKills(100) draws F + 1 (one hundred mark, no strokes), setKills(1234) draws F + 9 + 100; the mesh is one object the whole time.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/foundryRoofPaint.js,src/render/arenaSets/foundrySet.js,src/render/rendererFoundrySet.js,src/render/renderer.js,test/foundry-roof-paint.test.mjs -- node --test --test-concurrency=1 test/foundry-roof-paint.test.mjs test/foundry-tally-board.test.mjs test/foundry-render-set.test.mjs. Look: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-between-rounds; open it: DAYS WITHOUT INCIDENT 0 and INCIDENT: YOU read above Kiln's board and the counting smiley sits at the tally's right end (the still has no kills, so no strokes yet).",
+      "player": "Every ship you kill puts one chalk stroke on the roof of the train. When it comes back for you at the end, there is hardly any bare steel left.",
+      "design": "This was a tally on the gatehouse roof, which hides itself whenever you fly under it. The train of level one is better: five cars seen from above, and the thing the whole level is about.\n1. New src/render/arenaSets/foundryTrainTally.js. tallyMarks(): a fixed list of 150 marks. Mark k lies on car k % 50 / 10 (rounded down), ten to a car, in two gates of five along the car: four strokes and a slash across them. A stroke is 1.4 by 9 WU, 2.4 apart; the slash is 12 long and leans 62 degrees. Marks 0 to 49 are bone 0xd8d2bf. 50 to 99 are magenta 0xd22f78, moved 1.3 WU and turned 7 degrees. 100 to 149 are cyan 0x2fb7c9, moved the other way. So a full train gets a second coat and a third.\n2. Every stroke gets its own small error from hash32: up to 0.4 WU out of line and 4 degrees off. A hand made these.\n3. createFoundryTrainTally(root, own, stencil): one mesh for each car with buildFoundryStencilGeometry(rows of that car) and the hall's own stencil material, cell STENCIL_CELL.solid, which is a worn swatch of paint. The roof height is the top of the car's model: measure it once with a Box3 and lay the paint 0.3 above. setKills(n) moves only the draw range of each mesh.\n4. src/render/arenaSets/foundrySet.js: in the entity loop, beside the line that looks at data.trainLead, hand every entity with data.scriptedTrain to the tally. Its car is data.freightIndex. Copy place and heading, less the hall's own centre. A mesh whose car is missing is hidden.\n5. src/render/renderer.js counts the pilot's kills: entity:killed with killerId equal to state.playerId, and swarm:broodKills by its count, in a Swarm run only; run:started puts it back to 0. src/render/rendererFoundrySet.js hands the count to a hall that is built again, beside its updateTally line.",
+      "check": "npm test -- test/foundry-train-tally.test.mjs: 150 marks, ten to a car and coat; 0, 7, 50 and 400 kills draw 0, 7, 50 and 150; every fifth is a slash; no mark hangs over the roof. Then two stills with the train at the wedge, at 12 and at 120 kills, looked at in play size.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -24722,7 +24825,30 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "Every ship the pilot kills in a Swarm run adds one hand-painted stroke beside Kiln's board on the gatehouse roof; by round five the roof is covered in gates of five, and a full hundred collapses into one struck block, so a glance between rounds says how much damage this run has done. DAYS WITHOUT INCIDENT 0 is painted above it, answered INCIDENT: YOU.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "The train breaks through the wall, and along its roof are forty chalk strokes, and every one of them is yours.",
+        "sparks": [
+          "The score is not on the screen. It is on the thing that comes to get you out.",
+          "When you hook the last car at the end, you hang behind your own count all the way to the tunnel.",
+          "The coats lie over each other. A good run looks like a wall that ten crews used."
+        ],
+        "technique": [
+          "Paint, not light: the hall's stencil material is lit by the lamps, so strokes go dark between two lamps and come up again. That is what makes them sit on the steel.",
+          "Keep the strokes crooked. Look at a real tally on a wall: the lines differ in length and the slash never hits the same place.",
+          "Five small meshes with one shared material. Make nothing new in a frame."
+        ],
+        "bar": [
+          "In a still at play size you can count the first gate of five.",
+          "Nobody asks what the marks mean."
+        ],
+        "traps": [
+          "No numbers and no text beside it.",
+          "Other trains (a round without stages sends plain freight) get no marks: only cars with scriptedTrain.",
+          "No flash when a stroke lands. It is simply there the next time you look."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-PUNK-ROOM-ANSWERS",
@@ -24774,7 +24900,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 49,
+      "priority": 51,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -24811,7 +24937,27 @@
         "DIRECT-PUNK-LAYER (2026-12-21): read plans/first-hour/briefs/dir.punk-layer.md for the library (section 1), colour scripts (2), placements (3) and prompts (4)."
       ],
       "outcome": "At the end of a run the sprayed smiley beside the headline wears the verdict: X eyes and a flat mouth when the pilot dies, a wink when they quit, a stamped eye when they cash out, the full grin only when the Pit is theirs.",
-      "brief": "plans/first-hour/briefs/dir.punk-layer.md"
+      "brief": "plans/first-hour/briefs/dir.punk-layer.md",
+      "craft": {
+        "moment": "You got out with the money, and the face on the plate winks.",
+        "sparks": [
+          "It knows how it ended before you have read a word: flat mouth, wink, a stamp for an eye, or the whole grin.",
+          "The stamped eye when you quit: the office got you after all."
+        ],
+        "technique": [
+          "Four pictures, one class a mood. createBrandMark in src/ui/brandMark.js takes the mood, and crucible.js has one small table from ending to mood.",
+          "Cut all four from the same sheet with the same crop, so the face does not jump in size.",
+          "Look at all four endings on the bench side by side."
+        ],
+        "bar": [
+          "Shown only the face, somebody can tell a death from an escape."
+        ],
+        "traps": [
+          "The full grin comes only for the whole way through, and with three levels that is the end of a level. Ask the result, not the number 30.",
+          "No movement and no second face on the page."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "FX-PUNK-TETHYS-YARD",
@@ -29650,46 +29796,31 @@
     {
       "id": "PLAY-KILN-DARE-SLIP",
       "board": "ui",
-      "title": "The Threat popup becomes Kiln's dare slip; Run Over says whether the dare was kept",
+      "title": "Run Over says what became of Kiln's dare",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 45,
+      "priority": 37,
       "seat": "astra-high",
-      "budgetMin": 113,
+      "budgetMin": 35,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-RUN-OVER-OBJECT",
-        "SIM-DARE-WATCH"
+        "PLAY-CHARGE-SHEET"
       ],
       "files": [
-        "src/ui/screens/mainMenu.js",
-        "src/ui/orrery/menuSlip.js",
-        "src/ui/screens/crucible.js",
-        "test/swarm-dare-slip.test.mjs",
-        "tools/ui-bench.js",
-        "test/swarm-door-launch.test.mjs",
-        "test/title-doors-route.test.mjs",
-        "src/systems/runSession.js",
         "src/systems/survivalResults.js",
-        "test/swarm-dare-stamp.test.mjs"
+        "src/ui/screens/crucible.js",
+        "test/swarm-dare-result.test.mjs"
       ],
       "tests": [
-        "test/swarm-run-over.test.mjs",
-        "test/swarm-door-launch.test.mjs",
-        "test/title-doors-route.test.mjs",
-        "test/title-attract.test.mjs",
-        "test/swarm-hand.test.mjs",
-        "test/night-t02.test.mjs",
-        "test/night-t12.test.mjs",
-        "test/r2-air-01.test.mjs"
+        "test/swarm-run-over.test.mjs"
       ],
-      "player": "After the first Iron Maw kill, More offers a slip with three dares in Kiln's words and \"No dare\"; Run Over says \"Dare kept: No guns. I'll know.\", \"Dare broken in round 2.\" or \"Dare not finished.\"",
-      "design": "Screen recipe. Brief Part C (lines, offer rule, Run Over lines, threats folded in). Fight glass rule C1: nothing this row adds appears on the fight glass (no icons, counters or units mid-round); words go in the breath, on the slip and on Run Over. THE ONE BUILDER: `swarmTermsForLaunch(profile, picks)` in src/systems/survivalUnlocks.js (CONTENT-META-QUEUE) turns the loaded profile and the pilot's picks `{ startCard, roomRule, dare }` into the launch field. The front's Launch, the More setup's Launch and Again all call it; nothing else builds swarmTerms. Bots, replays, practice and the Nightly never call it (the Nightly uses nightlyTerms).\n1. src/ui/screens/mainMenu.js `openSwarmRunCard(threatRows, initialPicks = [])`: replace it with `export function openKilnDareSlip(dares)` built on the same slip helper it uses. Title 'Madame Kiln', first line KILN_DARE_LINES.slip (src/data/swarmDares.js), then one button per dare (role radio, its text = the dare's `line`, under it 'Pays: ' + the dare's mark) and a last button 'No dare'. Delete the bounty total line and every 'Bounty' / 'hangar credits' word. Resolves `{ play: true, dareId: string|null }` on a pick ('No dare' gives dareId null), `{ play: false }` on Back/Esc. Keyboard: arrows move, Enter picks; mouse, touch and controller reach every button the way the old chips did.\n2. src/ui/orrery/menuSlip.js: rename the .sf-swarm-card__threat* rules to .sf-kiln-dare* and drop the bounty styles; the dare line uses the slip's heading face, the 'Pays:' line the sub face, Kiln magenta #FF3FA4 for the focused border.\n3. The front's Launch never asks anything: nothing may stand between a player who wants one more go and the fight. The slip opens from More only (step 3b), where today's Threat popup is. A launch from the front carries no dare: swarmTermsForLaunch(doorProfile, { startCard: playStartCard, roomRule: playRoomRule, dare: null }) stays as PLAY-DOOR-TERMS wrote it. Again keeps the dare of the run before. 'Lagrange is open' in step 3b means doorProfile.ladder.rooms.lagrange_crucible === true (it opens on the first Iron Maw kill: applySwarmRoomFacts in src/data/swarmLadder.js), and finishedSwarmRuns comes from src/systems/survivalUnlocks.js.\n3b. The More setup's launch (search `answer = await openSwarmRunCard(SWARM_THREATS, launchThreats || []);`): inside the same `if (!sharedTerms)` branch, call openKilnDareSlip only when the same lagrange_crucible test passes, with `dareOffer(eligibleDares(launchArenaId, setup.value.hullId), finishedSwarmRuns(doorProfile))`; Back keeps today's `launching = false; return;`. Replace `wagerThreats = Array.isArray(answer.threats) ? answer.threats : [];` with `const dare = answer.dareId ? SWARM_DARE_BY_ID[answer.dareId] : null; wagerThreats = dare && dare.cls === 'set' ? [dare.rule.threat] : []; moreDareId = answer.dareId || null;`. When the slip is not offered, `wagerThreats = []` (so the hidden Threat picks never reach a run). Declare `let moreDareId = null;` beside `let wagerThreats = null;` and pass `dare: moreDareId` in the payload.swarmTerms line PLAY-DOOR-TERMS added. The hidden Threat chip row (`threatLi.hidden = true`) stays hidden; do not show it.\n4. Run Over: add pure `export function runOverDareLine(result)`: no result.dare -> null; Number.isInteger(result.dareKept) -> `Dare kept: ${SWARM_DARE_BY_ID[result.dare].line}`; Number.isInteger(result.dareBroken) -> `Dare broken in round ${result.dareBroken}.`; otherwise 'Dare not finished.'. Print it right after `headCopy.appendChild(lead);` as `headCopy.appendChild(el('p', 'sf-runover__note sf-runover__dare', line))` when it is not null. SIM-DARE-STAMP puts dare, dareKept and dareBroken on the result.\n5. Other callers of the old name (tools/ui-bench.js is this row's too): tools/ui-bench.js (the `kind === 'swarm-card'` overlay) opens `openKilnDareSlip(SWARM_DARES.slice(0, 3))` and its ready checks (`.sf-swarm-card__threat`, `.sf-swarm-card__body`) look for `.sf-kiln-dare` instead; test/swarm-door-launch.test.mjs and test/title-doors-route.test.mjs pin openSwarmRunCard: rewrite those assertions for openKilnDareSlip with a message naming PLAY-KILN-DARE-SLIP.\n6. +test/swarm-dare-slip.test.mjs: dareOffer(eligibleDares('helios_core', 'ship_kestrel'), n) for n = 0, 1 and 2 gives three different dare ids each; a set dare sends its threat and a watched dare sends []; runOverDareLine gives each of the three lines exactly and null with no dare; a profile that has opened Lagrange launches from the front with no slip and no dare; from More it gets the slip, and a profile without Lagrange gets none there either.\n7. Look: node scripts/ui-bench.mjs --shot=swarm-run-card --walk (the slip overlay; open the PNGs).\n\nPART OF THIS JOB SINCE 1 JANUARY 2027 (it was SIM-DARE-STAMP, \"The run records when its dare broke or was kept, and a set dare sends its threat\"). What the pilot gets: Nothing visible yet: the run itself now remembers \"broken in round 2\" or \"kept at round 10\", survives a resume with it, and the five folded-in Threats ride their dares.\nBrief Part C (\"Threats folded in\"). THE LAUNCH FIELD (brief Part A5): `swarmTerms = { crate: string[], legendaries: string[], stock: string|null, firstLegendary: string|null, startCard: string|null, roomRule: string|null, dare: string|null }`. It rides the Swarm launch request and lands, normalized, at `run.telemetry.swarmTerms` (runSession owns `run`). ABSENT means today's full pools and no extras: replays, bots, practice and old share codes never send it, so they must play exactly as today.\n1. src/systems/runSession.js: beside `this._unsubs.push(this.bus.on('swarm:bossDown', (payload) => this._onBossDown(payload)));` add `this._unsubs.push(this.bus.on('swarm:dareBroken', (p) => this._onDare('dareBroken', p)));` and the same for 'swarm:dareKept' with key 'dareKept'. New method `_onDare(key, p) { const run = this.state.run; if (!run || !Number.isInteger(p && p.wave)) return; const next = forkRun(run, 'telemetry'); if (!next) return; next.telemetry[key] = p.wave; this._commitRun(next, 'run:dareStamped', { key, wave: p.wave }, ['telemetry']); }` (the fork-then-commit pattern award uses). Resume restores telemetry wholesale, so a broken dare stays broken after a reload.\n2. Same file, `begin`, where threats are normalized (search `next.telemetry.threats = threats`): `const dare = SWARM_DARE_BY_ID[next.telemetry.swarmTerms && next.telemetry.swarmTerms.dare];` (src/data/swarmDares.js). When dare is set: if dare.cls === 'set' the threats list is exactly `[dare.rule.threat]`, otherwise it is `[]` (a dare run carries no other Threat). When no dare: today's `normalizeThreatIds(request && request.threats)...` path unchanged. Also, when `next.telemetry.swarmTerms.dare` is a string that is not a SWARM_DARE_BY_ID key, set it to null.\n3. src/systems/survivalResults.js: beside `if (run.telemetry?.dailyDateKey) result.dailyDateKey = run.telemetry.dailyDateKey;` add: `const dareId = run.telemetry?.swarmTerms?.dare; if (typeof dareId === 'string' && dareId) result.dare = dareId; if (Number.isInteger(run.telemetry?.dareKept)) result.dareKept = run.telemetry.dareKept; if (Number.isInteger(run.telemetry?.dareBroken)) result.dareBroken = run.telemetry.dareBroken;`. Run Over (PLAY-KILN-DARE-SLIP) and the history row (SIM-NIGHTLY-RECORDS) read these three result fields.\n4. +test/swarm-dare-stamp.test.mjs: a live run that receives swarm:dareBroken { wave: 2 } has telemetry.dareBroken 2 and a run:dareStamped commit; begin with swarmTerms.dare 'fast_lane' and request.threats ['thick_pack'] gives telemetry.threats ['fast_lane']; begin with dare 'no_guns' and request.threats ['thick_pack'] gives no threats; begin without a dare keeps request.threats; a finished run's result carries dare and dareBroken.\nReplays: a launch with no swarmTerms must play exactly as today, so `npm run -s check:sim:quick` must stay green and no replay should move; if one does, write down which replay and its hash and stop: the lead re-records.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/mainMenu.js,src/ui/orrery/menuSlip.js,src/ui/screens/crucible.js,tools/ui-bench.js,test/swarm-dare-slip.test.mjs,test/swarm-door-launch.test.mjs,test/title-doors-route.test.mjs -- node --test test/swarm-dare-slip.test.mjs test/swarm-run-over.test.mjs test/swarm-door-launch.test.mjs test/title-doors-route.test.mjs; node scripts/ui-bench.mjs --shot=swarm-run-card --walk\nFrom SIM-DARE-STAMP: node scripts/test-kit/own-tree.mjs --own=src/systems/runSession.js,src/systems/survivalResults.js,test/swarm-dare-stamp.test.mjs -- node --test test/swarm-dare-stamp.test.mjs test/swarm-hand.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/runSession.js,src/systems/survivalResults.js -- npm run -s check:sim:quick",
+      "player": "You took her dare. Run Over says \"Dare kept. No guns. I'll know.\" or the round in which you blew it.",
+      "design": "The dares are in the game: three at the door (dareSlip in src/ui/screens/mainMenu.js), watched in the fight (src/systems/swarmDares.js), paid with a mark, and Kiln says the verdict in the next break. Only the last word is missing: Run Over never mentions the dare. This replaces the old plan of a new slip.\n1. src/systems/swarmDares.js, verdict(kept): beside terms().verdict write terms().verdictWave = state.run.wave.\n2. src/systems/survivalResults.js, where _publish builds the result: const terms = run.telemetry?.swarmTerms. When terms.dare is a string, set result.dare = { id: terms.dare, verdict: terms.verdict || 'open', wave: terms.verdictWave ?? null }. With no dare, add no field. Old records have none and must still load.\n3. src/ui/screens/crucible.js, new pure export runOverDareLine(result). No result.dare, or an id that SWARM_DARE_BY_ID does not know: null. kept: \"Dare kept. \" and the dare's own line. broken with a wave: \"Dare broken, round 4.\" broken without one: \"Dare broken.\" open: \"Dare not finished.\"\n4. In _mountRunOver, on the line after headCopy.appendChild(lead), add it as a p with the class sf-runover__note when it is not null.",
+      "check": "npm test -- test/swarm-dare-result.test.mjs: the five answers of runOverDareLine; a run that breaks no_guns in round 4 gives a result with broken and 4; a run without a dare gives a result without the field. Then npm test -- test/swarm-run-over.test.mjs.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -29699,7 +29830,28 @@
         "Designed by DIRECT-SWARM-META: plans/first-hour/briefs/dir.swarm-meta.md."
       ],
       "outcome": "After the first Iron Maw kill, More offers a slip with three dares in Kiln's words and \"No dare\"; Run Over says \"Dare kept: No guns. I'll know.\", \"Dare broken in round 2.\" or \"Dare not finished.\"",
-      "brief": "plans/first-hour/briefs/dir.swarm-meta.md"
+      "brief": "plans/first-hour/briefs/dir.swarm-meta.md",
+      "craft": {
+        "moment": "\"Dare broken, round 4.\" You know exactly which shot it was.",
+        "sparks": [
+          "It quotes her own words back at you. \"No guns. I'll know.\" reads quite differently once she did.",
+          "It is one line, in the quiet type. She does not rub it in."
+        ],
+        "technique": [
+          "Do the four steps in order. Each is a few lines.",
+          "The result is built in one place. Search survivalResults.js for bestMoment: and add the field beside it.",
+          "Take the words from src/data/swarmDares.js. Write none of them again."
+        ],
+        "bar": [
+          "A pilot who took no dare sees no change at all."
+        ],
+        "traps": [
+          "The run object is copied when it is changed. Read state.run again at the moment of writing.",
+          "A resumed run keeps its dare and its verdict.",
+          "Say nothing about it during the fight."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "PLAY-KILN-DARE-BREATH",
@@ -29784,7 +29936,8 @@
         "Designed by DIRECT-SWARM-META: plans/first-hour/briefs/dir.swarm-meta.md."
       ],
       "outcome": "Killing the Iron Maw with the room, keeping a dare or clearing round 20 in Cryo stamps a named mark the pilot keeps.",
-      "brief": "plans/first-hour/briefs/dir.swarm-meta.md"
+      "brief": "plans/first-hour/briefs/dir.swarm-meta.md",
+      "closed": "Cut on 1 January 2027: the thirty dare marks are in the game (src/data/achievements.js). The fifteen room badges count rounds 20 and 30 of the old endless rooms, which the three levels replace."
     },
     {
       "id": "FX-MARK-CARD",
@@ -31226,7 +31379,7 @@
         "test/ilex-ark.test.mjs",
         "test/red-kite.test.mjs"
       ],
-      "player": "After any Book 4 door operation, the next undock from Helios finds a 300-mass crate tagged \"REL 4471 · Do not weigh\" off the stern, creeping after the ship. Set it at rest beside Helios and the desk pays 900 cr (\"Filed. Crate's lighter on paper.\"). Tow it on the Rope 1,800 wu out and it is yours: a heavy body that stays where you let go, now tagged \"REL 4471 · Core mass: not of this lane\".",
+      "player": "Your pay comes as a crate that follows you like a dog. File it for 900, or drag it out past the line and keep something nobody will weigh.",
       "design": "Brief section \"Book 4\". World recipe 1 (Adventure mission) for the hook; the scene follows the rules below.\nScene module rules (all four scene rows use them):\n- A scene module is `export function stepX(owner)`. It is called once per sim tick from `stepBackHalfScenes(owner)` in src/missions/backHalfScenes.js (CONTENT-B4-STAMPED-CUT makes that file and wires it into src/systems/missions.js right after `stepLanternWardConversation(this);` at ~:1412, so it only runs in flight; in other rows its \"+\" only means it did not exist when the row was written: add one import and one call line to it). `owner` is the missions system: `owner.state`, `owner.bus`, `owner.helpers.spawnEntity(spec)`, `owner.helpers.removeEntity(id)`, `owner._liveStation(stationId)` (src/systems/missions.js:3585, returns the live station entity with global `pos`, or null). The precedent for the whole shape is src/missions/lanternWardConversation.js:19.\n- Deterministic: use `state.simTime` and `state.rng` only. Never Math.random or wall time. Each scene keeps `lastT` in its state and computes `const dt = lastT == null ? 0 : Math.max(0, simTime - lastT); lastT = simTime;` at the top of every tick.\n- Ashfall and other sector-local points become live positions with `sectorLocalToGlobalForSector({ x, z }, sectorId)` (src/data/sectorCoordinates.js:112). Entity `pos` is always global. Distances are 2D: `Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)`; speed is `Math.hypot(e.vel.x, e.vel.z)`.\n- Saved facts are `state.story.flags.<name>` strings or booleans (`const flags = (state.story ??= {}).flags ??= {};`). `state.story` is saved whole (src/systems/missionStoryOps.js:3438 and :3706), so flags need no save code. Per-scene working state lives on `state.missions.backHalf.<sceneName> = { version: 1, ... }`. The missions save is a whitelist (src/systems/missionStoryOps.js ~:3440-3470 serialize, ~:3560-3590 load), so CONTENT-B4-STAMPED-CUT adds the one `backHalf` key to both; no other row touches save code. Create `state.missions.backHalf` and a scene's slot only on the tick that scene first spawns, speaks or sets a flag; a scene with nothing to do reads `state.missions.backHalf?.<sceneName>` and returns without writing, so saves and replays that never meet a scene stay byte-identical. No other save shape changes.\n- The player is `state.entities.get(state.playerId)`. The Rope is on body B when `state.player?.tether?.active && state.player.tether.targetId === B.id` (src/systems/missionObjectiveOps.js:134).\n- A towable prop body is: `{ type: 'payload', alive: true, team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: R, mass: M, hull: H, hullMax: H, collides: true, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: R, mass: M, inertiaY: M * R * R * 0.5, shape: 'ball' }, data: { scanLabel: TAG, name: TAG, masslineTetherable: true, packagedPropFile: FILE, packagedPropSlot: SLOT, packagedPropRadius: R, visualRadius: R, loot: [], salvagePool: {} } }` (the packaged-prop and masslineTetherable fields follow src/data/ceresAnchorWinching.js:96-112). Give each one a marker field in data (named in the row) so the scene finds it again after a reload: `state.entityList.find(e => e.alive !== false && e.data?.<marker> === true)`.\n- A passive ship is `makeShipEntitySpec(shipId, { team: 2, factionId, pos, rot, ai: { passive: true, archetype: 'passive' } })` from src/systems/ships.js:1991, then `spec.vel = { x: 0, z: 0 }` (precedent src/systems/anvilWork.js:744). Steer it with `steerIntentToward(e, x, z, stopR)` from src/systems/missionShared.js:1332: the fourth argument is a stop radius in wu (inside it the ship idles), never a boolean. Note `makeShipEntitySpec` returns no `physicsBody`, so set mass with `spec.mass = M; if (spec.physicsBody) spec.physicsBody.mass = M;` (precedent src/systems/missionStoryOps.js:2092-2093).\n- A scene that must hear a bus event (a dock, a kill) subscribes lazily from its step and registers the unsubscribe with the owner, so `init` (src/systems/missions.js:899-902, which re-runs and drops `this._unsubs`) cleans it up and a re-init subscribes again: `if (!owner._unsubs.includes(owner._<sceneName>Unsub)) { owner._<sceneName>Unsub = owner.bus.on(<event>, (p) => { ... write a field on owner.state.missions.backHalf.<sceneName> ... }); owner._unsubs.push(owner._<sceneName>Unsub); }`. The step reads and clears that field next tick.\n- A ship that leaves steers to its away point, recomputed each tick: with `u` the unit vector from the player to the ship, `away = { x: p.pos.x + u.x * 2000, z: p.pos.z + u.z * 2000 }`.\n- The Rope can take any `payload`, `wreck`, `pickup` or `asteroid` body with a physics body unless `data.masslineTetherable === false` (src/combat/targetSelect.js:39 and :70-88). Keep `masslineTetherable: true` on scene props anyway so the intent is explicit.\n- Tests: build the owner as `setup()` does in test/helpers/black-line-contest.mjs:9-30 (createGameState, createBus, the two-function helpers stub, `Object.create(missions)` + `owner.init`), skip `_installContract47aColdStart()`, set `state.story = { beatIndex, flags: {} }`, the sector and `state.mode = 'flight'`, add any station as `{ id, type: 'station', alive: true, pos, data: { stationId } }` in `state.entities`, `state.entityList` and `state.entityIndex.byStationId` (a Map; create it if missing), then call the scene step directly. Latch the player for real by copying test/helpers/black-line-contest.mjs:36-52 (combat state, attachment service, `tetherGameplay` with `tetherFire: true` aimed at the body), so `state.player.tether` is set by the live tether and never by hand.\n- Radio is `owner.bus.emit('comms:popup', { id, sender, text, category: 'story', ttl: 7 })`. Each line is said once per save unless the row says otherwise: guard it with a `said_<id>` boolean in the scene's state.\n1. +src/missions/backHalfScenes.js: `import { stepStampedCut } from './stampedCut.js'; export function stepBackHalfScenes(owner) { stepStampedCut(owner); }`. Later rows add one call each to this function. In src/systems/missions.js add `import { stepBackHalfScenes } from '../missions/backHalfScenes.js';` beside the `stepLanternWardConversation` import (~:99) and call `stepBackHalfScenes(this);` on the line after `stepLanternWardConversation(this);` (~:1412).\n2. The owed flag. In src/systems/missions.js, in the completion try-block (~:5888-5896), add after `this._completeContract47aB4Intro(m);`: `noteStampedCutOwed(this.state, m);` (import it from ../missions/stampedCut.js). `noteStampedCutOwed(state, m)`: when `m.storyTag === 'campaign47a:b4:operation'` and `!flags.b4_cut`, set `flags.b4_cut = 'owed'` and `flags.b4_cut_from = { spine_break: 'traders', too_perfect_pack: 'patrol', barn_raising: 'free' }[m.params?.bookScene] || 'patrol'`.\n3. `stepStampedCut(owner)`, in flight only, state at `state.missions.backHalf.stampedCut = { version: 1, restFor: 0, said: {}, lastT: null }`. (a) Spawn: when `flags.b4_cut === 'owed'`, the current sector is `sector_helios_prime`, `helios = owner._liveStation('station_helios')` exists, and the player is 300 to 900 wu from helios.pos (just undocked): spawn the crate 90 wu behind the player (`x = p.pos.x - Math.cos(p.rot) * 90`, `z = p.pos.z - Math.sin(p.rot) * 90`) with R 22, M 300, H 4000, FILE 'places/place_cargo_pod_hazmat.glb', SLOT 'place', TAG 'REL 4471 · Do not weigh', marker `stampedCut: true`, plus `flags: { persistent: true }` on the spec and `homeSectorId: 'sector_helios_prime'` both on the spec and in `data`. Set `flags.b4_cut = 'loose'` and say once, sender by `flags.b4_cut_from` (traders `MERIDIAN DESK`, patrol `HALE`, free `MIRA`): \"Your cut. It's stamped. Don't weigh it.\" (b) Follow: while loose and the Rope is not on it, and the crate is 60 to 200 wu from the player, call `steerBodyToward(crate, p.pos, 3, dt)` from src/systems/relicLedger.js:57. (c) File: while loose, if the crate is within 260 wu of helios.pos and its speed `Math.hypot(vel.x, vel.z) <= 4`, add dt to restFor, else restFor = 0. At restFor >= 2: remove the crate, `owner.bus.emit('economy:grantCredits', { amount: 900, reason: 'story:b4_cut_filed' })`, `flags.b4_cut = 'filed'`, say CLEARING DESK \"Filed. Crate's lighter on paper.\". (d) Keep: while loose, if the Rope is on the crate and it is more than 1,800 wu from helios.pos: `flags.b4_cut = 'kept'`, set `crate.data.scanLabel = crate.data.name = 'REL 4471 · Core mass: not of this lane'`, say the same sender as (a) \"Keep it, then. It keeps you.\" The crate stays a persistent body (no more following; nothing else reads it). (e) While the crate is alive, record `state.missions.backHalf.stampedCut.at = { x, z }` each tick. In Helios flight with `b4_cut` 'loose' or 'kept' and no live crate (it did not survive a sector change or reload), respawn it at `at` with the tag that matches the flag. Old saves without the flag: nothing.\n3b. Save the scenes' one key. src/systems/missionStoryOps.js serialize (beside `if (m.cinderRetry) serialized.cinderRetry = JSON.parse(JSON.stringify(m.cinderRetry));`, ~:3448): `if (m.backHalf && typeof m.backHalf === 'object' && !Array.isArray(m.backHalf)) serialized.backHalf = JSON.parse(JSON.stringify(m.backHalf));`. Load (beside the lanternWardConversation restore, ~:3576-3578): `if (data.backHalf && typeof data.backHalf === 'object' && !Array.isArray(data.backHalf)) state.missions.backHalf = JSON.parse(JSON.stringify(data.backHalf)); else delete state.missions.backHalf;`. Absent stays absent, so old saves and replays do not move.\n4. +test/b4-stamped-cut.test.mjs: drive the live route. Build the owner as the scene rules say, push an active mission `{ id: 'm1', status: 'active', storyTag: 'campaign47a:b4:operation', params: { bookScene: 'too_perfect_pack' } }` and complete it through the real completion path: `owner._completeMission(m, state.missions.active.indexOf(m))` (src/systems/missions.js:5593; it runs `_completeMissionBody`, whose try-block at ~:5888 calls `noteStampedCutOwed`; a minimal mission of that shape completes cleanly in this harness), put the player 400 wu from Helios in flight, tick: one crate exists with the tag. Then (i) move the crate inside 260 wu at rest for 2.1 s of ticks: flag 'filed', a 900 cr grant event. (ii) In a fresh run, latch the player to the crate (scene rules) and move both 1,900 wu out: flag 'kept', tag changed. (iii) A second completion never spawns a second crate. (iv) With the crate loose, `const saved = owner.serialize()` then `owner.deserialize(JSON.parse(JSON.stringify(saved)))` (the missions save path) keeps `state.missions.backHalf.stampedCut` and `flags.b4_cut`; a fresh owner that never met the scene serializes with no `backHalf` key.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/backHalfScenes.js,src/missions/stampedCut.js,src/systems/missions.js,src/systems/missionStoryOps.js,test/b4-stamped-cut.test.mjs -- node --test test/b4-stamped-cut.test.mjs test/w534-books-3-4.test.mjs test/story-campaign47a-live.test.mjs && npm run -s check:sim:quick",
       "deletes": [],
@@ -31238,7 +31391,25 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "After any Book 4 door operation, the next undock from Helios finds a 300-mass crate tagged \"REL 4471 · Do not weigh\" off the stern, creeping after the ship. Set it at rest beside Helios and the desk pays 900 cr (\"Filed. Crate's lighter on paper.\"). Tow it on the Rope 1,800 wu out and it is yours: a heavy body that stays where you let go, now tagged \"REL 4471 · Core mass: not of this lane\".",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "You fly off. In the mirror a crate marked \"Do not weigh\" starts to move after you.",
+        "sparks": [
+          "It follows at walking pace, always a little late. You begin to like it before you sell it.",
+          "Kept, it is the heaviest hammer you own, and it is stolen from your own pay."
+        ],
+        "technique": [
+          "steerBodyToward in src/systems/relicLedger.js gives the follow. Leave it weak, so the crate swings wide in turns."
+        ],
+        "bar": [
+          "Half of the players look for a third thing to do with it."
+        ],
+        "traps": [
+          "It builds the small file that the next three scenes hang on. Keep that one plain.",
+          "It can hit a station. It must not break one."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-ADMIN-HANDLING-CLEARING",
@@ -31344,7 +31515,7 @@
       "tests": [
         "test/black-line-tug.test.mjs"
       ],
-      "player": "From Book 5, entering a well-policed sector brings a white Concord cutter alongside: \"Pacing for plate. Heavy again.\" It never fires and cannot be hailed. It falls away when the pilot docks, leaves, or flies within 800 wu of something they own: \"Plate closed. Heavy. Logged.\" The pilot's own yard is the one place the office does not follow.",
+      "player": "A white ship slides up beside you and does nothing. \"Pacing for plate. Heavy again.\" It goes when you come home.",
       "design": "Brief section \"Book 5\", row \"The Administrator's move\". Coordinate: SIM-RELIC-VARIANCE owns the lawful scan of relic variance; this cutter only paces and speaks, it never scans, fines or sets Wanted.\nScene module rules (all four scene rows use them):\n- A scene module is `export function stepX(owner)`. It is called once per sim tick from `stepBackHalfScenes(owner)` in src/missions/backHalfScenes.js (CONTENT-B4-STAMPED-CUT makes that file and wires it into src/systems/missions.js right after `stepLanternWardConversation(this);` at ~:1412, so it only runs in flight; in other rows its \"+\" only means it did not exist when the row was written: add one import and one call line to it). `owner` is the missions system: `owner.state`, `owner.bus`, `owner.helpers.spawnEntity(spec)`, `owner.helpers.removeEntity(id)`, `owner._liveStation(stationId)` (src/systems/missions.js:3585, returns the live station entity with global `pos`, or null). The precedent for the whole shape is src/missions/lanternWardConversation.js:19.\n- Deterministic: use `state.simTime` and `state.rng` only. Never Math.random or wall time. Each scene keeps `lastT` in its state and computes `const dt = lastT == null ? 0 : Math.max(0, simTime - lastT); lastT = simTime;` at the top of every tick.\n- Ashfall and other sector-local points become live positions with `sectorLocalToGlobalForSector({ x, z }, sectorId)` (src/data/sectorCoordinates.js:112). Entity `pos` is always global. Distances are 2D: `Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)`; speed is `Math.hypot(e.vel.x, e.vel.z)`.\n- Saved facts are `state.story.flags.<name>` strings or booleans (`const flags = (state.story ??= {}).flags ??= {};`). `state.story` is saved whole (src/systems/missionStoryOps.js:3438 and :3706), so flags need no save code. Per-scene working state lives on `state.missions.backHalf.<sceneName> = { version: 1, ... }`. The missions save is a whitelist (src/systems/missionStoryOps.js ~:3440-3470 serialize, ~:3560-3590 load), so CONTENT-B4-STAMPED-CUT adds the one `backHalf` key to both; no other row touches save code. Create `state.missions.backHalf` and a scene's slot only on the tick that scene first spawns, speaks or sets a flag; a scene with nothing to do reads `state.missions.backHalf?.<sceneName>` and returns without writing, so saves and replays that never meet a scene stay byte-identical. No other save shape changes.\n- The player is `state.entities.get(state.playerId)`. The Rope is on body B when `state.player?.tether?.active && state.player.tether.targetId === B.id` (src/systems/missionObjectiveOps.js:134).\n- A towable prop body is: `{ type: 'payload', alive: true, team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: R, mass: M, hull: H, hullMax: H, collides: true, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: R, mass: M, inertiaY: M * R * R * 0.5, shape: 'ball' }, data: { scanLabel: TAG, name: TAG, masslineTetherable: true, packagedPropFile: FILE, packagedPropSlot: SLOT, packagedPropRadius: R, visualRadius: R, loot: [], salvagePool: {} } }` (the packaged-prop and masslineTetherable fields follow src/data/ceresAnchorWinching.js:96-112). Give each one a marker field in data (named in the row) so the scene finds it again after a reload: `state.entityList.find(e => e.alive !== false && e.data?.<marker> === true)`.\n- A passive ship is `makeShipEntitySpec(shipId, { team: 2, factionId, pos, rot, ai: { passive: true, archetype: 'passive' } })` from src/systems/ships.js:1991, then `spec.vel = { x: 0, z: 0 }` (precedent src/systems/anvilWork.js:744). Steer it with `steerIntentToward(e, x, z, stopR)` from src/systems/missionShared.js:1332: the fourth argument is a stop radius in wu (inside it the ship idles), never a boolean. Note `makeShipEntitySpec` returns no `physicsBody`, so set mass with `spec.mass = M; if (spec.physicsBody) spec.physicsBody.mass = M;` (precedent src/systems/missionStoryOps.js:2092-2093).\n- A scene that must hear a bus event (a dock, a kill) subscribes lazily from its step and registers the unsubscribe with the owner, so `init` (src/systems/missions.js:899-902, which re-runs and drops `this._unsubs`) cleans it up and a re-init subscribes again: `if (!owner._unsubs.includes(owner._<sceneName>Unsub)) { owner._<sceneName>Unsub = owner.bus.on(<event>, (p) => { ... write a field on owner.state.missions.backHalf.<sceneName> ... }); owner._unsubs.push(owner._<sceneName>Unsub); }`. The step reads and clears that field next tick.\n- A ship that leaves steers to its away point, recomputed each tick: with `u` the unit vector from the player to the ship, `away = { x: p.pos.x + u.x * 2000, z: p.pos.z + u.z * 2000 }`.\n- The Rope can take any `payload`, `wreck`, `pickup` or `asteroid` body with a physics body unless `data.masslineTetherable === false` (src/combat/targetSelect.js:39 and :70-88). Keep `masslineTetherable: true` on scene props anyway so the intent is explicit.\n- Tests: build the owner as `setup()` does in test/helpers/black-line-contest.mjs:9-30 (createGameState, createBus, the two-function helpers stub, `Object.create(missions)` + `owner.init`), skip `_installContract47aColdStart()`, set `state.story = { beatIndex, flags: {} }`, the sector and `state.mode = 'flight'`, add any station as `{ id, type: 'station', alive: true, pos, data: { stationId } }` in `state.entities`, `state.entityList` and `state.entityIndex.byStationId` (a Map; create it if missing), then call the scene step directly. Latch the player for real by copying test/helpers/black-line-contest.mjs:36-52 (combat state, attachment service, `tetherGameplay` with `tetherFire: true` aimed at the body), so `state.player.tether` is set by the live tether and never by hand.\n- Radio is `owner.bus.emit('comms:popup', { id, sender, text, category: 'story', ttl: 7 })`. Each line is said once per save unless the row says otherwise: guard it with a `said_<id>` boolean in the scene's state.\n1. +src/missions/weighCutter.js `stepWeighCutter(owner)`; add the call to `stepBackHalfScenes`. State `state.missions.backHalf.weighCutter = { version: 1, sectorId: null, id: null, phase: 'idle' }`. Runs when `(state.story?.beatIndex | 0) >= 5 && !state.story.endgameResolved` and the current sector's `SECTOR_BY_ID.get(id).security >= 0.5` (src/data/sectors.js:1599).\n2. On entering such a sector (sectorId differs from the stored one) with no cutter: spawn `makeShipEntitySpec('ship_hornet', { team: 2, factionId: 'faction_scn', pos: { x: p.pos.x + 260, z: p.pos.z + 120 }, rot: p.rot, ai: { passive: true, archetype: 'passive' } })`, then `spec.data.appearance = { hullColor: '#E8ECF2', accentColor: '#2F6BFF', finish: 'satin', wear: 0, decalId: 'none' }`, `spec.data.scanLabel = spec.data.name = 'Concord weigh-cutter'`, `spec.data.weapons = []`, `spec.data.weighCutter = true`. Phase 'pacing'. Say WEIGH-CUTTER \"Pacing for plate. Heavy again.\" (once per sector entry, not once per save).\n3. Pacing, each tick: target the point 180 wu off the player's left side, `x = p.pos.x - Math.sin(p.rot) * 180`, `z = p.pos.z + Math.cos(p.rot) * 180`, via `steerIntentToward(cutter, x, z, 20)`.\n4. Dock detection: the scene only runs in flight, so subscribe lazily (scene rules) to `dock:docked` and set `state.missions.backHalf.weighCutter.docked = true` when phase is 'pacing'. Peel off on the first flight tick that finds `docked === true` (clear it), or when the sector changes, or any alive entity with `data.claimOwned === true` (the pilot's claimed bodies and outposts: src/systems/automation.js:1459, :1510, src/systems/claims.js:2383) is within 800 wu of the player (both are live global positions). Say WEIGH-CUTTER \"Plate closed. Heavy. Logged.\" (only for the claim case and the dock case), set phase 'leaving': each tick `steerIntentToward(cutter, away.x, away.z, 40)`, and `owner.helpers.removeEntity(id)` once it is 1,600 wu from the player, then phase 'idle'. In 'leaving' and 'idle' no cutter spawns until the sector changes.\n5. If the cutter dies or is missing (`state.entities.get(id)` absent or `alive === false`, as after a reload, because it is not persistent), phase 'idle' for this sector. Killing it is a normal attack on a Concord ship; do not add any rule for it.\n6. +test/weigh-cutter.test.mjs: beatIndex 5 in a sector with security 0.65 (sector_tethys_junction): one cutter spawns, passive, with no weapons, and its `data.intent.aimAngle` points at the left-side point; emitting `dock:docked` then ticking makes it leave; an entity with `data.claimOwned: true` 500 wu away makes it leave and remove itself; at beatIndex 4 nothing spawns; in a sector with security 0.12 (sector_veil_nebula) nothing spawns.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/weighCutter.js,src/missions/backHalfScenes.js,test/weigh-cutter.test.mjs -- node --test test/weigh-cutter.test.mjs test/black-line-tug.test.mjs",
       "deletes": [],
@@ -31356,7 +31527,25 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "From Book 5, entering a well-policed sector brings a white Concord cutter alongside: \"Pacing for plate. Heavy again.\" It never fires and cannot be hailed. It falls away when the pilot docks, leaves, or flies within 800 wu of something they own: \"Plate closed. Heavy. Logged.\" The pilot's own yard is the one place the office does not follow.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "It matches your turn. You brake, and it brakes.",
+        "sparks": [
+          "It never threatens you. It just knows your weight.",
+          "There is one place where it does not follow: near something you own. That is the first time the yard feels like home."
+        ],
+        "technique": [
+          "Aim it at a point 180 to your left that turns with your ship, and let it arrive late. The lag is what makes it look flown."
+        ],
+        "bar": [
+          "You look at it more than at the road."
+        ],
+        "traps": [
+          "No scan, no fine, no Wanted.",
+          "If the pilot ropes it, the ordinary rules apply. Add no fight and no new line."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-B5-CALLUM-CHUTE",
@@ -31383,7 +31572,7 @@
       "tests": [
         "test/story-campaign47a-live.test.mjs"
       ],
-      "player": "On the first undock from Tethys in Book 5, Callum says \"That's not a conversation for the floor.\" then \"Chute's open. Take it or don't.\" Seven bodies drift from the station toward a lane sweeper 520 wu out. One is a small chip canister. Rope it and bring it back to Tethys: \"That's the same thing, Wren.\" Shoot it: \"Expensive way to say no.\" Let the sweeper eat it: \"Compacted: one chute load.\"",
+      "player": "The chip you want is in the trash, and the trash is leaving. Seven bags drift towards the sweeper. One is yours.",
       "design": "Brief section \"Book 5\". Canon lines are kept word for word.\nScene module rules (all four scene rows use them):\n- A scene module is `export function stepX(owner)`. It is called once per sim tick from `stepBackHalfScenes(owner)` in src/missions/backHalfScenes.js (CONTENT-B4-STAMPED-CUT makes that file and wires it into src/systems/missions.js right after `stepLanternWardConversation(this);` at ~:1412, so it only runs in flight; in other rows its \"+\" only means it did not exist when the row was written: add one import and one call line to it). `owner` is the missions system: `owner.state`, `owner.bus`, `owner.helpers.spawnEntity(spec)`, `owner.helpers.removeEntity(id)`, `owner._liveStation(stationId)` (src/systems/missions.js:3585, returns the live station entity with global `pos`, or null). The precedent for the whole shape is src/missions/lanternWardConversation.js:19.\n- Deterministic: use `state.simTime` and `state.rng` only. Never Math.random or wall time. Each scene keeps `lastT` in its state and computes `const dt = lastT == null ? 0 : Math.max(0, simTime - lastT); lastT = simTime;` at the top of every tick.\n- Ashfall and other sector-local points become live positions with `sectorLocalToGlobalForSector({ x, z }, sectorId)` (src/data/sectorCoordinates.js:112). Entity `pos` is always global. Distances are 2D: `Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)`; speed is `Math.hypot(e.vel.x, e.vel.z)`.\n- Saved facts are `state.story.flags.<name>` strings or booleans (`const flags = (state.story ??= {}).flags ??= {};`). `state.story` is saved whole (src/systems/missionStoryOps.js:3438 and :3706), so flags need no save code. Per-scene working state lives on `state.missions.backHalf.<sceneName> = { version: 1, ... }`. The missions save is a whitelist (src/systems/missionStoryOps.js ~:3440-3470 serialize, ~:3560-3590 load), so CONTENT-B4-STAMPED-CUT adds the one `backHalf` key to both; no other row touches save code. Create `state.missions.backHalf` and a scene's slot only on the tick that scene first spawns, speaks or sets a flag; a scene with nothing to do reads `state.missions.backHalf?.<sceneName>` and returns without writing, so saves and replays that never meet a scene stay byte-identical. No other save shape changes.\n- The player is `state.entities.get(state.playerId)`. The Rope is on body B when `state.player?.tether?.active && state.player.tether.targetId === B.id` (src/systems/missionObjectiveOps.js:134).\n- A towable prop body is: `{ type: 'payload', alive: true, team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: R, mass: M, hull: H, hullMax: H, collides: true, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: R, mass: M, inertiaY: M * R * R * 0.5, shape: 'ball' }, data: { scanLabel: TAG, name: TAG, masslineTetherable: true, packagedPropFile: FILE, packagedPropSlot: SLOT, packagedPropRadius: R, visualRadius: R, loot: [], salvagePool: {} } }` (the packaged-prop and masslineTetherable fields follow src/data/ceresAnchorWinching.js:96-112). Give each one a marker field in data (named in the row) so the scene finds it again after a reload: `state.entityList.find(e => e.alive !== false && e.data?.<marker> === true)`.\n- A passive ship is `makeShipEntitySpec(shipId, { team: 2, factionId, pos, rot, ai: { passive: true, archetype: 'passive' } })` from src/systems/ships.js:1991, then `spec.vel = { x: 0, z: 0 }` (precedent src/systems/anvilWork.js:744). Steer it with `steerIntentToward(e, x, z, stopR)` from src/systems/missionShared.js:1332: the fourth argument is a stop radius in wu (inside it the ship idles), never a boolean. Note `makeShipEntitySpec` returns no `physicsBody`, so set mass with `spec.mass = M; if (spec.physicsBody) spec.physicsBody.mass = M;` (precedent src/systems/missionStoryOps.js:2092-2093).\n- A scene that must hear a bus event (a dock, a kill) subscribes lazily from its step and registers the unsubscribe with the owner, so `init` (src/systems/missions.js:899-902, which re-runs and drops `this._unsubs`) cleans it up and a re-init subscribes again: `if (!owner._unsubs.includes(owner._<sceneName>Unsub)) { owner._<sceneName>Unsub = owner.bus.on(<event>, (p) => { ... write a field on owner.state.missions.backHalf.<sceneName> ... }); owner._unsubs.push(owner._<sceneName>Unsub); }`. The step reads and clears that field next tick.\n- A ship that leaves steers to its away point, recomputed each tick: with `u` the unit vector from the player to the ship, `away = { x: p.pos.x + u.x * 2000, z: p.pos.z + u.z * 2000 }`.\n- The Rope can take any `payload`, `wreck`, `pickup` or `asteroid` body with a physics body unless `data.masslineTetherable === false` (src/combat/targetSelect.js:39 and :70-88). Keep `masslineTetherable: true` on scene props anyway so the intent is explicit.\n- Tests: build the owner as `setup()` does in test/helpers/black-line-contest.mjs:9-30 (createGameState, createBus, the two-function helpers stub, `Object.create(missions)` + `owner.init`), skip `_installContract47aColdStart()`, set `state.story = { beatIndex, flags: {} }`, the sector and `state.mode = 'flight'`, add any station as `{ id, type: 'station', alive: true, pos, data: { stationId } }` in `state.entities`, `state.entityList` and `state.entityIndex.byStationId` (a Map; create it if missing), then call the scene step directly. Latch the player for real by copying test/helpers/black-line-contest.mjs:36-52 (combat state, attachment service, `tetherGameplay` with `tetherFire: true` aimed at the body), so `state.player.tether` is set by the live tether and never by hand.\n- Radio is `owner.bus.emit('comms:popup', { id, sender, text, category: 'story', ttl: 7 })`. Each line is said once per save unless the row says otherwise: guard it with a `said_<id>` boolean in the scene's state.\n1. +src/missions/callumChute.js `stepCallumChute(owner)`; add the call to `stepBackHalfScenes`. State `state.missions.backHalf.callumChute = { version: 1, phase: 'waiting', bodyIds: [], sweeperId: null, chipId: null }`. Saved outcome `flags.b5_chip = 'taken' | 'refused' | 'lost'`.\n2. Start: when `(state.story?.beatIndex | 0) === 5`, `!flags.b5_chip`, phase 'waiting', current sector `sector_tethys_junction`, `tethys = owner._liveStation('station_tethys')`, and the player is 250 to 900 wu from tethys.pos. Say CALLUM \"That's not a conversation for the floor.\" then (a second popup with id suffix _2) \"Chute's open. Take it or don't.\". Let `u` be the unit vector from tethys.pos to the player. Spawn the sweeper at `tethys.pos + u * 520` with `makeShipEntitySpec('ship_mule', { team: 2, factionId: 'faction_scn', pos, rot: Math.atan2(-u.z, -u.x), ai: { passive: true, archetype: 'passive' } })`, `spec.data.scanLabel = spec.data.name = 'Lane sweeper'`, `spec.data.weapons = []`, `spec.data.callumSweeper = true`; store its spawn point as `state.missions.backHalf.callumChute.sweeperAt = { x, z }` and each tick call `steerIntentToward(sweeper, sweeperAt.x, sweeperAt.z, 20)` so it holds station. Spawn seven bodies at `tethys.pos + u * 120 + perp * k * 18` for k = -3..3 (perp = { x: -u.z, z: u.x }), each with `vel = u * 9`: six refuse pods (R 14, M 12, H 30, FILE 'places/place_cargo_pod_standard_breached.glb', SLOT 'place', TAG 'Chute load', marker `callumChute: true`) and, at k = 1, the chip (R 7, M 2, H 5, FILE 'pods/pod_utility.glb', SLOT 'pod', TAG 'Evidence transfer chip', markers `callumChute: true, callumChip: true`). Phase 'stream'.\n3. On entering 'stream', subscribe lazily (scene rules) to `entity:killed` and set `state.missions.backHalf.callumChute.chipKilled = true` when `p.id === chipId`. Each tick in 'stream', run these checks in this order and stop at the first that sets `flags.b5_chip`: (a) any `callumChute` body within 40 wu of the sweeper is removed (`owner.helpers.removeEntity`); if it was the chip, `flags.b5_chip = 'lost'` and LANE SWEEPER says \"Compacted: one chute load.\". (b) If `chipKilled` is true, or the chip is present and dead (`alive === false` or hull <= 0): `'refused'`, CALLUM \"Expensive way to say no.\". (c) If the Rope is on the chip and the chip is within 260 wu of tethys.pos: remove the chip, `'taken'`, CALLUM \"That's the same thing, Wren.\", and add a Log line `owner.bus.emit('comms:popup', { id: 'callum_chip_log', sender: 'CAPTAIN\\u2019S LOG', text: 'Callum\\u2019s chip: evidence transfer, Drawer 44.', category: 'story', ttl: 9, persist: true })`. (d) If the chip is missing from `state.entities` with no kill recorded (a reload or a sector change: the chute bodies are not persistent), `'lost'` silently.\n4. When `flags.b5_chip` is set: phase 'leaving'; remove the remaining refuse pods; each tick `steerIntentToward(sweeper, away.x, away.z, 40)` and remove it once it is 1,600 wu from the player (or already missing), then phase 'done'.\n5. +test/b5-callum-chute.test.mjs: beatIndex 5, player 400 wu from Tethys: seven bodies and one sweeper spawn and drift outward; (i) latch the player to the chip (scene rules) and move both inside 260 wu: 'taken' and the canon line; (ii) fresh run, kill the chip (set `alive = false`, `hull = 0` and emit `entity:killed { id: chipId }`): 'refused'; (iii) fresh run, move the chip onto the sweeper: 'lost'.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/callumChute.js,src/missions/backHalfScenes.js,test/b5-callum-chute.test.mjs -- node --test test/b5-callum-chute.test.mjs test/story-campaign47a-live.test.mjs",
       "deletes": [],
@@ -31395,7 +31584,25 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "On the first undock from Tethys in Book 5, Callum says \"That's not a conversation for the floor.\" then \"Chute's open. Take it or don't.\" Seven bodies drift from the station toward a lane sweeper 520 wu out. One is a small chip canister. Rope it and bring it back to Tethys: \"That's the same thing, Wren.\" Shoot it: \"Expensive way to say no.\" Let the sweeper eat it: \"Compacted: one chute load.\"",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "\"Chute's open. Take it or don't.\"",
+        "sparks": [
+          "It is a fast, small, ugly bit of roping: pick one of seven from a moving row before a slow mouth closes.",
+          "The sweeper eats the others one by one while you choose. Each bite is a second less."
+        ],
+        "technique": [
+          "The chip is half the size of the bags and the only one that catches the light. No marker."
+        ],
+        "bar": [
+          "First try, most get it with one bag to spare."
+        ],
+        "traps": [
+          "Shooting it is an answer and gets its own line.",
+          "Wren and Callum's words stay as they are."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-B6-SETTLEMENT-POD",
@@ -31422,7 +31629,7 @@
       "tests": [
         "test/contract-47a-b6-empire-seed.test.mjs"
       ],
-      "player": "Right after the Empire Seed asset deploys, a Concord courier drops a pod in front of the ship: \"Settlement for 47-A. Taking it is signing.\" Rope it to any station and 450 cr lands (\"Signed. Roster updated.\"). Let go of it into the courier's hull and it bounces back to them: \"Returned to sender. Filed anyway.\" Ignore it and the courier leaves.",
+      "player": "They pay you for the first job, at last, in a pod. Taking it is signing. Or you swing it round and send it back through their window.",
       "design": "Brief section \"Book 6\". The 450 cr is the first job's pay: canon says \"the payment amount is correct\".\nScene module rules (all four scene rows use them):\n- A scene module is `export function stepX(owner)`. It is called once per sim tick from `stepBackHalfScenes(owner)` in src/missions/backHalfScenes.js (CONTENT-B4-STAMPED-CUT makes that file and wires it into src/systems/missions.js right after `stepLanternWardConversation(this);` at ~:1412, so it only runs in flight; in other rows its \"+\" only means it did not exist when the row was written: add one import and one call line to it). `owner` is the missions system: `owner.state`, `owner.bus`, `owner.helpers.spawnEntity(spec)`, `owner.helpers.removeEntity(id)`, `owner._liveStation(stationId)` (src/systems/missions.js:3585, returns the live station entity with global `pos`, or null). The precedent for the whole shape is src/missions/lanternWardConversation.js:19.\n- Deterministic: use `state.simTime` and `state.rng` only. Never Math.random or wall time. Each scene keeps `lastT` in its state and computes `const dt = lastT == null ? 0 : Math.max(0, simTime - lastT); lastT = simTime;` at the top of every tick.\n- Ashfall and other sector-local points become live positions with `sectorLocalToGlobalForSector({ x, z }, sectorId)` (src/data/sectorCoordinates.js:112). Entity `pos` is always global. Distances are 2D: `Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)`; speed is `Math.hypot(e.vel.x, e.vel.z)`.\n- Saved facts are `state.story.flags.<name>` strings or booleans (`const flags = (state.story ??= {}).flags ??= {};`). `state.story` is saved whole (src/systems/missionStoryOps.js:3438 and :3706), so flags need no save code. Per-scene working state lives on `state.missions.backHalf.<sceneName> = { version: 1, ... }`. The missions save is a whitelist (src/systems/missionStoryOps.js ~:3440-3470 serialize, ~:3560-3590 load), so CONTENT-B4-STAMPED-CUT adds the one `backHalf` key to both; no other row touches save code. Create `state.missions.backHalf` and a scene's slot only on the tick that scene first spawns, speaks or sets a flag; a scene with nothing to do reads `state.missions.backHalf?.<sceneName>` and returns without writing, so saves and replays that never meet a scene stay byte-identical. No other save shape changes.\n- The player is `state.entities.get(state.playerId)`. The Rope is on body B when `state.player?.tether?.active && state.player.tether.targetId === B.id` (src/systems/missionObjectiveOps.js:134).\n- A towable prop body is: `{ type: 'payload', alive: true, team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: R, mass: M, hull: H, hullMax: H, collides: true, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: R, mass: M, inertiaY: M * R * R * 0.5, shape: 'ball' }, data: { scanLabel: TAG, name: TAG, masslineTetherable: true, packagedPropFile: FILE, packagedPropSlot: SLOT, packagedPropRadius: R, visualRadius: R, loot: [], salvagePool: {} } }` (the packaged-prop and masslineTetherable fields follow src/data/ceresAnchorWinching.js:96-112). Give each one a marker field in data (named in the row) so the scene finds it again after a reload: `state.entityList.find(e => e.alive !== false && e.data?.<marker> === true)`.\n- A passive ship is `makeShipEntitySpec(shipId, { team: 2, factionId, pos, rot, ai: { passive: true, archetype: 'passive' } })` from src/systems/ships.js:1991, then `spec.vel = { x: 0, z: 0 }` (precedent src/systems/anvilWork.js:744). Steer it with `steerIntentToward(e, x, z, stopR)` from src/systems/missionShared.js:1332: the fourth argument is a stop radius in wu (inside it the ship idles), never a boolean. Note `makeShipEntitySpec` returns no `physicsBody`, so set mass with `spec.mass = M; if (spec.physicsBody) spec.physicsBody.mass = M;` (precedent src/systems/missionStoryOps.js:2092-2093).\n- A scene that must hear a bus event (a dock, a kill) subscribes lazily from its step and registers the unsubscribe with the owner, so `init` (src/systems/missions.js:899-902, which re-runs and drops `this._unsubs`) cleans it up and a re-init subscribes again: `if (!owner._unsubs.includes(owner._<sceneName>Unsub)) { owner._<sceneName>Unsub = owner.bus.on(<event>, (p) => { ... write a field on owner.state.missions.backHalf.<sceneName> ... }); owner._unsubs.push(owner._<sceneName>Unsub); }`. The step reads and clears that field next tick.\n- A ship that leaves steers to its away point, recomputed each tick: with `u` the unit vector from the player to the ship, `away = { x: p.pos.x + u.x * 2000, z: p.pos.z + u.z * 2000 }`.\n- The Rope can take any `payload`, `wreck`, `pickup` or `asteroid` body with a physics body unless `data.masslineTetherable === false` (src/combat/targetSelect.js:39 and :70-88). Keep `masslineTetherable: true` on scene props anyway so the intent is explicit.\n- Tests: build the owner as `setup()` does in test/helpers/black-line-contest.mjs:9-30 (createGameState, createBus, the two-function helpers stub, `Object.create(missions)` + `owner.init`), skip `_installContract47aColdStart()`, set `state.story = { beatIndex, flags: {} }`, the sector and `state.mode = 'flight'`, add any station as `{ id, type: 'station', alive: true, pos, data: { stationId } }` in `state.entities`, `state.entityList` and `state.entityIndex.byStationId` (a Map; create it if missing), then call the scene step directly. Latch the player for real by copying test/helpers/black-line-contest.mjs:36-52 (combat state, attachment service, `tetherGameplay` with `tetherFire: true` aimed at the body), so `state.player.tether` is set by the live tether and never by hand.\n- Radio is `owner.bus.emit('comms:popup', { id, sender, text, category: 'story', ttl: 7 })`. Each line is said once per save unless the row says otherwise: guard it with a `said_<id>` boolean in the scene's state.\n1. +src/missions/settlementPod.js `stepSettlementPod(owner)`; add the call to `stepBackHalfScenes`. State `state.missions.backHalf.settlementPod = { version: 1, phase: 'waiting', podId: null, courierId: null, since: 0 }`. Outcome `flags.b6_settlement = 'kept' | 'returned' | 'unsigned'`.\n2. Start: in flight, when `flags.empire_seed_complete === true` (set at src/systems/missionObjectiveOps.js:1964) and `!flags.b6_settlement` and phase 'waiting'. Courier: `makeShipEntitySpec('ship_kestrel', { team: 2, factionId: 'faction_scn', pos: { x: p.pos.x + Math.cos(p.rot) * 400, z: p.pos.z + Math.sin(p.rot) * 400 }, rot: p.rot + Math.PI, ai: { passive: true, archetype: 'passive' } })`, `spec.vel = { x: 0, z: 0 }`, then on `spec.data`: `appearance = { hullColor: '#E8ECF2', accentColor: '#2F6BFF', finish: 'satin', wear: 0, decalId: 'none' }`, `scanLabel = name = 'Concord courier'`, `weapons = []`, `settlementCourier = true`. Pod 260 wu ahead of the player: R 14, M 20, H 200, FILE 'pods/pod_cargo_container.glb', SLOT 'pod', TAG '47-A · Settlement · Payment pending', marker `settlementPod: true`. Say COURIER \"Settlement for 47-A. Taking it is signing.\". Phase 'offered', since = simTime. Each tick the courier holds 140 wu behind the pod on the far side from the player (`steerIntentToward(courier, pod.pos.x + d.x * 140, pod.pos.z + d.z * 140, 20)` with d the unit vector player to pod). Also require `!state.story.endgameResolved` to start.\n3. Keep: the Rope is on the pod and the pod is within 260 wu of any `e.type === 'station'` entity in `state.entityList`: remove the pod, `economy:grantCredits { amount: 450, reason: 'story:b6_settlement' }`, `'kept'`, COURIER \"Signed. Roster updated.\".\n4. Return: pod within `pod.radius + courier.radius + 4` of the courier while the Rope is NOT on the pod: remove the pod, `'returned'`, COURIER \"Returned to sender. Filed anyway.\".\n5. Ignore: `simTime - since >= 120`: remove the pod if it is still there, `'unsigned'`, no line. A pod that is shot dead or goes missing before an outcome changes nothing until this rule fires; while the pod is missing, the courier holds its current position (`steerIntentToward(courier, courier.pos.x, courier.pos.z, 20)`).\n6. After any outcome: phase 'leaving'; each tick `steerIntentToward(courier, away.x, away.z, 40)` and remove it once it is 1,600 wu from the player (or already missing), then phase 'done'.\n7. +test/b6-settlement-pod.test.mjs: set `empire_seed_complete`, tick in flight: one pod and one passive courier; (i) latch the player to the pod (scene rules) and move both beside a station entity: 'kept', a 450 grant; (ii) fresh run, move the untethered pod onto the courier: 'returned'; (iii) fresh run, advance simTime 121 s: 'unsigned' and no grant.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/settlementPod.js,src/missions/backHalfScenes.js,test/b6-settlement-pod.test.mjs -- node --test test/b6-settlement-pod.test.mjs test/contract-47a-b6-empire-seed.test.mjs",
       "deletes": [],
@@ -31434,7 +31641,25 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "Right after the Empire Seed asset deploys, a Concord courier drops a pod in front of the ship: \"Settlement for 47-A. Taking it is signing.\" Rope it to any station and 450 cr lands (\"Signed. Roster updated.\"). Let go of it into the courier's hull and it bounces back to them: \"Returned to sender. Filed anyway.\" Ignore it and the courier leaves.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "\"Returned to sender. Filed anyway.\"",
+        "sparks": [
+          "The game's one move is the answer: you refuse a contract by letting go of it at 90.",
+          "450 credits, exactly what the first run promised. Somebody kept the paper for the whole game."
+        ],
+        "technique": [
+          "The courier waits behind the pod in a straight line from you. So the throw is an easy one, and it is meant to be."
+        ],
+        "bar": [
+          "You see all three ways out without being told."
+        ],
+        "traps": [
+          "A bounce off the courier is the whole joke. Give it no damage rule of its own.",
+          "No timer on the screen."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-B5-B7-CALLERS",
@@ -31462,7 +31687,7 @@
       "tests": [
         "test/story-campaign47a-live.test.mjs"
       ],
-      "player": "Filed the crate: in Book 5 Hale says \"Your crate filed clean. Your ship never does.\" Kept it: Mira says \"A stamped crate walked out of Helios. Callum heard.\" Signed for the settlement: the first time the pilot enters Ashfall the signal says \"Long-form transmission. Eleven years. Your name's in it.\"",
+      "player": "Filed the crate? Hale says so. Kept it? Callum heard. Signed? Then your name is in the last message.",
       "design": "Brief tables \"Book 5\" and \"Book 7\" (the caller tables). Why a scene and not the beat opener: Book 4 advances to Book 5 on the door operation's completion (`_advanceEmbodiedStoryMission` runs before the crate exists), and Book 6 advances when the asset deploys, before the pod arrives. So the choice speaks at the next moment it can be true, and the live beat openers stay as they are.\nScene module rules (all four scene rows use them):\n- A scene module is `export function stepX(owner)`. It is called once per sim tick from `stepBackHalfScenes(owner)` in src/missions/backHalfScenes.js (CONTENT-B4-STAMPED-CUT makes that file and wires it into src/systems/missions.js right after `stepLanternWardConversation(this);` at ~:1412, so it only runs in flight; in other rows its \"+\" only means it did not exist when the row was written: add one import and one call line to it). `owner` is the missions system: `owner.state`, `owner.bus`, `owner.helpers.spawnEntity(spec)`, `owner.helpers.removeEntity(id)`, `owner._liveStation(stationId)` (src/systems/missions.js:3585, returns the live station entity with global `pos`, or null). The precedent for the whole shape is src/missions/lanternWardConversation.js:19.\n- Deterministic: use `state.simTime` and `state.rng` only. Never Math.random or wall time. Each scene keeps `lastT` in its state and computes `const dt = lastT == null ? 0 : Math.max(0, simTime - lastT); lastT = simTime;` at the top of every tick.\n- Ashfall and other sector-local points become live positions with `sectorLocalToGlobalForSector({ x, z }, sectorId)` (src/data/sectorCoordinates.js:112). Entity `pos` is always global. Distances are 2D: `Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)`; speed is `Math.hypot(e.vel.x, e.vel.z)`.\n- Saved facts are `state.story.flags.<name>` strings or booleans (`const flags = (state.story ??= {}).flags ??= {};`). `state.story` is saved whole (src/systems/missionStoryOps.js:3438 and :3706), so flags need no save code. Per-scene working state lives on `state.missions.backHalf.<sceneName> = { version: 1, ... }`. The missions save is a whitelist (src/systems/missionStoryOps.js ~:3440-3470 serialize, ~:3560-3590 load), so CONTENT-B4-STAMPED-CUT adds the one `backHalf` key to both; no other row touches save code. Create `state.missions.backHalf` and a scene's slot only on the tick that scene first spawns, speaks or sets a flag; a scene with nothing to do reads `state.missions.backHalf?.<sceneName>` and returns without writing, so saves and replays that never meet a scene stay byte-identical. No other save shape changes.\n- The player is `state.entities.get(state.playerId)`. The Rope is on body B when `state.player?.tether?.active && state.player.tether.targetId === B.id` (src/systems/missionObjectiveOps.js:134).\n- A towable prop body is: `{ type: 'payload', alive: true, team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: R, mass: M, hull: H, hullMax: H, collides: true, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: R, mass: M, inertiaY: M * R * R * 0.5, shape: 'ball' }, data: { scanLabel: TAG, name: TAG, masslineTetherable: true, packagedPropFile: FILE, packagedPropSlot: SLOT, packagedPropRadius: R, visualRadius: R, loot: [], salvagePool: {} } }` (the packaged-prop and masslineTetherable fields follow src/data/ceresAnchorWinching.js:96-112). Give each one a marker field in data (named in the row) so the scene finds it again after a reload: `state.entityList.find(e => e.alive !== false && e.data?.<marker> === true)`.\n- A passive ship is `makeShipEntitySpec(shipId, { team: 2, factionId, pos, rot, ai: { passive: true, archetype: 'passive' } })` from src/systems/ships.js:1991, then `spec.vel = { x: 0, z: 0 }` (precedent src/systems/anvilWork.js:744). Steer it with `steerIntentToward(e, x, z, stopR)` from src/systems/missionShared.js:1332: the fourth argument is a stop radius in wu (inside it the ship idles), never a boolean. Note `makeShipEntitySpec` returns no `physicsBody`, so set mass with `spec.mass = M; if (spec.physicsBody) spec.physicsBody.mass = M;` (precedent src/systems/missionStoryOps.js:2092-2093).\n- A scene that must hear a bus event (a dock, a kill) subscribes lazily from its step and registers the unsubscribe with the owner, so `init` (src/systems/missions.js:899-902, which re-runs and drops `this._unsubs`) cleans it up and a re-init subscribes again: `if (!owner._unsubs.includes(owner._<sceneName>Unsub)) { owner._<sceneName>Unsub = owner.bus.on(<event>, (p) => { ... write a field on owner.state.missions.backHalf.<sceneName> ... }); owner._unsubs.push(owner._<sceneName>Unsub); }`. The step reads and clears that field next tick.\n- A ship that leaves steers to its away point, recomputed each tick: with `u` the unit vector from the player to the ship, `away = { x: p.pos.x + u.x * 2000, z: p.pos.z + u.z * 2000 }`.\n- The Rope can take any `payload`, `wreck`, `pickup` or `asteroid` body with a physics body unless `data.masslineTetherable === false` (src/combat/targetSelect.js:39 and :70-88). Keep `masslineTetherable: true` on scene props anyway so the intent is explicit.\n- Tests: build the owner as `setup()` does in test/helpers/black-line-contest.mjs:9-30 (createGameState, createBus, the two-function helpers stub, `Object.create(missions)` + `owner.init`), skip `_installContract47aColdStart()`, set `state.story = { beatIndex, flags: {} }`, the sector and `state.mode = 'flight'`, add any station as `{ id, type: 'station', alive: true, pos, data: { stationId } }` in `state.entities`, `state.entityList` and `state.entityIndex.byStationId` (a Map; create it if missing), then call the scene step directly. Latch the player for real by copying test/helpers/black-line-contest.mjs:36-52 (combat state, attachment service, `tetherGameplay` with `tetherFire: true` aimed at the body), so `state.player.tether` is set by the live tether and never by hand.\n- Radio is `owner.bus.emit('comms:popup', { id, sender, text, category: 'story', ttl: 7 })`. Each line is said once per save unless the row says otherwise: guard it with a `said_<id>` boolean in the scene's state.\n1. +src/missions/backHalfCallers.js `stepBackHalfCallers(owner)`; add the call to `stepBackHalfScenes`. State `state.missions.backHalf.backHalfCallers = { version: 1, said: {} }`.\n2. Book 5: in flight, when `(state.story?.beatIndex | 0) === 5`: `flags.b4_cut === 'filed'` and not said `b5_filed` gives `comms:popup { id: 'b5_open_filed', sender: 'HALE', text: 'Your crate filed clean. Your ship never does.', category: 'story', ttl: 7 }`; `'kept'` and not said `b5_kept` gives `{ id: 'b5_open_kept', sender: 'MIRA', text: 'A stamped crate walked out of Helios. Callum heard.' }`. Mark said. Any other value: nothing.\n3. Book 7: in flight, the first tick in `sector_ashfall_reach` with `(state.story?.beatIndex | 0) >= 7` and `flags.b6_settlement === 'kept'` and not said `b7_signed`: `{ id: 'b7_signed', sender: 'ASHFALL REACH', text: \"Long-form transmission. Eleven years. Your name's in it.\", category: 'story', ttl: 9 }`. Mark said. Other outcomes: nothing (the live `late_ashfall_signal` already speaks).\n4. +test/back-half-callers.test.mjs: beat 5 with `b4_cut = 'filed'`: one HALE popup with the exact text, none on the next tick; with 'kept': MIRA; with 'loose': none until it becomes 'filed'. Beat 7 in Ashfall with `b6_settlement = 'kept'`: one ASHFALL REACH popup; with 'returned': none.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/backHalfCallers.js,src/missions/backHalfScenes.js,test/back-half-callers.test.mjs -- node --test test/back-half-callers.test.mjs test/story-campaign47a-live.test.mjs",
       "deletes": [],
@@ -31474,7 +31699,24 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "Filed the crate: in Book 5 Hale says \"Your crate filed clean. Your ship never does.\" Kept it: Mira says \"A stamped crate walked out of Helios. Callum heard.\" Signed for the settlement: the first time the pilot enters Ashfall the signal says \"Long-form transmission. Eleven years. Your name's in it.\"",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "\"Long-form transmission. Eleven years. Your name's in it.\"",
+        "sparks": [
+          "Nobody tells you that it mattered. They just know.",
+          "The same signal, with four more words, because of a pod you roped an hour ago."
+        ],
+        "technique": [
+          "Three checks and three lines in one small file. Follow the steps as they stand."
+        ],
+        "bar": [
+          "Each line is said once in a whole game."
+        ],
+        "traps": [
+          "If the flag is missing, say nothing. The ordinary line is there already."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-BACK-HALF-RADIO",
@@ -31516,7 +31758,7 @@
         "test/garden-first-return.test.mjs",
         "test/nest-outcome-handoff.test.mjs"
       ],
-      "player": "The late-game messages read like people and paperwork, not a terminal in capitals: \"Contract 47-A. Payment pending. Advise availability.\" The final prompts ask a plain question: \"Sign for the stowage?\"",
+      "player": "The office writes like an office: \"Contract 47-A. Payment pending. Advise availability.\" And the last question of the game is four words long: \"Sign for the stowage?\"",
       "design": "Text only, except the one button-label condition in 3b. Change no id, sender, beat, flag or note. Keep `[PLAYER SHIP ID]` where it is (src/systems/story.js:558 replaces it).\n1. src/data/narrative.js, the `text` of these rows (find each by id; ~:216-250): `pers_47a_pending` \"Contract 47-A. Payment pending. Advise availability.\"; `pers_slate_return` \"To Slate, Pit shipyard. Berth four. We know which seam.\"; `pers_voss_suspended` \"Voss filing suspended. Dispute pending. New crew, advise.\"; `pers_kessler_margin` \"Kessler. Your discrepancy closed itself. Signed: Vale, D.\"; `late_blocked_sender` \"Sender blocked.\"; `late_registry_unknown` \"[PLAYER SHIP ID]. Active. Operator unknown.\"; `late_ashfall_signal` \"Long-form transmission. Eleven years. Receiving?\"; `late_atmo_debt` \"Atmo debt, the Pit. Closure pending. Authorized: D. Vale.\"; `late_algo_recommend` \"Reallocate underserviced air. Net benefit positive. Signed, D. Vale.\".\n2. src/story/endings/endingDefs.js `confirmPrompt` (:22, :43, :57, :71, :85, :99): A \"Sign for the stowage?\", B \"Leave it with no name?\", C \"Jump without destination?\", D \"Keep the ledger and stay?\", E \"Accept the next run?\", sandbox \"Continue without final disposition?\".\n2b. src/systems/story.js, two live copies of the old capitals: the Choice C departure prompt (~:1015) `promptText: 'JUMP WITHOUT DESTINATION?'` becomes `'Jump without destination?'`; the `ashfall_arrival` comm (~:2013) text becomes \"Long-form transmission. Eleven years. Receiving?\" (the same words as `late_ashfall_signal`). Change nothing else in story.js.\n3. src/ui/comms.js fallbacks (~:1063, :1079, :1089): 'JUMP WITHOUT DESTINATION?' to 'Jump without destination?', 'CONTINUE WITHOUT FINAL DISPOSITION?' to 'Continue without final disposition?' (both places), 'CONFIRM FINAL DISPOSITION?' to 'Confirm final disposition?'.\n3b. src/ui/comms.js `presentPhysicalChoice` (~:1042-1044): the D labels `['Depart', 'Stay']` apply only when a `decision` object is passed (the live Choice D departure prompt at ~:1068). Write the ternary as `choice === 'D' && decision ? ['Depart', 'Stay'] : ...` so the irreversible confirm for D (from `endgame:confirmRequired`, ~:1085) shows `Confirm ending` / `Cancel` and its accept button files D, as every other ending does.\n4. Regenerate the catalog: `node scripts/extract-localization.mjs --write` (it rewrites en-US.generated.json and readiness.generated.js; both are in this row's files).\n5. Tests that pin the old capitals in story-endings.test.mjs and sfq-b069-chapter-transitions.test.mjs get the new text in their expectation. sfq-b069 must still assert the placeholder is replaced. Leave `OPERATOR: UNKNOWN` in src/story/endings/publicIdentity.js and the chart alone: that is a map label, not radio.\n\nPART OF THIS JOB SINCE 1 JANUARY 2027 (it was CONTENT-47A-RADIO-PLAIN, \"The Book 0 to 3 radio speaks without units, codes or capitals\"). What the pilot gets: The popups the mission code sends during Books 0 to 3 read like people talking: \"The sample's yours. Bring it home.\" instead of \"Recovered sample: 12.4 t on the line.\", and \"Foreman's down.\" instead of \"FOREMAN DOWN.\". The recode of the alloy crate is no longer announced in capitals; the crate's own tag shows it (PLAY-SCALE-4-READS-HEAVY).\nText only in src/systems/missionStoryOps.js. Change no id, sender key, condition, number or event the simulation reads. Every line is sentence case and 12 words or fewer. Anchors are approximate; find each by its current text.\n1. `_resolveContract47aSkim` (~:2326-2332): the LANE TRAFFIC popup text becomes `outcome === 'lost' ? 'The black ship took the sample. Its trail runs back to Helios.' : \"The sample's yours. Bring it home to Helios.\"`. The LINE STRAIN popup text becomes `outcome === 'lost' ? 'Rope came back empty.' : 'Rope holds. The sample pulls like something twice its size.'`.\n2. The silentRecat block (~:1918-1927, `MANIFEST RE-CODED: ...`): delete the `comms:popup` emit. Keep `m.params.silentRecatDone = true;`.\n3. The Scale 4 handoff (~:2030-2037): delete the `slip` constant and its `plateRead`/`trueRead` destructure, and emit `text: handoff.text`.\n4. The B2 compost handoff (ROOK, ~:2042): text becomes `\"Garden's growing. The Nest sits in the south radiation lane. Come in from the east.\"` (three short lines in one string).\n5. The B2 nest handoff (~:2055): keep `${outcome}${gift}${practice}` and replace the tail `Tethys has the Registry Writ. Dock and read it; scan the named ship before choosing force or custody.` with ` Rook has a name for you at Tethys.`.\n6. B3 `variance_delivery` (SLATE, ~:1937): `\"Core's in. Now the Maw's blocking the reactor. Feed it slag.\"`. B3 `feed_the_maw` (LANE TRAFFIC, ~:1943): with receiving, `\"Maw's off the lane. Foreman next, at Vesta Forge.\"`; without, `\"Maw's stunned and off the lane. It'll den somewhere hungry.\"`. B3 `foreman_feud` (YARD FEED, ~:1950): `\"Foreman's down.\" + gift + ' Helios next. Forge can patch your hull.'`.\n7. The VARIANCE seam lines (~:3020-3037): `[null, 'Spike one. Slate logs it.', 'Spike two. The Rope groans.', 'Spike three. One more and the weld goes.']`, the fallback `` `Spike ${spikes}. The Rope holds.` ``, and the fourth: `'Fourth spike. The weld let go, like Slate said. Dock to file it.'`.\n8. `_onBookContractAccepted(inst)` (~:3100), two Book 3 accept popups that still carry units. The `variance_delivery` + `isSlateCore(inst)` popup (SLATE, ~:3113): keep the `${custody ? 'Elroy is in custody. ' : ''}` prefix and replace the rest with `My core sits northwest of Ceres Refinery. It outweighs your ship. Swing wide of the gantry. Brake early. Let go when it points at the receiving beacon.`. The `feed_the_maw` + `hasMawReceiving(inst)` popup (CERES TRAFFIC, ~:3121): the text becomes `\"Three hot-slag pods, three solid hits on the Maw. Watch for the Foreman's tug. Pull against it or shoot it off. Then drag the Maw west to the beacon, dead slow. Lost pods void this detail.\"` (no `${mawHandlingRead(...)}`: it prints a tonnage). Then remove `mawHandlingRead` from the mawWorksite.js import on line ~8; this popup was its only use in this file (`git grep -n mawHandlingRead -- src/systems/missionStoryOps.js` prints nothing).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/narrative.js,src/story/endings/endingDefs.js,src/ui/comms.js,src/systems/story.js,src/localization/catalogs/en-US.generated.json,src/localization/catalogs/readiness.generated.js,test/story-endings.test.mjs,test/sfq-b069-chapter-transitions.test.mjs -- node --test test/story-endings.test.mjs test/sfq-b069-chapter-transitions.test.mjs test/ending-choice-c-route.test.mjs test/ending-choice-e-route.test.mjs && node scripts/extract-localization.mjs --check\nFrom CONTENT-47A-RADIO-PLAIN: node scripts/test-kit/own-tree.mjs --own=src/systems/missionStoryOps.js,test/w533-books-0-2.test.mjs,test/w534-books-3-4.test.mjs,test/garden-first-return.test.mjs,test/nest-outcome-handoff.test.mjs -- node --test test/story-campaign47a-live.test.mjs test/w533-books-0-2.test.mjs test/w534-books-3-4.test.mjs test/garden-first-return.test.mjs test/nest-outcome-handoff.test.mjs. Known pins to rewrite (find each by its text): w533-books-0-2.test.mjs :257 `recat.includes('MANIFEST RE-CODED')` becomes `!recat.includes('MANIFEST RE-CODED')` (the popup is gone; the crate's tag shows the recode); w534-books-3-4.test.mjs :452 /receiving beacon 320 m east.*below 18 m\\/s/ becomes /Let go when it points at the receiving beacon/ (keep :451 /northwest of Ceres Refinery/i), :471 'Core received at Ceres' becomes \"Core's in\", :496 'FOURTH SPIKE' becomes 'Fourth spike'; garden-first-return.test.mjs :55-56 /240t run is optional/, /Approach from the east/ and /fight or withdraw alive/ become /Garden's growing/ and /Come in from the east/; nest-outcome-handoff.test.mjs :58 /Tethys has the Registry Writ/ becomes /Rook has a name for you at Tethys/. Any other test that pins an old string gets rewritten to the new line. Each rewritten pin carries the message \"radio without units or capitals (DIRECT-47A-SCENES)\". Then: `git diff -U0 -- src/systems/missionStoryOps.js | grep \"^+[^+]\" | grep -v \"CERES TRAFFIC\" | grep -E \"[0-9] ?t\\b|m/s|REF |[A-Z]{5,} [A-Z]{4,}\"` prints nothing (the CERES TRAFFIC sender sits on the same line as its text).",
       "deletes": [],
@@ -31528,7 +31770,25 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "The late-game messages read like people and paperwork, not a terminal in capitals: \"Contract 47-A. Payment pending. Advise availability.\" The final prompts ask a plain question: \"Sign for the stowage?\"",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "A message eleven years old starts with \"Receiving?\"",
+        "sparks": [
+          "The quieter it is, the worse it gets. Vale never raises his voice, and he signs everything.",
+          "No capitals anywhere, until one day the player sees their own name missing."
+        ],
+        "technique": [
+          "Find each text by its id or its old words, change only the words, and run the catalog step at the end."
+        ],
+        "bar": [
+          "Read aloud, every line could come from a person or a form."
+        ],
+        "traps": [
+          "Line numbers have moved. Change no id, sender or condition.",
+          "Everything in quotation marks is finished. Use it word for word."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-STOWAGE-SHAFT",
@@ -31557,7 +31817,7 @@
         "test/plants-activation.test.mjs",
         "test/plants-sector-frame.test.mjs"
       ],
-      "player": "Under the vault marker in Ashfall a square shaft drops 300 wu into the dark. At the floor the pile, a lattice of containers stencilled \"Stowage 44 · REF 44-C · Do not weigh\", sits in a cradle held by four clamps. Break each clamp with guns or the Rope and the pile is free to haul up the shaft: the heaviest climb in the game, seen from behind the ship.",
+      "player": "Everything you ever delivered is down there in the dark, in one pile, held by four clamps. Break them, hook on, and climb.",
       "design": "Brief section \"Book 7\", row \"Chase set piece\". src/data/deepPlaces.js and src/systems/plants/deepPlaces.js are CREATED by CONTENT-DEEP-PLACES-OWNER (this row depends on it). The \"+\" only means they do not exist today: you add one row to the first and one line to the second. Follow that row's puzzle contract exactly (the `{ enter(ctx), tick(ctx, dt), leave(ctx) }` shape, the `ctx` helpers, 6 Hz ticks that integrate dt, saved facts as `ctx.flags.deep_<place>_<fact>` booleans, `enter` rebuilding from the flags).\n1. src/data/deepPlaces.js `DEEP_PLACES`: add `Object.freeze({ id: 'deep_stowage44', name: 'Stowage 44', sectorId: 'sector_ashfall_reach', at: { x: -1480, z: 320 }, approach: 900, release: 1100, signpost: { at: 1500, sender: 'ASH CACHE', text: \"Forty-four's below us. Nobody signs for it.\" }, box: { halfX: 90, halfZ: 90, floorY: -300, ceilingY: 10, pullY: -120, columns: [] }, shells: [ { id: 'walls', slabs: [ ...the four wall slabs below ] }, { id: 'floor', slabs: [ the floor slab below ] } ], palette: { plate: '#2A2622', trim: '#FF3FA4', light: '#FFB45A' } })`, freezing every nested object. The four wall slabs: `{ x: 0, z: -94, hx: 98, hz: 4, y0: -310, y1: -30 }`, `{ x: 0, z: 94, hx: 98, hz: 4, y0: -310, y1: -30 }`, `{ x: 94, z: 0, hx: 4, hz: 90, y0: -310, y1: -30 }`, `{ x: -94, z: 0, hx: 4, hz: 90, y0: -310, y1: -30 }`; the floor slab: `{ x: 0, z: 0, hx: 90, hz: 90, y0: -310, y1: -302 }`. (`at` is the vault marker, src/data/sectorAnchors.js:306.)\n2. +src/systems/deepPlaces/stowage44.js `export const stowage44`; register `deep_stowage44: stowage44` in `PUZZLES` (src/systems/plants/deepPlaces.js). Every spawn below is `ctx.spawnBody(name, spec, offset)` (offset from the place centre; the owner converts it to global and keeps y). enter(ctx): (a) If `!ctx.flags.deep_stowage44_freed`: spawn the four shackles, names `shackle_0` to `shackle_3`, at the cradle corners, offsets `{ x: ±72, y: -288, z: ±72 }` (0: +,+; 1: +,-; 2: -,+; 3: -,-; 102 wu from centre, clear of the pile's 60 and the walls at 90; bottom at -302 on the floor slab), each `{ type: 'payload', team: 2, radius: 14, mass: 30, hull: 60, hullMax: 60, collides: true, vel: { x: 0, y: 0, z: 0 }, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: 14, mass: 30, inertiaY: 2940, shape: 'ball' }, data: { depthHeld: true, scanLabel: 'Shackle', name: 'Shackle', masslineTetherable: true, packagedPropFile: 'places/place_salvage_clamp.glb', packagedPropSlot: 'place', packagedPropRadius: 14, visualRadius: 14, stowageShackle: n, loot: [], salvagePool: {} } }`, skipping any whose `ctx.flags.deep_stowage44_shackle_<n>` is true. (b) If `!ctx.flags.deep_stowage44_on_lane` and no alive entity in `ctx.state.entityList` has `data.stowage44 === true`, spawn `pile` at `{ x: 0, y: -240, z: 0 }` (bottom at -300, on the floor slab; once on the lane, PLAY-LONG-TOW-TENDERS owns respawning it) with `ctx.spawnBody('pile', stowagePileSpec(!ctx.flags.deep_stowage44_freed), { x: 0, y: -240, z: 0 })`. Export `stowagePileSpec(depthHeld)` from this file (PLAY-LONG-TOW-TENDERS imports it); it returns a NEW object: `{ type: 'payload', team: 0, radius: 60, mass: 300, hull: 1000000, hullMax: 1000000, collides: true, flags: { persistent: true, invuln: true }, vel: { x: 0, y: 0, z: 0 }, physicsBody: { schemaVersion: 1, revision: 0, dynamic: true, radius: 60, mass: 300, inertiaY: 540000, shape: 'ball' }, data: { stowage44: true, depthHeld, scanLabel: 'Stowage 44 · REF 44-C · Do not weigh', name: 'Stowage 44', masslineTetherable: true, packagedPropFile: 'places/place_container_rack.glb', packagedPropSlot: 'place', packagedPropRadius: 60, visualRadius: 60, loot: [], salvagePool: {} } }`. Held means: every tick while `data.depthHeld` is true, set the body's `vel` to `{ x: 0, y: 0, z: 0 }` (the CONTENT-LEDGER-CORE-JOB rule for its counterweight and shackle); release means set `data.depthHeld = false` and stop.\n3. tick(ctx, dt): the pile is `ctx.state.entityList.find(e => e.alive !== false && e.data?.stowage44 === true)` (it may be a persistent pile from an earlier visit, not in ctx.bodies). Shackle mass is 30, the same as the Ledger Core shackle, so the Rope can drag one off its seat. For each shackle n not yet broken (`ctx.bodies.get('shackle_' + n)`): broken when the body is gone or `alive === false` or `hull <= 0`, or it is roped by the pilot (an entry in `state.combat.attachments.byId` with `targetId === shackle.id && ownerId === state.playerId`) and more than 30 wu (3D) from its seat (the CONTENT-LEDGER-CORE-JOB shackle rule). Shackles are held (vel zeroed) until broken, so only guns or the Rope move them. On break: set `ctx.flags.deep_stowage44_shackle_<n> = true`, `ctx.removeBody('shackle_' + n)`, emit `audio:cue { id: 'sfx_stowage_part', gain: 0.8, position: { x, z } (the shackle's global pos), source: 'deepPlaces' }`; on the first break say `ctx.say('THE KURTZ FIGURE', 'Four shackles. I counted them going on.', 'stowage_shackle')`. When all four are broken: `ctx.flags.deep_stowage44_freed = true`, set `pile.data.depthHeld = false`. When the freed pile first has `pos.y > -20`: say `ctx.say('THE KURTZ FIGURE', 'Eleven years I watched it go down.', 'stowage_lane')` and set `ctx.flags.deep_stowage44_on_lane = true`.\n4. Refile (written by PLAY-LONG-TOW-TENDERS): when enter finds `ctx.flags.deep_stowage44_refiled === true`, clear it and the freed, on_lane and four shackle flags first, then build as in step 2 (the pile and shackles return).\n5. leave(ctx): the deep-places owner removes non-persistent bodies; the pile is persistent and stays wherever it is.\n6. +test/deep-stowage44.test.mjs (copy the harness of test/deep-places-owner.test.mjs, made by CONTENT-DEEP-PLACES-OWNER: its `boot`, `tick`, `latch` and the height-keeping spawn stub): the place row passes the owner's shape checks; `stowagePileSpec(false)` returns a new object with `data.stowage44 === true` and `data.depthHeld === false`; enter spawns four shackles and one pile at depth; breaking three keeps it held; breaking the fourth sets freed and releases it; re-entering after a save with two shackle flags spawns two shackles; a second enter with a live pile does not spawn a second pile; refiled resets everything.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/deepPlaces/stowage44.js,src/data/deepPlaces.js,src/systems/plants/deepPlaces.js,test/deep-stowage44.test.mjs -- node --test test/deep-stowage44.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs",
       "deletes": [],
@@ -31569,7 +31829,24 @@
         "DIRECT-47A-BACK-HALF (2026-12-21): Books 4 to 7 end on something the pilot moves; the game ends with the Long Tow of Stowage 44. Brief: plans/first-hour/briefs/dir.47a-books-4-7.md."
       ],
       "outcome": "Under the vault marker in Ashfall a square shaft drops 300 wu into the dark. At the floor the pile, a lattice of containers stencilled \"Stowage 44 · REF 44-C · Do not weigh\", sits in a cradle held by four clamps. Break each clamp with guns or the Rope and the pile is free to haul up the shaft: the heaviest climb in the game, seen from behind the ship.",
-      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      "brief": "plans/first-hour/briefs/dir.47a-books-4-7.md",
+      "craft": {
+        "moment": "The Rope goes tight, nothing moves, and then the whole floor comes with you.",
+        "sparks": [
+          "You know some of those crates. You brought them.",
+          "The heaviest thing in the game goes straight up, seen from behind, with the light far above. Letting go is always possible, and you will think about it."
+        ],
+        "technique": [
+          "It waits for the owner of the deep places (CONTENT-DEEP-PLACES-OWNER). If that is never built, put the pile in Morrowglass or in one of the rooms of the second world pass."
+        ],
+        "bar": [
+          "Nobody forgets this climb."
+        ],
+        "traps": [
+          "Write no second system for depth."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "PLAY-LONG-TOW-TENDERS",
@@ -36429,7 +36706,7 @@
       ],
       "tests": [],
       "player": "The face on the title, the icon and the walls is SpaceFace's own, and looks it at the size of a thumbnail.",
-      "design": "The mark in use (assets/brand/punk-smiley-spray-white.png) is a round face with X eyes and a tongue. A famous band's mark is a round face with X eyes and a tongue. Whether to change it is the owner's decision. This job draws the three choices and stops there: no mark in the game is replaced.\nWhat all three share: white paint only, on black or on nothing; no X eye, no tongue, no plain closed circle round the face; no yellow anywhere; no letters.\n1. New assets/brand/build-own-face.mjs, modelled on assets/brand/build-icons.mjs: hand-written geometry, one function for each face, rendered with sharp. It writes three SVG files and one contact sheet. Edges are sprayed: a 2 px soft edge at 512 px, and 140 speckles within 30 px of the outline placed by a seeded generator in the script, so a second run writes the same bytes.\ngear.svg. The outline is a gear with ten blunt teeth, one missing at two o'clock, the line 22 px thick at 512. Left eye: a washer, a ring with a hole. Right eye: one slash, top left to bottom right. Mouth: a flat grin of five square teeth, the second one gone. Three drips from the lower rim, 40, 90 and 60 px.\nplate.svg. The outline is a square plate with the top right corner cut off and four rivets. Left eye: a screw head with its slot level. Right eye: an empty bolt hole. Mouth: one crooked line of weld with six bumps, higher on the right. One drip, 110 px, from the left end of the mouth.\nloop.svg. The outline is the Rope: one line that goes round once, crosses itself at five o'clock and runs off the lower right as a straight cable with a hook at the end. Two dots for eyes, the right one twice the size. Mouth: wide open, one square tooth at the top. No drips.\n2. sheet.png, 900 x 2240, black: a row for each face and a last row for the mark in use, each at 512, 120 and 32 px, unlabelled except for one white bar, two bars, three bars and four bars at the left edge.\n3. pick.json: { \"schema\": \"spaceface.ownFace.v1\", \"pick\": null, \"choices\": [\"gear\", \"plate\", \"loop\", \"keep\"] }. The director shows the owner sheet.png and asks two things: which one, and where the first picture came from. The director writes the answer into pick.json. Ask for the answer by 1 February, before the store page goes to Valve. Keeping today's face is still theirs to choose; write it down with the date. The row closes when pick holds an answer. Until then every other job carries on with the mark in use.\nPutting the chosen face into the game is FX-OWN-FACE-IN. Do not start it here.",
+      "design": "The mark in use (assets/brand/punk-smiley-spray-white.png) is a round face with X eyes and a tongue. A famous band's mark is a round face with X eyes and a tongue. Whether to change it is the owner's decision. This job draws the three choices and stops there: no mark in the game is replaced.\nWhat all three share: white paint only, on black or on nothing; no X eye, no tongue, no plain closed circle round the face; no yellow anywhere; no letters.\n1. New assets/brand/build-own-face.mjs, modelled on assets/brand/build-icons.mjs: hand-written geometry, one function for each face, rendered with sharp. It writes three SVG files and one contact sheet. Edges are sprayed: a 2 px soft edge at 512 px, and 140 speckles within 30 px of the outline placed by a seeded generator in the script, so a second run writes the same bytes.\ngear.svg. The outline is a gear with ten blunt teeth, one missing at two o'clock, the line 22 px thick at 512. Left eye: a washer, a ring with a hole. Right eye: one slash, top left to bottom right. Mouth: a flat grin of five square teeth, the second one gone. Three drips from the lower rim, 40, 90 and 60 px.\nplate.svg. The outline is a square plate with the top right corner cut off and four rivets. Left eye: a screw head with its slot level. Right eye: an empty bolt hole. Mouth: one crooked line of weld with six bumps, higher on the right. One drip, 110 px, from the left end of the mouth.\nloop.svg. The outline is the Rope: one line that goes round once, crosses itself at five o'clock and runs off the lower right as a straight cable with a hook at the end. Two dots for eyes, the right one twice the size. Mouth: wide open, one square tooth at the top. No drips.\n2. sheet.png, 900 x 2240, black: a row for each face and a last row for the mark in use, each at 512, 120 and 32 px, unlabelled except for one white bar, two bars, three bars and four bars at the left edge.\n3. pick.json: { \"schema\": \"spaceface.ownFace.v1\", \"pick\": null, \"choices\": [\"gear\", \"plate\", \"loop\", \"keep\"] }. The director shows the owner sheet.png and asks two things: which one, and where the first picture came from. The director writes the answer into pick.json. Ask once. There is no date: nothing waits for it but the faces themselves. Keeping today's face is still theirs to choose; write it down with the date. The row closes when pick holds an answer. Until then every other job carries on with the mark in use.\nPutting the chosen face into the game is FX-PUNK-SMILEY-SHEETS. Do not start it here.",
       "check": "node scripts/test-kit/own-tree.mjs --own=assets/brand/build-own-face.mjs,test/own-face.test.mjs -- node --test test/own-face.test.mjs\nown-face.test.mjs: the script run twice into a temp folder gives the same three files; each SVG has only white fills and strokes and no text; pick.json parses and pick is null or one of the four choices. Look: open sheet.png. At 32 px each face still has two different eyes and a mouth, and no row could be taken for the last one.",
       "deletes": [],
       "firmness": "direct",
@@ -36440,7 +36717,28 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "The owner has three faces of SpaceFace's own to choose from, beside the one in use. Nothing in the game changes yet.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Somebody sees a sticker on a laptop, without the name, and says: that is the space game.",
+        "sparks": [
+          "The gear with one tooth missing: a machine that grins after a fight.",
+          "The loop: the face is drawn with one line, and the line is the Rope, and it runs off the edge with a hook on it. It is the only one that could not belong to anybody else."
+        ],
+        "technique": [
+          "Draw each by hand as a path, in one go, with the slight wobble of an arm. Then spray the edge: a soft 2 px rim and the speckles.",
+          "Judge at 32 px first. What you cannot read there has to go.",
+          "Put the three beside the face of today on one sheet, without names."
+        ],
+        "bar": [
+          "At 32 px the three look like three different faces.",
+          "Covering the eyes, you still know it is a face."
+        ],
+        "traps": [
+          "Robin chooses. Draw them and stop.",
+          "Not one famous band. No X eyes, no tongue, no plain circle."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "DIRECT-HAUL-TRAILER",
@@ -38864,7 +39162,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 43,
+      "priority": 39,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -38892,7 +39190,7 @@
         "test/night-r038.test.mjs"
       ],
       "player": "On Matinee a knock costs you one ship and they hit softer. On No Refunds it costs you five.",
-      "design": "Today a harder setting only sends more ships, which is more ammunition and double pay, and the easiest one never hits softer once the first three runs are over.\n1. src/data/swarmStakes.js: two new fields on each setting. Pressure, Scrap, score and the cap do not change. knock, the ships lost to a wall, a machine, a ship too heavy or a lit Dart: Matinee 1, House Rules 3, Late Show 4, No Refunds 5. pilotDamage: Matinee 0.7, the others 1.\n2. src/systems/haul.js reads knock from swarmStakeFor(run.telemetry.swarmStake) wherever it uses the knock count of 3. A Lancer still takes one.\n3. src/data/difficulty.js, the Swarm branch of difficultyDamageScale: a hit on the pilot takes the smaller of the new-pilot scale and pilotDamage, never the two multiplied.\n4. The lines at the door. Matinee: \"Fewer ships. They hit softer. Half score.\" Late Show: \"More ships. Four come off at a time. Score and a half.\" No Refunds: \"Most ships. Five come off at a time. Double score.\" House Rules keeps its line.\n5. Rewrite the header of swarmStakes.js, which promises that nothing touches damage, and the two test cases that expect full damage on Matinee: the end of the ramp test in test/swarm-survive-easy.test.mjs, and 'a first run on any stake takes the one newcomer ramp once, never a product' in test/gap-new-pilot-ramp.test.mjs, where every damage scale above 0.7 becomes 0.7 and the loss ratios follow from that.",
+      "design": "Today a harder setting only sends more ships, which is more ammunition and double pay, and the easiest one never hits softer once the first three runs are over.\n1. src/data/swarmStakes.js: two new fields on each setting. Pressure, Scrap, score and the cap do not change. knock, the ships lost to a wall, a machine, a ship too heavy or a lit Dart: Matinee 1, House Rules 3, Late Show 4, No Refunds 5. pilotDamage: Matinee 0.7, the others 1.\n2. src/systems/haul.js reads knock from swarmStakeFor(run.telemetry.swarmStake) wherever it uses the knock count of 3. A Lancer still takes one.\n3. src/data/difficulty.js, the Swarm branch of difficultyDamageScale: a hit on the pilot takes the smaller of the new-pilot scale and pilotDamage, never the two multiplied.\n4. The lines at the door. Matinee: \"Fewer ships. They hit softer. Half score.\" Late Show: \"More ships. Four come off at a time. Score and a half.\" No Refunds: \"Most ships. Five come off at a time. Double score.\" House Rules keeps its line.\n5. Rewrite the header of swarmStakes.js, which promises that nothing touches damage, and the two test cases that expect full damage on Matinee: the end of the ramp test in test/swarm-survive-easy.test.mjs, and 'a first run on any stake takes the one newcomer ramp once, never a product' in test/gap-new-pilot-ramp.test.mjs, where every damage scale above 0.7 becomes 0.7 and the loss ratios follow from that.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: haulKnockTakes(cause, count) in src/data/haul.js now decides how many come off, and a wall already takes a third at most. Give it a third argument, the knock count of the setting, 3 when it is missing, and use it wherever HAUL.knockCount stands in that function. The lines at the door have changed too and count in years. Write: Matinee \"Fewer ships. They hit softer. Half the sentence.\" Late Show \"More ships. Four come off at a time. Half as long again.\" No Refunds \"Most ships. Five come off at a time. Double time.\"",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmStakes.js,src/data/difficulty.js,src/systems/haul.js,test/swarm-survive-easy.test.mjs,test/swarm-stakes-haul.test.mjs,test/swarm-door-goal.test.mjs,test/gap-new-pilot-ramp.test.mjs -- node --test test/gap-new-pilot-ramp.test.mjs test/swarm-stakes-haul.test.mjs test/swarm-door-goal.test.mjs test/swarm-survive-easy.test.mjs test/haul.test.mjs. One wall hit sheds 1, 3, 4 and 5; a fourth-run pilot on Matinee takes 0.7; a first-run pilot on Matinee takes the smaller of the two, not the product. Then the same own-tree -- npm run -s check:sim:quick; no House Rules replay moves.",
       "deletes": [],
       "firmness": "direct",
@@ -38903,7 +39201,27 @@
         "Turnaround director, 21 December 2026: new jobs from the stranger, returning-player, buyer and publisher readings of the plan."
       ],
       "outcome": "On Matinee a knock costs you one ship and they hit softer. On No Refunds it costs you five.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "No Refunds. Eleven on the Rope, one scraped corner, and five of them are gone.",
+        "sparks": [
+          "Hard does not mean longer. It means your treasure is made of glass.",
+          "Matinee is the one to learn the haul on: you may bump into things, and the lump forgives you."
+        ],
+        "technique": [
+          "Two new numbers in src/data/swarmStakes.js, one new argument in src/data/haul.js, one reader in src/systems/haul.js near the line that calls haulKnockTakes.",
+          "pilotDamage goes into the Swarm branch of difficultyDamageScale: the smaller of two numbers, never the product.",
+          "Then the header comment and the two old tests the design names."
+        ],
+        "bar": [
+          "Blindfolded to the setting, you can tell Matinee from No Refunds after one wall."
+        ],
+        "traps": [
+          "House Rules must not change by a hair.",
+          "A recorded run on another setting will differ. Say so in the commit."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "DIRECT-THE-WHOLE-THIRTY",
