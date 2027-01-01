@@ -145,6 +145,36 @@ test('canonical guided round and countermeasure changes reach the actual main po
   } finally { lane.shutdown(); }
 });
 
+test('an incoming salvo gives one warning and follows the fastest arrival past the lamp cap', () => {
+  const main = createReadModel();
+  const player = { entityId: 1, occupantGeneration: 1, type: 'ship', alive: true, radius: 8, x: 0, z: 0, data: {} };
+  const missiles = Array.from({ length: 97 }, (_, i) => ({ entityId: 2 + i, occupantGeneration: 1,
+    type: 'projectile', alive: true, x: 100, z: 0, radius: 2,
+    data: { weaponId: 'wpn_missile_rack_m', kind: 'missile', turnRate: 1.5, targetId: 1, targetGeneration: 1 } }));
+  applySpawnInfos(main, [player, ...missiles]);
+  const h = renderer(main, 1), cues = [];
+  h.bus.on('audio:cue', e => cues.push(e));
+  const samples = missiles.map(m => ({ id: m.entityId, life: 1, worldEpoch: 1, x: 100, y: 0, z: 0,
+    guidance: main.entities.get(m.entityId), entity: { vel: { x: 40, z: 0 } } }));
+  h.system._weaponPresenter = { projectileSample: { pursuingPlayer: samples, otherSeekers: [] } };
+  const warn = () => h.system._emitSeekerTells(DT);
+  warn();
+  assert.deepEqual(cues, [], 'outbound rounds are silent');
+  samples[0].entity.vel.x = -40;
+  warn();
+  assert.equal(cues[0].id, 'sfx_seeker_inbound');
+  assert.equal(cues[0].captionOwned, false);
+  samples.at(-1).entity.vel.x = -400;
+  for (let i = 0; i < 12; i++) warn();
+  assert.ok(cues.length > 1 && cues.at(-1).rate > cues[0].rate);
+  assert.equal(cues.filter(c => !c.captionOwned).length, 1);
+  assert.equal(h.system._seekerTellNext.size, 96);
+  samples[0].guidance.data.returned = samples.at(-1).guidance.data.returned = true;
+  const count = cues.length;
+  for (let i = 0; i < 12; i++) warn();
+  assert.equal(cues.length, count);
+});
+
 test('committed missile poses join guidance from their own life and retire with the draw', () => {
   const main = createReadModel();
   const player = { entityId: 1, occupantGeneration: 1, type: 'ship', alive: true, x: 0, z: 0, data: {} };
@@ -196,6 +226,7 @@ test('committed missile poses join guidance from their own life and retire with 
     back.age = .13;
   }
   assert.ok(!tones.includes('sfx_lock_acquired'));
+  assert.ok(!tones.includes('sfx_seeker_inbound'));
   h.state.settings.accessibility.flashReduce = true;
   applySpawnInfos(main, [{ ...missile, occupantGeneration: 5 }]);
   presentWarnings(h);

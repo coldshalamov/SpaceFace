@@ -12,7 +12,7 @@ import {
   SEEKER_TELL_COLOR_OTHER, SEEKER_TELL_COLOR_YOU, SEEKER_TELL_COLOR_RETURNED,
   SEEKER_TELL_GAIN_OTHER, SEEKER_TELL_GAIN_YOU, SEEKER_TELL_GAIN_RETURNED,
   SEEKER_TELL_LIFE_S, SEEKER_TELL_MAX_RANGE_WU, SEEKER_TELL_REDUCED_PERIOD_MUL, SEEKER_TELL_MAX_ACTIVE,
-  seekerSampleUrgency, seekerTellDangerTone, seekerTellLit, seekerTellPhase, seekerTellReturned, seekerTellSizes,
+  seekerSampleTimeToImpact, seekerUrgencyAt, seekerTellDangerTone, seekerTellLit, seekerTellPhase, seekerTellReturned, seekerTellSizes,
 } from '../../seekerTell.js';
 import { PLAYER_PLASMA_STREAM_RECIPE, PLAYER_RETRO_VOLUME_RECIPE } from '../../thruster/recipes/plasmaStreamRecipe.js';
 import { resolveThrusterRecipes } from '../../thruster/recipes/registry.js';
@@ -1383,15 +1383,20 @@ export function emitSeekerTells(vfx, dt) {
     const stamp = (vfx._seekerTellStamp = (vfx._seekerTellStamp + 1) >>> 0);
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
     const sizes = vfx._seekerTellSizesScratch || (vfx._seekerTellSizesScratch = {});
-    let retained = 0, anyLit = false, maxUrgency = 0;
+    let retained = 0, anyLit = false, soonest = Infinity;
     // The bolt walk grouped only guided rounds, in their displayed order.
     // Keep the pilot's pursuers first without visiting ordinary tracers.
-    for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
+    for (let i = 0; i < total && (i < pursuing || retained < SEEKER_TELL_MAX_ACTIVE); i++) {
       const sample = i < pursuing ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
       const e = sample.guidance;
       if (!e?.alive || vfx._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
       const returned = seekerTellReturned(e.data);
       const huntsYou = !returned && i < pursuing;
+      // Audio and the chase clamp follow the first impact even when all
+      // lamp slots are full. A fast missile may arrive before a nearer one.
+      const eta = huntsYou ? seekerSampleTimeToImpact(sample, player, pose) : Infinity;
+      if (eta < soonest) soonest = eta;
+      if (retained >= SEEKER_TELL_MAX_ACTIVE) continue;
       const ex = sample.x, ez = sample.z;
       const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
       if (dx * dx + dy * dy + dz * dz > range2) continue;
@@ -1415,8 +1420,7 @@ export function emitSeekerTells(vfx, dt) {
       }
       // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
       // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
-      const urgency = huntsYou ? seekerSampleUrgency(sample, player, pose) : 0;
-      if (urgency > maxUrgency) maxUrgency = urgency;
+      const urgency = seekerUrgencyAt(eta);
       if (!returned && !seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
         vfx._retireSeekerTell(entry); continue;
       }
@@ -1449,18 +1453,20 @@ export function emitSeekerTells(vfx, dt) {
     // side of the hull (racing steering view only) and the climbing danger tone on the
     // audio:cue seam (same seam as the lock-transition cues above). seekerTell.js owns
     // both reads; this adapter owns cadence and the sprite pool.
+    const maxUrgency = seekerUrgencyAt(soonest);
     vfx._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced, pose);
-    if (maxUrgency > 0 && vfx.bus) {
+    if (soonest <= 3 && vfx.bus) {
       const tone = seekerTellDangerTone(maxUrgency);
-      vfx._seekerDangerAcc = (vfx._seekerDangerAcc || 0) + (Number.isFinite(dt) ? dt : 0);
-      if (tone.intervalS > 0 && vfx._seekerDangerAcc >= tone.intervalS) {
+      const first = vfx._seekerDangerAcc == null;
+      vfx._seekerDangerAcc = (vfx._seekerDangerAcc ?? 0) + (Number.isFinite(dt) ? dt : 0);
+      // One heads-up, then the existing break-roll cadence. Salvos share a caption.
+      if (first || (tone.intervalS > 0 && vfx._seekerDangerAcc >= tone.intervalS)) {
         vfx._seekerDangerAcc = 0;
-        // captionOwned: the lock sound's stock caption reads "Lock acquired", which here would
-        // tell a pilot under fire that their own guns locked. The quickening lamp is the twin.
-        vfx.bus.emit('audio:cue', { id: 'sfx_lock_acquired', gain: tone.gain, rate: tone.rate, captionOwned: true });
+        vfx.bus.emit('audio:cue', { id: 'sfx_seeker_inbound', gain: tone.gain || 0.26,
+          rate: maxUrgency > 0 ? tone.rate : 0.8, captionOwned: !first });
       }
     } else {
-      vfx._seekerDangerAcc = 0;
+      vfx._seekerDangerAcc = null;
     }
     return anyLit;
   }

@@ -78,17 +78,23 @@ export function seekerTellUrgency(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum)
 
 /** Use the velocity of the displayed segment. The guidance mirror can already
  * be turning away on the far side of a catch-up packet. */
-export function seekerSampleUrgency(sample, player, playerPos = player.pos) {
+export function seekerSampleTimeToImpact(sample, player, playerPos = player.pos) {
   const drawn = sample.entity?.vel, guide = sample.guidance, velocity = guide?.vel;
   const pilot = player.vel;
-  return urgencyAt(closingTime(
+  return closingTime(
     playerPos.x - sample.x, finite(playerPos.y) - finite(sample.y), playerPos.z - sample.z,
     finite(drawn?.x, finite(velocity?.x)) - finite(pilot?.x),
     finite(drawn?.y, finite(velocity?.y)) - finite(pilot?.y),
     finite(drawn?.z, finite(velocity?.z)) - finite(pilot?.z),
     finite(guide?.radius, finite(sample.entity?.radius)) + finite(player.radius),
-  ));
+  );
 }
+
+export function seekerSampleUrgency(sample, player, playerPos = player.pos) {
+  return urgencyAt(seekerSampleTimeToImpact(sample, player, playerPos));
+}
+
+export { urgencyAt as seekerUrgencyAt };
 
 /**
  * When the clamp jaws meet: this many seconds BEFORE impact, not at it. A break only shakes the

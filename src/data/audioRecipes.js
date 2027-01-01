@@ -1127,6 +1127,13 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 440, filterQ: 3.0,
     repeatCount: 2, repeatIntervalS: 0.4,
   },
+  // A single low pulse leaves space for the break-roll cadence at close range.
+  {
+    id: 'sfx_seeker_inbound', twin: 'combat:fire',
+    category: 'weapon', bus: 'combat', type: 'oscillator', wave: 'triangle',
+    baseFreq: 560, freqSweep: [560, 490], sweepTimeS: 0.048,
+    gainEnvelope: { attack: 0.006, sustain: 0, release: 0.065 },
+  },
   // Missile / homing lock acquired — a crisp two-note ascending blip (the classic targeting cue).
   // Higher + faster than confirm so it reads as "weapons locked", distinct from a UI confirm.
   {

@@ -7261,14 +7261,14 @@ export const vfx = {
   },
 
   _clearSeekerTells() {
+    this._seekerDangerAcc = null;
     if (this._seekerJaws) {
       this._retireSeekerTell(this._seekerJaws.left);
       this._retireSeekerTell(this._seekerJaws.right);
     }
-    if (!this._seekerTellNext) return;
-    this._seekerTellRetireEach ||= (entry) => this._retireSeekerTell(entry);
-    this._seekerTellNext.forEach(this._seekerTellRetireEach);
-    this._seekerTellNext.clear();
+    const lamps = this._seekerTellNext;
+    lamps?.forEach(this._seekerTellRetireEach ||= entry => this._retireSeekerTell(entry));
+    lamps?.clear();
   },
 
   // Chase-view clamp jaws (FND-PLAY-BREAK-ROLL): a pair of flashes either side of the hull

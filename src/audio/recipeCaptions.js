@@ -32,6 +32,7 @@ const ROPE_CAPTIONS = Object.freeze({
 // fh2-feel-verbs-hero-sound-recipes: the hero voices read for a sound-off player. Each row's `event`
 // is the presentation event that draws its visual twin (data/audioRecipes.js `twin`).
 export const HERO_RECIPE_CAPTIONS = Object.freeze({
+  sfx_seeker_inbound: Object.freeze({ text: 'Missile inbound.', urgency: 'high', event: 'combat:fire' }),
   sfx_hero_wallop: Object.freeze({ text: 'A cannon round wallops the hull.', urgency: 'high', event: 'hullBurst:hit' }),
   sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'physics:impact' }),
   sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'physics:impact' }),
