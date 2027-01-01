@@ -129,7 +129,10 @@ function nativePose(owner, e) {
   if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return { pos: e.pos, vel: e.vel, rot: e.rot || 0 };
   const physics = owner.registry?.get?.('physics');
   if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred) return null;
-  return physics?._sg02?.committedBodyPose(e, owner.state) ?? null;
+  // A slow or sleeping-skipped body is not read back every tick, so the committed
+  // pose can be absent on a ward step while the entity mirror still holds its last
+  // readback. Steering from that mirror beats coasting for want of a pose.
+  return physics?._sg02?.committedBodyPose(e, owner.state) ?? { pos: e.pos, vel: e.vel, rot: e.rot || 0 };
 }
 
 function attachments(owner) { return owner._combatAttachments?.() || owner.registry?.get?.('combat')?.kernel?.attachments || null; }

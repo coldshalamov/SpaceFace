@@ -2,7 +2,7 @@
 // to the actual Hollow Hub. NPC jobs own all movement. No clock fabricates freight or arrivals.
 import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftActors as actors, pallasShiftRecordId, pallasShiftMarks, pallasShiftSlot } from '../data/pallasWorkShift.js';
 import { nativeJobPose } from './jobBodyPose.js';
-import { resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { proxyScaleFor, resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { distXZOrInfinity } from '../core/math.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
 // Retained export for callers; these are measured passage stages, not the obsolete cargo claims.
@@ -45,6 +45,29 @@ function destination(state, row, hauler) {
   return resolveDockAnchor(hub, resolveCollisionProxyManifest(hub), hauler) || {
     x: hub.pos.x + (hub.radius || 100) + (hauler.radius || 12) + 50,
     z: hub.pos.z
+  };
+}
+// The berth sits in the corridor gap inside the station rings. From outside the corridor
+// mouth the rings themselves block a straight drive at the berth, so the pair first aims
+// at the mouth on the corridor axis and only then at the berth inside it.
+function berthMouth(state, dest, pos) {
+  if (dest?.kind !== 'berth') return dest;
+  const hub = station(state);
+  if (!hub) return dest;
+  const manifest = resolveCollisionProxyManifest(hub);
+  const mouthRadius = manifest?.docking?.corridor?.mouthRadius;
+  if (!Number.isFinite(mouthRadius)) return dest;
+  const dx = dest.x - hub.pos.x,
+    dz = dest.z - hub.pos.z,
+    d = Math.hypot(dx, dz);
+  if (!(d > 0)) return dest;
+  const along = mouthRadius * proxyScaleFor(hub, manifest);
+  if (distXZOrInfinity(pos, hub.pos) <= along) return dest;
+  return {
+    x: hub.pos.x + dx / d * along,
+    z: hub.pos.z + dz / d * along,
+    kind: 'berth',
+    dockRadius: dest.dockRadius
   };
 }
 function job(owner, e) {
@@ -147,7 +170,7 @@ export function pallasWorkTarget(owner, entry, entity) {
     };
     if (role === 'escort') vel = h.vel;
   } else if (row.phase === 'running') {
-    const dest = destination(state, row, cast.hauler);
+    const dest = berthMouth(state, destination(state, row, cast.hauler), h.pos);
     if (!dest) return {
       blocked: true
     };

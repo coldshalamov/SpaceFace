@@ -35,6 +35,28 @@ function hullRadius(entity) {
   return Math.max(1, Number(entity?.radius) || 0, modelTruthPlanarRadius(entity));
 }
 
+// A solid dressing chunk parked on the apron must not sit inside a tender's hold
+// point: avoidance then fights the hold forever and the lamp never settles. Chunks
+// materialize as the column approaches, so tick re-runs this, not only fire().
+function clearMarksOfSolids(state, marks, memorial, setback) {
+  for (const mark of marks) {
+    for (const e of state.entityList || []) {
+      if (e.alive === false || !e.pos || e.collides === false) continue;
+      if (e.type !== 'payload' && e.type !== 'cargo' && e.type !== 'wreck'
+        && e.type !== 'station' && e.type !== 'asteroid') continue;
+      const clear = (e.radius || 12) + ARRIVAL_RANGE_WU + 18;
+      const dx = mark.x - e.pos.x,
+        dz = mark.z - e.pos.z,
+        d = Math.hypot(dx, dz);
+      if (!(d > 0) || d >= clear) continue;
+      const moved = { x: e.pos.x + dx / d * clear, z: e.pos.z + dz / d * clear };
+      if (Math.hypot(moved.x - memorial.x, moved.z - memorial.z) < setback) continue;
+      mark.x = moved.x;
+      mark.z = moved.z;
+    }
+  }
+}
+
 function workMarks(ids, state, memorial, direction) {
   const radius = Math.max(...ids.map((id) => hullRadius(state.entities.get(id))));
   const setback = MEMORIAL_RADIUS_WU + radius + ARRIVAL_RANGE_WU + 40;
@@ -42,11 +64,13 @@ function workMarks(ids, state, memorial, direction) {
   const slots = [0, -1, 1, -2, 2];
   // A near-side apron, not a ring through the memorial: the incoming column fans out
   // before the body. The outer lamps never have to cross the dark plinth to find a mark.
-  return ids.map((id, index) => ({
+  const marks = ids.map((id, index) => ({
     id,
     x: memorial.x - direction.x * setback - direction.z * slots[index] * spacing,
     z: memorial.z - direction.z * setback + direction.x * slots[index] * spacing,
   }));
+  clearMarksOfSolids(state, marks, memorial, setback);
+  return marks;
 }
 
 function approachMark(entity, mark) {
@@ -163,6 +187,9 @@ export const runtime = Object.freeze({
     if (!Array.isArray(marks) || marks.length !== CAST.length) return settle(d, live, state, 'interrupted');
     const original = ORIGINAL_CAST.get(live);
     if (!original) return settle(d, live, state, 'interrupted');
+    clearMarksOfSolids(state, marks, live.data.memorial,
+      MEMORIAL_RADIUS_WU + Math.max(...marks.map(mark => hullRadius(state.entities.get(mark.id))))
+      + ARRIVAL_RANGE_WU + 40);
     let present = 0;
     let settled = 0;
     for (const [index, mark] of marks.entries()) {

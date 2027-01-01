@@ -2355,9 +2355,10 @@ function contactKindFor(entity) {
   if (type === 'pickup' || (type === 'payload'
     && data?.kind === 'cargo' && typeof data?.commodityId === 'string'
     && Number(data?.amount) > 0)) return ContactKind.OBJECTIVE;
-  // Non-cargo payloads are still physical freight/assembly obstacles. Keep them
-  // out of objective/attack selection while exposing solid bodies to navigation.
-  if (type === 'payload' && entity.collides === true && entity.physicsBody !== false) {
+  // Non-cargo payloads and solid cargo bodies (an ownerless wreck is one) are still
+  // physical freight obstacles. Keep them out of objective/attack selection while
+  // exposing solid bodies to navigation.
+  if ((type === 'payload' || type === 'cargo') && entity.collides === true && entity.physicsBody !== false) {
     const spec = entity.physicsBody;
     const material = spec?.material || 'payload';
     const ghost = spec?.contact?.ghost ?? PHYSICS_MATERIALS[material]?.ghost;

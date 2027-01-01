@@ -89,18 +89,24 @@ export function createPlateTheft({ state, bus, registry, helpers }) {
     if (actor.order) return;
     const lead = PLATE_THEFT.exitClear + (record.plate.radius || 0) + PLATE_THEFT.exitLead;
     const ai = actor.entity.data?.ai;
-    const previous = { activity: ai?.activity, roe: ai?.roe };
+    const previous = { activity: ai?.activity, roe: ai?.roe, passive: ai?.passive, forcePlayerTarget: ai?.forcePlayerTarget, huntPlayer: ai?.huntPlayer };
     const next = setEntityDoctrine(actor.entity, { activity: { kind: ActivityKind.TRANSIT,
       reason: 'vignette_motion:foundry_plate_tow', targetId: null, preferredRange: 0,
       anchor: { x: record.exit.gate.x + record.exit.dir.x * lead, z: record.exit.gate.z + record.exit.dir.z * lead },
       startedTick: state.tick | 0 } });
+    // A captor hauling the plate is not fighting while its line holds: passive, and the
+    // wave escort's forcePlayerTarget/huntPlayer stamps cleared, keep the selector from
+    // inheriting the pilot as a combat target over the tow-out order.
+    next.passive = true;
+    next.forcePlayerTarget = false;
+    next.huntPlayer = false;
     actor.order = { ai: next, activity: next.activity, previous };
   };
   const release = actor => {
     const held = actor.order;
     actor.order = null;
     if (!held || held.ai.activity !== held.activity) return;
-    for (const key of ['activity', 'roe']) {
+    for (const key of ['activity', 'roe', 'passive', 'forcePlayerTarget', 'huntPlayer']) {
       if (held.previous[key] === undefined) delete held.ai[key];
       else held.ai[key] = held.previous[key];
     }
@@ -194,6 +200,16 @@ export function createPlateTheft({ state, bus, registry, helpers }) {
           readyAt: now + PLATE_THEFT.warningS, attempted: false, link: null, attachment: null, order: null });
         emit(record, 'targeted');
         if (!current(record)) return;
+      }
+      // A line that snaps just short of the gate still leaves the plate on the
+      // escorts' momentum: once towing, crossing the clear line is stolen whether
+      // or not a link survives to witness it.
+      if (record.status === 'towing' && outside(record)) {
+        cut(record, 'plate_towed_out');
+        if (!current(record)) return;
+        remove(record.plate);
+        emit(record, 'stolen');
+        return;
       }
       for (const actor of record.actors) {
         if (!live(actor.entity, actor.generation)) {

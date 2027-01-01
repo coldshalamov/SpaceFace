@@ -1650,6 +1650,25 @@ export class AICoreBrain {
       return;
     }
 
+    // An authored vignette transit (a plate tow-out, a departing hull) names a world
+    // anchor this row flies to instead of its pack cycle. Ordinary lane transit keeps
+    // the pack cycle; only the vignette_motion reason claims the helm.
+    const transit = ai.activity;
+    if (transit?.kind === 'transit' && String(transit.reason || '').startsWith('vignette_motion:')
+      && Number.isFinite(transit.anchor?.x) && Number.isFinite(transit.anchor?.z)) {
+      if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
+      clearPackFire(e);
+      const tdx = transit.anchor.x - ex,
+        tdz = transit.anchor.z - ez,
+        td = Math.hypot(tdx, tdz) || 1,
+        tCruise = arch.capital && Number.isFinite(e.maxSpeed) ? e.maxSpeed : arch.speed,
+        tSpeed = Math.min(tCruise, Math.max(8, td * 0.7));
+      writeCoreMotor(rec, tick, e, rot, evx, evz, tdx / td * tSpeed, tdz / td * tSpeed,
+        Math.atan2(tdz, tdx), true, tCruise);
+      rec.lastTick = tick;
+      return;
+    }
+
     // What this hull knows: the live player, or — while the player is cloaked beyond this
     // hull's sight — the last known position (src/ai/playerAwareness.js, the one shared rule).
     // Only a cloak can give two observers different fixes. Otherwise the
