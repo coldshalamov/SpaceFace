@@ -215,6 +215,22 @@ test('overlapping charge fireballs shed smoke before shape and respect reduced f
   f.fx.dispose();
 });
 
+test('the player’s own charge is the friend: no lamp housing, no fire, no smoke, only its light and what it breaks off', () => {
+  const f = fixture();
+  f.state.playerId = 1; f.charge.data.ownerId = 1;
+  f.state.tick++; f.state.simTime += 1 / 60; f.fx.update(1 / 60, f.state);
+  assert.equal(f.fx.sheets.sustainedCursor, 0);
+  assert.equal(f.lights.get('bomb:8').color, '#b9a2ff');
+  detonate(f);
+  const [, B, , D] = f.fx.sheets.arrays;
+  for (let o = 0; o < B.length; o += 4) if (B[o + 3] > 0) assert.equal(D[o + 3], SHEET_KIND.HEAT_SHIMMER, 'the scorch on the deck is all the kit lays down');
+  const look = f.fx.sparks.attrs[3];
+  let chips = 0;
+  for (let i = 0; i < f.fx.sparks.highWater; i++) { assert.notEqual(look.getW(i), SPARK_SHAPE.STREAK); if (look.getW(i) === SPARK_SHAPE.CHIP) chips++; }
+  assert.equal(chips, 24);
+  f.fx.dispose();
+});
+
 // ---- SIM-BOMB-WORTH-A-KEY simulation section: the grown Bomb in the live round. ----
 
 async function bombBoot(t, spawn) {

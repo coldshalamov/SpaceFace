@@ -397,7 +397,7 @@ export class PowerFx {
     for (let side = -1; side <= 1; side += 2) {
       this._spark(x - uz * edge * side, (body.pos.y || 0) + 2, z + ux * edge * side,
         ux * v, 0, uz * v, this.time, 0.18, width, 0.35, 0, 0.13,
-        3 * gain, 1.8 * gain, 0.8 * gain, 0.6, 0.4, 0.2, SPARK_SHAPE.STREAK, SPARK_ADD);
+        1.7 * gain, 1.3 * gain, 3 * gain, 0.35, 0.25, 0.7, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
 

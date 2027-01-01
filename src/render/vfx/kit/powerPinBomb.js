@@ -172,6 +172,7 @@ export const BOMB_LAMP_RADIUS = chargeLook.radius;
 export const BOMB_LIGHT_SECONDS = 0.25;
 export const BOMB_SCORCH_SECONDS = 6;
 const lampColor = new Color(BOMB_LAMP_COLOR);
+const FRIEND_LIGHT = '#b9a2ff';
 export const bombFireballRadius = (hostRadius) => Math.max(0.1, Number(hostRadius) || 12) * 3;
 export function bombLampBrightness(time) {
   const phase = ((time % BOMB_LAMP_PERIOD) + BOMB_LAMP_PERIOD) % BOMB_LAMP_PERIOD;
@@ -195,6 +196,7 @@ export function sustainLiveCharges(fx, state) {
     }
     retained.seen = time;
     retained.present = true;
+    retained.friend = state.playerId != null && (d.ownerId ?? body.ownerId) === state.playerId;
     retained.released = false;
     const host = powerBody(state, d.hostId, drawn);
     if (d.hostId == null) retained.hostId = null;
@@ -234,6 +236,11 @@ export function sustainLiveCharges(fx, state) {
     const arm = d.armed ? 1 : trap && Number.isFinite(d.spawnedAt)
       ? Math.max(0, Math.min(.95, (worldNowFor(state) - d.spawnedAt) / IMPULSE_CHARGES.charge_repulsion_trap.armingDelayS)) : 0;
     const brightness = !d.armed ? .12 + .28 * arm : fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
+    if (retained.friend) {
+      // The player's own charge is the friend, wound up (render/friendCharge.js). Only its light is here.
+      sourceLight(fx, `bomb:${body.id}`, gx, top + 1.5, gz, FRIEND_LIGHT, 2 + brightness * 7, BOMB_LAMP_RADIUS, time + 1 / 30);
+      continue;
+    }
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
     const angle = rot || 0, seed = typeof body.id === 'number' ? (body.id % 17) / 17 : .5;
     const size = Math.max(4.5, Math.min(10, (fx.host.wuPerPx?.(x, z) || 0) * 5));
@@ -261,7 +268,7 @@ export function sustainLiveCharges(fx, state) {
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
-    sourceLight(fx, `bomb:${id}`, burst.x, (burst.y || 0) + 16, burst.z, '#ffb35c',
+    sourceLight(fx, `bomb:${id}`, burst.x, (burst.y || 0) + 16, burst.z, burst.friend ? FRIEND_LIGHT : '#ffb35c',
       0.3 + (fx.reduced.flash ? 12 : 65) * burst.share * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
       burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
@@ -280,6 +287,8 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     if (delivered.has(opts.velocity)) return;
     delivered.add(opts.velocity);
   }
+  // One of the friend's own comes undone by itself. What is left for here is what it breaks off and its light on the room.
+  const friend = !!host?.friend;
   const detached = host?.carried && opts?.hostRadius === 0;
   // On a kill the radius describes the destroyed body. For charges, darts and
   // cook-offs it is the reach of the impulse. A bare charge carries the same
@@ -302,7 +311,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     0.015, 0.012, 0.01, 1, 0.8, unit(seed, 2), 0.18, 0.1);
 
   // The compact ignition is a narrow spark, bounded to 75 ms. The fire keeps orange detail.
-  fx._spark(x, y + 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
+  if (!friend) fx._spark(x, y + 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
     14, 8, 3, 2.2, 0.6, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
   // Reserve the core, two shoulders and one smoke fold. Charge optional
   // layers against a quarter of the 720p raster, including nearby smoke
@@ -317,8 +326,8 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // Even the last hot lobe can fill the chase view. Spend the remaining
   // projected area on its opacity while the sparks keep their full contrast.
   const fill = Math.max(0.16, Math.min(1, room, Math.sqrt(share)));
-  const lobes = Math.max(3, Math.min(7, allowance - 1));
-  const smoke = Math.max(1, Math.min(4, allowance - lobes));
+  const lobes = friend ? 0 : Math.max(3, Math.min(7, allowance - 1));
+  const smoke = friend ? 0 : Math.max(1, Math.min(4, allowance - lobes));
   for (let i = 0; i < lobes; i++) {
     const angle = unit(seed, 10 + i) * TAU;
     const reach = i === 0 ? 0 : R * (0.14 + 0.15 * unit(seed, 30 + i));
@@ -340,7 +349,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       0.035, 0.032, 0.03, 0.92, 0.68 * fill, unit(seed, 80 + i), 0.8, 2.1);
   }
   // The shock reaches separate pieces of plating: outward dust and seam sparks, never a loop.
-  const fronts = fx.reduced.motion || nearby ? 4 : 8;
+  const fronts = friend ? 0 : fx.reduced.motion || nearby ? 4 : 8;
   const sweep = riseSq ? Math.sqrt(Math.max(0, frontReach * frontReach - riseSq)) : frontReach;
   for (let i = 0; deck != null && sweep > R * .1 && i < fronts; i++) {
     const angle = (i + 0.21 * unit(seed, 90 + i)) / fronts * TAU;
@@ -357,7 +366,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     }
   }
   // All thrown fragments retain the host velocity plus their kick; no cosmetic drag erases it.
-  const sparks = Math.ceil(40 * scale), chips = Math.ceil(24 * scale), dust = Math.ceil(12 * scale);
+  const sparks = friend ? 0 : Math.ceil(40 * scale), chips = Math.ceil(24 * scale), dust = Math.ceil(12 * scale);
   // Preserve the original seed offsets for retained chips and dust.
   const fraction = nearby ? Math.max(.12, share * .74) : 1;
   const splitAxis = Math.hypot(vx, vz) > 1 ? Math.atan2(vz, vx) : unit(seed, 142) * TAU;
@@ -382,17 +391,17 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       chip || grain ? SPARK_MATTER : SPARK_ADD);
   }
   if (opts?.shoves) for (const shove of opts.shoves) {
-    if (shove?.id != null) fx.trails.set(shove.id, { from: t, until: t + 0.65, r: 2.2, g: 0.9, b: 0.2 });
+    if (shove?.id != null) fx.trails.set(shove.id, friend ? { from: t, until: t + 0.65, r: 0.9, g: 0.7, b: 2.4 } : { from: t, until: t + 0.65, r: 2.2, g: 0.9, b: 0.2 });
   }
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
-    fx._bombBursts.set(id, { born: t, x: gx, y, z: gz, share, radius: Math.max(300, R * 6) });
-    sourceLight(fx, `bomb:${id}`, gx, y + 16, gz, '#ffb35c', 0.3 + (fx.reduced.flash ? 12 : 65) * share,
+    fx._bombBursts.set(id, { born: t, x: gx, y, z: gz, share, friend, radius: Math.max(300, R * 6) });
+    sourceLight(fx, `bomb:${id}`, gx, y + 16, gz, friend ? FRIEND_LIGHT : '#ffb35c', 0.3 + (fx.reduced.flash ? 12 : 65) * share,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   if (!kill) fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
-  if (!fx.reduced.motion && !nearby) fx.host.distortion?.({ x, y: y + 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
+  if (!friend && !fx.reduced.motion && !nearby) fx.host.distortion?.({ x, y: y + 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }
 
 // ---- the bought strikes (systems/swarmCallins.js) ----
