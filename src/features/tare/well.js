@@ -1,4 +1,5 @@
-import { body, distance, drive, impact, push, speed, split } from './bodies.js';
+import { body, distance, drive, impact, push, split } from './bodies.js';
+import { patrol } from './patrol.js';
 import { shoveFrontDv, shovePunchAt } from '../../combat/hullTopple.js';
 
 export const hearth = { x: 70, z: -300, radius: 30 };
@@ -43,25 +44,6 @@ function shove(site, dt, input, now) {
     push(g, j * x, j * z);
     wave.hit.add(g.id);
     g.panic = now + (g.index < 6 ? 1.3 : 0.65);
-  }
-}
-
-function patrol(site, now, dt) {
-  const p = site.pilot;
-  if (!site.caught && p.pos.z <= -303 && Math.abs(p.pos.x) < 100) {
-    site.bound = site.caught = now;
-    for (const g of site.guards.slice(0, 6)) g.tied = !g.broken;
-  }
-  for (const g of site.guards) {
-    if (g.broken || g.panic > now || site.held(g)) continue;
-    const d = distance(g.pos, p.pos);
-    const fear = d < 90 || site.heads.some(h => !h.fixed && distance(g.pos, h.pos) < 65);
-    const radius = fear || g.tied ? 0.88 : site.tornAt ? 0.53 + 0.12 * Math.sin(now + g.index) : 0.75;
-    const x = g.eye.x * radius - g.pos.x;
-    const z = (g.eye.z + 325) * radius - 325 - g.pos.z;
-    const k = Math.min(2, (fear ? 90 : 52) / Math.hypot(x, z));
-    drive(g, x * k, z * k, dt * 7);
-    g.rot = Math.atan2(p.pos.z - g.pos.z, p.pos.x - g.pos.x);
   }
 }
 

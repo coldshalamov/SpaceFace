@@ -75,6 +75,7 @@ export function split(site, b, energy) {
   site.damage(b, energy);
   if (b.hull > 0) return;
   b.broken = true;
+  b.lostAt = site.state.simTime;
   site.bursts.push({ ...b.pos, at: site.state.simTime, size: b.radius });
   const pod = b.kind === 'guard' ? 1.4 : 0;
   const pieces = [-1, 1].map(sign => ({
