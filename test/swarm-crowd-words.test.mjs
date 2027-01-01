@@ -86,6 +86,28 @@ test('the title keeps the first lesson clear and names the arriving crowd on lat
   }
 });
 
+test('Highway Robbery keeps the opening thief in Big and pays the crowd for only the replaced ships', t => {
+  const wave = 18;
+  const run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }),
+    { phase: 'active', wave, arenaId: 'helios_core' });
+  const bus = createBus();
+  const plan = planWave({ seed: run.seed, arenaId: run.arenaId, wave, mode: 'swarm' });
+  const reavers = plan.schedule.filter(entry => entry.enemyId === 'reaver_pirate');
+  assert.ok(reavers.length > 1);
+  let replaced;
+  bus.on('light:planned', p => { replaced = p.replaced; });
+  survivalWave.init({ bus, helpers: { pack: { spawn: () => true, count: () => 0 } },
+    state: { mode: 'flight', playerId: 1, simTime: 0, tick: 0, settings: ON, run,
+      entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 }, alive: true }]]) } });
+  t.after(() => survivalWave.destroy());
+  bus.emit('run:wavePlanned', { wave, plan });
+  assert.deepEqual(survivalWave._pending.map(item => item.entry), [{ ...reavers[0], count: 1 }]);
+  assert.equal(survivalWave._plannedBodies, 1);
+  assert.equal(replaced, Math.max(plan.swarm.killTarget, plan.schedule.reduce((n, e) => n + e.count, 0)) - 1);
+  assert.ok(survivalWave._light.total > 100);
+  assert.ok(survivalWave._light.roster.some(e => e.enemyId === 'reaver_pirate'));
+});
+
 test('the Choir keeps one zealot as a ship, because only a ship can be the singer', () => {
   const run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }), { phase: 'active', wave: 23, arenaId: 'helios_core' });
   const bus = createBus();
