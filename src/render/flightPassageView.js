@@ -17,7 +17,8 @@ import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialR
 import { standardMaterial } from './ships/shipKit.js';
 import { refreshStaticTransform } from './staticChildMatrices.js';
 import { worldNowFor } from './worldFrame.js';
-import { buildHoldGeometry, HOLDS } from './wreckHoldKit.js';
+import { holdLight, holdParts, HOLDS, LIGHT_ROWS } from './wreckHoldKit.js';
+import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { activeAuthoredRace, RACING_RIG_DEFAULT, resolveSteeringView } from '../systems/racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
@@ -522,62 +523,60 @@ function signalCharge(batch, traps, state) {
   }
 }
 
-// Indirect light on the wall immediately behind a recessed strip. Sample
-// by height so long panels don't interpolate the glow all the way to the
-// ceiling. The second column faces the open keel, away from the rail.
-function railBounce(strip) {
-  const pixels = new Uint8Array(2 * 85 * 4);
-  for (let y = 0; y <= 84; ++y) {
-    const light = .68 / (1 + ((y - 73) / 3.8) ** 2);
-    for (let face = 0; face < 2; ++face) {
-      const i = (y * 2 + face) * 4, gain = face ? 0 : light;
-      pixels[i] = 5 + 255 * strip.r * gain;
-      pixels[i+1] = 8 + 255 * strip.g * gain;
-      pixels[i+2] = 13 + 255 * strip.b * gain;
-      pixels[i+3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(pixels, 2, 85);
+function lightMapOf(strip) {
+  const map = new THREE.DataTexture(holdLight(strip), 2, LIGHT_ROWS);
   map.channel = 1;
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
 }
 
-function dressHold(plate) {
-  // Use the same fittings as the working shipyard. A neutral multiplier
-  // keeps the material lit if the optional detail sheet is unavailable.
-  const neutral = new THREE.DataTexture(new Uint8Array([94,94,94,255]), 1, 1);
+/** One finish of a hold. Metal and stone differ in textures and numbers alone, so they share one shader. */
+function finish(strip, rough, metal, gain, relief) {
+  const surface = stampSharedMaterialRole(standardMaterial(0xffffff, rough, metal, {
+    vertexColors: true, lightMap: lightMapOf(strip),
+  }), SHARED_MATERIAL_ROLE.STATION);
+  // Keeps it lit until the real sheet has arrived, or without one.
+  const neutral = new THREE.DataTexture(new Uint8Array([94, 94, 94, 255]), 1, 1);
+  neutral.colorSpace = THREE.SRGBColorSpace;
   neutral.needsUpdate = true;
-  plate.map = plate.bumpMap = neutral;
-  plate.bumpScale = .12;
-  plate.color.setScalar(2.7);
+  surface.map = surface.bumpMap = neutral;
+  surface.bumpScale = relief;
+  surface.color.setScalar(gain);
   const owner = new AbortController();
-  plate.addEventListener('dispose', () => {
-    owner.abort();
-    plate.map.dispose();
-    plate.lightMap.dispose();
-  });
-  if (typeof document === 'undefined' || typeof Image === 'undefined') return;
-  loadOpaqueRaster(runtimeAssetUrl(FOUNDRY_NIGHT_STEEL_TEXTURE, import.meta.url), owner.signal).then(sheet => {
-    if (owner.signal.aborted) { sheet.dispose(); return; }
-    // The sheet acts as a relative wear and relief mask on the painted
-    // metal. Keep its raw channel values for both samples.
-    sheet.needsUpdate = true;
-    plate.map = plate.bumpMap = sheet;
+  /** Take a sheet when it comes. The field rock's belongs to its library and is only lent. */
+  const wear = (coming, own) => coming.then(sheet => {
+    if (!sheet) return;
+    if (owner.signal.aborted) { if (own) sheet.dispose(); return; }
+    surface.map = surface.bumpMap = sheet;
+    surface.userData.lent = !own;
     neutral.dispose();
   }, () => {});
+  surface.addEventListener('dispose', () => {
+    owner.abort();
+    if (!surface.userData.lent) surface.map.dispose();
+    surface.lightMap.dispose();
+  });
+  return { surface, wear, signal: owner.signal };
 }
 
-function mountHold(vault, root) {
-  if (!vault) return null;
-  const { geometry, signs, strip } = buildHoldGeometry(vault);
-  const plate = stampSharedMaterialRole(standardMaterial(0xffffff, .54, .32, {
-    vertexColors: true, lightMap: railBounce(strip),
-  }),
-    SHARED_MATERIAL_ROLE.STATION);
-  dressHold(plate);
-  const hold = new THREE.Mesh(geometry, [plate, root.material]);
+function mountHold(vault, root, { geometry, signs, strip }) {
+  const steel = finish(strip, .58, .3, 7, .8);
+  // The same fittings as the working shipyard.
+  if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
+    steel.wear(loadOpaqueRaster(runtimeAssetUrl(FOUNDRY_NIGHT_STEEL_TEXTURE, import.meta.url), steel.signal).then(sheet => {
+      sheet.colorSpace = THREE.SRGBColorSpace;
+      sheet.needsUpdate = true;
+      return sheet;
+    }), true);
+  }
+  const materials = [steel.surface, root.material];
+  if (geometry.groups.length > 2) {
+    const stone = finish(strip, vault.bars.some(bar => bar[0] === 'ice') ? .42 : .94, 0, 2.4, 1.6);
+    stone.wear(waitForRockSurfaceLibraryReady().then(maps => maps?.baseColor), false);
+    materials.push(stone.surface);
+  }
+  const hold = new THREE.Mesh(geometry, materials);
   hold.userData.signs = signs;
   // The near bulkhead must also cut the projector on the next wall.
   // LOW bars have no lower faces, so the open keel remains a light path.
@@ -724,7 +723,7 @@ function lightClamp(clamp, lamp, x, z) {
 
 export function createPassageView(scene, state, renderer) {
   const origin = {};
-  let root, current, echo, hull, lights, hold, clamp;
+  let root, current, echo, hull, lights, hold, walls, clamp;
   // Ward Nine's cold stores and the enclosed Orrery lose the broad sky
   // below deck. Keep the light through the entrance and the local lamps.
   // The ice channels, open quarry and freight route stay in daylight.
@@ -782,13 +781,15 @@ export function createPassageView(scene, state, renderer) {
   }
   function releaseHold() {
     releaseShade();
+    walls = null;
     if (!hold) return;
     for (const sign of hold.userData.signs) {
       if (sign.source?.registered) renderer?._nocturne?.registry?.unregister(sign.source.id);
     }
     hold.removeFromParent();
     hold.geometry.dispose();
-    hold.material[0].dispose();
+    // The lamps in slot 1 belong to the root.
+    for (const i of [0, 2]) hold.material[i]?.dispose();
     hold = null;
   }
   function hidePassage() {
@@ -846,9 +847,20 @@ export function createPassageView(scene, state, renderer) {
         }
         releaseHold();
         releaseClamp();
-        hold = mountHold(VAULT_BY_SECTOR[site.sectorId], root);
+        const vault = VAULT_BY_SECTOR[site.sectorId];
+        walls = vault && holdParts(vault);
         current = site;
         lights = null;
+      }
+      if (walls) {
+        // One wall a frame while it is out of sight, the rest at once for a pilot who is already close.
+        const near = nearestSquare(site, pilot.pos.x - x, pilot.pos.z - z) < 720 ** 2;
+        let part;
+        do part = walls.next(); while (near && !part.done);
+        if (part.done) {
+          walls = null;
+          hold = mountHold(VAULT_BY_SECTOR[site.sectorId], root, part.value);
+        }
       }
       if (lights?.guiding !== guiding) lights = mountLights(root, site, guiding);
       readFrameOrigin(state, origin);

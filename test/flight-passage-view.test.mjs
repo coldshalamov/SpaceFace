@@ -445,14 +445,14 @@ test('wreck plates take the bow light while the live strips stay lit across all 
   state.playerId = pilot.id;
   state.entities.set(pilot.id, pilot);
   const view = createPassageView(scene, state);
-  let disposals = 0, plateDisposals = 0, lampDisposals = 0, textureDisposals = 0;
+  let disposals = 0, plateDisposals = 0, lampDisposals = 0, textureDisposals = 0, stones = 0, stoneDisposals = 0;
   for (const [index, vault] of WRECK_VAULTS.entries()) {
     state.world.currentSectorId = vault.sectorId;
     pilot.pos = sectorLocalToGlobalForSector(passagePoint(vault, 0, 0), vault.sectorId);
     view.frame();
     const batch = scene.children[0], [hold] = batch.children;
     assert.equal(batch.children.length, 1);
-    const [plate, lamp] = hold.material;
+    const [plate, lamp, stone] = hold.material;
     assert.equal(lamp, batch.material);
     assert.ok(plate.isMeshStandardMaterial && plate.vertexColors && hold.receiveShadow && hold.castShadow);
     assert.ok(!plate.transparent && !lamp.transparent && lamp.isMeshBasicMaterial);
@@ -474,10 +474,20 @@ test('wreck plates take the bow light while the live strips stay lit across all 
     };
     assert.ok(power(73,0) > power(66,0) && power(66,0) > power(42,0));
     assert.equal(power(73,1), power(42,1), 'the far face does not see the rail');
-    assert.equal(groups.length, 2);
+    // Ice, stone and slag are a third draw, with the field rock's own picture on the plates' shader.
+    const rocky = vault.bars.some(([key,,,,, low]) => !low && ['ice', 'stone', 'slag'].includes(key));
+    assert.equal(groups.length, rocky ? 3 : 2, vault.name);
+    assert.equal(hold.material.length, groups.length);
     assert.ok(groups[0].count > groups[1].count && groups[1].count > 0);
     assert.equal(groups[1].start, groups[0].count);
-    assert.equal(groups[1].start + groups[1].count, hold.geometry.index.count);
+    assert.equal(groups.at(-1).start + groups.at(-1).count, hold.geometry.index.count);
+    if (stone) {
+      assert.equal(stone.customProgramCacheKey(), plate.customProgramCacheKey());
+      assert.deepEqual(stone.defines, plate.defines);
+      assert.equal(stone.lightMap.channel, plate.lightMap.channel);
+      stone.addEventListener('dispose', () => stoneDisposals++);
+      stones++;
+    }
     const normal = new THREE.Vector3();
     for (let j = 0; j < attributes.normal.count; j++) {
       assert.ok(Math.abs(normal.fromBufferAttribute(attributes.normal, j).lengthSq() - 1) < 1e-5, vault.name);
@@ -486,8 +496,8 @@ test('wreck plates take the bow light while the live strips stay lit across all 
     assert.equal(lampDisposals, 0);
     plate.addEventListener('dispose', () => plateDisposals++);
     if (!index) lamp.addEventListener('dispose', () => lampDisposals++);
-    // A hull's frames, torn plates and bilge cost about what one ship does. Still one mesh and two draws.
-    assert.ok(hold.geometry.index.count / 3 < 7000, vault.name);
+    // Broken decks, frames, torn plates and bilge cost about what a large ship does. Still one mesh.
+    assert.ok(hold.geometry.index.count / 3 < 17000, [vault.name, hold.geometry.index.count / 3]);
     assert.equal(disposals, index);
     const ray = new THREE.Raycaster();
     batch.updateMatrixWorld(true);
@@ -516,6 +526,27 @@ test('wreck plates take the bow light while the live strips stay lit across all 
   assert.equal(plateDisposals, WRECK_VAULTS.length);
   assert.equal(textureDisposals, 2 * WRECK_VAULTS.length);
   assert.equal(lampDisposals, 1);
+  assert.ok(stones > 0);
+  assert.equal(stoneDisposals, stones);
+});
+
+test('a hold far off goes up one wall a frame, and is whole before the pilot can see it', () => {
+  const state = createGameState(834), scene = new THREE.Scene(), view = createPassageView(scene, state);
+  const pilot = { id: 367, alive: true }, vault = WRECK_VAULTS[0];
+  state.mode = 'flight';
+  state.playerId = pilot.id;
+  state.entities.set(pilot.id, pilot);
+  state.world.currentSectorId = vault.sectorId;
+  const at = passagePoint(vault, 900, 0);
+  pilot.pos = sectorLocalToGlobalForSector(at, vault.sectorId);
+  let frames = 0;
+  while (!scene.getObjectByName('Wreck lower decks') && frames < 60) { view.frame(); frames++; }
+  const whole = scene.getObjectByName('Wreck lower decks');
+  assert.ok(whole && frames <= vault.bars.length + 3, String(frames));
+  const { geometry } = buildHoldGeometry(vault);
+  assert.deepEqual(whole.geometry.attributes.position.array, geometry.attributes.position.array);
+  geometry.dispose();
+  view.dispose();
 });
 
 test('what a pilot sees of a wreck wall is where the hull stops', () => {
@@ -529,7 +560,7 @@ test('what a pilot sees of a wreck wall is where the hull stops', () => {
       const [key, x, z,, yaw] = vault.bars[i], label = [vault.name, i, key];
       const rock = key === 'ice' || key === 'stone' || key === 'slag';
       geometry.translate(-vault.offset - x, 0, -z).rotateY(yaw * Math.PI / 180);
-      const mesh = new THREE.Mesh(geometry, [side, side]);
+      const mesh = new THREE.Mesh(geometry, [side, side, side]);
       const at = geometry.attributes.position;
       for (let n = 0; n < at.count; n++) {
         if (at.getY(n) <= wall.bottom + 2.01) continue;
