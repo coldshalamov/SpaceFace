@@ -786,9 +786,8 @@ function sectionBoundsInBreaker(breaker,section) {
   }
   return bounds;
 }
-// This is only a reason to leave the existing extraction controller alone. It does
-// not admit seating: a plate already moving down the open mouth must not be sent on
-// a second approach while the unchanged full entry/retention predicates are settling.
+// A plate lying straight in the open mouth must not be sent on a second approach. Once it is
+// also calm, the crew starts seating it. Until then extraction waits for it to settle.
 function sectionInLoadingCorridor(breaker,section){
   const b=sectionBoundsInBreaker(breaker,section),well=C.assets.breaker.clearVolumes.open[0];
   return !!b&&b.minX>=well.x[0]&&b.minZ>=well.z[0]&&b.maxZ<=well.z[1];

@@ -315,6 +315,9 @@ test('M11 swarm river is deterministic and keeps wall-time out of the metrics', 
   assert.equal(c24.collisions, 0);
   assert.ok(c12.nnMin >= 20, 'twelve-body river must keep a min-separation floor');
   assert.ok(c24.nnMin >= 20, 'twenty-four-body river must not pile up');
+  // Mean spacing leaves out the ships away flanking, so only one or two may be away.
+  assert.ok(c12.flanking <= 2, `twelve-body river lost ${c12.flanking} ships to flanking`);
+  assert.ok(c24.flanking <= 2, `twenty-four-body river lost ${c24.flanking} ships to flanking`);
   assert.ok(c12.nnMean <= 55, 'twelve-body mean spacing is a corridor, not a spray');
   assert.ok(c24.nnMean <= 50, 'twenty-four-body mean spacing stays inside the corridor');
 
