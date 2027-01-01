@@ -50,6 +50,14 @@ const MODES = {
     await enterDoor(page, 'newGame', evidence);
     evidence?.at('ship-picker');
     await page.waitForSelector('.sf-ng-launch', { state: 'visible', timeout: SLOW });
+    // Launch is there before the ship is. Without this wait 30 of 31 pictures showed an empty stage.
+    if (evidence) {
+      await page.waitForFunction(() => {
+        const ship = document.querySelector('.k-stage__poster');
+        return ship?.complete && ship.naturalWidth > 0;
+      }, null, { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(1500); // the yard behind it fades in
+    }
     await evidence?.shot(page, 'ship-picker');
     await page.locator('.sf-ng-launch').click({ timeout: SLOW });
   },
