@@ -7,10 +7,12 @@ import { PNG } from 'pngjs';
 import { animate, joinFrames, pickFrames } from '../scripts/ci/evidence/film-join.mjs';
 import { chooseFrames, filmRows, frameNumber, installFilmClock, openLog, spread } from '../scripts/ci/evidence/live-powers.mjs';
 import { FILMS, FILM_SHOTS, FRAMES, POWER_SETS, POWER_SHOTS } from '../scripts/ci/evidence/power-sets.mjs';
-import { follow, march, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
+import { follow, forget, march, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { createSimEventRingBuffer } from '../src/core/simEventRing.js';
+import { foundryHallContains } from '../src/data/foundryHall.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
 
 test('a picture is known by the number in its corner, and each moment gets its own', () => {
@@ -230,10 +232,10 @@ test('each power reaches the bodies laid for it', async t => {
       input.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
     };
     const play = async (event, steps, act, keep = false) => {
-      if (!keep) await follow(host, { event: 'none', ms: 0 }, options);
+      if (!keep) forget(host);
       const pressed = Math.round(state.simTime * 60);
       await act?.();
-      const ran = await follow(host, { event, keep: true, ms: 20_000 }, options);
+      const ran = await follow(host, { event, ms: 20_000 }, options);
       assert.equal(ran.missed, undefined, JSON.stringify(ran));
       await h.step(steps);
       t.diagnostic(`${event} ${ran.from - pressed} steps after the press`);
@@ -319,6 +321,9 @@ test('each power reaches the bodies laid for it', async t => {
     set = setPower(host, { name: 'round9', right, move: true });
     await h.step(90);
     read = readPower(host);
+    const hall = activeFoundryHall(state), lights = host.runtime.getHelpers().broodRows.live().map(e => Math.hypot(e.pos.x - pilot().pos.x, e.pos.z - pilot().pos.z));
+    assert.ok(foundryHallContains(hall, pilot().pos.x, pilot().pos.z, 0, 200), 'the fourth scene still stands in the hall');
+    assert.ok(lights.filter(d => d < 300).length >= 25, 'the light ships are round the pilot');
     t.diagnostic(`round 9 ${set.crowd} ${JSON.stringify(read)}`);
     assert.ok(read.lightShips + read.alive >= 38, 'forty ships, give or take');
     assert.ok(read.hull > 30, 'and a pilot who lives to be photographed');

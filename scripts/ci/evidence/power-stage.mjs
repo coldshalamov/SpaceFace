@@ -9,6 +9,8 @@ import { wallBoxOf, wallGap } from '../../../src/combat/coverBreak.js';
 import { mulberry32 } from '../../../src/core/rng.js';
 import { swarmBroodPlan } from '../../../src/data/swarmBrood.js';
 import { FOUNDRY_SPILL_CRATE } from '../../../src/data/foundryArenaPlan.js';
+import { foundryHallContains, foundryHallOnFreightStrip } from '../../../src/data/foundryHall.js';
+import { activeFoundryHall } from '../../../src/systems/foundryHallRuntime.js';
 import { Masks } from '../../../src/core/entity.js';
 import { FRAMES, POWER_SETS } from './power-sets.mjs';
 
@@ -46,14 +48,19 @@ const pilotOf = host => {
   return pilot;
 };
 
-/** The widest open floor within reach of the pilot, far from the round that is being fought. */
+/**
+ * The widest open floor within reach of the pilot, far from the round that is being fought. Inside the hall: on 1 January
+ * 2027 each scene moved further out until it stood over nothing, and the light ships stopped at the wall.
+ */
 export function openGround(host) {
   const { state } = host, pilot = pilotOf(host);
   const solid = state.entityList.filter(e => e !== pilot && e.alive && !['projectile', 'pickup', 'ship', 'drone', 'fx'].includes(e.type));
   const foes = state.entityList.filter(e => e.type === 'ship' && e.alive && e !== pilot);
+  const hall = activeFoundryHall(state);
   let best = null;
   for (let x = -2400; x <= 2400; x += 80) for (let z = -2400; z <= 2400; z += 80) {
     const at = { x: pilot.pos.x + x, z: pilot.pos.z + z };
+    if (hall && (!foundryHallContains(hall, at.x, at.z, 0, 400) || foundryHallOnFreightStrip(hall, at.z, 200))) continue;
     let room = 420;
     for (const e of solid) {
       const box = wallBoxOf(e);
@@ -194,11 +201,12 @@ export function pace(host, { scale = null } = {}) {
   return true;
 }
 
-/** Wait for the game to say `event` happened after this call or, with `keep`, since the scene was laid. */
-export async function follow(host, { event, keep = false, ms = 8500 }, { wait = sleep } = {}) {
-  const { state } = host, stage = stageOf(host), deadline = performance.now() + ms;
-  if (!keep) stage.seen = {};
-  const { seen } = stage;
+/** Before a press: what was announced up to now belongs to something else. */
+export function forget(host) { stageOf(host).seen = {}; return true; }
+
+/** Wait for the game to say `event`. What it said since the last forget() or setPower() counts. */
+export async function follow(host, { event, ms = 8500 }, { wait = sleep } = {}) {
+  const { state } = host, { seen } = stageOf(host), deadline = performance.now() + ms;
   while (seen[event] == null) {
     if (performance.now() >= deadline) return { missed: event, seen: { ...seen }, step: stepOf(state) };
     await wait(5);

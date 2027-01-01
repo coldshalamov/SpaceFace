@@ -16,7 +16,7 @@ export const POWER_SETS = Object.freeze({
 
   // The moments that are filmed. `speed` is a share of full speed, along the nose. A foe may name its kind. `hot` leaves
   // the guns on. `crowd` adds the light ships the game plans for that round.
-  sweep: { foes: [], rocks: [[-120, 70, 12, 30]], crates: [[120, -55]] },
+  sweep: { foes: [], rocks: [[-120, 70, 12, 30]], crates: [[75, -45]] },
   swing: { speed: 0.9, foes: [], rocks: [[300, 130, 13, 40]], crates: [[170, -50]] },
   burst: { foes: [[60, -20], [95, -60], [20, -85], [-60, -55], [-100, 10], [-45, 65], [30, 80], [110, 50], [75, 15, 'reaver_pirate']], rocks: [] },
   empty: { foes: [], rocks: [] },

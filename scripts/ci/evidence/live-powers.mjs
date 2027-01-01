@@ -247,7 +247,8 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   /** Sent in order and not waited for: the browser answers each one only between two slow frames. */
   const send = act => { Promise.resolve(act()).catch(() => {}); };
   const point = at => { if (!at) throw Error('nothing to point at'); send(() => page.mouse.move(at.x, at.y)); };
-  const press = key => send(() => page.keyboard.press(key));
+  /** What the game announces after this counts. Cleared first: a page at rest passes a key on at once. */
+  const press = async key => { await inWorker('forget'); send(() => page.keyboard.press(key)); };
 
   const see = async ({ step = null, frames = 1, spots = [], ms = 9_000 } = {}) => {
     const { log: fresh, screen, at } = await onPage(reach, [step, frames, ms, right, spots], ms + 3_000);
@@ -264,8 +265,8 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     await pace(4);
     return { set, at: await see({ step: set.step + 1, spots: pick(set) }) };
   };
-  const happened = async (event, keep = false) => {
-    const ran = await inWorker('follow', { event, keep });
+  const happened = async event => {
+    const ran = await inWorker('follow', { event });
     if (ran.missed) throw Error(`no ${ran.missed} (saw ${Object.keys(ran.seen).join(' ') || 'nothing'})`);
     return ran.from;
   };
@@ -306,7 +307,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
    * Film one moment. `ready` puts the hand on its `spots` before the press, `act` is the press and answers the step it
    * took hold on, and each beat is drawn `per` steps to a frame until `to`, counted from the press or from the last `then`.
    */
-  const film = (name, { set: laid, spots = () => [], ready, act, beats, stills = {}, crop }) => scene(`the film of ${name}`, async () => {
+  const film = (name, { set: laid, spots = () => [], ready, act, beats, stills = {} }) => scene(`the film of ${name}`, async () => {
     if (now() - started > FILM_MS) throw Error('no time left to join it');
     const end = now() + FILMS[name].seconds * 1000;
     const { set, at } = await lay(laid, spots, { move: true });
@@ -329,7 +330,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
       while (reel.last < shown.at(-1)?.n && now() < stop) await page.waitForTimeout(40);
       const frames = shown.map(row => ({ png: reel.get(row.n), step: row.step - from })).filter(frame => frame.png);
       if (frames.length < 4) throw Error(`only ${frames.length} frames of ${name}`);
-      filmed.push({ name, frames, crop, facts: { frames: frames.length, ...(body.seen['rope:freed'] && { letGo: body.seen['rope:freed'] - from }), alive: `${body.alive}/${body.of}`,
+      filmed.push({ name, frames, facts: { frames: frames.length, ...(body.seen['rope:freed'] && { letGo: body.seen['rope:freed'] - from }), alive: `${body.alive}/${body.of}`,
         ...(body.lightShips && { lightShips: body.lightShips }), hull: body.hull, ...(drawnAt < 1 && { sharpness: drawnAt }) } });
     }).catch(error => log(`  swarm: the film of ${name} was not kept: ${String(error?.message || error).slice(0, 160)}`));
   });
@@ -339,9 +340,9 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     reel.rest(true);
     await Promise.all([1, 2, 3].map(async () => {
       for (let one; (one = filmed.shift());) {
-        const { name, frames, crop, facts } = one;
+        const { name, frames, facts } = one;
         try {
-          const pictures = await joined(frames, { crop });
+          const pictures = await joined(frames);
           for (const [part, key] of [['strip', 'strip'], ['strip-grey', 'stripGrey'], ['clip', 'clip'], ['clip-grey', 'clipGrey']]) {
             taken.add(`film-${name}-${part}`);
             await shot(`film-${name}-${part}`, { ...facts, shows: pictures.steps.join(' ') }, Buffer.from(pictures[key]));
@@ -363,7 +364,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   };
   const lockOn = async (view, foe) => {
     point(foe);
-    press('Tab');
+    await press('Tab');
     await see({ frames: 3 });
     await keep({ [`pointer-lock-${view}`]: { n: lastFrame() } });
   };
@@ -379,13 +380,13 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
   });
 
   // First, in the order they would be missed: the friend in motion.
-  const pressed = (key, event) => async () => { press(key); return happened(event); };
+  const pressed = (key, event) => async () => { await press(key); return happened(event); };
   const aimAt = ([at]) => point(at);
   const swing = {
     set: 'swing', spots: set => [set.crates[0]], ready: aimAt,
-    act: async () => { press('KeyF'); const from = await happened('rope:latched'); send(() => page.keyboard.down('KeyD')); return from; },
+    act: async () => { await press('KeyF'); const from = await happened('rope:latched'); send(() => page.keyboard.down('KeyD')); return from; },
     // Out over the load, round it, let go, and until what ran after the load is home.
-    beats: [{ to: 24, per: 3 }, { to: 64, per: 5, then: async () => press('KeyF') }, { to: 24, per: 3 }, { to: 42, per: 5 }],
+    beats: [{ to: 24, per: 3 }, { to: 64, per: 5, then: () => press('KeyF') }, { to: 24, per: 3 }, { to: 42, per: 5 }],
   };
   const fly = async (name, more) => {
     send(() => page.keyboard.down('KeyW'));
@@ -393,7 +394,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     for (const key of ['KeyW', 'KeyD']) send(() => page.keyboard.up(key));
   };
   await fly('rope', { stills: { 'rope-1': 1, 'rope-2': 8, 'rope-3': 18, 'pointer-load-overhead': 32 } });
-  await scene('down into third person', async () => { press('Backslash'); await see({ frames: 3 }); });
+  await scene('down into third person', async () => { await press('Backslash'); await see({ frames: 3 }); });
   await fly('rope-chase', { stills: { 'pointer-load-chase': 14 } });
   await scene('the swarm in third person', async () => {
     const { set } = await lay('rope', () => []);
@@ -401,7 +402,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     const [foe] = await see({ spots: [set.foes[0]] });
     await lockOn('chase', foe);
   });
-  await scene('back overhead', async () => { press('Backslash'); await see({ frames: 2 }); });
+  await scene('back overhead', async () => { await press('Backslash'); await see({ frames: 2 }); });
   // The hand rests on the thing it will hit, as in a fight, not on the ship.
   let shoved = -Infinity;
   const shove = async (name, more) => {
@@ -413,8 +414,8 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     beats: [{ to: 24, per: 2 }, { to: 54, per: 5 }, { to: 290, per: 12 }, { to: 312, per: 6 }] });
   await shove('shove-empty', { set: 'empty', spots: () => [[120, -60]], beats: [{ to: 24, per: 3 }, { to: 60, per: 9 }] });
   let path = [];
-  await film('sweep', { set: 'sweep', crop: [1120, 630], stills: { 'pointer-idle-overhead': 'rest', 'pointer-sweep-overhead': 9 },
-    spots: () => [[-70, 65], [120, -55], [215, -115]], ready: async at => { path = at; point(at[0]); },
+  await film('sweep', { set: 'sweep', stills: { 'pointer-idle-overhead': 'rest', 'pointer-sweep-overhead': 9 },
+    spots: () => [[-70, 65], [75, -45], [150, -95]], ready: async at => { path = at; point(at[0]); },
     act: async () => {
       const from = rows.at(-1).step, [a, b, c] = path;
       for (let step = 0; step < 36; step = rows.at(-1).step - from) {
@@ -437,7 +438,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     const { at } = await lay(name, set => [spot ?? set.foes[0]]);
     await pace(perFrame);
     point(at[0]);
-    press(key);
+    await press(key);
     const from = await happened(event);
     await see({ step: from + steps.at(-1) });
     await three(name, steps, from);
@@ -447,7 +448,7 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     const { at } = await lay('pin', set => [set.foes[0]]);
     await lockOn('overhead', at[0]);
     await pace(7);
-    press('Digit3');
+    await press('Digit3');
     const from = await happened('pin:cast');
     await see({ step: from + 38 });
     await three('pin', [2, 16, 36], from);
@@ -456,11 +457,11 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     const { at } = await lay('bomb', set => [set.rocks[0]]);
     await pace(12); // it flies for three quarters of a second
     point(at[0]);
-    press('Digit4');
+    await press('Digit4');
     const stuck = await happened('bomb:stuck');
     await see({ step: stuck + 1 });
     await pace(7);
-    press('Digit4');
+    await press('Digit4');
     const from = await happened('bomb:blast');
     await see({ step: from + 16 });
     await keep({ 'bomb-1': { step: stuck }, 'bomb-2': { step: from + 2 }, 'bomb-3': { step: from + 14 } }, from);
@@ -488,12 +489,12 @@ async function takePowers(page, { within, onPage, shot, cards, taken, now = Date
     await pace(10);
     point(at[0]);
     send(() => page.keyboard.down('KeyW'));
-    press('Digit5');
+    await press('Digit5');
     const opened = await happened('rig');
     await see({ step: opened + 2 });
-    const scooped = await happened('rig:scooped', true);
+    const scooped = await happened('rig:scooped');
     await see({ step: scooped + 14 });
-    press('Digit5');
+    await press('Digit5');
     const from = await happened('rig');
     await see({ step: from + 8 });
     await keep({ 'plow-1': { step: opened + 2 }, 'plow-2': { step: scooped + 12 }, 'plow-3': { step: from + 5 } }, from);
