@@ -34,7 +34,7 @@ export async function startTare(beat, flight = null) {
   const wire = !flight ? tareWire(site) : null;
   const cue = document.createElement('span');
   cue.hidden = true;
-  if (morning) {
+  if (morning || site.nine) {
     cue.style.cssText = 'position:absolute;left:14px;top:-21px;color:#ffefcd;font:600 18px monospace;text-shadow:0 1px 4px black;pointer-events:none';
     cue.textContent = binding(site.state, 'tether')[0]?.replace(/^Key/, '') ?? '';
     hud.append(cue);
@@ -117,14 +117,15 @@ export async function startTare(beat, flight = null) {
     view.draw(dt, site.state.simTime, x, y);
 
     wire?.draw();
-    cue.hidden = !site.ride?.hint;
+    cue.hidden = !site.ride?.hint && !site.nine?.hint;
     if (!cue.hidden) cue.style.transform = `translate(${x}px,${y}px)`;
     const now = site.state.simTime;
     caption.textContent = morning ? shiftCaption(site, now) : site.out ? '' : now >= 6 && now < 12
       ? 'THIS IS THE GOVERNOR. THERE HAS BEEN AN INCIDENT. THE INCIDENT IS OVER.'
       : now - site.tornAt > 38 && (now - site.tornAt - 38) % 14 < 4 ? 'THE HEARTH. GO OUT.' : '';
     mass.hidden = !!morning || !!site.out && now - site.out < 4;
-    if (site.hall) mass.hidden = true;
+    if (site.hall || site.nine) mass.hidden = true;
+    if (site.nine) caption.textContent = '';
     host.requestFrame(frame);
   }
   listen('pagehide', () => {
