@@ -127,6 +127,16 @@ export function effectiveActivityForAI(ai) {
   });
 }
 
+const ONTO_TARGET = new Set([ActivityKind.ATTACK_RUN, ActivityKind.REPOSITION]);
+/**
+ * True while the tactical AI's live order sends this ship at `targetId`: an attack run, or the reposition between two.
+ * Its fighters carry no `ai.fsm` label, so a reader that asks only for that label finds no attacker in a Swarm fight.
+ */
+export function orderedOnto(ai, targetId) {
+  const order = effectiveActivityForAI(ai);
+  return order?.targetId != null && order.targetId === targetId && ONTO_TARGET.has(order.kind);
+}
+
 /**
  * An ATTACK_RUN whose reason carries one of these prefixes is an AUTHORITATIVE ASSIGNMENT: a
  * named target handed down by an owner that outranks the squad's advisory vote — an ambush's

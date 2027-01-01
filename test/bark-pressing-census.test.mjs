@@ -65,6 +65,17 @@ test('a pressing station and a pressing wreck count, as the oracle always allowe
   assert.ok(world([wreck]).dir._hostilesStillPressing() > 0);
 });
 
+test('an ordinary activity order is not pressing: loiter, another target, forced flight and beyond reach', () => {
+  const loiter = raider(10, 100, { data: { combat: { targetId: 1 }, ai: { activity: { kind: 'loiter', targetId: 1 } } } });
+  assert.equal(world([loiter]).dir._hostilesStillPressing(), 0, 'loiter at the player does not press');
+  const otherTarget = raider(11, 100, { data: { combat: { targetId: 1 }, ai: { activity: { kind: 'attack_run', targetId: 999 } } } });
+  assert.equal(world([otherTarget]).dir._hostilesStillPressing(), 0, 'attack_run at another ship does not press the player');
+  const fleeing = raider(12, 100, { data: { combat: { targetId: 1 }, ai: { activity: { kind: 'attack_run', targetId: 1 }, forceFlee: true } } });
+  assert.equal(world([fleeing]).dir._hostilesStillPressing(), 0, 'a forced flight drops the attack order');
+  const far = raider(13, AFTERMATH_CONTACT_WU + 1, { data: { combat: { targetId: 1 }, ai: { activity: { kind: 'attack_run', targetId: 1 } } } });
+  assert.equal(world([far]).dir._hostilesStillPressing(), 0, 'attack_run at the player beyond contact reach does not press');
+});
+
 test('indexed lanes: a pressing wreck in the last lane is found; order does not matter', () => {
   const far = raider(10, AFTERMATH_CONTACT_WU + 500);
   const wreck = raider(21, 150, { type: 'wreck' });

@@ -73,6 +73,7 @@ import { adventureStunts, completeWitness, incidentIdentity, knownStuntTitles, o
 import { hintTextFor } from './survivalAnnounce.js';
 import { HITSTUN_IMPULSE_EVENT } from '../combat/impulseKernel.js';
 import { TUMBLE_RAKE_BARK_RANGE } from '../ai/tumbleRake.js';
+import { orderedOnto } from '../ai/doctrine.js';
 import {
   BARK_EVENT_WINDOW_S,
   BARK_LINE_REPEAT_S,
@@ -2282,8 +2283,7 @@ export const barkDirector = {
     const state = this.state;
     const player = state && state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return 0;
-    const team = playerTeam(state);
-    const limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
+    const team = playerTeam(state), limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
     let pressing = 0;
     forEachLivingWorldActor(state, (entity) => {
       // One is enough: every caller only asks whether anybody still is.
@@ -2292,7 +2292,7 @@ export const barkDirector = {
       const dz = Number(entity.pos.z) - Number(player.pos.z);
       if (!(dx * dx + dz * dz <= limit) || !isHostileToPlayer(entity, team, state)) return;
       const ai = (entity.data && entity.data.ai) || {};
-      if (isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
+      if (orderedOnto(ai, state.playerId) || isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
     });
     return pressing;
   },

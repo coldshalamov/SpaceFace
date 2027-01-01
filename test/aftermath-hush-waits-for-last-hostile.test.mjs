@@ -40,3 +40,19 @@ test('a hostile outside contact reach does not hold the hush', () => {
   dir._enterPostCombatSilence({ entityId: 10 });
   assert.equal(emitted.length, 1);
 });
+
+test('a fighter ordered by the tactical AI holds the hush until it dies itself', () => {
+  for (const kind of ['attack_run', 'reposition']) {
+    const { state, dir, emitted, entities } = world();
+    entities.get(11).data = { combat: { targetId: 1 }, ai: { activity: { kind, targetId: 1 } } };
+    entities.get(10).alive = false;
+    dir._enterPostCombatSilence({ entityId: 10 });
+    assert.equal(emitted.length, 0, `${kind}: ordered fighter still presses: no aftermath hush yet`);
+    state.simTime = 56;
+    entities.get(11).alive = false;
+    dir._enterPostCombatSilence({ entityId: 11 });
+    assert.equal(emitted.length, 1);
+    assert.equal(emitted[0].name, 'barkDirector:silence');
+    assert.equal(emitted[0].payload.t, 56);
+  }
+});
