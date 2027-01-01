@@ -40,7 +40,11 @@ for (const [boundary, cross] of [['New Game', (h, hub) => hub.newGame()], ['a lo
     h.bus.on(PL86_ARRIVED_EVENT, (p) => arrived.push(p));
     for (let i = 0; i < 3; i++) h.bus.emit('entity:killed', { id: 900 + i, killerId: 1, parked: true });
     pl86Itemised.update(0.2, h.state);
-    assert.equal(arrived.length, 1);
+    const tol0 = h.state.entities.get(pl86Itemised._tolliverId);
+    assert.ok(tol0, 'Tolliver spawned from out of sight');
+    tol0.pos = { x: 100, z: 0 };
+    pl86Itemised.update(0.2, h.state);
+    assert.equal(arrived.length, 1, 'Tolliver arrives alongside');
     const tolliverId = pl86Itemised._tolliverId;
 
     cross(h, hub);
@@ -64,6 +68,9 @@ test('PL-86: Tolliver comes once; shooting him does not bring another, and he is
   for (let i = 0; i < 3; i++) h.bus.emit('entity:killed', { id: 900 + i, killerId: 1, parked: true });
   pl86Itemised.update(0.2, h.state);
   const tol = h.state.entities.get(pl86Itemised._tolliverId);
+  assert.ok(tol, 'Tolliver spawned');
+  tol.pos = { x: 100, z: 0 };
+  pl86Itemised.update(0.2, h.state);
   h.bus.emit('entity:killed', { id: tol.id, killerId: 1, parked: true });
   assert.equal(h.state.world.pl86ParkedWrecked, 3);
   tol.alive = false;

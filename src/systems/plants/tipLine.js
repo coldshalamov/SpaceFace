@@ -17,7 +17,7 @@
 //
 // Invariants:
 // - Deterministic: state.simTime / state.meta.seed / hash32 only; no Math.random/Date.now.
-// - No Three.js / DOM imports; the stranger receives no steering at all.
+// - No Three.js / DOM imports; the stranger flies in and out through the traffic reaction lease.
 // - Physical: the seam is a real marked rock plus a real rich pod.
 // - No economy mutations: the rich pod is a physical prop; no credit or market write.
 // - Bounded Maps capped by tuning.memoryCap; TTL despawns; nothing runs while docked.
@@ -27,6 +27,7 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { stationInfo } from '../../economy/stationMarketProfile.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
 
 export const TIP_LINE_EVENT = 'plants:tipLine';
 
@@ -79,12 +80,29 @@ export const tipLinePlant = {
   update: encounter.trafficTurn,
 
   _stepTraffic(now) {
-    // The stranger's visit is short: they give the bearing, linger a moment, and go.
+    // The stranger flies in from out of sight, gives the bearing on arrival, lingers, and goes.
     const tip = this._memory.get('tip');
-    if (tip && tip.strangerId != null && now >= tip.leaveAt) {
-      this._remove(tip.strangerId);
-      this._memory.delete('tip');
-      this.bus.emit(TIP_LINE_EVENT, { kind: 'giver_gone', t: now });
+    if (tip && tip.strangerId != null) {
+      const stranger = this._entity(tip.strangerId);
+      const player = this._player();
+      if (stranger && stranger.alive !== false && player && player.pos) {
+        if (!tip.announced) {
+          const dx = finite(player.pos.x) - finite(stranger.pos.x);
+          const dz = finite(player.pos.z) - finite(stranger.pos.z);
+          const d = Math.hypot(dx, dz) || 1;
+          requestTrafficReaction(this, stranger, encounter.chaseIntent(stranger, player.pos, player.vel), 2);
+          if (d <= 240) {
+            tip.announced = true;
+            tip.leaveAt = now + 12;
+            this._comms(`plants:${TIP_LINE_TUNING.plId}:tip:${now}`,
+              TIP_LINE_CALLSIGN, TIP_LINE_BEARING_LINE, 7);
+          }
+        } else if (now >= tip.leaveAt) {
+          encounter.sendOff(this, tip.strangerId);
+          this._memory.delete('tip');
+          this.bus.emit(TIP_LINE_EVENT, { kind: 'giver_gone', t: now });
+        }
+      }
     }
     const seam = this._memory.get('seam');
     if (seam && !seam.worked) {
@@ -109,16 +127,15 @@ export const tipLinePlant = {
     }
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
-    const stranger = this._spawnStranger({ x: base.x + 200, z: base.z - 80 });
+    const farPos = encounter.clearFarPoint(this.state, base, finite(player && player.rot, 0) + Math.PI);
+    if (!farPos) return;
+    const stranger = this._spawnStranger(farPos);
     if (!stranger) return;
-    // One line on the shared channel — the bearing, no reason, no bill.
-    this._comms(`plants:${TIP_LINE_TUNING.plId}:tip:${this._now()}`,
-      TIP_LINE_CALLSIGN, TIP_LINE_BEARING_LINE, 7);
     const seamPos = seamPointFor(base);
     const rock = this._spawnSeamRock(seamPos);
     if (rock) this._spawnRichPod({ x: seamPos.x + 20, z: seamPos.z + 12 });
     this._capMemory();
-    this._memory.set('tip', { strangerId: stranger.id, givenAt: this._now(), leaveAt: this._now() + 12 });
+    this._memory.set('tip', { strangerId: stranger.id, givenAt: this._now(), announced: false, leaveAt: Infinity });
     if (rock) {
       this._memory.set('seam', { rockId: rock.id, worked: false, shots: 0, nearTicks: 0 });
     }
@@ -131,6 +148,7 @@ export const tipLinePlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'drifter', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -199,7 +217,10 @@ export const tipLinePlant = {
     this.bus.emit(TIP_LINE_EVENT, { kind: 'seam_worked', rockId: seam.rockId, t: now });
     // The stranger never explains: they simply go.
     const tip = this._memory.get('tip');
-    if (tip && tip.strangerId != null) this._remove(tip.strangerId);
+    if (tip && tip.strangerId != null) {
+      encounter.sendOff(this, tip.strangerId);
+      this._memory.delete('tip');
+    }
   },
 
   // Selling the bearing: a scanner station in range while the seam is known and unworked.
@@ -233,6 +254,7 @@ export const tipLinePlant = {
   },
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     // Save/new-game replace the world before this receipt; numeric ids from the outgoing
     // encounter may already belong to restored actors. Sector teardown still owns live cleanup.
     if (reason === 'sector_enter' || reason === 'sector_exit') this._despawnOwned();

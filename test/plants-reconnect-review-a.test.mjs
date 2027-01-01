@@ -120,6 +120,10 @@ test('PL-87: a new or loaded game does not inherit the kid', () => {
   const tried = h.count(PL87_TRIED_EVENT);
   h.bus.emit('entity:killed', { id: 99, killerId: 1, cause: 'massline_whip' });
   h.run(1);
+  const kid = h.state.entities.get(pl87Copycat._kidId);
+  assert.ok(kid, 'the kid is on his way in from out of sight');
+  kid.pos = { x: 100, z: 0 };
+  h.run(1);
   assert.equal(tried.length, 1);
   const stranger = { id: pl87Copycat._kidId ?? 100, alive: true, pos: { x: 0, z: 0 }, data: {} };
   startOver(pl87Copycat, h);

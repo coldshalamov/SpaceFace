@@ -177,13 +177,7 @@ export const sharedCabPlant = {
 
   _steer(ent, point) {
     if (!ent || !point) return false;
-    const dx = finite(point.x) - finite(ent.pos && ent.pos.x);
-    const dz = finite(point.z) - finite(ent.pos && ent.pos.z);
-    const d = Math.hypot(dx, dz) || 1;
-    const held = requestTrafficReaction(this, ent, {
-      moveX: dx / d, moveZ: dz / d,
-      boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 40,
-    }, 3);
+    const held = requestTrafficReaction(this, ent, encounter.chaseIntent(ent, point, null), 3);
     if (!held) releaseTrafficReaction(this, ent); // refused: abort
     return held;
   },
@@ -244,6 +238,7 @@ export const sharedCabPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z }, rot,
       ai: { archetype: 'pacer', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -271,9 +266,11 @@ export const sharedCabPlant = {
     const enc = this._memory.get('enc');
     if (!enc) return;
     this._memory.delete('enc');
+    const leaving = [];
     for (const [id, row] of [...this._owned]) {
-      if (row.kind === 'pair') this._remove(id);
+      if (row.kind === 'pair') leaving.push(id);
     }
+    encounter.sendOff(this, leaving);
   },
 
   _onKilled(p) {
@@ -294,6 +291,7 @@ export const sharedCabPlant = {
   },
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     // "pacing clubs do not invite loners twice": the loner stamp rides across sectors;
     // a session boundary (save:loaded, game:new, game:newGame) clears it.

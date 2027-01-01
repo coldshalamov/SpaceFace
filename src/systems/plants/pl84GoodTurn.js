@@ -3,6 +3,8 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { clearFarPoint, sendOff, stepLeaving, dropLeaving, chaseIntent } from '../plantSupport.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
 
 export const PL84_PUSHED_EVENT = 'plants:pl84:tugPushedToDock';
 
@@ -30,6 +32,7 @@ export const pl84GoodTurn = {
     lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._pushedKey = null;
     this._tugId = null;
+    this._dock = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     for (const event of HELP_EVENTS) {
       const off = this.bus.on(event, () => {
@@ -49,9 +52,37 @@ export const pl84GoodTurn = {
     if (state.run && state.run.kind === 'survival') return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
+    stepLeaving(this);
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const world = state.world || {};
     const sector = world.currentSectorId || 'unknown';
+    // A tug is on its way in from out of sight: steer it here, shove on arrival, send it off.
+    if (this._tugId != null) {
+      const tug = state.entities && state.entities.get(this._tugId);
+      if (!tug || tug.alive === false || !tug.pos) { this._tugId = null; return; }
+      const dx = player.pos.x - tug.pos.x;
+      const dz = player.pos.z - tug.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      requestTrafficReaction(this, tug, chaseIntent(tug, player.pos, player.vel), 2);
+      if (d > 90) return;
+      this._tugId = null;
+      sendOff(this, tug.id);
+      const dock = this._dock;
+      if (dock) {
+        const ddx = dock.x - player.pos.x;
+        const ddz = dock.z - player.pos.z;
+        const len = Math.hypot(ddx, ddz) || 1;
+        queuePhysicsImpulse(player, {
+          x: (ddx / len) * PL84_TUNING.pushImpulse, z: (ddz / len) * PL84_TUNING.pushImpulse,
+        }, { source: 'plants:pl84:goodTurn' });
+      }
+      this._pushedKey = `${sector}:${Math.floor(now / 60)}:${player.hull != null ? Math.round(player.hull) : 'x'}`;
+      if (this.bus) {
+        this.bus.emit(PL84_PUSHED_EVENT, { sector, dock: dock ? { x: dock.x, z: dock.z } : null, t: now });
+        this.bus.emit('toast', { text: 'Passing tug nudges you toward the dock — you earned it.', kind: 'good', ttl: 4 });
+      }
+      return;
+    }
     const helped = (world.pl84HelpedBySector && world.pl84HelpedBySector[sector]) | 0;
     if (helped < PL84_TUNING.helpedNeeded) return;
 
@@ -74,31 +105,23 @@ export const pl84GoodTurn = {
     }
     if (!dock) return;
 
-    // A passing tug arrives and shoves you toward that dock.
+    // A passing tug comes from out of sight and shoves you toward that dock on arrival.
     if (typeof this.helpers?.spawnEntity !== 'function') return;
     const T = PL84_TUNING;
+    const pos = clearFarPoint(state, player.pos, (player.rot || 0) + Math.PI);
+    if (!pos) return;
     const tug = this.helpers.spawnEntity({
       type: 'ship', team: 0, mass: 90, radius: 10,
-      pos: { x: player.pos.x + T.tugSpawnOffsetWu, z: player.pos.z + T.tugSpawnOffsetWu * 0.5 },
+      pos,
       vel: { x: 0, z: 0 },
-      data: { pl84GoodTurnTug: true, nonHostile: true, scanLabel: 'PASSING TUG' },
+      data: { pl84GoodTurnTug: true, nonHostile: true, transitCritical: true, scanLabel: 'PASSING TUG' },
     });
     if (tug && tug.id != null) this._tugId = tug.id;
-
-    const dx = dock.x - player.pos.x;
-    const dz = dock.z - player.pos.z;
-    const len = Math.hypot(dx, dz) || 1;
-    queuePhysicsImpulse(player, {
-      x: (dx / len) * T.pushImpulse, z: (dz / len) * T.pushImpulse,
-    }, { source: 'plants:pl84:goodTurn' });
-    this._pushedKey = key;
-    if (this.bus) {
-      this.bus.emit(PL84_PUSHED_EVENT, { sector, dock: { x: dock.x, z: dock.z }, t: now });
-      this.bus.emit('toast', { text: 'Passing tug nudges you toward the dock — you earned it.', kind: 'good', ttl: 4 });
-    }
+    this._dock = { x: dock.x, z: dock.z };
   },
 
   destroy() {
+    dropLeaving(this);
     if (this._unsubs) for (const off of this._unsubs) { try { off(); } catch { /* already gone */ } }
     this._unsubs = [];
     this.state = null;

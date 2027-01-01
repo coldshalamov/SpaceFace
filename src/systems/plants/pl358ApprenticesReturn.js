@@ -71,6 +71,7 @@ export function createPl358ApprenticesReturn() {
     destroy: encounter.destroyContext,
 
     _reset() {
+      encounter.dropLeaving(this);
       const rm = this.helpers && this.helpers.removeEntity;
       if (typeof rm === 'function') {
         if (this._apprenticeId != null) rm(this._apprenticeId);
@@ -97,6 +98,7 @@ export function createPl358ApprenticesReturn() {
     update() {
       const s = this.state;
       if (!s || s.mode !== 'flight') return;
+      encounter.stepLeaving(this);
       const now = this._now();
 
       // Decency ledger: a completed stranger tow at Helios.
@@ -130,13 +132,35 @@ export function createPl358ApprenticesReturn() {
         if (player && player.pos) {
           const d = Math.hypot(apprentice.pos.x - player.pos.x, apprentice.pos.z - player.pos.z);
           const aim = Math.atan2(player.pos.z - apprentice.pos.z, player.pos.x - apprentice.pos.x);
-          requestTrafficReaction(this, apprentice, {
-            moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: d <= APPRENTICE_TUNING.holdRangeWu,
-          }, 2);
+          requestTrafficReaction(this, apprentice, encounter.chaseIntent(apprentice, player.pos, player.vel), 2);
+          // The part and the greeting come when the apprentice actually arrives, not at spawn far out.
+          if (this._greetedId !== apprentice.id && d <= 150) {
+            this._greetedId = apprentice.id;
+            const pod = spawnJettisonedCargoPod(this.state, {
+              commodityId: 'cmdty_inertial_datum',
+              amount: 1,
+              radius: 4,
+              pos: { x: finite(apprentice.pos.x) - 10, z: finite(apprentice.pos.z) + 6 },
+              vel: { x: 0, z: 0 },
+              ownerId: apprentice.id,
+              ownerName: APPRENTICE_CALLSIGN,
+            }, this.helpers);
+            if (pod && pod.id != null) {
+              pod.data = pod.data || {};
+              pod.data[PL_358_PART_STAMP] = true;
+              pod.data.swarmFloorPad = { label: 'THE MISSING PART' };
+              pod.data.scanLabel = 'Exactly the part your build has been missing — carried at their own cost';
+              this._partPodId = pod.id;
+            }
+            const id = `plants:pl358:return:${Math.round(now)}`;
+            this.bus.emit('comms:popup', { id, sender: APPRENTICE_CALLSIGN, category: 'story', text: 'You were decent at Helios. Part’s on me.', ttl: 9, persist: false });
+            this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.5, rate: 1.0 });
+            this.bus.emit(PLANTS_APPRENTICE_EVENT, { kind: 'returned', apprenticeId: apprentice.id, podId: pod ? pod.id : null, t: now });
+          }
           // Gone at their own cost if the part is taken and you are away — the walk-off.
-          if (this._partPodId == null && d > APPRENTICE_TUNING.approachRangeWu * 1.2) {
+          if (this._partPodId == null && this._greetedId === apprentice.id && d > APPRENTICE_TUNING.approachRangeWu * 1.2) {
             releaseTrafficReaction(this, apprentice);
-            if (typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(this._apprenticeId);
+            encounter.sendOff(this, apprentice.id);
             this._apprenticeId = null;
           }
         }
@@ -163,38 +187,22 @@ export function createPl358ApprenticesReturn() {
       const spawnEntity = this.helpers && this.helpers.spawnEntity;
       const player = this._player();
       if (typeof spawnEntity !== 'function' || !player || !player.pos) return;
+      const pos = encounter.clearFarPoint(this.state, player.pos, finite(player.rot, 0) + Math.PI);
+      if (!pos) return;
       const spec = makeShipEntitySpec('ship_mule', {
         team: 2, factionId: 'faction_free',
-        pos: { x: player.pos.x + APPRENTICE_TUNING.approachRangeWu * 0.4, z: player.pos.z - 60 },
+        pos,
         ai: { archetype: 'hauler', passive: true },
       });
+      encounter.markTransitCritical(spec);
       const ent = spawnEntity(spec);
       if (!ent || ent.id == null) return;
       ent.data = ent.data || {};
       ent.data.callsign = APPRENTICE_CALLSIGN;
       ent.data.plants = { ...(ent.data.plants || {}), [APPRENTICE_TUNING.plId]: { role: 'apprentice' } };
       this._apprenticeId = ent.id;
+      this._greetedId = null;
       this._arrivedSector = now;
-      const pod = spawnJettisonedCargoPod(this.state, {
-        commodityId: 'cmdty_inertial_datum',
-        amount: 1,
-        radius: 4,
-        pos: { x: finite(ent.pos.x) - 10, z: finite(ent.pos.z) + 6 },
-        vel: { x: 0, z: 0 },
-        ownerId: ent.id,
-        ownerName: APPRENTICE_CALLSIGN,
-      }, this.helpers);
-      if (pod && pod.id != null) {
-        pod.data = pod.data || {};
-        pod.data[PL_358_PART_STAMP] = true;
-        pod.data.swarmFloorPad = { label: 'THE MISSING PART' };
-        pod.data.scanLabel = 'Exactly the part your build has been missing — carried at their own cost';
-        this._partPodId = pod.id;
-      }
-      const id = `plants:pl358:return:${Math.round(now)}`;
-      this.bus.emit('comms:popup', { id, sender: APPRENTICE_CALLSIGN, category: 'story', text: 'You were decent at Helios. Part\u2019s on me.', ttl: 9, persist: false });
-      this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.5, rate: 1.0 });
-      this.bus.emit(PLANTS_APPRENTICE_EVENT, { kind: 'returned', apprenticeId: ent.id, podId: pod ? pod.id : null, t: now });
     },
 
     /** Haggle them down: a shove is answered — once a warning, twice they leave with it. */
@@ -248,19 +256,18 @@ export function createPl358ApprenticesReturn() {
       const id = `plants:pl358:paid:${Math.round(now)}`;
       this.bus.emit('comms:popup', { id, sender: APPRENTICE_CALLSIGN, category: 'story', text: 'Paid in full. Gone before the ring lights.', ttl: 6, persist: false });
       this.bus.emit(PLANTS_APPRENTICE_EVENT, { kind: 'paid', t: now });
-      if (this._apprenticeId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-        this.helpers.removeEntity(this._apprenticeId);
+      if (this._apprenticeId != null) {
+        encounter.sendOff(this, this._apprenticeId);
         this._apprenticeId = null;
       }
     },
 
     _depart(now, why) {
-      const rm = this.helpers && this.helpers.removeEntity;
       const s = this.state;
       const apprentice = this._apprenticeId != null && s.entities && s.entities.get
         ? s.entities.get(this._apprenticeId) : null;
       if (apprentice) releaseTrafficReaction(this, apprentice);
-      if (this._apprenticeId != null && typeof rm === 'function') rm(this._apprenticeId);
+      if (this._apprenticeId != null) encounter.sendOff(this, this._apprenticeId);
       this._apprenticeId = null;
       this.bus.emit(PLANTS_APPRENTICE_EVENT, { kind: why, t: now });
     },

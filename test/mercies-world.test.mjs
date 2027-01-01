@@ -346,20 +346,24 @@ test('PL-258 tow-along: an unmarked hauler falls in, peels off at the berth ligh
   const hauler = lastSpawn(rec, (e) => e.data && e.data.plantsPl258Hauler === true);
   assert.ok(hauler, 'unmarked hauler spawned');
   assert.equal(hauler.data.callsign, undefined, 'no callsign, no name');
-  assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_EVENT, 'fell_in').length === 1);
+  assert.ok(Math.hypot(hauler.pos.x - player.pos.x, hauler.pos.z - player.pos.z) > 480, 'the hauler comes from out of sight');
+  assert.equal(hauler.data.transitCritical, true, 'the hauler stays awake flying in');
+  assert.equal(eventsOf(rec, PLANTS_TOW_ALONG_EVENT, 'fell_in').length, 0, 'no fell_in until it arrives alongside');
+  hauler.pos = { x: player.pos.x + 34, z: player.pos.z - 20 };
+  pl258TowAlong.update(1 / 60);
+  assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_EVENT, 'fell_in').length === 1, 'fell_in on arrival');
   // Matches speed the whole way, then peels off at the berth lights.
   bus.emit('dock:range', { stationId: 'st1', shipId: state.playerId, inRange: true });
   state.simTime += TOW_ALONG_TUNING.peelDelayS + 0.1;
   pl258TowAlong.update(1 / 60);
   assert.ok(hauler.data.lampsFlashing === true, 'farewell lamps');
   assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_EVENT, 'peeled_off').length === 1);
-  // The lamps are SEEABLE: the hauler holds in the lane while they flash (~0.9 s), then goes.
-  assert.equal(rec.removes.includes(hauler.id), false, 'not yanked while the lamps play');
-  assert.ok(state.entities.get(hauler.id), 'still on screen under the farewell lamps');
-  assert.ok(hauler.data.lampFlashUntil <= state.simTime + TOW_ALONG_TUNING.lampFlashS + 1e-9);
-  state.simTime += TOW_ALONG_TUNING.lampFlashS + 0.1;
+  // Farewell lamps flashed; now it flies off out of sight before it is gone.
+  assert.equal(rec.removes.includes(hauler.id), false, 'not removed in view at the peel');
+  assert.ok(state.entities.get(hauler.id), 'still flying off under the farewell lamps');
+  hauler.pos = { x: player.pos.x + 700, z: player.pos.z };
   pl258TowAlong.update(1 / 60);
-  assert.ok(rec.removes.includes(hauler.id), 'peels off and is gone once the lamps have played');
+  assert.ok(rec.removes.includes(hauler.id), 'gone once out of sight');
   assert.equal(state.entities.get(hauler.id), undefined);
 });
 
@@ -374,8 +378,11 @@ test('PL-258 wrong choice: try to latch them — gone between one ping and the n
   // The latch attempt is the real tether snap receipt.
   bus.emit('tether:snapCatch', { targetId: hauler.id });
   pl258TowAlong.update(1 / 60);
-  assert.ok(rec.removes.includes(hauler.id), 'gone between one ping and the next');
+  assert.equal(rec.removes.includes(hauler.id), false, 'latched: it flies off, not yanked in view');
   assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_GONE_EVENT).length === 1);
+  hauler.pos = { x: 10000, z: 10000 };
+  pl258TowAlong.update(1 / 60);
+  assert.ok(rec.removes.includes(hauler.id), 'gone once out of sight');
   // Nobody falls in again for a long while.
   state.simTime += 5;
   sweep(pl258TowAlong, state, 3, 1);
@@ -1152,13 +1159,21 @@ test('PL-358 apprentice\u2019s return: decent at Helios, the part arrives at Ves
   sweep(pl358ApprenticesReturn, state, 2, 0.5);
   const apprentice = lastSpawn(rec, (e) => e.data && e.data.callsign === APPRENTICE_CALLSIGN);
   assert.ok(apprentice, 'the apprentice turns up');
+  assert.ok(Math.hypot(apprentice.pos.x - player.pos.x, apprentice.pos.z - player.pos.z) > 480, 'the apprentice comes from out of sight');
+  assert.equal(apprentice.data.transitCritical, true, 'the apprentice stays awake flying in');
+  assert.equal(lastSpawn(rec, (e) => e.data && e.data.plantsPl358Part === true), null, 'no part until the apprentice arrives');
+  apprentice.pos = { x: player.pos.x + 40, z: player.pos.z };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5);
   const part = lastSpawn(rec, (e) => e.data && e.data.plantsPl358Part === true);
   assert.ok(part, 'exactly the part your build has been missing');
   assert.equal(part.data.commodityId, 'cmdty_inertial_datum');
   // Pay their price: take the part beside them.
   bus.emit('pickup:collected', { pickupId: part.id, collectorId: state.playerId });
   assert.ok(eventsOf(rec, PLANTS_APPRENTICE_EVENT, 'paid').length === 1);
-  assert.ok(rec.removes.includes(apprentice.id), 'gone before the ring lights');
+  assert.equal(rec.removes.includes(apprentice.id), false, 'gone before the ring lights, not removed in view');
+  apprentice.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5);
+  assert.ok(rec.removes.includes(apprentice.id), 'gone once out of sight');
 });
 
 test('PL-358 wrong choice: haggle them down — journeymen set prices', () => {
@@ -1173,6 +1188,8 @@ test('PL-358 wrong choice: haggle them down — journeymen set prices', () => {
   state.world.currentSectorId = 'sector_vesta_forge';
   sweep(pl358ApprenticesReturn, state, 2, 0.5);
   const apprentice = lastSpawn(rec, (e) => e.data && e.data.callsign === APPRENTICE_CALLSIGN);
+  apprentice.pos = { x: 40, z: 0 };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5); // arrived alongside: the part is produced
   const part = lastSpawn(rec, (e) => e.data && e.data.plantsPl358Part === true);
   // One shove: they hold on, warned.
   bus.emit('physics:impact', { aId: apprentice.id, bId: state.playerId, impulse: 50, causalActorId: state.playerId });
@@ -1190,7 +1207,10 @@ test('PL-358 wrong choice: haggle them down — journeymen set prices', () => {
   bus.emit('physics:impact', { aId: apprentice.id, bId: state.playerId, impulse: 50, causalActorId: state.playerId });
   assert.ok(eventsOf(rec, PLANTS_APPRENTICE_EVENT, 'journeymen').length === 1);
   assert.ok(rec.removes.includes(part.id), 'the part is gone with them');
-  assert.ok(rec.removes.includes(apprentice.id));
+  assert.equal(rec.removes.includes(apprentice.id), false, 'the apprentice flies off, not removed in view');
+  apprentice.pos = { x: 5000, z: 0 };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5);
+  assert.ok(rec.removes.includes(apprentice.id), 'the apprentice is gone once out of sight');
 });
 
 test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run', () => {
@@ -1207,6 +1227,8 @@ test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run'
   state.world.currentSectorId = 'sector_vesta_forge';
   sweep(pl358ApprenticesReturn, state, 2, 0.5);
   const apprentice = lastSpawn(rec, (e) => e.data && e.data.callsign === APPRENTICE_CALLSIGN);
+  apprentice.pos = { x: 40, z: 0 };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5);
   const part = lastSpawn(rec, (e) => e.data && e.data.plantsPl358Part === true);
   assert.ok(apprentice && part, 'the first return lands');
   bus.emit('physics:impact', { aId: apprentice.id, bId: state.playerId, impulse: 50, causalActorId: state.playerId });
@@ -1236,6 +1258,8 @@ test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run'
   sweep(pl358ApprenticesReturn, state, 2, 0.5);
   const apprentice2 = lastSpawn(rec, (e) => e.data && e.data.callsign === APPRENTICE_CALLSIGN);
   assert.ok(apprentice2 && apprentice2.id !== apprentice.id, 'the apprentice returns in the new run');
+  apprentice2.pos = { x: 40, z: 0 };
+  sweep(pl358ApprenticesReturn, state, 1, 0.5);
   const part2 = lastSpawn(rec, (e) => e.data && e.data.plantsPl358Part === true);
   assert.ok(part2 && part2.id !== part.id, 'the part is carried again, at their own cost');
 });

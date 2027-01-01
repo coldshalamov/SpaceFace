@@ -481,8 +481,13 @@ function pl295Setup(seedOverride = null) {
 
 test('PL-295: the bearing arrives free, the seam is physical, and working it pays the lot', () => {
   const { state, player, rec, bus } = pl295Setup();
-  assert.equal(commsOf(rec, TIP_LINE_BEARING_LINE).length, 1, 'one line on the shared channel, exact');
   const giver = spawnedBy(rec, 'pl295', 'tip_giver')[0];
+  assert.ok(giver && Math.hypot(giver.pos.x - player.pos.x, giver.pos.z - player.pos.z) > 480, 'the giver comes from out of sight');
+  assert.equal(giver.data.transitCritical, true, 'the giver stays awake flying in');
+  assert.equal(commsOf(rec, TIP_LINE_BEARING_LINE).length, 0, 'no line until the giver arrives');
+  giver.pos = { x: player.pos.x + 60, z: player.pos.z };
+  sweep(tipLinePlant, state, 1);
+  assert.equal(commsOf(rec, TIP_LINE_BEARING_LINE).length, 1, 'one line on the shared channel, exact, on arrival');
   const rock = rec.spawns.find((e) => e.data && e.data.storyPropKind === 'rich_seam');
   const lot = spawnedBy(rec, 'pl295', 'rich_lot')[0];
   assert.ok(giver && rock && lot, 'the stranger, the marked seam rock, and the rich lot are real');
@@ -495,7 +500,10 @@ test('PL-295: the bearing arrives free, the seam is physical, and working it pay
   }
   assert.ok(eventsOf(rec, TIP_LINE_EVENT, 'seam_worked').length === 1, 'the seam surfaces its lot');
   assert.ok(spawnedBy(rec, 'pl295', 'rich_lot').length >= 2, 'a fresh rich pod sheds off the rock');
-  assert.ok(rec.removes.includes(giver.id), 'the stranger departs without another word');
+  assert.equal(rec.removes.includes(giver.id), false, 'the stranger departs without another word, not removed in view');
+  giver.pos = { x: player.pos.x + 700, z: player.pos.z };
+  sweep(tipLinePlant, state, 1);
+  assert.ok(rec.removes.includes(giver.id), 'the stranger is gone once out of sight');
   assert.equal(rec.events.filter((e) => e.event === 'comms:popup' && e.payload.text !== TIP_LINE_BEARING_LINE).length, 0,
     'no bill, no explanation');
 });
@@ -504,6 +512,9 @@ test('PL-295: sell the bearing and seams stop surfacing — and the stranger nev
   const { state, player, rec, bus } = pl295Setup();
   const rock = rec.spawns.find((e) => e.data && e.data.storyPropKind === 'rich_seam');
   assert.ok(rock);
+  const giver = spawnedBy(rec, 'pl295', 'tip_giver')[0];
+  giver.pos = { x: player.pos.x + 60, z: player.pos.z };
+  sweep(tipLinePlant, state, 1); // the giver arrives and speaks the tip
   // A plain dock is nobody to sell to.
   bus.emit('dock:range', { stationId: 'quietstop', shipId: player.id, inRange: true });
   assert.equal(eventsOf(rec, TIP_LINE_EVENT, 'bearing_sold').length, 0);
@@ -545,12 +556,13 @@ test('PL-296: the racer offers the slipstream free and taking the ride lends rea
   sweep(borrowedBoostPlant, state, 4, 1); // queueForS 3
   const racer = spawnedBy(rec, 'pl296', 'racer')[0];
   assert.ok(racer, 'the racer is in the queue behind you');
-  assert.equal(commsOf(rec, BORROWED_BOOST_OFFER_LINE).length, 1, 'one free offer, exact');
+  assert.equal(commsOf(rec, BORROWED_BOOST_OFFER_LINE).length, 0, 'no offer while the racer is still out of sight');
   assert.equal(racer.data.plants.pl296.grudge, false);
   // Take the ride: depart at slip speed with the racer astern (it flew in from out of sight).
   racer.pos = { x: player.pos.x - 120, z: player.pos.z };
   player.vel = { x: 0, z: 60 };
   sweep(borrowedBoostPlant, state, 1, 1 / 60);
+  assert.equal(commsOf(rec, BORROWED_BOOST_OFFER_LINE).length, 1, 'one free offer, exact, on arrival');
   assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_started').length === 1, 'the borrowed boost engages');
   sweep(borrowedBoostPlant, state, 3, 1); // slipWindowS 1.5 elapses
   assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_over').length === 1, 'one ride, then they fly off');
@@ -565,6 +577,8 @@ test('PL-296: bump them at the gate and queues stop offering — but the racer i
   sweep(borrowedBoostPlant, state, 4, 1);
   const racer = spawnedBy(rec, 'pl296', 'racer')[0];
   assert.ok(racer);
+  racer.pos = { x: player.pos.x - 120, z: player.pos.z };
+  sweep(borrowedBoostPlant, state, 1, 1 / 60); // arrived astern: the offer is made
   assert.equal(isBumping({ causalActorId: player.id, aId: racer.id, preSolveClosingSpeed: 60 }, racer.id, player.id), true);
   // The bump: a fast player-caused impact at the gate.
   bus.emit('physics:impact', { causalActorId: player.id, aId: racer.id, bId: player.id, preSolveClosingSpeed: 60 });
@@ -580,6 +594,7 @@ test('PL-296: bump them at the gate and queues stop offering — but the racer i
   assert.equal(racer2.data.plants.pl296.grudge, true, 'but grudging');
   assert.equal(eventsOf(rec, BORROWED_BOOST_EVENT, 'offered').length, 1, 'no second offer was ever made');
   assert.equal(commsOf(rec, BORROWED_BOOST_OFFER_LINE).length, 1, 'the offer count never rose');
+  racer2.pos = { x: player.pos.x - 120, z: player.pos.z };
   player.vel = { x: 0, z: 60 };
   sweep(borrowedBoostPlant, state, 3, 1);
   assert.equal(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_started').length, 0, 'the grudge lends no slipstream');
@@ -876,7 +891,12 @@ test('PL-301: the invite is one line, the slot is abeam, and flying the line spl
   assert.ok(eventsOf(rec, SHARED_CAB_EVENT, 'arrived_together').length === 1);
   assert.equal(commsOf(rec, SHARED_CAB_SIGNOFF_LINE).length, 1, 'Cab settled. Good line.');
   assert.equal(lead.data.lampsFlashing, true, 'the wave-off is lamps');
-  assert.ok(rec.removes.includes(lead.id) && rec.removes.includes(trail.id), 'the club disperses at the junction');
+  assert.equal(rec.removes.includes(lead.id), false, 'the club is not removed in view at the junction');
+  assert.equal(rec.removes.includes(trail.id), false, 'the trail ship flies off too');
+  lead.pos = { x: player.pos.x + 700, z: player.pos.z };
+  trail.pos = { x: player.pos.x + 700, z: player.pos.z + 20 };
+  sweep(sharedCabPlant, state, 1);
+  assert.ok(rec.removes.includes(lead.id) && rec.removes.includes(trail.id), 'the club is gone once out of sight');
 });
 
 test('PL-301: draft along uninvited and pacing clubs never invite loners twice', () => {
@@ -995,13 +1015,15 @@ test('PL-304: the coach idles at the mouth, coaches one clean takeoff, and paces
   sweep(afterHoursCoachPlant, state, 4, 1); // idleForS 3
   const coach = spawnedBy(rec, 'pl304', 'retired_pilot')[0];
   assert.ok(coach, 'a retired pilot idles alongside');
-  assert.equal(commsOf(rec, AFTER_HOURS_COACH_LINE).length, 1, 'Easy throttle. Hold the line.');
-  assert.equal(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'coaching').length, 1);
+  assert.equal(commsOf(rec, AFTER_HOURS_COACH_LINE).length, 0, 'no coaching line while the coach is still out of sight');
+  assert.equal(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'coaching').length, 0);
   assert.equal(coach.data.plants.pl304.role, 'retired_pilot');
   // Take the coaching: a clean takeoff through the mouth (the coach flew in alongside).
   coach.pos = { x: player.pos.x + 90, z: player.pos.z };
   player.vel = { x: 60, z: 0 };
   sweep(afterHoursCoachPlant, state, 1, 1 / 60);
+  assert.equal(commsOf(rec, AFTER_HOURS_COACH_LINE).length, 1, 'Easy throttle. Hold the line., on arrival');
+  assert.equal(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'coaching').length, 1);
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'clean_takeoff').length === 1, 'the clean takeoff registers');
   sweep(afterHoursCoachPlant, state, 6, 1); // paceOutS 5
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'paced_out').length === 1, 'the coach paces you out, then waves');
@@ -1017,6 +1039,8 @@ test('PL-304: mock the coaching and the mouth is empty the next time you launch,
   sweep(afterHoursCoachPlant, state, 4, 1);
   const coach = spawnedBy(rec, 'pl304', 'retired_pilot')[0];
   assert.ok(coach);
+  coach.pos = { x: player.pos.x + 90, z: player.pos.z };
+  sweep(afterHoursCoachPlant, state, 1, 1 / 60); // arrived alongside: the coaching is live
   // The mock: a hard ram on the coach reads as the mockery.
   bus.emit('physics:impact', { causalActorId: player.id, aId: coach.id, bId: player.id, preSolveClosingSpeed: 50 });
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'mouth_emptied').length === 1, 'the mouth empties');
@@ -1050,6 +1074,10 @@ test('PL-296 and PL-304 read the live gate census only on their one-second check
       fixtureGate(state, 'replacement-gate', { x: 200, z: 0 });
       sweep(plant, state, 121, 1 / 60);
       assert.equal(censusWalks, 3, plant.name);
+      const stranger = [...rec.spawns].reverse().find((e) => e.data && e.data.plants);
+      assert.ok(stranger, plant.name);
+      stranger.pos = { x: 90, z: 0 };
+      sweep(plant, state, 1, 1 / 60); // arrived: the line is spoken now, not at spawn
       assert.equal(eventsOf(rec, event, kind).length, 1, plant.name);
     } finally {
       plant.destroy();
@@ -1140,6 +1168,7 @@ test('cooldown: the convoy wave-off and the coach visit are once per meeting', (
   const c = pl304Setup();
   sweep(afterHoursCoachPlant, c.state, 4, 1);
   const coach = spawnedBy(c.rec, 'pl304', 'retired_pilot')[0];
+  coach.pos = { x: c.player.pos.x + 90, z: c.player.pos.z };
   c.player.vel = { x: 60, z: 0 };
   sweep(afterHoursCoachPlant, c.state, 1);
   sweep(afterHoursCoachPlant, c.state, 6, 1);

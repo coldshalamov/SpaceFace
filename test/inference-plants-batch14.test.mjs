@@ -109,10 +109,17 @@ test('PL-84: three strangers helped and the tug comes when you are disabled', ()
   h.player.hull = 5; h.player.hullMax = 100;
   tick(h.inst, h.state, 0.5);
   assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 0, 'two good turns earn nothing yet');
-  // The third earns it.
+  // The third earns it: the tug comes from out of sight and pushes on arrival.
   h.bus.emit('plants:pl43:helpedAndSplit', {});
   tick(h.inst, h.state, 0.5);
-  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 1, 'the tug pushes you dockward');
+  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 0, 'no push while the tug is still out of sight');
+  const tug84 = h.state.entityList.find((e) => e.data.pl84GoodTurnTug);
+  assert.ok(tug84, 'passing tug spawned');
+  assert.ok(Math.hypot(tug84.pos.x - h.player.pos.x, tug84.pos.z - h.player.pos.z) > 480, 'the tug comes from out of sight');
+  assert.equal(tug84.data.transitCritical, true, 'the tug stays awake flying in');
+  tug84.pos = { x: 40, z: 0 };
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 1, 'the tug pushes you dockward on arrival');
   assert.ok(h.state.entityList.find((e) => e.data.pl84GoodTurnTug), 'passing tug arrived');
   const push = lastImpulse(h.player);
   assert.ok(push, 'bounded impulse on the player');
@@ -193,6 +200,12 @@ test('PL-86: three parked wrecks bring Tolliver; the dock settles it or you lose
   }
   assert.equal(h.state.world.pl86ParkedWrecked, 3);
   tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL86_ARRIVED_EVENT).length, 0, 'no arrival while Tolliver is still out of sight');
+  const tol86 = h.state.entityList.find((e) => e.data.pl86Tolliver);
+  assert.ok(tol86 && Math.hypot(tol86.pos.x - h.player.pos.x, tol86.pos.z - h.player.pos.z) > 480, 'Tolliver comes from out of sight');
+  assert.equal(tol86.data.transitCritical, true, 'Tolliver stays awake flying in');
+  tol86.pos = { x: 100, z: 0 };
+  tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL86_ARRIVED_EVENT).length, 1, 'Tolliver arrives');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Tolliver falls in behind you with a clipboard, reading the list.'));
   // Settle at a dock.
@@ -232,6 +245,10 @@ test('PL-86: three parked wrecks bring Tolliver; the dock settles it or you lose
   }
   assert.equal(h4.state.world.pl86ParkedWrecked, 3, 'live id kills of stationary ships near a station count');
   tick(h4.inst, h4.state, 0.2);
+  const tol86b = h4.state.entityList.find((e) => e.data.pl86Tolliver);
+  assert.ok(tol86b, 'Tolliver spawned');
+  tol86b.pos = { x: 100, z: 0 };
+  tick(h4.inst, h4.state, 0.2);
   assert.equal(h4.bus.find(PL86_ARRIVED_EVENT).length, 1);
   h4.bus.emit('dock:docked', { shipId: 1, stationId: 'station_ceres' });
   assert.equal(h4.bus.find(PL86_PAID_EVENT).length, 1, 'live dock:docked shipId settles Tolliver');
@@ -243,7 +260,13 @@ test('PL-87: the kid copies your slingshot, spins out, later lands it — applau
   h.state.simTime = 25; // past the replay guard
   h.bus.emit('entity:killed', { killerId: 1, targetId: 999, thrownByPlayer: true });
   tick(h.inst, h.state, 0.2);
-  assert.equal(h.bus.find(PL87_TRIED_EVENT).length, 1, 'tries and spins out');
+  assert.equal(h.bus.find(PL87_TRIED_EVENT).length, 0, 'no try while the kid is still out of sight');
+  const kid87 = h.state.entityList.find((e) => e.data.pl87CopycatKid);
+  assert.ok(kid87 && Math.hypot(kid87.pos.x - h.player.pos.x, kid87.pos.z - h.player.pos.z) > 480, 'the kid comes from out of sight');
+  assert.equal(kid87.data.transitCritical, true, 'the kid stays awake flying in');
+  kid87.pos = { x: 100, z: 0 };
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL87_TRIED_EVENT).length, 1, 'tries and spins out on arrival');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A kid in a skiff tries your slingshot — spins right out.'));
   assert.equal(h.state.world.pl87SawTrick, true);
   // Too soon in the same sector: no landing yet.

@@ -554,10 +554,15 @@ test('PL-154 against the flow: haulers flash hard, beacons turn amber, a tug wai
   for (const h of haulers) assert.equal(h.data.lampsFlashing, true);
   assert.ok(amberEvents.length >= 1, 'the lane beacon turns amber');
   assert.ok(Number.isFinite(beacon.data.lampFlashUntil)); // amber rides the renderer flag now
-  assert.equal(tugEvents.length, 1, 'far enough in, the tug meets you');
-  assert.equal(spawns.length, 1);
-  assert.equal(spawns[0].data.holdingNoseOn, true, 'the tug simply waits');
+  assert.equal(spawns.length, 1, 'far enough in, a tug is sent for');
+  assert.equal(spawns[0].data.holdingNoseOn, true, 'the tug simply waits once in');
   assert.equal(spawns[0].vel.x, 0, 'nose-on means not moving');
+  assert.equal(spawns[0].data.transitCritical, true, 'the tug stays awake flying in');
+  assert.ok(Math.hypot(spawns[0].pos.x - player.pos.x, spawns[0].pos.z - player.pos.z) > 480, 'the tug comes from out of sight');
+  assert.equal(tugEvents.length, 0, 'the tug announces itself on arrival, not at spawn');
+  spawns[0].pos = { x: player.pos.x + 180, z: player.pos.z };
+  host._stepWrongWayTurnaround(state, player);
+  assert.equal(tugEvents.length, 1, 'far enough in, the tug meets you');
   assert.ok(cues.some((c) => c.id === 'sfx_hauler_blast_lean'));
 });
 
@@ -616,7 +621,10 @@ test('PL-154 turn around and the tug stands down; the flash respects its cooldow
   state.simTime = 17;
   host._stepWrongWayTurnaround(state, player);
   assert.equal(standDowns.length, 1, 'the tug stands down when you turn');
-  assert.ok(removed.includes(spawns[0].id), 'the tug leaves the lane');
+  assert.equal(removed.includes(spawns[0].id), false, 'the tug flies off, not removed in view');
+  spawns[0].pos = { x: player.pos.x + 700, z: player.pos.z };
+  host._stepWrongWayTurnaround(state, player);
+  assert.ok(removed.includes(spawns[0].id), 'the tug leaves the lane once out of sight');
 });
 
 // ---------------------------------------------------------------------------

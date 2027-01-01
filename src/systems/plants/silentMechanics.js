@@ -115,7 +115,7 @@ export const silentMechanicsPlant = {
       if (!enc) this._watchStalled(player, now);
     }
 
-    this._seeOff(player);
+    encounter.stepLeaving(this);
     const job = this._memory.get('job');
     if (!job) return;
     const body = this._entity(job.bodyId);
@@ -169,6 +169,7 @@ export const silentMechanicsPlant = {
   destroy() {
     for (const off of this._unsubs || []) off();
     this._unsubs = [];
+    encounter.dropLeaving(this);
     this._despawnOwned();
     if (this._memory) this._memory.clear();
     if (this._tugTowMemory) this._tugTowMemory.clear();
@@ -210,7 +211,7 @@ export const silentMechanicsPlant = {
     // From the far side of the load, so the pilot sees them come over it.
     const bearing = Math.atan2(finite(body.pos.z) - finite(player.pos.z), finite(body.pos.x) - finite(player.pos.x));
     for (let i = 0; i < SILENT_MECHANICS_TUNING.tugCount; i++) {
-      const pos = this._clearSpot(body.pos, bearing, i === 0 ? 0.35 : -0.35);
+      const pos = encounter.clearFarPoint(this.state, body.pos, bearing + (i === 0 ? 0.35 : -0.35));
       const tug = pos && this._spawnTug(pos);
       if (tug) tugs.push(tug.id);
     }
@@ -232,19 +233,6 @@ export const silentMechanicsPlant = {
     this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'tugs_arrived', bodyId: body.id, tugIds: tugs, t: this._now() });
   },
 
-  /** A place out of sight with nothing in it, turning a little further round each try. */
-  _clearSpot(from, bearing, turn) {
-    const { outOfSightWu } = SILENT_MECHANICS_TUNING;
-    for (let i = 1; i <= 4; i++) {
-      const x = finite(from.x) + Math.cos(bearing + turn * i) * outOfSightWu;
-      const z = finite(from.z) + Math.sin(bearing + turn * i) * outOfSightWu;
-      const taken = (this.state.entityList || []).some((e) => e.alive !== false && e.pos
-        && Math.hypot(e.pos.x - x, e.pos.z - z) < finite(e.radius) + 40);
-      if (!taken) return { x, z };
-    }
-    return null;
-  },
-
   _spawnTug(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
@@ -252,7 +240,7 @@ export const silentMechanicsPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'tug', passive: true },
     });
-    spec.data.transitCritical = true; // it must keep flying where the pilot cannot see it
+    encounter.markTransitCritical(spec); // it must keep flying where the pilot cannot see it
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -295,29 +283,9 @@ export const silentMechanicsPlant = {
         this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'billed_back', bodyId: job.bodyId, t: now });
       }
     }
-    this._memory.set('leaving', job.tugIds);
+    encounter.sendOff(this, job.tugIds);
     this._stalledTicks = 0;
     this.bus.emit(SILENT_MECHANICS_EVENT, { kind: 'left_wordless', reason, t: now });
-  },
-
-  /** They fly off, away from the pilot, and are gone once he cannot see them. */
-  _seeOff(player) {
-    const leaving = this._memory.get('leaving');
-    if (!leaving) return;
-    const still = leaving.filter((id) => {
-      const tug = this._entity(id);
-      if (tug?.pos && tug.alive !== false && this._dist(tug.pos, player.pos) < SILENT_MECHANICS_TUNING.outOfSightWu) {
-        requestTrafficReaction(this, tug, {
-          moveX: 0, moveZ: 1, boost: false, brake: false, fire: false, fireGroup: null,
-          aimAngle: Math.atan2(tug.pos.z - player.pos.z, tug.pos.x - player.pos.x),
-        }, 3);
-        return true;
-      }
-      this._remove(id);
-      return false;
-    });
-    if (still.length) this._memory.set('leaving', still);
-    else this._memory.delete('leaving');
   },
 
   _remove: encounter.removeOwned,
@@ -325,6 +293,7 @@ export const silentMechanicsPlant = {
   _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     if (this._memory) this._memory.clear();
     if (this._tugTowMemory) this._tugTowMemory.clear();

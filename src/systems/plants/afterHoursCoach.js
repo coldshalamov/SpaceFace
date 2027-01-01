@@ -106,22 +106,28 @@ export const afterHoursCoachPlant = {
       this._watchMouth(atMouth, player, gate, now);
     }
 
+    encounter.stepLeaving(this);
     const enc = this._memory.get('enc');
-    if (!enc) { this._seeOff(player); return; }
+    if (!enc) return;
     const coach = this._entity(enc.coachId);
     if (!coach || coach.alive === false) { this._memory.delete('enc'); return; }
 
     // Hold the alongside slot until the lesson starts; they flew in from out of sight.
-    if (enc.coachingLive && !enc.coached) {
+    if (!enc.coached) {
       const head = finite(player.rot, 0);
-      const dx = finite(player.pos.x) + Math.cos(head) * 90 - finite(coach.pos.x);
-      const dz = finite(player.pos.z) + Math.sin(head) * 90 - finite(coach.pos.z);
-      const d = Math.hypot(dx, dz) || 1;
-      const held = requestTrafficReaction(this, coach, {
-        moveX: dx / d, moveZ: dz / d,
-        boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 40,
-      }, 3);
+      const slot = { x: finite(player.pos.x) + Math.cos(head) * 90, z: finite(player.pos.z) + Math.sin(head) * 90 };
+      const held = requestTrafficReaction(this, coach, encounter.chaseIntent(coach, slot, player.vel), 3);
       if (!held) releaseTrafficReaction(this, coach); // refused: abort
+    }
+
+    // The coaching line comes when the coach actually arrives alongside, not at spawn far out.
+    if (!enc.announced && this._dist(coach.pos, player.pos) <= 180) {
+      enc.announced = true;
+      enc.coachingLive = true;
+      enc.coachedAt = now;
+      this._say(`plants:${AFTER_HOURS_COACH_TUNING.plId}:coach:${now}`,
+        AFTER_HOURS_COACH_CALLSIGN, enc.coachedBefore ? AFTER_HOURS_COACH_AGAIN_LINE : AFTER_HOURS_COACH_LINE, 7);
+      this.bus.emit(AFTER_HOURS_COACH_EVENT, { kind: 'coaching', coachId: enc.coachId, gateKey: enc.gateKey, coachedBefore: enc.coachedBefore, t: now });
     }
 
     // Take the coaching: a clean takeoff reads as idle -> clean speed, no blemish.
@@ -145,10 +151,7 @@ export const afterHoursCoachPlant = {
       const dz = finite(player.pos.z) - finite(coach.pos.z);
       const d = Math.hypot(dx, dz) || 1;
       if (now < (enc.paceOutUntil || 0)) {
-        const held = requestTrafficReaction(this, coach, {
-          moveX: dx / d, moveZ: dz / d,
-          boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 60,
-        }, 3);
+        const held = requestTrafficReaction(this, coach, encounter.chaseIntent(coach, player.pos, player.vel), 3);
         if (!held) releaseTrafficReaction(this, coach); // refused: abort
       } else if (!enc.waved) {
         enc.waved = true;
@@ -161,7 +164,7 @@ export const afterHoursCoachPlant = {
     }
 
     // The window closes: no clean takeoff in time is just a quiet night, no penalty.
-    if (!enc.coached && enc.coachingLive && now - enc.coachedAt > AFTER_HOURS_COACH_TUNING.coachWindowS) {
+    if (!enc.coached && enc.coachingLive && enc.coachedAt != null && now - enc.coachedAt > AFTER_HOURS_COACH_TUNING.coachWindowS) {
       enc.coachingLive = false;
     }
   },
@@ -206,8 +209,10 @@ export const afterHoursCoachPlant = {
     this._memory.set('enc', {
       coachId: coach.id,
       gateKey,
-      coachingLive: true,
-      coachedAt: now,
+      coachingLive: false,
+      announced: false,
+      coachedBefore,
+      coachedAt: null,
       coached: false,
       blemished: false,
       waved: false,
@@ -215,10 +220,6 @@ export const afterHoursCoachPlant = {
       verdict: 'waiting',
     });
     this._idleTicks = 0;
-    // The coaching, free — the mouth remembers a friend with the shorter line.
-    this._say(`plants:${AFTER_HOURS_COACH_TUNING.plId}:coach:${now}`,
-      AFTER_HOURS_COACH_CALLSIGN, coachedBefore ? AFTER_HOURS_COACH_AGAIN_LINE : AFTER_HOURS_COACH_LINE, 7);
-    this.bus.emit(AFTER_HOURS_COACH_EVENT, { kind: 'coaching', coachId: coach.id, gateKey, coachedBefore, t: now });
   },
 
   _spawnCoach(player) {
@@ -287,17 +288,7 @@ export const afterHoursCoachPlant = {
     const enc = this._memory.get('enc');
     if (!enc) return;
     this._memory.delete('enc');
-    if (enc.coachId != null) this._memory.set('leaving', [enc.coachId]);
-  },
-
-  // Fly off away from the pilot; gone only once he cannot see the coach.
-  _seeOff(player) {
-    const ids = this._memory.get('leaving');
-    if (!ids) return;
-    const still = encounter.stepSeeOff(this, ids, player.pos,
-      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
-    if (still.length) this._memory.set('leaving', still);
-    else this._memory.delete('leaving');
+    if (enc.coachId != null) encounter.sendOff(this, enc.coachId);
   },
 
   _sweepExpired(now) {
@@ -311,6 +302,7 @@ export const afterHoursCoachPlant = {
   },
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     // Mouth memory rides across sector changes: "empty ... and stays empty", and a
     // coached mouth remembers its friend. A session boundary (save:loaded, game:new,

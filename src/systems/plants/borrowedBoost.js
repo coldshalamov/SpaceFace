@@ -98,8 +98,9 @@ export const borrowedBoostPlant = {
       this._watchQueue(atQueue, player, gate, now);
     }
 
+    encounter.stepLeaving(this);
     const enc = this._memory.get('enc');
-    if (!enc) { this._seeOff(player); return; }
+    if (!enc) return;
     const racer = this._entity(enc.racerId);
     if (!racer || racer.alive === false) { this._memory.delete('enc'); return; }
 
@@ -109,14 +110,21 @@ export const borrowedBoostPlant = {
       x: finite(player.pos.x) - Math.cos(head) * BORROWED_BOOST_TUNING.slipRangeWu,
       z: finite(player.pos.z) - Math.sin(head) * BORROWED_BOOST_TUNING.slipRangeWu,
     };
-    const dx = slot.x - finite(racer.pos.x);
-    const dz = slot.z - finite(racer.pos.z);
-    const d = Math.hypot(dx, dz) || 1;
-    const held = requestTrafficReaction(this, racer, {
-      moveX: dx / d, moveZ: dz / d,
-      boost: false, fire: false, fireGroup: null, aimAngle: head, brake: d < 20,
-    }, 3);
+    const held = requestTrafficReaction(this, racer, encounter.chaseIntent(racer, slot, player.vel), 3);
     if (!held) releaseTrafficReaction(this, racer); // refused: abort
+
+    // The offer comes when the racer actually arrives astern, not when it spawns far out.
+    if (!enc.announced && this._dist(racer.pos, player.pos) <= BORROWED_BOOST_TUNING.slipRangeWu * 1.6) {
+      enc.announced = true;
+      if (!enc.grudge) {
+        enc.offered = true;
+        this._say('comms', `plants:${BORROWED_BOOST_TUNING.plId}:offer:${now}`,
+          BORROWED_BOOST_CALLSIGN, BORROWED_BOOST_OFFER_LINE, 6);
+        this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'offered', racerId: enc.racerId, t: now });
+      } else {
+        this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'in_queue_no_offer', racerId: enc.racerId, t: now });
+      }
+    }
 
     // Take the ride: departing at speed with the racer astern lends their slipstream.
     const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
@@ -137,7 +145,7 @@ export const borrowedBoostPlant = {
         enc.rideDone = true;
         this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'ride_over', racerId: enc.racerId, t: now });
         // The ride is over: they fly off out of sight before they are gone.
-        this._memory.set('leaving', [enc.racerId]);
+        encounter.sendOff(this, enc.racerId);
         this._memory.delete('enc');
       }
     }
@@ -169,18 +177,10 @@ export const borrowedBoostPlant = {
     // "the racer is always in the next one": a fresh queue visit spawns them again.
     const gateKey = gate && gate.id != null ? gate.id : 'gate';
     this._capMemory();
-    this._memory.set('enc', { gateKey, offered: false, grudge, slipUntil: null, lastSlipAt: null, rideDone: false });
+    this._memory.set('enc', { gateKey, offered: false, announced: false, grudge, slipUntil: null, lastSlipAt: null, rideDone: false });
     const racer = this._spawnRacer(player, grudge);
     if (!racer) { this._memory.delete('enc'); return; }
     this._memory.get('enc').racerId = racer.id;
-    if (!grudge) {
-      this._memory.get('enc').offered = true;
-      this._say('comms', `plants:${BORROWED_BOOST_TUNING.plId}:offer:${now}`,
-        BORROWED_BOOST_CALLSIGN, BORROWED_BOOST_OFFER_LINE, 6);
-      this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'offered', racerId: racer.id, t: now });
-    } else {
-      this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'in_queue_no_offer', racerId: racer.id, t: now });
-    }
     this._queueTicks = 0;
   },
 
@@ -217,7 +217,7 @@ export const borrowedBoostPlant = {
     enc.offered = false;
     this._cue('warning', null, 0.6, 1);
     this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'bumped', racerId: enc.racerId, until: now + BORROWED_BOOST_TUNING.grudgeSeasonS, t: now });
-    this._memory.set('leaving', [enc.racerId]); // they peel off, indifferent
+    encounter.sendOff(this, enc.racerId); // they peel off, indifferent
     this._memory.delete('enc');
   },
 
@@ -226,16 +226,6 @@ export const borrowedBoostPlant = {
     if (!enc || !p || p.id !== enc.racerId) return;
     this._memory.delete('enc');
     this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'racer_dead', hullId: p.id, t: this._now() });
-  },
-
-  // Fly off away from the pilot; gone only once he cannot see the racer.
-  _seeOff(player) {
-    const ids = this._memory.get('leaving');
-    if (!ids) return;
-    const still = encounter.stepSeeOff(this, ids, player.pos,
-      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
-    if (still.length) this._memory.set('leaving', still);
-    else this._memory.delete('leaving');
   },
 
   _sweepExpired(now) {
@@ -247,6 +237,7 @@ export const borrowedBoostPlant = {
   },
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     // The bump grudge rides across sector changes; a session boundary (save:loaded,
     // game:new, game:newGame) clears it and resets everything else.

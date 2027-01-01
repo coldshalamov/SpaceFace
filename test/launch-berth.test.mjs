@@ -115,7 +115,10 @@ test('a spill beside the Helios corridor dispatches a tug from the same side wit
   tug.pos.z = spill.z;
   host._stepSweepingLine(state);
   assert.equal(done.piled, 1, 'the one-pod freight receipt cannot wait for a second pod');
-  assert.equal(entities.has(tug.id), false);
+  assert.equal(entities.has(tug.id), true, 'the tug flies off out of sight, not removed in view');
+  tug.pos = { x: pilot.pos.x + 700, z: pilot.pos.z };
+  host._stepSweepingLine(state);
+  assert.equal(entities.has(tug.id), false, 'the tug is gone once out of sight');
   // Seed 73311. The east berth itself cleared the pilot, but the wedge's
   // working turn pushed the ship off its seat before the pilot gave input.
   hauler.pos = { x: seat.x - 204, z: seat.z - 29 };

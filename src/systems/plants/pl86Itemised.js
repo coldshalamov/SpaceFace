@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { isHostileToPlayer } from '../scannerReadModel.js';
+import { clearFarPoint, sendOff, stepLeaving, dropLeaving } from '../plantSupport.js';
 export const PL86_ARRIVED_EVENT = 'plants:pl86:tolliverArrived';
 export const PL86_PAID_EVENT = 'plants:pl86:paid';
 export const PL86_LOST_EVENT = 'plants:pl86:lostHim';
@@ -66,6 +67,7 @@ export const pl86Itemised = {
     this._active = false;
     this._tolliverId = null;
     this._resolved = false;
+    this._announced = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('entity:killed', (p) => {
@@ -91,7 +93,7 @@ export const pl86Itemised = {
         this.bus.emit('toast', { text: 'Tolliver ticks the last line. Settled.', kind: 'info', ttl: 3.5 });
       }
       const tol = this._tolliverId != null && state.entities && state.entities.get(this._tolliverId);
-      if (tol?.data?.pl86Tolliver) tol.alive = false;
+      if (tol?.data?.pl86Tolliver) sendOff(this, tol.id);
     });
   },
 
@@ -100,22 +102,24 @@ export const pl86Itemised = {
     if (state.run && state.run.kind === 'survival') return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
+    stepLeaving(this);
     const world = state.world || {};
     const T = PL86_TUNING;
 
     if (!this._active && !this._resolved && (world.pl86ParkedWrecked | 0) >= T.wrecksNeeded) {
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._active = true;
+      this._announced = false;
+      const speed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
+      const bearing = speed > 5 ? Math.atan2(player.vel.z, player.vel.x) + Math.PI : (player.rot || 0) + Math.PI;
+      const pos = clearFarPoint(state, player.pos, bearing);
+      if (!pos) { this._active = false; return; }
       const tol = this.helpers.spawnEntity({
         type: 'ship', team: 0, mass: 60, radius: 9,
-        pos: { x: player.pos.x + 180, z: player.pos.z + 120 }, vel: { x: 0, z: 0 },
-        data: { pl86Tolliver: true, nonHostile: true, scanLabel: 'TOLLIVER — CLIPBOARD' },
+        pos, vel: { x: 0, z: 0 },
+        data: { pl86Tolliver: true, nonHostile: true, transitCritical: true, scanLabel: 'TOLLIVER — CLIPBOARD' },
       });
       if (tol && tol.id != null) this._tolliverId = tol.id;
-      if (this.bus) {
-        this.bus.emit(PL86_ARRIVED_EVENT, { count: world.pl86ParkedWrecked });
-        this.bus.emit('toast', { text: 'Tolliver falls in behind you with a clipboard, reading the list.', kind: 'warn', ttl: 4.2 });
-      }
       return;
     }
 
@@ -132,6 +136,13 @@ export const pl86Itemised = {
       const dx = player.pos.x - tol.pos.x;
       const dz = player.pos.z - tol.pos.z;
       const dist = Math.hypot(dx, dz) || 1;
+      if (!this._announced && dist <= 200) {
+        this._announced = true;
+        if (this.bus) {
+          this.bus.emit(PL86_ARRIVED_EVENT, { count: world.pl86ParkedWrecked });
+          this.bus.emit('toast', { text: 'Tolliver falls in behind you with a clipboard, reading the list.', kind: 'warn', ttl: 4.2 });
+        }
+      }
       if (dist > T.followDistanceWu && tol.vel) {
         const pace = Math.min(60, dist - T.followDistanceWu + 20);
         tol.vel.x = (dx / dist) * pace;
@@ -143,7 +154,7 @@ export const pl86Itemised = {
       if (dist > T.loseRangeWu) {
         this._resolved = true;
         this._active = false;
-        tol.alive = false;
+        sendOff(this, tol.id);
         if (this.bus) {
           this.bus.emit(PL86_LOST_EVENT, {});
           this.bus.emit('toast', { text: 'The clipboard recedes. Tolliver writes you off — for now.', kind: 'info', ttl: 3.8 });
@@ -153,6 +164,7 @@ export const pl86Itemised = {
   },
 
   destroy() {
+    dropLeaving(this);
     if (this._unsubs) for (const off of this._unsubs) { try { off(); } catch { /* already gone */ } }
     this._unsubs = [];
     this.state = null;
@@ -160,5 +172,6 @@ export const pl86Itemised = {
     this._active = false;
     this._tolliverId = null;
     this._resolved = false;
+    this._announced = false;
   },
 };

@@ -116,6 +116,7 @@ export const rescueDividendPlant = {
     const player = this._player();
     if (!player || !player.pos) return;
     const now = finite(s.simTime, 0);
+    encounter.stepLeaving(this);
 
     // Delivery check: carrying a rescued stranger in range of a station delivers them.
     this._accum += finite(dt, 0);
@@ -134,10 +135,7 @@ export const rescueDividendPlant = {
     const dx = finite(player.pos.x) - finite(rescuer.pos.x);
     const dz = finite(player.pos.z) - finite(rescuer.pos.z);
     const d = Math.hypot(dx, dz) || 1;
-    const held = requestTrafficReaction(this, rescuer, {
-      moveX: dx / d, moveZ: dz / d,
-      boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: d < 30,
-    }, 3);
+    const held = requestTrafficReaction(this, rescuer, encounter.chaseIntent(rescuer, player.pos, player.vel), 3);
     if (!held) releaseTrafficReaction(this, rescuer); // refused: abort
 
     // Attached: tow YOU toward the nearest station with bounded impulses.
@@ -165,7 +163,7 @@ export const rescueDividendPlant = {
             kind: 'dividend_paid', rescuerId: div.rescuerId, rescueNo: div.row.rescueNo,
             stationId: station.id, t: now,
           });
-          this._remove(div.rescuerId);
+          encounter.sendOff(this, div.rescuerId);
           this._memory.delete('dividend');
         }
       }
@@ -324,7 +322,9 @@ export const rescueDividendPlant = {
     const sectorId = (s.world && s.world.currentSectorId) || 's1';
     if (hash32(seed, sectorId, RESCUE_DIVIDEND_TUNING.plId, 'dividend') % 100 >= RESCUE_DIVIDEND_TUNING.spawnChancePct + 40) return;
     if (this._owned.size >= RESCUE_DIVIDEND_TUNING.strangerCount + 1) return;
-    const rescuer = this._spawnRescuer({ x: finite(player.pos.x) + 200, z: finite(player.pos.z) - 80 });
+    const farPos = encounter.clearFarPoint(this.state, player.pos, finite(player.rot, 0) + Math.PI);
+    if (!farPos) return;
+    const rescuer = this._spawnRescuer(farPos);
     if (!rescuer) return;
     this._capMemory();
     this._memory.set('dividend', { rescuerId: rescuer.id, row, attached: false, towHoldUntil: 0, quoted: false });
@@ -339,6 +339,7 @@ export const rescueDividendPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'rescuer', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -367,7 +368,9 @@ export const rescueDividendPlant = {
 
   _sweepExpired(now) {
     for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
+      if (!Number.isFinite(row.expiresAt) || now < row.expiresAt) continue;
+      if (row.kind === 'rescuer') encounter.sendOff(this, id);
+      else this._remove(id);
     }
     const rescue = this._memory.get('rescue');
     if (rescue && this._entity(rescue.strangerId) == null) this._memory.delete('rescue');
@@ -380,6 +383,7 @@ export const rescueDividendPlant = {
   _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     // The pool's ledger and the crossed-off stamp ride across sector changes — the dividend
     // is owed "a week later", wherever you are then. Live meetings reset, and a session

@@ -1,7 +1,12 @@
 import { hash32 } from '../core/rng.js';
+import { clamp } from '../core/math.js';
+import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { liveSwarmRunInProgress } from '../core/runState.js';
 import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
 import { beginEncounter, beginOwned, listen, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
+import { requestTrafficReaction } from './trafficReactionLease.js';
+import { isCorridorSector, sectorGlobalOrigin, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { SECTORS } from '../data/sectors.js';
 export * from './plantLifecycle.js';
 
 // Shared by encounter definitions in both modes. Methods run on the individual plant;
@@ -160,11 +165,12 @@ export function trafficTurn(dt) {
   this._accum += finite(dt);
   if (this._accum < 1) return;
   this._accum = 0;
-  const occupied = this._owned.size || this._memory.size;
+  const occupied = this._owned.size || this._memory.size || leavingByPlant.get(this)?.size;
   if (!occupied && !this._stepTraffic) return;
   const now = this._now();
   if (occupied) this._sweepExpired(now);
   if (!this._flight()) return;
+  stepLeaving(this);
   if (this._stepTraffic) this._stepTraffic(now);
   else {
     const enc = this._memory.get('enc');
@@ -247,16 +253,56 @@ export function markTransitCritical(spec) {
   return spec;
 }
 
-/** A place out of sight of `from` with nothing in it, turning a little further round each try. */
+const sectorRadiusById = new Map(SECTORS.map((s) => [s.id, finite(s.worldRadius, 4000) || 4000]));
+
+/** A place out of sight of `from` with nothing in it, turning a little further round each try.
+ *  When `from` is inside a corridor sector the place must stay inside it too (membership and
+ *  hard edge), so a pilot near the edge does not get a stranger spawned in the next sector over. */
 export function clearFarPoint(state, from, bearing, distWu = OUT_OF_SIGHT_WU) {
+  const sectorId = state?.world?.currentSectorId;
+  const origin = sectorId && isCorridorSector(sectorId) ? sectorGlobalOrigin(sectorId) : null;
+  const bound = origin ? (sectorRadiusById.get(sectorId) || 4000) + 500 : Infinity;
+  const fromInside = !!origin && sectorMembershipAtGlobal(from) === sectorId
+    && Math.hypot(finite(from && from.x) - origin.x, finite(from && from.z) - origin.z) <= bound;
   for (let i = 1; i <= 4; i++) {
     const x = finite(from && from.x) + Math.cos(bearing + 0.35 * i) * distWu;
     const z = finite(from && from.z) + Math.sin(bearing + 0.35 * i) * distWu;
+    if (fromInside && (sectorMembershipAtGlobal({ x, z }) !== sectorId
+      || Math.hypot(x - origin.x, z - origin.z) > bound)) continue;
     const taken = (state && state.entityList || []).some((e) => e.alive !== false && e.pos
       && Math.hypot(e.pos.x - x, e.pos.z - z) < finite(e.radius) + 40);
     if (!taken) return { x, z };
   }
   return null;
+}
+
+/** Leased intent chasing a point (with the lead's velocity matched): the lease intent is in
+ *  the ship's own frame (moveZ forward along its heading, moveX right), so the world-space
+ *  err vector is rotated by the ship's rot here, as rideInWake does. */
+export function chaseIntent(ent, targetPos, leadVel) {
+  const dx = finite(targetPos && targetPos.x) - finite(ent && ent.pos && ent.pos.x);
+  const dz = finite(targetPos && targetPos.z) - finite(ent && ent.pos && ent.pos.z);
+  const d = Math.hypot(dx, dz) || 1;
+  const closing = Math.min(d, 90);
+  const wantX = finite(leadVel && leadVel.x) + (dx / d) * closing;
+  const wantZ = finite(leadVel && leadVel.z) + (dz / d) * closing;
+  const errX = wantX - finite(ent && ent.vel && ent.vel.x);
+  const errZ = wantZ - finite(ent && ent.vel && ent.vel.z);
+  const rot = finite(ent && ent.rot, 0);
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  const forward = errX * c + errZ * s;
+  const right = errZ * c - errX * s;
+  const profile = resolvePropulsionProfile(ent, null);
+  const main = Math.max(1, finite(profile.mainAccel));
+  const strafe = Math.max(1, finite(profile.strafeAccel));
+  const reverse = Math.max(1, finite(profile.reverseAccel));
+  return {
+    moveX: clamp((right / strafe) * 2, -1, 1),
+    moveZ: clamp(forward / (forward < 0 ? reverse : main) * 2, -1, 1),
+    boost: false, brake: false, fire: false, fireGroup: null,
+    aimAngle: Math.hypot(wantX, wantZ) > 8 ? Math.atan2(wantZ, wantX) : rot,
+  };
 }
 
 /** Leased intent flying straight away from the pilot (the silentMechanics see-off). */
@@ -268,22 +314,52 @@ export function awayIntent(entPos, pilotPos) {
   };
 }
 
-/**
- * One see-off step: steer each still-near ship away through `steer`, remove the rest.
- * Returns the ids still on their way out. The caller keeps them in its own memory row.
- */
-export function stepSeeOff(plant, ids, pilotPos, steer, distWu = OUT_OF_SIGHT_WU) {
-  const still = [];
-  for (const id of ids || []) {
-    const ent = plant._entity ? plant._entity(id) : plant.state?.entities?.get?.(id);
-    if (ent?.pos && ent.alive !== false && distance(ent.pos, pilotPos) < distWu) {
-      steer(ent);
-      still.push(id);
+// The one see-off registry: a plant says "send these off" once (sendOff), and stepLeaving
+// steers them away from the pilot each turn, removing each only out of sight. The registry
+// lives outside the plant's memory/owned rows, so it keeps working after the scene's own
+// row is gone and after a reset that only clears those rows; dropLeaving on a sector
+// teardown (the world, and the ships in it, are being replaced) forgets it instead.
+const leavingByPlant = new WeakMap();
+
+export function sendOff(plant, ids) {
+  if (!plant || ids == null) return;
+  let set = leavingByPlant.get(plant);
+  if (!set) leavingByPlant.set(plant, set = new Set());
+  for (const id of Array.isArray(ids) ? ids : [ids]) {
+    if (id != null) set.add(id);
+  }
+}
+
+export function dropLeaving(plant) {
+  leavingByPlant.delete(plant);
+}
+
+function removeLeaving(plant, id) {
+  if (typeof plant._remove === 'function') plant._remove(id);
+  else {
+    plant._owned?.delete(id);
+    plant.helpers?.removeEntity?.(id);
+  }
+}
+
+/** One see-off step for a plant: steer each leaving ship away, remove the ones out of sight. */
+export function stepLeaving(plant) {
+  const set = plant && leavingByPlant.get(plant);
+  if (!set || !set.size) return;
+  const state = plant.state;
+  const player = typeof plant._player === 'function' ? plant._player() : rosterEntity(state, state?.playerId);
+  const pilotPos = player && player.pos ? player.pos : null;
+  if (!pilotPos) return;
+  for (const id of [...set]) {
+    const ent = typeof plant._entity === 'function' ? plant._entity(id) : rosterEntity(state, id);
+    if (!ent) { set.delete(id); continue; }
+    if (ent.alive !== false && ent.pos && distance(ent.pos, pilotPos) < OUT_OF_SIGHT_WU) {
+      requestTrafficReaction(plant, ent, awayIntent(ent.pos, pilotPos), 3);
     } else {
-      plant._remove(id);
+      removeLeaving(plant, id);
+      set.delete(id);
     }
   }
-  return still;
 }
 
 export function voiceTraffic(id, text, ttl = 5) {
@@ -346,7 +422,9 @@ export function claimedRock(plant) {
 }
 
 export function sweepExpired(now) {
+  const leaving = leavingByPlant.get(this);
   for (const [id, row] of this._owned) {
+    if (leaving && leaving.has(id)) continue; // on its way out: stepLeaving removes it out of sight
     if (Number.isFinite(row.expiresAt) && now >= row.expiresAt
       && !inPilotsHands(this.state, this.state.entities?.get?.(id), now)) this._remove(id);
   }

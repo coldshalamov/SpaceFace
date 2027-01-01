@@ -135,15 +135,7 @@ export const convoyGodmotherPlant = {
 
   _steer(ent, point) {
     if (!ent || !point) return false;
-    const dx = finite(point.x) - finite(ent.pos && ent.pos.x);
-    const dz = finite(point.z) - finite(ent.pos && ent.pos.z);
-    const d = Math.hypot(dx, dz);
-    const near = d < 30;
-    const held = requestTrafficReaction(this, ent, {
-      moveX: near ? 0 : dx / (d || 1),
-      moveZ: near ? 0 : dz / (d || 1),
-      boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: near,
-    }, 3);
+    const held = requestTrafficReaction(this, ent, encounter.chaseIntent(ent, point, null), 3);
     if (!held) releaseTrafficReaction(this, ent); // refused: abort, leave the hull alone
     return held;
   },
@@ -240,21 +232,8 @@ export const convoyGodmotherPlant = {
   },
 
   _stepTraffic(now) {
-    this._seeOff();
     const enc = this._memory.get('enc');
     if (enc) this._stepEncounter(enc, now);
-  },
-
-  // Fly off away from the pilot; gone only once he cannot see them.
-  _seeOff() {
-    const ids = this._memory.get('leaving');
-    if (!ids) return;
-    const player = this._player();
-    if (!player || !player.pos) return;
-    const still = encounter.stepSeeOff(this, ids, player.pos,
-      (ent) => requestTrafficReaction(this, ent, encounter.awayIntent(ent.pos, player.pos), 3));
-    if (still.length) this._memory.set('leaving', still);
-    else this._memory.delete('leaving');
   },
 
   _endEncounter(reason) {
@@ -265,7 +244,7 @@ export const convoyGodmotherPlant = {
     for (const [id, row] of [...this._owned]) {
       if (row.kind === 'freighter') leaving.push(id);
     }
-    if (leaving.length) this._memory.set('leaving', leaving);
+    encounter.sendOff(this, leaving);
     this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'left', reason, t: this._now() });
   },
 
@@ -276,6 +255,7 @@ export const convoyGodmotherPlant = {
   },
 
   _reset(reason) {
+    encounter.dropLeaving(this);
     this._despawnOwned();
     // Season stamps ride across sector changes; a session boundary (save:loaded,
     // game:new, game:newGame) starts this module's memory clean.

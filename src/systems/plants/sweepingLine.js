@@ -15,7 +15,7 @@
 //   a leased beat, aborted when refused. Pod nudges are physical pushes on spilled pods.
 // - Cooldowns per spill key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity, sendOff, stepLeaving, dropLeaving } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { findClearSpawnPoint, spawnClearanceRadius } from '../spawnClearance.js';
@@ -120,6 +120,7 @@ export const sweepingLineOps = {
   },
 
   _sweepReset() {
+    dropLeaving(this);
     // Sweeper hulls never outlive the sector (they are not traffic census hulls).
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity === 'function') {
@@ -132,8 +133,7 @@ export const sweepingLineOps = {
 
   _sweepDespawnSweeper(row) {
     if (row.sweeperId == null) return;
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') removeEntity(row.sweeperId);
+    sendOff(this, row.sweeperId);
     row.sweeperId = null;
   },
 
@@ -253,6 +253,7 @@ export const sweepingLineOps = {
   // Plant-owned actors have no freighter record, so the census dispatch cannot tick them.
   _stepSweepingLine(state) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
+    stepLeaving(this);
     for (const row of this._sweepMemoryMap().values()) {
       if (row.done || row.sweeperId == null) continue;
       const sweeper = rosterEntity(this.state, row.sweeperId);

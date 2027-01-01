@@ -12,11 +12,11 @@
 // - "Limp home at dawn": the real dawn band, hull in the red, limping speed, a station
 //   approach in reach. "Peels off at the berth lights": the player's real dock:range receipt.
 // - Latch attempt: the shared towWatch view (tether:snapCatch {targetId}) — latching the
-//   helper means it is gone between one ping and the next (despawn), and nobody falls in
+//   helper means it flies off out of sight, and nobody falls in
 //   again for the grudge window (tuning.latchGrudgeS). The grudge is session truth: it rides
 //   through sector:exit / save:loaded, and game:new / game:newGame wipe it with the rest.
-// - "Peels off at the berth lights": the farewell lamps are SEEABLE — the hauler holds on
-//   screen for the lamp window (tuning.lampFlashS) after the peel, and only then is removed.
+// - "Peels off at the berth lights": two farewell lamp beats, then the hauler flies off
+//   out of sight before it is gone.
 // - Bounded Maps with tuning.memoryCap; session state on `this`; RESET on sector:exit /
 //   save:loaded / game:new / game:newGame — destroy() unsubscribes + despawns owned.
 // - HONEST LIMIT: the game has no player comm/honk input, so "say thanks once" has no seam;
@@ -94,11 +94,13 @@ export function createPl258TowAlong() {
     },
 
     _resetEscort(hard) {
+      encounter.dropLeaving(this);
       this._dropHauler();
       this._haulerSince = null;
       this._peelQueued = false;
       this._peelAt = null;
       this._departAt = null;
+      this._announced = false;
       this._accum = 0;
       if (hard && this._memory) this._memory.clear();
     },
@@ -134,11 +136,14 @@ export function createPl258TowAlong() {
     _spawnHauler(player, now) {
       const spawnEntity = this.helpers && this.helpers.spawnEntity;
       if (typeof spawnEntity !== 'function') return null;
+      const pos = encounter.clearFarPoint(this.state, player.pos, finite(player.rot, 0) + Math.PI);
+      if (!pos) return null;
       const spec = makeShipEntitySpec(TOW_ALONG_TUNING.strangerHull, {
         team: 2, factionId: 'faction_free',
-        pos: { x: player.pos.x + TOW_ALONG_TUNING.escortOffsetWu, z: player.pos.z - TOW_ALONG_TUNING.escortOffsetWu * 0.6 },
+        pos,
         ai: { archetype: 'hauler', passive: true },
       });
+      encounter.markTransitCritical(spec);
       const ent = spawnEntity(spec);
       if (!ent || ent.id == null) return null;
       ent.data = ent.data || {};
@@ -147,8 +152,8 @@ export function createPl258TowAlong() {
       ent.data.plants = { ...(ent.data.plants || {}), [TOW_ALONG_TUNING.plId]: { role: 'unmarked_hauler' } };
       this._haulerId = ent.id;
       this._haulerSince = now;
+      this._announced = false;
       this._departAt = now + TOW_ALONG_TUNING.goneTtlS * 6;
-      this.bus.emit(PLANTS_TOW_ALONG_EVENT, { kind: 'fell_in', haulerId: ent.id, t: now });
       return ent;
     },
 
@@ -169,19 +174,21 @@ export function createPl258TowAlong() {
         this._dropHauler();
         return;
       }
-      // Peels off at the berth lights: two farewell lamp beats — SEEABLE, so the removal
-      // holds until the lamp window expires (update drops the hauler once it has played).
+      // Peels off at the berth lights: two farewell lamp beats, then away out of sight.
       hauler.data = hauler.data || {};
       hauler.data.lampsFlashing = true;
       hauler.data.lampFlashUntil = now + TOW_ALONG_TUNING.lampFlashS;
       releaseTrafficReaction(this, hauler);
-      this._lampDepartAt = now + TOW_ALONG_TUNING.lampFlashS;
+      encounter.sendOff(this, haulerId);
+      this._haulerId = null;
+      this._lampDepartAt = null;
       this.bus.emit(PLANTS_TOW_ALONG_EVENT, { kind: 'peeled_off', haulerId, t: now });
     },
 
     update(dt) {
       const s = this.state;
       if (!s || s.mode !== 'flight') return;
+      encounter.stepLeaving(this);
       this._accum += Math.max(0, finite(dt, 0));
       const now = this._now();
       const player = this._player();
@@ -197,28 +204,23 @@ export function createPl258TowAlong() {
           this._peelOff(now);
           return;
         }
-        if (this._lampDepartAt != null) {
-          // The farewell lamps are playing: the hauler is already leaving — hold it on screen
-          // until the window expires, then remove it.
-          const leaving = s.entities && s.entities.get ? s.entities.get(this._haulerId) : null;
-          if (!leaving || leaving.alive === false || now >= this._lampDepartAt) {
-            this._dropHauler();
-          }
-          return;
-        }
         const hauler = s.entities && s.entities.get ? s.entities.get(this._haulerId) : null;
         if (!hauler || hauler.alive === false) { this._haulerId = null; this._lampDepartAt = null; return; }
         if (player && player.pos) {
           // Matches speed the whole way: hold the alongside offset on a leased intent.
           const tx = player.pos.x + TOW_ALONG_TUNING.escortOffsetWu;
           const tz = player.pos.z - TOW_ALONG_TUNING.escortOffsetWu * 0.6;
-          const aim = Math.atan2(tz - finite(hauler.pos.z), tx - finite(hauler.pos.x));
-          requestTrafficReaction(this, hauler, {
-            moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-          }, 2);
+          requestTrafficReaction(this, hauler, encounter.chaseIntent(hauler, { x: tx, z: tz }, player.vel), 2);
+          if (!this._announced && Math.hypot(hauler.pos.x - player.pos.x, hauler.pos.z - player.pos.z) <= TOW_ALONG_TUNING.escortRangeWu) {
+            this._announced = true;
+            this.bus.emit(PLANTS_TOW_ALONG_EVENT, { kind: 'fell_in', haulerId: hauler.id, t: now });
+          }
         }
         if (this._departAt != null && now >= this._departAt) {
-          this._dropHauler();
+          releaseTrafficReaction(this, hauler);
+          encounter.sendOff(this, hauler.id);
+          this._haulerId = null;
+          this._departAt = null;
         }
         return;
       }
@@ -238,9 +240,7 @@ export function createPl258TowAlong() {
       const hauler = this.state.entities && this.state.entities.get
         ? this.state.entities.get(haulerId) : null;
       if (hauler) releaseTrafficReaction(this, hauler);
-      if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-        this.helpers.removeEntity(haulerId);
-      }
+      encounter.sendOff(this, haulerId);
       this._haulerId = null;
       this._peelQueued = false;
       this._peelAt = null;

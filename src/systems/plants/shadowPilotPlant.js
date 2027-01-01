@@ -118,6 +118,7 @@ export const shadowPilotPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'rookie', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -188,7 +189,7 @@ export const shadowPilotPlant = {
     const style = shadowPilotStyle(enc.impacts);
     const rookie = this._entity(enc.rookieId);
     if (rookie) releaseTrafficReaction(this, rookie);
-    this._retire(enc.rookieId, now);
+    encounter.sendOff(this, enc.rookieId);
     this._memory.delete('enc');
     this._capMemory();
     this._memory.set('style', { style, impacts: enc.impacts, closedAt: now, townsLeft: SHADOW_PILOT_TUNING.towns });
@@ -211,6 +212,7 @@ export const shadowPilotPlant = {
   // Sector-scoped reset: the shadow dies, the style record (a session row — the echo is
   // towns later) survives.
   _resetSector() {
+    encounter.dropLeaving(this);
     for (const id of [...(this._owned ? this._owned.keys() : [])]) {
       releaseTrafficReaction(this, this._entity(id));
     }

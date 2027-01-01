@@ -14,7 +14,9 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity, clearFarPoint, sendOff, stepLeaving, chaseIntent } from '../plantSupport.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
+import { makeShipEntitySpec } from '../ships.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -83,6 +85,8 @@ const freshWrongWayRow = (now) => ({
     count: 0,
     windowStartAt: -Infinity,
     tugEntityId: null,
+    tugAnnounced: false,
+    tugHoldPoint: null,
     tugHeldUntil: -Infinity,
     withFlowSince: -1,
     tugStandDownAt: -Infinity,
@@ -195,41 +199,33 @@ export const wrongWayOps = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (row.count >= WRONG_WAY_TUNING.tugCountThreshold && !row.tugEntityId && typeof spawnEntity === 'function') {
       const speed = Math.hypot(finite(player.vel.x), finite(player.vel.z)) || 1;
-      const tug = spawnEntity({
-        type: 'ship',
-        pos: {
-          x: finite(player.pos.x) + (finite(player.vel.x) / speed) * WRONG_WAY_TUNING.tugAheadWu,
-          z: finite(player.pos.z) + (finite(player.vel.z) / speed) * WRONG_WAY_TUNING.tugAheadWu,
-        },
-        vel: { x: 0, z: 0 },
-        radius: WRONG_WAY_TUNING.tugRadius,
-        hull: WRONG_WAY_TUNING.tugHull,
-        hullMax: WRONG_WAY_TUNING.tugHull,
-        team: 2,
-        data: {
-          trafficRole: 'tug',
-          plantsWrongWayTug: true,
-          holdingNoseOn: true,
-          tetherable: true,
-          masslineTetherable: true,
-        },
-      });
-      row.tugEntityId = tug && tug.id != null ? tug.id : null;
-      row.tugHeldUntil = now + WRONG_WAY_TUNING.tugHoldS;
-      if (this.bus && typeof this.bus.emit === 'function') {
-        this.bus.emit(PLANTS_WRONG_WAY_TUG_EVENT, {
-          tugId: row.tugEntityId,
-          count: row.count,
-          holdingUntil: row.tugHeldUntil,
-          t: now,
+      const bearing = Math.atan2(finite(player.vel.z), finite(player.vel.x));
+      const pos = clearFarPoint(state, player.pos, bearing);
+      let tug = null;
+      if (pos) {
+        // A passive hull (like the other strangers) so lane traffic leaves it to the lease.
+        const spec = makeShipEntitySpec('ship_hawser', {
+          team: 2, factionId: 'faction_free', pos,
+          ai: { archetype: 'drifter', passive: true },
         });
-        this.bus.emit('audio:cue', {
-          id: 'sfx_hauler_blast_lean',
-          position: { x: player.pos.x, z: player.pos.z },
-          gain: 0.9,
-          rate: 0.8,
-        });
+        tug = spawnEntity(spec);
+        if (tug) {
+          tug.data = tug.data || {};
+          tug.data.trafficRole = 'tug';
+          tug.data.plantsWrongWayTug = true;
+          tug.data.holdingNoseOn = true;
+          tug.data.transitCritical = true;
+          tug.data.tetherable = true;
+          tug.data.masslineTetherable = true;
+        }
       }
+      row.tugEntityId = tug && tug.id != null ? tug.id : null;
+      row.tugAnnounced = false;
+      row.tugHoldPoint = {
+        x: finite(player.pos.x) + (finite(player.vel.x) / speed) * WRONG_WAY_TUNING.tugAheadWu,
+        z: finite(player.pos.z) + (finite(player.vel.z) / speed) * WRONG_WAY_TUNING.tugAheadWu,
+      };
+      row.tugHeldUntil = Infinity; // the hold clock starts when the tug arrives nose-on
     }
     return false;
   },
@@ -245,6 +241,31 @@ export const wrongWayOps = {
     const row = wrongWayRowFor(this._wrongWayMemoryMap(), 'player', now);
     if (!row) return false;
     row.lastAt = now;
+
+    stepLeaving(this);
+    // Bring the tug in from out of sight; it announces itself when it arrives nose-on.
+    if (row.tugEntityId != null && !row.tugAnnounced) {
+      const tug = rosterEntity(state, row.tugEntityId);
+      const hold = row.tugHoldPoint;
+      if (tug && tug.alive !== false && tug.pos && hold) {
+        const dx = hold.x - finite(tug.pos.x);
+        const dz = hold.z - finite(tug.pos.z);
+        const d = Math.hypot(dx, dz) || 1;
+        requestTrafficReaction(this, tug, chaseIntent(tug, hold, null), 2);
+        if (d <= 80) {
+          row.tugAnnounced = true;
+          row.tugHeldUntil = now + WRONG_WAY_TUNING.tugHoldS;
+          if (this.bus && typeof this.bus.emit === 'function') {
+            this.bus.emit(PLANTS_WRONG_WAY_TUG_EVENT, {
+              tugId: row.tugEntityId, count: row.count, holdingUntil: row.tugHeldUntil, t: now,
+            });
+            this.bus.emit('audio:cue', {
+              id: 'sfx_hauler_blast_lean', position: { x: player.pos.x, z: player.pos.z }, gain: 0.9, rate: 0.8,
+            });
+          }
+        }
+      }
+    }
 
     const withFlow = (e) => {
       const flow = predictHeadOn(player, e);
@@ -284,12 +305,13 @@ export const wrongWayOps = {
     const own = tug && tug.alive !== false && plantOwnsBody(this.state, tug)
       && tug.data && tug.data.plantsWrongWayTug === true ? tug : null;
     if (own) own.data.holdingNoseOn = false;
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (own && typeof removeEntity === 'function') removeEntity(row.tugEntityId);
+    if (own) sendOff(this, row.tugEntityId);
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('plants:wrongWayStandDown', { tugId: row.tugEntityId, reason, t: now });
     }
     row.tugEntityId = null;
+    row.tugAnnounced = false;
+    row.tugHoldPoint = null;
     row.tugHeldUntil = -Infinity;
     row.count = 0;
     row.withFlowSince = -1;

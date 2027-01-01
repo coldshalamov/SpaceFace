@@ -1032,7 +1032,10 @@ test('traffic ticks service plant-owned sweepers and shadow tugs outside the cen
     state.simTime += 31;
     host.update(1 / 60, state);
     assert.equal(done.length, 1, 'sweep clock completes');
-    assert.equal(state.entities.has(sweeper.id), false, 'sweeper leaves');
+    assert.equal(state.entities.has(sweeper.id), true, 'sweeper flies off, not removed in view');
+    sweeper.pos = { x: player.pos.x + 700, z: player.pos.z };
+    host.update(1 / 60, state);
+    assert.equal(state.entities.has(sweeper.id), false, 'sweeper leaves once out of sight');
     assert.equal(state.entities.has(tug.id), false, 'shadow tug leaves');
   } finally {
     host.destroy();

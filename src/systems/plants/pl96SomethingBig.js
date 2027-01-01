@@ -48,7 +48,7 @@ export const pl96SomethingBig = {
         type: 'prop', mass: 9000, radius: 160, collides: false, physicsBody: false,
         pos: { x: player.pos.x - 800, z: player.pos.z + 500 },
         vel: { x: T.driftSpeedWuS, z: 0 },
-        data: { pl96Leviathan: true, deepPlane: true, nonHostile: true, scanLabel: 'UNKNOWN MASS' },
+        data: { pl96Leviathan: true, deepPlane: true, nonHostile: true, transitCritical: true, scanLabel: 'UNKNOWN MASS' },
       });
       if (spawn && spawn.id != null) this._leviathanId = spawn.id;
       return;

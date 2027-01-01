@@ -73,8 +73,14 @@ export const sameTimeTomorrowPlant = {
 
   _stepTraffic(now) {
     const appt = this._memory.get('appointment');
-    if (appt) this._stepAppointment(appt, now);
-    else this._stepCrossing(now);
+    if (appt) {
+      this._stepAppointment(appt, now);
+      // The appointment stranger crosses, then flies off out of sight.
+      if (appt.strangerId != null && now - appt.strangerAt >= 20) {
+        encounter.sendOff(this, appt.strangerId);
+        appt.strangerId = null;
+      }
+    } else this._stepCrossing(now);
   },
 
   // ---- internals ----
@@ -91,6 +97,7 @@ export const sameTimeTomorrowPlant = {
       team: 2, factionId: 'faction_free', pos: { x: pos.x, z: pos.z },
       ai: { archetype: 'courier', passive: true },
     });
+    encounter.markTransitCritical(spec);
     const ent = spawnEntity(spec);
     if (!ent || ent.id == null) return null;
     ent.data = ent.data || {};
@@ -158,7 +165,7 @@ export const sameTimeTomorrowPlant = {
     if (!isGivingWay(playerSpeed, dBeacon, dStranger)) return;
     enc.yielded = true;
     releaseTrafficReaction(this, stranger);
-    this._remove(enc.strangerId);
+    encounter.sendOff(this, enc.strangerId);
     // The appointment nobody named: the beacon position and the yield hour.
     const dayT = ((now % SAME_TIME_TOMORROW_TUNING.dayS) + SAME_TIME_TOMORROW_TUNING.dayS) % SAME_TIME_TOMORROW_TUNING.dayS;
     this._capMemory();
@@ -201,7 +208,9 @@ export const sameTimeTomorrowPlant = {
       this._cue('confirm', appt.beaconPos, 0.7, 1);
       this.bus.emit(SAME_TIME_TOMORROW_EVENT, { kind: 'kept', day, streak: appt.kept, t: now });
     }
-    // The stranger crosses, then politely despawns with the encounter TTL.
+    appt.strangerId = stranger.id;
+    appt.strangerAt = now;
+    // The stranger crosses, then flies off out of sight (see _stepTraffic).
     const across = Math.atan2(
       finite(appt.beaconPos.z) - 60 - finite(stranger.pos.z),
       finite(appt.beaconPos.x) - finite(stranger.pos.x),
@@ -229,6 +238,7 @@ export const sameTimeTomorrowPlant = {
   // Sector-scoped reset: the crossing dies, the appointment (a session row — they hold the
   // beacon "ever after" within this world) survives.
   _resetSector() {
+    encounter.dropLeaving(this);
     const enc = this._memory ? this._memory.get('crossing') : null;
     if (enc) releaseTrafficReaction(this, this._entity(enc.strangerId));
     this._despawnOwned();

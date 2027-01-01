@@ -3,6 +3,8 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { haulKillTag, playerThrowKind } from '../../combat/killCausality.js';
+import { clearFarPoint, sendOff, stepLeaving, dropLeaving, chaseIntent } from '../plantSupport.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
 import { holdPlantOffer } from './plantOffer.js';
 
 export const PL87_TRIED_EVENT = 'plants:pl87:triedAndFailed';
@@ -16,6 +18,14 @@ export const PL87_TUNING = Object.freeze({
   applaudRangeWu: 350,
   kidOffsetWu: 220,
 });
+
+function steerKid(plant, kid, player) {
+  const dx = player.pos.x - kid.pos.x;
+  const dz = player.pos.z - kid.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  requestTrafficReaction(plant, kid, chaseIntent(kid, player.pos, player.vel), 2);
+  return d;
+}
 
 function isThrownKill(state, payload) {
   if (!payload || payload.killerId !== state.playerId) return false;
@@ -52,6 +62,8 @@ export const pl87Copycat = {
         this.bus.emit(PL87_APPLAUD_EVENT, {});
         this.bus.emit('toast', { text: 'You flash your lamps. Somewhere, a kid is flying ten feet taller.', kind: 'good', ttl: 4 });
       }
+      sendOff(this, kid.id);
+      this._kidId = null;
     };
     on('entity:killed', (p) => {
       const state = this.state;
@@ -82,25 +94,30 @@ export const pl87Copycat = {
     if (state.run && state.run.kind === 'survival') return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
+    stepLeaving(this);
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const sector = (state.world && state.world.currentSectorId) || 'unknown';
     const T = PL87_TUNING;
 
     if (this._phase === 'watching') {
-      // The kid is right there watching. They try it immediately — and spin out.
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      const kid = this.helpers.spawnEntity({
-        type: 'ship', team: 0, mass: 20, radius: 5,
-        pos: { x: player.pos.x + T.kidOffsetWu, z: player.pos.z + T.kidOffsetWu * 0.4 },
-        vel: { x: 0, z: 0 },
-        data: { pl87CopycatKid: true, nonHostile: true, scanLabel: 'KID IN A SKIFF' },
-      });
-      if (kid && kid.id != null) {
-        this._kidId = kid.id;
-        // The tiny fling goes wrong: spin out, rock sailing wide.
-        kid.data.spinningOut = true;
-        kid.rotVel = 4.5;
+      // The kid comes from out of sight to watch. They try it on arrival — and spin out.
+      let kid = this._kidId != null && state.entities.get(this._kidId);
+      if ((!kid || kid.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
+        const pos = clearFarPoint(state, player.pos, player.rot || 0);
+        if (!pos) return;
+        kid = this.helpers.spawnEntity({
+          type: 'ship', team: 0, mass: 20, radius: 5,
+          pos,
+          vel: { x: 0, z: 0 },
+          data: { pl87CopycatKid: true, nonHostile: true, transitCritical: true, scanLabel: 'KID IN A SKIFF' },
+        });
+        if (kid && kid.id != null) this._kidId = kid.id;
       }
+      if (!kid || kid.alive === false || !kid.pos) return;
+      if (steerKid(this, kid, player) > T.applaudRangeWu) return;
+      // The tiny fling goes wrong: spin out, rock sailing wide.
+      kid.data.spinningOut = true;
+      kid.rotVel = 4.5;
       const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
       world.pl87SawTrick = true;
       if (this.bus) {
@@ -118,15 +135,18 @@ export const pl87Copycat = {
       if (!waitedLongEnough && !newSector) return;
       let kid = this._kidId != null && state.entities.get(this._kidId);
       if ((!kid || kid.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
+        const pos = clearFarPoint(state, player.pos, player.rot || 0);
+        if (!pos) return;
         kid = this.helpers.spawnEntity({
           type: 'ship', team: 0, mass: 20, radius: 5,
-          pos: { x: player.pos.x - T.kidOffsetWu, z: player.pos.z + T.kidOffsetWu * 0.6 },
+          pos,
           vel: { x: 0, z: 0 },
-          data: { pl87CopycatKid: true, nonHostile: true, scanLabel: 'KID IN A SKIFF' },
+          data: { pl87CopycatKid: true, nonHostile: true, transitCritical: true, scanLabel: 'KID IN A SKIFF' },
         });
         if (kid && kid.id != null) this._kidId = kid.id;
       }
-      if (!kid) return;
+      if (!kid || kid.alive === false || !kid.pos) return;
+      if (steerKid(this, kid, player) > T.applaudRangeWu) return;
       kid.data.spinningOut = false;
       kid.rotVel = 0;
       kid.data.landedSlingshot = true;
@@ -141,6 +161,7 @@ export const pl87Copycat = {
     // The kid is on the glass, waiting to see whether you saw.
     if (this._phase === 'landed') {
       const kid = this._kidId != null && state.entities.get(this._kidId);
+      if (kid && kid.alive !== false && kid.pos) steerKid(this, kid, player);
       holdPlantOffer(this, 'copycat', !this._applauded && !!(kid && kid.pos)
         && Math.hypot(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z) <= T.applaudRangeWu, {
         sender: 'KID IN A SKIFF', headline: 'DID YOU SEE THAT?',
@@ -150,6 +171,7 @@ export const pl87Copycat = {
   },
 
   destroy() {
+    dropLeaving(this);
     if (this._unsubs) for (const off of this._unsubs) { try { off(); } catch { /* already gone */ } }
     this._unsubs = [];
     this.state = null;
