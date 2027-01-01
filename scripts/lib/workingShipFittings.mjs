@@ -7,6 +7,7 @@ import { worksCastings } from './worksCastings.mjs';
 import { driveCases } from './driveCases.mjs';
 import { modularKeels } from './modularKeels.mjs';
 import { flightSurfaces } from './flightSurfaces.mjs';
+import { claimWheels } from './claimWheels.mjs';
 import { heavyCradles } from './heavyCradles.mjs';
 import { laneHardware } from './laneHardware.mjs';
 import { quayFittings } from './quayFittings.mjs';
@@ -604,6 +605,7 @@ const fittings = new Map([
   ...arenaHardware,
   ...mountedOrdnance,
   ...deckFittings,
+  ...claimWheels,
   ...heavyCradles,
   ...laneHardware,
   ...quayFittings,

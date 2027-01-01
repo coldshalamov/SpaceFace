@@ -74,3 +74,23 @@ test('the Watcher still frames empty space and keeps its lens on the wake side',
   assert.match(look(1.82, 0) ?? '', /ApertureLamp/);
   assert.match(look(.95, .364) ?? '', /MonolithStone/);
 });
+
+test('crew windows face out on all six claim wheels, including the two armoured lower cabins', async () => {
+  const offset = 13.5 / Math.SQRT2;
+  for (const [key, x, y, rise] of [
+    ['claim-outpost-base', offset, -offset, 3.2],
+    ['claim-outpost-relay', offset, -offset, 1.76],
+    ['outpost-catcher', offset, -offset, 1.76],
+    ['outpost-fence', offset, -offset, 1.92],
+    ['claim-outpost-refinery', 0, -26, 1.92],
+    ['outpost-bastion', 0, -30, 1.76],
+  ]) {
+    const cast = await sightline(key);
+    for (const level of [0, 1]) {
+      for (const v of [y - rise, y + rise]) {
+        const hit = cast(level, new Vector3(x, v, -60), new Vector3(x, v, 0));
+        assert.match(hit ?? '', /Emissive_Warm/, key + ' crew deck at level ' + level);
+      }
+    }
+  }
+});

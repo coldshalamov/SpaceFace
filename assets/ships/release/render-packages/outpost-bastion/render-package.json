@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a25817059462ea4eb1aa2ddc1103974a242ee4d567d8e35e9cf054571dbbeb19",
+  "contentHash": "6b47092d839a1eda1d979eb28434021309f7523255222a55c402ec0d4243d754",
   "dynamicGroups": [
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-hook-nav-port.dynamic",
@@ -408,7 +408,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "549283643ce5f3cc1783119f6e723aa544422f4cfe74055ba289d0483a59bb05",
+      "geometryHash": "30982b684091b5edad65d934d643c54c3751faca1236845beb36accd17af1c75",
       "id": "sf.render.outpost-bastion.mesh.lod0-armor.primitive.0",
       "indexCount": 41784,
       "indexed": true,
@@ -423,17 +423,17 @@
       "bounds": {
         "max": [
           49.754981994628906,
-          26.499434374007926,
+          26.499134401364543,
           -1.7804491932523745
         ],
         "min": [
           -26.499252319335938,
-          -26.499434374007926,
+          -27.086180070920207,
           -8.659550625549505
         ]
       },
       "drawMode": 4,
-      "geometryHash": "41b1a5f1fda3b59fe95d34cbfe69db7f84cc30ef3345b81b3ce968fdefe2c247",
+      "geometryHash": "93536574acbfa2d32bd50eb9a5a581a41cb067f381a1ba52596966024cad21ba",
       "id": "sf.render.outpost-bastion.mesh.lod0-beacon-amber.primitive.0",
       "indexCount": 6819,
       "indexed": true,
@@ -498,26 +498,26 @@
       "bounds": {
         "max": [
           56.5,
-          4.99984740745262,
-          -1.4001064929180842
+          41.550133104563294,
+          4.39944803341848
         ],
         "min": [
-          -7,
-          -4.99984740745262,
-          -8.399892863351752
+          -41.54999542236328,
+          -41.550133104563294,
+          -13.219448205079857
         ]
       },
       "drawMode": 4,
-      "geometryHash": "98c8a81ef71475ebcd0015287056d1a4622b5785a5e54c755337b28a1940317f",
+      "geometryHash": "c4935a73ac1e5dae58f5d1853c8265d425ba62e7343cf48f62616298a3e23ed2",
       "id": "sf.render.outpost-bastion.mesh.lod0-hull-aged.primitive.0",
-      "indexCount": 1128,
+      "indexCount": 4272,
       "indexed": true,
       "materialHash": "eb6bbae95702790bb530b9a9b183b944e44e4379df1d81330fc0fd136fd9a95f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_aged",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-hull-aged",
       "primitiveIndex": 0,
-      "vertexCount": 348
+      "vertexCount": 2220
     },
     {
       "bounds": {
@@ -548,101 +548,101 @@
       "bounds": {
         "max": [
           54.5,
-          5.001461153228018,
-          -2.0988697319095957
+          18.884114392192945,
+          8.337685407432256
         ],
         "min": [
-          4.045941352844238,
-          -13.397401933867666,
-          -7.19862992476765
+          -18.885610580444336,
+          -33.84996522227107,
+          -7.196315110953984
         ]
       },
       "drawMode": 4,
-      "geometryHash": "760c974162f05bc5d11571effb7892da4d70e407555b0a9680ff684678028920",
+      "geometryHash": "bb6e6590ccaabd64c979b7c90066120b33574f85f6e17f98d5b74a2447803e26",
       "id": "sf.render.outpost-bastion.mesh.lod0-hull.primitive.0",
-      "indexCount": 1422,
+      "indexCount": 1689,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 441
+      "vertexCount": 660
     },
     {
       "bounds": {
         "max": [
-          40.37336349487305,
-          40.37336349487305,
-          -2.154003234415592
+          39.689998626708984,
+          39.33630498374506,
+          -3.386033550636534
         ],
         "min": [
-          -40.37336349487305,
-          -40.37336349487305,
-          -7.171256451100765
+          -39.689998626708984,
+          -39.33630498374506,
+          -8.260222657783267
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2e285301bb08db4911f68b198a44cc8514d3be9d9ee0cea230c084bdb6e6f4c1",
+      "geometryHash": "f1503c6f0764918627eef33317f7297c640ae7ca44517a43916bcb0df3b1242a",
       "id": "sf.render.outpost-bastion.mesh.lod0-lights-warm.primitive.0",
-      "indexCount": 7176,
+      "indexCount": 648,
       "indexed": true,
       "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Warm",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 2584
+      "vertexCount": 432
     },
     {
       "bounds": {
         "max": [
           53.89999771118164,
-          5.200579708698748,
-          -2.42197173430201
+          19.598003971844815,
+          8.40834269750783
         ],
         "min": [
-          3.8459415435791016,
-          -6.604521340015887,
-          -7.0230281989407874
+          -19.599998474121094,
+          -30.212504017621182,
+          -8.298343040830584
         ]
       },
       "drawMode": 4,
-      "geometryHash": "079c3f8f1a67e14b0d5ab61ba174a887e42fb7604db6f53203ae0fd5a5ec5075",
+      "geometryHash": "cad44387fe5269a0e6cd6b64db5fa5dc297bfbb2c4896f8157e6b3b618c7affe",
       "id": "sf.render.outpost-bastion.mesh.lod0-livery.primitive.0",
-      "indexCount": 72,
+      "indexCount": 828,
       "indexed": true,
       "materialHash": "c12264d30e7b2c912f1bfbb9f16d4dd46ece206468223c6161b35f8a93a2d736",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 504
     },
     {
       "bounds": {
         "max": [
-          40.763973236083984,
-          40.76397705078125,
-          0.03586808639006733
+          38.574432373046875,
+          25.999452053756592,
+          7.9759614879889185
         ],
         "min": [
-          -40.763973236083984,
-          -40.76396942138672,
-          -12.14592536213236
+          -38.574432373046875,
+          -33.001170574874756,
+          -12.849311154584377
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ded508eb0e7fe58108247c2c08a42eb3349d6fcc6ee1eada3d56e14cf79ec14",
+      "geometryHash": "a19beab891c52ee75a0c78a3ab7cf21dfd12ca151fa9d7c86b137eb6f99379a1",
       "id": "sf.render.outpost-bastion.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 6852,
+      "indexCount": 7428,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2396
+      "vertexCount": 3032
     },
     {
       "bounds": {
@@ -658,16 +658,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f35c2a65ae83faee6894bae5d4e8aedc0f79c7baa216ef1d59e942d5ec5af0ab",
+      "geometryHash": "0cd3b73231532210ed62791748dd674a792a507c0293a2826413bca10bab0bf7",
       "id": "sf.render.outpost-bastion.mesh.lod0-mechanicaldark.primitive.0",
-      "indexCount": 15324,
+      "indexCount": 15816,
       "indexed": true,
       "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.outpost-bastion.mesh.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5159
+      "vertexCount": 5471
     },
     {
       "bounds": {
@@ -708,7 +708,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fb47c36e271358862aa195d6e88eaf0011b6a621daf3ae845535287bd67560ca",
+      "geometryHash": "ca580ab02be0a72d60d3d16fc8da51a8f3134358354bc61cb57d18981ba3f0c4",
       "id": "sf.render.outpost-bastion.mesh.lod1-armor.primitive.0",
       "indexCount": 17340,
       "indexed": true,
@@ -723,17 +723,17 @@
       "bounds": {
         "max": [
           49.74855041503906,
-          26.49675003756907,
+          26.497739240888688,
           -1.7818825590558478
         ],
         "min": [
           -26.49794578552246,
-          -26.496740500825904,
+          -27.082137510542008,
           -8.66028591514154
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a712a52993d440c7976d9f81f52f11c5ca4a42cc8570c33b1f77fbef1ba51119",
+      "geometryHash": "b38b5ac61eaea59b7673b5baef1599b61b64cb50467887d8d7fb047460327b95",
       "id": "sf.render.outpost-bastion.mesh.lod1-beacon-amber.primitive.0",
       "indexCount": 1416,
       "indexed": true,
@@ -798,26 +798,26 @@
       "bounds": {
         "max": [
           56.496620178222656,
-          4.999581287875437,
-          -1.4002929554360461
+          41.548702471722,
+          4.399144472607135
         ],
         "min": [
-          -7,
-          -4.999581287875437,
-          -8.399706758461658
+          -41.54999923706055,
+          -41.548702471722,
+          -13.21914512110567
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b8a85a372f80f0a66d405bdc604f74f8561c6ac9562ef90e916226c0e198d624",
+      "geometryHash": "2b31cc70c3e42e26308f7ad9f4d8e77a969247b485ab356c52edb3e379ee14e4",
       "id": "sf.render.outpost-bastion.mesh.lod1-hull-aged.primitive.0",
-      "indexCount": 744,
+      "indexCount": 3600,
       "indexed": true,
       "materialHash": "eb6bbae95702790bb530b9a9b183b944e44e4379df1d81330fc0fd136fd9a95f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_aged",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-hull-aged",
       "primitiveIndex": 0,
-      "vertexCount": 246
+      "vertexCount": 1926
     },
     {
       "bounds": {
@@ -848,101 +848,101 @@
       "bounds": {
         "max": [
           54.496456146240234,
-          4.996746921450537,
-          -2.102977906343909
+          18.884208942684236,
+          8.338514382734353
         ],
         "min": [
-          4.045941352844238,
-          -13.394665145785254,
-          -7.196221197965173
+          -18.885608673095703,
+          -33.84732272747428,
+          -7.194735581769998
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d7d8674cab3b3164e0da578cc3e0401097c096735feb9d659c2d114ec462c2eb",
+      "geometryHash": "a9a7cea1d6329a411a2d487f874c49016dcaf4b5cacc756aa405dfb51d82a769",
       "id": "sf.render.outpost-bastion.mesh.lod1-hull.primitive.0",
-      "indexCount": 624,
+      "indexCount": 1008,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 212
+      "vertexCount": 452
     },
     {
       "bounds": {
         "max": [
-          40.37336349487305,
-          40.37336349487305,
-          -2.154003234415592
+          39.689998626708984,
+          39.33630498374506,
+          -3.386033550636534
         ],
         "min": [
-          -40.37336349487305,
-          -40.37336349487305,
-          -7.171256451100765
+          -39.689998626708984,
+          -39.33630498374506,
+          -8.260222657783267
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c248653cd330f381ce0529f15f441d108b089b6dc8776132f4eff19ee85acca5",
+      "geometryHash": "1371e822caca170af01b7ff7541f2e68ae15fcfc45a26c13207707448f3334c2",
       "id": "sf.render.outpost-bastion.mesh.lod1-lights-warm.primitive.0",
-      "indexCount": 5832,
+      "indexCount": 648,
       "indexed": true,
       "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Warm",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 2153
+      "vertexCount": 432
     },
     {
       "bounds": {
         "max": [
           53.89999771118164,
-          5.200579708698748,
-          -2.42197173430201
+          11.7022086523252,
+          0.3601999203321915
         ],
         "min": [
-          3.8459415435791016,
-          -6.604521340015887,
-          -7.0230281989407874
+          -11.699999809265137,
+          -27.060789241619634,
+          -7.023228249943016
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a079dc490373282e385bd314e27b6bf43a051ef36d69b2470e4ea9557eef2df8",
+      "geometryHash": "8889b357d308241899e33b325272916a9e88346e2e26d2c408c527dd96d8c32e",
       "id": "sf.render.outpost-bastion.mesh.lod1-livery.primitive.0",
-      "indexCount": 72,
+      "indexCount": 312,
       "indexed": true,
       "materialHash": "c12264d30e7b2c912f1bfbb9f16d4dd46ece206468223c6161b35f8a93a2d736",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 48
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
-          40.767539978027344,
-          40.767669677734375,
-          0.03615918465319723
+          38.572845458984375,
+          25.99930901093308,
+          7.975472921527228
         ],
         "min": [
-          -40.76709747314453,
-          -40.7669677734375,
-          -12.146634020734464
+          -38.57240295410156,
+          -32.99854797882858,
+          -12.848823541797003
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e65947b8300d7c752a659adfff13aeddfe839751aa10a794cc913cb1f0f8caa3",
+      "geometryHash": "6b4f32d3053b5a4e5e25e6876aafb0598b34a5c7f0ad8ce1476ffa5aa5e9fa66",
       "id": "sf.render.outpost-bastion.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 1596,
+      "indexCount": 2916,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 672
+      "vertexCount": 1520
     },
     {
       "bounds": {
@@ -958,16 +958,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0d4ad4b895670f62407d7a9b760d52cf853c2d2fa3776f570f3a9fa5ae3d936e",
+      "geometryHash": "65622b32e7d47223a3ba5eb640b3a963aa9a59e8a6479a6ba3fecb81597230cf",
       "id": "sf.render.outpost-bastion.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 5370,
+      "indexCount": 5574,
       "indexed": true,
       "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.outpost-bastion.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2198
+      "vertexCount": 2318
     },
     {
       "bounds": {
@@ -1008,7 +1008,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0b0d17df081094248e5ad7756249467e3bbeff24a22249b2644bb9fed4be4174",
+      "geometryHash": "ac39c0f7687a62e5cb02a7c2154ea37e41ec0a2bc6ae97aaac3520727b58f1f6",
       "id": "sf.render.outpost-bastion.mesh.lod2-armor.primitive.0",
       "indexCount": 9564,
       "indexed": true,
@@ -1023,17 +1023,17 @@
       "bounds": {
         "max": [
           49.74221420288086,
-          26.498969049745074,
+          26.49676283113025,
           -1.7920863881125553
         ],
         "min": [
           -26.497800827026367,
-          -26.499323816590778,
+          -27.078559477248415,
           -8.483766530512323
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40617f397da4d628b8f4b33f327bc953ca46ea383d28c646adf651e627e50dd7",
+      "geometryHash": "60a7495c3fa79e12f51cae656834bc36ddba0ea2c9c4685cb40c2ee1bdd203b3",
       "id": "sf.render.outpost-bastion.mesh.lod2-beacon-amber.primitive.0",
       "indexCount": 204,
       "indexed": true,
@@ -1098,26 +1098,26 @@
       "bounds": {
         "max": [
           56.484153747558594,
-          4.9672774602638725,
-          -1.4146077269622594
+          25.679894797543742,
+          0.21911949670084319
         ],
         "min": [
-          -6.946392059326172,
-          -4.9672774602638725,
-          -8.35253540334017
+          -25.25,
+          -25.679894797543742,
+          -8.351654522178253
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7f4506bf2f11f0be0d742a6d07ec755332ac615df0f3130f536b693fbdaa12c7",
+      "geometryHash": "2873c242078f5d9b6709c0f09ae3c654fcb1d8621a1bdef7551497eea4b8a5aa",
       "id": "sf.render.outpost-bastion.mesh.lod2-hull-aged.primitive.0",
-      "indexCount": 96,
+      "indexCount": 624,
       "indexed": true,
       "materialHash": "eb6bbae95702790bb530b9a9b183b944e44e4379df1d81330fc0fd136fd9a95f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_aged",
       "nodeId": "sf.render.outpost-bastion.mesh.lod2-hull-aged",
       "primitiveIndex": 0,
-      "vertexCount": 56
+      "vertexCount": 392
     },
     {
       "bounds": {
@@ -1148,17 +1148,17 @@
       "bounds": {
         "max": [
           54.496456146240234,
-          4.998140208164605,
-          -2.1037343115584948
+          4.9980731972056915,
+          -2.10368552294024
         ],
         "min": [
-          4.076669216156006,
-          -13.363605372349175,
-          -7.169255676768532
+          -5.469272136688232,
+          -33.81759796222034,
+          -7.169304465386786
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a748af53c086a3794f8e53d2d08bbbbbe649d6f6f5960797fd7884f0b8af126b",
+      "geometryHash": "ca553674e9072ec8db6c2a0ef4551dc3042905ab91af0048ff9b2cb4cb393c52",
       "id": "sf.render.outpost-bastion.mesh.lod2-hull.primitive.0",
       "indexCount": 186,
       "indexed": true,
@@ -1172,43 +1172,43 @@
     {
       "bounds": {
         "max": [
-          40.36716842651367,
-          40.35993576049805,
-          -2.142599240000438
+          39.689998626708984,
+          39.33630498374506,
+          -3.3830976511381636
         ],
         "min": [
-          -40.36716842651367,
-          -40.3744010925293,
-          -2.9113334267781266
+          -39.689998626708984,
+          -39.33630498374506,
+          -3.576902387008809
         ]
       },
       "drawMode": 4,
-      "geometryHash": "381e5bc5e9687fa68a9b1ab1c4d4a020d1e2a151038899a4604628a52a181b62",
+      "geometryHash": "b57b323d5986d157134aa24692bc04ec2331e239fe2b14d26a81491e80fab11d",
       "id": "sf.render.outpost-bastion.mesh.lod2-lights-warm.primitive.0",
-      "indexCount": 972,
+      "indexCount": 288,
       "indexed": true,
       "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Warm",
       "nodeId": "sf.render.outpost-bastion.mesh.lod2-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 822
+      "vertexCount": 192
     },
     {
       "bounds": {
         "max": [
           53.89999771118164,
-          5.200579708698748,
-          -2.42197173430201
+          5.1992131843337575,
+          -2.423406480396766
         ],
         "min": [
-          3.8459415435791016,
-          -6.604521340015887,
-          -7.0230281989407874
+          -5.6999993324279785,
+          -27.057213939643816,
+          -7.021593452846032
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a079dc490373282e385bd314e27b6bf43a051ef36d69b2470e4ea9557eef2df8",
+      "geometryHash": "e911150530ce8e3cef37db240f1d95b8959852d022e72626b247c3e15da511e3",
       "id": "sf.render.outpost-bastion.mesh.lod2-livery.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -1222,27 +1222,27 @@
     {
       "bounds": {
         "max": [
-          40.76703643798828,
-          40.76664733886719,
-          0.03062888852865786
+          38.59225845336914,
+          25.994397492274434,
+          1.3485123056147676
         ],
         "min": [
-          -40.7672233581543,
-          -40.76761245727539,
-          -12.142154671843958
+          -38.57253646850586,
+          -32.999568314417985,
+          -12.140667213795005
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2f23cb7ac02ea6157cd39e0579291ebe754676ebca78b6496e3ca1ebd69f78a0",
+      "geometryHash": "25425301e4183deed255693c693bf82385bacc5ed624c6fcab9c2c06dc83dbe1",
       "id": "sf.render.outpost-bastion.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 723,
+      "indexCount": 954,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.outpost-bastion.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 377
+      "vertexCount": 478
     },
     {
       "bounds": {
@@ -1258,16 +1258,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f818c36dfa72f2fe0da7dc0440648c634574802487329356aaa2aec6ebe8f468",
+      "geometryHash": "236d5f4c84b7a4a5fabba0e9eb355e5ec57c5cc0971ef20dd742af62bbe80327",
       "id": "sf.render.outpost-bastion.mesh.lod2-mechanicaldark.primitive.0",
-      "indexCount": 2745,
+      "indexCount": 2877,
       "indexed": true,
       "materialHash": "5ef013365e942f1ac873c307ca54a13fa701007aa7b44366c2578f5021f209c3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.outpost-bastion.mesh.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1409
+      "vertexCount": 1489
     },
     {
       "bounds": {
@@ -1699,7 +1699,7 @@
         38.12711715698242,
         0,
         11.627864837646484,
-        0,
+        -0.29352283477783203,
         -5.21999990940094,
         1
       ],
@@ -1727,7 +1727,7 @@
         38.12711715698242,
         0,
         11.627864837646484,
-        0,
+        -0.29352283477783203,
         -5.21999990940094,
         1
       ]
@@ -1833,21 +1833,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-hull",
       "localTransform": [
-        25.22702932357788,
+        36.69280529022217,
         0,
         0,
         0,
         0,
-        25.22702932357788,
+        36.69280529022217,
         0,
         0,
         0,
         0,
-        25.22702932357788,
+        36.69280529022217,
         0,
-        29.27297067642212,
-        -4.197970390319824,
-        -4.648749828338623,
+        17.807194709777832,
+        -7.4829254150390625,
+        0.5706851482391357,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1861,42 +1861,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.22702932357788,
+        36.69280529022217,
         0,
         0,
         0,
         0,
-        25.22702932357788,
+        36.69280529022217,
         0,
         0,
         0,
         0,
-        25.22702932357788,
+        36.69280529022217,
         0,
-        29.27297067642212,
-        -4.197970390319824,
-        -4.648749828338623,
+        17.807194709777832,
+        -7.4829254150390625,
+        0.5706851482391357,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-hull-aged",
       "localTransform": [
-        31.75,
+        49.02499771118164,
         0,
         0,
         0,
         0,
-        31.75,
+        49.02499771118164,
         0,
         0,
         0,
         0,
-        31.75,
+        49.02499771118164,
         0,
-        24.75,
+        7.475002288818359,
         0,
-        -4.899999678134918,
+        -4.4100000858306885,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1910,21 +1910,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        31.75,
+        49.02499771118164,
         0,
         0,
         0,
         0,
-        31.75,
+        49.02499771118164,
         0,
         0,
         0,
         0,
-        31.75,
+        49.02499771118164,
         0,
-        24.75,
+        7.475002288818359,
         0,
-        -4.899999678134918,
+        -4.4100000858306885,
         1
       ]
     },
@@ -1980,21 +1980,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-lights-warm",
       "localTransform": [
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
-        -4.662629842758179,
+        -5.8231281042099,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2008,42 +2008,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
-        -4.662629842758179,
+        -5.8231281042099,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-livery",
       "localTransform": [
-        25.02702808380127,
+        36.74999809265137,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        36.74999809265137,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        36.74999809265137,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
-        -4.722499966621399,
+        17.149999618530273,
+        -5.307250022888184,
+        0.05499982833862305,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2057,42 +2057,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.02702808380127,
+        36.74999809265137,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        36.74999809265137,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        36.74999809265137,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
-        -4.722499966621399,
+        17.149999618530273,
+        -5.307250022888184,
+        0.05499982833862305,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod0-mechanical",
       "localTransform": [
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
         0,
         0,
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
         0,
         0,
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
-        0.000003814697265625,
-        -6.055028637871146,
+        -3.500859260559082,
+        -2.4366748332977295,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2106,21 +2106,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
         0,
         0,
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
         0,
         0,
-        40.763973236083984,
+        38.574432373046875,
         0,
         0,
-        0.000003814697265625,
-        -6.055028637871146,
+        -3.500859260559082,
+        -2.4366748332977295,
         1
       ]
     },
@@ -2287,7 +2287,7 @@
         38.12324810028076,
         0,
         11.6253023147583,
-        0.00000476837158203125,
+        -0.29219913482666016,
         -5.221084237098694,
         1
       ],
@@ -2315,7 +2315,7 @@
         38.12324810028076,
         0,
         11.6253023147583,
-        0.00000476837158203125,
+        -0.29219913482666016,
         -5.221084237098694,
         1
       ]
@@ -2421,21 +2421,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod1-hull",
       "localTransform": [
-        25.225257396697998,
+        36.69103240966797,
         0,
         0,
         0,
         0,
-        25.225257396697998,
+        36.69103240966797,
         0,
         0,
         0,
         0,
-        25.225257396697998,
+        36.69103240966797,
         0,
-        29.271198749542236,
-        -4.198959112167358,
-        -4.649599552154541,
+        17.805423736572266,
+        -7.4815568923950195,
+        0.5718894004821777,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2449,42 +2449,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.225257396697998,
+        36.69103240966797,
         0,
         0,
         0,
         0,
-        25.225257396697998,
+        36.69103240966797,
         0,
         0,
         0,
         0,
-        25.225257396697998,
+        36.69103240966797,
         0,
-        29.271198749542236,
-        -4.198959112167358,
-        -4.649599552154541,
+        17.805423736572266,
+        -7.4815568923950195,
+        0.5718894004821777,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod1-hull-aged",
       "localTransform": [
-        31.748310089111328,
+        49.0233097076416,
         0,
         0,
         0,
         0,
-        31.748310089111328,
+        49.0233097076416,
         0,
         0,
         0,
         0,
-        31.748310089111328,
+        49.0233097076416,
         0,
-        24.748310089111328,
+        7.473310470581055,
         0,
-        -4.8999998569488525,
+        -4.410000324249268,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2498,21 +2498,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        31.748310089111328,
+        49.0233097076416,
         0,
         0,
         0,
         0,
-        31.748310089111328,
+        49.0233097076416,
         0,
         0,
         0,
         0,
-        31.748310089111328,
+        49.0233097076416,
         0,
-        24.748310089111328,
+        7.473310470581055,
         0,
-        -4.8999998569488525,
+        -4.410000324249268,
         1
       ]
     },
@@ -2568,21 +2568,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod1-lights-warm",
       "localTransform": [
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
-        -4.662629842758179,
+        -5.8231281042099,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2596,42 +2596,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.37336349487305,
+        39.689998626708984,
         0,
         0,
         0,
-        -4.662629842758179,
+        -5.8231281042099,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod1-livery",
       "localTransform": [
-        25.02702808380127,
+        32.79999876022339,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        32.79999876022339,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        32.79999876022339,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
-        -4.722499966621399,
+        21.099998950958252,
+        -7.679290294647217,
+        -3.3315141648054123,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2645,42 +2645,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.02702808380127,
+        32.79999876022339,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        32.79999876022339,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        32.79999876022339,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
-        -4.722499966621399,
+        21.099998950958252,
+        -7.679290294647217,
+        -3.3315141648054123,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod1-mechanical",
       "localTransform": [
-        40.76731872558594,
+        38.57262420654297,
         0,
         0,
         0,
         0,
-        40.76731872558594,
+        38.57262420654297,
         0,
         0,
         0,
         0,
-        40.76731872558594,
+        38.57262420654297,
         0,
         0.00022125244140625,
-        0.0003509521484375,
-        -6.055237418040633,
+        -3.499619483947754,
+        -2.4366753101348877,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2694,21 +2694,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.76731872558594,
+        38.57262420654297,
         0,
         0,
         0,
         0,
-        40.76731872558594,
+        38.57262420654297,
         0,
         0,
         0,
         0,
-        40.76731872558594,
+        38.57262420654297,
         0,
         0.00022125244140625,
-        0.0003509521484375,
-        -6.055237418040633,
+        -3.499619483947754,
+        -2.4366753101348877,
         1
       ]
     },
@@ -2875,7 +2875,7 @@
         38.12000751495361,
         0,
         11.622206687927246,
-        -0.0001773834228515625,
+        -0.29089832305908203,
         -5.137926459312439,
         1
       ],
@@ -2903,7 +2903,7 @@
         38.12000751495361,
         0,
         11.622206687927246,
-        -0.0001773834228515625,
+        -0.29089832305908203,
         -5.137926459312439,
         1
       ]
@@ -3009,20 +3009,20 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod2-hull",
       "localTransform": [
-        25.209893465042114,
+        29.982864141464233,
         0,
         0,
         0,
         0,
-        25.209893465042114,
+        29.982864141464233,
         0,
         0,
         0,
         0,
-        25.209893465042114,
+        29.982864141464233,
         0,
-        29.28656268119812,
-        -4.182732582092285,
+        24.513592004776,
+        -14.409762382507324,
         -4.636494994163513,
         1
       ],
@@ -3037,20 +3037,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.209893465042114,
+        29.982864141464233,
         0,
         0,
         0,
         0,
-        25.209893465042114,
+        29.982864141464233,
         0,
         0,
         0,
         0,
-        25.209893465042114,
+        29.982864141464233,
         0,
-        29.28656268119812,
-        -4.182732582092285,
+        24.513592004776,
+        -14.409762382507324,
         -4.636494994163513,
         1
       ]
@@ -3058,21 +3058,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod2-hull-aged",
       "localTransform": [
-        31.715272903442383,
+        40.8670768737793,
         0,
         0,
         0,
         0,
-        31.715272903442383,
+        40.8670768737793,
         0,
         0,
         0,
         0,
-        31.715272903442383,
+        40.8670768737793,
         0,
-        24.76888084411621,
+        15.617076873779297,
         0,
-        -4.883571565151215,
+        -4.066267512738705,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3086,21 +3086,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        31.715272903442383,
+        40.8670768737793,
         0,
         0,
         0,
         0,
-        31.715272903442383,
+        40.8670768737793,
         0,
         0,
         0,
         0,
-        31.715272903442383,
+        40.8670768737793,
         0,
-        24.76888084411621,
+        15.617076873779297,
         0,
-        -4.883571565151215,
+        -4.066267512738705,
         1
       ]
     },
@@ -3156,21 +3156,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod2-lights-warm",
       "localTransform": [
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
-        -0.007232666015625,
-        -2.5269663333892822,
+        0,
+        -3.4800000190734863,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3184,41 +3184,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
         0,
         0,
-        40.36716842651367,
+        39.689998626708984,
         0,
         0,
-        -0.007232666015625,
-        -2.5269663333892822,
+        0,
+        -3.4800000190734863,
         1
       ]
     },
     {
       "id": "sf.render.outpost-bastion.mesh.lod2-livery",
       "localTransform": [
-        25.02702808380127,
+        29.79999852180481,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        29.79999852180481,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        29.79999852180481,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
+        24.09999918937683,
+        -10.92900037765503,
         -4.722499966621399,
         1
       ],
@@ -3233,20 +3233,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        25.02702808380127,
+        29.79999852180481,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        29.79999852180481,
         0,
         0,
         0,
         0,
-        25.02702808380127,
+        29.79999852180481,
         0,
-        28.87296962738037,
-        -0.7019708156585693,
+        24.09999918937683,
+        -10.92900037765503,
         -4.722499966621399,
         1
       ]
@@ -3254,21 +3254,21 @@
     {
       "id": "sf.render.outpost-bastion.mesh.lod2-mechanical",
       "localTransform": [
-        40.76712989807129,
+        38.5823974609375,
         0,
         0,
         0,
         0,
-        40.76712989807129,
+        38.5823974609375,
         0,
         0,
         0,
         0,
-        40.76712989807129,
+        38.5823974609375,
         0,
-        -0.0000934600830078125,
-        -0.0004825592041015625,
-        -6.0557628916576505,
+        0.009860992431640625,
+        -3.5025854110717773,
+        -5.396077454090118,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3282,21 +3282,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.outpost-bastion.body",
       "worldTransform": [
-        40.76712989807129,
+        38.5823974609375,
         0,
         0,
         0,
         0,
-        40.76712989807129,
+        38.5823974609375,
         0,
         0,
         0,
         0,
-        40.76712989807129,
+        38.5823974609375,
         0,
-        -0.0000934600830078125,
-        -0.0004825592041015625,
-        -6.0557628916576505,
+        0.009860992431640625,
+        -3.5025854110717773,
+        -5.396077454090118,
         1
       ]
     },
@@ -3463,7 +3463,7 @@
     }
   },
   "render": {
-    "bytes": 924712,
+    "bytes": 936240,
     "resources": [
       {
         "bytes": 10835,
@@ -3502,7 +3502,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "759d1d499bba1eb12907c772049a79f22ec219f539a81713e3f9006807e49319",
+    "sha256": "04b9f032e1566c4a55bcb30b5546d8fc190fd0a2bb59d396e674013253f5193a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4248,7 +4248,7 @@
           38.12711715698242,
           0,
           11.627864837646484,
-          0,
+          -0.29352283477783203,
           -5.21999990940094,
           1
         ],
@@ -4318,21 +4318,21 @@
       {
         "canopy": false,
         "matrix": [
-          25.22702932357788,
+          36.69280529022217,
           0,
           0,
           0,
           0,
-          25.22702932357788,
+          36.69280529022217,
           0,
           0,
           0,
           0,
-          25.22702932357788,
+          36.69280529022217,
           0,
-          29.27297067642212,
-          -4.197970390319824,
-          -4.648749828338623,
+          17.807194709777832,
+          -7.4829254150390625,
+          0.5706851482391357,
           1
         ],
         "name": "LOD0_Hull",
@@ -4345,21 +4345,21 @@
       {
         "canopy": false,
         "matrix": [
-          31.75,
+          49.02499771118164,
           0,
           0,
           0,
           0,
-          31.75,
+          49.02499771118164,
           0,
           0,
           0,
           0,
-          31.75,
+          49.02499771118164,
           0,
-          24.75,
+          7.475002288818359,
           0,
-          -4.899999678134918,
+          -4.4100000858306885,
           1
         ],
         "name": "LOD0_Hull_aged",
@@ -4399,21 +4399,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
-          -4.662629842758179,
+          -5.8231281042099,
           1
         ],
         "name": "LOD0_Lights_Warm",
@@ -4426,21 +4426,21 @@
       {
         "canopy": false,
         "matrix": [
-          25.02702808380127,
+          36.74999809265137,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          36.74999809265137,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          36.74999809265137,
           0,
-          28.87296962738037,
-          -0.7019708156585693,
-          -4.722499966621399,
+          17.149999618530273,
+          -5.307250022888184,
+          0.05499982833862305,
           1
         ],
         "name": "LOD0_Livery",
@@ -4453,21 +4453,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.763973236083984,
+          38.574432373046875,
           0,
           0,
           0,
           0,
-          40.763973236083984,
+          38.574432373046875,
           0,
           0,
           0,
           0,
-          40.763973236083984,
+          38.574432373046875,
           0,
           0,
-          0.000003814697265625,
-          -6.055028637871146,
+          -3.500859260559082,
+          -2.4366748332977295,
           1
         ],
         "name": "LOD0_Mechanical",
@@ -4574,7 +4574,7 @@
           38.12324810028076,
           0,
           11.6253023147583,
-          0.00000476837158203125,
+          -0.29219913482666016,
           -5.221084237098694,
           1
         ],
@@ -4644,21 +4644,21 @@
       {
         "canopy": false,
         "matrix": [
-          25.225257396697998,
+          36.69103240966797,
           0,
           0,
           0,
           0,
-          25.225257396697998,
+          36.69103240966797,
           0,
           0,
           0,
           0,
-          25.225257396697998,
+          36.69103240966797,
           0,
-          29.271198749542236,
-          -4.198959112167358,
-          -4.649599552154541,
+          17.805423736572266,
+          -7.4815568923950195,
+          0.5718894004821777,
           1
         ],
         "name": "LOD1_Hull",
@@ -4671,21 +4671,21 @@
       {
         "canopy": false,
         "matrix": [
-          31.748310089111328,
+          49.0233097076416,
           0,
           0,
           0,
           0,
-          31.748310089111328,
+          49.0233097076416,
           0,
           0,
           0,
           0,
-          31.748310089111328,
+          49.0233097076416,
           0,
-          24.748310089111328,
+          7.473310470581055,
           0,
-          -4.8999998569488525,
+          -4.410000324249268,
           1
         ],
         "name": "LOD1_Hull_aged",
@@ -4725,21 +4725,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.37336349487305,
+          39.689998626708984,
           0,
           0,
           0,
-          -4.662629842758179,
+          -5.8231281042099,
           1
         ],
         "name": "LOD1_Lights_Warm",
@@ -4752,21 +4752,21 @@
       {
         "canopy": false,
         "matrix": [
-          25.02702808380127,
+          32.79999876022339,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          32.79999876022339,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          32.79999876022339,
           0,
-          28.87296962738037,
-          -0.7019708156585693,
-          -4.722499966621399,
+          21.099998950958252,
+          -7.679290294647217,
+          -3.3315141648054123,
           1
         ],
         "name": "LOD1_Livery",
@@ -4779,21 +4779,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.76731872558594,
+          38.57262420654297,
           0,
           0,
           0,
           0,
-          40.76731872558594,
+          38.57262420654297,
           0,
           0,
           0,
           0,
-          40.76731872558594,
+          38.57262420654297,
           0,
           0.00022125244140625,
-          0.0003509521484375,
-          -6.055237418040633,
+          -3.499619483947754,
+          -2.4366753101348877,
           1
         ],
         "name": "LOD1_Mechanical",
@@ -4900,7 +4900,7 @@
           38.12000751495361,
           0,
           11.622206687927246,
-          -0.0001773834228515625,
+          -0.29089832305908203,
           -5.137926459312439,
           1
         ],
@@ -4970,20 +4970,20 @@
       {
         "canopy": false,
         "matrix": [
-          25.209893465042114,
+          29.982864141464233,
           0,
           0,
           0,
           0,
-          25.209893465042114,
+          29.982864141464233,
           0,
           0,
           0,
           0,
-          25.209893465042114,
+          29.982864141464233,
           0,
-          29.28656268119812,
-          -4.182732582092285,
+          24.513592004776,
+          -14.409762382507324,
           -4.636494994163513,
           1
         ],
@@ -4997,21 +4997,21 @@
       {
         "canopy": false,
         "matrix": [
-          31.715272903442383,
+          40.8670768737793,
           0,
           0,
           0,
           0,
-          31.715272903442383,
+          40.8670768737793,
           0,
           0,
           0,
           0,
-          31.715272903442383,
+          40.8670768737793,
           0,
-          24.76888084411621,
+          15.617076873779297,
           0,
-          -4.883571565151215,
+          -4.066267512738705,
           1
         ],
         "name": "LOD2_Hull_aged",
@@ -5051,21 +5051,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.36716842651367,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.36716842651367,
+          39.689998626708984,
           0,
           0,
           0,
           0,
-          40.36716842651367,
+          39.689998626708984,
           0,
           0,
-          -0.007232666015625,
-          -2.5269663333892822,
+          0,
+          -3.4800000190734863,
           1
         ],
         "name": "LOD2_Lights_Warm",
@@ -5078,20 +5078,20 @@
       {
         "canopy": false,
         "matrix": [
-          25.02702808380127,
+          29.79999852180481,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          29.79999852180481,
           0,
           0,
           0,
           0,
-          25.02702808380127,
+          29.79999852180481,
           0,
-          28.87296962738037,
-          -0.7019708156585693,
+          24.09999918937683,
+          -10.92900037765503,
           -4.722499966621399,
           1
         ],
@@ -5105,21 +5105,21 @@
       {
         "canopy": false,
         "matrix": [
-          40.76712989807129,
+          38.5823974609375,
           0,
           0,
           0,
           0,
-          40.76712989807129,
+          38.5823974609375,
           0,
           0,
           0,
           0,
-          40.76712989807129,
+          38.5823974609375,
           0,
-          -0.0000934600830078125,
-          -0.0004825592041015625,
-          -6.0557628916576505,
+          0.009860992431640625,
+          -3.5025854110717773,
+          -5.396077454090118,
           1
         ],
         "name": "LOD2_Mechanical",
@@ -5188,7 +5188,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_bastion.glb"
   },
-  "runtimeHash": "7309e36fc1970d2febe9af58df00f938a4a0eef62242114b55a90d64a93342f1",
+  "runtimeHash": "ebe1a337dd32343ffedf8fac6cd8a8079408ae1d543cdf4b9040e63f9e286cca",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
