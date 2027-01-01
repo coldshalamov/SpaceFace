@@ -3098,7 +3098,6 @@
     ],
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
-      "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows).",
       "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: to honour never destroy unseen, an absent pilot's raided shuttle waits loaded on its pad (status held, ledger line) until the pilot comes home; cargo is conserved but the export stalls. Raider word is Jumpers, matching yard_knock_knock."
     ],
     "outcome": "Give a loaded export shuttle a fighting chance",
@@ -10476,7 +10475,6 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows).",
         "Row edit 21 Dec: KAEL's second call moved to the Scale 4 crate read by plans/first-hour/briefs/dir.47a-books-0-3.md (Changes to existing rows)."
       ],
       "outcome": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit.",
@@ -10539,9 +10537,7 @@
         "FND:CONTENT-HELIOS-WANTS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers.",
       "craft": {
@@ -10910,10 +10906,7 @@
         "FND:CONTENT-FINDS-OPEN-DOORS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Needs a director pass before a builder: name each of the six POIs' and twelve Spectrum cases' reward (which sector route, which module blueprint, which fence, which paint), then split into reward owner (poi:identified listener + table), gate beacons (reusing frontierRumors.js lines), and the frontier survey cases replacing the triangulation.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Five ideas (reward owner, 18 per-find reward calls, gate beacons, Helios relic pointer, frontier survey cases replacing triangulation) and the reward-per-find choices are design calls that need the world sheets; stale facts are fixed in the edit, the split needs a director pass."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it.",
       "craft": {
@@ -11523,9 +11516,7 @@
         "FND:FX-HULL-DEPTH-BAKE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Disagree with the method: a runtime vertex-colour bake flips `vertexColors` on textured GLB materials (new program variants, against item 5); the A-list answer is a cavity/AO bake at Forge publish for packaged bodies, with the runtime pass only for procedural builders.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Crease, underside and rim amounts and the key-light direction need an art-seat call, and the method (runtime vertex colour on textured GLBs) conflicts with its own \"no new shader programs\" rule; see the lead note."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine.",
       "craft": {
@@ -11720,11 +11711,7 @@
         "FND:FX-STATION-LIFE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows).",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/stations/station-faces.md (changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.outlaw-set.md (Changes to existing rows)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "A station has people in it that you can see from outside, and its lights know whether you are welcome.",
       "craft": {
@@ -11873,9 +11860,7 @@
         "FND:FX-ROOM-SOUND-IDENTITY"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
-        "Row edit 21 Dec: note from docs/worldbuilding/sheets/ships/hull-sheets.md section 6 (rows that already own a part of this)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps.",
       "craft": {
@@ -12119,8 +12104,7 @@
         "FND:FX-ARENA-REACTS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "A chain of kills lights the stands in a wave. A shot that misses by a hair gets a gasp. When freight piles up, the yard crew scatters. When a boss falls, every lamp in the hall comes on.",
       "craft": {
@@ -12192,9 +12176,7 @@
         "FND:CONTENT-WORKS-FEED-SHIPS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "The best fittings and the big hulls take parts as well as credits. A yard that smelts plate and winds coil cuts their price by a third and is the only source of a few. The claim is how a pilot affords the ship they want.",
       "craft": {
@@ -12255,9 +12237,7 @@
         "FND:FX-YARD-IS-A-PLACE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows)."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
       "outcome": "Every machine installed in a claim is drawn on the claimed rock in flight, working or dark as it really is.",
       "craft": {
@@ -15748,8 +15728,7 @@
         "FND:PLAY-HULL-ROLLOUT"
       ],
       "leadNotes": [
-        "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line.",
-        "Row edit 21 Dec: docs/worldbuilding/sheets/ships/hull-sheets.md section 7 makes no change here: it reads `signatureLine`, and CONTENT-HULL-SIGNATURES gives every hull one."
+        "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line."
       ],
       "outcome": "The first time a pilot undocks in a hull they saved for, the yard clerk signs it over and the hull's maker says its line.",
       "brief": "plans/first-hour/briefs/dir.ten-moments.md",
@@ -17895,8 +17874,7 @@
         "FND:FX-MILL-HALVES-LOOK"
       ],
       "leadNotes": [
-        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
       ],
       "outcome": "The five grinding seams of the Mill show as sparks and the one open gap shows as lamps and darkness, so the way through can be read from 1,000 WU.",
       "brief": "plans/first-hour/briefs/dir.ten-moments.md",
@@ -19318,8 +19296,7 @@
         "FND:FX-WORK-KIND-LOOKS"
       ],
       "leadNotes": [
-        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
+        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The pilot sees the Tug's amber tow bar on its barge, the Welder's white weld beam on its patient (or on the pilot), the Scale's brass chain to its ballasted packmate and its weight dial filling while held, and a pink VALID stencil riding over whichever ship holds the stamp.",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
@@ -19549,8 +19526,7 @@
         "FND:CONTENT-KILN-KIND-LINES"
       ],
       "leadNotes": [
-        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/vibe/LINE-BANKS.md section 9 (Changes to existing rows)."
+        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
       ],
       "outcome": "The first time in a run a Bruiser, Lancer, Picket or any other kind is thrown and kills something, Kiln says that kind's own dry line (\"Big ones fall loud.\"). The four new kinds get a line on their abuse moment (\"Heavy is honest.\").",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md",
@@ -25914,7 +25890,7 @@
         "test/backbeat-crane.test.mjs"
       ],
       "player": "In front of the cracked wall the floor says NO THROWING. Under it somebody sprayed NO MISSING. Now you know what the wall is for.",
-      "design": "Placements: brief section 3.1. All rows are flat deck rows (y = STENCIL_Y via the builder), built with answeredPair from src/render/punkDecals.js and pushed through the same clear() test as every other row in foundryStencilRows (src/render/arenaSets/foundryStencils.js:279). Paint: PUNK_PAINT.foundry (official 0x706b60, answer 0xd22f78).\n1. Add export const FOUNDRY_ANSWER_PAIRS = Object.freeze([{ id: 'off-no-throwing', size: 11, mode: 'under', at: [[0, 200], [0, 320], [20, 200], [20, 320]], faction: 'fac-pitborn' }, { id: 'off-weigh-cargo', size: 13, at: [[0, 800], [-600, 800], [600, 800], [-1200, 800]] }, { id: 'off-panel-secured', size: 10, at: [[-125, 104], [130, 324]] }]). In foundryStencilRows, after the door-mouth loop and before the bay numbers, for each pair (ux 0, uz 1, y STENCIL_Y, and pair.mode handed to answeredPair) take the first `at` where every row answeredPair returns passes clear(row.x, row.z, row.size * 0.5) and the official also passes clear() at both ends (centre +/- r * W/2 with r = (-1, 0), radius official size * 0.5); push the rows and reserve each in solids as [row.x, row.z, Wrow / 2, row.size / 2] (Wrow = row.w ?? row.size * punkDecalUv(row.cell).aspect). If no `at` passes, that pair is not painted. (Measured against today's plan with the new sizes: the first `at` of each pair passes; the hall-centre block at (0, 0), half 78, refuses every z below about 190 near x 0, and an official centred at (-110, 104) reaches the solid at (0, 91), half 70 x 11.) The pair with faction 'fac-pitborn' also gets { cell: 'fac-pitborn', x: C.x + (W / 2 + 10), z: C.z, size: 11, ux: 0, uz: 1, hex: 0xd22f78 } (C the official's centre: 10 WU beyond its screen-left end), pushed with the pair.\n2. KEEP HANDS CLEAR: before the plan.doors loop (~:315), set answerDoor = the index i with hash32(i, 5) % 2 === 0 (the doors that get KEEP CLEAR) whose door.local is nearest (0, 260), the pilot start (with today's plan that is door 17 at (1126, 600); its pair passes clear(), measured). In the loop, for i === answerDoor only, build answeredPair('off-keep-hands-clear', { x: px + nx * 210, y: STENCIL_Y, z: pz + nz * 210, size: 12, ux: nx, uz: nx === 0 ? 1 : 0, official: 0x8f6c30, answer: 0xd22f78 }); if every row passes clear(row.x, row.z, row.size * 0.5) and both ends of the official pass (as in item 1), push the rows and reserve them as item 1 does, instead of the plain add(...); otherwise make the plain add(...) as today. Every other KEEP HANDS CLEAR (door mouths and machine bands) stays the official alone.\n3. BAY 07: in the bay-number loop, record each placed label as { n, x, z } in a list. After the loop, take the entry with n === 7, or, if bay 7 placed no label, the entry with the lowest n (exactly one bay is renumbered). For it push a strike row { cell: 'tally-stroke', x: x - 7, z, size: 39, w: 8, ux: 1, uz: Math.tan(-6 * Math.PI / 180), hex: 0xd22f78 } (normalise ux, uz) across the two digits, and the answer { cell: 'rep-13', x: x - 7, z: z + 27, size: 28, ux: Math.sin(-0.07), uz: Math.cos(-0.07), hex: 0xd22f78 } above them. Reserve [x - 7, z + 27, 22, 14] in solids.\n4. Smileys: the pillar loop alternates STENCIL_CELL.smiley and STENCIL_CELL.smileyFlip already; smileyFlip is now Kiln's flatline, so the second deck tag takes tint 0xd8d2bf (bone, Kiln's chalk) instead of SPRAY[1]. The wall tag stays smiley-grin, magenta.\n5. test/foundry-stencils.test.mjs: add a test 'every Foundry official sign carries its one sprayed answer': rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN); for off-no-throwing, off-weigh-cargo and off-panel-secured assert exactly one row with that cell and exactly one row with its answer cell (rep-no-missing, rep-clerks, rep-for-now); exactly one rep-counted row and at least two off-keep-hands-clear rows (the answered door plus the unanswered copies at other doors and machine bands); exactly one rep-13 row; exactly one fac-pitborn row. Keep the three-tags test passing.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: the hall is now divided into the stages of the train level, so the places change. Hall-local: +x is screen left, +z is screen up. NO THROWING with NO MISSING under it lies in front of the cracked fuel wall, on the Court side: centre (-585, 640), then (-585, 780) if the first is not free. WEIGH ALL CARGO with CLERKS lies in the first safe room, which is the weighbridge: (-1337, 600), then (-1337, 850). PANEL SECURED with FOR NOW lies in the yard before the first door: (-1085, 560), then (-1085, 900). Keep KEEP HANDS CLEAR and the bay 07 that became 13. Leave out everything else. The same clear() test decides, and a pair with no free place is not painted.",
+      "design": "Placements: brief section 3.1. All rows are flat deck rows (y = STENCIL_Y via the builder), built with answeredPair from src/render/punkDecals.js and pushed through the same clear() test as every other row in foundryStencilRows (src/render/arenaSets/foundryStencils.js:279). Paint: PUNK_PAINT.foundry (official 0x706b60, answer 0xd22f78).\n1. Add export const FOUNDRY_ANSWER_PAIRS = Object.freeze([{ id: 'off-no-throwing', size: 11, mode: 'under', at: [[-585, 640], [-585, 780]], faction: 'fac-pitborn' }, { id: 'off-weigh-cargo', size: 13, at: [[-1337, 600], [-1337, 850]] }, { id: 'off-panel-secured', size: 10, at: [[-1085, 560], [-1085, 900]] }]). In foundryStencilRows, after the door-mouth loop and before the bay numbers, for each pair (ux 0, uz 1, y STENCIL_Y, and pair.mode handed to answeredPair) take the first `at` where every row answeredPair returns passes clear(row.x, row.z, row.size * 0.5) and the official also passes clear() at both ends (centre +/- r * W/2 with r = (-1, 0), radius official size * 0.5); push the rows and reserve each in solids as [row.x, row.z, Wrow / 2, row.size / 2] (Wrow = row.w ?? row.size * punkDecalUv(row.cell).aspect). If no `at` passes, that pair is not painted. (Places in the hall: +x is screen left, +z is up. The first pair lies in front of the cracked fuel wall on the Court side, the second in the first safe room, which is the weighbridge, the third in the yard before the first door.) The pair with faction 'fac-pitborn' also gets { cell: 'fac-pitborn', x: C.x + (W / 2 + 10), z: C.z, size: 11, ux: 0, uz: 1, hex: 0xd22f78 } (C the official's centre: 10 WU beyond its screen-left end), pushed with the pair.\n2. KEEP HANDS CLEAR: before the plan.doors loop (~:315), set answerDoor = the index i with hash32(i, 5) % 2 === 0 (the doors that get KEEP CLEAR) whose door.local is nearest (0, 260), the pilot start (with today's plan that is door 17 at (1126, 600); its pair passes clear(), measured). In the loop, for i === answerDoor only, build answeredPair('off-keep-hands-clear', { x: px + nx * 210, y: STENCIL_Y, z: pz + nz * 210, size: 12, ux: nx, uz: nx === 0 ? 1 : 0, official: 0x8f6c30, answer: 0xd22f78 }); if every row passes clear(row.x, row.z, row.size * 0.5) and both ends of the official pass (as in item 1), push the rows and reserve them as item 1 does, instead of the plain add(...); otherwise make the plain add(...) as today. Every other KEEP HANDS CLEAR (door mouths and machine bands) stays the official alone.\n3. BAY 07: in the bay-number loop, record each placed label as { n, x, z } in a list. After the loop, take the entry with n === 7, or, if bay 7 placed no label, the entry with the lowest n (exactly one bay is renumbered). For it push a strike row { cell: 'tally-stroke', x: x - 7, z, size: 39, w: 8, ux: 1, uz: Math.tan(-6 * Math.PI / 180), hex: 0xd22f78 } (normalise ux, uz) across the two digits, and the answer { cell: 'rep-13', x: x - 7, z: z + 27, size: 28, ux: Math.sin(-0.07), uz: Math.cos(-0.07), hex: 0xd22f78 } above them. Reserve [x - 7, z + 27, 22, 14] in solids.\n4. Smileys: the pillar loop alternates STENCIL_CELL.smiley and STENCIL_CELL.smileyFlip already; smileyFlip is now Kiln's flatline, so the second deck tag takes tint 0xd8d2bf (bone, Kiln's chalk) instead of SPRAY[1]. The wall tag stays smiley-grin, magenta.\n5. test/foundry-stencils.test.mjs: add a test 'every Foundry official sign carries its one sprayed answer': rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN); for off-no-throwing, off-weigh-cargo and off-panel-secured assert exactly one row with that cell and exactly one row with its answer cell (rep-no-missing, rep-clerks, rep-for-now); exactly one rep-counted row and at least two off-keep-hands-clear rows (the answered door plus the unanswered copies at other doors and machine bands); exactly one rep-13 row; exactly one fac-pitborn row. Keep the three-tags test passing.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/arenaSets/foundryStencils.js,test/foundry-stencils.test.mjs -- node --test --test-concurrency=1 test/foundry-stencils.test.mjs test/foundry-render-set.test.mjs test/arena-circuit-signage.test.mjs. Look: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t000 and node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t900; open both: at least one official and its sprayed answer read in frame without zooming; the answer is magenta spray, the official bone stencil; no decal sits under a machine. Judge both at the resting Swarm camera (160): no sign with its answer is wider than 150 WU, so each joke is whole on the glass.",
       "deletes": [],
       "firmness": "direct",
@@ -26479,8 +26455,7 @@
         "FND:CONTENT-FIGHT-NOOSE"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "In a rock field from Ceres onward, a Tether Raider and seven Wasps spring from all round the pilot; from overhead the pack and the rocks are one frame, and three rocks thrown across the field take out the far side.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -26532,8 +26507,7 @@
         "FND:CONTENT-FIGHT-FLYBY"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "On a trade lane from the first shift on, two Corsairs wait ahead and make fast passes; behind the ship the pilot sees them coming from a thousand out on the lead mark, where overhead a pass is on screen for half a second.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -26585,8 +26559,7 @@
         "FND:CONTENT-FIGHT-BRAWLERS"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "On a refinery approach or in a belt, two Bruisers commit from two sides at once; from overhead the pilot sees both run-ups and steps aside so they meet.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -26638,8 +26611,7 @@
         "FND:CONTENT-FIGHT-JACKAL-RUN"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "On an ambush lane, a mine-laying Jackal runs with two Reavers; to catch it the pilot threads its own mine trail at speed, reading the mines down the nose from behind the ship.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -26691,8 +26663,7 @@
         "FND:CONTENT-FIGHT-CROSSFIRE"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "From tier-two sectors on, three Lancers stand off spread round the field; from overhead all three charge lines show at once, and a pilot who slides so one line runs through another Lancer makes them shoot each other.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -26744,8 +26715,7 @@
         "FND:CONTENT-FIGHT-LONG-BEARING"
       ],
       "leadNotes": [
-        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
+        "DIRECT-TWO-VIEW-SET (2026-12-21): plans/first-hour/briefs/dir.two-view-jobs.md holds the design, the numbers and the exact words; this row quotes all of them. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "From tier-two sectors on, two Quiet ghosts lance the pilot from 620 out; behind the ship the charge glint shows down the nose and the pilot runs straight at it, rolls the shot and closes.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
@@ -27088,8 +27058,7 @@
         "FND:CONTENT-LEDGER-CORE-JOB"
       ],
       "leadNotes": [
-        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.outlaw-set.md (Changes to existing rows)."
+        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "In the Ledger Core shaft, the Post Lift's counterweight hangs on one shackle. Shoot the shackle or Rope it and yank it, and six tonnes fall past you and smash the Drawer lid. Inside, a REF 44-C crate holds a Sensor Scrambler S.",
       "brief": "plans/first-hour/briefs/dir.deep-places.md",
@@ -27665,8 +27634,7 @@
         "FND:CONTENT-STATION-FACES-DATA"
       ],
       "leadNotes": [
-        "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/vibe/LINE-BANKS.md section 9 (Changes to existing rows)."
+        "DIRECT-STATION-FACES (2026-12-21): read docs/worldbuilding/sheets/stations/station-faces.md: the faces (section 1), clerks (2), words (3), signs (4), bays (5), outside (6). Copy lines exactly; never rewrite them."
       ],
       "outcome": "Every station the pilot docks at speaks as its kind and is staffed by someone with a name and a thing in their hand. This row is the one table every station voice, sign and light reads.",
       "brief": "docs/worldbuilding/sheets/stations/station-faces.md",
@@ -32276,9 +32244,7 @@
       "tagAliases": [
         "FND:FX-SECTOR-WONDER-POUR"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "A river of slag runs off the lip of the Crown and falls into the dark, and it keeps what it is given. Throw a wreck in and it is gone. Drag a hunter to the edge and let go, and so is he.",
       "brief": "plans/first-hour/briefs/dir.deep-places.md",
       "craft": {
@@ -32322,9 +32288,7 @@
       "tagAliases": [
         "FND:FX-LOAD-SHOWS-PODS"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "The hold of a Pelican, the player's or a traffic one, can be counted from outside, and cargo that leaves it leaves the picture too.",
       "craft": {
         "level": "claude",
@@ -32426,9 +32390,7 @@
       "tagAliases": [
         "FND:PLAY-SALVAGE-BY-HAND-CRACK"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away.",
       "craft": {
         "moment": "There is a dead freighter in the dark and a beam would take it apart in a minute. You rope a rock instead. You line up so that your own ship is not in the way, swing, and let go. It goes in one side, the whole hull jumps, and five crates burst out of the other like a fist through a wall, tumbling, lights still on.",
@@ -34252,9 +34214,7 @@
       "tagAliases": [
         "FND:CONTENT-UNDERDECK-SHELL-GEOMETRY"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "Under the Morrowglass wreck a closed lower deck opens at its front face: a floor, a roof with a shut freight hatch, a passage and a square room. Ships and rocks that drop below deck stay below deck, also after a reload.",
       "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md",
       "craft": {
@@ -34316,9 +34276,7 @@
       "tagAliases": [
         "FND:CONTENT-UNDERDECK-SHELL-HATCH"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "When the hatch is opened its two leaves part sideways after a short warning and leave a 120 m square hole in the roof. A leaf that meets a ship or rock stops instead of crushing it. A save made with the hatch open loads with it open; an old save loads with it shut.",
       "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md",
       "craft": {
@@ -34885,9 +34843,7 @@
       "tagAliases": [
         "FND:CONTENT-MID-SHELF-RECEIPTS"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "With a goal set, every dock shows 'Heavy-Duty Winch: 3,400 to go' and a sale receipt ends 'For the Heavy-Duty Winch: 3,400 to go.'",
       "craft": {
         "moment": "You sell a hold of scrap you nearly died for. Under the total, in the same small print as the fees: \"For the Shiv: 6,200 cr and 11 metal to go.\" The number is smaller than last time. One more run.",
@@ -34992,9 +34948,7 @@
       "tagAliases": [
         "FND:SIM-HEIGHT-COMBAT-BLASTS"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "I can use height and a bulkhead for cover, and a burst overhead can still catch me.",
       "craft": {
         "moment": "The rocket is coming and there is nowhere to go sideways. You push the nose down. It goes off over your head, the whole canopy turns white, and your ship does not even rock.",
@@ -35102,9 +35056,7 @@
       "tagAliases": [
         "FND:CONTENT-TWO-VIEW-JOBS-SWEEP"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "On the Ceres board, The Sweep is won from overhead: thirty mines drift in the lane, a convoy is due in three minutes, and the pilot boxes and throws them into a derelict hulk before it arrives. Every mine the convoy meets costs 100.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
       "craft": {
@@ -35161,9 +35113,7 @@
       "tagAliases": [
         "FND:CONTENT-TWO-VIEW-JOBS-NEEDLE"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "On the Vesta board, The Needle is won from behind the ship: a courier runs a walled slag trench, two missiles launch from a picket halfway, and the pilot takes the narrow gap at the end close on the courier's tail. Losing him fails nothing; the job goes back on the board.",
       "brief": "plans/first-hour/briefs/dir.two-view-jobs.md",
       "craft": {
@@ -35303,9 +35253,7 @@
       "tagAliases": [
         "FND:FX-UNDERDECK-LOOK-DECK"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "The lower deck reads as a place where a crew worked and stole, and its own marks show the way in, the handle and the hatch.",
       "craft": {
         "level": "claude",
@@ -35376,9 +35324,7 @@
       "tagAliases": [
         "FND:FX-UNDERDECK-LOOK-ROTOR"
       ],
-      "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
-      ],
+      "leadNotes": [],
       "outcome": "The rotor is the prize you can recognise at any angle, and its damage can be read off its body before anyone names a price.",
       "craft": {
         "level": "claude",
@@ -36510,7 +36456,7 @@
         "test/arcade-retire.test.mjs"
       ],
       "player": "Kiln has one dry line for every ending, and it knows a boss kill, a big haul and a short night apart.",
-      "design": "There is one table of verdicts, RUN_OVER_VERDICTS in src/data/runOverVerdicts.js, and one line on the sheet, at the top, printed by runOverLine in src/data/barks.js. Add no second file and no line at the foot.\n1. src/data/runOverVerdicts.js. New lists:\nboss: \"It does that.\" \"Next time, throw it something.\"\nhaul: \"I'm still finding pieces.\" \"Bring that back whole.\"\nearly: \"Doors open again in five minutes.\" \"The crate says thanks.\" \"That one was free.\"\nmid: \"You were getting expensive.\" \"Leave the wrecks. We'll sweep.\" \"Nobody saw. I saw.\"\nlate: \"They'll want you back. So do I.\" \"Long night. Good night.\"\nten: \"I had money on eleven.\" \"Long night. Good night.\"\nChanged lists. win: \"Deposit back. Get out of my light.\" replaces \"Still standing.\", and \"Lights up. Mind the floor.\" is added. extracted gains \"Left on your own feet. Show-off.\" other loses \"The deposit is forfeit.\", because the sheet has a deposit line of its own.\nThe comment at the top of that file says the lists are copied byte for byte from a document. They no longer are: make it say this file is the source.\n2. src/data/barks.js, runOverLine(result, kind). The first that is true picks the list: win; retired and extracted as today; a run under RUN_OVER_BRIEF_S is brief; the killer is the boss (result.boss.name is the same as result.defeat.attacker, capitals ignored) is boss; a cause runOverDeathCause names (wall, thrown, rammed, blast, crush, self) is that list; then by result.wave: 3 or less early, 4 to 9 mid, exactly 10 ten, more than 10 late; no whole-number wave, other. Change the line in the comment above it that quotes \"Still standing.\"\n3. The haul. When result.associates.total (the biggest single haul of the run) is 8 or more and the list is a cause or a round list, the two haul lines join that list before the pick, so a big thief hears about it often but not every time. runOverVerdictFrom(listKey, result, extraKey = null) picks from both lists laid end to end. The pick is a hash of (result.luckSeed ?? result.seed) and the deepest round, so the same run always reads the same and the next one need not.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: there is no deposit any more, in the game or on the sheet. The first win line is \"Paid in full. Get out of my light.\" and not \"Deposit back.\" The list other has no forfeit line left to remove. Add one more win line: \"That was the easy room.\"",
+      "design": "There is one table of verdicts, RUN_OVER_VERDICTS in src/data/runOverVerdicts.js, and one line on the sheet, at the top, printed by runOverLine in src/data/barks.js. Add no second file and no line at the foot.\n1. src/data/runOverVerdicts.js. New lists:\nboss: \"It does that.\" \"Next time, throw it something.\"\nhaul: \"I'm still finding pieces.\" \"Bring that back whole.\"\nearly: \"Doors open again in five minutes.\" \"The crate says thanks.\" \"That one was free.\"\nmid: \"You were getting expensive.\" \"Leave the wrecks. We'll sweep.\" \"Nobody saw. I saw.\"\nlate: \"They'll want you back. So do I.\" \"Long night. Good night.\"\nten: \"I had money on eleven.\" \"Long night. Good night.\"\nChanged lists. win: \"Paid in full. Get out of my light.\" replaces \"Still standing.\", and \"Lights up. Mind the floor.\" and \"That was the easy room.\" are added. extracted gains \"Left on your own feet. Show-off.\" No line speaks of a deposit: there is none in the game any more.\nThe comment at the top of that file says the lists are copied byte for byte from a document. They no longer are: make it say this file is the source.\n2. src/data/barks.js, runOverLine(result, kind). The first that is true picks the list: win; retired and extracted as today; a run under RUN_OVER_BRIEF_S is brief; the killer is the boss (result.boss.name is the same as result.defeat.attacker, capitals ignored) is boss; a cause runOverDeathCause names (wall, thrown, rammed, blast, crush, self) is that list; then by result.wave: 3 or less early, 4 to 9 mid, exactly 10 ten, more than 10 late; no whole-number wave, other. Change the line in the comment above it that quotes \"Still standing.\"\n3. The haul. When result.associates.total (the biggest single haul of the run) is 8 or more and the list is a cause or a round list, the two haul lines join that list before the pick, so a big thief hears about it often but not every time. runOverVerdictFrom(listKey, result, extraKey = null) picks from both lists laid end to end. The pick is a hash of (result.luckSeed ?? result.seed) and the deepest round, so the same run always reads the same and the next one need not.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/runOverVerdicts.js,src/data/barks.js,test/sign-offs.test.mjs,test/swarm-run-over.test.mjs -- node --test test/sign-offs.test.mjs test/swarm-run-over.test.mjs test/crucible-results.test.mjs test/swarm-win.test.mjs test/arcade-retire.test.mjs. The new test gives runOverLine results made by the real survivalResults publish: killed by the Iron Maw reads the boss list, a wall death in round 6 the wall list, an unnamed death in round 6 the mid list, one in round 10 the ten list, and across forty seeds a wall death with an eight-wreck haul reads both wall and haul lines and nothing else; every line is eight words or fewer with no exclamation mark; no list says forfeit. In test/swarm-run-over.test.mjs the assertions that read the \"other\" list for a round-6 death read \"mid\" now.",
       "deletes": [],
       "firmness": "direct",
@@ -37345,7 +37291,7 @@
         "test/foreman-open-route.test.mjs"
       ],
       "player": "The Foreman ropes the ships you broke, swings them round, picks up more, and throws the lot at you. Press F as it comes past and it is yours.",
-      "design": "WHY HIM. Round 15 is the weakest boss: he copies the last gun that hit him, and by then nobody wins with guns. His poster line is \"Everything you send comes back.\" With a Rope of his own that is simply true. The mirror goes. Every rule you learned in fourteen rounds now faces you, and nothing about it needs explaining.\nWHAT HE DOES. He is one more owner of a haul, by the same rules and the same numbers in src/data/haul.js.\n1. src/systems/haul.js keeps two records for the pilot, state.haul on the Rope and state.haulFlying in the air. Give the functions that work on them the record as an argument instead of reading state, and keep a second pair for him: state.haulRival = { ownerId, held, flying }, non-enumerable like the others. Seats, felt weight, strength, the 0.85, the knocks, the cap of 8 and the burst are the same functions. What the haul rows must allow for this is listed at the end.\n2. For the Foreman the sides turn round. His haul breaks anything lighter than its strength that is not a boss: a Wasp of his own, or a loose wreck, sticks to it. It never touches the pilot's haul except to burst on it. Against the pilot it does 6 hull for each ship aboard, 30 at most, once, and knocks the ship away; it cannot stick a live pilot.\n3. New module src/systems/bossTricks/otherRope.js, called from the hooks src/systems/swarmBossTricks.js already has. It is the only writer of his plan: data.otherRope = { state, until, aim }.\n   Look: the nearest loose wreck of a dead ship within 300 that is not on the pilot's Rope and has been still 20 ticks. None there: a Wasp of the round within 200. He throws his Rope at it with a real attachment (state.combat attachments service, create, with himself as owner), the kind a Tether Raider uses. 60 ticks of warning, during which the pilot can snatch it first.\n   Swing: he turns on the spot and swings it round at a radius of 110 at 160 WU/s, moving toward the thickest group of ships. It grows as it hits them.\n   Let go: when it holds 3 in his first stage, 5 in his second, 8 in his third, or after 8 seconds with whatever he has. He stops turning, a lane 300 long and as wide as the haul is painted from it to the pilot, it follows the pilot for 36 ticks and stands still for 90, then the haul leaves down it at 300 WU/s. Then 180 ticks of rest with nothing on his Rope and his stern to you.\n4. CATCH IT. While his haul flies, the pilot's F takes it like any other body, and it changes hands whole: haulRival.flying becomes state.haul, the same core and the same ships, now the pilot's. SIM-HAUL-LET-GO already does this for the pilot's own haul in flight; this is the same move from another owner. If the pilot already holds one, F lets that go first, as F always does; the next press catches. A catch leaves the Foreman open for 180 ticks at 1.5 times damage; emit swarmBoss:stagger and swarmBoss:staggerEnded round it, which light his bar. Emit haul:stolen { fromId, count, x, z } and Kiln's key caughtReturn (\"Returned with interest.\", already written).\n5. TAKE IT OFF HIM. Hitting the haul on his Rope with yours: the lighter one bursts. Hitting him with a let-go haul uses the ordinary boss rule (SIM-HAUL-PILES-IN).\n6. src/data/encounters/capital-boss/foreman.js: delete the mirror_echo beat, and take it out of the patterns. In Swarm his screen stays home, the round's own ships are his ammunition: canAdmitWing in src/systems/capitalBossEncounters.js refuses foreman_screen as it refuses maw_screen. Adventure keeps it. The screen cases in test/night-x19.test.mjs then prove that he comes alone. Callouts: \"Watch his Rope\", \"Catch his throw\", \"Throw it back\". Keep the charges and the vent: they fill the rest between throws. src/data/swarmBossTricks.js: his row becomes kind \"rope\", line \"He has a Rope too. Catch what he throws.\" Delete the copying everywhere at once, with its tests: the MIRROR_ECHO constants and weaponBurst, _onCombatDamage's copying in swarmBossTricks.js, the weaponBurst import and its combat:damage listener in capitalBossEncounters.js, and packetSource \"mirror\" in capitalBossScore.js. Leave one import behind and the game does not start.\n7. His Rope is sodium amber, 0xffb000, everywhere the pilot's is blue, by one colour argument to the drawing the Rope already has. It never turns red: red means your own Rope is about to go.\n8. src/data/swarmCourse.js round 15: \"He has a Rope too.\" Update dir.bosses.md C2 to this page. Do not regenerate the translation list: the lead runs npm run generate -- --only=localization once per batch.\nWHAT THE HAUL CODE MUST ALLOW. SIM-HAUL-STICK and SIM-HAUL-LET-GO build it for one owner; this row changes it for two. (a) A record per owner, passed in; nothing in _stick, _rebuildCore, _letShipGo or the burst reads state.haul by name. (b) settleFacts in src/combat/haulState.js decides sticks by asking isHostileForAI about the pilot; it asks about the owner of the haul that made the hit, so his own Wasps can stick to his. (c) readHaul, readHaulHit and haulKeepIds answer for a core of either owner and say whose it is. (d) looseAgeTicks, returnWaitTicks and the 300 by 190 burst edge are measured from the owner of that haul. (e) stampPlayerThrow, words, Scrap, the chain and best are for the pilot's alone: his haul emits haul:rival { what, count, coreId, x, z } with what \"grew\", \"launched\", \"burst\" or \"dropped\", and never the pilot's events. (f) haulBlocks lets a haul on his Rope stop the pilot's shots. (g) haulObstacle calls the other owner's haul an obstacle.\nIf this passes 120 minutes, land steps 1 to 4 with the mirror deleted, and write the rest as one more row. Half of it wired in is a fight; all of it unfinished is not.\n1 January: this is the boss of round 15, the middle of Swarm level two. In that room his haul bends round the star like yours does, and one he throws too close is swallowed. Nothing has to be written for it if his haul is an ordinary body with the ordinary marks.",
+      "design": "WHY HIM. Round 15 is the weakest boss: he copies the last gun that hit him, and by then nobody wins with guns. His poster line is \"Everything you send comes back.\" With a Rope of his own that is simply true. The mirror goes. Every rule you learned in fourteen rounds now faces you, and nothing about it needs explaining.\nWHAT HE DOES. He is one more owner of a haul, by the same rules and the same numbers in src/data/haul.js.\n1. src/systems/haul.js keeps two records for the pilot, state.haul on the Rope and state.haulFlying in the air. Give the functions that work on them the record as an argument instead of reading state, and keep a second pair for him: state.haulRival = { ownerId, held, flying }, non-enumerable like the others. Seats, felt weight, strength, the 0.85, the knocks, the cap of 8 and the burst are the same functions. What the haul rows must allow for this is listed at the end.\n2. For the Foreman the sides turn round. His haul breaks anything lighter than its strength that is not a boss: a Wasp of his own, or a loose wreck, sticks to it. It never touches the pilot's haul except to burst on it. Against the pilot it does 6 hull for each ship aboard, 30 at most, once, and knocks the ship away; it cannot stick a live pilot.\n3. New module src/systems/bossTricks/otherRope.js, called from the hooks src/systems/swarmBossTricks.js already has. It is the only writer of his plan: data.otherRope = { state, until, aim }.\n   Look: the nearest loose wreck of a dead ship within 300 that is not on the pilot's Rope and has been still 20 ticks. None there: a Wasp of the round within 200. He throws his Rope at it with a real attachment (state.combat attachments service, create, with himself as owner), the kind a Tether Raider uses. 60 ticks of warning, during which the pilot can snatch it first.\n   Swing: he turns on the spot and swings it round at a radius of 110 at 160 WU/s, moving toward the thickest group of ships. It grows as it hits them.\n   Let go: when it holds 3 in his first stage, 5 in his second, 8 in his third, or after 8 seconds with whatever he has. He stops turning, a lane 300 long and as wide as the haul is painted from it to the pilot, it follows the pilot for 36 ticks and stands still for 90, then the haul leaves down it at 300 WU/s. Then 180 ticks of rest with nothing on his Rope and his stern to you.\n4. CATCH IT. While his haul flies, the pilot's F takes it like any other body, and it changes hands whole: haulRival.flying becomes state.haul, the same core and the same ships, now the pilot's. SIM-HAUL-LET-GO already does this for the pilot's own haul in flight; this is the same move from another owner. If the pilot already holds one, F lets that go first, as F always does; the next press catches. A catch leaves the Foreman open for 180 ticks at 1.5 times damage; emit swarmBoss:stagger and swarmBoss:staggerEnded round it, which light his bar. Emit haul:stolen { fromId, count, x, z } and Kiln's key caughtReturn (\"Returned with interest.\", already written).\n5. TAKE IT OFF HIM. Hitting the haul on his Rope with yours: the lighter one bursts. Hitting him with a let-go haul uses the ordinary boss rule (SIM-HAUL-PILES-IN).\n6. src/data/encounters/capital-boss/foreman.js: delete the mirror_echo beat, and take it out of the patterns. In Swarm his screen stays home, the round's own ships are his ammunition: canAdmitWing in src/systems/capitalBossEncounters.js refuses foreman_screen as it refuses maw_screen. Adventure keeps it. The screen cases in test/night-x19.test.mjs then prove that he comes alone. Callouts: \"Watch his Rope\", \"Catch his throw\", \"Throw it back\". Keep the charges and the vent: they fill the rest between throws. src/data/swarmBossTricks.js: his row becomes kind \"rope\", line \"He has a Rope too. Catch what he throws.\" Delete the copying everywhere at once, with its tests: the MIRROR_ECHO constants and weaponBurst, _onCombatDamage's copying in swarmBossTricks.js, the weaponBurst import and its combat:damage listener in capitalBossEncounters.js, and packetSource \"mirror\" in capitalBossScore.js. Leave one import behind and the game does not start.\n7. His Rope is sodium amber, 0xffb000, everywhere the pilot's is blue, by one colour argument to the drawing the Rope already has. It never turns red: red means your own Rope is about to go.\n8. src/data/swarmCourse.js round 15: \"He has a Rope too.\" Update dir.bosses.md C2 to this page. Do not regenerate the translation list: the lead runs npm run generate -- --only=localization once per batch.\nWHAT THE HAUL CODE MUST ALLOW. SIM-HAUL-STICK and SIM-HAUL-LET-GO build it for one owner; this row changes it for two. (a) A record per owner, passed in; nothing in _stick, _rebuildCore, _letShipGo or the burst reads state.haul by name. (b) settleFacts in src/combat/haulState.js decides sticks by asking isHostileForAI about the pilot; it asks about the owner of the haul that made the hit, so his own Wasps can stick to his. (c) readHaul, readHaulHit and haulKeepIds answer for a core of either owner and say whose it is. (d) looseAgeTicks, returnWaitTicks and the 300 by 190 burst edge are measured from the owner of that haul. (e) stampPlayerThrow, words, Scrap, the chain and best are for the pilot's alone: his haul emits haul:rival { what, count, coreId, x, z } with what \"grew\", \"launched\", \"burst\" or \"dropped\", and never the pilot's events. (f) haulBlocks lets a haul on his Rope stop the pilot's shots. (g) haulObstacle calls the other owner's haul an obstacle.\nIf this passes 120 minutes, land steps 1 to 4 with the mirror deleted, and write the rest as one more row. Half of it wired in is a fight; all of it unfinished is not.\nthis is the boss of round 15, the middle of Swarm level two. In that room his haul bends round the star like yours does, and one he throws too close is swallowed. Nothing has to be written for it if his haul is an ordinary body with the ordinary marks.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/combat/haulState.js,src/systems/collisionConsequences.js,src/core/physics.js,src/data/encounters/capital-boss/foreman.js,src/systems/capitalBossEncounters.js,src/combat/capitalBossScore.js,test/night-x19.test.mjs,src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/otherRope.js,src/data/swarmCourse.js,plans/first-hour/briefs/dir.bosses.md,test/swarm-boss-tricks.test.mjs,test/swarm-course.test.mjs,test/other-rope.test.mjs -- node --test test/other-rope.test.mjs test/swarm-boss-tricks.test.mjs test/swarm-course.test.mjs test/capital-boss-score-contract.test.mjs test/night-x19.test.mjs test/foreman-open-route.test.mjs.\nThe new test runs the live round 15 with real wrecks on the floor. He ropes one, breaks two of his own Wasps with it and holds three. The lane stands still for 90 ticks before he throws. A pilot who presses F as it comes past holds a haul of three and is not hurt; one who does nothing loses 18 hull, once. The stolen haul, let go into him, does what a pilot's haul does. The pilot's own haul never changes hands and never sticks to his. Two runs with one seed end the same.\nnode scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/combat/haulState.js,src/systems/collisionConsequences.js,src/core/physics.js,src/data/encounters/capital-boss/foreman.js,src/systems/capitalBossEncounters.js,src/combat/capitalBossScore.js,test/night-x19.test.mjs,src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/otherRope.js,src/data/swarmCourse.js,plans/first-hour/briefs/dir.bosses.md,test/swarm-boss-tricks.test.mjs,test/swarm-course.test.mjs,test/other-rope.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/combat/haulState.js,src/systems/collisionConsequences.js,src/core/physics.js,src/data/encounters/capital-boss/foreman.js,src/systems/capitalBossEncounters.js,src/combat/capitalBossScore.js,test/night-x19.test.mjs,src/systems/swarmBossTricks.js,src/data/swarmBossTricks.js,src/systems/bossTricks/otherRope.js,src/data/swarmCourse.js,plans/first-hour/briefs/dir.bosses.md,test/swarm-boss-tricks.test.mjs,test/swarm-course.test.mjs,test/other-rope.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-mirrorjaw_foreman --dir=.devshots/lock/CONTENT-BOSS-THE-OTHER-ROPE, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.\nLook: node scripts/ui-bench.mjs --shot=swarm-boss. One amber Rope, one blue.",
       "deletes": [],
       "firmness": "direct",
@@ -37660,24 +37606,21 @@
         "src/systems/swarmCourseTwists.js",
         "src/systems/survivalResults.js",
         "test/swarm-charges.test.mjs",
-        "test/swarm-round-ledger.test.mjs",
-        "src/core/runState.js"
+        "test/swarm-round-ledger.test.mjs"
       ],
       "tests": [
         "test/swarm-course-twists.test.mjs",
         "test/crucible-results.test.mjs"
       ],
       "player": "Nothing on screen until the next job: the game now counts what you really did this run, so your charges are always true.",
-      "design": "The round ledger (src/systems/swarmRoundLedger.js) already counts how each round was won, but it is dropped at every round boundary and never published for the round you die in. So the run keeps its own running count, raised at the same moment.\n1. The tally is run.telemetry.tally: plain numbers, restored with the rest of telemetry on resume, no migration. Its one writer is src/systems/swarmCourseTwists.js (it fills a telemetry key directly, as capitalBossRuntime.js does with firstBossDown). Look up state.run.telemetry every time; never keep the object, because runSession clones it. In swarmRoundLedger.js export createRunTally(): { kills, gunKills, roomKills, hullHits, padsBought, ordnanceKills, crusherKills, freightKills, freightStruck, slingKills, swallowed, shockKills, shatterKills, burnKills, billetKills, eliteKills, singerKills, tkKills, ropeKills, ramKills, crateKills, ownBombs, mawFed, bossesDown, slowRounds, rounds, stuck, littering, larceny, piracy, actOfGod: all 0, onBoss: null, best: [] }. _onWavePlanned creates it when it is absent. New method _bump(name, n = 1) adds to it.\n2. createRoundLedger takes one more argument, bump. Inside it, replace every \"facts.X += 1\" with one helper add(X) that raises facts.X and calls bump(X). The facts, and the assertions in test/swarm-round-ledger.test.mjs, do not change.\n3. _ledgerOnKilled, after onKilled returns true, reads the kill once more for the tally. The impactor is the entity payload.impactorId. billetKills: impactor.data.propRole is \"billet\". crateKills: it is \"spill_crate\". eliteKills: victim.data.swarmAffix is a string. singerKills: victim.data.swarmChoirSinger is true. playerThrowKind(payload, state.playerId) (src/combat/killCausality.js) \"telekinesis\" raises tkKills and \"rope\" raises ropeKills. ramKills: payload.impactorId and payload.killerId are both the player. burnKills when the kill's burn is true, shatterKills when payload.shattered is true; the other room counts (slings, the throat, thermal shock) read 0 until SIM-ROUND-LEDGER-ROOMS raises them.\n4. New listeners in init, with the on(event, fn) helper, each ignored when there is no live Swarm run. charge:detonated with ownerId the player and an id: ownBombs. capitalBoss:mawSwallowed with credit not \"none\": mawFed. swarm:bossDown: bossesDown. run:waveCleared (any round, also past 30): rounds, and slowRounds when the ledger timed the round at 120 s or more; do this before _teardown.\n5. The haul. Module memory only: { coreId, word, list }. haul:grew with count 1 starts a new haul: an empty list, no word. Any other count goes on with the one there is and only takes the new coreId: when the ship on the Rope breaks, its own wreck becomes the core and the ships stay aboard. Then raise stuck, push its new value on the list, and when the list is longer than tally.best copy it there. When the event carries a word bigger than the one this haul has (LITTERING, LARCENY, PIRACY, ACT OF GOD, in that order), take one off the old word in the tally and raise the new one (littering, larceny, piracy, actOfGod). A smaller word changes nothing: a PIRACY that lost ships and grew back to three is still PIRACY. haul:shed takes its count off the end of the list, every time it comes: a second knock can land before the next haul:grew. haul:dropped forgets the haul, and haul:burst forgets it when the coreId is the same (an old lump can burst while a new one is on the Rope). haul:burst with onBoss true and a word: keep { word, count, name } in tally.onBoss when count is the largest so far; name is bossPlainName (src/data/haul.js, PLAY-HAUL-REMEMBERED) of the last swarm:bossHp name: \"Dreadnought 'Iron Maw'\" gives \"Iron Maw\". When it gives null nothing is kept.\n6. src/data/swarmCharges.js, frozen SWARM_CHARGES of { id, text, weight, fact, min }, heaviest first, exactly: on_boss \"{WORD} on the {Boss}\" 100 (tally.onBoss); act_of_god \"ACT OF GOD\" 95 actOfGod 1; dismissal \"Unfair dismissal\" 90 bossesDown 1; piracy \"PIRACY\" 88 piracy 1; feeding \"Feeding the animals\" 80 mawFed 1; train \"Misuse of a goods train\" 78 freightKills 1; press \"Operating a press without a licence\" 76 crusherKills 1; larceny \"LARCENY\" 74 larceny 1; tipping \"Fly-tipping\" 72 swallowed 1; ice \"Wilful damage to ice\" 70 shatterKills 1; arson \"Arson\" 68 burnKills 3; speeding \"Speeding\" 66 slingKills 1; crate \"Assault with a deadly crate\" 64 crateKills 1; stolen \"Handling stolen goods\" 62 tkKills 3; explosives \"Explosives in a built-up area\" 60 ownBombs 3; steel \"Dropping steel from a height\" 58 billetKills 1; driving \"Dangerous driving\" 56 ramKills 1; post \"Interfering with the post\" 54 ordnanceKills 1; hit_and_run \"Hit and run\" 52 ropeKills 3; choir \"Interrupting a choir\" 50 singerKills 1; luxury \"Vandalising a luxury vehicle\" 48 eliteKills 1; littering \"LITTERING\" 46 littering 1; loitering \"Loitering\" 44 slowRounds 1; firearm \"Discharging a firearm indoors\" 40 gunKills 5; peace \"Breach of the peace\" 30 kills 50; obstructing \"Obstructing enemy gunfire\" 20 hullHits 10; trespass \"Trespassing\" 10, always, count 1. In a room other than helios_core the firearm charge reads \"Discharging a firearm in public\".\n7. Same file, pure pickCharges(tally, { seed, arenaId, max = 5 }): every row whose count reaches min, sorted by weight, then by hash32(\"charge\", seed, id) (src/core/rng.js). The boss charge takes one off the plain count of its own word. on_boss and trespass show no count. Returns [{ id, text, count }]. chargeLine(c) is \"LARCENY ×3\", with no \"×1\". associatesLine(names, total): none gives an empty string; \"Dez.\"; \"Dez and Marge.\"; \"Dez, Marge and Little Dez.\"; four \"Dez, Marge, Little Dez and one other.\"; eight \"Dez, Marge, Little Dez and five others.\" Number words up to twelve, then digits.\n8. src/systems/survivalResults.js, _publish, in the Swarm block beside kilnWager: result.luckSeed = swarmLuckSeed(run) (src/core/runState.js, exported here); result.charges = pickCharges(...) with that number as its seed; result.associates = { names: the first three of tally.best through freightNameFor(result.luckSeed, n) (src/data/freightTalk.js, from CONTENT-FREIGHT-LINES; n is the running number of the wreck this run, from 1), total: tally.best.length }; result.roundsCleared = tally.rounds. An old resume with no tally gives [], total 0 and result.wavesCleared.\nMust not change: swarm:roundFacts, any kill, pay or score. \"Leaving the scene.\" is not a charge here: it is the title of the walked-out ending (PLAY-WALK-OR-STAY). Past round 30 there is no ledger, so only rounds, bosses, bombs and hauls keep counting.\nExport swarmLuckSeed(run) once from src/core/runState.js. Return run.telemetry.luckSeed if it is an integer, including zero, else run.seed. Consume no RNG. Keep names as data. Cargo stays silent.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: a haul in the air can be hooked again (haul:caught). Nothing has to be done for it: it is the same coreId and the list goes on. haul:launched and haul:landed are not needed here either.",
+      "design": "The round ledger (src/systems/swarmRoundLedger.js) already counts how each round was won, but it is dropped at every round boundary and never published for the round you die in. So the run keeps its own running count, raised at the same moment.\n1. The tally is run.telemetry.tally: plain numbers, restored with the rest of telemetry on resume, no migration. Its one writer is src/systems/swarmCourseTwists.js (it fills a telemetry key directly, as capitalBossRuntime.js does with firstBossDown). Look up state.run.telemetry every time; never keep the object, because runSession clones it. In swarmRoundLedger.js export createRunTally(): { kills, gunKills, roomKills, hullHits, padsBought, ordnanceKills, crusherKills, freightKills, freightStruck, slingKills, swallowed, shockKills, shatterKills, burnKills, billetKills, eliteKills, singerKills, tkKills, ropeKills, ramKills, crateKills, ownBombs, mawFed, bossesDown, slowRounds, rounds, stuck, littering, larceny, piracy, actOfGod: all 0, onBoss: null, best: [] }. _onWavePlanned creates it when it is absent. New method _bump(name, n = 1) adds to it.\n2. createRoundLedger takes one more argument, bump. Inside it, replace every \"facts.X += 1\" with one helper add(X) that raises facts.X and calls bump(X). The facts, and the assertions in test/swarm-round-ledger.test.mjs, do not change.\n3. _ledgerOnKilled, after onKilled returns true, reads the kill once more for the tally. The impactor is the entity payload.impactorId. billetKills: impactor.data.propRole is \"billet\". crateKills: it is \"spill_crate\". eliteKills: victim.data.swarmAffix is a string. singerKills: victim.data.swarmChoirSinger is true. playerThrowKind(payload, state.playerId) (src/combat/killCausality.js) \"telekinesis\" raises tkKills and \"rope\" raises ropeKills. ramKills: payload.impactorId and payload.killerId are both the player. burnKills when the kill's burn is true, shatterKills when payload.shattered is true; the other room counts (slings, the throat, thermal shock) read 0 until SIM-ROUND-LEDGER-ROOMS raises them.\n4. New listeners in init, with the on(event, fn) helper, each ignored when there is no live Swarm run. charge:detonated with ownerId the player and an id: ownBombs. capitalBoss:mawSwallowed with credit not \"none\": mawFed. swarm:bossDown: bossesDown. run:waveCleared (any round, also past 30): rounds, and slowRounds when the ledger timed the round at 120 s or more; do this before _teardown.\n5. The haul. Module memory only: { coreId, word, list }. haul:grew with count 1 starts a new haul: an empty list, no word. Any other count goes on with the one there is and only takes the new coreId: when the ship on the Rope breaks, its own wreck becomes the core and the ships stay aboard. Then raise stuck, push its new value on the list, and when the list is longer than tally.best copy it there. When the event carries a word bigger than the one this haul has (LITTERING, LARCENY, PIRACY, ACT OF GOD, in that order), take one off the old word in the tally and raise the new one (littering, larceny, piracy, actOfGod). A smaller word changes nothing: a PIRACY that lost ships and grew back to three is still PIRACY. haul:shed takes its count off the end of the list, every time it comes: a second knock can land before the next haul:grew. haul:dropped forgets the haul, and haul:burst forgets it when the coreId is the same (an old lump can burst while a new one is on the Rope). A lump hooked again in the air (haul:caught) is the same coreId, so its list simply goes on. haul:burst with onBoss true and a word: keep { word, count, name } in tally.onBoss when count is the largest so far; name is bossPlainName (src/data/haul.js, PLAY-HAUL-REMEMBERED) of the last swarm:bossHp name: \"Dreadnought 'Iron Maw'\" gives \"Iron Maw\". When it gives null nothing is kept.\n6. src/data/swarmCharges.js, frozen SWARM_CHARGES of { id, text, weight, fact, min }, heaviest first, exactly: on_boss \"{WORD} on the {Boss}\" 100 (tally.onBoss); act_of_god \"ACT OF GOD\" 95 actOfGod 1; dismissal \"Unfair dismissal\" 90 bossesDown 1; piracy \"PIRACY\" 88 piracy 1; feeding \"Feeding the animals\" 80 mawFed 1; train \"Misuse of a goods train\" 78 freightKills 1; press \"Operating a press without a licence\" 76 crusherKills 1; larceny \"LARCENY\" 74 larceny 1; tipping \"Fly-tipping\" 72 swallowed 1; ice \"Wilful damage to ice\" 70 shatterKills 1; arson \"Arson\" 68 burnKills 3; speeding \"Speeding\" 66 slingKills 1; crate \"Assault with a deadly crate\" 64 crateKills 1; stolen \"Handling stolen goods\" 62 tkKills 3; explosives \"Explosives in a built-up area\" 60 ownBombs 3; steel \"Dropping steel from a height\" 58 billetKills 1; driving \"Dangerous driving\" 56 ramKills 1; post \"Interfering with the post\" 54 ordnanceKills 1; hit_and_run \"Hit and run\" 52 ropeKills 3; choir \"Interrupting a choir\" 50 singerKills 1; luxury \"Vandalising a luxury vehicle\" 48 eliteKills 1; littering \"LITTERING\" 46 littering 1; loitering \"Loitering\" 44 slowRounds 1; firearm \"Discharging a firearm indoors\" 40 gunKills 5; peace \"Breach of the peace\" 30 kills 50; obstructing \"Obstructing enemy gunfire\" 20 hullHits 10; trespass \"Trespassing\" 10, always, count 1. In a room other than helios_core the firearm charge reads \"Discharging a firearm in public\".\n7. Same file, pure pickCharges(tally, { seed, arenaId, max = 5 }): every row whose count reaches min, sorted by weight, then by hash32(\"charge\", seed, id) (src/core/rng.js). The boss charge takes one off the plain count of its own word. on_boss and trespass show no count. Returns [{ id, text, count }]. chargeLine(c) is \"LARCENY ×3\", with no \"×1\". associatesLine(names, total): none gives an empty string; \"Dez.\"; \"Dez and Marge.\"; \"Dez, Marge and Little Dez.\"; four \"Dez, Marge, Little Dez and one other.\"; eight \"Dez, Marge, Little Dez and five others.\" Number words up to twelve, then digits.\n8. src/systems/survivalResults.js, _publish, in the Swarm block beside kilnWager: result.luckSeed = swarmLuckSeed(run) (src/core/runState.js, it is there already); result.charges = pickCharges(...) with that number as its seed; result.associates = { names: the first three of tally.best through freightNameFor(result.luckSeed, n) (src/data/freightTalk.js, from CONTENT-FREIGHT-LINES; n is the running number of the wreck this run, from 1), total: tally.best.length }; result.roundsCleared = tally.rounds. An old resume with no tally gives [], total 0 and result.wavesCleared.\nMust not change: swarm:roundFacts, any kill, pay or score. \"Leaving the scene.\" is not a charge here: it is the title of the walked-out ending (PLAY-WALK-OR-STAY). Past round 30 there is no ledger, so only rounds, bosses, bombs and hauls keep counting.\nUse no random stream of the simulation. Cargo stays silent: no line names what was in it.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCharges.js,src/systems/swarmRoundLedger.js,src/systems/swarmCourseTwists.js,src/systems/survivalResults.js,test/swarm-charges.test.mjs,test/swarm-round-ledger.test.mjs -- node --test test/swarm-charges.test.mjs test/swarm-round-ledger.test.mjs test/swarm-course-twists.test.mjs test/crucible-results.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/data/swarmCharges.js,src/systems/swarmRoundLedger.js,src/systems/swarmCourseTwists.js,src/systems/survivalResults.js,test/swarm-charges.test.mjs,test/swarm-round-ledger.test.mjs -- npm run -s check:sim:quick. Name any replay that moves with its old and new hash; the lead re-records. The new test drives the real system with real events on the bus, never by setting the tally: gun kills in a round that is never cleared still give the firearm charge; a haul grown to 5, burst, grown to 8 and burst into the Iron Maw gives LARCENY and \"PIRACY on the Iron Maw\" and no plain PIRACY; a haul of 8 that sheds to 2 and grows to 3 is one PIRACY and no LITTERING; a core that changes at count 6 keeps its list; a telemetry clone between two kills loses nothing; the same tally and seed always pick the same five; every text in the table is six words or fewer. Cover seed 0, a nonzero luck seed and an older run with no luckSeed. The same run gives the same choice without advancing the simulation random stream.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:CONTENT-CHARGES"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Nothing on screen until the next job: the game now counts what you really did this run, so your charges are always true.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -37752,7 +37695,7 @@
         "test/inherit-witness.test.mjs"
       ],
       "player": "You die, and Madame Kiln reads you the charges: LARCENY ×3, Assault with a deadly crate, 412 years.",
-      "design": "Everything stays in the frame Run Over has today: the lettering at the left with the sprayed smiley, one card at the right (after a death the \"Fatal blow\" card, buildRunOverImpactCard; otherwise the ship with its round pips, buildRunOverSummaryCard), Again under the thumb. Only what is written on the plate changes, and one line on the Fatal blow card. File: src/ui/screens/crucible.js, _mountRunOver, for all four endings (defeat, retired, extracted, win).\n1. The plate, top to bottom. (a) The head as it is: the smiley, the title, and Kiln's stencil face (sf-runover__face) when FX-KILN-STENCIL-FACE has put it there, each where that layout has it today (on the desktop the smiley hangs at the right end, not the left): all three must still be there when you finish. Under them one line: the small label \"KILN\" and then runOverLine(result, kind) in quotation marks. PRACTICE_RUN_NOTE stays under it in Practice. (b) Defeat only: the \"Killed by\" row as it is, with its one line of advice. (c) The label \"Charges\" and ul.sf-runover__charges, one li a charge, chargeLine(c) (src/data/swarmCharges.js). (d) div.sf-runover__sentence: \"SENTENCE: 412 YEARS.\" large, and \"SERVED: 4:12.\" small on the same line at the right. (e) The row \"Known associates\" with associatesLine(result.associates.names, result.associates.total); no row when the line is empty. (f) \"Twists beaten\" past round 30 and \"New in the next run\", both as today. (g) The foot, the initials band and the share band as today.\n2. How many charges: result.charges as it comes, at most five; when runOverIsNewPilot(profile) is true (this file, from CONTENT-DEATH-ADVICE-ROPE: the first three runs) only the first two. A result with no charges array prints no Charges block.\n3. SENTENCE is yearsText(result.score) (src/data/swarmSentence.js) with a full stop. SERVED is result.durationS as minutes and two-digit seconds; when durationS is null, leave SERVED out. When this run is the longest sentence on record (not Practice, records.lifetime.runs above 1, result.score at or above records.lifetime.bestScore, which settlement has already written) add \"Your longest yet.\" small under it.\n4. What leaves the plate, for every ending: \"Best chain\", \"Banked +N cr\", the wager line, the cargo line, the \"Best moment\" row, the whole \"Your build\" row with its feats line and its Adventure pin and seller, the three figures with their arrows, and teach.nextRound. The best moment line becomes the aria-label of the Replay button. The round must not be lost with the figures. The pips card shows it; the Fatal blow card does not, so its kicker reads \"Fatal blow, round 9\" (runOverRound(result)), and because that card is hidden from screen readers, SERVED gets the aria-label \"Served 4:12, round 9\". Delete each helper this leaves with no caller in src (check runOverBuildLine, runOverBuildPanelModel, runOverFigures, runOverFigureDeltas and the adventureRigLead call with git grep first; keep runOverFeatTrackerFor, a later job reads it) and the tests that only pinned them: test/runover-build-gun.test.mjs goes whole, and test/swarm-run-over-early-feats.test.mjs reads the feat from runOverFeatTrackerFor(bus).feats() instead of runOverBuildPanelModel. pinSwarmRank (src/systems/survivalRecords.js) and the pins old profiles hold stay, because Shipworks reads them: the tests that clicked the pin (test/inherit-witness.test.mjs, test/swarm-run-over-teach.test.mjs) call pinSwarmRank(id) instead.\n5. src/ui/orrery/crucibleResultsLayouts.js. Charges: one column, 20 px, 700, the read face, #FFFFFF, 6 px apart, the ×N in #B7B4A6; the haul words are already in capitals and take var(--dp-face-stencil). Sentence: var(--dp-face-stencil), 40 px, uppercase, var(--dp-lamp-hot, #ffd98c): the one accent on the plate. SERVED 16 px #B7B4A6. The label \"KILN\" is the row label style, the quote 24 px. On the short layout (SHORT_PLATE) charges are 15 px in two columns and the sentence 26 px. Delete the .sf-runover__figure, __n, __w, __delta and __row--build rules and fix the is-sharing rule so it hides the charges, the sentence and the rows. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls: spend the space the figures and the build row gave back. That is the small layout. The desktop one is src/ui/orrery/runOverSheetLayouts.js, and it already has the right place for this: the three figures between two rules, at poster size. The sentence takes that place (order 2) and those rules: the label \"SENTENCE\" in stencil 16 px, and under it \"412 YEARS.\" in stencil at clamp(56px, 5.6vw, 88px), one line, #f6f1e4; it must fit \"12,000 YEARS.\" in min(660px, 45.5vw), so step it down when it does not. SERVED stands at the right end of the label's line, 16 px, because beside \"412 YEARS.\" there is no room for it; \"Your longest yet.\" follows the label on that same line. Under it, with these orders, or the grid drops the charges a row below \"Killed by\": the charges order 3, first column; .sf-runover__rows (\"Killed by\", \"Known associates\") order 4, second column, grid-row span 2; \"New in the next run\" order 5, first column, so it stands under the charges; everything else order 6, both columns (the rule for every child says 5 today). The plate has 680 px at 1280x720 and later jobs add a deposit line and a second line of keys, so in this layout, in a window under 920 px high, all of it is a step smaller: head min-height 152 px, smiley 92 px at top 62 px, 10 px of padding above and below the sentence, charges 18 px and 4 px apart, the foot 12 px below the rest with 6 px between its lines, Again clamp(56px, 7.8vh, 72px), quiet keys 30 px. Delete the .sf-runover__figure*, .sf-runover__n, __w, __delta and __row--build rules there too, and give the sentence the punch the first figure has (sf-ro-punch).\n6. Arrival, unless reduced motion: the smiley and title stamp as today; then the charges are cut in one at a time, 90 ms apart, no fade; the sentence stamps last, scale 1.10 to 1.0 in 90 ms. The whole of it is over in 0.8 s and never holds a key: Again works from the first frame. this._regions keeps its names: story is the sentence, ledger is the charges. onShow must not also settle those two on a Swarm plate; the title, card and foot arrive as today.\n7. tools/ui-bench.js: BENCH_CRUCIBLE_RESULT gains charges (LARCENY ×3, Assault with a deadly crate, Discharging a firearm indoors ×22), associates { names: [\"Dez\", \"Marge\", \"Little Dez\"], total: 8 } and roundsCleared 5; BENCH_CRUCIBLE_WIN gains five charges led by \"PIRACY on the Iron Maw\" and roundsCleared 30.\nMust not change: Again and its launch rules, the rest of both cards, the cabinet band, Share, the win's two keys, what is saved.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: the upgrades shelf (five tiles, YOU HAVE, mountRunOverUpgrades in crucible.js) was added after this was written. It stays, directly above Play again. At 1280x720 it begins at about y 480, so head, sentence, charges and the two rows have y 30 to 470. Round, kills and time become the small line \"Round 6, 31 kills\" at the right end of the SERVED line, with the arrow when it is a best. The best moment keeps its words as the label of the Replay key.",
+      "design": "Everything stays in the frame Run Over has today: the lettering at the left with the sprayed smiley, one card at the right (after a death the \"Fatal blow\" card, buildRunOverImpactCard; otherwise the ship with its round pips, buildRunOverSummaryCard), Again under the thumb. Only what is written on the plate changes, and one line on the Fatal blow card. File: src/ui/screens/crucible.js, _mountRunOver, for all four endings (defeat, retired, extracted, win).\n1. The plate, top to bottom. (a) The head as it is: the smiley, the title, and Kiln's stencil face (sf-runover__face) when FX-KILN-STENCIL-FACE has put it there, each where that layout has it today (on the desktop the smiley hangs at the right end, not the left): all three must still be there when you finish. Under them one line: the small label \"KILN\" and then runOverLine(result, kind) in quotation marks. PRACTICE_RUN_NOTE stays under it in Practice. (b) Defeat only: the \"Killed by\" row as it is, with its one line of advice. (c) The label \"Charges\" and ul.sf-runover__charges, one li a charge, chargeLine(c) (src/data/swarmCharges.js). (d) div.sf-runover__sentence: \"SENTENCE: 412 YEARS.\" large, and \"SERVED: 4:12.\" small on the same line at the right. (e) The row \"Known associates\" with associatesLine(result.associates.names, result.associates.total); no row when the line is empty. (f) \"Twists beaten\" past round 30 and \"New in the next run\", both as today. (g) The upgrades shelf as it is: five tiles and YOU HAVE, from mountRunOverUpgrades, directly above Play again. At 1280x720 it begins at about y 480, so everything from the head to the two rows has y 30 to 470. (h) The foot, the initials band and the share band as today.\n2. How many charges: result.charges as it comes, at most five; when runOverIsNewPilot(profile) is true (this file, from CONTENT-DEATH-ADVICE-ROPE: the first three runs) only the first two. A result with no charges array prints no Charges block.\n3. SENTENCE is yearsText(result.score) (src/data/swarmSentence.js) with a full stop. SERVED is result.durationS as minutes and two-digit seconds; when durationS is null, leave SERVED out. At the right end of that line, small: \"Round 6, 31 kills\", with the arrow when it is a best. When this run is the longest sentence on record (not Practice, records.lifetime.runs above 1, result.score at or above records.lifetime.bestScore, which settlement has already written) add \"Your longest yet.\" small under it.\n4. What leaves the plate, for every ending: \"Best chain\", \"Banked +N cr\", the wager line, the cargo line, the \"Best moment\" row, the whole \"Your build\" row with its feats line and its Adventure pin and seller, the three big figures (their numbers live on in the small line of point 3), and teach.nextRound. The best moment line becomes the aria-label of the Replay button. The Fatal blow card names the round too: its kicker reads \"Fatal blow, round 9\" (runOverRound(result)), and because that card is hidden from screen readers, SERVED gets the aria-label \"Served 4:12, round 9\". Delete each helper this leaves with no caller in src (check runOverBuildLine, runOverBuildPanelModel, runOverFigures, runOverFigureDeltas and the adventureRigLead call with git grep first; keep runOverFeatTrackerFor, a later job reads it) and the tests that only pinned them: test/runover-build-gun.test.mjs goes whole, and test/swarm-run-over-early-feats.test.mjs reads the feat from runOverFeatTrackerFor(bus).feats() instead of runOverBuildPanelModel. pinSwarmRank (src/systems/survivalRecords.js) and the pins old profiles hold stay, because Shipworks reads them: the tests that clicked the pin (test/inherit-witness.test.mjs, test/swarm-run-over-teach.test.mjs) call pinSwarmRank(id) instead.\n5. src/ui/orrery/crucibleResultsLayouts.js. Charges: one column, 20 px, 700, the read face, #FFFFFF, 6 px apart, the ×N in #B7B4A6; the haul words are already in capitals and take var(--dp-face-stencil). Sentence: var(--dp-face-stencil), 40 px, uppercase, var(--dp-lamp-hot, #ffd98c): the one accent on the plate. SERVED 16 px #B7B4A6. The label \"KILN\" is the row label style, the quote 24 px. On the short layout (SHORT_PLATE) charges are 15 px in two columns and the sentence 26 px. Delete the .sf-runover__figure, __n, __w, __delta and __row--build rules and fix the is-sharing rule so it hides the charges, the sentence and the rows. At 1280x720 with five charges, associates and a new thing, nothing on the plate scrolls: spend the space the figures and the build row gave back. That is the small layout. The desktop one is src/ui/orrery/runOverSheetLayouts.js, and it already has the right place for this: the three figures between two rules, at poster size. The sentence takes that place (order 2) and those rules: the label \"SENTENCE\" in stencil 16 px, and under it \"412 YEARS.\" in stencil at clamp(56px, 5.6vw, 88px), one line, #f6f1e4; it must fit \"12,000 YEARS.\" in min(660px, 45.5vw), so step it down when it does not. SERVED stands at the right end of the label's line, 16 px, because beside \"412 YEARS.\" there is no room for it; \"Your longest yet.\" follows the label on that same line. Under it, with these orders, or the grid drops the charges a row below \"Killed by\": the charges order 3, first column; .sf-runover__rows (\"Killed by\", \"Known associates\") order 4, second column, grid-row span 2; \"New in the next run\" order 5, first column, so it stands under the charges; everything else order 6, both columns (the rule for every child says 5 today). The plate has 680 px at 1280x720 and a later job adds a second line of keys, so in this layout, in a window under 920 px high, all of it is a step smaller: head min-height 152 px, smiley 92 px at top 62 px, 10 px of padding above and below the sentence, charges 18 px and 4 px apart, the foot 12 px below the rest with 6 px between its lines, Again clamp(56px, 7.8vh, 72px), quiet keys 30 px. Delete the .sf-runover__figure*, .sf-runover__n, __w, __delta and __row--build rules there too, and give the sentence the punch the first figure has (sf-ro-punch).\n6. Arrival, unless reduced motion: the smiley and title stamp as today; then the charges are cut in one at a time, 90 ms apart, no fade; the sentence stamps last, scale 1.10 to 1.0 in 90 ms. The whole of it is over in 0.8 s and never holds a key: Again works from the first frame. this._regions keeps its names: story is the sentence, ledger is the charges. onShow must not also settle those two on a Swarm plate; the title, card and foot arrive as today.\n7. tools/ui-bench.js: BENCH_CRUCIBLE_RESULT gains charges (LARCENY ×3, Assault with a deadly crate, Discharging a firearm indoors ×22), associates { names: [\"Dez\", \"Marge\", \"Little Dez\"], total: 8 } and roundsCleared 5; BENCH_CRUCIBLE_WIN gains five charges led by \"PIRACY on the Iron Maw\" and roundsCleared 30.\nMust not change: Again and its launch rules, the rest of both cards, the cabinet band, Share, the win's two keys, what is saved.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,src/ui/orrery/crucibleResultsLayouts.js,tools/ui-bench.js,test/run-over-charge-sheet.test.mjs,test/crucible-results.test.mjs,test/swarm-run-over.test.mjs,test/swarm-run-over-teach.test.mjs,test/swarm-run-over-early-feats.test.mjs,test/inf-shift-crucible.test.mjs,test/inherit-witness.test.mjs,test/run-over-again.test.mjs,test/run-over-best-moment.test.mjs,src/ui/orrery/runOverSheetLayouts.js -- node --test test/run-over-best-moment.test.mjs test/run-over-charge-sheet.test.mjs test/crucible-results.test.mjs test/swarm-run-over.test.mjs test/swarm-run-over-teach.test.mjs test/swarm-run-over-early-feats.test.mjs test/inf-shift-crucible.test.mjs test/gap-pad-menu-navigation.test.mjs test/swarm-win.test.mjs test/arcade-retire.test.mjs test/run-over-again.test.mjs test/inherit-witness.test.mjs. The new test mounts the real screen on a result made by the real survivalResults publish from events: the charges, sentence and associates read exactly; a profile with two finished runs shows two charges and one with nine shows five; none of the removed lines is on the plate; a death in round 9 still says round 9 on its card; Enter still presses Again. Rewrite old-rule assertions with a message naming this row. Then node scripts/ui-bench.mjs --shot=run-over,crucible-results,crucible-results-win,crucible-results-early --walk and open them: the eye goes to the sentence, then the charges; nothing is clipped at 1280x720. And, when it exists, node --test test/kiln-stencil.test.mjs through own-tree with the same list.\ntest/run-over-best-moment.test.mjs mounts the plate and wants the \"Best moment\" row this job removes: its case at line 80 reads the Replay button's aria-label instead.",
       "deletes": [
         "test/runover-build-gun.test.mjs"
@@ -37761,9 +37704,7 @@
       "tagAliases": [
         "FND:PLAY-CHARGE-SHEET"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "You die, and Madame Kiln reads you the charges: LARCENY ×3, Assault with a deadly crate, 412 years.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -37886,9 +37827,7 @@
       "tagAliases": [
         "FND:PLAY-SHEET-PICTURE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Save sheet gives you a tall printed poster: your sentence in huge letters, and under it your own ship dragging the biggest ball of wrecks you had, made of the very ships that were in it. Your crimes, the smiley and the game's name are underneath. A stranger who sees it knows what the game is.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
@@ -38043,9 +37982,7 @@
       "tagAliases": [
         "FND:SIM-RUN-LUCK"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The rounds stay the ones you are learning, but the cards, the drops and the Mystery Crate are new every time you press Again.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38263,16 +38200,14 @@
         "test/swarm-kiln-wager.test.mjs"
       ],
       "player": "You see who runs the place: her face is sprayed beside \"Madame Kiln presents\" and beside what she says about your run.",
-      "design": "Cut from the portrait the game already has. No image generator. The numbers below were tried on the real picture and still read as her at 72 px.\n1. New scripts/art/cut-kiln-stencil.mjs. It reads assets/portraits/portrait_kiln.jpg (768 x 768) through magick, the way scripts/art/bake-rescue-silicate.mjs calls it (execFileSync, bytes on stdin and stdout): -colorspace Gray -blur 0x3 -contrast-stretch 2%x2% -depth 8 gray:-.\n2. Cut out her head with this polygon, in pixels of the portrait: 178,215 190,160 222,105 285,62 350,48 420,64 470,106 498,165 514,250 528,310 524,372 507,428 482,462 486,500 440,560 380,560 318,500 270,424 246,392 222,350 208,322 182,262. Move each edge test by a hash of its position, minus one to plus one pixel, so the edge is a little rough. Outside is transparent.\n3. Three flat tones by brightness, no blending: under 100 is #0E1013, 100 to 179 is #FFB45E, 180 and up is #D8D2BF.\n4. Two files. assets/ui/brand/kiln-stencil.webp: crop 400 x 540 from (156, 36), centre it on a transparent 560 x 560, resize to 768 x 768. assets/ui/brand/kiln-eyes.webp: crop 256 x 80 from (268, 222), resize to 512 x 160. WebP lossless with alpha, -define webp:method=6. The script prints both sizes; each must be under 60 KB. Commit the script and both files.\n5. The Swarm door: createSwarmPlayFront in src/ui/orrery/cruciblePreparation.js. An img before the kicker \"Madame Kiln presents\", class sf-play__kiln, alt \"\", source runtimeAssetUrl(\"assets/ui/brand/kiln-stencil.webp\", import.meta.url). She stands at the left with the kicker beside her chin, on one line, so she costs little height. In src/ui/orrery/pitDoorLayouts.js: --kiln:clamp(88px, calc(20cqh - 56px), 160px) on the panel; .sf-play__kiln { align-self:flex-start; width and height var(--kiln); margin:0 0 0 calc(-.18 * var(--kiln)) }, because the picture has empty sides; .sf-play__kicker { margin-top:-1.3em; padding-left:calc(.7 * var(--kiln)) }. In src/ui/orrery/crucible-doorLayouts.js the same with --kiln:72px, and in landscapePanel she gets order:-2 with the kicker and the title. No frame, no box, no glow. She is there on a first visit too: she belongs to the title, she is not a choice. If the door then scrolls at 1280x720, take the space from the gap above the title, never from the picks.\n6. Run Over: _mountRunOver in src/ui/screens/crucible.js. The same picture as the last child of header.sf-runover__head, so she takes no row of her own: PLAY-CHARGE-SHEET fills the plate below. Class sf-runover__face, alt \"\". In the small layout (src/ui/orrery/crucibleResultsLayouts.js) the head is a flex row with the smiley at the left: she is at the right end (margin-left auto), 72 px high. In the desktop layout (src/ui/orrery/runOverSheetLayouts.js) the head is a block with the smiley hung at its right end: she stands at the left, under the title, beside her own words. There: --face:88px on the head, 72px in a window under 920 px high; the face position absolute, left calc(-.18 * var(--face)), bottom 0, height var(--face); .sf-runover__kiln gets min-height var(--face), and it and .sf-runover__note get padding-left calc(.78 * var(--face)). The smiley stays where each layout has it: it is the game's tag, she is the house. Change the comment above createBrandMark in that function so it no longer says \"never a portrait\".\n7. The break: only her eyes, and only when she offers a bet. src/ui/pilotCards.js: an img of kiln-eyes.webp, 48 px high, alt \"\", first inside kilnStrip. kilnStrip is hidden when there is no bet (paintKilnBet), so the eyes are never there without one, and there is no bet in the first break.\nMust not change: the words on any of the three screens, the portrait file, Adventure. Her face is never on the glass during a round.\nWhere this screen's look lives. In a window of 1000 by 600 or more the Swarm door is a painted room with stencil letters on bare steel, and its rules are in src/ui/orrery/pitDoorLayouts.js (a CSS layer named base, with !important, so they win). src/ui/orrery/crucible-doorLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted room, and look at 1280x720 and at 844x390.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.",
+      "design": "Cut from the portrait the game already has. No image generator. The numbers below were tried on the real picture and still read as her at 72 px.\n1. New scripts/art/cut-kiln-stencil.mjs. It reads assets/portraits/portrait_kiln.jpg (768 x 768) through magick, the way scripts/art/bake-rescue-silicate.mjs calls it (execFileSync, bytes on stdin and stdout): -colorspace Gray -blur 0x3 -contrast-stretch 2%x2% -depth 8 gray:-.\n2. Cut out her head with this polygon, in pixels of the portrait: 178,215 190,160 222,105 285,62 350,48 420,64 470,106 498,165 514,250 528,310 524,372 507,428 482,462 486,500 440,560 380,560 318,500 270,424 246,392 222,350 208,322 182,262. Move each edge test by a hash of its position, minus one to plus one pixel, so the edge is a little rough. Outside is transparent.\n3. Three flat tones by brightness, no blending: under 100 is #0E1013, 100 to 179 is #FFB45E, 180 and up is #D8D2BF.\n4. Two files. assets/ui/brand/kiln-stencil.webp: crop 400 x 540 from (156, 36), centre it on a transparent 560 x 560, resize to 768 x 768. assets/ui/brand/kiln-eyes.webp: crop 256 x 80 from (268, 222), resize to 512 x 160. WebP lossless with alpha, -define webp:method=6. The script prints both sizes; each must be under 60 KB. Commit the script and both files.\n5. The Swarm door: createSwarmPlayFront in src/ui/orrery/cruciblePreparation.js. An img before the kicker \"Madame Kiln presents\", class sf-play__kiln, alt \"\", source runtimeAssetUrl(\"assets/ui/brand/kiln-stencil.webp\", import.meta.url). She stands at the left with the kicker beside her chin, on one line, so she costs little height. In src/ui/orrery/pitDoorLayouts.js: --kiln:clamp(88px, calc(20cqh - 56px), 160px) on the panel; .sf-play__kiln { align-self:flex-start; width and height var(--kiln); margin:0 0 0 calc(-.18 * var(--kiln)) }, because the picture has empty sides; .sf-play__kicker { margin-top:-1.3em; padding-left:calc(.7 * var(--kiln)) }. In src/ui/orrery/crucible-doorLayouts.js the same with --kiln:72px. In a low window too she stands first in the panel that createSwarmPlayFront builds, with the kicker and the title. No frame, no box, no glow. She is there on a first visit too: she belongs to the title, she is not a choice. If the door then scrolls at 1280x720, take the space from the gap above the title, never from the picks.\n6. Run Over: _mountRunOver in src/ui/screens/crucible.js. The same picture as the last child of header.sf-runover__head, so she takes no row of her own: PLAY-CHARGE-SHEET fills the plate below. Class sf-runover__face, alt \"\". In the small layout (src/ui/orrery/crucibleResultsLayouts.js) the head is a flex row with the smiley at the left: she is at the right end (margin-left auto), 72 px high. In the desktop layout (src/ui/orrery/runOverSheetLayouts.js) the head is a block with the smiley hung at its right end: she stands at the left, under the title, beside her own words. There: --face:88px on the head, 72px in a window under 920 px high; the face position absolute, left calc(-.18 * var(--face)), bottom 0, height var(--face); .sf-runover__kiln gets min-height var(--face), and it and .sf-runover__note get padding-left calc(.78 * var(--face)). The smiley stays where each layout has it: it is the game's tag, she is the house. Change the comment above createBrandMark in that function so it no longer says \"never a portrait\".\n7. The break: only her eyes, and only when she offers a bet. src/ui/pilotCards.js: an img of kiln-eyes.webp, 48 px high, alt \"\", first inside kilnStrip. kilnStrip is hidden when there is no bet (paintKilnBet), so the eyes are never there without one, and there is no bet in the first break.\nMust not change: the words on any of the three screens, the portrait file, Adventure. Her face is never on the glass during a round.\nWhere this screen's look lives. In a window of 1000 by 600 or more the Swarm door is a painted room with stencil letters on bare steel, and its rules are in src/ui/orrery/pitDoorLayouts.js (a CSS layer named base, with !important, so they win). src/ui/orrery/crucible-doorLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted room, and look at 1280x720 and at 844x390.\nWhere this screen's look lives. In a window of 1100 by 640 or more Run Over is lettered straight on a painted deck, and its rules are in src/ui/orrery/runOverSheetLayouts.js (a CSS layer named base, with !important, so they win; order 1 is the head, 2 the figures, 3 and 4 the rows, 9 the foot). src/ui/orrery/crucibleResultsLayouts.js now serves phones and short windows only. A rule written in one of the two does nothing in the other: write yours in both, keep the painted deck, and look at 1280x720 and at 844x390.",
       "check": "node scripts/art/cut-kiln-stencil.mjs, then open both pictures: the hair, the pencil side of the head and both eyes are there, and nothing of the floor behind her.\nnode scripts/test-kit/own-tree.mjs --own=src/ui/orrery/cruciblePreparation.js,src/ui/orrery/crucible-doorLayouts.js,src/ui/screens/crucible.js,src/ui/orrery/crucibleResultsLayouts.js,src/ui/pilotCards.js,test/kiln-stencil.test.mjs,src/ui/orrery/pitDoorLayouts.js,src/ui/orrery/runOverSheetLayouts.js -- node --test test/kiln-stencil.test.mjs test/crucible-results.test.mjs test/inf-shift-crucible.test.mjs test/swarm-kiln-wager.test.mjs\nThe new test mounts the real door and a real Run Over plate and finds one face on each, with an empty alt; mounts the break once without and once with a bet from the run's own offer, and finds the eyes only in the second; and checks that both files exist and have an alpha channel (sharp is not in the repo: read the VP8L or VP8X header bytes).\nLook: node scripts/ui-bench.mjs --shot=crucible-door --walk, --shot=run-over --walk, --shot=pilot-cards and --shot=pilot-cards-kiln at 1280x720. A stranger should say \"that is one person, and she is not impressed\". Nothing on the door or the plate scrolls.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-KILN-STENCIL-FACE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "You see who runs the place: her face is sprayed beside \"Madame Kiln presents\" and beside what she says about your run.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38294,7 +38229,6 @@
           "Nothing on either screen moves down by more than 12 px, and nothing scrolls."
         ],
         "traps": [
-          "Where the design says landscapePanel: that piece is gone. Use the panel that createSwarmPlayFront makes today.",
           "No glow, no outline, no frame round her. She is paint.",
           "The crews' smiley stays. He is the pilots' mark, she is the boss's."
         ],
@@ -38332,9 +38266,7 @@
       "tagAliases": [
         "FND:DIRECT-KILN-RECORDING"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Later, Kiln has a real voice: one woman, one afternoon, dry as a bill.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38462,9 +38394,7 @@
       "tagAliases": [
         "FND:FX-SCORE-STEM-FILES"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The bass, the drums and the guitar that come in with your haul are played by people.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38611,9 +38541,7 @@
       "tagAliases": [
         "FND:DIRECT-TWO-STRANGERS"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Whatever stops a stranger in the first two minutes is found while it is still cheap to fix.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38674,9 +38602,7 @@
       "tagAliases": [
         "FND:DIRECT-FRAME-OWNER"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The game gets smoother every batch, because one person owns that number and works on the biggest thing first.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38747,9 +38673,7 @@
       "tagAliases": [
         "FND:GATE-EDITION-STAMP"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Whichever edition you have, it is the build that was flown, and your save is there when you move to the next one.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "references": [
@@ -38800,9 +38724,7 @@
       "tagAliases": [
         "FND:DIRECT-STEAM-ACCOUNT"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The game can be on sale on the day it is ready, because the waiting periods started early.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38855,9 +38777,7 @@
       "tagAliases": [
         "FND:GATE-STEAM-CLOUD"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Install the game on a second computer and your saves, best rounds and achievements are there. Your screen settings stay with each computer.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38920,9 +38840,7 @@
       "tagAliases": [
         "FND:GATE-STEAM-BUILD"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "What you buy is the build that was flown and checked, and it lists only achievements you can earn in it.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -38984,9 +38902,7 @@
       "tagAliases": [
         "FND:GATE-DARES-ARE-ACHIEVEMENTS"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Keep a dare and its mark is yours for good, on your own list and on Steam.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39051,9 +38967,7 @@
       "tagAliases": [
         "FND:GATE-AI-DISCLOSURE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "One honest paragraph in the credits, and the same words on the store page.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39107,9 +39021,7 @@
       "tagAliases": [
         "FND:FX-SMILEY-OWN-FACE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The owner has three faces of SpaceFace's own to choose from, beside the one in use. Nothing in the game changes yet.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39166,9 +39078,7 @@
       "tagAliases": [
         "FND:DIRECT-HAUL-TRAILER"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Three seconds in, with the sound off, you know what this game does that no other does.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39221,9 +39131,7 @@
       "tagAliases": [
         "FND:DIRECT-STREAMER-KIT"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The person you watch shows the game well, because everything they needed was in one place.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39290,9 +39198,7 @@
       "tagAliases": [
         "FND:PLAY-CHAT-ON-THE-ROPE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Type your channel once. Your viewers' names are on the ships you hit, pop up as each one sticks, stand under the burst when you let go, and are under Known Associates when it ends.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
@@ -39334,9 +39240,7 @@
       "tagAliases": [
         "FND:SIM-HAUL-PAYS"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Let six dead ships go into a live one and 108 Scrap drops into your purse on the hit.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39400,9 +39304,7 @@
       "tagAliases": [
         "FND:SIM-HAUL-PILES-IN"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Let eight ships go into a boss and they slam into it one after the other, bang bang bang, and each one takes a bite.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39468,9 +39370,7 @@
       "tagAliases": [
         "FND:SIM-ENEMIES-CONTEST-THE-HAUL"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Swing into a lit Dart and it blows three ships off your pile; from round 7 a Lancer takes aim at the outermost one, and its amber light tells you which.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39531,9 +39431,7 @@
       "tagAliases": [
         "FND:SIM-HAUL-GROWS"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "After the first boss Kiln tells you the Rope holds ten, and one day you swing twelve and the wall says ACT OF GOD.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39599,9 +39497,7 @@
       "tagAliases": [
         "FND:SIM-HAUL-OLD-CARDS"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Crane makes your pile hit twice as hard, on the Rope and let go, and no card of yours ever blows your own haul apart.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39664,16 +39560,14 @@
         "test/foundry-first-screen.test.mjs"
       ],
       "player": "The first thing you see in the Foundry is a lump of dead ships on a chain, taller than anything in the room, with a smiley sprayed on it. It is solid. Bounce things off it.",
-      "design": "This job hangs the ball: its place, its solid body and its look. Breaking the chain and dropping it is SIM-HOUSE-BALL, right after. All places are hall-local, as FOUNDRY_CRANE's are: +x is LEFT on the screen, +z is UP. The pilot starts at (0, 260).\n1. The place. src/data/foundryArenaPlan.js, beside FOUNDRY_CRANE: export const FOUNDRY_HOUSE_BALL = Object.freeze({ id: \"foundry_house_ball\", kind: \"house_ball\", hall: true, solid: true, material: \"station\", x: 142, z: 199, radius: 40, links: 3 }). Its near edge is about 114 WU from the pilot, outside the first 108 WU swing. Check both directions against the ball and the machines in the actual room.\n2. Same file, onHallMachine(x, z): true inside the ball's radius plus the same margin the Escapement gets, so no bank plate is planned through it.\n3. src/data/foundryHall.js, START_COURT_ROCKS: the rock [90, 175, 12] stands inside the ball. It becomes [60, 330, 12], a free spot above the start. test/foundry-round-one-ammo.test.mjs pins the list: change that one row and say why in its message.\n4. The body. src/systems/survivalArena.js, _materializeHall(hall), after the loop over hall.solids and before survivalArena:hallBuilt, for the Foundry's hall only (hall.arenaId === FOUNDRY_ARENA_ID, src/data/swarmArenaLayout.js): spawn it with this._spawnRoomSolid({ ...FOUNDRY_HOUSE_BALL, pos: hall.at plus its x and z }, roomSolidId(0, FOUNDRY_HOUSE_BALL.id), { clearPilot: false, hall }), push the id into record.ids, and put the entity in record.solids. The ball's state belongs to the run and not to the hall, because the hall is torn down when a run visits another place and built again when it comes back: this._ball = { token: run.retireToken, links: 3, fell: false, entity }, null in init beside this._hall. When this._ball already carries this run's token keep its links and fell and only renew entity; with fell true spawn nothing. Then emit foundry:houseBall { links, x, z, fell } with world x and z. It is a fixed round solid like the pillars: ships steer round it, shots stop on it, a ship knocked into it is hurt by the wall rules that are there. _releaseHall takes it away with the rest: no code. Do not add it to hall.solids or FOUNDRY_LEVEL_PLAN.\n5. The rails. src/render/arenaSets/foundrySet.js, CRANE_RAIL_ROWS: the west rail runs straight over the ball. Drawing only: the billet runs between z 280 and 500 and never needs the rest. Both rails: local z 0 becomes 97 and length CRANE_RUN becomes 266, so they run from z 244 to 510. The cross tie moves to local z -41. FOUNDRY_CRANE itself does not change.\n6. The look: new src/render/arenaSets/foundryHouseBall.js, export createFoundryHouseBall({ root, loadPart, assetRoot, loadOptions, steel, simpleBox, blocks, floorY }) returning { setState(p), update(dt), dispose() }. foundrySet.js calls it once, beside the bridge crane, passes its own materials, and gives the set a method houseBall(p) that calls setState.\n   The lump: 18 hulls round the ball's centre, which hangs at y 20, so it reaches from y -20 to y 60 (ROOM_TALLEST_Y is 64). Hull i of 18: up = 1 - 2(i + 0.5) / 18, around = i x 2.39996 rad, ring = sqrt(1 - up x up); it sits at 26 x (ring cos around, up, ring sin around), its nose along the ring and rolled by i x 0.7 rad, scaled so that its longest side is 34 WU. Every third hull is ashline_rig_lod1.glb, the others ashline_dart_lod1.glb. Load each once with loadPart, slot \"hull\", from assetRoot with /places/ replaced by /wholeships/, and with the same renderer, signal, residencyOwner and isResidencyOwnerActive that loadJob in foundrySet.js passes: hand those four in as loadOptions. While they load, the chain and the plate already hang. One InstancedMesh for each mesh of each file, never 18 separate ones. They are dead: colour x 0.75, envMapIntensity x 0.45, emissive 0, lamp meshes left out, the same rule FX-WRECK-KEEPS-ITS-PAINT uses. No new shader and no new material kind.\n   The smiley: a steel plate 46 by 46 by 2 (simpleBox, steel) welded on the shoulder that faces the lens, centre (0, 27, -24) from the ball's centre, its face tilted 35 degrees towards the bottom of the screen; on it one stencil through buildFoundryStencilGeometry (src/render/arenaSets/foundryStencils.js), cell STENCIL_CELL.smiley, size 42, hex 0xd22f78, 0.4 proud of the plate. One smiley only.\n   The chain: three links stand at 120 degrees round the crown, the first one towards the lens. Each is an upright frame of four bars, 12 wide, 26 tall, bars 4 thick, from y 56 to y 82, works amber 0x8a6538. They meet in a plate 36 by 4 by 36 at y 84; above it four small steel frames, 8 wide and 8 tall, turned a quarter each, go up to y 112 and stop. All bars are rows of one blocks() call, link 0 in rows 0 to 3, link 1 in 4 to 7, link 2 in 8 to 11. Everything over y 60 hides when it would cover the pilot, with createMovingRowSightlineCutaway(mesh, rowCount, { edgeWu: 0 }), as the crane trolley does. Add its rows to foundryProceduralMeshes() so the triangle test counts them.\n7. setState({ links, x, z, fell, toX, toZ }): links 3, 2, 1 draw that many links. A link that goes drops from its place to the deck in 0.35 s, falling faster as it goes, and stays lying flat beside the ball; the lump sags 3 WU and leans 4 degrees away from it over the same time. fell true: links 0, and the lump travels from where it hangs to (toX, toZ) in 0.4 s, dropping to the deck on the way, and is then hidden, because the game puts real wrecks there. The empty plate and chain stay up. fell true with no toX hides it at once. All of it runs on the set's own update clock.\n8. src/render/renderer.js, beside onBus(\"foundry:craneLoad\", ...): onBus(\"foundry:houseBall\", ...), which keeps the last payload and passes it on. src/render/rendererFoundrySet.js, _syncFoundrySet: when a set is made, give it the kept payload, so a set built after the event still shows the ball. The first payload a set gets is drawn as it stands, with nothing falling. A payload kept from an older run is dropped on game:new.\n1 January: the train level now starts in this same court. Before you place the ball run the start through FOUNDRY_STAGE_PLACES (src/data/foundryStages.js): the yard is at x -1126 to -664 and the spill crate at (-95, 248), so (142, 199) is still free. The chain above y 64 is allowed only because nobody can fly beside it: it stands over a solid ball and hides when it would cover the pilot.",
+      "design": "This job hangs the ball: its place, its solid body and its look. Breaking the chain and dropping it is SIM-HOUSE-BALL, right after. All places are hall-local, as FOUNDRY_CRANE's are: +x is LEFT on the screen, +z is UP. The pilot starts at (0, 260).\n1. The place. src/data/foundryArenaPlan.js, beside FOUNDRY_CRANE: export const FOUNDRY_HOUSE_BALL = Object.freeze({ id: \"foundry_house_ball\", kind: \"house_ball\", hall: true, solid: true, material: \"station\", x: 142, z: 199, radius: 40, links: 3 }). Its near edge is about 114 WU from the pilot, outside the first 108 WU swing. Check both directions against the ball and the machines in the actual room.\n2. Same file, onHallMachine(x, z): true inside the ball's radius plus the same margin the Escapement gets, so no bank plate is planned through it.\n3. src/data/foundryHall.js, START_COURT_ROCKS: the rock [90, 175, 12] stands inside the ball. It becomes [60, 330, 12], a free spot above the start. test/foundry-round-one-ammo.test.mjs pins the list: change that one row and say why in its message.\n4. The body. src/systems/survivalArena.js, _materializeHall(hall), after the loop over hall.solids and before survivalArena:hallBuilt, for the Foundry's hall only (hall.arenaId === FOUNDRY_ARENA_ID, src/data/swarmArenaLayout.js): spawn it with this._spawnRoomSolid({ ...FOUNDRY_HOUSE_BALL, pos: hall.at plus its x and z }, roomSolidId(0, FOUNDRY_HOUSE_BALL.id), { clearPilot: false, hall }), push the id into record.ids, and put the entity in record.solids. The ball's state belongs to the run and not to the hall, because the hall is torn down when a run visits another place and built again when it comes back: this._ball = { token: run.retireToken, links: 3, fell: false, entity }, null in init beside this._hall. When this._ball already carries this run's token keep its links and fell and only renew entity; with fell true spawn nothing. Then emit foundry:houseBall { links, x, z, fell } with world x and z. It is a fixed round solid like the pillars: ships steer round it, shots stop on it, a ship knocked into it is hurt by the wall rules that are there. _releaseHall takes it away with the rest: no code. Do not add it to hall.solids or FOUNDRY_LEVEL_PLAN.\n5. The rails. src/render/arenaSets/foundrySet.js, CRANE_RAIL_ROWS: the west rail runs straight over the ball. Drawing only: the billet runs between z 280 and 500 and never needs the rest. Both rails: local z 0 becomes 97 and length CRANE_RUN becomes 266, so they run from z 244 to 510. The cross tie moves to local z -41. FOUNDRY_CRANE itself does not change.\n6. The look: new src/render/arenaSets/foundryHouseBall.js, export createFoundryHouseBall({ root, loadPart, assetRoot, loadOptions, steel, simpleBox, blocks, floorY }) returning { setState(p), update(dt), dispose() }. foundrySet.js calls it once, beside the bridge crane, passes its own materials, and gives the set a method houseBall(p) that calls setState.\n   The lump: 18 hulls round the ball's centre, which hangs at y 20, so it reaches from y -20 to y 60 (ROOM_TALLEST_Y is 64). Hull i of 18: up = 1 - 2(i + 0.5) / 18, around = i x 2.39996 rad, ring = sqrt(1 - up x up); it sits at 26 x (ring cos around, up, ring sin around), its nose along the ring and rolled by i x 0.7 rad, scaled so that its longest side is 34 WU. Every third hull is ashline_rig_lod1.glb, the others ashline_dart_lod1.glb. Load each once with loadPart, slot \"hull\", from assetRoot with /places/ replaced by /wholeships/, and with the same renderer, signal, residencyOwner and isResidencyOwnerActive that loadJob in foundrySet.js passes: hand those four in as loadOptions. While they load, the chain and the plate already hang. One InstancedMesh for each mesh of each file, never 18 separate ones. They are dead: colour x 0.75, envMapIntensity x 0.45, emissive 0, lamp meshes left out, the same rule FX-WRECK-KEEPS-ITS-PAINT uses. No new shader and no new material kind.\n   The smiley: a steel plate 46 by 46 by 2 (simpleBox, steel) welded on the shoulder that faces the lens, centre (0, 27, -24) from the ball's centre, its face tilted 35 degrees towards the bottom of the screen; on it one stencil through buildFoundryStencilGeometry (src/render/arenaSets/foundryStencils.js), cell STENCIL_CELL.smiley, size 42, hex 0xd22f78, 0.4 proud of the plate. One smiley only.\n   The chain: three links stand at 120 degrees round the crown, the first one towards the lens. Each is an upright frame of four bars, 12 wide, 26 tall, bars 4 thick, from y 56 to y 82, works amber 0x8a6538. They meet in a plate 36 by 4 by 36 at y 84; above it four small steel frames, 8 wide and 8 tall, turned a quarter each, go up to y 112 and stop. All bars are rows of one blocks() call, link 0 in rows 0 to 3, link 1 in 4 to 7, link 2 in 8 to 11. Everything over y 60 hides when it would cover the pilot, with createMovingRowSightlineCutaway(mesh, rowCount, { edgeWu: 0 }), as the crane trolley does. Add its rows to foundryProceduralMeshes() so the triangle test counts them.\n7. setState({ links, x, z, fell, toX, toZ }): links 3, 2, 1 draw that many links. A link that goes drops from its place to the deck in 0.35 s, falling faster as it goes, and stays lying flat beside the ball; the lump sags 3 WU and leans 4 degrees away from it over the same time. fell true: links 0, and the lump travels from where it hangs to (toX, toZ) in 0.4 s, dropping to the deck on the way, and is then hidden, because the game puts real wrecks there. The empty plate and chain stay up. fell true with no toX hides it at once. All of it runs on the set's own update clock.\n8. src/render/renderer.js, beside onBus(\"foundry:craneLoad\", ...): onBus(\"foundry:houseBall\", ...), which keeps the last payload and passes it on. src/render/rendererFoundrySet.js, _syncFoundrySet: when a set is made, give it the kept payload, so a set built after the event still shows the ball. The first payload a set gets is drawn as it stands, with nothing falling. A payload kept from an older run is dropped on game:new.\nthe train level now starts in this same court. Before you place the ball run the start through FOUNDRY_STAGE_PLACES (src/data/foundryStages.js): the yard is at x -1126 to -664 and the spill crate at (-95, 248), so (142, 199) is still free. The chain above y 64 is allowed only because nobody can fly beside it: it stands over a solid ball and hides when it would cover the pilot.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/foundryArenaPlan.js,src/data/foundryHall.js,src/systems/survivalArena.js,src/render/arenaSets/foundryHouseBall.js,src/render/arenaSets/foundrySet.js,src/render/renderer.js,src/render/rendererFoundrySet.js,test/foundry-round-one-ammo.test.mjs,test/foundry-house-ball-look.test.mjs -- node --test test/foundry-house-ball-look.test.mjs test/foundry-round-one-ammo.test.mjs test/foundry-layout-clearance.test.mjs test/foundry-bridge-crane.test.mjs test/foundry-render-set.test.mjs test/foundry-triangle-budget.test.mjs test/foundry-first-screen.test.mjs\ntest/foundry-house-ball-look.test.mjs. Place: the hall planned the way test/foundry-press-trap.test.mjs plans it; the ball is clear of every solid of the hall, every opening rock, the crane's drop circle, the Escapement, the crate and the boss lane; part of it lies within 133 WU across and 68 below the start; foundryHallRoute from the gatehouse to the start is the same with and without it. Body: run:wavePlanned for round 1 stands exactly one live solid with that id, one foundry:houseBall with links 3 is heard, rounds 2 and 3 stand no second one, a run in another room has none, and a run that leaves the Foundry and comes back finds one ball again; a Wasp driven into it at 100 WU/s takes the damage a pillar gives. Look: with a stub loader the lump makes at most one instanced mesh for each mesh in the two files, the smiley is one quad, nothing but the chain and the crane is over y 64, links 2 hides exactly rows of one link and lays one on the deck, fell with a place hides the lump after 0.4 s, and dispose leaves nothing.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Every Foundry replay may move: one solid and one rock.\nLook: node scripts/engine/world-stills.mjs show foundry-r1-t000 inside game-lock, opened. The ball is partly in the picture at the lower left, reads as dead ships and not as a rock, the smiley can be read, the chain is over it, and no rail crosses it. foundry-r1-t900 as well. The lead bakes the shader list again with node scripts/engine/world-stills.mjs programs --bake.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-HOUSE-BALL"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The first thing you see in the Foundry is a lump of dead ships on a chain, taller than anything in the room, with a smiley sprayed on it. It is solid. Bounce things off it.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39740,16 +39634,14 @@
         "test/foundry-round-one-ammo.test.mjs"
       ],
       "player": "Let a haul go into the ball three times. Each time a link falls and rings. The third time it drops beside you, eight dead ships in one lump. Press F and it is yours, and Kiln wants it on the deposit.",
-      "design": "FX-HOUSE-BALL hung the ball: this._ball = { token, links: 3, fell: false, entity } in src/systems/survivalArena.js, and the event foundry:houseBall that draws it. survivalArena owns the links. src/systems/haul.js owns the eight ships that come out of it.\n1. src/systems/survivalArena.js: subscribe to haul:burst, which carries hitId, the id of the body it burst on (SIM-HAUL-PAYS). Remember it in the handler: when count is 3 or more, reason is \"wall\" and hitId is this._ball.entity.id, remember one broken link. Act in update. One burst breaks one link, whatever its size. Being swung into, shot, bombed or rammed breaks none.\n2. Each broken link: links - 1, then foundry:houseBall { links, x, z, fell: false }. The third one: fell = true, and take the solid away at once the way breakCover does (delete it from record.solids and this._roomSolids, alive = false), then work out where it lands: 60 WU from the pilot, away from the nearest wall. Try 16 directions round the pilot, 22.5 degrees apart; drop those whose circle of 45 WU does not pass foundryHallFieldSpot(hall, x, z, 45) (src/data/foundryHall.js); of the rest take the one with the most room to the nearest solid of record.solids, ties to the first. When none passes, the ball lands where it hung. Emit foundry:houseBall { links: 0, x, z, fell: true, toX, toZ } and store landTick = state.tick + 24. The picture takes those 24 ticks to fall.\n3. At landTick spawn nine wrecks at that place through ctx.helpers.spawnEntity: a core, radius 16, mass 40, data.houseBall = true, and eight Wasp-class wrecks, radius 16, mass 16. Fields as src/systems/aftermathWrecks.js gives a dead Wasp: type \"wreck\", a capsule physicsBody with that mass, data.parentType \"ship\", data.loot [], data.runCohort SURVIVAL_COHORT_TAG (src/systems/waveMaterialization.js), data.hulkVisual from victimVisualFor for a wasp_swarmer, data.killedAt. Then call this.registry.get(\"haul\").giveHaul({ coreId, shipIds }). They drop no loot.\n4. src/systems/haul.js, giveHaul({ coreId, shipIds }): only store it. In the next haul.update stamp the eight like any settled wreck, seat them through _stick with hit angles 45 degrees apart, with no haul:grew for each one, and keep the result in a third slot, state.haulParked, the same shape as state.haul and defined non-enumerable like it. A parked haul is NOT in state.haulFlying: that slot refuses other hero beats and bursts when you let go of something else. Each tick write the parked ships' places from their core, as for a held haul. The parked core is a loose body like any other; no reason ever bursts it; haul:machine on it does nothing.\n5. When the body on the pilot's Rope is the parked core, move the slot to state.haul, rebuild it at the felt weight and emit one haul:grew { count: 8, word: haulWordAt(8), ... }. From then on it is an ordinary full haul. If the parked core dies or the room is released, let its ships go where they are, with no burst. src/combat/haulState.js, haulKeepIds: add the parked core and its ships, so the breath between rounds does not sweep them away.\n6. It is never roped for him. It lies loose until he presses F at it, like anything else.\n7. Kiln, once, at landTick: this._emit(\"voice:say\", { channel: \"objective\", id: \"kiln.houseball\", text: \"That's mine. That's coming off the deposit.\", ttl: 5, speakerName: \"Kiln\" }), unless kilnSilentFor(state, the round number) (src/data/swarmJuice.js) says he is silent. There is no charge and no other text.\n8. The ring. src/audio/feelVerbCues.js, beside the haul sounds: on foundry:houseBall with links 2 or 1, sfx_haul_anvil at (x, z), rate 1.5, gain 0.8; with fell true, the same at rate 0.7, gain 1, at (toX, toZ). Links 3 is silent. No new recipe.\n9. How long it lasts. The links are in this._ball, for one run token, in memory only: broken links stay broken from round to round and when the run leaves the Foundry and comes back, a new run hangs a whole ball, and so does a run you quit and resume (it gets a new token). Once it has fallen it does not come back in that run. Practice behaves the same. In a room without the hall there is no ball. Once roped its eight ships count like any others, for the pay as well.\n1 January: the fallen ball weighs about 168 (a core of 40 and eight ships of 16). The freight door of the train level gives way in one blow to a pilot's body of 120 or more at 55 (FOUNDRY_WALLS, key of west_freight; src/systems/foundryLevel.js counts a ship up to 60). So the ball is a fourth key to that door, and nothing has to be written for it. Put that in the test.",
+      "design": "FX-HOUSE-BALL hung the ball: this._ball = { token, links: 3, fell: false, entity } in src/systems/survivalArena.js, and the event foundry:houseBall that draws it. survivalArena owns the links. src/systems/haul.js owns the eight ships that come out of it.\n1. src/systems/survivalArena.js: subscribe to haul:burst, which carries hitId, the id of the body it burst on (SIM-HAUL-PAYS). Remember it in the handler: when count is 3 or more, reason is \"wall\" and hitId is this._ball.entity.id, remember one broken link. Act in update. One burst breaks one link, whatever its size. Being swung into, shot, bombed or rammed breaks none.\n2. Each broken link: links - 1, then foundry:houseBall { links, x, z, fell: false }. The third one: fell = true, and take the solid away at once the way breakCover does (delete it from record.solids and this._roomSolids, alive = false), then work out where it lands: 60 WU from the pilot, away from the nearest wall. Try 16 directions round the pilot, 22.5 degrees apart; drop those whose circle of 45 WU does not pass foundryHallFieldSpot(hall, x, z, 45) (src/data/foundryHall.js); of the rest take the one with the most room to the nearest solid of record.solids, ties to the first. When none passes, the ball lands where it hung. Emit foundry:houseBall { links: 0, x, z, fell: true, toX, toZ } and store landTick = state.tick + 24. The picture takes those 24 ticks to fall.\n3. At landTick spawn nine wrecks at that place through ctx.helpers.spawnEntity: a core, radius 16, mass 40, data.houseBall = true, and eight Wasp-class wrecks, radius 16, mass 16. Fields as src/systems/aftermathWrecks.js gives a dead Wasp: type \"wreck\", a capsule physicsBody with that mass, data.parentType \"ship\", data.loot [], data.runCohort SURVIVAL_COHORT_TAG (src/systems/waveMaterialization.js), data.hulkVisual from victimVisualFor for a wasp_swarmer, data.killedAt. Then call this.registry.get(\"haul\").giveHaul({ coreId, shipIds }). They drop no loot.\n4. src/systems/haul.js, giveHaul({ coreId, shipIds }): only store it. In the next haul.update stamp the eight like any settled wreck, seat them through _stick with hit angles 45 degrees apart, with no haul:grew for each one, and keep the result in a third slot, state.haulParked, the same shape as state.haul and defined non-enumerable like it. A parked haul is NOT in state.haulFlying: that slot refuses other hero beats and bursts when you let go of something else. Each tick write the parked ships' places from their core, as for a held haul. The parked core is a loose body like any other; no reason ever bursts it; haul:machine on it does nothing.\n5. When the body on the pilot's Rope is the parked core, move the slot to state.haul, rebuild it at the felt weight and emit one haul:grew { count: 8, word: haulWordAt(8), ... }. From then on it is an ordinary full haul. If the parked core dies or the room is released, let its ships go where they are, with no burst. src/combat/haulState.js, haulKeepIds: add the parked core and its ships, so the breath between rounds does not sweep them away.\n6. It is never roped for him. It lies loose until he presses F at it, like anything else.\n7. Kiln, once, at landTick: this._emit(\"voice:say\", { channel: \"objective\", id: \"kiln.houseball\", text: \"That's mine. That's coming off the deposit.\", ttl: 5, speakerName: \"Kiln\" }), unless kilnSilentFor(state, the round number) (src/data/swarmJuice.js) says he is silent. There is no charge and no other text.\n8. The ring. src/audio/feelVerbCues.js, beside the haul sounds: on foundry:houseBall with links 2 or 1, sfx_haul_anvil at (x, z), rate 1.5, gain 0.8; with fell true, the same at rate 0.7, gain 1, at (toX, toZ). Links 3 is silent. No new recipe.\n9. How long it lasts. The links are in this._ball, for one run token, in memory only: broken links stay broken from round to round and when the run leaves the Foundry and comes back, a new run hangs a whole ball, and so does a run you quit and resume (it gets a new token). Once it has fallen it does not come back in that run. Practice behaves the same. In a room without the hall there is no ball. Once roped its eight ships count like any others, for the pay as well.\nthe fallen ball weighs about 168 (a core of 40 and eight ships of 16). The freight door of the train level gives way in one blow to a pilot's body of 120 or more at 55 (FOUNDRY_WALLS, key of west_freight; src/systems/foundryLevel.js counts a ship up to 60). So the ball is a fourth key to that door, and nothing has to be written for it. Put that in the test.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/survivalArena.js,src/systems/haul.js,src/combat/haulState.js,src/audio/feelVerbCues.js,test/foundry-house-ball.test.mjs,test/combat-verb-cues.test.mjs -- node --test test/foundry-house-ball.test.mjs test/foundry-house-ball-look.test.mjs test/haul.test.mjs test/haul-carries-over.test.mjs test/combat-verb-cues.test.mjs test/foundry-round-one-ammo.test.mjs\ntest/foundry-house-ball.test.mjs, in the Foundry harness with survivalArena, real breaks and real F presses. A haul of three let go into the ball: one foundry:houseBall with links 2; a haul of two none; a haul of five swung into it on the Rope sheds three and breaks no link; ten shots break none. The third link: the solid is gone, 24 ticks later nine wrecks stand 60 WU from where the pilot was, clear of every wall, with the pilot placed in turn by the start, by the west wall and in the middle of the hall. With the Rope free it is still loose 60 ticks later; F at it ropes it, readHaul counts 8, one haul:grew says PIRACY, and F again lets eight ships fly. Roped or not, it is there after the round changes. Letting another haul go does not burst it. Its line is said once. A new run has three links; nothing of the ball is in a save. In test/combat-verb-cues.test.mjs: links 3 asks no sound, 2 and 1 ask one each, the fall one.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-HOUSE-BALL"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Let a haul go into the ball three times. Each time a link falls and rings. The third time it drops beside you, eight dead ships in one lump. Press F and it is yours, and Kiln wants it on the deposit.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39829,7 +39721,6 @@
         "FND:CONTENT-HAUL-BRANCH-CARDS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is.",
         "The evolution deal is independent. When the haul earns its own cards, try one in the existing hand first. Keep the earned rank, a ready evolution and the boss reward. Skip a forced rotation that occupies a slot every other hand."
       ],
       "outcome": "Whatever you build, one card changes your haul: it shoots with you, it bounces, you throw ships at it, or you ram them on to it.",
@@ -39902,9 +39793,7 @@
       "tagAliases": [
         "FND:CONTENT-LIVE-CORES"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Build your haul on a hazard and it does what the hazard does: it shocks what it hits, sets things alight, pulls wrecks in, or stops every shot.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -39972,9 +39861,7 @@
       "tagAliases": [
         "FND:SIM-HAUL-BALE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Put three or more dead ships under a stamping press and they come out as one square lump: as strong as the whole pile, small enough to park.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40087,9 +39974,7 @@
       "tagAliases": [
         "FND:PLAY-ONE-VOICE-PER-DOCK"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Your first job ends with one new job on the board, not three strangers and a full page. After that each dock brings one voice, and it is about what you just did.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40211,9 +40096,7 @@
       "tagAliases": [
         "FND:PLAY-PARTS-BILL-CARD"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Every fitting and hull that takes metal says so beside its price: 28,000 cr. 18,667 with 40 of your metal. You have 12.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40272,9 +40155,7 @@
       "tagAliases": [
         "FND:PLAY-INDUSTRY-SHOWS-MAKEABLE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Dock and the workshop shows what you can make here first, then what is one thing short. Everything else is folded away.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40337,9 +40218,7 @@
       "tagAliases": [
         "FND:PLAY-WORKS-SAIL-TURRET-LINE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Inside your rock, one panel lets you raise a solar sail for power, a turret for guard, and a supply line to another claim nearby.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40373,7 +40252,7 @@
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 75,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -40430,7 +40309,7 @@
         "test/hud-seat-4-news-ticker-pills.test.mjs"
       ],
       "player": "The rock's own Works is where you build. Outside it you fly: no second building screen and no extra button on the glass.",
-      "design": "PLAY-WORKS-SAIL-TURRET-LINE has already moved the sail, the turret and the line into the Works. This job deletes Field Build whole. git grep -n -i -E \"fieldBuild|field-build|fb-pill|Field Build\" -- src tools test styles index.html is the list to work through.\n1. Delete src/ui/fieldBuild (three files) and styles/field-build.css, and its link in index.html. Nothing in src outside the folder uses its functions except src/ui/uiRoot.js.\n2. src/ui/uiRoot.js: the import, the door row 'fieldBuild', the mount with its ui:toggleFieldBuild listener, and the destroy lines. src/ui/bindings.js: the fieldBuild row, so Shift+B does nothing. src/data/inputContexts.js: 'fieldBuild' in the list. src/ui/input.js: the matchesBinding(ev, BINDINGS.fieldBuild) branch and the Escape branch on state.ui.fieldBuildActive. A saved custom key for it must be ignored on load: prove that in the test, and change the loader only if it is not.\n3. The chip. src/ui/hud.js: 'fb-pill-btn' and fieldBuildPill wherever the utility row collects its chips; the row is then Overhead, COMMS, HAIL, RADIO. src/ui/hudAvoidRects.js: FIELD_BUILD_SELECTOR. The .fb-pill rules in src/ui/views/hudStyles.js, src/ui/orrery/hudSkin.js, src/ui/orrery/visorHudSkin.js, styles/crucible.css and styles/hud.css: where a rule lists several selectors take out only this one.\n4. The camera. src/render/camera.js: the _fieldBuild fields, setFieldBuildMode, panFieldBuild, the zoom setter beside them, getFieldBuildState and the blend they drive. src/render/cameraFraming.js: composeChaseZoom loses its fourth argument, fieldBuild, so hullCeiling becomes the fourth. Its callers are one in this same file and those in test/one-chase-zoom.test.mjs: take the fourth argument out of each, and delete the one assertion about the build view. src/render/cameraDirector.js: the fieldBuildActive test. The ordinary frame must not move by a pixel: with the mode off every one of these was 1 or 0. Leave immediateFieldBuild in src/render/renderer.js alone; it is asteroid geometry.\n5. src/ui/agentFeedback.js: its two lines. tools/ui-bench.js and tools/ui-bench-overlays.js: stop importing and mounting it. scripts/probe-side-modes.mjs: the Field Build leg. scripts/engine/ratchets.json: the row for the deleted file. docs/systems/asteroid-works.md: say the Works is the one build screen. Then npm run generate -- --only=event-surface,ui-css,game-graph,modulepreload; never edit those outputs by hand. The text catalogue and docs/EVENT_ROUTING.md follow at the lead's next generate.\n6. The simulation keeps every method Field Build called in src/systems/asteroidSites.js and src/systems/beltEmpireSystem.js. Links, drones, turrets, doctrines and charters a pilot already has keep running and saving. In the named tests delete the cases that drive the deleted screen, its view model or its camera; keep every case that drives the site system.\n7. When done, that search shows no import, binding, event, selector or state field of the mode. What may remain: immediateFieldBuild, plain comments (reword one only when you are editing beside it), the sentence in test/demo-fix-hud-2.test.mjs and the generated text catalogue.",
+      "design": "Robin has not been asked whether this screen and its key (Shift+B) may go. Do not start before the yes.\nPLAY-WORKS-SAIL-TURRET-LINE has already moved the sail, the turret and the line into the Works. This job deletes Field Build whole. git grep -n -i -E \"fieldBuild|field-build|fb-pill|Field Build\" -- src tools test styles index.html is the list to work through.\n1. Delete src/ui/fieldBuild (three files) and styles/field-build.css, and its link in index.html. Nothing in src outside the folder uses its functions except src/ui/uiRoot.js.\n2. src/ui/uiRoot.js: the import, the door row 'fieldBuild', the mount with its ui:toggleFieldBuild listener, and the destroy lines. src/ui/bindings.js: the fieldBuild row, so Shift+B does nothing. src/data/inputContexts.js: 'fieldBuild' in the list. src/ui/input.js: the matchesBinding(ev, BINDINGS.fieldBuild) branch and the Escape branch on state.ui.fieldBuildActive. A saved custom key for it must be ignored on load: prove that in the test, and change the loader only if it is not.\n3. The chip. src/ui/hud.js: 'fb-pill-btn' and fieldBuildPill wherever the utility row collects its chips; the row is then Overhead, COMMS, HAIL, RADIO. src/ui/hudAvoidRects.js: FIELD_BUILD_SELECTOR. The .fb-pill rules in src/ui/views/hudStyles.js, src/ui/orrery/hudSkin.js, src/ui/orrery/visorHudSkin.js, styles/crucible.css and styles/hud.css: where a rule lists several selectors take out only this one.\n4. The camera. src/render/camera.js: the _fieldBuild fields, setFieldBuildMode, panFieldBuild, the zoom setter beside them, getFieldBuildState and the blend they drive. src/render/cameraFraming.js: composeChaseZoom loses its fourth argument, fieldBuild, so hullCeiling becomes the fourth. Its callers are one in this same file and those in test/one-chase-zoom.test.mjs: take the fourth argument out of each, and delete the one assertion about the build view. src/render/cameraDirector.js: the fieldBuildActive test. The ordinary frame must not move by a pixel: with the mode off every one of these was 1 or 0. Leave immediateFieldBuild in src/render/renderer.js alone; it is asteroid geometry.\n5. src/ui/agentFeedback.js: its two lines. tools/ui-bench.js and tools/ui-bench-overlays.js: stop importing and mounting it. scripts/probe-side-modes.mjs: the Field Build leg. scripts/engine/ratchets.json: the row for the deleted file. docs/systems/asteroid-works.md: say the Works is the one build screen. Then npm run generate -- --only=event-surface,ui-css,game-graph,modulepreload; never edit those outputs by hand. The text catalogue and docs/EVENT_ROUTING.md follow at the lead's next generate.\n6. The simulation keeps every method Field Build called in src/systems/asteroidSites.js and src/systems/beltEmpireSystem.js. Links, drones, turrets, doctrines and charters a pilot already has keep running and saving. In the named tests delete the cases that drive the deleted screen, its view model or its camera; keep every case that drives the site system.\n7. When done, that search shows no import, binding, event, selector or state field of the mode. What may remain: immediateFieldBuild, plain comments (reword one only when you are editing beside it), the sentence in test/demo-fix-hud-2.test.mjs and the generated text catalogue.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/uiRoot.js,src/ui/bindings.js,src/ui/input.js,src/ui/hud.js,src/ui/hudAvoidRects.js,src/ui/views/hudStyles.js,src/ui/orrery/hudSkin.js,src/ui/orrery/visorHudSkin.js,src/ui/agentFeedback.js,src/data/inputContexts.js,src/render/camera.js,src/render/cameraDirector.js,src/render/cameraFraming.js,styles/crucible.css,styles/hud.css,index.html,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js,src/core/mainToSimEventSurface.js,styles/hud-flight.generated.css,docs/systems/asteroid-works.md,scripts/engine/ratchets.json,scripts/probe-side-modes.mjs,tools/ui-bench.js,tools/ui-bench-overlays.js,test/adventure-restore-camera.test.mjs,test/one-chase-zoom.test.mjs,test/asteroid-field-city-network.test.mjs,test/belt-empire-and-interior-puzzle.test.mjs,test/hud-power-bar.test.mjs,test/hud-edge-marker.test.mjs,test/hud-seat-4-news-ticker-pills.test.mjs -- node --test test/adventure-restore-camera.test.mjs test/one-chase-zoom.test.mjs test/asteroid-field-city-network.test.mjs test/belt-empire-and-interior-puzzle.test.mjs test/hud-power-bar.test.mjs test/hud-edge-marker.test.mjs test/hud-seat-4-news-ticker-pills.test.mjs\nnode scripts/generated.mjs --check --only=event-surface,ui-css,game-graph,modulepreload passes. No replay moves.\nLook: node scripts/ui-bench.mjs --shot=flight and --shot=flight-hud-overlaps, and open both PNGs: the chip row closes up with no gap and nothing sits on the WANTED banner. Then node scripts/ui-bench.mjs --shot=flight --walk.",
       "deletes": [
         "src/ui/fieldBuild/fieldArchitectPanels.js",
@@ -40442,9 +40321,7 @@
       "tagAliases": [
         "FND:STRUCT-ONE-BUILD-DOOR"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The rock's own Works is where you build. Outside it you fly: no second building screen and no extra button on the glass.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40465,7 +40342,7 @@
           "composeChaseZoom loses its fourth argument. Every caller must be changed in the same commit or the camera jumps.",
           "The simulation keeps every method the old screen called. Only the screen goes."
         ],
-        "level": "any"
+        "level": "strong"
       }
     },
     {
@@ -40507,9 +40384,7 @@
       "tagAliases": [
         "FND:CONTENT-OUTLAW-LADDER-BACK"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The fixer comes back with a tug on a hook, a strongbox in a convoy, and the drawer at the bottom of the tower.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40612,9 +40487,7 @@
       "tagAliases": [
         "FND:CONTENT-DACE-HOLM-TOLL"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "A raider takes a cut from Dace Holm every month. Break it, drag it home, and the toll stops.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40755,9 +40628,7 @@
       "tagAliases": [
         "FND:LOAD-SKY-LIGHT-PACKED"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The metal looks exactly the same and the game arrives sooner.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40860,9 +40731,7 @@
       "tagAliases": [
         "FND:GATE-WEB-EDITION"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Click a link and the Foundry arrives in the tab: no store, no download, no account.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -40981,9 +40850,7 @@
       "tagAliases": [
         "FND:PLAY-BROWSER-KEEPS-OFF"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "In a tab, no flying key reloads the page, scrolls it, opens a menu or a search box. The Swarm door offers full screen. In a fight Escape always pauses.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41036,9 +40903,7 @@
       "tagAliases": [
         "FND:PLAY-GRAPHICS-LET-GO"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "If the graphics card gives up and does not come back, the game tells you, says what happens to your run, and reloads with one press.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41155,9 +41020,7 @@
       "tagAliases": [
         "FND:PLAY-BEAT-MY-SENTENCE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "One key copies \"412 years in the Foundry. LARCENY ×3. Beat it:\" and a link. Your friend opens it, flies the same rounds, and is told how they did against you.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
@@ -41206,9 +41069,7 @@
       "tagAliases": [
         "FND:PLAY-WEB-ON-A-PHONE"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "Open the link on a phone and you see the thing itself, one honest line, and a key that sends the link to where you will play it. Or play right there.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41272,9 +41133,7 @@
       "tagAliases": [
         "FND:PLAY-WEB-WISHLIST"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "If you liked it, the way to the store is where you would look for it. It never interrupts.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41334,9 +41193,7 @@
       "tagAliases": [
         "FND:GATE-STORE-KEY-SHELL"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "In the free download, \"Wishlist SpaceFace\" opens the store in your browser.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41394,9 +41251,7 @@
       "tagAliases": [
         "FND:DIRECT-WEB-GOES-PUBLIC"
       ],
-      "leadNotes": [
-        "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
-      ],
+      "leadNotes": [],
       "outcome": "The link is quick, works on the machine you have, and is up because the owner chose to put it up.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md",
       "craft": {
@@ -41827,7 +41682,8 @@
         "test/swarm-survive-easy.test.mjs",
         "test/swarm-stakes-haul.test.mjs",
         "test/swarm-door-goal.test.mjs",
-        "test/gap-new-pilot-ramp.test.mjs"
+        "test/gap-new-pilot-ramp.test.mjs",
+        "src/data/haul.js"
       ],
       "tests": [
         "test/swarm-survive-easy.test.mjs",
@@ -41836,8 +41692,8 @@
         "test/night-r038.test.mjs"
       ],
       "player": "On Matinee a knock costs you one ship and they hit softer. On No Refunds it costs you five.",
-      "design": "Today a harder setting only sends more ships, which is more ammunition and double pay, and the easiest one never hits softer once the first three runs are over.\n1. src/data/swarmStakes.js: two new fields on each setting. Pressure, Scrap, score and the cap do not change. knock, the ships lost to a wall, a machine, a ship too heavy or a lit Dart: Matinee 1, House Rules 3, Late Show 4, No Refunds 5. pilotDamage: Matinee 0.7, the others 1.\n2. src/systems/haul.js reads knock from swarmStakeFor(run.telemetry.swarmStake) wherever it uses the knock count of 3. A Lancer still takes one.\n3. src/data/difficulty.js, the Swarm branch of difficultyDamageScale: a hit on the pilot takes the smaller of the new-pilot scale and pilotDamage, never the two multiplied.\n4. The lines at the door. Matinee: \"Fewer ships. They hit softer. Half score.\" Late Show: \"More ships. Four come off at a time. Score and a half.\" No Refunds: \"Most ships. Five come off at a time. Double score.\" House Rules keeps its line.\n5. Rewrite the header of swarmStakes.js, which promises that nothing touches damage, and the two test cases that expect full damage on Matinee: the end of the ramp test in test/swarm-survive-easy.test.mjs, and 'a first run on any stake takes the one newcomer ramp once, never a product' in test/gap-new-pilot-ramp.test.mjs, where every damage scale above 0.7 becomes 0.7 and the loss ratios follow from that.\n\nNOTE OF 1 JANUARY 2027, newer than the text above and it wins: haulKnockTakes(cause, count) in src/data/haul.js now decides how many come off, and a wall already takes a third at most. Give it a third argument, the knock count of the setting, 3 when it is missing, and use it wherever HAUL.knockCount stands in that function. The lines at the door have changed too and count in years. Write: Matinee \"Fewer ships. They hit softer. Half the sentence.\" Late Show \"More ships. Four come off at a time. Half as long again.\" No Refunds \"Most ships. Five come off at a time. Double time.\"",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmStakes.js,src/data/difficulty.js,src/systems/haul.js,test/swarm-survive-easy.test.mjs,test/swarm-stakes-haul.test.mjs,test/swarm-door-goal.test.mjs,test/gap-new-pilot-ramp.test.mjs -- node --test test/gap-new-pilot-ramp.test.mjs test/swarm-stakes-haul.test.mjs test/swarm-door-goal.test.mjs test/swarm-survive-easy.test.mjs test/haul.test.mjs. One wall hit sheds 1, 3, 4 and 5; a fourth-run pilot on Matinee takes 0.7; a first-run pilot on Matinee takes the smaller of the two, not the product. Then the same own-tree -- npm run -s check:sim:quick; no House Rules replay moves.",
+      "design": "Today a harder setting only sends more ships, which is more ammunition and double pay, and the easiest one never hits softer once the first three runs are over.\n1. src/data/swarmStakes.js: two new fields on each setting. Pressure, Scrap, score and the cap do not change. knock, the ships lost to a wall, a machine, a ship too heavy or a lit Dart: Matinee 1, House Rules 3, Late Show 4, No Refunds 5. pilotDamage: Matinee 0.7, the others 1.\n2. src/data/haul.js decides how many ships come off: haulKnockTakes(cause, count). Give it a third argument, knock = HAUL.knockCount, and use it in both places where HAUL.knockCount stands in that function. A wall still takes a third of the lump at most. In src/systems/haul.js pass swarmStakeFor(run.telemetry.swarmStake).knock wherever that function is called in a Swarm run, and nothing in Adventure. A Lancer still takes one.\n3. src/data/difficulty.js, the Swarm branch of difficultyDamageScale: a hit on the pilot takes the smaller of the new-pilot scale and pilotDamage, never the two multiplied.\n4. The lines at the door, field line. Matinee: \"Fewer ships. They hit softer. Half the sentence.\" Late Show: \"More ships. Four come off at a time. Half as long again.\" No Refunds: \"Most ships. Five come off at a time. Double time.\" House Rules keeps its own.\n5. Rewrite the header of swarmStakes.js, which promises that nothing touches damage, and the two test cases that expect full damage on Matinee: the end of the ramp test in test/swarm-survive-easy.test.mjs, and 'a first run on any stake takes the one newcomer ramp once, never a product' in test/gap-new-pilot-ramp.test.mjs, where every damage scale above 0.7 becomes 0.7 and the loss ratios follow from that.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/haul.js,src/data/swarmStakes.js,src/data/difficulty.js,src/systems/haul.js,test/swarm-survive-easy.test.mjs,test/swarm-stakes-haul.test.mjs,test/swarm-door-goal.test.mjs,test/gap-new-pilot-ramp.test.mjs -- node --test test/gap-new-pilot-ramp.test.mjs test/swarm-stakes-haul.test.mjs test/swarm-door-goal.test.mjs test/swarm-survive-easy.test.mjs test/haul.test.mjs. One hit on a machine with a full haul sheds 1, 3, 4 and 5, one on a wall never more than a third; a fourth-run pilot on Matinee takes 0.7; a first-run pilot on Matinee takes the smaller of the two, not the product. Then the same own-tree -- npm run -s check:sim:quick; no House Rules replay moves.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -43265,9 +43121,7 @@
       "tagAliases": [
         "FND:FX-RAIDED-MACHINE-LAMP"
       ],
-      "leadNotes": [
-        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
-      ],
+      "leadNotes": [],
       "outcome": "You can see at a glance which machine is being raided.",
       "craft": {
         "level": "any",
@@ -43331,9 +43185,7 @@
       "tagAliases": [
         "FND:STRUCT-HUD-DECISION-LINE"
       ],
-      "leadNotes": [
-        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
-      ],
+      "leadNotes": [],
       "outcome": "Nothing visible changes; the game carries less dead code.",
       "craft": {
         "moment": "You open a file to fix a warning light, and everything in it is real.",
@@ -44779,9 +44631,7 @@
       "tagAliases": [
         "FND:CONTENT-ORLA-POD-PAYS"
       ],
-      "leadNotes": [
-        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
-      ],
+      "leadNotes": [],
       "outcome": "You tow the stray pod into the Helios berth. \"Orla's load. 200 cr.\" With two dead raiders stuck to it, the dock pays for those as well.",
       "craft": {
         "moment": "The berth lamps pick out the dented pod swinging in behind you. One line, one sum: \"Orla's load. 200 cr.\" It is the first honest money in the game, and you know you could have kept it.",
@@ -44845,9 +44695,7 @@
       "tagAliases": [
         "FND:CONTENT-BRING-THREE-FIELD"
       ],
-      "leadNotes": [
-        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
-      ],
+      "leadNotes": [],
       "outcome": "The marker leads to the outer field. Three Wasps are tearing at a dead freighter. Rope the freighter out from under them and hit them with it. The moment three are stuck to your line, the marker swings round to Helios.",
       "craft": {
         "moment": "Through the rocks you see sparks: three small ships worrying a dead freighter like gulls. You have no weapon worth the name. You do have a Rope, and what they are standing on weighs 160. You take it, they turn, and the first one meets it at speed.",
@@ -44913,9 +44761,7 @@
       "tagAliases": [
         "FND:PLAY-FIRST-BOARD-ONE-JOB"
       ],
-      "leadNotes": [
-        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
-      ],
+      "leadNotes": [],
       "outcome": "You hand Kessler his sample. The board behind him holds one fresh card: \"Bring me three.\" Fly out, come back, and the whole board is open.",
       "craft": {
         "moment": "The sample is gone, the money is in, and where you expect a wall of text there is one card pinned in the middle of the board. Three words. You are out of the door in ten seconds.",
@@ -45329,9 +45175,7 @@
       "tagAliases": [
         "FND:FX-STERN-STEEL"
       ],
-      "leadNotes": [
-        "Area 4 plan review, 1 January 2027: split from FX-STERN-SECOND-FACE. Exact parts from FX-SHIV-BURNER and FX-HORNET-COLLAR, checked against the ship files."
-      ],
+      "leadNotes": [],
       "outcome": "From behind, the Shiv is one fat striped burner between two small jets. The Hornet has a striped collar bolted to its spine.",
       "craft": {
         "level": "any",
@@ -45388,9 +45232,7 @@
       "tagAliases": [
         "FND:FX-GATE-ARMS"
       ],
-      "leadNotes": [
-        "Area 4 plan review, 1 January 2027: split from FX-GATE-TRANSIT so that the gate itself moves first and the load on the Rope crosses too."
-      ],
+      "leadNotes": [],
       "outcome": "When a jump starts, two arms swing in from the sides of the gate and clang shut on your ship, one, two. The contact lights tick round the ring, faster and faster. Then the arms fly open and you are gone.",
       "craft": {
         "level": "any",
@@ -45451,9 +45293,7 @@
       "tagAliases": [
         "FND:SIM-GATE-BRINGS-LOAD"
       ],
-      "leadNotes": [
-        "Area 4 plan review, 1 January 2027: split from FX-GATE-TRANSIT so that the gate itself moves first and the load on the Rope crosses too."
-      ],
+      "leadNotes": [],
       "outcome": "You have a wreck on the Rope worth more than your ship, and the buyer is one sector over. So you drag it into the gate. The gate groans, throws you both, and you come out with it still swinging behind you.",
       "craft": {
         "level": "claude",
@@ -45629,9 +45469,7 @@
       "tagAliases": [
         "FND:SIM-YARD-FACE"
       ],
-      "leadNotes": [
-        "Area 4 plan review, 1 January 2027: a literal part split off a larger row so a smaller model can build it whole."
-      ],
+      "leadNotes": [],
       "outcome": "Lay a pipe, install a drill, lose a smelter to raiders: what you see from your ship changes at once, because the rock itself carries the list.",
       "craft": {
         "level": "any",
@@ -45690,9 +45528,7 @@
       "tagAliases": [
         "FND:FX-STATION-SLEDS"
       ],
-      "leadNotes": [
-        "Area 4 plan review, 1 January 2027: a literal part split off a larger row so a smaller model can build it whole."
-      ],
+      "leadNotes": [],
       "outcome": "In front of the berth a long rail hangs under the lane. Two sleds run along it with crates on, pass each other, stop at the ends, and start again. Park in the way and one brakes hard, nods, and waits until you move.",
       "craft": {
         "level": "any",
