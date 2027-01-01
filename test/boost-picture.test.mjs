@@ -94,10 +94,12 @@ test('the burst stays where it was fired while the ship goes, and is gone in hal
 });
 
 test('the last of the tank is a cough', () => {
-  const size = (power) => { const { blast, seen } = kicked(0, power); return [blast.reach * blast.throat * blast.env.trailRadiance, seen.light, seen.sparks]; };
+  const size = (power) => { const { blast, seen } = kicked(0, power); return [blast.reach * blast.throat * blast.env.trailRadiance, seen.light]; };
   const full = size(1), weak = size(0.3);
-  for (let i = 0; i < 3; i++) assert.ok(weak[i] < full[i] / 2.5, `${i}: ${weak[i]} ${full[i]}`);
+  assert.ok(weak[1] < full[1] / 2.5, `${weak[1]} ${full[1]}`);
   assert.ok(weak[0] < full[0] / 5);
+  // At the speed of a kick loose sparks are left behind at once, as a fan of coloured sticks.
+  assert.equal(kicked(0).seen.sparks, 0);
 });
 
 const LOAD = { id: 2, type: 'asteroid', alive: true, radius: 20, pos: { x: 90, y: 0, z: 0 }, vel: { x: 0, z: 200 }, data: { materialId: 'ice' } };

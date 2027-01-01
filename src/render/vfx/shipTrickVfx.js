@@ -108,7 +108,8 @@ export function presentSling(owner, view, p, load) {
 
 /** The kick: the jets that threw the ship blow one short burst straight away from the push (slingWake.js), which lights
  *  the plating it left and stays in space where it was fired while the ship goes. All of it is as big as the kick was:
- *  the last of the tank is a cough. */
+ *  the last of the tank is a cough. No sparks: the ship is gone before they spread, and they stay behind as a fan of
+ *  coloured sticks beside the fire. */
 export function presentKick(owner, view, ship, heading, angle, power) {
   const p = clamp01(power), { plumeCore: core = CYAN, plumeHalo: halo = core } = getEngineProfileBase(owner._profileIdForRow?.(ship));
   owner._wakeVfx?.('slingWake');
@@ -116,10 +117,6 @@ export function presentKick(owner, view, ship, heading, angle, power) {
   const { x, y, z } = readPresentedPose(ship, owner.state, fromPose), r = ship.radius || 10;
   const dx = -Math.cos(heading), dz = -Math.sin(heading), mx = x + dx * r, mz = z + dz * r;
   owner._eventLight?.({ x: mx, y, z: mz }, 'collision', { color: core, peak: 8 * p * p, decay: 8, distance: 40 + r * 7 * p, height: 9 });
-  const pool = owner._leanEffects;
-  if (!pool || view.still || p < 0.2) return;
-  const at = owner._toLocalXZ(mx, mz, shedAt), seed = hash32(ship.id | 0, Math.round(mx * 8), Math.round(mz * 8));
-  spawnImpactSparks(pool, at.x, y + 1, at.z, heading + Math.PI, 0.55, 60, 110 + 190 * p, 1 + 11 * p * p, seed, 0.5 + 0.7 * p);
 }
 
 // How much faster than the ship the metal leaves: under this it drops behind at once and is only litter in the wake.
