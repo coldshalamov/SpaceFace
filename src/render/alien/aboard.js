@@ -29,8 +29,8 @@ export function createCreature() {
   const light = new T.PointLight(0x3a8cff, 0, 62, 1.6);
   return {
     mesh: bell.mesh, body, light,
-    /** lines: [{ x, y, r, load }]. wave: seconds since it threw a ring. dark: 0..1, the fires are out. */
-    update({ t, dt, hand, hull, lines, wave = 99, thrust = 0, dark = 0 }, camera, width, height) {
+    /** lines: [{ x, y, r, load }]. span: how wide the bell is, metres from the middle. wave: seconds since it threw a ring. dark: 0..1, the fires are out. */
+    update({ t, dt, hand, hull, lines, wave = 99, thrust = 0, dark = 0, span = BELL }, camera, width, height) {
       push = T.MathUtils.damp(push, thrust, 6, dt);
       beat = (beat + dt / (2.7 - 1.75 * push)) % 1;
       lit = T.MathUtils.damp(lit, 1 - 0.55 * dark, 3, dt);
@@ -41,7 +41,7 @@ export function createCreature() {
       const lean = Math.min(0.3, v * 0.0018) / (v || 1);
       const rings = [
         { x: hand.x, y: hand.y, ...roundOnGlass(camera, hand, 15 * px), hole: 0.8, at: AT_HAND, spin: 0.5, draw: press * 0.9 },
-        { x: hull.x, y: hull.y, r: BELL, rise: RISE, hole: 0.42, at: AT_HULL, light: lit, draw: pulse * (0.45 + 0.4 * push) + press * 0.8,
+        { x: hull.x, y: hull.y, r: span, rise: RISE * span / BELL, hole: 0.42, at: AT_HULL, light: lit, draw: pulse * (0.45 + 0.4 * push) + press * 0.8,
           spin: 0.07, sx: hull.vx * lean, sy: hull.vy * lean },
         { x: hull.x, y: hull.y, r: 14 + 150 * (1 - (1 - Math.min(1, Math.max(0, far))) ** 2), hole: 0.93, spin: 0.4, ripple: 1.2,
           grow: out ? 260 * (1 - far) : 0, light: out ? 1.5 * (1 - ease((far - 0.45) / 0.55)) : 0 },

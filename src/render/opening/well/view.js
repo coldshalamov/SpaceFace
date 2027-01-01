@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createThing } from '../thing/draw.js';
+import { createCreature } from '../../alien/aboard.js';
 import { createTaking } from '../thing/taking.js';
 import { fitDrawer } from '../thing/drone.js';
 import { at, loadKit } from './kit.js';
@@ -12,16 +12,20 @@ import { actors } from './actors.js';
 export async function createWellView(site, canvas, flight) {
   const [stage, kit, asset] = await Promise.all([roomStage(site.state, canvas, flight, site.beat.inbound), loadKit(site.beat.inbound),
     new GLTFLoader().loadAsync('./assets/ships/parts/places/place_mining_drone.glb')]);
-  const thing = createThing(), grade = createTaking();
+  const thing = createCreature(), grade = createTaking();
   const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
-  if (!site.beat.inbound) at(scene, drone.root);
+  if (!site.beat.inbound) {
+    at(scene, drone.root);
+    at(scene, thing.light);
+  }
   const camera = new T.PerspectiveCamera(50, innerWidth / innerHeight, 2, 780);
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
-  const lights = !inbound && chamber(scene, kit, site);
+  const well = !inbound && !site.hall && at(scene, new T.Group());
+  const lights = well && chamber(well, kit, site);
+  const hall = !inbound && await (await import('../cabinet/out.js')).outbound(scene, kit, site, drone, camera);
   const play = !inbound && actors(scene, kit, site);
-  const samples = [];
   const p = site.pilot;
   const chase = !inbound && followDrawer(camera, site);
   function resize() {
@@ -42,29 +46,21 @@ export async function createWellView(site, canvas, flight) {
         stage.draw(camera);
         return;
       }
-      const age = now - site.fist.end;
-      const distance = chase.follow(dt, now);
-      lights(now, camera);
+      chase.follow(dt, now);
+      if (well) well.visible = !site.hall;
+      if (site.hall) hall(now);
+      else lights(now, camera);
       play.draw(now, dt, camera);
       const pos = this.aim(x, y);
       const hand = { x: pos.x, y: -pos.z, nx: 2 * x / innerWidth - 1, ny: 1 - 2 * y / innerHeight };
-      samples.push({ ...hand, now });
-      while (samples.length > 1 && samples[1].now < now - 0.06) samples.shift();
-      const past = samples[0];
-      hand.vx = (hand.x - past.x) / Math.max(0.001, now - past.now);
-      hand.vy = (hand.y - past.y) / Math.max(0.001, now - past.now);
       const afterFire = site.out ? now - site.out : 0;
       const darkness = T.MathUtils.smoothstep(afterFire, 0.75, 0.85)
         * (1 - T.MathUtils.smoothstep(afterFire, 3.85, 4.25));
-      const reach = [];
-      if (site.returning || (!site.out && now - site.tornAt > 38)) {
-        for (let i = 0; i < 9; i++) reach.push({ x: 70 + 26 * Math.cos(i * 0.7), y: 300 + 26 * Math.sin(i * 0.7) });
-      }
-      if (site.fist.impulse && age < 0.45) reach[5] = { x: p.pos.x, y: -p.pos.z - 35 };
-      site.lines.forEach(({ b }, i) => { reach[i] = { x: b.pos.x, y: -b.pos.z }; });
-      const pxPerM = innerHeight / (2 * distance * Math.tan(camera.fov * Math.PI / 360));
-      thing.update({ hand, hull: { x: p.pos.x, y: -p.pos.z }, grains: 9216, arms: 9,
-        time: now, pxPerM, mood: 'whole', unfold: 1 - darkness, reach }, camera, innerWidth, innerHeight);
+      const input = site.state.input;
+      thing.update({ t: now, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
+        lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: site.hall ? 11 : 15, dark: darkness }, camera, innerWidth, innerHeight);
+      drone.root.scale.setScalar(site.hall ? 1.55 : 1);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
       drone.update(now, thing.body.grade, 0.25, true);
