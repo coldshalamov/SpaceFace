@@ -115,3 +115,33 @@ test('a retired rock still sitting in a stale bucket loses its markers immediate
   assert.equal(h._seamMarkers.mesh.count, 2, 'only the live rock keeps its seam markers');
   h._seamMarkers.mesh.dispose();
 });
+
+test('a parked pilot sees the same marks as a fresh solve, through moves, scans, spins and losses', () => {
+  const field = () => Array.from({ length: 6 }, (_, i) => rock(20 + i, 30 * i - 80, 25 * (i % 3) - 30));
+  const eye = { x: 12, y: 300, z: 40 };
+  const rocks = field(), kept = host([player, ...rocks]);
+  const steps = [
+    () => {}, () => {}, () => { rocks[2].pos.x += 3; }, () => {}, () => { rocks[3].rot = 0.7; },
+    () => { rocks[1].data.scanHighlightUntil = 99; }, () => {}, () => { eye.x += 5; }, () => {},
+    () => { rocks[0].alive = false; }, () => { rocks[4].data.seams = rocks[4].data.seams.slice(1); }, () => {},
+  ];
+  const aim = (h, i) => {
+    h._t = i / 9;
+    h.state.render = { ...h.state.render, camera: { position: { ...eye } } };
+    h._updateSeamMarkers(1 / 60);
+    return h._seamMarkers.mesh;
+  };
+  steps.forEach((step, i) => {
+    step();
+    const fresh = host([player, ...rocks]);
+    const a = aim(kept, i), b = aim(fresh, i);
+    assert.equal(a.count, b.count, `step ${i}`);
+    for (const [key, size] of [['instanceMatrix', 16], ['instanceColor', 3]]) {
+      for (let k = 0; k < a.count * size; k++) {
+        assert.ok(Math.abs(a[key].array[k] - b[key].array[k]) < 1e-5, `step ${i} ${key} ${k}`);
+      }
+    }
+    b.dispose();
+  });
+  kept._seamMarkers.mesh.dispose();
+});

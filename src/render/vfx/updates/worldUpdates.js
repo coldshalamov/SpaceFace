@@ -79,7 +79,7 @@ import { frameClock, worldNowFor } from '../../worldFrame.js';
 import { hitFlashLevel } from '../bodyHitRead.js';
 
 import { ShipMarkers } from '../kit/shipMarkers.js';
-import { mineralSeamTint, writeMineralSeam } from '../mineralSeams.js';
+import { mineralSeamTint, pulseMineralSeam, writeMineralSeam } from '../mineralSeams.js';
 import { StationNightLightLayer } from '../stationNightLights.js';
 import { collectHeatedMaterialBodies } from '../statusMatterVfx.js';
 import { indexMembershipEpoch } from '../vfxWakeRegistry.js';
@@ -844,6 +844,14 @@ export function updateSeamMarkers(vfx, dt) {
       hot: mineralSeamTint(vfx._seamHot, 0.82 * 1.15),
       lock: mineralSeamTint(vfx._seamLock, 0.82 * 1.15),
     };
+    // Parked among still rocks, only the pulse moves. Each rock remembers where its cuts were last
+    // solved, and while neither it nor the camera has moved they only change size.
+    const held = sm.held ??= { rocks: [], turn: new Float64Array(sm.CAP * 2), x: NaN, y: NaN, z: NaN, shiftX: NaN, shiftZ: NaN };
+    const eyeX = eye?.x ?? 0, eyeY = eye?.y ?? 0, eyeZ = eye?.z ?? 0;
+    const parked = held.x === eyeX && held.y === eyeY && held.z === eyeZ && held.shiftX === shiftX && held.shiftZ === shiftZ;
+    held.x = eyeX; held.y = eyeY; held.z = eyeZ; held.shiftX = shiftX; held.shiftZ = shiftZ;
+    const turn = held.turn;
+    let drawn = 0;
     let n = 0;
     let nearby = false;
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
@@ -859,9 +867,24 @@ export function updateSeamMarkers(vfx, dt) {
       if (meshes && (!host || host.visible === false || host.position?.y < -0.1)) continue;
       const scanned = (e.data.scanHighlightUntil || 0) > simTime;
       const seamLocked = e.id === vfx._miningSeamPulseId && simTime <= vfx._miningSeamPulseUntil;
-      const cr = Math.cos(e.rot || 0), sr = Math.sin(e.rot || 0);
-      const radius = e.radius || 8;
-      const scale = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * pulse * Math.min(2.2, 0.7 + radius * 0.05);
+      const rot = e.rot || 0, radius = e.radius || 8;
+      const size = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * Math.min(2.2, 0.7 + radius * 0.05);
+      const rock = held.rocks[drawn] ??= { e: null, seams: null, count: 0, n: -1, x: 0, z: 0, rot: 0, radius: 0, size: 0 };
+      drawn++;
+      const still = parked && rock.e === e && rock.n === n && rock.seams === seams && rock.count === seams.length
+        && rock.x === e.pos.x && rock.z === e.pos.z && rock.rot === rot && rock.radius === radius && rock.size === size;
+      if (still) {
+        if (colorStart >= 0) {
+          markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, colorStart, n - colorStart);
+          colorStart = -1;
+        }
+        const end = Math.min(sm.CAP, n + seams.length);
+        for (; n < end; n++) pulseMineralSeam(matrices, n * 16, turn[n * 2], turn[n * 2 + 1], pulse);
+        continue;
+      }
+      rock.e = e; rock.n = n; rock.seams = seams; rock.count = seams.length;
+      rock.x = e.pos.x; rock.z = e.pos.z; rock.rot = rot; rock.radius = radius; rock.size = size;
+      const cr = Math.cos(rot), sr = Math.sin(rot);
       // Scale carries the pulse. All cuts on this rock share the same tint.
       const { r, g, b } = seamLocked ? tint.lock : scanned ? tint.hot : tint.dim;
       for (let s = 0; s < seams.length && n < sm.CAP; s++) {
@@ -869,7 +892,7 @@ export function updateSeamMarkers(vfx, dt) {
         const dx = seam.x - e.pos.x, dz = seam.z - e.pos.z;
         seam.x += shiftX;
         seam.z += shiftZ;
-        writeMineralSeam(matrices, n * 16, eye, seam, dx, dz, radius, scale);
+        writeMineralSeam(matrices, n * 16, eye, seam, dx, dz, radius, size, pulse, turn, n * 2);
         const colorBase = n * 3;
         if (seamColorArray[colorBase] !== r || seamColorArray[colorBase + 1] !== g || seamColorArray[colorBase + 2] !== b) {
           seamColorArray[colorBase] = r;
