@@ -44,7 +44,7 @@
 
 **Check.** Unplug the network. Everything works.
 
-**Now.** Partly — the game runs locally, `docs/systems/platforms.md`. Boards and cloud saves are rows GATE-FRIENDS-YEARS and GATE-STEAM-CLOUD.
+**Now.** Partly — the game runs locally, `docs/systems/platforms.md`. Cloud saves are row GATE-STEAM-CLOUD. Friends compete by link (PLAY-BEAT-MY-SENTENCE); Steam boards were closed on 1 January 2027.
 
 **Picture.** No
 

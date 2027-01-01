@@ -44,7 +44,7 @@
 
 **Check.** You see one name you know, just above yours.
 
-**Now.** Not built — row GATE-FRIENDS-YEARS open. Local records are live.
+**Now.** Local records are live. Friends compete by link in row PLAY-BEAT-MY-SENTENCE; Steam boards were closed on 1 January 2027.
 
 **Picture.** No
 
