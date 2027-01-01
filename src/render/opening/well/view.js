@@ -6,6 +6,7 @@ import { fitDrawer } from '../thing/drone.js';
 import { at, loadKit } from './kit.js';
 import { chamber } from './chamber.js';
 import { roomStage } from './stage.js';
+import { followDrawer } from './camera.js';
 import { actors } from './actors.js';
 
 export async function createWellView(site, canvas, flight) {
@@ -15,14 +16,14 @@ export async function createWellView(site, canvas, flight) {
   const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
   if (!site.beat.inbound) at(scene, drone.root);
-  const camera = new T.PerspectiveCamera(61, 1, 2, 780);
+  const camera = new T.PerspectiveCamera(50, innerWidth / innerHeight, 2, 780);
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
   const lights = !inbound && chamber(scene, kit, site);
   const play = !inbound && actors(scene, kit, site);
   const samples = [];
   const p = site.pilot;
-  if (!inbound) camera.position.set(p.pos.x, 305, site.beat.id === 'well' ? -302 : p.pos.z);
+  const chase = !inbound && followDrawer(camera, site);
   function resize() {
     stage.resize();
     camera.aspect = innerWidth / innerHeight;
@@ -33,9 +34,7 @@ export async function createWellView(site, canvas, flight) {
     resize,
     aim(x, y) {
       if (inbound) return inbound.aim(x, y);
-      const scale = 2 * camera.position.y * Math.tan(camera.fov * Math.PI / 360) / innerHeight;
-      return { x: camera.position.x + (x - innerWidth / 2) * scale,
-        z: camera.position.z + (y - innerHeight / 2) * scale };
+      return chase.aim(x, y, innerWidth, innerHeight);
     },
     draw(dt, now, x, y) {
       if (inbound) {
@@ -43,15 +42,9 @@ export async function createWellView(site, canvas, flight) {
         stage.draw(camera);
         return;
       }
-      const intro = site.beat.id === 'well' ? 1 - T.MathUtils.smoothstep(now, 2, 4) : 0;
       const age = now - site.fist.end;
-      const punch = site.fist.impulse && age < 0.45 ? Math.sin(age * Math.PI / 0.45) * 16 : 0;
-      const follow = 1 - Math.exp(-12 * dt);
-      camera.position.x += (p.pos.x - camera.position.x) * follow;
-      camera.position.z += (T.MathUtils.lerp(p.pos.z - 15, -302, intro) - camera.position.z) * follow;
-      camera.position.y = T.MathUtils.lerp(site.beat.camera, 305, intro) - punch;
+      const distance = chase.follow(dt, now);
       lights(now);
-      camera.updateMatrixWorld();
       play.draw(now, dt, camera);
       const pos = this.aim(x, y);
       const hand = { x: pos.x, y: -pos.z, nx: 2 * x / innerWidth - 1, ny: 1 - 2 * y / innerHeight };
@@ -69,7 +62,7 @@ export async function createWellView(site, canvas, flight) {
       }
       if (site.fist.impulse && age < 0.45) reach[5] = { x: p.pos.x, y: -p.pos.z - 35 };
       site.lines.forEach(({ b }, i) => { reach[i] = { x: b.pos.x, y: -b.pos.z }; });
-      const pxPerM = innerHeight / (2 * camera.position.y * Math.tan(camera.fov * Math.PI / 360));
+      const pxPerM = innerHeight / (2 * distance * Math.tan(camera.fov * Math.PI / 360));
       thing.update({ hand, hull: { x: p.pos.x, y: -p.pos.z }, grains: 9216, arms: 9,
         time: now, pxPerM, mood: 'whole', unfold: 1 - darkness, reach }, camera, innerWidth, innerHeight);
       drone.root.position.copy(p.pos);
