@@ -104,3 +104,66 @@ export function killPilot(host) {
   system('combat').kill(pilot, killer?.id ?? null);
   return { down: pilot.alive === false };
 }
+
+/**
+ * What the first ram and the first kills cost, timed inside the worker while its own clock steps the world
+ * between awaits. The first time code runs the engine still has to compile it, so the first ram and the first
+ * kills are often the dearest steps in the run and later ones show the warmed cost. `step` is the median quiet
+ * step and `quietWorst` its worst; `ram1` and `ram2` are the worst step while a staged raider rams the pilot
+ * ('no contact' when no impact named the raider); each `killN` is the kill call plus the worst step after it,
+ * because a kill is written partly in the call and partly in the steps that follow. Every number is
+ * milliseconds, rounded to one decimal. A software-rendered GitHub machine shares its processors with the
+ * picture, so compare kill1 with kill2, kill4 and quietWorst, never with a frame.
+ */
+export async function timeKills(host, { wait = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
+  const { state, pilot, spawnEntity, at, system } = bodies(host);
+  const combat = system('combat');
+  const killsBefore = pilot.data?.livingHull?.killTally ?? 0;
+  const round = value => typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 10) / 10 : value;
+  const steps = fromMs => host.liveStep.diagnostics({ fromMs, toMs: performance.now() });
+  const advance = async n => {
+    const tick0 = state.tick, deadline = performance.now() + 2500;
+    while (state.tick - tick0 < n) {
+      if (performance.now() >= deadline) throw Error('the simulation did not step');
+      await wait(5);
+    }
+  };
+  const from = performance.now();
+  await advance(30);
+  const quiet = steps(from);
+  const step = round(quiet.completeStepMsP50), quietWorst = round(quiet.completeStepMsMax);
+  const ram = async () => {
+    // West of the pilot, eastbound nose-first into it on top of the pilot's own velocity.
+    const spec = raider('bruiser_brawler', 3, at(0, 0));
+    spec.pos = at(-(pilot.radius + spec.radius + 6), 0);
+    spec.vel = { x: pilot.vel.x + 90, z: pilot.vel.z };
+    const foe = spawnEntity(spec);
+    const { shield, armorHp, hull } = pilot;
+    let contact = false;
+    const off = host.bus.on('physics:impact', payload => {
+      if (payload?.aId === foe.id || payload?.bId === foe.id) contact = true;
+    });
+    try {
+      const ramFrom = performance.now();
+      await advance(20);
+      return contact ? round(steps(ramFrom).completeStepMsMax) : 'no contact';
+    } finally {
+      off();
+      host.runtime.getHelpers().removeEntity(foe.id, { immediate: true });
+      // The pictures after this reading need a pilot who is still alive.
+      if (pilot.alive) Object.assign(pilot, { shield, armorHp, hull });
+    }
+  };
+  const ram1 = await ram(), ram2 = await ram();
+  const kills = [];
+  for (let i = 0; i < 4; i++) {
+    const foe = spawnEntity(raider('wasp_swarmer', 1, at(260, -200)));
+    await advance(6);
+    const t = performance.now();
+    combat.kill(foe, pilot.id);
+    const call = performance.now() - t;
+    await advance(8);
+    kills.push(`${round(call)}+${round(steps(t).completeStepMsMax)}`);
+  }
+  return { killsBefore, step, quietWorst, ram1, ram2, kill1: kills[0], kill2: kills[1], kill4: kills[3] };
+}

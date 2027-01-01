@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
-import { killPilot, primeBomb, readFight, stageFight } from '../scripts/ci/evidence/live-stage.mjs';
+import { killPilot, primeBomb, readFight, stageFight, timeKills } from '../scripts/ci/evidence/live-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 
 test('the staged fight is made of live bodies the game itself armed, stuck, warned and marked, and the death is the real one', async () => {
@@ -43,5 +43,28 @@ test('the same death ends a Swarm run', async () => {
     await h.step(120);
     assert.equal(h.state.run.phase, 'ended');
     assert.equal(results, 1);
+  } finally { await h.dispose(); }
+});
+
+test('timed first rams and kills on a live Swarm host: contact happened, four pilot kills, still flying', async () => {
+  const launch = swarmLaunchConfig({ seed: 73311, hullId: 'ship_hornet', loadout: null, wave: 1 });
+  const h = await bootSimHost({ seed: 73311, boot: { kind: 'swarm', opts: { seed: 73311, crucibleLaunch: true, crucibleSetup: launch } },
+    initExtra: { combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: false },
+    hostOptions: { onFlightCommit: () => true, poseTableOwnsTransforms: () => true } });
+  try {
+    await h.enterFlight({ steps: 120 });
+    const { state, bus } = h;
+    const pilot = state.entities.get(state.playerId);
+    const pilotKills = [];
+    bus.on('entity:killed', e => { if (e.killerId === state.playerId && e.type === 'ship') pilotKills.push(e); });
+    const times = await timeKills(h.host, { wait: () => h.step(1) });
+    assert.ok(Number.isFinite(times.step), 'the quiet median step was timed');
+    assert.ok(Number.isFinite(times.quietWorst), 'the quiet worst step was timed');
+    assert.ok(Number.isFinite(times.ram1), 'the first ram really made contact');
+    assert.ok(Number.isFinite(times.ram2), 'the second ram really made contact');
+    for (const key of ['kill1', 'kill2', 'kill4']) assert.match(times[key], /^\d+(\.\d)?\+\d+(\.\d)?$/, `${key} is a kill call plus the worst step after it`);
+    assert.equal(pilotKills.length, 4);
+    assert.equal(pilot.alive, true);
+    assert.notEqual(state.run.phase, 'ended');
   } finally { await h.dispose(); }
 });

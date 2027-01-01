@@ -129,9 +129,20 @@ export async function liveMoments(page, mode, evidence, { now = Date.now } = {})
     const showing = await onPage(() => document.body.dataset.kScreen || '');
     // The round may have been won meanwhile, and a hand of cards holds the clock. A run may even be over already.
     if (showing === 'pilotCards') await takeFirstSwarmPerk(page, Date.now() + 8_000);
+    // Swarm only: the first ram and kills, timed in the worker and printed under the opening picture. A failure
+    // here costs nothing but the reading, so the run-over picture is taken either way.
+    let facts;
+    if (mode === 'swarm' && showing !== screen) {
+      try {
+        facts = await inWorker('timeKills');
+        console.log(`  swarm: simulation step times, ms: ${JSON.stringify(facts)}`);
+      } catch (error) {
+        console.warn(`  swarm: timeKills stopped: ${String(error?.message || error).slice(0, 200)}`);
+      }
+    }
     if (showing !== screen) await inWorker('killPilot');
     if (!await until(name => document.body.dataset.kScreen === name, screen, 15_000)) throw Error(screen + ' never opened');
-    await take(opening);
+    await take(opening, facts);
     await wait(3_000);
     await take(settled);
   });
