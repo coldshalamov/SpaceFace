@@ -5,10 +5,11 @@ const base = './assets/opening/cabinet/';
 
 export async function rackSteel(underTubes) {
   const loader = new T.TextureLoader();
-  const [map, normalMap, orm, scale] = await Promise.all(
-    ['mill', 'relief', 'orm', 'scale'].map(name => loader.loadAsync(base + name + '.webp')));
+  const [map, normalMap, orm, scale, grime] = await Promise.all(
+    ['mill', 'relief', 'orm', 'scale', 'grime'].map(name => loader.loadAsync(base + name + '.webp')));
   map.colorSpace = T.SRGBColorSpace;
-  scale.wrapS = scale.wrapT = T.RepeatWrapping;
+  for (const t of [scale, grime]) t.wrapS = t.wrapT = T.RepeatWrapping;
+  map.anisotropy = normalMap.anisotropy = grime.anisotropy = 4;
   const material = new T.MeshStandardMaterial({
     map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm,
     roughness: 1, metalness: 1,
@@ -18,9 +19,18 @@ export async function rackSteel(underTubes) {
   material.defines = { ...material.defines, CABINET_TRIMS: 1 };
   material.onBeforeCompile = shader => {
     shader.uniforms.millScale = { value: scale };
+    shader.uniforms.grime = { value: grime };
+    // Age belongs to the thing, in metres on the thing, so it falls and turns with it; each one of a batch has its own.
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      varying vec3 ageAt, ageN; flat varying vec2 ageOf;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      ageAt = position; ageN = normal; ageOf = vec2(0.);
+      #ifdef USE_INSTANCING
+        ageOf = fract(float(gl_InstanceID)*vec2(.754877,.569840));
+      #endif`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
-      uniform sampler2D millScale;
+      uniform sampler2D millScale, grime;
+      varying vec3 ageAt, ageN; flat varying vec2 ageOf;
       vec4 cabinetRoll(sampler2D sheet, vec2 p) {
         float t = min(7.,floor(p.x / 128.));
         vec2 origin = vec2(mod(t,2.)*.5, .75-floor(t*.5)*.25);
@@ -32,12 +42,30 @@ export async function rackSteel(underTubes) {
       'metalnessmap_fragment', 'normal_fragment_maps']) {
       let source = T.ShaderChunk[key].replaceAll('texture2D(', 'cabinetRoll(');
       if (key === 'map_fragment') source += `
-        if (vMapUv.x >= 1024.) diffuseColor.rgb = vec3(1.,.89,.72) * (vMapUv.x < 1152. ? .91 : .008);`;
+        if (vMapUv.x >= 1024.) diffuseColor.rgb = vec3(1.,.89,.72) * (vMapUv.x < 1152. ? .91 : .008);
+        float kind = floor(vMapUv.x/128.), steel = kind < 8. && kind != 3. && kind != 4. ? 1. : 0., old = kind < 8. ? 1. : 0.;
+        vec3 an = normalize(ageN), aw = abs(an);
+        vec2 face = aw.y > .7 ? ageAt.xz : aw.x > aw.z ? ageAt.zy : ageAt.xy;
+        vec2 f1 = face/16., f2 = mat2(.8,.6,-.6,.8)*face/5.3;
+        vec3 g1 = textureGrad(grime, f1 + ageOf, dFdx(f1), dFdy(f1)).rgb, g2 = textureGrad(grime, f2 + ageOf.yx, dFdx(f2), dFdy(f2)).rgb;
+        float wall = 1. - smoothstep(.5,.8,aw.y), water = wall*smoothstep(.55,1.,g1.g*.7 + g1.r*.3);
+        float soot = old*min(.93, .9*smoothstep(.35,.95,g1.r*.65 + g2.r*.35) + .45*water + .5*smoothstep(.3,.9,-an.y));
+        float rust = steel*smoothstep(.60,.86, g1.b*.5 + g2.b*.32 + .18*g1.g*wall)*(kind == 1. || kind == 5. ? .45 : 1.);
+        // A tight bend, bare where it is rubbed: only on a real bevel, and only from close enough to see one.
+        float bend = length(fwidth(normalize(vNormal)))/max(length(fwidth(vViewPosition)), 1e-4);
+        float worn = steel*smoothstep(14.,55.,bend)*smoothstep(.25,.65,g2.g)*(1. - smoothstep(.02,.07,length(fwidth(ageAt))));
+        float dust = old*smoothstep(.6,.95,an.y)*smoothstep(.25,.85,g2.r)*.55;
+        rust *= 1. - worn; soot *= 1. - .8*worn;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.060,.022,.011), vec3(.25,.085,.026), g2.r*g2.r), rust*.9);
+        diffuseColor.rgb *= 1. - .78*soot;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.135,.100,.066), dust);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.38,.35), worn*.8);`;
       if (key === 'metalnessmap_fragment') source += `
-        if (vMapUv.x >= 1024.) metalnessFactor = 0.;`;
+        if (vMapUv.x >= 1024.) metalnessFactor = 0.;
+        metalnessFactor = mix(metalnessFactor*(1. - .9*rust)*(1. - dust)*(1. - .5*soot), 1., worn);`;
       if (key === 'roughnessmap_fragment') source += `
         vec3 tooth = texture2D(millScale, vMapUv*vec2(8.,4.)).rgb - .5;
-        roughnessFactor = clamp((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z, .18, .95);`;
+        roughnessFactor = clamp(mix((vMapUv.x >= 1024. ? .71 : roughnessFactor) + tooth.z + .3*rust + .22*soot + .3*dust - .12*water*(1. - rust), .30, worn), .18, .97);`;
       if (key === 'normal_fragment_maps') source = source.replace('mapN.xy *=', 'mapN.xy += tooth.xy; mapN.xy *=');
       shader.fragmentShader = shader.fragmentShader.replace('#include <' + key + '>', source);
     }
@@ -62,7 +90,7 @@ export async function rackSteel(underTubes) {
     async dispose() {
       for (const part of await Promise.allSettled(cache.values())) part.value?.geometry.dispose();
       cache.clear();
-      for (const resource of [material, map, normalMap, orm, scale]) resource.dispose();
+      for (const resource of [material, map, normalMap, orm, scale, grime]) resource.dispose();
     },
   };
 }
