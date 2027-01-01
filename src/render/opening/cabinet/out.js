@@ -65,7 +65,7 @@ function rescue(room, people, camera) {
   };
 }
 
-export async function outbound(scene, kit, site, drone, camera, stock) {
+export async function outbound(scene, kit, site, drone, camera, stock = drone) {
   const room = at(scene, new T.Group());
   room.visible = false;
   const inside = await rack(room, kit, kit.people, camera, site);

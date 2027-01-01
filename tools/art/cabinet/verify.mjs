@@ -91,6 +91,10 @@ function bytes(w,h) {
   return total+4;
 }
 let mapBytes=bytes(512,256);
+for(const name of ['oxide','mill','hammer']){
+  const {width,height}=await sharp('assets/opening/612/'+name+'.webp').metadata();
+  mapBytes+=bytes(width,height);
+}
 const end = 20 + glb.readUInt32LE(12);
 const manifest=JSON.parse(glb.subarray(20,end));
 for (const { bufferView } of manifest.images) {
@@ -118,7 +122,12 @@ for (let id=559; id<=612; id++) {
 const kit = Object.fromEntries(['white','dark','iron','yellow','wall'].map(k => [k,new T.MeshStandardMaterial()]));
 const site = { beat: { id:'cabinet' }, cabinet: { phase:'roll', people, at: 0 } };
 const room = new T.Group();
-const draw = machines(room,kit,site,fitDrawer(scene));
+const {box612}=await import('../../../src/render/opening/thing/box612.js');
+GLTFLoader.prototype.loadAsync=async function(path){
+  return this.parseAsync(Uint8Array.from(await readFile(path)).buffer,'');
+};
+const owner=await box612();
+const draw = machines(room,kit,site,fitDrawer(scene),owner);
 const tug = bus(room, { pool: () => ({ material: {} }) });
 const { hallCells } = await import('../../../src/features/tare/hallLayout.js');
 const { fittings } = await import('../../../src/render/opening/cabinet/fittings.js');
@@ -198,6 +207,7 @@ const still = wheels.instanceMatrix.array.slice();
 draw(11);
 assert.notDeepEqual(wheels.instanceMatrix.array.slice(0,16),still.slice(0,16));
 assert.deepEqual(wheels.instanceMatrix.array.slice(16),still.slice(16));
+owner.dispose();
 await rig.dispose();
 await steel.dispose();
 assert(mapBytes < 48000000, 'Decoded maps exceed 48 MB with drone and docket');
