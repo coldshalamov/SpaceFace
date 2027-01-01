@@ -9,13 +9,27 @@ import { yard } from '../yard.js';
 import { quarry } from './pit.js';
 
 function searches(root, kit) {
-  const shaft = new T.ConeGeometry(12, 110, 32, 1, true).translate(0,-55,0);
+  const shaft = new T.ConeGeometry(17,150,48,1,true).translate(0,-75,0);
   const haze = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    vertexShader: `varying float h;
-      void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying float h;
-      void main(){gl_FragColor=vec4(.74,.84,1.,h*h*.19);}`,
+    transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide,
+    forceSinglePass:true, uniforms:{ clock:{value:0}, dust:{value:kit.sinter} },
+    vertexShader:`varying vec3 eye,n,local;
+      void main(){
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        eye=-v.xyz; n=normalMatrix*normal; local=position;
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`varying vec3 eye,n,local;
+      uniform float clock; uniform sampler2D dust;
+      void main(){
+        float d=-local.y/150.;
+        float edge=abs(dot(normalize(eye),normalize(n)));
+        float path=smoothstep(.0,.025,d)*(1.-smoothstep(.18,1.,d));
+        vec2 q=local.xy+local.zy*.47;
+        float motes=texture2D(dust,fract(q*.16+clock*.026)).r;
+        float fog=texture2D(dust,fract(q*.027-clock*.015)).r;
+        gl_FragColor=vec4(.74,.84,1.,path*edge*(.036+.21*fog+.13*motes));
+      }`,
   });
   const down = new T.Vector3(0,-1,0), target = new T.Vector3();
   const units = [0,1].map(() => {
@@ -25,9 +39,9 @@ function searches(root, kit) {
     post.rotation.z = Math.PI/2;
     post.scale.setScalar(.66);
     mesh(pivot,kit.carriers.cabin.geometry,kit.carriers.cabin.material);
-    const beam = mesh(pivot,shaft,haze);
+    const beam = mesh(root,shaft,haze);
     mesh(pivot,new T.SphereGeometry(1,10,6),kit.white);
-    const light = at(root,new T.SpotLight(0xd4e4ff,0,110,.115,.7));
+    const light = at(root,new T.SpotLight(0xd4e4ff,0,156,.115,.64));
     light.target = at(root,new T.Object3D());
     return { pivot, beam, light };
   });
@@ -37,13 +51,33 @@ function searches(root, kit) {
     const fall = t.at === null ? 0 : T.MathUtils.smoothstep(now-c.start-t.at,0,2);
     pivot.position.set(t.x,19-fall*41,t.z-39*fall);
     pivot.rotation.x = -fall*Math.PI/2;
+    haze.uniforms.clock.value=now;
+    const scan=T.MathUtils.smoothstep(Math.abs(dz),22,83);
+    target.set(p.x+45*scan*Math.sin(now*1.8+i),0,p.z-dz*scan);
     light.position.copy(pivot.position);
-    light.intensity = !fall && Math.abs(dz)<100 ? 17000 : 0;
-    beam.visible = !fall;
-    const scan = T.MathUtils.smoothstep(Math.abs(dz),22,83);
-    target.set(p.x+65*scan*Math.sin(now*1.8+i),0,p.z-dz*scan);
+    let power=fall || !pivot.visible ? 0 : 21500;
+    // Transfer the two slots to the inspection lamps over the next hold.
+    if(c.distance>650) {
+      const hold=c.barges.find((b,k)=>k%2===i && b.z<p.z+93);
+      power=0;
+      if(hold) {
+        const side=Math.sign(hold.x);
+        const gap=p.z-hold.z;
+        light.position.set(hold.x,15,hold.z+25);
+        target.set(hold.x-side*17,-2,hold.z-4);
+        if(hold.at!==null) {
+          const age=now-c.start-hold.at;
+          target.x=hold.x-side*Math.min(35,age*11);
+          target.z=hold.z-age*6;
+        }
+        power=24500*(1-T.MathUtils.smoothstep(Math.abs(gap),48,93));
+      }
+    }
+    light.intensity=power;
     light.target.position.copy(target);
-    beam.quaternion.setFromUnitVectors(down,target.sub(pivot.position).normalize());
+    beam.visible=power>0;
+    beam.position.copy(light.position);
+    beam.quaternion.setFromUnitVectors(down,target.sub(light.position).normalize());
   });
   return Object.assign(aim,{spots:units.map(u=>u.light)});
 }
