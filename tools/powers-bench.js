@@ -89,7 +89,10 @@ function frame(t) {
       const d = Math.hypot(h.x,h.z), at = d/reach*span;
       if (d>=reach || t<at) continue;
       h.side = Math.atan2(h.z,-h.x); h.at = at;
-      const delta = (t-at)*92/d;
+      const force = 1-d/reach, age = t-at;
+      h.y = 12*force*Math.sin(Math.PI*Math.min(1,age/.32));
+      h.model.rotation.z = .34*Math.sin(age*23)*Math.exp(-age*5);
+      const delta = age*(12+125*force)/d;
       h.x *= 1+delta; h.z *= 1+delta;
       impacts.set(h.id,h);
     }

@@ -39,10 +39,10 @@ export function createPowers(rings, wants, crew) {
     const key = 'wave' + v.fieldId, profile = dents[lane-1];
     profile.fill(0);
     press = Math.max(press, Math.min(age / .1, unit(1 - (age - .1) / .12)));
-    if (age < span + .08) {
+    if (age < span + .15) {
       const k = unit(age / span);
-      put(key, 2 + Math.round(32*k), v.centre, Math.max(.01, v.reach*k), (.48 + 1.2*unit(age/.1))*unit(1 - (age-span)/.08),
-        { mode: 1, profile, lane, high: ship.y, hole: .88, ripple: .72, arrive: .001, lamp: 1.6+press*3 });
+      put(key, 10 + Math.round(30*k), v.centre, Math.max(ship.r || 1, v.reach*k), (2.16-.74*k)*unit(1 - (age-span)/.15),
+        { mode: 1, profile, lane, a:k, high: ship.y, hole: .88, ripple: .72, arrive: .001, lamp: 1.6+press*3 });
     }
     for (const h of v.impacts?.values() || []) {
       // Continuous-force samples can arrive at cast time. Keep them until
@@ -54,12 +54,12 @@ export function createPowers(rings, wants, crew) {
       if (h.at == null) continue;
       if (!h.gone) {
         const bearing = Math.atan2(v.centre.z-h.z,h.x-v.centre.x);
-        dent(profile,bearing/(2*Math.PI),.31*h.r/Math.max(1, v.reach*unit(h.at/span)),1);
+        dent(profile,bearing/(2*Math.PI),.31*h.r/Math.max(1, v.reach*unit(h.at/span)),unit(1-(age-h.at)/.17));
       }
       const k = (age - h.at) / SHOVE.clingS;
       if (k < 0 || k >= 1 || h.gone) continue;
       put(key + '/' + h.id, 4, h, h.r*(1.38 - .31*k), 1.65 - .75*k,
-        { mode: 2, a: h.side, b: 4.7 - 1.8*k, hole: .78, arrive: .001 });
+        { mode: 2, a: h.side, rise: h.r*Math.sin(k*Math.PI)*(1-unit(h.at/span)), b: 4.7 - 1.8*k, hole: .78, arrive: .001 });
     }
   }
   function pin(p) {

@@ -120,7 +120,16 @@ const grain = batch => /* glsl */`
       lit *= weight*(1.26-.82*loose);
       run = vec2(-dir.y,dir.x)*(.55+seed.y*1.5)/ppm;
       if (D.w == 7.) run -= dir*(.6 + 2.4*A.x)*seed.w/ppm;
-      if (D.w == 1.) run += dir*loose*seed.z*2.4/ppm;
+      if (D.w == 1.) {
+        run += dir*loose*seed.z*2.4/ppm;
+        if (D.x > 0. && loose > .5) {
+          // Torn grains hang above the plates as the front runs on.
+          float lag = seed.w*seed.w;
+          p *= 1.-.24*lag;
+          up += 11.*sin(3.14159*lag);
+          lit *= 1.3-lag;
+        }
+      }
     } else if (D.w == 4.) {
       float f = fract(n + t*.28), wave = sin(f*3.14159);
       vec2 side = vec2(-A.y,A.x)/max(.01,length(A.xy));

@@ -16,7 +16,8 @@ export const surface = /* glsl */`
     if (D.w == 1.) {
       float hit = D.x > 0. ? pressure(D.x,a/6.2831853) : 0.;
       float torn = depth*(1.18+.48*curl+.32*comb) + hit*.19;
-      p = vec2(cos(a),sin(a))*min(1.,1. + min(0.,wave) - torn);
+      float thickness = D.x > 0. ? mix(1.4,.24,A.x) : 1.;
+      p = vec2(cos(a),sin(a))*min(1.,1. + thickness*(min(0.,wave) - torn));
       lightness *= 1. - smoothstep(.14,.74,hit);
       lightness *= 1. + .74*sin(3.14159*hit);
     } else if (D.w == 2.) {
