@@ -34,7 +34,11 @@ for (const far of [false, true]) {
     triangles += position.count / 3;
     assert.equal(normal.count, position.count);
     if (name === 'glass') assert.equal(material.depthWrite, false);
-    else assert.equal(material, steel);
+    else if (name === 'needle' || name === 'dial') {
+      assert(material.vertexColors && !steel.vertexColors);
+      assert.equal(material.onBeforeCompile, steel.onBeforeCompile);
+      assert(g.attributes.color.getX(0) < (name === 'needle' ? .02 : 1.01));
+    } else assert.equal(material, steel);
     if (name === 'beam') assert(min.x <= -9 && max.x >= 17);
     if (name === 'plate') {
       assert(min.x === -6 && max.x === 6 && max.y < .1);
