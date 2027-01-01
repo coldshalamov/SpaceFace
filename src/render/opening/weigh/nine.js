@@ -48,6 +48,12 @@ export async function nine(room, kit, site) {
   at(find,new T.Mesh(shapes[0][0].stone,kit.rock));
   at(find,new T.Mesh(shapes[0][0].glass,glass));
   const cold = at(find,new T.PointLight(0x197bff,0,8),0,1.34,-.5);
+  const back=at(root,new T.PointLight(0xffce88,235,14));
+  const tag=at(root,new T.Group());
+  at(tag,new T.Mesh(new T.BoxGeometry(1.62,.67,.13),kit.dark||kit.iron));
+  const serial=punches(tag,48,0xffdda0);
+  serial.stamp('612',0,0,.074,1.39,.53);
+  serial.finish();
   const scale = at(root,new T.Group());
   const dial = punches(scale,76,0xffdda0);
   const label = new T.Matrix4().makeRotationY(Math.PI);
@@ -96,7 +102,12 @@ export async function nine(room, kit, site) {
     s.patrol.visible=!!f?.patrol;
     find.visible=!!f?.lamp;
     scale.visible=!!f?.held;
+    tag.visible=!!f;
+    back.intensity=f?235:0;
     if (!f) return;
+    back.position.set(p.pos.x+1.7,4.35,p.pos.z-3.6);
+    tag.rotation.y=-p.rot-Math.PI/2;
+    tag.position.set(p.pos.x-2.54*Math.cos(p.rot),.52,p.pos.z-2.54*Math.sin(p.rot));
     glass.emissive.setHex(f.lamp?.on ? 0x148bff : 0);
     glass.emissiveIntensity=3;
     cold.intensity=f.lamp?.on ? 52 : 0;
