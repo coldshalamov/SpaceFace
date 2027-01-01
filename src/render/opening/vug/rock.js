@@ -112,5 +112,21 @@ export async function hollow(root, v) {
     seam.add(faceMesh);
   }
   cave.add(seam);
-  return { cave,passage,lump };
+  const bench=new T.Mesh(rubble,black);
+  bench.scale.set(2.48,.46,2.2);
+  bench.position.set(v.pell.pos.x,.04,v.pell.pos.z);
+  const shade=new T.Mesh(new T.PlaneGeometry(4,10).rotateX(-PI/2),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 st;
+      void main(){
+        float d=abs(st.x-.5);
+        float width=.29+.09*sin(7.*st.y);
+        gl_FragColor=vec4(.001,.001,.002,(1.-smoothstep(width-.12,width,d))*smoothstep(0.,.45,st.y)*.94);
+      }`
+  }));
+  shade.position.set(v.pell.pos.x,.19,v.pell.pos.z-4);
+  cave.add(bench,shade);
+  return { cave,passage,lump,shade };
 }

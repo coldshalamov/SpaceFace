@@ -32,7 +32,7 @@ test('the beam can reach the wall, leave a fading stroke, then find Pell from th
   assert.equal(v.phase,'pell');
   assert.ok(v.lamps.every(l => l.lit>.9));
   assert.equal(v.nodded,undefined);
-  const hit = hold(681,394,1);
-  assert.ok(Math.hypot(hit.x-10,hit.z-37)<.1);
+  const hit = hold(659,454,1);
+  assert.ok(Math.hypot(hit.x-10,hit.z-32.7)<.1);
   assert.ok(v.nodded);
 });

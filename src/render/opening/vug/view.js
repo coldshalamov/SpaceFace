@@ -131,11 +131,12 @@ export async function vugView(site, canvas, flight) {
     player.mist.position.set(0,0,3.2).applyQuaternion(player.root.quaternion.clone().invert());
     beam(player.lamp,spot,now);
     pell.root.visible = v.phase === 'pell';
+    rock.shade.visible = pell.root.visible;
     if (pell.root.visible) {
       const age = now-v.at;
       const nod = now-(v.nodded ?? -10);
       const dip = nod<.78 ? Math.sin(nod*pi/.39)**2 : 0;
-      pell.root.position.set(b.x,1.03-.15*dip,b.z);
+      pell.root.position.set(b.x,1.25-.15*dip,b.z);
       pell.root.rotation.set(0,-pi/2,.23-.52*dip,'YXZ');
       pell.update(now,1,-dip);
       blue.position.set(b.x,1.9-.42*dip,b.z+.76);

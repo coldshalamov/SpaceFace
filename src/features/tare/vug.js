@@ -5,7 +5,7 @@ import { makeRoll, stepRoll } from './roll.js';
 import { wire } from './ridein.js';
 
 export const VUG = { x: 6, y: -40, a: 35, b: 25, pool: 4.5 };
-const PELL = { x: VUG.x + 4, y: VUG.y + 3 }, TIN = 1.9, YOU = 'you', HEADS = 288;
+const PELL = { x: VUG.x + 4, y: VUG.y + 7.3 }, TIN = 1.9, YOU = 'you', HEADS = 288;
 // How it goes after you have said that you are here. Seconds from the hand moving.
 export const ANSWER = { turn: 0.2, breaks: 1.7, black: 2.4, moths: 4, run: 7, whole: 8.6, arms: 9, pell: 12, shut: 18, ready: 20 };
 
