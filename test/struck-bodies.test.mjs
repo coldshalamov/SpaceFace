@@ -104,15 +104,14 @@ for (const swarm of [false, true]) {
 /** The longest he sits on one ship's nose going its speed, in steps, and how far he gets. */
 async function throughRow(t, kind, { swarm, off = 0, keys = ['KeyW', 'ShiftLeft'], from = 390 }) {
   let still = 0, worst = 0;
-  const last = new Map();
   const g = await charge(t, { hull: 'ship_kestrel', swarm, from, keys, seconds: 2.6,
     bodies: Array.from({ length: 6 }, (_, i) => [kind, 160 + i * 55, off + (i % 2 ? 4 : -4)]),
     each: ({ pilot, ships }) => {
       let on = false;
       for (const s of ships) {
-        const gap = s.alive === false ? Infinity : Math.hypot(s.pos.x - pilot.pos.x, s.pos.z - pilot.pos.z);
-        if (gap < 32 && s.pos.x > pilot.pos.x && Math.abs(gap - last.get(s)) < 0.1) on = true;
-        last.set(s, gap);
+        // By speed and not by the gap, which also stands still while he slides round it.
+        if (s.alive !== false && s.pos.x > pilot.pos.x && Math.hypot(s.pos.x - pilot.pos.x, s.pos.z - pilot.pos.z) < 32
+          && Math.hypot(s.vel.x - pilot.vel.x, s.vel.z - pilot.vel.z) < 12) on = true;
       }
       still = on ? still + 1 : 0;
       worst = Math.max(worst, still);

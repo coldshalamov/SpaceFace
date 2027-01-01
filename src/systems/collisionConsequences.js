@@ -64,7 +64,7 @@ import {
 import { HAUL, haulBreaks } from '../data/haul.js';
 import { pilotLaunching } from '../combat/pilotStrike.js';
 import { BLOW_CLOSING } from '../core/flight/bow.js';
-import { armBlade, BLADE_SPARES, bladeContact, bowArmedNow, glanceOff, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { armBlade, BLADE_SPARES, bladeContact, bowArmedNow, glanceOff, ordinaryBowArmed, plateTakesIt, rememberBladeVelocity, slipOff } from '../combat/ramBlade.js';
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -370,7 +370,7 @@ export const collisionConsequences = {
     publishConsequenceQuiet(state, !hasQueuedWork);
     if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
     this._hullTrick(stepHullTricks(state, dt, this.helpers, this._creditThrow));
-    if (this._parting) this._part(state);
+    this._part(state);
     // Last, and before physics: this is the speed the haul takes into the coming step.
     rememberHaulVelocity(state);
     this._hullTrick(rememberBladeVelocity(state));
@@ -1801,23 +1801,32 @@ export const collisionConsequences = {
       startedAt: finite(state.simTime), startedTick: tick, hops: 0 });
   },
 
+  /** A ship his own blow may move: no boss, and not the one on his line. */
+  _canPart(ship) {
+    const line = this.state.player?.tether;
+    return ship?.alive !== false && DAMAGEABLE_MOTION.has(ship.type) && isDynamicPhysicsBodyEntity(ship) && !isPilotBossBody(ship)
+      && !(line?.active && line.targetId === ship.id);
+  },
+
   /** He drove into a ship and it was not thrown: neither stays stuck to the other, unless it breaks on him. */
   _glance(target, player, payload, tick) {
-    const line = this.state.player?.tether, sign = player.id === payload.aId ? 1 : -1;
+    const sign = player.id === payload.aId ? 1 : -1, closing = finite(payload.preSolveClosingSpeed);
     const nx = finite(payload.normal?.x) * sign, nz = finite(payload.normal?.z) * sign, length = Math.hypot(nx, nz);
-    if (!(length > 0) || !DAMAGEABLE_MOTION.has(target.type) || payload.causalActorId !== player.id
-      || !isDynamicPhysicsBodyEntity(target) || isPilotBossBody(target) || (line?.active && line.targetId === target.id)) return;
-    const closing = finite(payload.preSolveClosingSpeed);
-    if (this._parting?.tick === tick && this._parting.closing >= closing) return;
-    this._parting = { player, target, life: target.occupantGeneration, closing, nx: nx / length, nz: nz / length, tick };
+    if (!(length > 0) || payload.causalActorId !== player.id || (this._parting?.tick === tick && this._parting.closing >= closing)) return;
+    this._parting = { target, life: target.occupantGeneration, closing, nx: nx / length, nz: nz / length, tick };
   },
 
   /** Before physics, when what the blow did to it is settled. */
   _part(state) {
-    const p = this._parting;
+    const player = entityById(state, state.playerId), hit = this._parting, { tick } = state;
     this._parting = null;
-    if (p && p.target.alive !== false && p.target.occupantGeneration === p.life && p.player.alive !== false
-      && p.player.id === state.playerId && state.tick - p.tick <= 1) glanceOff(p.player, p.target, p.closing, p.nx, p.nz, state.tick);
+    if (!player || player.alive === false) return;
+    if (hit && hit.target.occupantGeneration === hit.life && tick - hit.tick <= 1 && this._canPart(hit.target)) {
+      glanceOff(player, hit.target, hit.closing, hit.nx, hit.nz, tick);
+    }
+    this.registry?.get?.('physics')?.eachTouching?.(player.id, ship => {
+      if (ship !== hit?.target && this._canPart(ship)) slipOff(player, ship, tick);
+    });
   },
 
   /** Did the pilot drive into this, or did something he rammed? A ship that ran into him was struck by nobody. */

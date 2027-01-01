@@ -13,7 +13,7 @@ import { SWARM_PLATING_BLADE, SWARM_PLATING_BLADE_RANK, SWARM_RANK_PLATING_ID, s
 import { noteHaulScrap } from './haulState.js';
 
 import { BOW, GLANCE, bowForFit } from '../core/flight/bow.js';
-import { heldTurn } from '../core/flight/kick.js';
+import { heldAhead, heldTurn } from '../core/flight/kick.js';
 import { pilotBowReady, spendPilotLaunch } from './pilotStrike.js';
 
 // Both solvers leave the first ship alive for what it hits next.
@@ -161,6 +161,28 @@ export function glanceOff(player, target, closing, nx, nz, tick) {
   const x = nx * back - nz * aside, z = nz * back + nx * aside, actorId = String(player.id);
   queuePhysicsImpulse(target, { x, y: 0, z }, { tick, kind: 'glance', actorId });
   queuePhysicsImpulse(player, { x: -x, y: 0, z: -z }, { tick, kind: 'glance', actorId });
+}
+
+/** He is still against a ship that heavy and still pushing. It gives way sideways, or its guns have him for free. */
+export function slipOff(player, target, tick) {
+  const own = massOf(player), mass = massOf(target);
+  if (mass <= own * BOW.maxMassRatio || !(heldAhead(player) || player.flags?.boosting === true)) return;
+  const cos = Math.cos(num(player.rot)), sin = Math.sin(num(player.rot));
+  const dx = num(target.pos.x) - num(player.pos.x), dz = num(target.pos.z) - num(player.pos.z);
+  const vx = num(target.vel?.x) - num(player.vel?.x), vz = num(target.vel?.z) - num(player.vel?.z);
+  if (dx * cos + dz * sin <= 0 || -(vx * cos + vz * sin) > GLANCE.slip / 2) return; // behind him, or he is getting by
+  const slide = vz * cos - vx * sin, side = -heldTurn(player) || Math.sign(dz * cos - dx * sin) || 1;
+  const push = Math.min(GLANCE.slipStep, GLANCE.slip - slide * side) * side * own * mass / (own + mass);
+  if (!(push * side > 0)) return;
+  const actorId = String(player.id);
+  queuePhysicsImpulse(target, { x: -sin * push, y: 0, z: cos * push }, { tick, kind: 'glance', actorId });
+  queuePhysicsImpulse(player, { x: sin * push, y: 0, z: -cos * push }, { tick, kind: 'glance', actorId });
+}
+
+/** Whether this charge breaks what it meets in the light table, where everything is under half a plow's weight. */
+export function chargeBursts({ blade }, player) {
+  const own = num(player.data?.derived?.operationalMass) || massOf(player), yaw = num(player.rot);
+  return bursts(blade, num(player.vel?.x) * Math.cos(yaw) + num(player.vel?.z) * Math.sin(yaw), own / BURST_LIGHT ** 2, own);
 }
 
 /**

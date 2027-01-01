@@ -95,6 +95,11 @@ export function heldTurn(ship) {
   return books.get(ship)?.side || 0;
 }
 
+/** W is down. */
+export function heldAhead(ship) {
+  return books.get(ship)?.ahead === true;
+}
+
 /** Once a flight step: which way the keys point, when the last one landed, and how far the nose has turned since. */
 export function readKickKeys(ship, raw, now) {
   const b = bookOf(ship);

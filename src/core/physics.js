@@ -1138,6 +1138,14 @@ export const physics = {
     if (tail && tail !== previousTail && sg02ImpactCount != null) return tail;
   },
 
+  /** Calls back with every body whose hull is against this one's after the last step, however gently. */
+  eachTouching(id, visit) {
+    for (const pair of this._impactContacts?.values() || []) {
+      if (pair.aId === id) visit(pair.b.entity);
+      else if (pair.bId === id) visit(pair.a.entity);
+    }
+  },
+
   _emitSg02ContactImpacts(state, impactProfile = null, solved = true) {
     if (!this._sg02 || typeof this._sg02.drainContactImpacts !== 'function') return 0;
     const drained = this._sg02.drainContactImpacts();
