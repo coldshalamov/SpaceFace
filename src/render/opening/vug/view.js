@@ -196,8 +196,18 @@ export async function vugView(site, canvas, flight) {
     heads.visible(now>4.8 && (!v.answer || now-v.answer<9.55));
   }
   resize();
-  pose(0,innerWidth/2,innerHeight/2);
+  // Use the actual render targets. The glass and bell live outside the
+  // stage graph and an empty instance range does not upload their buffers.
+  const midX=innerWidth/2, midY=innerHeight/2;
+  pose(8,midX,midY);
+  ascend(pilot.pos,19,warm,camera,true);
   await stage.rehearse(camera);
+  birth.draw(camera,v,pilot.pos,4.5,1/60,midX,midY);
+  birth.draw(camera,v,pilot.pos,7.6,1/60,midX,midY);
+  birth.draw(camera,v,pilot.pos,10,1/60,midX,midY);
+  ascend(pilot.pos,-1,warm,camera);
+  warm.color.setHex(0xffdf9e);
+  pose(0,midX,midY);
   stage.draw(camera);
   return {
     resize, aim,
@@ -220,7 +230,7 @@ export async function vugView(site, canvas, flight) {
       ascend(pilot.pos,t,warm,camera);
       motes(now);
       facets(dt);
-      stage.draw(camera);
+      if(t<2.4 || t>=7.38) stage.draw(camera);
       birth.draw(camera,v,pilot.pos,t,dt,x,y);
     },
     dispose() {

@@ -88,6 +88,7 @@ export function answer(renderer) {
     if(t<1.7) return;
     renderer.setRenderTarget(null);
     renderer.clearDepth();
+    if(t>=2.4 && t<7.38) renderer.clear();
     if(t<8.6){
       g.instanceCount=t<3.74 ? 0 : t<7 ? 60 : river.count;
       renderer.render(film,camera);

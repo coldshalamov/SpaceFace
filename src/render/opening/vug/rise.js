@@ -38,10 +38,10 @@ export async function rise(root,rock,v) {
   shaft.add(grate);
   const red=new T.Color(0xff3919);
   const o=new T.Object3D();
-  return (p,t,warm,camera)=>{
+  return (p,t,warm,camera,rehearsal=false)=>{
     shaft.visible=t>=19;
     if(!shaft.visible) return;
-    const up=v.up;
+    const up=rehearsal ? 34 : v.up;
     shaft.position.set(p.x,0,p.z);
     floor.position.y=34-up;
     const jolt=Math.sin(up*9)*.24*Math.min(1,up)*(1-up/34);
@@ -77,7 +77,17 @@ export async function rise(root,rock,v) {
         dust[grains++]=o.position.z+r*Math.sin(i*11);
       }
     }
-    grit.setDrawRange(0,grains/3);
+    if(rehearsal) {
+      o.rotation.set(0,0,0);
+      o.position.set(0,1,4);
+      o.scale.setScalar(.4);
+      o.updateMatrix();
+      for(const m of chunks) {
+        m.count=1;
+        m.setMatrixAt(0,o.matrix);
+      }
+    }
+    grit.setDrawRange(0,rehearsal ? dust.length/3 : grains/3);
     grit.attributes.position.needsUpdate=true;
     for(const m of chunks) m.instanceMatrix.needsUpdate=true;
     for(let i=0;i<23;i++){
