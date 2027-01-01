@@ -121,7 +121,7 @@ export async function rack(scene, kit, people, camera, site) {
   steel.metalness = 0.3;
   if (!site) root.add(new T.Mesh(foundations(), steel));
   const cells = hallCells();
-  const update = await fittings(root, camera, cells, site, underTubes, steel, welder);
+  const update = await fittings(root, camera, cells, site, underTubes);
   const glass = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const tubeMesh = new T.InstancedMesh(new T.CylinderGeometry(0.1, 0.1, 3.4, 8).rotateZ(Math.PI / 2), glass, ROWS * 8);
   tubeMesh.frustumCulled = false;
@@ -154,7 +154,9 @@ export async function rack(scene, kit, people, camera, site) {
     pose.updateMatrix();
     lives.setMatrixAt(i, pose.matrix);
     const h = Math.abs(Math.sin(i * 127.1) * 43758.5) % 1, k = Math.abs(Math.sin(i * 311.7) * 1543.5) % 1;
-    who.set([Math.floor(h * 16), k < 0.42 ? 0.03 : 0.35 + k * 0.9, h], i * 3);
+    const block = Math.sin(Math.floor(x / 35) * 17 + Math.floor(y / 20) * 41 + Math.floor(z / 36) * 11);
+    const lamp = k < .42 ? .03 : .35 + k * .9;
+    who.set([Math.floor(h * 16), site ? lamp * (block < -.2 ? .14 : .92 + block * .8) : lamp, h], i * 3);
   });
   window.setAttribute('who', new T.InstancedBufferAttribute(who, 3));
   root.add(lives);

@@ -50,7 +50,8 @@ export function gate(scene, casting) {
     day.visible = fan.visible = k > 0.002;
     day.scale.x = Math.max(0.01, 24 * k);
     const bend = hall?.dent ? T.MathUtils.smoothstep(now - hall.dent, 0, .4) : 0;
-    fan.rotation.y = bend * Math.sin((now - (hall?.dent || 0)) * 2.6) * .028;
+    fan.rotation.y = bend * Math.sin((now - (hall?.dent || 0)) * 2.6) * .44;
+    fan.position.set(-Z * Math.sin(fan.rotation.y), 0, Z * (1 - Math.cos(fan.rotation.y)));
     const age = hall?.open ? now - hall.open : 0;
     if (hall) day.scale.x = .35 + 56 * k;
     for (const { s, leaf } of leaves) {

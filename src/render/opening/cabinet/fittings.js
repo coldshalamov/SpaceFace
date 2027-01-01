@@ -4,7 +4,7 @@ import { drawerSockets, hallBays } from '../../../features/tare/hallLayout.js';
 import { CARRY, place } from '../../../features/tare/cabinet.js';
 import { machineSet } from './machines.js';
 
-export async function fittings(root, camera, cells, site, underTubes, steel, welder) {
+export async function fittings(root, camera, cells, site, underTubes) {
   const mill = await rackSteel(underTubes);
   const cans = !site && machineSet(root.parent);
   if (cans) await cans.fitBerths(mill);
@@ -24,7 +24,9 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
   faces.forEach((face, i) => batch('cell' + i, face, Math.ceil(cells.length / 3)));
   for (const [name, part] of Object.entries({ ...parts, ...span })) batch(name, part, 224);
   if (site) {
-    const [bridge, front, shards, drawer] = await Promise.all(['crossing', 'cell', 'shards', 'drawer'].map(name => brokenSteel(mill, name)));
+    const [bridge, front, shards, drawer, tube, door, ...ripped] = await Promise.all(
+      ['crossing', 'cell', 'shards', 'drawer', 'tube', 'gate', ...Object.keys(parts)].map(name => brokenSteel(mill, name)));
+    Object.keys(parts).forEach((name, i) => batch('free' + name, ripped[i].whole));
     for (const [name, part] of Object.entries({ ...bridge, ...front })) {
       const id = name === 'rail' ? 'railFront' : name;
       batch(id, part);
@@ -33,17 +35,21 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     for (const [name, part] of Object.entries(drawer)) batch('drawer' + name, part);
     batch('glass', { geometry: shards.whole.geometry,
       material: new T.MeshStandardMaterial({ color: 0xc1b9ab, metalness: .76, roughness: .18, side: T.DoubleSide }) });
-    const bar = (name, x, y, z, material = steel) => {
-      const w = welder();
-      w.box(0, 0, 0, x, y, z);
-      w.box(0, y * .42, 0, x * 1.04, y * .12, z * 1.2);
-      batch(name, { geometry: w.done(), material });
-    };
-    bar('lintel', 21, 2, 3);
-    bar('post', 2, 13, 3);
-    bar('lamp', 1, .45, .6, new T.MeshBasicMaterial({ color: new T.Color(5, 3, 1) }));
-    bar('tooth', 5, 2, 3);
-    bar('hot', 14, .16, .24, new T.MeshBasicMaterial({ color: new T.Color(7, 3.6, 1.4) }));
+    // A gate knee is also the lock casting. The jambs use the same truss stock as the roof.
+    function stock(name, part, x, y, z, turn = 0, material = part.material) {
+      const geometry = part.geometry.clone().rotateZ(turn).center();
+      geometry.computeBoundingBox();
+      const size = geometry.boundingBox.getSize(new T.Vector3());
+      geometry.scale(x / size.x, y / size.y, z / size.z);
+      batch(name, { geometry, material });
+    }
+    stock('lintel', bridge.length1, 21, 3.4, 3);
+    stock('post', bridge.length0, 2, 13, 3, Math.PI / 2);
+    stock('tooth', door.knee0, 5, 2, 3);
+    const sodium = new T.MeshBasicMaterial({ color: new T.Color(7, 3.6, 1.4) });
+    stock('lamp', tube.whole, 1.5, .35, .35, 0, sodium);
+    stock('hot', tube.whole, 14, .16, .24, 0, sodium);
+    stock('seam', tube.whole, 5, .095, .1, 0, new T.MeshBasicMaterial({ color: new T.Color(16, 11, 6) }));
   }
   const frustum = new T.Frustum(), bound = new T.Sphere(new T.Vector3(), 10);
   function put(name, x, y, z, yaw = 0, roll = 0, pitch = 0, offset) {
@@ -57,13 +63,13 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
   }
   function piece(p, pos = p, turn = p.turn + p.ay) {
     const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
-    const name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? bay[p.index] : p.name === 'rail' ? 'railFront'
+    const name = p.make === 'drawer' ? 'drawer' + p.name : p.make === 'bay' ? 'free' + bay[p.index] : p.name === 'rail' ? 'railFront'
       : p.name === 'rock' ? (p.index === 6 ? 'west' : 'east') : p.name === 'strap' ? 'strap1'
       : p.name === 'length' ? 'length' + p.index : p.name;
     const part = batches[name];
     if (!part) return;
     if (p.size) pose.scale.set(p.size, 1.55, 1.45);
-    if (part.userData.pivot || name === 'glass') {
+    if (part.userData.pivot || name === 'glass' || p.make === 'bay' || p.make === 'drawer') {
       put(name, pos.x, pos.y, pos.z, turn, p.az, p.ax);
       pose.scale.setScalar(1);
       return;
@@ -98,7 +104,8 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
         }
       }
       if (h) {
-        const step = t.at == null ? 0 : T.MathUtils.smoothstep(time - t.at, .6, 2.1) * 4;
+        const step = !t.failing ? 0 : t.at == null ? -.8 * T.MathUtils.smoothstep(time - t.failing, 0, .4)
+          : -.8 + T.MathUtils.smoothstep(time - t.at, .6, 2.1) * 5;
         pose.position.set(x + Math.sin(angle) * step, y, z + Math.cos(angle) * step);
         pose.rotation.set(0, angle, 0);
         pose.scale.setScalar(hidden ? 0 : 1);
@@ -128,6 +135,14 @@ export async function fittings(root, camera, cells, site, underTubes, steel, wel
     if (!h) {
       for (const x of [36, 60, 84]) for (const part of ['crossing', 'cabin']) put(part, x, 8.3, -1142, -Math.PI / 2);
     } else {
+      for (let i = site.bursts.length - 1; i >= 0; i--) {
+        const e = site.bursts[i], age = now - e.at;
+        if (age > .09) break;
+        if (!e.make) continue;
+        pose.scale.set(1 + age * 8, 1 - age * 10, 1);
+        put('seam', e.x, e.make === 'bay' ? 4.5 : e.y, e.z, e.make === 'bay' ? Math.PI / 2 : 0, e.x * .012);
+        pose.scale.setScalar(1);
+      }
       for (const b of h.roof) {
         if (b.at !== null) continue;
         const q = b.failing ? T.MathUtils.clamp((time - b.failing) / b.delay, 0, 1) : 0;
