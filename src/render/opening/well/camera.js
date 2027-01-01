@@ -1,9 +1,5 @@
 import * as T from 'three';
-import { OVERHEAD_TILT_DEG } from '../../../data/cameraFraming.js';
-import { SWARM_ZOOM } from '../../tabletopPolicy.js';
 import { createFlightPlaneProjection } from '../../flightPlaneProjection.js';
-
-const tilt = T.MathUtils.degToRad(OVERHEAD_TILT_DEG);
 
 export function followDrawer(camera, site) {
   const project = createFlightPlaneProjection();
@@ -16,15 +12,15 @@ export function followDrawer(camera, site) {
     const hit = site.fist.impulse && age < .45 ? Math.sin(age * Math.PI / .45) : 0;
     const swinging = site.fist.start && !site.fist.end || site.lines.some(l => l.b.kind === 'head');
     swing = T.MathUtils.damp(swing, swinging ? 1 : 0, 4, dt);
-    // Same perspective as the Swarm chase, closer by the ratio of the
-    // drawer's length to a fighter's. North here is -Z, toward the exit.
-    const close = 64 * Math.min(1.4, Math.max(1, 1.55 / camera.aspect));
-    const distance = T.MathUtils.lerp(T.MathUtils.lerp(close, SWARM_ZOOM.rest, swing), SWARM_ZOOM.open, intro) - 6 * hit;
+    // North stays fixed. Start just over the sill, then lift clear of
+    // the throat with the drawer in the lower half of the frame.
+    const tilt = T.MathUtils.degToRad(34 - 22 * intro);
+    const distance = T.MathUtils.lerp(75, 130, swing) - 6 * hit;
     const gain = dt ? 1 - Math.exp(-16 * dt) : 1;
     const ahead = Math.min(12, Math.max(-12, vel.z * .12));
     focus.x += (pos.x + vel.x * .06 - focus.x) * gain;
-    focus.z += (pos.z - distance * .095 + ahead - focus.z) * gain;
-    const z = T.MathUtils.lerp(focus.z, -251, intro);
+    focus.z += (pos.z - distance * .22 + ahead - focus.z) * gain;
+    const z = focus.z;
     camera.position.set(focus.x, distance * Math.sin(tilt), z + distance * Math.cos(tilt));
     camera.lookAt(focus.x, 0, z);
     camera.updateMatrixWorld();

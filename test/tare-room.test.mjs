@@ -66,7 +66,11 @@ test('off-centre pointer rays meet the flight plane through the reveal, chase an
   for (const t of [0, 1, 4, 7]) {
     if (t === 7) site.fist.start = 6;
     chase.follow(.25, t);
-    for (const [x, y] of [[40, 50], [1100, 680], [640, 360]]) {
+    if (!t) {
+      const sky = chase.aim(40, 50, 1280, 720);
+      assert.ok(Math.abs(Math.hypot(sky.x - camera.position.x, sky.z - camera.position.z) - camera.far) < .01);
+    }
+    for (const [x, y] of [[40, t < 2 ? 275 : 50], [1100, 680], [640, 360]]) {
       const hit = chase.aim(x, y, 1280, 720);
       const p = new T.Vector3(hit.x, 0, hit.z).project(camera);
       assert.ok(Math.abs(640 * (p.x + 1) - x) < .01);
