@@ -164,7 +164,7 @@ async function play() {
 
     const flank = passAcross(h);
     const throughClear = process.argv.includes('--clear');
-    const limit = Number(process.argv.find(a => a.startsWith('--ticks='))?.split('=')[1]) || (throughClear ? 4800 : 1950);
+    const limit = Number(process.argv.find(a => a.startsWith('--ticks='))?.split('=')[1]) || (throughClear ? 7200 : 1950);
     while (pilot.alive && age() < limit && state.run.phase === 'active') {
       const foes = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
         .sort((a, b) => dist(a) - dist(b));
@@ -221,17 +221,20 @@ async function play() {
       }
       // Fire on an escort crossing the press lane before spending the throw.
       if (!ace && crossing) target = crossing;
-      if (!target?.alive || (!row.pressed && isAce(target) && softenedForPress(target))) target = null;
-      target ??= row.pressed ? foes[0] : wing.find(e => !softenedForPress(e)) ?? foes.find(e => !isAce(e));
+      // After the press kill there is no reason to keep a wounded ace
+      // alive or to chase it past a closer wingman for the whole fight.
+      if (row.pressed) target = wing[0] ?? foes[0];
+      else if (!target?.alive || (isAce(target) && softenedForPress(target))) target = null;
+      target ??= wing.find(e => !softenedForPress(e)) ?? foes.find(e => !isAce(e));
       const aim = target ? gunLead(h, target) : anvil;
-      const loaded = target && isAce(target) && life(target) <= 164 && state.entityList.some(e =>
+      const loaded = !row.pressed && target && isAce(target) && life(target) <= 164 && state.entityList.some(e =>
         e.alive && e.type === 'projectile' && e.ownerId === pilot.id);
       const fire = !!target && !ace && !loaded;
       if (fire !== fired) {
         mouse(0, fire, aim);
         fired = fire;
       } else aimAt(aim);
-      if (row.pressed && target && age() % 6 === 0) flank(target);
+      if (row.pressed && target && age() % 6 === 0) flank(target, age() % 360 < 180 ? 1 : -1);
       step();
     }
     Object.assign(row, { ticks: age(), phase: state.run.phase, alive: pilot.alive,

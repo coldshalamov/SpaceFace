@@ -35,12 +35,14 @@ const spec = {
     const wreck = !target && core && state.entityList.filter(e => e.alive && e.type === 'wreck' && !e._haul
       && (kindOf(e) === want || (armed && kindOf(e) === WASP)) && range(e) < 320
       && state.tick - readHaulStamp(e).tick >= HAUL.looseAgeTicks && !haulReturnPending(state, e)).sort(nearest)[0];
-    const quarry = !grab && !target && !state.haulFlying && !wreck && (foes.find(e => e !== core && kindOf(e) === want)
+    // Move toward scrap while defending against the patrol. Waiting for
+    // the catch previously left the gun silent for nearly thirteen seconds.
+    const quarry = !grab && !state.haulFlying && (foes.find(e => e !== core && kindOf(e) === want)
       ?? foes.find(e => e !== core && (kindOf(e) === LAW || kindOf(e) === WASP)));
     const chase = target || grab || wreck || quarry;
-    const center = chase && { x: chase.pos.x + chase.vel.x * 0.45 + (target || quarry ? HAUL.swingLength : 0),
+    const center = chase && { x: chase.pos.x + chase.vel.x * 0.45 + (chase === quarry ? HAUL.swingLength : 0),
       z: chase.pos.z + chase.vel.z * 0.45 };
-    return { grab, quarry, target, center, ready: !!target };
+    return { grab, quarry, target, targets: wall, center, ready: !!target, steer: !!chase && range(chase) > 145 };
   },
   diagnose(row) {
     if (!row.catches.length) return 'no catch';

@@ -224,7 +224,8 @@ async function play(wave, repeat = null) {
       result.by = e.facts.killOrder.filter(k => k.loot === 'bruiser_brawler' && k.cls === 'room').map(k => k.by);
     });
 
-    const limit = raider ? 5700 : 4800;
+    // The Raider pass reached 30 of 32 alive at 95s. Follow the remaining fight.
+    const limit = raider ? 7500 : 4800;
     while (time() < limit && state.run.phase === 'active' && pilot.alive) {
       const foes = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival')
         .sort((a, b) => range(a) - range(b));

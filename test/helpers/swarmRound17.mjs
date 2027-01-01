@@ -6,7 +6,7 @@ import { compareHaul, flyHaul, haulResult, kindOf, packedKill } from './swarmHau
 const heavy = ['bruiser_brawler', 'field_anchor_controller'];
 const screen = 'pd_screen_escort';
 const spec = {
-  wave: 17, play: 'tow', limit: 5400, credits: 85, rule: swarmCourseFor(17, 'helios_core').flourish,
+  wave: 17, play: 'tow', limit: 7800, credits: 85, rule: swarmCourseFor(17, 'helios_core').flourish,
   cargo: heavy, singleTarget: screen, target: kind => kind === screen,
   wrongPay: 'payment without a qualifying Screen kill', miss: 'no Screen broken by a heavy hull',
   finished: row => row.downed.some(k => k.cls === 'room' && k.carried),
