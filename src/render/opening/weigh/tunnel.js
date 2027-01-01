@@ -127,7 +127,19 @@ export function tunnel(root, steel, cast, site, rock) {
     rails.push([(a.x + b.x) / 2, -2.53, -(a.y + b.y) / 2, yaw, .017 + Math.hypot(b.x-a.x,b.y-a.y)/10]);
   }
   const sleepers = lengths(cast.repeat(road, 'track', rails, stone), rails);
-  const arches = lengths(cast.repeat(road, 'rib', ribs, stone), ribs);
+  const groups = { bare: [], loose: [], rib: [] };
+  const patches = [];
+  for (const pose of ribs) {
+    const [x, , z] = pose;
+    const bay = (z + 1005) / 5;
+    if (bay === 6 || bay === 53) groups.loose.push(pose);
+    else if (bay % 5 === 1 || bay % 7 === 3) {
+      groups.bare.push(pose);
+      if (bay % 11 === 3) patches.push([x + 21.9, .12, z, -Math.PI / 2]);
+    } else groups.rib.push(pose);
+  }
+  cast.repeat(road, 'patch', patches, stone);
+  const arches = Object.entries(groups).map(([key, poses]) => lengths(cast.repeat(road, key, poses, stone), poses));
   cast.repeat(road, 'refuge', bays, stone);
   furnish(road, cast, stone, bays);
   cast.place(road, 'signal', -11, 8.82, -956);
@@ -143,7 +155,7 @@ export function tunnel(root, steel, cast, site, rock) {
     const back = site.beat.id === 'haulway';
     lamp.step(now, site.pilot.pos, hand, spot, back);
     sleepers(z, back);
-    arches(z, back);
+    for (const trim of arches) trim(z, back);
     water.value = now;
     signal.material.emissiveIntensity = train(now) ? 4.2 + 1.6 * Math.sin(now * 14) : .38;
     paper(lamp.engine);

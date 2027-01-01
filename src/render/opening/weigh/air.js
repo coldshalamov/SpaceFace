@@ -46,12 +46,16 @@ export function vapour(root, smoke) {
       }
     }
     if (engine?.w > 0) {
-      for (let j = 0; j < 24; j++) {
-        const depth = engine.z + 68 - j * 8;
-        const t = (now * .68 + j * .37) % 1;
-        const ore = j > 8;
-        const x = centre(depth) + (ore ? -12 + t * 11 : 14 * Math.sin(j * 37.7 + j));
-        puff(t, x, ore ? -2 + 4 * t : 15 - 17 * t, depth, 4 + 10 * t,
+      // Each joint sheds once as the pressure wave reaches it. Leave the
+      // falling dust at that joint while the carriages go past underneath.
+      for (let j = 0; j < 104; j++) {
+        const depth = -1000 + j * 5;
+        if (depth < z - 24 || depth > z + 88) continue;
+        const ore = j % 2 === 0;
+        const t = (engine.z - depth + (ore ? -18 : 74)) / (ore ? 146 : 99);
+        if (t <= 0 || t >= 1) continue;
+        const x = centre(depth) + (ore ? -12 + t * 9 : 14 * Math.sin(j * 4.2));
+        puff(t, x, ore ? -2 + 4 * t : 15 - 17 * t * t, depth + (ore ? 24 : 5) * t, 4 + 10 * t,
           .92, .81, .61, engine.w * (ore ? .56 : .29));
       }
     }
