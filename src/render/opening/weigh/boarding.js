@@ -44,7 +44,33 @@ export function boarding(road, steel, site, cast) {
   rings.frustumCulled = false;
   const bulbs = batch(new T.SphereGeometry(1,10,6),5);
   const lantern = at(group,new T.PointLight(0xffad55,0,5));
-  const strands = batch(new T.CylinderGeometry(1,1,1,6), 12*12+5);
+  const strands = batch(new T.CylinderGeometry(1,1,1,9,1,true),12*12);
+  // Helical lay follows each section in local coordinates. Fade the grooves
+  // before the pitch falls below a pixel.
+  strands.material = new T.ShaderMaterial({
+    vertexShader: `
+      varying vec2 thread;
+      varying vec3 shade;
+      varying float rim;
+      void main(){
+        thread=uv;
+        shade=instanceColor;
+        vec4 q=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        rim=max(0.,dot(normalize(mat3(modelViewMatrix*instanceMatrix)*normal),normalize(-q.xyz)));
+        gl_Position=projectionMatrix*q;
+      }`,
+    fragmentShader: `
+      varying vec2 thread;
+      varying vec3 shade;
+      varying float rim;
+      void main(){
+        float pitch=thread.x*5.-thread.y*6.;
+        float twist=.5+.5*cos(pitch*6.28318)*(1.-smoothstep(.24,.63,fwidth(pitch)));
+        gl_FragColor=vec4(shade*(.14+.58*rim+twist*twist*.95),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
   const grit = batch(new T.OctahedronGeometry(), 128);
   const tint = new T.Color();
   function put(m, color, strength) {
@@ -76,7 +102,7 @@ export function boarding(road, steel, site, cast) {
       pose.quaternion.setFromUnitVectors(up,dir.normalize());
       const thick = own ? .082 : .047;
       pose.scale.set(thick,len+.012,thick);
-      put(strands, own ? 0xffd27b : 0xb49b71, (own ? 1.35 : .66)+.27*Math.cos(25*now-k));
+      put(strands, own ? 0xa8a298 : 0x847262, (own ? .88 : .52)+1.8*Math.pow(.5+.5*Math.cos(18*age-k*.64),10));
       a.copy(b);
     }
     if (age>.62) return;
@@ -85,7 +111,7 @@ export function boarding(road, steel, site, cast) {
       pose.position.set(end.x+t*(2+3*Math.sin(j*23)),ring+t*(4+3*Math.cos(j*43))-7*t*t,end.z-t*(3+j%13));
       pose.rotation.set(j,t*11,j*3);
       pose.scale.setScalar((1-t)*(.039+.022*(j%4)));
-      put(grit,j%4 ? 0xad5422 : 0xffc150,j%4 ? .94 : 3);
+      put(grit,j%3 ? 0xeee7ce : 0xb55927,j%3 ? 1.75 : .87);
     }
   }
   return now => {
