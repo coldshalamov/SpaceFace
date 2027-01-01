@@ -921,6 +921,14 @@ test('the last hits replace an empty lift readout without hiding surviving vital
   assert.equal(findByClass(breach, 'sf-runover__vital-pct')[0].textContent, '20%');
 });
 
+test('a won Kiln wager reads as this-run Scrap, never as payout money', () => {
+  const base = { ...WAVE_6_DEATH, ruleset: 'swarm', stopReason: 'player_death' };
+  const won = mountResults({ ...base, kilnWager: { id: 'clean', status: 'won', paid: 120 } });
+  assert.ok(won.lines.some(line => line.includes('No hull hits · +120 Scrap this run')), won.lines.join('\n'));
+  const lost = mountResults({ ...base, kilnWager: { id: 'clean', status: 'lost', paid: 0 } });
+  assert.ok(lost.lines.some(line => line.includes('No hull hits · No payout')), lost.lines.join('\n'));
+});
+
 test('a Gauntlet debrief never prints a Swarm Scrap total', () => {
   const result = { ...WAVE_6_DEATH, ruleset: 'scored', scrapKept: 44, scrapTotal: 120 };
   assert.ok(!mountResults(result).lines.some(line => line.includes('44 Scrap')));

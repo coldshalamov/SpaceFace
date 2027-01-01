@@ -4806,7 +4806,7 @@ export const crucibleResultsScreen = {
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
     if (offer) lead.appendChild(el('span', 'sf-runover__best sf-runover__wager',
-      offer.label + (bet.status === 'won' ? ' · +' + bet.paid + ' Scrap' : ' · No payout')));
+      offer.label + (bet.status === 'won' ? ' · +' + bet.paid + ' Scrap this run' : ' · No payout')));
     if (result.cargoShattered > 0) lead.appendChild(el('span', 'sf-runover__best',
       'Cargo lost · ' + result.cargoShattered + (result.cargoShattered === 1 ? ' unit shattered' : ' units shattered')));
     headCopy.appendChild(lead);
