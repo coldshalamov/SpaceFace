@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { at, hull, mesh } from '../well/kit.js';
+import { looseBoot } from '../people.js';
 import { teague } from '../cabinet/teague.js';
 
 // One reeved cable. The bow straightens as the winch takes up slack.
@@ -31,7 +32,8 @@ function cable(parent,material,radius) {
 export async function towView(root,kit) {
   const scene=at(root,new T.Group());
   scene.visible=false;
-  const [tug,drawer]=await Promise.all([
+  const [boot,tug,drawer]=await Promise.all([
+    looseBoot(),
     teague(kit.carriers.crossing.material),hull('places/place_mining_drone',6.2,1),
   ]);
   // Fixed shot distance. Keep the selected casting in the rehearsal draw.
@@ -50,6 +52,10 @@ export async function towView(root,kit) {
   const tail=new T.CatmullRomCurve3([[1,.7,0],[.5,.9,1.6],[-.8,.5,2.4],[-1.4,-.4,2.7]].map(v=>new T.Vector3(...v)));
   mesh(alder,new T.TubeGeometry(tail,16,.045,6),wire);
   mesh(alder,new T.SphereGeometry(.15,8,5),kit.amber,-1.4,-.4,2.7);
+  at(scene,boot);
+  boot.scale.setScalar(2.4);
+  const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
+  const grip=new T.Vector3(), tooth=new T.Vector3();
   const winch=cable(scene,wire,.102), leash=cable(scene,kit.trim,.063);
   const eye=new T.Vector3(), hook=new T.Vector3(), lamp=new T.Vector3();
   const draw=(site,now,spots)=>{
@@ -63,6 +69,18 @@ export async function towView(root,kit) {
     alder.position.copy(s.alder.pos);
     alder.position.y=2.4;
     alder.rotation.set(.23,1.57,.48+.15*Math.sin(age));
+    const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);
+    const send=T.MathUtils.smoothstep(now-(s.thrown??now),0,.62);
+    boot.visible=!!s.boot;
+    grip.set(p.x-5,3.6,p.z+3);
+    tooth.set(-5.1,1.75,6.7).applyQuaternion(bus.quaternion).add(bus.position);
+    boot.position.lerpVectors(alder.position,grip,pull).lerp(tooth,send);
+    boot.position.y+=4*Math.sin(Math.PI*pull)+8*Math.sin(Math.PI*send);
+    boot.rotation.set(1+6*pull+8*send,age*(1-send)+bus.rotation.y,.6);
+    core.visible=s.height>=2950 && s.height<3400 && (!s.core || now-s.core<.45);
+    core.position.copy(alder.position);
+    core.position.y+=2;
+    core.position.lerp(p,T.MathUtils.smoothstep(now-(s.core??now),0,.45));
     eye.set(0,1,-6).applyQuaternion(bus.quaternion).add(bus.position);
     hook.copy(p);
     hook.y=.68;

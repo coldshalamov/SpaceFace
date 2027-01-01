@@ -77,6 +77,9 @@ export async function startTare(beat, flight = null) {
       input.moveZ = Number(keys.has('KeyS')) - Number(keys.has('KeyW'));
       input.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       input.brake = keys.has('Space');
+      input.close = keys.has('Digit5');
+      input.hold = keys.has('Digit3');
+      input.isolate = keys.has('KeyV');
       input.pull = keys.has('Digit1');
       Object.assign(input, { fire, rope, shove });
       if (controls) {

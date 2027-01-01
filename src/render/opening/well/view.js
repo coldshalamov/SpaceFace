@@ -105,11 +105,15 @@ export async function createWellView(site, canvas, flight) {
       const tight = !!climb || !site.hall;
       const scale = site.hall ? 1.55 : 1.75;
       const exertion = input.pull || input.fire || site.lines.some(l => l.pull > .08 || l.tension > 5000);
-      const work = climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
+      const tow = climb?.tow;
+      const attempt = Math.max(0,1-2.4*(now-(tow?.attempt ?? -1)));
+      const strength = tow ? Math.min(1,Math.sqrt((tow.grains ?? 780)/780)) : 1;
+      drone.root.visible = !(now<tow?.cloakUntil-.06);
+      const work = tow ? attempt : climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
         : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;
-      thing.update({ t: now, tight, work, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
-        lines: site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
-        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: tight ? hullRadius*scale*(1.13+.12*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
+      thing.update({ t: now, tight, work, strength, dt, hand, hull: { x: p.pos.x, y: -p.pos.z, vx: p.vel.x, vy: -p.vel.z },
+        lines: tow ? [] : site.lines.map(({ b, pull, tension }) => ({ x: b.pos.x, y: -b.pos.z, r: b.radius, load: Math.min(1, Math.max(pull || 0, (tension || 0) / 62000)) })),
+        wave: site.wave ? now - site.wave.at : 99, thrust: Math.hypot(input.moveX, input.moveZ) > 0.1 ? 1 : 0, span: tight ? hullRadius*scale*(1.13+(tow ? -.38 : .12)*work) : 11, dark: darkness }, camera, innerWidth, innerHeight);
       // It lights the floor, not the machine. Blue light on red paint is grey.
       thing.light.position.y = -4 + darkness*3;
       thing.light.intensity *= 1+darkness*6;

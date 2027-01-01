@@ -1,4 +1,5 @@
 import { advance, body, drive } from './bodies.js';
+import { loseTools } from './climbLoss.js';
 import { cast, rope } from './rope.js';
 
 export function startTow(site) {
@@ -7,7 +8,7 @@ export function startTow(site) {
   drive(bus,0,-38);
   const alder=body(site,'alder',p.pos.x+4,-p.pos.z-12,1.9,2);
   drive(alder,p.vel.x,p.vel.z);
-  c.tow={start:state.simTime,origin:p.pos.z,bus,alder};
+  c.tow={start:state.simTime,origin:p.pos.z,bus,alder,armed:{},spent:{},next:{}};
 }
 
 export function tow(site,dt,input) {
@@ -29,8 +30,9 @@ export function tow(site,dt,input) {
     drive(p,steer*9,-8,dt*5);
     drive(bus,(p.pos.x-14-bus.pos.x)*2,-36,dt*4);
   } else {
+    loseTools(site,b,input);
     const lead=now-b.caught;
-    const cruise=Math.min(82,45+lead*6);
+    const cruise=Math.min(82,45+lead*6)*(now<b.dragUntil ? .48 : 1);
     const lane=-10+8*Math.sin(lead*.36);
     drive(bus,(lane-bus.pos.x)*1.2,-cruise,dt*5);
     drive(p,steer*16-p.pos.x*.52,-cruise-7*(input.moveZ||0),dt*1.4);

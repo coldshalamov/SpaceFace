@@ -30,7 +30,7 @@ export function createCreature() {
   return {
     mesh: bell.mesh, body, light, learn: bell.learn, write: bell.write,
     /** lines: [{ x, y, r, load }]. span: how wide the bell is, metres from the middle. wave: seconds since it threw a ring. dark: 0..1, the fires are out. */
-    update({ t, dt, hand, hull, lines, wave = 99, thrust = 0, dark = 0, span = BELL, tight = false, work = 0 }, camera, width, height) {
+    update({ t, dt, hand, hull, lines, wave = 99, thrust = 0, dark = 0, span = BELL, tight = false, work = 0, strength = 1 }, camera, width, height) {
       push = T.MathUtils.damp(push, thrust, 6, dt);
       beat = (beat + dt / (2.7 - 1.75 * push)) % 1;
       lit = T.MathUtils.damp(lit, 1 - 0.55 * dark, 3, dt);
@@ -40,7 +40,7 @@ export function createCreature() {
       const out = wave > 0.11 && wave < 0.95, far = (wave - 0.11) / 0.84, v = Math.hypot(hull.vx, hull.vy);
       const lean = Math.min(0.3, v * 0.0018) / (v || 1);
       const rings = [
-        { x: hand.x, y: hand.y, ...roundOnGlass(camera, hand, 15 * px), hole: 0.8, at: AT_HAND, spin: 0.5, draw: press * 0.9 },
+        { x: hand.x, y: hand.y, ...roundOnGlass(camera, hand, 15 * px), hole: 0.8, light: strength, at: AT_HAND, spin: 0.5, draw: press * 0.9 },
         { x: hull.x, y: hull.y, r: span, rise: RISE * span / BELL, hole: tight ? .84 : .42, at: AT_HULL, light: tight ? .5*lit : lit, draw: tight ? work*.24 : pulse * (0.45 + 0.4 * push) + press * 0.8,
           spin: 0.07, sx: hull.vx * lean, sy: hull.vy * lean },
         { x: hull.x, y: hull.y, r: 14 + 150 * (1 - (1 - Math.min(1, Math.max(0, far))) ** 2), hole: 0.93, spin: 0.4, ripple: 1.2,
@@ -57,6 +57,12 @@ export function createCreature() {
         wants.push(q ? 5 : 0);
       }
       wants[1] = 40 - wants.reduce((x, y) => x + y, 0);
+      if (strength < 1) {
+        const gone = Math.round(wants[1]*(1-strength));
+        wants[1] -= gone;
+        rings.push({x:hull.x,y:hull.y,r:0,hole:0,light:0});
+        wants.push(gone);
+      }
       light.position.set(hull.x, 9, -hull.y);
       light.intensity = (tight ? 450 : 900) * lit * (0.8 + 0.5 * pulse + 1.4 * press);
       // What it touches goes grey, and dark close by.

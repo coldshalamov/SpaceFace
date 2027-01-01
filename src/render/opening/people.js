@@ -21,6 +21,26 @@ async function issue(tier) {
   return { stock, pieces, count, indices:index.length };
 }
 
+// Use the same cut and atlas as the worker who wore it.
+export async function looseBoot() {
+  const [{stock,pieces},map]=await Promise.all([issue(0),new T.TextureLoader().loadAsync(base+'suit.webp')]);
+  map.colorSpace=T.SRGBColorSpace;
+  const {lo,hi,triangles}=pieces.find(p=>p.name==='footL');
+  const pos=[],normal=[],uv=[];
+  for(let i=lo*stride;i<=hi*stride;i+=stride) {
+    pos.push(...stock.subarray(i,i+3));
+    normal.push(...stock.subarray(i+3,i+6));
+    const tile=stock[i+8];
+    uv.push((tile%4+.025+.95*stock[i+6])*.25,(3-(tile>>2)+.025+.95*stock[i+7])*.25);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setIndex(Array.from(triangles,i=>i-lo));
+  return new T.Mesh(g.center(),new T.MeshStandardMaterial({map,emissive:0x593217}));
+}
+
 function worn(name,kind) {
   switch (name) {
     case 'stump': return kind===2;
