@@ -3,8 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createThing } from '../thing/draw.js';
 import { createTaking } from '../thing/taking.js';
 import { fitDrawer } from '../thing/drone.js';
-import { at } from './kit.js';
-import { loadKit } from './kit.js';
+import { at, loadKit } from './kit.js';
 import { chamber } from './chamber.js';
 import { actors } from './actors.js';
 
@@ -68,6 +67,9 @@ export async function createWellView(site, canvas) {
       const past = samples[0];
       hand.vx = (hand.x - past.x) / Math.max(0.001, now - past.now);
       hand.vy = (hand.y - past.y) / Math.max(0.001, now - past.now);
+      const afterFire = site.out ? now - site.out : 0;
+      const darkness = T.MathUtils.smoothstep(afterFire, 0.75, 0.85)
+        * (1 - T.MathUtils.smoothstep(afterFire, 3.85, 4.25));
       const reach = [];
       if (site.returning || (!site.out && now - site.tornAt > 38)) {
         for (let i = 0; i < 9; i++) reach.push({ x: 70 + 26 * Math.cos(i * 0.7), y: 300 + 26 * Math.sin(i * 0.7) });
@@ -76,13 +78,13 @@ export async function createWellView(site, canvas) {
       site.lines.forEach(({ b }, i) => { reach[i] = { x: b.pos.x, y: -b.pos.z }; });
       const pxPerM = innerHeight / (2 * camera.position.y * Math.tan(camera.fov * Math.PI / 360));
       thing.update({ hand, hull: { x: p.pos.x, y: -p.pos.z }, grains: 9216, arms: 9,
-        time: now, pxPerM, mood: 'whole', reach }, camera, innerWidth, innerHeight);
+        time: now, pxPerM, mood: 'whole', unfold: 1 - darkness, reach }, camera, innerWidth, innerHeight);
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
       renderer.clear();
-      grade.draw(renderer, camera, target.texture, thing.body);
+      grade.draw(renderer, camera, target.texture, thing.body, 1 - darkness * 0.93);
       drone.root.position.copy(p.pos);
       drone.root.rotation.y = -p.rot;
       drone.update(now, thing.body.grade, 0.25, true);
