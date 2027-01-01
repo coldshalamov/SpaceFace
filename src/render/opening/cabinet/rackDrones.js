@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { wearDown } from '../thing/wear.js';
 
 // Freeze the same drum pose as the near instances. Batch the supplied LODs by atlas.
 // The director supplies the beams and lens centres independently of the hull.
@@ -14,7 +15,7 @@ export function distantDrones(root, level) {
     groups.get(key).push(m);
   });
   return Array.from(groups.values(), pieces => {
-    const material = pieces[0].material.map ? pieces[0].material.clone() :
+    const material = pieces[0].material.map ? wearDown(pieces[0].material.clone()) :
       new T.MeshStandardMaterial({ emissive: 0x542507, roughness: .4 });
     return weldStock(pieces, material);
   });

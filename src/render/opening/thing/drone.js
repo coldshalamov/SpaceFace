@@ -2,6 +2,7 @@
 // Pass a dedicated place_mining_drone scene. No changes to the parts library.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { freeWear, wearDown } from './wear.js';
 
 function docket(number) {
   const c = document.createElement('canvas');
@@ -40,6 +41,7 @@ export function fitDrawer(model, number = '612') {
     m.visible = m.name.startsWith('LOD0_');
     if (!m.visible) return;
     if (m.name.endsWith('_Hull')) paint.push(m.material);
+    if (m.material.map) wearDown(m.material);
     if (m.material.emissiveIntensity) m.material.emissiveIntensity = .7;
     // Crushed edge on the back port pod. Fold the lip in as well.
     const pos = m.geometry.attributes.position;
@@ -154,6 +156,7 @@ export function fitDrawer(model, number = '612') {
       });
       for (const item of owned) item.dispose();
       root.removeFromParent();
+      freeWear();
     },
   };
 }
