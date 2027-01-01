@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
+import { FOUNDRY_TRAIN, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
-import { FOUNDRY_DOOR_HOLD_S } from '../src/render/arenaSets/foundryOpenings.js';
+import { FOUNDRY_DOOR_HOLD_S, WORKS_HEADLAMP_X } from '../src/render/arenaSets/foundryOpenings.js';
 import { createFloorMarksSystem } from '../src/render/floorMarks.js';
 import { render } from '../src/render/renderer.js';
 import { glowAt, glowTotal, glowTriangles } from './fixtures/foundryGlow.mjs';
@@ -16,7 +16,7 @@ const LEVEL = { through: 14 };
 const SPILL = 'Foundry inner wall spill', OPENING = 'Foundry opening light';
 const wall = id => FOUNDRY_WALLS.find(each => each.id === id);
 const DOOR = wall('west_freight');
-const TRAIN = { alive: true, type: 'container', pos: { x: -1204, z: 800 }, data: { trainLead: true, trainFacing: 1 } };
+const TRAIN = { alive: true, type: 'container', pos: { x: FOUNDRY_TRAIN.berth.x, z: 800 }, data: { trainLead: true, trainFacing: 1 } };
 
 function mount(t, round) {
   const set = createFoundrySet(new THREE.Scene(), { stagedWalls: true });
@@ -177,7 +177,7 @@ test('the lamp lights rusty deck cold, far from the train as well as near it, an
   draw(set, 20);
   const { position, color } = mesh(set, OPENING).geometry.attributes;
   // The hall's red-brown plating, as linear light.
-  const deck = [0.025, 0.013, 0.013], lampX = TRAIN.pos.x + 18;
+  const deck = [0.025, 0.013, 0.013], lampX = TRAIN.pos.x + WORKS_HEADLAMP_X;
   for (const r of [45, 100, 180, 300]) {
     let v = -1;
     for (let i = 0; i < position.count; i++) if (Math.abs(position.getX(i) - lampX - r) < 0.1 && Math.abs(position.getZ(i) - 800) < 0.1 && color.getW(i) > 1.5) v = i;

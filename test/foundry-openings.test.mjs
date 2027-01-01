@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, foundryBreachId, planFoundryHall, setFoundryHallWalls } from '../src/data/foundryHall.js';
-import { FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
+import { FOUNDRY_TRAIN, FOUNDRY_WALLS, foundryWallStates } from '../src/data/foundryStages.js';
 import { createFoundrySet, foundryProceduralMeshes } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_DOOR_FALL_S, FOUNDRY_DOOR_HOLD_S, FOUNDRY_OPENING_S } from '../src/render/arenaSets/foundryOpenings.js';
 import { foundryOpeningPieces } from '../src/render/arenaSets/foundryOpeningRows.js';
@@ -16,7 +16,7 @@ const STEEL = 'Foundry opening steel', LIGHT = 'Foundry opening light';
 const FUEL = FOUNDRY_WALLS.find(wall => wall.id === 'fuel_wall');
 const DOOR = FOUNDRY_WALLS.find(wall => wall.id === 'west_freight');
 const PIECES = foundryOpeningPieces();
-const TRAIN = { alive: true, type: 'container', pos: { x: -1204, z: 800 }, data: { trainLead: true, trainFacing: 1 } };
+const TRAIN = { alive: true, type: 'container', pos: { x: FOUNDRY_TRAIN.berth.x, z: 800 }, data: { trainLead: true, trainFacing: 1 } };
 /** Under the keel of every ship: nothing in flight can seem to pass through it. */
 const LOW = FOUNDRY_FLOOR_TOP_Y + 12;
 
@@ -298,7 +298,7 @@ test('the lamplight goes with the train: ahead of it on the rail, and none left 
   run.set.trainTold({ phase: 'warned', t: 10 });
   run.set.trainTold({ phase: 'running', t: 12 });
   const lampGlow = run.pools.at(-1);
-  for (let x = -1204, time = 12; x <= 120; x += 35, time += 0.25) {
+  for (let x = FOUNDRY_TRAIN.berth.x, time = 12; x <= 120; x += 35, time += 0.25) {
     draw(run, time, { ...TRAIN, pos: { x, z: 800 } });
     assert.ok(lightAt(run.set, x + 160, 820) > 0.5, `lit ahead of it at ${x}`);
     assert.ok(lampGlow.x > x && lampGlow.x < x + 120);

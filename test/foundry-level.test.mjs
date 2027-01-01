@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOUNDRY_WEIGHBRIDGE_SHUTTER, foundryInnerWalls } from '../src/data/foundryHall.js';
-import { FOUNDRY_WALLS } from '../src/data/foundryStages.js';
+import { FOUNDRY_TRAIN, FOUNDRY_WALLS } from '../src/data/foundryStages.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
@@ -187,6 +187,9 @@ test('the stage sets the walls: an opened one stays open, a won round opens its 
 test('the Weighbridge shutter goes down and up, and a new round leaves it as it is', async (t) => {
   const h = await boot(t, 4);
   const { level, heard } = h;
+  // The full-length train occupies the shutter until it has crossed the yard.
+  const clearTrack = () => h.bus.emit('freight:trainStand', FOUNDRY_TRAIN.wedge);
+  clearTrack();
   const is = () => level.wallState(FOUNDRY_WEIGHBRIDGE_SHUTTER);
   assert.equal(is(), 'open');
   level.setShutter(true);
@@ -195,6 +198,7 @@ test('the Weighbridge shutter goes down and up, and a new round leaves it as it 
   assert.equal(is(), 'sleeping');
   bodiesMatch(h);
   plan(h, 4);
+  clearTrack();
   h.step(2);
   assert.equal(is(), 'sleeping');
   h.put(h.player, -1450, 800, -200);

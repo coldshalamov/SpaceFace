@@ -31,7 +31,7 @@ const SPRAY_WINDOW_S = 0.2;
 /** The door lies flat and the flood has died back this long after the stamp. Then the train's lamp gives its warning. */
 const FLARE_AFTER_S = 0.35;
 /** The nose of a freight car, ahead of its middle. */
-const NOSE = 49;
+export const WORKS_HEADLAMP_X = 49;
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const out3 = u => 1 - (1 - clamp01(u)) ** 3;
@@ -178,8 +178,8 @@ export function createFoundryOpenings({ steel, light }) {
     sheet.flare(lead === null ? 0 : Math.max(level, 0.45), lamp.x, lamp.z, lamp.facing);
     if (lampGlow) {
       // The lamp lights the walls of the doorway and any hull in front of it, once the leaves are out of its way.
-      lampGlow.x = lamp.x + lamp.facing * 74;
-      lampGlow.z = lamp.z + beamYaw * 74;
+      lampGlow.x = lamp.x + lamp.facing * 65;
+      lampGlow.z = lamp.z + beamYaw * 65;
       lampGlow.level = level === 0 ? 0 : berthed ? Math.max(level * clamp01((sinceDoor - STAMP_S) / 0.08), 0.6 * leak * held * gain) : level;
     }
   }
@@ -289,7 +289,7 @@ export function createFoundryOpenings({ steel, light }) {
       if (pool && !motionReduce && drawnNow >= nextSpray) {
         // One pair of runners per burst, alternating down the string.
         const beat = Math.floor(drawnNow * 12);
-        const car = cars[beat % cars.length];
+        const car = cars.length ? cars[beat % cars.length] : null;
         if (car && Math.abs(car.vel?.x) > 35) {
           const dir = Math.sign(car.vel.x);
           const shoe = car.pos.x - center.x + local.x - dir * 26;
@@ -304,7 +304,7 @@ export function createFoundryOpenings({ steel, light }) {
           nextSpray = drawnNow + .18;
         }
       }
-      const x = lead ? lead.pos.x - center.x + (lead.data.trainFacing === -1 ? -NOSE : NOSE) : NaN;
+      const x = lead ? lead.pos.x - center.x + (lead.data.trainFacing === -1 ? -WORKS_HEADLAMP_X : WORKS_HEADLAMP_X) : NaN;
       const z = lead ? lead.pos.z - center.z : NaN;
       // A standing train rests on its springs. Only a real move redraws the beam.
       const moved = lead ? !(Math.abs(x - lamp.x) < 0.05 && Math.abs(z - lamp.z) < 0.05) : lamp.facing !== 0;
