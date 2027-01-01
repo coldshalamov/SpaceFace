@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "60ac25864cc9380b04f1c2368dc138d577214745bda7481fe306643244f4b050",
+  "contentHash": "5ecdbcd7a4236aabdbe5b14dff0c58747ee9eb1d7cf9d96171dd68041f285aba",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod2.node.lod2-motion-kilnback-cask-port-accent.dynamic",
@@ -854,16 +854,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a54b34ccf2de7dcaf5817999901c9feff23f955e5e33c16ae71c0f5430d22b0",
+      "geometryHash": "2e558f12bf159a35b91d5f48da43eae29ff5116a51c240942f16fe79f5c53222",
       "id": "sf.render.kilnback-lod2.node.lod2-mechanical.primitive.0",
-      "indexCount": 4311,
+      "indexCount": 3975,
       "indexed": true,
       "materialHash": "a4c3b81523587d1c247f2eb859d0dd0bd33868b73af1d04290768e2373effc89",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.kilnback-lod2.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2017
+      "vertexCount": 1809
     },
     {
       "bounds": {
@@ -4535,7 +4535,7 @@
     }
   },
   "render": {
-    "bytes": 214632,
+    "bytes": 212380,
     "resources": [
       {
         "bytes": 5381,
@@ -4574,7 +4574,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "6dc779cc19cc971f83850c3bb4841070c686bbcafb3c8a98d6088fd21167ac34",
+    "sha256": "2110fc1f8842cc9ba2f8e7ed4fe15210599d519181ffe63677fdb236aa8b8b79",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8434,7 +8434,7 @@
               "nodeName": "MOTION_KILNBACK_SLAT_6"
             }
           ],
-          "indexCount": 14436,
+          "indexCount": 14100,
           "level": "lod2",
           "materials": [
             {
@@ -8493,12 +8493,12 @@
             },
             {
               "hash": "a4c3b81523587d1c247f2eb859d0dd0bd33868b73af1d04290768e2373effc89",
-              "indexCount": 7323,
+              "indexCount": 6987,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 9,
-              "triangleCount": 2441,
-              "vertexCount": 3124
+              "triangleCount": 2329,
+              "vertexCount": 2916
             },
             {
               "hash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
@@ -8579,15 +8579,15 @@
               -11.5182441033053
             ]
           },
-          "triangleCount": 4812,
-          "vertexCount": 6124
+          "triangleCount": 4700,
+          "vertexCount": 5916
         }
       }
     },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod2.glb"
   },
-  "runtimeHash": "a81f12354c24b133725033be2e7672095d38687535d1a86e84171d571dcebabc",
+  "runtimeHash": "05de41bb547c90d71a45774a7d085fb1201c7dbdef2eccff6b99082d136d1f2c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

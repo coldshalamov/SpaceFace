@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "26a996ebb5d2120fb0f6387f4ab1e4482767289b9c7cb35d8512ea3e69f9fdf0",
+  "contentHash": "20c683d4622a5a04aaf6adb8ab97bc2c60739b9a9ddd99bce1b5db9bd1146bdb",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor.dynamic",
@@ -664,16 +664,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d8e5e3ea4e2e14c1038a7476e5e14c3aa08f8017719dd560e3c7172266bd4bb",
+      "geometryHash": "5766c2227cd90af97eef778712669a8f4bcd477c793ed6e03c5d8b6ab71ce8b8",
       "id": "sf.render.kilnback-lod1.node.lod1-armor.primitive.0",
-      "indexCount": 2412,
+      "indexCount": 1836,
       "indexed": true,
       "materialHash": "ee853317e7d398ff08adab589c04723ced5ddd53ec8a3483293830debb5f0c79",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1087
+      "vertexCount": 767
     },
     {
       "bounds": {
@@ -904,26 +904,26 @@
       "bounds": {
         "max": [
           11.752605438232422,
-          3.0287788413322003,
+          3.0687078858309933,
           8.649430063750437
         ],
         "min": [
           -11.579565048217773,
-          0.9267686702454061,
+          0.9268221830433658,
           -8.649430063750437
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0bc865cad65e45541dba4a01e4cb092bea4b46d7f7d75aadcd74b5b365ca6728",
+      "geometryHash": "8e9fcf2c6d72c67a5e159f24991740788b271344ab5de797b17ca5dd4e20a55f",
       "id": "sf.render.kilnback-lod1.node.lod1-mechanical.primitive.0",
-      "indexCount": 1512,
+      "indexCount": 1368,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 724
+      "vertexCount": 652
     },
     {
       "bounds": {
@@ -939,16 +939,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c557a819b4985b3db11d14f2a5c1fb9e987349555352c994e1fc3bacaa458460",
+      "geometryHash": "f2dfcfaf0264a176b61d8395b059a7c1f72bad56738798364ad1617185274710",
       "id": "sf.render.kilnback-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 6534,
+      "indexCount": 6342,
       "indexed": true,
       "materialHash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2350
+      "vertexCount": 2238
     },
     {
       "bounds": {
@@ -1664,16 +1664,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cd4fc2085bb2a9d879f4218daa0008154384f787dfa275aa318433a9f5ef9789",
+      "geometryHash": "203d5a09dfc3d73c7ad9ad8f233abcb83eb00d31c1c75e01a2449fd7fd6c894e",
       "id": "sf.render.kilnback-lod1.node.lod1-warning.primitive.0",
-      "indexCount": 1734,
+      "indexCount": 1590,
       "indexed": true,
       "materialHash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 647
+      "vertexCount": 567
     }
   ],
   "hlods": [],
@@ -2608,7 +2608,7 @@
         11.666085243225098,
         0,
         0.08652019500732422,
-        1.977773755788803,
+        1.9977650344371796,
         0,
         1
       ],
@@ -2636,7 +2636,7 @@
         11.666085243225098,
         0,
         0.08652019500732422,
-        1.977773755788803,
+        1.9977650344371796,
         0,
         1
       ]
@@ -4988,7 +4988,7 @@
     }
   },
   "render": {
-    "bytes": 309664,
+    "bytes": 302868,
     "resources": [
       {
         "bytes": 5381,
@@ -5027,7 +5027,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3d32873ca4c827cd28111b8eec794d17d651610ef1f553a091af05ee06bf8c09",
+    "sha256": "4cb1bec5d77b51b1c67a7d65f1a90cfdc08b91d96633666f8c10b1688e782947",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7612,7 +7612,7 @@
           11.666085243225098,
           0,
           0.08652019500732422,
-          1.977773755788803,
+          1.9977650344371796,
           0,
           1
         ],
@@ -9084,7 +9084,7 @@
               "nodeName": "MOTION_KILNBACK_SLAT_6"
             }
           ],
-          "indexCount": 32520,
+          "indexCount": 31464,
           "level": "lod1",
           "materials": [
             {
@@ -9143,12 +9143,12 @@
             },
             {
               "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
-              "indexCount": 1512,
+              "indexCount": 1368,
               "name": "Material_Mechanical",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 504,
-              "vertexCount": 724
+              "triangleCount": 456,
+              "vertexCount": 652
             },
             {
               "hash": "7f6a2eef4df28f474efb4f0f3a97fa6f9737765981907d11baa8a7016a7d2045",
@@ -9179,12 +9179,12 @@
             },
             {
               "hash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
-              "indexCount": 1734,
+              "indexCount": 1590,
               "name": "Material_Warning",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 578,
-              "vertexCount": 647
+              "triangleCount": 530,
+              "vertexCount": 567
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -9197,21 +9197,21 @@
             },
             {
               "hash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
-              "indexCount": 10563,
+              "indexCount": 10371,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 9,
-              "triangleCount": 3521,
-              "vertexCount": 3784
+              "triangleCount": 3457,
+              "vertexCount": 3672
             },
             {
               "hash": "ee853317e7d398ff08adab589c04723ced5ddd53ec8a3483293830debb5f0c79",
-              "indexCount": 5949,
+              "indexCount": 5373,
               "name": "Material_Armor",
               "pipelineKey": "opaque",
               "primitives": 9,
-              "triangleCount": 1983,
-              "vertexCount": 2079
+              "triangleCount": 1791,
+              "vertexCount": 1759
             }
           ],
           "nodeIds": [
@@ -9270,8 +9270,8 @@
               -11.519583610793177
             ]
           },
-          "triangleCount": 10840,
-          "vertexCount": 11668
+          "triangleCount": 10488,
+          "vertexCount": 11084
         },
         "lod2": {
           "drivenParts": [
@@ -9330,7 +9330,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod1.glb"
   },
-  "runtimeHash": "b2ff1f4bde3383d96f3b506765662053e0db238c5ef37fdea4047027097b32fe",
+  "runtimeHash": "9b525051ab9d46a944ee87861b40813d93bc05c6af19a01b349ec30466d58e65",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

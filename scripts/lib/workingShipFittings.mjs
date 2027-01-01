@@ -109,7 +109,8 @@ function mothlight(get, level) {
   for (const d of sides) {
     const z = d * 7;
     const at = (r, a, lift = 0) => [-2 + r * Math.cos(a), 1.451 + .03055 * r * r + lift, z + r * Math.sin(a)];
-    const count = [36, 24, 18][level];
+    // Each farther copy spends fewer sides on the same bowl. The rim rides over it, so it never dips in.
+    const count = [36, 18, 12][level], bevel = level ? 0 : .19;
     for (let i = 0; i < count; i++) {
       const a = i * 2 * Math.PI / count, b = (i + 1) * 2 * Math.PI / count;
       const notch = i % (count / 6) === 0;
@@ -120,20 +121,30 @@ function mothlight(get, level) {
         // The two ranks of seams turn opposite ways on the paired bowls.
         // Sink the tip into the copper and open the joint at its root.
         const line = (rad, delta) => at(rad, a + d * (.31 * rad - .92) + delta, .039);
-        frame.face([line(1.23, -.23), line(1.23, .18), line(2.24, .055), line(2.24, -.088)], .21);
-        frame.face([line(2.24, -.088), line(2.24, .055), line(3.83, .018), line(3.83, -.022)], .37);
+        frame.face([line(1.23, -.23), line(1.23, .18), ...(level < 2 ? [line(2.24, .055), line(2.24, -.088)] : [line(3.83, .018), line(3.83, -.022)])], .21);
+        if (level < 2) frame.face([line(2.24, -.088), line(2.24, .055), line(3.83, .018), line(3.83, -.022)], .37);
       }
     }
-    frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.57, 1.28, black], [1.65, 1.09, .12]], count / 2);
-    metal.radial(1, [-2, 0, z], [[1.52, .73, copper], [1.73, .54, enamel]], count / 2);
+    if (level === 2) {
+      frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.65, 1.09, .12]], 6);
+      metal.face([5, 4, 3, 2, 1, 0].map(i => [-2 + .66 * Math.cos(i * Math.PI / 3), 1.69, z + .66 * Math.sin(i * Math.PI / 3)]), enamel);
+    } else {
+      const boss = level ? 8 : 18;
+      frame.radial(1, [-2, 0, z], [[1.31, 1.34, iron], [1.57, 1.28, black], [1.65, 1.09, .12]], boss);
+      metal.radial(1, [-2, 0, z], [[1.52, .73, copper], [1.73, .54, enamel]], boss);
+    }
     // A pair of long hinge leaves, one under each shade. They make the
     // rear edge asymmetric relative to the lamp chutes, even in silhouette.
     frame.section(0, [0, 1.06, d * 6.64], [
-      [-9.91, .38, 1.29, .19, black], [-9.13, .46, 1.29, .19, .26],
-      [-7.69, .46, .98, .2, iron], [-6.21, .24, .69, .12],
+      [-9.91, .38, 1.29, bevel, black], [-9.13, .46, 1.29, bevel, .26],
+      ...(level < 2 ? [[-7.69, .46, .98, bevel, iron]] : []), [-6.21, .24, .69, bevel],
     ]);
     if (level < 2) {
-      for (const x of [-9.29, -8.86, -8.43]) metal.box([x, 1.526, d * 6.64], [.19, .094, 1.49], copper);
+      for (const x of [-9.29, -8.86, -8.43]) {
+        if (!level) metal.box([x, 1.526, d * 6.64], [.19, .094, 1.49], copper);
+        else metal.face([[x - .1, 1.56, d * 6.64 - .745], [x - .1, 1.56, d * 6.64 + .745],
+          [x + .1, 1.56, d * 6.64 + .745], [x + .1, 1.56, d * 6.64 - .745]], copper);
+      }
       frame.beam([-8.49, 1.11, d * 2.14], [-4.12, 1.24, d * 4.67], .24, iron, 4);
     }
     if (level) continue;
@@ -154,9 +165,11 @@ function kilnback(get, level) {
   for (const d of sides) {
     const z = 4.95 * d;
     const bed = level === 1 ? get('MechanicalDark') : steel;
+    // Cut corners are for the near hull. Farther off, the same blocks are square.
+    const cut = level ? 0 : 1, pipe = level ? 4 : 6;
     bed.section(0, [0, 2.81, z], [
-      [-8.43, .26, .73, .13, iron], [-7.21, .62, .97, .26, black],
-      [2.96, .62, .97, .26, .29], [4.1, .39, .69, .19, .61],
+      [-8.43, .26, .73, .13 * cut, iron], [-7.21, .62, .97, .26 * cut, black],
+      [2.96, .62, .97, .26 * cut, .29], [4.1, .39, .69, .19 * cut, .61],
     ]);
     const n = 5;
     const span = 10 / n;
@@ -165,12 +178,14 @@ function kilnback(get, level) {
       const dim = i === n - 2;
       const pad = level === 1 ? get(dim ? 'Warning' : 'Armor') : steel;
       if (level === 2) {
-        pad.box([x, 3.41, z], [span - .23, .37, 1.49], dim ? copper : .59);
+        // The first three pads share a colour and read as one block this far off.
+        if (i === 1 || i === 2) continue;
+        pad.box([i ? x : x + span, 3.41, z], [(i ? 1 : 3) * span - .23, .37, 1.49], dim ? copper : .59);
         continue;
       }
       pad.section(1, [x, 0, z], [
-        [3.19, .83, span / 2 - .07, .12, iron], [3.52, .83, span / 2 - .07, .12, dim ? copper : .86],
-        [3.65, .69, span / 2 - .19, .12, dim ? copper : .57],
+        [3.19, .83, span / 2 - .07, .12 * cut, iron], [3.52, .83, span / 2 - .07, .12 * cut, dim ? copper : .86],
+        [3.65, .69, span / 2 - .19, .12 * cut, dim ? copper : .57],
       ]);
       if (!level) {
         steel.box([x, 3.66, z], [.49, .069, .94], iron)
@@ -179,9 +194,9 @@ function kilnback(get, level) {
     }
     red.box([3.07, 3.34, z], [.53, .36, 1.61]);
     if (level < 2) {
-      steel.beam([-11.48, 2.23, z], [-9.1, 2.52, d * 5.82], .29, copper, 6)
-        .beam([-9.22, 2.49, d * 5.79], [-6.49, 2.77, d * 5.76], .3, copper, 6)
-        .beam([3.19, 2.68, d * 5.67], [6.66, 2.43, d * 6.27], .29, iron, 6);
+      steel.beam([-11.48, 2.23, z], [-9.1, 2.52, d * 5.82], .29, copper, pipe)
+        .beam([-9.22, 2.49, d * 5.79], [-6.49, 2.77, d * 5.76], .3, copper, pipe)
+        .beam([3.19, 2.68, d * 5.67], [6.66, 2.43, d * 6.27], .29, iron, pipe);
       for (const x of [-9.91, -8.44]) {
         steel.box([x, 2.43, d * 5.58], [.35, .87, 1.33], iron);
       }

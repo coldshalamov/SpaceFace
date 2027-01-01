@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e4e21d1be5bf3b8e962a25f75d97d2089a93f89f9cf26af42643cae636e60a39",
+  "contentHash": "307abf478d92816661a3f897378eb22baf7908b6483283c62053f2b2ad37e6e9",
   "dynamicGroups": [
     {
       "id": "sf.render.mothlight-lod1.node.lod1-motion-mothlight-hatch-1-hull.dynamic",
@@ -619,27 +619,27 @@
     {
       "bounds": {
         "max": [
-          12.498772272669436,
+          12.498224609454864,
           2.0620367429924493,
           15.993523597717285
         ],
         "min": [
-          -9.38561213930762,
+          -9.390064590533965,
           -0.08559666348223738,
           -15.993523597717285
         ]
       },
       "drawMode": 4,
-      "geometryHash": "075be7d0480f0008110be6e7b5589cc1432fcf577d175c76ca9973bc901b21bd",
+      "geometryHash": "e0817c179068f9585c9afa2b5c2a74a1897e4747b4c9e81549bc4c485a0d7bfb",
       "id": "sf.render.mothlight-lod1.node.lod1-brushedmetal.primitive.0",
-      "indexCount": 7494,
+      "indexCount": 7218,
       "indexed": true,
       "materialHash": "b37f7f4c29aaa52b3277d35b1b5cfd486def2c00b12361bf92223a947f82e8b9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.mothlight-lod1.node.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 1847
+      "vertexCount": 1679
     },
     {
       "bounds": {
@@ -755,16 +755,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6e0ece6493373ff949d473106ff8ef274e81cea6769e7935419120000cf2fc9b",
+      "geometryHash": "8a32949ee37d50ec2b382fd7b9fb3a4448654d8c04ba1bdb5387ef0e29d09ff3",
       "id": "sf.render.mothlight-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 4860,
+      "indexCount": 4452,
       "indexed": true,
       "materialHash": "b1af74379a39bd302950dba9a811e162751686a9fa9ac8bf4d41e4167bddeb01",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.mothlight-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2175
+      "vertexCount": 1935
     },
     {
       "bounds": {
@@ -1454,7 +1454,7 @@
         0,
         15.993523597717285,
         0,
-        1.5565800666809082,
+        1.5540800094604492,
         0.988220039755106,
         0,
         1
@@ -1482,7 +1482,7 @@
         0,
         15.993523597717285,
         0,
-        1.5565800666809082,
+        1.5540800094604492,
         0.988220039755106,
         0,
         1
@@ -3827,7 +3827,7 @@
     }
   },
   "render": {
-    "bytes": 225720,
+    "bytes": 221292,
     "resources": [
       {
         "bytes": 5381,
@@ -3866,7 +3866,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "1baba382caad512fbc3ce8c3e66693923ba77d326019d050e532fa3a7e1afe4b",
+    "sha256": "a73c67874f0e0f3e0362695fd4c38a0a21324a754c3629d336b3a840c09bb4ed",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6735,7 +6735,7 @@
           0,
           15.993523597717285,
           0,
-          1.5565800666809082,
+          1.5540800094604492,
           0.988220039755106,
           0,
           1
@@ -7472,7 +7472,7 @@
               "nodeName": "MOTION_MOTHLIGHT_STOCK_4"
             }
           ],
-          "indexCount": 28986,
+          "indexCount": 28302,
           "level": "lod1",
           "materials": [
             {
@@ -7504,21 +7504,21 @@
             },
             {
               "hash": "b1af74379a39bd302950dba9a811e162751686a9fa9ac8bf4d41e4167bddeb01",
-              "indexCount": 10578,
+              "indexCount": 10170,
               "name": "Material_MechanicalDark",
               "pipelineKey": "opaque",
               "primitives": 5,
-              "triangleCount": 3526,
-              "vertexCount": 4104
+              "triangleCount": 3390,
+              "vertexCount": 3864
             },
             {
               "hash": "b37f7f4c29aaa52b3277d35b1b5cfd486def2c00b12361bf92223a947f82e8b9",
-              "indexCount": 7494,
+              "indexCount": 7218,
               "name": "Material_BrushedMetal",
               "pipelineKey": "opaque",
               "primitives": 1,
-              "triangleCount": 2498,
-              "vertexCount": 1847
+              "triangleCount": 2406,
+              "vertexCount": 1679
             },
             {
               "hash": "ef38f867df4e34b3df21d2277c85824f249888c20b893cc6078113c1685a428d",
@@ -7571,8 +7571,8 @@
               -15.993523597717285
             ]
           },
-          "triangleCount": 9662,
-          "vertexCount": 9072
+          "triangleCount": 9434,
+          "vertexCount": 8664
         },
         "lod2": {
           "drivenParts": [
@@ -7651,7 +7651,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mothlight_lod1.glb"
   },
-  "runtimeHash": "0ed24e0e12d1a2c82998732036cfa0163bac51c6dedf7fb772291b693a62bc9f",
+  "runtimeHash": "43bd14b40f382d474aa6852e36f5e2ee055e41665ab94dec86fb51f11018b12d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
