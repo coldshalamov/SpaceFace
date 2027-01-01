@@ -56,6 +56,12 @@ export function swarmForgeRecord(state, defId) {
   return swarmPlayerMods(state).forged.get(defId) || null;
 }
 
+// Read the deadline at launch even when weapons update before the drop owner.
+export function swarmHeavyHandsActive(state) {
+  return state?.swarmDropHeavyHandsUntil != null && state.simTime < state.swarmDropHeavyHandsUntil
+    && !!liveSwarmRun(state);
+}
+
 export function swarmReelRateScale(state) {
   const ranks = Math.min(SWARM_RANK_MAX, swarmRunRank(liveSwarmRunInProgress(state), SWARM_RANK_LONG_REEL_ID));
   // The separate long_reel shop trade still slows this motor.

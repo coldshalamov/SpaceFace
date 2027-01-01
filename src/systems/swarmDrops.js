@@ -4,7 +4,7 @@
 // Every effect goes through the owner of the thing it changes:
 //   full_rack     weapons' own mount fields (_cooldown/_heat/vent latch); fields/massSeed/bombs own
 //                 their cooldown clocks. Limited charges stay finite.
-//   heavy_hands   the mount's `impulsePerHit` override, which buildWeaponDamagePacket reads
+//   heavy_hands   the player's impulse multiplier at weapon launch
 //   dead_weight   the Massline's own impact receipts (tether:whipImpact / physics:impact), then the
 //                 combat kernel's routeCombatDamage (never a direct hull write)
 //   magnet        mining's field vacuum and an earnings multiplier for fresh kills
@@ -16,6 +16,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
+import { swarmHeavyHandsActive } from './runModifierReads.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { combatEventPosition } from '../combat/combatEventPosition.js';
@@ -87,8 +88,7 @@ export const swarmDrops = {
     this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onWhipImpact(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onImpact(p)));
     this._unsubs.push(this.bus.on('run:awardRequested', (p) => this._onAwardRequested(p)));
-    // The run envelope is not saved, so a reload drops every timed effect and turret; the one thing
-    // that DOES survive a save is the doubled gun value on the player's mounts. Put every gun back.
+    // Timed effects and turrets never carry over on reload.
     this._unsubs.push(this.bus.on('save:loaded', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
     // Victory reaches the next run via run:started with no run:ended — drop state, placed
@@ -110,7 +110,8 @@ export const swarmDrops = {
     const state = this.state;
     if (!state) return;
     const now = simNow(state);
-    if (this._heavyHandsActive && now >= this._heavyHandsUntil) this._endHeavyHands();
+    if (state.swarmDropHeavyHandsUntil != null && now >= state.swarmDropHeavyHandsUntil)
+      state.swarmDropHeavyHandsUntil = null;
     if (this._deadWeightActive && now >= this._deadWeightUntil) {
       this._deadWeightActive = false;
       this._deadWeightUntil = null;
@@ -137,7 +138,7 @@ export const swarmDrops = {
   },
 
   isHeavyHandsActive() {
-    return Boolean(this._heavyHandsActive && simNow(this.state) < this._heavyHandsUntil);
+    return swarmHeavyHandsActive(this.state);
   },
 
   isDeadWeightActive() {
@@ -171,19 +172,20 @@ export const swarmDrops = {
   },
 
   _resetTimedEffects() {
-    // Always sweep the player's mounts: a save taken mid-effect carries the doubled value and its
-    // `_heavyHandsSaved` marker with it, even though this system's own flags are gone.
+    // Older saves baked the doubled value into each mount and left a
+    // _heavyHandsSaved marker. New pickups never edit the weapon.
     const player = this.state ? this._player() : null;
     if (player && player.data && Array.isArray(player.data.weapons)) {
       for (const w of player.data.weapons) restoreHeavyHands(w);
     }
-    this._heavyHandsActive = false;
-    this._heavyHandsUntil = null;
     this._deadWeightActive = false;
     this._deadWeightUntil = null;
     this._doubleScrapActive = false;
     this._doubleScrapUntil = null;
-    if (this.state) this.state.swarmDropMagnetUntil = null;
+    if (this.state) {
+      this.state.swarmDropHeavyHandsUntil = null;
+      this.state.swarmDropMagnetUntil = null;
+    }
     // Turrets belong to the run: retire them with it.
     if (this._turrets && this.helpers && typeof this.helpers.removeEntity === 'function') {
       for (const id of this._turrets.keys()) this.helpers.removeEntity(id);
@@ -362,7 +364,7 @@ export const swarmDrops = {
   _applyDrop(dropDef, player, entity, run, pos = entity?.pos) {
     switch (dropDef.id) {
       case 'full_rack': this._applyFullRack(player); break;
-      case 'heavy_hands': this._applyHeavyHands(player); break;
+      case 'heavy_hands': this.state.swarmDropHeavyHandsUntil = simNow(this.state) + SWARM_DROP_HEAVY_HANDS_S; break;
       case 'dead_weight': this._applyDeadWeight(); break;
       case 'magnet': this._applyMagnet(); break;
       case 'big_bang': this._applyBigBang(); break;
@@ -421,34 +423,6 @@ export const swarmDrops = {
       if (bombs.cooldowns && typeof bombs.cooldowns === 'object') {
         for (const k of Object.keys(bombs.cooldowns)) bombs.cooldowns[k] = 0;
       }
-    }
-  },
-
-  // ---- Heavy Hands ------------------------------------------------------------------------
-  _applyHeavyHands(player) {
-    this._heavyHandsActive = true;
-    this._heavyHandsUntil = simNow(this.state) + SWARM_DROP_HEAVY_HANDS_S;
-    if (!player || !player.data || !Array.isArray(player.data.weapons)) return;
-    for (const w of player.data.weapons) {
-      // A mount's own `impulsePerHit` wins over its def's (weapons.js buildWeaponDamagePacket
-      // reads `w.impulsePerHit ?? def.impulsePerHit`). Mounts name their def by `defId`.
-      // Remember whether the mount had its own value so expiry restores exactly what was there.
-      if (w._heavyHandsSaved !== undefined) continue;
-      const def = WEAPON_BY_ID.get(w.defId) || null;
-      const own = Number.isFinite(w.impulsePerHit);
-      const base = own ? w.impulsePerHit : (def && Number.isFinite(def.impulsePerHit) ? def.impulsePerHit : 0);
-      if (!(base > 0)) continue; // a gun with no knockback has nothing to double
-      w._heavyHandsSaved = { own, value: own ? w.impulsePerHit : null };
-      w.impulsePerHit = base * 2;
-    }
-  },
-
-  _endHeavyHands() {
-    this._heavyHandsActive = false;
-    this._heavyHandsUntil = null;
-    const player = this._player();
-    if (player && player.data && Array.isArray(player.data.weapons)) {
-      for (const w of player.data.weapons) restoreHeavyHands(w);
     }
   },
 

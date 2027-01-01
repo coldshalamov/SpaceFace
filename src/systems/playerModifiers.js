@@ -3,7 +3,7 @@
 // the base for subsequent multipliers. Ledger reads live in runModifierReads,
 // and playerDriveModifiers registers the shared cockpit and simulation scaler.
 export { PILOT_HUMMINGBIRD_MULT, swarmModFireRateScale } from './playerDriveModifiers.js';
-import { swarmPlayerMods, swarmForgeRecord } from './runModifierReads.js';
+import { swarmPlayerMods, swarmForgeRecord, swarmHeavyHandsActive } from './runModifierReads.js';
 export {
   swarmPlayerMods, swarmTapAvailable, swarmTapCount, swarmTapsSoldOut, swarmOwnedTapMods,
   swarmForgeRecord, swarmReelRateScale, swarmFieldRadiusScale, swarmFieldCooldownScale,
@@ -63,7 +63,7 @@ export function swarmWeaponDamageScale(state, entity, defId) {
   return swarmForgeRecord(state, defId) ? SWARM_FORGE_DMG_MULT : 1;
 }
 
-/** Knockback scale for one hit: tap knockback × forge ×1.35, player only. */
+/** Player-only knockback. A refit replaces the gun, never the timed bonus. */
 export function swarmWeaponImpulseScale(state, entity, defId) {
   if (!entity || entity.id !== state.playerId) return 1;
   const mods = swarmPlayerMods(state);
@@ -77,7 +77,7 @@ export function swarmWeaponImpulseScale(state, entity, defId) {
   const knockRank = Math.min(SWARM_RANK_MAX,
     pilotRankIn(pilot, SWARM_RANK_KNOCK_ID) + adventureFittedRank(pilot, SWARM_RANK_KNOCK_ID));
   const ranked = knockRank > 0 ? 1 + knockRank * SWARM_RANK_KNOCK_PER_RANK : 1;
-  return mods.knockMult * forge * cueSight * ranked;
+  return mods.knockMult * forge * cueSight * ranked * (swarmHeavyHandsActive(state) ? 2 : 1);
 }
 
 /** bruiser_cue_sight — the aim line draws one bounce further. */

@@ -15,8 +15,11 @@ import { physics } from '../src/core/physics.js';
 import { runSession } from '../src/systems/runSession.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { WEAPONS } from '../src/data/weapons.js';
-import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
+import { SWARM_TAP_RECORD_KIND } from '../src/data/swarmMods.js';
+import { WEAPON_BY_ID } from '../src/data/weapons.js';
+import { SHIP_BY_ID } from '../src/data/ships.js';
+import { buildWeaponList } from '../src/systems/shipSpec.js';
+import { weapons } from '../src/systems/weapons.js';
 import { normalizeDamagePacket } from '../src/combat/damage.js';
 import { mining, swarmDropMagnetRange } from '../src/systems/mining.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -36,7 +39,7 @@ import {
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 
 const SEED = 4242;
-const WEAPON_DEF = WEAPONS.find((w) => w.id === 'wpn_autocannon_s');
+const WEAPON_DEF = WEAPON_BY_ID.get('wpn_autocannon_s');
 
 function boot({ seed = SEED, registryStub = {} } = {}) {
   const state = createGameState(seed);
@@ -140,9 +143,9 @@ function scoop(h, drop) {
   h.bus.emit('pickup:collected', { pickupId: drop.id, collectorId: h.state.playerId, kind: drop.data.kind, amount: 1 });
 }
 
-function packetImpulse(w) {
-  const p = buildWeaponDamagePacket(w, WEAPON_DEF, 10, 'kinetic');
-  return p.impulse ? p.impulse.magnitude : 0;
+function fire(h, w, shooter = h.player) {
+  return weapons._spawnProjectile.call(h, shooter, w, WEAPON_BY_ID.get(w.defId), 0, null, false,
+    h.state, { muzzle: shooter.pos }).data.damagePacket.impulse;
 }
 
 // ---- production route ---------------------------------------------------------------------
@@ -323,31 +326,86 @@ test('an NPC collision leaves the perk available for the player to scoop once', 
 
 // ---- Heavy Hands ------------------------------------------------------------------------------
 
-test('Heavy Hands doubles what buildWeaponDamagePacket reads, per mount, and restores exactly', () => {
+test('Heavy Hands doubles each fired impulse without modifying mounts or enemy fire', () => {
   const h = boot();
   const [a, b] = h.player.data.weapons;
-  const baseA = packetImpulse(a);
-  const baseB = packetImpulse(b);
+  const baseA = fire(h, a).magnitude;
+  const baseB = fire(h, b).magnitude;
   assert.ok(baseA > 0 && baseB > 0, 'fixture guns have knockback');
   assert.equal(baseA, WEAPON_DEF.impulsePerHit);
   assert.equal(baseB, 21);
   scoop(h, forceDrop(h, 'heavy_hands'));
-  assert.equal(packetImpulse(a), baseA * 2, 'mount that inherits its def');
-  assert.equal(packetImpulse(b), 42, 'mount with its own override');
-  h.state.simTime = 120.1;
+  assert.equal(fire(h, a).magnitude, baseA * 2, 'mount that inherits its def');
+  assert.equal(fire(h, b).magnitude, 42, 'mount with its own override');
+  assert.equal(fire(h, { ...a }, body(h)).magnitude, baseA);
+  assert.equal('impulsePerHit' in a, false);
+  assert.equal(b.impulsePerHit, 21);
+  h.state.simTime = 120;
+  assert.equal(fire(h, a).magnitude, baseA, 'expires even if weapons tick before drops');
+  assert.equal(fire(h, b).magnitude, baseB);
   swarmDrops.update(1 / 60);
-  assert.equal(packetImpulse(a), baseA);
-  assert.equal('impulsePerHit' in a, false, 'the inherited mount carries no override again');
+  assert.equal(fire(h, a).magnitude, baseA);
   assert.equal(b.impulsePerHit, 21);
   assert.equal(a._heavyHandsSaved, undefined);
 });
 
-test('save:loaded and run:ended put the guns back (a save keeps the doubled value)', () => {
-  for (const event of ['save:loaded', 'run:ended']) {
+test('earned Heavy Hands follows rebuilt and replacement guns, refreshes once and expires exactly', () => {
+  const h = boot({ seed: 1 });
+  const refit = id => {
+    h.player.data.weapons = buildWeaponList(SHIP_BY_ID.get('ship_hornet'), [id], true, null, false);
+    return h.player.data.weapons[0];
+  };
+  const gun = refit(WEAPON_DEF.id);
+  const base = fire(h, gun).magnitude;
+  kill(h, SWARM_DROP_INTERVAL);
+  assert.equal(earned(h)[0].payload.dropId, 'heavy_hands');
+  assert.equal(fire(h, gun).magnitude, base * 2);
+  const rebuilt = refit(gun.defId);
+  assert.notEqual(rebuilt, gun);
+  assert.equal(fire(h, rebuilt).magnitude, base * 2);
+  const replacement = refit('wpn_concussion_cannon_s');
+  const normal = WEAPON_BY_ID.get(replacement.defId).impulsePerHit;
+  const inFlight = fire(h, replacement);
+  assert.equal(inFlight.magnitude, normal * 2);
+  h.state.simTime = 110;
+  scoop(h, forceDrop(h, 'heavy_hands'));
+  h.state.simTime = 129.999;
+  assert.equal(swarmDrops.isHeavyHandsActive(), true);
+  assert.equal(fire(h, replacement).magnitude, normal * 2);
+  h.state.simTime = 130;
+  assert.equal(swarmDrops.isHeavyHandsActive(), false);
+  assert.equal(fire(h, replacement).magnitude, normal);
+  assert.equal(fire(h, refit(gun.defId)).magnitude, base);
+  assert.equal(inFlight.magnitude, normal * 2);
+});
+
+test('Heavy Hands stacks with Overbore and expiry leaves the purchased knockback alone', () => {
+  const h = boot();
+  const gun = h.player.data.weapons[1];
+  const wave = h.state.run.wave;
+  h.bus.emit('run:modifierRecordRequested', {
+    record: { kind: SWARM_TAP_RECORD_KIND, offerId: 'overbore', wave }, wave,
+  });
+  assert.equal(fire(h, gun).magnitude, 42);
+  scoop(h, forceDrop(h, 'heavy_hands'));
+  assert.equal(fire(h, gun).magnitude, 84);
+  h.state.simTime = 120;
+  assert.equal(fire(h, gun).magnitude, 42);
+});
+
+test('reset clears Heavy Hands and repairs doubled mounts from old saves', () => {
+  for (const event of ['save:loaded', 'run:ended', 'run:started']) {
     const h = boot();
     scoop(h, forceDrop(h, 'heavy_hands'));
-    assert.equal(h.player.data.weapons[1].impulsePerHit, 42);
+    const [a, b] = h.player.data.weapons;
+    assert.equal(fire(h, b).magnitude, 42);
+    if (event === 'save:loaded') {
+      Object.assign(a, { impulsePerHit: 112, _heavyHandsSaved: { own: false, value: null } });
+      Object.assign(b, { impulsePerHit: 42, _heavyHandsSaved: { own: true, value: 21 } });
+    }
     h.bus.emit(event, {});
+    assert.equal(fire(h, b).magnitude, 21);
+    assert.equal('_heavyHandsSaved' in b, false);
     assert.equal(h.player.data.weapons[1].impulsePerHit, 21, event);
     assert.equal('impulsePerHit' in h.player.data.weapons[0], false, event);
     assert.equal(swarmDrops.isHeavyHandsActive(), false);
