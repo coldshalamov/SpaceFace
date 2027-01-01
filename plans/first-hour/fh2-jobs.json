@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"adventure-first-docks","scope":"foundation","direction":"The first three docks: a pod you could steal, one job that asks for three, and one voice each time.","parts":["CONTENT-ORLA-POD-PAYS","CONTENT-BRING-THREE-FIELD","PLAY-FIRST-BOARD-ONE-JOB"]},
     {"id":"swarm-three-levels","scope":"foundation","direction":"Swarm as Robin asked on 30 December: three levels that feel like Archero stages in a Left 4 Dead building. You die, buy, and go back in. Level one is The Last Train Out.","parts":["DIRECT-LAST-TRAIN-SWITCH-ON","CONTENT-LAST-TRAIN-CASTS","SIM-LAST-TRAIN-PARTS","CONTENT-LAST-TRAIN-THE-CHARGE","CONTENT-LAST-TRAIN-VERMIN","PLAY-LAST-TRAIN-LET-HER-GO","PLAY-LAST-TRAIN-SAFE-ROOMS","CONTENT-LAST-TRAIN-DARK-SIDE","PLAY-LAST-TRAIN-BELL-AND-WING","PLAY-LAST-TRAIN-RIDE","PLAY-LAST-TRAIN-REMEMBERS","CONTENT-SWARM-LEVEL-TWO","CONTENT-SWARM-LEVEL-THREE"]},
     {"id":"swarm-fight-input-to-contact","scope":"foundation","direction":"Take a moving Wasp out of the pack, send it through its wingman and use the next card in the same fight.","parts":["PLAY-ROPE-CROWD-PICK","SIM-SHOVE-THROUGH-PACK","PLAY-FIRST-HAND-WEIGHT"]},
     {"id":"SIM-HELIOS-COST","scope":"foundation","direction":"Adventure at Helios keeps pace on the laptop","parts":["SIM-FAR-JOBS-SLEEP"]},
@@ -10300,46 +10301,33 @@
     {
       "id": "CONTENT-HELIOS-WANTS",
       "board": "design",
-      "title": "Helios asks you to bring back three",
+      "title": "The dockmaster asks for three dead raiders on one Rope",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 64,
       "seat": "astra-high",
-      "budgetMin": 110,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "PLAY-DROPPED-POD",
-        "SIM-HAUL-HOME"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/worksContracts.js",
         "src/data/worksContractWords.js",
         "src/missions/worksContractRuntime.js",
-        "src/systems/missions.js",
-        "src/data/encounters/1510-bring-three.js",
-        "src/data/encounters/index.generated.js",
-        "src/data/encounters/presentation.generated.js",
-        "src/systems/onboarding.js",
         "src/ui/station/screens/contracts.js",
-        "src/data/sectors.js",
-        "src/data/mail.js",
-        "src/data/special500/entries-world-b.js",
         "test/helios-wants.test.mjs"
       ],
       "tests": [
-        "test/works-contracts.test.mjs",
-        "test/depth-program-encounter-loader.test.mjs",
-        "test/depth-program-e1-encounters.test.mjs"
+        "test/works-contracts.test.mjs"
       ],
-      "player": "The dockmaster wants three dead raiders on one Rope. Break them, drag them home, and he pays the weight and 300 on top.",
-      "design": "The first job in Adventure that asks for the thing the game is about. It uses the works-contract desk (src/data/worksContracts.js), which already posts, accepts, tracks, pays and saves one-off jobs, so there is no new mission type and no save change.\n1. src/data/worksContracts.js, add a job row: id 'works_helios_bring_three', rung 'haul' (new; add haul: 'haul job' to WORKS_KIND_LABEL in src/ui/station/screens/contracts.js, or the card calls it a rover job), stationId 'station_helios', reward_cr 300, repeat false, title \"Bring me three\", client \"Helios Dockmaster\", brief \"Break three. Drag them home. I pay by the weight.\", summary \"Dock at Helios with three dead ships on one Rope. 300 cr on top of the scrap.\", goal { kind: 'haul', qty: 3, stationId: 'station_helios', mark: { x: -1150, z: 500 }, where: \"Three raiders work this field.\", raiders: 'bring_three' }. mark is local to Helios Prime, inside the outer field.\n2. src/data/worksContractWords.js, add the 'haul' case. worksObjectiveTarget returns 1. worksObjectiveLine: \"Bring {qty} dead ships to {station} on one Rope\", and for a qty of 1 \"Bring one dead ship to {station} on the Rope\"; {station} is works.stationName, or \"any station\" without one: this file imports nothing, so worksOfferFor writes stationName from worksStationName(goal.stationId) beside goodName. worksNextStep: \"Next: break them with what is on your Rope, keep the wrecks on it, and dock.\"; for a qty of 1 \"Next: break one, rope the wreck, and dock.\"\n3. src/missions/worksContractRuntime.js. Export onWorksHaulSold(owner, p): for each active works mission whose goal.kind is 'haul', when p.count >= goal.qty and goal.stationId is absent or equals p.stationId, advance it by 1 (the shared settle pays 300 and closes it for good). Fewer than goal.qty: do nothing and say nothing; the job stays open. Subscribe it in src/systems/missions.js beside the other onWorks lines: bus.on('haul:sold', (p) => onWorksHaulSold(this, p)). worksContractDebrief for 'haul': \"All on one Rope. Weighed and paid.\"\n4. The mark. worksContractWaypoint, goal.kind 'haul', before its test for being in the sector. aboard = state.haul.ships.length, plus 1 when the pilot's own line (SIM-HAUL-HOME step 2) holds a wreck; 0 with no line. With aboard at goal.qty or more: stationId goal.stationId, reason \"That's enough. Dock.\"; without a goal.stationId only the sector, reason \"That's enough. Dock anywhere.\" Otherwise pos = sectorLocalToGlobalForSector(goal.mark, mission.destSectorId), label mission.title, reason goal.where; without a mark only the sector, reason \"Any raider will do.\" Nothing re-reads a waypoint by itself: on the beat in step 6 call owner._refreshTrackedMissionNav(mission) whenever 'enough aboard' has changed.\n5. The raiders. New file src/data/encounters/1510-bring-three.js, shaped like 1500-yard-knock-knock.js: encounterOrder 1510, trigger id 'bring_three', tier 'minor', deck 'combat', weight 0, zoneTypes [], script 'ambush', pressureCost 0, cooldownS 0, proximity false, gates {}. Definition: shape { situation: 'claim', place: trigger.zoneTypes, twist: 'none', actor: 'faction_reach' }, factionId 'faction_reach', context 'encounter', motive 'cargo_raid', engagementTrigger 'player_in_range', title 'BRING ME THREE', primaryLine \"Three Wasps in the outer field.\", telegraph the same, squad { archetypes: ['wasp_swarmer'], size: [3, 3], doctrine: 'scavenger', formation: 'wedge' }, receipts { cleared: \"That's three.\", escaped: \"They ran.\" }. Orders 1600 to 1619 belong to the strangers; do not use them. Then run node scripts/build-encounter-index.mjs, which rewrites the two generated files.\n6. driveWorksContract returns on its first test for every kind but claims and power: let 'haul' past it, on the WORKS_SITE_POLL_TICKS beat. A goal with raiders asks for them when the pilot is in mission.destSectorId, undocked, within 900 WU of the mark, with fewer than goal.qty aboard, no earlier encounter of this mission is in state.encounterDirector.live (an object keyed by encounterId), and no request returned ok in the last 120 s of simTime: owner.registry.get('encounterDirector').requestAuthoredEncounter({ shapeId: goal.raiders, encounterId: goal.raiders + ':' + mission.id + ':' + n, sectorId: mission.destSectorId, anchor: the mark in global coordinates, force: true }). n counts the requests that returned ok. Keep n, the time and the last 'enough aboard' in a Map on the owner, like _worksSitePollDue: a load simply asks again. A refusal (spawn_cap, guided_onboarding) is silent, does not start the 120 s, and is tried again on the next beat.\n7. Orla's pod pays (the pod is PLAY-DROPPED-POD's; src/systems/onboarding.js owns it). In the existing dock:docked listener, right after _creditEarlyBerth and so before _onBeatEvent can end the tutorial, add this._payOrlaPod(p): when p.stationId is 'station_helios' and the target of the pilot's line is a live body with data.raidRole === 'pod': when dead ships are stuck to it (state.haul.coreId is the pod) call this.registry.get('haul')._sellAtDock(p) first, because the haul's own listener comes later and the cut would drop them unpaid; then cut the line through this.registry.get('combat').kernel.attachments.cut(line.id, state.playerId, 'orla_pod'), remove the pod with helpers.removeEntity(pod.id, { immediate: true }), emit economy:grantCredits { amount: 200, reason: 'orla:load' } and a toast \"Orla's load. 200 cr.\" (kind good, ttl 5). Read the pod off the line, not from _raidPod(), which returns null once the tutorial is over. The pod is gone, so it cannot pay twice and needs no flag. Keeping it stays legal and nobody complains.\n8. The place called 'Tutorial Beacon' is the \"Pilot Buoy\": the name in src/data/sectors.js (poi_tutorial; the id stays), and the two letters signed 'Tutorial Beacon' in src/data/mail.js and src/data/special500/entries-world-b.js.\nNot in this job: Dace Holm's toll (CONTENT-DACE-HOLM-TOLL).",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/worksContracts.js,src/data/worksContractWords.js,src/missions/worksContractRuntime.js,src/systems/missions.js,src/data/encounters/1510-bring-three.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,src/systems/onboarding.js,src/ui/station/screens/contracts.js,src/data/sectors.js,src/data/mail.js,src/data/special500/entries-world-b.js,test/helios-wants.test.mjs -- node --test test/helios-wants.test.mjs test/works-contracts.test.mjs test/depth-program-encounter-loader.test.mjs test/depth-program-e1-encounters.test.mjs\ntest/helios-wants.test.mjs, through the live mission system: the Helios desk offers 'Bring me three'; accepted, flying within 900 WU of the mark spawns exactly three wasp_swarmer once, and a request refused with spawn_cap is asked again a second later; three aboard moves the marker to Helios and losing one moves it back; haul:sold { count: 2 } at Helios leaves the job open and pays nothing; { count: 3 } at Ceres leaves it open; { count: 3 } at Helios pays 300 once and the desk never offers it again, also after a save and load; Orla's pod roped to Helios pays 200 once and is gone, during the tutorial and after it; with two Wasps stuck to it they pay 384 as well; docking without it pays nothing; validateWorksContracts() is empty.\nnode scripts/test-kit/own-tree.mjs --own=src/data/worksContracts.js,src/data/worksContractWords.js,src/missions/worksContractRuntime.js,src/systems/missions.js,src/data/encounters/1510-bring-three.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,src/systems/onboarding.js,src/ui/station/screens/contracts.js,src/data/sectors.js,src/data/mail.js,src/data/special500/entries-world-b.js,test/helios-wants.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
+      "player": "The dockmaster wants three dead raiders on one Rope. Break them, drag them home in one swinging lump, and he pays the weight and 300 on top.",
+      "design": "The first job in Adventure that asks for the thing the game is about. It is one more row at the works desk, which already posts, accepts, tracks, pays and saves one-off jobs: no new mission type, no save change. Three waiting raiders and the marker that turns round are the next row, CONTENT-BRING-THREE-FIELD. This row works without them: any raiders will do.\n1. src/data/worksContracts.js. Add this row straight after 'works_helios_first_claim':\n  job({\n    id: 'works_helios_bring_three', rung: 'haul', stationId: 'station_helios', reward_cr: 300, repeat: false,\n    title: 'Bring me three', client: 'Helios Dockmaster',\n    brief: 'Break three. Drag them home. I pay by the weight.',\n    summary: 'Dock at Helios with three dead ships on one Rope. 300 cr on top of the scrap.',\n    goal: { kind: 'haul', qty: 3, stationId: 'station_helios' },\n  }),\nIf validateWorksContracts() in the same file lists the goal kinds it allows, add 'haul' with a whole qty of 1 or more.\n2. src/ui/station/screens/contracts.js, WORKS_KIND_LABEL (:131): add haul: 'haul job'. Without it the card says \"rover job\".\n3. src/data/worksContractWords.js. worksObjectiveTarget: add 'haul' to the kinds that return 1 (the job is done in one dock, not counted up). worksObjectiveLine: case 'haul': line = 'Bring ' + goal.qty + ' dead ships to Helios on one Rope'. worksNextStep: case 'haul': return 'Next: break them with what is on your Rope, keep them on it, and dock.'\n4. src/missions/worksContractRuntime.js. onWorksHaulSold already exists (:49) and is already subscribed in src/systems/missions.js. Keep its two lines and add, after them: eachActive(owner, (mission, index, works) => { const goal = works.goal; if (goal.kind === 'haul' && p && p.count >= goal.qty && (!goal.stationId || goal.stationId === p.stationId)) advance(owner, mission, index, 1); }). Fewer than goal.qty: say nothing. The job stays open.\n5. Same file. worksContractWaypoint: before the line \"if (!here)\", add: if (goal.kind === 'haul') return { ...out, reason: 'Any raider will do. Bring three home together.' }. worksContractDebrief: case 'haul': return 'All on one Rope. Weighed and paid.'",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/worksContracts.js,src/data/worksContractWords.js,src/missions/worksContractRuntime.js,src/ui/station/screens/contracts.js,test/helios-wants.test.mjs -- node --test test/helios-wants.test.mjs test/works-contracts.test.mjs\ntest/helios-wants.test.mjs goes through the live mission system, set up as test/works-contracts.test.mjs sets it up: Helios offers 'Bring me three'; once accepted, haul:sold { count: 2, stationId: 'station_helios' } pays nothing and leaves it open; { count: 3 } at station_ceres leaves it open; { count: 3 } at station_helios pays 300 once; after that, and after a save and load, Helios never offers it again; validateWorksContracts() is empty.\nThen npm run -s check:sim:quick. Name a moved replay in the receipt; the lead re-records.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -10350,7 +10338,28 @@
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.strangers.md (Changes to existing rows)."
       ],
-      "outcome": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers."
+      "outcome": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers.",
+      "craft": {
+        "moment": "You come in to Helios with three dead Wasps stuck to one rock, the lump so heavy that the ship leans when it swings. The dockmaster counts: \"3 hulls on one Rope. Fine.\" The scrap money lands, then 300 more. Every later job in the game is a variation on that approach.",
+        "sparks": [
+          "The number three is the lesson. Two do not count and nobody complains, so the player goes back out for one more with two already on the line, and that flight is the fun part.",
+          "Keep the dockmaster dry. He buys ships the way a butcher buys meat."
+        ],
+        "technique": [
+          "Copy the shape of the row 'works_helios_first_claim' in src/data/worksContracts.js. Everything about posting, accepting and paying follows from the row.",
+          "Before you finish, search for the other places that switch on goal.kind: grep -n \"goal.kind\" src/data src/missions src/ui -r. Each must read well for a haul or fall through safely."
+        ],
+        "bar": [
+          "The card on the Helios board says \"Haul job\", \"Bring me three\", and the brief, with no unit and no rover in it.",
+          "Three hulls in one dock pay 300 exactly once. Three docks of one hull each pay nothing extra."
+        ],
+        "traps": [
+          "onWorksHaulSold also sets the flag that opens the first claim. Do not replace the function; add to it.",
+          "Without the change in worksObjectiveTarget the target becomes 3 and one good delivery shows 1 of 3.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-RELIC-SPINE",
@@ -14861,7 +14870,7 @@
     {
       "id": "PLAY-DROPPED-POD",
       "board": "design",
-      "title": "The opener's hauler drops her load as she runs, and KAEL names what you are doing",
+      "title": "The hauler you saved drops her load as she runs, and it is the first thing you could steal",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -14874,9 +14883,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "PLAY-ONE-OPENER"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/onboarding.js",
         "src/data/narrative.js",
@@ -14887,8 +14894,8 @@
         "test/b0-one-verb.test.mjs",
         "test/new-game-plus.test.mjs"
       ],
-      "player": "When the raid is over, the hauler you saved runs and drops her cargo pod; you can rope it, it comes easily, and KAEL says \"It's not heavy. It's just not yours.\"",
-      "design": "Recipes: World recipe 3 (named character with radio) and World recipe 7 (prompt). Brief: plans/first-hour/briefs/dir.first-ten-minutes.md (Adventure rows 0:30 to 2:00). Runs after PLAY-ONE-OPENER; anchor on symbols in src/systems/onboarding.js (HEAD line numbers as a guide).\n1. src/data/narrative.js, after COLD_START, add: export const OPENER_POD = Object.freeze({ haulerName: 'Lark', pilotName: 'Orla Fenn', podLabel: \"Orla's load\", massT: 9, radius: 9, orlaLine: \"Cut it loose to run. Bring it to the arm and it's two hundred. Or don't.\", orlaDelayS: 6, kael: \"It's not heavy. It's just not yours.\" });\n2. _spawnRaidCast (HEAD :3946): the hauler spawn (HEAD :3989, `name: 'Nervous Hauler'`) takes name OPENER_POD.haulerName and adds data.pilotName = OPENER_POD.pilotName. Nothing else in the cast changes.\n3. Add a method `_raidPod()`: `const raid = this._raid(); const e = raid && raid.podId != null ? this.state.entities?.get(raid.podId) : null; return e && e.alive !== false && e.data?.raidRole === 'pod' ? e : null;`. Every read of the pod goes through it (a saved podId is a stale session id after a load; the raidRole check makes a stale id harmless).\n4. The drop: add a method `_tickOpenerPod(state)` and call it in update(dt, state) (HEAD :2489; the call is at :2531) on the line right after `this._resolveRaidDone();` (inside the active-rail branch). It returns at once unless `const raid = this._raid()` is non-null, raid.podDropped !== true, and ob.beatDoneAt.raider != null. It drops the pod on the first call where the pilot's Rope is free (state.player.tether?.active !== true) AND the raid is over, meaning any one of: the raider entity (state.entities.get(raid.ids.raider)) is absent or alive === false; raid.pilotWithdrew === true; the raider's AI is fleeing (raider.data?.ai?.fsm === 'flee', or raider.data?.ai?.activity?.kind === ActivityKind.DISENGAGE, the same test as raiderFled in _resolveRaidDone, HEAD :4420); or state.simTime - ob.beatDoneAt.raider >= 20 (a pilot who let the raider go alive still gets the beat). The raider beat itself resolves on the latch (HEAD _resolveBeatDone :2311), so the Rope-free condition keeps the drop out of the swing.\n5. Spawn one entity with this.helpers.spawnEntity, written the way src/systems/plants/pl89Hitchhiker.js:46-48 spawns its pod (no hull, so it shows no hull bar and guns cannot pop it): type 'pod', name OPENER_POD.podLabel, collides: true, no team; hauler = state.entities.get(raid.ids.hauler); pos = hauler.pos - 40 * (hauler.vel / |hauler.vel|) when |hauler.vel| >= 1, else hauler.pos + 40 * the unit vector from the player to the hauler; vel = { x: hauler.vel.x * 0.25, z: hauler.vel.z * 0.25 }; radius OPENER_POD.radius; mass OPENER_POD.massT; data { onboarding: true, raidRole: 'pod', tetherable: true, nonHostile: true, scanLabel: OPENER_POD.podLabel, ownerName: OPENER_POD.pilotName }. Store its id in raid.podId, NOT in raid.ids, so _removeRaidActors (HEAD :4052) never sweeps it. Set raid.podDropped = true and raid.orlaSayAt = state.simTime + OPENER_POD.orlaDelayS. If the hauler is absent or dead, spawn nothing, set raid.podDropped = true and leave raid.orlaSayAt null.\n6. In _tickOpenerPod, before the drop check: when raid.orlaSayAt != null and state.simTime >= raid.orlaSayAt, set raid.orlaSayAt = null and, if this._raidPod() is non-null, this.bus.emit('comms:popup', { sender: OPENER_POD.pilotName, text: OPENER_POD.orlaLine, category: 'personal', ttl: 9 }).\n7. Subscribe right after the existing `bus.on('tether:latched', (p) => this._onRaidLatched(p || {}))` (HEAD :777): `this._unsubs.push(bus.on('tether:latched', (p) => this._onPodLatched(p || {})))`. _onPodLatched: `const raid = this._raid(); const pod = this._raidPod(); if (!raid || !pod || p.targetId !== pod.id || raid.kaelPodSaid) return; raid.kaelPodSaid = true; this.bus.emit('comms:popup', { sender: 'KAEL', text: OPENER_POD.kael, category: 'personal', ttl: 8 });`. It never resolves or blocks a beat; the rail line does not change.\n8. The flags (podDropped, podId, orlaSayAt, kaelPodSaid) ride ob.raid, which already saves through railRecord (HEAD :238; it clones the record and empties raid.ids). An older save has none of them and reads them as absent. No migration and no save-shape change beyond these optional fields.\n9. New test/opener-dropped-pod.test.mjs through the live OnboardingSystem, set up the way test/x02-raid-wing.test.mjs sets up the raid, stepping update(0.25, state) and advancing state.simTime by 0.25 per step: (a) latching the raider does NOT drop the pod while the Rope stays latched; (b) after the raider dies and the Rope is released, exactly one 'pod' spawns with mass 9, data.raidRole 'pod' and data.scanLabel \"Orla's load\", and no hull; (c) the fly-away path (raid.pilotWithdrew = true, raider alive) drops it too; (d) 40 further steps and a `_spawnRaidCast({ wing: 'keep' })` restage spawn no second pod; (e) Orla's comms:popup fires exactly once, at least 6 s and under 6.5 s of sim time after the drop; (f) the first tether:latched { targetId: pod.id } emits KAEL's line once and a second one does not; (g) the hauler's name is 'Lark' and its data.pilotName 'Orla Fenn'; (h) with the raider alive, not fleeing and the Rope free, the pod drops once 20 s of sim time pass after beatDoneAt.raider.",
+      "player": "The raid is over. The hauler lights her engine and runs, and a cargo pod tumbles out of her hold right in front of you. It comes easily on the Rope. KAEL: \"It's not heavy. It's just not yours.\"",
+      "design": "Recipes: World recipe 3 (named character with radio) and World recipe 7 (prompt). Brief: plans/first-hour/briefs/dir.first-ten-minutes.md (Adventure rows 0:30 to 2:00). Find every place below by the name of the function. The line numbers are from 1 January 2027.\n1. src/data/narrative.js, after COLD_START, add: export const OPENER_POD = Object.freeze({ haulerName: 'Lark', pilotName: 'Orla Fenn', podLabel: \"Orla's load\", massT: 9, radius: 9, orlaLine: \"Cut it loose to run. Bring it to the arm and it's two hundred. Or don't.\", orlaDelayS: 6, kael: \"It's not heavy. It's just not yours.\" });\n2. _spawnRaidCast (:3537): the hauler spawn (:3574, `name: 'Nervous Hauler'`) takes name OPENER_POD.haulerName and adds data.pilotName = OPENER_POD.pilotName. Nothing else in the cast changes.\n3. Add a method `_raidPod()`: `const raid = this._raid(); const e = raid && raid.podId != null ? this.state.entities?.get(raid.podId) : null; return e && e.alive !== false && e.data?.raidRole === 'pod' ? e : null;`. Every read of the pod goes through it (a saved podId is a stale session id after a load; the raidRole check makes a stale id harmless).\n4. The drop: add a method `_tickOpenerPod(state)` and call it in update() as `this._step('_tickOpenerPod', state);` on the line right after `this._step('_resolveRaidDone');` (:2547). It does step 6 first, then drops the pod. The drop part returns unless `const raid = this._raid()` is non-null, raid.podDropped !== true, and ob.beatDoneAt.raider != null. It drops the pod on the first call where the pilot's Rope is free (state.player.tether?.active !== true) AND the raid is over, meaning any one of: the raider entity (state.entities.get(raid.ids.raider)) is absent or alive === false; raid.pilotWithdrew === true; the raider's AI is fleeing (raider.data?.ai?.fsm === 'flee', or raider.data?.ai?.activity?.kind === ActivityKind.DISENGAGE, the same test as raiderFled in _resolveRaidDone); or state.simTime - ob.beatDoneAt.raider >= 20 (a pilot who let the raider go alive still gets the beat). The raider beat itself resolves on the latch, so the Rope-free condition keeps the drop out of the swing.\n5. Spawn one entity with this.helpers.spawnEntity, shaped like the pod in src/systems/plants/pl100TheSeedling.js:40-44 (type 'pod', collides, tetherable, no hull, so it shows no hull bar and guns cannot pop it): type 'pod', name OPENER_POD.podLabel, collides: true, no team; hauler = state.entities.get(raid.ids.hauler); pos = hauler.pos - 40 * (hauler.vel / |hauler.vel|) when |hauler.vel| >= 1, else hauler.pos + 40 * the unit vector from the player to the hauler; vel = { x: hauler.vel.x * 0.25, z: hauler.vel.z * 0.25 }; radius OPENER_POD.radius; mass OPENER_POD.massT; data { onboarding: true, raidRole: 'pod', tetherable: true, nonHostile: true, scanLabel: OPENER_POD.podLabel, ownerName: OPENER_POD.pilotName }. Store its id in raid.podId, NOT in raid.ids, so _removeRaidActors (:3640) never sweeps it. Set raid.podDropped = true and raid.orlaSayAt = state.simTime + OPENER_POD.orlaDelayS. If the hauler is absent or dead, spawn nothing, set raid.podDropped = true and leave raid.orlaSayAt null.\n6. In _tickOpenerPod, before the drop check: when raid.orlaSayAt != null and state.simTime >= raid.orlaSayAt, set raid.orlaSayAt = null and, if this._raidPod() is non-null, this.bus.emit('comms:popup', { sender: OPENER_POD.pilotName, text: OPENER_POD.orlaLine, category: 'personal', ttl: 9 }).\n7. Subscribe right after the existing `bus.on('tether:latched', (p) => this._onRaidLatched(p || {}))` (:781): `this._unsubs.push(bus.on('tether:latched', (p) => this._onPodLatched(p || {})))`. _onPodLatched: `const raid = this._raid(); const pod = this._raidPod(); if (!raid || !pod || p.targetId !== pod.id || raid.kaelPodSaid) return; raid.kaelPodSaid = true; this.bus.emit('comms:popup', { sender: 'KAEL', text: OPENER_POD.kael, category: 'personal', ttl: 8 });`. It never resolves or blocks a beat; the rail line does not change.\n8. The flags (podDropped, podId, orlaSayAt, kaelPodSaid) ride ob.raid, which already saves through railRecord (:232; it clones the record and empties raid.ids). An older save has none of them and reads them as absent. No migration and no save-shape change beyond these optional fields.\n9. New test/opener-dropped-pod.test.mjs through the live OnboardingSystem, set up the way test/x02-raid-wing.test.mjs sets up the raid, stepping update(0.25, state) and advancing state.simTime by 0.25 per step: (a) latching the raider does NOT drop the pod while the Rope stays latched; (b) after the raider dies and the Rope is released, exactly one 'pod' spawns with mass 9, data.raidRole 'pod' and data.scanLabel \"Orla's load\", and no hull; (c) the fly-away path (raid.pilotWithdrew = true, raider alive) drops it too; (d) 40 further steps and a `_spawnRaidCast({ wing: 'keep' })` restage spawn no second pod; (e) Orla's comms:popup fires exactly once, at least 6 s and under 6.5 s of sim time after the drop; (f) the first tether:latched { targetId: pod.id } emits KAEL's line once and a second one does not; (g) the hauler's name is 'Lark' and its data.pilotName 'Orla Fenn'; (h) with the raider alive, not fleeing and the Rope free, the pod drops once 20 s of sim time pass after beatDoneAt.raider.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/systems/onboarding.js,src/data/narrative.js,test/opener-dropped-pod.test.mjs -- node --test test/opener-dropped-pod.test.mjs test/x02-raid-wing.test.mjs test/infer-onboarding-main-rail-save.test.mjs; npm run -s check:sim:quick (onboarding is sim-side; a replay that flies the raid may move: name it in the receipt).",
       "deletes": [],
       "firmness": "direct",
@@ -14899,7 +14906,32 @@
         "Designed by DIRECT-FIRST-TEN-MINUTES: plans/first-hour/briefs/dir.first-ten-minutes.md."
       ],
       "outcome": "When the raid is over, the hauler you saved runs and drops her cargo pod; you can rope it, it comes easily, and KAEL says \"It's not heavy. It's just not yours.\"",
-      "brief": "plans/first-hour/briefs/dir.first-ten-minutes.md"
+      "brief": "plans/first-hour/briefs/dir.first-ten-minutes.md",
+      "craft": {
+        "moment": "You let go of the raider. Behind you the hauler's engine flares and she bolts, and her hold spits out a dented pod that turns slowly end over end, trailing nothing, exactly where your nose already points. Six seconds of quiet. Then Orla, already far away: \"Cut it loose to run. Bring it to the arm and it's two hundred. Or don't.\" Nobody tells you what to do. That is the whole scene.",
+        "sparks": [
+          "The pod should look dropped, not placed: give it the hauler's drift and a slow tumble (angVel about 0.6), so the player has to catch it.",
+          "Let the hauler be seen leaving. The pod appears on the far side of her from you, in the gap her engine just left, so the eye goes from her flame to the pod."
+        ],
+        "technique": [
+          "Write the constant first (step 1), then _raidPod (step 3), then the drop, then the two lines. Run the new test after each.",
+          "In _tickOpenerPod the order is fixed: first the delayed Orla line (step 6), then `if (raid.podDropped) return;`, then the drop test. With the return first, Orla never speaks.",
+          "The spawn object takes `angVel: 0.6` beside `vel`. Everything else is as step 5 says.",
+          "Use this.state.simTime for every time. Never Date, never a counter of calls."
+        ],
+        "bar": [
+          "In the new test one pod drops after the raider dies and the Rope is free, never during the swing, and never twice.",
+          "Orla speaks once, about six seconds after the drop. KAEL speaks once, on the first latch. Neither line is an instruction.",
+          "The pod is light (mass 9), so it swings out fast and flies far the first time it is let go."
+        ],
+        "traps": [
+          "Do not add the pod to raid.ids. Everything in raid.ids is swept when the raid is restaged, and the pod would vanish off the Rope.",
+          "A loaded save holds an entity id that means nothing now. Always go through _raidPod(), which checks raidRole.",
+          "Do not copy src/systems/plants/pl89Hitchhiker.js. It uses a road scene kit that onboarding does not have.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {"id":"CONTENT-FIRST-CLERK","title":"The first dock: a stamp, and a clerk who filed you before you arrived","domain":"CONTENT","fullRowAt":"c0196beddb"},
     {"id":"SIM-CAROM-HERO-BEAT","title":"An enemy thrown into another enemy is a hero beat","domain":"SIM","fullRowAt":"c0196beddb"},
@@ -36250,34 +36282,28 @@
     {
       "id": "PLAY-ONE-VOICE-PER-DOCK",
       "board": "design",
-      "title": "Each time you dock, one person speaks",
+      "title": "Each time you dock, one person speaks, and it is about what you just did",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 65,
       "seat": "astra-high",
-      "budgetMin": 120,
+      "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "CONTENT-HELIOS-WANTS",
-        "PLAY-HAUL-RECEIPT"
-      ],
+      "dependsOn": [],
       "files": [
         "src/missions/dockVoice.js",
         "src/careers/origins/careerIntroductions.js",
         "src/careers/origins/careerOrigins.js",
-        "src/systems/missionBoardOps.js",
-        "src/missions/worksContractRuntime.js",
-        "src/systems/missions.js",
         "src/systems/onboarding.js",
-        "test/adventure-five-beats.test.mjs",
+        "test/one-voice-per-dock.test.mjs",
         "test/first-board.test.mjs",
-        "test/one-voice-per-dock.test.mjs"
+        "test/adventure-five-beats.test.mjs"
       ],
       "tests": [
         "test/adventure-five-beats.test.mjs",
@@ -36288,9 +36314,9 @@
         "test/helios-campaign-handoff.test.mjs",
         "test/starter-progression-fit-offer.test.mjs"
       ],
-      "player": "Your first job ends with one new job on the board, not three strangers and a full page. After that each dock brings one voice, and it is about what you just did.",
-      "design": "Today turning in the 47-A opens everything at once: three careers speak, three tickets and the starter chain post, and the yard points at its rack. This job spreads them out. The Mission Log keeps listing every offer quietly; only the talking and the opening board change.\n1. The turn-in dock. src/systems/missionBoardOps.js, _refreshEmbodiedStoryBoards: where it now sets board.refreshEpoch = epoch - 1 and calls ensureBoard because the opening ticket has settled, set board.turnInHold = true instead and call ensureBoard. In ensureBoard, the branch for _heliosOpeningGated(info) is also taken while board.openingGated === true and board.turnInHold === true, and the fresh board that branch makes when the epoch turns keeps turnInHold. On a held board that has turnInHold, after the two syncs already there, also call syncWorksContractOffers(this, info, board, 'works_helios_bring_three'): give that function in src/missions/worksContractRuntime.js an optional fourth argument, onlyId, which skips every other row. So the pilot sees the next 47-A step and 'Bring me three', and nothing else.\n2. The hold ends when he leaves. In src/systems/missions.js, in the existing dock:undocked listener: for the Helios board, when turnInHold is true, delete turnInHold and openingGated and set refreshEpoch one lower, so the next dock builds the ordinary board with the three first tickets and the starter chain. Boards are saved whole, so the flag rides along; an older save has none and reads as an open board. No migration.\n3. New src/careers/origins/careerIntroductions.js. Move CAREER_BAR_INTRODUCTIONS there from careerOrigins.js, unchanged. Add nextCareerIntroduction(meta): the first of hunter, hauler, prospector that is in meta.earned and not in meta.introduced, else null.\n4. src/careers/origins/careerOrigins.js. createMeta() gains earned: [] and introduced: [] (missing fields are filled from createMeta on load, so no migration). Earn each once: hunter on haul:sold, or mission:completed with type 'bounty_hunt'; hauler on mission:completed with type 'cargo_delivery'; prospector on economy:tradeCompleted with side 'sell' and a commodity whose category is 'raw ore' (src/data/commodities.js), or mining:bulkHaulDelivered. In offerCareerOriginsAtDock delete the loop that speaks all three introductions; speak only when dockVoiceNow(state) is 'career' and stationId is station_helios: emit the one comms:popup for nextCareerIntroduction(meta) (id 'career_bar_' + careerId, sender, text, category personal and ttl 12 as today) and push it to meta.introduced. Delete the field barBundleKey and its reset in the re-offer path. On load, a save whose own meta has no introduced list starts with all three introduced when any career in it is accepted or completed, or when it holds a barBundleKey that is not null: that pilot has met them. Keep the storyInstalled branch in _onMissionCompleted: it sends the quiet OFFERED event the Mission Log reads, and the voice of that dock is 'ticket', so nobody speaks.\n5. New src/missions/dockVoice.js: the one place that decides who speaks. openDockVoice(state, stationId, registry) decides once and keeps { tick: state.tick, stationId, voice } in a WeakMap by state; asked again with the same tick and station it returns the kept answer. It takes the first that is true: 'ticket' (openingTicketSettled(state) is false, or the Helios board has turnInHold), 'haul' (registry?.get('haul')?.willSell() is true), 'career' (at Helios, nextCareerIntroduction is not null), 'kessler' (at Helios, state.story.flags.haulSold is true and kesslerPaidLine is not), else 'pointer'. With no state.story skip the ticket and kessler tests. dockVoiceNow(state) returns the kept voice, or 'pointer', and never decides: trades and payouts later in the same visit use it.\n6. Ask before acting. The first line of three dock:docked listeners is openDockVoice(state, p.stationId, this.registry): src/careers/origins/careerOrigins.js, src/systems/missions.js and src/systems/onboarding.js. Whichever runs first fixes the answer, before a turn-in or the sale (the haul's listener is the last of all) changes the facts. src/systems/onboarding.js: _maybeSpeakFitOffer returns '' unless dockVoiceNow(state) is 'pointer', which replaces the willSell() test PLAY-HAUL-RECEIPT put there. When the voice is 'kessler', onboarding emits comms:popup { id: 'kessler_haul', sender: 'KESSLER', text: \"I pay for rocks. They pay for pilots.\", category: 'story', ttl: 8 } and sets story.flags.kesslerPaidLine = true. The haul:sold listener from PLAY-HAUL-RECEIPT also sets story.flags.haulSold = true. Kessler therefore speaks at a Helios dock after the first sale, never on top of it.\n7. Leave src/systems/haul.js alone: the sale always speaks, and the order above makes room for it. Do not touch the words of any offer, the 47-A lines, or SIM-CAST-NOTICES (that voice belongs to leaving). Rare speakers (a fence, a rescue, a story beat) are not part of this and keep their lines.\n8. In test/adventure-five-beats.test.mjs and test/first-board.test.mjs rewrite the cases that expect the whole board at turn-in: the turn-in dock holds the 47-A step and 'Bring me three'; the next dock holds the three first tickets.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/dockVoice.js,src/careers/origins/careerIntroductions.js,src/careers/origins/careerOrigins.js,src/systems/missionBoardOps.js,src/missions/worksContractRuntime.js,src/systems/missions.js,src/systems/onboarding.js,test/adventure-five-beats.test.mjs,test/first-board.test.mjs,test/one-voice-per-dock.test.mjs -- node --test test/one-voice-per-dock.test.mjs test/adventure-five-beats.test.mjs test/first-board.test.mjs test/play-one-opener.test.mjs test/career-origins-contract.test.mjs test/career-origins-playable.test.mjs test/helios-campaign-handoff.test.mjs test/starter-progression-fit-offer.test.mjs\ntest/one-voice-per-dock.test.mjs drives real dock:docked and dock:undocked events through missions, careerOrigins, onboarding and haul, and counts comms:popup at each dock. Turn-in dock: no career speaks and the board has exactly the 47-A step and works_helios_bring_three. Second dock with three Wasps: one line, the receipt. Third, empty: the bounty clerk only. Fourth: Kessler's line only. A dock with nothing owed: at most the rack pointer. No dock has two. A save made at the turn-in dock and loaded opens the full board at the next dock. An old save with an accepted career hears no introductions.\nnode scripts/test-kit/own-tree.mjs --own=src/missions/dockVoice.js,src/careers/origins/careerIntroductions.js,src/careers/origins/careerOrigins.js,src/systems/missionBoardOps.js,src/missions/worksContractRuntime.js,src/systems/missions.js,src/systems/onboarding.js,test/adventure-five-beats.test.mjs,test/first-board.test.mjs,test/one-voice-per-dock.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
+      "player": "Sell a dead ship and the bounty clerk leans over. Deliver a crate and the freight broker does. Nobody else talks. The dock noticed you.",
+      "design": "Today, when the 47-A is turned in, three strangers speak in a row. The dock already picks one voice for everything else: src/missions/dockVoice.js answers 'haul', 'ticket', 'claim' or 'pointer', once per dock. This job adds two voices to that list and makes the three introductions earned, one dock at a time. The board itself is the next row, PLAY-FIRST-BOARD-ONE-JOB.\n1. New file src/careers/origins/careerIntroductions.js. Move CAREER_BAR_INTRODUCTIONS there from careerOrigins.js (:446), words unchanged, and export it. Add and export nextCareerIntroduction(meta): walk HUNTER_ORIGIN_ID, HAULER_CAREER_ID, PROSPECTOR_ORIGIN_ID in that order and return the first id that is in meta.earned and not in meta.introduced, else null. Missing lists count as empty.\n2. src/careers/origins/careerOrigins.js, createMeta() (:131): add earned: [] and introduced: [] and delete barBundleKey. Load already fills missing fields from createMeta (:589), so no migration.\n3. Earn each once, in the listeners that system already has or beside them: the hunter on 'haul:sold', or on 'mission:completed' with type 'bounty_hunt'; the hauler on 'mission:completed' with type 'cargo_delivery'; the prospector on 'economy:tradeCompleted' with side 'sell' and a commodity whose category is 'raw ore' in src/data/commodities.js.\n4. offerCareerOriginsAtDock (:480): replace the block that loops over view.offers and speaks (from the comment \"Three people at the bar\" to the end of its if) with: when opts.voice === 'career' and payload.stationId is 'station_helios', take id = nextCareerIntroduction(meta); if there is one, emit the same single comms:popup as today for it (id 'career_bar_' + id, sender, text, category 'personal', ttl 12) and push id to meta.introduced. At :643 pass { voice } in place of { quiet: ... }. Delete the reset of barBundleKey at :846. The quiet OFFERED event stays: the Mission Log reads it.\n5. A pilot from an older save has already met them. On load, when the saved meta has no introduced list and either barBundleKey is not null or any career in it is accepted or completed, set introduced to all three ids.\n6. src/missions/dockVoice.js. After the 'claim' test add 'career' (stationId is 'station_helios' and nextCareerIntroduction(state.careerOrigins meta) is not null; read the meta the way careerOrigins.js does, through an exported helper, so the key is written in one place), then 'kessler' (stationId is 'station_helios', state.story.flags.haulSold is true and state.story.flags.kesslerPaidLine is not true), then 'pointer'. Update the comment that lists the voices.\n7. src/systems/onboarding.js. In the dock:docked listener (:659) keep the result of openDockVoice. When it is 'kessler', emit comms:popup { id: 'kessler_haul', sender: 'KESSLER', text: \"I pay for rocks. They pay for pilots.\", category: 'story', ttl: 8 } and set story.flags.kesslerPaidLine = true. In _maybeSpeakFitOffer (:1447) change the list ['haul', 'claim'] to a test that the voice is not 'pointer' and not 'ticket'.\nLeave src/systems/haul.js alone: the sale always speaks for itself and already comes first.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/missions/dockVoice.js,src/careers/origins/careerIntroductions.js,src/careers/origins/careerOrigins.js,src/systems/onboarding.js,test/one-voice-per-dock.test.mjs,test/first-board.test.mjs,test/adventure-five-beats.test.mjs -- node --test test/one-voice-per-dock.test.mjs test/first-board.test.mjs test/adventure-five-beats.test.mjs test/play-one-opener.test.mjs test/career-origins-contract.test.mjs test/career-origins-playable.test.mjs test/starter-progression-fit-offer.test.mjs\ntest/one-voice-per-dock.test.mjs drives real dock:docked events through missions, careerOrigins, onboarding and haul and counts comms:popup at each dock. The turn-in dock: no career speaks. A dock with dead ships on the Rope: the receipt only. The next empty Helios dock: the bounty clerk only. The one after: Kessler only. A dock with nothing owed: at most the rack pointer. No dock has two. An old save with an accepted career hears no introduction. In the two older tests change only the cases that expect three introductions at the turn-in.\nThen npm run -s check:sim:quick; name a moved replay in the receipt.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36300,7 +36326,29 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Your first job ends with one new job on the board, not three strangers and a full page. After that each dock brings one voice, and it is about what you just did.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You sold three raiders an hour ago. You dock again with nothing, and one voice at the bar says: \"I pay for the mark. Leave the traders alone.\" You realise somebody was watching. Next time it is Kessler, a little hurt: \"I pay for rocks. They pay for pilots.\"",
+        "sparks": [
+          "Silence is part of this. A dock where nobody has anything to say about you is a dock where the next voice counts.",
+          "If a line can carry something true about the last flight without a new system, let it: the clerk can say the number from the last haul:sold."
+        ],
+        "technique": [
+          "Ask dockVoice first, speak second. Whoever needs to know asks openDockVoice at the top of its dock:docked listener; the first to ask fixes the answer for that dock.",
+          "Move the three introductions before you change who says them, and run the career tests in between.",
+          "The order in openDockVoice is the design: haul, ticket, claim, career, kessler, pointer. Write it as one chain, in that order."
+        ],
+        "bar": [
+          "In the new test no dock ever has two voices.",
+          "Each introduction comes only after the deed it is about, and once in a life."
+        ],
+        "traps": [
+          "dockVoice.js is imported by the mission system and by onboarding. Importing all of careerOrigins.js from it can make a circle; import only careerIntroductions.js and a small meta reader.",
+          "At the turn-in, careerOrigins calls offerCareerOriginsAtDock a second time with force (:930). It must stay silent: pass no voice there.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "CONTENT-HITCH-CHAIN-ON-THE-ROPE",
@@ -40455,6 +40503,200 @@
           "Thirty five per cent steering is annoying when nothing is happening. Keep the cold crossings short."
         ],
         "level": "claude"
+      }
+    },
+    {
+      "id": "CONTENT-ORLA-POD-PAYS",
+      "board": "ember",
+      "title": "Bring Orla's load to Helios and it is two hundred; keep it and nobody comes",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 63,
+      "seat": "ember",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-DROPPED-POD"
+      ],
+      "files": [
+        "src/systems/onboarding.js",
+        "test/orla-pod-pays.test.mjs"
+      ],
+      "tests": [
+        "test/haul-home.test.mjs",
+        "test/night-x57.test.mjs"
+      ],
+      "player": "You tow the stray pod into the Helios berth. \"Orla's load. 200 cr.\" With two dead raiders stuck to it, the dock pays for those as well.",
+      "design": "The pod is the one PLAY-DROPPED-POD drops (data.raidRole 'pod'). src/systems/onboarding.js owns it.\n1. Add a method _payOrlaPod(p). Return unless p.stationId is 'station_helios'. Find the pilot's own live line: the value of state.combat.attachments.byId whose ownerId is state.playerId and whose state is 'active'. Return unless its target is a live entity with data.raidRole === 'pod'.\n2. Dead ships may be stuck to the pod (state.haul.coreId is the pod's id). Then call this.registry.get('haul')._sellAtDock(p) first. The haul's own dock listener runs later, and cutting the line before it would drop those ships unpaid.\n3. If the line is still live, cut it: this.registry.get('combat').kernel.attachments.cut(line.id, state.playerId, 'orla_pod').\n4. this.helpers.removeEntity(pod.id, { immediate: true }); emit economy:grantCredits { amount: 200, reason: 'orla:load' }; emit toast { text: \"Orla's load. 200 cr.\", kind: 'good', ttl: 5 }.\n5. Call it in the dock:docked listener (:659) right after this._creditEarlyBerth(p) (:670), before _onBeatEvent can end the tutorial.\nThe pod is gone once paid, so it cannot pay twice and needs no flag. Keeping the pod stays legal and nobody complains.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/onboarding.js,test/orla-pod-pays.test.mjs -- node --test test/orla-pod-pays.test.mjs test/opener-dropped-pod.test.mjs test/haul-home.test.mjs\ntest/orla-pod-pays.test.mjs, set up like test/opener-dropped-pod.test.mjs: roped and docked at Helios it pays 200 once and the pod is gone, during the tutorial and after it; at another station it pays nothing and stays; docking without it pays nothing; with two Wasps stuck to it the scrap is paid too.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-ORLA-POD-PAYS"
+      ],
+      "leadNotes": [
+        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
+      ],
+      "outcome": "You tow the stray pod into the Helios berth. \"Orla's load. 200 cr.\" With two dead raiders stuck to it, the dock pays for those as well.",
+      "craft": {
+        "moment": "The berth lamps pick out the dented pod swinging in behind you. One line, one sum: \"Orla's load. 200 cr.\" It is the first honest money in the game, and you know you could have kept it.",
+        "sparks": [
+          "Two hundred is small on purpose. Dead raiders stuck to the same pod pay more than she does, and a sharp player will notice that the pod was a good wrecking ball.",
+          "Nobody scolds the thief. The game remembers by saying nothing, which is funnier."
+        ],
+        "technique": [
+          "Read the pod off the live line, not from _raidPod(): that returns null once the tutorial has ended.",
+          "Sell, then cut, then remove, then pay. Write them in that order."
+        ],
+        "bar": [
+          "One toast and one payment per pod, in the tutorial or hours later.",
+          "Dead ships on the pod are never lost to this payment."
+        ],
+        "traps": [
+          "_sellAtDock may already cut the line when the pod was the core. Look at the line again before cutting it.",
+          "The pod is not cargo. Do not add it to the hold or the market."
+        ],
+        "level": "any"
+      }
+    },
+    {
+      "id": "CONTENT-BRING-THREE-FIELD",
+      "board": "engine",
+      "title": "Three Wasps are picking a dead freighter apart, and the freighter is your first hammer",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 64,
+      "seat": "astra-high",
+      "budgetMin": 80,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "CONTENT-HELIOS-WANTS"
+      ],
+      "files": [
+        "src/data/worksContracts.js",
+        "src/missions/worksContractRuntime.js",
+        "src/data/encounters/1510-bring-three.js",
+        "src/data/encounters/index.generated.js",
+        "src/data/encounters/presentation.generated.js",
+        "test/bring-three-field.test.mjs"
+      ],
+      "tests": [
+        "test/depth-program-encounter-loader.test.mjs",
+        "test/encounter-shapes.test.mjs",
+        "test/dust-icons.test.mjs",
+        "test/works-contracts.test.mjs"
+      ],
+      "player": "The marker leads to the outer field. Three Wasps are tearing at a dead freighter. Rope the freighter out from under them and hit them with it. The moment three are stuck to your line, the marker swings round to Helios.",
+      "design": "1. src/data/worksContracts.js: the goal of 'works_helios_bring_three' gains mark: { x: -1150, z: 500 }, where: 'Three raiders work this field.', raiders: 'bring_three'. mark is local to Helios Prime, inside the outer field.\n2. New src/data/encounters/1510-bring-three.js, shaped like 1501-drift-raiders.js: encounterOrder 1510; trigger id 'bring_three', tier 'minor', deck 'combat', weight 0, zoneTypes [], script 'ambush', pressureCost 0, cooldownS 0, proximity false, gates {}; definition shape { situation: 'claim', place: trigger.zoneTypes, twist: 'none', actor: 'faction_reach' }, factionId 'faction_reach', context 'encounter', motive 'cargo_raid', engagementTrigger 'player_in_range', title 'BRING ME THREE', primaryLine 'Three Wasps on a dead freighter.', squad { archetypes: ['wasp_swarmer'], size: [3, 3], doctrine: 'scavenger', formation: 'wedge' }, receipts { cleared: \"That's three.\", escaped: 'They ran.' }. Then run node scripts/build-encounter-index.mjs, which writes the two generated files, and node scripts/check-encounter-shapes.mjs.\n3. src/missions/worksContractRuntime.js, driveWorksContract: it returns at once for kinds it does not know. Let 'haul' past when goal.raiders is set, on the WORKS_SITE_POLL_TICKS beat, into a new function driveHaul(owner, mission).\n4. driveHaul asks for the raiders when all of this holds: the pilot is undocked and in mission.destSectorId; within 900 WU of the mark (sectorLocalToGlobalForSector(goal.mark, mission.destSectorId)); fewer than goal.qty ships aboard; no live encounter of this mission; no request that returned ok in the last 120 s of state.simTime. Ask with owner.registry.get('encounterDirector').requestAuthoredEncounter({ shapeId: goal.raiders, encounterId: goal.raiders + ':' + mission.id + ':' + n, sectorId: mission.destSectorId, anchor: the mark in global coordinates, force: true }). n counts the requests that returned ok. Keep n and the time in a Map on the owner, as _worksSitePollDue does. A refusal is silent and is tried again on the next beat.\n5. When a request returns ok, spawn the freighter at the mark: owner.helpers.spawnEntity({ type: 'wreck', mass: 160, radius: 14, collides: true, pos: the mark, vel: { x: 0, z: 0 }, hull: 400, hullMax: 400, data: { tetherable: true, nonHostile: true, scanLabel: 'DEAD FREIGHTER' } }). One at a time: keep its id beside n and skip the spawn while that body is alive.\n6. The marker. aboard = state.haul.ships.length. In worksContractWaypoint, goal.kind 'haul': with aboard at goal.qty or more return { ...out, stationId: goal.stationId, reason: \"That's enough. Dock.\" }. Otherwise, with a mark, return pos = the mark in global coordinates, label mission.title, reason goal.where. In driveHaul, when \"enough aboard\" has changed since the last beat, call owner._refreshTrackedMissionNav(mission), or the marker never turns.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/worksContracts.js,src/missions/worksContractRuntime.js,src/data/encounters/1510-bring-three.js,src/data/encounters/index.generated.js,src/data/encounters/presentation.generated.js,test/bring-three-field.test.mjs -- node --test test/bring-three-field.test.mjs test/helios-wants.test.mjs test/works-contracts.test.mjs test/depth-program-encounter-loader.test.mjs test/encounter-shapes.test.mjs\ntest/bring-three-field.test.mjs, through the live mission system: with the job taken, 901 WU from the mark nothing happens; inside 900 WU exactly three wasp_swarmer and one wreck appear, once; a request refused with spawn_cap is asked again about a second later; three aboard turns the marker to Helios and losing one turns it back.\nThen npm run -s check:sim:quick; name a moved replay. One short boot can be shared with other Adventure rows: fly to the mark and watch the first hit.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-BRING-THREE-FIELD"
+      ],
+      "leadNotes": [
+        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
+      ],
+      "outcome": "The marker leads to the outer field. Three Wasps are tearing at a dead freighter. Rope the freighter out from under them and hit them with it. The moment three are stuck to your line, the marker swings round to Helios.",
+      "craft": {
+        "moment": "Through the rocks you see sparks: three small ships worrying a dead freighter like gulls. You have no weapon worth the name. You do have a Rope, and what they are standing on weighs 160. You take it, they turn, and the first one meets it at speed.",
+        "sparks": [
+          "The ammunition is the thing they wanted. That joke should be readable in one look, so the freighter sits in the middle of them.",
+          "Each Wasp that dies sticks to the freighter. The hammer gets heavier as the job gets done, and the flight home is the slowest and proudest of the evening."
+        ],
+        "technique": [
+          "Read stakeRock and driveWorksContract in the same file first. They show the beat, the Map on the owner and the distance test to copy.",
+          "state.haul.ships is the list of dead ships on the line. The line's own core, the freighter, is not in it.",
+          "Write the marker part last. It is two returns in worksContractWaypoint and one call when the answer changes."
+        ],
+        "bar": [
+          "The three Wasps are at the freighter when the pilot arrives, not dropped on top of him.",
+          "The marker turns within a second of the third ship sticking, and turns back if one falls off."
+        ],
+        "traps": [
+          "An encounter id that was used before is answered with \"reused\" and spawns nothing. That is why n is in the id.",
+          "While the tutorial runs, other encounters are held back. force skips that for this one only because the job can only be taken after the first ticket.",
+          "Orders 1600 and up belong to the roadside strangers. 1501 is taken."
+        ],
+        "level": "strong"
+      }
+    },
+    {
+      "id": "PLAY-FIRST-BOARD-ONE-JOB",
+      "board": "design",
+      "title": "Your first job ends with one new job on the board, not a full page",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 66,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "CONTENT-HELIOS-WANTS",
+        "PLAY-ONE-VOICE-PER-DOCK"
+      ],
+      "files": [
+        "src/systems/missionBoardOps.js",
+        "src/missions/worksContractRuntime.js",
+        "src/systems/missions.js",
+        "test/first-board.test.mjs",
+        "test/adventure-five-beats.test.mjs"
+      ],
+      "tests": [
+        "test/play-one-opener.test.mjs",
+        "test/helios-campaign-handoff.test.mjs",
+        "test/starter-workday.test.mjs",
+        "test/tender-haul-fork.test.mjs"
+      ],
+      "player": "You hand Kessler his sample. The board behind him holds one fresh card: \"Bring me three.\" Fly out, come back, and the whole board is open.",
+      "design": "Today the whole Helios board posts at the moment the 47-A is turned in. This keeps it to the next 47-A step and 'Bring me three' until the pilot leaves the dock once.\n1. src/systems/missionBoardOps.js, _refreshEmbodiedStoryBoards (:1236): where board.openingGated is true and the ticket has settled, set board.turnInHold = true in place of lowering board.refreshEpoch, then call ensureBoard as now.\n2. ensureBoard (:155): take the held branch when this._heliosOpeningGated(info) is true, or when board.openingGated === true and board.turnInHold === true. A fresh board made in that branch keeps turnInHold from the old one. When turnInHold is true, after the syncs already in the branch also call syncWorksContractOffers(this, info, board, 'works_helios_bring_three') and skip _syncStarterJobOffer.\n3. src/missions/worksContractRuntime.js, syncWorksContractOffers (:56): an optional fourth argument, onlyId. When given, the loop skips every other row.\n4. src/systems/missions.js, the dock:undocked listener (:1098): when the board of station_helios has turnInHold, delete turnInHold and openingGated and set refreshEpoch one lower. The next dock builds the ordinary board.\nBoards are saved whole, so the flag rides along. An older save has none and reads as an open board. No migration.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/missionBoardOps.js,src/missions/worksContractRuntime.js,src/systems/missions.js,test/first-board.test.mjs,test/adventure-five-beats.test.mjs -- node --test test/first-board.test.mjs test/adventure-five-beats.test.mjs test/play-one-opener.test.mjs test/helios-campaign-handoff.test.mjs test/works-contracts.test.mjs\nRewrite only the cases that expect the whole board at the turn-in: the turn-in dock holds the 47-A step and 'Bring me three'; after undocking, the next dock holds the ordinary board with the three first tickets; a save made at the turn-in dock and loaded opens the full board at the next dock.\nThen npm run -s check:sim:quick; name a moved replay in the receipt.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FIRST-BOARD-ONE-JOB"
+      ],
+      "leadNotes": [
+        "Split on 1 January 2027 from CONTENT-HELIOS-WANTS and PLAY-ONE-VOICE-PER-DOCK so each part is one sitting."
+      ],
+      "outcome": "You hand Kessler his sample. The board behind him holds one fresh card: \"Bring me three.\" Fly out, come back, and the whole board is open.",
+      "craft": {
+        "moment": "The sample is gone, the money is in, and where you expect a wall of text there is one card pinned in the middle of the board. Three words. You are out of the door in ten seconds.",
+        "sparks": [
+          "One card is an invitation; twelve are homework. The full board an hour later then feels like the station opening up to you.",
+          "If the board screen can show a single card large without new layout work, let it. If not, leave the screen alone."
+        ],
+        "technique": [
+          "Write the two flags as they already work: openingGated is the lock, turnInHold says which lock. Nothing else reads them.",
+          "Change the test first, so it shows the full board failing, then make it pass."
+        ],
+        "bar": [
+          "At the turn-in exactly two offers are on the Helios board.",
+          "One undock later the board is the same one the game posts today."
+        ],
+        "traps": [
+          "ensureBoard is called by the scanner and by other desks too, not only by docking. The hold must survive every call until the undock.",
+          "The mission log still lists every quiet offer. That is fine; only the board is held."
+        ],
+        "level": "strong"
       }
     }
   ]
