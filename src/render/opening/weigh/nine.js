@@ -42,7 +42,7 @@ export async function nine(room, kit, site) {
   s.tub.add(s.needle);
   face.add(...s.lumps,s.post,s.tub,s.chalk,s.rail,...s.bits);
   root.add(s.carpet,s.patrol);
-  quarry(root,kit,s,false);
+  const deck=quarry(root,kit,s,false);
   const find = at(root,new T.Group(),1.5,-.41,-17.96);
   const glass = new T.MeshStandardMaterial({ color:0x353630, roughness:.17 });
   at(find,new T.Mesh(shapes[0][0].stone,kit.rock));
@@ -90,6 +90,7 @@ export async function nine(room, kit, site) {
     const f = site.face, p = site.pilot;
     root.visible = !!f || (!!site.ride && p.pos.z>-160);
     if (!root.visible) return;
+    deck(p.pos,now);
     rock(p.pos.z);
     iron(p.pos.z);
     s.patrol.visible=!!f?.patrol;

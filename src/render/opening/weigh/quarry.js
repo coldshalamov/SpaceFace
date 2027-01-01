@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at } from '../well/kit.js';
+import { concrete } from './haulLight.js';
 import { stock, lights } from './stock.js';
 
 export const floor = -2.2;
@@ -38,7 +39,35 @@ export function quarry(root,kit,s,broken) {
     hole.closePath();
     ground.holes.push(hole);
   }
-  const deck=at(root,new T.Mesh(new T.ShapeGeometry(ground),kit.deck),0,floor-.025,-70);
+  const engine=new T.Vector4();
+  const wet=new T.ShaderMaterial({
+    uniforms:{rockColor:{value:kit.rock.map},rockHeight:{value:kit.rock.normalMap},
+      engine:{value:engine},broken:{value:broken}},
+    vertexShader:`
+      varying vec3 yard;
+      void main(){
+        yard=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(yard,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 yard;
+      uniform sampler2D rockColor,rockHeight;
+      uniform vec4 engine;
+      uniform bool broken;
+      ${concrete}
+      void main(){
+        vec3 eye=normalize(cameraPosition-yard);
+        vec2 bay=mod(yard.xz+vec2(7.,40.),vec2(14.,32.))-vec2(7.,16.);
+        vec3 base=roadway(yard,bay.x,fwidth(yard.xz)*.027,eye,vec3(.17,.13,.09));
+        vec2 delta=yard.xz-engine.xz;
+        vec3 tint=broken?vec3(.11,.38,1.):vec3(1.,.62,.28);
+        float pool=1./(1.+dot(delta,delta)*.033);
+        float sodium=1./(1.+dot(bay,bay)*.086);
+        vec3 light=vec3(.42,.34,.27)+tint*pool*engine.w*4.+vec3(2.,1.13,.51)*sodium;
+        gl_FragColor=vec4(base*light,1.);
+      }`
+  });
+  const deck=at(root,new T.Mesh(new T.ShapeGeometry(ground),wet),0,floor-.025,-70);
   deck.rotation.x=-Math.PI/2;
   const steel=stock(root,kit.iron), lamps=[];
   for(let z=-19;z>=-125;z-=17){
@@ -48,6 +77,33 @@ export function quarry(root,kit,s,broken) {
       steel.box(0,x,13.77,z,4.32,.63,1.45);
       lamps.push([x,13.4,z,3.85,.19,1.08]);
     }
+  }
+  // Low service run over the working row, with chains hung from the crosshead.
+  const pipe=at(root,new T.InstancedMesh(new T.CylinderGeometry(1,1,1,14),kit.iron,64));
+  const chain=at(root,new T.InstancedMesh(new T.TorusGeometry(.15,.041,5,10),kit.iron,256));
+  const drop=at(root,new T.InstancedMesh(new T.OctahedronGeometry(),new T.MeshBasicMaterial({color:0xffdb98}),18));
+  drop.frustumCulled=false;
+  pipe.count=chain.count=0;
+  const frame=new T.Object3D();
+  function set(mesh,x,y,z,w,h,d,rx,ry=0){
+    frame.position.set(x,y,z);
+    frame.rotation.set(rx,ry,0);
+    frame.scale.set(w,h,d);
+    frame.updateMatrix();
+    mesh.setMatrixAt(mesh.count++,frame.matrix);
+  }
+  for(const x of [-9,-7.9,7.9,9]){
+    set(pipe,x,10,-71,.39,112,.39,Math.PI/2);
+    for(let z=-18;z>=-120;z-=9)set(pipe,x,10,z,.49,.27,.49,Math.PI/2);
+  }
+  for(let i=-4;i<=4;i++){
+    const x=i*14;
+    steel.box(1,x,10.58,-22,14,.74,.7);
+    for(const side of [-1,1]){
+      for(let j=0;j<13;j++)set(chain,x+side*1.72,10.12-j*.27,-22,1,1.36,1,0,j%2*1.39);
+    }
+    steel.box(2,x,6.63,-22,4.16,.42,1.21);
+    lamps.push([x,6.37,-22,3.77,.18,.9]);
   }
   steel.finish();
   lights(root,0xffb759,lamps);
@@ -71,5 +127,13 @@ export function quarry(root,kit,s,broken) {
   }
   const roof=at(root,new T.Mesh(new T.PlaneGeometry(158,140),kit.rock),0,16.3,-70);
   roof.rotation.x=Math.PI/2;
-  return deck;
+  return (p,now)=>{
+    engine.set(p.x,2,p.z,broken?1+.23*Math.sin(now*3.8):.86);
+    drop.count=0;
+    for(let i=0;i<18;i++){
+      const age=(now*.72+i*.618)%1;
+      set(drop,i%2?7.9:-7.9,9.5-age*age*11.65,-18-4*i,.025,.035+.25*age,.025,0);
+    }
+    drop.instanceMatrix.needsUpdate=true;
+  };
 }

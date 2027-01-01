@@ -94,7 +94,7 @@ export async function returnNine(scene,kit,site,drawer) {
   const brass=batch(new T.CylinderGeometry(.55,.34,1,10),kit.iron,32);
   const film=at(root,new T.Mesh(new T.PlaneGeometry(1.43,.88,6,3),
     new T.MeshStandardMaterial({color:0xf8f5e4,side:T.DoubleSide,transparent:true,opacity:.67})));
-  quarry(root,kit,s,true);
+  const deck=quarry(root,kit,s,true);
   const benches=batch(join(s.lumps.slice(4,8)),s.lumps[0].material,18);
   const marks=batch(s.chalk.geometry,s.chalk.material,20);
   const flash=at(root,new T.PointLight(0xfff9e4,0,39));
@@ -108,6 +108,7 @@ export async function returnNine(scene,kit,site,drawer) {
   const sun=at(root,new T.DirectionalLight(0xffba79,1.34),12,38,22);
   function step(camera) {
     const t=n.time||0, lift=1-smoothstep(t,.25,2.35);
+    deck(p.pos,t);
     const dt=clamp(t-last,0,.1);
     last=t;
     const target=site.state.input?.aimWorld;
