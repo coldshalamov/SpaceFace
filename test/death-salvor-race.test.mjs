@@ -108,7 +108,7 @@ test('ordinary rope admission and a short live reel recover only the stake, once
   f.step();
   assert.equal(f.claim(), undefined);
   assert.equal(state.player.credits, 1800);
-  assert.match(f.outcomes[0], /300 cr.*returned/);
+  assert.match(f.outcomes[0], /300 cr.*refunded/);
 });
 
 test('salvor reaches the pod first, keeps no new earnings, and the sealed job still pays', t => {

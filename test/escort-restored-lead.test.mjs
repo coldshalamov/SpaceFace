@@ -122,12 +122,14 @@ function rematerializeLead(state, m) {
 
 // Real save -> JSON -> real load. Returns the persisted missions section so the on-disk row
 // can be inspected directly.
-function reload(m) {
+function reload(m, age) {
   const saved = JSON.parse(JSON.stringify(missions.serialize()));
+  const written = { ...saved.active.find((r) => r.id === m.id) };
+  age?.(saved.active.find((r) => r.id === m.id));
   for (const _ of missions.deserializeChunked(saved)) { /* drain the chunked restore */ }
   const row = missions.state.missions.active.find((r) => r.id === m.id);
   assert.ok(row, 'the escort row survives the round trip');
-  return { saved, row };
+  return { saved, written, row };
 }
 
 // A body leaving the world (swept, or destroyed — the row is gone before the receipt flushes).
@@ -172,14 +174,13 @@ test('a lead respawned after reload still fails the mission when destroyed', () 
   assert.equal(m._escorteeGeneration, occupantGenerationOf(lead2), 'adoption stamps the live token');
   const stale = m._escorteeGeneration;
 
-  // Reload #2: the token is still written to the save beside a stripped id, and the reader must
-  // reset it with the id rather than hand a fresh lead the life of a hull that no longer exists.
-  out = reload(m);
+  // Reload #2: the save leaves the token out with its id. A save written before that still carries
+  // one, and the reader must not hand a fresh lead the life of a hull that no longer exists.
+  out = reload(m, (row) => { row._escorteeGeneration = stale; });
   m = out.row;
   assert.equal(out.saved.active.find((r) => r.id === m.id)._escorteeId, undefined,
     'serialize strips the transient id');
-  assert.equal(out.saved.active.find((r) => r.id === m.id)._escorteeGeneration, stale,
-    'proof: the life token is persisted with nothing left to bind it to');
+  assert.equal(out.written._escorteeGeneration, undefined, 'serialize strips its life token too');
   assert.equal(m._escorteeId, null, 'the id is reset on load');
   assert.equal(m._escorteeGeneration, null, 'the orphaned token is reset with its id');
 
