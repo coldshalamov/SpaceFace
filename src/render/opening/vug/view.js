@@ -7,6 +7,7 @@ import { prisonRopes } from '../well/ropes.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
 import { crystal, shaft } from './crystal.js';
+import { answer } from './answer.js';
 import { windows } from './rows.js';
 import { dip } from '../../../features/tare/roll.js';
 import { hollow } from './rock.js';
@@ -69,6 +70,7 @@ export async function vugView(site, canvas, flight) {
   const player = miner(asset.scene,'612'), pell = miner(copy,'588');
   const warm = new T.PointLight(0xffdf9e,90,5.15,1.7);
   const [rock,heads] = await Promise.all([hollow(root,v),garden(root,v,warm.position)]);
+  const birth=answer(stage.renderer);
   const rows=windows(rock.cave,v);
   const facets = crystal(rock.cave,warm), beam = shaft(root);
   const blue = new T.PointLight(0x479dff,25,5);
@@ -167,11 +169,26 @@ export async function vugView(site, canvas, flight) {
     resize, aim,
     draw(dt,now,x,y) {
       pose(now,x,y);
-      rows.update(now,v.answer ? now-v.answer : -1,dt);
+      const t=v.answer ? now-v.answer : -1;
+      rows.update(now,t,dt);
+      if(t>=1.7){
+        const drain=ease(t,1.7,2.4);
+        warm.position.lerp(v.pell.pos,drain);
+        warm.intensity*=1-drain;
+        blue.intensity*=1-drain;
+        player.lamp.visible=player.mist.visible=false;
+        if(t>=7.38){
+          blue.position.copy(player.root.position);
+          blue.position.y+=1.7;
+          blue.intensity=58*ease(t,7.38,8.24);
+        }
+      }
       facets(dt);
       stage.draw(camera);
+      birth.draw(camera,v,pilot.pos,t,dt,x,y);
     },
     dispose() {
+      birth.dispose();
       rows.dispose();
       heads.dispose();
       player.dispose();
