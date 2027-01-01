@@ -284,6 +284,9 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     const ai = e.data && e.data.ai;
     if (ai && (ai.motive === 'wanted_warrant' || ai.securityTargetId === playerId)) return true;
     if (lawIds.has(e.id)) return false;
+    // A raider that has broken off is no threat, and the game marks it so. Shooting it in the back is
+    // the pilot's own crime: the law then hunts him and the station shuts its berth.
+    if (ai && ai.pirateDisengaged === true && ai.passive === true) return false;
     const host = ai && ai.hostile;
     return host === true || (e.team != null && e.team !== player.team && e.team !== 2 && e.team !== 0);
   };
@@ -315,6 +318,8 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   }
   const masslineIdle = () => masslineCmd({});
   function aimAndFire(tgt, range) {
+    // Wanted or not, this pilot runs from a patrol. Trading shots with it turns a fine into a warrant.
+    if (tgt?.data?.ai?.lawful === true) return;
     const d = dist(tgt.pos, player.pos);
     const hv = tgt.vel || { x: 0, z: 0 };
     const lead = d / 320; // pulse_laser_s projectile speed
