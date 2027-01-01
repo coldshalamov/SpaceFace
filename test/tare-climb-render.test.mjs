@@ -32,7 +32,7 @@ test('the yard is built before flight, with constant lights and finite batches',
   const yard=await climbView(scene,kit,site,{room:new T.Group(),cans},{root:new T.Group()});
   const initial=new Set();
   scene.traverse(o=>initial.add(o));
-  let peak=0, batches=0;
+  let peak=0, batches=0, leaders=0, towTris=0, towCalls=0;
   const input={moveX:0,moveZ:-1,aimWorld:{x:0,z:-1850}};
   for(let i=0; i<10500 && !site.climb.tow?.end; i++) {
     input.rope=i===1300;
@@ -50,13 +50,20 @@ test('the yard is built before flight, with constant lights and finite batches',
       const count=o.isInstancedMesh ? o.count : 1;
       if(!count) return;
       if(o.isInstancedMesh) assert.ok(o.instanceMatrix.array.subarray(0,count*16).every(Number.isFinite), [i,o.instanceMatrix.count,count,o.geometry.type,o.material.name].join(" "));
+      if(o.parent.name==='First forty') leaders=Math.max(leaders,count);
       calls++;
       tris+=count*(o.geometry.index?.count ?? o.geometry.attributes.position.count)/3;
     });
     assert.equal(lights,6);
+    if(site.climb.tow) {
+      towTris=Math.max(towTris,tris);
+      towCalls=Math.max(towCalls,calls);
+    }
     peak=Math.max(peak,tris);
     batches=Math.max(batches,calls);
   }
+  assert.ok(leaders>0);
+  console.log('tow with the first forty, excluding actor and post',towTris,towCalls);
   console.log('yard including fleet, excluding actor and post',peak,batches);
   assert.ok(site.climb.tow?.end);
   const { cutters, barges } = site.climb;

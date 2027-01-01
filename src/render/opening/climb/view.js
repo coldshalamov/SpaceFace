@@ -116,7 +116,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const crane = craneView(root,kit,parts);
   const barges = await bargeView(root,kit,parts);
   const search = searches(root,kit);
-  const fleet = freedFleet(root,kit,hall.cans);
+  const fleet = await freedFleet(root,kit,hall.cans);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
   at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
   const wake = at(root,new T.PointLight(0xff8740,330,22));
@@ -149,5 +149,5 @@ export async function climbView(scene,kit,site,hall,drone) {
       beacon.intensity=430;
     }
   };
-  return Object.assign(draw,{dispose(){parts.dispose();tow.dispose();}});
+  return Object.assign(draw,{dispose(){parts.dispose();tow.dispose();fleet.dispose();}});
 }

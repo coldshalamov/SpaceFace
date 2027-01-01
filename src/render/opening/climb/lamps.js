@@ -2,14 +2,16 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at } from '../well/kit.js';
 
-export function freedFleet(root,kit,cans) {
+import { escapeFleet } from '../escapeFleet.js';
+
+export async function freedFleet(root,kit,cans) {
   const crowd=at(root,new T.Group());
   function batch(g,m,n) {
     const b=at(crowd,new T.InstancedMesh(g,m,n));
     b.frustumCulled=false;
     return b;
   }
-  const near=cans.map(b=>batch(b.geometry,b.material,40));
+  const fleet=await escapeFleet(crowd,kit);
   // The same stamped hulls, one paint and no material maps beyond the leaders.
   const far=cans.length && batch(mergeGeometries(cans.map(b=>b.geometry)),
     new T.MeshLambertMaterial({color:0xbf7956,emissive:0x261511}),360);
@@ -44,10 +46,11 @@ export function freedFleet(root,kit,cans) {
     const y=lead ? [8,18,-3,29][k] : 18+depth*.062+12*Math.cos(k*.65);
     return {depth,x,y};
   });
-  return (c,p,now,camera)=>{
+  const draw=(c,p,now,camera)=>{
     const elapsed=c.tow ? now-c.tow.start : 0;
     crowd.visible=!!c.lamps && elapsed<10;
     if(!crowd.visible) return;
+    fleet.begin(camera);
     for(let i=0;i<c.lamps;i++) {
       const k=Math.floor(i/10), group=groups[k], j=i%10;
       const t=Math.max(0,now-c.quiet-2-i/30);
@@ -64,7 +67,7 @@ export function freedFleet(root,kit,cans) {
       if(i===0) pose.rotation.y+=1.56*T.MathUtils.smoothstep(elapsed,.4,1.6);
       pose.scale.setScalar(i<40?1.22:1.6);
       pose.updateMatrix();
-      if(i<40) for(const b of near) b.setMatrixAt(i,pose.matrix);
+      if(i<40) fleet.put(i,pose.matrix);
       else if(far) far.setMatrixAt(i-40,pose.matrix);
       pose.translateX(1.9*pose.scale.x);
       pose.translateY(.68*pose.scale.x);
@@ -75,10 +78,12 @@ export function freedFleet(root,kit,cans) {
       pose.updateMatrix();
       glow.setMatrixAt(i,pose.matrix);
     }
+    fleet.end();
     for(const b of crowd.children) {
       if(!b.isInstancedMesh) continue;
       b.count=Math.min(b.instanceMatrix.count,Math.max(0,c.lamps-(b===far?40:0)));
       b.instanceMatrix.needsUpdate=true;
     }
   };
+  return Object.assign(draw,{dispose:fleet.dispose});
 }
