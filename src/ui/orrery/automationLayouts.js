@@ -22,14 +22,15 @@ ${H} {
   font:500 15px/1.35 var(--dp-face-read); font-variant-numeric:tabular-nums; color:var(--ink);
 }
 ${H} :where(.au-head, .au-body) { box-sizing:border-box; width:min(100%, max(64vw, 700px)); max-width:1240px; }
-${H} :where(.au-head) { flex:none; }
+/* the head keeps the same gutter as the page's scrollbar, so both end on one edge */
+${H} :where(.au-head) { flex:none; margin-top:-8px; padding:8px 10px 0 0; overflow:hidden; scrollbar-width:thin; scrollbar-gutter:stable; }
 ${H} :where(.au-title, .au-credits, .au-meter .val, .au-node__t b, .au-tab, .au-next-title, .au-cta, .au-section-h, .au-card .nm) {
   font-family:var(--dp-face-stencil); font-weight:900; font-synthesis:none; letter-spacing:0; text-transform:uppercase;
 }
 
 /* ==== the head: the name, your purse, the way out ==== */
 ${H} :where(.au-top) { display:flex; align-items:center; justify-content:space-between; gap:12px 24px; margin-bottom:clamp(10px, 1.8vh, 22px); }
-${H} :where(.au-title) { font-size:clamp(40px, 4.9vw, 98px); line-height:.88; text-shadow:0 3px 34px rgb(4 6 9 / .85); }
+${H} :where(.au-title) { font-size:clamp(38px, 4.2vw, 90px); line-height:.88; text-shadow:0 3px 34px rgb(4 6 9 / .85); }
 ${H} :where(.au-top-right) { flex:none; display:flex; align-items:center; gap:18px; }
 ${H} :where(.au-credits) { font-size:clamp(22px, 2vw, 38px); line-height:1; white-space:nowrap; color:var(--accent); padding:8px 12px; background:var(--au-plate); }
 
@@ -118,6 +119,8 @@ ${H} :where(summary:is(:hover, :focus-visible)) { color:var(--accent); }
 
 @media (max-width:760px) {
   ${H} { padding:14px 16px; }
+  ${H} :where(.au-top) { flex-wrap:wrap; }
+  ${H} :where(.au-top-right) { flex:1 0 auto; max-width:100%; justify-content:space-between; }
   ${H} :where(.au-income) { flex-wrap:wrap; }
   ${H} :where(.au-flow) { flex:1 0 100%; justify-content:space-between; }
   ${H} :where(.au-node__t) { align-items:flex-start; }
@@ -129,6 +132,7 @@ ${H} :where(summary:is(:hover, :focus-visible)) { color:var(--accent); }
 /* ==== a phone: the whole board scrolls as one page, and every key is a thumb wide ==== */
 ${P} { overflow:hidden auto; padding:calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 14px calc(14px + env(safe-area-inset-left, 0px)); }
 ${P} :where(.au-head, .au-body) { width:100%; }
+${P} :where(.au-head) { margin-top:0; padding:0; overflow:visible; }
 ${P} :where(.au-body) { flex:none; overflow:visible; padding-right:0; }
 ${P} :where(.au-title) { font-size:30px; }
 ${P} :where(.au-top) { margin-bottom:8px; }
