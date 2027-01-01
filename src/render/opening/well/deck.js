@@ -32,8 +32,20 @@ function markings(root, k) {
       print(STENCIL_CELL.solid, x, -345 + side * 7 + j * .42, .52, 6 + j % 5, 0x968672, 1.61);
     }
   }
+  for (let j=0; j<7; j++) {
+    const x = -102 + j*19;
+    const lost = [.08,.19,.54,.41,.07,.3,.63][j];
+    for (const [offset, digit] of [[-2.1, 4],[2.1, j+1]]) {
+      print(digit, x+offset, -280-lost*4, 5, 8*(1-lost), 0xffdba0);
+      rows[rows.length-1].crop = [0, lost, 1, 1-lost];
+    }
+    // Half-worn chalk corners and the scuffs inside the toe line.
+    print(STENCIL_CELL.solid, x-3, -267, .32, 4, 0xffeacc);
+    print(STENCIL_CELL.solid, x-1, -265, .4, 4.25, 0xffeacc, Math.PI/2);
+    for (const side of [-1,1]) print(STENCIL_CELL.solid, x+side*.69, -267, .79, 2.36, 0x170e0b, side*.18);
+  }
   mesh(root, buildFoundryStencilGeometry(rows), new T.MeshStandardMaterial({
-    map: k.stencil, vertexColors: true, transparent: true, opacity: .16, depthWrite: false, roughness: .86,
+    map: k.stencil, vertexColors: true, transparent: true, opacity: .32, depthWrite: false, roughness: .86,
   }));
 }
 
@@ -197,6 +209,35 @@ function quarry(root, k) {
   mesh(root, bed, k.rock, 0, 0, -325).receiveShadow = true;
 }
 
+function ladleRun(root, w) {
+  // Wheels polish the inner flange. Both tracks end on the casting apron.
+  for (const z of [-274,-270]) {
+    w.beam(soot, -39, deckY-.14, z, 152, .54, 1.7, 0, STEEL.rail);
+    w.beam(iron, -39, deckY+.16, z+.34, 152, .17, .44, 0, STEEL.rail);
+    for (let j=0; j<12; j++) w.beam(soot, -110+j*13, deckY+.14, z-.53, 1.7, .16, .65);
+  }
+  const spill = new T.Shape();
+  spill.moveTo(-9,-1);
+  spill.bezierCurveTo(-8,6, -3,4, 2,3);
+  spill.bezierCurveTo(13,2, 15,8, 18,4);
+  spill.bezierCurveTo(19,1, 9,2, 5,.4);
+  spill.bezierCurveTo(4,-1, 14,-1, 12,-3);
+  spill.bezierCurveTo(9,-5, 6,-2, 1,-3);
+  spill.bezierCurveTo(-3,-4, -8,-8, -9,-1);
+  const crust = new T.ExtrudeGeometry(spill, { depth:.11, curveSegments:6, bevelSize:.22, bevelThickness:.17, bevelSegments:2 });
+  crust.rotateX(-Math.PI/2);
+  const metal = new T.MeshStandardMaterial({ color:0x978170, metalness:.83, roughness:.31 });
+  mesh(root, crust, metal, -67, deckY+.17, -279);
+  mesh(root, crust, metal, 15, deckY+.17, -326).scale.set(.71,1,.58);
+  // Gauntlet left beside the last standing mark.
+  w.origin(9,deckY+.24,-267,.58);
+  w.beam(0x643d23, 0, 0, .69, 1.32,.39,1);
+  w.beam(0xba824a, 0, 0, 0, 1.13,.47,1);
+  w.beam(0xab7646, -.69, 0, -.21, .34,.35,.86,.6);
+  for (let i=0; i<4; i++) w.beam(0x90623a, i*.29-.43, 0,-.76, .24,.32,.87-.12*Math.abs(i-1),.09*(1-i));
+  w.origin(0,0,0);
+}
+
 function castingFloor(root, k, w) {
   quarry(root, k);
   for (let i = -6; i < 6; i++) {
@@ -241,6 +282,7 @@ function castingFloor(root, k, w) {
     w.pipe(iron, 0, -30, z, 300, 1.8);
     for (let x = -140; x <= 140; x += 10) w.beam(iron, x, -30, z, 1.1, 1.7, 5.4);
   }
+  ladleRun(root, w);
   markings(root, k);
   const move = bridge(root, k);
   const burn = furnace(root, k, w);
