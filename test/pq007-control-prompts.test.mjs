@@ -77,6 +77,18 @@ test('all active keyboard prompt families teach the shipped control semantics', 
   }
 });
 
+test('unbinding Mine removes its hint without taking the neighbouring controls with it', () => {
+  for (const controlScheme of ['pilot', 'classic']) {
+    const state = { settings: { gameplay: { controlScheme }, controls: { bindings: { mine: [] } } } };
+    const flight = controlPrompt('flight', 'kbm', state);
+    assert.doesNotMatch(flight, /select · hold to use/);
+    assert.match(flight, /Hold LMB/);
+    const mining = controlPrompt('mining', 'kbm', state);
+    assert.doesNotMatch(mining, /hold to mine/);
+    assert.match(mining, /Fly through cargo/);
+  }
+});
+
 test('Pilot prompts contain no rejected pursuit-slot teaching; a stored helm-assist reads as Pilot', () => {
   const rejected = /MMB[^•]*(?:pursue|course)|pursue locked ship|flight keys break pursuit/i;
   assert.deepEqual(promptFamily('helm-assist'), promptFamily('pilot'), 'the deleted scheme prompts as Pilot');

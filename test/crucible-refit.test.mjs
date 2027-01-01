@@ -14,7 +14,30 @@ import { ships } from '../src/systems/ships.js';
 import { economy } from '../src/systems/economy.js';
 import { save } from '../src/save/saveSystem.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
-import { refitFootLines } from '../src/ui/screens/crucibleDraft.js';
+import { crucibleRefitScreen, refitFootLines } from '../src/ui/screens/crucibleDraft.js';
+import { getPromptDevice, getGamepadGlyphSet, setPromptDevice, setGamepadGlyphSet } from '../src/ui/bindings.js';
+
+test('refit names the actual hold on this device, with no tap key beside a hold', t => {
+  const device = getPromptDevice(), glyph = getGamepadGlyphSet();
+  t.after(() => { setPromptDevice(device); setGamepadGlyphSet(glyph); });
+  const screen = Object.assign(Object.create(crucibleRefitScreen), {
+    _doneName: {}, _doneKey: { dataset: {} }, _done: {}, _extract: {}, _extractName: {},
+  });
+  const run = { kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 10, credits: 340, score: 1200 };
+  const state = { run, settings: { controls: { bindings: { tether: ['KeyG'] } } } };
+  for (const [mode, set, key] of [['kbm','xb','G'], ['gamepad','xb','X'], ['gamepad','ds','□'], ['touch','xb','']]) {
+    setPromptDevice(mode);
+    setGamepadGlyphSet(set);
+    run.wave = 10;
+    screen._syncFoot({ state });
+    assert.equal(screen._extractName.textContent, key ? `Hold ${key} to extract` : 'Hold to extract');
+    assert.equal(screen._doneKey.hidden, mode === 'touch');
+    run.wave = 30;
+    screen._syncFoot({ state });
+    assert.equal(screen._doneName.textContent, key ? `Hold ${key} · Take the win` : 'Hold to take the win');
+    assert.equal(screen._doneKey.hidden, true);
+  }
+});
 
 const ARENA = 'helios_core';
 const SEED = 7;

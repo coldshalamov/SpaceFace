@@ -20,8 +20,8 @@ import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
-import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
-import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
+import { gamepadGlyphForAction, getGamepadGlyphSet, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
+import { binding as bindingCodes, formatBindingCode, gamepadGlyphForName } from '../../data/inputBindingLabels.js';
 
 
 export function refitEndHoldCodes(state) {
@@ -35,6 +35,13 @@ export function refitEndHoldCodes(state) {
 export function refitEndHoldKey(state) {
   const codes = refitEndHoldCodes(state);
   return codes.length ? formatBindingCode(codes[0]) : '';
+}
+
+function endHoldLabel(state) {
+  const device = getPromptDevice();
+  // The modal reads physical button 2 directly, independent of flight remaps.
+  if (device === 'gamepad') return gamepadGlyphForName('action', getGamepadGlyphSet());
+  return device === 'touch' ? '' : refitEndHoldKey(state);
 }
 
 function draftOwner(ctx) {
@@ -404,14 +411,12 @@ export const crucibleRefitScreen = {
     this._doneName = el('span');
     const keycap = el('span', 'bench-key');
     keycap.setAttribute('aria-hidden', 'true');
-    const paintKey = () => {
-      const device = getPromptDevice();
-      keycap.hidden = device === 'touch';
-      keycap.dataset.keycap = device === 'gamepad' ? gamepadGlyphForAction('accept') : 'Enter';
-    };
-    paintKey();
+    this._doneKey = keycap;
     this._offKey?.();
-    this._offKey = onPromptControlsChanged(paintKey);
+    this._offKey = onPromptControlsChanged(() => {
+      this._syncFoot(this._ctx);
+      if (this._doorShowing) this._syncDoor(this._ctx.state.run);
+    });
     this._done.append(this._doneName, keycap);
     this._extract = el('button', 'bench-extract');
     this._extractName = el('span');
@@ -613,8 +618,7 @@ export const crucibleRefitScreen = {
     this._round.textContent = lines.round;
     this._stayNote.textContent = lines.stay;
     this._walkNote.textContent = lines.walk;
-    const device = getPromptDevice();
-    const key = device === 'touch' ? '' : device === 'gamepad' ? 'X' : refitEndHoldKey(this._ctx.state);
+    const key = endHoldLabel(this._ctx.state);
     this._extractName.textContent = key ? `Hold ${key} to walk out` : 'Hold to walk out';
     this._extract.hidden = false;
     if (opening) this._stay.focus();
@@ -622,14 +626,18 @@ export const crucibleRefitScreen = {
 
   _syncFoot(context) {
     const run = context.state.run;
-    const holdKey = refitEndHoldKey(context.state);
+    const holdKey = endHoldLabel(context.state);
     const lines = refitFootLines(run, { holdKey });
-    this._doneName.textContent = lines.finishes ? `Hold ${holdKey} · ${lines.primary}` : lines.primary;
+    const device = getPromptDevice();
+    this._doneKey.hidden = lines.finishes || device === 'touch';
+    this._doneKey.dataset.keycap = device === 'gamepad' ? gamepadGlyphForAction('accept') : 'Enter';
+    this._doneName.textContent = !lines.finishes ? lines.primary
+      : holdKey ? `Hold ${holdKey} · ${lines.primary}` : 'Hold to take the win';
     const owed = circuitChoicesFor(run).length > 0;
     this._done.disabled = owed || !!this._pendingRefit;
     this._done.hidden = owed;
     this._extract.hidden = !lines.extract;
-    this._extractName.textContent = lines.extract;
+    this._extractName.textContent = lines.extract && !holdKey ? 'Hold to extract' : lines.extract;
     this._extract.title = lines.extractNote;
   },
 

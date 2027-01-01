@@ -63,7 +63,7 @@ function buildKbmPromptsRaw(state, helm) {
   const yaw = pairKeys(state, 'yawLeft', 'yawRight');
   const strafe = pairKeys(state, 'strafeLeft', 'strafeRight');
   const fire = promptKey(state, 'fire') || MOUSE_ACTION_LABELS.fire;
-  const mine = promptKey(state, 'mine') || 'G';
+  const mine = promptKey(state, 'mine');
   const tether = promptKey(state, 'tether');
   const shove = promptKey(state, 'shove');
   const boost = promptKey(state, 'boost');
