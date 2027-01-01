@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { at } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The hands are the pivot. The prisoner's weight settles below the grab bar.
@@ -29,26 +30,30 @@ function survivor() {
 }
 
 // Spent ladle covers hung behind the first rank of drawers.
-function hangingLid() {
+function hangingLid(close) {
+  const sides = close ? 18 : 10;
   const parts = [
-    new T.CylinderGeometry(3.6, 3.8, .52, 18).rotateX(Math.PI/2),
-    new T.TorusGeometry(3.55, .27, 5, 18).translate(0, 0, .27),
+    new T.CylinderGeometry(3.6, 3.8, .52, sides).rotateX(Math.PI/2),
+    new T.TorusGeometry(3.55, .27, close ? 5 : 3, sides).translate(0, 0, .27),
     new T.BoxGeometry(6.4, .55, .46).translate(0, .45, .43),
   ];
   for (const side of [-1, 1]) {
+    if (!close) {
+      parts.push(new T.BoxGeometry(.28, 4.3, .24).rotateZ(side*.48).translate(side*1.91, 2.7, .58));
+      continue;
+    }
     parts.push(new T.TorusGeometry(.45, .18, 4, 9).translate(side*2.76, 1, .62));
     for (let i = 0; i < 5; i++) parts.push(new T.TorusGeometry(.27, .11, 4, 7)
       .scale(1, 1.7, 1).rotateY(i%2*1.4).rotateZ(side*.48)
       .translate(side*(2.55-i*.33), 1.49+i*.62, .62));
   }
-  for (let i = 0; i < 8; i++) {
+  if (close) for (let i = 0; i < 8; i++) {
     const a = .73+i*.15;
     parts.push(new T.SphereGeometry(.39, 5, 3).scale(1, .84+Math.sin(i)*.4, 1)
       .translate(3.4*Math.cos(a), -3.4*Math.sin(a), .43));
   }
   return mergeGeometries(parts);
 }
-import { at } from './kit.js';
 
 // Retire only the affected range in the static draw. Its replacement
 // shares the Cabinet's torn castings with every other moving piece.
@@ -110,7 +115,8 @@ export function fallingIron(root, k, site) {
   if (k.rock) {
     fittings.survivor = survivor();
     fittings.grip = { geometry: new T.CylinderGeometry(.12, .12, 6, 6).rotateZ(Math.PI/2), material: k.iron ?? k.rock };
-    fittings.cut = { geometry: hangingLid(), material: k.iron ?? k.rock };
+    fittings.cut = { geometry: hangingLid(true), material: k.iron ?? k.rock };
+    fittings.distant = { geometry: hangingLid(false), material: k.iron ?? k.rock };
     fittings.lamp = { geometry: new T.SphereGeometry(.33, 7, 4), material: k.white };
   }
   const bay = ['rail', 'rack', 'jawL', 'jawR', 'cage', 'hose'];
@@ -168,7 +174,8 @@ export function fallingIron(root, k, site) {
       const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
       const age = now - t.occupant.out;
       mid.set(t.x - s * 2, t.y + 3, t.z - c * 2);
-      place('cut', mid, t.yaw, 0, .09 * Math.sin(t.id), 1.12, 1, 1);
+      const close = !camera || camera.position.distanceToSquared(mid) < 55 ** 2;
+      place(close ? 'cut' : 'distant', mid, t.yaw, 0, .09 * Math.sin(t.id), 1.12, 1, 1);
       const lip = 3 + (t.deck ? (t.deck.x-t.x)*s + (t.deck.z-t.z)*c : 0);
       const step = T.MathUtils.smoothstep(age, .08, 1.16);
       const side = t.id % 2 ? 1 : -1;
