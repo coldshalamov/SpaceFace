@@ -285,11 +285,12 @@ test('Mirrorjaw Foreman: copies the last gun that hit it, never a rock, and the 
   });
   assert.equal(fight.mirrorEcho, undefined, 'a thrown body is never copied');
 
-  // A pulse hit: the fight record now carries that gun's own burst packet.
+  // A pulse hit: the fight record now carries that gun's own burst packet. The real producer
+  // (combat/damage.js) always carries hullDamage; only a hit that reached the hull is copied.
   h.bus.emit('combat:damage', {
     targetId: boss.id, attackerId: h.state.playerId,
     origin: { kind: 'weapon', id: 'wpn_pulse_laser_s', weaponId: 'wpn_pulse_laser_s' },
-    weaponId: 'wpn_pulse_laser_s',
+    weaponId: 'wpn_pulse_laser_s', hullDamage: 1,
   });
   assert.equal(fight.mirrorEcho?.weaponId, 'wpn_pulse_laser_s');
   const burst = weaponBurst('wpn_pulse_laser_s', 1);
