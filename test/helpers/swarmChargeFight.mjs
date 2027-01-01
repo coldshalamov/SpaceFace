@@ -36,7 +36,7 @@ export function finishRaiders(h, time, result) {
   const { pilot, state, bus, aimAt, tap } = h;
   const flank = passAcross(h);
   const started = time();
-  const follow = result.follow = { started, hits: 0, stoppedBy: {}, turns: [], sticks: [] };
+  const follow = result.follow = { started, hits: 0, stoppedBy: {}, turns: [], sticks: [], catches: [] };
   let target, side = 1, blocked = 0, lastHit = started, lastTurn = started;
   bus.on('projectile:hit', e => {
     if (e.ownerId !== pilot.id) return;
@@ -52,6 +52,7 @@ export function finishRaiders(h, time, result) {
     if (wall?.type === 'station' || wall?.type === 'prop' || wall?.physicsBody?.dynamic === false) blocked++;
   }, { committedPresentation: true });
   bus.on('charge:stuck', e => follow.sticks.push([time(), e.hostId]));
+  bus.on('tether:latched', e => follow.catches.push([time(), e.targetId]));
   for (const key of ['KeyW', 'KeyA', 'KeyX']) h.up(key);
   return foe => {
     const now = time(), elapsed = now - started;
@@ -62,7 +63,10 @@ export function finishRaiders(h, time, result) {
       blocked = 0;
       target = foe;
     }
-    if (now - lastTurn >= 150 && (blocked >= 5 || now - Math.max(lastHit, lastTurn) >= 180)) {
+    // The first load is gone. Pull a screened fighter out or drag its
+    // cover with us instead of firing through a wall for a full orbit.
+    if (now - lastTurn >= 90 && (blocked >= 3 || now - Math.max(lastHit, lastTurn) >= 180)) {
+      tap('KeyF', foe.pos);
       side *= -1;
       follow.turns.push({ tick: now, id: foe.id, blocked, range: Math.round(Math.hypot(
         foe.pos.x - pilot.pos.x, foe.pos.z - pilot.pos.z)) });
@@ -93,7 +97,7 @@ async function play(wave) {
   const body = id => state.entities.get(id);
   const range = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
   const wrecks = new Map();
-  let core, aboard, lastRock, gunner;
+  let core, aboard, lastRock, gunner, caughtHeavy;
   let retryAfter = 0;
   function recoverRock() {
     // A Raider cuts across the line. Aim F back at the loose rock when
@@ -110,8 +114,17 @@ async function play(wave) {
     return chosen?.pos;
   }
   try {
+    bus.on('tether:latched', e => {
+      if (!raider) return;
+      const caught = body(e.targetId);
+      caughtHeavy = bruiser(caught) && caught.type === 'ship' ? { id: caught.id, tick: time() } : null;
+    });
     bus.on('combat:fire', e => { if (e.ownerId === pilot.id) result.shots++; });
     bus.on('wreck:settled', e => {
+      if (!result.release && caughtHeavy && e.victimId === caughtHeavy.id && e.victimKind === 'bruiser_brawler') {
+        result.handoff = { caught: caughtHeavy.tick, tick: time(), from: e.victimId,
+          pieces: e.pieceIds.map(id => [id, body(id)?.occupantGeneration]) };
+      }
       if (e.victimKind !== kind) return;
       for (const id of e.pieceIds) {
         const wreck = body(id);
@@ -124,6 +137,7 @@ async function play(wave) {
       if (stamp?.victimKind === kind) result.loads.push({ tick: time(), count: e.count, ...cargoOf(wreck, stamp) });
     });
     bus.on('haul:launched', e => {
+      if (raider && result.break) return;
       const load = readHaul(state, body(e.coreId));
       const cargo = state.haulFlying.ships.flatMap(row => {
         const wreck = body(row.id), stamp = readHaulStamp(wreck);
@@ -132,7 +146,7 @@ async function play(wave) {
       });
       const core = body(e.coreId);
       result.release = { tick: time(), core: { id: e.coreId, gen: e.coreGeneration, type: core.type,
-        kind: readHaulStamp(core)?.victimKind, loot: core.data?.lootTableId ?? null }, count: load.count, speed: Math.round(e.speed), cargo,
+        kind: readHaulStamp(core)?.victimKind, from: readHaulStamp(core)?.victimId }, count: load.count, speed: Math.round(e.speed), cargo,
         coreMass: load.coreMass, livingMass: load.livingMass, strength: haulStrengthNow(state, load) };
     });
     bus.on('physics:impact', e => {
@@ -146,7 +160,7 @@ async function play(wave) {
       const foe = body(e.id);
       if (bruiser(foe)) (result.heavies ??= []).push({ tick: time(), id: e.id,
         by: e.impactorId, cause: swarmKillClass(e, foe, state) });
-      if (!bruiser(foe) || !thrownHaulBrokeWith(state, foe, kind)) return;
+      if (result.break || !bruiser(foe) || !thrownHaulBrokeWith(state, foe, kind)) return;
       const released = result.release?.core;
       result.break = { tick: time(), id: e.id, byPilot: e.killerId === pilot.id,
         byCore: !!released && e.impactorId === released.id && core?.id === released.id
@@ -177,6 +191,12 @@ async function play(wave) {
         .sort((a, b) => range(a) - range(b));
       const next = foes.find(bruiser);
       const line = state.player.tether;
+      // Misses scatter the load. The pilot can still take another swing
+      // once the old throw has actually ended. Keep each attempt visible.
+      if (raider && result.release && !result.break && !state.haulFlying) {
+        (result.misses ??= []).push({ ...result.release, predicted: result.predicted, ended: time() });
+        result.release = result.predicted = result.handoff = null;
+      }
       if (!result.release) core = line?.active ? body(line.targetId) : null;
       if (raider && core?.type === 'asteroid' && (core.id !== lastRock?.id || core.occupantGeneration !== lastRock.gen)) {
         lastRock = { id: core.id, gen: core.occupantGeneration };
@@ -198,8 +218,10 @@ async function play(wave) {
           // A different Bruiser can be beside the cargo than the one in
           // front of the pilot. Cut F just before the outer seat connects.
           const contact = foes.filter(bruiser).map(e => contactAhead(state, core, e))
-            .filter(hit => hit && hit.when > 0).sort((a, b) => a.when - b.when)[0];
-          if (contact?.closing >= 55) {
+            .filter(Boolean).sort((a, b) => a.when - b.when)[0];
+          // A seat already touching the first hull bounces before F gets
+          // processed. That invalidates the line to a second hull behind it.
+          if (contact?.when > 1 / 60 && contact.closing >= 55) {
             result.predicted = { tick: time(), ...contact };
             letGo = true;
           }
@@ -265,12 +287,18 @@ export async function bowlWithWreck(wave) {
     assert.equal(result.rewards.filter(r => r.tick === result.break.tick && r.id === result.break.id && r.xp > 0).length, 1,
       'Expected a single paid kill');
     assert.equal(result.phase, 'cleanup', 'The room stayed live');
-    // After a line cut F can catch an actual Raider hulk. The ledger names
-    // an asteroid 'rock', and records a wreck by its own loot field, if any.
+    // A cut can also leave a live Bruiser in the way of F. Follow that
+    // ship into its own wreck, then prove it carried Raider mass above.
     const rock = release.core.type === 'asteroid';
-    assert.ok(rock || (wave === 9 && release.core.type === 'wreck' && release.core.kind === 'tether_control_raider'),
-      'Expected the rock or a recovered Raider as the core');
-    assert.ok(result.bowled && result.by.includes(rock ? 'rock' : release.core.loot),
+    const transfer = result.handoff;
+    const inherited = transfer && transfer.tick < release.tick && transfer.from === release.core.from
+      && result.heavies.some(e => e.id === transfer.from && e.tick >= transfer.caught && e.tick <= transfer.tick)
+      && release.core.kind === 'bruiser_brawler' && transfer.pieces.some(([id, gen]) =>
+        id === release.core.id && gen === release.core.gen);
+    assert.ok(rock || (wave === 9 && release.core.type === 'wreck'
+      && (release.core.kind === 'tether_control_raider' || inherited)),
+      'Expected the rock, a recovered Raider or a caught Bruiser that became this wreck');
+    assert.ok(result.bowled && result.by.includes(rock ? 'rock' : release.core.kind),
       'The ledger missed the bowling kill');
     assert.equal(result.bonuses.length, 1, 'Expected one throw bonus');
     assert.equal(result.bonuses[0].credits, wave * 5, 'Incorrect throw payment');
