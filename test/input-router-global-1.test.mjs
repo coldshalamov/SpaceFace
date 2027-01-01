@@ -243,6 +243,30 @@ test('the hail prompt consumes its answer digit and Escape, then returns them af
   assert.equal(f.state.input.actions.deployWell, true, 'and the answer digit reaches flight too');
 });
 
+test('only a deliberate wheel release chooses a slice, including after focus returns', t => {
+  const f = setup(t);
+  f.tick();
+  const wheel = createContextWheel({ state: f.state, bus: f.bus,
+    gamepad: { isConnected: () => true, axes: { rightX: 1 } } });
+  f.onCleanup(() => wheel.destroy());
+  const decisions = [];
+  f.bus.on('audio:cue', e => { if (['ui_confirm', 'ui_deny'].includes(e.id)) decisions.push(e.id); });
+  const tick = held => { f.state.input.actions.contextWheel = held; wheel.tick(); };
+  for (const cancel of [() => f.key('blur', {}), () => pressKey(f, 'Escape'),
+    () => f.bus.emit('ui:screenTop', { id: 'pause' })]) {
+    tick(true);
+    assert.equal(wheel.isOpen, true);
+    cancel();
+    tick(true);
+    assert.equal(wheel.isOpen, false, 'a late held sample cannot reopen the wheel');
+    tick(false);
+    assert.deepEqual(decisions, []);
+  }
+  tick(true);
+  tick(false);
+  assert.equal(decisions.length, 1, 'a fresh hold still makes one choice');
+});
+
 test('the context wheel owns Escape while click-opened and returns it on close', (t) => {
   const f = setup(t);
   f.state.settings.controls.bindings = { boost: ['Escape'] };

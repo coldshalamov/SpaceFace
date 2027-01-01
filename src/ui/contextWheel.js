@@ -16,7 +16,7 @@ import { contextActionAllowed, contextUiAllowed } from '../data/inputContexts.js
 import { PLANET_REGION_RANK } from '../data/planets.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { swarmCallinById } from '../data/swarmDraft.js';
-import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
+import { observeInputLifecycle, registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { injectContextWheelLayouts } from './orrery/contextWheelLayouts.js';
 import { laneDomEvent } from '../core/simLaneCommands.js';
@@ -369,11 +369,23 @@ export function createContextWheel(ctx) {
     refreshLamps();
   }
 
+  // A cancelled hold also looks like a key-up in the next worker sample.
+  // Drop the aim immediately and fence off any held sample still in flight.
+  function cancelAim() {
+    if (open || state.input?.actions?.contextWheel) awaitRelease = true;
+    close(false);
+  }
+  const disposeFocus = observeInputLifecycle({
+    onWindowBlur: cancelAim,
+    onVisibilityChange() { if (document.visibilityState === 'hidden') cancelAim(); },
+    onWindowFocus() {},
+    onInputResume() {},
+  }, globalThis.window, document);
   const onEscape = (ev) => {
-    if (!open || !clickOpened || ev.key !== 'Escape') return;
+    if (!open || ev.key !== 'Escape') return;
     ev.preventDefault();
     ev.stopPropagation();
-    close(false);
+    cancelAim();
     return true;
   };
   const disposeKeyDown = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onEscape });
@@ -383,6 +395,7 @@ export function createContextWheel(ctx) {
     if (open) close();
     if (state.ui) state.ui.contextWheelOpen = false;
     disposeKeyDown();
+    disposeFocus();
     for (const off of busOffs) {
       try { if (typeof off === 'function') off(); } catch (_) {}
     }
@@ -398,8 +411,9 @@ export function createContextWheel(ctx) {
       if (open) close(false);
       else if (openWheel()) clickOpened = true;
     }));
-    busOffs.push(bus.on('mode:changed', () => { if (open && state.mode !== 'flight') close(); }));
-    busOffs.push(bus.on('dock:docked', () => close()));
+    busOffs.push(bus.on('mode:changed', () => { if (state.mode !== 'flight') cancelAim(); }));
+    busOffs.push(bus.on('dock:docked', cancelAim));
+    busOffs.push(bus.on('ui:screenTop', p => { if (p?.id) cancelAim(); }));
     // The Call-in slice is gated on a charge actually waiting for deploy — a new run starts
     // with an empty pile even if the last one ended charged.
     busOffs.push(bus.on('swarm:callinQueued', (p) => {
