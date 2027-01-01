@@ -20,7 +20,7 @@ const CODE = { W: 'KeyW', A: 'KeyA', S: 'KeyS', D: 'KeyD', F: 'KeyF', SHIFT: 'Sh
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z), S = (seconds) => Math.round(seconds / SIM_DT);
 
 /** On the Rope beside a load, crossing it at 195. */
-async function rig(t, { hull = 'ship_kestrel', mass = 35, tow = false } = {}) {
+async function rig(t, { hull = 'ship_kestrel', mass = 35, tow = false, flying = 0 } = {}) {
   const sim = createSimulation({ seed: 6, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry, bus } = sim, hands = registry.get('input');
   state.mode = 'flight';
@@ -31,7 +31,7 @@ async function rig(t, { hull = 'ship_kestrel', mass = 35, tow = false } = {}) {
     rot: tow ? Math.PI : Math.PI / 2, fittings: fittingsFromDefaultModules(hull, kit) }));
   if (!tow) ship.vel.z = 195;
   state.playerId = ship.id;
-  const load = sim.spawn({ type: 'payload', pos: { x: tow ? 60 : 95, z: 0 }, radius: 7, mass, hull: 1e5, hullMax: 1e5,
+  const load = sim.spawn({ type: 'payload', pos: { x: tow ? 60 : 95, z: 0 }, vel: { x: 0, z: flying }, radius: 7, mass, hull: 1e5, hullMax: 1e5,
     physicsBody: { schemaVersion: 1, mass, radius: 7, inertiaY: 24.5 * mass, material: 'payload', dynamic: true, ccd: true, revision: 0 },
     data: { payloadType: 'freight' } });
   const world = registry.get('physics');
@@ -183,6 +183,16 @@ test('slinging off the same load over and over does not pile up speed for good',
     assert.ok(speedOf(f.ship) <= 1.1 * 2.5 * 195, left.at(-1)); // a tug as the line comes tight is his, and is small
   }
   t.diagnostic(left.join('. '));
+});
+
+test('a tug from a crate that is flying away gives no more for good than a swing does', async (t) => {
+  const f = await rig(t, { mass: 35, flying: 3000 });
+  f.fly('W', 0.12);
+  const dragged = f.peak;
+  f.fly('W+F', 0.05).fly('W', 8);
+  t.diagnostic(`dragged to ${dragged.toFixed(0)}, keeps ${speedOf(f.ship).toFixed(0)}, ${f.cuts.length} let go`);
+  assert.ok(f.cuts.length > 0 && f.peak > 2.7 * 195, `dragged to ${f.peak}`);
+  assert.ok(speedOf(f.ship) <= 2.5 * 195 + 3, `keeps ${speedOf(f.ship)}`);
 });
 
 test('the view surges further for a good sling than for any boost', () => {
