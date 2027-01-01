@@ -67,11 +67,11 @@ export async function towView(root,kit) {
     bus.rotation.y=Math.PI+.16*Math.sin(age*.7);
     bus.rotation.z=.014*s.bus.vel.x;
     alder.position.copy(s.alder.pos);
-    alder.position.y=2.4;
+    alder.position.y=2.4+2*T.MathUtils.smoothstep(s.height,4100,4500);
     alder.rotation.set(.23,1.57,.48+.15*Math.sin(age));
     const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);
     const send=T.MathUtils.smoothstep(now-(s.thrown??now),0,.62);
-    boot.visible=!!s.boot;
+    boot.visible=!!s.boot && !s.parted;
     grip.set(p.x-5,3.6,p.z+3);
     tooth.set(-5.1,1.75,6.7).applyQuaternion(bus.quaternion).add(bus.position);
     boot.position.lerpVectors(alder.position,grip,pull).lerp(tooth,send);
@@ -85,8 +85,8 @@ export async function towView(root,kit) {
     hook.copy(p);
     hook.y=.68;
     hook.z+=1.1;
-    winch(eye,hook,6*(1-T.MathUtils.smoothstep(age,3,4.45))+.14,T.MathUtils.smoothstep(age,1.1,3.5));
-    leash(hook,alder.position,.55);
+    winch(eye,hook,6*(1-T.MathUtils.smoothstep(age,3,4.45))+.14,s.parted ? 0 : T.MathUtils.smoothstep(age,1.1,3.5));
+    leash(hook,alder.position,.55,s.parted ? 0 : 1);
     tug.point(-.35,.21,age>3.6 && age<4.25);
     lamp.set(-3,5.87,2.51).applyQuaternion(bus.quaternion).add(bus.position);
     spots[0].position.copy(lamp);

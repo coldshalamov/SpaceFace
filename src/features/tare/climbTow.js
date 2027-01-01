@@ -15,7 +15,17 @@ export function tow(site,dt,input) {
   const {pilot:p,climb:c,state}=site;
   const b=c.tow, now=state.simTime;
   const age=now-b.start, {bus,alder}=b;
+  if(b.end) return;
   c.now=now;
+  if(b.parted) {
+    // Nothing can touch the drawer during this crossing. Only we brake.
+    drive(p,0,-24,dt*5);
+    advance(p,dt);
+    advance(bus,dt);
+    advance(alder,dt);
+    if(now-b.parted>=1-1e-8) b.end=now;
+    return;
+  }
   b.height=-p.pos.z-1335;
   const scale=10**(-b.height/1500);
   p.mass=1.9+1809*scale;
@@ -31,9 +41,17 @@ export function tow(site,dt,input) {
     drive(bus,(p.pos.x-14-bus.pos.x)*2,-36,dt*4);
   } else {
     loseTools(site,b,input);
+    if(b.spent.hold) {
+      site.lines.length=0;
+      b.parted=now;
+      b.cloakUntil=now;
+      drive(bus,-75,bus.vel.z);
+      return;
+    }
     const lead=now-b.caught;
     const cruise=Math.min(82,45+lead*6)*(now<b.dragUntil ? .48 : 1);
-    const lane=-10+8*Math.sin(lead*.36);
+    const peel=Math.min(1,Math.max(0,(b.height-4200)/350));
+    const lane=(-10+8*Math.sin(lead*.36))*(1-peel)-22*peel;
     drive(bus,(lane-bus.pos.x)*1.2,-cruise,dt*5);
     drive(p,steer*16-p.pos.x*.52,-cruise-7*(input.moveZ||0),dt*1.4);
     rope(site,dt,{rope:false,boost:false});

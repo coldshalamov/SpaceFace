@@ -107,7 +107,7 @@ export async function createWellView(site, canvas, flight) {
       const exertion = input.pull || input.fire || site.lines.some(l => l.pull > .08 || l.tension > 5000);
       const tow = climb?.tow;
       const attempt = Math.max(0,1-2.4*(now-(tow?.attempt ?? -1)));
-      const strength = tow ? Math.min(1,Math.sqrt((tow.grains ?? 780)/780)) : 1;
+      const strength = tow?.parted ? 0 : tow ? Math.min(1,Math.sqrt((tow.grains ?? 780)/780)) : 1;
       drone.root.visible = !(now<tow?.cloakUntil-.06);
       const work = tow ? attempt : climb ? Math.max(loaded ? 1 : 0, Math.max(0,1-5*(now-(climb.hit ?? -1))))
         : tight ? Math.max(exertion ? 1 : 0, Math.max(0,1-5*(now-(site.wave?.at ?? -1)))) : 0;

@@ -23,7 +23,11 @@ export function loseTools(site,b,input) {
     next[key]=now+.46;
     b.attempt=now;
     if(miss) {
-      if(p.hull>1) site.damage(p,Math.min(3,p.hull-1));
+      // Only the outer plates can be crushed. Reserve the pilot's last point.
+      const floor=p.data.hullPartEnd;
+      p.data.hullPartEnd=Math.max(1,p.hull-2);
+      try { if(p.hull>1) site.damage(p,3); }
+      finally { p.data.hullPartEnd=floor; }
       b.dragUntil=now+2;
     }
     if(armed[key]) spent[key] ??= now;
