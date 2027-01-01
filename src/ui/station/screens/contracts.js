@@ -275,6 +275,51 @@ function openingHoldBlocker(blocker) {
 }
 
 /**
+ * Would selling every salvage lot leave this job acceptable — the hold freed enough for the
+ * load and no other blocker standing? Checked on a post-sale mirror (purse plus the sale,
+ * hold minus the lots) before anything is sold, so a sale that cannot take the job is never
+ * spent. Pure: the live state is not touched.
+ */
+export function salvageSaleWouldAccept(mission, state, sale) {
+  if (!mission || !state || !sale || !sale.lots || !sale.lots.length) return false;
+  const player = state.player || {};
+  const cargo = player.cargo || {};
+  const sold = new Map(sale.lots.map((lot) => [lot.commodityId, Math.max(0, Math.floor(Number(lot.qty) || 0))]));
+  const items = { ...(cargo.items || {}) };
+  for (const [commodityId, qty] of sold) {
+    const left = Math.max(0, Math.floor(Number(items[commodityId]) || 0) - qty);
+    if (left > 0) items[commodityId] = left;
+    else delete items[commodityId];
+  }
+  const hypoCargo = { ...cargo, items };
+  if (Array.isArray(cargo.slots)) {
+    const slots = cargo.slots.map((row) => ({ ...row }));
+    for (const [commodityId, qty] of sold) {
+      let left = qty;
+      for (let i = slots.length - 1; i >= 0 && left > 0; i--) {
+        if (slots[i].commodityId !== commodityId) continue;
+        const take = Math.min(left, Math.max(0, Math.floor(Number(slots[i].qty) || 0)));
+        slots[i].qty -= take;
+        left -= take;
+      }
+    }
+    hypoCargo.slots = slots.filter((row) => row.qty > 0);
+  } else {
+    delete hypoCargo.slots;
+    delete hypoCargo.slotCount;
+  }
+  const hypo = {
+    ...state,
+    player: {
+      ...player,
+      credits: (Number(player.credits) || 0) + Math.max(0, Number(sale.total) || 0),
+      cargo: hypoCargo,
+    },
+  };
+  return !missionPreflight(mission, hypo).blocker;
+}
+
+/**
  * Readiness for the briefing dossier. `missionPreflight` is the authority — the station does not
  * keep its own standing/funds/route/ship policy. Warnings stay warnings: a caution offer is still
  * acceptable, which is what the sim does with it. Consumed by `renderDossier`.
@@ -656,7 +701,8 @@ export function missionDossierHtml(m, state, options = {}) {
   // does AND why it cannot be pressed, without depending on the visual readiness module.
   const liquidation = options.openingSell && openingHoldBlocker(readiness.blocker)
     ? openingSalvageLiquidation(state) : null;
-  const liquidationOffered = !!(liquidation && liquidation.lots.length);
+  const liquidationOffered = !!(liquidation && liquidation.lots.length
+    && salvageSaleWouldAccept(m, state, liquidation));
   const acceptAria = ready
     ? `Accept ${title} and bind its route. ${readiness.detail}.`
     : liquidationOffered
@@ -1833,7 +1879,8 @@ export function createContractsScreen(ctx) {
     if (offer && readiness && openingHoldBlocker(readiness.blocker)
       && recommended && String(recommended.missionId) === String(missionId)) {
       const sale = openingSalvageLiquidation(state);
-      if (sale.lots.length && ctx.bus) {
+      // Check first: a sale that still cannot take the job sells nothing.
+      if (sale.lots.length && salvageSaleWouldAccept(offer, state, sale) && ctx.bus) {
         for (const lot of sale.lots) {
           ctx.bus.emit('ui:sell', { commodityId: lot.commodityId, qty: lot.qty, requireFullQuantity: true });
         }

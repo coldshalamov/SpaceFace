@@ -107,6 +107,8 @@ const FORGE_CUE = 'sfx_station_machinery';
 const LIFT_CUE = 'sfx_dock_clunk';
 const SETTLE_CUE = 'sfx_dock_clunk';
 const FLOOR_GUN_NAME = 'Kinetic Turret';
+// The turret's receipt on the run ledger: a resumed run reads it and raises the gun again.
+const WALL_GUN_RECORD_KIND = 'swarm_wall_gun';
 
 
 function simTimeOf(state) {
@@ -513,6 +515,9 @@ export function createSwarmFloorDirector(ctx) {
       retireWallGun('run_replaced');
     }
     if (!plan || !anchor) return;
+    // A turret bought before the break stands again on a resumed run: the modifier record the
+    // purchase stamped (and the resume slot carried) is its receipt — no second charge.
+    if (!wallGun && arenaId === FOUNDRY_ARENA_ID) reinstallWallGun(plan, anchor);
     const spots = plan.crateSpots.map((offset) => ({ x: anchor.x + offset.dx, z: anchor.z + offset.dz }));
     armed = { arenaId, at: { x: anchor.x, z: anchor.z }, installedAt, wave, seed, spots };
     for (const spec of plan.wallGuns) {
@@ -714,6 +719,25 @@ export function createSwarmFloorDirector(ctx) {
     else entity.alive = false;
   }
 
+  /** Raise the turret a saved run already paid for. Nothing is charged. */
+  function reinstallWallGun(plan, anchor) {
+    const run = liveSwarmRun(state);
+    if (!run || !(run.modifiers || []).some((row) => row && row.kind === WALL_GUN_RECORD_KIND)) return;
+    const gunSpec = plan.wallGuns.find((g) => g.pedestal);
+    if (!gunSpec) return;
+    const pedestal = { x: anchor.x + gunSpec.pedestal.dx, z: anchor.z + gunSpec.pedestal.dz };
+    const jobSpec = floorGunSpec({ pedestal, rec: { padId: gunSpec.id } }, run);
+    if (!jobSpec || !swarmPlacementIsClear(state, jobSpec.pos, jobSpec.radius)) return;
+    let entity = null;
+    try { entity = helpers.spawnEntity?.(jobSpec); } catch { entity = null; }
+    if (!entity || entity.alive === false || state.entities.get(entity.id) !== entity) {
+      retireFloorEntity(entity, 'installation_failed');
+      return;
+    }
+    wallGun = { lifetime: runLifetime(state.run), records: [{ entity }],
+      effects: createSwarmFortifyEffects(ctx) };
+  }
+
   function retireWallGun(reason) {
     if (!wallGun) return;
     const [{ entity }] = wallGun.records;
@@ -743,6 +767,11 @@ export function createSwarmFloorDirector(ctx) {
     }
     wallGun = { lifetime: job.lifetime, records: [{ entity }],
       effects: createSwarmFortifyEffects(ctx) };
+    emit('run:modifierRecordRequested', {
+      record: { kind: WALL_GUN_RECORD_KIND, offerId: job.padId, defId: job.defId, price: job.price,
+        wave: Math.max(1, armed ? armed.wave : run.wave) },
+      wave: armed ? armed.wave : run.wave,
+    });
     padsById.delete(pad.entity.id);
     pads.splice(pads.indexOf(pad), 1);
     retireFloorEntity(pad.entity, 'gun_bought');
