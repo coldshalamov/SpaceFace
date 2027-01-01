@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIVING_NOISE_GLSL, LIVING_MATERIAL_GLSL } from '../vfx/livingMaterial.glsl.js';
+import { FOLD_COVERAGE_GLSL, LIVING_NOISE_GLSL, LIVING_MATERIAL_GLSL } from '../vfx/livingMaterial.glsl.js';
 import {
   registerDynamicBufferOwner, unregisterDynamicBufferOwner,
   assertDynamicBufferOwnerWritable, markDynamicBufferItems, commitDynamicBufferOwner,
@@ -339,11 +339,9 @@ ${LIVING_MATERIAL_GLSL}
 float filteredWave(float phase){
   return 0.5+0.5*sin(phase)*(1.0-smoothstep(0.7,3.14159,fwidth(phase)));
 }
-float strand(float distance,float width){
-  float footprint=max(fwidth(distance),0.001);
-  float resolved=max(width,footprint);
-  float d = distance/resolved;
-  return exp(-d*d)*min(1.0,width/footprint);
+${FOLD_COVERAGE_GLSL}
+float strand(float offset,float width){
+  return sfFoldCoverage(offset,width*.72);
 }
 // The energy body is emission plus absorption through a rolled section. Transport is
 // layered in body-sized folds; fine ridges decorate it instead of being the whole object.
@@ -362,7 +360,7 @@ vec4 fieldVolume(){
   float mass=smoothstep(.24,.74,film.x);
   float warp=(film.x-.5)*.42;
   float shoulder=strand(v+.53+warp,.19)+.72*strand(v-.50+warp*.5,.16);
-  float cavity=strand(v+warp*.8,.27);
+  float cavity=1.0-smoothstep(.05,.40,abs(v+warp*.8));
   float crest=film.y*(.35+.65*fine.x);
   float hot=(shoulder*(.65+2.4*crest)+.65*crest)*film.z;
   float thickness=(.035+.34*mass)*(.73+.27*(1.0-abs(v)))*(.12+.88*film.z);

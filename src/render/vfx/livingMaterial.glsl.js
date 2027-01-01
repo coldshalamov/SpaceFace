@@ -1,3 +1,13 @@
+// Box-filter a luminous strip in its own surface coordinates. Integrating both
+// edges keeps a distant fold visible without spreading it over its neighbours.
+export const FOLD_COVERAGE_GLSL = /* glsl */`
+float sfFoldCoverage(float offset,float halfWidth){
+  float pixel=max(.001,fwidth(offset));
+  float reach=halfWidth+.5*pixel;
+  return clamp((reach-abs(offset))/pixel,0.0,min(1.0,2.0*halfWidth/pixel));
+}
+`;
+
 /** Shared material-scale flow, not screen-space grain or a new rendering pass. */
 export const LIVING_NOISE_GLSL = /* glsl */`
 #ifndef SF_LIVING_NOISE_V1

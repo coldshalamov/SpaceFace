@@ -1,4 +1,5 @@
 import { SweptSurfaceBatch, SURFACE_FLOATS } from '../forceLanguage/sweptSurfaceBatch.js';
+import { FOLD_COVERAGE_GLSL } from './livingMaterial.glsl.js';
 
 // Short-lived answers share the same twelve-sided section as deployed fields.
 // Spend the first and last half-step on the tight folds at the two sockets.
@@ -147,10 +148,16 @@ varying vec2 vUv; varying vec4 vTint; varying vec4 vAction;
 varying vec3 vNormal; varying vec3 vWorld; varying vec2 vLocal;
 varying float vConductor;
 float wave(float phase){return mix(.5,.5+.5*sin(phase),1.0-smoothstep(.8,3.14159,fwidth(phase)));}
-float band(float distance,float width){
-  float pixel=max(.001,fwidth(distance));
+${FOLD_COVERAGE_GLSL}
+float band(float offset,float width){
+  return sfFoldCoverage(offset,width*.70);
+}
+// Recesses turn away from the light gradually. Keep the original soft
+// profile here and on the aiming corridor's calibrated boundary.
+float softBand(float offset,float width){
+  float pixel=max(.001,fwidth(offset));
   float filtered=sqrt(width*width+pixel*pixel*.65);
-  float d=distance/filtered;
+  float d=offset/filtered;
   return exp(-d*d)*width/filtered;
 }
 void main(){
@@ -158,10 +165,10 @@ void main(){
   float flow=wave(t*14.0-time*5.1+phase+sin(v*3.0+t*5.0));
   float islands=wave(t*21.0-time*2.9+sin(v*6.0+phase)*1.4);
   float body=.16+.24*smoothstep(.25,.80,islands);
-  float crest=band(v-.34-.16*sin(t*7.0-time*2.0+phase),.24)
-    +.65*band(v+.52+.13*sin(t*10.0-time*1.6+phase),.21);
+  float crest=band(v-.34-.16*sin(t*7.0-time*2.0+phase),.18)
+    +.65*band(v+.52+.13*sin(t*10.0-time*1.6+phase),.13);
   float hot=crest*(.32+1.25*pow(flow,3.0));
-  float dark=band(v+.04+.17*sin(t*9.0-time*2.8+phase),.22);
+  float dark=softBand(v+.04+.17*sin(t*9.0-time*2.8+phase),.22);
   float edge=1.0-smoothstep(.90,1.0,abs(v));
   // A committed lane is the one primitive that spans a whole firing corridor, so it is the one
   // that needs its own optical caps: the shared body limits are sized for an event the player
@@ -181,14 +188,14 @@ void main(){
   }else if(kind>1.5&&kind<2.5){
     bool shoulder=abs(vConductor)>.5;
     edge=shoulder?1.0-smoothstep(.82,1.0,abs(v)):1.0;
-    body=shoulder?.05+.13*flow:.14+.18*flow;
+    body=shoulder?.04+.08*flow:.12+.15*flow;
     // Leave two thin conductors visible between packets. A concentrated
     // travelling parcel gives the eye a direction even at low bloom.
     float packet=wave(t*10.0-time*6.0+phase);
     packet*=packet; packet*=packet;
     float wire=band(v-.14*sin(t*7.0-time*2.0+phase),shoulder?.13:.20);
-    hot=wire*(.65+.95*packet)+crest*(.15+.48*packet);
-    dark=band(v-.15*sin(t*13.0-time*2.6+phase),.32);
+    hot=wire*(.92+.72*packet)+crest*(.12+.38*packet);
+    dark=softBand(v-.15*sin(t*13.0-time*2.6+phase),.32);
   }else if(kind>2.5&&kind<3.5){
     float front=sin(t*8.0+v*3.0+phase)+.45*sin(v*7.0-t*4.0-time*1.2);
     // A weld has a continuous cooling bed and one advancing white seam.
@@ -206,12 +213,12 @@ void main(){
     // +v is the outside of the pressure wall. Put the fast narrow
     // crest there and let the broken return current fall behind it.
     float lip=v-.66-.055*sin(t*12.0+phase);
-    hot=band(lip,.125)*(.86+.64*flow)+band(v+.36,.23)*.45*islands;
-    body*=.56;dark=band(v-.23,.24);
+    hot=band(lip,.125)*(1.03+.45*flow)+band(v+.36,.14)*.54*islands;
+    body*=.56;dark=softBand(v-.23,.24);
   }else if(kind>4.5&&kind<5.5){
     edge=1.0;
     float knot=pow(wave(t*19.0-time*7.0+phase),5.0);
-    hot=crest*(.38+1.7*knot);body*=.62;dark=band(v,.30);
+    hot=crest*(.62+1.18*knot);body*=.48;dark=softBand(v,.30);
   }else if(kind>6.5){
     // Committed lane (the FLYBY "break the beam" corridor). The descriptor still carries the
     // TRUE permitted angles, and they stay readable as two hairline boundaries at |v| = 1.
@@ -222,7 +229,7 @@ void main(){
     float lengthFade=pow(max(0.0,1.0-t),1.15);
     float spine=exp(-pow(across/0.14,2.0));
     float shoulder=exp(-pow(across/0.42,2.0))*0.34;
-    float rails=band(across-1.0,.030);
+    float rails=softBand(across-1.0,.030);
     edge=1.0;
     body=(spine*.30+shoulder*.16)*lengthFade;
     dark=0.0;
