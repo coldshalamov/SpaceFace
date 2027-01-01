@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { listMines } from '../../src/systems/mines.js';
+import { SWARM_EVENT_MINE_OWNER } from '../../src/systems/swarmEvents.js';
 import { openingFlight } from './swarmOpeningFlight.mjs';
 import { waspSweep } from './swarmWaspSweep.mjs';
 
@@ -48,10 +49,22 @@ function tally({ bus, pilot, state }, tick) {
     result.firstWreck ??= tick();
     result.largest = Math.max(result.largest, e.count);
   });
+  const drift = [];
+  bus.on('mines:placed', e => {
+    if (e.ownerId === SWARM_EVENT_MINE_OWNER) drift.push({ tick: tick(), id: e.mineId, ...e.pos });
+  });
+  bus.on('swarm:event', e => {
+    if (e.verb !== 'spend' || e.eventId !== 'mine_drift') return;
+    const placed = drift.filter(m => m.tick === tick());
+    result.drift = { tick: tick(), requested: e.requested, reported: e.mines, placed };
+    assert.equal(placed.length, e.mines, 'the drift card reports the live mines it added');
+  });
   bus.on('mines:struck', e => {
     if (!e.sweptByHaul) { result.looseStrikes++; return; }
+    const mine = state.entities.get(e.mineId);
+    assert.notEqual(mine.team, pilot.team, 'the friendly drift cannot count toward a sweep');
     const haul = e.custody === 'line' ? state.haul : state.haulFlying;
-    result.sweeps.push({ tick: tick(), mine: e.mineId, gen: e.mineGeneration, by: e.bodyType,
+    result.sweeps.push({ tick: tick(), mine: e.mineId, gen: e.mineGeneration, owner: e.ownerId, by: e.bodyType,
       custody: e.custody, load: haul?.ships.length, speed: Math.round(e.speed) });
     spent.add(life(e));
   });

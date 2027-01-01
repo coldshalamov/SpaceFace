@@ -28,7 +28,9 @@ import {
   createSwarmEventDirector,
   swarmEventFrame,
   SWARM_EVENT_BOUNTY_REASON,
+  SWARM_EVENT_MINE_OWNER,
 } from '../src/systems/swarmEvents.js';
+import { mines, countOwnerMines } from '../src/systems/mines.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { isSwarmBossWave } from '../src/data/swarmMode.js';
 
@@ -218,6 +220,38 @@ test('a minor wager telegraphs scaled terms quietly, and accept fires + pays', (
     assert.equal(h.spawned[0].data.amount, authored.credits);
   }
   h.director.destroy();
+});
+
+test('Breadcrumbs shares the last two mine slots across the lane and reports actual placements', () => {
+  for (const occupied of [0, 4, 6]) {
+    const h = armedDirector({ arenaId: 'helios_core', wave: 8 });
+    try {
+      const list = h.state.entityList = [];
+      const layer = Object.create(mines);
+      layer.init({ state: h.state, bus: h.bus, helpers: { spawnEntity(spec) {
+        const body = { ...spec, id: list.length + 2, alive: true };
+        h.state.entities.set(body.id, body);
+        list.push(body);
+        return body;
+      } } });
+      for (let i = 0; i < occupied; i++) {
+        layer.placeMine({ ownerId: SWARM_EVENT_MINE_OWNER, pos: { x: i * 80, z: 0 } });
+      }
+      startWave(h, 8);
+      h.state.simTime = SWARM_EVENT_BY_ID.mine_drift.windupS + 1;
+      h.director.update(0.016, h.state);
+      const placed = list.slice(occupied);
+      const spend = named(h, 'swarm:event').find(e => e.payload.verb === 'spend').payload;
+      assert.equal(spend.requested, 4);
+      assert.equal(spend.mines, placed.length);
+      assert.equal(countOwnerMines(h.state, SWARM_EVENT_MINE_OWNER), Math.min(occupied + 4, 6));
+      assert.equal(named(h, 'mines:capReached').length, 0);
+      const { across } = swarmEventFrame({ laneGate: 'front', seed: SEED, wave: 8 });
+      const launch = h.state.entities.get(h.state.playerId).pos;
+      const offsets = placed.map(({ pos }) => Math.round((pos.x - launch.x) * across.x + (pos.z - launch.z) * across.z));
+      assert.deepEqual(offsets, occupied === 0 ? [-185, -125, 125, 185] : occupied === 4 ? [-125, 125] : []);
+    } finally { h.director.destroy(); }
+  }
 });
 
 test('a minor wager refused stands the room down — nothing fires, nothing pays', () => {

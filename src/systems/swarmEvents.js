@@ -22,6 +22,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
+import { countOwnerMines, MINE_OWNER_CAP } from './mines.js';
 import { gateBearing } from './waveMaterialization.js';
 import { swarmEventFor, swarmMinorEventFor, SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
 
@@ -279,7 +280,11 @@ export function createSwarmEventDirector(ctx) {
           // Flank berms alongside the arrival lane: leaves the spawn corridor open so mines
           // survive long enough for the player to grab, throw, or shove enemies into them.
           if (!this._bus || !this._frame) break;
-          const count = Math.max(1, Math.min(4, Math.trunc(event.count) || 4));
+          // The room and card share six slots. When the room already has four,
+          // spend the last pair on opposite flanks instead of filling one side.
+          const requested = Math.max(1, Math.min(4, Math.trunc(event.count) || 4));
+          const before = countOwnerMines(state, SWARM_EVENT_MINE_OWNER);
+          const count = Math.min(requested, Math.max(0, MINE_OWNER_CAP - before));
           const flank = bearingPoint(this._frame, 'lane', 185);
           const flankOffsets = [-185, -125, 125, 185];
           const team = this._playerTeam(state);
@@ -296,7 +301,8 @@ export function createSwarmEventDirector(ctx) {
               armDelayS: 3,
             });
           }
-          this._emitEvent('spend', state, event, { mines: count });
+          const placed = countOwnerMines(state, SWARM_EVENT_MINE_OWNER) - before;
+          this._emitEvent('spend', state, event, { mines: placed, requested });
           break;
         }
         case 'supply': {
