@@ -8,13 +8,14 @@ export function foundry(){
   const doc=new Document(), scene=doc.createScene(),buf=doc.createBuffer(),materials=new Map();
   function cast(name,g,color,metal=.38,rough=.61,extras={}){
     const mesh=doc.createMesh(name),p=doc.createPrimitive();
-    if(!materials.has(color)) materials.set(color,doc.createMaterial(String(color))
+    const key=[color,metal,rough].join();
+    if(!materials.has(key)) materials.set(key,doc.createMaterial(String(color))
       .setBaseColorFactor([...new T.Color(color).toArray(),1]).setMetallicFactor(metal).setRoughnessFactor(rough));
-    p.setMaterial(materials.get(color));
+    p.setMaterial(materials.get(key));
     for(const [key,attr] of Object.entries(g.attributes)){
       if(key==='uv')continue;
       const a=doc.createAccessor().setBuffer(buf).setType(attr.itemSize===1?'SCALAR':'VEC'+attr.itemSize).setArray(attr.array);
-      p.setAttribute(key==='bend'?'_BEND':key.toUpperCase(),a);
+      p.setAttribute(key==='bend'?'_BEND':key==='color'?'COLOR_0':key.toUpperCase(),a);
     }
     mesh.addPrimitive(p);
     scene.addChild(doc.createNode(name).setMesh(mesh).setExtras(extras));
