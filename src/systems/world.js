@@ -4818,6 +4818,7 @@ export const world = {
       gates: active.gates || [],
       fields: active.fields || [],
       wrecks: (active.pois || []).filter((row) => row.type === 'wreck' || row.type === 'derelict'),
+      openingSeat: sector.openingSeat && { ...sector.openingSeat, ...this._toGlobal(sector.openingSeat, sector.id) },
     });
     for (const row of rows) {
       this._spawnPlaceProp(active, sector, row.placeId, row.pos, {

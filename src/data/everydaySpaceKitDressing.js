@@ -410,6 +410,29 @@ function offsetFrom(origin, angle, distance) {
   };
 }
 
+// A new pilot's first straight burn, and the first lesson's rock and wreck on the side away from the
+// station. These props are fixed: one left here stops the ship dead with W held.
+const LAUNCH = Object.freeze({ behind: 40, ahead: 420, station: 28, lesson: 110 });
+
+/** Does a prop here stand in the launch lane of `seat` ({ x, z, heading }), seen from the station at `site`? */
+export function blocksLaunch(pos, radius, seat, site) {
+  const c = Math.cos(seat.heading), s = Math.sin(seat.heading);
+  const along = (p) => (p.x - seat.x) * c + (p.z - seat.z) * s;
+  const across = (p) => (p.z - seat.z) * c - (p.x - seat.x) * s;
+  const ahead = along(pos);
+  const aside = across(pos) * (across(site) > 0 ? -1 : 1);
+  return ahead > -LAUNCH.behind - radius && ahead < LAUNCH.ahead + radius
+    && aside > -LAUNCH.station - radius && aside < LAUNCH.lesson + radius;
+}
+
+// A prop that would stand in the lane takes the same seat on the far side of its station. It costs no
+// random draw, so every other prop stays where the seed put it.
+function seatFrom(site, angle, distance, radius, seat) {
+  const pos = offsetFrom(site, angle, distance);
+  return seat && blocksLaunch(pos, radius, seat, site)
+    ? { pos: offsetFrom(site, angle + Math.PI, distance), turn: Math.PI } : { pos, turn: 0 };
+}
+
 function asRow(model, pos, rot, anchor, anchorPos) {
   return Object.freeze({
     placeId: model.id,
@@ -763,7 +786,8 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
       used.add(model.id);
       const site = slot.sites[i % slot.sites.length];
       const ang = rng() * Math.PI * 2;
-      rows.push(asRow(model, offsetFrom(site, ang, slot.dist()), ang + Math.PI * 0.5, slot.kind, site));
+      const { pos, turn } = seatFrom(site, ang, slot.dist(), model.radius, anchors.openingSeat);
+      rows.push(asRow(model, pos, ang + turn + Math.PI * 0.5, slot.kind, site));
     }
   }
 
@@ -781,7 +805,8 @@ export function everydaySpaceKitDressingForSector(sectorId, paletteClass, rng, a
         const ang = rng() * Math.PI * 2;
         const dist = model.anchor === 'work' ? 210 + rng() * 70
           : (model.anchor === 'wreck' ? 90 + rng() * 70 : 100 + rng() * 70);
-        rows.push(asRow(model, offsetFrom(site, ang, dist), ang, model.anchor, site));
+        const { pos, turn } = seatFrom(site, ang, dist, model.radius, anchors.openingSeat);
+        rows.push(asRow(model, pos, ang + turn, model.anchor, site));
       }
     }
   }

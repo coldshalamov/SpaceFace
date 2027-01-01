@@ -14,6 +14,7 @@ import { resolveDockRange } from '../src/core/dockRange.js';
 import { makeEntity } from '../src/core/entity.js';
 import { RESCUE_PROOF_SEED } from '../src/onboarding/rescueOpening.js';
 import { BEATS, onboarding } from '../src/systems/onboarding.js';
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 
 function stubElement() {
   return {
@@ -193,6 +194,24 @@ test('Continue resolves keyed beats and keeps the before-first-lesson sentinel',
   for (const record of [beforeFirst, { version: 1, mainRailActive: true, active: true, currentBeat: -1 }]) {
     assert.equal(continueFrom(record).state.onboarding.currentBeat, -1);
   }
+});
+
+test('a save from the first moments comes back to the rock it left, not to a new wreck', async (t) => {
+  // The pocket is staged while the game loads. Its first beat begins a few steps later.
+  const h = await bootSimHost({ seed: 47, boot: { kind: 'adventure' } });
+  t.after(() => h.dispose());
+  await h.enterFlight();
+  await h.step(4);
+  const lesson = () => [...h.state.entities.values()]
+    .filter((e) => e.data?.onboarding && e.alive !== false).map((e) => e.id).sort();
+  const staged = lesson();
+  const { rock } = h.state.onboarding.openingCast;
+  assert.equal(h.state.onboarding.currentBeat, -1, 'the save is taken before the first beat');
+  assert.equal((await h.reload()).ok, true);
+  await h.step(60);
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'rope');
+  assert.equal(h.registry.get('onboarding')._derelictId, rock, 'the saved rock is still the one to rope');
+  assert.deepEqual(lesson(), staged, 'no extra wreck beside it');
 });
 
 test('Continue away from first-pull home preserves the lesson until the player returns', () => {

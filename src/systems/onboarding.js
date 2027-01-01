@@ -1870,8 +1870,10 @@ export const onboarding = {
     // parked on the raider beat) lost its staged tableau entities on load:
     // restage the pocket beside the restored pilot so the raider beat that
     // opens next stages the Claim Jumper instead of silently skipping.
+    // So does a save from the first moments, with the pocket standing and the first beat not yet begun.
     const castOwed = ob.castStaged === true && !ob.openingCast
       && (resumeBeatKey === 'rope'
+        || (this._resumeMainTutorial && ob.currentBeat < 0 && ob.beatDoneAt.rope == null)
         || (resumeBeatKey === 'raider' && ob.beatDoneAt.raider == null));
     // Loaded away from the lesson's sector: nothing is staged here, it waits for the return home.
     const ropeAway = ropeOwed && !tetherLessonIsLocal(st, this);
