@@ -349,7 +349,10 @@ test('at 720p the full berth offer clears the Ceres replies and follows the stat
     const deck = { owner: 'decision', left: 902, top: 64, right: 1258, bottom: 440 };
     let open = true;
     const at = { x: 768, y: 318, onScreen: true };
-    const helm = createFlightHelm(root, state, { worldToScreen: () => at, decisionRect: () => open ? deck : null });
+    let roster = false;
+    const helm = createFlightHelm(root, state, {
+      worldToScreen: () => at, decisionRect: () => open ? deck : null, rosterMounted: () => roster,
+    });
     const chip = root.querySelector('.sf-helm-offer');
     Object.defineProperty(chip, 'offsetWidth', { value: 312 });
     const place = () => {
@@ -363,6 +366,13 @@ test('at 720p the full berth offer clears the Ceres replies and follows the stat
     assert.ok(place() + chip.offsetWidth <= deck.left - 8, 'the edge arrow clears the whole reply stack');
     open = false;
     assert.ok(place() > deck.left, 'the edge is available again');
+    roster = true;
+    assert.ok(place() + chip.offsetWidth < 895, 'the edge arrow clears the mounted contacts');
+    at.x = 744;
+    at.y = 390;
+    assert.ok(place() + chip.offsetWidth < 895, 'the Helios prompt clears the roster during a hail');
+    roster = false;
+    assert.ok(place() > at.x, 'an empty roster returns the preferred side');
     helm.destroy();
   } finally {
     dom.restore();

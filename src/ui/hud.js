@@ -2660,6 +2660,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     interact: () => ctx.bus.emit('touch:uiAction', { action: 'dock' }),
     lawUrgent: urgentLaw,
     decisionRect: decisionDeckBox,
+    rosterMounted: () => elOverview.parentNode === rightDock,
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
   const helmMode = root.querySelector('.sf-helm-mode');
