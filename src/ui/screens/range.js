@@ -1,3 +1,4 @@
+import { paintDrone, paintPilot, paintRock } from './rangeFigures.js';
 import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
 import { fitCanvas } from '../kit/canvas.js';
@@ -2259,23 +2260,12 @@ function drawAsteroid(ctx2d, anchor, bounds, width, height, forced, roles) {
   const point = mapPoint(bounds, width, height, anchor.x, anchor.z);
   const scale = (width - (BOX_INSET * 2)) / Math.max(1, bounds.maxX - bounds.minX);
   const radius = Math.max(18, finite(anchor.radius, 48) * scale);
-  const rings = [1, 0.83, 0.91, 0.77, 0.88, 0.8, 0.96];
   ctx2d.save();
-  // Wave 2 R6: no flat placeholder fill — the rock's edge in bone, stood in a bone
-  // ring with its own tick scale.
-  ctx2d.beginPath();
-  rings.forEach((mul, index) => {
-    const angle = (Math.PI * 2 * index) / rings.length;
-    const px = point.x + Math.cos(angle) * radius * mul;
-    const py = point.y + Math.sin(angle) * radius * mul;
-    if (index === 0) ctx2d.moveTo(px, py);
-    else ctx2d.lineTo(px, py);
-  });
-  ctx2d.closePath();
-  ctx2d.strokeStyle = forced ? 'CanvasText' : ink.paper;
-  // Wave 2 r2 RG4: the body reads at 3px bone; its ring is fully ticked, majors kept.
-  ctx2d.lineWidth = forced ? 2 : 3;
-  ctx2d.stroke();
+  // A broken perimeter and broad planar cuts stay legible at the small
+  // course scale. The measured ring still uses the simulated radius.
+  ctx2d.translate(point.x, point.y);
+  paintRock(ctx2d, radius, forced, ink);
+  ctx2d.translate(-point.x, -point.y);
   const ringR = radius * 1.3;
   ctx2d.strokeStyle = forced ? 'CanvasText' : withAlpha(ink.paper, 0.5);
   ctx2d.lineWidth = 1.5;
@@ -2298,25 +2288,10 @@ function drawAsteroid(ctx2d, anchor, bounds, width, height, forced, roles) {
 function drawPlayer(ctx2d, player, bounds, width, height, forced, roles) {
   const ink = roles || canvasRoles();
   const point = mapPoint(bounds, width, height, player.x, player.z);
-  const size = 12;
   ctx2d.save();
   ctx2d.translate(point.x, point.y);
   ctx2d.rotate(player.rot);
-  ctx2d.beginPath();
-  ctx2d.moveTo(size, 0);
-  ctx2d.lineTo(-size * 0.72, size * 0.56);
-  ctx2d.lineTo(-size * 0.72, -size * 0.56);
-  ctx2d.closePath();
-  if (!forced) {
-    ctx2d.fillStyle = ink.you;
-    ctx2d.fill();
-  } else {
-    ctx2d.fillStyle = 'CanvasText';
-    ctx2d.fill();
-  }
-  ctx2d.lineWidth = 1.5;
-  ctx2d.strokeStyle = forced ? 'CanvasText' : ink.paper;
-  ctx2d.stroke();
+  paintPilot(ctx2d, forced, ink);
   ctx2d.restore();
   return point;
 }
@@ -2343,19 +2318,9 @@ function drawDrone(ctx2d, drone, bounds, width, height, forced, roles) {
   const point = mapPoint(bounds, width, height, drone.x, drone.z);
   const radius = Math.max(9, finite(drone.radius, 14) * 0.45);
   ctx2d.save();
-  ctx2d.beginPath();
-  ctx2d.moveTo(point.x, point.y - radius);
-  ctx2d.lineTo(point.x + radius, point.y);
-  ctx2d.lineTo(point.x, point.y + radius);
-  ctx2d.lineTo(point.x - radius, point.y);
-  ctx2d.closePath();
-  if (!forced) {
-    ctx2d.fillStyle = ink.surface;
-    ctx2d.fill();
-  }
-  ctx2d.strokeStyle = forced ? 'CanvasText' : ink.paper;
-  ctx2d.lineWidth = 1.8;
-  ctx2d.stroke();
+  ctx2d.translate(point.x, point.y);
+  ctx2d.rotate(drone.rot || 0);
+  paintDrone(ctx2d, drone.id, radius, forced, ink);
   ctx2d.restore();
   return point;
 }
@@ -4051,6 +4016,15 @@ export const rangeScreen = {
       paintRow(row);
       list.appendChild(row);
     }
+    // Recognition prints from the yard_tug and ashline_rig_corsair_blade meshes.
+    // A static practice drone has no named hull. Don't show the preceding ship.
+    const print = cutter ? 'cutter' : drone.id === 'load_tug' ? 'tug' : null;
+    if (print) {
+      const hull = el('img', 'sf-range__profile');
+      hull.alt = '';
+      hull.src = runtimeAssetUrl(`assets/ui/kit/range/${print}.webp`, import.meta.url);
+      list.firstElementChild?.appendChild(hull);
+    }
     this._els.bestiary.replaceChildren(list);
   },
 
@@ -4667,10 +4641,10 @@ export const rangeScreen = {
       const passed = state === 'passed';
       strokeScaleV(ctx2d, top.x, top.y, bottom.y, {
         forced,
-        core: forced ? 'CanvasText' : (failed ? ink.foe : passed ? withAlpha(ink.paper, 0.42) : ink.paper),
-        bloom: failed ? null : withAlpha(ink.paper, passed ? 0.10 : 0.22),
-        tick: forced ? 'CanvasText' : withAlpha(failed ? ink.foe : ink.paper, passed ? 0.35 : 0.6),
-        coreWidth: passed ? 2 : 3,
+        core: forced ? 'CanvasText' : (failed ? ink.foe : active ? ink.goal : withAlpha(ink.paper, passed ? 0.35 : 0.72)),
+        bloom: active ? withAlpha(ink.goal, 0.21) : null,
+        tick: forced ? 'CanvasText' : withAlpha(failed ? ink.foe : active ? ink.goal : ink.paper, active ? 0.72 : 0.38),
+        coreWidth: active || failed ? 2.5 : 1.5,
       });
       ctx2d.save();
       if (forced && state !== 'pending') {

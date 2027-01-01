@@ -119,6 +119,50 @@ ${TX} .sf-range__ladder .sf-range__word { text-decoration-line: none !important;
 ${TX} .sf-range__ladder .sf-range__word:is([aria-current="true"]) { text-decoration-line: underline !important; }
 ${TX} .sf-range__ladder > li { padding-bottom: 4px !important; }
 ${TX} .sf-range__ladder > li::before, ${TX} .sf-range__ladder > li:has(> [aria-current="true"])::after { content: none !important; display: none !important; }
+/* The recognition print shares the name row so it doesn't displace the counter.
+   The print is decorative. The name and class stay live in forced colours. */
+#sf-range .sf-range__facts .k-row:first-child:has(.sf-range__profile) {
+  position:relative; box-sizing:border-box; padding-right:45%; min-height:58px;
+  display:flex; flex-direction:column; justify-content:center; gap:0;
+}
+#sf-range .sf-range__facts .k-row:first-child:has(.sf-range__profile) > span { flex:none; }
+#sf-range .sf-range__facts .sf-range__profile {
+  position:absolute; right:1%; width:43%; top:50%; transform:translateY(-50%); pointer-events:none;
+}
+html:root body #screens #sf-range .sf-range__drawer.is-open:not([hidden]) {
+  padding:12px 14px; border-left:1px solid #546771;
+  background:linear-gradient(135deg,#152632f2,#070d13f7 65%) !important;
+  scrollbar-color:#81949b #101820;
+}
+#sf-range .sf-range__facts .k-row { border-bottom:1px solid #9bb7bf30; }
+#sf-range .sf-range__facts .k-row__sub { color:#b0c5ce; font-size:13px; }
+#sf-range .sf-range__facts .k-row__name { color:#f3ecde; }
+#sf-range .sf-range__facts .k-row.is-prose .k-row__name { color:#ffdb95; }
+@media (min-width:1100px) and (min-height:640px) {
+  ${TX} .sf-range__ladder { display:grid !important; width:100%; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px !important;
+    counter-reset:lesson; background:#070b10b8; }
+  ${TX} .sf-range__ladder::before { display:none !important; }
+  ${TX} .sf-range__ladder > li { display:flex; align-items:center; position:relative; counter-increment:lesson; min-width:0; padding:0 !important; }
+  ${TX} .sf-range__ladder [data-range-check]:not([hidden]) { position:absolute; right:6px; pointer-events:none; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word {
+    width:100%; min-width:0; min-height:32px; height:100%; box-sizing:border-box; text-align:left; justify-content:flex-start;
+    white-space:normal !important; text-wrap:pretty; overflow-wrap:anywhere; flex:1 1 0%;
+    display:flex; align-items:center; gap:8px; font-size:clamp(13px,1.03vw,17px) !important; line-height:1.15;
+    padding:4px 16px 4px 8px !important; background:#111c25e8 !important; color:#e0e6e7 !important; text-decoration:none !important;
+    transition:background-color .14s ease, color .14s ease;
+  }
+  ${TX} .sf-range__ladder > li > button.sf-range__word::before { content:counter(lesson,decimal-leading-zero) !important; position:static !important;
+    display:inline-block !important; flex:none; width:auto; height:auto; background:none !important; font:650 12px/1 var(--dp-face-num,monospace); color:#8ca6b4; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word:is(:hover,:focus-visible) { background:#2c4250 !important; color:white !important; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word[aria-current="true"] { background:#f5ba47 !important; color:#100e09 !important; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word[aria-current="true"]::before { color:#553917; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word:focus-visible { outline:2px solid #fff !important; outline-offset:-3px !important; }
+  ${TX} .sf-range__ladder > li > button.sf-range__word[aria-current="true"]:focus-visible { outline-color:#181611 !important; }
+  ${TX} .sf-range__ladder > li:has([aria-current="true"]) [data-range-check] { color:#1e180e; }
+}
+@media (forced-colors:active) {
+  #sf-range .sf-range__ladder button[aria-current="true"] { text-decoration:underline !important; border:2px solid Highlight !important; }
+}
 ${TX} .sf-range__dossier { border-color: rgb(255 255 255 / .13) !important; }
 ${TX} .sf-range__run :is(.sf-range__run-best, .sf-range__run-clock) { color: #f2f0ea !important; }
 `;
