@@ -43,6 +43,10 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
   const ids = new Set();
   root.traverse(m => {
     const g = m.geometry;
+    if (m.material?.map?.isDataTexture && g?.attributes.uv) {
+      const uv = g.attributes.uv;
+      for (let i=0; i<uv.count; i++) assert.ok(uv.getY(i) >= 0 && uv.getY(i) <= 1);
+    }
     if (g?.attributes.color) assert.ok(g.attributes.color.array.every(Number.isFinite));
     for (const part of m.userData.tareParts ?? []) {
       ids.add(part.id);

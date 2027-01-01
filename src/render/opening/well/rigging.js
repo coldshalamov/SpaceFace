@@ -27,6 +27,7 @@ export function restraints(root) {
   const curve = createMasslineCenterline(64);
   const stays = new Map();
   function put(batch, color) {
+    if (batch.count >= batch.instanceMatrix.count) return;
     pose.updateMatrix();
     if (color) batch.setColorAt(batch.count, color);
     batch.setMatrixAt(batch.count++, pose.matrix);
@@ -78,7 +79,7 @@ export function restraints(root) {
   }
   return (site, now, time) => {
     for (const batch of batches) batch.count = 0;
-    for (const g of site.guards) if (g.tied && !g.broken && !stays.has(g)) stays.set(g,{ start:now });
+    for (const g of site.guards) if (g.tied && !g.broken && (!stays.has(g) || stays.get(g).end != null)) stays.set(g,{ start:now });
     for (const [g, state] of stays) {
       if (!g.tied || g.broken) state.end ??= now;
       const release = now-(state.end ?? now);

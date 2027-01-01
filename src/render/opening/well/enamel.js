@@ -3,8 +3,9 @@ import * as T from 'three';
 // One atlas for all the pressed plates. Rows run from the bottom in UV space.
 const digits = [0x7b6f, 0x2492, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf];
 export function enamel() {
-  const pixels = new Uint8Array(512 * 512 * 4);
-  const map = new T.DataTexture(pixels, 512, 512);
+  const height = 9 * 64; // 33 plates at four per row.
+  const pixels = new Uint8Array(512 * height * 4);
+  const map = new T.DataTexture(pixels, 512, height);
   map.colorSpace = T.SRGBColorSpace;
   map.generateMipmaps = true;
   map.magFilter = T.LinearFilter;
@@ -33,7 +34,7 @@ export function enamel() {
     }
     const geometry = new T.PlaneGeometry(5.6, 2.8);
     const uv = geometry.attributes.uv;
-    for (let i = 0; i < 4; i++) uv.setXY(i, (left+1+126*uv.getX(i))/512, (bottom+1+62*uv.getY(i))/512);
+    for (let i = 0; i < 4; i++) uv.setXY(i, (left+1+126*uv.getX(i))/512, (bottom+1+62*uv.getY(i))/height);
     return { geometry, material };
   };
 }
