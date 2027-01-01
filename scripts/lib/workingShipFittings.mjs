@@ -603,10 +603,23 @@ const fittings = new Map([
 
 export function fitWorkingShips(document, assetId) {
   const build = fittings.get(assetId);
-  if (!build) return;
+  const machine = assetId === 'place_works_derrick' || assetId === 'place_works_rover'
+    || worksCastings.some(([id]) => id === assetId);
+  if (!build && !machine) return;
   const root = document.getRoot();
   const asset = root.getDefaultScene()?.getExtras().spacefaceAsset ?? root.getAsset().extras;
   if (asset?.assetId !== assetId) return;
+  // Paint and oxide retain a diffuse response inside a dark cut. The
+  // packed metal channel used to suppress it on almost the whole casting.
+  // Keep the mapped variation and leave the lamp and signal masks alone.
+  if (machine) {
+    for (const material of root.listMaterials()) {
+      if (!material.getMetallicRoughnessTexture() || /lamp|lens/i.test(material.getName())) continue;
+      material.setMetallicFactor(Math.min(material.getMetallicFactor(), .68));
+      if (material.getOcclusionTexture()) material.setOcclusionStrength(.76);
+    }
+  }
+  if (!build) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
   // Specialist hulls carry the three distance models in a single file.
   const levels = nodes.has('LOD0_Armor') && nodes.has('LOD2_Armor') ? [0, 1, 2] : [Number(asset.lod?.[3] || 0)];

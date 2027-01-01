@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "44a2030046f6780fd9f423d0bef07dcaedd983494585b7498bee7fb369e60b6f",
+  "contentHash": "c5207d007eb07ac7975f45bf5f7365148a164d9e638106e2e8b39e665b4f53e3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.works-fabricator.mesh.lod0-fabricator.primitive.0",
       "indexCount": 3144,
       "indexed": true,
-      "materialHash": "3c93bfb0a164cb8a8903e0b3b5174f85f9b7b717056194596414743c51e7e9a1",
+      "materialHash": "376d55fbd867ac8e4c9fb2f22b4762974bf0f8667af12f42b7a446531492d740",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_fabricator",
       "nodeId": "sf.render.works-fabricator.mesh.lod0-fabricator",
@@ -52,7 +52,7 @@
       "id": "sf.render.works-fabricator.mesh.lod0-gantry.primitive.0",
       "indexCount": 972,
       "indexed": true,
-      "materialHash": "3c93bfb0a164cb8a8903e0b3b5174f85f9b7b717056194596414743c51e7e9a1",
+      "materialHash": "376d55fbd867ac8e4c9fb2f22b4762974bf0f8667af12f42b7a446531492d740",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Gantry",
       "nodeId": "sf.render.works-fabricator.mesh.lod0-gantry",
@@ -77,7 +77,7 @@
       "id": "sf.render.works-fabricator.mesh.lod0-lamp.primitive.0",
       "indexCount": 1032,
       "indexed": true,
-      "materialHash": "3c93bfb0a164cb8a8903e0b3b5174f85f9b7b717056194596414743c51e7e9a1",
+      "materialHash": "376d55fbd867ac8e4c9fb2f22b4762974bf0f8667af12f42b7a446531492d740",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lamp",
       "nodeId": "sf.render.works-fabricator.mesh.lod0-lamp",
@@ -102,7 +102,7 @@
       "id": "sf.render.works-fabricator.mesh.lod1-fabricator.primitive.0",
       "indexCount": 1272,
       "indexed": true,
-      "materialHash": "b3b280ba4b75229fc916dcc4b2dbccadf91c120b9814f17e13be1a9e63ad682c",
+      "materialHash": "3436ddd8dd804dffa90d8b3122843fefd06089a672fbb3aeadb7d528710d673c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_fabricator",
       "nodeId": "sf.render.works-fabricator.mesh.lod1-fabricator",
@@ -127,7 +127,7 @@
       "id": "sf.render.works-fabricator.mesh.lod1-gantry.primitive.0",
       "indexCount": 588,
       "indexed": true,
-      "materialHash": "b3b280ba4b75229fc916dcc4b2dbccadf91c120b9814f17e13be1a9e63ad682c",
+      "materialHash": "3436ddd8dd804dffa90d8b3122843fefd06089a672fbb3aeadb7d528710d673c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Gantry",
       "nodeId": "sf.render.works-fabricator.mesh.lod1-gantry",
@@ -152,7 +152,7 @@
       "id": "sf.render.works-fabricator.mesh.lod1-lamp.primitive.0",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "b3b280ba4b75229fc916dcc4b2dbccadf91c120b9814f17e13be1a9e63ad682c",
+      "materialHash": "3436ddd8dd804dffa90d8b3122843fefd06089a672fbb3aeadb7d528710d673c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lamp",
       "nodeId": "sf.render.works-fabricator.mesh.lod1-lamp",
@@ -165,40 +165,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "3c93bfb0a164cb8a8903e0b3b5174f85f9b7b717056194596414743c51e7e9a1",
-      "id": "material:3c93bfb0a164cb8a8903e0b3",
-      "name": "FabricatorAtlasLOD0",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "fabricator_atlas_lod0_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "srgb",
-          "name": "fabricator_atlas_lod0_basecolor",
-          "slot": "emissive",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "fabricator_atlas_lod0_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "fabricator_atlas_lod0_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "b3b280ba4b75229fc916dcc4b2dbccadf91c120b9814f17e13be1a9e63ad682c",
-      "id": "material:b3b280ba4b75229fc916dcc4",
+      "hash": "3436ddd8dd804dffa90d8b3122843fefd06089a672fbb3aeadb7d528710d673c",
+      "id": "material:3436ddd8dd804dffa90d8b31",
       "name": "FabricatorAtlasLOD1",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -223,6 +191,38 @@
         {
           "colorSpace": "linear",
           "name": "fabricator_atlas_lod1_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "376d55fbd867ac8e4c9fb2f22b4762974bf0f8667af12f42b7a446531492d740",
+      "id": "material:376d55fbd867ac8e4c9fb2f2",
+      "name": "FabricatorAtlasLOD0",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "fabricator_atlas_lod0_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "srgb",
+          "name": "fabricator_atlas_lod0_basecolor",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "fabricator_atlas_lod0_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "fabricator_atlas_lod0_normal",
           "slot": "normal",
           "uri": null
         }
@@ -593,8 +593,8 @@
     }
   },
   "render": {
-    "bytes": 420216,
-    "sha256": "3d16f6c31a86c68e005b97eb5edd7523ffb63dc8e958dbdd9506d8a885abd1b2",
+    "bytes": 420260,
+    "sha256": "05f0123961c7b7bad75b5d4a6f5a4dd2383b96013d138301cfdd17d900f04072",
     "uri": "render.glb"
   },
   "runtime": {
@@ -926,7 +926,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_fabricator.glb"
   },
-  "runtimeHash": "141eb24a90106269ba4ad2a4953fb8fd80c9b3cbd07ed63c940f7c512af7101d",
+  "runtimeHash": "37628ceb3a25574928f5e9547d0a0dd618a2a0a6371d76c408c7b53c07a6cad6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

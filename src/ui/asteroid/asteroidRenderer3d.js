@@ -677,6 +677,9 @@ export function bindAuthoredGasTap(group) {
   if (!lampMaterials.length) throw new Error('Gas tap hooks own no lens status materials');
   const wheelBase = hooks.valve_wheel.rotation.y;
   const needleBase = hooks.gauge_needle.rotation.y;
+  // Show the dial to the pilot. Apply contact yaw around the board normal
+  // after tipping the authored +Y face into +Z. Never yaw about the dial's edge.
+  group.rotation.set(Math.PI / 2, 0, 0, 'ZXY');
   group.position.set(0, 0, 0);
   group.scale.set(1, 1, 1);
   return {
@@ -830,17 +833,16 @@ export function gasTapContactYawForContacts(contacts) {
   return 0;
 }
 
-// Keep the gas tap's proof pose numerically identical to the permanent machine mount: authored
-// 1x scale, zero rotation (canonical +X rib — a proof cell has no live gas contact), native base
-// anchoring on the cell floor, and its one-cell footprint. Never the generic 2-cell proof scaling.
+// The +X rib sits 1.1 m from the cell center. The lance already reaches
+// 1.16 m along X, so the wheel needs no additional offset toward the rock.
 export function gasTapProofTransform({ cellX, cellY, cellSize } = {}) {
   for (const value of [cellX, cellY, cellSize]) {
     if (!Number.isFinite(value)) throw new TypeError('Gas tap proof transform requires finite cell values');
   }
   return {
     scale: 1,
-    rotation: [0, 0, 0],
-    position: [cellX, cellY - cellSize / 2, 0],
+    rotation: [Math.PI / 2, 0, 0],
+    position: [cellX, cellY, 0],
     footprintCells: 1,
   };
 }
@@ -2296,6 +2298,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       cellY: worldY(WORKS_PROOF_CELL.row),
       cellSize: S,
     });
+    group.rotation.set(...transform.rotation, 'ZXY');
     group.position.fromArray(transform.position);
     group.updateMatrixWorld(true);
     return { native, ...transform };
@@ -5096,7 +5099,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // The gas tap is authored clamped to its cell's +X rib with the lance piercing the +X pocket.
   // The live gas contact can sit on any in-plane side, so the manifold yaws in the cut plane
   // toward the first live gas contact while keeping authored 1x scale, native base anchoring
-  // (underside on the cell floor), and its one-cell footprint. No 2-cell proof scaling.
+  // (underside on the bore bed), and its one-cell footprint. No 2-cell proof scaling.
   function gasTapSeatingYaw(col, row) {
     if (!field) return 0;
     for (const [dc, dr] of CONTACT_RING) {
@@ -5192,7 +5195,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const body = built.group;
     if (rec.defId === 'sm_gas_tap') {
       body.rotation.z = preview ? 0 : gasTapSeatingYaw(rec.col, rec.row);
-      body.position.set(0, -S / 2, 0);
     } else if (rec.defId === 'sm_fabricator' || rec.defId === 'sm_cargo_port') {
       body.rotation.z = 0;
       body.position.set(0, 0, 0);

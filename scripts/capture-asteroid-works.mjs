@@ -7,18 +7,16 @@
 // in test/asteroid-sites.test.mjs. Output: .devshots/asteroid-works/.
 //
 // PQ-131 art units: node scripts/capture-asteroid-works.mjs --part=<id>
+// A comma-separated list shares the same landing and camera. Each id
 // writes works-part-<id>-work.png and works-part-<id>-site.png at 1920×1080.
 import { existsSync, mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { createServer as createNetServer } from 'node:net';
+import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 
-const require = createRequire(import.meta.url);
-const { createGameServer } = require('./lib/gameServer.cjs');
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT_DIR = join(ROOT, '.devshots', 'asteroid-works');
 // Law §11.10 evidence is judged at play size; the theater leaf needs 1920×1080 stills.
@@ -43,10 +41,20 @@ const failures = [];
 const PART_ID = (process.argv.find((arg) => arg.startsWith('--part=')) || '').slice('--part='.length)
   || null;
 
-async function captureAuthoredWorksPart(partId) {
+async function awaitLanding(page) {
+  // A drill snapshot can arrive before the cutaway is on screen.
+  await page.waitForFunction(() => {
+    const landing = document.querySelector('.aw-landing');
+    return !!(landing?.hidden && window.SF.state.drill && document.querySelector('.ast-canvas')?.__ast3d);
+  }, null, { timeout: 60000 });
+}
+
+async function captureAuthoredWorksPart(selection) {
+  const ids = selection.split(',').map(id => id.trim());
+  if (!ids.every(id => /^[a-z0-9_-]+$/i.test(id))) throw new Error('Invalid Works part id');
   // Later art units review at play size: 1920×1080 → 120 px/cell work, 19 px/cell site.
   const partViewport = { width: 1920, height: 1080 };
-  server = await startFreshServer();
+  server = await acquireVisualProbeServer({ root: ROOT });
   const executablePath = findSystemBrowser();
   browser = await chromium.launch(executablePath ? {
     headless: false,
@@ -88,8 +96,11 @@ async function captureAuthoredWorksPart(partId) {
     const ast = st.entityList.find((e) => e && e.alive !== false && e.type === 'asteroid'
       && e.data && (e.data.yieldU || 0) > 10);
     if (!ast) return { ok: false };
-    st.ui.pendingDrillAsteroidId = ast.id;
-    sf.ctx.screenManager.pushScreen('drill');
+    // The drill screen loads on approach. Let the UI await registration
+    // before the hand-off, as it does for a tethered entry.
+    const approach = { asteroidId: ast.id, attachmentId: 'works-capture' };
+    sf.bus.emit('drill:approachStarted', approach);
+    sf.bus.emit('drill:approachCompleted', approach);
     return { ok: true, asteroidId: ast.id };
   });
   if (!opened.ok) throw new Error('no live asteroid found for the works-part capture');
@@ -98,12 +109,12 @@ async function captureAuthoredWorksPart(partId) {
     const canvas = document.querySelector('.ast-canvas');
     return !!(canvas && canvas.__ast3d && typeof canvas.__ast3d.loadWorksPart === 'function');
   }, null, { timeout: 15000 });
+  await awaitLanding(page);
   await page.waitForTimeout(800);
+  await page.screenshot({ path: join(OUT_DIR, 'works-entry.png') });
 
-  // Wall-mounted parts (the gas tap) seat against the -Y wall of their cell exactly as the
-  // permanent route mounts them, so the proof cell must be carved open like a production
-  // gallery — a solid proof cell buries the part behind the cut face and the stills show rock.
-  const proofCarved = await page.evaluate(() => {
+  // Clear the gallery so the one-cell gas tap can reach its contact rib.
+  const proofCarved = await page.evaluate((roomForDisplay) => {
     const sf = window.SF;
     const st = sf.state;
     const d = st.drill;
@@ -122,14 +133,17 @@ async function captureAuthoredWorksPart(partId) {
       }
       sf.bus.emit('drill:break', { col: c, row: r, type: was, ore: null, wasVein: false, wasGas: false });
     };
-    // Open a three-cell gallery along X at the proof cell; the row above stays solid so the
-    // wall-mounted part keeps a real rock face to clamp to.
-    for (const [c, r] of [[19, 4], [20, 4], [21, 4]]) carve(c, r);
+    // The tap reaches into the right wall. Other parts use a wider display mount.
+    for (const c of roomForDisplay ? [19, 20, 21] : [20]) carve(c, 4);
     return { ok: true };
-  });
+  }, ids.some(id => id !== 'place_works_gas_tap'));
   if (!proofCarved.ok) throw new Error('proof gallery carve failed: ' + proofCarved.reason);
   await page.waitForTimeout(400);
 
+  for (const id of ids) await photographPart(page, id);
+}
+
+async function photographPart(page, partId) {
   const mounted = await page.evaluate(async (id) => {
     const h = document.querySelector('.ast-canvas').__ast3d;
     const result = id === 'drill_platform' && typeof h.mountWorksProof === 'function'
@@ -145,11 +159,7 @@ async function captureAuthoredWorksPart(partId) {
   // Interior machines are authored Y-up and quarter-turned into the Works plane. The permanent
   // surface Derrick is already authored standing in that plane; its proof must preserve the same
   // zero-X rotation as production instead of satisfying the old interior-only assertion.
-  // The standing Derrick and the wall-mounted gas tap are both authored in the Works plane at 1x;
-  // only interior machinery takes the Y-up quarter-turn. The gas tap keeps zero rotation and its
-  // one-cell footprint on the proof route exactly as the permanent route seats it.
-  const expectedRotationX = ['place_works_derrick', 'place_works_gas_tap'].includes(partId)
-    ? 0 : Math.PI / 2;
+  const expectedRotationX = partId === 'place_works_derrick' ? 0 : Math.PI / 2;
   if (!mounted.transform || mounted.cell?.col !== 20 || mounted.cell?.row !== 4
     || Math.abs((mounted.transform.rotation?.[0] || 0) - expectedRotationX) > 1e-6) {
     throw new Error(`loadWorksPart(${partId}) returned an unseated capture mount: ${JSON.stringify(mounted)}`);
@@ -188,7 +198,7 @@ if (PART_ID) {
     } catch (_) {}
   } finally {
     if (browser) await browser.close().catch(() => {});
-    if (server && server.kill) await server.kill().catch(() => {});
+    if (server) await server.close().catch(() => {});
   }
   if (failures.length) {
     console.error('capture-asteroid-works --part FAIL:\n' + failures.join('\n'));
@@ -198,7 +208,7 @@ if (PART_ID) {
 }
 
 try {
-  server = await startFreshServer();
+  server = await acquireVisualProbeServer({ root: ROOT });
   // Headed system Chrome/Edge with a real GPU — the repo's proven route to authored-visual
   // readiness (headless SwiftShader times out the ship-visual gate; see the alpha baseline probe).
   const executablePath = findSystemBrowser();
@@ -250,12 +260,16 @@ try {
     const ast = st.entityList.find((e) => e && e.alive !== false && e.type === 'asteroid'
       && e.data && (e.data.yieldU || 0) > 10);
     if (!ast) return { ok: false };
-    st.ui.pendingDrillAsteroidId = ast.id;
-    sf.ctx.screenManager.pushScreen('drill');
+    // The drill screen loads on approach. Let the UI await registration
+    // before the hand-off, as it does for a tethered entry.
+    const approach = { asteroidId: ast.id, attachmentId: 'works-capture' };
+    sf.bus.emit('drill:approachStarted', approach);
+    sf.bus.emit('drill:approachCompleted', approach);
     return { ok: true, asteroidId: ast.id };
   });
   if (!opened.ok) throw new Error('no live asteroid found for the works capture');
   await page.waitForFunction(() => !!window.SF.state.drill, null, { timeout: 15000 });
+  await awaitLanding(page);
   await page.waitForTimeout(1200);
   await shot('01-cutaway-fresh.png');
 
@@ -533,8 +547,8 @@ try {
     for (const [c, r] of [[14, 1], [14, 2], [14, 3], [14, 4], [13, 2], [13, 3], [13, 4]]) carve(c, r);
     // Find the nearest real sealed gas pocket with a non-gas approach cell.
     let best = null;
-    for (let r = 2; r < 20; r++) {
-      for (let c = 2; c < 26; c++) {
+    for (let r = 1; r < d.field[0].length; r++) {
+      for (let c = 0; c < d.field.length; c++) {
         if (d.field[c][r].type !== 'gas') continue;
         const dist = Math.abs(c - 14) + Math.abs(r - 3);
         if (!best || dist < best.dist) best = { c, r, dist };
@@ -1322,7 +1336,7 @@ try {
   } catch (_) {}
 } finally {
   if (browser) await browser.close().catch(() => {});
-  if (server && server.kill) await server.kill().catch(() => {});
+  if (server) await server.close().catch(() => {});
 }
 
 if (failures.length) {
@@ -1338,38 +1352,4 @@ function findSystemBrowser() {
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   ].filter(Boolean).find((candidate) => existsSync(candidate)) || null;
-}
-
-async function startFreshServer() {
-  const port = await findFreePort(8210);
-  const baseUrl = `http://127.0.0.1:${port}/`;
-  const gameServer = createGameServer({ root: ROOT, async: true });
-  await new Promise((resolve, reject) => {
-    gameServer.once('error', reject);
-    gameServer.once('listening', () => resolve());
-    gameServer.listen(port, '127.0.0.1');
-  });
-  return {
-    baseUrl,
-    kill: () => new Promise((resolve, reject) => {
-      if (!gameServer.listening) { resolve(); return; }
-      gameServer.close((error) => (error ? reject(error) : resolve()));
-    }),
-  };
-}
-
-async function findFreePort(start) {
-  for (let port = start; port < start + 100; port++) {
-    if (await isPortFree(port)) return port;
-  }
-  throw new Error('no free port found for asteroid works capture');
-}
-
-function isPortFree(port) {
-  return new Promise((resolve) => {
-    const probe = createNetServer();
-    probe.once('error', () => resolve(false));
-    probe.once('listening', () => probe.close(() => resolve(true)));
-    probe.listen(port, '127.0.0.1');
-  });
 }

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f4ab03d63d5b714fdb9b5281eb8e8a3e0ff94cddb34dc28013b3f7cece0d90bd",
+  "contentHash": "0bf34cc4fdd63d57260b235bbcd1e3043043eab6b61fa8be551ff44dbd80b6e2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.works-massline-core.mesh.lod0-massline-core-lamp.primitive.0",
       "indexCount": 624,
       "indexed": true,
-      "materialHash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
+      "materialHash": "4b1c20a10dbf798559611b23f4724134b000f10b16c544b5176449a5cb88eb0e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_massline_core_lamp",
       "nodeId": "sf.render.works-massline-core.mesh.lod0-massline-core-lamp",
@@ -52,7 +52,7 @@
       "id": "sf.render.works-massline-core.mesh.lod0-massline-core-spin.primitive.0",
       "indexCount": 2574,
       "indexed": true,
-      "materialHash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
+      "materialHash": "4b1c20a10dbf798559611b23f4724134b000f10b16c544b5176449a5cb88eb0e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_massline_core_spin",
       "nodeId": "sf.render.works-massline-core.mesh.lod0-massline-core-spin",
@@ -77,7 +77,7 @@
       "id": "sf.render.works-massline-core.mesh.lod0-massline-core.primitive.0",
       "indexCount": 8112,
       "indexed": true,
-      "materialHash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
+      "materialHash": "4b1c20a10dbf798559611b23f4724134b000f10b16c544b5176449a5cb88eb0e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_massline_core",
       "nodeId": "sf.render.works-massline-core.mesh.lod0-massline-core",
@@ -102,7 +102,7 @@
       "id": "sf.render.works-massline-core.mesh.lod1-massline-core-lamp.primitive.0",
       "indexCount": 288,
       "indexed": true,
-      "materialHash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
+      "materialHash": "6e01db7cd798e212541d8fcf50c12b569777479905abfb2825488fc0e1c47640",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_massline_core_lamp",
       "nodeId": "sf.render.works-massline-core.mesh.lod1-massline-core-lamp",
@@ -127,7 +127,7 @@
       "id": "sf.render.works-massline-core.mesh.lod1-massline-core-spin.primitive.0",
       "indexCount": 306,
       "indexed": true,
-      "materialHash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
+      "materialHash": "6e01db7cd798e212541d8fcf50c12b569777479905abfb2825488fc0e1c47640",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_massline_core_spin",
       "nodeId": "sf.render.works-massline-core.mesh.lod1-massline-core-spin",
@@ -152,7 +152,7 @@
       "id": "sf.render.works-massline-core.mesh.lod1-massline-core.primitive.0",
       "indexCount": 3720,
       "indexed": true,
-      "materialHash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
+      "materialHash": "6e01db7cd798e212541d8fcf50c12b569777479905abfb2825488fc0e1c47640",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_massline_core",
       "nodeId": "sf.render.works-massline-core.mesh.lod1-massline-core",
@@ -165,46 +165,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "68de4634db1fe24adc6b47e2aa45f131707afc9e6679a9d735d2d246b857a2cf",
-      "id": "material:68de4634db1fe24adc6b47e2",
-      "name": "Material_Atlas_LOD1",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "massline_core_atlas_lod1_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "srgb",
-          "name": "massline_core_atlas_lod1_emissive",
-          "slot": "emissive",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "massline_core_atlas_lod1_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "massline_core_atlas_lod1_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "massline_core_atlas_lod1_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "8ee72f977330daf7044af2fb12a7fe1dad64c7872ac8b23344321c2857325224",
-      "id": "material:8ee72f977330daf7044af2fb",
+      "hash": "4b1c20a10dbf798559611b23f4724134b000f10b16c544b5176449a5cb88eb0e",
+      "id": "material:4b1c20a10dbf798559611b23",
       "name": "Material_Atlas_LOD0",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -235,6 +197,44 @@
         {
           "colorSpace": "linear",
           "name": "massline_core_atlas_lod0_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6e01db7cd798e212541d8fcf50c12b569777479905abfb2825488fc0e1c47640",
+      "id": "material:6e01db7cd798e212541d8fcf",
+      "name": "Material_Atlas_LOD1",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "massline_core_atlas_lod1_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "srgb",
+          "name": "massline_core_atlas_lod1_emissive",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "massline_core_atlas_lod1_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "massline_core_atlas_lod1_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "massline_core_atlas_lod1_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -605,8 +605,8 @@
     }
   },
   "render": {
-    "bytes": 1049312,
-    "sha256": "5770d5ccdd6e21056facd27ad744f312302ff1db075826861777c04b038f2ff8",
+    "bytes": 1049388,
+    "sha256": "d90593faf581b23d5bf77798b5b5ac1d5cebb85ad9cebcecc048e81ec148cccc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -912,7 +912,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_massline_core.glb"
   },
-  "runtimeHash": "d346cf2d99c91827705d7df9c3b3fe82d3f4f203a978fe12ac5c9d418062cca9",
+  "runtimeHash": "b03622b2525e96e7811905eaf78ab66236806f1e21b21980e312d44d59c61fc0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

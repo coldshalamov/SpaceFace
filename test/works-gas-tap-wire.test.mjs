@@ -142,6 +142,14 @@ test('Gas tap hierarchy preserves pose and isolates only the lamp lens materials
   const authored = bindAuthoredGasTap(group);
   assert.equal(authored.group, group);
   assert.equal(group.scale.x, 1);
+  for (const [dx, dy] of [[1, 0], [0, -1], [-1, 0], [0, 1]]) {
+    group.rotation.z = gasTapContactYawForContacts([{ kind: 'gas', dx, dy }]);
+    const lance = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
+    const dial = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
+    assert.ok(lance.distanceTo(new THREE.Vector3(dx, dy, 0)) < 1e-7);
+    assert.ok(dial.distanceTo(new THREE.Vector3(0, 0, 1)) < 1e-7);
+  }
+  group.rotation.z = 0;
   // Wheel/needle meshes live under their pivots and the wheel clears a spin without moving pose.
   const wheel = group.getObjectByName('valve_wheel');
   const wheelChild = wheel.getObjectByName('LOD0_valve_wheel');
@@ -195,10 +203,10 @@ test('Gas tap yaws to the live gas contact and proof seating mirrors the permane
   assert.equal(gasTapContactYawForContacts([{ kind: 'ore', dx: 1, dy: 0 }]), 0);
   const transform = gasTapProofTransform({ cellX: 10, cellY: -8, cellSize: 2.2 });
   assert.equal(transform.scale, 1);
-  assert.deepEqual(transform.rotation, [0, 0, 0]);
+  assert.deepEqual(transform.rotation, [Math.PI / 2, 0, 0]);
   assert.equal(transform.footprintCells, 1);
   assert.ok(Math.abs(transform.position[0] - 10) < 1e-9);
-  assert.ok(Math.abs(transform.position[1] - (-8 - 1.1)) < 1e-9, 'native base anchors on the cell floor');
+  assert.equal(transform.position[1], -8, 'yaw turns about the center of the socket');
   assert.equal(transform.position[2], 0);
   assert.throws(() => gasTapProofTransform({ cellX: NaN, cellY: 0, cellSize: 1 }));
 });

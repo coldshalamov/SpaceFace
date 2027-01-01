@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "46dbf5f138715a20d5767e1e925ca865931bc61c222009e84dfd842e17de9ca2",
+  "contentHash": "e7c72646114ffd3c15ac46b9ddd62d567258c01c9165cc48911936fe149be648",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.works-derrick.mesh.lod0-cable.primitive.0",
       "indexCount": 768,
       "indexed": true,
-      "materialHash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
+      "materialHash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
       "materialPipelineKey": "opaque",
       "meshName": "Cylinder.049",
       "nodeId": "sf.render.works-derrick.mesh.lod0-cable",
@@ -52,7 +52,7 @@
       "id": "sf.render.works-derrick.mesh.lod0-derrick.primitive.0",
       "indexCount": 16116,
       "indexed": true,
-      "materialHash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
+      "materialHash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
       "materialPipelineKey": "opaque",
       "meshName": "leg_P_X_Mesh",
       "nodeId": "sf.render.works-derrick.mesh.lod0-derrick",
@@ -77,7 +77,7 @@
       "id": "sf.render.works-derrick.mesh.lod0-drum.primitive.0",
       "indexCount": 2148,
       "indexed": true,
-      "materialHash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
+      "materialHash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
       "materialPipelineKey": "opaque",
       "meshName": "Cylinder.044",
       "nodeId": "sf.render.works-derrick.mesh.lod0-drum",
@@ -127,7 +127,7 @@
       "id": "sf.render.works-derrick.mesh.lod0-lamp-l.primitive.0",
       "indexCount": 984,
       "indexed": true,
-      "materialHash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
+      "materialHash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.037",
       "nodeId": "sf.render.works-derrick.mesh.lod0-lamp-l",
@@ -177,7 +177,7 @@
       "id": "sf.render.works-derrick.mesh.lod0-lamp-r.primitive.0",
       "indexCount": 984,
       "indexed": true,
-      "materialHash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
+      "materialHash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.038",
       "nodeId": "sf.render.works-derrick.mesh.lod0-lamp-r",
@@ -202,7 +202,7 @@
       "id": "sf.render.works-derrick.mesh.lod1-cable.primitive.0",
       "indexCount": 312,
       "indexed": true,
-      "materialHash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
+      "materialHash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
       "materialPipelineKey": "opaque",
       "meshName": "Cylinder.011",
       "nodeId": "sf.render.works-derrick.mesh.lod1-cable",
@@ -227,7 +227,7 @@
       "id": "sf.render.works-derrick.mesh.lod1-derrick.primitive.0",
       "indexCount": 2088,
       "indexed": true,
-      "materialHash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
+      "materialHash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
       "materialPipelineKey": "opaque",
       "meshName": "leg_P_X_Mesh.001",
       "nodeId": "sf.render.works-derrick.mesh.lod1-derrick",
@@ -252,7 +252,7 @@
       "id": "sf.render.works-derrick.mesh.lod1-drum.primitive.0",
       "indexCount": 768,
       "indexed": true,
-      "materialHash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
+      "materialHash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
       "materialPipelineKey": "opaque",
       "meshName": "Cylinder.007",
       "nodeId": "sf.render.works-derrick.mesh.lod1-drum",
@@ -302,7 +302,7 @@
       "id": "sf.render.works-derrick.mesh.lod1-lamp-l.primitive.0",
       "indexCount": 312,
       "indexed": true,
-      "materialHash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
+      "materialHash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.020",
       "nodeId": "sf.render.works-derrick.mesh.lod1-lamp-l",
@@ -352,7 +352,7 @@
       "id": "sf.render.works-derrick.mesh.lod1-lamp-r.primitive.0",
       "indexCount": 312,
       "indexed": true,
-      "materialHash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
+      "materialHash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.021",
       "nodeId": "sf.render.works-derrick.mesh.lod1-lamp-r",
@@ -364,32 +364,6 @@
   "kind": "part",
   "lods": [],
   "materials": [
-    {
-      "hash": "28547b3d7f3de765ceb47c9e419df9fb7e2ec665e6a71698390a2f57752d508e",
-      "id": "material:28547b3d7f3de765ceb47c9e",
-      "name": "DerrickAtlas_LOD1",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "derrick_lod1_site_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "derrick_lod1_site_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "derrick_atlas_lod1_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "42c6f9ffe39a8f179bd91f2573ff46862f933583409a979a7536a77e22f178b9",
       "id": "material:42c6f9ffe39a8f179bd91f25",
@@ -423,8 +397,40 @@
       ]
     },
     {
-      "hash": "68da316a3f65b9c92cebb1261c3ea8ed4d7aacc41dfcb9125f904323d6901303",
-      "id": "material:68da316a3f65b9c92cebb126",
+      "hash": "88aaba52566dd210da5f99fcb03c420417fa02c201adb34c998a3a263b9f49cb",
+      "id": "material:88aaba52566dd210da5f99fc",
+      "name": "DerrickAtlas_LOD1_Lamp",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "derrick_lod1_site_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "srgb",
+          "name": "derrick_lod1_site_basecolor",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "derrick_lod1_site_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "derrick_atlas_lod1_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "9770da258a7769d70779e0a03ececb16cdd41e43d28c6a1260aaf33e47553673",
+      "id": "material:9770da258a7769d70779e0a0",
       "name": "DerrickAtlas_LOD0",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -449,21 +455,15 @@
       ]
     },
     {
-      "hash": "88aaba52566dd210da5f99fcb03c420417fa02c201adb34c998a3a263b9f49cb",
-      "id": "material:88aaba52566dd210da5f99fc",
-      "name": "DerrickAtlas_LOD1_Lamp",
+      "hash": "d777e17ecad2e403ef6fce0b1255c0789a14ecdc36747844c8d34adf03686dce",
+      "id": "material:d777e17ecad2e403ef6fce0b",
+      "name": "DerrickAtlas_LOD1",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
           "name": "derrick_lod1_site_basecolor",
           "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "srgb",
-          "name": "derrick_lod1_site_basecolor",
-          "slot": "emissive",
           "uri": null
         },
         {
@@ -1245,8 +1245,8 @@
     }
   },
   "render": {
-    "bytes": 707376,
-    "sha256": "1fb6c43f90621673e0aa6df511cf9b4b58aa512c8f019cb21664d15c8d7750f8",
+    "bytes": 707420,
+    "sha256": "6270ec0b1f507ab56fcadf0473d5814a528a340f55ee562f50f66b7c71367c43",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1881,7 +1881,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_derrick.glb"
   },
-  "runtimeHash": "48006841ec669bddece706319a1133058355c89dd743737473d77496bd20d0aa",
+  "runtimeHash": "280e5160ef4dfcc8cae0ce0a8aee17dcca65439b35152b1df285e49b07448e03",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
