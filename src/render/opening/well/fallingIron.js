@@ -1,6 +1,33 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// The hands are the pivot. The prisoner's weight settles below the grab bar.
+function survivor() {
+  const parts = [];
+  function limb(a, b, radius, color) {
+    const from = new T.Vector3(...a), to = new T.Vector3(...b);
+    const g = new T.CylinderGeometry(radius*.85, radius, from.distanceTo(to), 6);
+    const axis = to.clone().sub(from).normalize();
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0), axis));
+    g.translate(...from.lerp(to,.5).toArray());
+    const rgb = new T.Color(color);
+    const attr = new T.BufferAttribute(new Float32Array(g.attributes.position.count*3), 3);
+    for (let i=0; i<attr.count; i++) attr.setXYZ(i, rgb.r, rgb.g, rgb.b);
+    g.setAttribute('color', attr);
+    parts.push(g);
+  }
+  const coat = 0xd09152, boot = 0x483529, skin = 0xe0b690;
+  limb([0,-.43,-.32], [0,.43,-.17], .38, coat);
+  limb([0,.42,-.16], [0,.94,.04], .235, skin);
+  for (const side of [-1,1]) {
+    limb([side*.27,.32,-.15], [side*.58,-.15,-.23], .14, coat);
+    limb([side*.58,-.15,-.23], [side*.44,.07,.08], .105, skin);
+    limb([side*.19,-.39,-.32], [side*.26,-.94,side*.26], .17, boot);
+    limb([side*.26,-.94,side*.26], [side*.27,-1.54,side*.24-.3], .135, boot);
+  }
+  return { geometry: mergeGeometries(parts), material: new T.MeshStandardMaterial({ vertexColors:true }) };
+}
+
 // Spent ladle covers hung behind the first rank of drawers.
 function hangingLid() {
   const parts = [
@@ -81,6 +108,8 @@ export function fallingIron(root, k, site) {
   const fittings = {};
   const escaped = [];
   if (k.rock) {
+    fittings.survivor = survivor();
+    fittings.grip = { geometry: new T.CylinderGeometry(.12, .12, 6, 6).rotateZ(Math.PI/2), material: k.iron ?? k.rock };
     fittings.cut = { geometry: hangingLid(), material: k.iron ?? k.rock };
     fittings.lamp = { geometry: new T.SphereGeometry(.33, 7, 4), material: k.white };
   }
@@ -116,13 +145,21 @@ export function fallingIron(root, k, site) {
       const yaw = t.yaw;
       const half = t.occupant ? 6 : Math.max(t.hx, t.hz);
       const dx = half * (Math.cos(angle) - 1);
-      mid.set(t.x + Math.cos(yaw) * dx, t.y - half * Math.sin(angle), t.z - Math.sin(yaw) * dx);
-      place('grating', mid, yaw, 0, -angle, half / 6);
+      // Alternate a falling end with a vertical hinge. Swing the latter
+      // about the jamb into the room along the landing's local +Z.
+      const outward = t.id % 3 === 1;
+      const reach = outward ? half * Math.sin(angle) : 0;
+      const turn = outward ? yaw - angle : yaw;
+      const roll = outward ? 0 : -angle;
+      mid.set(t.x + Math.cos(yaw)*dx + Math.sin(yaw)*reach, t.y + half*Math.sin(roll),
+        t.z - Math.sin(yaw)*dx + Math.cos(yaw)*reach);
+      place('grating', mid, turn, 0, roll, half / 6);
       mid.y += 1;
-      place('rail', mid, yaw, 0, -angle, half / 6);
+      place('rail', mid, turn, 0, roll, half / 6);
       if (t.occupant) {
-        mid.set(t.x, t.y + 3, t.z);
-        place('frame', mid, yaw, -.12 * age, 0);
+        if (!outward) mid.set(t.x, t.y + 1, t.z);
+        mid.y += 2;
+        place('frame', mid, turn, -.12 * age, 0);
         mid.y += 2.5;
         place('pipe', mid, yaw, age * 4, 0);
       }
@@ -132,10 +169,20 @@ export function fallingIron(root, k, site) {
       const age = now - t.occupant.out;
       mid.set(t.x - s * 2, t.y + 3, t.z - c * 2);
       place('cut', mid, t.yaw, 0, .09 * Math.sin(t.id), 1.12, 1, 1);
-      if (age > 4) continue;
-      const step = T.MathUtils.smoothstep(age, .3, 3.7) * (t.id % 2 ? 9 : -9);
-      mid.set(t.x + c * step + s, t.y + 1.7 + .18 * Math.sin(age * 9), t.z - s * step + c);
-      place('lamp', mid, t.yaw, 0, 0);
+      const lip = 3 + (t.deck ? (t.deck.x-t.x)*s + (t.deck.z-t.z)*c : 0);
+      const step = T.MathUtils.smoothstep(age, .08, 1.16);
+      const side = t.id % 2 ? 1 : -1;
+      const offset = side * 3.6;
+      mid.set(t.x + c*offset + s*lip, t.y + 1.35, t.z - s*offset + c*lip);
+      place('grip', mid, t.yaw, 0, 0);
+      mid.x -= s*lip*(1-step);
+      mid.z -= c*lip*(1-step);
+      mid.y += .32 * Math.sin(step*Math.PI);
+      const swing = Math.sin(age*5) * Math.exp(-age*.82);
+      place('survivor', mid, t.yaw, .52*swing, 0);
+      mid.x += c*.72;
+      mid.z -= s*.72;
+      place('lamp', mid, t.yaw, 0, 0, .52, .52, .52);
     }
     for (const p of h.breakage.pieces) piece(p);
     let loose = 0, draws = 0, visible = 0;

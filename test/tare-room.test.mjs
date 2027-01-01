@@ -169,6 +169,30 @@ test('the entry curtain parts around the bell and stays pinned at the lintel', (
   assert.equal(links.count, 195);
 });
 
+test('a jamb swings into the room, then a single survivor reaches the handrail', () => {
+  const root = new T.Group(), material = new T.MeshStandardMaterial();
+  const part = { material, geometry: new T.BoxGeometry() };
+  const door = { id: 1, x: 0, y: 0, z: 0, yaw: 0, occupant: {}, failing: 1, at: null };
+  const well = { start: 0, yielding: [door], mounts: new Map(), breakage: { pieces: [] } };
+  const draw = fallingIron(root, { rock: material, white: material,
+    fragments: { grating: part, rail: part, frame: part, pipe: part } },
+    { well, state: { entities: new Map() } });
+  const position = m => {
+    const matrix = new T.Matrix4();
+    m.getMatrixAt(0, matrix);
+    return new T.Vector3().setFromMatrixPosition(matrix);
+  };
+  draw(1.45);
+  assert.ok(position(root.children[0]).z > 4);
+  door.at = door.occupant.out = 1.52;
+  draw(1.53);
+  const person = root.children.find(m => m.material.vertexColors);
+  assert.ok(position(person).z < .1);
+  draw(8);
+  assert.equal(person.count, 1);
+  assert.equal(position(person).z, 3);
+});
+
 test('a torn door stays gone through the forty metre detail switch', () => {
   const root = new T.Group();
   const material = new T.MeshStandardMaterial();
