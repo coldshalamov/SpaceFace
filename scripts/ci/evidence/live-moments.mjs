@@ -6,10 +6,11 @@ import { withPlaywrightDeadline } from '../../lib/playwrightCspPolling.mjs';
 import { takeFirstSwarmPerk } from '../../lib/titleRoute.mjs';
 import { livePowers } from './live-powers.mjs';
 
-/** All the time a door may spend on its extra pictures: under five minutes for both, of the job's thirty. Room for
+/** All the time a door may spend on its extra pictures: under eight minutes for both, of the job's thirty. Room for
  * every moment to run to its own limit, so that a slow one never takes the time of the next. */
-export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 127_000 });
-const POWERS_MS = 90_000;
+export const MOMENTS_MS = Object.freeze({ adventure: 164_000, swarm: 297_000 });
+// The films (power-sets.mjs) come first and have 178 s between them. The stills of the other powers have the rest.
+const POWERS_MS = 260_000;
 const CLOCK = 'evidence-moment';
 
 /** In the simulation worker. */

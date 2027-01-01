@@ -1,4 +1,4 @@
-import { POWER_SHOTS } from './power-sets.mjs';
+import { FILM_SHOTS, POWER_SHOTS } from './power-sets.mjs';
 
 // This is both the question index for look.mjs and the allowlist for game-evidence.yml.
 // Give each repeatable question one name. Only checked-in recipes run on the worker.
@@ -116,6 +116,8 @@ export const catalog = [
     'boot', 'title-to-flight-1', 'boot', { part: id, shots: moments[id]?.shots })),
   slot('powers', 'Every power in the running game, just after the press, at its height and after: Rope catch, Pull, Shove, Pin, Bomb, telekinesis and Plow. Then the swarm at the pointer idle, sweeping, locked on an enemy and holding a load, from overhead and in third person',
     'boot', 'title-to-flight-1', 'boot', { part: 'swarm', only: true, shots: POWER_SHOTS.map(s => 'swarm-' + s) }),
+  slot('powers-motion', 'The swarm in motion, as a strip of twelve and a clip, in colour and in grey: a sweep past a crate, the Rope thrown, swung and let go from overhead and in third person, Shove in a crowd and with nobody near, round 9 while firing, and Shove with reduced motion',
+    'boot', 'title-to-flight-1', 'boot', { part: 'swarm', only: true, shots: FILM_SHOTS.map(s => 'swarm-' + s) }),
   ...lane('pilots', 'All worker flights, outcomes and controller inputs', pilots),
   ...lane('screens', 'Layout at desk and phone sizes using UI bench fixtures', screens),
   ...lane('scenes', 'World replays and shop views on integration, master or request', scenes),

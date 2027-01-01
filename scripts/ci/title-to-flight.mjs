@@ -16,6 +16,7 @@ import { traceSwarmInput } from '../measure-input-latency.mjs';
 import { describeStop, readBodiesNear, readTitleFlight, takeFirstSwarmPerk } from '../lib/titleRoute.mjs';
 import { clickMenu, readHeldFlight, titleEvidence } from './title-evidence.mjs';
 import { liveMoments } from './evidence/live-moments.mjs';
+import { installFilmClock } from './evidence/live-powers.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
 // The server that answers the save route as the launchers do. A bare static server does not: the title
 // then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
@@ -322,6 +323,8 @@ try {
       await installFrameKeepalive(page);
       await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
       await page.addInitScript(watchWebGl);
+      // Passes the real time through until the films after the verdict.
+      if (evidence && mode === 'swarm') await page.addInitScript(installFilmClock);
       // Observe the actual key edge on both sides of Continue's full page reload.
       await page.addInitScript(readTitleFlight, { swarm: mode === 'swarm', watchKeys: true });
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });

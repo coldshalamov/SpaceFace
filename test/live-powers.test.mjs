@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lookup } from '../scripts/ci/evidence/catalog.mjs';
 import { PNG } from 'pngjs';
-import { chooseFrames, frameNumber } from '../scripts/ci/evidence/live-powers.mjs';
-import { POWER_SHOTS } from '../scripts/ci/evidence/power-sets.mjs';
-import { follow, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
+import { animate, joinFrames, pickFrames } from '../scripts/ci/evidence/film-join.mjs';
+import { chooseFrames, filmRows, frameNumber, installFilmClock, spread } from '../scripts/ci/evidence/live-powers.mjs';
+import { FILMS, FILM_SHOTS, FRAMES, POWER_SETS, POWER_SHOTS } from '../scripts/ci/evidence/power-sets.mjs';
+import { follow, march, readPower, setPower, strikePowers } from '../scripts/ci/evidence/power-stage.mjs';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { createSimEventRingBuffer } from '../src/core/simEventRing.js';
 import { swarmLaunchConfig } from '../src/testing/bots/harness.js';
 
 test('a picture is known by the number in its corner, and each moment gets its own', () => {
@@ -28,6 +30,122 @@ test('a picture is known by the number in its corner, and each moment gets its o
 test('every picture can be asked for by name', () => {
   assert.equal(lookup('powers').shots.length, POWER_SHOTS.length);
   assert.equal(lookup('swarm-pull-2').picture, 'swarm-pull-2');
+  assert.deepEqual(lookup('powers-motion').shots, FILM_SHOTS.map(shot => 'swarm-' + shot));
+  assert.equal(lookup('swarm-film-rope-clip-grey').picture, 'swarm-film-rope-clip-grey');
+  for (const [name, { set }] of Object.entries(FILMS)) assert.ok(POWER_SETS[set], name);
+});
+
+test('a slow machine spreads a film out instead of cutting it short, and a still hand adds no frame', () => {
+  const beats = [{ to: 24, per: 3 }, { to: 64, per: 5, then() {} }, { to: 24, per: 3 }];
+  assert.equal(spread(beats, 0, 500, 30_000), 1, '24 frames in time');
+  assert.equal(spread(beats, 0, 2_500, 30_000), 2);
+  assert.equal(spread(beats.slice(2), 12, 1_000, 2_000), 2);
+  const log = [[1, 0, 5], [2, 3, 5], [3, 3, 5], [4, 3, 9], [5, 6, 9], [6, 9, 9]].map(([n, step, x]) => ({ n, step, x }));
+  assert.deepEqual(filmRows(log, 2, 5).map(row => row.n), [2, 4, 5]);
+});
+
+test('a frame is told the real time until a film gives it another, and every caller is told the same', t => {
+  const before = globalThis.window, calls = [], told = [];
+  t.after(() => { if (before === undefined) delete globalThis.window; else globalThis.window = before; });
+  globalThis.window = { requestAnimationFrame: draw => calls.push(draw) };
+  installFilmClock();
+  const frame = at => { window.requestAnimationFrame(now => told.push(now)); window.requestAnimationFrame(now => told.push(now)); calls.splice(0).forEach(draw => draw(at)); };
+  frame(100);
+  let film = 100;
+  window.__sfFilmClock = () => film += 50;
+  frame(1_300);
+  frame(2_500);
+  window.__sfFilmClock = null;
+  frame(3_700);
+  assert.deepEqual(told, [100, 100, 150, 150, 200, 200, 3_700, 3_700]);
+});
+
+test('frames join into twelve numbered pictures and a clip that runs at the speed of the game', () => {
+  // A white square that moves over a floor that does not.
+  const frames = Array.from({ length: 20 }, (_, i) => {
+    const data = Buffer.alloc(64 * 36 * 4, 255);
+    for (let o = 0; o < data.length; o += 4) data.set((o / 4) % 64 >> 3 === i % 8 ? [255, 255, 255] : [40, 90, 130], o);
+    return { png: PNG.sync.write({ width: 64, height: 36, data }), step: i * 3 - 3 };
+  });
+  const film = joinFrames(frames, { crop: [64, 36] });
+  assert.deepEqual(film.steps, pickFrames(20).map(i => i * 3 - 3));
+  assert.equal(film.steps.length, 12);
+  const strip = PNG.sync.read(film.strip);
+  assert.deepEqual([strip.width, strip.height], [1920, 1440]);
+  for (const key of ['stripGrey', 'clipGrey']) {
+    const { data } = PNG.sync.read(film[key]);
+    assert.ok(data.every((v, i) => i % 4 > 2 || v === data[i - i % 4]), key + ' has no colour');
+  }
+  // What a browser reads from the clip: twenty frames, each up for the three steps until the next.
+  const chunks = {}, delays = [], orders = [];
+  for (let at = 8; at < film.clip.length;) {
+    const size = film.clip.readUInt32BE(at), type = film.clip.toString('latin1', at + 4, at + 8);
+    chunks[type] = (chunks[type] || 0) + 1;
+    if (type === 'fcTL') delays.push(film.clip.readUInt16BE(at + 28));
+    if (type === 'fcTL' || type === 'fdAT') orders.push(film.clip.readUInt32BE(at + 8));
+    at += size + 12;
+  }
+  assert.deepEqual(chunks, { IHDR: 1, acTL: 1, fcTL: 20, IDAT: 1, fdAT: 19, IEND: 1 });
+  assert.deepEqual(orders, orders.map((_, i) => i), 'one count over both kinds of chunk');
+  assert.deepEqual(delays, [...Array(19).fill(50), 600]);
+  assert.equal(film.clip.equals(film.clipGrey), false);
+  assert.throws(() => animate([], []));
+});
+
+test('the real worker clock gives each drawn frame its steps and then stands still', async t => {
+  const posts = [], before = globalThis.self;
+  globalThis.self = { performance, postMessage: message => posts.push(message) };
+  const settled = async (done, ms = 30_000) => {
+    for (const stop = performance.now() + ms; !done();) {
+      const failed = posts.find(post => post.kind === 'error');
+      assert.ok(!failed && performance.now() < stop, failed?.message || 'the worker did not answer');
+      await new Promise(next => setTimeout(next, 5));
+    }
+  };
+  const worker = await import('../src/core/wholeSimBrowserWorker.js?live-powers');
+  const send = data => self.onmessage({ data });
+  // Node's own channel cannot read its message back here, so a plain one between the two ends.
+  const own = globalThis.BroadcastChannel, ends = new Set();
+  globalThis.BroadcastChannel = class {
+    constructor(name) { this.name = name; ends.add(this); }
+    postMessage(data) { for (const end of ends) if (end !== this && end.name === this.name) setTimeout(() => end.onmessage?.({ data })); }
+    close() { ends.delete(this); }
+  };
+  const frames = new BroadcastChannel(FRAMES), told = [];
+  frames.onmessage = ({ data }) => told.push(data.done ? 'done' : data.steps);
+  t.after(async () => {
+    globalThis.BroadcastChannel = own;
+    send({ kind: 'shutdown', seq: 'bye' });
+    await settled(() => posts.some(post => post.seq === 'bye'));
+    if (before === undefined) delete globalThis.self; else globalThis.self = before;
+  });
+  send({ kind: 'init', seq: 'hello', profile: 'production', clockMode: 'worker-local', timeScale: 1, seed: 4242, settings: {}, eventRing: createSimEventRingBuffer(),
+    timeEffectsSnapshot: { generation: 0, revision: 0, requests: {} } });
+  await settled(() => posts.some(post => post.kind === 'ready'));
+  let sequence = 0;
+  const command = (commands, more) => send({ kind: 'clockCommand', commandSequence: ++sequence, lifecycleGeneration: 0, timeScale: 1, commands, steps: 0, ...more });
+  command([{ t: 'rpc', seq: 1, p: { id: 'boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }]);
+  command([{ t: 'mode', seq: 2, p: { mode: 'flight' } }]);
+  send({ kind: 'clockControl', generation: 1, lifecycleGeneration: 0, active: true, timeScale: 1 });
+  const host = worker.currentWorkerHost(), steps = () => Math.round(host.state.simTime * 60);
+  await settled(() => host.state.mode === 'flight' && steps() > 3);
+  const first = steps();
+  march(host, { per: 3 });
+  const seen = [];
+  const draw = async ms => { frames.postMessage(0); await new Promise(next => setTimeout(next, ms)); seen.push(steps()); };
+  await new Promise(next => setTimeout(next, 400));
+  seen.push(steps());
+  for (let i = 0; i < 4; i++) await draw(350);
+  march(host, { per: 12 });
+  await draw(700);
+  const gaps = seen.slice(1).map((step, i) => step - seen[i]);
+  t.diagnostic('steps a frame ' + gaps.join(' '));
+  assert.ok(gaps.slice(0, 4).every(gap => gap >= 3 && gap <= 6), gaps.join());
+  assert.ok(gaps[4] >= 12 && gaps[4] < 15, gaps.join());
+  assert.ok(Math.abs(told.reduce((sum, steps) => sum + steps, 0) - (seen.at(-1) - first)) <= 1, 'the page is told every step it is given: ' + told.join());
+  strikePowers(host);
+  const held = steps();
+  await settled(() => steps() > held + 20, 4_000);
 });
 
 test('each power reaches the bodies laid for it', async t => {
@@ -118,6 +236,31 @@ test('each power reaches the bodies laid for it', async t => {
     read = await play('rig', 8, () => tap('Digit5', on([200, 0])));
     t.diagnostic('launched ' + JSON.stringify(read));
     assert.ok(read.fastest > 150);
+
+    // The films: the same swing as live-powers.mjs flies, then round 9's own light ships with the guns on.
+    for (const code of ['KeyW', 'KeyD']) input.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
+    set = setPower(host, { name: 'swing', right, move: true });
+    input.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW' }, () => null));
+    await h.step(18);
+    const crate = state.entities.get(set.crates[0]), heading = pilot().rot;
+    read = await play('rope:latched', 1, () => tap('KeyF', { ...crate.pos }));
+    input.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyD' }, () => null));
+    await h.step(64);
+    const turned = Math.abs(Math.atan2(Math.sin(pilot().rot - heading), Math.cos(pilot().rot - heading)));
+    assert.equal(readPower(host).held, true, 'the Rope holds through the swing');
+    read = await play('rope:freed', 1, () => tap('KeyF', { ...crate.pos }));
+    t.diagnostic(`swing ${turned.toFixed(1)} rad ${JSON.stringify(read)}`);
+    assert.ok(turned > 1.5 && read.fastest > 100, 'the ship comes round and the crate flies');
+    for (const code of ['KeyW', 'KeyD']) input.ingestLaneDomEvent(flightKeyUpDescriptor({ code }));
+    set = setPower(host, { name: 'round9', right, move: true });
+    await h.step(90);
+    read = readPower(host);
+    t.diagnostic(`round 9 ${set.crowd} ${JSON.stringify(read)}`);
+    assert.ok(read.lightShips + read.alive >= 38, 'forty ships, give or take');
+    assert.ok(read.hull > 30, 'and a pilot who lives to be photographed');
+    assert.equal(setPower(host, { name: 'empty', right, move: true }).foes.length, 0);
+    await h.step(2);
+    assert.equal(readPower(host).lightShips, undefined, 'nobody near');
     assert.notEqual(state.run.phase, 'ended');
     assert.equal(strikePowers(host), true);
   } finally { await h.dispose(); }
