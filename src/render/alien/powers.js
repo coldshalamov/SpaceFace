@@ -75,9 +75,11 @@ export function createPowers(rings, wants, crew) {
     const close = unit((p.age-p.land)/.085), left = unit((p.end-p.age)/Math.max(.001,p.end-p.land));
     const dx = fix.x-at.x, dy = at.z-fix.z, d = Math.hypot(dx,dy);
     const tension = unit(d/(p.r*2)), r = p.r*1.23;
-    put(key, 8, at, r*(1 + .5*(1-close)**2), 1.15 + .36*tension,
-      { sx: .32*dx/(d+r), sy: .32*dy/(d+r), ripple: .45 + p.fight, arrive: .001 });
-    put(key+'lock', 10, fix, r*1.65, 1.34, { mode: 3, a: angle, b: .49, whole: left, spin: -.56, arrive: .045 });
+    const strain = 1-left, phase = (p.age-p.land)*(5+7*strain);
+    const clamp = (.5+.5*Math.sin(phase))**3;
+    put(key, 11, at, r*(1.08 + .5*(1-close)**2 - .12*clamp), 1.12 + .36*tension + .2*clamp,
+      { sx: .32*dx/(d+r), sy: .32*dy/(d+r), ripple: .45 + p.fight, arrive: .001, mode:8, a:phase, b:strain, rise:.42*r, lamp:1.5+clamp });
+    put(key+'lock', 10, fix, r*1.65, 1.34, { mode: 3, a: angle, b: .49, whole: left, rise:.23*r, spin: -.56, arrive: .045 });
     if (d > r*.5) put(key+'line', 2, at, r, 1, { mode: 4, a: dx, b: dy, c: .16*(1-tension), d: fix.y-at.y });
   }
   function bomb(w) {

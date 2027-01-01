@@ -28,6 +28,11 @@ export const surface = /* glsl */`
       vec2 axis = vec2(cos(A.x),sin(A.x));
       p = axis*p.x + vec2(-axis.y,axis.x)*p.y*A.y;
       lightness *= .82 + .32*sin(a);
+    } else if (D.w == 8.) {
+      float grip = pow(.5+.5*cos(3.*a-A.x+.28*curl),4.);
+      p *= 1.-(.09+.07*A.y)*grip;
+      up += grip*D.y;
+      lightness *= .68 + (1.28+.52*A.y)*grip;
     } else if (D.w == 7.) {
       float spiral = a + depth*1.2 + A.x*1.7;
       p = vec2(cos(spiral),sin(spiral))*(1. + wave + depth*.84);
