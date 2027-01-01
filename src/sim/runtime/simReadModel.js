@@ -515,7 +515,8 @@ function projectDomainLeaf(rule, v, state) {
     const tether = state?.player?.tether;
     const targetId = tether?.active ? tether.targetId ?? null : null;
     const body = targetId == null ? null : state?.entities?.get?.(targetId) ?? null;
-    // What the page needs to say which ships letting go now would break: the haul is worker-only.
+    const pilot = body ? state.entities.get(state.playerId) : null;
+    const swing = body ? swingOf(pilot) : null;
     const load = body ? readHaul(state, body) : null;
     out.presentationHold = {
       targetId,
@@ -527,9 +528,8 @@ function projectDomainLeaf(rule, v, state) {
       lumpRadius: load ? haulCarriedBy(state, body.id, body.occupantGeneration ?? null)?.shape?.reach || body.radius : null,
       // Only a haul with ships aboard bursts at the edge of the picture.
       aboard: load ? load.count : 0,
-      // How much of the let-go launch the swing has earned so far. The helm counts it, also worker-only.
-      launchShare: body ? launchShare(swingOf(state.entities.get(state.playerId)).swept) : null,
-      towSeconds: body ? swingOf(state.entities.get(state.playerId)).towSeconds || 0 : 0,
+      launchShare: swing ? launchShare(swing.swept, pilot, body) : null,
+      towSeconds: swing?.towSeconds || 0,
     };
     return out;
   }

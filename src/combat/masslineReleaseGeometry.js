@@ -1,4 +1,4 @@
-import { finite, clampNumber, finiteXZ } from '../core/math.js';
+import { finite, clampNumber, finiteXZ, positive, smoothstep } from '../core/math.js';
 
 /**
  * Exact free-flight contact and a bounded, explicitly conditional COAST-window forecast.
@@ -48,13 +48,21 @@ const LINE_DETACH_BOOST_DV = 130;
 const LINE_DETACH_SHARE = 0.45;
 const LINE_DETACH_MIN_SPEED = 8;
 
-// Letting go of a loaded line pays this much of the launch however short the swing was, and all of it from
-// half a lap on.
+// A quick release still gives a nudge, even when the payload is light.
 const LINE_LAUNCH_MIN_SHARE = 0.25;
 
-/** The share of the launch he has earned by going `swept` radians round his load. Pure. */
-export function launchShare(swept) {
-  return LINE_LAUNCH_MIN_SHARE + (1 - LINE_LAUNCH_MIN_SHARE) * clampNumber(finite(swept) / Math.PI, 0, 1);
+// At half the pilot's mass the load goes round the ship. At twice its
+// mass the ship goes round the load. Catch and release use the same curve.
+export function anchorLeverage(pilot, anchor) {
+  const mass = positive(anchor?.physicsBody?.mass, positive(anchor?.mass, 0));
+  if (!mass || anchor.physicsBody?.dynamic === false) return 1;
+  const ship = positive(pilot?.physicsBody?.mass, positive(pilot?.mass, 1));
+  return smoothstep((mass / (mass + ship) - 1 / 3) * 3);
+}
+
+export function launchShare(swept, pilot, anchor) {
+  const turn = clampNumber(finite(swept) / Math.PI, 0, 1);
+  return LINE_LAUNCH_MIN_SHARE + (1 - LINE_LAUNCH_MIN_SHARE) * turn * anchorLeverage(pilot, anchor);
 }
 
 /**

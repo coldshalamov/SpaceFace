@@ -9,7 +9,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
-import { positive, clampNumber, smoothstep } from '../core/math.js';
+import { positive, clampNumber } from '../core/math.js';
 import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
   liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates, appendFieldCandidates,
@@ -66,7 +66,7 @@ import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
 import { stepRopeYank } from '../combat/hullTopple.js';
 import { notePilotLaunch } from '../combat/pilotStrike.js';
-import { launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { anchorLeverage, launchShare, lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 import { letGo, tellSling } from '../core/flight/kick.js';
 import { startPush, stepPush } from '../core/flight/shapedPush.js';
 import { leanPastPush } from '../core/flight/hullLean.js';
@@ -2355,10 +2355,6 @@ export const tetherGameplay = {
    */
   _contactKick(player, anchor) {
     if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return 0;
-    const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
-    const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
-    const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
-      ? 1 : anchorMass / (anchorMass + playerMass);
     const rx = finite(player.pos.x) - finite(anchor.pos.x);
     const rz = finite(player.pos.z) - finite(anchor.pos.z);
     const radius = Math.hypot(rx, rz);
@@ -2366,9 +2362,8 @@ export const tetherGameplay = {
     const rvx = finite(player.vel.x) - finite(anchor.vel.x);
     const rvz = finite(player.vel.z) - finite(anchor.vel.z);
     const cross = rx * rvz - rz * rvx;
-    // Arm share 1/3 is a load of half his weight, 2/3 one of twice it.
     const dv = Math.min(CONTACT_KICK_MAX_DV, CONTACT_KICK_SHARE * Math.abs(cross) / radius)
-      * smoothstep((armShare - 1 / 3) * 3) * hullRule(this.state, player, 'latchKickMult');
+      * anchorLeverage(player, anchor) * hullRule(this.state, player, 'latchKickMult');
     return dv >= CONTACT_KICK_FELT_DV ? dv * Math.sign(cross) : 0;
   },
 
@@ -2423,7 +2418,7 @@ export const tetherGameplay = {
     const swing = swingOf(player);
     const dv = lineLaunchDv(x, z, vx, vz, finite(geometry ? geometry.bvx : anchor.vel?.x),
       finite(geometry ? geometry.bvz : anchor.vel?.z),
-      hullRule(this.state, player, 'launchMult') * launchShare(swing.swept), swing.towSeconds);
+      hullRule(this.state, player, 'launchMult') * launchShare(swing.swept, player, anchor), swing.towSeconds);
     if (!(dv > 0)) return 0;
     startPush(player, 'launch', { dv, x: vx / speed, z: vz / speed, steps: LAUNCH_STEPS });
     return dv;

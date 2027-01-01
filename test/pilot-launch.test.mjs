@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { notePilotLaunch, pilotBowReady, pilotLaunching, spendPilotLaunch } from '../src/combat/pilotStrike.js';
-import { lineLaunchDv } from '../src/combat/masslineReleaseGeometry.js';
+import { launchShare, lineLaunchDv } from '../src/combat/masslineReleaseGeometry.js';
 import { startPush, stepPush } from '../src/core/flight/shapedPush.js';
+
+test('the same half turn sends the pilot farther off rock than off a light pot', () => {
+  const pilot = { mass: 35 };
+  const launch = mass => lineLaunchDv(90, 0, 0, 150, 0, -150, launchShare(Math.PI, pilot, { mass }));
+  const full = lineLaunchDv(90, 0, 0, 150, 0, -150);
+  assert.equal(launch(10), full / 4);
+  assert.ok(launch(10) < launch(27) && launch(27) < launch(35) && launch(35) < launch(70));
+  assert.equal(launch(70), full);
+  assert.equal(launch(1458), full);
+  assert.equal(launchShare(Math.PI, pilot, { physicsBody: { dynamic: false, mass: 5 } }), 1);
+  assert.equal(launchShare(0, pilot, { mass: 10 }), 0.25);
+  assert.equal(lineLaunchDv(90, 0, 200, 0, 190, 0, launchShare(0, pilot, { mass: 10 }), 1), 16);
+});
 
 function cut(speed = 78, span = 70) {
   const state = { playerId: 7, simTime: 1, tick: 60 };
