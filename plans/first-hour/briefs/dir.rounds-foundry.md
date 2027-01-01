@@ -23,14 +23,14 @@ Run `node scripts/ci/look.mjs hold aim delay rope` to read four [pilots](../../.
 | Put the gun down in R2 · `rope` | Zero shots, 188 damage taken and a Corsair still fighting with 64 hull after 79 seconds. Only one of three blasts hit in the last duel. Compare when the pilot lets go against when the Raider crosses the blast radius. Two stuck Wasps moved 40 and 58 WU. Watch for a visible jump when a Wasp gets free. |
 | Stick Bomb to the moving core · `bomb` | The [loaded throw](../../../test/helpers/swarmBombCarry.mjs) predicted and stuck to rock 327 at tick 698. It launched with three wrecks at 968 and burst at 975. The straight crate and pot throws also stuck where predicted. Six of nine attempts to catch a moving ship stuck to asteroid 334. Try a shorter sidestep and compare the first thing to reach the cable against the preview. |
 | Wait, track or throw · `bruiser` | The [R4 pilot](../../../test/helpers/swarmBruiserFight.mjs) cleared with the gun in 42.7 seconds. An early eight-wreck release hit the Loose Cannon first. Waiting for the charge put all eight on the line and the Bruiser in front. The first impact at 84 WU/s broke its bow, clearing in 46.2 seconds for 20 bonus Scrap. Can a new pilot see when to release without knowing the timing? |
-| Return the broadside · `maw` | At tick 875, [the R5 pilot](../../../test/helpers/swarmMawFlight.mjs) sent a shell back for 95.2 damage before using the gun. Casting off the next catch and changing sides three times won at tick 3,194 with 20 hull left and 25 bonus Scrap. The kill paid. Both halves and the [jaw](../../../src/data/swarmMawOffcut.js) were absent at the instant of death. Check `maw` for the split and `maw-jaw` for the staged view half a second after a separate kill. Can the pilot spot the loose jaw and carry it into R6? |
+| Return the broadside · `maw` | On [98121a50ae](https://github.com/coldshalamov/SpaceFace/actions/runs/53113646721), the Rope held for 20 ticks. The pilot returned a shell for 95.2 damage, won at tick 3,009 with 135 hull and collected 25 Scrap. Both halves and the 40-tonne jaw appeared. Can the pilot spot the jaw and carry it into R6? |
 | Carry a Bruiser · `charge` | [The R6 release](../../../test/helpers/swarmChargeFight.mjs) took strength from 99 to 174, cleared in 62.4 seconds and paid 30 bonus Scrap. The hull weighed 150 tons. Check a split hull on its own mass. |
 
 [Repeat on `09c3f4c359`](https://github.com/coldshalamov/SpaceFace/actions/runs/53006713784) with `node scripts/ci/look.mjs rope bomb ace maw keelbreaker --run=53006713784`. Hold seed 73311 except where noted.
 
 - **R2** • The Rope pilot finished in 3,418 ticks without firing, took 179 damage, kept all 260 hull and collected 10 Scrap.
 - **Bomb** • A short sidestep put Wasp 340 in the preview. Bomb stuck to it at tick 370 and burst at 382. Nine kills, zero shots. The long sidestep still caught rock 334 and the preview showed that rock.
-- **R5** • At 20 ticks the pilot was missing the required hold on the Maw. The earlier paid return needs another check. In the separate Mule charge on seed 4242, the Maw hit body 366 two ticks before it hit the pilot. That blow added 588 WU/s before the bow arrived. Compare direct and indirect hits against the same speed limit.
+- **R5** • The missed catch on this revision was fixed by the [newer pilot run](https://github.com/coldshalamov/SpaceFace/actions/runs/53113646721). On seed 4242 the Mule peaked at 347 WU/s meeting the charge and 351 WU/s on the longer run. Check the contact and the separate staged picture independently.
 - **R10** • After 22 shots and a throw, the opening press killed ace 342 at 6.9 seconds. The pilot stopped there. Check the 50 Scrap separately at clear.
 
 For a new play session, let someone choose the move. Watch where they look, whether they notice the other pack and whether they can tell what landed the kill. A repeatable input sequence measures the opportunity. Only a pilot can say if it was worth taking.
@@ -245,7 +245,7 @@ Use [the course](../../../src/data/swarmCourse.js) for the actual opening, turn 
 
 **32 ships** • Five Wasps, four Choir and two Corsairs cover the approach. A Picket is due at four seconds. The three Reavers have seats on the freight. The first loaded departure starts Kiln’s call. Compare the [missile defenses](../../../docs/GAME_EVIDENCE.md) under `picket` separately from the delivery.
 
-**Returned the parcel unopened.** Pull a loaded container off the line before its rider steps down. Keep it moving until it carries the rider out for 60 Scrap. A stalled box puts the passenger back in the fight. A cut alone, someone else’s pull or a replacement rider earns nothing. Compare ordinary towing and reeling with `node scripts/ci/look.mjs delivery`. The [freight test](../../../test/swarm-course-twists.test.mjs) supplies tension directly. Only the pilot run checks whether the controls can produce it. Check the [award at clear](../../../test/swarm-round-ledger.test.mjs) separately.
+**Returned the parcel unopened.** Pull a loaded container off the line before its rider steps down. Keep it moving until it carries the rider out for 60 Scrap. A stalled box puts the passenger back in the fight. A cut alone, someone else’s pull or a replacement rider earns nothing. Follow the marked lane into the tunnel. A box driving into the side wall does not count. The old finish lay beyond the tunnel cap. In [the old approach](https://github.com/coldshalamov/SpaceFace/actions/runs/53113646721) the closest box stayed 470 units away. Starting alongside the marked track caught two boxes locally. Check the sustained pull and the exit separately. Compare ordinary towing and reeling with `node scripts/ci/look.mjs delivery`. The [freight test](../../../test/swarm-course-twists.test.mjs) supplies tension directly. Only the pilot run checks whether the controls can produce it. Check the [award at clear](../../../test/swarm-round-ledger.test.mjs) separately.
 
 ### 13 · Lights Out
 
@@ -268,163 +268,68 @@ Use [the course](../../../src/data/swarmCourse.js) for the actual opening, turn 
 Each remaining round should give the pilot a new use for something they already know.
 
 ### 16 · Rush Hour
-- **New relation:** freight (12) × Wasps: traffic is their cover and your weapon.
-- **34 ships** • Five Wasps, four Choir, four Reavers, three Corsairs and three Darts. The weights are 4, 3, 3, 3 and 2.
-- **Law:** freight in both lanes at twice the cadence.
-- **First two seconds:** amber lights blink in both lanes; a horn from the west portal; five Wasps tucked behind the parked string.
-- **Flourish:** `f => (f.module.strings || 0) > 0 && f.freightStruck === 0` · "Clean through traffic." (the Rush Hour module counts `strings` departed, so a round with no traffic never stamps)
-- **Kiln:** Open "Both lanes run. Let traffic do it." · Turn (`twist`: first rush string departs) "Mind the gap. Or don't." · Clear "Traffic's moving. You're not under it."
-- **Music:** open pulse · turn bass.
+
+**Clean through traffic.** Watch a loaded train leave, then clear without getting hit by freight for 80 Scrap. Kiln calls the first departure. A warning, an empty lane or a train from another round cannot qualify. Compare the first departure with the pilot’s contact count in `node scripts/ci/look.mjs passage`.
 
 ### 17 · No Small Change
-- **New relation:** the size of a throw × point defence.
-- **35 ships** • Five PD Screens, three Bruisers, three Anchors and eight Wasps. The weights are 5, 4, 3 and 2.
-- **Law:** banks: a thrown heavy meets the wall at full speed.
-- **First two seconds:** Bruisers and Anchors already in the room at north-west and north-east; a PD tracer stream test-fires at a pebble.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'pd_screen_escort' && (k.by === 'bruiser_brawler' || k.by === 'field_anchor_controller'))` · "Paid in large bills."
-- **Kiln:** Open "Small things die. Throw something big." · Turn (`half`) "Their screen eats pebbles. Feed it furniture." · Clear "Big notes only. Good."
-- **Music:** open pulse · turn bass.
+
+**Paid in large bills.** Send a Bruiser or Anchor through a point defence Screen for 85 Scrap. The heavy must land the killing blow with credit to the pilot. Compare a glancing hit followed by gunfire.
 
 ### 18 · Highway Robbery
-- **New relation:** Reavers × your Scrap: money on the glass becomes a target.
-- **Timed** • Survive for 60 seconds. Ten Reavers and nine Wasps start the chase. Reaver and Wasp weights are 7 and 4. Track stolen Scrap separately from surviving ships.
-- **Law:** alternating shutters cross the chase.
-- **First two seconds:** four Reavers at the front door, call flares lit; your Scrap glowing on the glass.
-- **Flourish:** `f => (f.module.thefts || 0) >= 1 && (f.module.scrapEscaped || 0) === 0` · "Robbed the robbers." (the highway robbery module sets `thefts` on each lift and `scrapEscaped` when a thief leaves the room carrying)
-- **Kiln:** Open "They steal Scrap. Chase them down." · Turn (`twist`: first theft) "That was your money. Allegedly." · Clear "Recovered goods. Minus handling."
-- **Music:** open pulse · turn lead.
+
+**Robbed the robbers.** Survive a minute. Let a Reaver steal real Scrap, chase it down and recover every credit before the bell for a tenth of the timed purse. A thief still carrying money at the bell costs the bonus, even if nobody escaped.
 
 ### 19 · The Law
-- **New relation:** the room's own rules × the enemy: Lawmen obey lane lights.
-- **37 ships** • Seven Lawmen, six Cutters and six Wasps. The weights are 5, 5 and 2.
-- **Law:** lane lights and freight.
-- **First two seconds:** three Cutters at the north-west door, an EMP ring blooming; one Lawman brakes hard at an amber lane light.
-- **Flourish:** `f => f.killOrder.some(k => k.loot === 'patrol_lawman' && k.by === 'freight')` · "Booked the law under freight."
-- **Kiln:** Open "They stop for lane lights. Bait them." · Turn (`half`) "Officer. Lovely evening for a crossing." · Clear "No witnesses. No paperwork."
-- **Music:** open pulse · turn bass.
 
-### 20 · The Yardmaster (boss)
-- **New relation:** the room's freight becomes the boss's weapon.
-- **26 ships** • The Yardmaster, four Wasps, three Corsairs and three Choir. The fighter weights are 5, 3 and 3.
-- **Law:** freight lanes the boss reverses, and shutters.
-- **First two seconds:** the lights drop; the crane hook swings on its rail; both lanes' lights flick red.
-- **Flourish:** `f => f.killOrder.some(k => k.boss && k.by === 'freight')` · "Delivered the Yardmaster."
-- **Kiln:** Open "Watch the lanes. They'll turn mid-fight." · Turn (`twist`: first lane reversal) "He's rerouted you. Reroute him." · Clear "Yard's closed. Lights off behind you."
-- **Music:** open pulse, bass · turn lead.
+**Booked the law under freight.** Lead a Lawman or Cutter into the train for 95 Scrap. The train must finish the job. Check a freight graze followed by a gun kill against the same crossing.
+
+### 20 · The Yardmaster
+
+**Delivered the Yardmaster.** Watch for the actual reversal. Put the boss under a train, or hit him with a container and finish him in the three seconds he staggers, for 100 Scrap. Compare the next tick outside the window.
+
+The [round ledger](../../../test/swarm-round-ledger.test.mjs) and [twist checks](../../../test/swarm-course-twists.test.mjs) cover scoring and event order. A player still has to find and pull off each move.
 
 ### 21 · The Wall
-- **36 ships** • Seven Wasps, four Bruisers, four Lawmen and four Anchors. Reinforcements favor Bruisers, then Anchors and Lawmen. Try the exposed flank before taking the wall head on.
 
-#### Trial only • Overtime
-
-Try the existing exposed side and a sling first. Keep the crane race as a separate experiment only if pilots need another reason to race.
-
-- **New relation:** speed buys a weapon. The round's clock is the crane lowering a billet, and killing fast wins it.
-- **Proposed group (36):** opening Wasp 6 (front, tick 0), Wasp 6 (rear, tick 12), Reaver 6 (nw, tick 24), Corsair 1 (ne, tick 36, `role: 'pressure'`) = 19 (the round's opening pressure); stream Corsair 5 : Bruiser 6 : Choir 6 for the last 17 (about 5 / 6 / 6). One Reaver package of the six is `count: 1, role: 'elite'`; the other five follow as one package.
-- **The rule:** at round start the crane runs one billet to the drop (2.5 s) and **holds it 40 s** with the floor stencil lit the whole hold. A chip on the glass counts it down: `OVERTIME` with 40 s. When owed kills reach **24**, the clamp trips at once and the billet falls free: an ordinary billet (`FOUNDRY_BILLET`: one strike flattens any non-boss hull). If the 40 s run out first, the trolley carries the billet back to the hoist house and melts it: no billet this round. No other crane load runs this round.
-- **Law:** the bridge crane's billet: one strike flattens any hull but a boss.
-- **First two seconds:** a billet hangs from the crane 60 WU above mid-rail, its stencil ring lit on the deck; the `OVERTIME 40` chip; six Wasps at the front door.
-- **Flourish:** `f => f.killOrder.filter(k => k.by === 'billet').length >= 2` · "Paid the late shift in steel."
-- **Kiln:** Open "Clear the floor before the billet drops." · Turn (`twist`: clamp trips or the billet is reclaimed) "Late shift's in. Clock's off." · Clear "Overtime paid. Don't expect it twice."
-- **Music:** open pulse, bass · turn lead.
+**Punched through with a Wasp.** The Bruisers step forward. Use a Wasp from the loose line against a Bruiser or a flank Anchor for 105 Scrap. A Lawman makes a useful comparison target. Check which body landed the fatal hit.
 
 ### 22 · Chain Gang
-- **New relation:** their tethers × mass: swing one body and its partner comes too.
-- **37 ships** • Six Wasps, five Choir, four Tether Raiders and four Reavers. The weights are 4, 4, 4 and 3.
-- **Law:** loose plate cover and the walls.
-- **First two seconds:** pairs joined by red tethers drift through the front door; a heavy Tether Raider anchors a light Wasp.
-- **Flourish:** `f => (f.module.pairsTogether || 0) >= 1` · "Bagged a pair in one swing." (the chain gang module sets `pairsTogether` when both ends of one tether die within 0.5 s)
-- **Kiln:** Open "Swing one. You'll swing them all." · Turn (`half`) "Chained together. Dying together. Romantic." · Clear "Chain's broken. Gang's buried."
-- **Music:** open pulse · turn bass.
+
+**Swung one into the other.** Kill a ship with its own assigned partner for 110 Scrap. Try both ends, including the third ship that can join a pair. A new ship reusing the old partner’s number must fail.
 
 ### 23 · The Choir
-- **New relation:** one hidden body's life is the whole pack's armour.
-- **38 ships** • One singer and eighteen more Zealots. Choir and Wasp weights are 8 and 2. Check who died first before awarding the trick.
-- **Law:** the absorbent screen keeps the pack bunched.
-- **First two seconds:** Zealots step out of every door at once in a ring; a teal guard link threads from one of them to six packmates.
-- **Flourish:** `f => f.killOrder.find(k => k.loot === 'choir_zealot')?.singer === true` · "Shot the conductor."
-- **Kiln:** Open "Find the singer. Break the song." · Turn (`twist`: the singer dies) "Silence. Finally. Carry on." · Clear "No encore."
-- **Music:** open pulse, harmony (the song) · cut harmony at the turn.
+
+**Shot the conductor.** Follow the guard link. Make the singer the first Choir kill for 115 Scrap. Any earlier Choir death spoils the attempt. The pilot must earn the kill, by gun or by using the room.
 
 ### 24 · Everything Must Go
-- **New relation:** the shop × a siege: half price while the room doubles.
-- **Timed** • Survive for 90 seconds. Shop under fire from Wasps, Choir, Reavers, Corsairs and Darts. Surviving ships follow into the Anvil fight.
-- **Law:** the furnace takes what you throw.
-- **First two seconds:** every pad lamp flips to a red half-price stencil; a till bell; the crowd already through three doors.
-- **Flourish:** `f => f.padsBought >= 3` · "Bought low under fire."
-- **Kiln:** Open "Half price. Double trouble. Ninety seconds." · Turn (`half`) "Stock's moving. So are they." · Clear "Sale's over. Receipts in the furnace."
-- **Music:** open pulse, bass · turn lead.
 
-### 25 · The Anvil (boss)
-- **New relation:** the thing that will not move is your anchor.
-- **28 ships** • The Anvil has a PD Screen, a Bruiser, three Wasps, two Choir and two Darts. Wasps, Darts and Choir continue at weights 5, 4 and 3.
-- **Law:** the crusher's jaws.
-- **First two seconds:** the Anvil sits dead centre, unmoved by the crusher's first bite; Wasps at three gates.
-- **Flourish:** `f => f.killOrder.some(k => k.boss && k.by === 'crusher')` · "Fed the Anvil to the crusher."
-- **Kiln:** Open "It won't move. Feed it everything else." · Turn (`bossHalf`) "Dented. Barely. Keep hammering." · Clear "Anvil's scrap. Scrap's mine."
-- **Music:** open pulse, bass · turn lead.
+**Bought low under fire.** Spend Scrap at two different pads before the ninety-second sale closes. The floor must have applied its discount. Buying twice at one pad or taking a free swap counts at most once. Check both sides of the deadline.
+
+### 25 · The Anvil
+
+**Split the seam.** Watch for recovery after the rivet sweep. Throw mass into the exposed stern for 125 Scrap. Check the hit for an open seam, the pilot’s throw and actual damage. A drifting rock can hurt the Anvil without earning the bonus.
 
 ### 26 · The Umbrella, Again
-- **38 ships** • Two Wardens split the lane. Eight Lancers and nine Wasps arrive with them. Lancer, Warden and Wasp weights are 5, 4 and 3.
 
-#### Trial only • Return to Sender
-
-Use the working Picket in Delivery to judge a returned missile. Eight racks need a readable way to intercept or reuse their ordnance even after a miss.
-
-
-- **New relation:** their ordnance is your only damage.
-- **The rule:** for this round the pilot's guns fire paint: player gun projectiles deal 0 damage and 0 impulse, and each hit leaves a pink (#ff3fd4) spray-smiley splat for 1.2 s. Paint cannot shoot a missile down either. The Rope, Telekinesis, the powers, thrown bodies and the room kill as normal. This proposal needs a spent missile that the pilot can rope and throw as a bomb.
-- **Proposed group (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries its own seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
-- **Law:** banks: a redirected missile blows on whatever it meets.
-- **First two seconds:** eight Pickets along the north wall, two missile pods glowing on each; your first trigger pull splashes pink smileys on the deck.
-- **Flourish:** `f => f.killOrder.filter(k => k.loot === 'picket' && k.by === 'missile').length === 8` · "Returned the picket's mail." (`by: 'missile'` when the impactor is an enemy seeker body)
-- **Kiln:** Open "Guns fire paint tonight. Use their mail." · Turn (`twist`: the first `swarm:returnToSender`) "Return to sender." · Clear "All post delivered. None signed for."
-- **Music:** open pulse · turn lead.
+Drop both Wardens within ten seconds of each other for 130 Scrap. Either wing can go first. Compare a pilot kill on each wing with a stray kill on one.
 
 ### 27 · Tailgate
-- **New relation:** a heavy rides the traffic; cover that moves with the lane.
-- **39 ships** • Twelve Wasps, six Corsairs and a Bruiser on the freight string. The stream favors Bruisers, then Wasps and Corsairs.
-- **Law:** the freight lane.
-- **First two seconds:** a plated Bruiser crouched on the third container of the west string; Wasps fanning from two gates.
-- **Flourish:** `f => (f.module.riderKilledSeated || 0) >= 1` · "Knocked him off his ride." (the tailgate module sets `riderKilledSeated` when the seated heavy dies before stepping off)
-- **Kiln:** Open "He rides freight. Hit him from the lane." (replaces the nine-word line) · Turn (`twist`: the string departs) "Fare dodger, third carriage." · Clear "Ticket inspected. Passenger discarded."
-- **Music:** open pulse · turn bass.
+
+**Caught him in his seat.** Kill the Bruiser while he is still riding live freight for 135 Scrap. Compare the same shot just after he steps down.
 
 ### 28 · Black Friday
-- **40 ships** • Four Wasps and one of each of fifteen other ship types. The stream gives each type equal weight before build pressure. Test using the falling objects to screen a throw.
 
-#### Trial only • Last Orders
-
-Try the existing falling cargo before building a timed lighting puzzle. Keep the player’s purchased pads intact in the live round.
-
-- **New relation:** the shop's lamps × Ghosts × the dark: light is cover, and it is running out.
-- **The rule:** the room falls to a quarter light over 2 s (`swarm:arenaLights` 0.25, as Lights Out). Every Foundry pad lamp is a pool of cover the size of its light range (wall gun 190 WU, the Crate 160, the Forge 250, Tap 150, repair rack 160): a cloaked body inside a lit pool loses its cloak for 2 s, renewed every tick it stays. A bell rings and one pad goes dark every 6 s from 10 s in, in this order: Tap west (10 s), Tap east (16 s), wall gun north-east (22 s), wall gun south (28 s), repair rack (34 s), the Crate (40 s). The Forge pad stays lit to the end. A dark pad cannot be bought. All pads relight at round clear.
-- **Proposed group (40):** Ghost 16, Wasp 14, Lancer 6, Reaver 4. Opening: Ghost 1 (`role: 'elite'`, front, tick 0), Wasp 6 (rear, tick 0), Ghost 5 (nw, tick 12), Wasp 4 (ne, tick 24), Lancer 3 (diagonal_a, tick 36) = 19 (the round's opening pressure). Stream Ghost 10 : Wasp 4 : Lancer 3 : Reaver 4 (about 10 / 4 / 3 / 4).
-- **Law:** the dark and the pad lamps.
-- **First two seconds:** the hall at quarter light; seven amber pad lamps the only colour; a bell rings twice; shimmer ripples at two doors.
-- **Flourish:** `f => (f.module.ghosts || 0) > 0 && f.module.ghostsInLight === f.module.ghosts` · "Served every one under the lamp." (the module counts Ghost kills and those whose victim stood inside a lit pool)
-- **Kiln:** Open "Last orders. Stay where the lamps are." · Turn (`twist`: the Crate's lamp goes dark) "One lamp left. Drink up." · Clear "Closing time. Out you go."
-- **Music:** open pulse · turn bass · mute harmony.
+**Three kinds of scrap.** Use the room to kill three distinct enemy types for 140 Scrap. Another Wasp cannot stand in for the third type. Try a mix of slings and machinery.
 
 ### 29 · Quiet
-- **New relation:** time × every gate at once: nerve.
-- **40 ships** • Nine Wasps, four Choir, four Reavers and two Corsairs. The weights are 5, 3, 3 and 2.
-- **Law:** all eight gates at once.
-- **First two seconds:** silence; the `QUIET 40` chip; eight gate lamps lit; only the Escapement ticks.
-- **Flourish:** `f => f.killOrder.filter(k => k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10` · "Dropped ten in ten seconds."
-- **Kiln:** Open "Forty quiet seconds. Then every gate opens." · Turn (`twist`: the gates open) "Now." · Clear "Peace was nice while it lasted."
-- **Music:** open none (pulse muted) · turn pulse, bass, lead.
 
-### 30 · The Forge Regent (boss)
-- **New relation:** every machine in the room at once.
-- **30 ships** • The Forge Regent, four Wasps, three Darts and three Choir. The fighter weights are 4, 3 and 3.
-- **Law:** furnace and crusher together.
-- **First two seconds:** the lights drop; furnace and crusher both lit; the Regent's crown glows over the furnace mouth.
-- **Flourish:** `f => f.killOrder.some(k => k.boss && k.burn)` · "Crowned the Regent in slag."
-- **Kiln:** Open "Feed furnace. Dodge furnace. Kill Regent." · Turn (`bossHalf`) "Half a crown. Take the rest." · Clear "Thirty. Somebody fetch my good pen."
-- **Music:** open pulse, bass · turn lead.
+**Dropped ten in ten seconds.** Use the quiet to set up the first swing. Count ten pilot kills in the ten seconds starting at the actual turn for 145 Scrap. Check a missing turn and an accidental kill among the ten.
 
----
+### 30 · The Forge Regent
+
+**Returned the crown.** In the last act, take the crown plate from this fight and drive it back into the Regent for 150 Scrap. Check that it did damage. An ordinary plate and a rejected collision both miss.
+
+For these ten rounds, check [the scoring tests](../../../test/swarm-round-ledger.test.mjs) first. The tests supply events. Verify each move with ordinary controls before calling it practical.
 
 ## Part C · Who owns the result
 
