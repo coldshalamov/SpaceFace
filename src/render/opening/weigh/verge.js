@@ -5,7 +5,7 @@ import { centre } from './bore.js';
 // The pour gangs measured from the shutter. Every fifty metres the foreman
 // put the same tin stencil back down on the outside of the tyre marks.
 export function shoulder(road, box) {
-  const paint = punches(road, 320, 0xd2ac62);
+  const paint = punches(road, 320, 0x866d47);
   const lay = new T.Matrix4().makeRotationY(Math.PI).multiply(new T.Matrix4().makeRotationX(-Math.PI / 2));
   for (let m = 0; m <= 500; m += 50) {
     const z = m - 994, x = centre(z) + 5.2;
@@ -19,7 +19,25 @@ export function shoulder(road, box) {
         width, .81 * width, width * 1.43, a, i, a * 1.57);
     }
   }
-  paint.finish();
+  const marks = paint.finish();
+  marks.material.dispose();
+  marks.material = new T.ShaderMaterial({
+    vertexShader: `
+      varying vec3 roadAt;
+      void main(){
+        roadAt=(instanceMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(roadAt,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 roadAt;
+      void main(){
+        float cut=sin(roadAt.x*41.+sin(roadAt.z))+.56*sin(roadAt.z*6.+roadAt.x*4.);
+        if(cut<-.68 || (abs(roadAt.z+944.)<2. && roadAt.x<5.3+.27*cut)) discard;
+        gl_FragColor=vec4(vec3(.17,.096,.029)*(.52+.24*cut)*exp(-.012*distance(cameraPosition,roadAt)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
   box(5, 2.1, -3.435, -983, .38, .13, .45, 0, -.2);
   for (let i = 0; i < 4; i++) box(5, 1.97 + i * .104, -3.45, -982.68, .085, .1, .31, 0, .14 * i);
   box(5, 1.84, -3.43, -982.96, .125, .124, .31, 0, -.61);

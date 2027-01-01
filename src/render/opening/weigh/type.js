@@ -54,6 +54,7 @@ export function punches(root, capacity, color) {
       if (batch.count > capacity) throw new Error('Weighhouse punch capacity');
       batch.instanceMatrix.needsUpdate = true;
       batch.computeBoundingSphere();
+      return batch;
     },
   };
 }

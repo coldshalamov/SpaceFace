@@ -162,7 +162,10 @@ export const concrete = `
     base += vec3(.052,.042,.031)*(scrape+.36*groove)*smoothstep(.1,.65,pool);
     float crossing = 1.-smoothstep(.22,.35,abs(mod(p.z+17.,50.)-25.));
     float paint = max(apron,crossing*(1.-.91*track)*step(abs(x),7.5));
-    base = mix(base,vec3(.42,.24,.056),paint*clamp(.27+ore*4.,0.,1.));
+    float scab = sin(31.*x+2.*sin(p.z*.8))+sin(x*4.+p.z*1.3)+sin(.54*p.z);
+    float skids = smoothstep(-.84,.5,scab+ore*3.);
+    paint *= skids*(1.-.87*track)*(1.-.94*oil)*(1.-.55*wet);
+    base = mix(base,vec3(.217,.142,.052),paint*.71);
     base *= (1.-seam*clamp(.98-ore*3.,.18,.91))*(1.-grate*(.9-.53*slots));
     float band = 1.-smoothstep(.22,1.9,abs(mod(p.z+eye.z*9./max(.19,eye.y)+10.,20.)-10.));
     return base + wet*vec3(.013,.016,.015) + oil*vec3(.005,.006,.005)
