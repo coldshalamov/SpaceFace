@@ -615,7 +615,7 @@ function steerBuyerChord(owner, e, target, reach, speed) {
     const dx = target.x - e.pos.x, dz = target.z - e.pos.z, distance = Math.hypot(dx, dz);
     if (!(distance > 0)) { hold(e); return false; }
     const ux = dx / distance, uz = dz / distance;
-    candidates: for (const width of [75, 110, 150]) for (const side of [-1, 1]) {
+    candidates: for (const width of [55, 75, 110, 150]) for (const side of [-1, 1]) {
       const point = { x: e.pos.x - ux * 20 - uz * width * side,
         z: e.pos.z - uz * 20 + ux * width * side };
       const next = { x: blocker.pos.x + ux * 55 - uz * width * side,
