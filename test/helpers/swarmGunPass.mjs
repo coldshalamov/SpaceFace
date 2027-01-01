@@ -25,3 +25,14 @@ export function passAcross(h) {
     key('KeyW', Math.abs(error) < 0.72 && (speed < 130 || distance > 240));
   };
 }
+
+export function steer({ pilot, hold, up }, point) {
+  const x = point.x - pilot.pos.x, z = point.z - pilot.pos.z;
+  const angle = Math.atan2(z, x) - pilot.rot;
+  const error = Math.atan2(Math.sin(angle), Math.cos(angle));
+  const brake = Math.hypot(x, z) < 10 + Math.hypot(pilot.vel.x, pilot.vel.z) * 0.25;
+  (error < -0.2 ? hold : up)('KeyA');
+  (error > 0.2 ? hold : up)('KeyD');
+  (brake ? hold : up)('KeyX');
+  (!brake && Math.abs(error) < 0.6 ? hold : up)('KeyW');
+}

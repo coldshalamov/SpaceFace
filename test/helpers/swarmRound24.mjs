@@ -7,7 +7,7 @@ import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import { SWARM_FLOOR_ARM_REQUEST, nearestSwarmFloorPad, swarmFloorPadCanBuy, swarmFloorPadQuote } from '../../src/data/swarmFloor.js';
 import { SWARM_EMG_PRICE_FACTOR, SWARM_EMG_SECONDS } from '../../src/data/swarmTwists.js';
 import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
-import { gunLead, passAcross } from './swarmGunPass.mjs';
+import { gunLead, passAcross, steer } from './swarmGunPass.mjs';
 import { compareHaul } from './swarmHaulPilot.mjs';
 
 const wave = 24, seed = 73311, hullId = 'ship_hornet', arenaId = 'helios_core';
@@ -64,17 +64,6 @@ export function armSalePad({ state, bus }, pad) {
   if (!pad || nearestSwarmFloorPad(state) !== pad) return false;
   bus.emit(SWARM_FLOOR_ARM_REQUEST, swarmFloorPadQuote(pad));
   return true;
-}
-
-function steer({ pilot, hold, up }, point) {
-  const x = point.x - pilot.pos.x, z = point.z - pilot.pos.z;
-  const angle = Math.atan2(z, x) - pilot.rot;
-  const error = Math.atan2(Math.sin(angle), Math.cos(angle));
-  const brake = Math.hypot(x, z) < 10 + Math.hypot(pilot.vel.x, pilot.vel.z) * 0.25;
-  (error < -0.2 ? hold : up)('KeyA');
-  (error > 0.2 ? hold : up)('KeyD');
-  (brake ? hold : up)('KeyX');
-  (!brake && Math.abs(error) < 0.6 ? hold : up)('KeyW');
 }
 
 export async function roundTwentyFour(play = 'buy') {
