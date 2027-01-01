@@ -99,6 +99,23 @@ function seatClearOfStartingCrate(state, anchor, crate, dx, dz, radius, openingL
   return null;
 }
 
+/** Cover never appears inside a ship. A seat that is already clear stays where it was drawn. */
+function seatClearOfBodies(state, anchor, dx, dz, radius) {
+  const distance = Math.hypot(dx, dz);
+  const bearing = Math.atan2(dz, dx);
+  for (let step = 0; step <= 12; step++) {
+    for (const direction of step ? [1, -1] : [0]) {
+      const angle = bearing + direction * step * Math.PI / 12;
+      const x = step ? distance * Math.cos(angle) : dx;
+      const z = step ? distance * Math.sin(angle) : dz;
+      if (swarmPlacementIsClear(state, { x: anchor.x + x, z: anchor.z + z }, radius, { clearance: 24 })) {
+        return { x, z };
+      }
+    }
+  }
+  return null;
+}
+
 function visitSolidAnchorCandidates(state, fn) {
   const index = state && state.entityIndex;
   if (entityIndexReady(state)) {
@@ -312,7 +329,7 @@ export const terrainAnchors = {
       const angVel = (this._rng() - 0.5) * 0.12;
       const seat = openingCrate
         ? seatClearOfStartingCrate(state, pos, openingCrate, dx, dz, radius, openingLane)
-        : { x: dx, z: dz };
+        : arcade ? { x: dx, z: dz } : seatClearOfBodies(state, pos, dx, dz, radius);
       if (!seat) return null;
       const stats = anchorRockData(size);
       const data = {
