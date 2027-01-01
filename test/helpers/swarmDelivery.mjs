@@ -14,6 +14,11 @@ export function deliveryResult(row) {
   if (!row.catches.some(c => c.seated)) return 'no occupied box caught';
   if (!row.cuts.length) return 'box stayed on train';
   if (!row.carried) return 'rider did not leave on the box';
+  const delivered = row.cuts.some(cut =>
+    row.catches.some(c => c.seated && c.target === cut.box && c.tick <= cut.tick)
+    && row.seats.some(s => s.box === cut.box && s.rider === cut.rider
+      && s.end === 'swarm_delivery_carried' && s.off >= cut.tick && s.exit?.riderAlive));
+  if (!delivered) return 'no matching rider from catch to exit';
   if (row.phase !== 'cleanup' || !row.alive) return 'round not cleared';
   if (!row.credited) return 'missing carry credit';
   if (row.bonuses.length !== 1 || row.bonuses[0].credits !== 60 || row.bonuses[0].line !== rule.line) {
@@ -39,9 +44,14 @@ async function run(reel) {
     row.pull = [];
     row.approachColumns = ['tick', 'offsetX', 'offsetZ', 'vx', 'vz', 'routed'];
     row.approach = [];
+    row.returnColumns = ['tick', 'laneX', 'laneZ', 'vx', 'vz', 'linedUp', 'pilotX', 'pilotZ'];
+    row.returnPath = [];
     // The marked track is visible from the checkpoint. Get alongside it before the siren.
     const lane = hall?.freightLane?.at;
-    let intercept = lane && { x: lane.x - 465, z: lane.z - 112 };
+    // First clear the gatehouse, then travel along the empty track.
+    // A diagonal to the far end leads back through the partition doors.
+    let intercept = lane && { x: lane.x - 260, z: lane.z + 28 };
+    let alongTrack = false;
     let nextTry = 0, shooting = false;
     bus.on('freight:warning', e => {
       if (e.wave === wave && !intercept) intercept = { x: (e.x0 + e.x1) / 2 - 465, z: e.z0 - 112 };
@@ -122,7 +132,7 @@ async function run(reel) {
       }
     }
     tap('KeyD'); // Wake the checkpoint even if the first gate has not opened.
-    for (let i = 0; i < 4500 && state.run.phase === 'active' && pilot.alive; i++) {
+    for (let i = 0; i < 6000 && state.run.phase === 'active' && pilot.alive; i++) {
       const held = state.player.tether?.active ? state.player.tether.targetId : null;
       const waiting = live.filter(s => !s.seat.end && s.box.data.freightString === s.seat.string)
         .sort((a, b) => range(a.box) - range(b.box));
@@ -141,17 +151,41 @@ async function run(reel) {
         shooting = fire;
       }
       if (i % 5 === 0) {
-        if (hauling) steer({ x: pilot.pos.x - 300, z: pilot.pos.z - 110 });
+        if (hauling) steer({ x: pilot.pos.x - 300, z: lane ? lane.z : pilot.pos.z - 110 });
         else if (hunting) {
-          const routed = foundryHallRoute(hall, pilot.pos.x, pilot.pos.z, intercept.x, intercept.z, waypoint);
+          if (lane && !alongTrack && Math.abs(pilot.pos.z - lane.z) < 28) {
+            alongTrack = true;
+            intercept = { x: lane.x - 2010, z: lane.z };
+          }
+          if (alongTrack && pilot.pos.x < lane.x - 1790) {
+            intercept.z = lane.z - 82;
+          }
+          const routed = !alongTrack && foundryHallRoute(hall, pilot.pos.x, pilot.pos.z, intercept.x, intercept.z, waypoint);
           steer(routed ? waypoint : intercept);
           if (i % 120 === 0) row.approach.push([i, Math.round(pilot.pos.x - intercept.x), Math.round(pilot.pos.z - intercept.z),
             Math.round(pilot.vel.x), Math.round(pilot.vel.z), routed]);
         }
-        else if (foe) steer(foe.pos);
+        else if (foe && !parcel) steer(foe.pos);
+      }
+      // Keep the box on the Rope through the turn. F preserves the current
+      // velocity, so release only when its path leads to a tunnel mouth.
+      const returning = parcel && held === parcel.box.id && hall?.freightLane;
+      let linedUp = false;
+      if (returning) {
+        const { pos, vel } = parcel.box;
+        const track = hall.freightLane;
+        const mouthX = track.at.x + Math.sign(vel.x) * track.halfLength;
+        const flight = (mouthX - pos.x) / vel.x;
+        const miss = pos.z + vel.z * flight - track.at.z;
+        // A loose car has to survive every crossing. Keep control until the final stretch.
+        linedUp = vel.x <= -115 && flight > 0 && flight < 2 && Math.abs(miss) < 23;
+        if (i % 5 === 0) steer({ x: track.at.x - track.halfLength, z: track.at.z });
+        if (i % 30 === 0 || linedUp) row.returnPath.push([i, Math.round(pos.x - track.at.x), Math.round(pos.z - track.at.z),
+          Math.round(vel.x), Math.round(vel.z), linedUp,
+          Math.round(pilot.pos.x - track.at.x), Math.round(pilot.pos.z - track.at.z)]);
       }
       key('BracketLeft', hauling && reel);
-      if (held != null && !hauling && (i >= nextTry || row.cuts.at(-1)?.tick === tick())) {
+      if (held != null && !hauling && (returning ? linedUp : i >= nextTry || row.cuts.at(-1)?.tick === tick())) {
         tap('KeyF', pilot.pos);
         nextTry = i + 22;
       } else if (held == null && catchable && i >= nextTry) {
