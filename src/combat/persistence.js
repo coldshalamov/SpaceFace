@@ -365,6 +365,7 @@ function buildEntityRefs(state, savedCarriers) {
     // same save endpoint the entity serializer writes, or its active tow line is dropped from
     // the combat section while the physics joint still round-trips and duplicates every load.
     else if ((entity.flags && entity.flags.persistent) || (entity.data && entity.data.worldRecordId != null)
+      || (state.onboarding?.hour && ['load', 'thief', 'casing'].includes(entity.data?.hourRole))
       || incomingOwners.has(entity.id) || stuntBodies.has(entity.id)) ref = { kind: 'persistent', saveId: String(entity.id) };
     else ref = worldJobCombatRef(state, entity);
     if (ref) refs.set(entityKey(entity.id), ref);
@@ -729,13 +730,12 @@ function savedCargoTargetRef(state, line, savedBodies) {
   if (!savedBodies || line.ownerId !== state.playerId
       || !['tether_standard', 'attachment_massline'].includes(line.defId)) return null;
   const target = state.entities?.get(line.targetId);
-  const intake = state.onboarding?.hour && target?.type === 'wreck' && ['load', 'casing'].includes(target.data?.hourRole);
-  if ((!intake && (target?.type !== 'payload' || typeof target.data?.ownerId !== 'string')) || !target.alive
+  if (target?.type !== 'payload' || typeof target.data?.ownerId !== 'string' || !target.alive
       || !Number.isSafeInteger(line.targetGeneration) || line.targetGeneration !== target.occupantGeneration
       || line.ownerGeneration !== state.entities.get(line.ownerId)?.occupantGeneration) return null;
   return savedBodies.some(row => row.id === target.id && row.type === target.type
     && row.occupantGeneration === line.targetGeneration
-    && (intake ? row.data?.hourRole === target.data.hourRole : row.data?.ownerId === target.data.ownerId))
+    && row.data?.ownerId === target.data.ownerId)
     ? { kind: 'persistent', saveId: String(target.id) } : null;
 }
 

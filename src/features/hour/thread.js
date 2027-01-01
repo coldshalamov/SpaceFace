@@ -1,6 +1,8 @@
 import { SF_DEV } from '../../core/devMode.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../core/physicsAuthority.js';
 import { stampHaulWreck } from '../../combat/haulState.js';
+import { getCombatKernel } from '../../combat/kernel.js';
+import { orderRun } from '../../ai/breakOff.js';
 import { marketRowsFor } from '../../economy/marketModel.js';
 import { addSalvage } from '../../systems/cargo.js';
 import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
@@ -160,8 +162,13 @@ export function bindHour(owner) {
   on('entity:killed', (h, p) => {
     if (h.beat !== 'raid') return;
     const target = state.entities.get(p.id);
-    if (target?.data?.hourRole !== 'raider' && !(p.targetHostileToPlayer && p.killerId === state.playerId)) return;
+    if (!['raider', 'thief'].includes(target?.data?.hourRole)) return;
     if (!target?.pos && !p.pos) return;
+    const survivor = find(state, target.data.hourRole === 'raider' ? 'thief' : 'raider');
+    if (survivor) {
+      getCombatKernel(owner).attachments.breakOwnedBy(survivor.id, 'retreat');
+      orderRun(survivor, state, { x: 0, z: 1 }, { reason: 'partner_lost' });
+    }
     h.core = offset(target?.pos || p.pos, 0, 0);
     h.beat = 'feed';
     h.eaten = 0;
@@ -212,14 +219,28 @@ export function stepHour(owner, dt) {
   if (h.beat === 'job' && role === 'load') h.beat = 'tow';
   const station = h.beat === 'tow' && role === 'load' && port(state);
   if (station && distance(held.pos, station.pos) <= 600) {
-    for (const side of [-1, 1]) {
-      const spec = makeEnemySpawnSpec('wasp_swarmer', 1, offset(pilot.pos, -240, side * 55));
-      Object.assign(spec.data.ai, { spawnContext: 'encounter', huntPlayer: true, forcePlayerTarget: true });
-      spec.data.hourRole = 'raider';
-      owner.helpers.spawnEntity(spec);
-    }
+    const gun = makeEnemySpawnSpec('wasp_swarmer', 1, offset(pilot.pos, -240, -55));
+    Object.assign(gun.data.ai, { spawnContext: 'encounter', huntPlayer: true, forcePlayerTarget: true });
+    gun.data.hourRole = 'raider';
+    owner.helpers.spawnEntity(gun);
+    const tug = makeEnemySpawnSpec('wasp_swarmer', 1, offset(held.pos, 42, 50));
+    tug.data.hourRole = 'thief';
+    const thief = owner.helpers.spawnEntity(tug);
+    orderRun(thief, state, { x: 0.8, z: 0.6 }, { reason: 'steal_intake' });
     h.beat = 'raid';
     h.mood = 'watchful';
+  }
+  if (h.beat === 'raid') {
+    const thief = find(state, 'thief'), load = find(state, 'load');
+    if (!thief || !load) return;
+    const ropes = getCombatKernel(owner).attachments;
+    const line = ropes.findActiveForEntity(thief, a => a.targetId === load.id);
+    if (line) {
+      if (line.restLength > 32) ropes.reel(line.id, -18 * dt, 32);
+    } else if (distance(thief.pos, load.pos) < 145) {
+      ropes.create({ defId: 'tether_standard', controlMode: 'npc_tow', ownerId: thief.id, targetId: load.id });
+    }
+    return;
   }
   if (!['lean', 'meal', 'feed'].includes(h.beat)) return;
   const first = h.beat !== 'feed';

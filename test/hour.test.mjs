@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adventure } from './helpers/adventureHaul.mjs';
+import { getCombatKernel } from '../src/combat/kernel.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { FakeEventTarget, installFakeInputDom } from './helpers/inputDom.mjs';
 import { resolveDockRange } from '../src/core/dockRange.js';
@@ -31,6 +32,8 @@ async function fly(t, seed, away = false) {
   bus.emit('game:started', {});
   const thread = () => state.onboarding.hour;
   const find = role => state.entityList.find(e => e.alive && e.data?.hourRole === role);
+  const tug = () => getCombatKernel({ state }).attachments.listForEntity(find('load').id)
+    .find(line => line.ownerId === find('thief')?.id);
   const resume = async beat => {
     assert.equal(thread().beat, beat);
     if (seed !== 4242) return;
@@ -75,7 +78,7 @@ async function fly(t, seed, away = false) {
   function go(target, near) {
     for (let i = 0; i < 3600; i++) {
       const p = target.pos, d = range(p);
-      if (d < near && speed() < 4) return;
+      if (thread().beat === 'raid' || (d < near && speed() < 4)) return;
       const a = Math.atan2(p.z - pilot.pos.z, p.x - pilot.pos.x) - pilot.rot;
       const turn = Math.atan2(Math.sin(a), Math.cos(a));
       const keys = [];
@@ -189,11 +192,16 @@ async function fly(t, seed, away = false) {
   assert.ok(find('shuttle').data.waiting);
   assert.ok(firstHaulProtectionActive(state));
   go({ pos: { x: 520, z: -700 } }, 80);
+  control(['KeyX']);
+  step(45);
   assert.ok(find('courier').pos.z > station.pos.z);
   assert.equal(find('shuttle').data.waiting, false);
   row(thread().beat);
+  assert.ok(tug()?.reelRevision > 0, JSON.stringify(tug()));
+  assert.equal(state.player.tether.targetId, find('load').id);
   await resume('raid');
-  assert.equal(state.entityList.filter(e => e.alive && e.data?.hourRole === 'raider').length, 2);
+  assert.ok(tug());
+  assert.equal(find('thief').data.ai.huntPlayer, false);
   for (let i = 0; i < 1800 && thread().beat === 'raid'; i++) {
     const foe = find('raider');
     control(['KeyX'], foe?.pos, true);
@@ -201,6 +209,7 @@ async function fly(t, seed, away = false) {
   control([]);
   row(thread().beat);
   assert.equal(thread().beat, 'feed');
+  assert.ok(!tug());
   step(15);
   await resume('feed');
   step(45);
