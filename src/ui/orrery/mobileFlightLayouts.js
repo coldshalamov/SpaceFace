@@ -424,5 +424,56 @@ ${FLIGHT} #ui-root > .sf-save-retry {
 }
 body:is(.ui-modal-open,.ui-live-screen) #ui-root > .sf-save-retry { display:none; }
 ${FLIGHT} #hud .sf-mt-compact-action { font:650 14px/1.35 var(--dp-face-body,system-ui); letter-spacing:0; }
+/* A story decision owns input until dismissal. Cargo stays live: let the
+   bag and its drag ghost paint over the deck only while the bag is open. */
+${FLIGHT} body:has(.sf-endgame[aria-modal="true"], #sf-confirm-root [aria-modal="true"]) #sf-touch-overlay {
+  z-index:8;
+}
+${FLIGHT} body:has(#sf-bag.is-open) #sf-touch-overlay { z-index:8; }
+${FLIGHT} #sf-bag .sf-bag__head kbd { display:none; }
+${FLIGHT} #sf-bag.is-open .sf-bag__head { background:#14232e; }
+${FLIGHT} #sf-bag.is-open .sf-bag__close { color:#ffe0a1; border-color:#8b764a; }
+@media (orientation:landscape) and (max-height:600px) {
+  ${FLIGHT} body:has(#sf-prompt-deck .sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) #sf-touch-overlay .mf-top .mf-status {
+    gap:3px; padding-inline:4px 8px; }
+  /* An actual choice needs columns large enough for its verbs. A chip,
+     speaker or receipt keeps its usual compact seat above the ship. */
+  ${FLIGHT} #sf-prompt-deck:has(.sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) {
+    max-height:calc(100dvh - 24px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px));
+    width:min(460px,calc(100vw - 474px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)));
+    left:calc(214px + var(--sf-safe-left,0px)); right:auto; }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-prompt-deck:has(.sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) {
+    left:auto; right:calc(214px + var(--sf-safe-right,0px)); }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choices:not([hidden]) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; margin:6px 0 2px; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choices .sf-prompt__choice {
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    min-height:44px; padding:5px 7px; background:#21303b; border:1px solid #516270;
+    font:650 14px/1.16 var(--dp-face-read); letter-spacing:0; text-transform:none; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choices .sf-prompt__choice b { display:none; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choice:last-child:nth-child(odd) { grid-column:1 / -1; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choices .sf-prompt__choice--danger { color:#ffa18e; border-color:#994a40; }
+  ${FLIGHT} #sf-prompt-deck .sf-prompt__choice:is(:active,:focus-visible) { background:#ffc24b; color:#0c1419; }
+  ${FLIGHT} body:has(#sf-prompt-deck .sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) #hud > .sf-leftcontext {
+    max-width:188px !important; }
+}
+@media (orientation:landscape) and (max-height:600px) and (max-width:779px) {
+  ${FLIGHT} body:has(#sf-prompt-deck .sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) #sf-touch-overlay .mf-arc {
+    display:flex !important; flex-wrap:wrap; justify-content:flex-end; width:146px; gap:5px; }
+  ${FLIGHT} #sf-prompt-deck:has(.sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden])) {
+    padding:0; width:calc(100vw - 372px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); }
+  /* The first-flight teaching hand points at free space below Boost. */
+  ${FLIGHT} body:has(#sf-prompt-deck .sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden]) > :nth-child(4)) #sf-touch-overlay:not([data-lefty="1"]) .mf-ghost {
+    left:calc(84px + var(--sf-safe-left,0px)); }
+  /* Tall choice lists sit below the gauges, between the two thumb zones. */
+  ${FLIGHT} #sf-prompt-deck:has(.sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden]) > :nth-child(4)) {
+    top:calc(52px + var(--sf-safe-top,0px)); left:calc(156px + var(--sf-safe-left,0px));
+    width:calc(100vw - 392px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px));
+    max-height:calc(100dvh - 66px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px)); }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-prompt-deck:has(.sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden]) > :nth-child(4)) {
+    left:auto; right:calc(156px + var(--sf-safe-right,0px)); }
+  ${FLIGHT} body:has(#sf-prompt-deck .sf-prompt:not([hidden]) .sf-prompt__choices:not([hidden]) > :nth-child(4)) #hud > .sf-leftcontext {
+    max-width:134px !important; }
+}
 ${FLIGHT} #hud > .sf-leftcontext > .sf-mission-tracker { border-left:3px solid #ffbd4f; border-radius:0 4px 4px 0; }
 `;

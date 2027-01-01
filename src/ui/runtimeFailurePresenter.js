@@ -10,6 +10,51 @@ const COPIED_TEXT = 'Copied — paste it into your report.';
 const COPY_FAILED_TEXT = 'Could not copy — select the text below.';
 const RECONNECT_ID = 'runtime-reconnecting';
 
+// The compositor may be rebuilding the whole world. Draw the receiver and
+// hard-dock approach from local paths, without a renderer, atlas or fetch.
+function drawReceiver(document) {
+  const receiver = document.createElement('div');
+  receiver.setAttribute('aria-hidden', 'true');
+  Object.assign(receiver.style, { position:'relative', width:'min(72vw, 82vh, 460px)', margin:'0 auto' });
+  const graduations = Array.from({ length:60 }, (_, i) =>
+    `<path transform="rotate(${i*6} 230 101)" d="M230 16v${i%5 ? 4 : 9}" stroke="${i%5 ? '#526471' : '#b8c9cb'}"/>`).join('');
+  receiver.innerHTML = `<svg viewBox="0 0 460 206" style="display:block;width:100%" fill="none">
+    <g stroke="#374a57">
+      <path d="M8 101h444M230 4v194" stroke-dasharray="6 4"/>
+      <circle cx="230" cy="101" r="88"/><circle cx="230" cy="101" r="67"/>
+      <circle cx="230" cy="101" r="51" stroke-dasharray="1 5" stroke-width="3"/>
+    </g>
+    ${graduations}
+    <g stroke="#ffbf45" stroke-width="4">
+      <path d="M162 85q-4 16 0 32m136-32q4 16 0 32M205 35q25-10 50 0M205 167q25 10 50 0"/>
+    </g>
+    <g fill="#f7b742"><path d="m230 41 6 8h-12zM230 161l6-8h-12zM154 101l-21-6v12zM306 101l21-6v12z"/></g>
+    <g stroke="#06121a" stroke-width="2" stroke-linejoin="round">
+      <path fill="#638298" d="m230 54 13 24 4 14 18 20v17l-19-7-5 15h-22l-5-15-19 7v-17l18-20 4-14z"/>
+      <path fill="#fff1c9" d="m230 54 10 25-3 28h-14l-3-28z"/>
+      <path fill="#1c4054" d="m230 70 6 12-2 9h-8l-2-9z"/>
+      <path fill="#8fdef0" d="m230 70 5 10-8 6-2-5z"/>
+      <path fill="#ef9c32" d="M209 85h10v47h-12v-29zm42 0h-10v47h12v-29z"/>
+      <path fill="#263948" d="M208 113h10v10h-10zm34 0h10v10h-10zm-20-4h16v19h-16z"/>
+      <path stroke="#e7f4f3" d="m198 114 7-8m57 8-7-8m-30 9h10m-10 5h10"/>
+    </g>
+    <path stroke="#8ce5ff" stroke-width="3" d="M209 135h8m26 0h8m-28 5h14"/>
+    <path stroke="#7a99ac" d="M8 95h90l10-9h22m322 9h-90l-10-9h-22"/>
+  </svg>`;
+  if (!document.documentElement?.matches?.('.sf-reduce-motion, .sf-reduce-flash')
+      && !document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    // A travelling signal conveys activity without inventing a percentage.
+    for (const side of ['left','right']) {
+      const pulse = document.createElement('div');
+      Object.assign(pulse.style, { position:'absolute', top:'49%', [side]:'2%', width:'7%', height:'2px', background:'#ffca68' });
+      receiver.appendChild(pulse);
+      pulse.animate?.([{ opacity:0 }, { opacity:1, offset:.27 }, { transform:`translateX(${side === 'left' ? '' : '-'}290%)`, opacity:0 }],
+        { duration:1500, easing:'ease-in-out', iterations:6 });
+    }
+  }
+  return receiver;
+}
+
 // One modal covers both outages, including a GPU loss during a worker restart. The native modal
 // keeps the title and flight controls inert while the renderer and worker settle their own holds.
 export function setRuntimeReconnecting(document, source, active) {
@@ -23,13 +68,15 @@ export function setRuntimeReconnecting(document, source, active) {
       position: 'fixed', inset: '0', margin: '0', width: '100%', height: '100%',
       maxWidth: 'none', maxHeight: 'none', boxSizing: 'border-box', border: '0',
       display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center',
-      background: '#080c14', color: '#dfe8f2',
-      fontWeight: '600', fontSize: '24px', lineHeight: 1.4,
+      background: 'radial-gradient(ellipse at 50% 44%, #132533, #070d14 62%, #04080d)', color: '#fff2d9',
+      alignContent: 'center', gap: 'clamp(8px, 3vh, 32px)',
+      fontWeight: '700', fontSize: 'clamp(18px, 3vw, 32px)', lineHeight: 1.1,
       fontFamily: 'var(--dp-face-display, "Archivo", "SpaceFace Symbols", system-ui, sans-serif)',
     });
     const status = document.createElement('div');
     status.setAttribute('role', 'status');
     status.textContent = 'Reconnecting the ship';
+    plate.appendChild(drawReceiver(document));
     plate.appendChild(status);
     plate.addEventListener('cancel', (event) => event.preventDefault());
     const blockKey = (event) => { event.preventDefault(); event.stopImmediatePropagation(); };
