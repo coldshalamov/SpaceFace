@@ -18,6 +18,8 @@ export function burstNine(site) {
     return q;
   }
   for (const [i,d] of people.entries()) {
+    d.homeX=d.x;
+    d.homeZ=d.z;
     d.post=item('post',d.x+5,d.z-3,1.5,'leg',i);
     d.tub=item('tub',d.x-4,d.z,2,'drawer',i);
     d.wall=item('terrace',d.x,d.z-7,5.7,'basalt',i);
@@ -71,6 +73,14 @@ export function stepNine(site,dt,input) {
   }
   p.rot=Math.atan2(aim.z-p.pos.z,aim.x-p.pos.x);
   n.people.forEach((d,i)=>{
+    // The shift crowds forward to see the breach, then scatters before patrol.
+    if(t<13) {
+      const crowd=clamp(t/2.45,0,1)*clamp((13-t)/1.55,0,1);
+      const rank=i%2, side=Math.sign(d.homeX-6);
+      const station=n.people.slice(0,i).filter(a=>Math.sign(a.homeX-6)===side).length;
+      d.x=d.homeX+(6+side*(7+station*3.6)-d.homeX)*crowd;
+      d.z=d.homeZ+(-34-rank*7-station*2-d.homeZ)*crowd;
+    }
     d.lit=d===n.wick || t<3+.176*i;
     d.returning=clamp((t-7-i*.127)/.88,0,1);
     d.present=d.lit || d.returning===1;

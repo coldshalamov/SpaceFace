@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { shafts } from './shafts.js';
 import { fallStone, dust } from './fall.js';
 import { quarry, floor, join } from './quarry.js';
 import { punches } from './type.js';
@@ -29,6 +30,7 @@ export async function returnNine(scene,kit,site,drawer) {
     mesh.setMatrixAt(mesh.count++,pose.matrix);
   }
   const tin=morningTin(drawer.root,true);
+  const beams=shafts(root);
   const workers=batch(tin.geometry,tin.material,24);
   const [gravel,crags,boulders]=await fallStone(batch), roll=dust(root);
   const posts=batch(s.post.geometry,s.post.material,21);
@@ -77,6 +79,7 @@ export async function returnNine(scene,kit,site,drawer) {
     red.intensity=110+590*lift;
     sun.intensity=1.14-.53*smoothstep(t,3,7);
     fill.intensity=.68;
+    beams.clear();
     for(const m of batches)m.count=0;
     for(const side of n.sides)if(side.at===null){
       put(walls,side.x,0,side.z,0x787977,2.6,0,side.z);
@@ -135,8 +138,12 @@ export async function returnNine(scene,kit,site,drawer) {
       const shake=wick ? .15*Math.sin(t*26):0;
       const x=d.x+shake;
       put(workers,x,0,d.z,d.lit?0xffffff:0x757575,1,0,wick?-p.rot:Math.atan2(x-p.pos.x,d.z-p.pos.z));
-      if(d.lit) put(light,x,.69,d.z+.98,0xffdf99,1.15);
-      put(marks,d.x,floor,d.z+6.5,0xb0a496,1,0,Math.PI);
+      if(d.lit){
+        const eye=1.15+(wick?.14*Math.sin(34*t):0);
+        put(light,x,eye,d.z+1.7,0xffefb0,1.32);
+        beams.cast(x,eye,d.z+1.7,p.pos.x+shake*9,shake*5,p.pos.z,2.35,18);
+      }
+      put(marks,d.homeX,floor,d.homeZ+6.5,0xb0a496,1,0,Math.PI);
       if(d.post.joint.at===null){
       put(posts,d.post.x,floor,d.post.z);
       put(flaps,d.post.x,floor+3.65,d.post.z+.32,0xffffff,1,0,Math.PI*(1-smoothstep(t,3+i*.176,3.26+i*.176)+smoothstep(d.returning||0,.72,1)));
@@ -151,7 +158,7 @@ export async function returnNine(scene,kit,site,drawer) {
       if(u>0&&u<1)close(p.pos.x+(d.x+5-p.pos.x)*u,5*Math.sin(Math.PI*u)+.65,p.pos.z+(d.z-3-p.pos.z)*u,2-u,t*3);
     }
     const peel=smoothstep(t,9.8,11.38);
-    film.position.set(n.wick.x+peel*6,1+peel*5,n.wick.z+1.2);
+    film.position.set(n.wick.x+peel*6,1+peel*5,n.wick.z+2.15);
     film.rotation.set(t*peel,.15,peel*4);
     film.visible=t<13;
     if(t>9.1&&t<11.38)close(film.position.x,film.position.y,film.position.z,.92,t);
