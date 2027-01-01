@@ -34,8 +34,11 @@ export function weighhouse(root, inside, site, camera, rock) {
   }
   box(3, 0, -6, -1035, 14, .5, 10);
   box(1, 0, -1.71, -1035, 12, .5, 8);
-  box(3, 0, 4.65, -1018, 17, 4.3, .8);
-  amber.push([0, 6.88, -1018.65, 15, .12, .25]);
+  const board = at(hall, new T.Group(), 0, 4.65, -1018);
+  const casework = stock(board, steel);
+  casework.box(3, 0, 0, 0, 17, 4.3, .8);
+  casework.finish();
+  lights(board, 0xffac49, [[0, 2.23, -.65, 15, .12, .25]]);
   finish();
   lights(hall, 0xffac49, amber);
   lights(hall, 0xd9ffde, white);
@@ -54,12 +57,16 @@ export function weighhouse(root, inside, site, camera, rock) {
   let openAt;
   return now => {
     const z = camera.position.z;
+    if (site.beat.id !== 'cabinet') inside.visible = false;
     for (const o of rock) if (z < -510) o.visible = false;
-    hall.visible = z < -1004 && z > -1120;
+    hall.visible = z < -1004;
     const open = site.doors[1].open;
     if (open) openAt ??= site.scale ? now : now - 1;
     door.position.y = open ? 10 * T.MathUtils.smoothstep(now - openAt, 0, .82) : 0;
+    board.position.y = 4.65 + .55 * door.position.y;
+    board.visible = z < -1021;
     bar.position.y = 3.6 * (site.scale?.bar || 0);
+    bar.visible = site.pilot.pos.z < -1024;
     road.visible = open && z < -470;
   };
 }
