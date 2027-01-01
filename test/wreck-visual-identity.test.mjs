@@ -232,9 +232,16 @@ test('the freshly killed Swarm hull borrows only resident plates until its dead 
     const kept = pose();
     assert.deepEqual(kept.children.map(mesh => mesh.name), ['PressureDeck']);
     assert.equal(kept.children[0].material, paint);
-    // A wreck met long after has no flown hull in memory. It still shows its shape.
+    // When its flown plates cannot be borrowed it still shows its shape, in the paint the cook left in its vertices
+    // and with its lamps out. The material alone is the brightest of every channel: a cream ghost.
     uploaded = false;
-    assert.equal(pose().name, 'AuthoredResolvingStandIn');
+    cold.setAttribute('color', new THREE.BufferAttribute(new Float32Array(24 * 3).fill(.1), 3));
+    const plain = pose();
+    assert.equal(plain.name, 'AuthoredResolvingStandIn');
+    const shown = plain.children[0].material;
+    assert.ok(shown.color.r < material.color.r * .2 && shown.color.b < material.color.b * .1, shown.color.getHexString());
+    assert.equal(shown.emissiveIntensity, 0);
+    assert.equal(shown.vertexColors, false, 'the warmed program, not a new one');
   } finally {
     setBoundaryStandInResolver(null);
     setStandInUploadRenderer(null);

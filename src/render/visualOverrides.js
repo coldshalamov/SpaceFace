@@ -89,7 +89,7 @@ import {
 import { createDrawableResidencyCheck, geometryGpuResident, yieldToBrowser } from './residencyManager.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramsLinked } from './programCanon.js';
 import { retainWreckDamage } from './ships/shipDamage.js';
-import { unpoweredHullPaint, wreckPaletteFor } from './ships/wreckPaint.js';
+import { HULK_COLOR_SCALE, unpoweredHullPaint, wreckPaletteFor } from './ships/wreckPaint.js';
 import { notePacedFrameSpend } from './decodeTasks.js';
 import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -319,6 +319,26 @@ function standInSurface(primitiveMaterial) {
 
 function standInMaterialFor(primitiveMaterial) {
   return sharedStandInMaterial(standInSurface(primitiveMaterial));
+}
+
+// The cook keeps a hull's paint in its vertices and leaves the brightest of each channel on the material, so the
+// material alone is a glaring cream. A ship that has just died wears the average of its real paint, with its lamps out,
+// on the stand-in's own warmed program.
+const vertexPaint = new WeakMap();
+const standInTone = new THREE.Color();
+function deadStandInMaterial({ geometry, material }) {
+  const surface = standInSurface(material), paint = geometry.getAttribute?.('color');
+  standInTone.setHex(surface.color).multiplyScalar(HULK_COLOR_SCALE);
+  if (paint?.count > 0 && paint.itemSize >= 3 && (paint.array || paint.data?.array)?.length) {
+    let mean = vertexPaint.get(geometry);
+    if (!mean) {
+      vertexPaint.set(geometry, mean = new THREE.Color(0, 0, 0));
+      for (let i = 0; i < paint.count; i++) { mean.r += paint.getX(i); mean.g += paint.getY(i); mean.b += paint.getZ(i); }
+      mean.multiplyScalar(1 / paint.count);
+    }
+    standInTone.multiply(mean);
+  }
+  return sharedStandInMaterial({ color: standInTone.getHex(), emissive: 0, baseMap: surface.baseMap });
 }
 
 function sharedStandInMaterial({ color, emissive, baseMap }, vertexColors = false) {
@@ -702,7 +722,7 @@ export function lodStandInFor(entity, record, target = null, sectorLease = null)
       || (entity.type === 'payload' && entity.data?.physicalCustodyOnly));
     const ready = physical && standInUploadRenderer && contactFinishes.has(primitives[0])
       ? createDrawableResidencyCheck(standInUploadRenderer) : null;
-    buildStandInDirectLeaves(primitives, leafParent, null, ready);
+    buildStandInDirectLeaves(primitives, leafParent, target?.killed ? deadStandInMaterial : null, ready);
   }
   if (!group.children.length) return null;
   // Live-residency borrow: record.residency.state was stamped once at decode and never flips,
@@ -893,8 +913,8 @@ export function materializeBoundaryResolvingMarker(boundary) {
   // substitute its own resident, unpowered plates for the warmed marker.
   const killDebris = entity?.type === 'wreck' && entity.data?.persistenceOwner === 'aftermathWrecks';
   const swarmKillDebris = killDebris && entity.data.runCohort === 'survival';
-  // A ship killed in any mode keeps the paint it flew in. Without its side's colours the plain stand-in
-  // is a whole pale ship where one was just broken, and reads as a ghost of it.
+  // A ship killed in any mode keeps the paint it flew in, or the nearest the plain stand-in can come to it.
+  // A whole pale ship where one was just broken reads as a ghost of it.
   const flownHull = killDebris && (entity.data.hulkVisual || entity.data.hulkOfDefId)
     && !entity.data.fracturePiece && standInFile?.startsWith('wholeships/');
   const resolveStandIn = swarmKillDebris && !flownHull ? null : boundaryStandInResolver;
@@ -910,7 +930,7 @@ export function materializeBoundaryResolvingMarker(boundary) {
       // body invisible for good. The abstract marker still gives the player an affordance.
       try {
         marker = lodStandInFor(entity, record, flownHull ? { ...standInTarget, flownHull: true } : standInTarget)
-          || (flownHull && !swarmKillDebris ? lodStandInFor(entity, record, standInTarget) : null);
+          || (flownHull && !swarmKillDebris ? lodStandInFor(entity, record, { ...standInTarget, killed: true }) : null);
       } catch { marker = null; }
     }
   }
