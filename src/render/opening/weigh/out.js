@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { punches } from './type.js';
 import { at } from '../well/kit.js';
 import { morningTin } from '../cabinet/rackDrones.js';
 import { stallParts } from '../stallParts.js';
@@ -39,6 +40,12 @@ export async function returnNine(scene,kit,site,drawer) {
       put(grains,x+Math.cos(u)*r,y+Math.sin(u)*r,z+.12*Math.sin(3*u+a),j%4?0x359bff:0xd2efff,1.1+r*.18);
     }
   }
+  const patrol=[s.patrol,s.patrol.clone(),s.patrol.clone()];
+  root.add(...patrol);
+  const ink=punches(root,160,0xffe6bd);
+  const brass=batch(new T.CylinderGeometry(.55,.34,1,10),kit.iron,32);
+  const letters='HELLODORIS';
+  const die=new T.Matrix4();
   const film=at(root,new T.Mesh(new T.PlaneGeometry(1.43,.88,6,3),
     new T.MeshStandardMaterial({color:0xf8f5e4,side:T.DoubleSide,transparent:true,opacity:.67})));
   const deck=at(root,new T.Mesh(new T.PlaneGeometry(152,115),kit.deck),0,-3,-70);
@@ -56,16 +63,46 @@ export async function returnNine(scene,kit,site,drawer) {
     sun.intensity=1.14-.53*smoothstep(t,3,7);
     fill.intensity=.68;
     for(const m of batches)m.count=0;
+    ink.reset();
+    for (const [i,ship] of patrol.entries()) {
+      const q=n.patrol[i];
+      ship.visible=t>=12 && q.joint.at===null;
+      if(!ship.visible)continue;
+      ship.position.set(q.x,q.high ? 6 : 3,q.z);
+      ship.rotation.set(0,-Math.PI/2+(q.turn||0),q===n.held ? Math.PI : 0,'YXZ');
+      ink.stamp(String(q.id).padStart(2,'0'),0,0,0,3,2,die.makeRotationY(0).setPosition(q.x,4.6,q.z+6));
+      if(t<15){
+        const u=(t*1.37+i*.37)%1;
+        const x=q.x+(p.pos.x-q.x)*u,z=q.z+(p.pos.z-q.z)*u;
+        if(u<.78)put(light,x,2,z,u<.45?0xffb359:0xaaa89d,.79);
+        else for(const side of [-1,1])put(brass,x+side*(u-.78)*9,1-(u-.87)**2*86,z,0x888888,.57,t*16,i);
+      }
+    }
+    if(n.pod){
+      const {x,z,at}=n.pod;
+      const u=clamp(t-at,0,3);
+      put(brass,x-u,2,z,0xeeeeea,1.7,0,0,1.5);
+      put(brass,x+u,3,z,0xb28d61,.84,0,t);
+      put(light,x+u,3.62,z,0xd2e68c,.79);
+    }
+    const pick=n.held||n.target;
+    if(pick)close(pick.x,2,pick.z+pick.r,pick.r+1,t*2);
     for(const [i,d] of n.people.entries()){
       const wick=d===n.wick;
       const shake=wick ? .15*Math.sin(t*26):0;
       const x=d.x+shake;
       put(workers,x,0,d.z,d.lit?0xffffff:0x757575,1,0,wick?-p.rot:Math.atan2(x-p.pos.x,d.z-p.pos.z));
       if(d.lit) put(light,x,.69,d.z+.98,0xffdf99,1.15);
-      put(posts,d.x+5,-3,d.z-3);
-      put(flaps,d.x+5,.65,d.z-2.68,0xffffff,1,0,Math.PI*(1-smoothstep(t,3+i*.176,3.26+i*.176)+smoothstep(d.returning||0,.72,1)));
-      put(tubs,d.x-4,-3,d.z);
-      for(let j=-1;j<=1;j++)put(crags,d.x+j*4.3,-1,d.z-6,0x999999,1.32,0,j+i);
+      if(d.post.joint.at===null){
+      put(posts,d.post.x,-3,d.post.z);
+      put(flaps,d.post.x,.65,d.post.z+.32,0xffffff,1,0,Math.PI*(1-smoothstep(t,3+i*.176,3.26+i*.176)+smoothstep(d.returning||0,.72,1)));
+      }
+      if(d.tub.joint.at===null)put(tubs,d.tub.x,-3,d.tub.z);
+      if(d.wall.joint.at===null)put(crags,d.wall.x,-3,d.wall.z,0x777675,2.1,0,i);
+      for(const q of d.rocks)if(q.joint.at===null){
+        put(crags,q.x,q===n.held?2:-1,q.z,0x999999,1.32,0,q.id);
+        if(q.id<10)ink.stamp(letters[q.id],0,0,0,1.44,1.87,die.makeRotationY(0).setPosition(q.x,-.12,q.z+2.5));
+      }
       const u=d.returning;
       if(u>0&&u<1)close(p.pos.x+(d.x+5-p.pos.x)*u,5*Math.sin(Math.PI*u)+.65,p.pos.z+(d.z-3-p.pos.z)*u,2-u,t*3);
     }
@@ -79,6 +116,7 @@ export async function returnNine(scene,kit,site,drawer) {
       if(q.y < -6)continue;
       put(crags,q.x,q.y,q.z,0xc6c4bd,.35+q.index%4*.39,q.ax,q.ay,q.az);
     }
+    ink.finish();
     for(const m of batches)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
   }
   return {root,step,dispose:s.dispose};

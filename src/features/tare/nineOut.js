@@ -8,6 +8,20 @@ export function burstNine(site) {
   people.sort((a,b) => Math.hypot(a.x-6,a.z+21)-Math.hypot(b.x-6,b.z+21));
   const yard = createBreakage(site.state.rng,()=>false);
   const n = site.nine = { yard, people, wick:people.find(d=>d.number===611), from:site.state.simTime };
+  n.items=[];
+  function item(kind,x,z,r,make,id) {
+    const joint=yard.add({make,x,y:0,z,half:[r,r,r]});
+    const q={kind,x,z,r,id,joint,vx:0,vz:0};
+    n.items.push(q);
+    return q;
+  }
+  for (const [i,d] of people.entries()) {
+    d.post=item('post',d.x+5,d.z-3,1.5,'leg',i);
+    d.tub=item('tub',d.x-4,d.z,2,'drawer',i);
+    d.wall=item('terrace',d.x,d.z-7,5.7,'basalt',i);
+    d.rocks=[-1,0,1].map(j=>item('rock',d.x+j*4.3,d.z-6,2.1,'basalt',i*3+j+1));
+  }
+  n.patrol=[4,9,12].map((id,i)=>item('guard',i===1?-13:i===2?15:0,-138,7,'bay',id));
   for (let i=0;i<6;i++) {
     const x=6+9*Math.sin(i*2.4), z=-21+8*Math.cos(i*2.4);
     const slab=yard.add({make:'basalt',x,y:-4,z,half:[4,1,4]});
@@ -23,6 +37,7 @@ export function stepNine(site,dt,input) {
   const {nine:n,pilot:p}=site;
   const t=n.time=site.state.simTime-n.from;
   const aim=input.aimWorld;
+  if(t<n.freeze)return;
   const k=56/Math.max(1,Math.hypot(input.moveX,input.moveZ));
   drive(p,k*input.moveX,k*input.moveZ,dt*12);
   advance(p,dt);
@@ -34,5 +49,85 @@ export function stepNine(site,dt,input) {
     d.returning=clamp((t-7-i*.127)/.88,0,1);
     d.present=d.lit || d.returning===1;
   });
+  patrol(n,p,t);
+  if (t>=17.8) handle(n,p,t,aim,input.rope);
+  for(const q of n.items) {
+    if(q.joint.at!==null || q===n.held)continue;
+    if(q.thrown) {
+      q.x+=dt*q.vx;
+      q.z+=dt*q.vz;
+      const hit=n.items.find(b=>b!==q && (!q.high || b.kind==='guard') && b.joint.at===null && b!==n.held &&
+        Math.hypot(q.x-b.x,q.z-b.z)<q.r+b.r);
+      if(hit || Math.abs(q.x)>72 || q.z<-130 || q.z>-13) {
+        if(hit) crack(n,hit,q);
+        crack(n,q,q);
+        n.freeze=t+.085;
+      }
+    } else if(t>=18 && q.kind!=='guard' && Math.hypot(q.x-p.pos.x,q.z-p.pos.z)<14 &&
+      Math.hypot(p.vel.x,p.vel.z)>20) {
+      crack(n,q,{vx:p.vel.x,vz:p.vel.z});
+    }
+  }
   n.yard.step(dt);
+}
+
+function crack(n,q,by) {
+  const {joint}=q;
+  Object.assign(joint,{x:q.x,z:q.z});
+  n.yard.hurt(joint,10000,joint,{x:by.vx*.43,y:7,z:by.vz*.43});
+  if (q.kind==='guard' && q.id===4) n.pod={x:q.x,z:q.z,at:n.time};
+  if(q.kind==='rock') {
+    const wall=n.people[Math.floor(q.id/3)].wall;
+    if(wall.joint.at===null)crack(n,wall,by);
+  }
+}
+
+function patrol(n,p,t) {
+  const [four,nine,twelve]=n.patrol;
+  const u=clamp((t-12)/3,0,1);
+  if(t<15) {
+    four.x=p.pos.x+8*Math.sin(Math.PI*u);
+    four.z=-138+(p.pos.z+113)*u;
+    nine.z=-136+54*u;
+    twelve.z=-145+56*u;
+  } else if (!n.read) {
+    n.read=t;
+    n.held=four;
+  }
+  n.hint=t>=17.8 && t<19.3 && n.held===four && !n.threw;
+  if(n.held===four && t>30 && !n.threw) {
+    n.held=null;
+    four.x=36;
+    four.z=-53;
+  }
+  if(n.held) {
+    const q=n.held;
+    q.x=p.pos.x;
+    q.z=p.pos.z-23;
+    q.turn=4*Math.PI*clamp((t-15)/2.8,0,1);
+  }
+}
+
+function handle(n,p,t,aim,cast) {
+  let best=Infinity;
+  n.target=null;
+  for(const q of n.items) {
+    if(q.joint.at!==null || q.thrown || q===n.held)continue;
+    const d=Math.hypot(q.x-aim.x,q.z-aim.z)-q.r;
+    if(d<best && d<9){best=d;n.target=q;}
+  }
+  if(!cast)return;
+  const q=n.held;
+  if(!q) {
+    n.held=n.target;
+    return;
+  }
+  const x=aim.x-q.x,z=aim.z-q.z;
+  const speed=105+Math.hypot(p.vel.x,p.vel.z);
+  const scale=speed/(Math.hypot(x,z)||1);
+  // A throw at a lamp flies over the tubs on the terrace below it.
+  q.high=n.target?.kind==='guard';
+  Object.assign(q,{thrown:t,vx:x*scale,vz:z*scale});
+  n.held=null;
+  n.threw=true;
 }
