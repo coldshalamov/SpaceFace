@@ -123,7 +123,11 @@ export async function hollow(root, v) {
       void main(){
         float d=abs(st.x-.5);
         float width=.29+.09*sin(7.*st.y);
-        gl_FragColor=vec4(.001,.001,.002,(1.-smoothstep(width-.12,width,d))*smoothstep(0.,.45,st.y)*.94);
+        // +Z is v=0 on the rotated plane. Fade both the contact and
+        // the long end before the edge of the receiving geometry.
+        float ends=smoothstep(0.,.17,st.y)*(1.-smoothstep(.49,1.,st.y));
+        float across=1.-smoothstep(width-.14,width,d);
+        gl_FragColor=vec4(.001,.001,.002,across*ends*.94);
       }`
   }));
   shade.position.set(v.pell.pos.x,.19,v.pell.pos.z-4);
