@@ -16,6 +16,7 @@ export { bindCommittedRange } from '../views/settingsControls.js';
 import { laneWriteSetting } from '../../core/simLaneSharedCommands.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { DEFAULTS as INPUT_DEFAULTS, formatBindingCode, resolveActionCodes, thumbButtonCode } from '../../data/inputBindingLabels.js';
+import { PROMPT_ANSWER_KEYS } from '../../data/inputContexts.js';
 import {
   findGamepadBindConflict,
   gamepadButtonLabels,
@@ -609,6 +610,13 @@ const RESERVED_LITERAL_CODES = Object.freeze({
   NumpadSubtract: 'Camera zoom',
 });
 
+// R17: decision cards, resting chips, the hail panel and the comms / wingman radials answer on
+// 6–0, on the number row and on the keypad (src/data/inputContexts.js owns the list). The deck
+// routes on the physical code in the capture phase and never reads the pilot's bindings, so a
+// verb seated there is dead exactly while a decision wants answering. Stock seats nothing on
+// these five digits on purpose (1–5 are the powers), so refusing them displaces no stock key.
+const PROMPT_ANSWER_VERB = 'Decision cards (6–0)';
+
 /** code -> interface verb name, or absent when the code may carry a flight verb. */
 export const INTERFACE_KEY_OWNERS = (() => {
   const owners = new Map();
@@ -617,6 +625,9 @@ export const INTERFACE_KEY_OWNERS = (() => {
     if (b && b.code && !CONTEXTUAL_UI_CODES.has(b.code)) owners.set(b.code, verb);
   }
   for (const [code, verb] of Object.entries(RESERVED_LITERAL_CODES)) owners.set(code, verb);
+  for (const digit of PROMPT_ANSWER_KEYS) {
+    for (const prefix of ['Digit', 'Numpad']) owners.set(prefix + digit, PROMPT_ANSWER_VERB);
+  }
   return owners;
 })();
 
