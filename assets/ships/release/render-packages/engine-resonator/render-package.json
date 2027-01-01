@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a5ce8680331c1c237f152552c4320285dd284d07e232b7b2eb63233aad06ac4e",
+  "contentHash": "47774fdc70874224f46bac8f767d415b7e798a47bc852e690b7590878c032efd",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.5399999618530273,
-          0.5919670235743024,
-          0.5449724227368113
+          2.559952154815166,
+          1.2970000505447388,
+          1.2969999313354492
         ],
         "min": [
-          -0.01119999773800373,
-          -0.462942130528877,
-          -0.589975598472285
+          0.7760477512479138,
+          -1.2969999313354492,
+          -1.2970000505447388
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7e44c668befa2d3b448df751f48a5a3c74e12f63c96ac47f0a9f26768d52d61d",
+      "geometryHash": "6cfc2aa8a3022c6b2bca3b1a31937456fe3d75768f1b70e5ec48f4878ee58d72",
       "id": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate.primitive.0",
-      "indexCount": 2772,
+      "indexCount": 708,
       "indexed": true,
       "materialHash": "864ab3208a1050df2b05ff70e7897a44220e30b9439831967bf0bc49808531b0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-resonator.static-opaque-lane.1",
       "nodeId": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
       "primitiveIndex": 0,
-      "vertexCount": 880
+      "vertexCount": 432
     },
     {
       "bounds": {
         "max": [
-          2.009449699393641,
-          1.1399999856948853,
-          1.1380516840743855
+          0.3370639233871743,
+          1.13100004196167,
+          1.13100004196167
         ],
         "min": [
-          0.3905502171598566,
-          -1.1399999856948853,
-          -1.1380516840743855
+          -0.3240638821407601,
+          -1.13100004196167,
+          -1.13100004196167
         ]
       },
       "drawMode": 4,
-      "geometryHash": "18598217aa8ea6a89cf68061359dfefebe5f9f14e4e2694d20b90d1df7875e34",
+      "geometryHash": "3512ee40a054d2fa2a5d3af1885aacb42b4e1af9c1434d73c2c27fe24d915f6d",
       "id": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged.primitive.0",
-      "indexCount": 4824,
+      "indexCount": 360,
       "indexed": true,
       "materialHash": "864ab3208a1050df2b05ff70e7897a44220e30b9439831967bf0bc49808531b0",
       "materialPipelineKey": "opaque",
       "meshName": "engine_resonator_Material_Mechanical_Merged",
       "nodeId": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1496
+      "vertexCount": 240
     },
     {
       "bounds": {
@@ -137,27 +137,27 @@
     {
       "bounds": {
         "max": [
-          2.5999999046325684,
-          1.296667331203745,
-          1.296667331203745
+          2.6000001430511475,
+          1.2389935332105402,
+          1.2389935332105402
         ],
         "min": [
-          0,
-          -1.296667331203745,
-          -1.296667331203745
+          -0.559999942779541,
+          -1.2389935332105402,
+          -1.2389935332105402
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08d479f66e368acdf917c66f8ca515abe1f6758e4e921600ad1aecfd7ee5b6c4",
+      "geometryHash": "3f8ecb90d235ed06ba00ad7d2d93d0b7cd6a23a28c0324cf446ba454f929692e",
       "id": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main.primitive.0",
-      "indexCount": 936,
+      "indexCount": 684,
       "indexed": true,
       "materialHash": "83bf7c02cd5865394e76813fc0cbb4eb2a9bc713787eaa2f157bee6aef995841",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ENGINE_RESONATOR_MAIN",
       "nodeId": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main",
       "primitiveIndex": 0,
-      "vertexCount": 212
+      "vertexCount": 440
     }
   ],
   "hlods": [],
@@ -229,21 +229,21 @@
     {
       "id": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
       "localTransform": [
-        1.2755999797955155,
+        1.296999990940094,
         0,
         0,
         0,
         0,
-        1.2755999797955155,
+        1.296999990940094,
         0,
         0,
         0,
         0,
-        1.2755999797955155,
+        1.296999990940094,
         0,
-        1.2643999820575118,
-        0.06451244652271271,
-        -0.022501587867736816,
+        1.66799995303154,
+        5.960464477539063e-8,
+        -5.960464477539063e-8,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -257,21 +257,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-resonator.body",
       "worldTransform": [
-        1.2755999797955155,
+        1.296999990940094,
         0,
         0,
         0,
         0,
-        1.2755999797955155,
+        1.296999990940094,
         0,
         0,
         0,
         0,
-        1.2755999797955155,
+        1.296999990940094,
         0,
-        1.2643999820575118,
-        0.06451244652271271,
-        -0.022501587867736816,
+        1.66799995303154,
+        5.960464477539063e-8,
+        -5.960464477539063e-8,
         1
       ]
     },
@@ -670,19 +670,19 @@
     {
       "id": "sf.render.engine-resonator.mesh.engine-resonator-material-mechanical-merged",
       "localTransform": [
-        1.1399999856948853,
+        1.13100004196167,
         0,
         0,
         0,
         0,
-        1.1399999856948853,
+        1.13100004196167,
         0,
         0,
         0,
         0,
-        1.1399999856948853,
+        1.13100004196167,
         0,
-        1.1999999582767487,
+        0.006500020623207092,
         0,
         0,
         1
@@ -698,19 +698,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-resonator.body",
       "worldTransform": [
-        1.1399999856948853,
+        1.13100004196167,
         0,
         0,
         0,
         0,
-        1.1399999856948853,
+        1.13100004196167,
         0,
         0,
         0,
         0,
-        1.1399999856948853,
+        1.13100004196167,
         0,
-        1.1999999582767487,
+        0.006500020623207092,
         0,
         0,
         1
@@ -866,19 +866,19 @@
     {
       "id": "sf.render.engine-resonator.mesh.lod0-engine-resonator-main",
       "localTransform": [
-        1.2999999523162842,
+        1.5800000429153442,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        1.5800000429153442,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        1.5800000429153442,
         0,
-        1.2999999523162842,
+        1.0200001001358032,
         0,
         0,
         1
@@ -894,19 +894,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-resonator.body",
       "worldTransform": [
-        1.2999999523162842,
+        1.5800000429153442,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        1.5800000429153442,
         0,
         0,
         0,
         0,
-        1.2999999523162842,
+        1.5800000429153442,
         0,
-        1.2999999523162842,
+        1.0200001001358032,
         0,
         0,
         1
@@ -977,31 +977,31 @@
     }
   },
   "render": {
-    "bytes": 1005592,
-    "sha256": "d460bc786022212740e3aa323baeb549707be1d3f5bed6e5c7b62cf2f65c2cdf",
+    "bytes": 979112,
+    "sha256": "549a5f0d2d1a7a8926a8b668717ac773aff4d0bfd1d5649a8f550561857f8782",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.9849822578341938,
-        0,
-        0
+        0.9849823770434833,
+        5.960464477539063e-8,
+        -5.960464477539063e-8
       ],
       "max": [
-        2.5999999046325684,
-        1.296667331203745,
-        1.296667331203745
+        2.6000001430511475,
+        1.2970000505447388,
+        1.2969999313354492
       ],
       "min": [
         -0.6300353889641807,
-        -1.296667331203745,
-        -1.296667331203745
+        -1.2969999313354492,
+        -1.2970000505447388
       ],
       "size": [
-        3.230035293596749,
-        2.59333466240749,
-        2.59333466240749
+        3.2300355320153282,
+        2.593999981880188,
+        2.593999981880188
       ]
     },
     "hidden": [],
@@ -1049,21 +1049,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.2755999797955155,
+          1.296999990940094,
           0,
           0,
           0,
           0,
-          1.2755999797955155,
+          1.296999990940094,
           0,
           0,
           0,
           0,
-          1.2755999797955155,
+          1.296999990940094,
           0,
-          1.2643999820575118,
-          0.06451244652271271,
-          -0.022501587867736816,
+          1.66799995303154,
+          5.960464477539063e-8,
+          -5.960464477539063e-8,
           1
         ],
         "name": "DET_anomaly_facet_plate",
@@ -1075,19 +1075,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.1399999856948853,
+          1.13100004196167,
           0,
           0,
           0,
           0,
-          1.1399999856948853,
+          1.13100004196167,
           0,
           0,
           0,
           0,
-          1.1399999856948853,
+          1.13100004196167,
           0,
-          1.1999999582767487,
+          0.006500020623207092,
           0,
           0,
           1
@@ -1236,19 +1236,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.2999999523162842,
+          1.5800000429153442,
           0,
           0,
           0,
           0,
-          1.2999999523162842,
+          1.5800000429153442,
           0,
           0,
           0,
           0,
-          1.2999999523162842,
+          1.5800000429153442,
           0,
-          1.2999999523162842,
+          1.0200001001358032,
           0,
           0,
           1
@@ -1267,20 +1267,20 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_resonator.glb"
   },
-  "runtimeHash": "1f07c84d3f9f82357ce979bbedc940f1a15a2feb5e32e9dd6953584e1f3c615b",
+  "runtimeHash": "e2f4901d013a1d91ab6cf24fb2cfa9c04109cf20a98c160c6759a29f3b0c4c41",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          2.5999999046325684,
-          1.296667331203745,
-          1.296667331203745
+          2.6000001430511475,
+          1.2970000505447388,
+          1.2969999313354492
         ],
         "min": [
           -0.6300353889641807,
-          -1.296667331203745,
-          -1.296667331203745
+          -1.2969999313354492,
+          -1.2970000505447388
         ]
       },
       "id": "sf.render.engine-resonator.body",

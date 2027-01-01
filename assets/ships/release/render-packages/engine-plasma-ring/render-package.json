@@ -6,58 +6,58 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "158a26fd9199d639343b1b958b58abc424e6b99143386c97ea9f9aa50693075f",
+  "contentHash": "5efa4399ebd7233967230d04ab449162e2ccced1654c6386293413c275e513ed",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          0.2800134323166947,
-          0.41200000047683716,
-          0.28001435246101086
+          1.6959999799728394,
+          0.9280611807248811,
+          0.9280612105272035
         ],
         "min": [
-          -0.2800134323166947,
-          -0.3880000114440918,
-          -0.5150050386392182
+          -0.2280000001192093,
+          -0.9280612403295259,
+          -0.9280612105272035
         ]
       },
       "drawMode": 4,
-      "geometryHash": "80f67dca07dd8b79901c1937a62f59fbea8d0df601236026800df2cac8dcf088",
+      "geometryHash": "776791cb9c9215097fb76f975c07fe0a2e6a6fdfd15f3bd536ee18fd05dc6a5f",
       "id": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band.primitive.0",
-      "indexCount": 972,
+      "indexCount": 840,
       "indexed": true,
       "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-plasma-ring.static-opaque-lane.1",
       "nodeId": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band",
       "primitiveIndex": 0,
-      "vertexCount": 288
+      "vertexCount": 528
     },
     {
       "bounds": {
         "max": [
-          0.5350401454558578,
-          1.0399999618530273,
-          0.984392798146661
+          1.3987607214716722,
+          1.0255166821532624,
+          0.9013291001319885
         ],
         "min": [
-          0.4649598843464646,
-          -1.0399999618530273,
-          -0.984392798146661
+          0.060479420784349314,
+          -0.5650058322005646,
+          -0.9013291001319885
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4522ce767082d6c7b33f88179ecfdf6cec83ca192fe631c73bcd2818ccf89c11",
+      "geometryHash": "770ca4c6e981cadae5a1b2dc52e98573ac17b49a0396bc1c9ab839c4d966a09c",
       "id": "sf.render.engine-plasma-ring.mesh.engine-plasma-ring-material-mechanical-merged.primitive.0",
-      "indexCount": 2400,
+      "indexCount": 504,
       "indexed": true,
       "materialHash": "1f7ac90906dfa2ff1dc0965a8c045a72fb967a6b26b42b22bd152be2b19e47b5",
       "materialPipelineKey": "opaque",
       "meshName": "engine_plasma_ring_Material_Mechanical_Merged",
       "nodeId": "sf.render.engine-plasma-ring.mesh.engine-plasma-ring-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 720
+      "vertexCount": 288
     },
     {
       "bounds": {
@@ -138,51 +138,51 @@
       "bounds": {
         "max": [
           2.4000000953674316,
-          0.9483322011404712,
-          0.9483322011404712
+          0.7629589136408745,
+          0.7629385969064697
         ],
         "min": [
-          0,
-          -0.9483322011404712,
-          -0.9483322011404712
+          0.23200000822544098,
+          -0.6657893355654656,
+          -0.7629385969064697
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f047b9d46bb3bf8f856f477f858a546750229a99ad3f9595ec18c185ca18a489",
+      "geometryHash": "d365a2c10c58b92b3e8629c1e70666bff644e8940ec7376facc1190a1631c04b",
       "id": "sf.render.engine-plasma-ring.mesh.lod0-engine-plasma-ring-main.primitive.0",
-      "indexCount": 960,
+      "indexCount": 1164,
       "indexed": true,
       "materialHash": "1f7ac90906dfa2ff1dc0965a8c045a72fb967a6b26b42b22bd152be2b19e47b5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_ENGINE_PLASMA_RING_MAIN",
       "nodeId": "sf.render.engine-plasma-ring.mesh.lod0-engine-plasma-ring-main",
       "primitiveIndex": 0,
-      "vertexCount": 220
+      "vertexCount": 740
     },
     {
       "bounds": {
         "max": [
-          0.46854599680208464,
-          1.0386087894439697,
-          1.0386087894439697
+          0.40706072332192034,
+          1.0399999618530273,
+          1.0399999618530273
         ],
         "min": [
-          0.2314539912769864,
-          -1.0386087894439697,
-          -1.0386087894439697
+          -0.21306071759987444,
+          -1.0399999618530273,
+          -1.0399999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4f156d52b98ad27fadfcb5c236e423d65e19687d36484f3160b0ed5495e88298",
+      "geometryHash": "23ee8e99f3d188b139c08d2882945de9c1a02041d45bc91acda35334eeaaad69",
       "id": "sf.render.engine-plasma-ring.mesh.plasma-ring-outer.primitive.0",
-      "indexCount": 4032,
+      "indexCount": 864,
       "indexed": true,
       "materialHash": "1f7ac90906dfa2ff1dc0965a8c045a72fb967a6b26b42b22bd152be2b19e47b5",
       "materialPipelineKey": "opaque",
       "meshName": "Plasma_Ring_Outer",
       "nodeId": "sf.render.engine-plasma-ring.mesh.plasma-ring-outer",
       "primitiveIndex": 0,
-      "vertexCount": 780
+      "vertexCount": 576
     }
   ],
   "hlods": [],
@@ -234,21 +234,21 @@
     {
       "id": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band",
       "localTransform": [
-        0.4000000059604645,
+        0.9619999900460243,
         0,
         0,
         0,
         0,
-        0.4000000059604645,
+        0.9619999900460243,
         0,
         0,
         0,
         0,
-        0.4000000059604645,
+        0.9619999900460243,
         0,
+        0.733999989926815,
+        -2.9802322387695312e-8,
         0,
-        0.01199999451637268,
-        -0.1174953430891037,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -262,21 +262,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-plasma-ring.body",
       "worldTransform": [
-        0.4000000059604645,
+        0.9619999900460243,
         0,
         0,
         0,
         0,
-        0.4000000059604645,
+        0.9619999900460243,
         0,
         0,
         0,
         0,
-        0.4000000059604645,
+        0.9619999900460243,
         0,
+        0.733999989926815,
+        -2.9802322387695312e-8,
         0,
-        0.01199999451637268,
-        -0.1174953430891037,
         1
       ]
     },
@@ -381,20 +381,20 @@
     {
       "id": "sf.render.engine-plasma-ring.mesh.engine-plasma-ring-material-mechanical-merged",
       "localTransform": [
-        1.0399999618530273,
+        0.9013291001319885,
         0,
         0,
         0,
         0,
-        1.0399999618530273,
+        0.9013291001319885,
         0,
         0,
         0,
         0,
-        1.0399999618530273,
+        0.9013291001319885,
         0,
-        0.5000000149011612,
-        0,
+        0.7296200711280107,
+        0.23025542497634888,
         0,
         1
       ],
@@ -409,20 +409,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-plasma-ring.body",
       "worldTransform": [
-        1.0399999618530273,
+        0.9013291001319885,
         0,
         0,
         0,
         0,
-        1.0399999618530273,
+        0.9013291001319885,
         0,
         0,
         0,
         0,
-        1.0399999618530273,
+        0.9013291001319885,
         0,
-        0.5000000149011612,
-        0,
+        0.7296200711280107,
+        0.23025542497634888,
         0,
         1
       ]
@@ -577,20 +577,20 @@
     {
       "id": "sf.render.engine-plasma-ring.mesh.lod0-engine-plasma-ring-main",
       "localTransform": [
-        1.2000000476837158,
+        1.0840000435709953,
         0,
         0,
         0,
         0,
-        1.2000000476837158,
+        1.0840000435709953,
         0,
         0,
         0,
         0,
-        1.2000000476837158,
+        1.0840000435709953,
         0,
-        1.2000000476837158,
-        0,
+        1.3160000517964363,
+        0.04858478903770447,
         0,
         1
       ],
@@ -605,20 +605,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-plasma-ring.body",
       "worldTransform": [
-        1.2000000476837158,
+        1.0840000435709953,
         0,
         0,
         0,
         0,
-        1.2000000476837158,
+        1.0840000435709953,
         0,
         0,
         0,
         0,
-        1.2000000476837158,
+        1.0840000435709953,
         0,
-        1.2000000476837158,
-        0,
+        1.3160000517964363,
+        0.04858478903770447,
         0,
         1
       ]
@@ -626,19 +626,19 @@
     {
       "id": "sf.render.engine-plasma-ring.mesh.plasma-ring-outer",
       "localTransform": [
-        1.0386087894439697,
+        1.0399999618530273,
         0,
         0,
         0,
         0,
-        1.0386087894439697,
+        1.0399999618530273,
         0,
         0,
         0,
         0,
-        1.0386087894439697,
+        1.0399999618530273,
         0,
-        0.3499999940395355,
+        0.09700000286102295,
         0,
         0,
         1
@@ -654,19 +654,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-plasma-ring.body",
       "worldTransform": [
-        1.0386087894439697,
+        1.0399999618530273,
         0,
         0,
         0,
         0,
-        1.0386087894439697,
+        1.0399999618530273,
         0,
         0,
         0,
         0,
-        1.0386087894439697,
+        1.0399999618530273,
         0,
-        0.3499999940395355,
+        0.09700000286102295,
         0,
         0,
         1
@@ -737,8 +737,8 @@
     }
   },
   "render": {
-    "bytes": 914228,
-    "sha256": "6e0e74b8a36182bc177f9ba67a8d82f34d1e47f5e4e218ab0eb8a081595e003a",
+    "bytes": 903840,
+    "sha256": "68b0135a8de8b06e51efae4cad446785ba9aa3243b726a6cf3bb744eb6ae0f68",
     "uri": "render.glb"
   },
   "runtime": {
@@ -751,17 +751,17 @@
       "max": [
         2.4000000953674316,
         1.0399999618530273,
-        1.0386087894439697
+        1.0399999618530273
       ],
       "min": [
         -0.3700000047683716,
         -1.0399999618530273,
-        -1.0386087894439697
+        -1.0399999618530273
       ],
       "size": [
         2.7700001001358032,
         2.0799999237060547,
-        2.0772175788879395
+        2.0799999237060547
       ]
     },
     "hidden": [],
@@ -813,21 +813,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.4000000059604645,
+          0.9619999900460243,
           0,
           0,
           0,
           0,
-          0.4000000059604645,
+          0.9619999900460243,
           0,
           0,
           0,
           0,
-          0.4000000059604645,
+          0.9619999900460243,
           0,
+          0.733999989926815,
+          -2.9802322387695312e-8,
           0,
-          0.01199999451637268,
-          -0.1174953430891037,
           1
         ],
         "name": "DET_corporate_polish_band",
@@ -839,20 +839,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.0399999618530273,
+          0.9013291001319885,
           0,
           0,
           0,
           0,
-          1.0399999618530273,
+          0.9013291001319885,
           0,
           0,
           0,
           0,
-          1.0399999618530273,
+          0.9013291001319885,
           0,
-          0.5000000149011612,
-          0,
+          0.7296200711280107,
+          0.23025542497634888,
           0,
           1
         ],
@@ -1000,20 +1000,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.2000000476837158,
+          1.0840000435709953,
           0,
           0,
           0,
           0,
-          1.2000000476837158,
+          1.0840000435709953,
           0,
           0,
           0,
           0,
-          1.2000000476837158,
+          1.0840000435709953,
           0,
-          1.2000000476837158,
-          0,
+          1.3160000517964363,
+          0.04858478903770447,
           0,
           1
         ],
@@ -1029,19 +1029,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0386087894439697,
+          1.0399999618530273,
           0,
           0,
           0,
           0,
-          1.0386087894439697,
+          1.0399999618530273,
           0,
           0,
           0,
           0,
-          1.0386087894439697,
+          1.0399999618530273,
           0,
-          0.3499999940395355,
+          0.09700000286102295,
           0,
           0,
           1
@@ -1057,7 +1057,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
   },
-  "runtimeHash": "11ce172319f54e53332d7f4cb39b63c3fb662580bce3ef962022d2bd6820baa7",
+  "runtimeHash": "1f03e35d05148d9f700d77ca91b2889237776cb40d9fd0ae6cb84fc7a58e5836",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1065,12 +1065,12 @@
         "max": [
           2.4000000953674316,
           1.0399999618530273,
-          1.0386087894439697
+          1.0399999618530273
         ],
         "min": [
           -0.3700000047683716,
           -1.0399999618530273,
-          -1.0386087894439697
+          -1.0399999618530273
         ]
       },
       "id": "sf.render.engine-plasma-ring.body",

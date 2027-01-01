@@ -38,6 +38,12 @@ const fits = [
   ['cockpits/cockpit_slab', 600],
   ['cockpits/cockpit_recessed', 450],
   ['cockpits/cockpit_dome', 1900],
+  ['engines/engine_industrial', 3500],
+  ['engines/engine_ion_small', 1600],
+  ['engines/engine_ion_twin', 3300],
+  ['engines/engine_plasma_ring', 1700],
+  ['engines/engine_resonator', 1500],
+  ['engines/engine_vector', 1300],
   ['weapons/weapon_gatling', 1850],
   ['weapons/weapon_heavy_cannon', 1400, 'Heavy_Muzzle_Glow'],
   ['weapons/weapon_lance', 850],
@@ -55,6 +61,7 @@ for (const [file, budget, preserved] of fits) {
     const root = doc.getRoot(), before = measure(root);
     const original = root.listNodes().map(n => ({
       n, parent: n.getParentNode(), matrix: n.getWorldMatrix(),
+      drive: n.getName().startsWith('HOOK_DRIVE_') && n.getMesh()?.listPrimitives()[0].getAttribute('POSITION'),
       materials: n.getMesh()?.listPrimitives().map(p => p.getMaterial()) || [],
     }));
     const fixed = preserved && original.find(({ n }) => n.getName() === preserved).n.getMesh().listPrimitives()[0];
@@ -62,10 +69,11 @@ for (const [file, budget, preserved] of fits) {
     await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
     assert.equal(root.listNodes().length, original.length);
     if (fixed) assert.equal(fixed.getAttribute('POSITION'), fixedPositions);
-    for (const { n, parent, matrix, materials } of original) {
+    for (const { n, parent, matrix, drive, materials } of original) {
       assert.equal(n.getParentNode(), parent, n.getName());
       assert.deepEqual(n.getWorldMatrix(), matrix, n.getName());
       const prims = n.getMesh()?.listPrimitives() || [];
+      if (drive) assert.equal(prims[0].getAttribute('POSITION'), drive, n.getName());
       assert.equal(prims.length, materials.length);
       prims.forEach((p, i) => assert.equal(p.getMaterial(), materials[i]));
     }
