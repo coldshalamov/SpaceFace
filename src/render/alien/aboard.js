@@ -40,9 +40,9 @@ export function createCreature() {
       const out = wave > 0.11 && wave < 0.95, far = (wave - 0.11) / 0.84, v = Math.hypot(hull.vx, hull.vy);
       const lean = Math.min(0.3, v * 0.0018) / (v || 1);
       const rings = [
-        { x: hand.x, y: hand.y, ...roundOnGlass(camera, hand, 15 * px), hole: 0.8, light: strength, at: AT_HAND, spin: 0.5, draw: press * 0.9 },
-        { x: hull.x, y: hull.y, r: span, rise: RISE * span / BELL, hole: tight ? .84 : .42, at: AT_HULL, light: tight ? .5*lit : lit, draw: tight ? work*.24 : pulse * (0.45 + 0.4 * push) + press * 0.8,
-          spin: 0.07, sx: hull.vx * lean, sy: hull.vy * lean },
+        { x: hand.x, y: hand.y, ...roundOnGlass(camera, hand, 15 * px), hole: 0.8, light: .38+.62*strength, at: AT_HAND, spin: 0.5, draw: press * 0.9 },
+        { x: hull.x, y: hull.y, r: span, rise: RISE * span / BELL, hole: tight ? .84 : .42, at: AT_HULL, light: tight ? .5*lit*strength : lit, draw: tight ? work*.24 : pulse * (0.45 + 0.4 * push) + press * 0.8,
+          spin: 0.07*strength, whole: strength, sx: hull.vx * lean, sy: hull.vy * lean },
         { x: hull.x, y: hull.y, r: 14 + 150 * (1 - (1 - Math.min(1, Math.max(0, far))) ** 2), hole: 0.93, spin: 0.4, ripple: 1.2,
           grow: out ? 260 * (1 - far) : 0, light: out ? 1.5 * (1 - ease((far - 0.45) / 0.55)) : 0 },
       ];
@@ -64,7 +64,7 @@ export function createCreature() {
         wants.push(gone);
       }
       light.position.set(hull.x, 9, -hull.y);
-      light.intensity = (tight ? 450 : 900) * lit * (0.8 + 0.5 * pulse + 1.4 * press);
+      light.intensity = (tight ? 450*strength : 900) * lit * (0.8 + 0.5 * pulse + 1.4 * press);
       // What it touches goes grey, and dark close by.
       body.centre.x = hull.x; body.centre.y = hull.y;
       body.tips.length = 0;

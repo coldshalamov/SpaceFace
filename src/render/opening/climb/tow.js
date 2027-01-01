@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { at, hull, mesh } from '../well/kit.js';
+import { shedding } from './shed.js';
 import { looseBoot } from '../people.js';
 import { teague } from '../cabinet/teague.js';
 
@@ -57,6 +58,7 @@ export async function towView(root,kit) {
   at(scene,boot);
   boot.scale.setScalar(2.4);
   const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
+  const shed=shedding(scene);
   const grip=new T.Vector3(), tooth=new T.Vector3();
   const drum=mesh(bus,new T.CylinderGeometry(1,1,4,12),wire,0,1,-7.7);
   drum.rotation.z=Math.PI/2;
@@ -67,6 +69,7 @@ export async function towView(root,kit) {
     scene.visible=!!s;
     if(!s) return;
     const p=site.pilot.pos,age=(s.end??now)-s.start;
+    shed(s,p,now);
     bus.position.copy(s.bus.pos);
     const jerk=now-(s.caught??now);
     const load=Math.sin(10*jerk)*Math.exp(-jerk*3);
