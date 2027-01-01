@@ -31,6 +31,7 @@ export async function createWellView(site, canvas, flight) {
   return {
     resize,
     aim(x, y) {
+      if (inbound) return inbound.aim(x, y);
       const scale = 2 * camera.position.y * Math.tan(camera.fov * Math.PI / 360) / innerHeight;
       return { x: camera.position.x + (x - innerWidth / 2) * scale,
         z: camera.position.z + (y - innerHeight / 2) * scale };
@@ -49,8 +50,8 @@ export async function createWellView(site, canvas, flight) {
       camera.position.z += (T.MathUtils.lerp(p.pos.z - 15, -302, intro) - camera.position.z) * follow;
       camera.position.y = T.MathUtils.lerp(site.beat.camera, 305, intro) - punch;
       lights(now);
-      play(now);
       camera.updateMatrixWorld();
+      play.draw(now, dt, camera);
       const pos = this.aim(x, y);
       const hand = { x: pos.x, y: -pos.z, nx: 2 * x / innerWidth - 1, ny: 1 - 2 * y / innerHeight };
       samples.push({ ...hand, now });
@@ -80,6 +81,7 @@ export async function createWellView(site, canvas, flight) {
     },
     dispose() {
       const resources = new Set();
+      if (play) play.dispose();
       drone.dispose();
       kit.sinter.dispose();
       scene.traverse(o => {

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { flipbookSheetPath } from '../../combat/flipbookSprites.js';
 import { standardMaterial, glowMaterial } from '../../ships/shipKit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { machineGeometry } from '../../holdMachinery.js';
@@ -12,16 +13,16 @@ const models = {
   breaker: ['wholeships/ceres_breaker', 90],
   head: ['places/place_ceres_breaker_cutter_head', 20],
 
-  guard: ['wholeships/wasp_scn_patrol', 22],
-  cutter: ['wholeships/hornet_scn_customs_cutter', 10],
+  guard: ['wholeships/wasp_scn_patrol', 22, 1],
+  cutter: ['wholeships/hornet_scn_customs_cutter', 10, 1],
   bow: ['places/place_wasp_frag_bow', 11],
   aft: ['places/place_wasp_frag_aft', 11],
 };
 
-export async function hull(path, length) {
+export async function hull(path, length, lod = 0) {
   const { scene } = await new GLTFLoader().loadAsync('./assets/ships/parts/' + path + '.glb');
   const meshes = [];
-  scene.traverse(node => { if (node.isMesh && node.name.startsWith('LOD0')) meshes.push(node); });
+  scene.traverse(node => { if (node.isMesh && node.name.startsWith('LOD' + lod)) meshes.push(node); });
   const root = new T.Group();
   for (const m of meshes) root.attach(m);
   const box = new T.Box3().setFromObject(root);
@@ -71,11 +72,11 @@ async function texture(url, data = false) {
 const sheet = name => texture('./assets/background/foundry-' + name + '.webp');
 
 export async function loadKit() {
-  const [deck, trim, steel, hatch, sinter, stencil, baseColor, normal, orm, ...parts] = await Promise.all([
+  const [deck, trim, steel, hatch, sinter, stencil, baseColor, normal, orm, smoke, ...parts] = await Promise.all([
     sheet('deck-x3'), sheet('machine-trim'), sheet('cold-rolled-v3'),
     sheet('hatch'), sheet('sinter'), texture(FOUNDRY_STENCIL_TEXTURE_PATH),
     texture(ROCK_SURFACE_ASSETS.baseColor), texture(ROCK_SURFACE_ASSETS.normal, true), texture(ROCK_SURFACE_ASSETS.orm, true),
-    ...Object.values(models).map(([path, size]) => hull(path, size)),
+    texture(flipbookSheetPath('smoke')), ...Object.values(models).map(model => hull(...model)),
   ]);
   const library = Object.fromEntries(Object.keys(models).map((key, i) => [key, parts[i]]));
   const glow = new Uint8Array(128 * 128 * 4);
@@ -90,7 +91,7 @@ export async function loadKit() {
   finishQuarriedStone(rock, { baseColor, normal, orm }, false);
   rock.color.multiplyScalar(0.19);
   const kit = {
-    rock, sinter, stencil, map, hatch: paint(0xe3d8c7, hatch),
+    rock, sinter, stencil, map, smoke, hatch: paint(0xe3d8c7, hatch),
     trim: paint(0xffffff, trim),
     hull(parent, kind) { parent.add(library[kind].clone()); },
     deck: paint(0x958e80, deck), wall: paint(0xb6ae9e, steel), iron: paint(0xc6bdaa, trim),

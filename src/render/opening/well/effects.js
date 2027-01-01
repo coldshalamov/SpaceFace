@@ -1,0 +1,83 @@
+import { createGpuParticlePool } from '../../vfx/gpuParticlePool.js';
+import { spawnImpactSparks } from '../../vfx/combatContactVfx.js';
+import { WeaponDischargePool } from '../../forceLanguage/weaponDischargePool.js';
+import { EnergyBoltPool } from '../../weapons/energyBoltPool.js';
+import { resolveWeaponRecipe } from '../../weapons/recipes.js';
+import { hash32 } from '../../../core/rng.js';
+import { deckY } from './deck.js';
+
+// A press of Fire can also be a throw or a pull. Only a projectile in
+// the simulation can ask for a muzzle flash and a swept bolt.
+function gunfire(scene) {
+  const bolts = new EnergyBoltPool(scene, { capacity: 64 });
+  const muzzle = new WeaponDischargePool(scene, { capacity: 12 });
+  const seen = new WeakSet();
+  return {
+    shot(b) {
+      const { x, z } = b.pos;
+      const last = b.prevPos || b.pos;
+      const recipe = resolveWeaponRecipe(b.data.weaponId, b.data);
+      const angle = Math.atan2(b.vel.z, b.vel.x);
+      const ax = Math.cos(angle), az = Math.sin(angle);
+      if (!seen.has(b)) {
+        seen.add(b);
+        muzzle.spawn(recipe, { x: last.x, y: 2, z: last.z, ax, ay: 0, az }, b.data.ownerId,
+          { life: .092, size0: 2, size1: 4, opacity0: 1.25 }, .5, null, null, false);
+      }
+      bolts.writeBolt({ entityId: b.id, occupantGeneration: b.occupantGeneration, x, y: 2, z,
+        prevX: last.x, prevY: 2, prevZ: last.z, ax, ay: 0, az, variant: recipe.variant,
+        width: 1.25, length: 9, intensity: 2.1, coreR: 1, coreG: .91, coreB: .67,
+        sheathR: 1, sheathG: .38, sheathB: .07 });
+    },
+    begin(dt) { bolts.beginFrame(dt); },
+    end(dt) { muzzle.update(dt); bolts.commit(); },
+    dispose() { bolts.dispose(); muzzle.dispose(); },
+  };
+}
+
+export function effects(scene, site, smokeSheet) {
+  const pool = createGpuParticlePool(scene, { smokeSheet, puffCapacity: 96,
+    shardCapacity: 128, streakCapacity: 128, fragments: true, fragmentCapacity: 64 });
+  pool.setFloorPlane(deckY);
+  const spent = new WeakSet();
+  let guns, last = -1;
+  function puff(x, y, z, seed, size) {
+    pool.spawnPuff(x, y, z, Math.sin(seed) * 4, -3, 1.9, size * .25, size, .32, 0,
+      .34, .26, .19, seed * .7, seed, 1.2, .4, 7);
+  }
+  return {
+    draw(dt, now) {
+      pool.advance(dt);
+      for (const e of site.bursts) {
+        if (spent.has(e)) continue;
+        spent.add(e);
+        const seed = hash32(e.at, e.x, e.z);
+        spawnImpactSparks(pool, e.x, 3, e.z, seed, Math.PI, 22, 86, e.size, seed, 1.5);
+        pool.fragments.spawnCollisionSpall(e.x, 3, e.z, 0, 1, 0, 10);
+        puff(e.x, 1, e.z, seed, e.size * 1.8);
+      }
+      const tick = Math.floor(now * 12);
+      if (tick !== last && !site.out) {
+        const x = 70 + Math.sin(tick * 2.4) * 19;
+        pool.spawnSpark(x, -9, -300, 4, 23, Math.cos(tick) * 10, tick, 1.25);
+        if (!(tick % 3)) puff(x, -8, -300, tick, 24);
+      }
+      let started = false;
+      for (const b of site.state.entities.values()) {
+        if (b.type === 'projectile' && b.alive) {
+          guns ??= gunfire(scene);
+          if (!started) guns.begin(dt);
+          started = true;
+          guns.shot(b);
+        } else if (last !== tick && !b.sunk && b.radius > 3 && Math.hypot(b.vel.x, b.vel.z) > 38) {
+          puff(b.pos.x, deckY + 2, b.pos.z, tick + b.id, 3 * b.radius);
+        }
+      }
+      if (guns && !started) guns.begin(dt);
+      guns?.end(dt);
+      last = tick;
+      pool.commit();
+    },
+    dispose() { guns?.dispose(); pool.dispose(); smokeSheet.dispose(); },
+  };
+}
