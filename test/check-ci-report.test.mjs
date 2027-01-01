@@ -55,6 +55,33 @@ test('classifies an assertion failure', () => {
   assert.equal(result.category, 'assertion_failure');
 });
 
+test('job summary names an uncaught error message instead of the Node source line', () => {
+  const result = (stderr) => ciReport.createCommandResult({
+    def: { id: 'check-station-egress', command: 'node scripts/check-station-egress-runtime.mjs' },
+    code: 1,
+    stderr,
+  });
+  const timedOut = [
+    'file:///repo/scripts/check-station-egress-runtime.mjs:256',
+    "    throw new Error('Timed out waiting for ' + label + ': ' + err.message);",
+    '          ^',
+    '',
+    'Error: Timed out waiting for Market tab: locator.waitFor: Timeout 30000ms exceeded',
+    '    at waitFor (file:///repo/scripts/check-station-egress-runtime.mjs:256:11)',
+  ].join('\n');
+  assert.equal(result(timedOut).reason,
+    'Error: Timed out waiting for Market tab: locator.waitFor: Timeout 30000ms exceeded');
+  const typeError = [
+    'file:///repo/scripts/probe.mjs:12',
+    "  throw new TypeError('bad state');",
+    '        ^',
+    '',
+    'TypeError: bad state',
+    '    at file:///repo/scripts/probe.mjs:12:9',
+  ].join('\n');
+  assert.equal(result(typeError).reason, 'TypeError: bad state');
+});
+
 test('classifies a deterministic candidate with expected-envelope diffs as a stale golden', () => {
   const result = classify({
     structured: {

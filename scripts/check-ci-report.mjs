@@ -1005,6 +1005,8 @@ function summarizeReason({ code, signal, timedOut, stdout, stderr, structured })
   }
   const primaryText = String(stderr || stdout || '').replace(/\r/g, '').trim();
   if (/EADDRINUSE/.test(primaryText)) return 'port already in use';
+  const errorLine = firstErrorLine(primaryText);
+  if (errorLine) return errorLine;
   if (/TimeoutError|Timeout \d+ms exceeded|Timed out/i.test(primaryText)) return firstMatchingLine(primaryText, /TimeoutError|Timeout \d+ms exceeded|Timed out/i);
   if (/AssertionError/i.test(primaryText)) return firstMatchingLine(primaryText, /AssertionError/i);
   if (signal) return `exited by signal ${signal}`;
@@ -1108,6 +1110,11 @@ function trimTail(text) {
 
 function firstMatchingLine(text, pattern) {
   return String(text || '').split('\n').map((line) => line.trim()).find((line) => pattern.test(line)) || 'failed';
+}
+
+function firstErrorLine(text) {
+  return String(text || '').split('\n').map((line) => line.trim())
+    .find((line) => /^(?:[A-Za-z]*Error)(?:\s*\[[^\]]*\])?:/.test(line)) || '';
 }
 
 function firstNonEmptyLine(text) {
