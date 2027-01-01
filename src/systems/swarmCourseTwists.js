@@ -357,7 +357,11 @@ function createLightsOutModule(host) {
 function createRushHourModule(host) {
   let strings = 0;
   return {
-    onFreightDeparted() { host.fact('strings', ++strings); },
+    onFreightDeparted(p) {
+      if (p?.wave !== host.wave || !(p.count > 0)) return;
+      host.fact('strings', ++strings);
+      host.turn();
+    },
     activate() {
       if (host.bus && typeof host.bus.emit === 'function') {
         host.bus.emit('freight:rushRequested', {
@@ -448,6 +452,7 @@ function createChoirModule(host) {
  */
 function createHighwayRobberyModule(host) {
   const thieves = new Set(); // thief ids stamped this round
+  let taken = 0, returned = 0;
   let busy = false;          // one robbery at a time — first toucher is the thief
 
   // The wave owner's wave-started handler seats the tick-0 package before this
@@ -481,6 +486,11 @@ function createHighwayRobberyModule(host) {
       // Only a committed debit can be recovered.
       const after = liveSwarmRun(host.state);
       if (after) t.stolen = Math.max(0, Math.min(stolen, purse - after.credits));
+      if (t.stolen > 0) {
+        taken += t.stolen;
+        host.fact('scrapStolen', taken);
+        host.turn();
+      }
     }
     // Out through the nearest gate — the authored egress resolves the body as 'fled',
     // so a successful robber leaves the fight and still lets the round clear.
@@ -523,10 +533,17 @@ function createHighwayRobberyModule(host) {
         t.dropped = true;
         // Claim before emitting. Kill multipliers cannot increase the returned purse.
         if (host.bus && typeof host.bus.emit === 'function') {
+          const before = liveSwarmRun(host.state)?.credits;
           host.bus.emit('swarm:bonusChip', {
             victimId: id, credits: t.stolen, pos: { x: finite(body.pos.x), z: finite(body.pos.z) },
             reason: 'swarm:theft', wave: host.wave,
           });
+          // A paid kill and a recovered purse are separate wallet entries.
+          // Count only the synchronous refund, never a thief still out at the bell.
+          if (liveSwarmRun(host.state)?.credits === before + t.stolen) {
+            returned += t.stolen;
+            host.fact('scrapReturned', returned);
+          }
         }
       }
       thieves.delete(id);
@@ -549,6 +566,13 @@ function createHighwayRobberyModule(host) {
  */
 const THE_LAW_IDS = new Set(['patrol_lawman', 'customs_cutter']);
 const THE_LAW_LANE_MARGIN = 70; // z clearance out of the freight corridor
+
+// A car stamps every body it pushes aside. Only the lane's own lethal
+// collision has that same string as its origin. A later gunshot cannot claim it.
+function lethalFreight(p, body) {
+  const string = body.data.freightCrushedBy;
+  return string != null && p.provenance?.kind === 'collision' && p.provenance.id === string;
+}
 
 function createTheLawModule(host) {
   const held = new Set(); // law ids currently holding for a string
@@ -608,7 +632,12 @@ function createTheLawModule(host) {
     onFreightClear(payload) {
       if (payload) { activeLane = null; releaseAll(); }
     },
-    onEntityKilled(payload) { held.delete(payload && payload.id); },
+    onEntityKilled(p) {
+      held.delete(p?.id);
+      if (!p?.targetHostileToPlayer || p.killerId !== host.state.playerId) return;
+      const victim = host.state.entities.get(p.id);
+      if (cohortLaw(victim) && lethalFreight(p, victim)) host.fact('lawUnderFreight', true);
+    },
     onEntityRetired(payload) { held.delete(payload && payload.id); },
     teardown() { activeLane = null; releaseAll(); },
   };
@@ -624,9 +653,27 @@ function createTheLawModule(host) {
 function createYardmasterModule(host) {
   let index = 0;
   let startTick = null; // the round's own opening tick — the authored throws count from HERE
+  let staggerUntil = 0, offStagger;
   return {
     activate() {
       startTick = host.state && Number.isInteger(host.state.tick) ? host.state.tick : null;
+      // Ordinary battery recovery can open the same weak spot. Only the
+      // crane's own container stagger starts the bonus window.
+      offStagger = host.bus.on('swarmBoss:stagger', p => {
+        if (p?.wave === host.wave && p.bossId === 'yardmaster' && p.cause === 'container') staggerUntil = p.untilSim;
+      });
+    },
+    onFreightWarning(p) {
+      if (p?.wave === host.wave && p.reversal === true) host.turn();
+    },
+    onEntityKilled(p) {
+      if (!p?.targetHostileToPlayer || p.killerId !== host.state.playerId) return;
+      const victim = host.state.entities.get(p.id);
+      const data = victim?.data;
+      if (data?.runCohort !== 'survival' || data.lootTableId !== 'yardmaster'
+          || data.boss?.kind !== 'swarm' || data.boss.wave !== host.wave) return;
+      if (lethalFreight(p, victim) || (simTimeOf(host.state) < staggerUntil
+          && data.swarmWeakSpotUntil === staggerUntil)) host.fact('deliveredYardmaster', true);
     },
     update() {
       if (index >= SWARM_YARDMASTER_REVERSALS.length) return;
@@ -641,7 +688,7 @@ function createYardmasterModule(host) {
         });
       }
     },
-    teardown() { index = 0; startTick = null; },
+    teardown() { offStagger?.(); index = 0; startTick = null; },
   };
 }
 

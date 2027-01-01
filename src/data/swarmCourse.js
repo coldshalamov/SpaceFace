@@ -227,16 +227,35 @@ export const SWARM_COURSE = Object.freeze([
     }),
   // Big throws matter, so cover-scale rocks and the sag stay while machines stay out.
   courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null, null,
-    roomSpec('loose_plate')),
+    roomSpec('loose_plate'), {
+      kiln: { turn: 'Their screen eats pebbles. Feed it furniture.', clear: 'Big notes only. Good.' },
+      turnOn: 'half',
+      flourish: { line: 'Paid in large bills.',
+        test: f => f.killOrder.some(k => k.loot === 'pd_screen_escort' && k.cls === 'room'
+          && (k.by === 'bruiser_brawler' || k.by === 'field_anchor_controller')) },
+    }),
   // The chase crosses alternating pull and shove lanes instead of camping one exit.
   courseRound(18, 'Highway Robbery', 'They steal Scrap. Chase them down.', 'highway_robbery', null,
-    roomSpec('shutter_alternating')),
+    roomSpec('shutter_alternating'), {
+      kiln: { turn: 'That was your money. Allegedly.', clear: 'Time’s up. Count your change.' },
+      turnOn: 'twist',
+      flourish: { line: 'Robbed the robbers.',
+        test: f => f.module?.scrapStolen > 0 && f.module.scrapReturned === f.module.scrapStolen },
+    }),
   // Baiting lane law works because the shutters visibly own the lanes.
   courseRound(19, 'The Law', 'They stop for lane lights. Bait them.', 'the_law', null,
-    roomSpec('shutter_slow', ['shutters'])),
+    roomSpec('shutter_slow', ['shutters']), {
+      kiln: { turn: 'Officer. Lovely evening for a crossing.', clear: 'No witnesses. No paperwork.' },
+      turnOn: 'half',
+      flourish: { line: 'Booked the law under freight.', test: f => f.module?.lawUnderFreight === true },
+    }),
   // The Yardmaster turns the fight through the shuttered lanes its name promises.
   courseRound(20, 'The Yardmaster', "Watch the lanes. They'll turn mid-fight.", 'the_yardmaster', null,
-    roomSpec('boss', ['shutters'])),
+    roomSpec('boss', ['shutters']), {
+      kiln: { turn: "He's rerouted you. Reroute him.", clear: "Yard's closed. Lights off behind you." },
+      turnOn: 'twist',
+      flourish: { line: 'Delivered the Yardmaster.', test: f => f.module?.deliveredYardmaster === true },
+    }),
   // The far end of the wall has a firing lane beside the loose Wasps.
   courseRound(21, 'The Wall', 'Shoot the flank. Or sling a Wasp.', 'reef_surge', null,
     roomSpec('furnace_active', ['furnace'])),

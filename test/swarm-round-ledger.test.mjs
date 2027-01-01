@@ -735,6 +735,111 @@ test('the Foreman needs the actual rock and the current boss for the closing str
   }
 });
 
+test('Rush Hour calls the first loaded departure once and needs a clean crossing', () => {
+  for (const move of ['clean', 'struck', 'empty']) {
+    const h = boot(16, true);
+    try {
+      h.start(10);
+      h.bus.emit('freight:departed', { wave: 15, stringId: 'old', count: 5 });
+      h.bus.emit('freight:departed', { wave: 16, stringId: 'empty', count: 0 });
+      h.setClock(15);
+      if (move !== 'empty') {
+        h.bus.emit('freight:departed', { wave: 16, stringId: 'west', count: 5 });
+        h.bus.emit('freight:departed', { wave: 16, stringId: 'east', count: 5 });
+      }
+      if (move === 'struck') h.bus.emit('freight:contact', { targetId: h.player.id, player: true });
+      h.clear(40);
+      assert.deepEqual(h.turns.map(p => p.atS), move === 'empty' ? [] : [5], move);
+      assert.deepEqual(tricks(h), move === 'clean' ? [['Clean through traffic.', 80]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('No Small Change pays for a heavy hull killing a screen, not a gun or a recycled hull', () => {
+  for (const move of ['bruiser_brawler', 'field_anchor_controller', 'wasp_swarmer', 'gun', 'stale', 'other']) {
+    const h = boot(17, true);
+    try {
+      h.start(0);
+      const load = h.addShip(move.includes('_') ? move : 'bruiser_brawler');
+      load.occupantGeneration = 2;
+      sink(h, h.addShip('pd_screen_escort'), { impactorId: load.id, impactorGeneration: move === 'stale' ? 1 : 2,
+        killerId: move === 'other' ? null : h.player.id,
+        presentation: { cause: move === 'gun' ? 'player_gun' : 'body_collision' } });
+      h.clear(50);
+      assert.deepEqual(tricks(h), ['bruiser_brawler', 'field_anchor_controller'].includes(move)
+        ? [['Paid in large bills.', 85]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('Highway Robbery needs a real debit and every stolen credit back before the bell', () => {
+  for (const move of ['returned', 'empty', 'fled', 'still running']) {
+    const h = boot(18, true);
+    try {
+      h.start(0, { schedule: [{ count: 2 }] });
+      h.state.run.credits = move === 'empty' ? 0 : 1000;
+      h.setClock(2);
+      const steal = () => {
+        const thief = h.addShip('reaver_pirate');
+        h.bus.emit('physics:impact', { aId: h.player.id, bId: thief.id });
+        return thief;
+      };
+      const first = steal();
+      const second = move !== 'empty' && steal();
+      sink(h, first, { cause: 'player_gun' });
+      if (move === 'returned') sink(h, second, { cause: 'player_gun' });
+      if (move === 'fled') h.bus.emit('entity:retired', { id: second.id });
+      h.clear(60, { completionKind: 'duration', admitted: 2 });
+      const f = h.factsList[0].facts.module;
+      assert.deepEqual(h.turns.map(p => p.atS), move === 'empty' ? [] : [2], move);
+      assert.equal(f.scrapStolen ?? 0, move === 'empty' ? 0 : 277);
+      assert.equal(f.scrapReturned ?? 0, move === 'returned' ? 277 : move === 'empty' ? 0 : 150);
+      assert.deepEqual(tricks(h), move === 'returned' ? [['Robbed the robbers.', 90]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('The Law requires the actual lethal string, even if an earlier car touched the ship', () => {
+  for (const move of ['patrol_lawman', 'customs_cutter', 'wasp_swarmer', 'gun', 'stale', 'unowned']) {
+    const h = boot(19, true);
+    try {
+      h.start(0);
+      const victim = h.addShip(move.includes('_') ? move : 'patrol_lawman', { freightCrushedBy: 'west' });
+      sink(h, victim, { killerId: move === 'unowned' ? null : h.player.id,
+        provenance: { kind: move === 'gun' ? 'weapon' : 'collision', id: move === 'stale' ? 'east' : 'west' } });
+      h.clear(35);
+      assert.deepEqual(tricks(h), ['patrol_lawman', 'customs_cutter'].includes(move)
+        ? [['Booked the law under freight.', 95]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
+test('The Yardmaster turns on a confirmed reversal and pays for a lethal train or a finish in the stagger', () => {
+  for (const move of ['freight', 'stagger', 'late', 'escort', 'old', 'other', 'normal recovery']) {
+    const h = boot(20, true);
+    try {
+      h.start(0);
+      h.bus.emit('freight:warning', { wave: 20 });
+      h.bus.emit('freight:warning', { wave: 19, reversal: true });
+      h.setClock(25);
+      h.bus.emit('freight:warning', { wave: 20, reversal: true });
+      h.setClock(26);
+      h.bus.emit('freight:warning', { wave: 20, reversal: true });
+      const boss = h.addShip('yardmaster', { boss: { kind: 'swarm', wave: move === 'old' ? 19 : 20 },
+        swarmBossTrick: 'yardmaster', freightCrushedBy: 'west', swarmWeakSpotUntil: move === 'freight' ? 0 : 29 });
+      if (move !== 'normal recovery' && move !== 'freight') h.bus.emit('swarmBoss:stagger',
+        { wave: 20, bossId: 'yardmaster', cause: 'container', untilSim: 29 });
+      if (move === 'escort') delete boss.data.boss;
+      if (move === 'late') h.setClock(29);
+      sink(h, boss, { killerId: move === 'other' ? null : h.player.id,
+        provenance: { kind: move === 'freight' ? 'collision' : 'weapon', id: 'west' } });
+      h.clear(40);
+      assert.deepEqual(h.turns.map(p => p.atS), [25], move);
+      assert.deepEqual(tricks(h), ['freight', 'stagger'].includes(move) ? [['Delivered the Yardmaster.', 100]] : [], move);
+    } finally { h.destroy(); }
+  }
+});
+
 test('the first boss turns on the live half-strength bar, never on zero or a stale bar', t => {
   const h = boot(5);
   t.after(h.destroy);
@@ -760,7 +865,7 @@ for (const [wave, line] of [[1, 'The room drew first blood.'], [16, 'Clean throu
     const singer = wave === 23 && h.addShip('choir_zealot');
     h.start(0);
     if (wave === 1) h.kill(h.addShip('wasp_swarmer'), 1, { killerId: h.player.id, presentation: { cause: 'body_collision' } });
-    if (wave === 16) h.bus.emit('freight:departed', { stringId: 'one' });
+    if (wave === 16) h.bus.emit('freight:departed', { wave, stringId: 'one', count: 5 });
     if (wave === 23) h.kill(singer, 1, { killerId: h.player.id, cause: 'player_gun' });
     if (wave === 29) {
       h.setClock(40);
