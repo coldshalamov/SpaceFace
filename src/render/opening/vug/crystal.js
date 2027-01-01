@@ -9,7 +9,7 @@ export function crystal(root, lamp, stone) {
     const id=i%n+j*n;
     const a=(i+.6*rand(id)+.32*sinTilt(j))*2*Math.PI/n;
     const r=[1,1,1,1,1,1,.88,.55,0][j];
-    const cut=rand(id+300)*2.25;
+    const cut=rand(id+300)*.86;
     pos.push(6+(35.3-cut)*r*Math.cos(a),[-1,3,7,11,16,20,22,24,26][j]+2*rand(id+100),40+(25.3-cut)*r*Math.sin(a));
     uv.push(i/n,j/8);
     const k=pos.length/3-1;
@@ -19,8 +19,7 @@ export function crystal(root, lamp, stone) {
   g.setIndex(index);
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const slabs=g.toNonIndexed();
-  slabs.computeVertexNormals();
+  g.computeVertexNormals();
   const aim=new T.Vector3(), lead=new T.Vector3();
   const m=new T.ShaderMaterial({
     uniforms:{ pool:{value:lamp.position}, flash:{value:lead}, power:{value:1}, reach:{value:9},
@@ -40,25 +39,39 @@ export function crystal(root, lamp, stone) {
       uniform float power,reach;
       void main(){
         vec3 eye=normalize(cameraPosition-p);
-        vec3 plane=normalize(N);
+        vec3 facet=normalize(cross(dFdx(p),dFdy(p)));
+        vec3 plane=normalize(mix(N,facet,.19));
         vec3 vein=texture2D(relief,st).xyz*2.-1.;
         vec3 n=normalize(plane+.16*vein.xzy);
         float layer=texture2D(pigment,st+.042*eye.xy).g;
         float fleck=texture2D(pigment,st).r;
-        float glaze=fract(dot(plane,vec3(23.,31.,13.)));
+        float glaze=.5+.5*sin(dot(plane,vec3(7.,9.,4.))+layer*4.);
         float face=.13+.87*max(0.,dot(n,normalize(vec3(.6,.8,-.35))));
         vec3 fog=vec3(.008,.011,.014)*smoothstep(9.,62.,distance(cameraPosition,p));
         vec3 dark=vec3(.044,.05,.056)*face*(.22+layer*2.);
         float d=distance(pool,p);
         vec3 L=normalize(pool-p);
         float gloss=pow(max(0.,dot(reflect(-L,n),eye)),8.+76.*glaze);
-        float reflection=(.12+fleck*2.8+layer*.7)*(.15+abs(dot(n,L)))+2.7*gloss;
-        float skip=step(.875,glaze)*(1.-smoothstep(1.,14.,distance(flash,p)));
-        vec3 light=vec3(1.,.68,.32)*power*(reflection*(1.-smoothstep(0.,reach,d))+skip*(.23+layer));
-        gl_FragColor=vec4(dark+fog+light,1.);
+        float reflection=(.13+fleck*1.7+layer*.55)*(.53+.47*abs(dot(n,L)))+.78*gloss;
+        float poolFall=1.-smoothstep(.4,reach,d);
+        vec3 light=vec3(1.,.68,.32)*power*reflection*poolFall*poolFall;
+        // Transmitted light travels along the beds and bleeds out through
+        // the next three faces. Keep the falloff continuous across cuts.
+        vec3 tangent=normalize(vec3(p.z-40.,0.,6.-p.x)+vec3(.001));
+        vec3 path=pool-p;
+        float scatter=0.;
+        for(int i=1;i<=3;i++){
+          float k=float(i);
+          vec3 delta=path+tangent*(k*3.)+vec3(0.,sin(k*4.)*2.,0.);
+          scatter+=exp(-dot(delta,delta)*.079)/(k+.4);
+        }
+        float depth=texture2D(pigment,st*.72+vein.xy*.052+eye.xy*.08).g;
+        scatter+=.19*(1.-smoothstep(0.,11.,distance(flash,p)));
+        vec3 inside=vec3(.018,.18,.83)*scatter*power*(.16+depth+layer);
+        gl_FragColor=vec4(dark+fog+light+inside,1.);
       }`
   });
-  root.add(new T.Mesh(slabs,m));
+  root.add(new T.Mesh(g,m));
   return dt=>{
     m.uniforms.power.value=Math.min(1.38,lamp.intensity/55);
     m.uniforms.reach.value=Math.max(9,lamp.distance);
