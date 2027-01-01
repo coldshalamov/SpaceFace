@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8befb8515575f7a46ea58df4d6af462b6bcb7abff7f347b908fd001415109f5e",
+  "contentHash": "fbb8d7fb83f71ed2b6757d06887158013570572ab9e1f5661c9db5820e162448",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -160,7 +160,7 @@
       "bounds": {
         "max": [
           3.059999942779541,
-          1.6299445357263609,
+          1.665057911332462,
           1.7001971177783843
         ],
         "min": [
@@ -170,16 +170,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fdd0b055213824f127ebd938b483a3b3f6e9a2809186602062f23e029f2e7836",
+      "geometryHash": "bd51b18ff34f05ee31f122457422007c28927c41e8bf5551e1ec52fd04163e94",
       "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.4",
-      "indexCount": 720,
+      "indexCount": 3720,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
       "primitiveIndex": 4,
-      "vertexCount": 480
+      "vertexCount": 2280
     },
     {
       "bounds": {
@@ -236,25 +236,25 @@
         "max": [
           1.1599554212855825,
           1.950167314857531,
-          0.36009887323703454
+          0.5151206910724798
         ],
         "min": [
           -1.1599554212855825,
           1.3998398615417,
-          -0.36009887323703454
+          -0.5151206910724798
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bae533e36c53bbcc3531c353f7a9d24c26ce21dff202faf031275c33d7201563",
+      "geometryHash": "e74714ca6dd498b0757057a3c28667bb13026688231534e49724feb122dc8c1f",
       "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.7",
-      "indexCount": 648,
+      "indexCount": 1368,
       "indexed": true,
       "materialHash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
       "primitiveIndex": 7,
-      "vertexCount": 416
+      "vertexCount": 864
     }
   ],
   "hlods": [],
@@ -1199,7 +1199,7 @@
     }
   },
   "render": {
-    "bytes": 49984,
+    "bytes": 75828,
     "resources": [
       {
         "bytes": 161643,
@@ -1214,7 +1214,7 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "6c03f3ac331f8b8fe47a811cee2f484ab5a64e186bc85492431ac2a33f063c2c",
+    "sha256": "9d799a74d4bb02bbf43393b640a4fb45009bc425d6b7e7b411c652c02aa939a7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1552,7 +1552,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   },
-  "runtimeHash": "d3461fe0849f1556d897eec342e3fa0d4fd617291496298864285932f0e9ae2a",
+  "runtimeHash": "4a33c5c42c9ef9bdbc2505278ce0dfc685727dc47e4cc1f66cf0ec5268c75d50",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

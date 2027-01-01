@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "54ce90a1e5040a5dca5dd49577a097a87ceb58800d5434f33052b35b1bdc2990",
+  "contentHash": "8cc27cddd2d6777727cfc9b9b0dece991f7d833f0561bf4fe349dd8fd4a4627b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -14,7 +14,7 @@
         "max": [
           1.0849276298416775,
           1.090000033378601,
-          1.0194344346613582
+          1.0919464147479823
         ],
         "min": [
           -1.0635083431137722,
@@ -23,41 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7b1f889a046340481e41c27a8d7ca2b05d17fcf72a55a1c2dfc05e3248f24d3c",
+      "geometryHash": "326f88464be14499f2e10a7f46417af708ef90d43e343666d7c830b149fb9614",
       "id": "sf.render.phoebe-shard-sphere.mesh.shard00.primitive.0",
-      "indexCount": 1104,
+      "indexCount": 3600,
       "indexed": true,
       "materialHash": "5369e941413a1afc25ff0f3ad355b358308e4bd73fe3c7a54851ab007cb0cca9",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.phoebe-shard-sphere.static-opaque-lane.1",
       "nodeId": "sf.render.phoebe-shard-sphere.mesh.shard00",
       "primitiveIndex": 0,
-      "vertexCount": 1104
-    },
-    {
-      "bounds": {
-        "max": [
-          1.0390033757868156,
-          1.066097936238936,
-          1.0919464147479823
-        ],
-        "min": [
-          -0.4121761960579012,
-          -0.4512823877959764,
-          -0.44396474864240076
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fe2e49e1a8ef655c8707ad17dafb2c0caa7893a29b28c2157d278f641652fb65",
-      "id": "sf.render.phoebe-shard-sphere.mesh.shard00.primitive.1",
-      "indexCount": 336,
-      "indexed": true,
-      "materialHash": "5369e941413a1afc25ff0f3ad355b358308e4bd73fe3c7a54851ab007cb0cca9",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.phoebe-shard-sphere.static-opaque-lane.1",
-      "nodeId": "sf.render.phoebe-shard-sphere.mesh.shard00",
-      "primitiveIndex": 1,
-      "vertexCount": 336
+      "vertexCount": 3000
     }
   ],
   "hlods": [],
@@ -3097,7 +3072,7 @@
     }
   },
   "render": {
-    "bytes": 34076,
+    "bytes": 55808,
     "resources": [
       {
         "bytes": 18369,
@@ -3118,7 +3093,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "551a8d6cde545b72a8087e806003a6fcf4bf2aa3b180b7a28dbac8346bf02674",
+    "sha256": "d47fc7fbc9095b372523f2dc6c3b1ff6305421eabf4fc68d47983118e8496c86",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3148,21 +3123,16 @@
     "legacyPart": false,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 2
+      "hull": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 3,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 4,
+        "planIndex": 2,
         "role": "hull"
       }
     ],
-    "nodeCount": 64,
+    "nodeCount": 62,
     "primitives": [
       {
         "canopy": false,
@@ -3184,34 +3154,8 @@
           0.01329714059829712,
           1
         ],
-        "name": "rendersfrenderphoebe-shard-spherestatic-opaque-lane1",
-        "planIndex": 3,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.100000023841858,
-          0,
-          0,
-          0,
-          0,
-          1.100000023841858,
-          0,
-          0,
-          0,
-          0,
-          1.100000023841858,
-          0,
-          0.010709643363952637,
-          -0.009999990463256836,
-          0.01329714059829712,
-          1
-        ],
-        "name": "rendersfrenderphoebe-shard-spherestatic-opaque-lane1_1",
-        "planIndex": 4,
+        "name": "Shard00",
+        "planIndex": 2,
         "tags": {
           "canopy": false
         }
@@ -3221,7 +3165,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_phoebe_shard_sphere.glb"
   },
-  "runtimeHash": "ff14d14f8d704d1fb0a86ee765a5f7855574d9119df3160d567f9edb06e82b73",
+  "runtimeHash": "de1564fc15daf197f05af5282c32d3543684bcd2de124fa30cde46af549d594d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

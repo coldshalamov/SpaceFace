@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2ddfd0aebae72bccf42d70b8781c59138e3f86de3e82e17e369328f326f4468b",
+  "contentHash": "51106bdecb1f4d49c675287175c4fe3e5c986a3cf4ba98d84377263b7b1e4ea2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -44,26 +44,26 @@
       "bounds": {
         "max": [
           4.5,
-          5.3498816156060265,
-          3.8001495406964323
+          5.350001578678686,
+          3.8000144136869887
         ],
         "min": [
-          -4.5,
-          -0.8998818659455345,
-          -3.8001495406964323
+          -4.690999984741211,
+          -0.9000018290181937,
+          -3.8000144136869887
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9f54dd1f184aa61cf989ce7dd958bfd06c681faa3e399a48306b572e3e3d0b8c",
+      "geometryHash": "e7b196abcc2e98b74305eb9df07259172f3d262e4500682925fbdf85392f9a14",
       "id": "sf.render.cold-locker.node.lod0-armor.primitive.0",
-      "indexCount": 3588,
+      "indexCount": 3792,
       "indexed": true,
       "materialHash": "f74f8638eef1baff832964519020781e01e8403c5ff7f35162792537d475dd8a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.cold-locker.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1056
+      "vertexCount": 1176
     },
     {
       "bounds": {
@@ -93,27 +93,27 @@
     {
       "bounds": {
         "max": [
-          4.833333492279053,
-          4.879835586135728,
-          2.7999614352989584
+          4.8329997062683105,
+          4.879785431451123,
+          2.799768072279582
         ],
         "min": [
-          -4.833333492279053,
-          4.6001639561006,
-          -2.7999614352989584
+          -4.8329997062683105,
+          4.548214541845996,
+          -2.799768072279582
         ]
       },
       "drawMode": 4,
-      "geometryHash": "053bde667d2afed33f66d60c9c70cb88f45a7d09597889c5726932b95b107232",
+      "geometryHash": "d3078f9140aca7f2f02da926ac674918075c40e441e73ce3e14ebed5fa2abecd",
       "id": "sf.render.cold-locker.node.lod0-ceramic-dim.primitive.0",
-      "indexCount": 1692,
+      "indexCount": 396,
       "indexed": true,
       "materialHash": "59fc1a2147d6b48878996d6a37d6bcf46ea9df319202eb544160200c03f628f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic_dim",
       "nodeId": "sf.render.cold-locker.node.lod0-ceramic-dim",
       "primitiveIndex": 0,
-      "vertexCount": 552
+      "vertexCount": 240
     },
     {
       "bounds": {
@@ -193,52 +193,52 @@
     {
       "bounds": {
         "max": [
-          3.9230937421581995,
-          6.799902194899738,
-          1.7000000476837158
+          3.923093795776367,
+          6.799890065006179,
+          1.6999392623587326
         ],
         "min": [
-          0.9999874174334755,
-          4.600097900467694,
-          -2.1418604850769043
+          -4.574999809265137,
+          4.480011916347581,
+          -2.141799699751921
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1e87a0013c53a31a46019875f3ac9a7947baa4bb8ed137125c4da37b4e3ce570",
+      "geometryHash": "c3feb47891b04e67084060b427589964867eac6559f98ce3057da2d4dd299189",
       "id": "sf.render.cold-locker.node.lod0-mechanical.primitive.0",
-      "indexCount": 2088,
+      "indexCount": 2556,
       "indexed": true,
       "materialHash": "d88bd160b126df2b719960c20503b01e41eea2f31201a61c4aed632f8b5266f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.cold-locker.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 634
+      "vertexCount": 940
     },
     {
       "bounds": {
         "max": [
-          1.9000414108889516,
-          4.300041610564511,
+          1.89996401930647,
+          5.066813674007227,
           3.5199999809265137
         ],
         "min": [
-          -2.100041577781957,
-          0.299958621893603,
+          -4.498922630794812,
+          0.30014479514522385,
           -3.5199999809265137
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ad11c829257e97784c3ceee1b31850552735043aacdf0f029f388928b549462",
+      "geometryHash": "06730fae76eb9c221f4ba16375bef9fcb102e8f6318a3fc0640f417779a8a47f",
       "id": "sf.render.cold-locker.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 144,
+      "indexCount": 360,
       "indexed": true,
       "materialHash": "d178dd5248e313967755c634ab6db043c34fd254cd39c3cd999f66a64129b134",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.cold-locker.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 96
+      "vertexCount": 216
     },
     {
       "bounds": {
@@ -254,41 +254,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2d7411b8b6b11c4a445dda599bdd89e793e14d7193a9d9e8c9a68f2fe4dd1008",
+      "geometryHash": "195559d9f58076df6e1950fdbc5aed9fb500d7e2aeaf3c4d69ecf23914768c6a",
       "id": "sf.render.cold-locker.node.lod0-warning.primitive.0",
-      "indexCount": 4908,
+      "indexCount": 5100,
       "indexed": true,
       "materialHash": "a5e913b1a5515985319c4d61e27eaebde790c810bd9cee91a810cda5c4b575d6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.cold-locker.node.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 1566
+      "vertexCount": 1686
     },
     {
       "bounds": {
         "max": [
           4.495829105377197,
-          5.346407180724045,
-          3.799920257375453
+          5.3463112339775325,
+          3.799972169344763
         ],
         "min": [
-          -4.495829105377197,
-          -0.8964659628247227,
-          -3.799920257375453
+          -4.690999984741211,
+          -0.8963700160782095,
+          -3.799972169344763
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0178f6a86dda30de7ddfa97e8cd8fc86fb5c2883c8acfe3cd8fad476462fc4ff",
+      "geometryHash": "5a52e25f4ee96e17bf711be1dbd55bfb621af33ac137615d283f01b46b3b47c7",
       "id": "sf.render.cold-locker.node.lod1-armor.primitive.0",
-      "indexCount": 2250,
+      "indexCount": 2526,
       "indexed": true,
       "materialHash": "f74f8638eef1baff832964519020781e01e8403c5ff7f35162792537d475dd8a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.cold-locker.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 739
+      "vertexCount": 907
     },
     {
       "bounds": {
@@ -318,27 +318,27 @@
     {
       "bounds": {
         "max": [
-          4.830726623535156,
-          4.875723968307598,
-          2.79704845929912
+          4.833000183105469,
+          4.879785447807975,
+          2.799768229303177
         ],
         "min": [
-          -4.830726623535156,
-          4.602100242813007,
-          -2.797495255716356
+          -4.833000183105469,
+          4.548214525489144,
+          -2.7997684677217562
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cca1067e74a86526ec8aa10ab7bfe9e04590a34e14757e68cfb2b02129b6c850",
+      "geometryHash": "d3078f9140aca7f2f02da926ac674918075c40e441e73ce3e14ebed5fa2abecd",
       "id": "sf.render.cold-locker.node.lod1-ceramic-dim.primitive.0",
-      "indexCount": 492,
+      "indexCount": 396,
       "indexed": true,
       "materialHash": "59fc1a2147d6b48878996d6a37d6bcf46ea9df319202eb544160200c03f628f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Ceramic_dim",
       "nodeId": "sf.render.cold-locker.node.lod1-ceramic-dim",
       "primitiveIndex": 0,
-      "vertexCount": 226
+      "vertexCount": 240
     },
     {
       "bounds": {
@@ -418,102 +418,102 @@
     {
       "bounds": {
         "max": [
-          3.9165766254264334,
-          6.796538879572536,
-          1.698739767074585
+          3.916576623916626,
+          6.7968006431810855,
+          1.6984492997303582
         ],
         "min": [
-          0.9998812660378003,
-          4.604474494756078,
-          -2.142707109451294
+          -4.574999809265137,
+          4.479738205695868,
+          -2.142416642107067
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8179fb0a5416309d4056490069c52fbe7bfd2fe4de87440b86538ee1ec98ef1",
+      "geometryHash": "8c20d2348b768a10c478091a95ab5e0cfb99051d52106e2e88a4dff2013a9f45",
       "id": "sf.render.cold-locker.node.lod1-mechanical.primitive.0",
-      "indexCount": 564,
+      "indexCount": 1032,
       "indexed": true,
       "materialHash": "d88bd160b126df2b719960c20503b01e41eea2f31201a61c4aed632f8b5266f3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.cold-locker.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 204
+      "vertexCount": 510
     },
     {
       "bounds": {
         "max": [
-          1.9000414108889516,
-          4.300041610564511,
+          1.89996401930647,
+          5.066813674007227,
           3.5199999809265137
         ],
         "min": [
-          -2.100041577781957,
-          0.299958621893603,
+          -4.498922630794812,
+          0.30014479514522385,
           -3.5199999809265137
         ]
       },
       "drawMode": 4,
-      "geometryHash": "96006e2c11f77811c5df7aeb7af923bc8e09e48553a43aa80580133b85810c4e",
+      "geometryHash": "5477003581d74365b517ddb84e35435feb94417925dbeba96396118414ef9476",
       "id": "sf.render.cold-locker.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 144,
+      "indexCount": 360,
       "indexed": true,
       "materialHash": "d178dd5248e313967755c634ab6db043c34fd254cd39c3cd999f66a64129b134",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.cold-locker.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 96
+      "vertexCount": 216
     },
     {
       "bounds": {
         "max": [
           4.965903282165527,
           6.314138697341658,
-          3.7662179163516805
+          3.7947096860299276
         ],
         "min": [
           -4.965903282165527,
           -0.5463157164609207,
-          -3.7662179163516805
+          -3.7947096860299276
         ]
       },
       "drawMode": 4,
-      "geometryHash": "24a54ad5c7e72ca9c9bff1bb9312e67cd9330f4e5dcc99c4544017cf11b282db",
+      "geometryHash": "bdf704b1f997750130920cfedf359ab0f48e959bda78a7e93b94d7dbb5c6181f",
       "id": "sf.render.cold-locker.node.lod1-warning.primitive.0",
-      "indexCount": 1356,
+      "indexCount": 1620,
       "indexed": true,
       "materialHash": "a5e913b1a5515985319c4d61e27eaebde790c810bd9cee91a810cda5c4b575d6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.cold-locker.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 532
+      "vertexCount": 700
     },
     {
       "bounds": {
         "max": [
           4.492802619934082,
-          5.341642967126708,
-          3.800104514037693
+          5.341450679395715,
+          3.80040216937065
         ],
         "min": [
-          -4.492802619934082,
-          -0.8926399859407947,
-          -3.800104514037693
+          -4.691000461578369,
+          -0.8924476982098013,
+          -3.80040216937065
         ]
       },
       "drawMode": 4,
-      "geometryHash": "087bcb3469486a2c16d93d34c6a710b2cc861bfdc73fd1e41a40da22bc1e0845",
+      "geometryHash": "5eea568ca9523fdaf08dc703dea0250d956f58a1697bf8dbb3831a44f77511b5",
       "id": "sf.render.cold-locker.node.lod2-armor.primitive.0",
-      "indexCount": 1428,
+      "indexCount": 1656,
       "indexed": true,
       "materialHash": "f74f8638eef1baff832964519020781e01e8403c5ff7f35162792537d475dd8a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.cold-locker.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 468
+      "vertexCount": 612
     },
     {
       "bounds": {
@@ -543,27 +543,27 @@
     {
       "bounds": {
         "max": [
-          4.817490577697754,
-          4.863653614031558,
-          2.7918051850112877
+          4.8329997062683105,
+          4.879785431451123,
+          2.799768072279582
         ],
         "min": [
-          -4.817490577697754,
-          4.6084223251469085,
-          -2.783881105116268
+          -4.8329997062683105,
+          4.548214541845996,
+          -2.799768072279582
         ]
       },
       "drawMode": 4,
-      "geometryHash": "35e7ea3d10238d10af5e690995f47dee623719379041dc3f80b9a3f94177ca46",
+      "geometryHash": "d3078f9140aca7f2f02da926ac674918075c40e441e73ce3e14ebed5fa2abecd",
       "id": "sf.render.cold-locker.node.lod2-ceramic-dim.primitive.0",
-      "indexCount": 150,
+      "indexCount": 396,
       "indexed": true,
       "materialHash": "59fc1a2147d6b48878996d6a37d6bcf46ea9df319202eb544160200c03f628f1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Ceramic_dim",
       "nodeId": "sf.render.cold-locker.node.lod2-ceramic-dim",
       "primitiveIndex": 0,
-      "vertexCount": 88
+      "vertexCount": 240
     },
     {
       "bounds": {
@@ -654,16 +654,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d10c8a210446f79e45d820f552399b232892106f86881ed8e89c495566a671bb",
+      "geometryHash": "9d6bf7cf874884f648aac95916c8998c8896c446d1cbb83618d4f12737ffb28d",
       "id": "sf.render.cold-locker.node.lod2-warning.primitive.0",
-      "indexCount": 588,
+      "indexCount": 624,
       "indexed": true,
       "materialHash": "a5e913b1a5515985319c4d61e27eaebde790c810bd9cee91a810cda5c4b575d6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Warning",
       "nodeId": "sf.render.cold-locker.node.lod2-warning",
       "primitiveIndex": 0,
-      "vertexCount": 296
+      "vertexCount": 320
     }
   ],
   "hlods": [],
@@ -962,19 +962,19 @@
     {
       "id": "sf.render.cold-locker.node.lod0-armor",
       "localTransform": [
-        4.5,
+        4.5954999923706055,
         0,
         0,
         0,
         0,
-        4.5,
+        4.5954999923706055,
         0,
         0,
         0,
         0,
-        4.5,
+        4.5954999923706055,
         0,
-        0,
+        -0.09549999237060547,
         2.224999874830246,
         0,
         1
@@ -990,19 +990,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.5,
+        4.5954999923706055,
         0,
         0,
         0,
         0,
-        4.5,
+        4.5954999923706055,
         0,
         0,
         0,
         0,
-        4.5,
+        4.5954999923706055,
         0,
-        0,
+        -0.09549999237060547,
         2.224999874830246,
         0,
         1
@@ -1109,20 +1109,20 @@
     {
       "id": "sf.render.cold-locker.node.lod0-ceramic-dim",
       "localTransform": [
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
-        4.739999771118164,
+        4.71399998664856,
         0,
         1
       ],
@@ -1137,20 +1137,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.833333492279053,
+        4.8329997062683105,
         0,
         0,
-        4.739999771118164,
+        4.71399998664856,
         0,
         1
       ]
@@ -1256,20 +1256,20 @@
     {
       "id": "sf.render.cold-locker.node.lod0-mechanical",
       "localTransform": [
-        1.92093026638031,
+        4.249046802520752,
         0,
         0,
         0,
         0,
-        1.92093026638031,
+        4.249046802520752,
         0,
         0,
         0,
         0,
-        1.92093026638031,
+        4.249046802520752,
         0,
-        2.4615405797958374,
-        5.700000047683716,
+        -0.32595300674438477,
+        5.63995099067688,
         -0.22093021869659424,
         1
       ],
@@ -1284,20 +1284,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        1.92093026638031,
+        4.249046802520752,
         0,
         0,
         0,
         0,
-        1.92093026638031,
+        4.249046802520752,
         0,
         0,
         0,
         0,
-        1.92093026638031,
+        4.249046802520752,
         0,
-        2.4615405797958374,
-        5.700000047683716,
+        -0.32595300674438477,
+        5.63995099067688,
         -0.22093021869659424,
         1
       ]
@@ -1317,8 +1317,8 @@
         0,
         3.5199999809265137,
         0,
-        -0.10000008344650269,
-        2.3000001162290573,
+        -1.2994793057441711,
+        2.6834792345762253,
         0,
         1
       ],
@@ -1345,8 +1345,8 @@
         0,
         3.5199999809265137,
         0,
-        -0.10000008344650269,
-        2.3000001162290573,
+        -1.2994793057441711,
+        2.6834792345762253,
         0,
         1
       ]
@@ -1403,19 +1403,19 @@
     {
       "id": "sf.render.cold-locker.node.lod1-armor",
       "localTransform": [
-        4.495829105377197,
+        4.593414545059204,
         0,
         0,
         0,
         0,
-        4.495829105377197,
+        4.593414545059204,
         0,
         0,
         0,
         0,
-        4.495829105377197,
+        4.593414545059204,
         0,
-        0,
+        -0.09758543968200684,
         2.2249706089496613,
         0,
         1
@@ -1431,19 +1431,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.495829105377197,
+        4.593414545059204,
         0,
         0,
         0,
         0,
-        4.495829105377197,
+        4.593414545059204,
         0,
         0,
         0,
         0,
-        4.495829105377197,
+        4.593414545059204,
         0,
-        0,
+        -0.09758543968200684,
         2.2249706089496613,
         0,
         1
@@ -1550,21 +1550,21 @@
     {
       "id": "sf.render.cold-locker.node.lod1-ceramic-dim",
       "localTransform": [
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
         0,
         0,
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
         0,
         0,
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
-        4.738912105560303,
-        -0.00022339820861816406,
+        4.71399998664856,
+        -1.1920928955078125e-7,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1578,21 +1578,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
         0,
         0,
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
         0,
         0,
-        4.830726623535156,
+        4.833000183105469,
         0,
         0,
-        4.738912105560303,
-        -0.00022339820861816406,
+        4.71399998664856,
+        -1.1920928955078125e-7,
         1
       ]
     },
@@ -1697,20 +1697,20 @@
     {
       "id": "sf.render.cold-locker.node.lod1-mechanical",
       "localTransform": [
-        1.9207234382629395,
+        4.245788216590881,
         0,
         0,
         0,
         0,
-        1.9207234382629395,
+        4.245788216590881,
         0,
         0,
         0,
         0,
-        1.9207234382629395,
+        4.245788216590881,
         0,
-        2.4582289457321167,
-        5.700506687164307,
+        -0.32921159267425537,
+        5.638269424438477,
         -0.2219836711883545,
         1
       ],
@@ -1725,20 +1725,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        1.9207234382629395,
+        4.245788216590881,
         0,
         0,
         0,
         0,
-        1.9207234382629395,
+        4.245788216590881,
         0,
         0,
         0,
         0,
-        1.9207234382629395,
+        4.245788216590881,
         0,
-        2.4582289457321167,
-        5.700506687164307,
+        -0.32921159267425537,
+        5.638269424438477,
         -0.2219836711883545,
         1
       ]
@@ -1758,8 +1758,8 @@
         0,
         3.5199999809265137,
         0,
-        -0.10000008344650269,
-        2.3000001162290573,
+        -1.2994793057441711,
+        2.6834792345762253,
         0,
         1
       ],
@@ -1786,8 +1786,8 @@
         0,
         3.5199999809265137,
         0,
-        -0.10000008344650269,
-        2.3000001162290573,
+        -1.2994793057441711,
+        2.6834792345762253,
         0,
         1
       ]
@@ -1844,19 +1844,19 @@
     {
       "id": "sf.render.cold-locker.node.lod2-armor",
       "localTransform": [
-        4.492802619934082,
+        4.591901540756226,
         0,
         0,
         0,
         0,
-        4.492802619934082,
+        4.591901540756226,
         0,
         0,
         0,
         0,
-        4.492802619934082,
+        4.591901540756226,
         0,
-        0,
+        -0.09909892082214355,
         2.2245014905929565,
         0,
         1
@@ -1872,19 +1872,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.492802619934082,
+        4.591901540756226,
         0,
         0,
         0,
         0,
-        4.492802619934082,
+        4.591901540756226,
         0,
         0,
         0,
         0,
-        4.492802619934082,
+        4.591901540756226,
         0,
-        0,
+        -0.09909892082214355,
         2.2245014905929565,
         0,
         1
@@ -1991,21 +1991,21 @@
     {
       "id": "sf.render.cold-locker.node.lod2-ceramic-dim",
       "localTransform": [
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
-        4.736037969589233,
-        0.003962039947509766,
+        4.71399998664856,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2019,21 +2019,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cold-locker.body",
       "worldTransform": [
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
         0,
         0,
-        4.817490577697754,
+        4.8329997062683105,
         0,
         0,
-        4.736037969589233,
-        0.003962039947509766,
+        4.71399998664856,
+        0,
         1
       ]
     },
@@ -2249,7 +2249,7 @@
     }
   },
   "render": {
-    "bytes": 209384,
+    "bytes": 212284,
     "resources": [
       {
         "bytes": 10835,
@@ -2288,7 +2288,7 @@
         "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "6152687921801b8b3701033ff232f1a64b171d90fb708a00980f28e836884097",
+    "sha256": "3f5d9899f2906fdf9b2daea364bc42f01a2b544938438bdbd4d7df4a77aba4ca",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2463,19 +2463,19 @@
       {
         "canopy": false,
         "matrix": [
-          4.5,
+          4.5954999923706055,
           0,
           0,
           0,
           0,
-          4.5,
+          4.5954999923706055,
           0,
           0,
           0,
           0,
-          4.5,
+          4.5954999923706055,
           0,
-          0,
+          -0.09549999237060547,
           2.224999874830246,
           0,
           1
@@ -2544,20 +2544,20 @@
       {
         "canopy": false,
         "matrix": [
-          4.833333492279053,
+          4.8329997062683105,
           0,
           0,
           0,
           0,
-          4.833333492279053,
+          4.8329997062683105,
           0,
           0,
           0,
           0,
-          4.833333492279053,
+          4.8329997062683105,
           0,
           0,
-          4.739999771118164,
+          4.71399998664856,
           0,
           1
         ],
@@ -2625,20 +2625,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.92093026638031,
+          4.249046802520752,
           0,
           0,
           0,
           0,
-          1.92093026638031,
+          4.249046802520752,
           0,
           0,
           0,
           0,
-          1.92093026638031,
+          4.249046802520752,
           0,
-          2.4615405797958374,
-          5.700000047683716,
+          -0.32595300674438477,
+          5.63995099067688,
           -0.22093021869659424,
           1
         ],
@@ -2664,8 +2664,8 @@
           0,
           3.5199999809265137,
           0,
-          -0.10000008344650269,
-          2.3000001162290573,
+          -1.2994793057441711,
+          2.6834792345762253,
           0,
           1
         ],
@@ -2706,19 +2706,19 @@
       {
         "canopy": false,
         "matrix": [
-          4.495829105377197,
+          4.593414545059204,
           0,
           0,
           0,
           0,
-          4.495829105377197,
+          4.593414545059204,
           0,
           0,
           0,
           0,
-          4.495829105377197,
+          4.593414545059204,
           0,
-          0,
+          -0.09758543968200684,
           2.2249706089496613,
           0,
           1
@@ -2787,21 +2787,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.830726623535156,
+          4.833000183105469,
           0,
           0,
           0,
           0,
-          4.830726623535156,
+          4.833000183105469,
           0,
           0,
           0,
           0,
-          4.830726623535156,
+          4.833000183105469,
           0,
           0,
-          4.738912105560303,
-          -0.00022339820861816406,
+          4.71399998664856,
+          -1.1920928955078125e-7,
           1
         ],
         "name": "LOD1_Ceramic_dim",
@@ -2868,20 +2868,20 @@
       {
         "canopy": false,
         "matrix": [
-          1.9207234382629395,
+          4.245788216590881,
           0,
           0,
           0,
           0,
-          1.9207234382629395,
+          4.245788216590881,
           0,
           0,
           0,
           0,
-          1.9207234382629395,
+          4.245788216590881,
           0,
-          2.4582289457321167,
-          5.700506687164307,
+          -0.32921159267425537,
+          5.638269424438477,
           -0.2219836711883545,
           1
         ],
@@ -2907,8 +2907,8 @@
           0,
           3.5199999809265137,
           0,
-          -0.10000008344650269,
-          2.3000001162290573,
+          -1.2994793057441711,
+          2.6834792345762253,
           0,
           1
         ],
@@ -2949,19 +2949,19 @@
       {
         "canopy": false,
         "matrix": [
-          4.492802619934082,
+          4.591901540756226,
           0,
           0,
           0,
           0,
-          4.492802619934082,
+          4.591901540756226,
           0,
           0,
           0,
           0,
-          4.492802619934082,
+          4.591901540756226,
           0,
-          0,
+          -0.09909892082214355,
           2.2245014905929565,
           0,
           1
@@ -3030,21 +3030,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.817490577697754,
+          4.8329997062683105,
           0,
           0,
           0,
           0,
-          4.817490577697754,
+          4.8329997062683105,
           0,
           0,
           0,
           0,
-          4.817490577697754,
+          4.8329997062683105,
           0,
           0,
-          4.736037969589233,
-          0.003962039947509766,
+          4.71399998664856,
+          0,
           1
         ],
         "name": "LOD2_Ceramic_dim",
@@ -3140,7 +3140,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cold_locker.glb"
   },
-  "runtimeHash": "e60e6f03169967e9b3509977133ffcd306cb352a370c5bbc4cce4d8b63c38189",
+  "runtimeHash": "d0fd9d1181079d0f2d8c376689c4eeab57a5b9539f0aac82260e415a7a674449",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

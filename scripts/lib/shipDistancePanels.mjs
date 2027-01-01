@@ -1,5 +1,6 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { fitSeparateShipTier } from './shipTierSurfaces.mjs';
+import { fitFrontierStone } from './frontierStone.mjs';
 import { fitWorkingShips } from './workingShipFittings.mjs';
 import { fitSwarmTierSurfaces } from './swarmTierSurfaces.mjs';
 
@@ -82,6 +83,7 @@ export async function fitShipDistancePanels(document, assetId) {
       }
     }
   }
+  fitFrontierStone(document, assetId);
   fitWorkingShips(document, assetId);
   const collector = assetId === 'SF_STORMSHIFT_COLLECTOR_V01';
   const farOnly = distanceOnly.has(assetId);

@@ -6,24 +6,24 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "24e57913329b4f4968b8f7d5e215cb41655cc289ea0521d34abb2285b13f3c2e",
+  "contentHash": "a941adb919c33f72f112c6ea526f79bb44386c5d87a94be1ce54ebecb29cf2c5",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          2.550144023209411,
-          1.7548696223269975,
-          1.624997553242702
+          2.5501818113208863,
+          1.755160545900423,
+          1.6248509255618881
         ],
         "min": [
-          -2.550144023209411,
-          -1.6599880036997918,
-          -1.6247739210139551
+          -2.5501818113208863,
+          -1.6601405158508438,
+          -1.6249687039070317
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0c8836c085d45d5abb82a987f3aab539d5712df72d34d2ae4d102cf01fa3c61e",
+      "geometryHash": "0ebf84fe587f7cd5d6429a52d9086affe194a347bf45055bd6415e992799661b",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.0",
       "indexCount": 438,
       "indexed": true,
@@ -37,68 +37,68 @@
     {
       "bounds": {
         "max": [
-          1.481847081534517,
-          1.0001479826164292,
-          2.282199532805893
+          1.4818690395895118,
+          1.0000348884410977,
+          2.2820626435639433
         ],
         "min": [
-          -2.341453914636222,
-          -1.175139502040576,
-          1.3240909684576425
+          -2.3399172733288958,
+          -1.1748919954312151,
+          1.3239398819339299
         ]
       },
       "drawMode": 4,
-      "geometryHash": "60a6115549e2448295a57e1401e33f5f42729be9c2b5d793568dff8f67427a2f",
+      "geometryHash": "fb5cd177b43c17f8d9705460e917ec1d7fd357bc66f46487c3860e551686bd78",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.1",
-      "indexCount": 240,
+      "indexCount": 288,
       "indexed": true,
       "materialHash": "28d344b9c805e6aefe3faf8904386d0cdac25028c6f4db2c577fe2614556ad4b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
       "primitiveIndex": 1,
-      "vertexCount": 152
+      "vertexCount": 184
     },
     {
       "bounds": {
         "max": [
-          3.0600353378974097,
-          1.6299501785128345,
-          2.251166086072186
+          3.0600806815938495,
+          1.6652015002205238,
+          2.2498502341938487
         ],
         "min": [
-          -3.0600353378974097,
-          -1.600179873760464,
-          -1.7001969814300537
+          -3.0600806815938495,
+          -1.5999386654122216,
+          -1.7000000476837158
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05a3d9e3b9d6d5550d88a2e526d4d95492ddfce4db6e7ebd835f2c534707bd69",
+      "geometryHash": "c505520a7c1e382eb33a017af30efb027d5eac848613e5d1cd914f3e793e6d77",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.2",
-      "indexCount": 756,
+      "indexCount": 3444,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
       "primitiveIndex": 2,
-      "vertexCount": 504
+      "vertexCount": 2120
     },
     {
       "bounds": {
         "max": [
-          -2.070009462826201,
-          1.6000952170981286,
-          0.2499998072976577
+          -2.0700401362891996,
+          1.5999910129591124,
+          0.24983280485854453
         ],
         "min": [
-          -2.570178273632437,
-          1.4499365460353495,
-          -0.2501690035085784
+          -2.5702163586120426,
+          1.4498301168405916,
+          -0.24995058320368813
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7919a82c29b7d9c99b4b4616af72456c2afc300954211b08a11d2d493182f22f",
+      "geometryHash": "4ad91d4634e4ea18df96d6f53464a7d776237c1d4bd9dff3e77c04448faa2e00",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.3",
       "indexCount": 60,
       "indexed": true,
@@ -112,18 +112,18 @@
     {
       "bounds": {
         "max": [
-          2.840051411683789,
-          1.4998257578730814,
-          1.500078109428539
+          2.840093495651739,
+          1.4997200679381775,
+          1.4999296306876182
         ],
         "min": [
-          -2.840051411683789,
-          -1.5000086216453332,
-          -1.4998544771997921
+          -2.840093495651739,
+          -1.4997659289564391,
+          -1.5000474090327618
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3cf21c7db7920428afa13e6c412f04f7681f66dfd990088644bde0f3253e5892",
+      "geometryHash": "2bd1d861f1af14749f9cce0349bf5b166c3ffe802dceb6397c9339f710fef87a",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.4",
       "indexCount": 756,
       "indexed": true,
@@ -137,18 +137,18 @@
     {
       "bounds": {
         "max": [
-          3.045107857190057,
-          1.5799627595651857,
-          1.5798222826809762
+          3.0451529796906347,
+          1.5798582571028033,
+          1.5800678198522442
         ],
         "min": [
-          -3.045107857190057,
-          -1.5801456233374378,
-          -1.5799914788918965
+          -3.0451529796906347,
+          -1.579904118121065,
+          -1.5801855981973878
         ]
       },
       "drawMode": 4,
-      "geometryHash": "30d6dea413bb3cd5f69ef5d547e28d766b6953b69a246a76dc7e4930ac266490",
+      "geometryHash": "399adc37ac48461ab9f24df7914be59aed1793e4a8292ab9d9aa6910f24f3f2d",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.5",
       "indexCount": 720,
       "indexed": true,
@@ -162,18 +162,18 @@
     {
       "bounds": {
         "max": [
-          2.3500961403089,
-          0.6001504239253239,
-          1.5751083414049702
+          2.350130964104779,
+          0.6000314025740368,
+          1.5749609744643025
         ],
         "min": [
-          1.050128626340287,
-          -0.20004110767672023,
-          1.5248263011275713
+          1.0501441871781196,
+          -0.2001719862903904,
+          1.5250710233667166
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d019ceb69d9419f25afab086b2f93e4d497f41d15b28e0dcfb196e43bdbf9bd0",
+      "geometryHash": "fe74dbdf2441f2eca149ddc6494d5deb4737e38c9f1801d16b79eee777d06a89",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.6",
       "indexCount": 36,
       "indexed": true,
@@ -187,27 +187,27 @@
     {
       "bounds": {
         "max": [
-          1.0571995382542962,
-          0.8819066222766082,
-          4.735707759857178
+          1.0568223696085053,
+          0.882184610257824,
+          4.736000061035156
         ],
         "min": [
-          -2.611818088237158,
-          -1.7786221924792802,
-          2.738371558369405
+          -2.61224962449741,
+          -1.7791692968159503,
+          2.7378485944377537
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b27c6872c97d54784bfb7c06f01e8c5dddaa92cd7d32a23dbabb73a70dc08ebd",
+      "geometryHash": "7def90551efa1362ad045d60128de5747bff2a82e57b582277639e13c31c1d3a",
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard.primitive.7",
-      "indexCount": 198,
+      "indexCount": 324,
       "indexed": true,
       "materialHash": "052487d025c503fbc2e64c82ffd56348b58786c505e95027b81acd0f17dee6f6",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
       "nodeId": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
       "primitiveIndex": 7,
-      "vertexCount": 198
+      "vertexCount": 216
     }
   ],
   "hlods": [],
@@ -353,21 +353,21 @@
     {
       "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
       "localTransform": [
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
         0,
         0,
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
         0,
         0,
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
-        -0.011876285076141357,
-        1.517755389213562,
+        -0.012004375457763672,
+        1.5180000066757202,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -382,21 +382,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
       "worldTransform": [
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
         0,
         0,
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
         0,
         0,
-        3.2179523706436157,
+        3.218000054359436,
         0,
         0,
-        -0.011876285076141357,
-        1.517755389213562,
+        -0.012004375457763672,
+        1.5180000066757202,
         1
       ]
     },
@@ -1315,7 +1315,7 @@
     }
   },
   "render": {
-    "bytes": 49552,
+    "bytes": 68168,
     "resources": [
       {
         "bytes": 161643,
@@ -1330,30 +1330,30 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "ca3090b7f73b0dddccd6d3ddef6b9ebc43c323b6955e24287a84a627c9171159",
+    "sha256": "5ddba3c759e7a728e1350a91d91c30452c06dc4147ec74921dcd57e7c33c36fc",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        -0.011876285076141357,
-        1.517755389213562
+        -0.012004375457763672,
+        1.5180000066757202
       ],
       "max": [
-        3.0600353378974097,
-        1.7548696223269975,
-        4.735707759857178
+        3.0600806815938495,
+        1.755160545900423,
+        4.736000061035156
       ],
       "min": [
-        -3.0600353378974097,
-        -1.7786221924792802,
-        -1.7001969814300537
+        -3.0600806815938495,
+        -1.7791692968159503,
+        -1.7000000476837158
       ],
       "size": [
-        6.120070675794819,
-        3.5334918148062777,
-        6.4359047412872314
+        6.120161363187699,
+        3.534329842716373,
+        6.436000108718872
       ]
     },
     "hidden": [],
@@ -1413,21 +1413,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1",
@@ -1440,21 +1440,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_1",
@@ -1467,21 +1467,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_2",
@@ -1494,21 +1494,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_3",
@@ -1521,21 +1521,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_4",
@@ -1548,21 +1548,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_5",
@@ -1575,21 +1575,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_6",
@@ -1602,21 +1602,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
           0,
           0,
-          3.2179523706436157,
+          3.218000054359436,
           0,
           0,
-          -0.011876285076141357,
-          1.517755389213562,
+          -0.012004375457763672,
+          1.5180000066757202,
           1
         ],
         "name": "rendersfrendercargo-pod-standard-breachedstatic-opaque-lane1_7",
@@ -1631,20 +1631,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
   },
-  "runtimeHash": "385f3539d079b451c6640992ab9d161e856c44a1c4187549397d977e1dbc7e13",
+  "runtimeHash": "427576d597f97ab8647e72491efee12a0ddb31300dbcddaa49ac56c9cd24a1dc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          3.0600353378974097,
-          1.7548696223269975,
-          4.735707759857178
+          3.0600806815938495,
+          1.755160545900423,
+          4.736000061035156
         ],
         "min": [
-          -3.0600353378974097,
-          -1.7786221924792802,
-          -1.7001969814300537
+          -3.0600806815938495,
+          -1.7791692968159503,
+          -1.7000000476837158
         ]
       },
       "id": "sf.render.cargo-pod-standard-breached.body",

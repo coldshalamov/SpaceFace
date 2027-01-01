@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "10ecbea8346eeeef95b6ef3080a376322e68a14ee3595e83d315ab95af17f3b9",
+  "contentHash": "f2f1a6e38313cd82b7312850fbd184a5bde3e1e91b2a762e760303625c8622e9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -92,25 +92,25 @@
         "max": [
           1.399999976158142,
           0.3399273601585186,
-          0.3399273601585186
+          0.33138217765076294
         ],
         "min": [
           -1.399999976158142,
           -0.3399273601585186,
-          -0.3399273601585186
+          -0.33138217765076294
         ]
       },
       "drawMode": 4,
-      "geometryHash": "229de6e4e0951e714757dcce2339dc1ed89b78a5fd1f9c6ee26d5ecfde17f34e",
+      "geometryHash": "11fbab67785f9bb1ddc6c01d52a2b68e3cd9b20a8ec979d93397c9fe7cfcc2b0",
       "id": "sf.render.mothlight-lamp.node.lod0-armor.primitive.0",
-      "indexCount": 1908,
+      "indexCount": 996,
       "indexed": true,
       "materialHash": "ca3a41149890ab634d0162cd2a37d780ab8f035add39f0f7a3e0b3544ca4d2cd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.mothlight-lamp.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 576
+      "vertexCount": 644
     },
     {
       "bounds": {
@@ -140,52 +140,52 @@
     {
       "bounds": {
         "max": [
-          0.6471702008452637,
-          0.8500000238418579,
-          0.8500000238418579
+          1.3040000200271606,
+          0.8499862970951716,
+          0.8499862970951716
         ],
         "min": [
-          -0.647531822225116,
-          -0.8500000238418579,
-          -0.8500000238418579
+          -0.6470000147819519,
+          -0.8499862970951716,
+          -0.8499862970951716
         ]
       },
       "drawMode": 4,
-      "geometryHash": "331f17ed5867d3d899c91674427b9cb0ae0b768a8530c30b5b95619f99e74e4e",
+      "geometryHash": "6bda60bf1be7a663102bab67515235f255cb6d49cb360271c15ace1f32a26b70",
       "id": "sf.render.mothlight-lamp.node.lod0-ceramic.primitive.0",
-      "indexCount": 3024,
+      "indexCount": 540,
       "indexed": true,
       "materialHash": "3107b37f72aef59660d61dbd2a86ed34cdd4f642460249652f036113943cd395",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic",
       "nodeId": "sf.render.mothlight-lamp.node.lod0-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 862
+      "vertexCount": 344
     },
     {
       "bounds": {
         "max": [
           1.4474999904632568,
-          0.22999679248071836,
-          0.22999679248071836
+          0.5039123517315057,
+          0.49311764988911017
         ],
         "min": [
           -1.4049999713897705,
-          -0.22999679248071836,
-          -0.22999679248071836
+          -0.5039123517315057,
+          -0.49311764988911017
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1ad3535619bb23426a9924d0b9db3f1bdf32a41edfe76b43597c22b2cc975b30",
+      "geometryHash": "ba9e97edc56f36d25c570d1ee7176c5f46321faa442d1dfa952d1ee2f0267df1",
       "id": "sf.render.mothlight-lamp.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 1410,
+      "indexCount": 1806,
       "indexed": true,
       "materialHash": "42caff71f4b88e009dddfb97b1bcbe62225ef90062acc8c6857d7bebaf584177",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.mothlight-lamp.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 472
+      "vertexCount": 700
     }
   ],
   "hlods": [],
@@ -447,19 +447,19 @@
     {
       "id": "sf.render.mothlight-lamp.node.lod0-ceramic",
       "localTransform": [
-        0.8500000238418579,
+        0.9755000174045563,
         0,
         0,
         0,
         0,
-        0.8500000238418579,
+        0.9755000174045563,
         0,
         0,
         0,
         0,
-        0.8500000238418579,
+        0.9755000174045563,
         0,
-        -0.00018081068992614746,
+        0.32850000262260437,
         0,
         0,
         1
@@ -475,19 +475,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.mothlight-lamp.body",
       "worldTransform": [
-        0.8500000238418579,
+        0.9755000174045563,
         0,
         0,
         0,
         0,
-        0.8500000238418579,
+        0.9755000174045563,
         0,
         0,
         0,
         0,
-        0.8500000238418579,
+        0.9755000174045563,
         0,
-        -0.00018081068992614746,
+        0.32850000262260437,
         0,
         0,
         1
@@ -656,7 +656,7 @@
     }
   },
   "render": {
-    "bytes": 48220,
+    "bytes": 40964,
     "resources": [
       {
         "bytes": 5381,
@@ -695,7 +695,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3d498519984dfdea56b385041757d9ffe31585de5d5da89e9caedae1eb129a50",
+    "sha256": "0cae9c98dc43bb7df23d75c7222bbb3d814200368f0f1090995dee31177c0b92",
     "uri": "render.glb"
   },
   "runtime": {
@@ -707,18 +707,18 @@
       ],
       "max": [
         1.450009759830105,
-        0.8500000238418579,
-        0.8500000238418579
+        0.8499862970951716,
+        0.8499862970951716
       ],
       "min": [
         -1.4049999713897705,
-        -0.8500000238418579,
-        -0.8500000238418579
+        -0.8499862970951716,
+        -0.8499862970951716
       ],
       "size": [
         2.8550097312198757,
-        1.7000000476837158,
-        1.7000000476837158
+        1.6999725941903432,
+        1.6999725941903432
       ]
     },
     "hidden": [
@@ -866,19 +866,19 @@
       {
         "canopy": false,
         "matrix": [
-          0.8500000238418579,
+          0.9755000174045563,
           0,
           0,
           0,
           0,
-          0.8500000238418579,
+          0.9755000174045563,
           0,
           0,
           0,
           0,
-          0.8500000238418579,
+          0.9755000174045563,
           0,
-          -0.00018081068992614746,
+          0.32850000262260437,
           0,
           0,
           1
@@ -922,20 +922,20 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
   },
-  "runtimeHash": "78eacd8a207a9868b050e6b2869b4ef51c8db2f81d78debc0bebc6241f2cc176",
+  "runtimeHash": "762f3c1f07dcece4e246639051dca8731ae7810f79d479d74551c86631430851",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.450009759830105,
-          0.8500000238418579,
-          0.8500000238418579
+          0.8499862970951716,
+          0.8499862970951716
         ],
         "min": [
           -1.4049999713897705,
-          -0.8500000238418579,
-          -0.8500000238418579
+          -0.8499862970951716,
+          -0.8499862970951716
         ]
       },
       "id": "sf.render.mothlight-lamp.body",

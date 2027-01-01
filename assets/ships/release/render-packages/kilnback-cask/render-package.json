@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "07d1f31154e5bb159b1781c44fdd2026b0d263b83b0e0a9d84e50cc118a83b7a",
+  "contentHash": "fab334b4cec3f3d3f5b021e5da5df3910fd3d740440cc9c0c665d9ac6789c4b0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -136,27 +136,27 @@
     {
       "bounds": {
         "max": [
-          2.880000114440918,
-          1.5200269166887794,
-          1.5200269166887794
+          2.879999876022339,
+          1.5551444199842903,
+          1.5151047658581218
         ],
         "min": [
-          -2.880000114440918,
-          -1.5200269166887794,
-          -1.5200269166887794
+          -2.879999876022339,
+          -1.515144458131263,
+          -1.5151047658581218
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4d715e7d675efece4d857cac645bea55d956a57564e894093bf2bdac5ff2fe0f",
+      "geometryHash": "b7822ebe31f8ac2ca0fb859c4f39cee31fe2735ad033012d7e243bf347d16d30",
       "id": "sf.render.kilnback-cask.node.lod0-armor.primitive.0",
-      "indexCount": 3432,
+      "indexCount": 1656,
       "indexed": true,
       "materialHash": "ee853317e7d398ff08adab589c04723ced5ddd53ec8a3483293830debb5f0c79",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.kilnback-cask.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1088
+      "vertexCount": 992
     },
     {
       "bounds": {
@@ -172,16 +172,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d6fdf5d3459db281ead36b4c86f8204d51cbe7c8095746cde0c656a8aa79eeba",
+      "geometryHash": "481635b74cb5cf712a89e147cc574a110be853e1e9e0c012193b633b39698dea",
       "id": "sf.render.kilnback-cask.node.lod0-ceramic.primitive.0",
-      "indexCount": 2580,
+      "indexCount": 2292,
       "indexed": true,
       "materialHash": "00092562ffc834fd4cbecefad65bf86983e37a2f35810b0a4b88bb89e2e8e678",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Ceramic",
       "nodeId": "sf.render.kilnback-cask.node.lod0-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 680
+      "vertexCount": 1488
     },
     {
       "bounds": {
@@ -211,52 +211,52 @@
     {
       "bounds": {
         "max": [
-          2.7799999713897705,
-          1.5201891991138008,
-          1.5201891991138008
+          3.5829999446868896,
+          1.5198821734839278,
+          1.5198821734839278
         ],
         "min": [
-          -2.7799999713897705,
-          -1.5201891991138008,
-          -1.5201891991138008
+          -2.7769999504089355,
+          -1.5198821734839278,
+          -1.5198821734839278
         ]
       },
       "drawMode": 4,
-      "geometryHash": "adde78fa60c730d47e653499ee795eddd7b83f74bc9a83df36352f4a6f317557",
+      "geometryHash": "715251d263c5cf2ea2cc22b51a8ae112760131476001be361df4ae28d3f4d093",
       "id": "sf.render.kilnback-cask.node.lod0-livery.primitive.0",
-      "indexCount": 384,
+      "indexCount": 684,
       "indexed": true,
       "materialHash": "6241932292a392647f613f9c31edce8a9370737788d64800f19d9ed0f5207ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.kilnback-cask.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 144
+      "vertexCount": 360
     },
     {
       "bounds": {
         "max": [
           3.6500000953674316,
-          1.5350056464720492,
-          0.21994995613190116
+          1.5351048977744588,
+          0.9212099264767273
         ],
         "min": [
-          -1.2000000476837158,
-          -0.22000554454810672,
-          -0.21994995613190116
+          -3.3430001735687256,
+          -0.9210992129218587,
+          -0.9212099264767273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5499d5817b44759a9c96188a3f2e1affc314f6b3454d644127d5f5c2e6139e21",
+      "geometryHash": "afdf2e9fd7a45e9f0c964c38208d62096f188b7b324c8a188d7213a61b11d32b",
       "id": "sf.render.kilnback-cask.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 1512,
+      "indexCount": 2004,
       "indexed": true,
       "materialHash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.kilnback-cask.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 496
+      "vertexCount": 760
     }
   ],
   "hlods": [],
@@ -452,20 +452,20 @@
     {
       "id": "sf.render.kilnback-cask.node.lod0-armor",
       "localTransform": [
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
         0,
         0,
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
         0,
         0,
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
-        0,
+        0.019999980926513672,
         0,
         1
       ],
@@ -480,20 +480,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-cask.body",
       "worldTransform": [
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
         0,
         0,
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
         0,
         0,
-        2.880000114440918,
+        2.879999876022339,
         0,
         0,
-        0,
+        0.019999980926513672,
         0,
         1
       ]
@@ -599,19 +599,19 @@
     {
       "id": "sf.render.kilnback-cask.node.lod0-livery",
       "localTransform": [
-        2.7799999713897705,
+        3.1799999475479126,
         0,
         0,
         0,
         0,
-        2.7799999713897705,
+        3.1799999475479126,
         0,
         0,
         0,
         0,
-        2.7799999713897705,
+        3.1799999475479126,
         0,
-        0,
+        0.40299999713897705,
         0,
         0,
         1
@@ -627,19 +627,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-cask.body",
       "worldTransform": [
-        2.7799999713897705,
+        3.1799999475479126,
         0,
         0,
         0,
         0,
-        2.7799999713897705,
+        3.1799999475479126,
         0,
         0,
         0,
         0,
-        2.7799999713897705,
+        3.1799999475479126,
         0,
-        0,
+        0.40299999713897705,
         0,
         0,
         1
@@ -648,20 +648,20 @@
     {
       "id": "sf.render.kilnback-cask.node.lod0-mechanicaldark",
       "localTransform": [
-        2.4250000715255737,
+        3.4965001344680786,
         0,
         0,
         0,
         0,
-        2.4250000715255737,
+        3.4965001344680786,
         0,
         0,
         0,
         0,
-        2.4250000715255737,
+        3.4965001344680786,
         0,
-        1.225000023841858,
-        0.6575000509619713,
+        0.15349996089935303,
+        0.30700284242630005,
         0,
         1
       ],
@@ -676,20 +676,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-cask.body",
       "worldTransform": [
-        2.4250000715255737,
+        3.4965001344680786,
         0,
         0,
         0,
         0,
-        2.4250000715255737,
+        3.4965001344680786,
         0,
         0,
         0,
         0,
-        2.4250000715255737,
+        3.4965001344680786,
         0,
-        1.225000023841858,
-        0.6575000509619713,
+        0.15349996089935303,
+        0.30700284242630005,
         0,
         1
       ]
@@ -857,7 +857,7 @@
     }
   },
   "render": {
-    "bytes": 62876,
+    "bytes": 67636,
     "resources": [
       {
         "bytes": 5381,
@@ -896,30 +896,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "116590d724bb273670d5cf12ecb8c29498462b10009cd62dd7a84c9768f7af52",
+    "sha256": "5a408c2142ed60fc9cbce282a8b21b95ac2232c17b80b59301ea4bb7a39d9c2b",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.07485687732696533,
-        0.02365350755645601,
+        0.023807020371392484,
         0
       ],
       "max": [
         3.6500000953674316,
         1.5674962142267128,
-        1.5201891991138008
+        1.5198821734839278
       ],
       "min": [
         -3.500286340713501,
-        -1.5201891991138008,
-        -1.5201891991138008
+        -1.5198821734839278,
+        -1.5198821734839278
       ],
       "size": [
         7.150286436080933,
-        3.0876854133405134,
-        3.0403783982276016
+        3.0873783877106407,
+        3.0397643469678557
       ]
     },
     "hidden": [
@@ -1071,20 +1071,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.880000114440918,
+          2.879999876022339,
           0,
           0,
           0,
           0,
-          2.880000114440918,
+          2.879999876022339,
           0,
           0,
           0,
           0,
-          2.880000114440918,
+          2.879999876022339,
           0,
           0,
-          0,
+          0.019999980926513672,
           0,
           1
         ],
@@ -1152,19 +1152,19 @@
       {
         "canopy": false,
         "matrix": [
-          2.7799999713897705,
+          3.1799999475479126,
           0,
           0,
           0,
           0,
-          2.7799999713897705,
+          3.1799999475479126,
           0,
           0,
           0,
           0,
-          2.7799999713897705,
+          3.1799999475479126,
           0,
-          0,
+          0.40299999713897705,
           0,
           0,
           1
@@ -1179,20 +1179,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.4250000715255737,
+          3.4965001344680786,
           0,
           0,
           0,
           0,
-          2.4250000715255737,
+          3.4965001344680786,
           0,
           0,
           0,
           0,
-          2.4250000715255737,
+          3.4965001344680786,
           0,
-          1.225000023841858,
-          0.6575000509619713,
+          0.15349996089935303,
+          0.30700284242630005,
           0,
           1
         ],
@@ -1208,7 +1208,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/kilnback_cask.glb"
   },
-  "runtimeHash": "94a8f47b75dbac75785d64b017f862d4ddbde936a4e06f5487eb27cb038a9c6d",
+  "runtimeHash": "dbfb7962212042beb642d9d7bf7f7de42d1f7b1cf387dc20250c75a0cf0b6cd8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1216,12 +1216,12 @@
         "max": [
           3.6500000953674316,
           1.5674962142267128,
-          1.5201891991138008
+          1.5198821734839278
         ],
         "min": [
           -3.500286340713501,
-          -1.5201891991138008,
-          -1.5201891991138008
+          -1.5198821734839278,
+          -1.5198821734839278
         ]
       },
       "id": "sf.render.kilnback-cask.body",

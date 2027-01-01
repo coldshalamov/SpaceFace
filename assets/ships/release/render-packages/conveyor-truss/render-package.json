@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6f01c7ff0b96a6ef7b8cf210fc67540576040e6efbbea5fc47a9b2e5f5217e32",
+  "contentHash": "0d36dd7e0cae2aaa6309178623bfe4a62a163393f2d61ac07cc16561ba83f449",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -186,52 +186,52 @@
     {
       "bounds": {
         "max": [
-          14.239999771118164,
-          6.700171946144069,
-          2.260016901578131
+          14.23699951171875,
+          6.699986751942442,
+          2.238163454588577
         ],
         "min": [
-          8.760000228881836,
-          2.0898277772903793,
-          -2.260016901578131
+          8.76300048828125,
+          2.0900132099105857,
+          -2.238163454588577
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8dfb5e8cd9e871d1ec9bd9b95856de6ea5da9c923b7a5c738af4f4b8326dabc",
+      "geometryHash": "609b6612673da8c4ecf20a3781fb31abb16fe6a984d8483d5b0d5e3a64fb8fe5",
       "id": "sf.render.conveyor-truss.mesh.lod0-hull.primitive.0",
-      "indexCount": 114,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.conveyor-truss.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 72
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
           14.239999771118164,
-          6.916692739506464,
+          7.012943008507408,
           3.979846257535081
         ],
         "min": [
           -13.609999656677246,
-          0.5319399180214597,
+          0.5329968542207109,
           -3.979846257535081
         ]
       },
       "drawMode": 4,
-      "geometryHash": "58007176ae9a471150472042af4854a80f6eb3e1e5e2cd45b495a30b647ef350",
+      "geometryHash": "5347e370f53e14706493b77d29ad8d6607b9f9a11b3c2162df02d0fb1d92e4aa",
       "id": "sf.render.conveyor-truss.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 3318,
+      "indexCount": 3534,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.conveyor-truss.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1956
+      "vertexCount": 2100
     },
     {
       "bounds": {
@@ -272,16 +272,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "198603968ed7a5f7abdc9f367d4eefa2b513df9ae2d898941d734397154f652f",
+      "geometryHash": "8126eae0fb9caef524feb91ee0b9e84e6b312ea36ba6795d4848ac74fba54f6e",
       "id": "sf.render.conveyor-truss.mesh.lod0-warning.primitive.0",
-      "indexCount": 624,
+      "indexCount": 804,
       "indexed": true,
       "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.conveyor-truss.mesh.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 394
+      "vertexCount": 514
     },
     {
       "bounds": {
@@ -336,52 +336,52 @@
     {
       "bounds": {
         "max": [
-          14.239999771118164,
-          6.700171946144069,
-          2.260016901578131
+          14.23699951171875,
+          6.699986751942442,
+          2.238163454588577
         ],
         "min": [
-          8.760000228881836,
-          2.0898277772903793,
-          -2.260016901578131
+          8.76300048828125,
+          2.0900132099105857,
+          -2.238163454588577
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a8dfb5e8cd9e871d1ec9bd9b95856de6ea5da9c923b7a5c738af4f4b8326dabc",
+      "geometryHash": "609b6612673da8c4ecf20a3781fb31abb16fe6a984d8483d5b0d5e3a64fb8fe5",
       "id": "sf.render.conveyor-truss.mesh.lod1-hull.primitive.0",
-      "indexCount": 114,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.conveyor-truss.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 72
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
           14.239999771118164,
-          6.859044999511772,
+          7.013017097080864,
           3.979846257535081
         ],
         "min": [
           -13.609999656677246,
-          0.5320881300849387,
+          0.5330709427941667,
           -3.979846257535081
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f27bbfd78e3d14c44464950c6a174802996d1b10483179ef99c2d666eb451b50",
+      "geometryHash": "2c3e685fc5edcc1bdbfc97e39a53703749b9573baf3efe170b156c95e0690d4f",
       "id": "sf.render.conveyor-truss.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 1578,
+      "indexCount": 2082,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.conveyor-truss.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 968
+      "vertexCount": 1304
     },
     {
       "bounds": {
@@ -412,26 +412,26 @@
       "bounds": {
         "max": [
           14.350000381469727,
-          6.857506155622094,
+          7.319461592698907,
           2.260387619730573
         ],
         "min": [
           -8.039999961853027,
-          5.3104935887931894,
+          5.310531846021796,
           -2.260387619730573
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f5f0cfc6880334677ce9d008f4f977e283283b274ce5c61d460fce1cd67d3185",
+      "geometryHash": "a0d04b828f469b17fe77f2ed00c60fa8f96ea7a3339d7836348918d3c6e744e1",
       "id": "sf.render.conveyor-truss.mesh.lod1-warning.primitive.0",
-      "indexCount": 204,
+      "indexCount": 384,
       "indexed": true,
       "materialHash": "ab17b13dc8559ae23c6f811ce161feb70cde245b1a0b56a5276df68c3fcd4508",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.conveyor-truss.mesh.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 114
+      "vertexCount": 234
     },
     {
       "bounds": {
@@ -486,52 +486,52 @@
     {
       "bounds": {
         "max": [
-          14.16549301147461,
-          6.674867704380173,
-          2.2666180652247383
+          14.237000465393066,
+          6.699987555087153,
+          2.2381642344495134
         ],
         "min": [
-          8.795735359191895,
-          1.7639656515234532,
-          -2.233280472146125
+          8.762999534606934,
+          2.090012406765874,
+          -2.2381642344495134
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4743a726f09348b2b056668fc13ad37d66b7f7e523a06e86e49ce19a3d8900fc",
+      "geometryHash": "609b6612673da8c4ecf20a3781fb31abb16fe6a984d8483d5b0d5e3a64fb8fe5",
       "id": "sf.render.conveyor-truss.mesh.lod2-hull.primitive.0",
-      "indexCount": 48,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.conveyor-truss.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 25
+      "vertexCount": 112
     },
     {
       "bounds": {
         "max": [
           12.593734741210938,
-          6.479642849520477,
-          2.397911696539235
+          7.013513306462594,
+          2.3980552086472295
         ],
         "min": [
-          -12.396941184997559,
-          3.303850907727448,
-          -2.397808699713063
+          -12.720500946044922,
+          1.4974867307307043,
+          -2.3979522118210577
         ]
       },
       "drawMode": 4,
-      "geometryHash": "13c9388849071d62e2c9683886e902328d632095b8fd4f2165b6190bb6488090",
+      "geometryHash": "a9826c993b5b2ac28fe7eee88d6c606afbf8253a2fc45dc24679c177ad3a71cd",
       "id": "sf.render.conveyor-truss.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 171,
+      "indexCount": 279,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.conveyor-truss.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 78
+      "vertexCount": 150
     },
     {
       "bounds": {
@@ -907,20 +907,20 @@
     {
       "id": "sf.render.conveyor-truss.mesh.lod0-hull",
       "localTransform": [
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         11.5,
-        4.394999861717224,
+        4.394999980926514,
         0,
         1
       ],
@@ -935,20 +935,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.conveyor-truss.body",
       "worldTransform": [
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         11.5,
-        4.394999861717224,
+        4.394999980926514,
         0,
         1
       ]
@@ -969,7 +969,7 @@
         13.924999713897705,
         0,
         0.315000057220459,
-        3.724316328763962,
+        3.7729699313640594,
         0,
         1
       ],
@@ -997,7 +997,7 @@
         13.924999713897705,
         0,
         0.315000057220459,
-        3.724316328763962,
+        3.7729699313640594,
         0,
         1
       ]
@@ -1201,20 +1201,20 @@
     {
       "id": "sf.render.conveyor-truss.mesh.lod1-hull",
       "localTransform": [
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         11.5,
-        4.394999861717224,
+        4.394999980926514,
         0,
         1
       ],
@@ -1229,20 +1229,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.conveyor-truss.body",
       "worldTransform": [
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         0,
         0,
         0,
-        2.739999771118164,
+        2.73699951171875,
         0,
         11.5,
-        4.394999861717224,
+        4.394999980926514,
         0,
         1
       ]
@@ -1263,7 +1263,7 @@
         13.924999713897705,
         0,
         0.315000057220459,
-        3.695566564798355,
+        3.7730440199375153,
         0,
         1
       ],
@@ -1291,7 +1291,7 @@
         13.924999713897705,
         0,
         0.315000057220459,
-        3.695566564798355,
+        3.7730440199375153,
         0,
         1
       ]
@@ -1361,7 +1361,7 @@
         11.195000171661377,
         0,
         3.1550002098083496,
-        6.083999872207642,
+        6.314996719360352,
         0,
         1
       ],
@@ -1389,7 +1389,7 @@
         11.195000171661377,
         0,
         3.1550002098083496,
-        6.083999872207642,
+        6.314996719360352,
         0,
         1
       ]
@@ -1495,21 +1495,21 @@
     {
       "id": "sf.render.conveyor-truss.mesh.lod2-hull",
       "localTransform": [
-        2.6848788261413574,
+        2.7370004653930664,
         0,
         0,
         0,
         0,
-        2.6848788261413574,
+        2.7370004653930664,
         0,
         0,
         0,
         0,
-        2.6848788261413574,
+        2.7370004653930664,
         0,
-        11.480614185333252,
-        4.219416677951813,
-        0.01666879653930664,
+        11.5,
+        4.394999980926514,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1523,41 +1523,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.conveyor-truss.body",
       "worldTransform": [
-        2.6848788261413574,
+        2.7370004653930664,
         0,
         0,
         0,
         0,
-        2.6848788261413574,
+        2.7370004653930664,
         0,
         0,
         0,
         0,
-        2.6848788261413574,
+        2.7370004653930664,
         0,
-        11.480614185333252,
-        4.219416677951813,
-        0.01666879653930664,
+        11.5,
+        4.394999980926514,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.conveyor-truss.mesh.lod2-mechanical",
       "localTransform": [
-        12.495337963104248,
+        12.65711784362793,
         0,
         0,
         0,
         0,
-        12.495337963104248,
+        12.65711784362793,
         0,
         0,
         0,
         0,
-        12.495337963104248,
+        12.65711784362793,
         0,
-        0.09839677810668945,
-        4.891746878623962,
+        -0.06338310241699219,
+        4.255500018596649,
         0.0000514984130859375,
         1
       ],
@@ -1572,20 +1572,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.conveyor-truss.body",
       "worldTransform": [
-        12.495337963104248,
+        12.65711784362793,
         0,
         0,
         0,
         0,
-        12.495337963104248,
+        12.65711784362793,
         0,
         0,
         0,
         0,
-        12.495337963104248,
+        12.65711784362793,
         0,
-        0.09839677810668945,
-        4.891746878623962,
+        -0.06338310241699219,
+        4.255500018596649,
         0.0000514984130859375,
         1
       ]
@@ -1753,7 +1753,7 @@
     }
   },
   "render": {
-    "bytes": 149884,
+    "bytes": 155876,
     "resources": [
       {
         "bytes": 10835,
@@ -1792,7 +1792,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "690498b41a9c54ebb387df0e191d7591ef24fa95bbbef1579500fc3f813d24a5",
+    "sha256": "c201e962ec082e7bd11cb2844a9e5f859e54409715c88facac37febb0f99dea7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2068,20 +2068,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.739999771118164,
+          2.73699951171875,
           0,
           0,
           0,
           0,
-          2.739999771118164,
+          2.73699951171875,
           0,
           0,
           0,
           0,
-          2.739999771118164,
+          2.73699951171875,
           0,
           11.5,
-          4.394999861717224,
+          4.394999980926514,
           0,
           1
         ],
@@ -2108,7 +2108,7 @@
           13.924999713897705,
           0,
           0.315000057220459,
-          3.724316328763962,
+          3.7729699313640594,
           0,
           1
         ],
@@ -2230,20 +2230,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.739999771118164,
+          2.73699951171875,
           0,
           0,
           0,
           0,
-          2.739999771118164,
+          2.73699951171875,
           0,
           0,
           0,
           0,
-          2.739999771118164,
+          2.73699951171875,
           0,
           11.5,
-          4.394999861717224,
+          4.394999980926514,
           0,
           1
         ],
@@ -2270,7 +2270,7 @@
           13.924999713897705,
           0,
           0.315000057220459,
-          3.695566564798355,
+          3.7730440199375153,
           0,
           1
         ],
@@ -2324,7 +2324,7 @@
           11.195000171661377,
           0,
           3.1550002098083496,
-          6.083999872207642,
+          6.314996719360352,
           0,
           1
         ],
@@ -2392,21 +2392,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.6848788261413574,
+          2.7370004653930664,
           0,
           0,
           0,
           0,
-          2.6848788261413574,
+          2.7370004653930664,
           0,
           0,
           0,
           0,
-          2.6848788261413574,
+          2.7370004653930664,
           0,
-          11.480614185333252,
-          4.219416677951813,
-          0.01666879653930664,
+          11.5,
+          4.394999980926514,
+          0,
           1
         ],
         "name": "LOD2_Hull",
@@ -2419,20 +2419,20 @@
       {
         "canopy": false,
         "matrix": [
-          12.495337963104248,
+          12.65711784362793,
           0,
           0,
           0,
           0,
-          12.495337963104248,
+          12.65711784362793,
           0,
           0,
           0,
           0,
-          12.495337963104248,
+          12.65711784362793,
           0,
-          0.09839677810668945,
-          4.891746878623962,
+          -0.06338310241699219,
+          4.255500018596649,
           0.0000514984130859375,
           1
         ],
@@ -2502,7 +2502,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_conveyor_truss.glb"
   },
-  "runtimeHash": "ef2924d8ab3a343d49a8c2d211a3f791f746e4fac86e2a249682d39ad75957cd",
+  "runtimeHash": "989c52bd7626f84432820403cd6cb27bcffa579f4dd6a1d5ac9a3502a2bce873",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
