@@ -9,21 +9,33 @@ export function lightsAndContacts(root, k) {
   const shade = at(root, new T.InstancedMesh(plane,
     new T.MeshBasicMaterial({ color: 0x0d0806, map: k.map, transparent: true, depthWrite: false }), 128));
   const cone = new T.ConeGeometry(1, 1, 16, 1, true).translate(0, -.5, 0);
+  const clock = { value: 0 };
   const shafts = at(root, new T.InstancedMesh(cone, new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: `varying vec2 v;
+    uniforms: { clock },
+    vertexShader: `varying float edge;
+      varying vec3 p;
       void main(){
-        v = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
+        vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.);
+        mat3 frame = mat3(modelMatrix * instanceMatrix);
+        vec3 n = normalize(frame * (normal / vec3(dot(frame[0],frame[0]),dot(frame[1],frame[1]),dot(frame[2],frame[2]))));
+        edge = abs(dot(n,normalize(cameraPosition-world.xyz)));
+        p = position;
+        gl_Position = projectionMatrix * viewMatrix * world;
       }`,
-    fragmentShader: `varying vec2 v;
+    fragmentShader: `varying float edge;
+      varying vec3 p;
+      uniform float clock;
       void main(){
-        float dust = .82 + .18 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(17.7, 91.1))) * 43758.);
-        gl_FragColor = vec4(1.,.81,.53, dust * (.035+.32*pow(v.y,4.)) * smoothstep(0.,.3,v.y));
+        float reach = clamp(1.+p.y,0.,1.);
+        vec2 drift = p.xz*27. + vec2(clock*.81,clock*.36);
+        float dust = .81 + .13*sin(drift.x+p.y*18.) + .06*cos(drift.y*3.-clock);
+        float fade = smoothstep(0.,.79,edge)*reach*reach;
+        gl_FragColor = vec4(1.,.81,.53, dust*fade*(.12+.29*pow(reach,5.)));
       }`,
   }), 10));
   const spots = Array.from({ length: 2 }, () => {
-    const spot = at(root, new T.SpotLight(0xffe5b9, 0, 97, .23, .57));
+    const spot = at(root, new T.SpotLight(0xffe5b9, 0, 25, .28, .91));
     at(root, spot.target);
     return spot;
   });
@@ -96,8 +108,9 @@ export function lightsAndContacts(root, k) {
     const a = b.rot + .29 * Math.sin(time * 1.3 + b.index);
     pose.position.set(b.pos.x + 5 * Math.cos(b.rot), 2, b.pos.z + 5 * Math.sin(b.rot));
     ray.set(46 * Math.cos(a), deckY - 2, 46 * Math.sin(a));
+    ray.setLength(25);
     const end = pose.position.clone().add(ray);
-    pose.scale.set(12, ray.length(), 12);
+    pose.scale.set(7, ray.length(), 7);
     pose.quaternion.setFromUnitVectors(axis, ray.normalize());
     pose.updateMatrix();
     shafts.setMatrixAt(shafts.count++, pose.matrix);
@@ -115,6 +128,7 @@ export function lightsAndContacts(root, k) {
       lamp.intensity = 68;
     },
     begin(site, now) {
+      clock.value = now;
       lamp.color.setHex(0xffbb64);
       lamp.distance = 32;
       for (const batch of batches) batch.count = 0;
