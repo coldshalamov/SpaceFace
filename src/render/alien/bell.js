@@ -71,9 +71,13 @@ const grain = /* glsl */`
       // However fast you go, it is never torn off: its tail is as long as it is wide.
       vec2 home = then(0., M.x);
       c = then(late, M.x) - home;
-      float behind = length(c), most = S.z*(body > .5 ? .9 : 6.);
-      c = home + c*(most/(most + behind));
-      go = (c - then(late + .034, M.x))/.034;
+      vec2 before = then(late + .034, M.x) - home;
+      float most = S.z*(body > .5 ? .9 : 6.);
+      c *= most/(most + length(c));
+      before *= most/(most + length(before));
+      // Its streak is how it moves within the animal: what flies along with you stands still.
+      go = (c - before)/.034;
+      c += home;
     }
     // Bands of light going out through it, bent as they go.
     float calm = rise[s] > 2. ? .38 : 1.;
