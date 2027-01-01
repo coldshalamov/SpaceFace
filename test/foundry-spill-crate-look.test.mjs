@@ -17,6 +17,18 @@ globalThis.document = {
 const { buildFoundryBillet, buildFoundrySpillCrate, createVisualFactory } =
   await import('../src/render/visualFactory.js');
 
+test('Kiln lifting shoes stand clear of the post and the lid catches stay inside the rim', () => {
+  const [steel] = buildFoundrySpillCrate({ radius: 18 }).children;
+  const reach = (origin, direction) =>
+    new Raycaster(origin.multiplyScalar(18), direction.normalize()).intersectObject(steel)[0].distance / 18;
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    const corner = y => reach(new Vector3(x,y,z), new Vector3(-x,0,-z));
+    assert.ok(corner(0) > Math.max(corner(-.4), corner(.4)) + .05);
+    const height = 1 - reach(new Vector3(x*.32,1,z*.48), new Vector3(0,-1,0));
+    assert.ok(height > .56 && height < .61);
+  }
+});
+
 test('Kiln freight shares one lifting cage and one paint draw across crates', () => {
   const crate = buildFoundrySpillCrate({ radius: 18 });
   const other = buildFoundrySpillCrate({ radius: 18 });
