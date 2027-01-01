@@ -5786,8 +5786,11 @@ export const world = {
     }
   },
 
-  /** Public same-sector relocation seam for authored incidents; never changes sector membership. */
+  /** Public same-sector relocation seam for authored incidents; never changes sector membership.
+   *  A line still tied to where the ship was would haul it straight back, so a real move lets go. */
   relocatePlayerInSector(entryPoint, { reason = 'system' } = {}) {
+    const from = this.state.entities?.get?.(this.state.playerId)?.pos;
+    if (from && entryPoint && Math.hypot(entryPoint.x - from.x, entryPoint.z - from.z) > 1) this._settleLinesForMove(null);
     const moved = applySameSectorPlayerRelocation(this.state, entryPoint);
     if (moved && this.bus) {
       this.bus.emit('world:playerRelocated', {

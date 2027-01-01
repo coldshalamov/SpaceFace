@@ -140,6 +140,20 @@ test('a built teleporter jumps the player to a clear berth beside the linked sta
   assert.ok(jumpToast, 'the engagement toast fired');
 });
 
+test('the jump lets go of the line, so the load left behind cannot haul the ship back', () => {
+  const h = bootHarness();
+  const body = claimWithTeleporter(h);
+  const line = { id: 'tow', ownerId: h.player.id, targetId: 77 };
+  const cut = [];
+  h.state.entities.set(77, { id: 77, type: 'asteroid', alive: true, pos: { x: h.player.pos.x + 40, z: h.player.pos.z }, data: {} });
+  const attachments = { listForEntity: () => (cut.length ? [] : [line]), breakAttachment: (row) => { cut.push(row.id); return { ok: true }; } };
+  h.world.registry = { get: (name) => (name === 'combat' ? { kernel: { attachments } } : null) };
+  h.world.relocatePlayerInSector({ x: h.player.pos.x, z: h.player.pos.z }, { reason: 'settle' });
+  assert.deepEqual(cut, [], 'settling on the spot keeps the line');
+  assert.equal(h.sys.teleportFrom(body.id), true);
+  assert.deepEqual(cut, ['tow']);
+});
+
 test('a teleporter with no resolvable link refuses and the player does not move', () => {
   const h = bootHarness();
   const body = claimWithTeleporter(h);
