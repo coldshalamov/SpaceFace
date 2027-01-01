@@ -23,7 +23,7 @@ export async function balance(hall, steel, cast, site, falloff) {
   mount('saddle', -5, 12, -1035);
   const hoist = ['weight', 'chain'].map(k => mount(k, -21, 12, -1035));
   const deck = ['plate', 'linkage', 'shim'].map(k => mount(k, 0, -1.45, -1035));
-  const dial = name => mount(name, -11.45, 5.26, -1031, Math.PI - .28);
+  const dial = name => mount(name, -10.5, 5.26, -1032.3, Math.PI - .28);
   dial('dial');
   dial('glass');
   const needle = dial('needle');
@@ -39,15 +39,16 @@ export async function balance(hall, steel, cast, site, falloff) {
     box(0, -5, 9.41, -1035 + s * 1.39, 40, .75, .56);
     box(1, -5, 9.79, -1035 + s * 1.39, 40, .12, .93);
     box(0, s * 14, 4.25, -1035, .81, 10, 3.59);
-    box(6, s * 11.9, 6.93, -1035, .54, 6.4, .6, -.86 * s);
+    // On the instrument side the diagonal supports the outer span.
+    box(6, s < 0 ? -16.1 : 11.9, 6.93, -1035, .54, 6.4, .6, -.86);
     box(1, s * 1.28, 12.95, -1038, .28, 9.76, .4);
     for (let i = 0; i < 12; i++) {
       box(1, -23 + 3.18 * i, 8.64, -1035 + 1.39 * s, .21, 3.57, .22, i % 2 ? 1.21 : -1.21);
     }
   }
-  box(0, -12, 5.26, -1029, 1.11, 1.11, 3.2, 0, -.28);
-  box(0, -12.32, 7.25, -1028, .8, 4.4, 1.4);
-  box(0, -12.32, 9.46, -1031, 1.07, .66, 7.5);
+  box(0, -11.05, 5.26, -1030.3, 1.11, 1.11, 3.2, 0, -.28);
+  box(0, -11.37, 7.25, -1029.3, .8, 4.4, 1.4);
+  box(0, -11.37, 9.46, -1031, 1.07, .66, 7.5);
   finish();
   at(hall, new T.PointLight(0xffcf89, 92, 16), -15.5, 5.2, -1035);
   at(hall, new T.PointLight(0xffa158, 280, 18), -18, 12, -1040);
