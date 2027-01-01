@@ -2,7 +2,7 @@ import * as T from 'three';
 import { shafts } from './shafts.js';
 import { fallStone, dust } from './fall.js';
 import { quarry, floor, join } from './quarry.js';
-import { punches } from './type.js';
+import { dies, punches } from './type.js';
 import { at } from '../well/kit.js';
 import { morningTin } from '../cabinet/rackDrones.js';
 import { stallParts } from '../stallParts.js';
@@ -90,10 +90,8 @@ export async function returnNine(scene,kit,site,drawer) {
   number.finish();
   const search=at(root,new T.PointLight(0xffbb65,0,26));
   const lens=new T.Vector3();
-  const ink=punches(root,160,0xffe6bd);
+  const paint=paintLetters(crags);
   const brass=batch(new T.CylinderGeometry(.55,.34,1,10),kit.iron,32);
-  const letters='HELLODORIS';
-  const die=new T.Matrix4();
   const film=at(root,new T.Mesh(new T.PlaneGeometry(1.43,.88,6,3),
     new T.MeshStandardMaterial({color:0xf8f5e4,side:T.DoubleSide,transparent:true,opacity:.67})));
   quarry(root,kit,s,true);
@@ -163,7 +161,7 @@ export async function returnNine(scene,kit,site,drawer) {
       for(let i=0;i<8;i++)if(i!==2&&i!==6)put(workers,-67,0,-43-i*8,0x605952,1,0,i);
     }
     search.intensity=0;
-    ink.reset();
+    paint.array.fill(-1);
     for (const [i,ship] of patrol.entries()) {
       const q=n.patrol[i];
       ship.visible=t>=12 && q.joint.at===null;
@@ -221,8 +219,9 @@ export async function returnNine(scene,kit,site,drawer) {
       if(d.tub.joint.at===null)put(tubs,d.tub.x,floor,d.tub.z);
       if(d.wall.joint.at===null)put(benches,d.wall.x,floor,d.wall.z,0xc8bda8,1,0,Math.PI);
       for(const q of d.rocks)if(q.joint.at===null){
-        put(crags,q.x,q===n.held?2:-1,q.z,0x999999,1.32,0,q.id);
-        if(q.id<10)ink.stamp(letters[q.id],0,0,0,1.44,1.87,die.makeRotationY(0).setPosition(q.x,-.12,q.z+2.5));
+        const slot=crags.count;
+        put(crags,q.x,q===n.held?2:-.58,q.z,0xffffff,1.55,0,q.id<10?0:q.id);
+        if(q.id<10 && crags.count>slot)paint.setX(slot,q.id);
       }
       const u=d.returning;
       if(u>0&&u<1)close(p.pos.x+(d.x+5-p.pos.x)*u,5*Math.sin(Math.PI*u)+.65,p.pos.z+(d.z-3-p.pos.z)*u,2-u,t*3);
@@ -260,7 +259,7 @@ export async function returnNine(scene,kit,site,drawer) {
       const tier=q.index%9;
       put(tier<6?gravel:tier<8?crags:boulders,q.x,q.y,q.z,0xffffff,tier<6?.29:tier<8?.76:1.62,q.ax,q.ay,q.az);
     }
-    ink.finish();
+    paint.needsUpdate=true;
     for(const m of batches){
       m.visible=!!m.count;
       if(!m.visible)continue;
@@ -272,4 +271,42 @@ export async function returnNine(scene,kit,site,drawer) {
     }
   }
   return {root,step,dispose:s.dispose};
+}
+
+// Lay the same punch strokes directly in the stone's diffuse channel.
+// Letter coordinates travel with the fracture, including while held.
+function paintLetters(mesh){
+  const id=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1);
+  mesh.geometry.setAttribute('letter',id);
+  const bytes=new Uint8Array(480*64);
+  for(const [i,char] of Array.from('HELLODORIS').entries()){
+    for(const path of dies[char].split(' '))for(let j=2;j<path.length;j+=2){
+      for(let k=0;k<=64;k++){
+        const x=8+Math.round(8*T.MathUtils.lerp(+path[j-2],+path[j],k/64));
+        const y=8+Math.round(8*T.MathUtils.lerp(+path[j-1],+path[j+1],k/64));
+        for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++)
+          if(a*a+b*b<=15)bytes[(y+b)*480+i*48+x+a]=255;
+      }
+    }
+  }
+  const map=new T.DataTexture(bytes,480,64,T.RedFormat);
+  map.needsUpdate=true;
+  const shader=T.ShaderLib.standard;
+  const uniforms=T.UniformsUtils.clone(shader.uniforms);
+  uniforms.paint={value:map};
+  uniforms.roughness.value=.74;
+  mesh.material=new T.ShaderMaterial({
+    lights:true,fog:true,vertexColors:true,defines:{FLAT_SHADED:1},uniforms,
+    vertexShader:'attribute float letter; varying vec4 mark;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n mark=vec4(position,letter);'),
+    fragmentShader:'uniform sampler2D paint; varying vec4 mark;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      vec2 st=mark.xy*vec2(.92,-.74)+.5;
+      if(mark.w>=0. && mark.z>0. && all(lessThan(abs(st-.5),vec2(.5)))){
+        float coat=texture2D(paint,vec2((st.x+mark.w)*.1,st.y)).r;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.89,.57,.18),coat*(.85+.13*sin(mark.y*98.)));
+      }`),
+  });
+  mesh.material.addEventListener('dispose',()=>map.dispose());
+  return id;
 }

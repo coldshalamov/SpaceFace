@@ -2,7 +2,7 @@ import * as T from 'three';
 import { at } from '../well/kit.js';
 
 // The die follows these strokes. One unit is the width of a punch.
-const dies = {
+export const dies = {
   A:'060211314246 0343', B:'06003041422303 2344453606', C:'4140100105164645',
   D:'06002041453606', E:'40000646 0333', F:'400006 0333', G:'4010010516464323',
   H:'0006 4046 0343', I:'0040 2026 0646', J:'004045361605', K:'0006 400346',

@@ -113,8 +113,8 @@ export function stepNine(site,dt,input) {
     for(const q of n.items) {
       if(q.kind!=='rock'||q===n.held||q.joint.at!==null||q.id>=10)continue;
       const tidy=clamp((t-21-q.id*.61)*dt*3,0,1);
-      q.x+=(q.id%5*4.7-48-q.x)*tidy;
-      q.z+=(-46-Math.floor(q.id/5)*4.8-q.z)*tidy;
+      q.x+=(q.id%5*4.7-3.4-q.x)*tidy;
+      q.z+=(-51+Math.floor(q.id/5)*5.4-q.z)*tidy;
     }
   }
   for (const slab of n.slabs) if (slab.lifted) {
